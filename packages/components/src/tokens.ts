@@ -236,3 +236,62 @@ export const controlTokens: UiThemeExtension<ControlTokens> = defineThemeExtensi
   coarse: COARSE,
   equals: tokensEqual
 });
+
+/**
+ * How a chart draws its marks and the eight colours its series take.
+ *
+ * The colours are the dataviz reference palette, in its validated
+ * order. Light and dark are both chosen, not one flipped into the
+ * other: the dark eight are the same hues stepped for a dark surface.
+ * Both were run through the palette validator against Gesso's own
+ * surfaces (`#f9fafb` and `#1a1d23`). Every check passes in both modes;
+ * in light, slots 3 to 5 read below 3:1 on the surface, which is why a
+ * chart always has a legend for two series or more and a table view.
+ * Which list a chart uses is read from the theme's `background`: a dark
+ * background takes `seriesDark`.
+ *
+ * The marks follow the dataviz specs: lines 2 px with round joins,
+ * bars at most 24 px thick with a 4 px rounded end, markers 4 px in
+ * radius with a 2 px ring in the background colour, a 2 px gap between
+ * the parts of a pile, and an area filled at a tenth of its colour.
+ * Everything that is not a series (gridlines, the axis, labels) is a
+ * palette name, so it follows the theme as text does.
+ */
+export interface ChartTokens {
+  readonly series: readonly string[];
+  readonly seriesDark: readonly string[];
+  readonly lineWidth: number;
+  readonly barMaxWidth: number;
+  readonly barRadius: number;
+  readonly markerRadius: number;
+  readonly ring: number;
+  readonly gap: number;
+  readonly areaOpacity: number;
+  /** How far from a scatter point the pointer can be and still find it. */
+  readonly hitRadius: number;
+  readonly grid: string;
+  readonly axis: string;
+  readonly label: string;
+  readonly fontSize: number;
+}
+
+export const chartTokens: UiThemeExtension<ChartTokens> = defineThemeExtension<ChartTokens>({
+  name: 'gesso.chart',
+  defaults: {
+    series: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'],
+    seriesDark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'],
+    lineWidth: 2,
+    barMaxWidth: 24,
+    barRadius: 4,
+    markerRadius: 4,
+    ring: 2,
+    gap: 2,
+    areaOpacity: 0.1,
+    hitRadius: 24,
+    grid: 'border',
+    axis: 'controlBorder',
+    label: 'textMuted',
+    fontSize: 11
+  },
+  equals: tokensEqual
+});

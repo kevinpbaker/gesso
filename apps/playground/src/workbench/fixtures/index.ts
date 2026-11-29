@@ -6,6 +6,7 @@ import { badgeFixture } from './badge';
 import { breadcrumbFixture } from './breadcrumb';
 import { buttonFixture } from './button';
 import { cardFixture } from './card';
+import { chartFixture } from './chart';
 import { checkboxFixture } from './checkbox';
 import { chipFixture } from './chip';
 import { colorPaletteFixture } from './color-palette';
@@ -70,6 +71,7 @@ export const FIXTURES: readonly WorkbenchFixture[] = [
   avatarFixture,
   chipFixture,
   meterFixture,
+  chartFixture,
   progressBarFixture,
   spinnerFixture,
   skeletonFixture,

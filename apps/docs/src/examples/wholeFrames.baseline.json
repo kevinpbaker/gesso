@@ -56,6 +56,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "ChartExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 4,
+    "arrows": 0,
+    "wheel": 0
+  },
   "CheckboxExample": {
     "idle": 0,
     "hover": 0,

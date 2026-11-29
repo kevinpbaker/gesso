@@ -43,6 +43,21 @@ export const componentMessages = defineMessages({
 
   'gesso.breadcrumb.showHidden': '{count, plural, one {Show # hidden step} other {Show # hidden steps}}',
 
+  'gesso.chart.kind':
+    '{kind, select, line {Line chart} area {Area chart} bar {Bar chart} scatter {Scatter chart} other {Chart}}',
+  'gesso.chart.summary':
+    '{kind}, {series, plural, one {# series} other {# series}}, {count, plural, one {# point} other {# points}}.',
+  'gesso.chart.span': '{axis} from {from} to {to}.',
+  'gesso.chart.range': '{name}: lowest {min} at {minAt}, highest {max} at {maxAt}.',
+  'gesso.chart.empty': 'No data',
+  'gesso.chart.points': '{count, number} points',
+  'gesso.chart.explore': '{chart}: data points',
+  'gesso.chart.hint': 'Use the arrow keys to move between points',
+  'gesso.chart.readout': '{x}, {name}: {value}, {at, number} of {count, number}',
+  'gesso.chart.noValue': 'no value',
+  'gesso.chart.showTable': 'Show as table',
+  'gesso.chart.showChart': 'Show as chart',
+
   'gesso.combobox.noMatches': 'No matches',
   'gesso.combobox.remove': 'Remove {item}',
 

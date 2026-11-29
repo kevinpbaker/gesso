@@ -200,6 +200,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Spinner', link: '/components/spinner' },
       { text: 'ProgressBar', link: '/components/progress-bar' },
       { text: 'Meter', link: '/components/meter' },
+      { text: 'Chart', link: '/components/chart' },
       { text: 'Skeleton', link: '/components/skeleton' }
     ]
   },

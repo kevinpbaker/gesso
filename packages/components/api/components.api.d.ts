@@ -43,6 +43,7 @@ import {
   InputCell,
   Inputs,
   InternalState,
+  MessageValues,
   NativeInputIslandProps,
   OverlayPlacement,
   OverlayRect,
@@ -112,6 +113,23 @@ interface ControlTokens {
   readonly field: FieldTokens;
 }
 declare const controlTokens: UiThemeExtension<ControlTokens>;
+interface ChartTokens {
+  readonly series: readonly string[];
+  readonly seriesDark: readonly string[];
+  readonly lineWidth: number;
+  readonly barMaxWidth: number;
+  readonly barRadius: number;
+  readonly markerRadius: number;
+  readonly ring: number;
+  readonly gap: number;
+  readonly areaOpacity: number;
+  readonly hitRadius: number;
+  readonly grid: string;
+  readonly axis: string;
+  readonly label: string;
+  readonly fontSize: number;
+}
+declare const chartTokens: UiThemeExtension<ChartTokens>;
 interface ButtonProps extends ControlLayoutProps {
   ref?: UiNodeRef;
   label?: string;
@@ -1144,6 +1162,18 @@ declare const componentMessages: {
   readonly 'gesso.agentConfirm.allow': "Allow";
   readonly 'gesso.agentConfirm.askedBy': "{named, select, true {Asked by {agent}.} other {Asked by an AI agent.}}{destructive, select, true { This cannot be undone.} other {}}";
   readonly 'gesso.breadcrumb.showHidden': "{count, plural, one {Show # hidden step} other {Show # hidden steps}}";
+  readonly 'gesso.chart.kind': "{kind, select, line {Line chart} area {Area chart} bar {Bar chart} scatter {Scatter chart} other {Chart}}";
+  readonly 'gesso.chart.summary': "{kind}, {series, plural, one {# series} other {# series}}, {count, plural, one {# point} other {# points}}.";
+  readonly 'gesso.chart.span': "{axis} from {from} to {to}.";
+  readonly 'gesso.chart.range': "{name}: lowest {min} at {minAt}, highest {max} at {maxAt}.";
+  readonly 'gesso.chart.empty': "No data";
+  readonly 'gesso.chart.points': "{count, number} points";
+  readonly 'gesso.chart.explore': "{chart}: data points";
+  readonly 'gesso.chart.hint': "Use the arrow keys to move between points";
+  readonly 'gesso.chart.readout': "{x}, {name}: {value}, {at, number} of {count, number}";
+  readonly 'gesso.chart.noValue': "no value";
+  readonly 'gesso.chart.showTable': "Show as table";
+  readonly 'gesso.chart.showChart': "Show as chart";
   readonly 'gesso.combobox.noMatches': "No matches";
   readonly 'gesso.combobox.remove': "Remove {item}";
   readonly 'gesso.contextMenu.label': "Context menu";
@@ -1994,6 +2024,63 @@ interface VideoPlayerProps extends ControlLayoutProps, MediaPlaceholderProps {
   rate?: number;
 }
 declare function VideoPlayer(inputs: Inputs<VideoPlayerProps>, ctx: ComponentContext): UiChild;
+type ChartRow = Readonly<Record<string, unknown>>;
+type ChartKind = 'line' | 'area' | 'bar' | 'scatter';
+type ChartScale = 'linear' | 'time' | 'band';
+interface ChartXAxis {
+  readonly key: string;
+  readonly scale?: ChartScale;
+  readonly label?: string;
+  readonly format?: Intl.NumberFormatOptions | Intl.DateTimeFormatOptions;
+}
+interface ChartYAxis {
+  readonly label?: string;
+  readonly format?: Intl.NumberFormatOptions;
+  readonly domain?: readonly [number, number];
+  readonly zero?: boolean;
+}
+interface ChartSeries {
+  readonly key: string;
+  readonly name: string;
+  readonly slot?: number;
+}
+interface ChartSpec {
+  readonly kind?: ChartKind;
+  readonly x: ChartXAxis;
+  readonly y?: ChartYAxis;
+  readonly series: readonly ChartSeries[];
+  readonly stacked?: boolean;
+  readonly horizontal?: boolean;
+}
+interface ChartPoint {
+  readonly series: string;
+  readonly row: number;
+}
+interface ChartProps extends ControlLayoutProps {
+  ref?: UiNodeRef;
+  label: string;
+  showTitle?: boolean;
+  kind?: ChartKind;
+  rows: readonly ChartRow[];
+  x: ChartXAxis;
+  y?: ChartYAxis;
+  series: readonly ChartSeries[];
+  stacked?: boolean;
+  horizontal?: boolean;
+  legend?: boolean;
+  activePoint?: ChartPoint | null;
+  defaultActivePoint?: ChartPoint | null;
+  onActivePointChange?: (point: ChartPoint | null) => void;
+  showTable?: boolean;
+  defaultShowTable?: boolean;
+  onShowTableChange?: (show: boolean) => void;
+}
+declare function Chart(inputs: Inputs<ChartProps>, ctx: ComponentContext): UiChild;
+type ChartSay = (id: ComponentMessageId, values?: MessageValues) => string;
+declare function describeChart(rows: readonly ChartRow[], spec: ChartSpec, options?: {
+  readonly locale?: string;
+  readonly say?: ChartSay;
+}): string;
 export {
   Accordion,
   addDays,
@@ -2015,6 +2102,8 @@ export {
   Captions,
   Card,
   cellName,
+  Chart,
+  chartTokens,
   Checkbox,
   Chip,
   clampCamera,
@@ -2037,6 +2126,7 @@ export {
   DataGrid,
   DataTable,
   DatePicker,
+  describeChart,
   Dialog,
   Divider,
   Drawer,
@@ -2185,6 +2275,17 @@ export {
   type CanvasSnapOptions,
   type CaptionsProps,
   type CardProps,
+  type ChartKind,
+  type ChartPoint,
+  type ChartProps,
+  type ChartRow,
+  type ChartSay,
+  type ChartScale,
+  type ChartSeries,
+  type ChartSpec,
+  type ChartTokens,
+  type ChartXAxis,
+  type ChartYAxis,
   type CheckboxProps,
   type ChipProps,
   type ChipSize,

@@ -18,7 +18,9 @@ export {
   type ButtonSizeTokens,
   type ButtonTokens,
   type ControlRadiusTokens,
-  type ControlTokens
+  type ControlTokens,
+  chartTokens,
+  type ChartTokens
 } from './tokens';
 export { Checkbox, type CheckboxProps } from './Checkbox';
 export { Link, type LinkProps, type LinkUnderline } from './Link';
@@ -242,3 +244,16 @@ export {
   type VideoReadout
 } from './VideoControls';
 export { componentMessages, type ComponentMessageId, type ComponentMessages } from './messages';
+export {
+  Chart,
+  type ChartProps,
+  type ChartKind,
+  type ChartPoint,
+  type ChartRow,
+  type ChartScale,
+  type ChartSeries,
+  type ChartSpec,
+  type ChartXAxis,
+  type ChartYAxis
+} from './Chart';
+export { describeChart, type ChartSay } from './chart/describe';
