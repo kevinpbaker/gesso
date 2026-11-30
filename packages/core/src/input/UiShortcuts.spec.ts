@@ -232,6 +232,16 @@ describe('UiShortcutRegistry', () => {
       expect(registry.handleKey('n', mods(), row)).toBe(true);
     });
 
+    it('takes a function key inside a field: it types nothing', () => {
+      const { field } = tree();
+      const registry = new UiShortcutRegistry();
+      const run = vi.fn();
+      registry.register({ keys: 'F9', label: 'Insert the next tag', run });
+
+      expect(registry.handleKey('F9', mods(), field)).toBe(true);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
     it('still takes a modified key inside a field', () => {
       const { field } = tree();
       const registry = new UiShortcutRegistry();

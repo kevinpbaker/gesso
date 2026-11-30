@@ -256,7 +256,8 @@ export class UiShortcutRegistry {
    *
    * Four things take a shortcut out: its scope does not contain the
    * focused node, its own `when` says no, for a shortcut with no
-   * modifier at all the focused node is somewhere text is being typed,
+   * modifier at all (and not on a function key, which types nothing)
+   * the focused node is somewhere text is being typed,
    * and for a bare Enter or Space the focused node is a button that
    * isn't the shortcut's own. The third keeps a single-letter shortcut
    * from making a text field unusable; the fourth keeps a list's Enter
@@ -340,7 +341,16 @@ function isPressing(steps: readonly UiShortcutStep[]): boolean {
 
 /** A press with no modifier at all: an ordinary character. */
 function isBare(step: UiShortcutStep): boolean {
-  return !step.mod && !step.ctrl && !step.meta && !step.alt;
+  return !step.mod && !step.ctrl && !step.meta && !step.alt && !isFunctionKey(step.key);
+}
+
+/**
+ * F1 to F24: keys that type nothing, so a field has no use for them and
+ * a shortcut on one works while typing, as F9 inserting a tag does in a
+ * translation editor.
+ */
+function isFunctionKey(key: string): boolean {
+  return /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
 }
 
 /**

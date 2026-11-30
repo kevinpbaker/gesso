@@ -50,7 +50,9 @@ shortcut on Tab is not also a tab navigation.
 A shortcut with no modifier at all is skipped while a text field has
 focus. Without that rule an application with `n` for "new note" becomes
 an application you cannot type the letter n into, which is the failure
-every home-grown key handler eventually ships.
+every home-grown key handler eventually ships. A function key (F1 to
+F24) is the exception: it types nothing, so F9 for "insert the next
+tag" works with the caret in a field.
 
 Pressing isn't a shortcut either. A bare Enter or Space is skipped
 while a button or link has focus, unless the shortcut is that control's
