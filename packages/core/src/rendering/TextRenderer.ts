@@ -3,7 +3,8 @@ import type { LayoutBox } from '../layout/LayoutTypes';
 import type { UiColor } from '../properties/UiColor';
 import type { Canvas2DContext } from './canvas2d/Canvas2DContext';
 import type { PaintState, PaintTextSpan } from './PaintState';
-import type { UiTextDecorationStyle } from '../properties/UiTextStyle';
+import type { UiTextBackgroundPadding, UiTextDecorationStyle } from '../properties/UiTextStyle';
+import { SPILL } from './FrameDamage';
 import { colorToCss } from './PaintState';
 import { fontStackFor } from './FontStacks';
 
@@ -481,7 +482,14 @@ export type SpanPaint = Pick<
  *
  * A background fills the line box rather than the glyph box, as a CSS
  * inline background does, so two adjacent runs of the same colour read
- * as one band.
+ * as one band. A run's `backgroundPadding` grows it past that box (or,
+ * negative, shrinks it toward the glyphs) and `backgroundRadius` rounds
+ * it, which is a tag chip; the hover wash takes the same shape, so a
+ * chip that is a link lights up as a chip. Padding is paint only: no
+ * glyph or caret position moves for it, and it reaches at most `SPILL`
+ * past the run, the furthest a node's paint is redrawn past its box.
+ * Each piece of a run is its own shape: a run broken across two lines
+ * is two rounded rectangles, as CSS's `box-decoration-break: clone`.
  */
 export function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[] {
   if (state.spans === undefined) {
@@ -492,28 +500,44 @@ export function textRunBackgrounds(placements: readonly TextLinePlacement[], sta
     if (placement.runs === undefined) {
       continue;
     }
-    for (const run of placement.runs) {
+    const runs = placement.runs;
+    for (let i = 0; i < runs.length; i++) {
+      const run = runs[i];
       const span = spanOf(state, run.span);
       if (span === undefined) {
         continue;
       }
-      if (span.backgroundColor !== undefined) {
-        rects.push({
-          x: run.x,
-          y: placement.y,
-          width: run.width,
-          height: placement.height,
-          color: span.backgroundColor
-        });
+      // Pieces of one run that touch on a line are one shape: a run a
+      // line cuts in two by direction is still one chip.
+      let right = run.x + run.width;
+      while (i + 1 < runs.length && runs[i + 1].span === run.span && Math.abs(runs[i + 1].x - right) < 0.5) {
+        i++;
+        right = runs[i].x + runs[i].width;
       }
-      if (run.span === state.linkHover && span.link !== undefined) {
+      const hovered = run.span === state.linkHover && span.link !== undefined;
+      if (span.backgroundColor === undefined && !hovered) {
+        continue;
+      }
+      const runWidth = right - run.x;
+      const [padX, padY] = backgroundPaddingOf(span.backgroundPadding);
+      const width = Math.max(0, runWidth + 2 * padX);
+      const height = Math.max(0, placement.height + 2 * padY);
+      const radius =
+        span.backgroundRadius !== undefined && span.backgroundRadius > 0 ? span.backgroundRadius : undefined;
+      const x = run.x + (runWidth - width) / 2;
+      const y = placement.y + (placement.height - height) / 2;
+      if (span.backgroundColor !== undefined) {
+        rects.push({ x, y, width, height, color: span.backgroundColor, radius });
+      }
+      if (hovered) {
         const color = span.color ?? state.textColor;
         rects.push({
-          x: run.x,
-          y: placement.y,
-          width: run.width,
-          height: placement.height,
-          color: { r: color.r, g: color.g, b: color.b, a: color.a * LINK_HOVER_ALPHA }
+          x,
+          y,
+          width,
+          height,
+          color: { r: color.r, g: color.g, b: color.b, a: color.a * LINK_HOVER_ALPHA },
+          radius
         });
       }
     }
@@ -591,6 +615,22 @@ export function textRunDecorations(placements: readonly TextLinePlacement[], sta
 }
 
 const EMPTY_RECTS: readonly TextRunRect[] = [];
+
+/** A run's background padding across and down, each held to `SPILL` either way. */
+function backgroundPaddingOf(padding: UiTextBackgroundPadding | undefined): [number, number] {
+  if (padding === undefined) {
+    return NO_PADDING;
+  }
+  const x = typeof padding === 'number' ? padding : (padding.x ?? 0);
+  const y = typeof padding === 'number' ? padding : (padding.y ?? 0);
+  return [heldPadding(x), heldPadding(y)];
+}
+
+const NO_PADDING: [number, number] = [0, 0];
+
+function heldPadding(value: number): number {
+  return Number.isFinite(value) ? Math.max(-SPILL, Math.min(SPILL, value)) : 0;
+}
 
 function push(
   rects: TextRunRect[],

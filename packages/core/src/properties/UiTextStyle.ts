@@ -149,6 +149,15 @@ export interface UiTextSpan extends UiTextMetrics {
   readonly text: string;
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
+  /** Rounds the background's corners, in pixels. Paint only. */
+  readonly backgroundRadius?: number;
+  /**
+   * Grows the background past the run, in pixels: one number for every
+   * side, or `x` and `y` apart; negative shrinks it. Paint only, so it
+   * moves no glyph and no caret position: horizontal padding overlaps
+   * the text either side unless that text leaves room for it.
+   */
+  readonly backgroundPadding?: UiTextBackgroundPadding;
   readonly textDecoration?: UiTextDecoration;
   /** How this run's decoration is drawn; the node's `textDecorationStyle` when absent. Paint only. */
   readonly textDecorationStyle?: UiTextDecorationStyle;
@@ -166,12 +175,17 @@ export interface UiTextSpan extends UiTextMetrics {
   readonly atomic?: boolean;
 }
 
+/** How far a run's background reaches past its text: every side, or across and down apart. */
+export type UiTextBackgroundPadding = number | { readonly x?: number; readonly y?: number };
+
 /** A span placed in the flattened text: the same fields, plus where it is. */
 export interface UiResolvedTextSpan extends UiTextMetrics {
   readonly start: number;
   readonly end: number;
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
+  readonly backgroundRadius?: number;
+  readonly backgroundPadding?: UiTextBackgroundPadding;
   readonly textDecoration?: UiTextDecoration;
   readonly textDecorationStyle?: UiTextDecorationStyle;
   readonly textDecorationColor?: UiColorValue;
@@ -250,6 +264,8 @@ export function flattenTextSpans(spans: readonly UiTextSpan[]): UiSpannedText {
       hidden: span.hidden,
       color: span.color,
       backgroundColor: span.backgroundColor,
+      backgroundRadius: span.backgroundRadius,
+      backgroundPadding: span.backgroundPadding,
       textDecoration: span.textDecoration,
       textDecorationStyle: span.textDecorationStyle,
       textDecorationColor: span.textDecorationColor,
@@ -535,8 +551,9 @@ export function textSpansEqual(a: readonly UiTextSpan[] | undefined, b: readonly
 
 /**
  * Whether two lists of runs are the same text, set the same way, and
- * differ at most in colour, background and decoration (its lines, their
- * style and colour), which are drawn rather than measured.
+ * differ at most in colour, background (its padding and radius too) and
+ * decoration (its lines, their style and colour), which are drawn
+ * rather than measured.
  */
 export function spansDifferOnlyInPaint(
   a: readonly UiTextSpan[] | undefined,
@@ -581,12 +598,24 @@ function spansEqual(a: UiTextSpan, b: UiTextSpan): boolean {
     a.hidden === b.hidden &&
     colorValueEqual(a.color, b.color) &&
     colorValueEqual(a.backgroundColor, b.backgroundColor) &&
+    a.backgroundRadius === b.backgroundRadius &&
+    paddingEqual(a.backgroundPadding, b.backgroundPadding) &&
     a.textDecoration === b.textDecoration &&
     a.textDecorationStyle === b.textDecorationStyle &&
     colorValueEqual(a.textDecorationColor, b.textDecorationColor) &&
     a.link === b.link &&
     a.atomic === b.atomic
   );
+}
+
+function paddingEqual(a: UiTextBackgroundPadding | undefined, b: UiTextBackgroundPadding | undefined): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (typeof a !== 'object' || typeof b !== 'object') {
+    return false;
+  }
+  return a.x === b.x && a.y === b.y;
 }
 
 function colorValueEqual(a: UiColorValue | undefined, b: UiColorValue | undefined): boolean {

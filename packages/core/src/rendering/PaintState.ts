@@ -26,6 +26,7 @@ import type {
   UiFontVariant,
   UiTextDecoration,
   UiTextDecorationStyle,
+  UiTextBackgroundPadding,
   UiTextLink,
   UiTextMetrics,
   UiResolvedTextSpan
@@ -157,6 +158,8 @@ export interface PaintTextSpan extends UiTextMetrics {
   readonly end: number;
   readonly color?: UiColor;
   readonly backgroundColor?: UiColor;
+  readonly backgroundRadius?: number;
+  readonly backgroundPadding?: UiTextBackgroundPadding;
   readonly textDecoration?: UiTextDecoration;
   readonly textDecorationStyle?: UiTextDecorationStyle;
   readonly textDecorationColor?: UiColor;
@@ -488,6 +491,8 @@ function resolvePaintSpans(node: UiNode, spans: readonly UiResolvedTextSpan[]): 
     hidden: span.hidden,
     color: resolveColorValue(node, span.color),
     backgroundColor: resolveColorValue(node, span.backgroundColor),
+    backgroundRadius: span.backgroundRadius,
+    backgroundPadding: span.backgroundPadding,
     textDecoration: span.textDecoration,
     textDecorationStyle: span.textDecorationStyle,
     textDecorationColor: resolveColorValue(node, span.textDecorationColor),

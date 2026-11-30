@@ -680,17 +680,25 @@ interface UiTextSpan extends UiTextMetrics {
   readonly text: string;
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
+  readonly backgroundRadius?: number;
+  readonly backgroundPadding?: UiTextBackgroundPadding;
   readonly textDecoration?: UiTextDecoration;
   readonly textDecorationStyle?: UiTextDecorationStyle;
   readonly textDecorationColor?: UiColorValue;
   readonly link?: UiTextLink;
   readonly atomic?: boolean;
 }
+type UiTextBackgroundPadding = number | {
+  readonly x?: number;
+  readonly y?: number;
+};
 interface UiResolvedTextSpan extends UiTextMetrics {
   readonly start: number;
   readonly end: number;
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
+  readonly backgroundRadius?: number;
+  readonly backgroundPadding?: UiTextBackgroundPadding;
   readonly textDecoration?: UiTextDecoration;
   readonly textDecorationStyle?: UiTextDecorationStyle;
   readonly textDecorationColor?: UiColorValue;
@@ -1933,6 +1941,8 @@ interface PaintTextSpan extends UiTextMetrics {
   readonly end: number;
   readonly color?: UiColor;
   readonly backgroundColor?: UiColor;
+  readonly backgroundRadius?: number;
+  readonly backgroundPadding?: UiTextBackgroundPadding;
   readonly textDecoration?: UiTextDecoration;
   readonly textDecorationStyle?: UiTextDecorationStyle;
   readonly textDecorationColor?: UiColor;
@@ -5651,6 +5661,7 @@ export {
   UiSourceLocation,
   UiSpacing,
   UiSpannedText,
+  UiTextBackgroundPadding,
   UiTextChangeEvent,
   UiTextDecoration,
   UiTextDecorationStyle,
@@ -6645,6 +6656,7 @@ import {
   UiSourceLocation,
   UiSpacing,
   UiSpannedText,
+  UiTextBackgroundPadding,
   UiTextChangeEvent,
   UiTextDecoration,
   UiTextDecorationStyle,
@@ -7659,6 +7671,7 @@ export {
   UiSpringToken,
   UiSubgridAxis,
   UiTextAlign,
+  UiTextBackgroundPadding,
   UiTextChangeEvent,
   UiTextDecoration,
   UiTextDecorationStyle,

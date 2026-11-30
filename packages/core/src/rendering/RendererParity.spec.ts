@@ -768,6 +768,40 @@ describe('renderer parity: Canvas2D and WebGPU paint the same draws', () => {
     expect(draws.filter(d => d.kind === 'fill' && d.color === cssColorKey('#0060d0')).length).toBeGreaterThan(5);
   });
 
+  it('a field of tag chips: atomic runs with padded, rounded backgrounds', () => {
+    const h = harness();
+    const root = h.createNode('app', UiNodeType.Column);
+    root.setProperty('width', 260);
+    const chip = {
+      atomic: true,
+      color: '#0a58ca',
+      backgroundColor: '#e3ecff',
+      backgroundRadius: 4,
+      backgroundPadding: { x: 2, y: -2 }
+    };
+    const para = box(
+      h,
+      'para',
+      {
+        spans: [
+          { text: 'Click ' },
+          { text: '<b>', ...chip },
+          { text: 'Save' },
+          { text: '</b>', ...chip },
+          { text: ' now' }
+        ],
+        fontSize: 13,
+        color: '#111111'
+      },
+      UiNodeType.Text
+    );
+    h.append(root, para);
+    const draws = expectParity(h, root);
+    const chips = draws.filter(d => d.kind === 'fill' && d.color === cssColorKey('#e3ecff'));
+    expect(chips).toHaveLength(2);
+    expect(chips.every(d => d.radius === 4)).toBe(true);
+  });
+
   it('a selection spanning two wrapped paragraphs', () => {
     const h = harness();
     const root = h.createNode('app', UiNodeType.Column);

@@ -43,6 +43,7 @@ did.
 | `letterSpacing`                             | Tracking, for this run only                        |
 | `hidden`                                    | Keeps the run in the text but draws nothing for it |
 | `color`, `backgroundColor`                  | A value or a theme token, resolved per run         |
+| `backgroundRadius`, `backgroundPadding`     | Round the background and grow it past the run      |
 | `textDecoration`                            | `underline`, `line-through`, or both               |
 | `textDecorationStyle`                       | `solid`, `wavy`, `dotted` or `dashed`              |
 | `textDecorationColor`                       | The lines' own colour, a value or a theme token    |
@@ -50,9 +51,9 @@ did.
 
 The first eight change how wide the run measures, so a paragraph is
 laid out again when one of them changes. The rest do not: a run that
-changed only its colour, its background, its underline (its style and
-colour included) or its handler is repainted from the lines the layout
-already found.
+changed only its colour, its background (its padding and radius
+included), its underline (its style and colour included) or its handler
+is repainted from the lines the layout already found.
 
 ## Spelling and review marks
 
@@ -244,16 +245,18 @@ must never break: a tag in a translation, a mention, a reference to a
 cell.
 
 ```tsx
+const chip = {
+  atomic: true,
+  color: 'controlAccent',
+  backgroundColor: 'controlBackground',
+  backgroundRadius: 4,
+  backgroundPadding: { x: 2, y: -2 }
+} as const;
+
 <editabletext
   value={'Click <b>Save</b> now'}
-  spans={[
-    { text: 'Click ' },
-    { text: '<b>', atomic: true, color: 'controlAccent', backgroundColor: 'controlBackground' },
-    { text: 'Save' },
-    { text: '</b>', atomic: true, color: 'controlAccent', backgroundColor: 'controlBackground' },
-    { text: ' now' }
-  ]}
-/>
+  spans={[{ text: 'Click ' }, { text: '<b>', ...chip }, { text: 'Save' }, { text: '</b>', ...chip }, { text: ' now' }]}
+/>;
 ```
 
 - **Arrows** cross an atomic run in one step, by character and by
@@ -275,6 +278,29 @@ A selection that covers part of an atomic run is deleted as selected,
 so an application that needs whole runs (a translation tool removing
 tags) widens what it reads back to whole runs itself. On a `<text>`,
 `atomic` does nothing.
+
+## Chips
+
+A run's background fills its line box, a bare rectangle tight to the
+glyphs on either side. Two paint-only fields make it a chip:
+
+- **`backgroundRadius`** rounds its corners, in pixels.
+- **`backgroundPadding`** grows it past the run: one number for every
+  side, or `{ x, y }` for across and down apart. Negative shrinks it,
+  which is how a chip sits inside a tall line rather than filling it
+  (`y: -2` on a 20-pixel line).
+
+Padding moves nothing. The run is measured, broken and hit as before,
+and every caret position is where it was, so **horizontal padding
+overlaps the text either side unless that text leaves room**: a space
+beside the chip, or the chip's own text written with room inside it
+(`' <b> '`). Padding is held to 8 pixels either way, the furthest past
+its box a node's paint is redrawn, and a field's edge clips a chip that
+grows past it. A link with a chip's shape lights up in that shape under
+the pointer.
+
+A run broken across two lines is two chips, each rounded, as CSS's
+`box-decoration-break: clone` draws it.
 
 ## What is not here
 
