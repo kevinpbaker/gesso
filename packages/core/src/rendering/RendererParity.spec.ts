@@ -730,6 +730,44 @@ describe('renderer parity: Canvas2D and WebGPU paint the same draws', () => {
     expect(draws.filter(d => d.kind === 'fill').length).toBeGreaterThan(3);
   });
 
+  it('styled decorations: a wavy spelling mark, dotted and dashed lines, in colours of their own', () => {
+    const h = harness();
+    const root = h.createNode('app', UiNodeType.Column);
+    root.setProperty('width', 260);
+    const para = box(
+      h,
+      'para',
+      {
+        spans: [
+          { text: 'A ' },
+          {
+            text: 'mispelled',
+            textDecoration: 'underline',
+            textDecorationStyle: 'wavy',
+            textDecorationColor: '#d00000'
+          },
+          { text: ' word, ' },
+          {
+            text: 'a hint',
+            textDecoration: 'underline',
+            textDecorationStyle: 'dotted',
+            textDecorationColor: '#0060d0'
+          },
+          { text: ' and ' },
+          { text: 'a cut', textDecoration: 'line-through', textDecorationStyle: 'dashed' }
+        ],
+        fontSize: 14,
+        color: '#111111'
+      },
+      UiNodeType.Text
+    );
+    h.append(root, para);
+    const draws = expectParity(h, root);
+    // The wave's strokes, the dots and the dashes are each a fill.
+    expect(draws.filter(d => d.kind === 'fill' && d.color === cssColorKey('#d00000')).length).toBeGreaterThan(10);
+    expect(draws.filter(d => d.kind === 'fill' && d.color === cssColorKey('#0060d0')).length).toBeGreaterThan(5);
+  });
+
   it('a selection spanning two wrapped paragraphs', () => {
     const h = harness();
     const root = h.createNode('app', UiNodeType.Column);

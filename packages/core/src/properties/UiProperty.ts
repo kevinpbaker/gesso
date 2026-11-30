@@ -23,6 +23,7 @@ import type {
   UiFontStyle,
   UiFontVariant,
   UiTextDecoration,
+  UiTextDecorationStyle,
   UiTextSpan,
   UiTextStyle
 } from './UiTextStyle';
@@ -1063,6 +1064,33 @@ export const UiProperties = {
     affects: P,
     environmentKey: UiEnvironmentKeys.textStyle as UiEnvironmentKey<unknown>,
     resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).textDecoration ?? 'none'
+  }),
+
+  /**
+   * How the decoration lines are drawn: `solid`, `wavy` (a spelling
+   * mark), `dotted` or `dashed`. Paint only, like `textDecoration`.
+   */
+  textDecorationStyle: defineProperty<UiTextDecorationStyle>({
+    name: 'textDecorationStyle',
+    defaultValue: 'solid',
+    inherited: true,
+    affects: P,
+    environmentKey: UiEnvironmentKeys.textStyle as UiEnvironmentKey<unknown>,
+    resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).textDecorationStyle ?? 'solid'
+  }),
+
+  /**
+   * The decoration lines' colour, a theme token or a colour; unset, the
+   * lines take the text's colour. Paint only.
+   */
+  textDecorationColor: defineProperty<UiColorValue | undefined>({
+    name: 'textDecorationColor',
+    defaultValue: undefined,
+    inherited: true,
+    affects: P,
+    environmentKey: UiEnvironmentKeys.textStyle as UiEnvironmentKey<unknown>,
+    resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).textDecorationColor,
+    compare: colorValuesEqual
   }),
 
   /**

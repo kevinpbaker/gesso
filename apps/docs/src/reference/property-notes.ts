@@ -339,6 +339,14 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Text',
     note: 'Lines drawn with the text: `underline`, `line-through`, or both. Paint only.'
   },
+  textDecorationStyle: {
+    group: 'Text',
+    note: 'How the decoration lines are drawn: `solid`, `wavy`, `dotted` or `dashed`. Paint only.'
+  },
+  textDecorationColor: {
+    group: 'Text',
+    note: "The decoration lines' colour, a theme token or a colour; unset, the text's. Paint only."
+  },
   lang: {
     group: 'Text',
     note: "The text's language, a BCP 47 tag; unset is the page's. Picks per-language glyph forms where the canvas can, and reaches the editing field and the semantics mirror."

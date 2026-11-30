@@ -650,6 +650,8 @@ interface UiTextStyle {
   readonly fontVariant?: UiFontVariant;
   readonly fontKerning?: UiFontKerning;
   readonly textDecoration?: UiTextDecoration;
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  readonly textDecorationColor?: UiColorValue;
   readonly lang?: string;
 }
 type UiFontStyle = 'normal' | 'italic' | 'oblique';
@@ -657,6 +659,7 @@ type UiFontStretch = 'ultra-condensed' | 'extra-condensed' | 'condensed' | 'semi
 type UiFontVariant = 'normal' | 'small-caps';
 type UiFontKerning = 'auto' | 'normal' | 'none';
 type UiTextDecoration = 'none' | 'underline' | 'line-through' | 'underline line-through';
+type UiTextDecorationStyle = 'solid' | 'wavy' | 'dotted' | 'dashed';
 interface UiTextMetrics {
   readonly fontFamily?: string;
   readonly fontSize?: number;
@@ -678,6 +681,8 @@ interface UiTextSpan extends UiTextMetrics {
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  readonly textDecorationColor?: UiColorValue;
   readonly link?: UiTextLink;
   readonly atomic?: boolean;
 }
@@ -687,6 +692,8 @@ interface UiResolvedTextSpan extends UiTextMetrics {
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  readonly textDecorationColor?: UiColorValue;
   readonly link?: UiTextLink;
   readonly atomic?: boolean;
 }
@@ -1459,6 +1466,8 @@ declare const UiProperties: {
   readonly fontVariant: UiPropertyDefinition<UiFontVariant>;
   readonly fontKerning: UiPropertyDefinition<UiFontKerning>;
   readonly textDecoration: UiPropertyDefinition<UiTextDecoration>;
+  readonly textDecorationStyle: UiPropertyDefinition<UiTextDecorationStyle>;
+  readonly textDecorationColor: UiPropertyDefinition<UiColorValue | undefined>;
   readonly lang: UiPropertyDefinition<string | undefined>;
   readonly spans: UiPropertyDefinition<readonly UiTextSpan[] | undefined>;
   readonly verticalAlign: UiPropertyDefinition<UiVerticalAlign | undefined>;
@@ -1589,7 +1598,7 @@ type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
 type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen'>;
-type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'lang'>;
+type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
 type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide'>;
@@ -1898,6 +1907,8 @@ interface PaintState {
   fontKerning: UiFontKerning;
   lang: string;
   textDecoration: UiTextDecoration;
+  textDecorationStyle: UiTextDecorationStyle;
+  textDecorationColor: UiColor | undefined;
   textColor: UiColor;
   textAlign: TextAlign;
   verticalAlign: VerticalAlign;
@@ -1923,6 +1934,8 @@ interface PaintTextSpan extends UiTextMetrics {
   readonly color?: UiColor;
   readonly backgroundColor?: UiColor;
   readonly textDecoration?: UiTextDecoration;
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  readonly textDecorationColor?: UiColor;
   readonly link?: UiTextLink;
 }
 declare const DEFAULT_FONT_SIZE = 14;
@@ -1967,6 +1980,8 @@ interface TextRunRect {
   width: number;
   height: number;
   color: UiColor;
+  radius?: number;
+  rotation?: number;
 }
 declare function layoutTextLines(box: LayoutBox, state: PaintState, measurer: TextMeasurer): TextLinePlacement[];
 declare function buildFontString(state: Pick<PaintState, 'fontWeight' | 'fontSize' | 'fontFamily'> & {
@@ -1988,7 +2003,7 @@ declare function runCanvasStyleInto(request: TextRunStyle & {
 declare function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void;
 declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void;
 declare function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void;
-type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'lang' | 'textDecoration' | 'linkHover'>;
+type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
 declare function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare function textRunDecorations(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare class EditableLayout {
@@ -5638,6 +5653,7 @@ export {
   UiSpannedText,
   UiTextChangeEvent,
   UiTextDecoration,
+  UiTextDecorationStyle,
   UiTextInput,
   UiTextInputState,
   UiTextLink,
@@ -6631,6 +6647,7 @@ import {
   UiSpannedText,
   UiTextChangeEvent,
   UiTextDecoration,
+  UiTextDecorationStyle,
   UiTextInput,
   UiTextInputState,
   UiTextLink,
@@ -7644,6 +7661,7 @@ export {
   UiTextAlign,
   UiTextChangeEvent,
   UiTextDecoration,
+  UiTextDecorationStyle,
   UiTextDirection,
   UiTextLink,
   UiTextMetrics,

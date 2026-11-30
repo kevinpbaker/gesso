@@ -392,7 +392,7 @@ function fontOf(paint: PaintState): string {
 
 /** Everything else `drawText` reads that places or decorates the glyphs. */
 function styleOf(paint: PaintState): string {
-  return `${paint.letterSpacing}|${paint.fontKerning}|${paint.lang}|${paint.textDecoration}|${paint.textAlign}|${paint.verticalAlign}|${paint.textWrap}|${paint.maxLines}|${paint.textOverflow}|${paint.rtl}`;
+  return `${paint.letterSpacing}|${paint.fontKerning}|${paint.lang}|${paint.textDecoration}|${paint.textDecorationStyle}|${paint.textDecorationColor === undefined ? '' : colorToCss(paint.textDecorationColor)}|${paint.textAlign}|${paint.verticalAlign}|${paint.textWrap}|${paint.maxLines}|${paint.textOverflow}|${paint.rtl}`;
 }
 
 /** How far past its line box, as a share of the font size, a glyph's ink may reach. */

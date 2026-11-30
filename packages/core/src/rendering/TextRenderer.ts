@@ -3,6 +3,7 @@ import type { LayoutBox } from '../layout/LayoutTypes';
 import type { UiColor } from '../properties/UiColor';
 import type { Canvas2DContext } from './canvas2d/Canvas2DContext';
 import type { PaintState, PaintTextSpan } from './PaintState';
+import type { UiTextDecorationStyle } from '../properties/UiTextStyle';
 import { colorToCss } from './PaintState';
 import { fontStackFor } from './FontStacks';
 
@@ -45,7 +46,7 @@ export interface PlacedTextRun {
 
 /**
  * A rectangle drawn with the text: a run's background, an underline, a
- * strikethrough.
+ * strikethrough, or one dot, dash or stroke of a styled one.
  *
  * Both renderers fill these and neither computes them, which is what
  * keeps the two in step: a decoration that moved would move in both
@@ -57,6 +58,13 @@ export interface TextRunRect {
   width: number;
   height: number;
   color: UiColor;
+  /** Corner radius, at most half the shorter side; square corners when absent. */
+  radius?: number;
+  /**
+   * A turn about the rectangle's centre, in radians, clockwise on
+   * screen: one stroke of a wavy line. Absent is level.
+   */
+  rotation?: number;
 }
 
 /** How much of the hovered link's own colour washes behind it. */
@@ -393,8 +401,55 @@ export function drawTextLines(
 export function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void {
   for (const rect of rects) {
     ctx.fillStyle = colorToCss(rect.color);
-    ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+    const radius = rect.radius ?? 0;
+    if (rect.rotation === undefined) {
+      if (radius <= 0) {
+        ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      } else {
+        ctx.beginPath();
+        traceTextRect(ctx, rect.x, rect.y, rect.width, rect.height, radius);
+        ctx.fill();
+      }
+      continue;
+    }
+    // A stroke of a wavy line: turned about its centre, the way the
+    // WebGPU renderer turns the instance.
+    ctx.save();
+    ctx.translate(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    ctx.rotate(rect.rotation);
+    if (radius <= 0) {
+      ctx.fillRect(-rect.width / 2, -rect.height / 2, rect.width, rect.height);
+    } else {
+      ctx.beginPath();
+      traceTextRect(ctx, -rect.width / 2, -rect.height / 2, rect.width, rect.height, radius);
+      ctx.fill();
+    }
+    ctx.restore();
   }
+}
+
+/**
+ * A rounded rectangle as a path, by `arcTo` so it needs nothing newer
+ * than the renderer already uses. The radius is at most half the
+ * shorter side, as a box's is.
+ */
+function traceTextRect(
+  ctx: Canvas2DContext,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+): void {
+  const r = Math.min(radius, width / 2, height / 2);
+  const right = x + width;
+  const bottom = y + height;
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(right, y, right, bottom, r);
+  ctx.arcTo(right, bottom, x, bottom, r);
+  ctx.arcTo(x, bottom, x, y, r);
+  ctx.arcTo(x, y, right, y, r);
+  ctx.closePath();
 }
 
 /**
@@ -415,6 +470,8 @@ export type SpanPaint = Pick<
   | 'fontKerning'
   | 'lang'
   | 'textDecoration'
+  | 'textDecorationStyle'
+  | 'textDecorationColor'
   | 'linkHover'
 >;
 
@@ -467,13 +524,18 @@ export function textRunBackgrounds(placements: readonly TextLinePlacement[], sta
 /**
  * The lines drawn with a paragraph: underline and strikethrough, per
  * run where a run asks for them and across the whole paragraph where
- * the node does.
+ * the node does, each solid, wavy, dotted or dashed, in its own colour.
  *
  * The offsets are a fraction of the font size rather than the font's
  * own underline position, because a canvas font string cannot be asked
  * for that metric and `TextMetrics` does not carry it. They are
  * rounded to whole pixels so a hairline stays a hairline, and computed
- * here rather than in either renderer so the two cannot drift.
+ * here rather than in either renderer so the two cannot drift. A styled
+ * line is cut into its dots, dashes or strokes here too, as rectangles
+ * both renderers already fill.
+ *
+ * A run's style and colour are its own, else the node's; a colour that
+ * neither sets is the run's text colour, else the node's.
  *
  * A link the pointer is on is underlined whether or not it asked to
  * be, which is the hover state a link owes the person using it.
@@ -490,11 +552,12 @@ export function textRunDecorations(placements: readonly TextLinePlacement[], sta
         push(
           rects,
           paragraphDecoration,
+          state.textDecorationStyle ?? 'solid',
           placement.x,
           placement.width,
           placement.baselineY,
           state.fontSize,
-          state.textColor
+          state.textDecorationColor ?? state.textColor
         );
       }
       continue;
@@ -515,11 +578,12 @@ export function textRunDecorations(placements: readonly TextLinePlacement[], sta
       push(
         rects,
         decoration,
+        span?.textDecorationStyle ?? state.textDecorationStyle ?? 'solid',
         run.x,
         run.width,
         placement.baselineY,
         span?.fontSize ?? state.fontSize,
-        span?.color ?? state.textColor
+        span?.textDecorationColor ?? state.textDecorationColor ?? span?.color ?? state.textColor
       );
     }
   }
@@ -531,6 +595,7 @@ const EMPTY_RECTS: readonly TextRunRect[] = [];
 function push(
   rects: TextRunRect[],
   decoration: string,
+  style: UiTextDecorationStyle,
   x: number,
   width: number,
   baselineY: number,
@@ -539,10 +604,115 @@ function push(
 ): void {
   const thickness = Math.max(1, Math.round(fontSize / 14));
   if (decoration.includes('underline')) {
-    rects.push({ x, y: Math.round(baselineY + Math.max(1, fontSize * 0.08)), width, height: thickness, color });
+    pushLine(
+      rects,
+      style,
+      x,
+      width,
+      Math.round(baselineY + Math.max(1, fontSize * 0.08)),
+      true,
+      thickness,
+      fontSize,
+      color
+    );
   }
   if (decoration.includes('line-through')) {
-    rects.push({ x, y: Math.round(baselineY - fontSize * 0.28), width, height: thickness, color });
+    pushLine(rects, style, x, width, Math.round(baselineY - fontSize * 0.28), false, thickness, fontSize, color);
+  }
+}
+
+/**
+ * One decoration line from `x` to `x + width`, with its top at `top`.
+ *
+ * The pattern of a dotted, dashed or wavy line is laid from the line's
+ * own origin, not from the run's start, so two runs side by side that
+ * are both marked continue one pattern rather than each starting its
+ * own. A wavy underline hangs from `top`, the solid line's place, so it
+ * reaches no higher; a wavy line-through is centred on it.
+ */
+function pushLine(
+  rects: TextRunRect[],
+  style: UiTextDecorationStyle,
+  x: number,
+  width: number,
+  top: number,
+  under: boolean,
+  thickness: number,
+  fontSize: number,
+  color: UiColor
+): void {
+  const end = x + width;
+  if (width <= 0) {
+    return;
+  }
+  switch (style) {
+    case 'dotted': {
+      // Round dots one thickness across, a thickness apart, as a
+      // browser draws them. Only whole dots: a half dot reads as noise.
+      const period = 2 * thickness;
+      const radius = thickness >= 2 ? thickness / 2 : undefined;
+      for (let at = Math.ceil(x / period) * period; at + thickness <= end + 0.001; at += period) {
+        rects.push({ x: at, y: top, width: thickness, height: thickness, color, radius });
+      }
+      return;
+    }
+    case 'dashed': {
+      const dash = 3 * thickness;
+      const period = dash + 2 * thickness;
+      for (let at = Math.floor(x / period) * period; at < end; at += period) {
+        const from = Math.max(at, x);
+        const to = Math.min(at + dash, end);
+        if (to > from) {
+          rects.push({ x: from, y: top, width: to - from, height: thickness, color });
+        }
+      }
+      return;
+    }
+    case 'wavy': {
+      // A zigzag of strokes between a crest and a trough, each stroke
+      // a turned rectangle reaching half a thickness past its ends so
+      // the joints close. Each stroke runs at 45 degrees, half a wave
+      // wide, and the wave's whole height (strokes included) is about
+      // a fifth of the font size, as a browser's spelling mark is.
+      const height = Math.max(2 * thickness + 1, Math.round(fontSize * 0.2));
+      const half = height - thickness;
+      const crest = (under ? top + height / 2 : top + thickness / 2) - half / 2;
+      const levelAt = (n: number): number => (n % 2 === 0 ? crest : crest + half);
+      for (let n = Math.floor(x / half); n * half < end; n++) {
+        const a = n * half;
+        const b = a + half;
+        const from = Math.max(a, x);
+        const to = Math.min(b, end);
+        if (to <= from) {
+          continue;
+        }
+        const ya = levelAt(n);
+        const yb = levelAt(n + 1);
+        const y0 = ya + ((yb - ya) * (from - a)) / half;
+        const y1 = ya + ((yb - ya) * (to - a)) / half;
+        const run = to - from;
+        const length = Math.hypot(run, y1 - y0);
+        // Past a joint by half a thickness, so the stroke after it
+        // overlaps this one; not past the line's own ends.
+        const before = from === a ? thickness / 2 : 0;
+        const after = to === b ? thickness / 2 : 0;
+        const along = (after - before) / 2;
+        const cx = (from + to) / 2 + (along * run) / length;
+        const cy = (y0 + y1) / 2 + (along * (y1 - y0)) / length;
+        const long = length + before + after;
+        rects.push({
+          x: cx - long / 2,
+          y: cy - thickness / 2,
+          width: long,
+          height: thickness,
+          color,
+          rotation: Math.atan2(y1 - y0, run)
+        });
+      }
+      return;
+    }
+    default:
+      rects.push({ x, y: top, width, height: thickness, color });
   }
 }
 

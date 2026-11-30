@@ -44,12 +44,47 @@ did.
 | `hidden`                                    | Keeps the run in the text but draws nothing for it |
 | `color`, `backgroundColor`                  | A value or a theme token, resolved per run         |
 | `textDecoration`                            | `underline`, `line-through`, or both               |
+| `textDecorationStyle`                       | `solid`, `wavy`, `dotted` or `dashed`              |
+| `textDecorationColor`                       | The lines' own colour, a value or a theme token    |
 | `link`                                      | Makes the run pressable; see below                 |
 
 The first eight change how wide the run measures, so a paragraph is
-laid out again when one of them changes. The last three do not: a run
-that changed only its colour, its background, its underline or its
-handler is repainted from the lines the layout already found.
+laid out again when one of them changes. The rest do not: a run that
+changed only its colour, its background, its underline (its style and
+colour included) or its handler is repainted from the lines the layout
+already found.
+
+## Spelling and review marks
+
+`textDecorationStyle` draws a decoration line `wavy`, `dotted` or
+`dashed` instead of `solid`, and `textDecorationColor` gives it a
+colour of its own; unset, the line takes the run's text colour. Both
+are paint only, so marking a word costs a repaint and no layout. They
+are how an editor marks a misspelling, a grammar hint or a QA finding
+without changing the text:
+
+```tsx
+<editabletext
+  value={'Teh quick fox'}
+  spans={[
+    { text: 'Teh', textDecoration: 'underline', textDecorationStyle: 'wavy', textDecorationColor: 'danger' },
+    { text: ' quick ' },
+    { text: 'fox', textDecoration: 'underline', textDecorationStyle: 'dotted', textDecorationColor: 'primary' }
+  ]}
+  spellCheck={false}
+/>
+```
+
+Both are text props as well, inherited like `textDecoration`, for a
+whole element underlined one way. A run's own style and colour win
+over the element's; the colour then falls back to the run's text
+colour, then to the element's.
+
+A dotted, dashed or wavy pattern is laid from the paragraph's edge, not
+from each run's start, so two marked runs side by side continue one
+pattern. The lines are drawn from the font size, not the font's own
+underline metrics, which a canvas cannot read: a wave is about a fifth
+of the font size tall and hangs from where a solid underline sits.
 
 ## One string, whatever the runs
 

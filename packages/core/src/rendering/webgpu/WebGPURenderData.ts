@@ -1215,18 +1215,41 @@ export function buildRenderList(
         });
       };
 
-      /** The rectangles a paragraph's runs and decorations draw as fills. */
+      /**
+       * The rectangles a paragraph's runs and decorations draw as fills:
+       * rounded where a run's background asks, and turned about their
+       * centres for the strokes of a wavy line.
+       */
       const pushTextRects = (rects: readonly TextRunRect[]): void => {
         for (const rect of rects) {
           const color = parseColor(rect.color);
-          if (color !== undefined) {
-            pushContentRect(rect, color);
+          if (color === undefined) {
+            continue;
           }
+          const turn = rect.rotation;
+          if (turn === undefined) {
+            pushContentRect(rect, color, rect.radius ?? 0);
+            continue;
+          }
+          const cx = offsetX + rect.x + rect.width / 2;
+          const cy = offsetY + rect.y + rect.height / 2;
+          const cos = Math.cos(turn);
+          const sin = Math.sin(turn);
+          // The node's transform, then the turn about the centre.
+          const turned = multiplyTransform(nodeCtm, [
+            cos,
+            sin,
+            -sin,
+            cos,
+            cx - cx * cos + cy * sin,
+            cy - cx * sin - cy * cos
+          ]);
+          pushContentRect(rect, color, rect.radius ?? 0, turned);
         }
       };
 
-      /** A plain rectangle in the content box, clipped like the text. */
-      const pushContentRect = (box: LayoutBox, color: RgbaColor): void => {
+      /** A rectangle in the content box, clipped like the text. */
+      const pushContentRect = (box: LayoutBox, color: RgbaColor, radius = 0, transform: Affine = nodeCtm): void => {
         beginPrimitives(contentScissor);
         pushInstance(
           instanceData,
@@ -1235,11 +1258,11 @@ export function buildRenderList(
           box.width,
           box.height,
           color,
-          0,
+          radius,
           effectiveOpacity,
           0,
           PrimitiveKind.Fill,
-          nodeCtm,
+          transform,
           contentRounded
         );
       };

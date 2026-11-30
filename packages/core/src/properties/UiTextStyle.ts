@@ -30,6 +30,10 @@ export interface UiTextStyle {
   readonly fontVariant?: UiFontVariant;
   readonly fontKerning?: UiFontKerning;
   readonly textDecoration?: UiTextDecoration;
+  /** How the decoration lines are drawn; solid when absent. */
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  /** The decoration lines' colour, a theme token or a colour; the text's when absent. */
+  readonly textDecorationColor?: UiColorValue;
   /**
    * The language the text is in, as a BCP 47 tag (`ja`, `zh-Hans`,
    * `sr-Latn`). Absent means the page's own. It picks the glyph forms
@@ -73,6 +77,13 @@ export type UiFontKerning = 'auto' | 'normal' | 'none';
 
 /** Lines drawn with the text. Both may be asked for at once. */
 export type UiTextDecoration = 'none' | 'underline' | 'line-through' | 'underline line-through';
+
+/**
+ * How a decoration line is drawn, as CSS `text-decoration-style` names
+ * it, less `double`. `wavy` is the spelling mark; `dotted` and `dashed`
+ * suit a grammar or a review mark.
+ */
+export type UiTextDecorationStyle = 'solid' | 'wavy' | 'dotted' | 'dashed';
 
 /**
  * The fields of a style that change how wide its text measures.
@@ -139,6 +150,10 @@ export interface UiTextSpan extends UiTextMetrics {
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
+  /** How this run's decoration is drawn; the node's `textDecorationStyle` when absent. Paint only. */
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  /** This run's decoration colour; the node's `textDecorationColor`, then the run's text colour, when absent. Paint only. */
+  readonly textDecorationColor?: UiColorValue;
   readonly link?: UiTextLink;
   /**
    * In a field, the run is one unit to the caret: drawn, but never
@@ -158,6 +173,8 @@ export interface UiResolvedTextSpan extends UiTextMetrics {
   readonly color?: UiColorValue;
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  readonly textDecorationColor?: UiColorValue;
   readonly link?: UiTextLink;
   readonly atomic?: boolean;
 }
@@ -234,6 +251,8 @@ export function flattenTextSpans(spans: readonly UiTextSpan[]): UiSpannedText {
       color: span.color,
       backgroundColor: span.backgroundColor,
       textDecoration: span.textDecoration,
+      textDecorationStyle: span.textDecorationStyle,
+      textDecorationColor: span.textDecorationColor,
       link: span.link,
       atomic: span.atomic
     });
@@ -516,8 +535,8 @@ export function textSpansEqual(a: readonly UiTextSpan[] | undefined, b: readonly
 
 /**
  * Whether two lists of runs are the same text, set the same way, and
- * differ at most in colour, background and decoration, which are drawn
- * rather than measured.
+ * differ at most in colour, background and decoration (its lines, their
+ * style and colour), which are drawn rather than measured.
  */
 export function spansDifferOnlyInPaint(
   a: readonly UiTextSpan[] | undefined,
@@ -563,6 +582,8 @@ function spansEqual(a: UiTextSpan, b: UiTextSpan): boolean {
     colorValueEqual(a.color, b.color) &&
     colorValueEqual(a.backgroundColor, b.backgroundColor) &&
     a.textDecoration === b.textDecoration &&
+    a.textDecorationStyle === b.textDecorationStyle &&
+    colorValueEqual(a.textDecorationColor, b.textDecorationColor) &&
     a.link === b.link &&
     a.atomic === b.atomic
   );
@@ -600,6 +621,8 @@ export function textStylesEqual(a: UiTextStyle, b: UiTextStyle): boolean {
     a.fontVariant === b.fontVariant &&
     a.fontKerning === b.fontKerning &&
     a.textDecoration === b.textDecoration &&
+    a.textDecorationStyle === b.textDecorationStyle &&
+    colorValueEqual(a.textDecorationColor, b.textDecorationColor) &&
     a.lang === b.lang
   );
 }

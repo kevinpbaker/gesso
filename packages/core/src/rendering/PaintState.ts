@@ -25,6 +25,7 @@ import type {
   UiFontStyle,
   UiFontVariant,
   UiTextDecoration,
+  UiTextDecorationStyle,
   UiTextLink,
   UiTextMetrics,
   UiResolvedTextSpan
@@ -107,6 +108,10 @@ export interface PaintState {
   lang: string;
   /** Lines drawn with the whole paragraph; a run may override it. */
   textDecoration: UiTextDecoration;
+  /** How those lines are drawn; a run may override it. */
+  textDecorationStyle: UiTextDecorationStyle;
+  /** Their colour, resolved; undefined draws them in the text's. A run may override it. */
+  textDecorationColor: UiColor | undefined;
   textColor: UiColor;
   textAlign: TextAlign;
   verticalAlign: VerticalAlign;
@@ -153,6 +158,8 @@ export interface PaintTextSpan extends UiTextMetrics {
   readonly color?: UiColor;
   readonly backgroundColor?: UiColor;
   readonly textDecoration?: UiTextDecoration;
+  readonly textDecorationStyle?: UiTextDecorationStyle;
+  readonly textDecorationColor?: UiColor;
   readonly link?: UiTextLink;
 }
 
@@ -324,6 +331,8 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   );
   out.linkHover = out.spans === undefined ? -1 : linkHoverOf(node);
   out.textDecoration = resolveProperty(node, UiProperties.textDecoration);
+  out.textDecorationStyle = resolveProperty(node, UiProperties.textDecorationStyle);
+  out.textDecorationColor = resolveColor(node, UiProperties.textDecorationColor);
   out.textColor = resolveColor(node, UiProperties.color) ?? UiBasicColors.black;
   out.textAlign = normalizeTextAlign(resolveProperty(node, UiProperties.textAlign));
   out.verticalAlign = normalizeVerticalAlign(resolveString(node, 'verticalAlign'));
@@ -436,6 +445,8 @@ function resetTextStyle(out: PaintState): void {
   out.fontKerning = 'auto';
   out.lang = '';
   out.textDecoration = 'none';
+  out.textDecorationStyle = 'solid';
+  out.textDecorationColor = undefined;
   out.spans = undefined;
   out.linkHover = -1;
 }
@@ -478,6 +489,8 @@ function resolvePaintSpans(node: UiNode, spans: readonly UiResolvedTextSpan[]): 
     color: resolveColorValue(node, span.color),
     backgroundColor: resolveColorValue(node, span.backgroundColor),
     textDecoration: span.textDecoration,
+    textDecorationStyle: span.textDecorationStyle,
+    textDecorationColor: resolveColorValue(node, span.textDecorationColor),
     link: span.link
   }));
   paintSpans.set(spans, { theme, spans: resolved });
@@ -641,6 +654,8 @@ export function createPaintState(): PaintState {
     fontKerning: 'auto',
     lang: '',
     textDecoration: 'none',
+    textDecorationStyle: 'solid',
+    textDecorationColor: undefined,
     textColor: DEFAULT_TEXT_COLOR,
     textAlign: 'start',
     verticalAlign: 'top',

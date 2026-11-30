@@ -199,6 +199,8 @@ export type TypographyProps = PropsOf<
   | 'fontVariant'
   | 'fontKerning'
   | 'textDecoration'
+  | 'textDecorationStyle'
+  | 'textDecorationColor'
   | 'lang'
 >;
 
