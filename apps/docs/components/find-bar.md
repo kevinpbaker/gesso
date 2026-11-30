@@ -98,6 +98,19 @@ gets the shortcut with nothing to configure. This page's example runs
 in an embedded canvas, where the page around it keeps its own find, so
 the button is the reliable way in here.
 
+## Replace
+
+Given a [find source](/interaction/find#a-source-of-your-own) that can
+replace, the bar grows a second row: a field for the replacement,
+Replace and Replace all, and what the last one did ("Replaced 12"). A
+toggle at the bar's start (`⌄`) shows and hides that row, and
+`FindService.openReplace()` opens the bar with it showing, for an
+application's own Find and Replace shortcut. With no source, or one
+that cannot replace, neither the toggle nor the row is there.
+
+`Aa` beside the counter makes case matter, for the tree and a source
+alike.
+
 ## Keyboard
 
 The bar is a row of ordinary tab stops: the query field, then the two
@@ -109,6 +122,14 @@ step buttons, then the close button. These keys are bound on the field.
 | `Shift`+`Enter` | Goes to the previous match |
 | `Escape`        | Closes the session         |
 
+In the replace field:
+
+| Key           | What it does                                   |
+| ------------- | ---------------------------------------------- |
+| `Enter`       | Replaces the active match and goes to the next |
+| `Mod`+`Enter` | Replaces every match                           |
+| `Escape`      | Closes the session                             |
+
 Enter steps rather than submitting because a single line field has
 nothing to submit to. Both directions wrap: the last match is followed
 by the first.
@@ -118,13 +139,14 @@ apply whether or not the bar has focus.
 
 ## Semantics
 
-| What    | Value                                                                        |
-| ------- | ---------------------------------------------------------------------------- |
-| Role    | `search` on the bar, named `Find on page`                                    |
-| Field   | `searchbox` named `Find`, whose value is the query                           |
-| Buttons | `Previous match`, `Next match` and `Close find`, in that order               |
-| Counter | Plain text, `n of m`, or `No results` when the query matched nothing         |
-| Hidden  | While no session is running the bar is invisible and emits no records at all |
+| What    | Value                                                                                                                       |
+| ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Role    | `search` on the bar, named `Find on page`                                                                                   |
+| Field   | `searchbox` named `Find`, whose value is the query                                                                          |
+| Buttons | `Previous match`, `Next match` and `Close find`, in that order; before them `Match case`, pressed while on                  |
+| Replace | A `Replace` toggle, expanded while its row shows; a `textbox` named `Replace with`, and `Replace` and `Replace all` buttons |
+| Counter | Plain text, `n of m`, or `No results` when the query matched nothing                                                        |
+| Hidden  | While no session is running the bar is invisible and emits no records at all                                                |
 
 The glyphs on the buttons are `‹`, `›` and `✕`, and none of them is the
 accessible name: each button carries a `label` that says what it does.

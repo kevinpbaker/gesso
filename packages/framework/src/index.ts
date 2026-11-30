@@ -218,7 +218,7 @@ export {
 export { observeReducedMotion } from './app/reducedMotion';
 export { observeColorScheme, type ColorScheme, type ColorSchemePreference } from './app/colorScheme';
 export { observeMediaQuery } from './app/mediaQuery';
-export { FindService } from './app/FindService';
+export { FindService, type FindSource } from './app/FindService';
 export { MediaService, type MediaOptions } from './app/MediaService';
 export {
   FontService,

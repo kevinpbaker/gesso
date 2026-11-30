@@ -84,6 +84,12 @@ export const componentMessages = defineMessages({
   'gesso.findBar.previous': 'Previous match',
   'gesso.findBar.next': 'Next match',
   'gesso.findBar.close': 'Close find',
+  'gesso.findBar.matchCase': 'Match case',
+  'gesso.findBar.toggleReplace': 'Replace',
+  'gesso.findBar.replaceField': 'Replace with',
+  'gesso.findBar.replace': 'Replace',
+  'gesso.findBar.replaceAll': 'Replace all',
+  'gesso.findBar.replaced': '{count, plural, =0 {Nothing replaced} one {Replaced one} other {Replaced #}}',
 
   'gesso.menu.search': 'Search',
 

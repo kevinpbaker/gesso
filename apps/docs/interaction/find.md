@@ -75,6 +75,60 @@ frame it opens. An application's tree is built, and its `ref`s fire,
 before the runtime installs the find controller, so the service holds
 the node until there is a controller to hand it to.
 
+## A source of your own
+
+The tree is not always where the text is. A lazy list of fifty thousand
+rows has a screenful of nodes, a document's text may sit in fields, and
+a person searching either wants all of it. `setSource` hands the search
+to the application's data instead:
+
+```ts
+const find = ctx.inject(FindService);
+ctx.onUnmount(
+  find.setSource({
+    search: (query, { matchCase }) => (matches = rows.search(query, matchCase)).length,
+    activate: index => showRow(matches[index]),
+    clear: () => highlight.next(null),
+    // Optional: with these two, the bar offers replace.
+    replace: (index, text) => (matches = rows.replace(matches[index], text)).length,
+    replaceAll: text => rows.replaceAll(matches, text)
+  })
+);
+```
+
+The session stays the framework's: the shortcut, Escape, the bar, the
+counter and stepping (which still wraps) work as they do over the tree.
+Only the matching moves. A match is a number from 0, in the order the
+bar steps through them, and drawing it is the source's job, because the
+row it is in may not be a node yet: `activate` scrolls to it (a lazy
+list's [`virtualList`](/components/lazy-list) reveals an index) and
+marks it, and `clear` takes every mark away when the session ends.
+
+`setSource` returns the function that takes the source back, so a
+screen hands it to `onUnmount`. While a source is set, `refresh()` asks
+it again and keeps the person on the same match number, and
+`matchCase`, the session's own setting, is passed with every search.
+
+| State        | What it holds                                                                |
+| ------------ | ---------------------------------------------------------------------------- |
+| `matchCase`  | Whether case has to match; the bar's `Aa` toggle sets it                     |
+| `canReplace` | Whether the source has `replace`, so a bar offers it                         |
+| `replacing`  | Whether the bar shows its replace field                                      |
+| `replaced`   | How many the last replace replaced, or null before one and after a new query |
+
+| Action              | What it does                                              |
+| ------------------- | --------------------------------------------------------- |
+| `setSource(source)` | Searches the source instead of the tree; returns the undo |
+| `openReplace()`     | Opens a session with the replace field showing            |
+| `setMatchCase(on)`  | Searches again with case mattering or not                 |
+| `setReplacing(on)`  | Shows or hides the replace field                          |
+| `replace(text)`     | Replaces the active match, then makes the next one active |
+| `replaceAll(text)`  | Replaces every match and answers how many                 |
+
+Replace exists only with a source. The tree's text is whatever the
+application drew, and only the application knows what replacing a word
+in it means for the data behind it.
+
 ## What is searched
 
 The corpus is the node tree: every string a selection could cover, in
@@ -150,12 +204,12 @@ keystroke an application defines for itself.
 
 ## Limits
 
-**Text that is not currently a node is not searched.** A
-[lazy list](/components/lazy-list) materialises only its visible
-window, so rows that have not been built have nothing to match. This is
-the same reach an off-screen DOM mirror would have, and the engine
-takes no supplementary source, so an application that wants its whole
-dataset searched has to search the data itself.
+**Text that is not currently a node is not searched** by the tree's
+engine. A [lazy list](/components/lazy-list) materialises only its
+visible window, so rows that have not been built have nothing to match.
+This is the same reach an off-screen DOM mirror would have. An
+application that wants its whole dataset searched gives the session a
+[source of its own](#a-source-of-your-own).
 
 **The matches do not follow content that changes under them.** An
 application that edits text while a session is open calls `refresh()`.
@@ -165,8 +219,9 @@ to serve a case that only arises while a bar is open.
 **Closing leaves the last match selected**, as browsers do, and the
 highlights on the others go with the session.
 
-**Not here:** whole-word and regular-expression queries, replace, and
-match marks in a scrollbar gutter.
+**Not here:** whole-word and regular-expression queries, replace over
+the tree's own text (a source replaces), and match marks in a scrollbar
+gutter.
 
 **Where this was checked.** The engine, the service and this page's
 example have specs, and a renderer parity case draws three matches with

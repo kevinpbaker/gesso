@@ -69,6 +69,7 @@ describe('the docs find bar example', () => {
     expect(ui.getByRole('searchbox')).toHaveSemantics({ role: 'searchbox', name: 'Find' });
     expect(ui.getAllByRole('button').map(node => ui.getSemantics(node).label)).toEqual([
       'Open find',
+      'Match case',
       'Previous match',
       'Next match',
       'Close find'

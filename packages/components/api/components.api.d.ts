@@ -1196,6 +1196,12 @@ declare const componentMessages: {
   readonly 'gesso.findBar.previous': "Previous match";
   readonly 'gesso.findBar.next': "Next match";
   readonly 'gesso.findBar.close': "Close find";
+  readonly 'gesso.findBar.matchCase': "Match case";
+  readonly 'gesso.findBar.toggleReplace': "Replace";
+  readonly 'gesso.findBar.replaceField': "Replace with";
+  readonly 'gesso.findBar.replace': "Replace";
+  readonly 'gesso.findBar.replaceAll': "Replace all";
+  readonly 'gesso.findBar.replaced': "{count, plural, =0 {Nothing replaced} one {Replaced one} other {Replaced #}}";
   readonly 'gesso.menu.search': "Search";
   readonly 'gesso.pagination.label': "Pagination";
   readonly 'gesso.pagination.previous': "Previous page";

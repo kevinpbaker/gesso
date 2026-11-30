@@ -2420,23 +2420,46 @@ interface PresenceProps {
 declare function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): UiChild;
 declare function observeReducedMotion(onChange: (reduced: boolean) => void): () => void;
 declare function observeMediaQuery(query: string, onChange: (matches: boolean) => void): () => void;
+interface FindSource {
+  search(query: string, options: {
+    readonly matchCase: boolean;
+  }): number;
+  activate(index: number): void;
+  clear(): void;
+  replace?(index: number, replacement: string): number;
+  replaceAll?(replacement: string): number;
+}
 declare class FindService {
   readonly open: InternalState<boolean>;
   readonly query: InternalState<string>;
   readonly matchCount: InternalState<number>;
   readonly activeMatch: InternalState<number>;
   readonly hasBar: InternalState<boolean>;
+  readonly matchCase: InternalState<boolean>;
+  readonly canReplace: InternalState<boolean>;
+  readonly replacing: InternalState<boolean>;
+  readonly replaced: InternalState<number | null>;
+  private source;
   private controller;
   private detach;
   private field;
   setController(controller: UiFindController | null): void;
   setField(node: UiNode | null): void;
+  setSource(source: FindSource | null): () => void;
   openFind(): void;
+  openReplace(): void;
   close(): void;
   search(query: string, matchCase?: boolean): void;
+  setMatchCase(matchCase: boolean): void;
+  setReplacing(replacing: boolean): void;
   next(): void;
   previous(): void;
+  replace(replacement: string): void;
+  replaceAll(replacement: string): number;
   refresh(): void;
+  private searchSource;
+  private step;
+  private end;
   private sync;
 }
 declare class TextService {
@@ -3958,6 +3981,7 @@ export {
   FanOut,
   FanOutOptions,
   FindService,
+  FindSource,
   findUnplainPath,
   FocusService,
   FontFaceDeclaration,
@@ -4610,6 +4634,7 @@ import {
   FanOut,
   FanOutOptions,
   FindService,
+  FindSource,
   findUnplainPath,
   FocusService,
   FontFaceDeclaration,
@@ -5058,6 +5083,7 @@ export {
   type Equality,
   type FanKey,
   type FanOutOptions,
+  type FindSource,
   type FontFaceDeclaration,
   type FontFaceLike,
   type FontFamilyDeclaration,
