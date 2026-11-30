@@ -609,30 +609,58 @@ export function buildRenderList(
         continue;
       }
       const baseline = originY + line.baselineY;
-      if (line.runs !== undefined && paint !== undefined && spanned !== undefined) {
+      if (line.runs !== undefined) {
         for (const piece of line.runs) {
           if (piece.text.length === 0) {
             continue;
           }
-          const span = spanOf(paint, piece.span);
-          const pieceFont = runFontString(options.request!, span);
-          const pieceColor = colorToCss(span?.color ?? paint.textColor);
-          runRequest = spanned.requestAt(piece.start);
-          pushPiece(
-            piece.text,
-            originX + piece.x,
-            baseline,
-            piece.width,
-            line.height,
-            pieceFont,
-            pieceColor,
-            atlas.styleFor(pieceFont, pieceColor, span?.fontSize ?? fontSize, ratio, rtl, lang),
-            spanMeasure
-          );
+          if (paint !== undefined && spanned !== undefined) {
+            const span = spanOf(paint, piece.span);
+            const pieceFont = runFontString(options.request!, span);
+            const pieceColor = colorToCss(span?.color ?? paint.textColor);
+            runRequest = spanned.requestAt(piece.start);
+            pushPiece(
+              piece.text,
+              originX + piece.x,
+              baseline,
+              piece.width,
+              line.height,
+              pieceFont,
+              pieceColor,
+              atlas.styleFor(pieceFont, pieceColor, span?.fontSize ?? fontSize, ratio, piece.rtl, lang),
+              spanMeasure,
+              piece.rtl
+            );
+          } else {
+            // A line of one style cut only where its direction changes.
+            pushPiece(
+              piece.text,
+              originX + piece.x,
+              baseline,
+              piece.width,
+              line.height,
+              font,
+              color,
+              piece.rtl === rtl ? style : atlas.styleFor(font, color, fontSize, ratio, piece.rtl, lang),
+              options.measureRun,
+              piece.rtl
+            );
+          }
         }
         continue;
       }
-      pushPiece(line.text, originX + line.x, baseline, line.width, line.height, font, color, style, options.measureRun);
+      pushPiece(
+        line.text,
+        originX + line.x,
+        baseline,
+        line.width,
+        line.height,
+        font,
+        color,
+        style,
+        options.measureRun,
+        rtl
+      );
     }
 
     /** One stretch of glyphs in one font and colour: a whole line, or a run of one. */
@@ -645,7 +673,8 @@ export function buildRenderList(
       pieceFont: string,
       pieceColor: string,
       pieceStyle: GlyphStyle,
-      measure: MeasureRun
+      measure: MeasureRun,
+      pieceRtl: boolean
     ): void {
       const [runScreenX, runScreenY] = applyTransform(ctm, lineX, baseline);
       const run: TextRunDraw = {
@@ -662,7 +691,7 @@ export function buildRenderList(
       };
       textRuns.push(run);
 
-      for (const cluster of shaper.shape(pieceText, pieceFont, width, measure, rtl)) {
+      for (const cluster of shaper.shape(pieceText, pieceFont, width, measure, pieceRtl)) {
         if (cluster.blank) {
           continue;
         }

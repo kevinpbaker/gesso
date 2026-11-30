@@ -109,6 +109,30 @@ case, by `packages/core/src/layout/conformance`. Scrolling is not a
 box-model case there; its right-to-left behaviour is pinned by
 `packages/core/src/layout/LayoutEngine.scrollRtl.spec.ts`.
 
+## Text in both directions
+
+`textDirection` is the paragraph's base direction, and the text inside
+it is laid out by the Unicode Bidirectional Algorithm (UAX #9). A Latin
+product name inside a Hebrew sentence reads left to right, the sentence
+around it right to left, and a number inside Arabic sits where an Arabic
+reader expects it. The same holds in a left-to-right paragraph with a
+Hebrew or Arabic name in it.
+
+Each line is cut where its direction changes, and where its runs change,
+and the pieces are placed in visual order. Canvas2D and WebGPU draw the
+same pieces at the same x, each in its own direction, and the caret, a
+click and a selection are measured on them. So a run's color,
+background and underline follow the text they were given to, wherever
+it lands, and a phrase cut by a tag chip stays in one piece of reading
+order. Explicit controls work as the algorithm says: an isolate
+(U+2066 to U+2069) keeps a name of either direction from changing the
+text around it.
+
+The pieces are checked against Chrome's own placement of every
+right-to-left text fixture, word by word, with the caret after each
+word, by `WebGPUGlyphShaper.bidi.spec.ts`. What is left out is listed
+under [text editing](/interaction/text-editing-and-ime#limits).
+
 ## What does not mirror yet
 
 This is the box half of internationalisation. The text half is a

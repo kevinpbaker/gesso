@@ -110,6 +110,18 @@ export class RecordingCanvasContext implements Canvas2DContext {
    */
   letterSpacing = '0px';
 
+  private _direction: CanvasDirection = 'inherit';
+
+  /** Recorded, so a spec can tell which direction each `fillText` was drawn in. */
+  get direction(): CanvasDirection {
+    return this._direction;
+  }
+
+  set direction(value: CanvasDirection) {
+    this._direction = value;
+    this.record('set:direction', [value]);
+  }
+
   get fillStyle(): string | Canvas2DGradient | CanvasPattern {
     return this._fillStyle;
   }

@@ -421,10 +421,32 @@ events carry it instead, so a rule written in `onBeforeInput` sees
 typed and pasted text but not text an IME committed. Vet that in
 `onInput` if it matters.
 
-**Bidirectional text is partial.** `textDirection="rtl"` mirrors every
-x against the line's right edge, and hit testing is direction-aware,
-but mixed left-to-right and right-to-left runs within one line are not
-reordered. The renderers do not shape them either.
+**Bidirectional text follows the Unicode Bidirectional Algorithm.** A
+line that mixes directions, such as a product code inside Hebrew or a
+Hebrew name inside English, is drawn in the order UAX #9 gives it, by
+both renderers, and the caret, a click and a selection follow what is
+drawn: a selection across a direction change is as many boxes as it
+looks. Runs do not change that. A Latin phrase cut by a tag chip or a
+bold word still reads left to right inside Arabic. The arrow keys move
+through the text in its logical order, as a browser's text field does
+by default.
+
+One offset at a direction change is two places on screen: in
+`abc|אבג` it is the right edge of `c` and the right edge of `א`, at the
+far end of the Hebrew word. The caret takes the side of the character
+before it, so it stays with the text just typed. A click is answered
+with the nearest offset on the piece clicked, so a click at the far end
+of a piece can put the caret at the other place that offset is drawn.
+There is no caret affinity to tell the two apart.
+
+What is left out: mirroring a bracket and ordering combining marks
+(rules L3 and L4) are the canvas's, which draws each piece in its own
+direction. The paragraph's level is the node's `textDirection`, not
+the first strong character. The table of bidi classes is built from
+Unicode block ranges and general categories, because JavaScript's
+regular expressions do not expose `Bidi_Class`; it is exact for the
+scripts in the text conformance fixtures and for the digits,
+separators and controls the algorithm turns on.
 
 **Not here:** password masking, `maxLength`, drag-and-drop of text, and
 extending the selection by whole words while dragging after a double

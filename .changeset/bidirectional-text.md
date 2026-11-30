@@ -1,0 +1,5 @@
+---
+'gesso-core': minor
+---
+
+Text that mixes directions is drawn in the order the Unicode Bidirectional Algorithm (UAX #9) gives it. A Latin product name inside a Hebrew sentence reads left to right, a number inside Arabic sits where an Arabic reader expects it, and runs do not break that: a phrase cut by a tag chip or a bold word stays in reading order. Each line is cut where its direction or its run changes, and Canvas2D and WebGPU draw the same pieces at the same x, each in its own direction, with run colours, backgrounds and underlines on the pieces they belong to. The caret, a click and a selection are measured on the same pieces, so a click near the end of `X572` inside Hebrew puts the caret after the `2`, and a selection across a direction change is as many boxes as it looks. Arrow keys stay logical. Embeddings, overrides, isolates (U+2066 to U+2069) and bracket pairs follow the algorithm. `PlacedTextRun` has a new `rtl` field, and `TextLinePlacement.runs` is now also present on a line of one style that mixes directions.

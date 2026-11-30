@@ -55,7 +55,7 @@ export class EditableLayout {
     // typed has a caret position.
     request.maxLines = undefined;
     request.overflow = 'clip';
-    this.lines = placeLines(box, state, measurer.layout(request));
+    this.lines = placeLines(box, state, measurer.layout(request), { request, measurer });
     // A field with runs is measured run by run, by offset, as its lines
     // were: a caret after a bold word sits after the bold glyphs, and
     // one after a hidden run sits where that run takes no room. A string
@@ -70,7 +70,7 @@ export class EditableLayout {
     this.rtl = state.rtl;
     this.placeholderLines =
       text.length === 0 && state.placeholder !== undefined && state.placeholder.length > 0
-        ? placeLines(box, state, measurer.layout({ ...request, text: state.placeholder }))
+        ? placeholderLines(box, state, measurer, { ...request, text: state.placeholder, spans: undefined })
         : [];
   }
 
@@ -113,4 +113,14 @@ export class EditableLayout {
     }
     return selectionRects(this.lines, this.text, range.start, range.end, this.measure, this.rtl);
   }
+}
+
+/** A placeholder's lines: its own text, in the field's font and direction, with none of the text's runs. */
+function placeholderLines(
+  box: LayoutBox,
+  state: PaintState,
+  measurer: TextMeasurer,
+  request: ReturnType<typeof textMeasureRequest>
+): readonly TextLinePlacement[] {
+  return placeLines(box, state, measurer.layout(request), { request, measurer });
 }

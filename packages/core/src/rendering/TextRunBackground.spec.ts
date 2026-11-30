@@ -20,7 +20,7 @@ function line(): TextLinePlacement {
     baselineY: 25,
     width: 100,
     height: 20,
-    runs: [{ span: 0, start: 0, end: 1, text: 'x', x: 30, width: 40 }]
+    runs: [{ span: 0, start: 0, end: 1, text: 'x', x: 30, width: 40, rtl: false }]
   };
 }
 
@@ -90,8 +90,8 @@ describe('a run’s background padding and radius', () => {
     const cut: TextLinePlacement = {
       ...line(),
       runs: [
-        { span: 0, start: 0, end: 2, text: 'ab', x: 30, width: 20 },
-        { span: 0, start: 2, end: 4, text: 'cd', x: 50, width: 20 }
+        { span: 0, start: 0, end: 2, text: 'ab', x: 30, width: 20, rtl: false },
+        { span: 0, start: 2, end: 4, text: 'cd', x: 50, width: 20, rtl: false }
       ]
     };
     expect(textRunBackgrounds([cut], state)).toEqual([{ x: 30, y: 10, width: 40, height: 20, color: CHIP, radius: 4 }]);

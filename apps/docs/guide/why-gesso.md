@@ -98,8 +98,9 @@ and dark toggle without being told either exists.
   checked against Chrome, so a box is the size you expect.
 - **Text in every script.** Lines break where Chrome breaks them in
   Latin, Japanese, Chinese, Korean, Arabic, Hebrew, Hindi and Thai, with
-  colour emoji, right-to-left paragraphs and web fonts loaded in the
-  worker, on both renderers.
+  colour emoji, right-to-left paragraphs, lines that mix directions in
+  bidirectional order with the caret following them, and web fonts
+  loaded in the worker, on both renderers.
 - **<!-- proof:components Words -->Fifty-eight<!-- /proof --> components.** Inputs, overlays, tables, trees and
   media, every one of them themed, keyboard operable, and announced to
   assistive technology without you doing anything.
@@ -129,7 +130,7 @@ script is the claim.
 | What a screen reader is given is what the tree says | Chrome's computed accessibility tree per route, written to a committed report with every control named and the Tab order walked                                                                              | `pnpm check:a11y`; VoiceOver and NVDA have not been run says so                                           |
 | Every control works from the keyboard               | a form of every control tabbed through from nothing, each operated by its keys                                                                                                                               | `Keyboard.spec.ts` in `gesso-components`                                                                  |
 | An agent goes through the paths a person does       | a channel command reaches the handler a click does; a screen press is the mirror's click, refused by a disabled control                                                                                      | the specs beside `gesso-framework/agent`, over real ports and a real runtime                              |
-| It stays this way                                   | <!-- proof:tests -->8,399<!-- /proof --> tests in <!-- proof:test-files -->639<!-- /proof --> files, the public surface as committed reports                                                                 | `pnpm test:run`, `pnpm api:check`                                                                         |
+| It stays this way                                   | <!-- proof:tests -->8,425<!-- /proof --> tests in <!-- proof:test-files -->640<!-- /proof --> files, the public surface as committed reports                                                                 | `pnpm test:run`, `pnpm api:check`                                                                         |
 
 ## How it compares
 

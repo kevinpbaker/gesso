@@ -184,8 +184,9 @@ by the source language's rules, so a French screen still reads
 `i18n.direction` is `'ltr'` or `'rtl'` for the language on screen.
 Bound to the root's `textDirection`, as in the example above, it
 mirrors the app when the language changes to Arabic or Hebrew. Text
-shaping and bidi were already there. This only sets which way the root
-reads. How far each layout and overlay mirrors is the engine's
+shaping and bidirectional order were already there (see
+[text in both directions](/layout/right-to-left#text-in-both-directions)).
+This only sets which way the root reads. How far each layout and overlay mirrors is the engine's
 existing behavior, described in [Right to left](/layout/right-to-left).
 
 ## The built-in components

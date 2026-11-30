@@ -1,4 +1,5 @@
 import type { ParagraphLayout, TextMeasureRequest, TextMeasurer, TextRunStyle } from '../layout/TextMeasurer';
+import { visualRuns, type LineShaping } from '../layout/VisualRuns';
 import type { LayoutBox } from '../layout/LayoutTypes';
 import type { UiColor } from '../properties/UiColor';
 import type { Canvas2DContext } from './canvas2d/Canvas2DContext';
@@ -27,22 +28,28 @@ export interface TextLinePlacement {
   /** Height of one line box. */
   height: number;
   /**
-   * The line cut at its runs, present only for a paragraph with
-   * spans. `x` is already in the line's space, so a renderer draws a
-   * run without knowing where the line starts.
+   * The line cut into the pieces it is drawn in, from left to right:
+   * at its runs, for a paragraph with spans, and where its bidi level
+   * changes, for a line that mixes directions. Absent for a line drawn
+   * whole in the paragraph's direction. `x` is already in the line's
+   * space, so a renderer draws a piece without knowing where the line
+   * starts.
    */
   runs?: readonly PlacedTextRun[];
 }
 
-/** One run of a placed line. */
+/** One piece of a placed line. */
 export interface PlacedTextRun {
   /** Index into the paint state's spans, or -1 for text outside every run. */
   span: number;
+  /** Offsets into the source text; equal for an ellipsis, which is not in it. */
   start: number;
   end: number;
   text: string;
   x: number;
   width: number;
+  /** Drawn right to left: the piece's characters are at an odd bidi level. */
+  rtl: boolean;
 }
 
 /**
@@ -99,7 +106,8 @@ export function layoutTextLines(box: LayoutBox, state: PaintState, measurer: Tex
   if (state.textOverflow === 'ellipsis' && box.width <= 0) {
     return [];
   }
-  const placements = placeLines(box, state, measurer.layout(textMeasureRequest(text, state, box)));
+  const request = textMeasureRequest(text, state, box);
+  const placements = placeLines(box, state, measurer.layout(request), { request, measurer });
   return state.textOverflow === 'ellipsis'
     ? placements.filter(placement => placement.width <= box.width + FIT_TOLERANCE)
     : placements;
@@ -160,16 +168,24 @@ export function textMeasureRequest(
  * Positions a measured paragraph's lines in a box: x per line from the
  * horizontal alignment, y from the vertical alignment and line index.
  *
- * A line's runs are placed with it. In a right-to-left paragraph they
- * are placed from the right edge in reverse, because the canvas
- * reorders within one `fillText` and can no longer do it across two;
- * runs of mixed direction inside one line are still not reordered,
- * which is the limit `TextGeometry.ts` already states.
+ * A line's pieces are placed with it, in visual order: with `shaping`,
+ * a line that mixes directions is cut where its bidi level changes and
+ * its pieces are reordered by the Unicode Bidirectional Algorithm (see
+ * `VisualRuns.ts`), so a Latin name split across two runs inside a
+ * Hebrew sentence still reads left to right, and each piece is drawn in
+ * its own direction. The caret, hit testing and selection walk the same
+ * pieces (`TextGeometry.ts`), so they follow what is drawn.
+ *
+ * Without `shaping` a line's runs are only mirrored in a right-to-left
+ * paragraph, which is right for a line of one direction; only the text
+ * conformance comparison, which looks at lines and not at pieces, places
+ * lines that way.
  */
 export function placeLines(
   box: LayoutBox,
   state: Pick<PaintState, 'textAlign' | 'verticalAlign' | 'rtl'>,
-  paragraph: ParagraphLayout
+  paragraph: ParagraphLayout,
+  shaping?: LineShaping
 ): TextLinePlacement[] {
   const offsetY = verticalOffset(state.verticalAlign, box.height, paragraph.height);
   const placements: TextLinePlacement[] = [];
@@ -178,17 +194,40 @@ export function placeLines(
     const x = horizontalOffset(state.textAlign, state.rtl, box.x, box.width, line.width);
     const y = box.y + offsetY + i * paragraph.lineHeight;
     let runs: PlacedTextRun[] | undefined;
-    if (line.runs !== undefined) {
+    const pieces = shaping === undefined ? line.runs : visualRuns(paragraph, i, state.rtl, shaping);
+    if (pieces !== undefined) {
       runs = [];
-      for (const run of line.runs) {
-        runs.push({
-          span: run.span,
-          start: run.start,
-          end: run.end,
-          text: run.text,
-          x: state.rtl ? x + line.width - run.x - run.width : x + run.x,
-          width: run.width
-        });
+      if (shaping === undefined) {
+        for (const run of pieces) {
+          runs.push({
+            span: run.span,
+            start: run.start,
+            end: run.end,
+            text: run.text,
+            x: state.rtl ? x + line.width - run.x - run.width : x + run.x,
+            width: run.width,
+            rtl: state.rtl
+          });
+        }
+      } else {
+        // Pieces are measured one by one, and their sum can differ from
+        // the line's width by a kerning pair at a cut. They are laid from
+        // the edge the line starts at, so that edge stays where alignment
+        // put it.
+        const last = pieces[pieces.length - 1];
+        const total = last === undefined ? 0 : last.x + last.width;
+        const left = state.rtl ? x + line.width - total : x;
+        for (const run of pieces) {
+          runs.push({
+            span: run.span,
+            start: run.start,
+            end: run.end,
+            text: run.text,
+            x: left + run.x,
+            width: run.width,
+            rtl: run.rtl ?? state.rtl
+          });
+        }
       }
     }
     placements.push({
@@ -379,17 +418,26 @@ export function drawTextLines(
   applyCanvasTextStyle(ctx, drawStyle);
   ctx.fillStyle = color;
   for (const placement of placements) {
-    if (placement.runs !== undefined && state !== undefined) {
+    if (placement.runs !== undefined) {
       for (const run of placement.runs) {
         if (run.text.length === 0) {
           continue;
         }
-        const span = spanOf(state, run.span);
-        runCanvasStyleInto(state, span, drawStyle);
-        applyCanvasTextStyle(ctx, drawStyle);
-        ctx.fillStyle = colorToCss(span?.color ?? state.textColor);
+        // A paragraph without spans is cut only by direction, and every
+        // piece is in the font and colour already set.
+        if (state !== undefined && state.spans !== undefined) {
+          const span = spanOf(state, run.span);
+          runCanvasStyleInto(state, span, drawStyle);
+          applyCanvasTextStyle(ctx, drawStyle);
+          ctx.fillStyle = colorToCss(span?.color ?? state.textColor);
+        }
+        // A piece is at one bidi level, so drawn in its own direction
+        // the canvas orders its characters, and mirrors its brackets,
+        // as the algorithm does.
+        ctx.direction = run.rtl ? 'rtl' : 'ltr';
         ctx.fillText(run.text, run.x, placement.baselineY);
       }
+      ctx.direction = rtl ? 'rtl' : 'ltr';
       continue;
     }
     if (placement.text.length > 0) {

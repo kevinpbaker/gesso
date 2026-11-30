@@ -1,5 +1,4 @@
 import { graphemeBoundaries } from '../../editing/TextBoundaries';
-import { needsVisualOrder, visualOrder } from '../BidiRuns';
 
 /**
  * Where each grapheme cluster of a line starts, and how wide it is.
@@ -21,10 +20,12 @@ import { needsVisualOrder, visualOrder } from '../BidiRuns';
  * the cost of rasterising with a canvas instead of a shaping engine,
  * and it is the same trade the editing caret already makes.
  *
- * The exception is a line that holds a right-to-left script, or sits in
- * a right-to-left paragraph. There a cluster is a whole word, so Arabic
- * keeps its joining forms, and the words are placed in visual order by
- * `BidiRuns.ts`; see `shapeWords`.
+ * The exception is text drawn right to left. It is always one bidi
+ * level, since `placeLines` cuts a line that mixes directions into
+ * pieces at one level each (see `VisualRuns.ts`), so its words are
+ * drawn in reverse and each word is one cell, rasterised whole in the
+ * right-to-left direction: Arabic keeps its joining forms, and a
+ * bracket is mirrored. See `shapeWords`.
  */
 export interface ShapedCluster {
   text: string;
@@ -65,9 +66,10 @@ export class GlyphShaper {
   }
 
   /**
-   * The clusters of one line. `width` is the line's measured width,
-   * used as the last cluster's end so the run closes exactly where
-   * layout put it.
+   * The clusters of one line, or of one piece of one. `width` is its
+   * measured width, used as the last cluster's end so the run closes
+   * exactly where layout put it. `rtl` is the direction the text is
+   * drawn in, which for a piece is its own and not the paragraph's.
    */
   shape(text: string, font: string, width: number, measure: MeasureRun, rtl = false): readonly ShapedCluster[] {
     if (text.length === 0) {
@@ -79,9 +81,7 @@ export class GlyphShaper {
       return cached;
     }
 
-    const clusters: ShapedCluster[] = needsVisualOrder(text, rtl)
-      ? this.shapeWords(text, measure, rtl)
-      : this.shapeClusters(text, width, measure);
+    const clusters: ShapedCluster[] = rtl ? this.shapeWords(text, measure) : this.shapeClusters(text, width, measure);
 
     if (this.cache.size >= MAX_CACHE_ENTRIES) {
       this.cache.clear();
@@ -91,21 +91,29 @@ export class GlyphShaper {
   }
 
   /**
-   * A line with a right-to-left script in it, or in a right-to-left
-   * paragraph: one cell per word, placed in visual order. A cursive
-   * word rasterised whole keeps its joining forms, and `visualOrder`
-   * puts the words where Chrome's `fillText` would, so a number inside
-   * an Arabic sentence lands on the side it belongs. Positions are
-   * cumulative measured widths in visual order; kerning does not cross
-   * a blank, so they are the prefix widths the other path uses, in a
-   * different order.
+   * Text at one right-to-left level: one cell per word and per run of
+   * blanks, last word first. A cursive word rasterised whole keeps its
+   * joining forms. Positions are cumulative measured widths from the
+   * left; kerning does not cross a blank, so they are the prefix widths
+   * the other path uses, in the other order.
    */
-  private shapeWords(text: string, measure: MeasureRun, rtl: boolean): ShapedCluster[] {
+  private shapeWords(text: string, measure: MeasureRun): ShapedCluster[] {
+    const tokens: { text: string; blank: boolean }[] = [];
+    let start = 0;
+    while (start < text.length) {
+      const blank = isBlankCode(text.charCodeAt(start));
+      let end = start + 1;
+      while (end < text.length && isBlankCode(text.charCodeAt(end)) === blank) {
+        end++;
+      }
+      tokens.push({ text: text.slice(start, end), blank });
+      start = end;
+    }
     const clusters: ShapedCluster[] = [];
     let x = 0;
-    for (const token of visualOrder(text, rtl)) {
-      const advance = measure(token.text);
-      clusters.push({ text: token.text, x, advance, blank: token.blank });
+    for (let k = tokens.length - 1; k >= 0; k--) {
+      const advance = measure(tokens[k].text);
+      clusters.push({ text: tokens[k].text, x, advance, blank: tokens[k].blank });
       x += advance;
     }
     return clusters;
@@ -153,4 +161,8 @@ function isBlank(text: string): boolean {
     }
   }
   return true;
+}
+
+function isBlankCode(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x3000 || code === 0xa0;
 }

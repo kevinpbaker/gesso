@@ -122,10 +122,11 @@ this arrives with the component and none of it is yours to write:
 What is not here: a `maxLength`, and drag-and-drop of text.
 
 **Where this was checked.** The editing path was verified by hand in
-Chrome on Linux. WKWebView and WebView2 are not covered, and mixed
-left-to-right and right-to-left runs inside one line are not reordered:
-`textDirection: 'rtl'` mirrors a line, and hit testing is
-direction-aware rather than fully bidirectional. On a touchscreen, the
+Chrome on Linux. WKWebView and WebView2 are not covered. A line that
+mixes left-to-right and right-to-left text is drawn in bidirectional
+order, and the caret and selection follow it; see
+[text editing](/interaction/text-editing-and-ime#limits) for where the
+caret goes at a direction change. On a touchscreen, the
 shell re-asserts focus on the `pointerup` of the press that opened a
 field, which is the gesture a phone raises its keyboard for; that path
 is covered by unit tests against a fake DOM and by synthetic touch

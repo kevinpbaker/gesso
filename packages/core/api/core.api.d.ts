@@ -1854,6 +1854,14 @@ interface PlacedLine {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  readonly runs?: readonly PlacedPiece[];
+}
+interface PlacedPiece {
+  readonly start: number;
+  readonly end: number;
+  readonly x: number;
+  readonly width: number;
+  readonly rtl: boolean;
 }
 type RunMeasure = (text: string, start?: number) => number;
 interface CaretRect {
@@ -1983,6 +1991,7 @@ interface PlacedTextRun {
   text: string;
   x: number;
   width: number;
+  rtl: boolean;
 }
 interface TextRunRect {
   x: number;
@@ -7894,6 +7903,9 @@ declare class RecordingCanvasContext implements Canvas2DContext {
   private _shadowOffsetX;
   private _shadowOffsetY;
   letterSpacing: string;
+  private _direction;
+  get direction(): CanvasDirection;
+  set direction(value: CanvasDirection);
   get fillStyle(): string | Canvas2DGradient | CanvasPattern;
   set fillStyle(value: string | Canvas2DGradient | CanvasPattern);
   get strokeStyle(): string | Canvas2DGradient | CanvasPattern;
@@ -8568,6 +8580,7 @@ interface TextLineRun {
   text: string;
   x: number;
   width: number;
+  rtl?: boolean;
 }
 interface TextLine {
   start: number;

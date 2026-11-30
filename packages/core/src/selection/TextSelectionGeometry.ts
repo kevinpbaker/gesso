@@ -71,7 +71,7 @@ export function paragraphGeometry(
   measurer: TextMeasurer
 ): ParagraphGeometry {
   const request = textMeasureRequest(text, state, box);
-  const lines = placeLines(box, state, measurer.layout(request));
+  const lines = placeLines(box, state, measurer.layout(request), { request, measurer });
   return geometryFor(lines, text, request, state, measurer);
 }
 

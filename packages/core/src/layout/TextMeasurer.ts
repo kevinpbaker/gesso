@@ -97,6 +97,12 @@ export interface TextLineRun {
   /** Distance from the line's left edge to this run's left edge. */
   x: number;
   width: number;
+  /**
+   * Drawn right to left. Set on a line cut into bidi pieces in visual
+   * order (see `VisualRuns.ts`); a run laid out by the paragraph
+   * algorithm leaves it unset and is in logical order.
+   */
+  rtl?: boolean;
 }
 
 /** One laid-out line. `text` is what gets drawn and may end in an ellipsis. */

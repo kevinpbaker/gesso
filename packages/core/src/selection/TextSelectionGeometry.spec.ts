@@ -153,8 +153,15 @@ describe('TextSelectionGeometry', () => {
   });
 
   it('mirrors x against the right edge for a right-to-left paragraph', () => {
-    const geometry = paragraphGeometry('hello', box, state({ rtl: true }), measurer);
+    const geometry = paragraphGeometry('שלומי', box, state({ rtl: true }), measurer);
     expect(selectionRectsIn(geometry, 0, 2)).toEqual([{ x: 30, y: 0, width: 20, height: 12 }]);
+  });
+
+  it('keeps a Latin word left to right in a right-to-left paragraph', () => {
+    // 'hello' is at level 2: drawn left to right, from where the
+    // paragraph's alignment puts it, so its first letters are on the left.
+    const geometry = paragraphGeometry('hello', box, state({ rtl: true }), measurer);
+    expect(selectionRectsIn(geometry, 0, 2)).toEqual([{ x: 0, y: 0, width: 20, height: 12 }]);
   });
 
   it('takes the word around an offset', () => {

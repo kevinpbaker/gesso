@@ -22,7 +22,7 @@ function line(width: number, x = 0): TextLinePlacement {
     baselineY: 15,
     width,
     height: 20,
-    runs: [{ span: 0, start: 0, end: 1, text: 'x', x, width }]
+    runs: [{ span: 0, start: 0, end: 1, text: 'x', x, width, rtl: false }]
   };
 }
 
@@ -124,8 +124,8 @@ describe('textDecorationStyle and textDecorationColor', () => {
     const split: TextLinePlacement = {
       ...line(60),
       runs: [
-        { span: 0, start: 0, end: 1, text: 'x', x: 0, width: 25 },
-        { span: 1, start: 1, end: 2, text: 'y', x: 25, width: 35 }
+        { span: 0, start: 0, end: 1, text: 'x', x: 0, width: 25, rtl: false },
+        { span: 1, start: 1, end: 2, text: 'y', x: 25, width: 35, rtl: false }
       ]
     };
     const halves = textRunDecorations([split], state);
