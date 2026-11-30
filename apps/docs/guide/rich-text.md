@@ -201,6 +201,46 @@ field through, still have the whole text, hidden runs included: a
 screen reader hears `**bold**` with its asterisks. That is a known
 limitation, not a decision.
 
+## Atomic runs
+
+A run with `atomic: true` is drawn like any other, but in a field the
+caret treats it as one character. It is for text a person places but
+must never break: a tag in a translation, a mention, a reference to a
+cell.
+
+```tsx
+<editabletext
+  value={'Click <b>Save</b> now'}
+  spans={[
+    { text: 'Click ' },
+    { text: '<b>', atomic: true, color: 'controlAccent', backgroundColor: 'controlBackground' },
+    { text: 'Save' },
+    { text: '</b>', atomic: true, color: 'controlAccent', backgroundColor: 'controlBackground' },
+    { text: ' now' }
+  ]}
+/>
+```
+
+- **Arrows** cross an atomic run in one step, by character and by
+  word.
+- **Backspace and Delete** remove it whole. A word delete that would
+  end inside one takes all of it.
+- **A press or an up or down move** that lands inside one goes to its
+  nearer end, and a double click on a word next to one takes the whole
+  run with it. So the caret is never inside, and nothing can be typed
+  into it.
+- **Runs that touch stay separate**, unlike hidden runs: two chips side
+  by side are two units, with a caret position between them.
+- **An IME** composes beside an atomic run, never into it: the
+  composing text does not join the run, as it would join a plain one.
+- **An offset the application sets** is kept as given, as for hidden
+  text; the next move steps out.
+
+A selection that covers part of an atomic run is deleted as selected,
+so an application that needs whole runs (a translation tool removing
+tags) widens what it reads back to whole runs itself. On a `<text>`,
+`atomic` does nothing.
+
 ## What is not here
 
 Justified text and hyphenation are still deferred. Font features

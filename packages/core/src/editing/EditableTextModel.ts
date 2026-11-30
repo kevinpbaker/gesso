@@ -7,6 +7,7 @@ import {
   previousWordStart
 } from './TextBoundaries';
 import type { UiTextRange } from '../properties/UiTextStyle';
+import { outOfAtom } from './AtomicText';
 import { VisibleText, caretOffsetNear } from './HiddenText';
 
 /** How far a caret move or a delete reaches. */
@@ -69,6 +70,13 @@ const NOTHING_HIDDEN: readonly UiTextRange[] = [];
  * - An offset the application sets is kept as given, even inside
  *   hidden text: it may be about to show that text. The next move
  *   steps out of it.
+ *
+ * **Atomic text.** Runs marked `atomic` are drawn, and the caret treats
+ * each as one character (`AtomicText.ts`): a move or a delete that would
+ * end inside one goes on to its far end, so it is crossed or removed
+ * whole, and a press or a vertical move lands at its nearer end. Atoms
+ * that touch stay separate. An offset the application sets inside one
+ * is kept, as for hidden text; the next move steps out of it.
  */
 export class EditableTextModel {
   private textValue = '';
@@ -83,6 +91,8 @@ export class EditableTextModel {
   private hiddenRanges: readonly UiTextRange[] = NOTHING_HIDDEN;
   private hiddenText = '';
   private visibleCache: VisibleText | null = null;
+  private atomicRanges: readonly UiTextRange[] = NOTHING_HIDDEN;
+  private atomicText = '';
 
   /** Whether the node holds focus; the caret only shows (and blinks) then. */
   focused = false;
@@ -186,9 +196,23 @@ export class EditableTextModel {
     }
   }
 
-  /** An offset moved out of hidden text, to the nearer end of it; any other offset as it is. */
+  /**
+   * The atomic runs of the text, in order; empty when there are none, or
+   * when they were given for a text the field no longer holds.
+   */
+  get atomic(): readonly UiTextRange[] {
+    return this.atomicText === this.textValue ? this.atomicRanges : NOTHING_HIDDEN;
+  }
+
+  /** Says which stretches of `text` are atomic; they only count while the field holds that text. */
+  setAtomic(text: string, ranges: readonly UiTextRange[]): void {
+    this.atomicRanges = ranges;
+    this.atomicText = text;
+  }
+
+  /** An offset moved out of hidden text and atomic runs, to the nearer end of each; any other offset as it is. */
   caretOffsetNear(offset: number): number {
-    return caretOffsetNear(this.hidden, offset);
+    return outOfAtom(this.atomic, caretOffsetNear(this.hidden, offset), 0);
   }
 
   /** Whether no visible grapheme lies from the caret in `direction`, so a move that way can only reach the edge. */
@@ -241,8 +265,13 @@ export class EditableTextModel {
     this.moveTo(this.offsetBy(this.focusValue, unit, direction), extend);
   }
 
-  /** The offset one `unit` away from `from` in `direction`; see "Hidden text" above. */
+  /** The offset one `unit` away from `from` in `direction`; see "Hidden text" and "Atomic text" above. */
   offsetBy(from: number, unit: EditUnit, direction: -1 | 1): number {
+    return outOfAtom(this.atomic, this.offsetPast(from, unit, direction), direction);
+  }
+
+  /** `offsetBy`, before atomic runs are stepped over. */
+  private offsetPast(from: number, unit: EditUnit, direction: -1 | 1): number {
     const visible = this.visible();
     if (visible === null || unit === 'document') {
       return offsetIn(this.textValue, from, unit, direction);
@@ -293,9 +322,10 @@ export class EditableTextModel {
     if (to === at) {
       return null;
     }
+    const atoms = this.atomic;
     return direction < 0
-      ? [visible.toSource(to, 1), visible.toSource(at, -1)]
-      : [visible.toSource(at, 1), visible.toSource(to, -1)];
+      ? [outOfAtom(atoms, visible.toSource(to, 1), -1), visible.toSource(at, -1)]
+      : [visible.toSource(at, 1), outOfAtom(atoms, visible.toSource(to, -1), 1)];
   }
 
   // ---------------------------------------------------------------------------
@@ -340,7 +370,7 @@ export class EditableTextModel {
     let start = this.offsetBy(caret, unit, -1);
     if (start === caret) {
       // Already at the line start: Cmd+Backspace on an empty line joins it.
-      start = previousGraphemeStart(this.textValue, caret);
+      start = outOfAtom(this.atomic, previousGraphemeStart(this.textValue, caret), -1);
     }
     const coalesce = unit === 'grapheme' && this.lastEdit === 'delete' && this.lastEditEnd === caret;
     this.edit(start, caret, '', coalesce, 'delete');
@@ -366,7 +396,7 @@ export class EditableTextModel {
     }
     let end = this.offsetBy(caret, unit, 1);
     if (end === caret) {
-      end = nextGraphemeEnd(this.textValue, caret);
+      end = outOfAtom(this.atomic, nextGraphemeEnd(this.textValue, caret), 1);
     }
     this.edit(caret, end, '', false, 'other');
   }

@@ -133,6 +133,15 @@ export interface UiTextSpan extends UiTextMetrics {
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
   readonly link?: UiTextLink;
+  /**
+   * In a field, the run is one unit to the caret: drawn, but never
+   * typed into. Arrows cross it whole, Backspace and Delete remove it
+   * whole, a press lands at its nearer end, and a selection that starts
+   * or ends inside it takes all of it. Runs that touch are separate
+   * units. It is how a translation tool's tag chip, a mention or a
+   * reference is kept from being broken. On a `Text` it does nothing.
+   */
+  readonly atomic?: boolean;
 }
 
 /** A span placed in the flattened text: the same fields, plus where it is. */
@@ -143,6 +152,7 @@ export interface UiResolvedTextSpan extends UiTextMetrics {
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
   readonly link?: UiTextLink;
+  readonly atomic?: boolean;
 }
 
 /** A paragraph's text and the runs inside it. */
@@ -217,7 +227,8 @@ export function flattenTextSpans(spans: readonly UiTextSpan[]): UiSpannedText {
       color: span.color,
       backgroundColor: span.backgroundColor,
       textDecoration: span.textDecoration,
-      link: span.link
+      link: span.link,
+      atomic: span.atomic
     });
   }
   const result: UiSpannedText = { text, spans: resolved };
@@ -350,8 +361,8 @@ export function editableSpansOf(
  * unstyled for the whole composition, which would show every hidden
  * marker in it until the commit, the runs are moved to make room: the
  * composing text joins the visible run it is typed at the end of or
- * inside, and is plain where that run is hidden or there is none.
- * Hidden text is never extended over it.
+ * inside, and is plain where that run is hidden or atomic, or there is
+ * none. Hidden text and atomic runs are never extended over it.
  */
 const composed = new WeakMap<UiSpannedText, { key: string; spans: readonly UiResolvedTextSpan[] }>();
 
@@ -375,11 +386,13 @@ function composedSpans(
   }
   const spans: UiResolvedTextSpan[] = [];
   for (const span of spanned.spans) {
-    if (span.end < at || (span.end === at && span.hidden === true)) {
+    // Composing text never joins hidden text, nor an atomic run, which it would become part of.
+    const apart = span.hidden === true || span.atomic === true;
+    if (span.end < at || (span.end === at && apart)) {
       spans.push(span);
     } else if (span.start >= at) {
       spans.push({ ...span, start: span.start + length, end: span.end + length });
-    } else if (span.hidden === true) {
+    } else if (apart) {
       // Typed inside hidden text: the hidden text is cut round it.
       spans.push({ ...span, end: at }, { ...span, start: at + length, end: span.end + length });
     } else {
@@ -430,6 +443,34 @@ export function hiddenRangesOf(spans: readonly HiddenSpan[]): readonly UiTextRan
   }
   const result = ranges.length === 0 ? NO_RANGES : ranges;
   hiddenRanges.set(spans, result);
+  return result;
+}
+
+const atomicRanges = new WeakMap<readonly AtomicSpan[], readonly UiTextRange[]>();
+
+type AtomicSpan = Pick<UiResolvedTextSpan, 'start' | 'end' | 'atomic'>;
+
+/**
+ * The atomic runs of a paragraph, in order. Unlike hidden runs, runs
+ * that touch stay apart: two chips side by side are two units, with a
+ * caret position between them. Remembered by the identity of the array.
+ */
+export function atomicRangesOf(spans: readonly AtomicSpan[]): readonly UiTextRange[] {
+  if (spans.length === 0) {
+    return NO_RANGES;
+  }
+  const cached = atomicRanges.get(spans);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const ranges: UiTextRange[] = [];
+  for (const span of spans) {
+    if (span.atomic === true && span.end > span.start) {
+      ranges.push({ start: span.start, end: span.end });
+    }
+  }
+  const result = ranges.length === 0 ? NO_RANGES : ranges;
+  atomicRanges.set(spans, result);
   return result;
 }
 
@@ -515,7 +556,8 @@ function spansEqual(a: UiTextSpan, b: UiTextSpan): boolean {
     colorValueEqual(a.color, b.color) &&
     colorValueEqual(a.backgroundColor, b.backgroundColor) &&
     a.textDecoration === b.textDecoration &&
-    a.link === b.link
+    a.link === b.link &&
+    a.atomic === b.atomic
   );
 }
 

@@ -127,6 +127,9 @@ it, and the caret steps over each stretch of it as one unit, so every
 arrow and every Backspace changes something you can see. [Rich
 text](/guide/rich-text#hidden-runs) has the rules: which side of hidden
 text a move stops on, what Backspace keeps, and where a press lands.
+Runs given `atomic: true` are drawn, and the caret treats each as one
+character: it crosses them whole and never stops inside, so nothing is
+typed into them. See [atomic runs](/guide/rich-text#atomic-runs).
 
 An undo entry coalesces a run of typing, a run of backspaces, or a whole
 composition. Placing the caret with a press breaks the run, so what

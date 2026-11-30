@@ -678,6 +678,7 @@ interface UiTextSpan extends UiTextMetrics {
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
   readonly link?: UiTextLink;
+  readonly atomic?: boolean;
 }
 interface UiResolvedTextSpan extends UiTextMetrics {
   readonly start: number;
@@ -686,6 +687,7 @@ interface UiResolvedTextSpan extends UiTextMetrics {
   readonly backgroundColor?: UiColorValue;
   readonly textDecoration?: UiTextDecoration;
   readonly link?: UiTextLink;
+  readonly atomic?: boolean;
 }
 interface UiSpannedText {
   readonly text: string;
@@ -703,6 +705,8 @@ interface UiTextRange {
 }
 type HiddenSpan = Pick<UiResolvedTextSpan, 'start' | 'end' | 'hidden'>;
 declare function hiddenRangesOf(spans: readonly HiddenSpan[]): readonly UiTextRange[];
+type AtomicSpan = Pick<UiResolvedTextSpan, 'start' | 'end' | 'atomic'>;
+declare function atomicRangesOf(spans: readonly AtomicSpan[]): readonly UiTextRange[];
 declare function spanAtOffset(spans: readonly UiResolvedTextSpan[], offset: number): UiResolvedTextSpan | undefined;
 declare function textSpansEqual(a: readonly UiTextSpan[] | undefined, b: readonly UiTextSpan[] | undefined): boolean;
 declare function spansDifferOnlyInPaint(a: readonly UiTextSpan[] | undefined, b: readonly UiTextSpan[] | undefined): boolean;
@@ -1280,6 +1284,8 @@ declare class EditableTextModel {
   private hiddenRanges;
   private hiddenText;
   private visibleCache;
+  private atomicRanges;
+  private atomicText;
   focused: boolean;
   version: number;
   blinkOrigin: number;
@@ -1300,6 +1306,8 @@ declare class EditableTextModel {
   get canRedo(): boolean;
   get hidden(): readonly UiTextRange[];
   setHidden(text: string, ranges: readonly UiTextRange[]): void;
+  get atomic(): readonly UiTextRange[];
+  setAtomic(text: string, ranges: readonly UiTextRange[]): void;
   caretOffsetNear(offset: number): number;
   atVisibleEdge(direction: -1 | 1): boolean;
   select(anchor: number, focus?: number): void;
@@ -1307,6 +1315,7 @@ declare class EditableTextModel {
   selectAll(): void;
   move(unit: EditUnit, direction: -1 | 1, extend: boolean): void;
   offsetBy(from: number, unit: EditUnit, direction: -1 | 1): number;
+  private offsetPast;
   private visible;
   private visibleDeletion;
   insertText(text: string): void;
@@ -4886,6 +4895,7 @@ export {
   AnimationDriver,
   applyCanvasTextStyle,
   assertModifierList,
+  atomicRangesOf,
   auto,
   autoFocus,
   AutoLength,
@@ -5878,6 +5888,7 @@ import {
   AnimationDriver,
   applyCanvasTextStyle,
   assertModifierList,
+  atomicRangesOf,
   auto,
   autoFocus,
   AutoLength,
@@ -6696,6 +6707,7 @@ export {
   applyCanvasTextStyle,
   assertModifierList,
   assertTransitionMap,
+  atomicRangesOf,
   auto,
   autoFocus,
   bandOf,

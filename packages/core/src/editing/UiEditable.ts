@@ -1,7 +1,7 @@
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
 import { EditableTextModel } from './EditableTextModel';
-import { editableSpansOf, hiddenRangesOf } from '../properties/UiTextStyle';
+import { atomicRangesOf, editableSpansOf, hiddenRangesOf } from '../properties/UiTextStyle';
 
 /** The node property holding an editable's model; see UiProperties.editor. */
 export const EDITOR_PROP = 'editor';
@@ -59,12 +59,14 @@ export function syncEditorValue(node: UiNode, model: EditableTextModel): void {
 }
 
 /**
- * Tells the model which of its text the node's runs hide, so the caret
- * steps over it. The same runs paint and layout accept: none at all
- * when they describe some other text.
+ * Tells the model which of its text the node's runs hide or make
+ * atomic, so the caret steps over it. The same runs paint and layout
+ * accept: none at all when they describe some other text.
  */
 function syncEditorHidden(node: UiNode, model: EditableTextModel): void {
-  model.setHidden(model.text, hiddenRangesOf(editableSpansOf(node, model.text, model.composition)));
+  const spans = editableSpansOf(node, model.text, model.composition);
+  model.setHidden(model.text, hiddenRangesOf(spans));
+  model.setAtomic(model.text, atomicRangesOf(spans));
 }
 
 export function isEditableNode(node: UiNode): boolean {

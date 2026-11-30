@@ -10,6 +10,7 @@ import type { EditableTextModel, EditUnit } from '../editing/EditableTextModel';
 import { commandForKey, detectEditingPlatform, type EditCommand, type EditingPlatform } from '../editing/EditingKeymap';
 import { lineStartAt, lineEndAt } from '../editing/TextBoundaries';
 import { visibleWordRange } from '../editing/HiddenText';
+import { widenToAtoms } from '../editing/AtomicText';
 import {
   editorFor,
   isEditableNode,
@@ -797,7 +798,9 @@ export class UiEditingController {
       model.selectAll();
     } else if (count === 2) {
       const word = visibleWordRange(model.text, model.hidden, offset);
-      model.select(word.start, word.end);
+      // A word that runs into an atomic run takes all of it, never part.
+      const [start, end] = widenToAtoms(model.atomic, word.start, word.end);
+      model.select(start, end);
     } else if (count >= 3) {
       model.select(lineStartAt(model.text, offset), lineEndAt(model.text, offset));
     } else {
