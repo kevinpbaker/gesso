@@ -138,7 +138,8 @@ const RECORD_ATTRIBUTES: readonly string[] = [
   'aria-controls',
   'aria-autocomplete',
   'aria-orientation',
-  'aria-owns'
+  'aria-owns',
+  'lang'
 ];
 
 let mirrors = 0;
@@ -580,6 +581,11 @@ export class SemanticsMirror implements IslandMirrorLink {
     }
     if (record.autocomplete !== undefined) {
       element.setAttribute('aria-autocomplete', record.autocomplete);
+    }
+    // A screen reader reads what is under a `lang` in that language's
+    // voice; without it Japanese is spelled out by an English one.
+    if (record.lang !== undefined) {
+      element.setAttribute('lang', record.lang);
     }
   }
 

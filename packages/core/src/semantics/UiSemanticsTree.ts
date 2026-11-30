@@ -13,6 +13,8 @@ import { maskText } from '../editing/UiEditable';
 import { normalizeStates } from '../properties/UiSemantics';
 import type { UiResolvedTextSpan, UiTextLink } from '../properties/UiTextStyle';
 import { resolvedSpansOf, textContentOf } from '../properties/UiTextStyle';
+import { UiProperties } from '../properties/UiProperty';
+import { resolveProperty } from '../properties/UiPropertyResolver';
 
 /**
  * One node of the semantics tree, flattened.
@@ -66,6 +68,13 @@ export interface UiSemanticsRecord {
   readonly autocomplete?: UiAutocomplete;
   /** Which way it runs, when not the way its role assumes. */
   readonly orientation?: UiOrientation;
+  /**
+   * The language it is in (`UiProperties.lang`, inherited), as a BCP 47
+   * tag; absent for the page's. Carried on every record under a `lang`,
+   * not only the one that set it, because a record's parent is the
+   * nearest *semantic* ancestor and need not be the node that did.
+   */
+  readonly lang?: string;
 }
 
 /** Insertion-ordered: iterating the map walks the tree in document order. */
@@ -431,6 +440,12 @@ function walk(
   return records;
 }
 
+/** A node's language for its record: inherited, and absent where it is the page's. */
+function langOf(node: UiNode): string | undefined {
+  const lang = resolveProperty(node, UiProperties.lang);
+  return lang === undefined || lang === '' ? undefined : lang;
+}
+
 /**
  * Whether an ancestor of `node` is disabled, which every record in its
  * subtree inherits.
@@ -509,7 +524,8 @@ function describe(
     activeDescendant: (node.properties.get('activeDescendant') as UiNode | null | undefined)?.id,
     controls: (node.properties.get('controls') as UiNode | null | undefined)?.id,
     autocomplete: node.properties.get('autocomplete') as UiAutocomplete | undefined,
-    orientation: node.properties.get('orientation') as UiOrientation | undefined
+    orientation: node.properties.get('orientation') as UiOrientation | undefined,
+    lang: langOf(node)
   });
 }
 

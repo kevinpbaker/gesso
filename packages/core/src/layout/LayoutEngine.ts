@@ -613,7 +613,8 @@ export class LayoutEngine {
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
-    fontKerning: 'auto'
+    fontKerning: 'auto',
+    lang: ''
   };
   /**
    * The definite size percentages resolve against while a container's
@@ -3567,6 +3568,7 @@ export class LayoutEngine {
         last.fontStretch === font.fontStretch &&
         last.fontVariant === font.fontVariant &&
         last.fontKerning === font.fontKerning &&
+        last.lang === font.lang &&
         last.wrap === wrap &&
         last.maxLines === lines &&
         last.overflow === overflow &&
@@ -3588,6 +3590,7 @@ export class LayoutEngine {
           fontStretch: font.fontStretch,
           fontVariant: font.fontVariant,
           fontKerning: font.fontKerning,
+          lang: font.lang,
           maxWidth,
           exactWidth,
           wrap,

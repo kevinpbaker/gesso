@@ -85,6 +85,12 @@ export interface GlyphStyle {
    * right-to-left paragraph and on the right otherwise.
    */
   readonly rtl: boolean;
+  /**
+   * The text's language, a BCP 47 tag or empty for the page's: the
+   * same character is another glyph in another language (a Han
+   * character in Japanese and in Chinese), so it is part of the key.
+   */
+  readonly lang: string;
   /** Cluster to its cell per subpixel phase; null where it cannot be packed. */
   readonly cells: Map<string, (GlyphSlot | null)[]>;
 }
@@ -114,6 +120,8 @@ export interface GlyphUpload {
   dpr: number;
   /** The direction the cell is rasterised in; see `GlyphStyle.rtl`. */
   rtl: boolean;
+  /** The language the cell is rasterised for; see `GlyphStyle.lang`. */
+  lang: string;
   /** Cell origin in the page, physical pixels. */
   pageX: number;
   pageY: number;
@@ -185,11 +193,11 @@ export class WebGPUGlyphAtlas {
   }
 
   /** The style handle a run looks its clusters up in; created on first sight. */
-  styleFor(font: string, color: string, fontSize: number, dpr: number, rtl = false): GlyphStyle {
-    const key = `${font}\0${color}\0${dpr}\0${rtl ? 'R' : 'L'}`;
+  styleFor(font: string, color: string, fontSize: number, dpr: number, rtl = false, lang = ''): GlyphStyle {
+    const key = `${font}\0${color}\0${dpr}\0${rtl ? 'R' : 'L'}\0${lang}`;
     let style = this.styles.get(key);
     if (style === undefined) {
-      style = { font, color, fontSize, dpr, rtl, cells: new Map() };
+      style = { font, color, fontSize, dpr, rtl, lang, cells: new Map() };
       this.styles.set(key, style);
     }
     return style;
@@ -248,6 +256,7 @@ export class WebGPUGlyphAtlas {
       color: style.color,
       dpr,
       rtl: style.rtl,
+      lang: style.lang,
       pageX: placed.x,
       pageY: placed.y,
       pixelWidth,

@@ -104,6 +104,51 @@ Text you can _edit_, with a caret, a selection and composition from an
 IME, is a different subject from text you lay out, and lives in
 `EditableText` and the `TextInput` component rather than in these props.
 
+## Language
+
+`lang` says which language text is in, as a BCP 47 tag. It is inherited
+like the other text props, so it goes on the element that holds the
+text in that language, and unset means the page's own (`<html lang>`):
+
+```tsx
+<column gap={8}>
+  <text text="直角" lang="ja" />
+  <text text="直角" lang="zh-Hans" />
+  <editabletext value={target} lang="de-CH" spellCheck />
+</column>
+```
+
+Four things read it:
+
+- **The canvas**, which picks a font's glyph forms per language. This is
+  the visible one: Japanese and Chinese share the Han code points, not
+  the shapes, so `直` drawn under `ja` and under `zh-Hans` are two
+  different glyphs in a font that has both. Both renderers pass it, and
+  the WebGPU glyph atlas keeps a cell per language.
+- **The hidden field a focused editable types through**, which takes
+  `lang` and `dir`. The platform's spellchecker checks against the
+  field's language, and some input methods switch to it.
+- **The semantics mirror**, so a screen reader reads the text in that
+  language's voice.
+- **Measuring**: another glyph can be another width, so a change of
+  `lang` lays the text out again.
+
+The canvas half needs the engine's own `lang` on a 2D context: Chrome
+and Edge have it from 136, Firefox from 151, and Safari does not (as of
+2026-11). So on a Mac under Electrobun, which draws in WKWebView, and in
+Safari, Han text takes the forms of the page's language whatever
+`lang` says. The field and the mirror still get it there. A page that
+must draw the right forms in Safari names a font per language, which
+works everywhere:
+
+```tsx
+<text text="直角" lang="ja" fontFamily="'Hiragino Sans', 'Noto Sans JP', sans-serif" />
+<text text="直角" lang="zh-Hans" fontFamily="'PingFang SC', 'Noto Sans SC', sans-serif" />
+```
+
+Keep `lang` beside the family even so: the field and the mirror need
+it, and the engines that do have it then agree with the font.
+
 ## The browser's text size
 
 A person who has set their browser's text size larger than the usual 16

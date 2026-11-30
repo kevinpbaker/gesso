@@ -199,6 +199,7 @@ export type TypographyProps = PropsOf<
   | 'fontVariant'
   | 'fontKerning'
   | 'textDecoration'
+  | 'lang'
 >;
 
 export type InteractionProps = PropsOf<

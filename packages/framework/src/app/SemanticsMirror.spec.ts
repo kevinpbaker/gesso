@@ -664,6 +664,14 @@ describe('SemanticsMirror', () => {
     expect(elementFor('n1').getAttribute('aria-orientation')).toBeNull();
   });
 
+  it('says the language a record is in, and stops saying it', () => {
+    const { elementFor, apply } = setup(fakeEditing(false));
+    apply({ patches: [{ op: 'add', node: record('n1', { label: '直角', lang: 'ja' }) }] });
+    expect(elementFor('n1').getAttribute('lang')).toBe('ja');
+    apply({ patches: [{ op: 'update', node: record('n1', { label: '直角' }) }] });
+    expect(elementFor('n1').getAttribute('lang')).toBeNull();
+  });
+
   it('names the list a combobox controls by DOM id, and says it suggests, from the element and from the proxy', () => {
     const editing = fakeEditing(true);
     const { elementFor, apply } = setup(editing);

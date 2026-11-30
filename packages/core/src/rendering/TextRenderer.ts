@@ -63,7 +63,7 @@ export interface TextRunRect {
 const LINK_HOVER_ALPHA = 0.12;
 
 /** One style object for every draw; see `runCanvasStyleInto`. */
-const drawStyle: CanvasTextStyle = { font: '', letterSpacing: 0, fontStretch: 'normal', fontKerning: 'auto' };
+const drawStyle: CanvasTextStyle = createCanvasTextStyle();
 
 /**
  * Pure text layout, separated from Canvas2D drawing.
@@ -113,6 +113,7 @@ export function textMeasureRequest(
     | 'fontStretch'
     | 'fontVariant'
     | 'fontKerning'
+    | 'lang'
     | 'textWrap'
     | 'maxLines'
     | 'textOverflow'
@@ -135,6 +136,7 @@ export function textMeasureRequest(
     fontStretch: state.fontStretch,
     fontVariant: state.fontVariant,
     fontKerning: state.fontKerning,
+    lang: state.lang,
     maxWidth: box.width > 0 ? box.width : undefined,
     // The box layout settled on, grown to a wide word already if it was fit-content: the lines are drawn in it.
     exactWidth: box.width > 0,
@@ -235,7 +237,7 @@ export function runFontString(request: TextRunStyle, style: TextRunStyle | undef
  * Everything about how a run is drawn that a canvas can be told.
  *
  * The font shorthand carries style, variant, weight, size and family.
- * The other three are context properties, and all three are *sticky*:
+ * The other four are context properties, and all four are *sticky*:
  * set once and every run drawn after inherits them, so each is written
  * on every apply, including back to its default.
  */
@@ -244,11 +246,13 @@ export interface CanvasTextStyle {
   letterSpacing: number;
   fontStretch: string;
   fontKerning: string;
+  /** A BCP 47 tag, or empty for the page's language. */
+  lang: string;
 }
 
 /** A style object to fill, so the hot path allocates none. */
 export function createCanvasTextStyle(): CanvasTextStyle {
-  return { font: '', letterSpacing: 0, fontStretch: 'normal', fontKerning: 'auto' };
+  return { font: '', letterSpacing: 0, fontStretch: 'normal', fontKerning: 'auto', lang: '' };
 }
 
 /**
@@ -256,14 +260,16 @@ export function createCanvasTextStyle(): CanvasTextStyle {
  * that identifies it.
  *
  * The key is what the width cache is keyed by, and it has to carry the
- * three sticky properties as well as the font string, since two runs
- * of the same text in the same font are different widths at different
- * tracking, in a different width axis, or with kerning off. Measuring
+ * sticky properties as well as the font string, since two runs of the
+ * same text in the same font are different widths at different
+ * tracking, in a different width axis, with kerning off, or in another
+ * language's glyph forms. The language is the request's: a run never
+ * has its own. Measuring
  * and drawing both come through here, which is the only reason a width
  * can be trusted to describe the glyphs that get drawn.
  */
 export function runCanvasStyleInto(
-  request: TextRunStyle,
+  request: TextRunStyle & { lang?: string },
   style: TextRunStyle | undefined,
   out: CanvasTextStyle
 ): string {
@@ -271,22 +277,32 @@ export function runCanvasStyleInto(
   out.letterSpacing = style?.letterSpacing ?? request.letterSpacing ?? 0;
   out.fontStretch = style?.fontStretch ?? request.fontStretch ?? 'normal';
   out.fontKerning = style?.fontKerning ?? request.fontKerning ?? 'auto';
-  return `${out.font}\0${out.letterSpacing}\0${out.fontStretch}\0${out.fontKerning}`;
+  out.lang = request.lang ?? '';
+  return `${out.font}\0${out.letterSpacing}\0${out.fontStretch}\0${out.fontKerning}\0${out.lang}`;
 }
 
 /**
  * Sets a run's font on a context.
  *
- * An engine too old for one of the three context properties ignores
- * the assignment, measuring and drawing both quietly do without, and
- * the two still agree, which is the only property that matters here.
+ * An engine too old for one of the context properties ignores the
+ * assignment, measuring and drawing both quietly do without, and the
+ * two still agree, which is the only property that matters here.
+ *
+ * `lang` is the one an engine may well lack: Chrome and Edge have it
+ * from 136, Firefox from 151, and Safari (so WKWebView, so Electrobun on
+ * a Mac) not yet, as of 2026-11. Where it is missing, Han text takes the
+ * forms of the page's language whatever the node says;
+ * `apps/docs/guide/text.md` says what a page can do about it. An empty
+ * tag is written as `inherit`, the property's own default, which is the
+ * document's language (a worker's context takes it once, when made).
  */
 export function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void {
   context.font = style.font;
-  const mutable = context as { letterSpacing?: string; fontStretch?: string; fontKerning?: string };
+  const mutable = context as { letterSpacing?: string; fontStretch?: string; fontKerning?: string; lang?: string };
   mutable.letterSpacing = `${style.letterSpacing}px`;
   mutable.fontStretch = style.fontStretch;
   mutable.fontKerning = style.fontKerning;
+  mutable.lang = style.lang === '' ? 'inherit' : style.lang;
 }
 
 /**
@@ -350,6 +366,7 @@ export function drawTextLines(
   drawStyle.letterSpacing = letterSpacing;
   drawStyle.fontStretch = state?.fontStretch ?? 'normal';
   drawStyle.fontKerning = state?.fontKerning ?? 'auto';
+  drawStyle.lang = state?.lang ?? '';
   applyCanvasTextStyle(ctx, drawStyle);
   ctx.fillStyle = color;
   for (const placement of placements) {
@@ -396,6 +413,7 @@ export type SpanPaint = Pick<
   | 'fontStretch'
   | 'fontVariant'
   | 'fontKerning'
+  | 'lang'
   | 'textDecoration'
   | 'linkHover'
 >;

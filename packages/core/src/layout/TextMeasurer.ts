@@ -62,6 +62,12 @@ export interface TextMeasureRequest {
   fontStretch?: string;
   fontVariant?: string;
   fontKerning?: string;
+  /**
+   * The language, as a BCP 47 tag; empty or absent for the page's. It
+   * picks a font's per-language glyph forms, which may be other widths.
+   * The paragraph's, and every run's: runs do not set their own.
+   */
+  lang?: string;
   /** Default 'word'. */
   wrap?: TextWrap;
   /** Keep at most this many lines. */
@@ -605,9 +611,9 @@ function paragraphStyleKey(request: TextMeasureRequest): string {
     request.lineHeight ?? ''
   }\0${request.letterSpacing ?? ''}\0${request.wrap ?? ''}\0${request.maxLines ?? ''}\0${request.overflow ?? ''}\0${
     request.fontStyle ?? ''
-  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontKerning ?? ''}\0${spansKey(
-    request.spans
-  )}\0${request.text}`;
+  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontKerning ?? ''}\0${
+    request.lang ?? ''
+  }\0${spansKey(request.spans)}\0${request.text}`;
 }
 
 /**

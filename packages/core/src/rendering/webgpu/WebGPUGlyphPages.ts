@@ -105,6 +105,9 @@ export class WebGPUGlyphPages {
     context.scale(upload.dpr, upload.dpr);
     context.font = upload.font;
     context.direction = upload.rtl ? 'rtl' : 'ltr';
+    // Sticky, like the direction: written for every cell. Ignored by an
+    // engine without it (Safari), where the page's language decides.
+    (context as { lang?: string }).lang = upload.lang === '' ? 'inherit' : upload.lang;
     context.fillStyle = upload.color;
     context.textAlign = 'left';
     context.textBaseline = 'alphabetic';

@@ -339,6 +339,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Text',
     note: 'Lines drawn with the text: `underline`, `line-through`, or both. Paint only.'
   },
+  lang: {
+    group: 'Text',
+    note: "The text's language, a BCP 47 tag; unset is the page's. Picks per-language glyph forms where the canvas can, and reaches the editing field and the semantics mirror."
+  },
   spans: {
     group: 'Text',
     note: 'The paragraph as runs of `{ text, style }` instead of one string. Set instead of `text`: the runs concatenated are the text, so offsets mean the same thing either way.'

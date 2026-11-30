@@ -1,6 +1,7 @@
 import { DirtyFlags } from '../graph/DirtyFlags';
 import type { UiNode } from '../graph/UiNode';
-import type { UiInputMode } from '../properties/UiProperty';
+import { UiProperties, type UiInputMode } from '../properties/UiProperty';
+import { resolveProperty } from '../properties/UiPropertyResolver';
 import type { LayoutBox } from '../layout/LayoutTypes';
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import type { TextMeasurer } from '../layout/TextMeasurer';
@@ -111,6 +112,14 @@ export interface EditingState {
   readonly inputMode?: UiInputMode;
   /** The field asked for spellchecking (`UiProperties.spellCheck`). Never set on a secret field. */
   readonly spellCheck?: true;
+  /**
+   * The field's language (`UiProperties.lang`, inherited), as a BCP 47
+   * tag; absent for the page's. The spellchecker checks against it and
+   * an input method may switch to it.
+   */
+  readonly lang?: string;
+  /** The field's direction (`UiProperties.textDirection`, inherited); left to right when absent. */
+  readonly dir?: 'ltr' | 'rtl';
 }
 
 export interface EditingControllerOptions {
@@ -1459,9 +1468,18 @@ function deleteInputType(unit: EditUnit, direction: -1 | 1): string {
   }
 }
 
-/** What a field asks of the platform's keyboard, for `EditingState`. */
-function inputHints(node: UiNode, spellingAllowed: boolean): { inputMode?: UiInputMode; spellCheck?: true } {
+/** What a field asks of the platform's keyboard, spellchecker and input methods, for `EditingState`. */
+function inputHints(
+  node: UiNode,
+  spellingAllowed: boolean
+): { inputMode?: UiInputMode; spellCheck?: true; lang?: string; dir: 'ltr' | 'rtl' } {
   const mode = node.properties.get('inputMode') as UiInputMode | undefined;
   const spell = spellingAllowed && node.properties.get('spellCheck') === true;
-  return { ...(mode === undefined ? {} : { inputMode: mode }), ...(spell ? { spellCheck: true as const } : {}) };
+  const lang = resolveProperty(node, UiProperties.lang);
+  return {
+    ...(mode === undefined ? {} : { inputMode: mode }),
+    ...(spell ? { spellCheck: true as const } : {}),
+    ...(lang === undefined || lang === '' ? {} : { lang }),
+    dir: resolveProperty(node, UiProperties.textDirection) === 'rtl' ? 'rtl' : 'ltr'
+  };
 }

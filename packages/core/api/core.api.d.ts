@@ -650,6 +650,7 @@ interface UiTextStyle {
   readonly fontVariant?: UiFontVariant;
   readonly fontKerning?: UiFontKerning;
   readonly textDecoration?: UiTextDecoration;
+  readonly lang?: string;
 }
 type UiFontStyle = 'normal' | 'italic' | 'oblique';
 type UiFontStretch = 'ultra-condensed' | 'extra-condensed' | 'condensed' | 'semi-condensed' | 'normal' | 'semi-expanded' | 'expanded' | 'extra-expanded' | 'ultra-expanded';
@@ -1458,6 +1459,7 @@ declare const UiProperties: {
   readonly fontVariant: UiPropertyDefinition<UiFontVariant>;
   readonly fontKerning: UiPropertyDefinition<UiFontKerning>;
   readonly textDecoration: UiPropertyDefinition<UiTextDecoration>;
+  readonly lang: UiPropertyDefinition<string | undefined>;
   readonly spans: UiPropertyDefinition<readonly UiTextSpan[] | undefined>;
   readonly verticalAlign: UiPropertyDefinition<UiVerticalAlign | undefined>;
   readonly textWrap: UiPropertyDefinition<UiTextWrapValue | undefined>;
@@ -1587,7 +1589,7 @@ type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
 type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen'>;
-type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration'>;
+type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
 type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide'>;
@@ -1894,6 +1896,7 @@ interface PaintState {
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
   fontKerning: UiFontKerning;
+  lang: string;
   textDecoration: UiTextDecoration;
   textColor: UiColor;
   textAlign: TextAlign;
@@ -1976,13 +1979,16 @@ interface CanvasTextStyle {
   letterSpacing: number;
   fontStretch: string;
   fontKerning: string;
+  lang: string;
 }
 declare function createCanvasTextStyle(): CanvasTextStyle;
-declare function runCanvasStyleInto(request: TextRunStyle, style: TextRunStyle | undefined, out: CanvasTextStyle): string;
+declare function runCanvasStyleInto(request: TextRunStyle & {
+  lang?: string;
+}, style: TextRunStyle | undefined, out: CanvasTextStyle): string;
 declare function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void;
 declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void;
 declare function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void;
-type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'linkHover'>;
+type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'lang' | 'textDecoration' | 'linkHover'>;
 declare function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare function textRunDecorations(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare class EditableLayout {
@@ -2778,6 +2784,8 @@ interface EditingState {
   readonly secret?: true;
   readonly inputMode?: UiInputMode;
   readonly spellCheck?: true;
+  readonly lang?: string;
+  readonly dir?: 'ltr' | 'rtl';
 }
 interface EditingControllerOptions {
   platform?: EditingPlatform;
@@ -4418,6 +4426,7 @@ interface GlyphStyle {
   readonly fontSize: number;
   readonly dpr: number;
   readonly rtl: boolean;
+  readonly lang: string;
   readonly cells: Map<string, (GlyphSlot | null)[]>;
 }
 interface GlyphSlot {
@@ -4438,6 +4447,7 @@ interface GlyphUpload {
   color: string;
   dpr: number;
   rtl: boolean;
+  lang: string;
   pageX: number;
   pageY: number;
   pixelWidth: number;
@@ -4462,7 +4472,7 @@ declare class WebGPUGlyphAtlas {
   get pageCount(): number;
   get glyphCount(): number;
   beginFrame(): void;
-  styleFor(font: string, color: string, fontSize: number, dpr: number, rtl?: boolean): GlyphStyle;
+  styleFor(font: string, color: string, fontSize: number, dpr: number, rtl?: boolean, lang?: string): GlyphStyle;
   slotFor(style: GlyphStyle, cluster: string, advance: number, phase: number): GlyphSlot | null;
   takePending(): GlyphUpload[];
   takeCleared(): number[];
@@ -4819,6 +4829,7 @@ interface UiSemanticsRecord {
   readonly controls?: string;
   readonly autocomplete?: UiAutocomplete;
   readonly orientation?: UiOrientation;
+  readonly lang?: string;
 }
 type UiSemanticsMap = ReadonlyMap<string, UiSemanticsRecord>;
 declare function buildSemanticsTree(root: UiNode, memory?: SemanticsMemory): Map<string, UiSemanticsRecord>;
@@ -8513,6 +8524,7 @@ interface TextMeasureRequest {
   fontStretch?: string;
   fontVariant?: string;
   fontKerning?: string;
+  lang?: string;
   wrap?: TextWrap;
   maxLines?: number;
   overflow?: TextOverflow;
@@ -8906,6 +8918,7 @@ interface Canvas2DContext {
   letterSpacing?: string;
   fontStretch?: string;
   fontKerning?: string;
+  lang?: string;
   direction?: CanvasDirection;
   clearRect(x: number, y: number, width: number, height: number): void;
   fillRect(x: number, y: number, width: number, height: number): void;

@@ -30,6 +30,13 @@ export interface UiTextStyle {
   readonly fontVariant?: UiFontVariant;
   readonly fontKerning?: UiFontKerning;
   readonly textDecoration?: UiTextDecoration;
+  /**
+   * The language the text is in, as a BCP 47 tag (`ja`, `zh-Hans`,
+   * `sr-Latn`). Absent means the page's own. It picks the glyph forms
+   * a font has per language, which matters most for Han characters:
+   * Japanese and Chinese share the code points, not the shapes.
+   */
+  readonly lang?: string;
 }
 
 /** Upright or sloped. `oblique` is a synthesised slant where no italic face exists. */
@@ -592,6 +599,7 @@ export function textStylesEqual(a: UiTextStyle, b: UiTextStyle): boolean {
     a.fontStretch === b.fontStretch &&
     a.fontVariant === b.fontVariant &&
     a.fontKerning === b.fontKerning &&
-    a.textDecoration === b.textDecoration
+    a.textDecoration === b.textDecoration &&
+    a.lang === b.lang
   );
 }

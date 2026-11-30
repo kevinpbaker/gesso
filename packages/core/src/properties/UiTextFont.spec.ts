@@ -92,7 +92,8 @@ describe('resolveFont', () => {
       fontStyle: '',
       fontStretch: '',
       fontVariant: '',
-      fontKerning: ''
+      fontKerning: '',
+      lang: ''
     };
     resolveFontInto(text, target);
     expect(target).toEqual({ ...resolveFont(text) });

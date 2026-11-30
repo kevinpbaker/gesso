@@ -46,6 +46,14 @@ export interface Canvas2DContext {
    */
   fontKerning?: string;
   /**
+   * The language glyphs are drawn for, as a BCP 47 tag, or `inherit`
+   * for the document's. Picks a font's per-language forms (`locl`):
+   * Japanese and Chinese Han characters differ only by it. Sticky and
+   * optional like `letterSpacing`; Chrome 136 and Firefox 151 have it,
+   * Safari does not yet.
+   */
+  lang?: string;
+  /**
    * The base direction bidi resolves against: which side a neutral
    * character at the end of an Arabic line lands on, and which way a
    * mixed line reads. Set per text draw from the paragraph's

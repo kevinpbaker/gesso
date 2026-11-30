@@ -103,6 +103,8 @@ export interface PaintState {
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
   fontKerning: UiFontKerning;
+  /** The text's language as a BCP 47 tag, or empty for the page's; see `UiProperties.lang`. */
+  lang: string;
   /** Lines drawn with the whole paragraph; a run may override it. */
   textDecoration: UiTextDecoration;
   textColor: UiColor;
@@ -432,6 +434,7 @@ function resetTextStyle(out: PaintState): void {
   out.fontStretch = 'normal';
   out.fontVariant = 'normal';
   out.fontKerning = 'auto';
+  out.lang = '';
   out.textDecoration = 'none';
   out.spans = undefined;
   out.linkHover = -1;
@@ -636,6 +639,7 @@ export function createPaintState(): PaintState {
     fontStretch: 'normal',
     fontVariant: 'normal',
     fontKerning: 'auto',
+    lang: '',
     textDecoration: 'none',
     textColor: DEFAULT_TEXT_COLOR,
     textAlign: 'start',

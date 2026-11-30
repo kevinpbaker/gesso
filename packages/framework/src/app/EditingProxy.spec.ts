@@ -525,6 +525,23 @@ describe('EditingProxy', () => {
     expect(textarea.attributes.get('autocorrect')).toBe('off');
   });
 
+  it('tells the platform the field’s language and direction, and forgets the language for a field without one', () => {
+    const { proxy, textarea, state } = setup();
+
+    proxy.update(state({ lang: 'de-CH', dir: 'ltr' }));
+    expect(textarea.attributes.get('lang')).toBe('de-CH');
+    expect(textarea.attributes.get('dir')).toBe('ltr');
+
+    proxy.update(state({ lang: 'ar', dir: 'rtl' }));
+    expect(textarea.attributes.get('lang')).toBe('ar');
+    expect(textarea.attributes.get('dir')).toBe('rtl');
+
+    // The page's language, and left to right, where the field says neither.
+    proxy.update(state());
+    expect(textarea.attributes.has('lang')).toBe(false);
+    expect(textarea.attributes.get('dir')).toBe('ltr');
+  });
+
   describe('raiseKeyboard', () => {
     it('retakes focus it already holds, without reporting a blur', () => {
       const { doc, proxy, textarea, state, sink } = setup();

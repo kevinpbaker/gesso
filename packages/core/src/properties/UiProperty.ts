@@ -1066,6 +1066,26 @@ export const UiProperties = {
   }),
 
   /**
+   * The language of the text below, as a BCP 47 tag (`ja`, `zh-Hans`,
+   * `de-CH`); unset means the page's own. Inherited like the other
+   * text fields, and passed to everything that reads text by language:
+   * the canvas's `lang` where the engine has one, which picks a font's
+   * per-language glyph forms (Japanese and Chinese Han characters share
+   * code points, not shapes); the hidden field the platform's
+   * spellchecker and input methods read; and the semantics mirror, so a
+   * screen reader reads it in the right voice. A measured field, since
+   * other glyphs can be other widths.
+   */
+  lang: defineProperty<string | undefined>({
+    name: 'lang',
+    defaultValue: undefined,
+    inherited: true,
+    affects: L | P | S,
+    environmentKey: UiEnvironmentKeys.textStyle as UiEnvironmentKey<unknown>,
+    resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).lang
+  }),
+
+  /**
    * The paragraph as runs of `{ text, style }` rather than one string.
    *
    * Set instead of `text`, never beside it: the runs' texts

@@ -592,7 +592,9 @@ export function buildRenderList(
     // keeps ordinary text crisp.
     const smooth = !(ctm[0] === 1 && ctm[1] === 0 && ctm[2] === 0 && ctm[3] === 1);
     const ratio = smooth ? dpr * glyphScaleStep(Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]))) : dpr;
-    const style = atlas.styleFor(font, color, fontSize, ratio, rtl);
+    // The language is the paragraph's, and every run's: a run has none of its own.
+    const lang = options.request?.lang ?? '';
+    const style = atlas.styleFor(font, color, fontSize, ratio, rtl, lang);
     // A paragraph with runs draws one piece per run, each in its own
     // font, colour and size, at the x the paragraph measured for it.
     // The atlas is keyed by font and colour already, so a run is a new
@@ -624,7 +626,7 @@ export function buildRenderList(
             line.height,
             pieceFont,
             pieceColor,
-            atlas.styleFor(pieceFont, pieceColor, span?.fontSize ?? fontSize, ratio, rtl),
+            atlas.styleFor(pieceFont, pieceColor, span?.fontSize ?? fontSize, ratio, rtl, lang),
             spanMeasure
           );
         }

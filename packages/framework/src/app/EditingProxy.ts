@@ -259,6 +259,16 @@ export class EditingProxy {
     const spell = state.spellCheck === true;
     this.field.setAttribute('spellcheck', spell ? 'true' : 'false');
     this.field.setAttribute('autocorrect', spell ? 'on' : 'off');
+    // The language the spellchecker checks against and an input method
+    // may switch to, and the direction the platform's own editing reads
+    // the text in. Without them a German field is checked as the page's
+    // English, and every word of it is marked.
+    if (state.lang === undefined) {
+      this.field.removeAttribute('lang');
+    } else {
+      this.field.setAttribute('lang', state.lang);
+    }
+    this.field.setAttribute('dir', state.dir ?? 'ltr');
     if (!wasActive || this.doc.activeElement !== this.field) {
       const active = this.doc.activeElement;
       // Take focus only from the canvas or from nothing: an editable

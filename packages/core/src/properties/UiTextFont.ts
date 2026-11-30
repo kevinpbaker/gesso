@@ -22,6 +22,8 @@ export interface UiResolvedFont {
   readonly fontStretch: UiFontStretch;
   readonly fontVariant: UiFontVariant;
   readonly fontKerning: UiFontKerning;
+  /** A BCP 47 tag, or empty for the page's language; see `UiProperties.lang`. */
+  readonly lang: string;
 }
 
 /**
@@ -52,7 +54,8 @@ export function resolveFont(node: UiNode): UiResolvedFont {
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
-    fontKerning: 'auto'
+    fontKerning: 'auto',
+    lang: ''
   };
   resolveFontInto(node, out);
   return out as UiResolvedFont;
@@ -78,6 +81,7 @@ export interface UiFontFields {
   fontStretch: string;
   fontVariant: string;
   fontKerning: string;
+  lang: string;
 }
 
 /** `resolveFont`, writing into a target the caller owns. */
@@ -103,6 +107,7 @@ export function resolveFontInto(node: UiNode, out: UiFontFields): void {
   out.fontStretch = nonEmpty(resolveProperty(node, UiProperties.fontStretch)) ?? 'normal';
   out.fontVariant = nonEmpty(resolveProperty(node, UiProperties.fontVariant)) ?? 'normal';
   out.fontKerning = nonEmpty(node.properties.get('fontKerning')) ?? 'auto';
+  out.lang = nonEmpty(resolveProperty(node, UiProperties.lang)) ?? '';
 }
 
 function positive(value: unknown): number | undefined {

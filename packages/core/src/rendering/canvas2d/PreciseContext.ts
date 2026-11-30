@@ -389,6 +389,12 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
   set fontKerning(value) {
     this.inner.fontKerning = value;
   }
+  get lang() {
+    return this.inner.lang;
+  }
+  set lang(value) {
+    this.inner.lang = value;
+  }
   get direction() {
     return this.inner.direction;
   }
