@@ -67,7 +67,7 @@ export const AGENT_CONFIRM_MS = 110_000;
  * channel tool keeps its name.
  */
 export function serveApplicationAgent(port: MessagePort, parts: ApplicationAgentParts): () => void {
-  return serveAgentPort(port, pageConfirm => {
+  return serveAgentPort(port, (pageConfirm, asking) => {
     // The application's own question, on its screen, when it has one; else the page's, as before.
     const confirm: AgentConfirm = request => {
       const ask = parts.confirm?.();
@@ -78,11 +78,13 @@ export function serveApplicationAgent(port: MessagePort, parts: ApplicationAgent
       if (context.hidden) {
         return { unavailable: "the app's window is hidden, so it cannot show the question" };
       }
-      return askInApp(ask, request, context);
+      // Told down the port as well, so the far end can bring the screen to the person.
+      const answered = asking(request);
+      return askInApp(ask, request, context).finally(answered);
     };
     const workers = [...parts.workers()]
       .filter(worker => worker.spawned)
-      .map(worker => remoteSurface(worker.open(AGENT_PORT), { confirm }));
+      .map(worker => remoteSurface(worker.open(AGENT_PORT), { confirm, onAsking: asking }));
     const whole = combineSurfaces([
       agentSurface(parts.channels(), { confirm }),
       ...workers,

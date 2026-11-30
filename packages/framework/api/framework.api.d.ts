@@ -159,13 +159,22 @@ type AgentPortResponse = {
   id: number;
   error: string;
 };
+type AgentPortAsking = {
+  asking: number;
+  question: AgentConfirmation;
+} | {
+  asked: number;
+};
 type AgentConfirm = (request: AgentConfirmation) => AgentConfirmResult;
+type AgentAsking = (request: AgentConfirmation) => () => void;
+type AgentOnAsking = (request: AgentConfirmation) => (() => void) | void;
 type AgentPort = Pick<MessagePort, 'postMessage' | 'onmessage'>;
-declare function serveAgentPort(port: AgentPort, makeSurface: (confirm: AgentConfirm) => AgentSurfaceLike): () => void;
+declare function serveAgentPort(port: AgentPort, makeSurface: (confirm: AgentConfirm, asking: AgentAsking) => AgentSurfaceLike): () => void;
 declare function remoteSurface(port: AgentPort, options?: {
   timeoutMs?: number;
   callTimeoutMs?: number;
   confirm?: AgentConfirm;
+  onAsking?: AgentOnAsking;
 }): AgentSurfaceLike;
 declare function combineSurfaces(surfaces: readonly AgentSurfaceLike[]): AgentSurfaceLike;
 interface DevAgentHot {
@@ -289,6 +298,7 @@ export {
   toolSurface,
   type AgentActivitySink,
   type AgentAnswer,
+  type AgentAsking,
   type AgentCallContext,
   type AgentConfirmAsk,
   type AgentConfirmation,
@@ -296,6 +306,8 @@ export {
   type AgentConfirmResult,
   type AgentContent,
   type AgentGrant,
+  type AgentOnAsking,
+  type AgentPortAsking,
   type AgentPortRequest,
   type AgentPortResponse,
   type AgentPrompt,

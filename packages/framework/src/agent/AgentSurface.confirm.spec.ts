@@ -12,7 +12,7 @@ import {
   type AgentConfirmation,
   type AgentConfirmResult
 } from './AgentSurface';
-import { remoteSurface } from './remote';
+import { remoteSurface, type AgentOnAsking } from './remote';
 import { confirmInWindow } from './webmcp';
 
 interface Expense {
@@ -229,7 +229,7 @@ describe("the browser's own dialog", () => {
 });
 
 describe("the application's own question, on its screen", () => {
-  function application(ask: AgentConfirmAsk | undefined, hidden = false) {
+  function application(ask: AgentConfirmAsk | undefined, hidden = false, onAsking?: AgentOnAsking) {
     const app = expensesApp();
     const pair = new MessageChannel();
     const page = vi.fn((): AgentConfirmResult => 'approved');
@@ -246,7 +246,7 @@ describe("the application's own question, on its screen", () => {
         agentContext: () => ({ hidden, inject: () => ({}) as never, environment: null })
       })
     });
-    const surface = remoteSurface(pair.port1, { confirm: page });
+    const surface = remoteSurface(pair.port1, { confirm: page, ...(onAsking === undefined ? {} : { onAsking }) });
     return { app, surface, page, close: () => (pair.port1.close(), pair.port2.close()) };
   }
 
@@ -260,6 +260,25 @@ describe("the application's own question, on its screen", () => {
     expect(request.agent).toBe('Claude Code');
     expect(request.question.title).toBe('Delete this expense?');
     expect(context.signal.aborted).toBe(false);
+    close();
+  });
+
+  it('tells the far end of the port while it is on the screen, so the screen can be brought to the person', async () => {
+    const events: string[] = [];
+    let answer: ((given: AgentConfirmResult) => void) | undefined;
+    const ask = vi.fn<AgentConfirmAsk>(() => new Promise(resolve => (answer = resolve)));
+    const { surface, close } = application(ask, false, request => {
+      events.push(`asking: ${request.question.title}`);
+      return () => events.push('answered');
+    });
+    const pending = surface.call('expenses_remove', { id: 'e1' });
+    const immediate = (globalThis as unknown as { setImmediate(run: () => void): void }).setImmediate;
+    while (answer === undefined || events.length === 0) await new Promise<void>(resolve => immediate(resolve));
+    expect(events).toEqual(['asking: Delete this expense?']);
+    answer('approved');
+    await pending;
+    while (events.length < 2) await new Promise<void>(resolve => immediate(resolve));
+    expect(events).toEqual(['asking: Delete this expense?', 'answered']);
     close();
   });
 

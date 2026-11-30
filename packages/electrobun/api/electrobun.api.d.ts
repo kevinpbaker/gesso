@@ -15,6 +15,7 @@ import {
 import {
   AgentConfirmation,
   AgentConfirmResult,
+  AgentOnAsking,
   AgentSurface,
   AgentSurfaceLike,
   McpHandlerOptions
@@ -32,6 +33,7 @@ interface BunFfi {
   readonly dlopen: (...args: never[]) => unknown;
   readonly FFIType: object;
 }
+declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
 declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
 interface ScreenAgentOptions {
   readonly windowChannels?: boolean;
@@ -39,10 +41,13 @@ interface ScreenAgentOptions {
 }
 interface ScreenAgent {
   readonly surface: AgentSurfaceLike;
-  attach(send: (message: ScreenAgentMessage) => void): {
+  attach(send: (message: ScreenAgentMessage) => void, options?: ScreenAttachOptions): {
     receive(message: ScreenAgentMessage): void;
     detach(): void;
   };
+}
+interface ScreenAttachOptions {
+  readonly onAsking?: AgentOnAsking;
 }
 declare function createScreenAgent(options?: ScreenAgentOptions): ScreenAgent;
 type DesktopServe = (options: {
@@ -131,6 +136,7 @@ type MenuItem = {
 };
 declare function standardMenu(appName: string, extra?: readonly MenuItem[]): MenuItem[];
 export {
+  askForAttention,
   createDesktopApp,
   createScreenAgent,
   DesktopApp,
@@ -153,6 +159,7 @@ export {
   type DesktopServe,
   type ScreenAgent,
   type ScreenAgentOptions,
+  type ScreenAttachOptions,
   type ShowMessageBox,
   windowsChannel,
   withWindowRoute

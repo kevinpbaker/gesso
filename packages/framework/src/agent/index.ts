@@ -51,6 +51,9 @@ export {
   combineSurfaces,
   remoteSurface,
   serveAgentPort,
+  type AgentAsking,
+  type AgentOnAsking,
+  type AgentPortAsking,
   type AgentPortRequest,
   type AgentPortResponse
 } from './remote';

@@ -46,6 +46,7 @@ import { serveChannelsToWindow, type ChannelHost } from './main';
 
 export { withWindowRoute } from './route';
 export { keepRunningWhenCovered, type BunFfi } from './awake';
+export { askForAttention } from './attention';
 export { showAppearance } from './appearance';
 
 /** What the application does with the window it opened. */
@@ -388,7 +389,7 @@ export function windowsChannel(app: DesktopApp, window: DesktopWindowHandle): Se
   };
 }
 
-export { createScreenAgent, type ScreenAgent, type ScreenAgentOptions } from './screen';
+export { createScreenAgent, type ScreenAgent, type ScreenAgentOptions, type ScreenAttachOptions } from './screen';
 export {
   messageBoxConfirm,
   serveDesktopAgent,

@@ -1,4 +1,10 @@
-import type { AgentConfirmation, AgentConfirmResult, AgentSurfaceLike, AgentToolResult } from 'gesso-framework/agent';
+import type {
+  AgentConfirmation,
+  AgentConfirmResult,
+  AgentOnAsking,
+  AgentSurfaceLike,
+  AgentToolResult
+} from 'gesso-framework/agent';
 import { remoteSurface, SCREEN_TOOL_NAMES } from 'gesso-framework/agent';
 
 /**
@@ -62,7 +68,26 @@ export interface ScreenAgent {
    * the window's messages are handed to `receive`. Detach it when the
    * window closes. The window attached last is the one agents operate.
    */
-  attach(send: (message: ScreenAgentMessage) => void): { receive(message: ScreenAgentMessage): void; detach(): void };
+  attach(
+    send: (message: ScreenAgentMessage) => void,
+    options?: ScreenAttachOptions
+  ): { receive(message: ScreenAgentMessage): void; detach(): void };
+}
+
+/** What `attach` may be told about the window it attaches. */
+export interface ScreenAttachOptions {
+  /**
+   * Called when the window puts a question to the person on its own
+   * screen (an agent's action on a control marked `agentConfirm`, or a
+   * `@confirm` command, asked with `useAgentConfirm`); what it returns
+   * is called once the question is answered or withdrawn.
+   *
+   * The person may not be looking: the window may be on another Space,
+   * or behind the AI application they are typing in, and the agent then
+   * waits for an answer nobody can give. `askForAttention` bounces the
+   * application's Dock icon, which is what to do here.
+   */
+  readonly onAsking?: AgentOnAsking;
 }
 
 const NO_WINDOW: AgentToolResult = {
@@ -86,7 +111,7 @@ export function createScreenAgent(options: ScreenAgentOptions = {}): ScreenAgent
   };
   return {
     surface,
-    attach: send => {
+    attach: (send, attachOptions = {}) => {
       // A MessagePort's shape, over whatever carries the window's messages.
       const port = {
         postMessage: (message: unknown) => send(message),
@@ -95,7 +120,12 @@ export function createScreenAgent(options: ScreenAgentOptions = {}): ScreenAgent
       // The screen tools ask the person nothing; a window channel's
       // command marked `@confirm` is asked through `confirm`, and refused
       // without one.
-      const entry = { surface: remoteSurface(port, options.confirm === undefined ? {} : { confirm: options.confirm }) };
+      const entry = {
+        surface: remoteSurface(port, {
+          ...(options.confirm === undefined ? {} : { confirm: options.confirm }),
+          ...(attachOptions.onAsking === undefined ? {} : { onAsking: attachOptions.onAsking })
+        })
+      };
       windows.push(entry);
       return {
         receive: message => port.onmessage?.({ data: message } as MessageEvent),

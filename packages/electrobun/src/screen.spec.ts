@@ -2,7 +2,7 @@ import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import { defineChannel, serve } from 'gesso-framework';
-import { AGENT_PORT, serveAgentPort, type AgentSurfaceLike } from 'gesso-framework/agent';
+import { AGENT_PORT, serveAgentPort, type AgentConfirmation, type AgentSurfaceLike } from 'gesso-framework/agent';
 
 import { serveDesktopAgent, type DesktopServe } from './agent';
 import { createScreenAgent, type ScreenAgentOptions } from './screen';
@@ -82,6 +82,49 @@ describe('a desktop window’s screen, offered to agents', () => {
     expect((await screen.surface.call('counter_view', {})).isError).toBe(false);
     expect(pressed).toEqual(['counter_view {}']);
     channel.port1.close();
+  });
+
+  it('tells the main process while the window has a question on its screen, so the person can be fetched', async () => {
+    const question: AgentConfirmation = {
+      channel: 'screen',
+      command: 'key',
+      arguments: { control: 'textbox "Target 4"', key: 'z' },
+      destructive: false,
+      question: { title: 'Let the AI type in this target?' }
+    };
+    let answer: () => void = () => {};
+    const channel = new MessageChannel();
+    // A render worker whose press waits on the person, as one on a control marked `agentConfirm` does.
+    serveAgentPort(channel.port1, (_confirm, asking) => ({
+      ...renderWorker([]),
+      call: async () => {
+        const answered = asking(question);
+        await new Promise<void>(resolve => (answer = resolve));
+        answered();
+        return { content: [{ type: 'text', text: 'declined' }], isError: true };
+      }
+    }));
+    const events: string[] = [];
+    const screen = createScreenAgent();
+    let toMain: (message: unknown) => void = () => {};
+    const relay = relayScreenAgent({ openRenderPort: () => channel.port2 }, message => toMain(message));
+    const window = screen.attach(message => relay(message), {
+      onAsking: asked => {
+        events.push(`asking: ${asked.question.title}`);
+        return () => events.push('answered');
+      }
+    });
+    toMain = message => window.receive(message);
+
+    const pending = screen.surface.call('ui_press', { ref: 'e4' });
+    while (events.length === 0) await new Promise(resolve => setTimeout(resolve, 1));
+    expect(events).toEqual(['asking: Let the AI type in this target?']);
+    answer();
+    await pending;
+    while (events.length < 2) await new Promise(resolve => setTimeout(resolve, 1));
+    expect(events).toEqual(['asking: Let the AI type in this target?', 'answered']);
+    channel.port1.close();
+    channel.port2.close();
   });
 
   it('says there is no window once the last one is detached', async () => {

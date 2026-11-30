@@ -633,6 +633,26 @@ window.webview.on('dom-ready', () => {
 A minimized window, or an app hidden with ⌘H, is still hidden, and its
 page still stops.
 
+A window that keeps running also draws its questions where nobody may
+see them. An agent's action on a control marked `agentConfirm`, or a
+`@confirm` command asked with `useAgentConfirm`, opens a dialog in the
+window, and the window may be behind the AI app or on another Space.
+The agent then waits until the question is withdrawn. `attach` takes
+`onAsking`, called while the window has a question on its screen, and
+`askForAttention` bounces the app's Dock icon until the person brings
+the app forward, which takes them to the window's Space:
+
+```ts
+import { askForAttention } from 'gesso-electrobun/desktop';
+
+const relayed = screen.attach(message => window.webview.rpc?.send.screenAgent(message), {
+  onAsking: () => {
+    const why = askForAttention(ffi);
+    if (why !== null) console.warn(`The person is not told the app is asking: ${why}`);
+  }
+});
+```
+
 ### The project's components, on the desktop
 
 The catalog of

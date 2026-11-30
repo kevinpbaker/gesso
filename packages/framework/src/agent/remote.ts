@@ -52,8 +52,30 @@ export type AgentPortConfirm =
   | { confirm: number; request: AgentConfirmation }
   | { confirm: number; answer: AgentAnswer };
 
+/**
+ * News going the other way: the thread is putting a question to the
+ * person on its own screen (`useAgentConfirm`), and then that it has
+ * an answer. The far end may be the only one able to bring the screen
+ * to the person: a desktop window on another Space, or behind another
+ * application, shows its question to nobody.
+ */
+export type AgentPortAsking = { asking: number; question: AgentConfirmation } | { asked: number };
+
 /** How a thread asks the person, wherever the person is. */
 export type AgentConfirm = (request: AgentConfirmation) => AgentConfirmResult;
+
+/**
+ * Says a question is on this thread's own screen now; returns what to
+ * call once it is answered or withdrawn.
+ */
+export type AgentAsking = (request: AgentConfirmation) => () => void;
+
+/**
+ * Told when the thread at the other end of a port puts a question to the
+ * person on its own screen; may return what to call once it is answered
+ * or withdrawn. See `remoteSurface`'s `onAsking`.
+ */
+export type AgentOnAsking = (request: AgentConfirmation) => (() => void) | void;
 
 /** A `MessagePort`, or anything that posts and receives like one. */
 type AgentPort = Pick<MessagePort, 'postMessage' | 'onmessage'>;
@@ -68,7 +90,10 @@ type AgentPort = Pick<MessagePort, 'postMessage' | 'onmessage'>;
  * `@confirm` reaches the person wherever they are; the far end answers
  * no when it has no way to ask.
  */
-export function serveAgentPort(port: AgentPort, makeSurface: (confirm: AgentConfirm) => AgentSurfaceLike): () => void {
+export function serveAgentPort(
+  port: AgentPort,
+  makeSurface: (confirm: AgentConfirm, asking: AgentAsking) => AgentSurfaceLike
+): () => void {
   let surface: AgentSurfaceLike | undefined;
   let nextConfirm = 1;
   const asking = new Map<number, (answer: AgentAnswer) => void>();
@@ -78,6 +103,18 @@ export function serveAgentPort(port: AgentPort, makeSurface: (confirm: AgentConf
       asking.set(id, resolve);
       port.postMessage({ confirm: id, request } satisfies AgentPortConfirm);
     });
+  // A question on this thread's own screen, told to the far end so it can bring the screen to the person.
+  let nextAsking = 1;
+  const onScreen: AgentAsking = question => {
+    const id = nextAsking++;
+    port.postMessage({ asking: id, question } satisfies AgentPortAsking);
+    let told = false;
+    return () => {
+      if (told) return;
+      told = true;
+      port.postMessage({ asked: id } satisfies AgentPortAsking);
+    };
+  };
   port.onmessage = async event => {
     const data = event.data as AgentPortRequest | AgentPortConfirm;
     if ('confirm' in data && 'answer' in data) {
@@ -89,7 +126,7 @@ export function serveAgentPort(port: AgentPort, makeSurface: (confirm: AgentConf
     if (typeof request?.id !== 'number') {
       return;
     }
-    surface ??= makeSurface(confirm);
+    surface ??= makeSurface(confirm, onScreen);
     try {
       port.postMessage({ id: request.id, result: await answer(surface, request) } satisfies AgentPortResponse);
     } catch (error) {
@@ -130,18 +167,38 @@ function answer(surface: AgentSurfaceLike, request: AgentPortRequest): unknown {
  * never installs the answering side, and an agent asking the whole
  * application should hear about the threads that do rather than wait
  * on one that does not.
+ *
+ * `onAsking` is told when the thread at the other end puts a question
+ * to the person on its own screen, and the function it returns is
+ * called once that question is answered or withdrawn. A desktop main
+ * process uses it to bring the window to the person: a window on another
+ * Space, or behind another application, shows its question to nobody,
+ * and the agent waits until the question is withdrawn.
  */
 export function remoteSurface(
   port: AgentPort,
-  options: { timeoutMs?: number; callTimeoutMs?: number; confirm?: AgentConfirm } = {}
+  options: { timeoutMs?: number; callTimeoutMs?: number; confirm?: AgentConfirm; onAsking?: AgentOnAsking } = {}
 ): AgentSurfaceLike {
   const timeoutMs = options.timeoutMs ?? 2000;
+  /** The questions the far end has on its screen now, with what to call when each is answered. */
+  const onScreen = new Map<number, (() => void) | void>();
   const callTimeoutMs = options.callTimeoutMs ?? 120_000;
   /** How long each tool listed says it may wait, for the calls of it. */
   const waits = new Map<string, number>();
   let next = 1;
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   port.onmessage = event => {
+    const news = event.data as AgentPortAsking;
+    if (news !== null && typeof news === 'object' && 'asking' in news) {
+      onScreen.set(news.asking, options.onAsking?.(news.question));
+      return;
+    }
+    if (news !== null && typeof news === 'object' && 'asked' in news) {
+      const done = onScreen.get(news.asked);
+      onScreen.delete(news.asked);
+      done?.();
+      return;
+    }
     const question = event.data as AgentPortConfirm;
     if (question !== null && typeof question === 'object' && 'request' in question) {
       // Asked to put a command to the person. With nobody to ask, the
