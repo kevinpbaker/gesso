@@ -50,18 +50,88 @@ export function isGessoFrame(value: unknown): value is GessoFrame {
 }
 
 /**
- * A `SharedArrayBuffer` is memory two threads of one page read at once,
- * and another process cannot read it. JSON would quietly turn it into
- * `{}`, so it is refused here, by name.
+ * The key a byte array is written under in a frame's JSON. A channel
+ * value's own keys never start with a NUL, so nothing else is read as
+ * bytes.
  */
-function refuseSharedMemory(this: unknown, key: string, value: unknown): unknown {
-  if (typeof SharedArrayBuffer !== 'undefined' && value instanceof SharedArrayBuffer) {
+const BYTES = '\u0000gesso:bytes';
+
+const TYPED: Readonly<Record<string, new (buffer: ArrayBuffer) => ArrayBufferView>> = {
+  Int8Array,
+  Uint8Array,
+  Uint8ClampedArray,
+  Int16Array,
+  Uint16Array,
+  Int32Array,
+  Uint32Array,
+  Float32Array,
+  Float64Array,
+  BigInt64Array,
+  BigUint64Array,
+  DataView
+};
+
+function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
+  return btoa(text);
+}
+
+function fromBase64(base64: string): ArrayBuffer {
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+  for (let at = 0; at < text.length; at++) {
+    bytes[at] = text.charCodeAt(at);
+  }
+  return bytes.buffer;
+}
+
+/**
+ * Prepares a value for JSON. A `SharedArrayBuffer` is memory two
+ * threads of one page read at once, and another process cannot read
+ * it: JSON would quietly turn it into `{}`, so it is refused here, by
+ * name. Bytes (an `ArrayBuffer`, a typed array, a `DataView`), which a
+ * command may carry (a file the person picked), would become an object
+ * of numbered keys, so each is written as base64 under `BYTES` and
+ * `reviveBytes` makes it the same kind of array again on the far side.
+ */
+function prepare(this: unknown, key: string, value: unknown): unknown {
+  const shared =
+    typeof SharedArrayBuffer !== 'undefined' &&
+    (value instanceof SharedArrayBuffer || (ArrayBuffer.isView(value) && value.buffer instanceof SharedArrayBuffer));
+  if (shared) {
     throw new Error(
       `A channel message holds a SharedArrayBuffer${key === '' ? '' : ` at '${key}'`}, which cannot cross to another process. ` +
         'Shared memory works between the workers of one page; across a process boundary send the bytes as data.'
     );
   }
+  if (value instanceof ArrayBuffer) {
+    return { [BYTES]: 'ArrayBuffer', base64: toBase64(new Uint8Array(value)) };
+  }
+  if (ArrayBuffer.isView(value)) {
+    const kind = value.constructor.name in TYPED ? value.constructor.name : 'Uint8Array';
+    return { [BYTES]: kind, base64: toBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) };
+  }
   return value;
+}
+
+/** Turns what `prepare` wrote for bytes back into bytes of the same kind. */
+function reviveBytes(_key: string, value: unknown): unknown {
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  const kind = (value as Record<string, unknown>)[BYTES];
+  const base64 = (value as { base64?: unknown }).base64;
+  if (typeof kind !== 'string' || typeof base64 !== 'string') {
+    return value;
+  }
+  const buffer = fromBase64(base64);
+  if (kind === 'ArrayBuffer') {
+    return buffer;
+  }
+  return new (TYPED[kind] ?? Uint8Array)(buffer);
 }
 
 /** Wraps one control message. Never split: these are small by construction. */
@@ -76,10 +146,11 @@ export function frameControl(name: string, payload: unknown): GessoFrame {
  * is JSON either way: `Electroview.createTransport` stringifies every
  * message before it encrypts it. That means `undefined` inside a value
  * does not survive, which is true of this transport with or without
- * this module, and which a view key cannot rely on anyway.
+ * this module, and which a view key cannot rely on anyway. Bytes do
+ * survive: they are written as base64 and made bytes again on arrival.
  */
 export function frameData(stream: number, value: unknown, chunkBytes = DEFAULT_CHUNK_BYTES): GessoFrame[] {
-  const body = JSON.stringify(value, refuseSharedMemory);
+  const body = JSON.stringify(value, prepare);
   if (body === undefined) {
     throw new Error(
       `A channel message for stream ${stream} could not be serialized. Only plain data crosses a channel; see requirePlainData.`
@@ -119,7 +190,7 @@ export class FrameAssembler {
    */
   take(frame: GessoFrame & { kind: 'data' }): unknown {
     if (frame.parts === undefined) {
-      return JSON.parse(frame.body);
+      return JSON.parse(frame.body, reviveBytes);
     }
     const held = this.partial.get(frame.stream) ?? { parts: frame.parts, chunks: [] };
     const expected = held.chunks.length;
@@ -136,7 +207,7 @@ export class FrameAssembler {
       return undefined;
     }
     this.partial.delete(frame.stream);
-    return JSON.parse(held.chunks.join(''));
+    return JSON.parse(held.chunks.join(''), reviveBytes);
   }
 
   /** Drops anything half-received for a stream that has closed. */

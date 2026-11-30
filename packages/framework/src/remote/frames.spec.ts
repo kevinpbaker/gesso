@@ -27,6 +27,54 @@ describe('frameData', () => {
   });
 });
 
+describe('bytes in a channel message', () => {
+  // A command carrying a file the person picked (a Uint8Array) reached
+  // an Electrobun main process as {"0": 80, "1": 75, ...}: JSON has no
+  // bytes. Glosswright's sample DOCX and XLIFF imports failed on the Mac.
+  const across = (value: unknown, chunkBytes?: number) => {
+    const assembler = new FrameAssembler();
+    let out: unknown;
+    for (const frame of frameData(2, value, chunkBytes)) {
+      if (frame.kind === 'data') out = assembler.take(frame);
+    }
+    return out;
+  };
+
+  it('arrive as the same kind of array with the same bytes', () => {
+    const bytes = new Uint8Array([80, 75, 3, 4, 0, 255]);
+    const out = across({ command: 'importFiles', args: [[{ name: 'a.docx', bytes }]] }) as {
+      args: [[{ bytes: Uint8Array }]];
+    };
+    expect(out.args[0][0].bytes).toBeInstanceOf(Uint8Array);
+    expect([...out.args[0][0].bytes]).toEqual([...bytes]);
+  });
+
+  it('keep an ArrayBuffer, other typed arrays, and only the viewed part of a buffer', () => {
+    const buffer = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer;
+    const out = across({ a: buffer, b: new Float32Array([1.5, -2]), c: new Uint8Array(buffer, 2, 3) }) as Record<
+      string,
+      unknown
+    >;
+    expect(out.a).toBeInstanceOf(ArrayBuffer);
+    expect([...new Uint8Array(out.a as ArrayBuffer)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(out.b).toBeInstanceOf(Float32Array);
+    expect([...(out.b as Float32Array)]).toEqual([1.5, -2]);
+    expect([...(out.c as Uint8Array)]).toEqual([3, 4, 5]);
+  });
+
+  it('survive a message split into parts', () => {
+    const bytes = new Uint8Array(5000).map((_, i) => i % 251);
+    const out = across({ bytes }, 1000) as { bytes: Uint8Array };
+    expect([...out.bytes]).toEqual([...bytes]);
+  });
+
+  it('refuse a typed array over shared memory', () => {
+    expect(() => frameData(1, { value: new Uint8Array(new SharedArrayBuffer(4)) })).toThrow(
+      /SharedArrayBuffer at 'value'/
+    );
+  });
+});
+
 describe('FrameAssembler', () => {
   it('returns a whole message as it arrives', () => {
     const assembler = new FrameAssembler();
