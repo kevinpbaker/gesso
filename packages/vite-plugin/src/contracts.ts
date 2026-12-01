@@ -190,7 +190,8 @@ export function describeCalls(channels: ReadonlyMap<string, ChannelSchemaOut>): 
  * A token is imported from its contract, so the schema lands on the
  * same object the application serves.
  *
- * `outFile` and every `file` are absolute POSIX paths.
+ * `outFile` and every `file` are absolute paths, POSIX or Windows
+ * (`D:\app\src\…`): the imports it writes use `/` either way.
  */
 export function describedModule(
   contracts: readonly { readonly file: string; readonly channels: ReadonlyMap<string, ChannelSchemaOut> }[],
@@ -201,11 +202,12 @@ export function describedModule(
     '// Run it again after changing a contract rather than editing this file.',
     "import { describeChannel } from 'gesso-framework';"
   ];
-  const from = outFile.slice(0, outFile.lastIndexOf('/'));
+  const out = posix(outFile);
+  const from = out.slice(0, out.lastIndexOf('/'));
   for (const contract of contracts) {
     if (contract.channels.size > 0) {
       const names = [...contract.channels.keys()].join(', ');
-      lines.push(`import { ${names} } from '${importPath(from, contract.file)}';`);
+      lines.push(`import { ${names} } from '${importPath(from, posix(contract.file))}';`);
     }
   }
   for (const contract of contracts) {
@@ -214,6 +216,11 @@ export function describedModule(
     }
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** A path with `/` between its parts: on Windows, node's paths have `\\`, which an import does not take. */
+function posix(path: string): string {
+  return path.replaceAll('\\', '/');
 }
 
 /** `./Counter` from `/app/src/shared` to `/app/src/shared/Counter.ts`, without the extension. */

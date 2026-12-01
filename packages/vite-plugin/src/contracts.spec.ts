@@ -543,4 +543,17 @@ describe('describedModule', () => {
     expect(module).toContain('describeChannel(Counter, {');
     expect(module.match(/describeChannel\(/g)).toHaveLength(3);
   });
+
+  it('writes imports with / from Windows paths, as on POSIX', () => {
+    const module = describedModule(
+      [
+        { file: 'D:\\app\\src\\shared\\Counter.ts', channels: new Map([['Counter', schema]]) },
+        { file: 'D:\\app\\src\\notes\\notes.contract.ts', channels: new Map([['Notes', schema]]) }
+      ],
+      'D:\\app\\src\\shared\\channels.described.ts'
+    );
+    expect(module).toContain("import { Counter } from './Counter';");
+    expect(module).toContain("import { Notes } from '../notes/notes.contract';");
+    expect(module).not.toContain('\\');
+  });
 });
