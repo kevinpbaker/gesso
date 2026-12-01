@@ -815,8 +815,12 @@ const who = asking.getStore();
 
 `number` counts sessions from 1 as they begin, a short way to tell two
 sessions of one client apart. `DELETE` with the session's id ends it. A
-request naming a session the server has forgotten is still answered, as
-one from an unknown caller. `serveDesktopAgent` takes `around` too.
+request with no session is still answered, as one from an unknown caller.
+A request naming a session the server does not know (ended, forgotten, or
+begun before the app was opened again) is answered 404, as the transport
+requires, and the client sends `initialize` again. `serveDesktopAgent`
+takes `around` too, and answers only requests addressed to the loopback
+names (`allowedHosts`), so a rebinding DNS name cannot reach it.
 
 `handleMcpMessage(surface, message)` is the same server without the
 transport: one JSON-RPC message in, one answer out. It is what to wrap

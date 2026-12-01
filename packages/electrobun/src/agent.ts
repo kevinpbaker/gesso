@@ -88,6 +88,8 @@ export interface DesktopAgent {
 }
 
 const DEFAULT_PORT = 7310;
+/** The names of this machine's loopback address, as a request's Host header gives them. */
+const LOOPBACK: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 const PORTS_TRIED = 10;
 
 export function serveDesktopAgent(channels: readonly ServedChannel[], options: DesktopAgentOptions = {}): DesktopAgent {
@@ -103,7 +105,9 @@ export function serveDesktopAgent(channels: readonly ServedChannel[], options: D
   const fetch = mcpHandler(offered.length === 1 ? surface : combineSurfaces(offered), {
     ...options,
     ...(instructions.length === 0 ? {} : { instructions: instructions.join('\n\n') }),
-    allowedOrigins: []
+    allowedOrigins: [],
+    // Served on the loopback address, it answers only requests addressed to it, so a rebinding DNS name cannot reach it.
+    ...(LOOPBACK.includes(hostname) ? { allowedHosts: LOOPBACK } : {})
   });
 
   let lastError: unknown;

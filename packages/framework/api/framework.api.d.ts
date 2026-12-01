@@ -127,6 +127,7 @@ interface McpCaller {
 }
 interface McpHandlerOptions extends McpServerInfo {
   allowedOrigins?: readonly string[];
+  allowedHosts?: readonly string[];
   token?: string;
   authorize?: (request: Request) => AgentGrant | null | Promise<AgentGrant | null>;
   oauth?: McpOAuthOptions;

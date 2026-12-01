@@ -38,8 +38,10 @@ import type { AgentCallContext, AgentSurfaceChange, AgentSurfaceLike } from './A
  * every request after, and `DELETE` with it ends the session. A session
  * remembers the client's `clientInfo`, so an application can tell one
  * agent from another while a request runs (`McpHandlerOptions.around`).
- * A request without a session, or with one the server has forgotten, is
- * still answered, as one from an unknown caller.
+ * A request without a session is still answered, as one from an unknown
+ * caller. One naming a session the server does not know (ended, forgotten,
+ * or begun before the app was opened again) is answered 404, as the
+ * transport requires, so the client sends `initialize` again.
  */
 
 /**
@@ -282,7 +284,7 @@ export interface McpCaller {
   readonly grant?: AgentGrant;
 }
 
-/** The most sessions remembered at once; the oldest is forgotten first, and its requests are then from an unknown caller. */
+/** The most sessions remembered at once; the oldest is forgotten first, and its requests are then answered 404, to begin again. */
 const MAX_SESSIONS = 256;
 
 export interface McpHandlerOptions extends McpServerInfo {
@@ -294,6 +296,14 @@ export interface McpHandlerOptions extends McpServerInfo {
    * that are not browsers send no `Origin` and are unaffected.
    */
   allowedOrigins?: readonly string[];
+  /**
+   * Host names a request may be addressed to (its `Host` header, without
+   * the port): any other is refused with 403. A server bound to the
+   * person's own machine sets its loopback names, so a web page that a
+   * rebinding DNS name points at 127.0.0.1 is turned away even before the
+   * token is checked. Left out, any host is answered.
+   */
+  allowedHosts?: readonly string[];
   /**
    * A secret every request must carry as `Authorization: Bearer
    * <token>`. Worth setting whenever the port is reachable by anything
@@ -356,6 +366,10 @@ export function mcpHandler(
     const origin = request.headers.get('origin');
     if (origin !== null && !(options.allowedOrigins ?? []).includes(origin)) {
       return text(403, `Requests from ${origin} are not allowed.`);
+    }
+    if (options.allowedHosts !== undefined) {
+      const host = hostOf(request);
+      if (!options.allowedHosts.includes(host)) return text(403, `Requests to ${host} are not allowed.`);
     }
     // Where to get a token is said to anyone: it is how an agent without one learns to ask.
     if (
@@ -422,6 +436,17 @@ export function mcpHandler(
       sessions.set(started.session, started);
       if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
     }
+    // A session the server does not know is answered 404, as the transport says, so the client begins a new one.
+    if (started === null && sessionId !== null && !sessions.has(sessionId)) {
+      return json(
+        404,
+        error(
+          isRequest(message) ? (message.id ?? null) : null,
+          INVALID_REQUEST,
+          'This session has ended: send initialize to begin a new one.'
+        )
+      );
+    }
     const session = started ?? (sessionId === null ? null : (sessions.get(sessionId) ?? null));
     const caller = session === null ? null : { ...session, grant };
     // A call of a tool the grant does not hold is refused as the transport says: 403, naming the scope to ask for.
@@ -483,6 +508,14 @@ export function mcpHandler(
     if (started !== null) answered.headers.set('mcp-session-id', started.session);
     return answered;
   };
+}
+
+/** The host name a request is addressed to: its Host header without the port, else its URL's, lower case. */
+function hostOf(request: Request): string {
+  const header = request.headers.get('host');
+  const host = header ?? new URL(request.url).host;
+  // [::1]:7310 keeps its brackets; 127.0.0.1:7310 and localhost:7310 lose the port.
+  return (host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.replace(/:\d+$/u, '')).toLowerCase();
 }
 
 /** What an agent is told on connecting: the application's own words, then how to operate it. */

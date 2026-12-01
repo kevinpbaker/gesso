@@ -204,15 +204,39 @@ describe('mcpHandler', () => {
       post(rpc(2, 'tools/call', { name: 'counter_add', arguments: { arguments: [1] } }), { 'mcp-session-id': session })
     );
     await handler(post(rpc(3, 'ping')));
-    await handler(post(rpc(4, 'ping'), { 'mcp-session-id': 'forgotten' }));
-    expect(seen).toEqual(['claude-code 2.1 #1', 'claude-code 2.1 #2', 'claude-code 2.1 #1', null, null]);
+    // A session it does not know is answered 404, as the transport says, so the client begins again.
+    const forgotten = await handler(post(rpc(4, 'ping'), { 'mcp-session-id': 'forgotten' }));
+    expect(forgotten.status).toBe(404);
+    expect(await forgotten.json()).toMatchObject({
+      id: 4,
+      error: { message: 'This session has ended: send initialize to begin a new one.' }
+    });
+    expect(seen).toEqual(['claude-code 2.1 #1', 'claude-code 2.1 #2', 'claude-code 2.1 #1', null]);
 
     expect(
       (await handler(new Request('http://127.0.0.1/mcp', { method: 'DELETE', headers: { 'mcp-session-id': session } })))
         .status
     ).toBe(204);
-    await handler(post(rpc(5, 'ping'), { 'mcp-session-id': session }));
-    expect(seen.at(-1)).toBeNull();
+    expect((await handler(post(rpc(5, 'ping'), { 'mcp-session-id': session }))).status).toBe(404);
+    expect(seen).toHaveLength(4);
+  });
+
+  it('answers only the hosts it is told to, when told', async () => {
+    const handler = mcpHandler(surface(), { allowedHosts: ['127.0.0.1', 'localhost', '[::1]'] });
+    const to = (host: string) =>
+      new Request(`http://${host}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', host },
+        body: JSON.stringify(rpc(1, 'ping'))
+      });
+    expect((await handler(to('127.0.0.1:7310'))).status).toBe(200);
+    expect((await handler(to('localhost:7310'))).status).toBe(200);
+    expect((await handler(to('[::1]:7310'))).status).toBe(200);
+    const rebound = await handler(to('evil.example:7310'));
+    expect(rebound.status).toBe(403);
+    expect(await rebound.text()).toBe('Requests to evil.example are not allowed.');
+    // Left out, every host is answered.
+    expect((await mcpHandler(surface())(to('evil.example:7310'))).status).toBe(200);
   });
 
   it('refuses a token that differs anywhere, or in length', async () => {
