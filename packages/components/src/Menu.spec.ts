@@ -206,3 +206,21 @@ describe('a Menu that is not searchable', () => {
     expect(chosen).toEqual(['bug']);
   });
 });
+
+describe('a Menu with tags', () => {
+  it('puts each tag at the row’s end, after any shortcut, so the tags stand in one column', () => {
+    mount({
+      searchable: false,
+      items: [
+        { value: 'export', label: 'Export', badge: 'Pro' },
+        { value: 'package', label: 'Calc package with a cover', badge: 'Pro', shortcut: '⌘P' },
+        { value: 'print', label: 'Print' }
+      ]
+    });
+    const [short, long] = ui.getAllByText('Pro').map(tag => ui.getLayout(tag));
+    expect(short!.x + short!.width).toBeCloseTo(long!.x + long!.width, 3);
+    const shortcut = ui.getLayout(ui.getByText('⌘P'));
+    expect(long!.x).toBeGreaterThan(shortcut.x + shortcut.width);
+    expect(ui.getByRole('menuitem', { name: 'Export' })).toBeDefined();
+  });
+});

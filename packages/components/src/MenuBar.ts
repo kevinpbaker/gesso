@@ -746,20 +746,23 @@ export function MenuBar<T>(inputs: Inputs<MenuBarProps<T>>, ctx: ComponentContex
           : []),
         Text({
           text,
-          // With a tag, the tag follows the label and the row's own flex keeps the keys at its end.
-          ...(badge === '' ? { flex: 1 } : {}),
+          flex: 1,
           textStyle: 'bodySmall',
           color: on ? 'controlForeground' : 'controlForegroundDisabled',
           selectable: false
+        })
+      ),
+      // The keys, then the tag at the row's end, so a menu's tags stand in one column at its edge.
+      Row(
+        { gap: 8, y: 'center', flexShrink: 0 },
+        Text({
+          text: accelerator,
+          textStyle: 'bodySmall',
+          color: 'textMuted',
+          selectable: false
         }),
         ...(badge === '' ? [] : [menuBadge(badge, on)])
-      ),
-      Text({
-        text: accelerator,
-        textStyle: 'bodySmall',
-        color: 'textMuted',
-        selectable: false
-      })
+      )
     );
   };
 

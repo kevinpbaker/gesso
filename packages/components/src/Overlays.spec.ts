@@ -502,7 +502,7 @@ describe('Menu', () => {
     expect(chosen).toEqual(['reset']);
   });
 
-  it('draws a tag after an item’s label, as its description, and keeps the shortcut at the row’s end', () => {
+  it('draws a tag at the row’s end, after the shortcut, as its description', () => {
     const open = new BehaviorSubject(false);
     const ui = mount(
       createComponent(Menu, {
@@ -525,8 +525,8 @@ describe('Menu', () => {
     const label = ui.getLayout(ui.getByText('Size this shape…'));
     const tag = ui.getLayout(ui.getByText('Pro'));
     const keys = ui.getLayout(ui.getByText('⌘K'));
-    expect(tag.x).toBeGreaterThan(label.x + label.width);
-    expect(keys.x).toBeGreaterThan(tag.x + tag.width);
+    expect(keys.x).toBeGreaterThan(label.x);
+    expect(tag.x).toBeGreaterThan(keys.x + keys.width);
     expect(ui.getLayout(row).x).toBe(ui.getLayout(ui.getByRole('menuitem', { name: 'Vary this value…' })).x);
   });
 

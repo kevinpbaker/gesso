@@ -559,13 +559,13 @@ describe('a MenuBar submenu', () => {
 });
 
 describe('MenuBar badgeOf', () => {
-  it('draws a tag after the label, and gives it to a screen reader as the row’s description', () => {
+  it('draws a tag at the end of the label’s room, and gives it to a screen reader as the row’s description', () => {
     const ui = renderTest(
       Column(
         createComponent(MenuBar<Command>, {
           menus: [{ label: 'View', entries: ['light', 'dark', 'zoomIn'] }],
           labelOf: (item: Command) => LABELS[item],
-          badgeOf: (item: Command) => (item === 'zoomIn' ? 'Pro' : undefined)
+          badgeOf: (item: Command) => (item === 'zoomIn' || item === 'light' ? 'Pro' : undefined)
         })
       ),
       { width: 400, height: 400 }
@@ -575,14 +575,16 @@ describe('MenuBar badgeOf', () => {
     ui.frame();
     const record = (label: string) => [...ui.semanticsTree().values()].find(entry => entry.label === label);
 
-    expect(ui.getAllByText('Pro')).toHaveLength(1);
+    expect(ui.getAllByText('Pro')).toHaveLength(2);
     expect(record('Zoom in')).toMatchObject({ role: 'menuitem', description: 'Pro' });
     expect(record('Dark')?.description ?? '').toBe('');
-    // After the label, not at the row's end.
-    const label = ui.getLayout(ui.getByText('Zoom in'));
-    const tag = ui.getLayout(ui.getByText('Pro'));
-    expect(tag.x).toBeGreaterThan(label.x + label.width);
-    expect(tag.x).toBeLessThan(label.x + label.width + 24);
+    // At the row's end, after the keys, not straight after the words: the tags of a row with keys and
+    // one without stand in one column.
+    const [plain, keyed] = ui.getAllByText('Pro').map(tag => ui.getLayout(tag));
+    expect(plain!.x + plain!.width).toBeCloseTo(keyed!.x + keyed!.width, 3);
+    const words = ui.getLayout(ui.getByText('Light'));
+    // The label's room runs to the keys, so the words' own box is as wide as the room.
+    expect(plain!.x).toBeGreaterThanOrEqual(words.x + words.width);
   });
 
   it('tags a submenu’s row with its own badge', () => {

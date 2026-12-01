@@ -590,12 +590,9 @@ function row(
     // What a search matched, drawn strong.
     ...(positions.length === 0 ? { text: item.label, color } : { spans: matchSpans(item.label, positions, color) }),
     selectable: false,
-    ...(badge === '' ? { flex: 1 } : {}),
+    flex: 1,
     ...(compact ? { textStyle: 'bodySmall' } : {})
   });
-  // The tag after the label, in the label's room, so the shortcut keeps the row's end.
-  const labelled =
-    badge === '' ? text : Row({ flex: 1, gap: 6, y: 'center' }, text, menuBadge(badge, item.disabled !== true));
   const command = Row(
     {
       key: item.value,
@@ -643,10 +640,10 @@ function row(
               flexShrink: 0,
               ...(compact ? { textStyle: 'bodySmall' } : {})
             }),
-            labelled
+            text
           )
         ]
-      : [labelled]),
+      : [text]),
     ...(trailing === undefined
       ? []
       : [
@@ -657,7 +654,9 @@ function row(
             flexShrink: 0,
             ...(compact ? { textStyle: 'bodySmall' } : {})
           })
-        ])
+        ]),
+    // The tag at the row's end, after the shortcut, so a menu's tags stand in one column at its edge.
+    ...(badge === '' ? [] : [menuBadge(badge, item.disabled !== true)])
   );
   if (item.separator !== true || index === 0 || !rules) {
     return command;
