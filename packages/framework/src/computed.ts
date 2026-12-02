@@ -128,7 +128,10 @@ export class ComputedCell<T> extends Observable<T> implements ReadableCell<T> {
   /** The current result: kept by the sources while followed, computed now when not. */
   get value(): T {
     // Inside a `batch`, what is waiting is worked out first, so a read is never stale.
-    if (held.size > 0) {
+    // Not again while that is under way: each cell it works out may read
+    // another, and starting over from each read went a level deeper for every
+    // held cell. `settle` below brings this one up to date on its own.
+    if (held.size > 0 && !releasing) {
       release();
     }
     this.settle();
@@ -325,6 +328,8 @@ const peeking: Reads = new Map();
 let batching = 0;
 /** Cells whose sources changed in a batch, to work out when it ends; read as it grows. */
 const held = new Set<ComputedCell<unknown>>();
+/** Whether `release` is working out the held cells now. */
+let releasing = false;
 
 /**
  * Works out every held cell, and any its changes reach, once each. Held
@@ -334,12 +339,14 @@ const held = new Set<ComputedCell<unknown>>();
  */
 function release(): void {
   batching++;
+  releasing = true;
   try {
     for (const cell of held) {
       held.delete(cell);
       cell.catchUp();
     }
   } finally {
+    releasing = false;
     batching--;
   }
 }

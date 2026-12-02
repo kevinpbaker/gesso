@@ -131,4 +131,24 @@ describe('batch', () => {
     // Read when asked, as any computed nobody follows.
     expect(twice.value).toBe(4);
   });
+  it('works out thousands of held computeds that each read another computed, without going deeper each time', () => {
+    // A worksheet of hundreds of regions, each region's view several computeds over the shared page and its own
+    // place: a read inside one being worked out once started the work on all the rest, one inside the next, and the
+    // stack ran out.
+    const page = internalState(1000);
+    const height = computed(() => page.value);
+    const places = Array.from({ length: 20_000 }, (_, i) => internalState(i));
+    const past = places.map(p => computed(() => (p.value > height.value ? 'past' : '')));
+    const following = past.map(c => c.subscribe(() => {}));
+    batch(() => {
+      page.value = 500;
+      for (const place of places) place.value += 1;
+    });
+
+    expect(past[0]!.value).toBe('');
+    expect(past[499]!.value).toBe('');
+    expect(past[500]!.value).toBe('past');
+    expect(past.filter(c => c.value === 'past')).toHaveLength(20_000 - 500);
+    for (const f of following) f.unsubscribe();
+  });
 });
