@@ -48,6 +48,7 @@ export { withWindowRoute } from './route';
 export { keepRunningWhenCovered, type BunFfi } from './awake';
 export { askForAttention } from './attention';
 export { showAppearance } from './appearance';
+export { drawAtDisplayRate } from './frameRate';
 
 /** What the application does with the window it opened. */
 export interface DesktopWindowTransport {

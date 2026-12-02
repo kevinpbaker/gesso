@@ -35,6 +35,7 @@ interface BunFfi {
 }
 declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
 declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
+declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
 interface ScreenAgentOptions {
   readonly windowChannels?: boolean;
   readonly confirm?: (request: AgentConfirmation) => AgentConfirmResult;
@@ -147,6 +148,7 @@ export {
   DesktopWindowsCommands,
   DesktopWindowsView,
   DesktopWindowTransport,
+  drawAtDisplayRate,
   keepRunningWhenCovered,
   MenuItem,
   messageBoxConfirm,
