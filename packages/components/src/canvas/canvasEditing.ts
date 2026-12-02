@@ -1258,7 +1258,9 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     bottom: 0,
     pointerEvents: 'none',
     hitTestable: false,
-    paint: combineLatest([state, size, screen]).pipe(
+    // The scale, not the screen box: a scroll moves the box on every
+    // frame and changes nothing drawn here.
+    paint: combineLatest([state, size, screen.pipe(map(scale), distinctUntilChanged())]).pipe(
       map(([now, area]) => {
         const s = scale();
         return {
