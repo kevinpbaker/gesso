@@ -1,7 +1,7 @@
 import { Observable, Subject, type Subscriber } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
-import { Column, measure, Text, UiGraph, UiGraphBuilder, type LayoutBox } from 'gesso-core';
+import { Column, Text, UiGraph, UiGraphBuilder, type LayoutBox } from 'gesso-core';
 
 import { bounds } from './bounds';
 import { ComponentHostResolver } from './ComponentHostResolver';
@@ -131,9 +131,9 @@ describe('lifecycle budgets', () => {
       }
 
       builder.build(Column(createComponent(Seek)));
-      expect(cell!.modifier.kind).toBe(measure.kind);
-      // `measure` writes through the subject it is given, so the
-      // modifier's argument has to be the cell itself.
+      expect(cell!.modifier.kind.name).toBe('bounds');
+      // The modifier hands the cell its host, so its argument has to be
+      // the cell itself.
       expect(cell!.modifier.args).toBe(cell);
 
       let ended = false;

@@ -473,7 +473,7 @@ interface UiModifierHost {
     x: number;
     y: number;
   } | null;
-  onLayout(listener: (box: LayoutBox) => void): void;
+  onLayout(listener: (box: LayoutBox) => void): () => void;
   onFlowLayout(listener: (box: LayoutBox) => void): void;
   environment<T>(key: UiEnvironmentKey<T>, of?: UiNode): T;
   onEnvironment(listener: () => void, of?: UiNode): void;

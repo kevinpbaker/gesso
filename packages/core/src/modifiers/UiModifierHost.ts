@@ -143,8 +143,12 @@ export interface UiModifierHost {
    * what was written is on screen on the same frame. The loop is
    * bounded, so a listener that answers its own change with another
    * one is painted unsettled and warned about rather than hanging.
+   *
+   * Returns a function that removes the listener before detach, for a
+   * modifier that listens only while something wants the box: every
+   * listener costs a box read on every frame of every scroll.
    */
-  onLayout(listener: (box: LayoutBox) => void): void;
+  onLayout(listener: (box: LayoutBox) => void): () => void;
   /**
    * Called after any frame that changed the node's `flowBox` or its own
    * scroll offset, with the `flowBox`; not when a scroll or a transform

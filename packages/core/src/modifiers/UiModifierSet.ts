@@ -408,13 +408,15 @@ class Host implements UiModifierHost {
     return this.services.layout?.viewport?.() ?? null;
   }
 
-  onLayout(listener: (box: LayoutBox) => void): void {
+  onLayout(listener: (box: LayoutBox) => void): () => void {
     const layout = this.services.layout;
     if (layout === undefined) {
       warnMissingLayout(this.name);
-      return;
+      return () => {};
     }
-    this.own(layout.onLayout(this.node, listener));
+    const remove = layout.onLayout(this.node, listener);
+    this.own(remove);
+    return remove;
   }
 
   onFlowLayout(listener: (box: LayoutBox) => void): void {

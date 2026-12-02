@@ -4258,7 +4258,7 @@ export {
 import {
   BehaviorSubject,
   Observable,
-  Subject,
+  Observer,
   Subscription
 } from "rxjs";
 import {
@@ -4266,7 +4266,8 @@ import {
   Reactive,
   UiChild,
   UiEnvironmentKey,
-  UiModifier
+  UiModifier,
+  UiModifierHost
 } from "gesso-core";
 type Command = (...args: never[]) => void;
 type CommandMap = Record<string, Command>;
@@ -4397,9 +4398,19 @@ declare class InternalState<T> extends BehaviorSubject<T> {
 }
 declare function internalState<T>(initialValue: T, label?: string): InternalState<T>;
 declare class BoundsCell extends InternalState<LayoutBox> {
-  readonly modifier: UiModifier<Subject<LayoutBox>>;
+  readonly modifier: UiModifier<BoundsCell>;
+  private host;
+  private stopListening;
+  private subscribers;
   constructor();
+  get value(): LayoutBox;
+  set value(next: LayoutBox);
   next(box: LayoutBox): void;
+  subscribe(observerOrNext?: Partial<Observer<LayoutBox>> | ((value: LayoutBox) => void) | null): Subscription;
+  attachTo(host: UiModifierHost): void;
+  detachFrom(host: UiModifierHost): void;
+  private listen;
+  private refresh;
 }
 declare function bounds(label?: string): BoundsCell;
 declare abstract class Component {
