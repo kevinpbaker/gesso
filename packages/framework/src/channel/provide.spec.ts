@@ -169,4 +169,25 @@ describe("a channel's replica", () => {
     expect(heard).toEqual(['count 2', 'title Inbox']);
     replica.dispose();
   });
+
+  it('queues a message of more patches than a call takes arguments, when patches wait for the frame', () => {
+    // A worksheet of plots changes thousands of points in one message: spread
+    // into `push`, they overflowed the stack, and the message was lost.
+    const { port, deliver } = recordingPort();
+    const replica = new ChannelReplica(Panel, port);
+    let flushes = 0;
+    replica.deferPatches(() => flushes++);
+    const patches = Array.from({ length: 300_000 }, (_, i) => ({
+      op: 'set' as const,
+      projection: 'count',
+      path: [],
+      value: i
+    }));
+
+    expect(() => deliver({ type: 'channel:patch', patches })).not.toThrow();
+    expect(flushes).toBe(1);
+    replica.flush();
+    expect(replica.view.count.value).toBe(299_999);
+    replica.dispose();
+  });
 });

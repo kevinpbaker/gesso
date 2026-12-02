@@ -132,7 +132,12 @@ export class ChannelReplica<View extends object, Commands extends object> {
       this.applyPatches(data.patches);
       return;
     }
-    this.pending.push(...data.patches);
+    // One at a time: spread into `push`, a message of more patches than
+    // a call takes arguments (a worksheet's thousands of plot points)
+    // overflows the stack, and the message is lost.
+    for (const patch of data.patches) {
+      this.pending.push(patch);
+    }
     this.scheduleFlush?.();
   }
 
