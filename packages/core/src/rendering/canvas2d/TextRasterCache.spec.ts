@@ -104,6 +104,54 @@ describe('TextRasterCache', () => {
     expect(glyphsDrawn()).toBe(2);
   });
 
+  it('copies text whose colour is a new object of the same colour', () => {
+    // A colour resolved again each frame, from a theme that builds it.
+    paint.textColor = { r: 0.2, g: 0.4, b: 0.6, a: 1 };
+    drawFrame();
+    paint.textColor = { r: 0.2, g: 0.4, b: 0.6, a: 1 };
+    drawFrame();
+    expect(glyphsDrawn()).toBe(1);
+  });
+
+  it('draws again when anything else the glyphs are drawn with changes', () => {
+    // Each field compared on its own: one left out would copy text
+    // drawn in a style it no longer has.
+    const changes: ((paint: PaintState) => void)[] = [
+      p => (p.fontSize = 15),
+      p => (p.lineHeight = 22),
+      p => (p.fontFamily = 'serif'),
+      p => (p.fontWeight = 700),
+      p => (p.fontStyle = 'italic'),
+      p => (p.fontVariant = 'small-caps'),
+      p => (p.fontStretch = 'condensed'),
+      p => (p.letterSpacing = 1),
+      p => (p.fontKerning = 'none'),
+      p => (p.lang = 'tr'),
+      p => (p.textDecoration = 'underline'),
+      p => (p.textDecorationStyle = 'wavy'),
+      p => (p.textDecorationColor = { r: 0, g: 0, b: 1, a: 1 }),
+      p => (p.textAlign = 'center'),
+      p => (p.verticalAlign = 'middle'),
+      p => (p.textWrap = 'none'),
+      p => (p.maxLines = 1),
+      p => (p.textOverflow = 'ellipsis'),
+      p => (p.rtl = true)
+    ];
+    drawFrame();
+    let expected = cache.stats.drawn;
+    for (const change of changes) {
+      change(paint);
+      // Past the churn limit, which would draw it directly instead.
+      for (let k = 0; k < 4; k++) {
+        cache.beginFrame();
+        cache.endFrame();
+      }
+      drawFrame();
+      expected++;
+      expect(cache.stats.drawn, change.toString()).toBe(expected);
+    }
+  });
+
   it('leaves text that changes on every frame to be drawn directly', () => {
     let drawnDirectly = 0;
     for (let k = 0; k < 10; k++) {

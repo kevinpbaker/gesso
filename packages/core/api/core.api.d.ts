@@ -3868,6 +3868,7 @@ declare class TextRasterCache {
   constructor(createCanvas: LayerCanvasFactory);
   beginFrame(): readonly UiNode[];
   endFrame(): void;
+  private readonly dropIdle;
   dropAll(): void;
   resetStats(): void;
   draw(ctx: Canvas2DContext, node: UiNode, box: LayoutBox, paint: PaintState, measurer: TextMeasurer): boolean;

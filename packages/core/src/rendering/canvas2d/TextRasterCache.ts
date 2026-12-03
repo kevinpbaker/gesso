@@ -1,6 +1,7 @@
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutBox } from '../../layout/LayoutTypes';
 import type { TextMeasurer } from '../../layout/TextMeasurer';
+import type { UiColor } from '../../properties/UiColor';
 import { colorToCss, type PaintState } from '../PaintState';
 import { drawText, layoutTextLines } from '../TextRenderer';
 import type { Canvas2DContext } from './Canvas2DContext';
@@ -89,12 +90,17 @@ export class TextRasterCache {
 
   /** Lets go of text not drawn lately: removed, scrolled far away, or hidden. */
   endFrame(): void {
-    for (const [node, entry] of this.entries) {
-      if (this.frame - entry.used > IDLE_FRAMES) {
-        this.drop(node, entry);
-      }
-    }
+    // `forEach` rather than `for...of`: the entry pairs an iterator hands
+    // out are an allocation for each kept node on every frame. Deleting
+    // the entry being visited is safe in either.
+    this.entries.forEach(this.dropIdle);
   }
+
+  private readonly dropIdle = (entry: TextRaster, node: UiNode): void => {
+    if (this.frame - entry.used > IDLE_FRAMES) {
+      this.drop(node, entry);
+    }
+  };
 
   dropAll(): void {
     for (const [node, entry] of this.entries) {
@@ -129,7 +135,8 @@ export class TextRasterCache {
     // The ink's extent, from its box's corner. Kept with the pixels, since
     // it changes only with what they were drawn from: a scroll reuses it
     // without laying the text out again.
-    let extent = entry !== undefined && entry.drawnFrom(paint, box, m.a, m.d) ? entry.extent : null;
+    const same = entry !== undefined && entry.drawnFrom(paint, box, m.a, m.d);
+    let extent = same ? entry!.extent : null;
     if (extent === null) {
       extent = inkExtent(box, paint, measurer);
       if (extent === null) {
@@ -151,7 +158,7 @@ export class TextRasterCache {
     const offsetX = m.e - x;
     const offsetY = m.f - y;
     let raster: TextRaster | null = entry ?? null;
-    if (raster === null || !raster.holds(paint, box, m.a, m.d, offsetX, offsetY, width, height)) {
+    if (raster === null || !same || !raster.sitsAt(offsetX, offsetY, width, height)) {
       raster = this.redraw(node, entry, paint, box, measurer, m.a, m.d, offsetX, offsetY, width, height, extent);
       if (raster === null) {
         return false;
@@ -265,12 +272,33 @@ class TextRaster {
   /** Where the ink reaches, from the box's corner, in layout pixels. */
   extent: InkExtent | null = null;
 
+  // What `drawText` read, field by field. Compared as they are, with no
+  // string built from them: a key made of the font and the style was two
+  // strings and a colour's for every piece of text on every frame, the
+  // largest share of what a scroll allocated.
   private text: string | undefined;
   private spans: PaintState['spans'];
-  private font = '';
-  private color = '';
-  private style = '';
   private linkHover = 0;
+  private fontStyle: PaintState['fontStyle'] | undefined;
+  private fontVariant: PaintState['fontVariant'] | undefined;
+  private fontWeight: PaintState['fontWeight'] | undefined;
+  private fontStretch: PaintState['fontStretch'] | undefined;
+  private fontSize = 0;
+  private lineHeight = 0;
+  private fontFamily = '';
+  private textColor: PaintState['textColor'] | undefined;
+  private letterSpacing = 0;
+  private fontKerning: PaintState['fontKerning'] | undefined;
+  private lang = '';
+  private textDecoration: PaintState['textDecoration'] | undefined;
+  private textDecorationStyle: PaintState['textDecorationStyle'] | undefined;
+  private textDecorationColor: PaintState['textDecorationColor'];
+  private textAlign: PaintState['textAlign'] | undefined;
+  private verticalAlign: PaintState['verticalAlign'] | undefined;
+  private textWrap: PaintState['textWrap'] | undefined;
+  private maxLines: PaintState['maxLines'];
+  private textOverflow: PaintState['textOverflow'] | undefined;
+  private rtl = false;
   private boxWidth = 0;
   private boxHeight = 0;
   private scaleX = 0;
@@ -287,18 +315,12 @@ class TextRaster {
     public canvasHeight: number
   ) {}
 
-  holds(
-    paint: PaintState,
-    box: LayoutBox,
-    scaleX: number,
-    scaleY: number,
-    offsetX: number,
-    offsetY: number,
-    width: number,
-    height: number
-  ): boolean {
+  /**
+   * Whether pixels `drawnFrom` the text sit at this fraction of a device
+   * pixel, in a canvas of this size: what lets them be copied as they are.
+   */
+  sitsAt(offsetX: number, offsetY: number, width: number, height: number): boolean {
     return (
-      this.drawnFrom(paint, box, scaleX, scaleY) &&
       Math.abs(this.offsetX - offsetX) < SAME_PLACE &&
       Math.abs(this.offsetY - offsetY) < SAME_PLACE &&
       this.width === width &&
@@ -316,9 +338,26 @@ class TextRaster {
       this.boxHeight === box.height &&
       this.scaleX === scaleX &&
       this.scaleY === scaleY &&
-      this.font === fontOf(paint) &&
-      this.color === colorToCss(paint.textColor) &&
-      this.style === styleOf(paint)
+      this.fontSize === paint.fontSize &&
+      this.fontFamily === paint.fontFamily &&
+      this.fontWeight === paint.fontWeight &&
+      this.fontStyle === paint.fontStyle &&
+      this.fontVariant === paint.fontVariant &&
+      this.fontStretch === paint.fontStretch &&
+      this.lineHeight === paint.lineHeight &&
+      sameColor(this.textColor, paint.textColor) &&
+      this.letterSpacing === paint.letterSpacing &&
+      this.fontKerning === paint.fontKerning &&
+      this.lang === paint.lang &&
+      this.textDecoration === paint.textDecoration &&
+      this.textDecorationStyle === paint.textDecorationStyle &&
+      sameColor(this.textDecorationColor, paint.textDecorationColor) &&
+      this.textAlign === paint.textAlign &&
+      this.verticalAlign === paint.verticalAlign &&
+      this.textWrap === paint.textWrap &&
+      this.maxLines === paint.maxLines &&
+      this.textOverflow === paint.textOverflow &&
+      this.rtl === paint.rtl
     );
   }
 
@@ -343,9 +382,26 @@ class TextRaster {
     this.offsetY = offsetY;
     this.width = width;
     this.height = height;
-    this.font = fontOf(paint);
-    this.color = colorToCss(paint.textColor);
-    this.style = styleOf(paint);
+    this.fontStyle = paint.fontStyle;
+    this.fontVariant = paint.fontVariant;
+    this.fontWeight = paint.fontWeight;
+    this.fontStretch = paint.fontStretch;
+    this.fontSize = paint.fontSize;
+    this.lineHeight = paint.lineHeight;
+    this.fontFamily = paint.fontFamily;
+    this.textColor = paint.textColor;
+    this.letterSpacing = paint.letterSpacing;
+    this.fontKerning = paint.fontKerning;
+    this.lang = paint.lang;
+    this.textDecoration = paint.textDecoration;
+    this.textDecorationStyle = paint.textDecorationStyle;
+    this.textDecorationColor = paint.textDecorationColor;
+    this.textAlign = paint.textAlign;
+    this.verticalAlign = paint.verticalAlign;
+    this.textWrap = paint.textWrap;
+    this.maxLines = paint.maxLines;
+    this.textOverflow = paint.textOverflow;
+    this.rtl = paint.rtl;
   }
 }
 
@@ -386,13 +442,13 @@ function inkExtent(box: LayoutBox, paint: PaintState, measurer: TextMeasurer): I
   };
 }
 
-function fontOf(paint: PaintState): string {
-  return `${paint.fontStyle} ${paint.fontVariant} ${paint.fontWeight} ${paint.fontStretch} ${paint.fontSize}/${paint.lineHeight} ${paint.fontFamily}`;
-}
-
-/** Everything else `drawText` reads that places or decorates the glyphs. */
-function styleOf(paint: PaintState): string {
-  return `${paint.letterSpacing}|${paint.fontKerning}|${paint.lang}|${paint.textDecoration}|${paint.textDecorationStyle}|${paint.textDecorationColor === undefined ? '' : colorToCss(paint.textDecorationColor)}|${paint.textAlign}|${paint.verticalAlign}|${paint.textWrap}|${paint.maxLines}|${paint.textOverflow}|${paint.rtl}`;
+/**
+ * Whether two colours draw the same: the same object, which a colour
+ * that has not changed almost always is, or the same CSS colour, which
+ * is what the canvas is handed.
+ */
+function sameColor(a: UiColor | undefined, b: UiColor | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && colorToCss(a) === colorToCss(b));
 }
 
 /** How far past its line box, as a share of the font size, a glyph's ink may reach. */
