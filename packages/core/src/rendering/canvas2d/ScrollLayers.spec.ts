@@ -356,9 +356,8 @@ describe('scroll layers', () => {
       frame();
       scrollTo(10);
       // Row 1 changes on screen as well, at 30..60 of the content, band
-      // rows 70..100 widened by what a row may paint past its box: a
-      // frame whose damage stays off the viewport does not walk the
-      // container, and drops its layer as before bands.
+      // rows 70..100 widened by what a row may paint past its box, so
+      // that the frame walks the container.
       // Row 5, 150..180 of the content, is band rows 190..220: not
       // painted yet, so nothing is drawn for it now.
       set(rows[1]!, 'backgroundColor', '#abcdef');
@@ -376,6 +375,34 @@ describe('scroll layers', () => {
         [0, 62, 200, 46],
         [0, 152, 200, 46]
       ]);
+    });
+
+    it('keeps the layer through a frame that changed a row only off screen, and paints the row on its next use', () => {
+      frame();
+      scrollTo(10);
+      renderer.prepareAhead(engine, Infinity);
+      // Row 4, 120..150 of the content, is band rows 160..190: painted,
+      // and below the viewport, so the frame does not walk the container.
+      set(rows[4]!, 'backgroundColor', '#fedcba');
+      frame();
+      expect(renderer.scrollLayerStats.dropped).toBe(0);
+      expect(composites()).toEqual([]);
+      expect(layers.flatMap(layer => callArgs(layer.context, 'rect'))).toEqual([]);
+
+      // Scrolled 15 down, into the band: the row is repainted where the
+      // copy carried it, though no strip reaches it.
+      scrollTo(25);
+      expect(renderer.scrollLayerStats.built).toBe(0);
+      expect(callArgs(layers[1]!.context, 'rect')).toEqual([[0, 137, 200, 46]]);
+    });
+
+    it('drops the layer of a container whose own look changed off the walk', () => {
+      frame();
+      scrollTo(10);
+      set(rows[4]!, 'backgroundColor', '#fedcba');
+      set(scroll, 'visible', false);
+      frame();
+      expect(renderer.scrollLayerStats.dropped).toBe(1);
     });
 
     it('refuses the layer when a band holds something following the clock', () => {

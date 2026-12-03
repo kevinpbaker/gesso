@@ -1744,7 +1744,13 @@ export class Canvas2DRenderer implements UiRenderer {
     ctx: Canvas2DContext
   ): boolean {
     const layers = this.layers;
-    if (!layers.active || this.layerDepth > 0) {
+    if (!layers.active) {
+      return false;
+    }
+    if (this.layerDepth > 0) {
+      // Drawn inside another layer's walk, as long as that layer stands:
+      // a layer of its own would never be copied.
+      layers.drop(node);
       return false;
     }
     const dpr = this.surface.dpr;

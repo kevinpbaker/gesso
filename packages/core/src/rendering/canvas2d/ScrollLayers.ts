@@ -199,6 +199,13 @@ export interface ScrollLayer {
    */
   validTop: number;
   validBottom: number;
+  /**
+   * What frames drawn in part changed at or inside the container since
+   * the layer was last used, which they did not walk to draw over: the
+   * next \`damage\` reads it with that frame's changes. Cleared by
+   * \`remember\`.
+   */
+  carried: Map<UiNode, DirtyFlags>;
   /** Which way the last scroll went: 1 down the content, -1 up, 0 not yet. Its band is painted first. */
   heading: number;
   offsetX: number;
@@ -349,38 +356,54 @@ export class ScrollLayerCache {
   }
 
   /**
-   * Drops the layers the frame did not composite: their container was
-   * culled, removed, or drawn directly. A frame drawn in part
-   * (\`FrameDamage.ts\`) walked only what its damage reached, so it
-   * keeps a layer it did not use as long as nothing in, at or above its
-   * container changed: then the walk had no reason to reach it, and
-   * what it holds is still what the surface shows. One the frame did
-   * have reason to reach and did not use was hidden, or drawn inside
-   * another layer's walk, and is dropped as on any other frame.
+   * Drops the layers a whole frame did not composite: their container
+   * was culled, removed, or drawn directly.
+   *
+   * A frame drawn in part (\`FrameDamage.ts\`) walked only what its
+   * damage reached, and keeps a layer it did not use, unless the
+   * container's own look changed (it was hidden, most likely), with
+   * what changed
+   * in it carried to the frame that uses it next (see \`carried\`). The
+   * pixels a layer holds are what its subtree looked like when it was
+   * last used; what changed in it since is damage like any other, drawn
+   * over then, and what changed above it is either \`beginFrame\`'s to
+   * drop for (an inherited value) or \`fits\`'s to judge (a move). So a
+   * row recomputed below the viewport, which the walk had no reason to
+   * reach, costs the layer nothing; it used to cost the whole layer, and
+   * the next scroll drew the viewport directly to build it again.
    */
   endFrame(partial = false): void {
     this.open = false;
     for (const [node, layer] of this.layers) {
-      if (!layer.used && !(partial && !this.touched(node))) {
-        this.drop(node);
-      } else {
+      if (layer.used) {
         layer.used = false;
+      } else if (!partial || !this.carry(node, layer)) {
+        this.drop(node);
       }
     }
   }
 
-  /** Whether the frame dirtied the container, anything inside it, or anything above it. */
-  private touched(container: UiNode): boolean {
+  /**
+   * Notes on an unused layer what the frame changed at or inside its
+   * container, for its next \`damage\`; false when that is more than is
+   * worth carrying, and the layer should go.
+   */
+  private carry(container: UiNode, layer: ScrollLayer): boolean {
     const frame = this.frame;
     if (frame === null) {
-      return true;
+      return false;
     }
-    for (const [node] of frame.entries()) {
-      if (node === container || contains(node, container) || contains(container, node)) {
-        return true;
+    for (const [node, flags] of frame.entries()) {
+      if (node === container && (flags & ~CONTAINER_CARRIED) !== 0) {
+        // Its own look changed and the walk did not draw it: hidden, most
+        // likely, or off the surface.
+        return false;
+      }
+      if (node === container || contains(container, node)) {
+        layer.carried.set(node, (layer.carried.get(node) ?? DirtyFlags.None) | flags);
       }
     }
-    return false;
+    return layer.carried.size <= MAX_CARRIED;
   }
 
   get(node: UiNode): ScrollLayer | undefined {
@@ -501,6 +524,7 @@ export class ScrollLayerCache {
       validTop: band,
       validBottom: band + placement.height,
       heading: 0,
+      carried: new Map(),
       offsetX: placement.offsetX,
       offsetY: placement.offsetY,
       dpr: this.dpr,
@@ -647,8 +671,17 @@ export class ScrollLayerCache {
       return 'all';
     }
     const boxes: ItemBox[] = [];
+    // With what frames drawn in part changed since the layer was used.
+    let changes: Iterable<[UiNode, DirtyFlags]> = frame.entries();
+    if (layer.carried.size > 0) {
+      const merged = new Map(layer.carried);
+      for (const [node, flags] of frame.entries()) {
+        merged.set(node, (merged.get(node) ?? DirtyFlags.None) | flags);
+      }
+      changes = merged;
+    }
     // Changed inside an item: wrong where the item was and is.
-    for (const [node, flags] of frame.entries()) {
+    for (const [node, flags] of changes) {
       if (wrappers.has(node)) {
         // Its own paint covers its box. A row mounted below it, or a
         // layout that moved its children, is marked on it too; those
@@ -755,6 +788,7 @@ export class ScrollLayerCache {
   /** Notes where the container's items are, for the next frame's \`damage\`. */
   remember(layer: ScrollLayer, container: UiNode, layout: LayoutReader): void {
     layer.items.clear();
+    layer.carried.clear();
     const { items, wrappers } = itemsIn(container, layout);
     for (const item of [...wrappers, ...items]) {
       const box = boxOf(layout, item);
@@ -961,6 +995,22 @@ function boxOf(layout: LayoutReader, node: UiNode): ItemBox | undefined {
   const rec = layout.recordFor(node);
   return rec === undefined ? undefined : { x: rec.x, y: rec.y, width: rec.width, height: rec.height };
 }
+
+/**
+ * The most changed nodes an unused layer carries to its next use (see
+ * \`ScrollLayerCache.endFrame\`). Past it the layer is dropped: a subtree
+ * changing that much off screen is rebuilt more cheaply than repaired.
+ */
+const MAX_CARRIED = 512;
+
+/**
+ * What an unused layer's container may have had marked on itself and
+ * still be carried: a layout need passed up from a row, a row added or
+ * removed, its own scroll, its semantics. Anything else changes how it
+ * looks.
+ */
+const CONTAINER_CARRIED =
+  DirtyFlags.Layout | DirtyFlags.SubtreeLayout | DirtyFlags.Children | DirtyFlags.Transform | DirtyFlags.Semantics;
 
 /** Damage over this share of a layer repaints all of it in one walk. */
 const MOSTLY = 0.5;
