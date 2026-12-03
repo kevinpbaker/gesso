@@ -27,6 +27,13 @@ light and dark: the caret takes the text colour, the placeholder takes
 the theme's `textMuted`, and the selection is the theme's `primary` at
 a third of its opacity.
 
+A field that is not `multiline` lays its text and its placeholder out on
+one line, as an HTML `<input>` does: a value wider than the field
+scrolls sideways under the caret, and a long placeholder is clipped at
+the field's edge rather than wrapped onto a second line. A `multiline`
+field wraps, as a `<textarea>` does. Set `textWrap` to choose either way
+yourself.
+
 The text itself does not live in the `value` property. It lives in a
 model held on the node, created the first time layout, paint or input
 reaches for it, and the node is the identity that survives

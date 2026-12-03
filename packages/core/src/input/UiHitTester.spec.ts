@@ -940,4 +940,116 @@ describe('UiHitTester', () => {
       expect(hit?.scrollbar).toEqual({ axis: 'x', onThumb: true });
     });
   });
+
+  describe('hitSlop', () => {
+    /**
+     * A 26 pixel checkbox at (100, 100) in a column that does not
+     * clip, with an 11 pixel slop: a 48 pixel square takes the press,
+     * and the layout is the checkbox's own 26.
+     */
+    function checkbox(props: Record<string, unknown> = {}) {
+      const h = new InputTestHarness();
+      const page = h.node('page', UiNodeType.Box, { width: 400, height: 400, hitTestable: false });
+      const box = h.node('box', UiNodeType.Box, {
+        position: 'absolute',
+        left: 100,
+        top: 100,
+        width: 26,
+        height: 26,
+        hitSlop: 11,
+        ...props
+      });
+      h.add(page, box);
+      h.add(h.root, page);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      return { h, page, box, tester: h.createHitTester() };
+    }
+
+    it('takes a press past the box, and leaves the box its size', () => {
+      const { h, box, tester } = checkbox();
+      expect(h.layout.record(box)).toMatchObject({ x: 100, y: 100, width: 26, height: 26 });
+      expect(tester.hitTest(90, 90)?.node).toBe(box);
+      expect(tester.hitTest(136, 136)?.node).toBe(box);
+      // Local coordinates are the box's own, so a press in the slop is
+      // outside it, as a press on a `::before` reads against its element.
+      expect(tester.hitTest(90, 113)).toMatchObject({ localX: -10, localY: 13 });
+      expect(tester.hitTest(88, 113)).toBeNull();
+      expect(tester.hitTest(137, 113)).toBeNull();
+    });
+
+    it('grows each side by its own amount', () => {
+      const { tester, box } = checkbox({ hitSlop: { left: 20, bottom: 4 } });
+      expect(tester.hitTest(81, 113)?.node).toBe(box);
+      expect(tester.hitTest(79, 113)).toBeNull();
+      expect(tester.hitTest(113, 129)?.node).toBe(box);
+      expect(tester.hitTest(113, 131)).toBeNull();
+      expect(tester.hitTest(113, 99)).toBeNull();
+      expect(tester.hitTest(127, 113)).toBeNull();
+    });
+
+    it('is counted in the subtree bounds, so a walk does not pass the node over', () => {
+      const { h, page, box, tester } = checkbox();
+      expect(tester.hitTest(90, 90)?.node).toBe(box);
+      const bounds = h.layout.engine.subtreeBoundsFor(page)!;
+      expect(bounds.boundsMinX).toBeLessThanOrEqual(89);
+      expect(bounds.boundsMaxY).toBeGreaterThanOrEqual(137);
+    });
+
+    it('takes the new slop after a change, without a layout', () => {
+      const { h, box, tester } = checkbox({ hitSlop: undefined });
+      expect(tester.hitTest(90, 113)).toBeNull();
+      box.setProperty('hitSlop', 11);
+      h.layout.engine.layoutForFrame(
+        new UiFrame(1, 0, new Map([[box, DirtyFlags.Transform]])),
+        Constraints.loose(400, 400)
+      );
+      expect(tester.hitTest(90, 113)?.node).toBe(box);
+    });
+
+    it('presses a clipping node in its slop, but nothing it clips', () => {
+      const h = new InputTestHarness();
+      const card = h.node('card', UiNodeType.Box, {
+        position: 'absolute',
+        left: 100,
+        top: 100,
+        width: 40,
+        height: 40,
+        overflow: 'hidden',
+        hitSlop: 10
+      });
+      const spill = h.node('spill', UiNodeType.Box, { position: 'absolute', left: -20, top: 0, width: 80, height: 40 });
+      h.add(card, spill);
+      h.add(h.root, card);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      const tester = h.createHitTester();
+      expect(tester.hitTest(95, 110)?.node).toBe(card);
+      expect(tester.hitTest(110, 110)?.node).toBe(spill);
+      expect(tester.hitStack(95, 110)).toEqual([card]);
+    });
+
+    it('loses to a sibling drawn over the slop, as it would over the box', () => {
+      const { h, page, box } = checkbox();
+      const label = h.node('label', UiNodeType.Box, {
+        position: 'absolute',
+        left: 130,
+        top: 100,
+        width: 60,
+        height: 26
+      });
+      h.add(page, label);
+      h.layoutTree();
+      const tester = h.createHitTester();
+      expect(tester.hitTest(132, 110)?.node).toBe(label);
+      expect(tester.hitTest(95, 110)?.node).toBe(box);
+      expect(tester.hitStack(132, 110)).toEqual([label, box]);
+    });
+
+    it('takes nothing when disabled, or with no slop at all', () => {
+      expect(checkbox({ disabled: true }).tester.hitTest(90, 113)).toBeNull();
+      expect(checkbox({ hitSlop: 0 }).tester.hitTest(90, 113)).toBeNull();
+      expect(checkbox({ hitSlop: -5 }).tester.hitTest(99, 113)).toBeNull();
+    });
+  });
 });

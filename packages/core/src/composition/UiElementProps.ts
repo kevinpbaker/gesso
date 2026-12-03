@@ -175,6 +175,7 @@ export type PaintProps = PropsOf<
   | 'borderRadius'
   | 'opacity'
   | 'boxShadows'
+  | 'backdropBlur'
   | 'visible'
   | 'transform'
   | 'rasterize'
@@ -212,6 +213,7 @@ export type InteractionProps = PropsOf<
   | 'tabStop'
   | 'disabled'
   | 'hitTestable'
+  | 'hitSlop'
   | 'visualState'
   | 'selectable'
   | 'editingGroup'
@@ -331,9 +333,10 @@ export type TextProps = CommonProps & TextContentProps;
 
 /**
  * Text the user types into. `value` sets the text; `onInput` reports
- * every change; `multiline` lets Enter insert a newline. Wrapping
- * follows `textWrap` (use `'none'` for a single-line field that scrolls
- * rather than wraps).
+ * every change; `multiline` lets Enter insert a newline. A field that
+ * is not `multiline` keeps its text and its placeholder on one line and
+ * scrolls sideways, as an HTML input does; a multiline one wraps. An
+ * explicit `textWrap` wins over either.
  *
  * `spans` styles that text in runs, and here it means something
  * narrower than it does on a `Text`: an editable's paragraph is the

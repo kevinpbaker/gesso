@@ -313,3 +313,44 @@ describe('a secret editable', () => {
     expect(textRuns(list).map(run => run.text)).toEqual(['••••']);
   });
 });
+
+describe('how an editable breaks its lines', () => {
+  const PLACEHOLDER = 'Enter the code sent to your email.';
+
+  function lines(props: Record<string, unknown>) {
+    const h = new RenderHarness();
+    const { root, field, model } = scene(h, { width: 100, ...props });
+    h.renderer.render(root, { layout: h.engine, text: h.measurer, now: 0 });
+    const record = h.engine.recordFor(field)!;
+    const layout = new EditableLayout(model, record, resolvePaintState(field, createPaintState()), h.measurer);
+    return {
+      height: record.height,
+      text: layout.lines.map(line => line.text),
+      placeholder: layout.placeholderLines.map(line => line.text),
+      drawn: callArgs(h.context, 'fillText').map(args => args[0])
+    };
+  }
+
+  it('keeps a one-line field’s placeholder on one line, as an HTML input does', () => {
+    const one = lines({ value: '', placeholder: PLACEHOLDER });
+    expect(one.placeholder).toEqual([PLACEHOLDER]);
+    expect(one.drawn).toEqual([PLACEHOLDER]);
+    // The field is one line high, not as tall as the wrapped placeholder.
+    expect(one.height).toBe(lines({ value: '', placeholder: 'Code' }).height);
+  });
+
+  it('keeps a one-line field’s text on one line, to scroll sideways', () => {
+    expect(lines({ value: PLACEHOLDER }).text).toEqual([PLACEHOLDER]);
+  });
+
+  it('wraps a multiline field', () => {
+    const many = lines({ value: '', placeholder: PLACEHOLDER, multiline: true });
+    expect(many.placeholder.length).toBeGreaterThan(1);
+    expect(lines({ value: PLACEHOLDER, multiline: true }).text.length).toBeGreaterThan(1);
+  });
+
+  it('follows an explicit textWrap over either default', () => {
+    expect(lines({ value: PLACEHOLDER, textWrap: 'word' }).text.length).toBeGreaterThan(1);
+    expect(lines({ value: PLACEHOLDER, multiline: true, textWrap: 'none' }).text).toEqual([PLACEHOLDER]);
+  });
+});

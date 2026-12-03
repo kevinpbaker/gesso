@@ -73,6 +73,13 @@ export function shapesEqual(a: UiShapes, b: UiShapes): boolean {
 export interface UiShapeExtensions {}
 
 /**
+ * A shape scale as a theme carries it: every stock step, and each step
+ * an application declared through `UiShapeExtensions`, optional for the
+ * reason `UiThemeTypography`'s roles are.
+ */
+export type UiThemeShapes = UiShapes & { readonly [K in keyof UiShapeExtensions]?: number };
+
+/**
  * A step of the scale, as an element names it: `borderRadius="medium"`.
  *
  * Resolved at paint against the theme the element is under, exactly as

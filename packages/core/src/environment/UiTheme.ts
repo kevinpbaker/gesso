@@ -1,6 +1,6 @@
-import type { UiColors } from './UiColors';
-import type { UiTypography } from './UiTypography';
-import type { UiShapes } from './UiShapes';
+import type { UiThemeColors } from './UiColors';
+import type { UiThemeTypography } from './UiTypography';
+import type { UiThemeShapes } from './UiShapes';
 import type { UiShadows } from './UiShadows';
 import type { UiSpacing } from './UiSpacing';
 import type { UiDensity } from './UiDensity';
@@ -35,9 +35,12 @@ import { boxShadow } from '../properties/UiBoxShadow';
  * `UiThemeExtension.ts`.
  */
 export interface UiTheme {
-  readonly colors: UiColors;
-  readonly typography: UiTypography;
-  readonly shapes: UiShapes;
+  /** The palette, with any names declared through `UiColorExtensions`. */
+  readonly colors: UiThemeColors;
+  /** The type scale, with any roles declared through `UiTypographyExtensions`. */
+  readonly typography: UiThemeTypography;
+  /** The radius scale, with any steps declared through `UiShapeExtensions`. */
+  readonly shapes: UiThemeShapes;
   readonly shadows: UiShadows;
   readonly spacing: UiSpacing;
   readonly density: UiDensity;

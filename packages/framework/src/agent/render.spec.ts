@@ -82,6 +82,9 @@ describe('renderModule', () => {
         BLIND
     );
     expect(result.structuredContent).toMatchObject({ export: 'Pill', width: 390, height: 32, clipped: false });
+    // The picture is sent once, as the image: the structured part says its size, not its bytes again.
+    expect(result.structuredContent).not.toHaveProperty('data');
+    expect(result.structuredContent).toMatchObject({ mimeType: 'image/png', bytes: PNG.length });
   });
 
   it('draws an exported element, and the default export ahead of the rest', async () => {

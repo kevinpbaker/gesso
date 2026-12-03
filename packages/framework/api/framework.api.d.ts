@@ -76,6 +76,7 @@ declare function protectedResourceMetadata(surface: AgentSurfaceLike, oauth: Mcp
 declare function protectedResourceMetadataUrl(resource: string): string;
 declare function grantedSurface(surface: AgentSurfaceLike, grant: AgentGrant): AgentSurfaceLike;
 declare const AGENT_META = "gesso/agent";
+declare const AGENT_SESSION_META = "gesso/session";
 declare const OPERATE_INSTRUCTIONS: string;
 declare const MCP_PROTOCOL_VERSIONS: readonly ['2025-11-25', '2025-06-18', '2025-03-26'];
 interface McpServerInfo {
@@ -254,6 +255,7 @@ export {
   AGENT_CONFIRM_MS,
   AGENT_META,
   AGENT_PORT,
+  AGENT_SESSION_META,
   agentAnswer,
   agentError,
   agentImages,
@@ -554,6 +556,7 @@ type AgentConfirmResult = AgentAnswer | boolean | Promise<AgentAnswer | boolean>
 declare function agentAnswer(answer: AgentAnswer | boolean): AgentAnswer;
 interface AgentCallContext {
   readonly agent?: string;
+  readonly session?: string;
 }
 interface AgentSurfaceOptions {
   confirm?: (request: AgentConfirmation) => AgentConfirmResult;
@@ -3404,6 +3407,7 @@ declare class GessoRuntime {
   private readonly opaqueCanvas;
   private root;
   private appRoot;
+  private readonly viewportSize;
   private viewportInsetValue;
   private viewportInsetRegistry;
   private viewportInsetWrite;

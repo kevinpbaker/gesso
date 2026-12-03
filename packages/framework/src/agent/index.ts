@@ -22,6 +22,7 @@ export {
 } from './AgentSurface';
 export {
   AGENT_META,
+  AGENT_SESSION_META,
   handleMcpMessage,
   listedPrompts,
   mcpHandler,

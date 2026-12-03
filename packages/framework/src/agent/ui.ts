@@ -16,6 +16,18 @@ import {
 import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
 import type { RenderRequest } from './render';
 import { formatThemeTokens, themeTokens } from './tokens';
+import {
+  changedOutline,
+  describeRecord,
+  outlineLines,
+  outlineScreen,
+  reachableRecords,
+  rememberOutline,
+  scopeOutline,
+  wholeOutline,
+  type OutlineMemory,
+  type OutlineScreen
+} from './uiOutline';
 
 /**
  * The screen, as tools an agent can use.
@@ -43,7 +55,12 @@ import { formatThemeTokens, themeTokens } from './tokens';
  *   tokens_view   the theme's colours, type, radii and spacing, by name
  *   render_frame  a module of the project drawn to a PNG, at a width
  *
- * Each action answers with the outline as it is afterwards.
+ * The whole window can be long, so `ui_snapshot` reads one part when
+ * asked (`ref`, `within`, `role`), and each action answers with what
+ * changed since the outline the agent's session last read, with the
+ * lines around it; `full: true` gives the whole outline instead. While
+ * a modal layer is open, what is behind it is left out: it takes no
+ * input, and a control named there is refused, as it is for a person.
  *
  * **These act as the person.** A press is the person's click, so an
  * agent can press anything the person could, a confirmation the screen
@@ -115,6 +132,9 @@ export interface UiSurfaceOptions {
   problem?: () => string | undefined;
 }
 
+/** The most sessions whose last outline is remembered at once. */
+const MAX_REMEMBERED = 64;
+
 /** Keys that move around a screen rather than act on what has focus: never put to the person. */
 const MOVING_KEYS = new Set([
   'Tab',
@@ -143,6 +163,18 @@ const TARGET: Record<string, JsonSchema> = {
   name: { type: 'string', description: "The control's accessible name, as ui_snapshot shows it in quotes." }
 };
 
+const FULL: JsonSchema = {
+  type: 'boolean',
+  description:
+    'Answer with the whole outline. By default the answer is what changed since the outline you last read, with ' +
+    'the lines around it.'
+};
+
+/** What an action answers with, said in each action's description. */
+const CHANGED =
+  'Returns what changed on the screen since the outline you last read: each changed line with the lines it is ' +
+  'under, the control acted on, what has focus, and what went. full: true returns the whole outline.';
+
 const TOOLS: readonly AgentTool[] = [
   {
     name: 'ui_snapshot',
@@ -151,8 +183,28 @@ const TOOLS: readonly AgentTool[] = [
       'The screen as an outline of what a screen reader would announce: each control with its role, name, state, ' +
       'value and a ref to act on it by. Read it before acting, and again whenever an action did not do what you ' +
       'expected. Prefer a channel tool when one covers what you want; these act on the interface, as the person ' +
-      'would.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      'would. A whole window is long: read one part with ref (a control and what is in it), within (what is under ' +
+      'each control or group whose name has these words) or role (only the controls of that role), alone or ' +
+      'together. Without them, the whole window. While a modal dialog is open, what is behind it is left out. ' +
+      'Example: {"within": "Settings", "role": "switch"}.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ref: {
+          type: 'string',
+          description: 'Only this control and what is in it, by the ref an outline gave it ("e12").'
+        },
+        within: {
+          type: 'string',
+          description: 'Only what is under each control or group whose name has these words, ignoring case.'
+        },
+        role: {
+          type: 'string',
+          description: 'Only the controls of this role, such as "textbox", "button" or "switch".'
+        }
+      },
+      additionalProperties: false
+    },
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: { [SCOPE_META]: 'screen' }
   },
@@ -161,10 +213,10 @@ const TOOLS: readonly AgentTool[] = [
     title: 'Press a control',
     description:
       'Presses a button, link, checkbox, tab or any other control, as a click would. Name it by ref, or by role and ' +
-      'name. Returns the screen afterwards. You act as the person here: a confirmation drawn on the screen is theirs ' +
+      `name. ${CHANGED} You act as the person here: a confirmation drawn on the screen is theirs ` +
       'to press, not yours, unless they asked you to. A control marked (asks the person first) is put to them before ' +
       'it is pressed.',
-    inputSchema: { type: 'object', properties: TARGET, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { ...TARGET, full: FULL }, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { [SCOPE_META]: 'screen' }
   },
@@ -173,10 +225,10 @@ const TOOLS: readonly AgentTool[] = [
     title: 'Fill a field',
     description:
       "Replaces a text field's whole text, as if the person had selected it all and typed. Name the field by ref, or " +
-      'by role and name. Returns the screen afterwards; press Enter with ui_key to submit.',
+      `by role and name. ${CHANGED} Press Enter with ui_key to submit.`,
     inputSchema: {
       type: 'object',
-      properties: { ...TARGET, text: { type: 'string', description: 'The text the field should hold.' } },
+      properties: { ...TARGET, text: { type: 'string', description: 'The text the field should hold.' }, full: FULL },
       required: ['text'],
       additionalProperties: false
     },
@@ -186,8 +238,8 @@ const TOOLS: readonly AgentTool[] = [
   {
     name: 'ui_focus',
     title: 'Focus a control',
-    description: 'Moves keyboard focus to a control, by ref or by role and name. Returns the screen afterwards.',
-    inputSchema: { type: 'object', properties: TARGET, additionalProperties: false },
+    description: `Moves keyboard focus to a control, by ref or by role and name. ${CHANGED}`,
+    inputSchema: { type: 'object', properties: { ...TARGET, full: FULL }, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     _meta: { [SCOPE_META]: 'screen' }
   },
@@ -196,7 +248,7 @@ const TOOLS: readonly AgentTool[] = [
     title: 'Press a key',
     description:
       'Presses a key where focus is, as the keyboard would: Enter, Escape, Tab, ArrowDown, a letter. Modifiers are ' +
-      'optional. Returns the screen afterwards.',
+      `optional. ${CHANGED}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -204,7 +256,8 @@ const TOOLS: readonly AgentTool[] = [
         shift: { type: 'boolean' },
         ctrl: { type: 'boolean' },
         alt: { type: 'boolean' },
-        meta: { type: 'boolean' }
+        meta: { type: 'boolean' },
+        full: FULL
       },
       required: ['key'],
       additionalProperties: false
@@ -306,6 +359,20 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
   const quietMs = options.quietMs ?? 50;
   const settleMs = options.settleMs ?? 1000;
   const refs = new UiRefs();
+  /**
+   * The outline each MCP session last read, by session id ('' for a
+   * caller outside any session): what an action's answer is compared
+   * with. Bounded, oldest forgotten first, as the server's sessions are.
+   */
+  const lastRead = new Map<string, OutlineMemory>();
+  const remember = (context: AgentCallContext, screen: OutlineScreen): void => {
+    const session = context.session ?? '';
+    lastRead.delete(session);
+    lastRead.set(session, rememberOutline(screen));
+    if (lastRead.size > MAX_REMEMBERED) {
+      lastRead.delete(lastRead.keys().next().value!);
+    }
+  };
 
   /** What a tool says with no screen to act on: why, when the application threw as it started. */
   const notStarted = (): AgentToolResult => {
@@ -317,27 +384,52 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     );
   };
 
-  /** Waits until two readings of the screen agree, then returns the last. */
-  const settled = async (ui: UiHost): Promise<string> => {
+  /**
+   * Waits until two readings of the screen agree, then returns the last:
+   * the screen, and what to say above whatever part of it is answered.
+   */
+  const settled = async (ui: UiHost): Promise<{ readonly screen: OutlineScreen; readonly said: string }> => {
     const start = Date.now();
     let previous = '';
     for (;;) {
       ui.flush();
-      const current = outline(
+      const screen = outlineScreen(
         ui.semanticsTree(),
         ui.focusedNodeId(),
-        refs,
+        id => refs.refOf(id),
         ui.agentConfirmAt === undefined ? undefined : id => ui.agentConfirmAt!(id)
       );
+      const current = wholeOutline(screen);
       if (current === previous || Date.now() - start >= settleMs) {
         const problem = options.problem?.();
-        return problem === undefined
-          ? current
-          : `The last change to the code threw as it loaded, so this is the screen from before it: ${problem}\n\n${current}`;
+        return {
+          screen,
+          said:
+            problem === undefined
+              ? ''
+              : `The last change to the code threw as it loaded, so this is the screen from before it: ${problem}\n\n`
+        };
       }
       previous = current;
       await new Promise(resolve => setTimeout(resolve, quietMs));
     }
+  };
+
+  /**
+   * An action's answer: what changed since the session last read the
+   * screen, or the whole screen when asked for it.
+   */
+  const answerAction = async (
+    ui: UiHost,
+    args: Readonly<Record<string, unknown>>,
+    context: AgentCallContext,
+    acted: string | undefined
+  ): Promise<AgentToolResult> => {
+    const { screen, said } = await settled(ui);
+    const text =
+      args.full === true ? wholeOutline(screen) : changedOutline(lastRead.get(context.session ?? ''), screen, acted);
+    remember(context, screen);
+    return success(said + text);
   };
 
   /**
@@ -354,10 +446,10 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     if (asks === undefined) {
       return null;
     }
-    const what = `${doing.verb} ${describe(record)}`;
+    const what = `${doing.verb} ${describeRecord(record)}`;
     if (options.confirm === undefined) {
       return failure(
-        `${describe(record)} asks for the person's approval before an agent acts on it, and this application has ` +
+        `${describeRecord(record)} asks for the person's approval before an agent acts on it, and this application has ` +
           `given agents no way to ask. Ask the person to do it themselves.`
       );
     }
@@ -367,7 +459,7 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
         await options.confirm({
           channel: 'screen',
           command: doing.command,
-          arguments: { control: describe(record), ...doing.extra },
+          arguments: { control: describeRecord(record), ...doing.extra },
           destructive: false,
           question: typeof asks === 'string' ? { title: asks } : { title: `Allow ${what}?` },
           ...(context.agent === undefined || context.agent === '' ? {} : { agent: context.agent })
@@ -390,12 +482,22 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
       return notStarted();
     }
     ui.flush();
-    const found = resolveTarget(ui.semanticsTree(), args, refs);
+    const tree = ui.semanticsTree();
+    // A control behind an open modal layer takes no input from a person, so none from an agent either.
+    const reachable = reachableRecords(tree);
+    const hidden = typeof args.ref === 'string' ? tree.get(refs.idOf(args.ref)) : undefined;
+    if (hidden !== undefined && reachable.behind.has(hidden.id) && reachable.modal !== null) {
+      return failure(
+        `${describeRecord(hidden)} is behind the ${describeRecord(reachable.modal)}, which is modal: it takes no ` +
+          'input until that closes.'
+      );
+    }
+    const found = resolveTarget(reachable.tree, args, refs);
     if (typeof found === 'string') {
       return failure(found);
     }
     if (found.disabled === true) {
-      return failure(`${describe(found)} is disabled.`);
+      return failure(`${describeRecord(found)} is disabled.`);
     }
     if (doing.command !== 'focus') {
       const refused = await approval(ui, found, doing, context);
@@ -407,7 +509,7 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     if (problem !== null) {
       return failure(problem);
     }
-    return success(await settled(ui));
+    return answerAction(ui, args, context, found.id);
   };
 
   return {
@@ -416,7 +518,18 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
       switch (name) {
         case 'ui_snapshot': {
           const ui = host();
-          return ui === undefined ? notStarted() : success(await settled(ui));
+          if (ui === undefined) {
+            return notStarted();
+          }
+          const { screen, said } = await settled(ui);
+          const ref = typeof args.ref === 'string' && args.ref !== '' ? args.ref : undefined;
+          const scope = {
+            ...(ref === undefined ? {} : { ref, id: refs.idOf(ref) }),
+            ...(typeof args.within === 'string' ? { within: args.within } : {}),
+            ...(typeof args.role === 'string' ? { role: args.role } : {})
+          };
+          remember(context, screen);
+          return success(said + (Object.keys(scope).length === 0 ? wholeOutline(screen) : scopeOutline(screen, scope)));
         }
         case 'ui_press':
           return act(
@@ -442,7 +555,7 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             context,
             (ui, record) => {
               if (record.states?.includes('readonly')) {
-                return `${describe(record)} is read-only.`;
+                return `${describeRecord(record)} is read-only.`;
               }
               ui.applySemanticsAction({ id: record.id, action: 'setValue', value: args.text as string });
               return null;
@@ -476,7 +589,7 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             alt: args.alt === true,
             meta: args.meta === true
           });
-          return success(await settled(ui));
+          return answerAction(ui, args, context, focusedRecord?.id);
         }
         case 'tokens_view': {
           const ui = host();
@@ -502,7 +615,7 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
           let which: string;
           if (at !== undefined) {
             theme = ui.theme(at.id);
-            which = `The theme in force at ${describe(at)}`;
+            which = `The theme in force at ${describeRecord(at)}`;
           } else {
             const designed = designedTheme(args.theme as AgentThemeName | undefined, ui.designThemes?.() ?? {}, () =>
               ui.theme?.()
@@ -567,52 +680,8 @@ export function outline(
   refs: UiRefs = new UiRefs(),
   asks?: (id: string) => unknown
 ): string {
-  const depths = new Map<string, number>();
-  const lines: string[] = [];
-  for (const record of tree.values()) {
-    const parentDepth = record.parent === null ? -1 : (depths.get(record.parent) ?? -1);
-    const shown = record.role !== undefined || (record.label !== undefined && record.label !== '');
-    const depth = shown ? parentDepth + 1 : parentDepth;
-    depths.set(record.id, depth);
-    if (!shown) {
-      continue;
-    }
-    const parts = [`${'  '.repeat(depth)}- ${describe(record)}`];
-    if (record.states !== undefined && record.states.length > 0) {
-      parts.push(`[${record.states.join(', ')}]`);
-    }
-    const value = valueOf(record);
-    if (value !== null) {
-      parts.push(`value=${JSON.stringify(value)}`);
-    }
-    if (record.disabled === true) {
-      parts.push('(disabled)');
-    }
-    parts.push(`[${refs.refOf(record.id)}]`);
-    if (record.id === focused) {
-      parts.push('(focused)');
-    }
-    if (record.role !== undefined && asks?.(record.id) !== undefined) {
-      parts.push('(asks the person first)');
-    }
-    lines.push(parts.join(' '));
-  }
-  return lines.length === 0 ? '(the screen announces nothing)' : lines.join('\n');
-}
-
-function describe(record: UiSemanticsRecord): string {
-  const name = record.label === undefined || record.label === '' ? '' : ` ${JSON.stringify(record.label)}`;
-  return `${record.role ?? 'text'}${name}`;
-}
-
-function valueOf(record: UiSemanticsRecord): string | null {
-  if (record.valueText !== undefined && record.valueText !== record.label) {
-    return record.valueText;
-  }
-  if (record.valueNow !== undefined) {
-    return String(record.valueNow);
-  }
-  return null;
+  const lines = outlineLines(tree, focused, id => refs.refOf(id), asks);
+  return lines.length === 0 ? '(the screen announces nothing)' : lines.map(line => line.text).join('\n');
 }
 
 /**
@@ -654,12 +723,12 @@ export function resolveTarget(
     const nearby = candidates
       .filter(record => record.role !== undefined)
       .slice(0, 10)
-      .map(record => `${describe(record)} [${refs.refOf(record.id)}]`);
+      .map(record => `${describeRecord(record)} [${refs.refOf(record.id)}]`);
     return `Nothing on the screen is ${wanted}.${nearby.length > 0 ? ` Some that are: ${nearby.join('; ')}.` : ''}`;
   }
   return `${matches.length} controls are ${wanted}: ${matches
     .slice(0, 10)
-    .map(record => `${describe(record)} [${refs.refOf(record.id)}]`)
+    .map(record => `${describeRecord(record)} [${refs.refOf(record.id)}]`)
     .join('; ')}. Use a ref.`;
 }
 

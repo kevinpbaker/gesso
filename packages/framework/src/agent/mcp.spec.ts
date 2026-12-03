@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { defineChannel } from '../channel/ChannelToken';
 import { serve } from '../channel/serveChannels';
-import { agentSurface } from './AgentSurface';
+import { agentSurface, type AgentCallContext, type AgentSurfaceLike } from './AgentSurface';
 import { handleMcpMessage, mcpHandler, OPERATE_INSTRUCTIONS } from './mcp';
 
 const Counter = defineChannel('counter', { view: { count: 0 }, commands: {} as { add(by: number): void } });
@@ -176,6 +176,28 @@ describe('mcpHandler', () => {
     const handler = mcpHandler(surface(), { allowedOrigins: ['http://localhost:5173'] });
     expect((await handler(post(rpc(1, 'ping'), { origin: 'https://evil.example' }))).status).toBe(403);
     expect((await handler(post(rpc(1, 'ping'), { origin: 'http://localhost:5173' }))).status).toBe(200);
+  });
+
+  it("tells a tool the caller's session, which a relay names in _meta and a direct caller cannot", async () => {
+    const contexts: AgentCallContext[] = [];
+    const recording: AgentSurfaceLike = {
+      tools: () => [],
+      resources: () => [],
+      read: () => undefined,
+      call: async (_name, _args, context) => {
+        contexts.push(context ?? {});
+        return { content: [], isError: false };
+      }
+    };
+    const handler = mcpHandler(recording);
+    const hello = await handler(post(rpc(1, 'initialize', { clientInfo: { name: 'claude-code', version: '2.1' } })));
+    const session = hello.headers.get('mcp-session-id')!;
+    const forged = { name: 'ui_press', arguments: {}, _meta: { 'gesso/session': 'another', 'gesso/agent': 'x' } };
+    await handler(post(rpc(2, 'tools/call', forged), { 'mcp-session-id': session }));
+    await handler(post(rpc(3, 'tools/call', forged)));
+    // A page behind a relay is told by the relay, which keeps the session.
+    await handleMcpMessage(recording, rpc(4, 'tools/call', forged));
+    expect(contexts).toEqual([{ agent: 'claude-code', session }, {}, { agent: 'x', session: 'another' }]);
   });
 
   it('wants the bearer token when it has one', async () => {

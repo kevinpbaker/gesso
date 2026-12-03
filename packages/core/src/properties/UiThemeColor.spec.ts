@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { darkTheme, lightTheme } from '../environment/UiTheme';
+import { isColorName } from '../environment/UiColors';
+import { darkTheme, lightTheme, withContrast } from '../environment/UiTheme';
 import { UiGraph } from '../graph/UiGraph';
 import { UiNodeType } from '../graph/UiNodeType';
 import { UiProperties } from './UiProperty';
-import { colorValuesEqual, resolveColor, resolveGradient } from './UiThemeColor';
+import { rgb8 } from './UiColor';
+import type { UiThemeColorName } from './UiPropertyValues';
+import { colorValuesEqual, resolveColor, resolveGradient, themeColor } from './UiThemeColor';
 import { linearGradient } from './UiGradient';
 import { createPaintState, resolvePaintState } from '../rendering/PaintState';
 
@@ -29,6 +32,25 @@ describe('theme color tokens', () => {
     node.setProperty('backgroundColor', 'surface');
     expect(resolveColor(node, UiProperties.color)).toEqual(darkTheme.colors.primary);
     expect(resolveColor(node, UiProperties.backgroundColor)).toEqual(darkTheme.colors.surface);
+  });
+
+  it('resolves a name an application added (`UiColorExtensions`) in each palette, and raises it for high contrast', () => {
+    // The name is cast rather than declared: a spec must not augment
+    // the module for the whole project. `UiThemeExtensions.types.spec`
+    // checks the declared form.
+    const light = { ...lightTheme, colors: { ...lightTheme.colors, toastError: rgb8(242, 136, 114) } };
+    const dark = { ...darkTheme, colors: { ...darkTheme.colors, toastError: rgb8(160, 70, 52) } };
+    const toastError = (theme: typeof lightTheme) => (theme.colors as typeof light.colors).toastError;
+    for (const theme of [light, dark, withContrast(light, 'high')]) {
+      const node = themedNode(theme);
+      node.setProperty('backgroundColor', 'toastError');
+      expect(resolveColor(node, UiProperties.backgroundColor)).toEqual(toastError(theme));
+      expect(themeColor(node, 'toastError' as UiThemeColorName)).toEqual(toastError(theme));
+    }
+    // Raised against the page, as every name a palette adds is.
+    expect(toastError(withContrast(light, 'high'))).not.toEqual(toastError(light));
+    expect(isColorName('toastError', light.colors)).toBe(true);
+    expect(isColorName('toastError', lightTheme.colors)).toBe(false);
   });
 
   it('fades a gradient stop to nothing in its own colour, not through transparent black', () => {

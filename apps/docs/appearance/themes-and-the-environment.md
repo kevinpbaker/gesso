@@ -239,6 +239,40 @@ An application that wants light and dark of its own builds two of these
 and maps the shell's appearance onto them, exactly as
 [light and dark](/guide/appearance) shows for the shipped pair.
 
+A name added this way resolves, but nothing types it: a colour prop
+takes any string, because hex and CSS colour names are legal there, so
+`color="accentSfot"` compiles and paints nothing. Declare the names and
+they type wherever a palette name does:
+
+```ts
+declare module 'gesso-core' {
+  interface UiColorExtensions {
+    readonly success: unknown;
+    readonly toastError: unknown;
+  }
+}
+
+export const light: UiTheme = {
+  ...lightTheme,
+  colors: { ...lightColors, success: rgb8(99, 213, 143), toastError: rgb8(242, 136, 114) }
+};
+
+export const dark: UiTheme = {
+  ...darkTheme,
+  colors: { ...darkColors, success: rgb8(52, 168, 98), toastError: rgb8(160, 70, 52) }
+};
+```
+
+The value type is not used, only the key, because what a palette
+carries is always a `UiColor`. After that each palette's value for the
+name is checked as a colour, `color="toastError"` completes in every
+colour prop, and `themeColor(node, 'toastError')` and a
+`UiThemeColorName` accept it. Each palette carries its own value, so a
+name follows light and dark as `primary` does, and `withContrast`
+raises it with the rest. The names are optional in `UiTheme['colors']`,
+so the shipped palettes stay palettes: a theme that leaves one out
+paints nothing for it and warns once, as it does for any name it lacks.
+
 `UiShapes` works the same way, and for the same reason: seven steps
 cover a document and not an application. A theme may carry radii of its
 own, and declaring them is what makes them type:
@@ -253,8 +287,10 @@ declare module 'gesso-core' {
 
 The value type is not used, only the key, because what the theme
 carries is always a number. After that `borderRadius="control"` is
-legal and `borderRadius="contorl"` is a compile error. It is the same
-mechanism as `UiTypographyExtensions`, which
+legal, `borderRadius="contorl"` is a compile error, and
+`shapes: { ...lightTheme.shapes, control: 10 }` types without a cast.
+It is the same mechanism as `UiColorExtensions` above and
+`UiTypographyExtensions`, which
 [the type scale](/appearance/typography) covers for roles.
 
 ## What changing it costs
@@ -409,6 +445,37 @@ It is read as the body runs, from where the component is placed, so it
 is a value and not a stream. A value that changes is provided as a
 source to follow, such as a cell, which is also what keeps it from
 rebuilding the environment of the subtree each time it changes.
+
+Three keys that ship describe where the subtree is drawn rather than
+how it looks. `UiEnvironmentKeys.pointer` is what the person points
+with, `'fine'` or `'coarse'`, and is what `withPointer` turns a theme
+for. `UiEnvironmentKeys.viewportSize` is the size of the surface, a
+source the runtime provides at its root (see
+[Responsive layout](../layout/responsive.md)). `UiEnvironmentKeys.device`
+is the device, a `UiDevice` with an `os` (`'ios'`, `'android'`,
+`'macos'`, `'windows'`, `'linux'` or `'other'`) and a `formFactor`
+(`'phone'`, `'tablet'` or `'desktop'`):
+
+```tsx
+function InstallHint(_inputs: unknown, ctx: ComponentContext) {
+  const { os } = ctx.environment(UiEnvironmentKeys.device);
+  return <text>{os === 'ios' ? 'Tap Share, then Add to Home Screen' : 'Open the menu, then Install'}</text>;
+}
+
+// A phone frame in a design tool says what it stands for:
+<box pointer="coarse" provide={[provided(UiEnvironmentKeys.device, { os: 'ios', formFactor: 'phone' })]}>
+  <InstallHint />
+</box>;
+```
+
+With nothing provided, the device is read from the platform the code
+runs on: the user agent in a browser or a worker, and the operating
+system under Node. An iPad's browser calls itself a Mac, and only its
+touch points tell the two apart; a worker cannot read them, so an iPad
+read from a render worker reports `macos`. A host that knows better
+provides the device. Lay out by the room (`Responsive`,
+`viewportSize`), not by the form factor: a tablet in split view is a
+phone's width wide.
 
 Motion is deliberately not here. Durations, easings and springs are
 named the way colours are, but they are not a field on `UiTheme`,

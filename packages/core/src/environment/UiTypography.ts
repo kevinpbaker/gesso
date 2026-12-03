@@ -41,6 +41,18 @@ export interface UiTypography {
 export interface UiTypographyExtensions {}
 
 /**
+ * A typography scale as a theme carries it: every stock role, and each
+ * role an application declared through `UiTypographyExtensions`.
+ *
+ * The declared roles are optional so the stock scale stays a scale once
+ * an application has declared roles of its own. It is what lets a theme
+ * and its `touch` override carry those roles without a cast.
+ */
+export type UiThemeTypography = UiTypography & {
+  readonly [K in keyof UiTypographyExtensions]?: UiTextStyle;
+};
+
+/**
  * A role in the scale, as an element names it: `textStyle="title"`.
  *
  * The idiom the documentation teaches. A size, a weight and a line

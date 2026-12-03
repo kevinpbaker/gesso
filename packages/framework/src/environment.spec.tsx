@@ -1,7 +1,16 @@
 import { BehaviorSubject, map } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
-import { createEnvironmentKey, provided, type UiChild, type UiNode } from 'gesso-core';
+import {
+  createEnvironmentKey,
+  platformDevice,
+  provided,
+  UiEnvironmentKeys,
+  type UiChild,
+  type UiContainerSize,
+  type UiDevice,
+  type UiNode
+} from 'gesso-core';
 
 import { mountRuntime } from './app/RuntimeTestUtils';
 import type { ComponentContext, Inputs } from './FunctionComponent';
@@ -79,5 +88,53 @@ describe('ctx.environment', () => {
     mounted.frame();
 
     expect(seen).toEqual(['player']);
+  });
+});
+
+describe('the screen and the device, in the environment', () => {
+  it('gives every component the size of the surface, with no Responsive above it, as it changes', () => {
+    let viewport!: UiContainerSize;
+    let container!: UiContainerSize;
+    function Screen(_inputs: unknown, ctx: ComponentContext): UiChild {
+      viewport = ctx.environment(UiEnvironmentKeys.viewportSize);
+      container = ctx.environment(UiEnvironmentKeys.containerSize);
+      return <text text="screen" />;
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Screen />
+      </column>,
+      { width: 390, height: 844 }
+    );
+    mounted.frame();
+    expect(viewport.current).toEqual({ width: 390, height: 844 });
+    // The nearest declared container is still none: the two keys answer different questions.
+    expect(container.current).toEqual({ width: 0, height: 0 });
+
+    const seen: number[] = [];
+    viewport.changes.subscribe(size => seen.push(size.width));
+    mounted.runtime.resize(844, 390);
+    mounted.frame();
+    expect(viewport.current).toEqual({ width: 844, height: 390 });
+    expect(seen).toEqual([390, 844]);
+  });
+
+  it('reads the device from the platform, or from what a host provides for its frame', () => {
+    const seen: UiDevice[] = [];
+    function Screen(_inputs: unknown, ctx: ComponentContext): UiChild {
+      seen.push(ctx.environment(UiEnvironmentKeys.device));
+      return <text text="screen" />;
+    }
+    const phone: UiDevice = { os: 'ios', formFactor: 'phone' };
+    const mounted = mountRuntime(
+      <column>
+        <Screen />
+        <box pointer="coarse" provide={[provided(UiEnvironmentKeys.device, phone)]}>
+          <Screen />
+        </box>
+      </column>
+    );
+    mounted.frame();
+    expect(seen).toEqual([platformDevice(), phone]);
   });
 });

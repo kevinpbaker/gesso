@@ -102,6 +102,13 @@ export interface Canvas2DContext {
    */
   getTransform?(): { a: number; b: number; c: number; d: number; e: number; f: number };
 
+  /**
+   * A CSS filter list, read by a backdrop blur. Optional for the reason
+   * `PaintContext2D.filter` is: a context without it draws the node with
+   * no blur behind it rather than not at all.
+   */
+  filter?: string;
+
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): Canvas2DGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): Canvas2DGradient;
 

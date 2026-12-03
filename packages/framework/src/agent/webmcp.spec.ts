@@ -85,6 +85,40 @@ describe('registering with WebMCP', () => {
     expect(app.items.value).toEqual(['eggs']);
   });
 
+  it('hands back a picture in the structured answer, as WebMCP carries no image blocks', async () => {
+    const { context, tools } = fakeModelContext();
+    await registerWebMcpTools(
+      {
+        tools: () => [
+          {
+            name: 'render_frame',
+            description: 'Draws.',
+            inputSchema: { type: 'object' },
+            annotations: { readOnlyHint: true, openWorldHint: false }
+          }
+        ],
+        resources: () => [],
+        read: () => undefined,
+        call: async () => ({
+          content: [
+            { type: 'image', data: 'iVBOR', mimeType: 'image/png' },
+            { type: 'text', text: 'Drawn.' }
+          ],
+          structuredContent: { width: 390, height: 844, mimeType: 'image/png', bytes: 5 },
+          isError: false
+        })
+      },
+      context
+    );
+    expect(await tools.get('render_frame')!.execute({})).toEqual({
+      width: 390,
+      height: 844,
+      mimeType: 'image/png',
+      bytes: 5,
+      data: 'iVBOR'
+    });
+  });
+
   it('rejects a call the contract refuses, with the sentence that says why', async () => {
     const { context, tools } = fakeModelContext();
     await registerWebMcpTools(lists().surface, context);

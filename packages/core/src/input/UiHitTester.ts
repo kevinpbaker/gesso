@@ -3,6 +3,7 @@ import type { UiNode } from '../graph/UiNode';
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import type { SubtreeBounds } from '../layout/SubtreeBounds';
 import { isNodeHitTestable, isSubtreeInert, pointerEventsOf } from './UiInteraction';
+import type { UiHitSlop } from '../properties/UiPropertyValues';
 import {
   pointInBox,
   scrollbarGrabBox,
@@ -228,13 +229,18 @@ export class UiHitTester implements HitTester {
     const px = this.point.x - rec.stickyOffsetX;
     const py = this.point.y - rec.stickyOffsetY;
     const inside = px >= rec.x && px < rec.x + rec.width && py >= rec.y && py < rec.y + rec.height;
+    const reached = inside || inSlop(node, rec, px, py);
     if (rec.clips && !inside) {
+      // In the slop of a clipping node: the node, and none of what it clips.
+      if (reached && this.targetable(node)) {
+        out.push(node);
+      }
       return;
     }
     const shiftX = rec.clips && rec.scrollable ? rec.scrollX : 0;
     const shiftY = rec.clips && rec.scrollable ? rec.scrollY : 0;
     this.collectChildren(node, px + shiftX, py + shiftY, out);
-    if (inside && this.targetable(node)) {
+    if (reached && this.targetable(node)) {
       out.push(node);
     }
   }
@@ -476,7 +482,11 @@ export class UiHitTester implements HitTester {
       // pre-scroll content coordinates, so the point is shifted by the
       // scroll offset after the clip passes.
       if (px < rec.x || px >= rec.x + rec.width || py < rec.y || py >= rec.y + rec.height) {
-        return false;
+        // Outside the box, nothing it clips can be pressed, but the
+        // node itself can be in its own slop (`hitSlop`).
+        return (
+          !this.zoneOnly && this.targetable(node) && inSlop(node, rec, px, py) && this.recordHit(node, rec, px, py)
+        );
       }
       // A follower has no bar of its own: the node it follows is what scrolls.
       if (
@@ -512,7 +522,10 @@ export class UiHitTester implements HitTester {
     if (this.zoneOnly || !this.targetable(node)) {
       return false;
     }
-    if (px < rec.x || px >= rec.x + rec.width || py < rec.y || py >= rec.y + rec.height) {
+    if (
+      (px < rec.x || px >= rec.x + rec.width || py < rec.y || py >= rec.y + rec.height) &&
+      !inSlop(node, rec, px, py)
+    ) {
       return false;
     }
     return this.recordHit(node, rec, px, py);
@@ -679,6 +692,31 @@ class HitScratch {
   takeScrollbar(): { axis: ScrollbarAxis; onThumb: boolean } | undefined {
     return this.scrollbar;
   }
+}
+
+/**
+ * Whether a point outside a node's box is inside its `hitSlop`.
+ *
+ * Read straight off the property rather than through
+ * `normalizeHitSlop`, which builds an object: this runs on the pointer
+ * path, which allocates nothing. Asked only once the box itself has
+ * missed, so a node with no slop costs one property read.
+ */
+function inSlop(node: UiNode, rec: LayoutRecord, px: number, py: number): boolean {
+  const raw = node.properties.get('hitSlop') as UiHitSlop | undefined;
+  if (raw === undefined || raw === null) {
+    return false;
+  }
+  const even = typeof raw === 'number';
+  const top = slopSide(even ? raw : raw.top);
+  const right = slopSide(even ? raw : raw.right);
+  const bottom = slopSide(even ? raw : raw.bottom);
+  const left = slopSide(even ? raw : raw.left);
+  return px >= rec.x - left && px < rec.x + rec.width + right && py >= rec.y - top && py < rec.y + rec.height + bottom;
+}
+
+function slopSide(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 function toFinite(value: unknown): number | undefined {

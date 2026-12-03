@@ -151,3 +151,88 @@ describe('the screen as tools', () => {
     );
   });
 });
+
+describe('answers shorter than the window', () => {
+  it('reads one part of the screen by role, by words in a name, or by ref', async () => {
+    const { text } = form();
+    expect((await text('ui_snapshot', { role: 'button' })).text.split('\n')).toEqual([
+      expect.stringMatching(/^- button "Pressed 0" \[e\d+\]$/),
+      expect.stringMatching(/^- button "Delete" \(disabled\) \[e\d+\]$/),
+      expect.stringMatching(/^- button "Delete all" \[e\d+\]$/)
+    ]);
+    expect((await text('ui_snapshot', { within: 'WRAP' })).text).toMatch(/^- checkbox "Wrap lines" \[e\d+\]$/);
+    const ref = /textbox "Name" value="Ada" \[(e\d+)\]/.exec((await text('ui_snapshot')).text)![1];
+    expect((await text('ui_snapshot', { ref })).text).toBe(`- textbox "Name" value="Ada" [${ref}]`);
+  });
+
+  it('answers an action with what changed since the session last read the screen, or all of it when asked', async () => {
+    const { surface } = form();
+    const call = async (name: string, args: Record<string, unknown>, session: string) =>
+      resultText(await surface.call(name, args, { session }));
+    await call('ui_snapshot', {}, 'a');
+
+    const changed = await call('ui_press', { role: 'checkbox' }, 'a');
+    expect(changed.split('\n')).toEqual([
+      'What changed (1 line, with the lines around them; full: true for the whole outline):',
+      expect.stringMatching(/^- checkbox "Wrap lines" \[checked\] \[e\d+\]$/)
+    ]);
+    // The whole outline, when asked for it.
+    const full = await call('ui_press', { role: 'checkbox', full: true }, 'a');
+    expect(full).toMatch(/^- text "Settings"/);
+    expect(full).toMatch(/- checkbox "Wrap lines" \[e\d+\]$/m);
+    // Another session has read nothing, so it is given the whole screen, with no layer open over it.
+    const other = await call('ui_press', { name: 'Pressed 0' }, 'b');
+    expect(other).toMatch(/^- text "Settings"/);
+    expect(other).toContain('button "Pressed 1"');
+    // And then only what changed since.
+    expect((await call('ui_press', { name: 'Pressed 1' }, 'b')).split('\n').slice(1)).toEqual([
+      expect.stringMatching(/^- button "Pressed 2" \[e\d+\]( \(focused\))?$/)
+    ]);
+  });
+});
+
+describe('a modal layer on the screen', () => {
+  it('leaves out what is behind it, and will not act on it, as a person cannot', async () => {
+    const open = new BehaviorSubject(false);
+    const behind = new BehaviorSubject(0);
+    const mounted = mountRuntime(
+      Column(
+        Button({ text: 'Behind', onClick: () => behind.next(behind.value + 1) }),
+        Box(
+          { role: 'alertdialog', label: 'Sure?', states: open.pipe(map(on => (on ? ['modal' as const] : []))) },
+          Button({ text: 'OK', onClick: () => open.next(false) })
+        )
+      ),
+      {}
+    );
+    mounted.frame(0);
+    const host: UiHost = {
+      semanticsTree: () => mounted.runtime.semanticsTree(),
+      focusedNodeId: () => mounted.runtime.focusedNodeId(),
+      applySemanticsAction: action => mounted.runtime.applySemanticsAction(action),
+      key: () => {},
+      flush: () => mounted.frame()
+    };
+    const surface = uiSurface(() => host, { quietMs: 1, settleMs: 100 });
+    const text = async (name: string, args: Record<string, unknown> = {}) => resultText(await surface.call(name, args));
+    const ref = /button "Behind" \[(e\d+)\]/.exec(await text('ui_snapshot'))![1];
+
+    open.next(true);
+    const snapshot = await text('ui_snapshot');
+    expect(snapshot.split('\n')).toEqual([
+      '(The alertdialog "Sure?" is modal: what is behind it takes no input until it closes, and is left out.)',
+      expect.stringMatching(/^- alertdialog "Sure\?" \[modal\] \[e\d+\]$/),
+      expect.stringMatching(/^ {2}- button "OK" \[e\d+\]$/)
+    ]);
+    expect(await text('ui_press', { ref })).toBe(
+      'button "Behind" is behind the alertdialog "Sure?", which is modal: it takes no input until that closes.'
+    );
+    expect(await text('ui_press', { name: 'Behind' })).toMatch(/^Nothing on the screen is "Behind"\./);
+    expect(behind.value).toBe(0);
+
+    // Closing it brings the page back, which had not gone.
+    const closed = await text('ui_press', { name: 'OK' });
+    expect(closed).toContain(`button "Behind" [${ref}]`);
+    expect(closed).not.toContain('Gone:');
+  });
+});

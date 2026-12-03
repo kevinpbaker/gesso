@@ -86,7 +86,7 @@ export const imageSource = defineModifier<ImageSourceArgs>({
       .pipe(distinctUntilChanged(sameSources))
       .subscribe(source => {
         release?.();
-        release = load(host, args, typeof source === 'string' ? [source] : source);
+        release = load(host, args, sourceList(source));
       });
     host.own(() => {
       subscription.unsubscribe();
@@ -219,11 +219,31 @@ function drawVector(
   );
 }
 
-function sameSources(a: ImageSources, b: ImageSources): boolean {
-  if (typeof a === 'string' || typeof b === 'string') {
+function sameSources(a: ImageSources | null | undefined, b: ImageSources | null | undefined): boolean {
+  if (typeof a === 'string' || typeof b === 'string' || a == null || b == null) {
     return a === b;
   }
   return a.length === b.length && a.every((url, index) => url === b[index]);
+}
+
+/**
+ * The urls worth trying, in order.
+ *
+ * A source can arrive empty even though its type says it cannot: an
+ * `Image` whose `src` input was never given, or a binding that has not
+ * emitted a real url yet, hands the modifier `undefined`, and indexing
+ * into that threw from inside the subscription. Nothing to try is an
+ * empty list, which draws nothing and reports the load failed, as a
+ * list whose every url failed does.
+ */
+function sourceList(source: ImageSources | null | undefined): readonly string[] {
+  if (typeof source === 'string') {
+    return source.length > 0 ? [source] : [];
+  }
+  if (source == null) {
+    return [];
+  }
+  return source.filter(url => typeof url === 'string' && url.length > 0);
 }
 
 export interface IconSourceArgs {

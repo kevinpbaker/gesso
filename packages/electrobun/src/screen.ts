@@ -102,10 +102,12 @@ export function createScreenAgent(options: ScreenAgentOptions = {}): ScreenAgent
   const surface: AgentSurfaceLike = {
     tools: async () => ((await current()?.tools()) ?? []).filter(tool => offered(tool.name)),
     resources: () => [],
-    call: async (name, args) => {
+    // The caller goes along: the window asks the person in the agent's name, and answers an action with what
+    // changed since that agent's session last read the screen.
+    call: async (name, args, context) => {
       const window = current();
       if (window === undefined || !offered(name)) return NO_WINDOW;
-      return window.call(name, args);
+      return window.call(name, args, context);
     },
     read: () => undefined
   };

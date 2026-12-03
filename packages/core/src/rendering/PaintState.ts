@@ -15,7 +15,7 @@ import { resolveColor, resolveColorValue, resolveGradient, themeColor } from '..
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import type { ResolvedGradient } from '../properties/UiGradient';
 import type { EditableTextModel } from '../editing/EditableTextModel';
-import { editorFor, isEditableNode, shownTextOf } from '../editing/UiEditable';
+import { defaultEditableTextWrap, editorFor, isEditableNode, shownTextOf } from '../editing/UiEditable';
 import { selectionRangeOf, type TextRange } from '../selection/UiSelectable';
 import { matchRangesOf } from '../find/UiTextMatches';
 import { resolveFontInto } from '../properties/UiTextFont';
@@ -53,6 +53,8 @@ export type ObjectFit = 'fill' | 'cover' | 'contain' | 'none';
 export interface PaintState {
   visible: boolean;
   opacity: number;
+  /** How far what is behind the node is blurred inside its box, in logical pixels; 0 for not at all. See `backdropBlur`. */
+  backdropBlur: number;
   backgroundColor: UiColor | undefined;
   /**
    * A gradient filling the box, painted over `backgroundColor` and
@@ -261,6 +263,8 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
 
   const opacity = resolveNumber(node, 'opacity');
   out.opacity = opacity === undefined ? 1 : Math.min(Math.max(opacity, 0), 1);
+  const backdropBlur = resolveNumber(node, 'backdropBlur');
+  out.backdropBlur = backdropBlur !== undefined && Number.isFinite(backdropBlur) && backdropBlur > 0 ? backdropBlur : 0;
 
   out.backgroundColor = resolveColor(node, UiProperties.backgroundColor);
   out.backgroundGradient = resolveGradient(node, resolveProperty(node, UiProperties.backgroundGradient));
@@ -339,7 +343,7 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   out.textColor = resolveColor(node, UiProperties.color) ?? UiBasicColors.black;
   out.textAlign = normalizeTextAlign(resolveProperty(node, UiProperties.textAlign));
   out.verticalAlign = normalizeVerticalAlign(resolveString(node, 'verticalAlign'));
-  out.textWrap = normalizeTextWrap(resolveString(node, 'textWrap'));
+  out.textWrap = normalizeTextWrap(resolveString(node, 'textWrap') ?? defaultEditableTextWrap(node));
   const maxLines = resolveNumber(node, 'maxLines');
   out.maxLines = maxLines !== undefined && maxLines >= 1 ? Math.floor(maxLines) : undefined;
   out.textOverflow = normalizeTextOverflow(resolveString(node, 'textOverflow'));
@@ -634,6 +638,7 @@ export function createPaintState(): PaintState {
   return {
     visible: true,
     opacity: 1,
+    backdropBlur: 0,
     backgroundColor: undefined,
     backgroundGradient: undefined,
     image: undefined,

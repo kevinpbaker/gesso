@@ -263,17 +263,31 @@ const MAX_SESSIONS = 256;
 export const AGENT_META = 'gesso/agent';
 
 /**
- * A call's params with the agent its session began as, and never the
- * name the agent put there itself: the page trusts this key, so only
- * the bridge writes it.
+ * The `_meta` key that names the agent's session on a call relayed to
+ * the page, as `gesso-framework/agent`'s `AGENT_SESSION_META`: the page
+ * answers a screen action with what changed since that session last
+ * read the screen.
  */
-function withAgent(params: Record<string, unknown>, agent: string | undefined): Record<string, unknown> {
+export const AGENT_SESSION_META = 'gesso/session';
+
+/**
+ * A call's params with the agent its session began as, and the session,
+ * and never what the agent put there itself: the page trusts these
+ * keys, so only the bridge writes them.
+ */
+function withAgent(
+  params: Record<string, unknown>,
+  agent: string | undefined,
+  session?: string
+): Record<string, unknown> {
   const meta = { ...(typeof params._meta === 'object' && params._meta !== null ? params._meta : {}) } as Record<
     string,
     unknown
   >;
   delete meta[AGENT_META];
+  delete meta[AGENT_SESSION_META];
   if (agent !== undefined && agent !== '') meta[AGENT_META] = agent;
+  if (session !== undefined && session !== '') meta[AGENT_SESSION_META] = session;
   return { ...params, _meta: meta };
 }
 
@@ -706,7 +720,11 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
           const id = startSession(asked.params.clientInfo);
           response.setHeader('mcp-session-id', id);
         } else if (asked?.method === 'tools/call') {
-          message = { ...(message as object), params: withAgent(asked.params, sessions.get(sessionId ?? '')) };
+          const known = sessionId !== undefined && sessions.has(sessionId) ? sessionId : undefined;
+          message = {
+            ...(message as object),
+            params: withAgent(asked.params, sessions.get(sessionId ?? ''), known)
+          };
         }
         const own = answerHere(message, sessionId);
         if (own !== undefined) {

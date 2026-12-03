@@ -179,12 +179,22 @@ one thing a stringly typed name would otherwise cost you.
 Then build the roles into the scale beside the six, and provide it:
 
 ```ts
-const scale = {
-  ...lightTheme.typography,
-  strong: { ...lightTheme.typography.body, fontWeight: 700 },
-  display: { ...lightTheme.typography.headline, fontSize: 44, lineHeight: 48 }
-} as UiTypography;
+const theme: UiTheme = {
+  ...lightTheme,
+  typography: {
+    ...lightTheme.typography,
+    strong: { ...lightTheme.typography.body, fontWeight: 700 },
+    display: { ...lightTheme.typography.headline, fontSize: 44, lineHeight: 48 }
+  },
+  // A finger's sizes for the same roles, laid over the scale under a coarse pointer.
+  touch: { typography: { display: { ...lightTheme.typography.headline, fontSize: 48, lineHeight: 52 } } }
+};
 ```
+
+A theme's `typography` is a `UiThemeTypography`: the six roles, and each
+role you declared, typed as a `UiTextStyle`. Its `touch.typography`
+takes the same roles, so a role of your own can grow for a finger as a
+shipped one does, without a cast.
 
 Two scales are compared over the keys they carry, so a role of your own
 invalidates the subtree that reads it exactly as a shipped one does.

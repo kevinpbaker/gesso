@@ -98,6 +98,34 @@ not `pointerEvents`. Unlike CSS, a child's `pointerEvents="auto"` does
 not bring it back under a `"none"` ancestor, so an overlay holding a
 toolbar is `hitTestable={false}` with the toolbar left as it is.
 
+## A larger target than the box
+
+A finger needs about 44 pixels, and a checkbox or an icon button drawn
+smaller than that is hard to press on a phone. Growing the box to 44
+moves everything around it. `hitSlop` grows only the area that takes a
+press, as an invisible `::before` with a negative inset does in CSS and
+`hitSlop` does in React Native:
+
+```tsx
+<box width={26} height={26} hitSlop={11} onClick={toggle} />
+<box width={24} height={24} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onClick={reveal} />
+```
+
+The first takes a press anywhere in the 48 pixel square around it and
+is laid out at 26. One number grows every side; an object grows each
+side named, and a side left out grows nothing. The press lands on the
+node itself with its local coordinates outside the box, so a handler
+that reads where in the box it was pressed sees a negative or too-large
+value.
+
+Three rules keep it predictable. The slop takes presses for the node
+and not for its children, which are drawn inside its box. A clipping
+ancestor still clips it, as `overflow: hidden` clips a `::before`. And
+it is tested in paint order like the box, so a sibling drawn after the
+node wins where the two overlap. The slop covers hover and the cursor as
+well as presses, because all three ask the same hit test. Canvas2D and
+WebGPU share that one hit tester, so both behave the same.
+
 ## Capture, click and cancel
 
 A press is owned by the node it started on. From `pointerdown` until

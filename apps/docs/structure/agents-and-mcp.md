@@ -305,8 +305,36 @@ So the page offers the screen too, as a screen reader hears it:
 A control is named by its ref, or by role and name: a name matches
 exactly before it matches as a part, so `Save` is not `Save as`, and
 two matches are an error listing both rather than a guess. A ref stays
-the same from one snapshot to the next. Every action answers with the
-outline as it is afterwards, read once the screen holds still.
+the same from one snapshot to the next.
+
+A whole window can run to hundreds of lines, so `ui_snapshot` reads one
+part when asked: `ref` for a control and what is in it, `within` for
+what is under each control or group whose name has those words
+(ignoring case), and `role` for only the controls of that role. They
+combine, and without any of them the answer is the whole window:
+
+```json
+{ "within": "Newsletter", "role": "checkbox" }
+```
+
+Every action answers once the screen holds still, with what changed
+since the outline that agent's MCP session last read: each new or
+changed line with the lines it is under, the control acted on, what has
+focus, and a `Gone:` line for what went, up to 120 lines and then a note
+on how to read the rest. An action with nothing read before it answers
+with the dialog, alert, menu or list open on top, or the whole window
+when none is. `full: true` on any action answers with the whole outline.
+
+```text
+What changed (1 line, with the lines around them; full: true for the whole outline):
+- checkbox "Send me the weekly email" [e4]
+```
+
+While a modal layer is open (a record marked `modal`, as `Dialog`'s is),
+what is behind it is left out of every outline, with a line that says
+so, and a control there is refused by ref and not found by name: the
+page under a modal takes no input from a person either. What it covered
+is not reported as gone when it opens, and comes back when it closes.
 
 Acting goes through the path the accessibility mirror uses, so a press
 is the click a pointer makes and a value is the edit a keyboard makes.
@@ -438,7 +466,9 @@ has the package. Other libraries join when the plugin names them, and
 
 `render_frame` is how an agent looks at what it wrote. It names a module
 from the project root, as `library_overview` gives it, and a width, and
-gets back a PNG as an MCP image: the module's default export, or its
+gets back a PNG as an MCP image (once: the structured part of the answer
+carries its size in `bytes`, not a second copy in base64, except through
+WebMCP, which has no image blocks): the module's default export, or its
 only component, or the export it names, given the inputs it passes. The
 page draws it with a runtime of its own on a canvas nobody sees, through
 the same layout, text and paint as the application, so the picture is

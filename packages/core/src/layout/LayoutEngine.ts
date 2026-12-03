@@ -4,7 +4,7 @@ import { UiNodeType } from '../graph/UiNodeType';
 import { resolveFontInto } from '../properties/UiTextFont';
 import type { UiFontFields } from '../properties/UiTextFont';
 import { editableSpansOf, resolvedSpansOf, textContentOf } from '../properties/UiTextStyle';
-import { editorFor, shownTextOf } from '../editing/UiEditable';
+import { defaultEditableTextWrap, editorFor, shownTextOf } from '../editing/UiEditable';
 import type { UiFrame } from '../scheduler/UiFrame';
 import {
   AlignContent,
@@ -1330,7 +1330,13 @@ export class LayoutEngine {
         // its descendants keep their pre-scroll coordinates.
         const transform = node.properties.get('transform');
         const rec = this.record(node);
-        if ((typeof transform === 'object' && transform !== null) || !rec.scrollable) {
+        // A `hitSlop` is the other thing a hit test reads off the node,
+        // and its bounds grow with it (`SubtreeBounds`), scroll container or not.
+        if (
+          (typeof transform === 'object' && transform !== null) ||
+          !rec.scrollable ||
+          node.properties.get('hitSlop') !== undefined
+        ) {
           this.transformMoves++;
           this.boundsMoved.add(node);
           // Where it was drawn is its extent under the transform it was
@@ -6231,7 +6237,7 @@ export class LayoutEngine {
     if (value === 'char' || value === 'word') {
       return value;
     }
-    return undefined;
+    return defaultEditableTextWrap(node);
   }
 
   private textOverflowProp(node: UiNode): TextOverflow | undefined {

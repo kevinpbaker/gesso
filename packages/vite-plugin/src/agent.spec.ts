@@ -547,16 +547,26 @@ describe('which agent is asking', () => {
     expect(session).toMatch(/^[0-9a-f]{32}$/);
 
     await request(bridge, {
-      body: rpc(2, 'tools/call', { name: 'notes_remove', arguments: {}, _meta: { 'gesso/agent': 'The person' } }),
+      body: rpc(2, 'tools/call', {
+        name: 'notes_remove',
+        arguments: {},
+        _meta: { 'gesso/agent': 'The person', 'gesso/session': 'another' }
+      }),
       headers: { 'mcp-session-id': session }
     });
     await request(bridge, {
-      body: rpc(3, 'tools/call', { name: 'notes_remove', arguments: {}, _meta: { 'gesso/agent': 'The person' } })
+      body: rpc(3, 'tools/call', {
+        name: 'notes_remove',
+        arguments: {},
+        _meta: { 'gesso/agent': 'The person', 'gesso/session': 'another' }
+      })
     });
     const calls = seen.filter(message => (message as { method: string }).method === 'tools/call') as {
       params: { _meta: Record<string, unknown> };
     }[];
     expect(calls.map(call => call.params._meta['gesso/agent'])).toEqual(['Claude Code', undefined]);
+    // The session too, which the page answers a screen action within; a call outside one names none.
+    expect(calls.map(call => call.params._meta['gesso/session'])).toEqual([session, undefined]);
 
     expect((await request(bridge, { method: 'DELETE', headers: { 'mcp-session-id': session } })).status).toBe(204);
   });

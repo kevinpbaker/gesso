@@ -258,6 +258,8 @@ export class Canvas2DRenderer implements UiRenderer {
    * a layer would be rebuilt every frame the inner one was useful.
    */
   private layerDepth = 0;
+  /** Where `backdropBlur` copies what is behind a node; undefined until first asked, null where none can be made. */
+  private backdrop: { host: CanvasHost; ctx: Canvas2DContext } | null | undefined = undefined;
   /**
    * Bumped whenever something is drawn whose pixels change without the
    * frame's changes saying so — a caret, a scrollbar still fading, a
@@ -902,6 +904,14 @@ export class Canvas2DRenderer implements UiRenderer {
       if (paint.hasTransform) {
         this.applyTransform(ctx, rec, paint);
       }
+      if (group !== null && paint.backdropBlur > 0) {
+        // Before the group opens: its canvas starts empty, and the
+        // backdrop is what lies under the group, faded with the node.
+        ctx.save();
+        ctx.globalAlpha *= paint.opacity;
+        this.paintBackdrop(ctx, rec, paint);
+        ctx.restore();
+      }
       if (group !== null) {
         // Under the node's own transform, so the layer draws the
         // subtree exactly where the frame would have, less the
@@ -927,6 +937,9 @@ export class Canvas2DRenderer implements UiRenderer {
       }
     }
 
+    if (paint.backdropBlur > 0 && group === null) {
+      this.paintBackdrop(draw, rec, paint);
+    }
     if (paint.boxShadows.length > 0) {
       this.paintShadows(draw, rec, paint, false);
     }
@@ -1240,6 +1253,99 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     this.snapScale = m.a;
     return snapBox(rec, m.a, m.e, m.f, this.snapped);
+  }
+
+  /**
+   * Blurs what the surface already holds behind the node, inside the
+   * node's box and its corners: CSS's `backdrop-filter: blur()`, drawn
+   * before the node's own background, which tints it.
+   *
+   * The pixels behind the box, and as far past it as the blur reaches,
+   * are copied out to a canvas of their own and drawn back through the
+   * blur, clipped to the box. Copied rather than drawn from the surface
+   * itself, because a filter on a draw of a whole canvas blurs every
+   * pixel of it; the copy is only the part the blur reads.
+   *
+   * Only straight onto the surface. Inside an opacity group, a scroll
+   * layer or a kept subtree the canvas being drawn holds that subtree
+   * alone, so there is no backdrop in it to blur, and a context without
+   * filters cannot blur at all: in either case the node is drawn as it
+   * would be without the property, over a backdrop left sharp.
+   *
+   * What it drew depends on pixels other nodes drew, which a partial
+   * frame may not redraw before it, so the area is noted to be drawn
+   * again whole on the next frame, as a video's is.
+   */
+  private paintBackdrop(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
+    const m = this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 ? undefined : ctx.getTransform?.();
+    if (m === undefined || ctx.filter === undefined) {
+      return;
+    }
+    const scratch = this.backdropScratch();
+    if (scratch === null) {
+      return;
+    }
+    const device = paint.backdropBlur * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    // A Gaussian's tail past three deviations is under a percent; the
+    // radius is CSS's deviation, so this is where the blur stops reading.
+    const reach = Math.ceil(device * 3);
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const px of [rec.x, rec.x + rec.width]) {
+      for (const py of [rec.y, rec.y + rec.height]) {
+        const x = m.a * px + m.c * py + m.e;
+        const y = m.b * px + m.d * py + m.f;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    const width = this.surface.physicalWidth;
+    const height = this.surface.physicalHeight;
+    const x0 = Math.max(0, Math.floor(left) - reach);
+    const y0 = Math.max(0, Math.floor(top) - reach);
+    const x1 = Math.min(width, Math.ceil(right) + reach);
+    const y1 = Math.min(height, Math.ceil(bottom) + reach);
+    if (x1 <= x0 || y1 <= y0) {
+      return;
+    }
+    // Resizing gives the copy a fresh, clear backing, as a group's does.
+    scratch.host.width = x1 - x0;
+    scratch.host.height = y1 - y0;
+    scratch.ctx.drawImage(this.surface.host as unknown as OffscreenCanvas, -x0, -y0, width, height);
+    const reachLogical = reach / Math.max(1e-6, Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)));
+    this.noteVolatile(ctx, {
+      x: rec.x - reachLogical,
+      y: rec.y - reachLogical,
+      width: rec.width + 2 * reachLogical,
+      height: rec.height + 2 * reachLogical
+    });
+    ctx.save();
+    const box = this.snappedBox(ctx, rec);
+    if (!borderRadiusIsZero(paint.borderRadius)) {
+      traceRoundedRect(ctx, box.x, box.y, box.width, box.height, paint.borderRadius);
+    } else {
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.width, box.height);
+    }
+    ctx.clip();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.filter = `blur(${device}px)`;
+    ctx.drawImage(scratch.host as unknown as OffscreenCanvas, x0, y0, x1 - x0, y1 - y0);
+    ctx.restore();
+  }
+
+  /** The canvas a backdrop is copied into, made once; null where no canvas can be made. */
+  private backdropScratch(): { host: CanvasHost; ctx: Canvas2DContext } | null {
+    if (this.backdrop === undefined) {
+      const host = (this.options.createLayerCanvas ?? offscreenLayerCanvas)(1, 1);
+      const raw = host?.getContext('2d') as Canvas2DContext | null | undefined;
+      this.backdrop = host === null || raw === null || raw === undefined ? null : { host, ctx: raw };
+    }
+    return this.backdrop;
   }
 
   private paintBackground(ctx: Canvas2DContext, rec: LayoutRecord, box: SnapBox, paint: PaintState): void {

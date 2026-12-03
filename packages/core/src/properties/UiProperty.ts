@@ -49,6 +49,7 @@ import type {
   UiFlexWrap,
   UiFontWeight,
   UiGridAutoFlow,
+  UiHitSlop,
   UiObjectFit,
   UiOverflow,
   UiPlacement,
@@ -62,7 +63,7 @@ import type {
   UiTextWrapValue,
   UiVerticalAlign
 } from './UiPropertyValues';
-import { validateSubgrid } from './UiPropertyValues';
+import { hitSlopsEqual, validateSubgrid } from './UiPropertyValues';
 import { defaultVisualState, visualStatesEqual } from './UiVisualState';
 import type { UiRole, UiSemanticStates } from './UiSemantics';
 import { statesEqual, validateRole, validateStates } from './UiSemantics';
@@ -1199,12 +1200,17 @@ export const UiProperties = {
     affects: L | P
   }),
 
-  /** Enter inserts a newline (default false: Enter is left to the app). */
+  /**
+   * Enter inserts a newline, and the text wraps (default false: Enter
+   * is left to the app, and the text stays on one line).
+   */
   multiline: defineProperty<boolean | undefined>({
     name: 'multiline',
     defaultValue: undefined,
     inherited: false,
-    affects: DirtyFlags.Properties
+    // Layout and paint: a field that is not multiline lays its text and
+    // its placeholder out on one line unless `textWrap` says otherwise.
+    affects: DirtyFlags.Properties | L | P
   }),
 
   /** The text can be selected and copied but not changed. */
@@ -1896,6 +1902,31 @@ export const UiProperties = {
     affects: DirtyFlags.Properties
   }),
 
+  /**
+   * Grows the area that takes a press past the node's box, without
+   * moving or sizing anything: a 26 pixel checkbox with `hitSlop={11}`
+   * is pressed anywhere in the 48 pixel square around it.
+   *
+   * What CSS does with an invisible `::before` at a negative inset, and
+   * React Native with `hitSlop`. One number grows every side, or
+   * `{ top, right, bottom, left }` each side on its own; negative
+   * values count as zero. Only the node itself is pressed in the slop,
+   * not its children, and a clipping ancestor still clips it. Where
+   * slop overlaps a sibling painted later, the sibling wins, as it
+   * would over the node's own box.
+   */
+  hitSlop: defineProperty<UiHitSlop | undefined>({
+    name: 'hitSlop',
+    defaultValue: undefined,
+    inherited: false,
+    // Transform, not Properties: like a transform, it is read off the
+    // node by the hit test, and a change has to fill the cached
+    // subtree bounds in again (`LayoutEngine.subtreeBoundsFor`), which
+    // would otherwise pass over a press in the new slop.
+    affects: DirtyFlags.Transform,
+    compare: hitSlopsEqual
+  }),
+
   /** Set by LazyColumn/LazyRow on each mounted item wrapper: its index. */
   virtualIndex: defineProperty<number | undefined>({
     name: 'virtualIndex',
@@ -2096,13 +2127,32 @@ export const UiProperties = {
   /**
    * Blurs the node's painted content, by a radius in logical pixels.
    *
-   * The painted content only: blurring a subtree, and blurring what
-   * lies behind one, both need an offscreen pass the WebGPU backend
-   * does not have says so rather than shipping
-   * the Canvas2D half of it.
+   * The painted content only: blurring a subtree needs an offscreen
+   * pass the WebGPU backend does not have. What lies behind a node is
+   * `backdropBlur`.
    */
   blur: defineProperty<number | undefined>({
     name: 'blur',
+    defaultValue: undefined,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
+   * Blurs what is drawn behind the node, inside its box and its corner
+   * radius, by a radius in logical pixels: CSS's
+   * `backdrop-filter: blur()`.
+   *
+   * Not `blur`, which blurs the node's own picture. The node's own
+   * background, drawn over the blurred backdrop, is what tints it, so a
+   * frosted panel is a translucent `backgroundColor` with this beside
+   * it. Canvas2D draws it where the node is drawn straight onto the
+   * surface. WebGPU, and Canvas2D inside an opacity group, a scroll
+   * layer or a kept subtree, draw the node without the blur: what is
+   * behind shows through unblurred, and nothing else changes.
+   */
+  backdropBlur: defineProperty<number | undefined>({
+    name: 'backdropBlur',
     defaultValue: undefined,
     inherited: false,
     affects: P

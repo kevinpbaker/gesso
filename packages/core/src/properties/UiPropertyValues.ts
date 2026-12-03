@@ -1,4 +1,4 @@
-import type { UiColors } from '../environment/UiColors';
+import type { UiColorName } from '../environment/UiColors';
 import type { UiShapeName } from '../environment/UiShapes';
 import type { UiColor } from './UiColor';
 import type { UiBorderRadius } from './UiBorderRadius';
@@ -116,6 +116,63 @@ export type UiObjectFit = 'fill' | 'cover' | 'contain' | 'none';
 /** `'none'` blocks the node and its subtree; `'auto'` cannot re-enable a node under a `'none'` ancestor. See the `pointerEvents` property. */
 export type UiPointerEvents = 'auto' | 'none';
 
+/**
+ * How far past its box a node takes a press, in logical pixels: one
+ * number for every side, or each side by name. See the `hitSlop`
+ * property.
+ */
+export type UiHitSlop =
+  | number
+  | { readonly top?: number; readonly right?: number; readonly bottom?: number; readonly left?: number };
+
+/** A hit slop, side by side, as the hit tester reads it: each side a finite number of pixels, zero or more. */
+export interface UiHitSlopEdges {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+function slopSide(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * A `hitSlop` value as four sides, or null when it grows nothing, so the
+ * hit tester's common case (no slop) reads one property and stops.
+ */
+export function normalizeHitSlop(value: UiHitSlop | undefined | null): UiHitSlopEdges | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value === 'number') {
+    const side = slopSide(value);
+    return side === 0 ? null : { top: side, right: side, bottom: side, left: side };
+  }
+  const edges = {
+    top: slopSide(value.top),
+    right: slopSide(value.right),
+    bottom: slopSide(value.bottom),
+    left: slopSide(value.left)
+  };
+  return edges.top === 0 && edges.right === 0 && edges.bottom === 0 && edges.left === 0 ? null : edges;
+}
+
+/** Whether two `hitSlop` values grow the same sides by the same amounts; a fresh object each render is no change. */
+export function hitSlopsEqual(a: UiHitSlop | undefined, b: UiHitSlop | undefined): boolean {
+  if (a === b) {
+    return true;
+  }
+  const left = normalizeHitSlop(a);
+  const right = normalizeHitSlop(b);
+  if (left === null || right === null) {
+    return left === right;
+  }
+  return (
+    left.top === right.top && left.right === right.right && left.bottom === right.bottom && left.left === right.left
+  );
+}
+
 /** A CSS font weight: a number, a numeric string, or a keyword. */
 export type UiFontWeight = number | `${number}` | 'normal' | 'bold' | 'lighter' | 'bolder';
 
@@ -146,8 +203,11 @@ export type UiCursor =
   | 'zoom-in'
   | 'zoom-out';
 
-/** A name in the theme's color palette, resolved at paint time. */
-export type UiThemeColorName = keyof UiColors;
+/**
+ * A name in the theme's color palette, resolved at paint time: a stock
+ * name, or one an application declared through `UiColorExtensions`.
+ */
+export type UiThemeColorName = UiColorName;
 
 /**
  * What a color property accepts: a `UiColor`, a theme palette name

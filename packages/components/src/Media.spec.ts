@@ -426,6 +426,37 @@ describe('Image', () => {
     expect(fetched).toEqual(['one.png', 'two.png']);
   });
 
+  it('draws nothing, and does not throw, for a src with no value', async () => {
+    // A design tool's `Image` whose `src` input was never given: the
+    // modifier was handed `undefined`, and indexing into it threw.
+    const src = new BehaviorSubject<string | undefined>(undefined);
+    const states: string[] = [];
+    let node: UiNode | null = null;
+    const mounted = mountMedia(
+      Column(
+        {},
+        createComponent(Image, {
+          src: src as unknown as BehaviorSubject<string>,
+          onState: (state: string) => states.push(state),
+          ref: (n: UiNode | null) => (node = n),
+          width: 40,
+          height: 20
+        }),
+        createComponent(Image, { src: '', width: 40, height: 20 })
+      )
+    );
+    mounted.frame();
+    await mounted.settle();
+    expect(node!.properties.get('image')).toBeUndefined();
+    expect(states).toEqual(['loading', 'failed']);
+
+    // A value arriving later is loaded as any other.
+    src.next('photo.png');
+    mounted.frame();
+    await mounted.settle();
+    expect(node!.properties.get('image')).toBe(mounted.bitmap);
+  });
+
   it('tries the next source when one fails, and reports failure only when all have', async () => {
     const fetched: string[] = [];
     const resolver = new DefaultImageResolver({

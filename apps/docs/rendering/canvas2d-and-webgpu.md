@@ -158,19 +158,33 @@ capability.
 
 ## Where they differ
 
-| What               | Canvas2D                                                                             | WebGPU                                                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Glyphs             | `fillText` per line, through the browser's own text stack                            | Clusters rasterised into a shared atlas, one instanced quad each, consecutive glyphs sharing a page drawn in one call                                 |
-| Ligatures          | Formed by the font                                                                   | Not formed: clusters are drawn one at a time at prefix widths, so `fi` is an f and an i at the positions the ligature would have taken                |
-| Sub-pixel text     | Whatever the platform does                                                           | Three phases per glyph baked into the atlas, and a run's origin snapped to a physical pixel, so spacing error stays under a third of a physical pixel |
-| Text anti-aliasing | Drawn straight into the target                                                       | Sampled from a texture, so glyph edges never match at the sub-pixel level                                                                             |
-| Subpixel text      | With `opaqueCanvas`, where the system draws it                                       | Never: glyphs come from a grayscale atlas                                                                                                             |
-| Start-up           | Immediate                                                                            | Asynchronous: an adapter and a device, with frames before them skipped                                                                                |
-| Failure            | Nothing to lose                                                                      | A device can be lost, and the runtime falls back on the next frame                                                                                    |
-| Stage timings      | None: `render` is one number                                                         | `FrameMetrics.gpu` splits prepare, upload and encode                                                                                                  |
-| Shadow blur        | The browser's blur, an approximation of the Gaussian                                 | The Gaussian evaluated analytically, so a soft edge's falloff can differ by a few percent of the shadow's colour                                      |
-| Gradient banding   | Whatever the browser draws                                                           | Gradients and shadows dithered by under half a level, so a long, subtle ramp does not step; a flat fill is left exact                                 |
-| Partial redraws    | The rectangles a frame's changes cover, when no box moved; the canvas keeps the rest | The same rectangles, drawn into a texture the renderer keeps, which is copied to the screen on every frame that draws                                 |
+| What               | Canvas2D                                                                              | WebGPU                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Glyphs             | `fillText` per line, through the browser's own text stack                             | Clusters rasterised into a shared atlas, one instanced quad each, consecutive glyphs sharing a page drawn in one call                                 |
+| Ligatures          | Formed by the font                                                                    | Not formed: clusters are drawn one at a time at prefix widths, so `fi` is an f and an i at the positions the ligature would have taken                |
+| Sub-pixel text     | Whatever the platform does                                                            | Three phases per glyph baked into the atlas, and a run's origin snapped to a physical pixel, so spacing error stays under a third of a physical pixel |
+| Text anti-aliasing | Drawn straight into the target                                                        | Sampled from a texture, so glyph edges never match at the sub-pixel level                                                                             |
+| Subpixel text      | With `opaqueCanvas`, where the system draws it                                        | Never: glyphs come from a grayscale atlas                                                                                                             |
+| Start-up           | Immediate                                                                             | Asynchronous: an adapter and a device, with frames before them skipped                                                                                |
+| Failure            | Nothing to lose                                                                       | A device can be lost, and the runtime falls back on the next frame                                                                                    |
+| Stage timings      | None: `render` is one number                                                          | `FrameMetrics.gpu` splits prepare, upload and encode                                                                                                  |
+| Shadow blur        | The browser's blur, an approximation of the Gaussian                                  | The Gaussian evaluated analytically, so a soft edge's falloff can differ by a few percent of the shadow's colour                                      |
+| Gradient banding   | Whatever the browser draws                                                            | Gradients and shadows dithered by under half a level, so a long, subtle ramp does not step; a flat fill is left exact                                 |
+| Partial redraws    | The rectangles a frame's changes cover, when no box moved; the canvas keeps the rest  | The same rectangles, drawn into a texture the renderer keeps, which is copied to the screen on every frame that draws                                 |
+| Backdrop blur      | `backdropBlur` blurs what is behind the box, where the node is drawn onto the surface | Not drawn: the node is painted as if it were unset, so what is behind shows through sharp                                                             |
+
+`backdropBlur` is the one property one backend draws and the other does
+not. Canvas2D copies the pixels already behind the node out of the
+surface and draws them back through a blur, clipped to the node's box
+and corners, before the node's own background. WebGPU draws a frame as
+one pass of instanced quads and has no pass that reads back what it has
+drawn, so it draws the node without the blur. Canvas2D does the same
+inside an opacity group of an ancestor, a scroll layer or a kept
+(`rasterize`) subtree, because the canvas those draw into holds the
+subtree alone and there is nothing behind the node in it. In each of
+those cases the panel's translucent background still tints what is
+behind it; only the blur is missing, so a design should still read
+without it.
 
 Both draw a frame in part when they can. They clear and draw again only
 the rectangles the changed nodes cover: a caret blink, a hover tint or a

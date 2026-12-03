@@ -105,9 +105,10 @@ interface itself, through the same semantics tree a screen reader reads.
 - button "Save" [e5] (focused)
 ```
 
-`ui_snapshot` reads the screen as that outline, and `ui_press`,
-`ui_type`, `ui_focus` and `ui_key` act on a control by its ref or by its
-role and name. A press is the click a pointer makes and typing is the
+`ui_snapshot` reads the screen as that outline, or one part of it, and
+`ui_press`, `ui_type`, `ui_focus` and `ui_key` act on a control by its
+ref or by its role and name, each answering with what changed since the
+agent last read the screen rather than the whole window. A press is the click a pointer makes and typing is the
 edit a keyboard makes, so an agent can do what a person could and no
 more: a disabled control refuses it, and an open dialog's focus trap
 holds it. An agent checking code it just wrote is told when that code

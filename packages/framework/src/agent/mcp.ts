@@ -53,6 +53,13 @@ import type { AgentCallContext, AgentSurfaceChange, AgentSurfaceLike } from './A
 export const AGENT_META = 'gesso/agent';
 
 /**
+ * The `_meta` key on a relayed `tools/call` that names the MCP session
+ * it belongs to, for the same relays as `AGENT_META`: the session an
+ * action's answer is compared within (`AgentCallContext.session`).
+ */
+export const AGENT_SESSION_META = 'gesso/session';
+
+/**
  * How to operate a Gesso application, told to every agent on
  * `initialize` after the application's own instructions. The tools say
  * what each one does; this says how they fit, which an agent otherwise
@@ -64,7 +71,8 @@ export const OPERATE_INSTRUCTIONS =
   'again; an answer that says the view is the same as before means the command had nothing to act on. A query tool ' +
   "(read-only, beside the commands) reads data without changing the person's screen; prefer it to a command that " +
   'filters or scrolls when all you want is to read. For anything no channel covers, ui_snapshot reads the screen as ' +
-  'an outline, and ui_press, ui_type, ui_focus and ui_key act on it as the person would. Some commands and controls ' +
+  'an outline (or one part of it), and ui_press, ui_type, ui_focus and ui_key act on it as the person would, each ' +
+  'answering with what changed since the outline you last read. Some commands and controls ' +
   'ask the person first and wait for their answer; when they decline, do not ask again unless they say so.';
 
 /** The protocol revisions this server speaks, newest first. */
@@ -472,7 +480,10 @@ export function mcpHandler(
         );
       }
     }
-    const context: AgentCallContext = caller === null || caller.client.name === '' ? {} : { agent: caller.client.name };
+    const context: AgentCallContext =
+      caller === null
+        ? {}
+        : { ...(caller.client.name === '' ? {} : { agent: caller.client.name }), session: caller.session };
     const granted = grantedSurface(surface, grant);
     const handle = async (): Promise<JsonRpcResponse | null> => {
       if (
@@ -526,11 +537,18 @@ function instructionsOf(info: McpServerInfo): { instructions?: string } {
   return parts.length === 0 ? {} : { instructions: parts.join('\n\n') };
 }
 
-/** The caller a relay named in `_meta`, or an unknown one. */
+/** The caller a relay named in `_meta`, and its session, or an unknown one. */
 function relayedContext(params: Record<string, unknown>): AgentCallContext {
-  const meta = params._meta;
-  const agent = typeof meta === 'object' && meta !== null ? (meta as Record<string, unknown>)[AGENT_META] : undefined;
-  return typeof agent === 'string' && agent !== '' ? { agent } : {};
+  const meta = (typeof params._meta === 'object' && params._meta !== null ? params._meta : {}) as Record<
+    string,
+    unknown
+  >;
+  const agent = meta[AGENT_META];
+  const session = meta[AGENT_SESSION_META];
+  return {
+    ...(typeof agent === 'string' && agent !== '' ? { agent } : {}),
+    ...(typeof session === 'string' && session !== '' ? { session } : {})
+  };
 }
 
 /** How long a change waits for others to the same resource before it is said, in milliseconds. */

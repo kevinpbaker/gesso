@@ -92,6 +92,67 @@ export interface UiColors {
 }
 
 /**
+ * Colours an application adds to the palette, declared by merging.
+ *
+ * The same mechanism as `UiTypographyExtensions` and
+ * `UiShapeExtensions`, for the same reason: the palette names the roles
+ * every application has (a ground, ink, an accent, a danger), and a
+ * brand has colours the shared palette has no name for: a success
+ * green, a warning yellow, a toast's own red. Without a name such a
+ * colour can only be written as a literal on the element, and a
+ * literal neither follows a dark theme nor reads as a token. So a
+ * theme's palette may carry names of its own, and an application
+ * declares them so they type:
+ *
+ *   declare module 'gesso-core' {
+ *     interface UiColorExtensions {
+ *       readonly success: unknown;
+ *       readonly toastError: unknown;
+ *     }
+ *   }
+ *
+ * The value type is not used, only the key, because what the palette
+ * carries is always a `UiColor`. Declaring one types the value in the
+ * theme (`colors: { ...lightColors, success: rgb8(…) }`) and makes it
+ * complete in every colour property (`color="success"`) and in
+ * `themeColor`. Each palette the application provides, light and dark,
+ * carries its own value for the name.
+ *
+ * A colour property stays open to any string, because hex and CSS
+ * colour names are legal values there; a misspelt name is reported
+ * once, when it is painted, as a name nothing in the palette carries.
+ */
+export interface UiColorExtensions {}
+
+/**
+ * A name in the palette, as an element names it: `color="primary"`, or
+ * one an application declared through `UiColorExtensions`.
+ */
+export type UiColorName = keyof UiColors | (keyof UiColorExtensions & string);
+
+/**
+ * A palette as a theme carries it: every stock name, and each name an
+ * application declared through `UiColorExtensions`.
+ *
+ * The declared names are optional so a stock palette (`lightColors`,
+ * `darkColors`) stays a palette once an application has declared names
+ * of its own. A theme that leaves one out paints nothing for it and
+ * says so, as it does for any other name it does not carry.
+ */
+export type UiThemeColors = UiColors & { readonly [K in keyof UiColorExtensions]?: UiColor };
+
+/**
+ * Whether a value names a colour of the supplied palette.
+ *
+ * Asked of the palette rather than of a written-out list, so a name an
+ * application added is a name. Mirrors `isTypographyRole` and
+ * `isShapeName`.
+ */
+export function isColorName(value: unknown, palette: UiColors): value is UiColorName {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(palette, value);
+}
+
+/**
  * The stock palettes.
  *
  * Neutrals carry a little blue, as a screen's greys do now, rather

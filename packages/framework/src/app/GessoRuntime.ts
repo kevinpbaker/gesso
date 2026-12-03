@@ -70,6 +70,7 @@ import {
   FocusNotifier,
   EnvironmentNotifier,
   UiEnvironmentKeys,
+  UiContainerSizeSource,
   UiInsetRegistry,
   insetsEqual,
   noInsets,
@@ -427,6 +428,13 @@ export class GessoRuntime {
   private root: UiNode | undefined;
   /** The node the app's root definition produced. */
   private appRoot: UiNode | undefined;
+  /**
+   * The surface's logical size, provided at the layout root as
+   * `UiEnvironmentKeys.viewportSize`, so a component reads the size of
+   * the screen it is on with no `Responsive` above it. Reported on
+   * every resize; a source, so nothing under it rebuilds when it moves.
+   */
+  private readonly viewportSize = new UiContainerSizeSource();
   /** The platform's insets as the shell last reported them; see `setViewportInsets`. */
   private viewportInsetValue: UiInsets = noInsets;
   /** The registry those insets are currently published into, and the handle on them. */
@@ -642,6 +650,7 @@ export class GessoRuntime {
     this.pixelRatio = options.dpr ?? 1;
     this.width = options.width ?? 600;
     this.height = options.height ?? 600;
+    this.viewportSize.report(this.width, this.height);
     this.constraints = Constraints.loose(this.width, this.height);
 
     // `auto` decides here, in the constructor, rather than by letting
@@ -1293,6 +1302,7 @@ export class GessoRuntime {
     }
     this.width = width;
     this.height = height;
+    this.viewportSize.report(width, height);
     this.renderer.resize(width, height, this.pixelRatio);
     this.constraints = Constraints.loose(width, height);
     if (this.root === undefined) {
@@ -2719,7 +2729,16 @@ export class GessoRuntime {
     // The app root stretches over the viewport exactly as it did when
     // it was the layout root; the overlay layer floats above it.
     this.root = this.builder.build(
-      Stack({ x: 'stretch', y: 'stretch', position: 'relative' }, appElement, createComponent(OverlayLayer))
+      Stack(
+        {
+          x: 'stretch',
+          y: 'stretch',
+          position: 'relative',
+          provide: [provided(UiEnvironmentKeys.viewportSize, this.viewportSize)]
+        },
+        appElement,
+        createComponent(OverlayLayer)
+      )
     );
     const appRoot = this.root.firstChild;
     if (appRoot === null) {

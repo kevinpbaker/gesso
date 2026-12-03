@@ -14,6 +14,7 @@ import type { UiInsetSource } from './UiInsets';
 import { UiInsetRegistry } from './UiInsets';
 import type { UiClock } from '../animation/UiClock';
 import { defaultMotion, type UiMotion } from './UiMotion';
+import { devicesEqual, platformDevice, type UiDevice } from './UiDevice';
 
 /**
  * Built-in environment keys.
@@ -106,6 +107,36 @@ export const UiEnvironmentKeys = {
   containerSize: createEnvironmentKey<UiContainerSize>({
     name: 'containerSize',
     defaultValue: unknownContainerSize
+  }),
+
+  /**
+   * How big the whole screen is, as it changes: the runtime's surface,
+   * or the frame a host draws a screen in. Provided at the root by the
+   * runtime, so a component reads it with no `Responsive` above it,
+   * which `containerSize` cannot give it: that is the nearest declared
+   * container, and zero where there is none.
+   *
+   * A source, as `containerSize` is and for the same reason. A host
+   * that draws several screens in one runtime (a design tool's board of
+   * phone and tablet frames) provides one per frame, fed from the
+   * frame's box with `sizeContainer`.
+   */
+  viewportSize: createEnvironmentKey<UiContainerSize>({
+    name: 'viewportSize',
+    defaultValue: unknownContainerSize
+  }),
+
+  /**
+   * The device a subtree is drawn for: its operating system and whether
+   * it is a phone, a tablet or a desktop. Read from the platform when
+   * nothing provides one; a host drawing a screen for another device
+   * provides it for that screen. What the person points with is
+   * `pointer`, beside it. See `UiDevice`.
+   */
+  device: createEnvironmentKey<UiDevice>({
+    name: 'device',
+    defaultValue: platformDevice(),
+    compare: devicesEqual
   }),
 
   /**

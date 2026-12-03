@@ -2,6 +2,7 @@ import { UiNodeType } from '../graph/UiNodeType';
 import type { UiNode } from '../graph/UiNode';
 import type { LayoutRecord } from './LayoutRecord';
 import { transformPointsOut } from './LayoutTransform';
+import { normalizeHitSlop, type UiHitSlop } from '../properties/UiPropertyValues';
 
 /**
  * A conservative box around everything in a subtree that could take a
@@ -111,10 +112,7 @@ function refillOne(node: UiNode, records: ReadonlyMap<UiNode, LayoutRecord>): vo
     // A fragment: its parent's union reads its children directly.
     return;
   }
-  rec.boundsMinX = rec.x;
-  rec.boundsMinY = rec.y;
-  rec.boundsMaxX = rec.x + rec.width;
-  rec.boundsMaxY = rec.y + rec.height;
+  ownBounds(node, rec);
   rec.boundsUnbounded = isUnbounded(node, rec);
   if (!rec.clips) {
     unionChildren(node, rec.paintOrder, records, rec);
@@ -123,6 +121,19 @@ function refillOne(node: UiNode, records: ReadonlyMap<UiNode, LayoutRecord>): vo
   if (!rec.boundsUnbounded && typeof transform === 'object' && transform !== null) {
     mapThroughTransform(node, rec);
   }
+}
+
+/**
+ * A node's own box, grown by its `hitSlop`: a press in the slop lands on
+ * the node, so a box that left it out would be too small, and the walk
+ * would pass the node over for exactly the presses the slop is for.
+ */
+function ownBounds(node: UiNode, rec: LayoutRecord): void {
+  const slop = normalizeHitSlop(node.properties.get('hitSlop') as UiHitSlop | undefined);
+  rec.boundsMinX = rec.x - (slop?.left ?? 0);
+  rec.boundsMinY = rec.y - (slop?.top ?? 0);
+  rec.boundsMaxX = rec.x + rec.width + (slop?.right ?? 0);
+  rec.boundsMaxY = rec.y + rec.height + (slop?.bottom ?? 0);
 }
 
 function unionChildren(
@@ -156,10 +167,7 @@ function fillNode(node: UiNode, records: ReadonlyMap<UiNode, LayoutRecord>): Lay
   if (rec === undefined) {
     return null;
   }
-  rec.boundsMinX = rec.x;
-  rec.boundsMinY = rec.y;
-  rec.boundsMaxX = rec.x + rec.width;
-  rec.boundsMaxY = rec.y + rec.height;
+  ownBounds(node, rec);
   rec.boundsUnbounded = isUnbounded(node, rec);
   // A clipping node rejects a point outside its own box before it
   // looks at a single child, so its box is the whole answer and a

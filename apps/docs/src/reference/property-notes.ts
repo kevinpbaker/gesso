@@ -309,6 +309,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   path: { group: 'Paint', note: 'A static vector shape, with its own fill rule, stroke, dash, caps and joins.' },
   clipPath: { group: 'Paint', note: 'Clips this node to a path, in the same vocabulary `path` takes.' },
   blur: { group: 'Paint', note: "Blurs a painted node's own picture, in pixels. Not a backdrop blur." },
+  backdropBlur: {
+    group: 'Paint',
+    note: 'Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Canvas2D only; WebGPU draws it unblurred.'
+  },
 
   // Text
   color: {
@@ -362,7 +366,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     note: 'The text of an editable node. Write the reported value back to get a controlled field.'
   },
   placeholder: { group: 'Editing', note: 'Shown while the value is empty.' },
-  multiline: { group: 'Editing', note: 'Whether Enter inserts a newline or is left for the app.' },
+  multiline: {
+    group: 'Editing',
+    note: 'Whether Enter inserts a newline and the text wraps. Off, the text and placeholder stay on one line, as an input does.'
+  },
   readOnly: { group: 'Editing', note: 'Selectable and focusable, but not editable.' },
   secret: {
     group: 'Editing',
@@ -414,6 +421,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   disabled: { group: 'Interaction', note: 'Blocks input and publishes the disabled state to the mirror.' },
   hitTestable: { group: 'Interaction', note: 'Whether hit testing considers this node at all.' },
+  hitSlop: {
+    group: 'Interaction',
+    note: 'Grows the area that takes a press past the box, by one number or per side, without changing the layout.'
+  },
   visualState: {
     group: 'Interaction',
     note: 'Hover, press, focus, disabled. Written by `interactive` and read by whatever paints.',

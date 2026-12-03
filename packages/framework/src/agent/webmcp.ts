@@ -174,10 +174,15 @@ const SUPPRESSED_MS = 50;
 
 /** What a call hands back to WebMCP: the view it left, or a rejection that says why. */
 function answerOf(result: AgentToolResult): unknown {
-  // A picture goes as structured content; see `render_frame`.
   const text = resultText(result);
   if (result.isError) {
     throw new Error(text);
+  }
+  // WebMCP hands back one value, with no image blocks, so a picture (`render_frame`'s) goes in the structured
+  // content, which over MCP carries only its size.
+  const image = result.content.find(block => block.type === 'image');
+  if (image !== undefined && result.structuredContent !== undefined) {
+    return { ...result.structuredContent, mimeType: image.mimeType, data: image.data };
   }
   return result.structuredContent ?? text;
 }

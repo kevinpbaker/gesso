@@ -137,8 +137,10 @@ export async function renderModule(request: RenderRequest, deps: RenderDependenc
       empty: frame.empty,
       blank: frame.blank,
       errors: frame.errors,
+      // The picture is the image block above, once: a second copy here in base64 doubled the answer, and at
+      // scale 2 or 3 went over what some clients take.
       mimeType: 'image/png',
-      data
+      bytes: frame.png.byteLength
     },
     isError: false
   };

@@ -78,6 +78,21 @@ export function isMultiline(node: UiNode): boolean {
   return node.properties.get('multiline') === true && !isSecret(node);
 }
 
+/**
+ * How an editable's text breaks into lines when it does not say:
+ * `'none'` for a one-line field, as an HTML `<input>` keeps its value and
+ * its placeholder on one line and scrolls sideways, and the paragraph
+ * default for a multiline one, which wraps as a `<textarea>` does.
+ * `undefined` for anything else, and an explicit `textWrap` on the node
+ * wins over this in both layout and paint.
+ *
+ * One rule for the two passes, so the box layout measures is the one
+ * the glyphs and the caret are drawn in.
+ */
+export function defaultEditableTextWrap(node: UiNode): 'none' | undefined {
+  return isEditableNode(node) && !isMultiline(node) ? 'none' : undefined;
+}
+
 export function isReadOnly(node: UiNode): boolean {
   return node.properties.get('readOnly') === true;
 }

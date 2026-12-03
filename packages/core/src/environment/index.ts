@@ -5,6 +5,7 @@ export * from './UiContrast';
 export * from './UiInsets';
 export * from './UiPointer';
 export * from './UiDensity';
+export * from './UiDevice';
 export * from './UiEnvironment';
 export * from './UiEnvironmentKey';
 export * from './UiEnvironmentKeys';

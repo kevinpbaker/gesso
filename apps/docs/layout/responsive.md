@@ -154,6 +154,35 @@ attach `sizeContainer` with the same object.
 The size reported is the **content** box, padding excluded, because the
 room a child has is the room inside the padding.
 
+With no container above it, `containerSize` reports zero. The size of
+the whole surface is a key of its own, `UiEnvironmentKeys.viewportSize`,
+a source of the same kind that the runtime provides at its root and
+reports to on every resize. Use it for a decision about the screen,
+such as a bottom sheet on a phone-sized viewport, and `containerSize`
+for a decision about the room a component was given:
+
+```ts
+const viewport = ctx.environment(UiEnvironmentKeys.viewportSize);
+const compact = viewport.changes.pipe(map(size => size.width < 600));
+```
+
+A host that draws a screen inside a frame, as a design tool's phone
+frame does, provides its own source for the frame's subtree and
+reports the frame's size to it:
+
+```tsx
+const frameSize = new UiContainerSizeSource();
+
+<box
+  width={390}
+  height={844}
+  containerSize={frameSize}
+  modifiers={[sizeContainer({ source: frameSize })]}
+  provide={[provided(UiEnvironmentKeys.viewportSize, frameSize)]}>
+  <Screen />
+</box>;
+```
+
 ## In an application
 
 Segue's home screen shows four shelves under 720 px, six under 1180, and

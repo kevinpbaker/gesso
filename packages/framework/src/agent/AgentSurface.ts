@@ -178,6 +178,13 @@ export function agentAnswer(answer: AgentAnswer | boolean): AgentAnswer {
 export interface AgentCallContext {
   /** The client's own name for itself, from MCP's `clientInfo`: `Claude Code`. */
   readonly agent?: string;
+  /**
+   * The MCP session the call belongs to, as sent in `Mcp-Session-Id`:
+   * what a tool that answers relative to an earlier call of the same
+   * agent, such as `ui_press` saying what changed since `ui_snapshot`,
+   * keys its memory by. Absent for a call outside any session.
+   */
+  readonly session?: string;
 }
 
 export interface AgentSurfaceOptions {

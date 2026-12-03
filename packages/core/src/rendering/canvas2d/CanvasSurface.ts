@@ -73,6 +73,14 @@ export class CanvasSurface {
   }
 
   /**
+   * The canvas drawn into, for a draw that reads back what is already
+   * on it: a backdrop blur copies the pixels behind a node out of it.
+   */
+  get host(): CanvasHost {
+    return this.canvas;
+  }
+
+  /**
    * The 2D context for the backing store, acquired lazily.
    */
   getContext2D(): Canvas2DContext {

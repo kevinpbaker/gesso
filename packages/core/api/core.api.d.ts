@@ -56,6 +56,7 @@ import {
   UiFrameClockFactory,
   UiFrameTime,
   UiGridAutoFlow,
+  UiHitSlop,
   UiMotion,
   UiNode,
   UiNodeTransitions,
@@ -70,7 +71,6 @@ import {
   UiReducedMotionPolicy,
   UiRenderer,
   UiSelfAlignment,
-  UiShapes,
   UiSpringOptions,
   UiSpringSpec,
   UiSpringToken,
@@ -78,6 +78,8 @@ import {
   UiTextDirection,
   UiTextOverflowValue,
   UiTextWrapValue,
+  UiThemeColors,
+  UiThemeShapes,
   UiTransform,
   UiTransitionSpec,
   UiTransitionValue,
@@ -737,6 +739,7 @@ interface UiTypography {
   readonly label: UiTextStyle;
 }
 interface UiTypographyExtensions {}
+type UiThemeTypography = UiTypography & { readonly [K in keyof UiTypographyExtensions]?: UiTextStyle; };
 type UiTypographyRole = keyof UiTypography | (keyof UiTypographyExtensions & string);
 declare function isTypographyRole(value: unknown, scale: UiTypography): value is UiTypographyRole;
 declare const defaultTypography: UiTypography;
@@ -786,7 +789,7 @@ declare function raiseContrast(color: UiColor, against: UiColor, ratio: number):
 interface HighContrastOptions {
   readonly surfaces?: Iterable<string>;
 }
-declare function highContrastColors(colors: UiColors, options?: HighContrastOptions): UiColors;
+declare function highContrastColors<T extends UiColors>(colors: T, options?: HighContrastOptions): T;
 interface UiThemeExtension<T extends object> {
   readonly key: symbol;
   readonly name: string;
@@ -829,9 +832,9 @@ interface UiLengths {
 declare function lengths(units?: UiUnits): UiLengths;
 declare function unitsEqual(a: UiUnits, b: UiUnits): boolean;
 interface UiTheme {
-  readonly colors: UiColors;
-  readonly typography: UiTypography;
-  readonly shapes: UiShapes;
+  readonly colors: UiThemeColors;
+  readonly typography: UiThemeTypography;
+  readonly shapes: UiThemeShapes;
   readonly shadows: UiShadows;
   readonly spacing: UiSpacing;
   readonly density: UiDensity;
@@ -848,7 +851,7 @@ declare function withDensity(theme: UiTheme, density: UiDensity): UiTheme;
 declare function withContrast(theme: UiTheme, contrast: UiContrast, options?: HighContrastOptions): UiTheme;
 type UiPointer = 'fine' | 'coarse';
 interface UiThemeTouch {
-  readonly typography?: Partial<UiTypography>;
+  readonly typography?: Partial<UiThemeTypography>;
   readonly spacing?: Partial<UiSpacing>;
   readonly extensions?: UiThemeExtensions;
 }
@@ -1541,6 +1544,7 @@ declare const UiProperties: {
   readonly overscrollBehavior: UiPropertyDefinition<"auto" | "contain" | undefined>;
   readonly overflowAnchor: UiPropertyDefinition<"auto" | "none" | undefined>;
   readonly hitTestable: UiPropertyDefinition<boolean | undefined>;
+  readonly hitSlop: UiPropertyDefinition<UiHitSlop | undefined>;
   readonly virtualIndex: UiPropertyDefinition<number | undefined>;
   readonly virtualLead: UiPropertyDefinition<boolean | undefined>;
   readonly virtualWindow: UiPropertyDefinition<UiVirtualWindow | undefined>;
@@ -1558,6 +1562,7 @@ declare const UiProperties: {
   readonly path: UiPropertyDefinition<UiPath | undefined>;
   readonly clipPath: UiPropertyDefinition<string | undefined>;
   readonly blur: UiPropertyDefinition<number | undefined>;
+  readonly backdropBlur: UiPropertyDefinition<number | undefined>;
 };
 type UiPropertyName = keyof typeof UiProperties;
 type UiPropertyValueOf<D> = D extends UiPropertyDefinition<infer T> ? T : never;
@@ -1606,9 +1611,9 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
-type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
+type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
 type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide'>;
 type ModifierProps = {
@@ -1899,6 +1904,7 @@ type ObjectFit = 'fill' | 'cover' | 'contain' | 'none';
 interface PaintState {
   visible: boolean;
   opacity: number;
+  backdropBlur: number;
   backgroundColor: UiColor | undefined;
   backgroundGradient: ResolvedGradient | undefined;
   image: UiImage | undefined;
@@ -2090,6 +2096,21 @@ declare class EnvironmentNotifier {
   handleEnvironmentChange(node: UiNode): void;
   handleNodeRemoved(node: UiNode): void;
 }
+type UiOperatingSystem = 'ios' | 'android' | 'macos' | 'windows' | 'linux' | 'other';
+type UiFormFactor = 'phone' | 'tablet' | 'desktop';
+interface UiDevice {
+  readonly os: UiOperatingSystem;
+  readonly formFactor: UiFormFactor;
+}
+declare function devicesEqual(a: UiDevice, b: UiDevice): boolean;
+interface UiUserAgentHints {
+  readonly userAgent?: string;
+  readonly maxTouchPoints?: number;
+  readonly platform?: string;
+  readonly mobile?: boolean;
+}
+declare function deviceFromUserAgent(hints: UiUserAgentHints): UiDevice;
+declare function platformDevice(): UiDevice;
 declare const UiEnvironmentKeys: {
   readonly theme: UiEnvironmentKey<UiTheme>;
   readonly textStyle: UiEnvironmentKey<UiTextStyle>;
@@ -2099,6 +2120,8 @@ declare const UiEnvironmentKeys: {
   readonly pointer: UiEnvironmentKey<UiPointer>;
   readonly textScale: UiEnvironmentKey<number>;
   readonly containerSize: UiEnvironmentKey<UiContainerSize>;
+  readonly viewportSize: UiEnvironmentKey<UiContainerSize>;
+  readonly device: UiEnvironmentKey<UiDevice>;
   readonly insets: UiEnvironmentKey<UiInsetSource>;
   readonly motion: UiEnvironmentKey<UiMotion>;
   readonly clock: UiEnvironmentKey<UiClock | null>;
@@ -3845,6 +3868,7 @@ declare class CanvasSurface {
   get dpr(): number;
   get physicalWidth(): number;
   get physicalHeight(): number;
+  get host(): CanvasHost;
   getContext2D(): Canvas2DContext;
   private acquireContext;
   setLogicalSize(width: number, height: number, dpr?: number): void;
@@ -3938,6 +3962,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly liftedPass;
   private readonly layers;
   private layerDepth;
+  private backdrop;
   private volatileDraws;
   private readonly damage;
   private liftedTop;
@@ -3990,6 +4015,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private renderLifted;
   private applyAncestors;
   private snappedBox;
+  private paintBackdrop;
+  private backdropScratch;
   private paintBackground;
   private paintShadows;
   private fillBox;
@@ -5087,6 +5114,8 @@ export {
   describeOverrides,
   describeShortcut,
   detectEditingPlatform,
+  deviceFromUserAgent,
+  devicesEqual,
   diffSemantics,
   DirtyNodeSet,
   draggable,
@@ -5379,6 +5408,7 @@ export {
   PlacedTextRun,
   placeGridItems,
   PlatformAdapterOptions,
+  platformDevice,
   PlatformEventTarget,
   PlatformSurface,
   PointerControllerOptions,
@@ -5587,6 +5617,7 @@ export {
   UiContrast,
   UiDefinition,
   UiDensity,
+  UiDevice,
   UiDragPayload,
   UiDragSession,
   UiDragState,
@@ -5611,6 +5642,7 @@ export {
   UiFontStretch,
   UiFontStyle,
   UiFontVariant,
+  UiFormFactor,
   UiFrameCallback,
   UiGestureEvent,
   UiGestureRecognizer,
@@ -5652,6 +5684,7 @@ export {
   UiModifierSet,
   UiModifierTeardown,
   UiNodeRef,
+  UiOperatingSystem,
   UiOrientation,
   UiPaint,
   UiPasteEvent,
@@ -5718,6 +5751,7 @@ export {
   UiThemeExtensionOptions,
   UiThemeExtensions,
   UiThemeTouch,
+  UiThemeTypography,
   UiTouchScroller,
   UiTrackSize,
   UiTypography,
@@ -5725,6 +5759,7 @@ export {
   UiTypographyRole,
   UiUnits,
   UiUnknownModifierPropertyError,
+  UiUserAgentHints,
   UiVirtualSheet,
   UiVirtualSheetOptions,
   UiVirtualWindow,
@@ -5820,10 +5855,12 @@ import {
   FontMetrics,
   FrameDamageStats,
   hasDecorationPhase,
+  hitSlopsEqual,
   interpolateColor,
   interpolateNumber,
   interpolateTransform,
   interpolatorFor,
+  isColorName,
   isShapeName,
   LABEL_PADDING_X,
   labelOrigin,
@@ -5840,6 +5877,7 @@ import {
   NodeProperty,
   normalizeBorderRadius,
   normalizeColor,
+  normalizeHitSlop,
   normalizeTransition,
   offsetBorderRadius,
   OverlayShape,
@@ -5887,6 +5925,8 @@ import {
   UiBorderRadiuses,
   UiBorderRadiusValue,
   UiColor,
+  UiColorExtensions,
+  UiColorName,
   UiColors,
   UiColorValue,
   UiContentDistribution,
@@ -5906,6 +5946,8 @@ import {
   UiFrameClockFactory,
   UiFrameTime,
   UiGridAutoFlow,
+  UiHitSlop,
+  UiHitSlopEdges,
   UiHostFrameClock,
   UiHostFrameClockOptions,
   UiInterpolator,
@@ -5940,6 +5982,8 @@ import {
   UiTextOverflowValue,
   UiTextWrapValue,
   UiThemeColorName,
+  UiThemeColors,
+  UiThemeShapes,
   UiTimerFrameClock,
   UiTimerFrameClockOptions,
   UiTransform,
@@ -6083,6 +6127,8 @@ import {
   describeOverrides,
   describeShortcut,
   detectEditingPlatform,
+  deviceFromUserAgent,
+  devicesEqual,
   diffSemantics,
   DirtyNodeSet,
   draggable,
@@ -6375,6 +6421,7 @@ import {
   PlacedTextRun,
   placeGridItems,
   PlatformAdapterOptions,
+  platformDevice,
   PlatformEventTarget,
   PlatformSurface,
   PointerControllerOptions,
@@ -6583,6 +6630,7 @@ import {
   UiContrast,
   UiDefinition,
   UiDensity,
+  UiDevice,
   UiDragPayload,
   UiDragSession,
   UiDragState,
@@ -6607,6 +6655,7 @@ import {
   UiFontStretch,
   UiFontStyle,
   UiFontVariant,
+  UiFormFactor,
   UiFrameCallback,
   UiGestureEvent,
   UiGestureRecognizer,
@@ -6648,6 +6697,7 @@ import {
   UiModifierSet,
   UiModifierTeardown,
   UiNodeRef,
+  UiOperatingSystem,
   UiOrientation,
   UiPaint,
   UiPasteEvent,
@@ -6714,6 +6764,7 @@ import {
   UiThemeExtensionOptions,
   UiThemeExtensions,
   UiThemeTouch,
+  UiThemeTypography,
   UiTouchScroller,
   UiTrackSize,
   UiTypography,
@@ -6721,6 +6772,7 @@ import {
   UiTypographyRole,
   UiUnits,
   UiUnknownModifierPropertyError,
+  UiUserAgentHints,
   UiVirtualSheet,
   UiVirtualSheetOptions,
   UiVirtualWindow,
@@ -6903,6 +6955,8 @@ export {
   describeOverrides,
   describeShortcut,
   detectEditingPlatform,
+  deviceFromUserAgent,
+  devicesEqual,
   diffSemantics,
   DirtyFlags,
   DirtyNodeSet,
@@ -6964,6 +7018,7 @@ export {
   hiddenRangesOf,
   highContrastColors,
   HighContrastOptions,
+  hitSlopsEqual,
   hoverable,
   iconKey,
   IconRasterizer,
@@ -6984,6 +7039,7 @@ export {
   interpolateTransform,
   interpolatorFor,
   isAutoLength,
+  isColorName,
   isComponentLikeElement,
   isContextMenuKey,
   isEditableNode,
@@ -7074,6 +7130,7 @@ export {
   noModifiers,
   normalizeBorderRadius,
   normalizeColor,
+  normalizeHitSlop,
   normalizeStates,
   normalizeTextAlign,
   normalizeTransition,
@@ -7112,6 +7169,7 @@ export {
   performanceMarksEnabled,
   pinchable,
   placeGridItems,
+  platformDevice,
   pointerDeviceOf,
   pointerEventsOf,
   pop,
@@ -7607,6 +7665,8 @@ export {
   UiChildrenBinding,
   UiClock,
   UiColor,
+  UiColorExtensions,
+  UiColorName,
   UiColors,
   UiColorValue,
   UiCompositionEvent,
@@ -7616,6 +7676,7 @@ export {
   UiContrast,
   UiCursor,
   UiDensity,
+  UiDevice,
   UiDirection,
   UiDragSession,
   UiDurationExtensions,
@@ -7638,6 +7699,7 @@ export {
   UiFontStyle,
   UiFontVariant,
   UiFontWeight,
+  UiFormFactor,
   UiFrame,
   UiGestureEvent,
   UiGestureRecognizer,
@@ -7647,6 +7709,8 @@ export {
   UiGraph,
   UiGraphBuilder,
   UiGridAutoFlow,
+  UiHitSlop,
+  UiHitSlopEdges,
   UiHitTester,
   UiHoldUnseen,
   UiHostFrameClock,
@@ -7670,6 +7734,7 @@ export {
   UiNode,
   UiNodeType,
   UiObjectFit,
+  UiOperatingSystem,
   UiOrientation,
   UiOverflow,
   UiPasteEvent,
@@ -7727,10 +7792,13 @@ export {
   UiTextWrapValue,
   UiTheme,
   UiThemeColorName,
+  UiThemeColors,
   UiThemeExtension,
   UiThemeExtensionOptions,
   UiThemeExtensions,
+  UiThemeShapes,
   UiThemeTouch,
+  UiThemeTypography,
   UiTimerFrameClock,
   UiTouchScroller,
   UiTransform,
@@ -7741,6 +7809,7 @@ export {
   UiTypographyRole,
   UiUnits,
   UiUnknownModifierPropertyError,
+  UiUserAgentHints,
   UiVerticalAlign,
   UiVirtualSheet,
   UiVirtualWindow,
@@ -8857,6 +8926,10 @@ interface UiColors {
   readonly tooltipBackground: UiColor;
   readonly tooltipForeground: UiColor;
 }
+interface UiColorExtensions {}
+type UiColorName = keyof UiColors | (keyof UiColorExtensions & string);
+type UiThemeColors = UiColors & { readonly [K in keyof UiColorExtensions]?: UiColor; };
+declare function isColorName(value: unknown, palette: UiColors): value is UiColorName;
 declare const lightColors: UiColors;
 declare const darkColors: UiColors;
 declare function colorsEqualPalette(a: UiColors, b: UiColors): boolean;
@@ -8872,6 +8945,7 @@ interface UiShapes {
 declare const defaultShapes: UiShapes;
 declare function shapesEqual(a: UiShapes, b: UiShapes): boolean;
 interface UiShapeExtensions {}
+type UiThemeShapes = UiShapes & { readonly [K in keyof UiShapeExtensions]?: number; };
 type UiShapeName = keyof UiShapes | (keyof UiShapeExtensions & string);
 declare function isShapeName(value: unknown, scale: UiShapes): value is UiShapeName;
 type UiAlignment = 'start' | 'center' | 'end' | 'stretch' | 'baseline' | 'space-between' | 'space-around' | 'space-evenly';
@@ -8893,9 +8967,23 @@ type UiTextDirection = 'ltr' | 'rtl';
 type UiVerticalAlign = 'top' | 'middle' | 'bottom';
 type UiObjectFit = 'fill' | 'cover' | 'contain' | 'none';
 type UiPointerEvents = 'auto' | 'none';
+type UiHitSlop = number | {
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
+  readonly left?: number;
+};
+interface UiHitSlopEdges {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+declare function normalizeHitSlop(value: UiHitSlop | undefined | null): UiHitSlopEdges | null;
+declare function hitSlopsEqual(a: UiHitSlop | undefined, b: UiHitSlop | undefined): boolean;
 type UiFontWeight = number | `${number}` | 'normal' | 'bold' | 'lighter' | 'bolder';
 type UiCursor = 'default' | 'pointer' | 'text' | 'move' | 'grab' | 'grabbing' | 'crosshair' | 'not-allowed' | 'wait' | 'progress' | 'help' | 'none' | 'col-resize' | 'row-resize' | 'ew-resize' | 'ns-resize' | 'nesw-resize' | 'nwse-resize' | 'zoom-in' | 'zoom-out';
-type UiThemeColorName = keyof UiColors;
+type UiThemeColorName = UiColorName;
 type UiColorValue = UiColor | UiThemeColorName | (string & {});
 type UiBorderRadiusValue = UiBorderRadius | number | UiShapeName;
 type DecorationShape = DecorationFill | DecorationStroke;
@@ -9020,6 +9108,7 @@ interface Canvas2DContext {
     e: number;
     f: number;
   };
+  filter?: string;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): Canvas2DGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): Canvas2DGradient;
   fillStyle: string | Canvas2DGradient | CanvasPattern;
@@ -9410,10 +9499,12 @@ export {
   FontMetrics,
   FrameDamageStats,
   hasDecorationPhase,
+  hitSlopsEqual,
   interpolateColor,
   interpolateNumber,
   interpolateTransform,
   interpolatorFor,
+  isColorName,
   isShapeName,
   LABEL_PADDING_X,
   labelOrigin,
@@ -9430,6 +9521,7 @@ export {
   NodeProperty,
   normalizeBorderRadius,
   normalizeColor,
+  normalizeHitSlop,
   normalizeTransition,
   offsetBorderRadius,
   OverlayShape,
@@ -9477,6 +9569,8 @@ export {
   UiBorderRadiuses,
   UiBorderRadiusValue,
   UiColor,
+  UiColorExtensions,
+  UiColorName,
   UiColors,
   UiColorValue,
   UiContentDistribution,
@@ -9496,6 +9590,8 @@ export {
   UiFrameClockFactory,
   UiFrameTime,
   UiGridAutoFlow,
+  UiHitSlop,
+  UiHitSlopEdges,
   UiHostFrameClock,
   UiHostFrameClockOptions,
   UiInterpolator,
@@ -9530,6 +9626,8 @@ export {
   UiTextOverflowValue,
   UiTextWrapValue,
   UiThemeColorName,
+  UiThemeColors,
+  UiThemeShapes,
   UiTimerFrameClock,
   UiTimerFrameClockOptions,
   UiTransform,

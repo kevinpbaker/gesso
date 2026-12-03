@@ -142,7 +142,7 @@ export interface HighContrastOptions {
  * foregrounds above override that default with the surface they are
  * really drawn on.
  */
-export function highContrastColors(colors: UiColors, options: HighContrastOptions = {}): UiColors {
+export function highContrastColors<T extends UiColors>(colors: T, options: HighContrastOptions = {}): T {
   const surfaces = new Set([...SURFACES, ...(options.surfaces ?? [])]);
   const source = colors as unknown as Readonly<Record<string, UiColor | undefined>>;
   const raised: Record<string, UiColor> = { ...(source as Record<string, UiColor>) };
@@ -158,7 +158,7 @@ export function highContrastColors(colors: UiColors, options: HighContrastOption
     }
     raised[name] = raiseContrast(value, against, HIGH_CONTRAST_RATIO);
   }
-  return raised as unknown as UiColors;
+  return raised as unknown as T;
 }
 
 /** The tokens that are grounds rather than marks, and are left alone. */

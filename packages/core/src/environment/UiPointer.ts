@@ -1,7 +1,7 @@
 import type { UiSpacing } from './UiSpacing';
 import type { UiTheme } from './UiTheme';
 import type { UiThemeExtensions } from './UiThemeExtension';
-import type { UiTypography } from './UiTypography';
+import type { UiThemeTypography } from './UiTypography';
 
 /**
  * What the person points with: a mouse or a trackpad (`fine`), or a
@@ -24,7 +24,8 @@ export type UiPointer = 'fine' | 'coarse';
  * touch values (`UiThemeExtensionOptions.coarse`).
  */
 export interface UiThemeTouch {
-  readonly typography?: Partial<UiTypography>;
+  /** Roles of the theme's scale for a finger, the application's own (`UiTypographyExtensions`) included. */
+  readonly typography?: Partial<UiThemeTypography>;
   readonly spacing?: Partial<UiSpacing>;
   readonly extensions?: UiThemeExtensions;
 }
@@ -55,7 +56,7 @@ export function withPointer(theme: UiTheme, pointer: UiPointer): UiTheme {
     typography:
       touch.typography === undefined
         ? theme.typography
-        : ({ ...theme.typography, ...touch.typography } as UiTypography),
+        : ({ ...theme.typography, ...touch.typography } as UiThemeTypography),
     spacing: touch.spacing === undefined ? theme.spacing : { ...theme.spacing, ...touch.spacing },
     ...(touch.extensions === undefined
       ? {}
