@@ -112,6 +112,43 @@ describe('Canvas2DRenderer.prepareAhead', () => {
     expect(painted).toEqual([]);
   });
 
+  it('looks at a node more than three screens away only every fourth turn', () => {
+    // Four more rows, at 1600 to 2200: 1300 and more past the surface.
+    const column = rows[0]!.parent!;
+    for (let k = 8; k < 12; k++) {
+      const row = graph.createNode(`row${k}`, UiNodeType.Paint);
+      row.setProperty('height', 200);
+      row.setProperty('flexShrink', 0);
+      row.setProperty('paint', { draw() {}, inputs: [k] } satisfies UiPaint);
+      graph.appendChild(column, row);
+      rows.push(row);
+    }
+    engine.layout(rootNode, constraints);
+    frame();
+    const looked: string[] = [];
+    const reader = new Proxy(engine, {
+      get(target, name) {
+        if (name === 'screenBox') {
+          return (node: UiNode) => (looked.push(node.id), target.screenBox(node));
+        }
+        const value = Reflect.get(target, name) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+    });
+    const turn = () => {
+      looked.length = 0;
+      renderer.prepareAhead(reader, Infinity);
+      return [...looked];
+    };
+    const near = ['row4', 'row5', 'row6', 'row7'];
+    const far = ['row8', 'row9', 'row10', 'row11'];
+    expect(turn()).toEqual(['row2', 'row3', ...near, ...far]);
+    expect(turn()).toEqual(near);
+    expect(turn()).toEqual(near);
+    expect(turn()).toEqual(near);
+    expect(turn()).toEqual([...near, ...far]);
+  });
+
   it('stops at the deadline, says there is more, and goes on from there the next turn', () => {
     painted.length = 0;
     // A clock that has passed the deadline once the first picture is made.

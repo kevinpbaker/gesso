@@ -3057,6 +3057,7 @@ declare class LayoutEngine {
   private retiredRecords;
   private readonly scrollNodes;
   private readonly textScrollNodes;
+  private readonly litScrollbars;
   private readonly textScrollPending;
   private readonly anchoredNodes;
   private readonly anchorOf;
@@ -3149,7 +3150,7 @@ declare class LayoutEngine {
   private textScrollAdjustment;
   revealScrollbars(node: UiNode): boolean;
   scrollContainers(): Iterable<UiNode>;
-  private scrollbarNodes;
+  private litRecord;
   nextScrollbarChange(now: number): number | undefined;
   scrollbarsShowing(now: number): UiNode[];
   contentWindow(node: UiNode): LayoutBox;
@@ -3954,6 +3955,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   resetDamageStats(): void;
   nextRepaint(): number | undefined;
   prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean;
+  private aheadTurn;
+  private readonly aheadFarUntil;
   private readonly textCache;
   get textCacheStats(): TextRasterCache['stats'] | null;
   get scrollLayerStats(): ScrollLayerStats;

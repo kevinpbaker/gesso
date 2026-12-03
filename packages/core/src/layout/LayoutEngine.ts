@@ -543,6 +543,15 @@ export class LayoutEngine {
    */
   private readonly textScrollNodes = new Set<UiNode>();
   /**
+   * The scroll containers and fields whose scrollbars were shown, by a
+   * scroll or `revealScrollbars`, and may still be: what
+   * `nextScrollbarChange` and `scrollbarsShowing` look through, after
+   * every frame. A long document's fields are all in `textScrollNodes`,
+   * and going through every one of them to find the one bar that shows
+   * took a millisecond of the first frame of a scroll.
+   */
+  private readonly litScrollbars = new Set<UiNode>();
+  /**
    * The editables whose text scroll needs clamping at the end of this
    * pass: the ones measured in it, whose extent may have changed, and
    * the ones whose offset was written. A field nothing touched keeps
@@ -2000,6 +2009,7 @@ export class LayoutEngine {
     const now = this.now();
     const showing = rec.scrollbarVisibleUntil - SCROLLBAR_FADE_MS > now;
     rec.scrollbarVisibleUntil = now + SCROLLBAR_LINGER_MS;
+    this.litScrollbars.add(node);
     return !showing;
   }
 
@@ -2008,10 +2018,24 @@ export class LayoutEngine {
     return this.scrollNodes;
   }
 
-  /** Everything that can show a scrollbar: scroll containers, then fields. */
-  private *scrollbarNodes(): Iterable<UiNode> {
-    yield* this.scrollNodes;
-    yield* this.textScrollNodes;
+  /**
+   * The record of a scroll container or field whose scrollbars show at
+   * `now`, or undefined. One whose time is up is dropped from
+   * `litScrollbars`; showing its bars again puts it back.
+   */
+  private litRecord(node: UiNode, now: number): LayoutRecord | undefined {
+    const rec = this.records.get(node);
+    if (rec === undefined || rec.scrollbarVisibleUntil <= now) {
+      this.litScrollbars.delete(node);
+      return undefined;
+    }
+    if (!(rec.scrollable || rec.textScrollbars) || !(this.scrollNodes.has(node) || this.textScrollNodes.has(node))) {
+      return undefined;
+    }
+    if (rec.contentWidth <= rec.width && rec.contentHeight <= rec.height) {
+      return undefined;
+    }
+    return rec;
   }
 
   /**
@@ -2021,12 +2045,9 @@ export class LayoutEngine {
    */
   nextScrollbarChange(now: number): number | undefined {
     let next: number | undefined;
-    for (const node of this.scrollbarNodes()) {
-      const rec = this.records.get(node);
-      if (rec === undefined || !(rec.scrollable || rec.textScrollbars) || rec.scrollbarVisibleUntil <= now) {
-        continue;
-      }
-      if (rec.contentWidth <= rec.width && rec.contentHeight <= rec.height) {
+    for (const node of this.litScrollbars) {
+      const rec = this.litRecord(node, now);
+      if (rec === undefined) {
         continue;
       }
       const fadeStart = rec.scrollbarVisibleUntil - SCROLLBAR_FADE_MS;
@@ -2044,15 +2065,10 @@ export class LayoutEngine {
    */
   scrollbarsShowing(now: number): UiNode[] {
     const showing: UiNode[] = [];
-    for (const node of this.scrollbarNodes()) {
-      const rec = this.records.get(node);
-      if (rec === undefined || !(rec.scrollable || rec.textScrollbars) || rec.scrollbarVisibleUntil <= now) {
-        continue;
+    for (const node of this.litScrollbars) {
+      if (this.litRecord(node, now) !== undefined) {
+        showing.push(node);
       }
-      if (rec.contentWidth <= rec.width && rec.contentHeight <= rec.height) {
-        continue;
-      }
-      showing.push(node);
     }
     return showing;
   }
@@ -2095,6 +2111,7 @@ export class LayoutEngine {
       this.liftedNodes.delete(current);
       this.scrollNodes.delete(current);
       this.textScrollNodes.delete(current);
+      this.litScrollbars.delete(current);
       this.textScrollPending.delete(current);
       this.anchoredNodes.delete(current);
       this.movedAnchored.delete(current);
@@ -5245,6 +5262,7 @@ export class LayoutEngine {
         // Overlay scrollbars show while the user scrolls and linger a
         // moment after; the host repaints when they fade.
         rec.scrollbarVisibleUntil = this.now() + SCROLLBAR_LINGER_MS;
+        this.litScrollbars.add(node);
       }
     }
     rec.transformDirty = false;

@@ -124,6 +124,15 @@ interface GroupLayer {
 const AHEAD_SCREENS = 1;
 
 /**
+ * How far past the visible surface, in screens, a node is far enough
+ * for `prepareAhead` to look at it again only every
+ * `AHEAD_FAR_TURNS` turns. Coming from there into reach takes a scroll
+ * of two screens; at a hundred pixels a frame that is twenty frames.
+ */
+const AHEAD_FAR_SCREENS = 3;
+const AHEAD_FAR_TURNS = 4;
+
+/**
  * Canvas2D rendering backend.
  *
  * Consumes the retained UiNode tree plus LayoutRecords produced by
@@ -332,7 +341,12 @@ export class Canvas2DRenderer implements UiRenderer {
    * the whole transform's, from where the node is drawn. A picture made
    * at a scale `draw` does not then ask for is made again by `draw`,
    * as it would have been; one made for a node that never shows costs
-   * the time, which is bounded by the band.
+   * the time, which is bounded by the band. Finding them costs a
+   * `screenBox` for each node with no picture, every turn: 45 ms over
+   * a scroll down a long Calcwright sheet, almost all for nodes nowhere
+   * near the view. One more than `AHEAD_FAR_SCREENS` away is looked at
+   * again only after `AHEAD_FAR_TURNS` turns; one missed for it is
+   * drawn the way it was before there was a `prepareAhead`.
    */
   prepareAhead(layout: LayoutReader, deadline: number, clock: () => number = () => performance.now()): boolean {
     const nodes = layout.allPaintNodes?.();
@@ -346,9 +360,11 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const dpr = this.surface.dpr;
     const reach = AHEAD_SCREENS * Math.max(width, height);
+    const far = AHEAD_FAR_SCREENS * Math.max(width, height);
+    const turn = ++this.aheadTurn;
     let ahead: { node: UiNode; rec: LayoutRecord; distance: number; scale: number }[] | undefined;
     for (const node of nodes) {
-      if (paintPictures.hasPicture(node)) {
+      if (paintPictures.hasPicture(node) || (this.aheadFarUntil.get(node) ?? 0) > turn) {
         continue;
       }
       const rec = layout.recordFor(node);
@@ -358,6 +374,9 @@ export class Canvas2DRenderer implements UiRenderer {
       const box = layout.screenBox(node);
       const distance = Math.max(0, -(box.x + box.width), box.x - width, -(box.y + box.height), box.y - height);
       if (distance > reach) {
+        if (distance > far) {
+          this.aheadFarUntil.set(node, turn + AHEAD_FAR_TURNS);
+        }
         continue;
       }
       const s = (dpr * box.width) / rec.width;
@@ -376,6 +395,10 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     return false;
   }
+
+  /** `prepareAhead`'s turns, and the turn each far node is next looked at. */
+  private aheadTurn = 0;
+  private readonly aheadFarUntil = new WeakMap<UiNode, number>();
 
   /** Text kept as pixels; see `TextRasterCache.ts`. */
   private readonly textCache: TextRasterCache | null;
