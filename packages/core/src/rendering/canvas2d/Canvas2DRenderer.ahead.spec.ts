@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { DirtyFlags } from '../../graph/DirtyFlags';
+import { UiGraph } from '../../graph/UiGraph';
+import { UiNodeType } from '../../graph/UiNodeType';
+import type { UiNode } from '../../graph/UiNode';
+import { LayoutEngine } from '../../layout/LayoutEngine';
+import { Constraints } from '../../layout/LayoutTypes';
+import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
+import { propertyEffects } from '../../properties/UiPropertyRegistry';
+import { UiFrame } from '../../scheduler/UiFrame';
+import { paintPictures } from '../PaintPicture';
+import type { PaintSurface, UiPaint } from '../PaintSurface';
+import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
+import { Canvas2DRenderer } from './Canvas2DRenderer';
+import { CanvasSurface } from './CanvasSurface';
+
+/**
+ * Pictures made between frames, ahead of a scroll: `prepareAhead`.
+ *
+ * The surface is 400 by 300 at a device pixel ratio of 2: a scroll view
+ * that fills it, over eight painted rows 200 high, at 0, 200 ... 1400.
+ * One screen past the surface is 400 pixels, so rows starting at 400 and
+ * 600 are near and the ones from 800 down are not.
+ */
+describe('Canvas2DRenderer.prepareAhead', () => {
+  let graph: UiGraph;
+  let engine: LayoutEngine;
+  let renderer: Canvas2DRenderer;
+  let list: UiNode;
+  let rows: UiNode[];
+  let painted: string[];
+  const constraints = Constraints.tight(400, 300);
+
+  beforeEach(() => {
+    graph = new UiGraph();
+    engine = new LayoutEngine(new CharacterCountTextMeasurer());
+    const surface = new CanvasSurface(new FakeCanvasHost(new RecordingCanvasContext({ transform: true })));
+    surface.setLogicalSize(400, 300, 2);
+    renderer = new Canvas2DRenderer({ surface, textCache: false, scrollLayers: false });
+    painted = [];
+    const root = graph.createNode('app', UiNodeType.Column);
+    list = graph.createNode('list', UiNodeType.ScrollView);
+    list.setProperty('width', 400);
+    list.setProperty('height', 300);
+    const column = graph.createNode('rows', UiNodeType.Column);
+    rows = [];
+    for (let k = 0; k < 8; k++) {
+      const row = graph.createNode(`row${k}`, UiNodeType.Paint);
+      row.setProperty('height', 200);
+      row.setProperty('flexShrink', 0);
+      const paint: UiPaint = {
+        draw(surface: PaintSurface, box) {
+          painted.push(row.id);
+          surface.beginPath();
+          surface.rect(0, 0, box.width, box.height);
+          surface.fillColor('#336699');
+          surface.fill();
+        },
+        inputs: [k]
+      };
+      row.setProperty('paint', paint);
+      graph.appendChild(column, row);
+      rows.push(row);
+    }
+    graph.appendChild(list, column);
+    graph.appendChild(root, list);
+    engine.layout(root, constraints);
+    frame(root);
+    rootNode = root;
+  });
+
+  let rootNode: UiNode;
+  let frameId = 1;
+
+  function frame(root: UiNode = rootNode): void {
+    graph.processEnvironmentDirty();
+    const dirty = new Map<UiNode, DirtyFlags>();
+    for (const node of graph.getDirtyNodes().take()) {
+      dirty.set(node, node.dirtyFlags);
+      node.dirtyFlags = DirtyFlags.None;
+    }
+    engine.layoutForFrame(new UiFrame(frameId++, 0, dirty), constraints, root);
+    renderer.render(root, { layout: engine, text: new CharacterCountTextMeasurer(), now: 0 });
+  }
+
+  it('makes the pictures of the rows within a screen of the view, nearest first, and no others', () => {
+    // The first frame drew what shows.
+    expect(painted).toEqual(['row0', 'row1']);
+    painted.length = 0;
+
+    expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
+    expect(painted).toEqual(['row2', 'row3']);
+    expect(rows.map(row => paintPictures.hasPicture(row))).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]);
+  });
+
+  it('runs no painter for a row made ahead when it scrolls into view', () => {
+    renderer.prepareAhead(engine, Infinity);
+    painted.length = 0;
+    list.setProperty('scrollY', 400);
+    graph.markDirty(list, propertyEffects('scrollY'));
+    frame();
+    expect(painted).toEqual([]);
+  });
+
+  it('stops at the deadline, says there is more, and goes on from there the next turn', () => {
+    painted.length = 0;
+    // A clock that has passed the deadline once the first picture is made.
+    let time = 0;
+    const clock = () => time;
+    const first = renderer.prepareAhead(engine, 1, () => {
+      const at = clock();
+      time = 5;
+      return at;
+    });
+    expect(first).toBe(true);
+    expect(painted).toEqual(['row2']);
+    expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
+    expect(painted).toEqual(['row2', 'row3']);
+  });
+});

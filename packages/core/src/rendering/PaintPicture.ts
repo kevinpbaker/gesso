@@ -138,6 +138,13 @@ interface PaintedSlot {
   pixels: number;
   /** The frame it was last drawn in, for letting go of zoomed bitmaps. */
   used: number;
+  /**
+   * Made by `prepare` and not drawn yet. Its scale was worked out from
+   * where the node was, not asked for by a frame, so a frame that asks
+   * for another makes it again there rather than stretching it as it
+   * would through a zoom.
+   */
+  ahead: boolean;
 }
 
 /** What a painted frame did, for `PaintPicture.budget.spec.ts`. */
@@ -367,6 +374,9 @@ export class PaintPictureCache {
     const target = m === undefined ? deviceScale : pictureScale(m, deviceScale);
     const slot = this.slots.get(node);
     const scale = settled ? target : this.scaleToDraw(node, slot, rec, target, now);
+    if (slot !== undefined) {
+      slot.ahead = false;
+    }
     const key = keyFor(node, rec, scale);
     if (key === null) {
       return false;
@@ -421,6 +431,42 @@ export class PaintPictureCache {
   }
 
   /**
+   * Makes a node's picture before it is first drawn: recorded and
+   * rasterised at `scale`, the scale `draw` will ask for, so the frame
+   * it scrolls into view in copies a bitmap instead of running the
+   * painter. Called between frames for nodes near the view (see
+   * `Canvas2DRenderer.prepareAhead`).
+   *
+   * Only for a node that has no picture yet. One that has is either
+   * drawn already, and kept, or changing, which `draw` handles as it
+   * always has. True when it did the work, false when there was none
+   * to do.
+   */
+  prepare(node: UiNode, rec: LayoutRecord, deviceScale: number, scale: number, now = 0): boolean {
+    if (this.slots.has(node)) {
+      return false;
+    }
+    const key = keyFor(node, rec, scale);
+    if (key === null) {
+      return false;
+    }
+    const recording = this.record(key.paint, key.path, key.clipPath, key.blur, key.box);
+    const slot = this.remember(node, undefined, key, recording, deviceScale, scale, now);
+    slot.ahead = true;
+    // One too large to keep is replayed onto every frame: the recording
+    // is all there is to make ahead.
+    if (!slot.direct) {
+      this.pictureOf(node, slot, key.box);
+    }
+    return true;
+  }
+
+  /** Whether a node has a picture, drawn or made ahead. */
+  hasPicture(node: UiNode): boolean {
+    return this.slots.has(node);
+  }
+
+  /**
    * The scale to draw a picture at this frame: the one it lands at,
    * unless the picture is unchanged but for that and the scale is still
    * moving, when it is the one its bitmap was made at, to be stretched.
@@ -432,7 +478,7 @@ export class PaintPictureCache {
     target: number,
     now: number
   ): number {
-    if (slot === undefined || slot.scale === target) {
+    if (slot === undefined || slot.scale === target || slot.ahead) {
       return target;
     }
     const held = keyFor(node, rec, slot.scale);
@@ -530,7 +576,8 @@ export class PaintPictureCache {
       direct: scale > deviceScale && pixels > Math.min(MAX_ZOOMED_PICTURE_PIXELS, this.surfacePixels),
       base: deviceScale,
       pixels: 0,
-      used: this.frame
+      used: this.frame,
+      ahead: false
     };
     this.slots.set(node, slot);
     return slot;

@@ -18,7 +18,7 @@ import {
   type UiBorderRadius
 } from '../../properties/UiBorderRadius';
 import { videoFrameSize } from '../../properties/UiVideo';
-import type { RenderContext } from '../RenderContext';
+import type { LayoutReader, RenderContext } from '../RenderContext';
 import {
   buildFontString,
   drawText,
@@ -39,7 +39,7 @@ import type { RendererBackend, UiRenderer } from '../UiRenderer';
 import { drawOverlayShapes } from '../OverlayShapes';
 import { decorationColor, decorationRect, hasDecorationPhase, type DecorationShape } from '../Decorations';
 import { ScaledImageCache } from '../ScaledImageCache';
-import { paintPictures } from '../PaintPicture';
+import { paintPictures, pictureScale } from '../PaintPicture';
 import type { PaintContext2D } from '../PaintTarget';
 import { PreciseContext } from './PreciseContext';
 import { offscreenLayerCanvas, placeLayer, ScrollLayerCache } from './ScrollLayers';
@@ -119,6 +119,9 @@ interface GroupLayer {
   ctx: PreciseContext;
   raw: Canvas2DContext;
 }
+
+/** How far past the visible surface, in screens, `prepareAhead` makes pictures. */
+const AHEAD_SCREENS = 1;
 
 /**
  * Canvas2D rendering backend.
@@ -309,6 +312,69 @@ export class Canvas2DRenderer implements UiRenderer {
     const kept = this.rasters?.nextRepaint;
     const pictures = paintPictures.nextRepaint;
     return kept === undefined ? pictures : pictures === undefined ? kept : Math.min(kept, pictures);
+  }
+
+  /**
+   * Makes the pictures of `paint` nodes about to scroll into view,
+   * between frames, until `deadline`; true when it stopped with more to
+   * make. See `UiRenderer.prepareAhead`.
+   *
+   * **Why.** A painter runs the first time its node is drawn, and a
+   * picture is drawn first in the frame it scrolls into view: a plot or
+   * a drawing coming up from below cost that frame 1.5 to 2.5 ms of
+   * recording and rasterising, and it was those frames, with whatever
+   * else landed in them, that went past 8 ms on a long worksheet. A
+   * frame of a scroll takes a millisecond or two of the sixteen there
+   * are, so the rest of the gap is where the picture is made instead.
+   *
+   * **Which.** Nodes with no picture yet, within a screen of the
+   * visible surface, nearest first, at the scale `draw` will ask for:
+   * the whole transform's, from where the node is drawn. A picture made
+   * at a scale `draw` does not then ask for is made again by `draw`,
+   * as it would have been; one made for a node that never shows costs
+   * the time, which is bounded by the band.
+   */
+  prepareAhead(layout: LayoutReader, deadline: number, clock: () => number = () => performance.now()): boolean {
+    const nodes = layout.allPaintNodes?.();
+    if (nodes === undefined || nodes.size === 0 || layout.screenBox === undefined) {
+      return false;
+    }
+    const width = this.surface.logicalWidth;
+    const height = this.surface.logicalHeight;
+    if (!(width > 0) || !(height > 0)) {
+      return false;
+    }
+    const dpr = this.surface.dpr;
+    const reach = AHEAD_SCREENS * Math.max(width, height);
+    let ahead: { node: UiNode; rec: LayoutRecord; distance: number; scale: number }[] | undefined;
+    for (const node of nodes) {
+      if (paintPictures.hasPicture(node)) {
+        continue;
+      }
+      const rec = layout.recordFor(node);
+      if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
+        continue;
+      }
+      const box = layout.screenBox(node);
+      const distance = Math.max(0, -(box.x + box.width), box.x - width, -(box.y + box.height), box.y - height);
+      if (distance > reach) {
+        continue;
+      }
+      const s = (dpr * box.width) / rec.width;
+      (ahead ??= []).push({ node, rec, distance, scale: pictureScale({ a: s, b: 0, c: 0, d: s }, dpr) });
+    }
+    if (ahead === undefined) {
+      return false;
+    }
+    ahead.sort((a, b) => a.distance - b.distance);
+    for (let k = 0; k < ahead.length; k++) {
+      if (clock() >= deadline) {
+        return true;
+      }
+      const { node, rec, scale } = ahead[k]!;
+      paintPictures.prepare(node, rec, dpr, scale, clock());
+    }
+    return false;
   }
 
   /** Text kept as pixels; see `TextRasterCache.ts`. */

@@ -68,6 +68,36 @@ describe('PaintPictureCache', () => {
     expect(canvases.last.calls.map(call => call.name)).toContain('stroke');
   });
 
+  it('makes a picture ahead of its first draw, which then only copies it', () => {
+    // A plot below the fold, made between frames: the frame it scrolls
+    // into view in runs no painter.
+    const node = paintNode({ width: 120, height: 40, paint: stroke });
+    expect(pictures.hasPicture(node)).toBe(false);
+    expect(pictures.prepare(node, h.record(node), 2, 2)).toBe(true);
+    expect(pictures.hasPicture(node)).toBe(true);
+    expect(pictures.stats.recorded).toBe(1);
+    expect(pictures.stats.rasterized).toBe(1);
+
+    // A context that cannot say its transform: drawn at the device scale.
+    const frame = new RecordingPaintContext();
+    pictures.draw(node, h.record(node), 2, frame);
+    expect(pictures.stats.recorded).toBe(1);
+    expect(pictures.stats.rasterized).toBe(1);
+    expect(frame.calls.map(call => call.name)).toContain('drawImage');
+    // Nothing to do a second time.
+    expect(pictures.prepare(node, h.record(node), 2, 2)).toBe(false);
+  });
+
+  it('makes a picture ahead at one scale, and again in the frame that wants another', () => {
+    const node = paintNode({ width: 120, height: 40, paint: stroke });
+    pictures.prepare(node, h.record(node), 2, 3);
+    // A context that cannot say its transform: drawn at the device scale.
+    const frame = new RecordingPaintContext();
+    pictures.draw(node, h.record(node), 2, frame);
+    expect(pictures.stats.recorded).toBe(2);
+    expect(canvases.last.calls[0]).toEqual({ name: 'scale', args: [2, 2] });
+  });
+
   it('reuses the picture while the inputs, the box, the scale and the theme hold still', () => {
     const node = paintNode({ width: 120, height: 40, paint: stroke });
     const first = pictures.pictureFor(node, h.record(node), 2);

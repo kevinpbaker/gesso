@@ -598,6 +598,8 @@ export class LayoutEngine {
   private readonly liftedNodes = new Set<UiNode>();
   /** position: 'sticky' nodes, re-offset whenever anything scrolls. */
   private readonly stickyNodes = new Set<UiNode>();
+  /** Every `paint` node with a record; see `allPaintNodes`. */
+  private readonly paintNodes = new Set<UiNode>();
   /**
    * The sticky nodes whose shift came out different this pass. A shift
    * moves a node without moving its box, so it is the one thing the
@@ -711,6 +713,15 @@ export class LayoutEngine {
    */
   allStickyNodes(): ReadonlySet<UiNode> {
     return this.stickyNodes;
+  }
+
+  /**
+   * Every `paint` node that has been laid out and not removed. A
+   * renderer reads it to make the pictures of those about to scroll
+   * into view between frames, rather than in the frame they arrive in.
+   */
+  allPaintNodes(): ReadonlySet<UiNode> {
+    return this.paintNodes;
   }
 
   /**
@@ -2092,6 +2103,7 @@ export class LayoutEngine {
       this.stickyNodes.delete(current);
       this.stickyShifted.delete(current);
       this.offsetChanged.delete(current);
+      this.paintNodes.delete(current);
       for (let child = current.firstChild; child !== null; child = child.nextSibling) {
         stack.push(child);
       }
@@ -5436,6 +5448,9 @@ export class LayoutEngine {
       }
       this.records.set(node, rec);
       this.flowWrites++;
+      if (node.type === UiNodeType.Paint) {
+        this.paintNodes.add(node);
+      }
     }
     return rec;
   }

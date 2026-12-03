@@ -1,5 +1,6 @@
 import type { UiNode } from '../graph/UiNode';
 import type { LayoutMoves } from '../layout/LayoutMoves';
+import type { LayoutBox } from '../layout/LayoutTypes';
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import type { TextMeasurer } from '../layout/TextMeasurer';
 import type { OverlayShape } from './OverlayShapes';
@@ -21,6 +22,13 @@ export interface LayoutReader {
    * moving its box. A reader without it gets no scroll layers.
    */
   allStickyNodes?(): ReadonlySet<UiNode>;
+  /**
+   * Every laid-out `paint` node, and where one is drawn on the canvas:
+   * what a renderer reads to make pictures ahead of a scroll (see
+   * `UiRenderer.prepareAhead`). A reader without them gets none made.
+   */
+  allPaintNodes?(): ReadonlySet<UiNode>;
+  screenBox?(node: UiNode): LayoutBox;
 }
 
 /**

@@ -376,6 +376,12 @@ const PREVIEW = Symbol('preview');
 const HELD_SHELL_REQUESTS = 256;
 /** How many audio requests are held for a listener that has not arrived yet. */
 const MAX_PENDING_AUDIO = 32;
+/**
+ * The most a turn between frames spends making pictures ahead of a
+ * scroll, in milliseconds. A frame of a scroll takes one or two of the
+ * sixteen; a picture already started finishes past it.
+ */
+const PICTURES_AHEAD_MS = 4;
 /** The longest last frame after which an input's frame is still drawn early: half a 60 Hz refresh. See `GessoRuntime.answerInput`. */
 const EARLY_FRAME_MAX_MS = 8;
 /** The least time between two early frames: about half a refresh at 60 Hz. See `GessoRuntime.answerInput`. */
@@ -609,6 +615,8 @@ export class GessoRuntime {
   private scrollbarTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending frame the renderer asked for though nothing changes; see \`UiRenderer.nextRepaint\`. */
   private rendererTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The pending turn between frames that makes pictures ahead of a scroll; see `schedulePicturesAhead`. */
+  private picturesTimer: ReturnType<typeof setTimeout> | null = null;
   private inspectorTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending wake-up for an animation that does not want every frame. */
   private animationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2620,6 +2628,10 @@ export class GessoRuntime {
       clearTimeout(this.scrollbarTimer);
       this.scrollbarTimer = null;
     }
+    if (this.picturesTimer !== null) {
+      clearTimeout(this.picturesTimer);
+      this.picturesTimer = null;
+    }
     if (this.rendererTimer !== null) {
       clearTimeout(this.rendererTimer);
       this.rendererTimer = null;
@@ -4587,6 +4599,7 @@ export class GessoRuntime {
     this.lastFrameMs = elapsed;
     this.scheduleScrollbarFade(finished);
     this.scheduleRendererRepaint(finished);
+    this.schedulePicturesAhead();
     this.scheduleCaretBlink(finished);
     // A frame can change the cursor without the pointer moving: the
     // hovered node's `cursor` prop, or the node itself, may have changed.
@@ -4713,6 +4726,31 @@ export class GessoRuntime {
       },
       Math.max(16, next - now)
     );
+  }
+
+  /**
+   * After a frame, in the gap before the next: the renderer makes the
+   * pictures of `paint` nodes about to scroll into view, for at most
+   * `PICTURES_AHEAD_MS` a turn, and another turn follows while it has
+   * more. See `Canvas2DRenderer.prepareAhead`. A tree with no painted
+   * node asks for no turn.
+   */
+  private schedulePicturesAhead(): void {
+    if (this.renderer.prepareAhead === undefined || this.picturesTimer !== null) {
+      return;
+    }
+    if (this.engine.allPaintNodes().size === 0) {
+      return;
+    }
+    this.picturesTimer = setTimeout(() => {
+      this.picturesTimer = null;
+      if (!this.renderer.isReady) {
+        return;
+      }
+      if (this.renderer.prepareAhead!(this.engine, now() + PICTURES_AHEAD_MS)) {
+        this.schedulePicturesAhead();
+      }
+    }, 0);
   }
 
   private scheduleScrollbarFade(now: number): void {

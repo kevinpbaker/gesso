@@ -1,5 +1,5 @@
 import type { UiNode } from '../graph/UiNode';
-import type { RenderContext } from './RenderContext';
+import type { LayoutReader, RenderContext } from './RenderContext';
 
 export type RendererBackend = 'canvas2d' | 'webgpu';
 
@@ -47,5 +47,13 @@ export interface UiRenderer {
    * after each frame.
    */
   nextRepaint?(): number | undefined;
+  /**
+   * Between frames: makes what the next frames will need and nothing
+   * has drawn yet, until \`deadline\` on the \`performance.now\` clock.
+   * Canvas2D makes the pictures of \`paint\` nodes about to scroll into
+   * view, so the frame one arrives in copies a bitmap rather than
+   * running its painter. True when it stopped with more to make.
+   */
+  prepareAhead?(layout: LayoutReader, deadline: number): boolean;
   dispose(): void;
 }

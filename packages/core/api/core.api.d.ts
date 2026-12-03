@@ -16,6 +16,7 @@ import {
   FrameDamageStats,
   LayoutBox,
   LayoutMoves,
+  LayoutReader,
   LayoutRecord,
   LayoutResult,
   LayoutStats,
@@ -3066,6 +3067,7 @@ declare class LayoutEngine {
   private readonly resizedBlocks;
   private readonly liftedNodes;
   private readonly stickyNodes;
+  private readonly paintNodes;
   private readonly stickyShifted;
   private readonly textMeasurer;
   private readonly fontScratch;
@@ -3086,6 +3088,7 @@ declare class LayoutEngine {
   constructor(textMeasurer?: TextMeasurer);
   recordFor(node: UiNode): LayoutRecord | undefined;
   allStickyNodes(): ReadonlySet<UiNode>;
+  allPaintNodes(): ReadonlySet<UiNode>;
   subtreeBoundsFor(node: UiNode): SubtreeBounds | undefined;
   get geometryVersion(): number;
   get flowVersion(): number;
@@ -3950,6 +3953,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   get damageStats(): FrameDamageStats;
   resetDamageStats(): void;
   nextRepaint(): number | undefined;
+  prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean;
   private readonly textCache;
   get textCacheStats(): TextRasterCache['stats'] | null;
   get scrollLayerStats(): ScrollLayerStats;
@@ -4403,6 +4407,8 @@ declare class PaintPictureCache {
   get zoomedMemory(): ZoomedPictureMemory;
   pictureFor(node: UiNode, rec: LayoutRecord, scale: number): UiImage | undefined;
   draw(node: UiNode, rec: LayoutRecord, deviceScale: number, ctx: PaintContext2D, now?: number, settled?: boolean): boolean;
+  prepare(node: UiNode, rec: LayoutRecord, deviceScale: number, scale: number, now?: number): boolean;
+  hasPicture(node: UiNode): boolean;
   private scaleToDraw;
   private want;
   private replay;
@@ -9196,6 +9202,8 @@ declare function drawOverlayShapes(ctx: Canvas2DContext, shapes: readonly Overla
 interface LayoutReader {
   recordFor(node: UiNode): LayoutRecord | undefined;
   allStickyNodes?(): ReadonlySet<UiNode>;
+  allPaintNodes?(): ReadonlySet<UiNode>;
+  screenBox?(node: UiNode): LayoutBox;
 }
 interface RenderContext {
   readonly layout: LayoutReader;
@@ -9219,6 +9227,7 @@ interface UiRenderer {
   fontsChanged?(): void;
   surfaceRestored?(): void;
   nextRepaint?(): number | undefined;
+  prepareAhead?(layout: LayoutReader, deadline: number): boolean;
   dispose(): void;
 }
 interface DamageRect {

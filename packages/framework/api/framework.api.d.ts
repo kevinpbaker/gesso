@@ -3480,6 +3480,7 @@ declare class GessoRuntime {
   private caretTimer;
   private scrollbarTimer;
   private rendererTimer;
+  private picturesTimer;
   private inspectorTimer;
   private animationTimer;
   private replicas;
@@ -3637,6 +3638,7 @@ declare class GessoRuntime {
   private handleFrame;
   private scheduleAnimationTick;
   private scheduleRendererRepaint;
+  private schedulePicturesAhead;
   private scheduleScrollbarFade;
   private scheduleCaretBlink;
   private sendEditingState;
