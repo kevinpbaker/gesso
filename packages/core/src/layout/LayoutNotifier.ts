@@ -10,6 +10,16 @@ export interface NotifiedLayout {
 }
 
 /**
+ * What changed in the layout since the last walk, as far as a flow
+ * listener can tell: `LayoutEngine.flowVersion`, and the scroll
+ * containers whose own offset changed (`LayoutEngine.takeScrolled`).
+ */
+export interface FlowChanges {
+  readonly version: number;
+  readonly scrolled: readonly UiNode[];
+}
+
+/**
  * Tells listeners when a node's layout changed.
  *
  * Layout is readable at any moment — `worldBox(node)` answers "where is
@@ -41,6 +51,10 @@ export class LayoutNotifier {
    */
   private readonly flowListeners = new Map<UiNode, Set<(box: LayoutBox) => void>>();
   private readonly flowLast = new Map<UiNode, NotifiedLayout>();
+  /** Nodes given their first flow listener since the last walk, which nothing has told yet. */
+  private readonly flowFresh = new Set<UiNode>();
+  /** The `FlowChanges.version` the flow listeners were last walked at. */
+  private flowVersion: number | null = null;
 
   /** Registers a listener; the returned function removes it. */
   add(node: UiNode, listener: (box: LayoutBox) => void): () => void {
@@ -81,6 +95,7 @@ export class LayoutNotifier {
     if (forNode === undefined) {
       forNode = new Set();
       this.flowListeners.set(node, forNode);
+      this.flowFresh.add(node);
     }
     forNode.add(listener);
     return () => {
@@ -92,6 +107,7 @@ export class LayoutNotifier {
       if (set.size === 0) {
         this.flowListeners.delete(node);
         this.flowLast.delete(node);
+        this.flowFresh.delete(node);
       }
     };
   }
@@ -108,9 +124,29 @@ export class LayoutNotifier {
   /**
    * Calls the listeners of every watched node whose box or scroll
    * offset differs from what it was last told about.
+   *
+   * **With `flow`, flow listeners are asked only when something they
+   * read can have changed.** A scroll moves every box on screen and
+   * no node's place in the layout, so on a frame that only scrolled,
+   * the walk over every flow listener read each one's record to find
+   * that the one node that changed was the list being scrolled, whose
+   * offset did: hundreds of nodes a frame on a long page, to call one.
+   * When the layout's version is the one of the last walk, only the
+   * containers that scrolled and the nodes nothing has told yet are
+   * read. Without it, every one is, as before.
    */
-  notify(read: (node: UiNode) => NotifiedLayout, readFlow: (node: UiNode) => NotifiedLayout = read): void {
+  notify(
+    read: (node: UiNode) => NotifiedLayout,
+    readFlow: (node: UiNode) => NotifiedLayout = read,
+    flow?: FlowChanges
+  ): void {
     notifyEach(this.listeners, this.last, read);
+    if (flow !== undefined && flow.version === this.flowVersion) {
+      this.notifyFlowSome(flow.scrolled, readFlow);
+      return;
+    }
+    this.flowFresh.clear();
+    this.flowVersion = flow?.version ?? null;
     notifyEach(this.flowListeners, this.flowLast, readFlow);
   }
 
@@ -120,6 +156,26 @@ export class LayoutNotifier {
     this.last.delete(node);
     this.flowListeners.delete(node);
     this.flowLast.delete(node);
+    this.flowFresh.delete(node);
+  }
+
+  /** The flow walk for a layout nothing has moved: the scrolled containers and the new nodes. */
+  private notifyFlowSome(scrolled: readonly UiNode[], readFlow: (node: UiNode) => NotifiedLayout): void {
+    for (const node of scrolled) {
+      // A container that scrolled and is also new is told once, here.
+      this.flowFresh.delete(node);
+      notifyNode(node, this.flowListeners.get(node), this.flowLast, readFlow);
+    }
+    if (this.flowFresh.size === 0) {
+      return;
+    }
+    // Copied first: a listener can add a flow listener to another node,
+    // which the next walk tells.
+    const fresh = [...this.flowFresh];
+    this.flowFresh.clear();
+    for (const node of fresh) {
+      notifyNode(node, this.flowListeners.get(node), this.flowLast, readFlow);
+    }
   }
 }
 
@@ -130,15 +186,28 @@ function notifyEach(
   read: (node: UiNode) => NotifiedLayout
 ): void {
   for (const [node, forNode] of listeners) {
-    const current = read(node);
-    const previous = last.get(node);
-    if (previous !== undefined && sameLayout(previous, current)) {
-      continue;
-    }
-    last.set(node, { box: { ...current.box }, scrollX: current.scrollX, scrollY: current.scrollY });
-    for (const listener of forNode) {
-      listener(current.box);
-    }
+    notifyNode(node, forNode, last, read);
+  }
+}
+
+/** Calls a node's listeners if its layout, as `read` gives it, differs from what they were last told. */
+function notifyNode(
+  node: UiNode,
+  forNode: ReadonlySet<(box: LayoutBox) => void> | undefined,
+  last: Map<UiNode, NotifiedLayout>,
+  read: (node: UiNode) => NotifiedLayout
+): void {
+  if (forNode === undefined) {
+    return;
+  }
+  const current = read(node);
+  const previous = last.get(node);
+  if (previous !== undefined && sameLayout(previous, current)) {
+    return;
+  }
+  last.set(node, { box: { ...current.box }, scrollX: current.scrollX, scrollY: current.scrollY });
+  for (const listener of forNode) {
+    listener(current.box);
   }
 }
 

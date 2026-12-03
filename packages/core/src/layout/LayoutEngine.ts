@@ -48,6 +48,10 @@ export const SCROLLBAR_FADE_MS = 350;
 
 /** Moves kept between two frames before the next is drawn whole instead; see `takeMoves`. */
 const MOVES_LIMIT = 4096;
+
+/** What `takeScrolled` answers when nothing scrolled, without a new array a frame. */
+const NO_NODES: readonly UiNode[] = Object.freeze([]);
+
 /** `recordMove` with no transform of its own: the one the node was laid out with. */
 const KEEP_TRANSFORM = Symbol('keep transform');
 /** Where a node laid out for the first time was: nowhere. */
@@ -664,6 +668,17 @@ export class LayoutEngine {
    */
   private transformMoves = 0;
   /**
+   * Bumped by anything that can change a node's place in the layout:
+   * a box written or shifted, a record made, reset or dropped, a full
+   * pass. Unlike `layoutVersion` it counts a box inside a container
+   * scrolled this frame too, and unlike `geometryVersion` it leaves a
+   * transform alone, which moves nothing in the layout. See
+   * `flowVersion`.
+   */
+  private flowWrites = 0;
+  /** Scroll containers whose record offset changed since `takeScrolled`. */
+  private readonly offsetChanged = new Set<UiNode>();
+  /**
    * The scroll containers whose offset this frame changed. A sticky
    * node shifted inside one of them moves nothing a renderer has not
    * been told of: the container is dirty, and it clips the node.
@@ -751,6 +766,36 @@ export class LayoutEngine {
    */
   get geometryVersion(): number {
     return this.layoutVersion + this.transformMoves;
+  }
+
+  /**
+   * A number that changes whenever a node's place in the layout may
+   * have: its record box, which is what `worldBox` answers, or whether
+   * it has a record at all. Written boxes count whether or not they
+   * moved anything a renderer sees, inside a container scrolled this
+   * frame included.
+   *
+   * A scroll offset on its own leaves it alone, as does a transform.
+   * A listener that reads only a node's record (`LayoutNotifier.addFlow`)
+   * has nothing to hear on a frame that left this unchanged, other than
+   * a change to its own node's offset, which `takeScrolled` names.
+   */
+  get flowVersion(): number {
+    return this.flowWrites;
+  }
+
+  /**
+   * The scroll containers whose offset changed since the last call,
+   * and empties the list. Almost always none or one: the list being
+   * scrolled.
+   */
+  takeScrolled(): readonly UiNode[] {
+    if (this.offsetChanged.size === 0) {
+      return NO_NODES;
+    }
+    const scrolled = [...this.offsetChanged];
+    this.offsetChanged.clear();
+    return scrolled;
   }
 
   /** The node the last `layout` / `layoutForFrame` started from, if any. */
@@ -1103,6 +1148,7 @@ export class LayoutEngine {
   layout(node: UiNode, constraints: Constraints): LayoutResult {
     this.layoutPass++;
     this.layoutVersion++;
+    this.flowWrites++;
     this.movesIncomplete();
     this.boundsWhole = true;
     this.layoutRoot = node;
@@ -2027,6 +2073,7 @@ export class LayoutEngine {
         this.keepMove(node, { ...this.snapshot(node, rec), parent });
       }
     }
+    this.flowWrites++;
     const stack: UiNode[] = [node];
     while (stack.length > 0) {
       const current = stack.pop()!;
@@ -2044,6 +2091,7 @@ export class LayoutEngine {
       this.forgetAnchoring(current);
       this.stickyNodes.delete(current);
       this.stickyShifted.delete(current);
+      this.offsetChanged.delete(current);
       for (let child = current.firstChild; child !== null; child = child.nextSibling) {
         stack.push(child);
       }
@@ -5148,8 +5196,13 @@ export class LayoutEngine {
     const followsY = axis !== 'x';
     const rawX = followsX ? (source?.scrollX ?? 0) : (this.numberProp(node, 'scrollX') ?? 0);
     const rawY = followsY ? (source?.scrollY ?? 0) : (this.numberProp(node, 'scrollY') ?? 0);
-    rec.scrollX = this.clampScroll(rec, 'x', rawX);
-    rec.scrollY = this.clampScroll(rec, 'y', rawY);
+    const scrollX = this.clampScroll(rec, 'x', rawX);
+    const scrollY = this.clampScroll(rec, 'y', rawY);
+    if (scrollX !== rec.scrollX || scrollY !== rec.scrollY) {
+      rec.scrollX = scrollX;
+      rec.scrollY = scrollY;
+      this.offsetChanged.add(node);
+    }
     rec.transformDirty = false;
   }
 
@@ -5175,6 +5228,7 @@ export class LayoutEngine {
     if (scrollX !== rec.scrollX || scrollY !== rec.scrollY) {
       rec.scrollX = scrollX;
       rec.scrollY = scrollY;
+      this.offsetChanged.add(node);
       if (!field || rec.textScrollbars) {
         // Overlay scrollbars show while the user scrolls and linger a
         // moment after; the host repaints when they fade.
@@ -5381,6 +5435,7 @@ export class LayoutEngine {
         rec.reset();
       }
       this.records.set(node, rec);
+      this.flowWrites++;
     }
     return rec;
   }
@@ -5730,6 +5785,9 @@ export class LayoutEngine {
     // where the node was last drawn until the branches below write it.
     const reachChanged = readPaintReach(node, rec);
     if (rec.x !== x || rec.y !== y || rec.width !== width || rec.height !== height) {
+      // Before the early return below: a node moved whole is still a
+      // node whose place in the layout changed.
+      this.flowWrites++;
       if (!this.heldByScroll(node)) {
         this.recordMove(node, rec);
       }
@@ -5885,6 +5943,7 @@ export class LayoutEngine {
 
   private shiftSubtree(node: UiNode, dx: number, dy: number): void {
     this.stats.shifted++;
+    this.flowWrites++;
     if (!this.heldByScroll(node)) {
       this.layoutVersion++;
       this.recordMove(node, this.record(node));

@@ -3078,6 +3078,8 @@ declare class LayoutEngine {
   private readonly boundsMoved;
   private readonly boundsShifted;
   private transformMoves;
+  private flowWrites;
+  private readonly offsetChanged;
   private readonly scrolledThisFrame;
   private moves;
   private movesComplete;
@@ -3086,6 +3088,8 @@ declare class LayoutEngine {
   allStickyNodes(): ReadonlySet<UiNode>;
   subtreeBoundsFor(node: UiNode): SubtreeBounds | undefined;
   get geometryVersion(): number;
+  get flowVersion(): number;
+  takeScrolled(): readonly UiNode[];
   get root(): UiNode | null;
   explain(node: UiNode): LayoutExplanation;
   private explainCustom;
@@ -3281,17 +3285,24 @@ interface NotifiedLayout {
   readonly scrollX: number;
   readonly scrollY: number;
 }
+interface FlowChanges {
+  readonly version: number;
+  readonly scrolled: readonly UiNode[];
+}
 declare class LayoutNotifier {
   private readonly listeners;
   private readonly last;
   private readonly flowListeners;
   private readonly flowLast;
+  private readonly flowFresh;
+  private flowVersion;
   add(node: UiNode, listener: (box: LayoutBox) => void): () => void;
   addFlow(node: UiNode, listener: (box: LayoutBox) => void): () => void;
   get size(): number;
   isEmpty(): boolean;
-  notify(read: (node: UiNode) => NotifiedLayout, readFlow?: (node: UiNode) => NotifiedLayout): void;
+  notify(read: (node: UiNode) => NotifiedLayout, readFlow?: (node: UiNode) => NotifiedLayout, flow?: FlowChanges): void;
   handleNodeRemoved(node: UiNode): void;
+  private notifyFlowSome;
 }
 declare const ELLIPSIS = "…";
 declare function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasurer): ParagraphLayout;
@@ -5104,6 +5115,7 @@ export {
   FlexContainerProps,
   FlexDirection,
   FlexItemProps,
+  FlowChanges,
   FocusNotifier,
   FocusOptions,
   focusRing,
@@ -6099,6 +6111,7 @@ import {
   FlexContainerProps,
   FlexDirection,
   FlexItemProps,
+  FlowChanges,
   FocusNotifier,
   FocusOptions,
   focusRing,
@@ -7274,6 +7287,7 @@ export {
   type FixedMetricsOptions,
   type FlexContainerProps,
   type FlexItemProps,
+  type FlowChanges,
   type FocusOptions,
   type FocusRingOptions,
   type FocusSource,
