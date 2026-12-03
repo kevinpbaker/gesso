@@ -213,6 +213,62 @@ describe('ParagraphTextMeasurer', () => {
 });
 
 /**
+ * Layout asks for a paragraph at the width its box may take, and paint
+ * at the width the box took (\`exactWidth\`), which for wrapped text is
+ * the same number. The two differ only where a word is wider than the
+ * width, which grows a loose paragraph and not an exact one, so the
+ * measurer hands one out for the other where none is. This lays out
+ * the second request again in a measurer that has never seen the
+ * first, and expects the same, either way round.
+ */
+describe('a paragraph asked for again at the same width, exact or not', () => {
+  const texts = [
+    'the quick brown fox jumps over the lazy dog',
+    'a supercalifragilisticexpialidocious word',
+    'trailing blanks   then more words   ',
+    '   leading blanks before a wrapped line',
+    'two hard lines\nthat wrap a little further',
+    'mixed\tblank and　ideographic spaces wrap'
+  ];
+  const variants: Partial<TextMeasureRequest>[] = [
+    {},
+    { wrap: 'char' },
+    { maxLines: 2, overflow: 'ellipsis' },
+    { letterSpacing: 1.5 },
+    { spans: [{ start: 0, end: 3, fontSize: 20 }] }
+  ];
+
+  it('is the paragraph a fresh layout of the second request gives', () => {
+    let reused = 0;
+    let declined = 0;
+    for (const text of texts) {
+      for (const variant of variants) {
+        for (const maxWidth of [30, 47.5, 60, 100, 1000]) {
+          for (const firstExact of [false, true]) {
+            const measurer = new CharacterCountTextMeasurer();
+            const first = measurer.layout({ text, fontSize: 10, ...variant, maxWidth, exactWidth: firstExact });
+            const request: TextMeasureRequest = { text, fontSize: 10, ...variant, maxWidth, exactWidth: !firstExact };
+            const second = measurer.layout(request);
+            const fresh = new CharacterCountTextMeasurer().layout(request);
+            expect(second, `${JSON.stringify(text)} ${JSON.stringify(variant)} ${maxWidth} ${firstExact}`).toEqual(
+              fresh
+            );
+            if (second === first) {
+              reused++;
+            } else {
+              declined++;
+            }
+          }
+        }
+      }
+    }
+    // Both happen, so neither half is vacuous.
+    expect(reused).toBeGreaterThan(100);
+    expect(declined).toBeGreaterThan(10);
+  });
+});
+
+/**
  * A paragraph that fits is handed out at other widths without being
  * laid out again, by the measurer and by the layout engine's per-node
  * memo. That is only sound if laying it out again would have produced

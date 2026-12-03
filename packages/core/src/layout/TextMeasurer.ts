@@ -531,6 +531,21 @@ export abstract class ParagraphTextMeasurer implements TextMeasurer, TextRunMeas
     if (fitted !== undefined && fitsWidth(fitted, request.maxWidth)) {
       return fitted;
     }
+    // The same request at the same width with `exactWidth` the other
+    // way: layout asks for wrapped text at the width its box may take,
+    // and paint at the width the box took, which is that number. The
+    // flag only stops a loose paragraph growing to a word wider than
+    // the width, so where none is (`minContentWidth`) the two are laid
+    // out alike. Asked for apart, every field on a long Calcwright sheet
+    // was laid out a second time in the frame that first drew it.
+    const maxWidth = request.maxWidth;
+    if (maxWidth !== undefined && maxWidth >= 0) {
+      const twin = this.paragraphs.get(`${maxWidth}\0${request.exactWidth === true ? '' : 1}\0${style}`);
+      if (twin !== undefined && twin.minContentWidth <= maxWidth) {
+        this.paragraphs.set(key, twin, request.text.length);
+        return twin;
+      }
+    }
     const paragraph = layoutParagraph(request, this);
     this.paragraphs.set(key, paragraph, request.text.length);
     if (layoutFitsAnyWidth(request, paragraph)) {
