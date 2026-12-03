@@ -42,7 +42,7 @@ import { ScaledImageCache } from '../ScaledImageCache';
 import { paintPictures, pictureScale } from '../PaintPicture';
 import type { PaintContext2D } from '../PaintTarget';
 import { PreciseContext } from './PreciseContext';
-import { offscreenLayerCanvas, placeLayer, ScrollLayerCache } from './ScrollLayers';
+import { offscreenLayerCanvas, placeLayer, SCROLL_LAYER_OVERSCAN, ScrollLayerCache } from './ScrollLayers';
 import { TextRasterCache } from './TextRasterCache';
 import { RasterCache } from './RasterCache';
 import { damageGroups, FrameDamage, SPILL, type FrameDamageStats } from '../FrameDamage';
@@ -96,6 +96,13 @@ export interface Canvas2DRendererOptions {
    */
   scrollLayerSettleFrames?: number;
   /**
+   * How tall each band painted ahead above and below a scroll layer's
+   * viewport is, as a share of the viewport's height. Defaults to
+   * \`SCROLL_LAYER_OVERSCAN\`; 0 gives a layer no bands, which most specs
+   * of the layers themselves pass.
+   */
+  scrollLayerOverscan?: number;
+  /**
    * Whether a node marked \`rasterize\` keeps its subtree as pixels.
    * Defaults to true; false draws it every frame. See \`RasterCache.ts\`.
    */
@@ -119,6 +126,13 @@ interface GroupLayer {
   ctx: PreciseContext;
   raw: Canvas2DContext;
 }
+
+/**
+ * Into how many pieces \`fillBands\` cuts a band's worth of rows a
+ * viewport tall: each is one walk, and the deadline is looked at
+ * between them.
+ */
+const BAND_STEPS = 8;
 
 /** How many layers built ahead a container may have dropped unused; see `buildLayerAhead`. */
 const MAX_UNUSED_AHEAD = 3;
@@ -274,6 +288,8 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** Whether scroll containers are kept as layers; see `Canvas2DRendererOptions.scrollLayers`. */
   private readonly scrollLayersOn: boolean;
+  /** See \`Canvas2DRendererOptions.scrollLayerOverscan\`. */
+  private readonly overscan: number;
 
   constructor(private readonly options: Canvas2DRendererOptions) {
     this.layers = new ScrollLayerCache(
@@ -285,6 +301,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // canvas, which is transparent, would be grayscale.
     const opaque = options.surface.opaque === true;
     this.scrollLayersOn = options.scrollLayers ?? !opaque;
+    this.overscan = Math.max(0, options.scrollLayerOverscan ?? SCROLL_LAYER_OVERSCAN);
     this.textCache =
       (options.textCache ?? !opaque) ? new TextRasterCache(options.createLayerCanvas ?? offscreenLayerCanvas) : null;
     this.rasters =
@@ -329,8 +346,10 @@ export class Canvas2DRenderer implements UiRenderer {
   /**
    * Between frames, until `deadline`: builds a scroll container's layer
    * ahead of its first scroll (`buildLayerAhead`), then makes the
-   * pictures of `paint` nodes about to scroll into view; true when it
-   * stopped with more to make. See `UiRenderer.prepareAhead`.
+   * the bands of the layers above and below their viewports
+   * (\`fillBands\`), then makes the pictures of `paint` nodes about to
+   * scroll into view; true when it stopped with more to make. See
+   * `UiRenderer.prepareAhead`.
    *
    * **Why.** A painter runs the first time its node is drawn, and a
    * picture is drawn first in the frame it scrolls into view: a plot or
@@ -353,7 +372,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * drawn the way it was before there was a `prepareAhead`.
    */
   prepareAhead(layout: LayoutReader, deadline: number, clock: () => number = () => performance.now()): boolean {
-    if (this.buildLayerAhead(layout, deadline, clock)) {
+    if (this.buildLayerAhead(layout, deadline, clock) || this.fillBands(layout, deadline, clock)) {
       return true;
     }
     const nodes = layout.allPaintNodes?.();
@@ -419,8 +438,10 @@ export class Canvas2DRenderer implements UiRenderer {
    * nothing.
    *
    * **Which, and how often.** The candidates, largest first, as long as
-   * the layers waiting ahead together cover no more than the surface:
-   * each is two canvases the size of its viewport. A container that
+   * the layers waiting ahead together cover no more than the surface
+   * and its bands: each is two canvases the size of its viewport and
+   * bands. Only the viewport is painted here; the bands are
+   * \`fillBands\`'s, after. A container that
    * scrolls along with another (a gutter following a page) is a
    * candidate too, and its first frames were the same cost. One dropped before it served a scroll is common enough —
    * the app opened another document, or hid the container for a frame —
@@ -432,7 +453,7 @@ export class Canvas2DRenderer implements UiRenderer {
   private buildLayerAhead(layout: LayoutReader, deadline: number, clock: () => number): boolean {
     const context = this.lastContext;
     const candidates = this.layerCandidates;
-    let room = this.surface.physicalWidth * this.surface.physicalHeight;
+    let room = this.surface.physicalWidth * this.surface.physicalHeight * (1 + 2 * this.overscan);
     for (const node of this.layersAhead) {
       const layer = this.layers.get(node);
       if (layer === undefined) {
@@ -455,7 +476,8 @@ export class Canvas2DRenderer implements UiRenderer {
       )
       .sort((a, b) => b[1].placement.width * b[1].placement.height - a[1].placement.width * a[1].placement.height);
     for (const [node, { placement, rec }] of wanted) {
-      const area = placement.width * placement.height;
+      const band = this.bandFor(rec, placement);
+      const area = placement.width * (placement.height + 2 * band);
       if (area > room || !this.layers.mayBuildAhead(node)) {
         candidates.delete(node);
         continue;
@@ -464,7 +486,7 @@ export class Canvas2DRenderer implements UiRenderer {
         return true;
       }
       candidates.delete(node);
-      const layer = this.layers.create(node, placement, rec);
+      const layer = this.layers.create(node, placement, rec, band);
       if (layer === null) {
         continue;
       }
@@ -486,6 +508,53 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     candidates.clear();
     return false;
+  }
+
+  /**
+   * Paints the bands of the layers above and below their viewports, a
+   * few rows a walk, until \`deadline\`; true when it stopped with rows
+   * still to paint. See \`SCROLL_LAYER_OVERSCAN\` for why.
+   *
+   * Painted with the last frame's context, as a layer built ahead is:
+   * the next frame's changes are drawn over it as damage, the band rows
+   * included once they are right. Something met there that a layer
+   * cannot keep refuses the layer, as in a frame.
+   */
+  private fillBands(layout: LayoutReader, deadline: number, clock: () => number): boolean {
+    const context = this.lastContext;
+    if (context === null || this.disposed || !this.layers.idle) {
+      return false;
+    }
+    for (const [node, layer] of this.layers.unfilled()) {
+      const rec = layout.recordFor(node);
+      if (rec === undefined) {
+        continue;
+      }
+      const rows = Math.max(1, Math.ceil(layer.viewHeight / BAND_STEPS));
+      for (let band = this.layers.nextBand(layer, rows); band !== null; band = this.layers.nextBand(layer, rows)) {
+        if (clock() >= deadline) {
+          return true;
+        }
+        const front = layer.frontContext;
+        front.setTransform(1, 0, 0, 1, 0, 0);
+        front.clearRect(band.x, band.y, band.width, band.height);
+        const volatileBefore = this.volatileDraws;
+        const liftedBefore = this.liftedPass.length;
+        this.paintLayer(layer, [band], node, rec, context);
+        this.layers.painted(layer, band);
+        if (this.volatileDraws !== volatileBefore || this.liftedPass.length !== liftedBefore) {
+          this.liftedPass.length = liftedBefore;
+          this.layers.refuse(node);
+          break;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** How many rows each band of a new layer for the container has: none for one that does not scroll vertically. */
+  private bandFor(rec: LayoutRecord, placement: LayerPlacement): number {
+    return rec.contentHeight > rec.height + 0.5 ? Math.round(this.overscan * placement.height) : 0;
   }
 
   /** The last frame's context, which `prepareAhead` walks a layer with. */
@@ -1704,7 +1773,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         return false;
       }
-      const created = layers.create(node, placement, rec);
+      const created = layers.create(node, placement, rec, this.bandFor(rec, placement));
       if (created === null) {
         return false;
       }
@@ -1730,19 +1799,18 @@ export class Canvas2DRenderer implements UiRenderer {
         this.aheadUnused.delete(node);
         this.layersAhead.delete(node);
       }
-      // Changed items' old pixels go first; a strip a scroll exposed is
-      // clear already.
+      // Changed items' old pixels go first, and whatever a band row not
+      // painted yet held where a strip now is.
       const damage = layers.damage(layer, node, context.layout);
-      const wrong = damage === 'all' ? [{ x: 0, y: 0, width: layer.width, height: layer.height }] : damage;
-      if (wrong.length > 0) {
+      const wrong = damage === 'all' ? [layers.narrow(layer)] : damage;
+      const paint = [...strips, ...wrong];
+      if (paint.length > 0) {
         const front = layer.frontContext;
         front.setTransform(1, 0, 0, 1, 0, 0);
-        for (const rect of wrong) {
+        for (const rect of paint) {
           front.clearRect(rect.x, rect.y, rect.width, rect.height);
         }
-      }
-      if (strips.length > 0 || wrong.length > 0) {
-        this.paintLayer(layer, [...strips, ...wrong], node, rec, context);
+        this.paintLayer(layer, paint, node, rec, context);
       }
     }
     layers.remember(layer, node, context.layout);
@@ -1751,7 +1819,15 @@ export class Canvas2DRenderer implements UiRenderer {
     layers.stats.composited++;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(layer.front as unknown as OffscreenCanvas, placement.x, placement.y, layer.width, layer.height);
+    // The bands land above and below the viewport, outside the
+    // container's clip, so only the viewport reaches the frame.
+    ctx.drawImage(
+      layer.front as unknown as OffscreenCanvas,
+      placement.x,
+      placement.y - layer.top,
+      layer.width,
+      layer.height
+    );
     ctx.restore();
 
     // Drawn correctly for this frame either way. What is decided here is
@@ -1827,7 +1903,8 @@ export class Canvas2DRenderer implements UiRenderer {
       lctx.clip();
     }
     const dpr = layer.dpr;
-    lctx.setTransform(dpr, 0, 0, dpr, layer.offsetX, layer.offsetY);
+    const originY = layer.offsetY + layer.top;
+    lctx.setTransform(dpr, 0, 0, dpr, layer.offsetX, originY);
     lctx.translate(-layer.scrollX, -layer.scrollY);
 
     const savedCullX = this.cullX;
@@ -1859,10 +1936,14 @@ export class Canvas2DRenderer implements UiRenderer {
         right = Math.max(right, strip.x + strip.width);
         bottom = Math.max(bottom, strip.y + strip.height);
       }
+      // Down to the layer's edges rather than the viewport's: a band's
+      // rows lie past the viewport.
+      const layerTop = this.cullY - layer.top / dpr;
+      const layerBottom = this.cullY + this.cullHeight + (layer.height - layer.top - layer.viewHeight) / dpr;
       const x0 = Math.max(this.cullX, (left - layer.offsetX) / dpr + layer.scrollX - SPILL);
-      const y0 = Math.max(this.cullY, (top - layer.offsetY) / dpr + layer.scrollY - SPILL);
+      const y0 = Math.max(layerTop, (top - originY) / dpr + layer.scrollY - SPILL);
       const x1 = Math.min(this.cullX + this.cullWidth, (right - layer.offsetX) / dpr + layer.scrollX + SPILL);
-      const y1 = Math.min(this.cullY + this.cullHeight, (bottom - layer.offsetY) / dpr + layer.scrollY + SPILL);
+      const y1 = Math.min(layerBottom, (bottom - originY) / dpr + layer.scrollY + SPILL);
       this.cullX = x0;
       this.cullY = y0;
       this.cullWidth = Math.max(0, x1 - x0);

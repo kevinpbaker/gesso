@@ -3914,6 +3914,7 @@ interface Canvas2DRendererOptions {
   createLayerCanvas?: LayerCanvasFactory;
   textCache?: boolean;
   scrollLayerSettleFrames?: number;
+  scrollLayerOverscan?: number;
   rasterCache?: boolean;
   rasterSettleMs?: number;
   dirtyRects?: boolean;
@@ -3945,6 +3946,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly groups;
   private groupDepth;
   private readonly scrollLayersOn;
+  private readonly overscan;
   constructor(options: Canvas2DRendererOptions);
   private readonly rasters;
   private rasterDepth;
@@ -3956,6 +3958,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   nextRepaint(): number | undefined;
   prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean;
   private buildLayerAhead;
+  private fillBands;
+  private bandFor;
   private lastContext;
   private readonly layerCandidates;
   private readonly layersAhead;

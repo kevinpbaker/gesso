@@ -61,6 +61,17 @@ import type { CanvasHost } from './CanvasSurface';
  * and shrinks spacers off screen, so what it redraws is the strip. Only
  * what reaches the strips is walked, a \`SPILL\` past them.
  *
+ * **What it paints ahead.** A layer for a container that scrolls
+ * vertically is taller than the viewport by a band above and below it
+ * (see \`SCROLL_LAYER_OVERSCAN\`), painted between frames, a few rows at
+ * a time, starting on the side the last scroll was heading. A frame
+ * copies only the viewport out of it, and a scroll whose strip is
+ * already painted in a band paints nothing. The rows a layer holds
+ * right are one run, \`validTop\` to \`validBottom\`, which always
+ * takes in the viewport after a frame: a scroll moves it with the
+ * pixels, a strip it uncovers is painted in the frame, and damage is
+ * painted only where it lands inside it.
+ *
  * Anything else, and the container is drawn directly, exactly as it
  * was before layers existed. The first frame a container scrolls on
  * pays for the layer — its content drawn into it, then the copy onto
@@ -123,6 +134,26 @@ const MAX_LAYERS = 4;
  */
 export const SCROLL_LAYER_SETTLE_FRAMES = 3;
 
+/**
+ * How tall each band painted ahead above and below a layer's viewport
+ * is, as a share of the viewport's height. See "What it paints ahead"
+ * above.
+ *
+ * **Why.** A strip a scroll uncovers was painted inside the frame that
+ * uncovered it: on a long Calcwright sheet 56 to 64 ms a pass, spread
+ * over the frames, most of it text drawn and pictures copied the first
+ * time each came into view. No cache removes a first time; painting
+ * the rows before they are shown moves it out of the frame, into the
+ * gap after it.
+ *
+ * **How much.** Each band costs a quarter of the viewport's pixels
+ * twice over (the front canvas and the back one a shift copies into),
+ * and a shift copies the bands too. A quarter of a screen is many
+ * frames of an ordinary scroll, and the gap after each frame paints
+ * more rows than that frame used.
+ */
+export const SCROLL_LAYER_OVERSCAN = 0.25;
+
 /** Where a container's viewport lands in device pixels this frame. */
 export interface LayerPlacement {
   /** The whole-pixel rectangle the layer covers on the surface. */
@@ -154,7 +185,22 @@ export interface ScrollLayer {
   back: CanvasHost;
   backContext: Canvas2DContext;
   width: number;
+  /** The whole canvas's height: the viewport's and both bands'. */
   height: number;
+  /** The rows above the viewport: the top band's height. The bottom band is as tall. */
+  top: number;
+  /** The viewport's height in rows; it starts at \`top\`. */
+  viewHeight: number;
+  /**
+   * The rows that hold what the content shows at the layer's offset,
+   * \`validTop\` up to \`validBottom\`: one run, which takes in the
+   * viewport after every frame and grows into the bands between frames.
+   * Rows outside it may hold anything.
+   */
+  validTop: number;
+  validBottom: number;
+  /** Which way the last scroll went: 1 down the content, -1 up, 0 not yet. Its band is painted first. */
+  heading: number;
   offsetX: number;
   offsetY: number;
   dpr: number;
@@ -341,6 +387,48 @@ export class ScrollLayerCache {
     return this.layers.get(node);
   }
 
+  /** Whether the last frame vouched for what changed and is over: layers may be worked on between frames. */
+  get idle(): boolean {
+    return this.frame !== null && !this.open;
+  }
+
+  /** The layers with band rows not painted yet. */
+  unfilled(): [UiNode, ScrollLayer][] {
+    return [...this.layers].filter(([, layer]) => layer.validTop > 0 || layer.validBottom < layer.height);
+  }
+
+  /**
+   * The next rows of a band to paint, at most \`rows\` of them, next to
+   * the run already right and on the side the last scroll was heading
+   * first; null when both bands are painted.
+   */
+  nextBand(layer: ScrollLayer, rows: number): LayerRect | null {
+    const below = layer.validBottom < layer.height;
+    const above = layer.validTop > 0;
+    if (below && (layer.heading >= 0 || !above)) {
+      const y = layer.validBottom;
+      return { x: 0, y, width: layer.width, height: Math.min(rows, layer.height - y) };
+    }
+    if (above) {
+      const y = Math.max(0, layer.validTop - rows);
+      return { x: 0, y, width: layer.width, height: layer.validTop - y };
+    }
+    return null;
+  }
+
+  /** Takes rows painted next to the run already right into it. */
+  painted(layer: ScrollLayer, rows: LayerRect): void {
+    layer.validTop = Math.min(layer.validTop, rows.y);
+    layer.validBottom = Math.max(layer.validBottom, rows.y + rows.height);
+  }
+
+  /** The viewport's rows, alone the ones right from now: what a frame paints when damage covers most of the layer. */
+  narrow(layer: ScrollLayer): LayerRect {
+    layer.validTop = layer.top;
+    layer.validBottom = layer.top + layer.viewHeight;
+    return { x: 0, y: layer.top, width: layer.width, height: layer.viewHeight };
+  }
+
   /**
    * Whether a container may be given a layer between frames, ahead of
    * its first scroll (see `Canvas2DRenderer.prepareAhead`): the last
@@ -387,10 +475,15 @@ export class ScrollLayerCache {
     return true;
   }
 
-  /** A new layer for the placement, or null where no canvas could be had. */
-  create(node: UiNode, placement: LayerPlacement, rec: LayoutRecord): ScrollLayer | null {
-    const front = this.createCanvas(placement.width, placement.height);
-    const back = front === null ? null : this.createCanvas(placement.width, placement.height);
+  /**
+   * A new layer for the placement, \`band\` rows taller above and below
+   * it, or null where no canvas could be had. Only its viewport counts
+   * as right: the caller paints that at once, and the bands later.
+   */
+  create(node: UiNode, placement: LayerPlacement, rec: LayoutRecord, band = 0): ScrollLayer | null {
+    const height = placement.height + 2 * band;
+    const front = this.createCanvas(placement.width, height);
+    const back = front === null ? null : this.createCanvas(placement.width, height);
     const frontContext = front?.getContext('2d') as Canvas2DContext | null | undefined;
     const backContext = back?.getContext('2d') as Canvas2DContext | null | undefined;
     if (front === null || back === null || !frontContext || !backContext) {
@@ -402,7 +495,12 @@ export class ScrollLayerCache {
       back,
       backContext,
       width: placement.width,
-      height: placement.height,
+      height,
+      top: band,
+      viewHeight: placement.height,
+      validTop: band,
+      validBottom: band + placement.height,
+      heading: 0,
       offsetX: placement.offsetX,
       offsetY: placement.offsetY,
       dpr: this.dpr,
@@ -426,7 +524,7 @@ export class ScrollLayerCache {
       !contextLost(layer.frontContext) &&
       !contextLost(layer.backContext) &&
       layer.width === placement.width &&
-      layer.height === placement.height &&
+      layer.viewHeight === placement.height &&
       layer.dpr === this.dpr &&
       Math.abs(layer.offsetX - placement.offsetX) < EPSILON &&
       Math.abs(layer.offsetY - placement.offsetY) < EPSILON
@@ -435,10 +533,13 @@ export class ScrollLayerCache {
 
   /**
    * Moves the layer's pixels to follow the record's scroll offset, and
-   * returns the strips that came into view and need painting — none
-   * when it did not scroll, the whole layer when it scrolled further
-   * than it is wide. Null when the scroll was not a whole number of
-   * device pixels, which a copy cannot follow without resampling.
+   * returns the strips of the viewport that are not right and need
+   * painting now — none when it did not scroll or a band held what came
+   * into view, the whole viewport when it scrolled further than the
+   * layer is tall. Null when the scroll was not a whole number of device
+   * pixels, which a copy cannot follow without resampling. Every row of
+   * the viewport counts as right afterwards, since the caller clears and
+   * paints the strips.
    */
   shift(layer: ScrollLayer, rec: LayoutRecord): LayerRect[] | null {
     // The offset as the frame draws it, on a whole device pixel (see
@@ -459,10 +560,16 @@ export class ScrollLayerCache {
     // the strips must be painted at that offset to meet them seamlessly.
     layer.scrollX -= dx / layer.dpr;
     layer.scrollY -= dy / layer.dpr;
-    const { width, height } = layer;
+    if (dy !== 0) {
+      layer.heading = dy < 0 ? 1 : -1;
+    }
+    const { width, height, top, viewHeight } = layer;
+    const bottom = top + viewHeight;
     if (Math.abs(dx) >= width || Math.abs(dy) >= height) {
-      clearLayer(layer.frontContext, width, height);
-      return [{ x: 0, y: 0, width, height }];
+      // Nothing kept is right; the caller clears the viewport it paints.
+      layer.validTop = top;
+      layer.validBottom = bottom;
+      return [{ x: 0, y: top, width, height: viewHeight }];
     }
     // Into the back canvas and swapped, rather than drawn onto itself:
     // a canvas drawn onto itself is snapshotted first by every engine,
@@ -473,27 +580,47 @@ export class ScrollLayerCache {
     [layer.front, layer.back] = [layer.back, layer.front];
     [layer.frontContext, layer.backContext] = [layer.backContext, layer.frontContext];
     this.stats.shifted++;
+    let validTop = Math.max(0, layer.validTop + dy);
+    let validBottom = Math.min(height, layer.validBottom + dy);
     const strips: LayerRect[] = [];
+    let left = 0;
+    let across = width;
     if (dx !== 0) {
-      strips.push({ x: dx > 0 ? 0 : width + dx, y: 0, width: Math.abs(dx), height });
-    }
-    if (dy !== 0) {
+      strips.push({ x: dx > 0 ? 0 : width + dx, y: top, width: Math.abs(dx), height: viewHeight });
+      // The column a sideways scroll uncovered is painted down the
+      // viewport only, so the bands are no longer right across.
+      validTop = Math.max(validTop, top);
+      validBottom = Math.min(validBottom, bottom);
       // Beside the column strip rather than across it, so no pixel is
       // painted twice.
-      strips.push({
-        x: dx > 0 ? dx : 0,
-        y: dy > 0 ? 0 : height + dy,
-        width: width - Math.abs(dx),
-        height: Math.abs(dy)
-      });
+      left = dx > 0 ? dx : 0;
+      across = width - Math.abs(dx);
     }
+    if (validTop >= validBottom || validBottom <= top || validTop >= bottom) {
+      strips.push({ x: left, y: top, width: across, height: viewHeight });
+      validTop = top;
+      validBottom = bottom;
+    } else {
+      if (validTop > top) {
+        strips.push({ x: left, y: top, width: across, height: validTop - top });
+        validTop = top;
+      }
+      if (validBottom < bottom) {
+        strips.push({ x: left, y: validBottom, width: across, height: bottom - validBottom });
+        validBottom = bottom;
+      }
+    }
+    layer.validTop = validTop;
+    layer.validBottom = validBottom;
     return strips;
   }
 
   /**
    * The parts of a layer this frame's changes inside the container left
    * wrong, in the layer's pixels, or \`'all'\` when that is most of it.
-   * Called after \`shift\`, so the layer's offset is the frame's.
+   * Called after \`shift\`, so the layer's offset is the frame's. Only
+   * the rows right so far count (see \`validTop\`): damage in a band row
+   * not painted yet is painted with the band.
    *
    * Judged item by item, an item being one of the container's children
    * (through any fragments): a lazy list's row, say. An item added,
@@ -622,7 +749,7 @@ export class ScrollLayerCache {
         area += rect.width * rect.height;
       }
     }
-    return area > layer.width * layer.height * MOSTLY ? 'all' : rects;
+    return area > layer.width * (layer.validBottom - layer.validTop) * MOSTLY ? 'all' : rects;
   }
 
   /** Notes where the container's items are, for the next frame's \`damage\`. */
@@ -638,16 +765,14 @@ export class ScrollLayerCache {
     layer.stuck = stuckIn(container, layout) ?? new Map();
   }
 
-  /** An item's box in the layer's pixels, widened for what paints past it, or null off the layer. */
+  /** An item's box in the layer's pixels, widened for what paints past it, or null off the rows right so far. */
   private toLayer(layer: ScrollLayer, box: ItemBox): LayerRect | null {
     const dpr = layer.dpr;
+    const originY = layer.offsetY + layer.top;
     const left = Math.max(0, Math.floor(layer.offsetX + dpr * (box.x - layer.scrollX - SPILL)));
-    const top = Math.max(0, Math.floor(layer.offsetY + dpr * (box.y - layer.scrollY - SPILL)));
+    const top = Math.max(layer.validTop, Math.floor(originY + dpr * (box.y - layer.scrollY - SPILL)));
     const right = Math.min(layer.width, Math.ceil(layer.offsetX + dpr * (box.x + box.width - layer.scrollX + SPILL)));
-    const bottom = Math.min(
-      layer.height,
-      Math.ceil(layer.offsetY + dpr * (box.y + box.height - layer.scrollY + SPILL))
-    );
+    const bottom = Math.min(layer.validBottom, Math.ceil(originY + dpr * (box.y + box.height - layer.scrollY + SPILL)));
     return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
   }
 

@@ -55,7 +55,14 @@ describe('scroll layers', () => {
   const constraints = Constraints.tight(400, 300);
 
   function setup(
-    options: { dpr?: number; scrollLayers?: boolean; left?: number; settle?: number; wrap?: boolean } = {}
+    options: {
+      dpr?: number;
+      scrollLayers?: boolean;
+      left?: number;
+      settle?: number;
+      wrap?: boolean;
+      overscan?: number;
+    } = {}
   ): void {
     graph = new UiGraph();
     const measurer = new CharacterCountTextMeasurer();
@@ -72,6 +79,9 @@ describe('scroll layers', () => {
       // These specs are about what a layer does once it exists; when to
       // build one is the settle spec's, at the default.
       scrollLayerSettleFrames: options.settle ?? 1,
+      // No bands, so a layer is its viewport; the bands are their own
+      // describe's.
+      scrollLayerOverscan: options.overscan ?? 0,
       createLayerCanvas: (width, height) => {
         const layerContext = new TransformingContext();
         const layer: FakeLayer = {
@@ -280,6 +290,117 @@ describe('scroll layers', () => {
       frame();
       renderer.prepareAhead(engine, Infinity);
       expect(layers.length).toBe(10);
+    });
+  });
+
+  describe('with bands painted ahead above and below the viewport', () => {
+    // A band half the viewport's 100 pixels: the layer is 200 tall, its
+    // viewport rows 50 to 150.
+    beforeEach(() => setup({ overscan: 0.5 }));
+
+    /** Forgets what every layer canvas was asked to draw so far. */
+    function forgetLayerCalls(): void {
+      for (const layer of layers) {
+        layer.context.calls.length = 0;
+      }
+    }
+
+    it('is taller than the viewport by both bands, paints only the viewport in the frame, and copies only the viewport onto it', () => {
+      frame();
+      scrollTo(10);
+      expect(layers.map(layer => [layer.width, layer.height])).toEqual([
+        [200, 200],
+        [200, 200]
+      ]);
+      // Rows 0..3 cover 10..110 of the content: the viewport, no more.
+      expect(callsOf(layers[0]!.context, 'fillRect').length).toBe(4);
+      // Drawn from 50 pixels above the viewport; the container's clip
+      // keeps the bands off the frame.
+      expect(composites()).toEqual([[layers[0], 0, -50, 200, 200]]);
+    });
+
+    it('paints the bands between frames, so a scroll they cover paints nothing in its frame', () => {
+      frame();
+      scrollTo(10);
+      expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
+
+      scrollTo(25);
+      expect(renderer.scrollLayerStats.shifted).toBe(1);
+      expect(directRowFills()).toEqual([]);
+      expect(callArgs(layers[1]!.context, 'drawImage')).toEqual([[layers[0], 0, -15, 200, 200]]);
+      expect(callArgs(layers[1]!.context, 'rect')).toEqual([]);
+      expect(callsOf(layers[1]!.context, 'fillRect')).toEqual([]);
+      expect(composites()).toEqual([[layers[1], 0, -50, 200, 200]]);
+    });
+
+    it('paints in the frame the strip of a scroll no band covered yet', () => {
+      frame();
+      scrollTo(10);
+      scrollTo(25);
+      expect(callArgs(layers[1]!.context, 'rect')).toEqual([[0, 135, 200, 15]]);
+    });
+
+    it('paints the band the last scroll was heading for first, a few rows a walk until the deadline', () => {
+      frame();
+      scrollTo(100);
+      scrollTo(90);
+      forgetLayerCalls();
+      let now = 0;
+      // Room for one walk: an eighth of the viewport, rounded up.
+      expect(renderer.prepareAhead(engine, 1, () => now++)).toBe(true);
+      expect(callArgs(layers[1]!.context, 'rect')).toEqual([[0, 37, 200, 13]]);
+      expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
+    });
+
+    it('paints damage in band rows already painted, and leaves it in rows not painted yet to the band', () => {
+      frame();
+      scrollTo(10);
+      // Row 1 changes on screen as well, at 30..60 of the content, band
+      // rows 70..100 widened by what a row may paint past its box: a
+      // frame whose damage stays off the viewport does not walk the
+      // container, and drops its layer as before bands.
+      // Row 5, 150..180 of the content, is band rows 190..220: not
+      // painted yet, so nothing is drawn for it now.
+      set(rows[1]!, 'backgroundColor', '#abcdef');
+      set(rows[5]!, 'backgroundColor', '#abcdef');
+      frame();
+      expect(callArgs(layers[0]!.context, 'rect')).toEqual([[0, 62, 200, 46]]);
+
+      renderer.prepareAhead(engine, Infinity);
+      // Row 4, 120..150 of the content, is band rows 160..190: painted.
+      set(rows[1]!, 'backgroundColor', '#fedcba');
+      set(rows[4]!, 'backgroundColor', '#fedcba');
+      frame();
+      expect(renderer.scrollLayerStats.dropped).toBe(0);
+      expect(callArgs(layers[0]!.context, 'rect')).toEqual([
+        [0, 62, 200, 46],
+        [0, 152, 200, 46]
+      ]);
+    });
+
+    it('refuses the layer when a band holds something following the clock', () => {
+      // A nested scroll container with its scrollbar still fading, below
+      // the viewport: rows 0..3 and then it, at 120..140 of the content.
+      const inner = graph.createNode('inner', UiNodeType.ScrollView);
+      set(inner, 'height', 20);
+      set(inner, 'flexShrink', 0);
+      const tall = graph.createNode('tall', UiNodeType.Box);
+      set(tall, 'height', 80);
+      set(tall, 'flexShrink', 0);
+      graph.appendChild(inner, tall);
+      graph.insertBefore(scroll, inner, rows[4]!);
+      frame();
+      set(inner, 'scrollY', 5);
+      frame({ now: 0 });
+      set(scroll, 'scrollY', 2);
+      frame({ now: 0 });
+      expect(renderer.scrollLayerStats.built).toBe(1);
+      expect(renderer.scrollLayerStats.dropped).toBe(0);
+
+      renderer.resetScrollLayerStats();
+      renderer.prepareAhead(engine, Infinity);
+      expect(renderer.scrollLayerStats.dropped).toBe(1);
+      expect(layers[0]!.width).toBe(0);
     });
   });
 
