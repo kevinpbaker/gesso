@@ -50,7 +50,7 @@ import { UiFrame } from '../../scheduler/UiFrame';
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import { layerRegion, opacityNeedsLayer } from '../GroupOpacity';
 import { parseTransform } from '../../properties/UiTransform';
-import type { LayerCanvasFactory, LayerRect, ScrollLayer, ScrollLayerStats } from './ScrollLayers';
+import type { LayerCanvasFactory, LayerPlacement, LayerRect, ScrollLayer, ScrollLayerStats } from './ScrollLayers';
 
 export interface Canvas2DRendererOptions {
   /**
@@ -119,6 +119,9 @@ interface GroupLayer {
   ctx: PreciseContext;
   raw: Canvas2DContext;
 }
+
+/** How many layers built ahead a container may have dropped unused; see `buildLayerAhead`. */
+const MAX_UNUSED_AHEAD = 3;
 
 /** How far past the visible surface, in screens, `prepareAhead` makes pictures. */
 const AHEAD_SCREENS = 1;
@@ -324,9 +327,10 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
-   * Makes the pictures of `paint` nodes about to scroll into view,
-   * between frames, until `deadline`; true when it stopped with more to
-   * make. See `UiRenderer.prepareAhead`.
+   * Between frames, until `deadline`: builds a scroll container's layer
+   * ahead of its first scroll (`buildLayerAhead`), then makes the
+   * pictures of `paint` nodes about to scroll into view; true when it
+   * stopped with more to make. See `UiRenderer.prepareAhead`.
    *
    * **Why.** A painter runs the first time its node is drawn, and a
    * picture is drawn first in the frame it scrolls into view: a plot or
@@ -349,6 +353,9 @@ export class Canvas2DRenderer implements UiRenderer {
    * drawn the way it was before there was a `prepareAhead`.
    */
   prepareAhead(layout: LayoutReader, deadline: number, clock: () => number = () => performance.now()): boolean {
+    if (this.buildLayerAhead(layout, deadline, clock)) {
+      return true;
+    }
     const nodes = layout.allPaintNodes?.();
     if (nodes === undefined || nodes.size === 0 || layout.screenBox === undefined) {
       return false;
@@ -395,6 +402,108 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     return false;
   }
+
+  /**
+   * Gives the scroll containers the last frame drew directly a layer
+   * now, between frames, so that their first scroll copies the layer
+   * and paints the strip it exposed; true when the deadline stopped it
+   * with more to build. See `prepareAhead`.
+   *
+   * **Why.** A container gets a layer only once it has scrolled for
+   * `SCROLL_LAYER_SETTLE_FRAMES` frames running, so the first frames of
+   * the first scroll each drew its whole viewport directly and the last
+   * of them drew it again into the new layer: 4 to 8 ms each on a long
+   * Calcwright sheet, where every later frame of a scroll is 1 or 2.
+   * The settle rule is about frames: a layer built in one and dropped
+   * by the next is paid for inside both. Built here it costs a frame
+   * nothing.
+   *
+   * **Which, and how often.** The candidates, largest first, as long as
+   * the layers waiting ahead together cover no more than the surface:
+   * each is two canvases the size of its viewport. A container that
+   * scrolls along with another (a gutter following a page) is a
+   * candidate too, and its first frames were the same cost. One dropped before it served a scroll is common enough —
+   * the app opened another document, or hid the container for a frame —
+   * but a container whose layers built ahead keep being dropped is
+   * given no more, after `MAX_UNUSED_AHEAD`, until a scroll has used a
+   * layer there. One that holds something a layer cannot keep is
+   * refused at once, as in a frame.
+   */
+  private buildLayerAhead(layout: LayoutReader, deadline: number, clock: () => number): boolean {
+    const context = this.lastContext;
+    const candidates = this.layerCandidates;
+    let room = this.surface.physicalWidth * this.surface.physicalHeight;
+    for (const node of this.layersAhead) {
+      const layer = this.layers.get(node);
+      if (layer === undefined) {
+        // Dropped before it served a scroll.
+        this.aheadUnused.set(node, (this.aheadUnused.get(node) ?? 0) + 1);
+        this.layersAhead.delete(node);
+      } else {
+        room -= layer.width * layer.height;
+      }
+    }
+    if (context === null || candidates.size === 0 || this.disposed) {
+      return false;
+    }
+    const wanted = [...candidates]
+      .filter(
+        ([node, { rec }]) =>
+          layout.recordFor(node) === rec &&
+          (this.aheadUnused.get(node) ?? 0) < MAX_UNUSED_AHEAD &&
+          this.layers.mayBuildAhead(node)
+      )
+      .sort((a, b) => b[1].placement.width * b[1].placement.height - a[1].placement.width * a[1].placement.height);
+    for (const [node, { placement, rec }] of wanted) {
+      const area = placement.width * placement.height;
+      if (area > room || !this.layers.mayBuildAhead(node)) {
+        candidates.delete(node);
+        continue;
+      }
+      if (clock() >= deadline) {
+        return true;
+      }
+      candidates.delete(node);
+      const layer = this.layers.create(node, placement, rec);
+      if (layer === null) {
+        continue;
+      }
+      room -= area;
+      this.layersAhead.add(node);
+      const volatileBefore = this.volatileDraws;
+      const liftedBefore = this.liftedPass.length;
+      this.paintLayer(layer, null, node, rec, context);
+      this.layers.remember(layer, node, context.layout);
+      // Not composited yet: the next frame that reaches it brings it up
+      // to date and copies it, as for any layer a frame left standing.
+      layer.used = false;
+      if (this.volatileDraws !== volatileBefore || this.liftedPass.length !== liftedBefore) {
+        // Something in it follows the clock, or is drawn outside it.
+        this.liftedPass.length = liftedBefore;
+        this.layers.refuse(node);
+        this.layersAhead.delete(node);
+      }
+    }
+    candidates.clear();
+    return false;
+  }
+
+  /** The last frame's context, which `prepareAhead` walks a layer with. */
+  private lastContext: RenderContext | null = null;
+  /**
+   * Scroll containers the last frame drew directly, for want of a
+   * layer, that have something to scroll: what `prepareAhead` may build
+   * a layer for, where the frame placed them.
+   */
+  private readonly layerCandidates = new Map<UiNode, { placement: LayerPlacement; rec: LayoutRecord }>();
+  /** The containers whose layers were built ahead and have not served a scroll yet. */
+  private readonly layersAhead = new Set<UiNode>();
+  /**
+   * How many layers built ahead each container has had dropped before
+   * they served a scroll. At `MAX_UNUSED_AHEAD` it is given no more
+   * until a scroll has used a layer there.
+   */
+  private readonly aheadUnused = new WeakMap<UiNode, number>();
 
   /** `prepareAhead`'s turns, and the turn each far node is next looked at. */
   private aheadTurn = 0;
@@ -484,6 +593,8 @@ export class Canvas2DRenderer implements UiRenderer {
     // layer kept of it is a direct draw, which a whole frame would now
     // draw as a copy (see `TextRasterCache`).
     const frameContext = withRepainted(context, this.textCache?.beginFrame());
+    this.lastContext = frameContext;
+    this.layerCandidates.clear();
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
     this.liftedDrawn = [];
     this.boundaryLiftedDrawn = false;
@@ -1588,6 +1699,9 @@ export class Canvas2DRenderer implements UiRenderer {
     const liftedBefore = this.liftedPass.length;
     if (layer === undefined) {
       if (!layers.wants(node)) {
+        if (rec.contentHeight > rec.height + 0.5 || rec.contentWidth > rec.width + 0.5) {
+          this.layerCandidates.set(node, { placement, rec });
+        }
         return false;
       }
       const created = layers.create(node, placement, rec);
@@ -1609,6 +1723,12 @@ export class Canvas2DRenderer implements UiRenderer {
       if (strips === null) {
         layers.drop(node);
         return false;
+      }
+      if (strips.length > 0) {
+        // A layer has served a scroll here: one built ahead was worth
+        // it, and this container may be given one ahead again.
+        this.aheadUnused.delete(node);
+        this.layersAhead.delete(node);
       }
       // Changed items' old pixels go first; a strip a scroll exposed is
       // clear already.

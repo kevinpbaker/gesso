@@ -342,6 +342,23 @@ export class ScrollLayerCache {
   }
 
   /**
+   * Whether a container may be given a layer between frames, ahead of
+   * its first scroll (see `Canvas2DRenderer.prepareAhead`): the last
+   * frame vouched for what changed and is over, the container has no
+   * layer, there is room for one, and it has not just shown it holds
+   * something a layer cannot.
+   */
+  mayBuildAhead(node: UiNode): boolean {
+    return (
+      this.frame !== null &&
+      !this.open &&
+      !this.layers.has(node) &&
+      this.layers.size < MAX_LAYERS &&
+      !this.refused.has(node)
+    );
+  }
+
+  /**
    * Whether a container with no layer should get one now: it has
    * scrolled on the last few frames running with nothing above it
    * changing, which is the evidence a layer would be kept, and it has

@@ -3955,6 +3955,11 @@ declare class Canvas2DRenderer implements UiRenderer {
   resetDamageStats(): void;
   nextRepaint(): number | undefined;
   prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean;
+  private buildLayerAhead;
+  private lastContext;
+  private readonly layerCandidates;
+  private readonly layersAhead;
+  private readonly aheadUnused;
   private aheadTurn;
   private readonly aheadFarUntil;
   private readonly textCache;

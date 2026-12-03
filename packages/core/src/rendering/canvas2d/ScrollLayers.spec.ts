@@ -192,6 +192,97 @@ describe('scroll layers', () => {
     expect(renderer.scrollLayerStats.built).toBe(1);
   });
 
+  describe('built ahead of the first scroll', () => {
+    it('is built between frames, and the first scroll copies it and paints only its strip', () => {
+      setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
+      frame();
+      expect(layers.length).toBe(0);
+
+      renderer.prepareAhead(engine, Infinity);
+      expect(layers.length).toBe(2);
+      // Rows 0..3 cover the viewport; the layer drew all four.
+      expect(callsOf(layers[0]!.context, 'fillRect').length).toBe(4);
+
+      scrollTo(10);
+      const stats = renderer.scrollLayerStats;
+      expect(stats.built).toBe(0);
+      expect(stats.shifted).toBe(1);
+      expect(stats.composited).toBe(1);
+      expect(directRowFills()).toEqual([]);
+    });
+
+    it('is built for every container that can scroll, largest first', () => {
+      setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
+      const side = graph.createNode('side', UiNodeType.ScrollView);
+      side.setProperty('width', 100);
+      side.setProperty('height', 60);
+      for (let i = 0; i < 4; i++) {
+        const row = graph.createNode(`side${i}`, UiNodeType.Box);
+        row.setProperty('height', ROW);
+        row.setProperty('flexShrink', 0);
+        graph.appendChild(side, row);
+      }
+      graph.appendChild(root, side);
+      engine.layout(root, constraints);
+      frame();
+      renderer.prepareAhead(engine, Infinity);
+      expect(layers.map(layer => [layer.width, layer.height])).toEqual([
+        [200, 100],
+        [200, 100],
+        [100, 60],
+        [100, 60]
+      ]);
+    });
+
+    it('is kept by a frame that changed nothing in it, and copied there', () => {
+      setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
+      frame();
+      renderer.prepareAhead(engine, Infinity);
+      frame();
+      expect(renderer.scrollLayerStats.dropped).toBe(0);
+      scrollTo(10);
+      expect(renderer.scrollLayerStats.built).toBe(0);
+      expect(directRowFills()).toEqual([]);
+    });
+
+    it('is not built for a container with nothing to scroll', () => {
+      setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
+      for (const row of rows) {
+        set(row, 'height', 5);
+      }
+      frame();
+      renderer.prepareAhead(engine, Infinity);
+      expect(layers.length).toBe(0);
+    });
+
+    it('is built again after one is dropped unused, but not after three, until a scroll has used a layer there', () => {
+      setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
+      frame();
+      // Each dropped before any scroll by a frame that cannot vouch for
+      // its changes; the next frame draws the container directly again.
+      for (let tried = 1; tried <= 3; tried++) {
+        renderer.prepareAhead(engine, Infinity);
+        expect(layers.length).toBe(2 * tried);
+        frame({ vouch: false });
+        expect(renderer.scrollLayerStats.dropped).toBe(1);
+        frame();
+      }
+      renderer.prepareAhead(engine, Infinity);
+      expect(layers.length).toBe(6);
+
+      // Scrolled for long enough to be given a layer the usual way, and
+      // to have it serve a scroll.
+      for (let step = 1; step <= SCROLL_LAYER_SETTLE_FRAMES + 1; step++) {
+        scrollTo(step * 2);
+      }
+      expect(layers.length).toBe(8);
+      frame({ vouch: false });
+      frame();
+      renderer.prepareAhead(engine, Infinity);
+      expect(layers.length).toBe(10);
+    });
+  });
+
   it('keeps one layer through a scroll that mounts rows as it goes', () => {
     // A virtualised list: every frame of its scroll adds a row past the
     // end. A layer that dropped on every such frame was two viewport
