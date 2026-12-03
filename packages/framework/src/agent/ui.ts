@@ -1,4 +1,5 @@
 import type {
+  UiBrowser,
   UiFormFactor,
   UiKeyModifiers,
   UiNode,
@@ -179,6 +180,7 @@ const MOVING_KEYS = new Set([
 
 const OPERATING_SYSTEMS: readonly UiOperatingSystem[] = ['ios', 'android', 'macos', 'windows', 'linux', 'other'];
 const FORM_FACTORS: readonly UiFormFactor[] = ['phone', 'tablet', 'desktop'];
+const BROWSERS: readonly UiBrowser[] = ['safari', 'chrome', 'edge', 'firefox', 'samsung', 'other'];
 
 const THEME: JsonSchema = {
   type: 'string',
@@ -354,7 +356,8 @@ const TOOLS: readonly AgentTool[] = [
       'Without a height it is as tall as its content, which suits a component or a section; give one for a whole ' +
       'screen, which then fills it. The frame is the screen what it draws reads (viewportSize), and the machine it ' +
       'is drawn on unless you say otherwise: for a phone give device {"os": "ios", "formFactor": "phone"} (or ' +
-      'android), which also draws for touch (pointer coarse). It draws at 1x by default; a larger scale is lowered ' +
+      'android), which also draws for touch (pointer coarse), and add its browser ("safari", "chrome", ...) for ' +
+      'a screen that differs by browser. It draws at 1x by default; a larger scale is lowered ' +
       `to keep the picture under ${RENDER_MAX_PIXELS.toLocaleString('en-US')} device pixels unless you raise ` +
       'maxPixels, and the answer says the scale it drew at. Example: {"module": "<module>", "width": 390, ' +
       '"height": 844, "device": {"os": "ios", "formFactor": "phone"}}, or {"module": "<module>", "export": ' +
@@ -391,7 +394,12 @@ const TOOLS: readonly AgentTool[] = [
             'machine it is drawn on.',
           properties: {
             os: { type: 'string', enum: [...OPERATING_SYSTEMS] },
-            formFactor: { type: 'string', enum: [...FORM_FACTORS] }
+            formFactor: { type: 'string', enum: [...FORM_FACTORS] },
+            browser: {
+              type: 'string',
+              enum: [...BROWSERS],
+              description: 'The web browser, for what its own toolbar changes. Leave it out for none.'
+            }
           },
           required: ['os', 'formFactor'],
           additionalProperties: false
@@ -829,16 +837,18 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             return failure('render_frame takes pointer "fine" (a mouse) or "coarse" (a finger).');
           }
           if (args.device !== undefined) {
-            const device = args.device as { os?: unknown; formFactor?: unknown } | null;
+            const device = args.device as { os?: unknown; formFactor?: unknown; browser?: unknown } | null;
             if (
               typeof device !== 'object' ||
               device === null ||
               !OPERATING_SYSTEMS.includes(device.os as UiOperatingSystem) ||
-              !FORM_FACTORS.includes(device.formFactor as UiFormFactor)
+              !FORM_FACTORS.includes(device.formFactor as UiFormFactor) ||
+              (device.browser !== undefined && !BROWSERS.includes(device.browser as UiBrowser))
             ) {
               return failure(
-                `render_frame's device is {"os", "formFactor"}: os one of ${OPERATING_SYSTEMS.join(', ')}, and ` +
-                  `formFactor one of ${FORM_FACTORS.join(', ')}. Example: {"os": "ios", "formFactor": "phone"}.`
+                `render_frame's device is {"os", "formFactor", "browser"?}: os one of ${OPERATING_SYSTEMS.join(', ')}, ` +
+                  `formFactor one of ${FORM_FACTORS.join(', ')}, and browser, if given, one of ${BROWSERS.join(', ')}. ` +
+                  'Example: {"os": "ios", "formFactor": "phone", "browser": "chrome"}.'
               );
             }
           }

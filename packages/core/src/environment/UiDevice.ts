@@ -5,8 +5,16 @@ export type UiOperatingSystem = 'ios' | 'android' | 'macos' | 'windows' | 'linux
 export type UiFormFactor = 'phone' | 'tablet' | 'desktop';
 
 /**
- * The device a subtree is drawn for: which operating system, and
- * whether it is a phone, a tablet or a desktop.
+ * The web browser a screen is drawn in, by its maker: Chrome on an
+ * iPhone is `chrome`, though it draws with Safari's engine, because what
+ * differs is the browser's own toolbar and menus. `other` is a browser
+ * this does not name, an app's web view among them.
+ */
+export type UiBrowser = 'safari' | 'chrome' | 'edge' | 'firefox' | 'samsung' | 'other';
+
+/**
+ * The device a subtree is drawn for: which operating system, whether
+ * it is a phone, a tablet or a desktop, and, in a web browser, which.
  *
  * The value behind `UiEnvironmentKeys.device`. It is a fact about the
  * device rather than about the room a layout has, and the two do not go
@@ -15,7 +23,9 @@ export type UiFormFactor = 'phone' | 'tablet' | 'desktop';
  * layout follows the room (`Responsive`, `UiEnvironmentKeys.viewportSize`);
  * what this is for is the rest: an install prompt that points at Safari's
  * Share button on an iPhone and at the menu on Android, a sheet a
- * tablet shows as a popover, a key labelled ⌘ or Ctrl.
+ * tablet shows as a popover, a key labelled ⌘ or Ctrl. The browser is
+ * for what its own toolbar changes: Share is at the bottom in Safari on
+ * an iPhone and at the end of the address bar in Chrome there.
  *
  * What the person points with is not here. That is
  * `UiEnvironmentKeys.pointer`, already in the environment and already
@@ -30,10 +40,44 @@ export type UiFormFactor = 'phone' | 'tablet' | 'desktop';
 export interface UiDevice {
   readonly os: UiOperatingSystem;
   readonly formFactor: UiFormFactor;
+  /** The web browser, when there is one: absent in a native app, under Node, and wherever a host does not say. */
+  readonly browser?: UiBrowser;
 }
 
 export function devicesEqual(a: UiDevice, b: UiDevice): boolean {
-  return a.os === b.os && a.formFactor === b.formFactor;
+  return a.os === b.os && a.formFactor === b.formFactor && a.browser === b.browser;
+}
+
+/**
+ * The browser a user-agent string names, or none for an empty one.
+ *
+ * Every browser on an iPhone draws with Safari's engine and most say
+ * `Safari` too, and Edge, Samsung Internet and Opera say `Chrome`, so
+ * the browsers that borrow another's name are read first.
+ */
+export function browserFromUserAgent(userAgent: string): UiBrowser | undefined {
+  if (userAgent === '') {
+    return undefined;
+  }
+  if (/EdgiOS|EdgA\/|Edg\//.test(userAgent)) {
+    return 'edge';
+  }
+  if (/SamsungBrowser/.test(userAgent)) {
+    return 'samsung';
+  }
+  if (/OPR\/|OPiOS|OPT\/|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|Instagram/.test(userAgent)) {
+    return 'other';
+  }
+  if (/FxiOS|Firefox\//.test(userAgent)) {
+    return 'firefox';
+  }
+  if (/CriOS|Chrome\/|Chromium\//.test(userAgent)) {
+    return 'chrome';
+  }
+  if (/Safari\//.test(userAgent)) {
+    return 'safari';
+  }
+  return 'other';
 }
 
 /** What a browser says about itself, as much of it as this reads. */
@@ -56,8 +100,16 @@ export interface UiUserAgentHints {
  * one thing that tells the two apart is touch points, which a page can
  * read and a worker cannot, so an iPad read from inside a worker is
  * reported as a Mac. A host that knows better provides the device.
+ * The browser is read from the string alone (`browserFromUserAgent`).
  */
 export function deviceFromUserAgent(hints: UiUserAgentHints): UiDevice {
+  const device = systemFromUserAgent(hints);
+  const browser = browserFromUserAgent(hints.userAgent ?? '');
+  return browser === undefined ? device : { ...device, browser };
+}
+
+/** The operating system and form factor a user agent describes. */
+function systemFromUserAgent(hints: UiUserAgentHints): UiDevice {
   const ua = hints.userAgent ?? '';
   if (/iPhone|iPod/.test(ua)) {
     return { os: 'ios', formFactor: 'phone' };

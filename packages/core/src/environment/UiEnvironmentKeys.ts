@@ -127,8 +127,9 @@ export const UiEnvironmentKeys = {
   }),
 
   /**
-   * The device a subtree is drawn for: its operating system and whether
-   * it is a phone, a tablet or a desktop. Read from the platform when
+   * The device a subtree is drawn for: its operating system, whether
+   * it is a phone, a tablet or a desktop, and its web browser if it has
+   * one. Read from the platform when
    * nothing provides one; a host drawing a screen for another device
    * provides it for that screen. What the person points with is
    * `pointer`, beside it. See `UiDevice`.

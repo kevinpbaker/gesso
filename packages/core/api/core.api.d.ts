@@ -2098,11 +2098,14 @@ declare class EnvironmentNotifier {
 }
 type UiOperatingSystem = 'ios' | 'android' | 'macos' | 'windows' | 'linux' | 'other';
 type UiFormFactor = 'phone' | 'tablet' | 'desktop';
+type UiBrowser = 'safari' | 'chrome' | 'edge' | 'firefox' | 'samsung' | 'other';
 interface UiDevice {
   readonly os: UiOperatingSystem;
   readonly formFactor: UiFormFactor;
+  readonly browser?: UiBrowser;
 }
 declare function devicesEqual(a: UiDevice, b: UiDevice): boolean;
+declare function browserFromUserAgent(userAgent: string): UiBrowser | undefined;
 interface UiUserAgentHints {
   readonly userAgent?: string;
   readonly maxTouchPoints?: number;
@@ -5021,6 +5024,7 @@ export {
   boxShadowValuesEqual,
   breakpoint,
   BreakpointArgs,
+  browserFromUserAgent,
   bufferSource,
   buildFontString,
   buildRenderList,
@@ -5608,6 +5612,7 @@ export {
   UiBinding,
   UiBoxShadow,
   UiBoxShadows,
+  UiBrowser,
   UiChild,
   UiChildrenBinding,
   UiClock,
@@ -6034,6 +6039,7 @@ import {
   boxShadowValuesEqual,
   breakpoint,
   BreakpointArgs,
+  browserFromUserAgent,
   bufferSource,
   buildFontString,
   buildRenderList,
@@ -6621,6 +6627,7 @@ import {
   UiBinding,
   UiBoxShadow,
   UiBoxShadows,
+  UiBrowser,
   UiChild,
   UiChildrenBinding,
   UiClock,
@@ -6861,6 +6868,7 @@ export {
   boxShadowsEqual,
   boxShadowValuesEqual,
   breakpoint,
+  browserFromUserAgent,
   bufferSource,
   buildFontString,
   buildRenderList,
@@ -7662,6 +7670,7 @@ export {
   UiBorderRadiusValue,
   UiBoxShadow,
   UiBoxShadows,
+  UiBrowser,
   UiChildrenBinding,
   UiClock,
   UiColor,
