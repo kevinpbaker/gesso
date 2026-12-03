@@ -134,6 +134,18 @@ describe('UiGraphBuilder event props', () => {
     );
   });
 
+  it('says where the element is written when its prop is wrong', () => {
+    const { builder } = createHarness();
+    const element = {
+      ...createElement(UiNodeType.Box, { onClick: { emit: () => {} } }),
+      source: { fileName: 'src/editor/FrameSizes.tsx', lineNumber: 57, columnNumber: 5 }
+    };
+
+    expect(() => builder.build(Column(element))).toThrow(
+      /must be a function, got .*\. The element is written at src\/editor\/FrameSizes\.tsx:57:5\./
+    );
+  });
+
   it('warns once and ignores handlers when built without a dispatcher', () => {
     const graph = new UiGraph();
     const builder = new UiGraphBuilder(graph);

@@ -287,13 +287,14 @@ element to click.
 
 So the page offers the screen too, as a screen reader hears it:
 
-| Tool          | Does                                                                        |
-| ------------- | --------------------------------------------------------------------------- |
-| `ui_snapshot` | The screen as an outline: each control's role, name, state, value and a ref |
-| `ui_press`    | Presses a control, as a click would                                         |
-| `ui_type`     | Replaces a field's text                                                     |
-| `ui_focus`    | Moves focus to a control                                                    |
-| `ui_key`      | Presses a key where focus is: Enter, Escape, Tab, ArrowDown                 |
+| Tool            | Does                                                                        |
+| --------------- | --------------------------------------------------------------------------- |
+| `ui_snapshot`   | The screen as an outline: each control's role, name, state, value and a ref |
+| `ui_screenshot` | A picture of the window, of one control's area, or of a region              |
+| `ui_press`      | Presses a control, as a click would                                         |
+| `ui_type`       | Replaces a field's text                                                     |
+| `ui_focus`      | Moves focus to a control                                                    |
+| `ui_key`        | Presses a key where focus is: Enter, Escape, Tab, ArrowDown                 |
 
 ```text
 - text "Newsletter" [e1]
@@ -302,10 +303,19 @@ So the page offers the screen too, as a screen reader hears it:
 - button "Save" [e5]
 ```
 
-A control is named by its ref, or by role and name: a name matches
-exactly before it matches as a part, so `Save` is not `Save as`, and
-two matches are an error listing both rather than a guess. A ref stays
-the same from one snapshot to the next.
+A control is named by its ref, or by role and name (`label` is the same
+as `name`): a name matches exactly before it matches as a part, so
+`Save` is not `Save as`. A name alone that matches more than one thing
+is settled by the action: a card titled "Sign In" over its Sign In
+button, pressed by `{"label": "Sign In"}`, presses the button, since a
+title cannot be pressed. Two matches the action could both be taken on
+are an error listing each with its role and ref, rather than a guess. A
+ref stays the same from one snapshot to the next, and every MCP session
+of the same app gets the same refs, so a ref read in one call still
+names its control in the next, even from a new session. A ref the app
+never gave out (one from before a reload, or from another app) is
+refused with that said, and a ref whose control is gone is refused with
+"the control it named is gone": neither ever falls to another control.
 
 A whole window can run to hundreds of lines, so `ui_snapshot` reads one
 part when asked: `ref` for a control and what is in it, `within` for
@@ -322,8 +332,10 @@ since the outline that agent's MCP session last read: each new or
 changed line with the lines it is under, the control acted on, what has
 focus, and a `Gone:` line for what went, up to 120 lines and then a note
 on how to read the rest. An action with nothing read before it answers
-with the dialog, alert, menu or list open on top, or the whole window
-when none is. `full: true` on any action answers with the whole outline.
+with the dialog, alert, menu or list open on top, or, when none is, the
+area the control acted on is in: its nearest group, toolbar, form, list,
+tab panel or other landmark, else the controls beside it. `full: true`
+on any action answers with the whole outline.
 
 ```text
 What changed (1 line, with the lines around them; full: true for the whole outline):
@@ -335,6 +347,22 @@ what is behind it is left out of every outline, with a line that says
 so, and a control there is refused by ref and not found by name: the
 page under a modal takes no input from a person either. What it covered
 is not reported as gone when it opens, and comes back when it closes.
+
+Any node can be one: `states: ['modal']` on a node with `role: 'dialog'`
+marks a dialog a screen draws in place, without the overlay service,
+as a mock does. What is behind it is what comes before it in the tree,
+which is the order things are painted in, so a node drawn over its
+earlier siblings covers them; one raised over later siblings with
+`zIndex` is the exception. A modal inside an `OverlayScope` holds only
+that scope, as its focus trap does: a dialog open in one of a design
+tool's frames leaves the tool around it, and every other frame, to the
+agent, as it does to the person.
+
+```tsx
+<column role="dialog" label="Add to Home Screen" states={['modal']}>
+  …
+</column>
+```
 
 Acting goes through the path the accessibility mirror uses, so a press
 is the click a pointer makes and a value is the edit a keyboard makes.
@@ -354,6 +382,22 @@ with "has not started yet", and a saved fix starts it without the page
 being reloaded. If a later change threw as it loaded, the outline still
 comes back, headed with that error and a note that it is the screen from
 before the change.
+
+In a render-worker app (`renderRoot`), an error the running app hits
+later (a handler that throws, a prop a render refuses) reaches the
+agent too: every tool's answer ends with a line naming the errors since
+that agent's MCP session last called, up to three, each with the source
+line it came from, and how many more. A prop error says where the
+element is written (`The element is written at src/Chip.tsx:12:5.`), as
+compiled for development. An app that keeps its own list of problems
+replaces that line with `renderRoot(App).useAgentNote(note)`, whose note
+is asked for after every call.
+
+`ui_screenshot` is the window as drawn, a PNG, for what an outline
+cannot show: two controls drawn over each other, a clipped label, a
+colour. It takes a control (by ref, or role and name) for its area, or a
+`region` in the window's pixels, and a `scale`. It needs the Canvas 2D
+renderer; other renderers answer that it cannot look.
 
 ### The screen tools act as the person
 
@@ -476,8 +520,22 @@ the application's pixels rather than a likeness of them, in the
 theme being designed in unless `light`, `dark` or `app` is asked for.
 
 ```json
-{ "module": "src/mocks/Settings", "width": 390, "scale": 2 }
+{ "module": "src/mocks/Settings", "width": 390, "height": 844, "device": { "os": "ios", "formFactor": "phone" } }
 ```
+
+The frame is the screen to what it draws: `UiEnvironmentKeys.viewportSize`
+is the frame's size. The device is the machine the frame is drawn on
+unless `device` (`{ os, formFactor }`) says otherwise, and `pointer`
+(`fine` or `coarse`) is what the person points with, `coarse` for a
+phone or tablet `device` when not given, so the theme is turned for
+touch as it is on the device.
+
+It draws at 1x by default. A larger `scale` (up to 3) is lowered, in
+quarter steps and never below 1, until the picture has at most
+`maxPixels` device pixels, 1,000,000 unless more is asked for (up to
+8,000,000), and the answer says the scale it drew at. A phone screen at
+2x was over a megabyte as a PNG, more than some clients take in one
+answer; a component drawn on its own is small enough for 2x or 3x.
 
 Without a height a frame is as tall as its content, which suits a
 component or a section; a whole screen is given one, and fills it. The

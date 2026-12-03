@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { Box, Text, UiEnvironmentKeys, darkTheme, lightTheme, type UiChild } from 'gesso-core';
+import {
+  Box,
+  Text,
+  UiEnvironmentKeys,
+  darkTheme,
+  lightTheme,
+  platformDevice,
+  type UiChild,
+  type UiContainerSize,
+  type UiDevice
+} from 'gesso-core';
 import type { ComponentContext, Inputs } from '../FunctionComponent';
 import { ShellService } from '../app/ShellService';
 import { mockCanvas } from '../app/RuntimeTestUtils';
@@ -85,6 +95,64 @@ describe('renderModule', () => {
     // The picture is sent once, as the image: the structured part says its size, not its bytes again.
     expect(result.structuredContent).not.toHaveProperty('data');
     expect(result.structuredContent).toMatchObject({ mimeType: 'image/png', bytes: PNG.length });
+  });
+
+  it('draws for the device and pointer asked for, with the frame as the viewport', async () => {
+    const seen: { device: UiDevice; pointer: string; viewport: UiContainerSize; touch: boolean }[] = [];
+    function Screen(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
+      seen.push({
+        device: ctx.environment(UiEnvironmentKeys.device),
+        pointer: ctx.environment(UiEnvironmentKeys.pointer),
+        viewport: ctx.environment(UiEnvironmentKeys.viewportSize),
+        touch: ctx.environment(UiEnvironmentKeys.theme).pointer === 'coarse'
+      });
+      return Box({ height: 20 });
+    }
+    const { deps } = project({ '/src/mocks/Screen.tsx': { Screen } });
+    const phone: UiDevice = { os: 'android', formFactor: 'phone' };
+
+    const result = await renderModule({ module: 'src/mocks/Screen', width: 390, height: 844, device: phone }, deps);
+
+    expect(resultText(result)).toContain('390×844 at 1x, in the app theme. For android phone, with touch.');
+    expect(result.structuredContent).toMatchObject({ device: phone, pointer: 'coarse' });
+    const last = seen.at(-1)!;
+    expect(last.device).toEqual(phone);
+    expect(last.pointer).toBe('coarse');
+    expect(last.touch).toBe(true);
+    expect(last.viewport.current).toEqual({ width: 390, height: 844 });
+
+    seen.length = 0;
+    await renderModule(
+      { module: 'src/mocks/Screen', width: 1280, height: 800, device: { os: 'macos', formFactor: 'desktop' } },
+      deps
+    );
+    expect(seen.at(-1)).toMatchObject({ pointer: 'fine', touch: false });
+    seen.length = 0;
+    await renderModule({ module: 'src/mocks/Screen', width: 390, pointer: 'coarse' }, deps);
+    expect(seen.at(-1)).toMatchObject({ device: platformDevice(), pointer: 'coarse' });
+  });
+
+  it('keeps a picture above 1x under maxPixels by lowering its scale, and says so', async () => {
+    const { deps } = project({ '/src/mocks/Board.tsx': { Board: Box({ height: 70 }) } });
+
+    const phone = await renderModule({ module: 'src/mocks/Board', width: 390, height: 844, scale: 2 }, deps);
+    expect(phone.structuredContent).toMatchObject({ scale: 1.5 });
+    expect(resultText(phone)).toContain(
+      'Drawn at 1.5x, not 2x, to stay under 1,000,000 device pixels; pass a larger maxPixels (up to 8,000,000) for ' +
+        'more, or draw a part.'
+    );
+    const asked = await renderModule(
+      { module: 'src/mocks/Board', width: 390, height: 844, scale: 2, maxPixels: 2_000_000 },
+      deps
+    );
+    expect(asked.structuredContent).toMatchObject({ scale: 2 });
+    expect(resultText(asked)).not.toContain('Drawn at');
+    // As tall as its content: lowered for the height it came out, not the tallest it could have been.
+    const part = await renderModule({ module: 'src/mocks/Board', width: 390, scale: 3 }, deps);
+    expect(part.structuredContent).toMatchObject({ height: 70, scale: 3 });
+    // 1x is never lowered.
+    const desktop = await renderModule({ module: 'src/mocks/Board', width: 1280, height: 4000 }, deps);
+    expect(desktop.structuredContent).toMatchObject({ scale: 1 });
   });
 
   it('draws an exported element, and the default export ahead of the rest', async () => {

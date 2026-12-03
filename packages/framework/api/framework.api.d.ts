@@ -18,6 +18,8 @@ import {
   AgentContent,
   agentError,
   agentImages,
+  AgentNote,
+  AgentNoteCall,
   AgentQuestion,
   AgentResource,
   agentSurface,
@@ -33,8 +35,11 @@ import {
   ApplicationAgentParts,
   designedTheme,
   DesignThemes,
+  errorNote,
   fillQuestion,
   JsonSchema,
+  NotedError,
+  notedSurface,
   OUTCOME_META,
   outcomeOf,
   outline,
@@ -267,6 +272,7 @@ export {
   connectWebMcp,
   designedTheme,
   DEV_AGENT_EVENTS,
+  errorNote,
   fillQuestion,
   formatThemeTokens,
   FULL_GRANT,
@@ -276,6 +282,7 @@ export {
   listedPrompts,
   MCP_PROTOCOL_VERSIONS,
   mcpHandler,
+  notedSurface,
   OPERATE_INSTRUCTIONS,
   OUTCOME_META,
   outcomeOf,
@@ -309,6 +316,8 @@ export {
   type AgentConfirmResult,
   type AgentContent,
   type AgentGrant,
+  type AgentNote,
+  type AgentNoteCall,
   type AgentOnAsking,
   type AgentPortAsking,
   type AgentPortRequest,
@@ -336,6 +345,7 @@ export {
   type McpOAuthOptions,
   type McpServerInfo,
   type ModelContextLike,
+  type NotedError,
   type RenderDependencies,
   type RenderRequest,
   type TextStyleToken,
@@ -364,8 +374,10 @@ import {
 import {
   CanvasHost,
   UiChild,
+  UiDevice,
   UiKeyModifiers,
   UiNode,
+  UiPointer,
   UiSemanticsAction,
   UiSemanticsMap,
   UiSemanticsRecord,
@@ -635,6 +647,9 @@ interface RenderFrameOptions {
   readonly width: number;
   readonly height?: number;
   readonly scale?: number;
+  readonly maxPixels?: number;
+  readonly pointer?: UiPointer;
+  readonly device?: UiDevice;
   readonly theme?: UiTheme;
   readonly maxHeight?: number;
   readonly channels?: ChannelRegistry;
@@ -646,6 +661,7 @@ interface RenderFrameOptions {
 }
 interface RenderedFrame {
   readonly png: Uint8Array;
+  readonly scale: number;
   readonly width: number;
   readonly height: number;
   readonly clipped: boolean;
@@ -661,7 +677,10 @@ interface RenderRequest {
   readonly width: number;
   readonly height?: number;
   readonly scale?: number;
+  readonly maxPixels?: number;
   readonly theme?: AgentThemeName;
+  readonly pointer?: UiPointer;
+  readonly device?: UiDevice;
 }
 interface RenderDependencies {
   load(path: string): Promise<Record<string, unknown>>;
@@ -681,7 +700,23 @@ interface UiHost {
   theme?(at?: string): UiTheme | undefined;
   designThemes?(): DesignThemes;
   agentConfirmAt?(id: string): string | true | undefined;
+  modalBound?(id: string): ((id: string) => boolean) | null;
   render?(request: RenderRequest): Promise<AgentToolResult>;
+  capture?(area: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | {
+    readonly id: string;
+  } | undefined, scale?: number): Promise<{
+    png: Uint8Array;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scale: number;
+  } | string>;
   agentContext?(): {
     readonly hidden: boolean;
     inject<T extends object>(service: new () => T): T;
@@ -700,10 +735,11 @@ declare class UiRefs {
   private readonly byRef;
   refOf(id: string): string;
   idOf(ref: string): string;
+  gave(ref: string): boolean;
 }
 declare function uiSurface(host: () => UiHost | undefined, options?: UiSurfaceOptions): AgentSurface;
 declare function outline(tree: UiSemanticsMap, focused: string | null, refs?: UiRefs, asks?: (id: string) => unknown): string;
-declare function resolveTarget(tree: UiSemanticsMap, args: Readonly<Record<string, unknown>>, refs?: UiRefs): UiSemanticsRecord | string;
+declare function resolveTarget(tree: UiSemanticsMap, args: Readonly<Record<string, unknown>>, refs?: UiRefs, action?: string): UiSemanticsRecord | string;
 type AgentOutcome = 'changed' | 'unchanged' | 'declined' | 'unasked' | 'failed';
 interface AgentActivityEntry {
   readonly id: number;
@@ -755,7 +791,22 @@ interface ApplicationAgentParts {
   readonly confirm?: () => AgentConfirmAsk | undefined;
   readonly activity?: () => AgentActivitySink | undefined;
   readonly problem?: () => string | undefined;
+  readonly note?: () => AgentNote | undefined;
 }
+interface AgentNoteCall {
+  readonly name: string;
+  readonly context?: AgentCallContext;
+  readonly answer?: string;
+}
+type AgentNote = (call: AgentNoteCall) => string | undefined;
+interface NotedError {
+  readonly index: number;
+  readonly message: string;
+  readonly stack?: string;
+  readonly source?: string;
+}
+declare function errorNote(errors: () => readonly NotedError[]): AgentNote;
+declare function notedSurface(surface: AgentSurfaceLike, note: () => AgentNote | undefined): AgentSurfaceLike;
 interface AgentConfirmContext {
   inject<T extends object>(service: new () => T): T;
   readonly environment: UiNode | null;
@@ -779,6 +830,8 @@ export {
   AgentContent,
   agentError,
   agentImages,
+  AgentNote,
+  AgentNoteCall,
   AgentOutcome,
   AgentQuestion,
   AgentResource,
@@ -807,6 +860,7 @@ export {
   describeChannel,
   designedTheme,
   DesignThemes,
+  errorNote,
   fillQuestion,
   FrameworkChild,
   isComponentElement,
@@ -815,6 +869,8 @@ export {
   isPortHandshake,
   JsonSchema,
   MessageEndpoint,
+  NotedError,
+  notedSurface,
   observeColorScheme,
   OUTCOME_META,
   outcomeOf,
@@ -873,6 +929,7 @@ import {
 import {
   AgentConfirmAsk,
   AgentConfirmation,
+  AgentNote,
   AgentToolDefinition,
   ChannelRegistry,
   ChannelSource,
@@ -3059,6 +3116,10 @@ declare class RenderWorkerApp {
   private loadModule;
   private readonly agentTools;
   private agentConfirm;
+  private readonly errorsNote;
+  private agentNote;
+  private readonly recentErrors;
+  private errorCount;
   private readonly errorListeners;
   private clock;
   private channels;
@@ -3078,6 +3139,7 @@ declare class RenderWorkerApp {
   }): this;
   useService(ServiceClass: new () => object): this;
   useAgentTools(tools: readonly AgentToolDefinition[]): this;
+  useAgentNote(note: AgentNote): this;
   useAgentConfirm(ask: AgentConfirmAsk): this;
   onError(listener: (error: RenderWorkerError) => void): this;
   useRoutes(routes: RouterRoutes): this;
@@ -3524,6 +3586,22 @@ declare class GessoRuntime {
   themeAt(id?: string): UiTheme | undefined;
   contentNode(): UiNode | undefined;
   agentConfirmAt(id: string): string | true | undefined;
+  modalBound(id: string): ((id: string) => boolean) | null;
+  capture(area: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | {
+    readonly id: string;
+  } | undefined, scale?: number): Promise<{
+    png: Uint8Array;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scale: number;
+  } | string>;
   isVisible(): boolean;
   private previewProperty;
   private endPreviews;

@@ -78,6 +78,7 @@ describe('the render worker, asked by an agent', () => {
       'ui_focus',
       'ui_key',
       'tokens_view',
+      'ui_screenshot',
       'render_frame'
     ]);
     expect((await agent.call('counter_add', { arguments: [3] })).structuredContent).toEqual({ count: 3 });
@@ -90,6 +91,27 @@ describe('the render worker, asked by an agent', () => {
 
     appLink.port1.close();
     appLink.port2.close();
+  });
+
+  it('ends each answer with the errors the app hit since the last call', async () => {
+    const { host, send, open } = fakeGlobal();
+    const app = new RenderWorkerApp(
+      createComponent(() => Box({ width: 10, height: 10 })),
+      host as never
+    );
+    send({ type: 'init', canvas: mockCanvas() as unknown as OffscreenCanvas, width: 400, height: 300, dpr: 1 });
+    const agent = remoteSurface(open(AGENT_PORT));
+    await agent.call('ui_snapshot', {});
+    (app as unknown as { reportError(message: string, stack: string | undefined, source: string): void }).reportError(
+      'Broke.',
+      undefined,
+      'uncaught'
+    );
+    const answer = await agent.call('ui_snapshot', {});
+    expect(answer.content.at(-1)).toEqual({
+      type: 'text',
+      text: '(1 new error in the app since your last call: Broke.)'
+    });
   });
 });
 

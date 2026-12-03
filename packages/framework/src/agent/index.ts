@@ -77,10 +77,15 @@ export {
 export { outline, resolveTarget, SCREEN_TOOL_NAMES, UiRefs, uiSurface, type UiHost, type UiSurfaceOptions } from './ui';
 export {
   AGENT_CONFIRM_MS,
+  errorNote,
+  notedSurface,
   serveApplicationAgent,
   type AgentConfirmAsk,
   type AgentConfirmContext,
-  type ApplicationAgentParts
+  type AgentNote,
+  type AgentNoteCall,
+  type ApplicationAgentParts,
+  type NotedError
 } from './app';
 export { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
 export { renderModule, type RenderDependencies, type RenderRequest } from './render';

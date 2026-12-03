@@ -146,7 +146,7 @@ import { RouterService, type RouterRoutes } from '../router/RouterService';
 import { FindService } from './FindService';
 import { EditingService } from './EditingService';
 import { ScrollService, type HeldInPlace } from './ScrollService';
-import { FocusService } from './FocusService';
+import { FocusService, isFocusBound } from './FocusService';
 import { MediaService, type MediaOptions } from './MediaService';
 import { FontService, type FontFamilyDeclaration } from './FontService';
 import { TextService } from './TextService';
@@ -1693,6 +1693,100 @@ export class GessoRuntime {
       if (asks === true || (typeof asks === 'string' && asks.trim() !== '')) return asks;
     }
     return undefined;
+  }
+
+  /**
+   * Where the modal record `id` holds the screen for an agent reading it
+   * (`UiHost.modalBound`): a test of whether another record is inside the
+   * same `OverlayScope`, which its focus trap is bounded by too, or null
+   * when it is in none and holds the whole window.
+   */
+  modalBound(id: string): ((id: string) => boolean) | null {
+    let bound: UiNode | null = null;
+    for (let node = this.graph.getNode(id)?.parent ?? null; node !== null; node = node.parent) {
+      if (isFocusBound(node)) {
+        bound = node;
+        break;
+      }
+    }
+    if (bound === null) {
+      return null;
+    }
+    const inside = bound;
+    return other => {
+      for (
+        let node: UiNode | null | undefined =
+          this.graph.getNode(other) ?? this.graph.getNode(other.split(TEXT_RUN_ID_SEPARATOR)[0]);
+        node !== null && node !== undefined;
+        node = node.parent
+      ) {
+        if (node === inside) return true;
+      }
+      return false;
+    };
+  }
+
+  /**
+   * The window as last drawn, as a PNG: all of it, a region of it, or the
+   * box of the node behind a semantics record, in logical pixels. Drawn
+   * at `scale` (default 1; at most the screen's own density). Only a
+   * Canvas2D canvas can be read back; on WebGPU, or a canvas with no
+   * `convertToBlob`, this answers why not, as text.
+   */
+  async capture(
+    area:
+      | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+      | { readonly id: string }
+      | undefined,
+    scale = 1
+  ): Promise<{ png: Uint8Array; x: number; y: number; width: number; height: number; scale: number } | string> {
+    if (this.rendererState !== 'canvas2d') {
+      return 'The window is drawn with WebGPU, whose pixels are not read back.';
+    }
+    const canvas = this.canvas as CanvasHost & { convertToBlob?: unknown };
+    if (
+      typeof canvas.convertToBlob !== 'function' ||
+      typeof createImageBitmap !== 'function' ||
+      typeof OffscreenCanvas === 'undefined'
+    ) {
+      return 'This canvas cannot be read back.';
+    }
+    let box = { x: 0, y: 0, width: this.width, height: this.height };
+    if (area !== undefined && 'id' in area) {
+      const node = this.graph.getNode(area.id) ?? this.graph.getNode(area.id.split(TEXT_RUN_ID_SEPARATOR)[0]!);
+      if (node === undefined) {
+        return `Nothing on the screen has the id ${area.id}.`;
+      }
+      box = this.engine.visibleBox(node);
+    } else if (area !== undefined) {
+      box = { ...area };
+    }
+    const x = Math.max(0, Math.floor(box.x));
+    const y = Math.max(0, Math.floor(box.y));
+    const width = Math.min(this.width, Math.ceil(box.x + box.width)) - x;
+    const height = Math.min(this.height, Math.ceil(box.y + box.height)) - y;
+    if (width <= 0 || height <= 0) {
+      return 'That area is outside the window, or empty.';
+    }
+    const ratio = this.pixelRatio;
+    const drawn = Math.min(Math.max(scale, 0.25), ratio);
+    const bitmap = await createImageBitmap(
+      canvas as unknown as OffscreenCanvas,
+      x * ratio,
+      y * ratio,
+      width * ratio,
+      height * ratio
+    );
+    const out = new OffscreenCanvas(Math.round(width * drawn), Math.round(height * drawn));
+    const context = out.getContext('2d');
+    if (context === null) {
+      bitmap.close();
+      return 'This canvas cannot be read back.';
+    }
+    context.drawImage(bitmap, 0, 0, out.width, out.height);
+    bitmap.close();
+    const blob = await out.convertToBlob({ type: 'image/png' });
+    return { png: new Uint8Array(await blob.arrayBuffer()), x, y, width, height, scale: drawn };
   }
 
   /** Whether the shell last said the window is visible (`setVisible`). A hidden one draws no frames. */

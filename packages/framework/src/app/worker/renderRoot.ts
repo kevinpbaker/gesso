@@ -7,7 +7,7 @@ import { AGENT_PORT } from '../../agent/remote';
 import { serveApplicationAgent } from '../../agent/app';
 import { renderModule } from '../../agent/render';
 import type { AgentToolDefinition } from '../../agent/tools';
-import type { AgentConfirmAsk } from '../../agent/app';
+import { errorNote, type AgentConfirmAsk, type AgentNote, type NotedError } from '../../agent/app';
 import type { DesignThemes } from '../../agent/designedTheme';
 import { isClaimedError } from '../claimedErrors';
 import type { ServedChannel } from '../../channel/serveChannels';
@@ -113,6 +113,13 @@ export class RenderWorkerApp {
   private readonly agentTools: AgentToolDefinition[] = [];
   /** How the application asks the person itself (`useAgentConfirm`). */
   private agentConfirm: AgentConfirmAsk | undefined;
+  /** The default note: the errors since each session's last call. */
+  private readonly errorsNote: AgentNote = errorNote(() => this.recentErrors);
+  /** What each answer to an agent ends with (`useAgentNote`): by default, the errors since its last call. */
+  private agentNote: AgentNote | undefined;
+  /** The errors this worker reported lately, newest last, for `errorNote`. */
+  private readonly recentErrors: NotedError[] = [];
+  private errorCount = 0;
   /** What the application asked to hear of the errors this worker reports (`onError`). */
   private readonly errorListeners: ((error: RenderWorkerError) => void)[] = [];
   /** Held so forwarded display refreshes can be handed to it. */
@@ -208,6 +215,9 @@ export class RenderWorkerApp {
    * overlay), and every listener the application gave `onError`.
    */
   private reportError(message: string, stack: string | undefined, source: RuntimeErrorSource): void {
+    this.errorCount += 1;
+    this.recentErrors.push({ index: this.errorCount, message, ...(stack === undefined ? {} : { stack }), source });
+    if (this.recentErrors.length > 50) this.recentErrors.shift();
     this.host.postMessage({ type: 'error', message, ...(stack === undefined ? {} : { stack }), source });
     for (const listener of this.errorListeners) {
       try {
@@ -348,6 +358,20 @@ export class RenderWorkerApp {
    */
   useAgentTools(tools: readonly AgentToolDefinition[]): this {
     this.agentTools.push(...tools);
+    return this;
+  }
+
+  /**
+   * Sets the line added to the end of every tool's answer to an agent,
+   * when there is something to say. By default it is the errors this
+   * worker reported since that agent's last call (a frame that threw, an
+   * uncaught error), so an agent hears of them whichever tool it called,
+   * rather than only from a list it must think to ask for.
+   *
+   *   renderRoot(Editor).useAgentNote(call => problemsSince(call.context?.session));
+   */
+  useAgentNote(note: AgentNote): this {
+    this.agentNote = note;
     return this;
   }
 
@@ -505,6 +529,7 @@ export class RenderWorkerApp {
       confirm: () => this.agentConfirm,
       activity: () => this.runtime?.services.get(AgentActivityService),
       problem: () => this.loadProblem,
+      note: () => this.agentNote ?? this.errorsNote,
       ui: () => {
         const runtime = this.runtime;
         if (runtime === undefined) {
@@ -521,6 +546,8 @@ export class RenderWorkerApp {
           flush: () => this.clock?.flush(),
           theme: at => runtime.themeAt(at),
           agentConfirmAt: id => runtime.agentConfirmAt(id),
+          modalBound: id => runtime.modalBound(id),
+          capture: (area, scale) => runtime.capture(area, scale),
           agentContext: () => ({
             hidden: !runtime.isVisible(),
             inject: service => runtime.services.get(service),

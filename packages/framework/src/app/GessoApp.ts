@@ -308,6 +308,8 @@ export class GessoApp {
       flush: () => this.flushFrame(),
       theme: at => runtime.themeAt(at),
       agentConfirmAt: id => runtime.agentConfirmAt(id),
+      modalBound: id => runtime.modalBound(id),
+      capture: (area, scale) => runtime.capture(area, scale),
       agentContext: () => ({
         hidden: !runtime.isVisible(),
         inject: service => runtime.services.get(service),

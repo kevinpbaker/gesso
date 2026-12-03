@@ -6,8 +6,10 @@ import {
   agentAnswer,
   agentSurface,
   type AgentAnswer,
+  type AgentCallContext,
   type AgentConfirmation,
-  type AgentConfirmResult
+  type AgentConfirmResult,
+  type AgentSurfaceLike
 } from './AgentSurface';
 import { recordAgentActivity, type AgentActivitySink } from './activity';
 import { AGENT_PORT, combineSurfaces, remoteSurface, serveAgentPort, type AgentConfirm } from './remote';
@@ -30,6 +32,114 @@ export interface ApplicationAgentParts {
   readonly activity?: () => AgentActivitySink | undefined;
   /** What the application's code threw as it loaded, while that is still so; see `UiSurfaceOptions.problem`. */
   readonly problem?: () => string | undefined;
+  /** A line to add to each tool's answer, when there is one to say (`useAgentNote`). */
+  readonly note?: () => AgentNote | undefined;
+}
+
+/** The call an `AgentNote` is asked about: the tool, and who called it. */
+export interface AgentNoteCall {
+  readonly name: string;
+  readonly context?: AgentCallContext;
+  /** The answer's text, as the tool gave it, for a note not to repeat what it says. */
+  readonly answer?: string;
+}
+
+/**
+ * A line the application adds to every tool's answer, or undefined for
+ * none: what an agent should hear whatever it asked, such as errors the
+ * application hit since that agent's last call. See
+ * `renderRoot(...).useAgentNote`.
+ */
+export type AgentNote = (call: AgentNoteCall) => string | undefined;
+
+/** An error an application reported, as `errorNote` reads it: numbered in order, from 1. */
+export interface NotedError {
+  readonly index: number;
+  readonly message: string;
+  readonly stack?: string;
+  /** Where it came from: a frame, a listener, the renderer, uncaught. */
+  readonly source?: string;
+}
+
+/** The most errors a note names; the rest are counted. */
+const NOTED_ERRORS = 3;
+
+/**
+ * A note that says which errors arrived since the calling session's last
+ * call: how many, and the first line of the newest few, each with the
+ * first place in its stack outside Gesso and RxJS. What a render worker
+ * says by default (`useAgentNote`).
+ */
+export function errorNote(errors: () => readonly NotedError[]): AgentNote {
+  const seen = new Map<string, number>();
+  let anyCall: number | undefined;
+  return ({ context, answer }) => {
+    const session = context?.session ?? '';
+    const list = errors();
+    const last = list.at(-1)?.index ?? 0;
+    // A session's first call starts from the last call of any session: a client that opens a session per call (a
+    // script) still hears what broke since its last call, and an agent new to a running app hears what broke before it.
+    const since = seen.get(session) ?? anyCall ?? 0;
+    seen.set(session, last);
+    anyCall = last;
+    if (seen.size > 64) seen.delete(seen.keys().next().value!);
+    // An error the answer itself already says (an app that threw as it started) is not said twice.
+    const fresh = list.filter(
+      error => error.index > since && !(answer ?? '').includes(error.message.split('\n')[0]!.slice(0, 80))
+    );
+    if (fresh.length === 0) return undefined;
+    // The same error drawn at several frames is one line, counted.
+    const lines = new Map<string, number>();
+    for (const error of fresh) {
+      const where = appFrame(error.stack);
+      // A node's id runs to hundreds of characters and says nothing an agent can use; where it is written does.
+      const message = error.message
+        .split('\n')[0]!
+        .replace(/ on node '[^']{40,}'/, '')
+        .slice(0, 400)
+        .replace(/\.$/, '');
+      const line = `${message}${where === undefined ? '' : ` (at ${where})`}`;
+      const times = lines.get(line) ?? 0;
+      // Moved to the end: the newest kinds are the ones named.
+      lines.delete(line);
+      lines.set(line, times + 1);
+    }
+    const kinds = [...lines];
+    const named = kinds.slice(-NOTED_ERRORS).map(([line, times]) => `${line}${times > 1 ? ` (×${times})` : ''}`);
+    const rest = kinds.slice(0, -NOTED_ERRORS).reduce((sum, [, times]) => sum + times, 0);
+    const more = rest > 0 ? ` and ${rest} more` : '';
+    return `(${fresh.length} new error${fresh.length === 1 ? '' : 's'} in the app since your last call${more === '' ? '' : `, the newest ${named.length} kinds`}: ${named.join('; ')}${more}.)`;
+  };
+}
+
+/** The first frame of a stack in the application's own code, not Gesso's, RxJS's or Vite's. */
+function appFrame(stack: string | undefined): string | undefined {
+  for (const line of stack?.split('\n') ?? []) {
+    const at = /(?:\(|@|at )((?:https?:\/\/[^/\s]+)?\/[^\s()]+:\d+:\d+)/.exec(line)?.[1];
+    if (at === undefined || /node_modules|\/gesso\/packages\/|\/@vite\/|\/@fs\/.*\/gesso\//.test(at)) continue;
+    return at.replace(/^https?:\/\/[^/]+/, '').replace(/\?[^:]*(?=:\d+:\d+$)/, '');
+  }
+  return undefined;
+}
+
+/** A surface whose every answer ends with what `note` says, when it says anything. */
+export function notedSurface(surface: AgentSurfaceLike, note: () => AgentNote | undefined): AgentSurfaceLike {
+  return {
+    ...surface,
+    call: async (name, args, context) => {
+      const result = await surface.call(name, args, context);
+      let said: string | undefined;
+      try {
+        const answer = result.content.flatMap(item => (item.type === 'text' ? [item.text] : [])).join('\n');
+        said = note()?.({ name, answer, ...(context === undefined ? {} : { context }) });
+      } catch {
+        // A note that throws adds nothing; the answer stands.
+      }
+      return said === undefined || said === ''
+        ? result
+        : { ...result, content: [...result.content, { type: 'text', text: said }] };
+    }
+  };
 }
 
 /** What an application's own question to the person is given beside the request; see `AgentConfirmAsk`. */
@@ -91,8 +201,9 @@ export function serveApplicationAgent(port: MessagePort, parts: ApplicationAgent
       uiSurface(parts.ui, { confirm, ...(parts.problem === undefined ? {} : { problem: parts.problem }) }),
       ...(parts.tools === undefined ? [] : [toolSurface(parts.tools)])
     ]);
+    const noted = parts.note === undefined ? whole : notedSurface(whole, parts.note);
     const activity = parts.activity;
-    return activity === undefined ? whole : recordAgentActivity(whole, activity);
+    return activity === undefined ? noted : recordAgentActivity(noted, activity);
   });
 }
 

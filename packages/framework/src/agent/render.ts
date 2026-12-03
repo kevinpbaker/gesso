@@ -1,4 +1,4 @@
-import { Column, isUiElement, Text, type UiElement, type UiTheme } from 'gesso-core';
+import { Column, isUiElement, Text, type UiDevice, type UiElement, type UiPointer, type UiTheme } from 'gesso-core';
 
 import type { ChannelRegistry } from '../channel/ChannelRegistry';
 import type { ColorScheme } from '../app/colorScheme';
@@ -46,9 +46,26 @@ export interface RenderRequest {
   readonly width: number;
   readonly height?: number;
   readonly scale?: number;
+  /** The most device pixels the picture may have (default `RENDER_MAX_PIXELS`); see `RenderFrameOptions.maxPixels`. */
+  readonly maxPixels?: number;
   /** The theme to draw in; see `designedTheme` for what each means and which is the default. */
   readonly theme?: AgentThemeName;
+  /** What the person points with. By default `coarse` for a phone or tablet `device`, else the runtime's own. */
+  readonly pointer?: UiPointer;
+  /** The device the frame stands for; by default the machine it is drawn on. */
+  readonly device?: UiDevice;
 }
+
+/**
+ * The most device pixels `render_frame` draws unless asked for more: a
+ * phone screen (390 by 844) at 1x is about a third of it. Its picture
+ * was over a megabyte at 2x, which is more than some clients take in
+ * one answer, so a scale above 1 is lowered to fit this.
+ */
+export const RENDER_MAX_PIXELS = 1_000_000;
+
+/** The most `maxPixels` an agent can ask for. */
+export const RENDER_MAX_PIXELS_LIMIT = 8_000_000;
 
 export interface RenderDependencies {
   /** Loads a module by its URL path, `/src/mocks/Settings.tsx`: `import()` where it is served. */
@@ -81,15 +98,22 @@ export async function renderModule(request: RenderRequest, deps: RenderDependenc
     ? chosen.value
     : createComponent(chosen.value as ComponentType, (request.inputs ?? {}) as never);
   const { theme, name: themeName } = designedTheme(request.theme, deps.themes?.() ?? {}, deps.appTheme);
-  const scale = Math.min(3, Math.max(1, request.scale ?? 1));
+  const asked = Math.min(3, Math.max(1, request.scale ?? 1));
+  const maxPixels = Math.min(RENDER_MAX_PIXELS_LIMIT, Math.max(1, request.maxPixels ?? RENDER_MAX_PIXELS));
   const colorScheme = frameScheme(themeName, deps.services);
+  const pointer =
+    request.pointer ??
+    (request.device === undefined ? undefined : request.device.formFactor === 'desktop' ? 'fine' : 'coarse');
   let frame;
   try {
     frame = await renderFrame(root, {
       width: request.width,
       ...(request.height === undefined ? {} : { height: request.height }),
-      scale,
+      scale: asked,
+      maxPixels,
       theme,
+      ...(pointer === undefined ? {} : { pointer }),
+      ...(request.device === undefined ? {} : { device: request.device }),
       ...(deps.channels === undefined ? {} : { channels: deps.channels }),
       ...(deps.services === undefined ? {} : { services: deps.services }),
       ...(colorScheme === undefined ? {} : { colorScheme }),
@@ -103,6 +127,21 @@ export async function renderModule(request: RenderRequest, deps: RenderDependenc
     );
   }
   const data = base64(frame.png);
+  const scale = frame.scale;
+  const lowered =
+    scale < asked
+      ? ` Drawn at ${scale}x, not ${asked}x, to stay under ${maxPixels.toLocaleString('en-US')} device pixels; ` +
+        `pass a larger maxPixels (up to ${RENDER_MAX_PIXELS_LIMIT.toLocaleString('en-US')}) for more, or draw a part.`
+      : '';
+  const device =
+    request.device === undefined && pointer === undefined
+      ? ''
+      : ` For ${[
+          request.device === undefined ? undefined : `${request.device.os} ${request.device.formFactor}`,
+          pointer === undefined ? undefined : pointer === 'coarse' ? 'touch' : 'a mouse'
+        ]
+          .filter(Boolean)
+          .join(', with ')}.`;
   const thrown =
     frame.errors.length === 0
       ? ''
@@ -124,7 +163,7 @@ export async function renderModule(request: RenderRequest, deps: RenderDependenc
       { type: 'image', data, mimeType: 'image/png' },
       {
         type: 'text',
-        text: `${chosen.name} from ${module.path}, ${frame.width}×${frame.height} at ${scale}x, in the ${themeName} theme.${note}${thrown}${BLIND}`
+        text: `${chosen.name} from ${module.path}, ${frame.width}×${frame.height} at ${scale}x, in the ${themeName} theme.${device}${lowered}${note}${thrown}${BLIND}`
       }
     ],
     structuredContent: {
@@ -133,6 +172,8 @@ export async function renderModule(request: RenderRequest, deps: RenderDependenc
       width: frame.width,
       height: frame.height,
       scale,
+      ...(pointer === undefined ? {} : { pointer }),
+      ...(request.device === undefined ? {} : { device: request.device }),
       clipped: frame.clipped,
       empty: frame.empty,
       blank: frame.blank,

@@ -1,10 +1,14 @@
 import {
   Column,
+  UiEnvironmentKeys,
   UiManualFrameClock,
   lightTheme,
   mediaLoadsInFlight,
+  provided,
   type CanvasHost,
   type UiChild,
+  type UiDevice,
+  type UiPointer,
   type UiTheme
 } from 'gesso-core';
 
@@ -50,6 +54,26 @@ export interface RenderFrameOptions {
   readonly height?: number;
   /** Device pixels per logical pixel (default 1). */
   readonly scale?: number;
+  /**
+   * The most device pixels the picture may have. A scale above 1 that
+   * would go over it is lowered until it fits, in quarter steps and never
+   * below 1, and `RenderedFrame.scale` says what it drew at. Left out,
+   * the scale asked for is kept. A picture's bytes grow with its pixels,
+   * and an agent's client has a limit on an answer.
+   */
+  readonly maxPixels?: number;
+  /**
+   * What the person points with in the frame (`UiEnvironmentKeys.pointer`):
+   * `coarse` turns the theme for a finger, as a phone does. Left out, the
+   * runtime's own.
+   */
+  readonly pointer?: UiPointer;
+  /**
+   * The device the frame stands for (`UiEnvironmentKeys.device`). Left
+   * out, the platform the frame is drawn on, which is the developer's
+   * machine and not a phone.
+   */
+  readonly device?: UiDevice;
   /** The theme it is drawn in (default the light theme). */
   readonly theme?: UiTheme;
   /** The tallest a frame grows to fit its content (default 4000). */
@@ -84,6 +108,8 @@ export interface RenderFrameOptions {
 
 export interface RenderedFrame {
   readonly png: Uint8Array;
+  /** Device pixels per logical pixel it was drawn at: the one asked for, or lower to keep under `maxPixels`. */
+  readonly scale: number;
   /** Logical pixels; the PNG is these times `scale`. */
   readonly width: number;
   readonly height: number;
@@ -113,9 +139,11 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
   if (!(width > 0)) {
     throw new Error(`A frame needs a width above zero, not ${options.width}.`);
   }
-  const scale = options.scale ?? 1;
+  const asked = options.scale ?? 1;
   const maxHeight = options.maxHeight ?? 4000;
   const probe = options.height ?? maxHeight;
+  // A frame as tall as its content is measured at the scale asked for, and lowered once its height is known.
+  let scale = options.height === undefined ? asked : fitScale(asked, width, probe, options.maxPixels);
   const createCanvas =
     options.createCanvas ?? ((w: number, h: number) => new OffscreenCanvas(w, h) as unknown as PictureCanvas);
   const canvas = createCanvas(width * scale, probe * scale);
@@ -136,7 +164,16 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     // Painted in the theme's background, as a window is: a canvas left
     // transparent shows dark-theme content on whatever the viewer's
     // ground is, which is usually white.
-    root: Column({ theme: options.theme ?? lightTheme, backgroundColor: 'background' }, frame),
+    root: Column(
+      {
+        theme: options.theme ?? lightTheme,
+        backgroundColor: 'background',
+        ...(options.pointer === undefined ? {} : { pointer: options.pointer }),
+        // The frame's size is the runtime's own viewportSize, given at its root: the canvas is the frame.
+        ...(options.device === undefined ? {} : { provide: [provided(UiEnvironmentKeys.device, options.device)] })
+      },
+      frame
+    ),
     canvas,
     renderer: 'canvas2d',
     width,
@@ -201,6 +238,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       clipped = content > probe;
       empty = content === 0;
       height = Math.max(1, Math.min(content, probe));
+      scale = fitScale(asked, width, height, options.maxPixels);
       runtime.resize(width, height, scale);
       await settle();
     }
@@ -208,6 +246,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     const blob = await canvas.convertToBlob({ type: 'image/png' });
     return {
       png: new Uint8Array(await blob.arrayBuffer()),
+      scale,
       width,
       height,
       clipped,
@@ -225,6 +264,18 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     scope.removeEventListener?.('error', uncaught);
     scope.removeEventListener?.('unhandledrejection', uncaught);
   }
+}
+
+/**
+ * The scale a `width` by `height` frame is drawn at: the one asked for,
+ * or the largest quarter step under it whose picture has at most
+ * `maxPixels` device pixels, never below 1.
+ */
+export function fitScale(asked: number, width: number, height: number, maxPixels: number | undefined): number {
+  if (maxPixels === undefined || asked <= 1 || width * height * asked * asked <= maxPixels) {
+    return asked;
+  }
+  return Math.max(1, Math.floor(Math.sqrt(maxPixels / (width * height)) * 4) / 4);
 }
 
 /**

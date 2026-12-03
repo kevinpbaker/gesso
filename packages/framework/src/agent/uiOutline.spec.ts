@@ -120,6 +120,23 @@ describe('an action’s answer', () => {
     expect(changedOutline(undefined, screen(noDialog))).toBe(LINES.slice(0, 7).join('\n'));
   });
 
+  it('with nothing read before and no layer open, gives the area the control acted on is in', () => {
+    const EDITOR = tree(
+      { id: 'root' },
+      { id: 'bar', parent: 'root', role: 'toolbar', label: 'Tools' },
+      { id: 'undo', parent: 'bar', role: 'button', label: 'Undo' },
+      { id: 'redo', parent: 'bar', role: 'button', label: 'Redo' },
+      { id: 'canvas', parent: 'root', role: 'group', label: 'Canvas' },
+      { id: 'frame', parent: 'canvas', role: 'button', label: 'Sign In, Phone' }
+    );
+    expect(changedOutline(undefined, screen(EDITOR), 'redo').split('\n')).toEqual([
+      'Around the control acted on (full: true for the whole window):',
+      '- toolbar "Tools" [bar]',
+      '  - button "Undo" [undo]',
+      '  - button "Redo" [redo]'
+    ]);
+  });
+
   it(`gives at most ${MOST_CHANGED_LINES} lines, and says how to read the rest`, () => {
     const many = (label: string) =>
       tree(
@@ -153,6 +170,51 @@ describe('a modal layer', () => {
     expect(scopeOutline(screen(MODAL), { id: 'delete', ref: 'delete' })).toBe(
       'delete is behind the alertdialog "Delete Atlas?", which is modal: it takes no input until that closes.'
     );
+  });
+
+  it('holds only its own part of the window when it is open in one, as a dialog in a design tool’s frame is', () => {
+    const BOARD = tree(
+      { id: 'root' },
+      { id: 'tool', parent: 'root', role: 'button', label: 'Share' },
+      { id: 'frameA', parent: 'root', role: 'group', label: 'Sign In' },
+      { id: 'form', parent: 'frameA', role: 'textbox', label: 'Email' },
+      { id: 'card', parent: 'frameA', role: 'dialog', label: 'Add to Home Screen', states: ['modal'] },
+      { id: 'close', parent: 'card', role: 'button', label: 'Close' },
+      { id: 'frameB', parent: 'root', role: 'group', label: 'Reset' },
+      { id: 'other', parent: 'frameB', role: 'textbox', label: 'Code' },
+      { id: 'drawer', parent: 'frameB', role: 'dialog', label: 'Help', states: ['modal'] }
+    );
+    const inFrame = (frame: string) => (id: string) => BOARD.get(id)?.parent === frame || id === frame;
+    const bounded = outlineScreen(
+      BOARD,
+      null,
+      id => id,
+      undefined,
+      modal => (modal === 'card' ? inFrame('frameA') : modal === 'drawer' ? inFrame('frameB') : null)
+    );
+    expect(scopeOutline(bounded, {}).split('\n')).toEqual([
+      '(2 modal layers are open, each over its own part of the window (dialog "Add to Home Screen"; dialog "Help"): ' +
+        'what is behind each takes no input until it closes, and is left out.)',
+      '- button "Share" [tool]',
+      '- group "Sign In" [frameA]',
+      '  - dialog "Add to Home Screen" [modal] [card]',
+      '    - button "Close" [close]',
+      '- group "Reset" [frameB]',
+      '  - dialog "Help" [modal] [drawer]'
+    ]);
+    expect(scopeOutline(bounded, { id: 'form', ref: 'form' })).toBe(
+      'form is behind the dialog "Add to Home Screen", which is modal: it takes no input until that closes.'
+    );
+    // Neither is on top of the window, so an action's first answer is the whole outline, not one frame's dialog.
+    expect(changedOutline(undefined, bounded, 'tool')).toBe(
+      scopeOutline(bounded, {}).replace(/\)\n/, ')\nAround the control acted on (full: true for the whole window):\n')
+    );
+    // Unbounded, the newest holds the whole window, and the first is behind it.
+    expect(scopeOutline(screen(BOARD), {}).split('\n')).toEqual([
+      '(The dialog "Help" is modal: what is behind it takes no input until it closes, and is left out.)',
+      '- group "Reset" [frameB]',
+      '  - dialog "Help" [modal] [drawer]'
+    ]);
   });
 
   it('does not count what it covered as gone', () => {

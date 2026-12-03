@@ -1,8 +1,10 @@
 import { BehaviorSubject, map } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
-import { Box, Button, Column, EditableText, Text, type UiTextChangeEvent } from 'gesso-core';
+import { Box, Button, Column, EditableText, Text, lightTheme, type UiTextChangeEvent } from 'gesso-core';
 import { mountRuntime } from '../app/RuntimeTestUtils';
+import { createComponent } from '../createComponent';
+import { OverlayScope } from '../overlay/OverlayScope';
 import { resultText } from './AgentSurface';
 import { uiSurface, type UiHost } from './ui';
 
@@ -51,7 +53,7 @@ function form() {
     const result = await surface.call(name, args);
     return { error: result.isError, text: resultText(result) };
   };
-  return { surface, text, presses, wrap, name };
+  return { surface, text, presses, wrap, name, host };
 }
 
 describe('the screen as tools', () => {
@@ -114,12 +116,49 @@ describe('the screen as tools', () => {
     );
   });
 
+  it('takes label for name, and presses the one control a name alone matches over text that says the same', async () => {
+    const signedIn = new BehaviorSubject(0);
+    const mounted = mountRuntime(
+      Column(
+        Text({ text: 'Sign In', role: 'heading' }),
+        EditableText({ value: 'ada@example.com', label: 'Email' }),
+        Button({ text: 'Sign In', onClick: () => signedIn.next(signedIn.value + 1) })
+      ),
+      {}
+    );
+    mounted.frame(0);
+    const host: UiHost = {
+      semanticsTree: () => mounted.runtime.semanticsTree(),
+      focusedNodeId: () => mounted.runtime.focusedNodeId(),
+      applySemanticsAction: action => mounted.runtime.applySemanticsAction(action),
+      key: () => {},
+      flush: () => mounted.frame(),
+      theme: () => lightTheme
+    };
+    const surface = uiSurface(() => host, { quietMs: 1, settleMs: 100 });
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await surface.call(name, args);
+      return { error: result.isError, text: resultText(result) };
+    };
+
+    expect((await call('ui_press', { label: 'Sign In' })).error).toBe(false);
+    expect(signedIn.value).toBe(1);
+    // Focus fits the button too; reading the theme at a name takes no action, so both are listed.
+    expect((await call('ui_focus', { label: 'sign in' })).error).toBe(false);
+    const both = await call('tokens_view', { name: 'Sign In' });
+    expect(both.text).toMatch(
+      /^2 controls are "Sign In": heading "Sign In" \[e\d+\]; button "Sign In" \[e\d+\]\. Use a ref, or add a role\.$/
+    );
+  });
+
   it('says what is there when nothing matches, and when a ref has gone', async () => {
     const { text } = form();
     const missing = await text('ui_press', { role: 'button', name: 'Publish' });
     expect(missing.text).toMatch(/^Nothing on the screen is button "Publish"\. Some that are: button "Pressed 0"/);
     expect((await text('ui_press', { ref: 'gone' })).text).toMatch(/^Nothing on the screen has the ref gone now/);
-    expect((await text('ui_press', {})).text).toBe('Say which control: a ref from ui_snapshot, or a role and a name.');
+    expect((await text('ui_press', {})).text).toBe(
+      'Say which control: a ref from ui_snapshot, or its name (or label), with a role when more than one has it.'
+    );
   });
 
   it('presses a key where focus is', async () => {
@@ -152,6 +191,51 @@ describe('the screen as tools', () => {
   });
 });
 
+describe('refs and pictures of the window', () => {
+  it('keeps refs across sessions over one host, and says when a ref was never given', async () => {
+    const { surface, host } = form();
+    const first = resultText(await surface.call('ui_snapshot', {}, { session: 'a' }));
+    const ref = /button "Delete all" \[(e\d+)\]/.exec(first)![1];
+    const again = uiSurface(() => host, { quietMs: 1, settleMs: 100 });
+    // A new surface (a new connection) over a new host closure gives refs of its own.
+    expect(resultText(await again.call('ui_press', { ref: 'e999' }))).toBe(
+      'e999 is not a ref this app gave out: refs come from ui_snapshot and the answers of ui_* actions, and start ' +
+        'again when the app reloads. Read ui_snapshot for current refs, or name the control by role and name.'
+    );
+    // Another session over the same surface reads the same ref for the same control.
+    const other = resultText(await surface.call('ui_snapshot', {}, { session: 'b' }));
+    expect(other).toContain(`button "Delete all" [${ref}]`);
+  });
+
+  it('pictures the window, a control by ref, or a region, and says when it cannot', async () => {
+    const { surface, host } = form();
+    const asked: unknown[] = [];
+    const seen = uiSurface(
+      () => ({
+        ...host,
+        capture: async (area: unknown, scale?: number) => {
+          asked.push({ area, scale });
+          return { png: new Uint8Array([1, 2, 3]), x: 0, y: 0, width: 10, height: 20, scale: scale ?? 1 };
+        }
+      }),
+      { quietMs: 1, settleMs: 100 }
+    );
+    const whole = await seen.call('ui_screenshot', {});
+    expect(whole.content[0]).toEqual({ type: 'text', text: 'The window, 10×20 at 0,0 in the window, drawn at 1x.' });
+    expect(whole.content[1]).toEqual({ type: 'image', data: 'AQID', mimeType: 'image/png' });
+    await seen.call('ui_screenshot', { role: 'checkbox' });
+    await seen.call('ui_screenshot', { region: { x: 1, y: 2, width: 3, height: 4 }, scale: 2 });
+    expect(asked).toEqual([
+      { area: undefined, scale: 1 },
+      { area: { id: expect.any(String) }, scale: 1 },
+      { area: { x: 1, y: 2, width: 3, height: 4 }, scale: 2 }
+    ]);
+    expect(resultText(await surface.call('ui_screenshot', {}))).toBe(
+      'This application does not let agents look at its window.'
+    );
+  });
+});
+
 describe('answers shorter than the window', () => {
   it('reads one part of the screen by role, by words in a name, or by ref', async () => {
     const { text } = form();
@@ -180,9 +264,9 @@ describe('answers shorter than the window', () => {
     const full = await call('ui_press', { role: 'checkbox', full: true }, 'a');
     expect(full).toMatch(/^- text "Settings"/);
     expect(full).toMatch(/- checkbox "Wrap lines" \[e\d+\]$/m);
-    // Another session has read nothing, so it is given the whole screen, with no layer open over it.
+    // Another session has read nothing, so it is given the part around the control: here all of it, no layer open.
     const other = await call('ui_press', { name: 'Pressed 0' }, 'b');
-    expect(other).toMatch(/^- text "Settings"/);
+    expect(other).toMatch(/^Around the control acted on \(full: true for the whole window\):\n- text "Settings"/);
     expect(other).toContain('button "Pressed 1"');
     // And then only what changed since.
     expect((await call('ui_press', { name: 'Pressed 1' }, 'b')).split('\n').slice(1)).toEqual([
@@ -192,6 +276,43 @@ describe('answers shorter than the window', () => {
 });
 
 describe('a modal layer on the screen', () => {
+  it('holds only the OverlayScope it is open in, as its focus trap does', async () => {
+    const tool = new BehaviorSubject(0);
+    const mounted = mountRuntime(
+      Column(
+        Button({ text: 'Share', onClick: () => tool.next(tool.value + 1) }),
+        Box(
+          { height: 200 },
+          createComponent(OverlayScope, {
+            children: Column(
+              Button({ text: 'Sign In', onClick: () => {} }),
+              Box({ role: 'dialog', label: 'Add to Home Screen', states: ['modal'] }, Button({ text: 'Close' }))
+            )
+          })
+        )
+      ),
+      {}
+    );
+    mounted.frame(0);
+    const host: UiHost = {
+      semanticsTree: () => mounted.runtime.semanticsTree(),
+      focusedNodeId: () => mounted.runtime.focusedNodeId(),
+      applySemanticsAction: action => mounted.runtime.applySemanticsAction(action),
+      key: () => {},
+      flush: () => mounted.frame(),
+      modalBound: id => mounted.runtime.modalBound(id)
+    };
+    const surface = uiSurface(() => host, { quietMs: 1, settleMs: 100 });
+    const text = async (name: string, args: Record<string, unknown> = {}) => resultText(await surface.call(name, args));
+
+    const snapshot = await text('ui_snapshot');
+    expect(snapshot).toContain('button "Share"');
+    expect(snapshot).not.toContain('button "Sign In"');
+    expect(snapshot).toContain('dialog "Add to Home Screen" [modal]');
+    await text('ui_press', { name: 'Share' });
+    expect(tool.value).toBe(1);
+  });
+
   it('leaves out what is behind it, and will not act on it, as a person cannot', async () => {
     const open = new BehaviorSubject(false);
     const behind = new BehaviorSubject(0);

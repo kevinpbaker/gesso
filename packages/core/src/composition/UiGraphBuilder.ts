@@ -415,7 +415,7 @@ export class UiGraphBuilder {
       } else {
         matched.add(node);
         if (this.reconciledFrom.get(node) !== definition) {
-          this.reconcileProps(node, definition.props);
+          this.reconcileProps(node, definition.props, undefined, definition.source);
           if (this.reconcileChildren(node, definition.children).changed) {
             changed = true;
           }
@@ -721,7 +721,7 @@ export class UiGraphBuilder {
     const id = this.createNodeId(parent, definition, index);
     const node = this.graph.createNode(id, definition.type);
     try {
-      this.reconcileProps(node, definition.props, parent);
+      this.reconcileProps(node, definition.props, parent, definition.source);
       this.reconcileChildren(node, definition.children);
     } catch (error) {
       // A value refused partway through (a length that is not one): the
@@ -815,7 +815,7 @@ export class UiGraphBuilder {
    */
   private readonly declaredProps = new WeakMap<UiNode, Set<string>>();
 
-  private reconcileProps(node: UiNode, props: UiProps, parent?: UiNode): void {
+  private reconcileProps(node: UiNode, props: UiProps, parent?: UiNode, source?: UiSourceLocation): void {
     // Installed before this pass writes anything, so a re-render that
     // both adds a transition and changes the value it covers animates
     // rather than jumping once and animating from then on. The prop is
@@ -848,9 +848,18 @@ export class UiGraphBuilder {
         this.reconcileEventProp(node, property, value as UiEventListener, presentEvents);
         continue;
       }
-      this.assertKnownProp(node, property, value);
+      try {
+        this.assertKnownProp(node, property, value);
+        this.assertValidValue(node, property, value);
+      } catch (error) {
+        // The node id says where in the tree; the element's own line says where to fix it.
+        throw source === undefined || !(error instanceof Error)
+          ? error
+          : new Error(
+              `${error.message} The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`
+            );
+      }
       present.add(property);
-      this.assertValidValue(node, property, value);
       // The graph indexes bindings by node and property, so this asks
       // it directly rather than copying the node's whole binding set
       // into a lookup table on every reconcile.

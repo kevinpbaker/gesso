@@ -1,4 +1,13 @@
-import type { UiKeyModifiers, UiNode, UiSemanticsAction, UiSemanticsMap, UiSemanticsRecord, UiTheme } from 'gesso-core';
+import type {
+  UiFormFactor,
+  UiKeyModifiers,
+  UiNode,
+  UiOperatingSystem,
+  UiSemanticsAction,
+  UiSemanticsMap,
+  UiSemanticsRecord,
+  UiTheme
+} from 'gesso-core';
 
 import type { JsonSchema } from '../channel/ChannelSchema';
 import {
@@ -14,7 +23,7 @@ import {
   type AgentToolResult
 } from './AgentSurface';
 import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
-import type { RenderRequest } from './render';
+import { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT, type RenderRequest } from './render';
 import { formatThemeTokens, themeTokens } from './tokens';
 import {
   changedOutline,
@@ -98,8 +107,27 @@ export interface UiHost {
    * nothing on the screen asks.
    */
   agentConfirmAt?(id: string): string | true | undefined;
+  /**
+   * Where a modal record holds the screen, by record id: a test of
+   * whether another record is in the same bounded part of the window
+   * (the `OverlayScope` it is open in), or null for the whole window.
+   * Optional; without it, every modal layer holds the whole window.
+   */
+  modalBound?(id: string): ((id: string) => boolean) | null;
   /** Draws a module of the project to a PNG; see `renderModule`. Optional, as `theme` is. */
   render?(request: RenderRequest): Promise<AgentToolResult>;
+  /**
+   * The window as last drawn, as a PNG: all of it, a region in logical
+   * pixels, or the box of a record by id; text says why not when it
+   * cannot be read back. Optional; without it, `ui_screenshot` says so.
+   */
+  capture?(
+    area:
+      | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+      | { readonly id: string }
+      | undefined,
+    scale?: number
+  ): Promise<{ png: Uint8Array; x: number; y: number; width: number; height: number; scale: number } | string>;
   /**
    * What an in-app question to the person needs (`useAgentConfirm`):
    * whether the window is hidden, the running application's services,
@@ -149,6 +177,9 @@ const MOVING_KEYS = new Set([
   'PageDown'
 ]);
 
+const OPERATING_SYSTEMS: readonly UiOperatingSystem[] = ['ios', 'android', 'macos', 'windows', 'linux', 'other'];
+const FORM_FACTORS: readonly UiFormFactor[] = ['phone', 'tablet', 'desktop'];
+
 const THEME: JsonSchema = {
   type: 'string',
   enum: ['app', 'light', 'dark'],
@@ -160,7 +191,8 @@ const THEME: JsonSchema = {
 const TARGET: Record<string, JsonSchema> = {
   ref: { type: 'string', description: 'The ref ui_snapshot gave the control, such as "e4".' },
   role: { type: 'string', description: 'The control\'s role, such as "button" or "textbox".' },
-  name: { type: 'string', description: "The control's accessible name, as ui_snapshot shows it in quotes." }
+  name: { type: 'string', description: "The control's accessible name, as ui_snapshot shows it in quotes." },
+  label: { type: 'string', description: 'The same as name: the words on the control, as flow_play takes them.' }
 };
 
 const FULL: JsonSchema = {
@@ -212,8 +244,9 @@ const TOOLS: readonly AgentTool[] = [
     name: 'ui_press',
     title: 'Press a control',
     description:
-      'Presses a button, link, checkbox, tab or any other control, as a click would. Name it by ref, or by role and ' +
-      `name. ${CHANGED} You act as the person here: a confirmation drawn on the screen is theirs ` +
+      'Presses a button, link, checkbox, tab or any other control, as a click would. Name it by ref, or by its ' +
+      'name (or label) with a role if more than one thing has it; a name alone picks the one control that can be ' +
+      `pressed. ${CHANGED} You act as the person here: a confirmation drawn on the screen is theirs ` +
       'to press, not yours, unless they asked you to. A control marked (asks the person first) is put to them before ' +
       'it is pressed.',
     inputSchema: { type: 'object', properties: { ...TARGET, full: FULL }, additionalProperties: false },
@@ -278,6 +311,40 @@ const TOOLS: readonly AgentTool[] = [
     _meta: { [SCOPE_META]: 'design' }
   },
   {
+    name: 'ui_screenshot',
+    title: 'Look at the window',
+    description:
+      "A picture of the application's window as it is drawn now: all of it, one control and what is in it (by ref, " +
+      'or by role and name), or a region in logical pixels. For what an outline cannot show: things that overlap, ' +
+      'clip or sit out of line. It draws at 1x by default. Example: {"ref": "e12"}, or {"region": {"x": 0, "y": 0, ' +
+      '"width": 320, "height": 400}}.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...TARGET,
+        region: {
+          type: 'object',
+          description: 'A part of the window, in logical pixels from its top left.',
+          properties: {
+            x: { type: 'number' },
+            y: { type: 'number' },
+            width: { type: 'number' },
+            height: { type: 'number' }
+          },
+          required: ['x', 'y', 'width', 'height'],
+          additionalProperties: false
+        },
+        scale: {
+          type: 'number',
+          description: "Device pixels per logical pixel, 0.25 up to the screen's own (default 1)."
+        }
+      },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: { [SCOPE_META]: 'screen' }
+  },
+  {
     name: 'render_frame',
     title: 'Draw a frame',
     description:
@@ -285,8 +352,13 @@ const TOOLS: readonly AgentTool[] = [
       "you ask for, in the theme being designed in. The pixels are the application's own: the same layout, " +
       'text and paint. Draw what you build, at a phone width and a desktop one, and look before you call it done. ' +
       'Without a height it is as tall as its content, which suits a component or a section; give one for a whole ' +
-      'screen, which then fills it. Example: {"module": "<module>", "width": 390, "height": 844}, or ' +
-      '{"module": "<module>", "export": "<Component>", "inputs": {"<input>": "<value>"}, "width": 200}.',
+      'screen, which then fills it. The frame is the screen what it draws reads (viewportSize), and the machine it ' +
+      'is drawn on unless you say otherwise: for a phone give device {"os": "ios", "formFactor": "phone"} (or ' +
+      'android), which also draws for touch (pointer coarse). It draws at 1x by default; a larger scale is lowered ' +
+      `to keep the picture under ${RENDER_MAX_PIXELS.toLocaleString('en-US')} device pixels unless you raise ` +
+      'maxPixels, and the answer says the scale it drew at. Example: {"module": "<module>", "width": 390, ' +
+      '"height": 844, "device": {"os": "ios", "formFactor": "phone"}}, or {"module": "<module>", "export": ' +
+      '"<Component>", "inputs": {"<input>": "<value>"}, "width": 200}.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -303,8 +375,34 @@ const TOOLS: readonly AgentTool[] = [
         inputs: { type: 'object', description: 'Inputs for a component, by name, as library_get lists them.' },
         width: { type: 'number', description: 'In logical pixels: 390 for a phone, 1280 for a desktop.' },
         height: { type: 'number', description: 'In logical pixels. Leave it out to fit the content.' },
-        scale: { type: 'number', description: 'Device pixels per logical pixel, 1 to 3 (default 1).' },
-        theme: THEME
+        scale: {
+          type: 'number',
+          description: 'Device pixels per logical pixel, 1 to 3 (default 1), lowered to keep under maxPixels.'
+        },
+        maxPixels: {
+          type: 'number',
+          description: `The most device pixels the picture may have (default ${RENDER_MAX_PIXELS.toLocaleString('en-US')}, at most ${RENDER_MAX_PIXELS_LIMIT.toLocaleString('en-US')}). Raise it with scale when you need the detail; the picture's size grows with it.`
+        },
+        theme: THEME,
+        device: {
+          type: 'object',
+          description:
+            'The device the frame stands for, as UiEnvironmentKeys.device gives it to what is drawn. By default the ' +
+            'machine it is drawn on.',
+          properties: {
+            os: { type: 'string', enum: [...OPERATING_SYSTEMS] },
+            formFactor: { type: 'string', enum: [...FORM_FACTORS] }
+          },
+          required: ['os', 'formFactor'],
+          additionalProperties: false
+        },
+        pointer: {
+          type: 'string',
+          enum: ['fine', 'coarse'],
+          description:
+            'What the person points with: coarse (a finger) turns the theme for touch. By default coarse for a phone ' +
+            'or tablet device, else what the machine has.'
+        }
       },
       required: ['module', 'width'],
       additionalProperties: false
@@ -349,6 +447,27 @@ export class UiRefs {
   idOf(ref: string): string {
     return this.byRef.get(ref) ?? ref;
   }
+
+  /** Whether this surface gave out the ref. */
+  gave(ref: string): boolean {
+    return this.byRef.has(ref);
+  }
+}
+
+/**
+ * The refs of each host, shared by every session's surface over it: a
+ * ref one agent session read still names the same control in another,
+ * as an agent that opens a session per call expects.
+ */
+const refsByHost = new WeakMap<object, UiRefs>();
+
+function refsFor(host: object): UiRefs {
+  let refs = refsByHost.get(host);
+  if (refs === undefined) {
+    refs = new UiRefs();
+    refsByHost.set(host, refs);
+  }
+  return refs;
 }
 
 /**
@@ -358,7 +477,7 @@ export class UiRefs {
 export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOptions = {}): AgentSurface {
   const quietMs = options.quietMs ?? 50;
   const settleMs = options.settleMs ?? 1000;
-  const refs = new UiRefs();
+  const refs = refsFor(host);
   /**
    * The outline each MCP session last read, by session id ('' for a
    * caller outside any session): what an action's answer is compared
@@ -397,7 +516,8 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
         ui.semanticsTree(),
         ui.focusedNodeId(),
         id => refs.refOf(id),
-        ui.agentConfirmAt === undefined ? undefined : id => ui.agentConfirmAt!(id)
+        ui.agentConfirmAt === undefined ? undefined : id => ui.agentConfirmAt!(id),
+        ui.modalBound === undefined ? undefined : id => ui.modalBound!(id)
       );
       const current = wholeOutline(screen);
       if (current === previous || Date.now() - start >= settleMs) {
@@ -484,15 +604,16 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     ui.flush();
     const tree = ui.semanticsTree();
     // A control behind an open modal layer takes no input from a person, so none from an agent either.
-    const reachable = reachableRecords(tree);
+    const reachable = reachableRecords(tree, ui.modalBound === undefined ? undefined : id => ui.modalBound!(id));
     const hidden = typeof args.ref === 'string' ? tree.get(refs.idOf(args.ref)) : undefined;
-    if (hidden !== undefined && reachable.behind.has(hidden.id) && reachable.modal !== null) {
+    const cover = hidden === undefined ? undefined : reachable.behind.get(hidden.id);
+    if (hidden !== undefined && cover !== undefined) {
       return failure(
-        `${describeRecord(hidden)} is behind the ${describeRecord(reachable.modal)}, which is modal: it takes no ` +
+        `${describeRecord(hidden)} is behind the ${describeRecord(cover)}, which is modal: it takes no ` +
           'input until that closes.'
       );
     }
-    const found = resolveTarget(reachable.tree, args, refs);
+    const found = resolveTarget(reachable.tree, args, refs, doing.command);
     if (typeof found === 'string') {
       return failure(found);
     }
@@ -600,7 +721,12 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             return failure('This application does not report its theme to agents.');
           }
           let at: UiSemanticsRecord | undefined;
-          if (args.ref !== undefined || args.role !== undefined || args.name !== undefined) {
+          if (
+            args.ref !== undefined ||
+            args.role !== undefined ||
+            args.name !== undefined ||
+            args.label !== undefined
+          ) {
             ui.flush();
             const found = resolveTarget(ui.semanticsTree(), args, refs);
             if (typeof found === 'string') {
@@ -636,6 +762,53 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             isError: false
           };
         }
+        case 'ui_screenshot': {
+          const ui = host();
+          if (ui === undefined) {
+            return notStarted();
+          }
+          if (ui.capture === undefined) {
+            return failure('This application does not let agents look at its window.');
+          }
+          await settled(ui);
+          let area: Parameters<NonNullable<UiHost['capture']>>[0];
+          let what = 'The window';
+          if (
+            args.ref !== undefined ||
+            args.role !== undefined ||
+            args.name !== undefined ||
+            args.label !== undefined
+          ) {
+            const found = resolveTarget(ui.semanticsTree(), args, refs);
+            if (typeof found === 'string') {
+              return failure(found);
+            }
+            area = { id: found.id };
+            what = describeRecord(found);
+          } else if (typeof args.region === 'object' && args.region !== null) {
+            const region = args.region as Record<string, unknown>;
+            if (!['x', 'y', 'width', 'height'].every(key => typeof region[key] === 'number')) {
+              return failure('region needs x, y, width and height, in logical pixels.');
+            }
+            area = region as { x: number; y: number; width: number; height: number };
+            what = 'The region';
+          }
+          const shot = await ui.capture(area, typeof args.scale === 'number' ? args.scale : 1);
+          if (typeof shot === 'string') {
+            return failure(shot);
+          }
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `${what}, ${shot.width}×${shot.height} at ${shot.x},${shot.y} in the window, drawn at ${shot.scale}x.`
+              },
+              { type: 'image', data: base64(shot.png), mimeType: 'image/png' }
+            ],
+            structuredContent: { x: shot.x, y: shot.y, width: shot.width, height: shot.height, scale: shot.scale },
+            isError: false
+          };
+        }
         case 'render_frame': {
           const ui = host();
           if (ui === undefined) {
@@ -651,6 +824,23 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
           }
           if (typeof args.width !== 'number' || !(args.width > 0)) {
             return failure('render_frame needs width: a number of logical pixels above zero, such as 390.');
+          }
+          if (args.pointer !== undefined && args.pointer !== 'fine' && args.pointer !== 'coarse') {
+            return failure('render_frame takes pointer "fine" (a mouse) or "coarse" (a finger).');
+          }
+          if (args.device !== undefined) {
+            const device = args.device as { os?: unknown; formFactor?: unknown } | null;
+            if (
+              typeof device !== 'object' ||
+              device === null ||
+              !OPERATING_SYSTEMS.includes(device.os as UiOperatingSystem) ||
+              !FORM_FACTORS.includes(device.formFactor as UiFormFactor)
+            ) {
+              return failure(
+                `render_frame's device is {"os", "formFactor"}: os one of ${OPERATING_SYSTEMS.join(', ')}, and ` +
+                  `formFactor one of ${FORM_FACTORS.join(', ')}. Example: {"os": "ios", "formFactor": "phone"}.`
+              );
+            }
           }
           return ui.render(args as unknown as RenderRequest);
         }
@@ -684,36 +874,82 @@ export function outline(
   return lines.length === 0 ? '(the screen announces nothing)' : lines.map(line => line.text).join('\n');
 }
 
+/** The roles an action can be taken on, by action: what a name alone prefers when it matches more than one record. */
+const PRESSABLE = new Set([
+  'button',
+  'link',
+  'checkbox',
+  'switch',
+  'tab',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'radio',
+  'option',
+  'treeitem',
+  'combobox'
+]);
+const TYPEABLE = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
+const FITS: Readonly<Record<string, ReadonlySet<string>>> = {
+  press: PRESSABLE,
+  type: TYPEABLE,
+  focus: new Set([...PRESSABLE, ...TYPEABLE, 'slider'])
+};
+
 /**
- * The record an action names: by ref, or by role and name. A name
- * matches exactly before it matches as a part, ignoring case, so
- * "Save" finds the button called Save rather than "Save as". More than
- * one match is an error listing them, because guessing which of two
- * buttons an agent meant is how the wrong one gets pressed.
+ * The record an action names: by ref, or by role and name (`label` is
+ * the same as `name`, as `flow_play` takes it). A name matches exactly
+ * before it matches as a part, ignoring case, so "Save" finds the
+ * button called Save rather than "Save as".
+ *
+ * A name alone often matches more than one record: a card titled "Sign
+ * In" over its Sign In button. Given the action (`press`, `type`,
+ * `focus`), the one record of those that the action can be taken on is
+ * chosen. Otherwise more than one match is an error listing them with
+ * their roles and refs, because guessing which of two buttons an agent
+ * meant is how the wrong one gets pressed.
  */
 export function resolveTarget(
   tree: UiSemanticsMap,
   args: Readonly<Record<string, unknown>>,
-  refs: UiRefs = new UiRefs()
+  refs: UiRefs = new UiRefs(),
+  action?: string
 ): UiSemanticsRecord | string {
   const ref = typeof args.ref === 'string' ? args.ref : undefined;
   const role = typeof args.role === 'string' ? args.role : undefined;
-  const name = typeof args.name === 'string' ? args.name : undefined;
+  const name = typeof args.name === 'string' ? args.name : typeof args.label === 'string' ? args.label : undefined;
   if (ref !== undefined) {
+    if (/^e\d+$/.test(ref) && !refs.gave(ref)) {
+      return (
+        `${ref} is not a ref this app gave out: refs come from ui_snapshot and the answers of ui_* actions, and start ` +
+        'again when the app reloads. Read ui_snapshot for current refs, or name the control by role and name.'
+      );
+    }
     return (
       tree.get(refs.idOf(ref)) ??
-      `Nothing on the screen has the ref ${ref} now. Read ui_snapshot again for current refs.`
+      `Nothing on the screen has the ref ${ref} now: the control it named is gone. Read ui_snapshot again for current refs.`
     );
   }
   if (role === undefined && name === undefined) {
-    return 'Say which control: a ref from ui_snapshot, or a role and a name.';
+    return 'Say which control: a ref from ui_snapshot, or its name (or label), with a role when more than one has it.';
   }
   const candidates = [...tree.values()].filter(record => role === undefined || record.role === role);
   let matches = candidates;
+  const fits = role === undefined && action !== undefined ? FITS[action] : undefined;
   if (name !== undefined) {
     const wanted = name.toLowerCase();
     const exact = candidates.filter(record => record.label?.toLowerCase() === wanted);
-    matches = exact.length > 0 ? exact : candidates.filter(record => record.label?.toLowerCase().includes(wanted));
+    const partial = candidates.filter(record => record.label?.toLowerCase().includes(wanted));
+    matches = exact.length > 0 ? exact : partial;
+    if (fits !== undefined && matches.length > 1) {
+      // The controls the action can be taken on, among the exact matches, else among the partial ones.
+      const fitting = [exact, partial]
+        .map(tier => tier.filter(record => record.role !== undefined && fits.has(record.role)))
+        .find(tier => tier.length > 0);
+      if (fitting !== undefined) {
+        matches = fitting;
+      }
+    }
   }
   const wanted = [role, name === undefined ? undefined : JSON.stringify(name)].filter(Boolean).join(' ');
   if (matches.length === 1) {
@@ -726,10 +962,19 @@ export function resolveTarget(
       .map(record => `${describeRecord(record)} [${refs.refOf(record.id)}]`);
     return `Nothing on the screen is ${wanted}.${nearby.length > 0 ? ` Some that are: ${nearby.join('; ')}.` : ''}`;
   }
+  const roles = new Set(matches.map(record => record.role));
   return `${matches.length} controls are ${wanted}: ${matches
     .slice(0, 10)
     .map(record => `${describeRecord(record)} [${refs.refOf(record.id)}]`)
-    .join('; ')}. Use a ref.`;
+    .join('; ')}. Use a ref${roles.size > 1 && role === undefined ? ', or add a role' : ''}.`;
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
+  return btoa(binary);
 }
 
 function success(text: string): AgentToolResult {

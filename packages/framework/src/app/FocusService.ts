@@ -28,6 +28,11 @@ export function boundFocus(node: UiNode): void {
   focusBounds.add(node);
 }
 
+/** Whether a node is one: what an agent's reading of a modal layer is bounded by too (`GessoRuntime.modalBound`). */
+export function isFocusBound(node: UiNode): boolean {
+  return focusBounds.has(node);
+}
+
 export class FocusService {
   /** The node holding focus, or null. A control binds its focus ring to this. */
   readonly focused = internalState<UiNode | null>(null);

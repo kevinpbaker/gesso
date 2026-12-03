@@ -28,20 +28,51 @@ export interface OutlineLine {
   readonly focused: boolean;
 }
 
-/** What the screen shows an agent: its lines, and what a modal layer hides. */
+/** What the screen shows an agent: its lines, and what modal layers hide. */
 export interface OutlineScreen {
   readonly lines: readonly OutlineLine[];
   /** The modal layer on top, when one is open: what is before it in the tree is behind it. */
   readonly modal: UiSemanticsRecord | null;
-  /** Record ids behind that layer, which no line says. */
-  readonly behind: ReadonlySet<string>;
+  /** Record ids behind a modal layer, which no line says, each with the layer it is behind. */
+  readonly behind: ReadonlyMap<string, UiSemanticsRecord>;
+  /** Every modal layer that hides something, in the tree's order: more than one when each holds a part of the window. */
+  readonly modals: readonly UiSemanticsRecord[];
+  /** The ids of modal layers held in a part of the window (`ModalBound`): not on top of the window, only of that part. */
+  readonly bounded: ReadonlySet<string>;
 }
 
 /** Layers drawn over the window: what an action that opened one is about. */
 const LAYERS = new Set(['dialog', 'alertdialog', 'menu', 'listbox']);
 
+/** Roles that hold a part of the window: where an action's first answer looks around the control acted on. */
+const AREAS = new Set([
+  ...LAYERS,
+  'group',
+  'region',
+  'toolbar',
+  'tabpanel',
+  'form',
+  'navigation',
+  'list',
+  'radiogroup',
+  'tablist',
+  'menubar',
+  'grid',
+  'tree'
+]);
+
 /** The most lines an action's answer gives before it says how to read the rest. */
 export const MOST_CHANGED_LINES = 120;
+
+/**
+ * Where a modal record holds the screen: a test of whether another
+ * record is in the same bounded part of the window, or null when it
+ * holds the whole window. An `OverlayScope` is such a part: a dialog
+ * opened in one of a design tool's frames is modal in that frame and
+ * leaves the tool around it, and every other frame, to the person, as
+ * its focus trap does.
+ */
+export type ModalBound = (modal: string) => ((id: string) => boolean) | null;
 
 /**
  * The records a person can reach: everything, or, while a record marked
@@ -52,40 +83,68 @@ export const MOST_CHANGED_LINES = 120;
  * focus, so an outline that listed it would offer controls nobody can
  * use.
  *
- * The newest modal layer wins, as the overlay stack does. The tree is
- * in document order and overlay layers come after the content they
- * cover, which is what "before it" relies on.
+ * Any record can be modal: Gesso's `Dialog`, `Drawer` and
+ * `CommandPalette` are, and so is a node given `states: ['modal']`, as a
+ * mock draws a dialog in place. The tree is in document order, which is
+ * the order things are painted in: an overlay layer comes after the
+ * content it covers, and so does a node drawn over its earlier siblings
+ * (one raised with `zIndex` over later ones is the exception). The
+ * newest modal layer wins, as the overlay stack does. With `boundOf`, a
+ * modal inside a bounded part of the window hides only what is before
+ * it in that part.
  */
-export function reachableRecords(tree: UiSemanticsMap): {
+export function reachableRecords(
+  tree: UiSemanticsMap,
+  boundOf?: ModalBound
+): {
   readonly tree: UiSemanticsMap;
   readonly modal: UiSemanticsRecord | null;
-  readonly behind: ReadonlySet<string>;
+  readonly behind: ReadonlyMap<string, UiSemanticsRecord>;
+  readonly modals: readonly UiSemanticsRecord[];
+  readonly bounded: ReadonlySet<string>;
 } {
-  let modal: UiSemanticsRecord | null = null;
-  for (const record of tree.values()) {
-    if (record.states?.includes('modal') === true) {
-      modal = record;
+  const records = [...tree.values()];
+  const modalPlaces = records.flatMap((record, at) => (record.states?.includes('modal') === true ? [at] : []));
+  if (modalPlaces.length === 0) {
+    return { tree, modal: null, behind: new Map(), modals: [], bounded: new Set() };
+  }
+  const behind = new Map<string, UiSemanticsRecord>();
+  const hiding: UiSemanticsRecord[] = [];
+  const bounded = new Set<string>();
+  let wholeWindow: UiSemanticsRecord | null = null;
+  // Newest first, so a record behind two layers is said to be behind the one on top.
+  for (const place of modalPlaces.toReversed()) {
+    const modal = records[place]!;
+    if (behind.has(modal.id)) {
+      // Itself behind a newer layer: what it covers is covered by that one too.
+      continue;
+    }
+    const inBound = boundOf?.(modal.id) ?? null;
+    if (inBound !== null) bounded.add(modal.id);
+    const above = new Set<string>();
+    for (let up = modal.parent; up !== null; up = tree.get(up)?.parent ?? null) {
+      above.add(up);
+    }
+    let hid = false;
+    for (let at = 0; at < place; at++) {
+      const record = records[at]!;
+      if (above.has(record.id) || behind.has(record.id) || (inBound !== null && !inBound(record.id))) continue;
+      behind.set(record.id, modal);
+      hid = true;
+    }
+    if (hid) {
+      hiding.unshift(modal);
+      wholeWindow ??= inBound === null ? modal : null;
     }
   }
-  if (modal === null) {
-    return { tree, modal: null, behind: new Set() };
-  }
-  const above = new Set<string>();
-  for (let up = modal.parent; up !== null; up = tree.get(up)?.parent ?? null) {
-    above.add(up);
+  if (behind.size === 0) {
+    return { tree, modal: null, behind, modals: [], bounded };
   }
   const reachable = new Map<string, UiSemanticsRecord>();
-  const behind = new Set<string>();
-  let reached = false;
-  for (const record of tree.values()) {
-    reached ||= record.id === modal.id;
-    if (reached || above.has(record.id)) {
-      reachable.set(record.id, record);
-    } else {
-      behind.add(record.id);
-    }
+  for (const record of records) {
+    if (!behind.has(record.id)) reachable.set(record.id, record);
   }
-  return { tree: reachable, modal, behind };
+  return { tree: reachable, modal: wholeWindow ?? hiding.at(-1) ?? null, behind, modals: hiding, bounded };
 }
 
 /**
@@ -146,13 +205,16 @@ export function outlineScreen(
   tree: UiSemanticsMap,
   focused: string | null,
   refOf: (id: string) => string,
-  asks?: (id: string) => unknown
+  asks?: (id: string) => unknown,
+  boundOf?: ModalBound
 ): OutlineScreen {
-  const reachable = reachableRecords(tree);
+  const reachable = reachableRecords(tree, boundOf);
   return {
     lines: outlineLines(reachable.tree, focused, refOf, asks),
     modal: reachable.modal,
-    behind: reachable.behind
+    behind: reachable.behind,
+    modals: reachable.modals,
+    bounded: reachable.bounded
   };
 }
 
@@ -168,6 +230,21 @@ export function wholeOutline(screen: OutlineScreen): string {
 function modalNote(screen: OutlineScreen): string[] {
   if (screen.modal === null || screen.behind.size === 0) {
     return [];
+  }
+  if (screen.modals.length > 1) {
+    // Grouped by name: a board draws one state at several sizes, each with its own copy of the dialog.
+    const counts = new Map<string, number>();
+    for (const modal of screen.modals) {
+      const named = describeRecord(modal);
+      counts.set(named, (counts.get(named) ?? 0) + 1);
+    }
+    const kinds = [...counts].map(([named, count]) => (count === 1 ? named : `${named} ×${count}`));
+    const named = kinds.slice(0, 4).join('; ');
+    const more = kinds.length > 4 ? ` and ${kinds.length - 4} more` : '';
+    return [
+      `(${screen.modals.length} modal layers are open, each over its own part of the window (${named}${more}): ` +
+        'what is behind each takes no input until it closes, and is left out.)'
+    ];
   }
   return [
     `(The ${describeRecord(screen.modal)} is modal: what is behind it takes no input until it closes, and is left out.)`
@@ -223,8 +300,9 @@ export function scopeOutline(screen: OutlineScreen, scope: OutlineScope): string
     const at = lines.findIndex(line => line.id === scope.id);
     const named = scope.ref ?? scope.id;
     if (at === -1) {
-      return screen.behind.has(scope.id) && screen.modal !== null
-        ? `${named} is behind the ${describeRecord(screen.modal)}, which is modal: it takes no input until that closes.`
+      const cover = screen.behind.get(scope.id);
+      return cover !== undefined
+        ? `${named} is behind the ${describeRecord(cover)}, which is modal: it takes no input until that closes.`
         : `Nothing on the screen has the ref ${named} now. Read ui_snapshot again for current refs.`;
     }
     places = subtree(lines, at);
@@ -266,7 +344,10 @@ export function rememberOutline(screen: OutlineScreen): OutlineMemory {
  * has focus, and the lines that went. A line behind a modal layer that
  * opened has not gone, only been covered, and is not counted. With no
  * `last` to compare with, the newest layer open over the window, else
- * the whole screen.
+ * the part of the window around the control acted on (the nearest
+ * group, toolbar, list or other area it is in), else the whole screen.
+ * A modal layer held in a part of the window (a dialog in one of a
+ * design tool's frames) is not over the window.
  */
 export function changedOutline(last: OutlineMemory | undefined, screen: OutlineScreen, acted?: string): string {
   const { lines } = screen;
@@ -277,9 +358,26 @@ export function changedOutline(last: OutlineMemory | undefined, screen: OutlineS
   const note = modalNote(screen);
   if (last === undefined) {
     const layer = lines.findLastIndex(
-      (line, at) => LAYERS.has(line.role) && !ancestors(lines, at).some(up => LAYERS.has(lines[up]!.role))
+      (line, at) =>
+        LAYERS.has(line.role) &&
+        !screen.bounded.has(line.id) &&
+        !ancestors(lines, at).some(up => LAYERS.has(lines[up]!.role) || screen.bounded.has(lines[up]!.id))
     );
     if (layer === -1) {
+      // The part of the window the control acted on is in, rather than all of it: an editor's window is hundreds of lines.
+      const actedAt = lines.findIndex(line => line.id === acted);
+      const at = actedAt !== -1 ? actedAt : lines.findIndex(line => line.focused);
+      const area = at === -1 ? undefined : ancestors(lines, at).findLast(up => AREAS.has(lines[up]!.role));
+      if (at !== -1) {
+        const around =
+          area !== undefined
+            ? subtree(lines, area)
+            : lines.flatMap((line, place) => (line.parent === lines[at]!.parent ? subtree(lines, place) : []));
+        return capped(
+          [...note, `Around the control acted on (full: true for the whole window):`],
+          said(lines, [...ancestors(lines, at), ...around, ...marked])
+        );
+      }
       return capped(note, lines.length === 0 ? ['(the screen announces nothing)'] : lines.map(line => line.text));
     }
     return capped(

@@ -95,6 +95,7 @@ describe('a single-thread app, asked by an agent', () => {
       'ui_focus',
       'ui_key',
       'tokens_view',
+      'ui_screenshot',
       'render_frame'
     ]);
 
@@ -153,7 +154,7 @@ describe('a single-thread app, asked by an agent', () => {
 
     const { builder } = counterApp();
     const unmount = builder.useWebMcp().mountSync(mockHost());
-    await vi.waitFor(() => expect(tools.size).toBe(9));
+    await vi.waitFor(() => expect(tools.size).toBe(10));
     unmount();
     expect(tools.size).toBe(0);
   });
