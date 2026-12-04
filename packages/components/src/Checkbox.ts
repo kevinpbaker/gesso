@@ -83,6 +83,7 @@ export function Checkbox(inputs: Inputs<CheckboxProps>, ctx: ComponentContext): 
         focusable: true,
         disabled,
         modifiers: modifiersOf(inputs, tokens.modifier, CONTROL_INTERACTION, CONTROL_FOCUS_RING),
+        cursor: 'pointer',
         gap: 8,
         y: 'center',
         padding: 4,

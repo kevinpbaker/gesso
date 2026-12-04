@@ -51,6 +51,15 @@ export interface ButtonPaint {
   readonly background: string;
   readonly foreground: string;
   readonly border?: string;
+  /**
+   * The ground under the pointer and while held, for a variant that
+   * answers with a ground rather than a dim. Left out, they are
+   * `controlBackgroundHovered` and `controlBackgroundPressed`. A tonal
+   * button names its own, because its resting ground is already the
+   * hovered one: the plain hover would make it no different, or lighter.
+   */
+  readonly hovered?: string;
+  readonly pressed?: string;
 }
 
 export interface ButtonSizeTokens {
@@ -157,10 +166,24 @@ const PAINT: Readonly<Record<ButtonVariant, Readonly<Record<ButtonTone, ButtonPa
     accent: { background: 'controlAccent', foreground: 'controlBackground' },
     danger: { background: 'danger', foreground: 'controlBackground' }
   },
+  // A tonal button's ground is a step off the panel's, so it reads as a
+  // button wherever it sits. `controlBackground` was the panel's own colour
+  // on `surface` (the same value in dark), which left a tonal button
+  // looking like its label alone.
   tonal: {
-    neutral: { background: 'controlBackground', foreground: 'controlForeground' },
+    neutral: {
+      background: 'controlBackgroundHovered',
+      foreground: 'controlForeground',
+      hovered: 'controlBackgroundPressed',
+      pressed: 'controlBorder'
+    },
     accent: { background: 'selectionBackground', foreground: 'selectionForeground' },
-    danger: { background: 'controlBackground', foreground: 'danger' }
+    danger: {
+      background: 'controlBackgroundHovered',
+      foreground: 'danger',
+      hovered: 'controlBackgroundPressed',
+      pressed: 'controlBorder'
+    }
   },
   outlined: {
     neutral: { background: 'transparent', foreground: 'controlForeground', border: 'controlBorder' },

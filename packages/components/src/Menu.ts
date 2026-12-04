@@ -609,6 +609,7 @@ function row(
       // the column scrolls them rather than shrinking them to fit.
       flexShrink: 0,
       modifiers: [CONTROL_INTERACTION],
+      cursor: 'pointer',
       ...(compact ? { paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4 } : { padding: 8 }),
       borderRadius: 4,
       disabled: item.disabled === true,

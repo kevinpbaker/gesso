@@ -47,7 +47,15 @@ export interface UiColors {
   // all of them at once. Components read these instead of taking
   // colour props, which would fork the theme at every call site.
   readonly controlBackground: UiColor;
+  /**
+   * The ground a plain control takes under the pointer. It has to show
+   * on `surface` as well as on `background`, since most controls sit on a
+   * panel: about 1.15:1 against `surface` in the stock palettes. The first
+   * values, at 1.04:1, left a hovered row looking the same as one that
+   * was not.
+   */
   readonly controlBackgroundHovered: UiColor;
+  /** A step beyond hovered: the ground while the control is held down. */
   readonly controlBackgroundPressed: UiColor;
   readonly controlBorder: UiColor;
   readonly controlForeground: UiColor;
@@ -173,8 +181,8 @@ export const lightColors: UiColors = {
   placeholder: rgb8(240, 241, 244),
   scrim: rgb8(17, 24, 39, 102),
   controlBackground: UiBasicColors.white,
-  controlBackgroundHovered: rgb8(243, 244, 246),
-  controlBackgroundPressed: rgb8(229, 231, 235),
+  controlBackgroundHovered: rgb8(234, 236, 240),
+  controlBackgroundPressed: rgb8(220, 223, 229),
   controlBorder: rgb8(209, 213, 219),
   controlForeground: rgb8(17, 24, 39),
   controlForegroundDisabled: rgb8(156, 163, 175),
@@ -199,8 +207,8 @@ export const darkColors: UiColors = {
   placeholder: rgb8(37, 41, 48),
   scrim: rgb8(0, 0, 0, 153),
   controlBackground: rgb8(26, 29, 35),
-  controlBackgroundHovered: rgb8(35, 39, 46),
-  controlBackgroundPressed: rgb8(44, 49, 57),
+  controlBackgroundHovered: rgb8(41, 45, 53),
+  controlBackgroundPressed: rgb8(51, 56, 65),
   controlBorder: rgb8(58, 63, 72),
   controlForeground: rgb8(243, 244, 246),
   controlForegroundDisabled: rgb8(107, 114, 128),

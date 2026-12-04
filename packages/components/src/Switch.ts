@@ -59,6 +59,7 @@ export function Switch(inputs: Inputs<SwitchProps>, ctx: ComponentContext): UiCh
       focusable: true,
       disabled,
       modifiers: modifiersOf(inputs, CONTROL_INTERACTION, CONTROL_FOCUS_RING),
+      cursor: 'pointer',
       gap: 8,
       y: 'center',
       padding: 4,

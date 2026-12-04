@@ -8,6 +8,7 @@ import { toolbarItems, type ToolbarItem } from './ToolbarItems';
 import { trackFocus } from './focus';
 import {
   CONTROL_FOCUS_RING,
+  choosableInteraction,
   CONTROL_INTERACTION,
   keymap,
   layoutOf,
@@ -337,11 +338,15 @@ function tabButton(tab: TabDefinition, value: Observable<string>, choose: (value
   return Row(
     {
       key: tab.value,
-      modifiers: [CONTROL_INTERACTION],
+      // The chosen tab stands on the pressed ground and keeps it under the
+      // pointer. It was the hovered ground that marked it, so a hovered tab
+      // looked chosen.
+      modifiers: [choosableInteraction(selected, 'controlBackgroundPressed')],
       padding: 8,
       borderRadius: 6,
       disabled: tab.disabled === true,
-      backgroundColor: selected.pipe(map(on => (on ? 'controlBackgroundHovered' : 'transparent'))),
+      cursor: 'pointer',
+      backgroundColor: selected.pipe(map(on => (on ? 'controlBackgroundPressed' : 'transparent'))),
       role: 'tab',
       label: tab.label,
       states: selected.pipe(map(on => (on ? (['selected'] as UiSemanticState[]) : []))),
@@ -419,6 +424,7 @@ function panel(
       {
         focusable: true,
         modifiers: [CONTROL_INTERACTION, CONTROL_FOCUS_RING],
+        cursor: 'pointer',
         y: 'center',
         gap: 8,
         padding: 8,

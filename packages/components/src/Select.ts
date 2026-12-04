@@ -454,6 +454,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
         focusable: true,
         disabled,
         modifiers: modifiersOf(inputs, CONTROL_INTERACTION, CONTROL_FOCUS_RING),
+        cursor: 'pointer',
         y: 'center',
         ...(compact ? { paddingLeft: 8, paddingRight: 6, paddingTop: 3, paddingBottom: 3 } : { padding: 8 }),
         gap: compact ? 6 : 8,
@@ -596,6 +597,7 @@ function row(
       // the column scrolls them rather than shrinking them to fit.
       flexShrink: 0,
       modifiers: [CONTROL_INTERACTION],
+      cursor: 'pointer',
       // The highlight follows the pointer, as `Menu`'s does, so Enter takes what is under it.
       onPointerEnter: () => pointAt(index),
       ...(compact ? { paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4 } : { padding: 8 }),

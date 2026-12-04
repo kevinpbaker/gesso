@@ -159,7 +159,7 @@ export function Button(inputs: Inputs<ButtonProps>, ctx: ComponentContext): UiCh
     {
       ...layoutOf(inputs),
       ref: focus.ref,
-      modifiers: modifiersOf(inputs, tokens.modifier, ...buttonModifiers(variant, tokens)),
+      modifiers: modifiersOf(inputs, tokens.modifier, ...buttonModifiers(variant, tone, tokens)),
       paddingX: metrics(size => size.paddingX),
       paddingY: metrics(size => size.paddingY),
       minHeight: tokens.select(t => t.button.sizes[size].minHeight),
@@ -254,20 +254,29 @@ function foreground(resting: Observable<string>, disabled: Observable<boolean>):
  * surface variants could still share one value; they do not, so that
  * all four read the same way and none of them is a special case.
  */
-function buttonModifiers(variant: ButtonVariant, tokens: ThemeTokenCell<ControlTokens>): readonly UiModifier[] {
-  const interaction =
-    variant === 'filled'
-      ? interactive({
-          hover: true,
-          press: true,
-          hovered: { opacity: tokens.select(t => t.button.hoveredOpacity) },
-          pressed: { opacity: tokens.select(t => t.button.pressedOpacity) }
-        })
-      : interactive({
-          hover: true,
-          press: true,
-          hovered: { backgroundColor: 'controlBackgroundHovered' },
-          pressed: { backgroundColor: 'controlBackgroundPressed' }
-        });
+function buttonModifiers(
+  variant: ButtonVariant,
+  tone: ButtonTone,
+  tokens: ThemeTokenCell<ControlTokens>
+): readonly UiModifier[] {
+  const paint = <R>(read: (paint: ButtonPaint) => R): Observable<R> =>
+    tokens.select(t => read(t.button.paint[variant][tone]));
+  // A tonal accent button stands on the selection colour, which has no
+  // hovered step either, so it dims as a filled one does: the shared
+  // hovered ground would turn it grey under the pointer.
+  const dims = variant === 'filled' || (variant === 'tonal' && tone === 'accent');
+  const interaction = dims
+    ? interactive({
+        hover: true,
+        press: true,
+        hovered: { opacity: tokens.select(t => t.button.hoveredOpacity) },
+        pressed: { opacity: tokens.select(t => t.button.pressedOpacity) }
+      })
+    : interactive({
+        hover: true,
+        press: true,
+        hovered: { backgroundColor: paint(p => p.hovered ?? 'controlBackgroundHovered') },
+        pressed: { backgroundColor: paint(p => p.pressed ?? 'controlBackgroundPressed') }
+      });
   return [interaction, CONTROL_FOCUS_RING];
 }

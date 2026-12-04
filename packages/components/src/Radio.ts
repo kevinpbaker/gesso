@@ -185,6 +185,7 @@ function radio(
     {
       key: option.value,
       modifiers: [CONTROL_INTERACTION],
+      cursor: 'pointer',
       gap: 8,
       y: 'center',
       padding: 4,

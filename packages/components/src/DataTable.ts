@@ -22,6 +22,7 @@ import { trackFocus } from './focus';
 import {
   CONTROL_EDGE,
   CONTROL_FOCUS_RING,
+  choosableInteraction,
   CONTROL_INTERACTION,
   keymap,
   layoutOf,
@@ -284,7 +285,8 @@ export function DataTable<T>(inputs: Inputs<DataTableProps<T>>, ctx: ComponentCo
     return Grid(
       {
         subgrid: 'columns',
-        modifiers: [CONTROL_INTERACTION],
+        modifiers: [choosableInteraction(chosen, 'selectionBackground')],
+        cursor: 'pointer',
         role: 'row',
         posInSet: position + 1,
         setSize: count,

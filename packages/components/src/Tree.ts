@@ -20,7 +20,7 @@ import { trackFocus } from './focus';
 import {
   CONTROL_EDGE,
   CONTROL_FOCUS_RING,
-  CONTROL_INTERACTION,
+  choosableInteraction,
   keymap,
   layoutOf,
   type ControlLayoutProps,
@@ -331,7 +331,8 @@ export function Tree(inputs: Inputs<TreeProps>, ctx: ComponentContext): UiChild 
           );
     return Row(
       {
-        modifiers: [CONTROL_INTERACTION],
+        modifiers: [choosableInteraction(chosen, 'selectionBackground')],
+        cursor: 'pointer',
         y: 'center',
         gap: 6,
         paddingTop: 3,

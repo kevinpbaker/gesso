@@ -84,6 +84,8 @@ interface ButtonPaint {
   readonly background: string;
   readonly foreground: string;
   readonly border?: string;
+  readonly hovered?: string;
+  readonly pressed?: string;
 }
 interface ButtonSizeTokens {
   readonly paddingX: number;

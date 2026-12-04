@@ -415,6 +415,7 @@ export function Viewport(inputs: Inputs<ViewportProps>, ctx: ComponentContext): 
       Row(
         {
           modifiers: [CONTROL_INTERACTION, CONTROL_FOCUS_RING],
+          cursor: 'pointer',
           focusable: true,
           role: 'button',
           label: name,

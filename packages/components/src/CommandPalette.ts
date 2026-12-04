@@ -600,6 +600,7 @@ function row(
         track(item.value, node, gone);
       },
       modifiers: [CONTROL_INTERACTION],
+      cursor: 'pointer',
       paddingY: 7,
       paddingX: 10,
       gap: 10,

@@ -40,6 +40,28 @@ export const CONTROL_INTERACTION: UiModifier = interactive({
 });
 
 /**
+ * Hover and press for a control that can be chosen: a tab, a selected
+ * row. A chosen one keeps `chosenGround` under the pointer and while held,
+ * and the others take the hovered and pressed grounds.
+ *
+ * `CONTROL_INTERACTION` cannot serve these: `interactive`'s hovered
+ * colour replaces the bound one, so the chosen ground washed out under
+ * the pointer (a selected row went grey with its selection-coloured
+ * words still on it), and where the chosen ground *was* the hovered one,
+ * a hovered item looked chosen. Built once per item, as each item is
+ * built once, so it keeps its identity for the item's life.
+ */
+export function choosableInteraction(chosen: Observable<boolean>, chosenGround: string): UiModifier {
+  const ground = (other: string): Observable<string> => chosen.pipe(map(on => (on ? chosenGround : other)));
+  return interactive({
+    hover: true,
+    press: true,
+    hovered: { backgroundColor: ground('controlBackgroundHovered') },
+    pressed: { backgroundColor: ground('controlBackgroundPressed') }
+  });
+}
+
+/**
  * Visible focus, for every control in the library.
  *
  * One shared value, for the same reason `CONTROL_INTERACTION` is one:

@@ -219,6 +219,7 @@ function stepper(
       y: 'center',
       disabled,
       modifiers: [CONTROL_INTERACTION],
+      cursor: 'pointer',
       backgroundColor: 'controlBackground',
       color: 'controlForeground',
       borderWidth: 1,

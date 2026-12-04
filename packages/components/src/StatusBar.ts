@@ -186,6 +186,7 @@ export function StatusBar(inputs: Inputs<StatusBarProps>, ctx: ComponentContext)
           mine = node;
         },
         modifiers: [CONTROL_INTERACTION, CONTROL_FOCUS_RING, ...extra],
+        cursor: 'pointer',
         focusable: true,
         tabStop: stopKey.pipe(map(current => current === key)),
         role: 'button',

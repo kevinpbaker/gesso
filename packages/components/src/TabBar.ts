@@ -30,7 +30,14 @@ import {
   type UiSemanticState,
   type UiTextChangeEvent
 } from 'gesso-core';
-import { CONTROL_FOCUS_RING, CONTROL_INTERACTION, layoutOf, modifiersOf, type ControlLayoutProps } from './internals';
+import {
+  choosableInteraction,
+  CONTROL_FOCUS_RING,
+  CONTROL_INTERACTION,
+  layoutOf,
+  modifiersOf,
+  type ControlLayoutProps
+} from './internals';
 import { glyph } from './glyph';
 import { Menu, type MenuItem } from './Menu';
 import type { NavigationIcon } from './NavigationRail';
@@ -305,7 +312,8 @@ export function TabBar(inputs: Inputs<TabBarProps>, ctx: ComponentContext): UiCh
           track(tab.value, node, gone);
         },
         modifiers: [
-          CONTROL_INTERACTION,
+          // The chosen tab keeps its ground under the pointer: see `choosableInteraction`.
+          choosableInteraction(selected, 'controlBackgroundPressed'),
           // Every tab can be carried, to another bar if not within this one, and every tab takes a drop.
           ...(disabled
             ? []
@@ -318,6 +326,7 @@ export function TabBar(inputs: Inputs<TabBarProps>, ctx: ComponentContext): UiCh
                 })
               ])
         ],
+        cursor: 'pointer',
         flexShrink: 0,
         gap: 6,
         y: 'center',
@@ -326,7 +335,7 @@ export function TabBar(inputs: Inputs<TabBarProps>, ctx: ComponentContext): UiCh
         paddingRight: canClose ? 6 : 10,
         borderRadius: 6,
         disabled,
-        backgroundColor: selected.pipe(map(on => (on ? 'controlBackgroundHovered' : 'transparent'))),
+        backgroundColor: selected.pipe(map(on => (on ? 'controlBackgroundPressed' : 'transparent'))),
         role: 'tab',
         label: tab.label,
         ...(description === '' ? {} : { description }),
@@ -457,6 +466,7 @@ export function TabBar(inputs: Inputs<TabBarProps>, ctx: ComponentContext): UiCh
                   key: 'list',
                   ref: (node: UiNode | null) => listAnchor.next(node),
                   modifiers: [CONTROL_INTERACTION, CONTROL_FOCUS_RING],
+                  cursor: 'pointer',
                   focusable: true,
                   width: 28,
                   height: 28,
@@ -494,6 +504,7 @@ export function TabBar(inputs: Inputs<TabBarProps>, ctx: ComponentContext): UiCh
                 {
                   key: 'add',
                   modifiers: [CONTROL_INTERACTION, CONTROL_FOCUS_RING],
+                  cursor: 'pointer',
                   focusable: true,
                   width: 28,
                   height: 28,
@@ -539,6 +550,7 @@ function closeButton(
     {
       key: 'close',
       modifiers: [CONTROL_INTERACTION],
+      cursor: 'pointer',
       width: GLYPH,
       height: GLYPH,
       x: 'center',
