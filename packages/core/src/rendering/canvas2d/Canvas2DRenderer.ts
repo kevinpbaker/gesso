@@ -149,6 +149,9 @@ const AHEAD_SCREENS = 1;
 const AHEAD_FAR_SCREENS = 3;
 const AHEAD_FAR_TURNS = 4;
 
+/** How many frames a painted node with no picture to make waits before `prepareAhead` looks at it again. */
+const PICTURES_AHEAD_RETRY = 120;
+
 /**
  * Canvas2D rendering backend.
  *
@@ -392,7 +395,11 @@ export class Canvas2DRenderer implements UiRenderer {
     const turn = ++this.aheadTurn;
     let ahead: { node: UiNode; rec: LayoutRecord; distance: number; scale: number }[] | undefined;
     for (const node of nodes) {
-      if (paintPictures.hasPicture(node) || (this.aheadFarUntil.get(node) ?? 0) > turn) {
+      if (
+        paintPictures.hasPicture(node) ||
+        (this.aheadFarUntil.get(node) ?? 0) > turn ||
+        (this.picturesAheadSkip.get(node) ?? 0) > this.renderCount
+      ) {
         continue;
       }
       const rec = layout.recordFor(node);
@@ -415,11 +422,18 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     ahead.sort((a, b) => a.distance - b.distance);
     for (let k = 0; k < ahead.length; k++) {
-      if (clock() >= deadline) {
+      // One at least: on a Mockz board the search alone, three thousand
+      // painted nodes, took past the deadline, so every turn ended
+      // before making one and asked for the next, without end.
+      if (k > 0 && clock() >= deadline) {
         return true;
       }
       const { node, rec, scale } = ahead[k]!;
-      paintPictures.prepare(node, rec, dpr, scale, clock());
+      if (!paintPictures.prepare(node, rec, dpr, scale, clock())) {
+        // Nothing to make (no painter): looked for again only after
+        // frames have drawn, or the turns would ask for it without end.
+        this.picturesAheadSkip.set(node, this.renderCount + PICTURES_AHEAD_RETRY);
+      }
     }
     return false;
   }
@@ -561,6 +575,10 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** The last frame's context, which `prepareAhead` walks a layer with. */
   private lastContext: RenderContext | null = null;
+  /** How many frames have been drawn. */
+  private renderCount = 0;
+  /** Painted nodes with no picture to make ahead, and the frame count from which to look again. */
+  private readonly picturesAheadSkip = new WeakMap<UiNode, number>();
   /**
    * Scroll containers the last frame drew directly, for want of a
    * layer, that have something to scroll: what `prepareAhead` may build
@@ -665,6 +683,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // draw as a copy (see `TextRasterCache`).
     const frameContext = withRepainted(context, this.textCache?.beginFrame());
     this.lastContext = frameContext;
+    this.renderCount++;
     this.layerCandidates.clear();
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
     this.liftedDrawn = [];

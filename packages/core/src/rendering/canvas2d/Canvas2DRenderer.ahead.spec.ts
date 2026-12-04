@@ -164,4 +164,29 @@ describe('Canvas2DRenderer.prepareAhead', () => {
     expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
     expect(painted).toEqual(['row2', 'row3']);
   });
+
+  it('makes one a turn even when the search took the whole turn, and so runs out of turns', () => {
+    painted.length = 0;
+    // Past the deadline from the start: on a Mockz board the search
+    // through three thousand painted nodes alone took it, and every turn
+    // asked for the next without making a picture.
+    const turns: (boolean | number)[] = [];
+    for (let k = 0; k < 4; k++) {
+      turns.push(renderer.prepareAhead(engine, 0, () => 1));
+    }
+    expect(painted).toEqual(['row2', 'row3']);
+    expect(turns).toEqual([true, false, false, false]);
+  });
+
+  it('looks again only after frames at a painted node it has no picture to make for', () => {
+    rows[2]!.setProperty('paint', undefined);
+    engine.layout(rootNode, constraints);
+    frame();
+    painted.length = 0;
+    expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
+    expect(paintPictures.hasPicture(rows[2]!)).toBe(false);
+    // Not asked for again, turn after turn.
+    expect(renderer.prepareAhead(engine, 0, () => 1)).toBe(false);
+    expect(painted).toEqual(['row3']);
+  });
 });
