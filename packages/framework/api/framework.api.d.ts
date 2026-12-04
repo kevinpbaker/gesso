@@ -3547,6 +3547,7 @@ declare class GessoRuntime {
   private scrollbarTimer;
   private rendererTimer;
   private aheadTimer;
+  private aheadAt;
   private inspectorTimer;
   private animationTimer;
   private replicas;

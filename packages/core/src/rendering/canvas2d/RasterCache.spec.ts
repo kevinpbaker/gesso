@@ -387,3 +387,143 @@ describe('sharpening by what a walk costs', () => {
     expect(draw(0.25, 16)).toBe(1);
   });
 });
+
+/**
+ * Kept subtrees off screen drawn between frames, once the frames have
+ * stopped for a while, so that the pan or the zoom out that brings them
+ * into view copies them rather than walking them.
+ */
+describe('kept subtrees drawn ahead (rasterize)', () => {
+  let graph: UiGraph;
+  let engine: LayoutEngine;
+  let context: TransformingContext;
+  let renderer: Canvas2DRenderer;
+  let canvases: FakeCanvas[];
+  let root: UiNode;
+  let board: UiNode;
+  let frames: UiNode[];
+  const constraints = Constraints.tight(400, 300);
+
+  beforeEach(() => {
+    graph = new UiGraph();
+    engine = new LayoutEngine(new CharacterCountTextMeasurer());
+    context = new TransformingContext();
+    const surface = new CanvasSurface(new FakeCanvasHost(context));
+    surface.setLogicalSize(400, 300, 1);
+    canvases = [];
+    renderer = new Canvas2DRenderer({
+      surface,
+      textCache: false,
+      scrollLayers: false,
+      createLayerCanvas: (width, height) => {
+        const canvasContext = new TransformingContext();
+        const canvas: FakeCanvas = {
+          width,
+          height,
+          context: canvasContext,
+          getContext: () => canvasContext as unknown as OffscreenCanvasRenderingContext2D
+        };
+        canvases.push(canvas);
+        return canvas;
+      }
+    });
+    root = graph.createNode('app', UiNodeType.Column);
+    board = graph.createNode('board', UiNodeType.Row);
+    board.setProperty('gap', 120);
+    graph.appendChild(root, board);
+    // Frames at 0, 200, 400, 600, 800 and 2800: the first two on screen,
+    // the next on its edge, two within four screens, the last past them.
+    // Each smaller than a sixteenth of the surface, so drawn ahead at the
+    // scale it shows at.
+    frames = [];
+    for (let i = 0; i < 6; i++) {
+      const frame = graph.createNode(`frame${i}`, UiNodeType.Column);
+      frame.setProperty('width', 80);
+      frame.setProperty('height', 60);
+      frame.setProperty('flexShrink', 0);
+      frame.setProperty('backgroundColor', '#ffffff');
+      frame.setProperty('rasterize', true);
+      if (i === 5) {
+        frame.setProperty('marginLeft', 1880);
+      }
+      graph.appendChild(board, frame);
+      frames.push(frame);
+    }
+    engine.layout(root, constraints);
+    draw();
+  });
+
+  function draw(): void {
+    graph.processEnvironmentDirty();
+    const dirty = new Map<UiNode, DirtyFlags>();
+    for (const node of graph.getDirtyNodes().take()) {
+      dirty.set(node, node.dirtyFlags);
+      node.dirtyFlags = DirtyFlags.None;
+    }
+    const collected = new UiFrame(1, 0, dirty);
+    engine.layoutForFrame(collected, constraints, root);
+    context.calls.length = 0;
+    for (const canvas of canvases) {
+      canvas.context.calls.length = 0;
+    }
+    renderer.render(root, {
+      layout: engine,
+      text: new CharacterCountTextMeasurer(),
+      now: 0,
+      changes: { frame: collected, geometryVersion: engine.geometryVersion }
+    });
+  }
+
+  const quiet = () => performance.now() + 1000;
+  const keptFills = () => canvases.reduce((count, canvas) => count + callsOf(canvas.context, 'fillRect').length, 0);
+
+  it('waits for the frames to stop, and says when to ask again', () => {
+    const drawn = canvases.length;
+    const at = renderer.prepareAhead(engine, Infinity, () => performance.now());
+    expect(typeof at).toBe('number');
+    expect(at as number).toBeGreaterThan(performance.now());
+    expect(canvases.length).toBe(drawn);
+  });
+
+  it('draws those within four screens once it is quiet, and nothing when they are all kept', () => {
+    // The two on screen, drawn by the frame.
+    expect(canvases).toHaveLength(2);
+    expect(renderer.prepareAhead(engine, Infinity, quiet)).toBe(false);
+    // The two past the edge within reach; not the one on the edge, which
+    // is the next frame's, nor the one past four screens.
+    expect(canvases).toHaveLength(4);
+    expect(renderer.prepareAhead(engine, Infinity, quiet)).toBe(false);
+    expect(canvases).toHaveLength(4);
+  });
+
+  it('draws one a turn when its deadline is near', () => {
+    let time = quiet();
+    const clock = () => (time += 10);
+    // Quiet at the first reading; one drawn, whatever the time; past it at the next.
+    expect(renderer.prepareAhead(engine, time + 15, clock)).toBe(true);
+    expect(canvases).toHaveLength(3);
+  });
+
+  it('copies what it drew ahead when a pan brings it into view', () => {
+    renderer.prepareAhead(engine, Infinity, quiet);
+    // Frames 3 and 4 into view.
+    board.setProperty('transform', { x: 0, y: 0, scaleX: 1, scaleY: 1, translateX: -500, translateY: 0 });
+    graph.markDirty(board, propertyEffects('transform'));
+    draw();
+    expect(keptFills()).toBe(0);
+    // At 100 and 300, less the spare pixels kept past each frame's edge.
+    const placed = callArgs(context, 'drawImage').map(([, x]) => x);
+    expect(placed).toEqual(expect.arrayContaining([98, 298]));
+  });
+
+  it('draws one larger than a sixteenth of the surface ahead at a smaller scale', () => {
+    // 300 × 200 is half the surface; a sixteenth of it is 7,500 pixels.
+    frames[3]!.setProperty('width', 300);
+    frames[3]!.setProperty('height', 200);
+    graph.markDirty(frames[3]!, propertyEffects('width'));
+    draw();
+    renderer.prepareAhead(engine, Infinity, quiet);
+    const widest = Math.max(...canvases.map(canvas => canvas.width));
+    expect(widest).toBe(Math.ceil((300 + 4) * Math.sqrt(7500 / 60000)) + 1);
+  });
+});

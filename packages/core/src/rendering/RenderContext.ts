@@ -28,6 +28,13 @@ export interface LayoutReader {
    * `UiRenderer.prepareAhead`). A reader without them gets none made.
    */
   allPaintNodes?(): ReadonlySet<UiNode>;
+  /**
+   * Every laid-out node marked `rasterize`: what a renderer reads to
+   * keep those off screen as pixels between frames, ahead of a pan or
+   * a zoom out (see `UiRenderer.prepareAhead`). A reader without it
+   * gets none drawn ahead.
+   */
+  allRasterizedNodes?(): ReadonlySet<UiNode>;
   screenBox?(node: UiNode): LayoutBox;
 }
 

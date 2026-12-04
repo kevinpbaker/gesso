@@ -149,6 +149,23 @@ const AHEAD_SCREENS = 1;
 const AHEAD_FAR_SCREENS = 3;
 const AHEAD_FAR_TURNS = 4;
 
+/** How far past the visible surface, in screens, `prepareAhead` draws kept subtrees: what a zoom out by nine shows. */
+const RASTER_AHEAD_SCREENS = 4;
+
+/**
+ * The share of the surface's pixels the most a subtree drawn ahead is
+ * kept at. What a zoom out brings in is drawn smaller than it is now, and
+ * kept at its full scale a board's worth would not fit the cache; a pan
+ * at this zoom stretches it until it settles and is drawn sharp.
+ */
+const RASTER_AHEAD_SHARE = 1 / 16;
+
+/** How long no frame must have been drawn before `prepareAhead` draws a kept subtree, whose walk is longer than a frame. */
+const RASTER_AHEAD_QUIET_MS = 250;
+
+/** How many frames a subtree the cache would not keep ahead waits before `prepareAhead` tries it again. */
+const RASTER_AHEAD_RETRY = 120;
+
 /** How many frames a painted node with no picture to make waits before `prepareAhead` looks at it again. */
 const PICTURES_AHEAD_RETRY = 120;
 
@@ -375,11 +392,27 @@ export class Canvas2DRenderer implements UiRenderer {
    * near the view. One more than `AHEAD_FAR_SCREENS` away is looked at
    * again only after `AHEAD_FAR_TURNS` turns; one missed for it is
    * drawn the way it was before there was a `prepareAhead`.
+   *
+   * Last, the kept pixels of `rasterize` subtrees off screen
+   * (`rastersAhead`), which may answer with the time to be asked again.
    */
-  prepareAhead(layout: LayoutReader, deadline: number, clock: () => number = () => performance.now()): boolean {
-    if (this.buildLayerAhead(layout, deadline, clock) || this.fillBands(layout, deadline, clock)) {
+  prepareAhead(
+    layout: LayoutReader,
+    deadline: number,
+    clock: () => number = () => performance.now()
+  ): boolean | number {
+    if (
+      this.buildLayerAhead(layout, deadline, clock) ||
+      this.fillBands(layout, deadline, clock) ||
+      this.picturesAhead(layout, deadline, clock)
+    ) {
       return true;
     }
+    return this.rastersAhead(layout, deadline, clock);
+  }
+
+  /** The pictures of `paint` nodes about to scroll into view; true when it stopped with more to make. See `prepareAhead`. */
+  private picturesAhead(layout: LayoutReader, deadline: number, clock: () => number): boolean {
     const nodes = layout.allPaintNodes?.();
     if (nodes === undefined || nodes.size === 0 || layout.screenBox === undefined) {
       return false;
@@ -433,6 +466,95 @@ export class Canvas2DRenderer implements UiRenderer {
         // Nothing to make (no painter): looked for again only after
         // frames have drawn, or the turns would ask for it without end.
         this.picturesAheadSkip.set(node, this.renderCount + PICTURES_AHEAD_RETRY);
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Draws the kept pixels of `rasterize` subtrees near the surface that
+   * have none yet, nearest first, once no frame has been drawn for
+   * `RASTER_AHEAD_QUIET_MS`. True when it stopped with more to draw; the
+   * time to be asked again when it waits for that quiet; false when
+   * there is nothing to draw. See `prepareAhead`.
+   *
+   * **Why.** A subtree is kept the first time a frame draws it, and a
+   * frame draws only what is on screen. A zoom out over a Mockz board
+   * brought thirty-three frames into view at once, each a 30 ms walk, and
+   * the frame that drew them took a second. Drawn here, that frame
+   * copies them.
+   *
+   * **When.** One walk is longer than a frame, so only after a quiet
+   * spell, and one a turn: an input that arrives meanwhile waits for one
+   * walk at most. Within `RASTER_AHEAD_SCREENS` of the surface, at the
+   * scale a frame would draw it at now or at `RASTER_AHEAD_SHARE` of the
+   * surface's pixels, whichever is less, so a zoom out copies it and a pan
+   * stretches a large one until it settles. Only while the cache holds
+   * less than `AHEAD_PIXELS`: drawn ahead, nothing the frames drew is let
+   * go. One it would not keep is tried again after `RASTER_AHEAD_RETRY`
+   * frames.
+   */
+  private rastersAhead(layout: LayoutReader, deadline: number, clock: () => number): boolean | number {
+    const rasters = this.rasters;
+    const context = this.lastContext;
+    const nodes = layout.allRasterizedNodes?.();
+    if (
+      rasters === null ||
+      context === null ||
+      this.disposed ||
+      nodes === undefined ||
+      nodes.size === 0 ||
+      layout.screenBox === undefined
+    ) {
+      return false;
+    }
+    const width = this.surface.logicalWidth;
+    const height = this.surface.logicalHeight;
+    if (!(width > 0) || !(height > 0)) {
+      return false;
+    }
+    const dpr = this.surface.dpr;
+    const reach = RASTER_AHEAD_SCREENS * Math.max(width, height);
+    let ahead: { node: UiNode; rec: LayoutRecord; box: LayoutBox; distance: number }[] | undefined;
+    for (const node of nodes) {
+      if (
+        node.properties.get('rasterize') !== true ||
+        node.properties.get('transform') !== undefined ||
+        rasters.has(node) ||
+        (this.rasterAheadSkip.get(node) ?? 0) > this.renderCount
+      ) {
+        continue;
+      }
+      const rec = layout.recordFor(node);
+      if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
+        continue;
+      }
+      const box = layout.screenBox(node);
+      const distance = Math.max(0, -(box.x + box.width), box.x - width, -(box.y + box.height), box.y - height);
+      // On screen it is the next frame's to draw.
+      if (distance > 0 && distance <= reach) {
+        (ahead ??= []).push({ node, rec, box, distance });
+      }
+    }
+    if (ahead === undefined) {
+      return false;
+    }
+    const quiet = this.lastRenderAt + RASTER_AHEAD_QUIET_MS;
+    if (clock() < quiet) {
+      return quiet;
+    }
+    ahead.sort((a, b) => a.distance - b.distance);
+    for (let k = 0; k < ahead.length; k++) {
+      // One at least, as for pictures: the searches before it may have
+      // taken the turn's time already.
+      if (k > 0 && clock() >= deadline) {
+        return true;
+      }
+      const { node, rec, box } = ahead[k]!;
+      const pixels = this.surface.physicalWidth * this.surface.physicalHeight * RASTER_AHEAD_SHARE;
+      const scale = Math.min((dpr * box.width) / rec.width, Math.sqrt(pixels / (rec.width * rec.height)));
+      if (!rasters.prepare(node, rec, scale, dpr * box.x, dpr * box.y, this.keptPainter(node, context))) {
+        this.rasterAheadSkip.set(node, this.renderCount + RASTER_AHEAD_RETRY);
       }
     }
     return false;
@@ -575,8 +697,11 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** The last frame's context, which `prepareAhead` walks a layer with. */
   private lastContext: RenderContext | null = null;
-  /** How many frames have been drawn. */
+  /** When the last frame was drawn, on the `performance.now` clock, and how many have been. */
+  private lastRenderAt = -Infinity;
   private renderCount = 0;
+  /** Kept subtrees the cache would not take ahead, and the frame count from which to try again. */
+  private readonly rasterAheadSkip = new WeakMap<UiNode, number>();
   /** Painted nodes with no picture to make ahead, and the frame count from which to look again. */
   private readonly picturesAheadSkip = new WeakMap<UiNode, number>();
   /**
@@ -683,6 +808,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // draw as a copy (see `TextRasterCache`).
     const frameContext = withRepainted(context, this.textCache?.beginFrame());
     this.lastContext = frameContext;
+    this.lastRenderAt = performance.now();
     this.renderCount++;
     this.layerCandidates.clear();
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
@@ -1096,7 +1222,15 @@ export class Canvas2DRenderer implements UiRenderer {
     if (node.properties.get('transform') !== undefined) {
       return false;
     }
-    return this.rasters!.draw(ctx, node, rec, context.now ?? performance.now(), (target, width, height) => {
+    return this.rasters!.draw(ctx, node, rec, context.now ?? performance.now(), this.keptPainter(node, context));
+  }
+
+  /** What draws a kept subtree into its canvas; true when what it drew may be kept. See `RasterCache.draw`. */
+  private keptPainter(
+    node: UiNode,
+    context: RenderContext
+  ): (target: Canvas2DContext, width: number, height: number) => boolean {
+    return (target, width, height) => {
       const volatile = this.volatileDraws;
       const lifted = this.liftedPass.length;
       const boundsWidth = this.boundsWidth;
@@ -1118,7 +1252,7 @@ export class Canvas2DRenderer implements UiRenderer {
       // Pixels that change unannounced, or a node lifted out of it to
       // the top layer, which a copy would leave out: drawn this once.
       return this.volatileDraws === volatile && this.liftedPass.length === lifted;
-    });
+    };
   }
 
   /**

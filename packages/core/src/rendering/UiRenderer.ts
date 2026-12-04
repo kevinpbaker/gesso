@@ -53,9 +53,12 @@ export interface UiRenderer {
    * Canvas2D builds the layer of a scroll container the last frame drew
    * directly, so its first scroll copies the layer, and makes the
    * pictures of \`paint\` nodes about to scroll into view, so the frame
-   * one arrives in copies a bitmap rather than running its painter.
-   * True when it stopped with more to make.
+   * one arrives in copies a bitmap rather than running its painter,
+   * and draws the kept pixels of \`rasterize\` subtrees off screen once
+   * no frame has been drawn for a while. True when it stopped with more
+   * to make; a time on the same clock when it wants to be asked again
+   * then, though no frame comes; false when it has nothing to make.
    */
-  prepareAhead?(layout: LayoutReader, deadline: number): boolean;
+  prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
   dispose(): void;
 }

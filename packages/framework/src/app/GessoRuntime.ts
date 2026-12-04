@@ -624,8 +624,9 @@ export class GessoRuntime {
   private scrollbarTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending frame the renderer asked for though nothing changes; see \`UiRenderer.nextRepaint\`. */
   private rendererTimer: ReturnType<typeof setTimeout> | null = null;
-  /** The pending turn between frames that makes what the next frames need; see `scheduleAhead`. */
+  /** The pending turn between frames that makes what the next frames need, and when it runs; see `scheduleAhead`. */
   private aheadTimer: ReturnType<typeof setTimeout> | null = null;
+  private aheadAt = 0;
   private inspectorTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending wake-up for an animation that does not want every frame. */
   private animationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -4851,21 +4852,34 @@ export class GessoRuntime {
    * the next frames will need — the layer of a scroll container before
    * its first scroll, the pictures of `paint` nodes about to scroll into
    * view — for at most `AHEAD_MS` a turn, and another turn follows while
-   * it has more. See `Canvas2DRenderer.prepareAhead`.
+   * it has more, or at the time it asks for: Canvas2D waits for a quiet
+   * spell before it draws kept subtrees off screen. A frame's turn, at
+   * once, replaces a later one waiting. See `Canvas2DRenderer.prepareAhead`.
    */
-  private scheduleAhead(): void {
-    if (this.renderer.prepareAhead === undefined || this.aheadTimer !== null) {
+  private scheduleAhead(delay = 0): void {
+    if (this.renderer.prepareAhead === undefined) {
       return;
     }
+    const at = now() + delay;
+    if (this.aheadTimer !== null) {
+      if (this.aheadAt <= at) {
+        return;
+      }
+      clearTimeout(this.aheadTimer);
+    }
+    this.aheadAt = at;
     this.aheadTimer = setTimeout(() => {
       this.aheadTimer = null;
       if (!this.renderer.isReady) {
         return;
       }
-      if (this.renderer.prepareAhead!(this.engine, now() + AHEAD_MS)) {
+      const more = this.renderer.prepareAhead!(this.engine, now() + AHEAD_MS);
+      if (more === true) {
         this.scheduleAhead();
+      } else if (typeof more === 'number') {
+        this.scheduleAhead(Math.max(0, more - now()));
       }
-    }, 0);
+    }, delay);
   }
 
   private scheduleScrollbarFade(now: number): void {

@@ -168,27 +168,8 @@ export class RasterCache {
       this.stats.direct++;
       return false;
     }
-    // The area the subtree may paint, from the node's corner, with a
-    // pixel spare for antialiasing past it.
-    const left = rec.extentMinX - rec.x - SPARE;
-    const top = rec.extentMinY - rec.y - SPARE;
-    const width = rec.extentMaxX - rec.extentMinX + 2 * SPARE;
-    const height = rec.extentMaxY - rec.extentMinY + 2 * SPARE;
-    const fits = (scaleX: number, scaleY: number): boolean => {
-      const canvasWidth = Math.ceil(width * scaleX) + 1;
-      const canvasHeight = Math.ceil(height * scaleY) + 1;
-      const pixels = canvasWidth * canvasHeight;
-      // Larger than the frame, most of it is off screen, which a direct
-      // draw culls; and what it would hold is drawn again at every step
-      // of the zoom that made it so large.
-      return (
-        canvasWidth <= MAX_SIDE &&
-        canvasHeight <= MAX_SIDE &&
-        pixels <= MAX_RASTER_PIXELS &&
-        pixels <= this.surfacePixels
-      );
-    };
-    if (!(width > 0) || !(height > 0) || !fits(m.a, m.d)) {
+    const { left, top, width, height } = areaOf(rec);
+    if (!this.fits(width, height, m.a, m.d)) {
       // What it kept at a smaller scale stays, to be stretched when the
       // zoom comes back out: drawn anew, every frame it holds would be
       // drawn on one step.
@@ -242,14 +223,14 @@ export class RasterCache {
       }
       drawn.changedAt = this.frame;
       entry = drawn;
-    } else if (entry!.scaleX !== m.a || entry!.scaleY !== m.d) {
+    } else if (!sameScale(entry!.scaleX, m.a) || !sameScale(entry!.scaleY, m.d)) {
       entry = this.resharpen(node, entry!, m.a, m.d, x, y, rec.x + left, rec.y + top, now, paint);
     }
     const raster = entry!;
     raster.used = this.frame;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (raster.scaleX === m.a && raster.scaleY === m.d) {
+    if (sameScale(raster.scaleX, m.a) && sameScale(raster.scaleY, m.d)) {
       // One pixel to one, on whole device pixels: the pixels a direct
       // draw at the fraction they were kept at would have made, moved by
       // under half a pixel at most.
@@ -274,6 +255,79 @@ export class RasterCache {
     ctx.restore();
     this.stats.copied++;
     return true;
+  }
+
+  /**
+   * Between frames: draws a subtree that has nothing kept yet into the
+   * cache at a scale, the node's corner at device (`x`, `y`), so that the
+   * frame it comes into view in copies it rather than walking it. False
+   * when it has something kept, would not be kept (see `draw`), or would
+   * take the cache past `AHEAD_PIXELS`: drawn ahead, nothing is let go
+   * to make room.
+   */
+  prepare(
+    node: UiNode,
+    rec: LayoutRecord,
+    scale: number,
+    x: number,
+    y: number,
+    paint: (target: Canvas2DContext, width: number, height: number) => boolean
+  ): boolean {
+    if (this.entries.has(node) || !(scale > 0)) {
+      return false;
+    }
+    const { left, top, width, height } = areaOf(rec);
+    if (!this.fits(width, height, scale, scale)) {
+      return false;
+    }
+    const pixels = (Math.ceil(width * scale) + 1) * (Math.ceil(height * scale) + 1);
+    if (this.pixels + pixels > AHEAD_PIXELS) {
+      return false;
+    }
+    const drawn = this.redraw(
+      node,
+      undefined,
+      scale,
+      scale,
+      x + scale * left,
+      y + scale * top,
+      rec.x + left,
+      rec.y + top,
+      left,
+      top,
+      width,
+      height,
+      paint
+    );
+    if (drawn === null) {
+      return false;
+    }
+    drawn.used = this.frame;
+    drawn.changedAt = this.frame;
+    return true;
+  }
+
+  /** Whether the node has pixels kept, up to date or not. */
+  has(node: UiNode): boolean {
+    return this.entries.has(node);
+  }
+
+  /**
+   * Whether a subtree's area, at a scale, may be kept. Larger than the
+   * frame, most of it is off screen, which a direct draw culls; and what
+   * it would hold is drawn again at every step of the zoom that made it
+   * so large.
+   */
+  private fits(width: number, height: number, scaleX: number, scaleY: number): boolean {
+    if (!(width > 0) || !(height > 0)) {
+      return false;
+    }
+    const canvasWidth = Math.ceil(width * scaleX) + 1;
+    const canvasHeight = Math.ceil(height * scaleY) + 1;
+    const pixels = canvasWidth * canvasHeight;
+    return (
+      canvasWidth <= MAX_SIDE && canvasHeight <= MAX_SIDE && pixels <= MAX_RASTER_PIXELS && pixels <= this.surfacePixels
+    );
   }
 
   /**
@@ -496,6 +550,26 @@ class Raster {
   }
 }
 
+/** The area a subtree may paint, from the node's corner, with a pixel spare for antialiasing past it. */
+function areaOf(rec: LayoutRecord): { left: number; top: number; width: number; height: number } {
+  return {
+    left: rec.extentMinX - rec.x - SPARE,
+    top: rec.extentMinY - rec.y - SPARE,
+    width: rec.extentMaxX - rec.extentMinX + 2 * SPARE,
+    height: rec.extentMaxY - rec.extentMinY + 2 * SPARE
+  };
+}
+
+/**
+ * Whether pixels kept at one scale are the frame's at another. Drawn
+ * ahead, a subtree's scale comes from its box on screen, which rounds
+ * apart from the frame's transform in the last bits; taken for another
+ * scale, it would be drawn again once the camera had settled.
+ */
+function sameScale(kept: number, drawn: number): boolean {
+  return Math.abs(kept - drawn) <= drawn * 1e-9;
+}
+
 /** What an ancestor's dirt can say about how its descendants look. */
 const INHERITED = DirtyFlags.Properties | DirtyFlags.Environment;
 
@@ -528,6 +602,9 @@ const MAX_SIDE = 8192;
 
 /** The most all of them are kept at: 192 MB. */
 const MAX_PIXELS = 50_331_648;
+
+/** The most `prepare` fills the cache to, leaving the rest for what the frames draw: 96 MB. */
+const AHEAD_PIXELS = MAX_PIXELS / 2;
 
 /**
  * Frames an entry is kept without being drawn: long, since a zoom in

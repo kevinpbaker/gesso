@@ -3097,6 +3097,7 @@ declare class LayoutEngine {
   private readonly liftedNodes;
   private readonly stickyNodes;
   private readonly paintNodes;
+  private readonly rasterizedNodes;
   private readonly stickyShifted;
   private readonly textMeasurer;
   private readonly fontScratch;
@@ -3118,6 +3119,7 @@ declare class LayoutEngine {
   recordFor(node: UiNode): LayoutRecord | undefined;
   allStickyNodes(): ReadonlySet<UiNode>;
   allPaintNodes(): ReadonlySet<UiNode>;
+  allRasterizedNodes(): ReadonlySet<UiNode>;
   subtreeBoundsFor(node: UiNode): SubtreeBounds | undefined;
   get geometryVersion(): number;
   get flowVersion(): number;
@@ -3912,11 +3914,13 @@ declare class TextRasterCache {
 declare class RasterCache {
   private readonly createCanvas;
   private readonly settleMs;
+  private readonly clock;
   private readonly entries;
   private frame;
   private pixels;
   private open;
   private spent;
+  private spentMs;
   private surfacePixels;
   private wanted;
   readonly stats: {
@@ -3924,13 +3928,16 @@ declare class RasterCache {
     drawn: number;
     direct: number;
   };
-  constructor(createCanvas: LayerCanvasFactory, settleMs?: number);
+  constructor(createCanvas: LayerCanvasFactory, settleMs?: number, clock?: () => number);
   beginFrame(changes: RenderChanges | undefined, surfacePixels?: number): void;
   endFrame(): void;
   dropAll(): void;
   resetStats(): void;
   get nextRepaint(): number | undefined;
   draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
+  prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
+  has(node: UiNode): boolean;
+  private fits;
   private resharpen;
   private want;
   private redraw;
@@ -3986,11 +3993,17 @@ declare class Canvas2DRenderer implements UiRenderer {
   get damageStats(): FrameDamageStats;
   resetDamageStats(): void;
   nextRepaint(): number | undefined;
-  prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean;
+  prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean | number;
+  private picturesAhead;
+  private rastersAhead;
   private buildLayerAhead;
   private fillBands;
   private bandFor;
   private lastContext;
+  private lastRenderAt;
+  private renderCount;
+  private readonly rasterAheadSkip;
+  private readonly picturesAheadSkip;
   private readonly layerCandidates;
   private readonly layersAhead;
   private readonly aheadUnused;
@@ -4015,6 +4028,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private beginFrame;
   private renderNode;
   private drawKept;
+  private keptPainter;
   private groupLayer;
   private renderChildren;
   private renderLifted;
@@ -9315,6 +9329,7 @@ interface LayoutReader {
   recordFor(node: UiNode): LayoutRecord | undefined;
   allStickyNodes?(): ReadonlySet<UiNode>;
   allPaintNodes?(): ReadonlySet<UiNode>;
+  allRasterizedNodes?(): ReadonlySet<UiNode>;
   screenBox?(node: UiNode): LayoutBox;
 }
 interface RenderContext {
@@ -9339,7 +9354,7 @@ interface UiRenderer {
   fontsChanged?(): void;
   surfaceRestored?(): void;
   nextRepaint?(): number | undefined;
-  prepareAhead?(layout: LayoutReader, deadline: number): boolean;
+  prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
   dispose(): void;
 }
 interface DamageRect {

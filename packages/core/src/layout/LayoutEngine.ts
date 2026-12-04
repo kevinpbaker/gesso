@@ -609,6 +609,8 @@ export class LayoutEngine {
   private readonly stickyNodes = new Set<UiNode>();
   /** Every `paint` node with a record; see `allPaintNodes`. */
   private readonly paintNodes = new Set<UiNode>();
+  /** Every node marked `rasterize` when it was given a record; see `allRasterizedNodes`. */
+  private readonly rasterizedNodes = new Set<UiNode>();
   /**
    * The sticky nodes whose shift came out different this pass. A shift
    * moves a node without moving its box, so it is the one thing the
@@ -731,6 +733,17 @@ export class LayoutEngine {
    */
   allPaintNodes(): ReadonlySet<UiNode> {
     return this.paintNodes;
+  }
+
+  /**
+   * Every node that was marked `rasterize` when it was laid out, and
+   * not removed since: a renderer reads it to draw the kept pixels of
+   * those off screen between frames, before a pan or a zoom out brings
+   * them into view. One marked later is found at the next full pass; one
+   * unmarked stays in it, so a reader checks the property.
+   */
+  allRasterizedNodes(): ReadonlySet<UiNode> {
+    return this.rasterizedNodes;
   }
 
   /**
@@ -2127,6 +2140,7 @@ export class LayoutEngine {
       this.stickyShifted.delete(current);
       this.offsetChanged.delete(current);
       this.paintNodes.delete(current);
+      this.rasterizedNodes.delete(current);
       for (let child = current.firstChild; child !== null; child = child.nextSibling) {
         stack.push(child);
       }
@@ -5474,6 +5488,9 @@ export class LayoutEngine {
       this.flowWrites++;
       if (node.type === UiNodeType.Paint) {
         this.paintNodes.add(node);
+      }
+      if (node.properties.get('rasterize') === true) {
+        this.rasterizedNodes.add(node);
       }
     }
     return rec;
