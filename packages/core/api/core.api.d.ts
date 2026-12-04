@@ -2583,6 +2583,7 @@ declare class UiPointerController {
     readonly y: number;
   } | null;
   private lastPosition;
+  private resting;
   private hoverOnScrollbar;
   private downPath;
   get hoveredNode(): UiNode | null;
@@ -2600,6 +2601,7 @@ declare class UiPointerController {
   get overScrollbar(): boolean;
   pointerDown(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice): UiPointerEvent;
   pointerMove(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice): UiPointerEvent | null;
+  refreshHover(): void;
   pointerUp(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice): UiPointerEvent | null;
   private countClick;
   pointerCancel(device?: UiPointerDevice): void;

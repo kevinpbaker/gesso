@@ -4715,6 +4715,10 @@ export class GessoRuntime {
     this.scheduleRendererRepaint(finished);
     this.scheduleAhead();
     this.scheduleCaretBlink(finished);
+    // A frame can change what is under a pointer that has not moved: an
+    // overlay opened or closed, a row moved in. Hover follows it now, not
+    // at the next move (`UiPointerController.refreshHover`).
+    this.input.pointer.refreshHover();
     // A frame can change the cursor without the pointer moving: the
     // hovered node's `cursor` prop, or the node itself, may have changed.
     this.sendCursor();

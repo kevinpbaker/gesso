@@ -187,6 +187,43 @@ describe('UiPointerController', () => {
     expect(controller.hoveredNode).toBeNull();
   });
 
+  it('re-hit-tests a resting pointer when the tree under it changes', () => {
+    const { h, a, row, controller } = setupRow();
+    const leaveA = vi.fn();
+    h.dispatcher.addEventListener(a, UiEventType.PointerLeave, leaveA);
+
+    controller.pointerMove(50, 50);
+    a.setProperty('hitTestable', false);
+    controller.refreshHover();
+
+    expect(controller.hoveredNode).toBe(row);
+    expect(leaveA).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-hit-test while a press holds the pointer', () => {
+    const { a, controller } = setupRow();
+
+    controller.pointerMove(50, 50);
+    controller.pointerDown(50, 50);
+    a.setProperty('hitTestable', false);
+    controller.refreshHover();
+
+    expect(controller.hoveredNode).toBe(a);
+  });
+
+  it('does not re-hit-test after a touch contact', () => {
+    const { a, controller } = setupRow();
+    const finger: UiPointerDevice = { id: 10, kind: 'touch' };
+    const noMods = { ctrl: false, shift: false, alt: false, meta: false };
+
+    controller.pointerDown(50, 50, 1, noMods, finger);
+    controller.pointerUp(50, 50, 0, noMods, finger);
+    a.setProperty('hitTestable', false);
+    controller.refreshHover();
+
+    expect(controller.hoveredNode).toBeNull();
+  });
+
   it('dispatches PointerMove to the hovered node with coordinates', () => {
     const { h, a, controller } = setupRow();
     const move = vi.fn();

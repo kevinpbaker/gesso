@@ -233,6 +233,11 @@ export class UiPointerController {
   }
 
   private lastPosition: { x: number; y: number } | null = null;
+  /**
+   * The device and keys of the last move that hovered, for `refreshHover`;
+   * null before one, during a touch, and after a finger lifted.
+   */
+  private resting: { modifiers: UiKeyModifiers; pointer: UiPointerDevice } | null = null;
   /** Whether the last hover hit was on a scrollbar; see `overScrollbar`. */
   private hoverOnScrollbar = false;
   /** The pressed node and its ancestors when the press began, deepest first. */
@@ -456,6 +461,7 @@ export class UiPointerController {
     const hit = this.hitTester.hitTest(x, y);
     this.hoverOnScrollbar = hit?.scrollbar !== undefined;
     const target = hit?.node ?? null;
+    this.resting = pointer.kind === 'touch' ? null : { modifiers, pointer };
     if (pointer.kind === 'mouse' && emulatesTouch(target)) {
       // A finger that is not touching is nowhere.
       this.updateHover(null, x, y, buttons, modifiers, pointer);
@@ -469,6 +475,37 @@ export class UiPointerController {
     const event = new UiPointerEvent(UiEventType.PointerMove, x, y, buttons, modifiers, pointer);
     this.dispatcher.dispatch(event, target);
     return event;
+  }
+
+  /**
+   * Hit-tests again where a resting pointer is, after what is under it
+   * changed without it moving: an overlay opened or closed, a row moved
+   * or scrolled in under it, a node grew. The runtime calls it once a
+   * frame.
+   *
+   * Hover was decided by moves alone, so whatever came or went under a
+   * still pointer kept the hover of the last move. A tooltip that closed
+   * as the pointer moved onto the button under it left that button with
+   * no hover and the arrow cursor, and a button a dialog opened over kept
+   * its hover under the dialog, each until the pointer moved again.
+   *
+   * Nothing is done during a press, which keeps its capture, or once the
+   * last contact was a finger, which hovers nothing when lifted.
+   */
+  refreshHover(): void {
+    const at = this.lastPosition;
+    const resting = this.resting;
+    if (at === null || resting === null || this.downTarget !== null || this.scrollbarDrag !== null) {
+      return;
+    }
+    const hit = this.hitTester.hitTest(at.x, at.y);
+    const target = hit?.node ?? null;
+    const next = resting.pointer.kind === 'mouse' && emulatesTouch(target) ? null : target;
+    if (next === this.hoverNode) {
+      return;
+    }
+    this.hoverOnScrollbar = hit?.scrollbar !== undefined;
+    this.updateHover(next, at.x, at.y, 0, resting.modifiers, resting.pointer);
   }
 
   /**
@@ -778,6 +815,7 @@ export class UiPointerController {
     if (pointer.kind !== 'touch') {
       return;
     }
+    this.resting = null;
     this.hoverOnScrollbar = false;
     this.updateHover(null, x, y, 0, modifiers, pointer);
   }
