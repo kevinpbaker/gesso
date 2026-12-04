@@ -13,7 +13,8 @@ import { callArgs, callsOf, FakeCanvasHost, RecordingCanvasContext } from '../Re
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 import type { CanvasHost } from './CanvasSurface';
-import { SETTLE_MS } from './RasterCache';
+import { LayoutRecord } from '../../layout/LayoutRecord';
+import { RasterCache, SETTLE_MS } from './RasterCache';
 
 /** A recording context that keeps its transform, as a real one does: a kept subtree is placed by reading it. */
 class TransformingContext extends RecordingCanvasContext {
@@ -296,5 +297,93 @@ describe('culling under a camera', () => {
     expect(draw({ x: 0, y: 0, scaleX: 0.5, scaleY: 0.5 })).toBe(4);
     // Turned: culling stops below it, so all four are drawn.
     expect(draw({ x: 0, y: 0, scaleX: 2, scaleY: 2, rotation: 0.1 })).toBe(4);
+  });
+});
+
+/**
+ * Drawing kept frames again for sharpness, budgeted by what each one's
+ * walk took: zoomed out, a dense frame is a few pixels and tens of
+ * milliseconds, and a pixel budget alone lets every one of them be
+ * drawn on the same frame.
+ */
+describe('sharpening by what a walk costs', () => {
+  const frameChanges = (id: number) => ({ frame: new UiFrame(id, 0, new Map()), geometryVersion: 0 });
+
+  function board(count: number, walkMs: number) {
+    const graph = new UiGraph();
+    const root = graph.createNode('board', UiNodeType.Row);
+    const records = Array.from({ length: count }, (_, i) => {
+      const node = graph.createNode(`frame${i}`, UiNodeType.Column);
+      graph.appendChild(root, node);
+      const rec = new LayoutRecord(node);
+      rec.x = i * 120;
+      rec.width = 100;
+      rec.height = 80;
+      rec.extentMinX = rec.x;
+      rec.extentMaxX = rec.x + 100;
+      rec.extentMaxY = 80;
+      return rec;
+    });
+    let clock = 0;
+    const cache = new RasterCache(
+      (width, height) => {
+        const context = new TransformingContext();
+        return { width, height, getContext: () => context as unknown as OffscreenCanvasRenderingContext2D };
+      },
+      SETTLE_MS,
+      () => clock
+    );
+    const context = new TransformingContext();
+    let id = 1;
+    /** One frame at a scale and a time: how many walks it drew. */
+    const draw = (scale: number, now: number): number => {
+      cache.resetStats();
+      cache.beginFrame(id === 1 ? undefined : frameChanges(id));
+      id++;
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      for (const rec of records) {
+        cache.draw(context, rec.node, rec, now, () => {
+          clock += walkMs;
+          return true;
+        });
+      }
+      cache.endFrame();
+      return cache.stats.drawn;
+    };
+    return { draw, cache };
+  }
+
+  it('draws a costly board again sharp one walk a frame once a zoom settles', () => {
+    const { draw, cache } = board(3, 30);
+    expect(draw(1, 0)).toBe(3);
+    expect(draw(0.5, 16)).toBe(0);
+    const settled = 16 + SETTLE_MS;
+    expect(draw(0.5, settled)).toBe(1);
+    // Another frame asked for at once, for the rest.
+    expect(cache.nextRepaint).toBe(settled + 1);
+    expect(draw(0.5, settled + 16)).toBe(1);
+    expect(draw(0.5, settled + 32)).toBe(1);
+    expect(draw(0.5, settled + 48)).toBe(0);
+    expect(cache.nextRepaint).toBeUndefined();
+  });
+
+  it('draws a cheap board again sharp on one frame', () => {
+    const { draw } = board(3, 1);
+    draw(1, 0);
+    draw(0.5, 16);
+    expect(draw(0.5, 16 + SETTLE_MS)).toBe(3);
+  });
+
+  it('stretches a costly frame past what reads while the zoom moves, and draws it once it settles', () => {
+    const { draw } = board(1, 30);
+    draw(1, 0);
+    expect(draw(0.25, 16)).toBe(0);
+    expect(draw(0.25, 16 + SETTLE_MS)).toBe(1);
+  });
+
+  it('draws a cheap frame stretched past what reads while the zoom moves', () => {
+    const { draw } = board(1, 1);
+    draw(1, 0);
+    expect(draw(0.25, 16)).toBe(1);
   });
 });

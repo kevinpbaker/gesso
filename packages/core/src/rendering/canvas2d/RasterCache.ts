@@ -53,8 +53,9 @@ export class RasterCache {
   private frame = 0;
   private pixels = 0;
   private open = false;
-  /** Pixels drawn again this frame for a sharper scale. */
+  /** Pixels drawn again this frame for a sharper scale, and the milliseconds their walks took. */
   private spent = 0;
+  private spentMs = 0;
   /** The frame's own size in device pixels; nothing larger is kept. */
   private surfacePixels = Infinity;
   private wanted: number | undefined = undefined;
@@ -63,7 +64,8 @@ export class RasterCache {
 
   constructor(
     private readonly createCanvas: LayerCanvasFactory,
-    private readonly settleMs: number = SETTLE_MS
+    private readonly settleMs: number = SETTLE_MS,
+    private readonly clock: () => number = () => performance.now()
   ) {}
 
   /**
@@ -77,6 +79,7 @@ export class RasterCache {
     this.open = true;
     this.frame++;
     this.spent = 0;
+    this.spentMs = 0;
     this.wanted = undefined;
     if (this.entries.size === 0) {
       return;
@@ -302,18 +305,22 @@ export class RasterCache {
       entry.scaleY / scaleY
     );
     const settled = now - entry.seenAt >= this.settleMs;
-    // Counted in pixels, not time: an engine that defers a canvas's
-    // drawing (WebKit) does it when the copy reaches the frame, so the
-    // draw itself takes no time to measure. Settled, the zoom has
-    // stopped and a long frame is not seen, so a frame's worth at a
-    // time; while it moves, only a little, since one dropped frame is a
-    // stutter, and the rest is stretched until it settles.
+    // Counted in pixels and in the time its walk took the last time.
+    // An engine that defers a canvas's drawing (WebKit) does it when the
+    // copy reaches the frame, so the pixels stand for that part; the
+    // walk is what a dense frame costs whatever its size, and zoomed
+    // out, thirty of them fit a pixel budget and take a second. Settled,
+    // the zoom has stopped and a long frame is not seen, so a frame's
+    // worth at a time, and at least one; while it moves, only a little,
+    // since one dropped frame is a stutter, and the rest is stretched
+    // until it settles.
     const pixels = (Math.ceil(entry.width * scaleX) + 1) * (Math.ceil(entry.height * scaleY) + 1);
     const sharpen = settled
-      ? this.spent === 0 || this.spent + pixels <= SETTLED_PIXELS
-      : stretch > MAX_STRETCH && this.spent + pixels <= MOVING_PIXELS;
+      ? this.spent === 0 || (this.spent + pixels <= SETTLED_PIXELS && this.spentMs + entry.cost <= SETTLED_MS)
+      : stretch > MAX_STRETCH && this.spent + pixels <= MOVING_PIXELS && this.spentMs + entry.cost <= MOVING_MS;
     if (sharpen) {
       this.spent += pixels;
+      const started = this.clock();
       const drawn = this.redraw(
         node,
         entry,
@@ -329,6 +336,7 @@ export class RasterCache {
         entry.height,
         paint
       );
+      this.spentMs += this.clock() - started;
       if (drawn !== null) {
         return drawn;
       }
@@ -409,7 +417,9 @@ export class RasterCache {
     // the canvas's, at the fraction it lands at on the frame.
     target.setTransform(scaleX, 0, 0, scaleY, fractionX - scaleX * cornerX, fractionY - scaleY * cornerY);
     target.globalAlpha = 1;
+    const started = this.clock();
     const kept = paint(target, canvasWidth, canvasHeight);
+    entry.cost = this.clock() - started;
     entry.scaleX = entry.seenX = scaleX;
     entry.scaleY = entry.seenY = scaleY;
     entry.fractionX = fractionX;
@@ -475,6 +485,8 @@ class Raster {
   changedAt = 0;
   churn = 0;
   directUntil = 0;
+  /** How long its subtree's walk took the last time it was drawn, in milliseconds. */
+  cost = 0;
 
   constructor(
     readonly host: CanvasHost,
@@ -498,6 +510,12 @@ const MOVING_PIXELS = 500_000;
 
 /** The same once it has settled: about a screen's worth, and the rest the next frame. */
 const SETTLED_PIXELS = 8_000_000;
+
+/** The time a frame's walks may take drawing again for sharpness while a zoom moves: a frame keeps its 60 Hz. */
+const MOVING_MS = 4;
+
+/** The same once it has settled: most of a 60 Hz frame, the first one always, and the rest the next frame. */
+const SETTLED_MS = 12;
 
 /** Layout pixels kept past the extent on each side, for antialiasing. */
 const SPARE = 2;
