@@ -8,6 +8,7 @@ import type {
   SurfaceShellUpdate
 } from './SurfaceProtocol';
 import { cameraMoved, pageTimers, reportCameras, type ReportedSurface } from './SurfaceCameraReports';
+import { PageHover, PROVISIONAL_MS, type HoverOutline } from './PageHover';
 import { SurfaceUploads } from './SurfaceUploads';
 import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 
@@ -41,8 +42,13 @@ export class SurfaceHost {
   private readonly lists: CanvasRenderingContext2D | null;
   /** Each surface's display list, as last sent. */
   private readonly listOps = new Map<string, readonly DisplayOp[]>();
+  /** What each surface's `surfaceHoverOverlay` subtrees draw, as last sent. */
+  private readonly listHoverOps = new Map<string, readonly DisplayOp[]>();
   /** Whether the list canvas holds anything a frame must clear. */
   private listsShown = false;
+  /** Hover found and outlined here, on the move, ahead of the worker (see `PageHover`). */
+  private readonly hover = new PageHover();
+  private hoverTimer: unknown = undefined;
   private readonly surfaces = new Map<string, HostSurface>();
   private readonly layers = new Map<number, HostLayer>();
   /** What the worker sent that is not applied yet: a layer's change, or the id of one to drop. */
@@ -104,7 +110,10 @@ export class SurfaceHost {
       // Before the press reaches the worker, on the same channel: it is hit against the camera shown, not the last one reported.
       this.report();
     };
-    const onMove = (event: PointerEvent): void => this.onDragMove(event);
+    const onMove = (event: PointerEvent): void => {
+      this.onDragMove(event);
+      this.onHoverMove(event);
+    };
     const onUp = (): void => {
       this.dragging = null;
     };
@@ -151,16 +160,24 @@ export class SurfaceHost {
       this.uploads.drop(id);
     }
     // Not queued: a list is a short message, and drawing it costs no upload.
+    const listed = new Set<string>();
     for (const list of update.lists ?? []) {
-      if (list.ops.length === 0) {
-        this.listOps.delete(list.surface);
-      } else {
-        this.listOps.set(list.surface, list.ops);
-      }
+      listed.add(list.surface);
+      setOrDelete(this.listOps, list.surface, list.ops);
+      setOrDelete(this.listHoverOps, list.surface, list.hoverOps ?? []);
     }
+    this.hover.apply(update.hovers ?? []);
+    this.hover.ack(update.inputSeq, listed, this.drawsHover);
     this.uploads.endUpdate();
     this.requestDraw();
   }
+
+  /** A pointer move went to the worker, numbered `seq`: the worker reports drawing after it. */
+  moveSent(seq: number): void {
+    this.hover.moveSent(seq);
+  }
+
+  private readonly drawsHover = (surface: string): boolean => this.listHoverOps.has(surface);
 
   /** Applies what the worker sent until this frame has spent its upload budget (see `SurfaceUploads`). */
   private drain(): void {
@@ -303,6 +320,7 @@ export class SurfaceHost {
   dispose(): void {
     this.detach();
     cancelAnimationFrame(this.frame);
+    pageTimers.clear(this.hoverTimer);
     for (const surface of this.surfaces.values()) {
       pageTimers.clear(surface.stillTimer);
     }
@@ -397,6 +415,32 @@ export class SurfaceHost {
     drag.x = event.clientX;
     drag.y = event.clientY;
     this.moved(drag.surface);
+  }
+
+  /** Finds what a hover move is over and outlines it on this frame (see `PageHover`). */
+  private onHoverMove(event: PointerEvent): void {
+    if (event.buttons !== 0 || event.pointerType === 'touch' || this.dragging !== null || this.pinch !== null) {
+      return;
+    }
+    const at = this.surfaceAt(event.clientX, event.clientY);
+    const camera = at?.surface.camera;
+    const changed =
+      at === null || camera === undefined
+        ? this.hover.move(null, 0, 0, performance.now())
+        : this.hover.move(at.surface.id, (at.x - camera.x) / camera.scale, (at.y - camera.y) / camera.scale, performance.now());
+    if (!changed) {
+      return;
+    }
+    this.requestDraw();
+    if (this.hover.waiting) {
+      pageTimers.clear(this.hoverTimer);
+      this.hoverTimer = pageTimers.set(() => {
+        this.hoverTimer = undefined;
+        if (this.hover.expire(performance.now())) {
+          this.requestDraw();
+        }
+      }, PROVISIONAL_MS);
+    }
   }
 
   private zoomAt(surface: HostSurface, x: number, y: number, factor: number): void {
@@ -633,7 +677,7 @@ export class SurfaceHost {
   /** Draws each surface's display list over its tiles, under its camera and inside its box. */
   private drawLists(dpr: number, width: number, height: number): void {
     const ctx = this.lists;
-    if (ctx === null || (this.listOps.size === 0 && !this.listsShown)) {
+    if (ctx === null || (this.listOps.size === 0 && this.listHoverOps.size === 0 && !this.listsShown)) {
       return;
     }
     if (this.listCanvas.width !== width || this.listCanvas.height !== height) {
@@ -644,7 +688,11 @@ export class SurfaceHost {
       ctx.clearRect(0, 0, width, height);
     }
     this.listsShown = false;
-    for (const [id, ops] of this.listOps) {
+    const hideHover = this.hover.hidesWorkerHover();
+    for (const id of new Set([...this.listOps.keys(), ...this.listHoverOps.keys()])) {
+      const ops = this.listOps.get(id) ?? [];
+      const hoverOps = hideHover ? [] : (this.listHoverOps.get(id) ?? []);
+      const outline = this.hover.outlineOn(id);
       const surface = this.surfaces.get(id);
       const box = surface?.box;
       if (surface === undefined || box === null || box === undefined) {
@@ -657,16 +705,44 @@ export class SurfaceHost {
       ctx.rect(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
       ctx.clip();
       // Recorded for a device pixel ratio's scale (shadows are in device pixels); the camera zooms from it.
-      replayDisplayList(
-        ctx,
-        ops,
-        [scale, 0, 0, scale, (box.x + camera.x) * dpr, (box.y + camera.y) * dpr],
-        camera.scale
-      );
+      const base = [scale, 0, 0, scale, (box.x + camera.x) * dpr, (box.y + camera.y) * dpr] as const;
+      replayDisplayList(ctx, ops, base, camera.scale);
+      if (hoverOps.length > 0) {
+        replayDisplayList(ctx, hoverOps, base, camera.scale);
+      }
+      if (outline !== null) {
+        strokeOutline(ctx, outline, base, dpr);
+      }
       ctx.restore();
       this.listsShown = true;
     }
   }
+}
+
+function setOrDelete(map: Map<string, readonly DisplayOp[]>, key: string, ops: readonly DisplayOp[]): void {
+  if (ops.length === 0) {
+    map.delete(key);
+  } else {
+    map.set(key, ops);
+  }
+}
+
+/** Strokes a hover outline inside its box, its width in CSS pixels whatever the zoom. */
+function strokeOutline(
+  ctx: CanvasRenderingContext2D,
+  outline: HoverOutline,
+  base: readonly [number, number, number, number, number, number],
+  dpr: number
+): void {
+  const line = outline.width * dpr;
+  const left = base[4] + outline.x0 * base[0];
+  const top = base[5] + outline.y0 * base[3];
+  const right = base[4] + outline.x1 * base[0];
+  const bottom = base[5] + outline.y1 * base[3];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.strokeStyle = outline.color;
+  ctx.lineWidth = line;
+  ctx.strokeRect(left + line / 2, top + line / 2, Math.max(0, right - left - line), Math.max(0, bottom - top - line));
 }
 
 interface HostSurface extends ReportedSurface {

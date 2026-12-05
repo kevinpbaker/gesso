@@ -96,6 +96,15 @@ export {
   type DisplayOp,
   type SurfaceListUpdate
 } from './canvas2d/DisplayList';
+export {
+  collectHoverBoxes,
+  HOVER_BOX_STRIDE,
+  HoverMatrix,
+  pickHoverBox,
+  type HoverTransformer,
+  type SurfaceHoverRoot,
+  type SurfaceHoverUpdate
+} from './canvas2d/SurfaceHover';
 export { WebGPURenderer } from './webgpu/WebGPURenderer';
 export type { WebGPURendererOptions, RenderHooks, DrawStats, CapturedFrame } from './webgpu/WebGPURenderer';
 export { createWebGPUSurface, WebGPUSurface } from './webgpu/WebGPUSurface';

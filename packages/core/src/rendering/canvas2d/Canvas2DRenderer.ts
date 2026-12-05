@@ -58,6 +58,10 @@ import {
 import { RasterCache, type KeptRaster } from './RasterCache';
 import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
 import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
+import { collectHoverBoxes, HoverMatrix, type SurfaceHoverRoot } from './SurfaceHover';
+import { pointerEventsOf } from '../../input/UiInteraction';
+import { resolveColorValue } from '../../properties/UiThemeColor';
+import type { UiSurfaceHover } from '../../properties/UiProperty';
 import { damageGroups, FrameDamage, placeThrough, SPILL, type FrameDamageStats } from '../FrameDamage';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { DirtyFlags } from '../../graph/DirtyFlags';
@@ -394,6 +398,16 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceLiveRoots = new Map<string, { content: UiNode; roots: readonly UiNode[] }>();
   /** Nodes a walk for live subtrees has been through: a child put in since is one it has not. */
   private liveScanned = new WeakSet<UiNode>();
+  /** The `surfaceHover` subtrees under each surface's content, kept as the live ones are. */
+  private readonly surfaceHoverRoots = new Map<string, { content: UiNode; roots: readonly UiNode[] }>();
+  private hoverScanned = new WeakSet<UiNode>();
+  /**
+   * Each surface's `surfaceHover` subtrees the page holds boxes for, by
+   * the id it knows each by, and the content's origin the boxes were
+   * laid in.
+   */
+  private readonly surfaceHovers = new Map<string, { ids: Map<UiNode, number>; originX: number; originY: number }>();
+  private nextHoverId = 1;
   /** What each of those paints, by subtree (see \`liveInk\`), and all of it in drawing order once asked. */
   private readonly surfaceLiveInk = new Map<
     string,
@@ -1688,6 +1702,7 @@ export class Canvas2DRenderer implements UiRenderer {
         this.renderLiveTiles(id, node, context, view, ink, this.surfaceLiveInkShown.get(id) ?? []);
         this.surfaceLiveInkShown.set(id, ink);
       }
+      this.sendHoverBoxes(id, node, context);
       this.renderFloor(id, node, context, view, changed);
     }
     this.tileGeometry = context.changes?.geometryVersion ?? Number.NaN;
@@ -2174,10 +2189,13 @@ export class Canvas2DRenderer implements UiRenderer {
         list.byRoot.set(root, this.recordLive(root, content, context, camera));
       }
       list.refused = roots.some(root => list.byRoot.get(root) === null);
-      const ops = list.refused ? [] : roots.flatMap(root => list.byRoot.get(root) ?? []);
-      if (ops.length > 0 || (list.sent?.length ?? 1) > 0) {
-        (this.pendingSurfaces().lists ??= []).push({ surface: id, ops });
-        list.sent = ops;
+      // What follows the hover apart, for the page to leave out while its own outline is newer.
+      const hovering = (root: UiNode): boolean => root.properties.get('surfaceHoverOverlay') === true;
+      const ops = list.refused ? [] : roots.flatMap(root => (hovering(root) ? [] : (list.byRoot.get(root) ?? [])));
+      const hoverOps = list.refused ? [] : roots.flatMap(root => (hovering(root) ? (list.byRoot.get(root) ?? []) : []));
+      if (ops.length + hoverOps.length > 0 || (list.sent?.length ?? 1) > 0) {
+        (this.pendingSurfaces().lists ??= []).push(hoverOps.length > 0 ? { surface: id, ops, hoverOps } : { surface: id, ops });
+        list.sent = ops.length + hoverOps.length > 0 ? [...ops, ...hoverOps] : [];
       }
     }
     if (list.refused) {
@@ -2245,31 +2263,105 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
+   * Sends the page the boxes of each `surfaceHover` subtree a frame
+   * changed something in, or put in, and tells it of those taken out
+   * (see `SurfaceHover.ts`). All of them when the content's origin moved
+   * or what changed cannot be said.
+   */
+  private sendHoverBoxes(id: string, content: UiNode, context: RenderContext): void {
+    const roots = this.liveRoots(id, content, context, 'surfaceHover');
+    const kept = this.surfaceHovers.get(id);
+    if (kept === undefined && roots.length === 0) {
+      return;
+    }
+    const camera = this.surfaceContents.get(id)!.camera!;
+    const all =
+      kept === undefined || kept.originX !== camera.originX || kept.originY !== camera.originY || this.tilesStale;
+    const touched = all ? 'all' : touchedLive(content, context, 'surfaceHover');
+    const old = kept?.ids ?? new Map<UiNode, number>();
+    const ids = new Map<UiNode, number>();
+    const changed: SurfaceHoverRoot[] = [];
+    const pending = this.pendingSurfaces();
+    for (const root of roots) {
+      const known = old.get(root);
+      ids.set(root, known ?? this.nextHoverId++);
+      if (known === undefined || touched === 'all' || touched.has(root)) {
+        const boxes = this.hoverBoxesOf(root, content, context, camera);
+        const style = root.properties.get('surfaceHover') as UiSurfaceHover;
+        const color = resolveColorValue(root, style.color);
+        changed.push({
+          root: ids.get(root)!,
+          boxes,
+          color: color === undefined ? 'transparent' : colorToCss(color),
+          width: style.width ?? 1
+        });
+        pending.transfer.push(boxes.buffer);
+      }
+    }
+    this.surfaceHovers.set(id, { ids, originX: camera.originX, originY: camera.originY });
+    const sameRoots = old.size === ids.size && [...ids.keys()].every((root, i) => [...old.keys()][i] === root);
+    if (changed.length > 0 || !sameRoots) {
+      (pending.hovers ??= []).push({ surface: id, roots: [...ids.values()], changed });
+    }
+  }
+
+  /** A `surfaceHover` subtree's boxes, in the units its surface's tiles are laid on. */
+  private hoverBoxesOf(
+    root: UiNode,
+    content: UiNode,
+    context: RenderContext,
+    camera: { originX: number; originY: number }
+  ): Float64Array {
+    const matrix = new HoverMatrix();
+    matrix.translate(-camera.originX, -camera.originY);
+    this.placeLive(matrix as unknown as Canvas2DContext, root, content, context.layout);
+    return collectHoverBoxes(
+      root,
+      context.layout,
+      matrix,
+      (into, rec, transform) => applyTransformTo(into as unknown as Canvas2DContext, rec, transform),
+      pointerEventsOf(root.parent) === 'none'
+    );
+  }
+
+
+  /**
    * The `surfaceLive` subtrees under a surface's content, outermost only,
    * looked for again only when a node under the content came or went.
    */
-  private liveRoots(id: string, content: UiNode, context: RenderContext): readonly UiNode[] {
-    const kept = this.surfaceLiveRoots.get(id);
+  private liveRoots(
+    id: string,
+    content: UiNode,
+    context: RenderContext,
+    marker: RootMarker = 'surfaceLive'
+  ): readonly UiNode[] {
+    const kept = (marker === 'surfaceLive' ? this.surfaceLiveRoots : this.surfaceHoverRoots).get(id);
     if (kept !== undefined && kept.content === content && !this.tilesStale) {
       // From what came and went: a board that mounts its frames a few a frame changes its structure on every
       // frame, and walking the whole content for each costs more than the rest of the frame.
       const moved = context.changes?.moved?.scopes?.get(content);
       if (moved?.complete === true) {
-        const roots = updatedLiveRoots(kept.roots, content, moved.nodes, context.changes!.frame, this.liveScanned);
+        const scanned = marker === 'surfaceLive' ? this.liveScanned : this.hoverScanned;
+        const roots = updatedLiveRoots(kept.roots, content, moved.nodes, context.changes!.frame, scanned, marker);
         if (roots !== kept.roots) {
-          this.surfaceLiveRoots.set(id, { content, roots });
+          (marker === 'surfaceLive' ? this.surfaceLiveRoots : this.surfaceHoverRoots).set(id, { content, roots });
         }
         return roots;
       }
     }
     const roots: UiNode[] = [];
-    this.liveScanned = new WeakSet();
-    collectLiveRoots(content, roots, this.liveScanned, true);
+    const scanned = new WeakSet<UiNode>();
+    if (marker === 'surfaceLive') {
+      this.liveScanned = scanned;
+    } else {
+      this.hoverScanned = scanned;
+    }
+    collectLiveRoots(content, roots, scanned, true, marker);
     // The same subtrees found again (a node came or went inside one) keep what is known of what they paint.
     if (kept !== undefined && kept.content === content && sameNodes(kept.roots, roots)) {
       return kept.roots;
     }
-    this.surfaceLiveRoots.set(id, { content, roots });
+    (marker === 'surfaceLive' ? this.surfaceLiveRoots : this.surfaceHoverRoots).set(id, { content, roots });
     return roots;
   }
 
@@ -2649,6 +2741,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.dropTileMap(floor.tiles);
     }
     this.surfaceLiveLists.clear();
+    this.surfaceHovers.clear();
   }
 
   surfaceMoving(id: string, moving: boolean): void {
@@ -4203,7 +4296,13 @@ function inkStrips(ink: LiveInk): readonly ContentRect[] {
  * order; the node itself too unless `below`. Notes each node it goes
  * through in `scanned`, a live subtree's insides apart.
  */
-function collectLiveRoots(node: UiNode, roots: UiNode[], scanned: WeakSet<UiNode>, below = false): void {
+function collectLiveRoots(
+  node: UiNode,
+  roots: UiNode[],
+  scanned: WeakSet<UiNode>,
+  below = false,
+  marker: RootMarker = 'surfaceLive'
+): void {
   const stack: UiNode[] = [];
   if (below) {
     for (let child = node.lastChild; child !== null; child = child.previousSibling) {
@@ -4215,7 +4314,7 @@ function collectLiveRoots(node: UiNode, roots: UiNode[], scanned: WeakSet<UiNode
   while (stack.length > 0) {
     const at = stack.pop()!;
     scanned.add(at);
-    if (at.properties.get('surfaceLive') === true) {
+    if (marks(at, marker)) {
       roots.push(at);
       continue;
     }
@@ -4268,7 +4367,8 @@ function updatedLiveRoots(
   content: UiNode,
   moved: ReadonlyMap<UiNode, MovedFrom>,
   frame: UiFrame,
-  scanned: WeakSet<UiNode>
+  scanned: WeakSet<UiNode>,
+  marker: RootMarker = 'surfaceLive'
 ): readonly UiNode[] {
   let removed = false;
   const added: UiNode[] = [];
@@ -4303,13 +4403,13 @@ function updatedLiveRoots(
     let walkedFromAbove = false;
     for (let at = node.parent; at !== null && at !== content; at = at.parent) {
       // Walked from an added ancestor, or inside a live subtree already: nothing new outermost here.
-      if (putIn.has(at) || at.properties.get('surfaceLive') === true) {
+      if (putIn.has(at) || marks(at, marker)) {
         walkedFromAbove = true;
         break;
       }
     }
     if (!walkedFromAbove) {
-      collectLiveRoots(node, found, scanned);
+      collectLiveRoots(node, found, scanned, false, marker);
     }
   }
   if (!removed && found.length === 0) {
@@ -4372,7 +4472,11 @@ function liveRootsIn(ink: readonly LiveInk[], area: ContentRect): UiNode[] {
  * The live subtrees of a surface's content a frame changed something in,
  * by its changes and moves; 'all' when it cannot say.
  */
-function touchedLive(content: UiNode, context: RenderContext): ReadonlySet<UiNode> | 'all' {
+function touchedLive(
+  content: UiNode,
+  context: RenderContext,
+  marker: RootMarker = 'surfaceLive'
+): ReadonlySet<UiNode> | 'all' {
   const changes = context.changes;
   const moved = changes?.moved?.scopes?.get(content) ?? changes?.moved;
   if (changes === undefined || moved === undefined || !moved.complete) {
@@ -4380,7 +4484,7 @@ function touchedLive(content: UiNode, context: RenderContext): ReadonlySet<UiNod
   }
   const touched = new Set<UiNode>();
   for (const [node, from] of moved.nodes) {
-    const root = liveRootOf(node, content, from.parent);
+    const root = liveRootOf(node, content, from.parent, marker);
     if (root !== null) {
       touched.add(root);
     }
@@ -4389,7 +4493,7 @@ function touchedLive(content: UiNode, context: RenderContext): ReadonlySet<UiNod
     if ((flags & ~DirtyFlags.Semantics) === 0) {
       continue;
     }
-    const root = liveRootOf(node, content);
+    const root = liveRootOf(node, content, undefined, marker);
     if (root !== null) {
       touched.add(root);
     } else if ((flags & DirtyFlags.Transform) !== 0 && node !== content && under(node, content)) {
@@ -4410,11 +4514,25 @@ function under(node: UiNode, ancestor: UiNode): boolean {
   return false;
 }
 
-/** The outermost \`surfaceLive\` node at or above a node, below the content; null when none. */
-function liveRootOf(node: UiNode, content: UiNode, parent?: UiNode | null): UiNode | null {
-  let root: UiNode | null = node.properties.get('surfaceLive') === true ? node : null;
+/** The property that marks the roots of a kind of subtree under a surface's content: live, or hovered on the page. */
+type RootMarker = 'surfaceLive' | 'surfaceHover';
+
+/** Whether a node is a root of that kind: `surfaceLive` set true, or a `surfaceHover` style set. */
+function marks(node: UiNode, marker: RootMarker): boolean {
+  const value = node.properties.get(marker);
+  return value !== undefined && value !== false;
+}
+
+/** The outermost `marker` node (`surfaceLive` unless said) at or above a node, below the content; null when none. */
+function liveRootOf(
+  node: UiNode,
+  content: UiNode,
+  parent?: UiNode | null,
+  marker: RootMarker = 'surfaceLive'
+): UiNode | null {
+  let root: UiNode | null = marks(node, marker) ? node : null;
   for (let at = parent ?? node.parent; at !== null && at !== content; at = at.parent) {
-    if (at.properties.get('surfaceLive') === true) {
+    if (marks(at, marker)) {
       root = at;
     }
   }

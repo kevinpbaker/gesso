@@ -183,6 +183,8 @@ export type PaintProps = PropsOf<
   | 'surface'
   | 'surfaceContent'
   | 'surfaceLive'
+  | 'surfaceHover'
+  | 'surfaceHoverOverlay'
 >;
 
 /**

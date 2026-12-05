@@ -120,6 +120,8 @@ export type ShellToRuntimeMessage =
       modifiers: UiKeyModifiers;
       pointer?: UiPointerDevice;
       at?: number;
+      /** Counts the moves posted, so the worker's surfaces can say which they were drawn after. */
+      seq?: number;
     }
   | {
       type: 'pointerUp';

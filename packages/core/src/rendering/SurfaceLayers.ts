@@ -1,4 +1,5 @@
 import type { SurfaceListUpdate } from './canvas2d/DisplayList';
+import type { SurfaceHoverUpdate } from './canvas2d/SurfaceHover';
 
 /**
  * What a renderer hands the page for its surfaces (see the `surface`
@@ -75,4 +76,10 @@ export interface SurfaceFrameUpdate {
    * surfaces whose list changed. Absent when none did.
    */
   lists?: SurfaceListUpdate[];
+  /**
+   * The boxes of the content's `surfaceHover` subtrees that changed, for
+   * the page to answer hover on its own (see `SurfaceHover.ts`). Absent
+   * when none did.
+   */
+  hovers?: SurfaceHoverUpdate[];
 }

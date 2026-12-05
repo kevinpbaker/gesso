@@ -81,6 +81,16 @@ export type UiInputMode = 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'ur
 
 export type UiHoldUnseen = true | { readonly belowScale?: number; readonly margin?: number };
 
+/**
+ * The outline the page draws round what is under the pointer in a
+ * `surfaceHover` subtree: its colour, and its width in screen pixels
+ * (1 when left out), drawn inside the box.
+ */
+export interface UiSurfaceHover {
+  readonly color: UiColorValue;
+  readonly width?: number;
+}
+
 const L = DirtyFlags.Layout;
 const P = DirtyFlags.Paint;
 const C = DirtyFlags.Content;
@@ -1715,6 +1725,34 @@ export const UiProperties = {
    */
   surfaceLive: defineProperty<boolean>({
     name: 'surfaceLive',
+    defaultValue: false,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
+   * In a `surfaceContent`: the page answers hover over what this node
+   * holds itself (the node is not outlined, only what is in it). It is
+   * sent the boxes a pointer can land on, as the hit test finds them,
+   * and outlines the topmost one under the pointer
+   * on the frame the pointer moves, before this thread hears of the
+   * move. Once it has, what this thread draws for the hover takes over
+   * (see `surfaceHoverOverlay`).
+   */
+  surfaceHover: defineProperty<UiSurfaceHover | undefined>({
+    name: 'surfaceHover',
+    defaultValue: undefined,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
+   * On a `surfaceLive` subtree: what it draws follows the hover, so the
+   * page leaves it out while its own `surfaceHover` outline is newer
+   * than what this thread last drew.
+   */
+  surfaceHoverOverlay: defineProperty<boolean>({
+    name: 'surfaceHoverOverlay',
     defaultValue: false,
     inherited: false,
     affects: P

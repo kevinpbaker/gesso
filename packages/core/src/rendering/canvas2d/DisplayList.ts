@@ -35,6 +35,11 @@ export interface DisplayGradient {
 export interface SurfaceListUpdate {
   readonly surface: string;
   readonly ops: readonly DisplayOp[];
+  /**
+   * What `surfaceHoverOverlay` subtrees paint: drawn like `ops`, but
+   * left out while the page's own hover outline is newer than them.
+   */
+  readonly hoverOps?: readonly DisplayOp[];
 }
 
 /** Calls that draw something; a list with none of them paints nothing. */

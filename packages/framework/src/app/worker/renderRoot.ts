@@ -121,6 +121,8 @@ export class RenderWorkerApp {
   /** The errors this worker reported lately, newest last, for `errorNote`. */
   private readonly recentErrors: NotedError[] = [];
   private errorCount = 0;
+  /** The last pointer move's `seq` taken, sent with each surfaces update. */
+  private inputSeq: number | undefined = undefined;
   /** What the application asked to hear of the errors this worker reports (`onError`). */
   private readonly errorListeners: ((error: RenderWorkerError) => void)[] = [];
   /** Held so forwarded display refreshes can be handed to it. */
@@ -655,6 +657,7 @@ export class RenderWorkerApp {
         runtime.input.pointer.pointerDown(message.x, message.y, message.buttons, message.modifiers, message.pointer);
         break;
       case 'pointerMove':
+        this.inputSeq = message.seq ?? this.inputSeq;
         runtime.input.pointer.pointerMove(message.x, message.y, message.buttons, message.modifiers, message.pointer);
         break;
       case 'pointerUp':
@@ -909,7 +912,7 @@ export class RenderWorkerApp {
       this.host.postMessage({ type: 'islands', update });
     });
     this.runtime.onSurfaces(({ transfer, ...update }) => {
-      this.host.postMessage({ type: 'surfaces', update }, transfer);
+      this.host.postMessage({ type: 'surfaces', update: { ...update, inputSeq: this.inputSeq } }, transfer);
     });
     surfaces.attach(command => this.host.postMessage({ type: 'surfaceCommand', command }));
     this.runtime.onAudioRequest(request => {

@@ -1,4 +1,4 @@
-import type { SurfaceBoxUpdate, SurfaceLayerUpdate, SurfaceListUpdate } from 'gesso-core';
+import type { SurfaceBoxUpdate, SurfaceHoverUpdate, SurfaceLayerUpdate, SurfaceListUpdate } from 'gesso-core';
 
 /**
  * What crosses between the render worker and the page for surfaces (see
@@ -43,6 +43,10 @@ export interface SurfaceShellUpdate {
   readonly drops: readonly number[];
   /** Display lists that replace what was last sent for their surfaces (see `SurfaceFrameUpdate.lists`). */
   readonly lists?: readonly SurfaceListUpdate[];
+  /** Hover boxes that replace what was last sent for their surfaces (see `SurfaceFrameUpdate.hovers`). */
+  readonly hovers?: readonly SurfaceHoverUpdate[];
+  /** The last pointer move the worker took before drawing this (its `seq`), for the page's hover to know it is caught up. */
+  readonly inputSeq?: number;
 }
 
 /** What the worker asks of the page. */

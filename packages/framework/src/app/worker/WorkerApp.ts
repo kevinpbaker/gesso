@@ -598,6 +598,8 @@ export class WorkerApp {
    * it. See `flushPendingMove`.
    */
   private pendingMove: PointerMoveMessage | null = null;
+  /** The last pointer move's number (see `postMove`). */
+  private moveSeq = 0;
   private moveFrame: number | null = null;
 
   constructor(options: WorkerAppOptions) {
@@ -1731,8 +1733,15 @@ export class WorkerApp {
     const move = this.pendingMove;
     this.dropPendingMove();
     if (move !== null) {
-      this.post(move);
+      this.postMove(move);
     }
+  }
+
+  /** Posts a pointer move numbered, and tells the surfaces its number (see `SurfaceShellUpdate.inputSeq`). */
+  private postMove(move: PointerMoveMessage): void {
+    const seq = ++this.moveSeq;
+    this.post({ ...move, seq });
+    this.surfaceHost?.moveSent(seq);
   }
 
   /**
@@ -1876,7 +1885,7 @@ export class WorkerApp {
         // save work. Coalescing is only ever right for hover, where
         // the newest position is the whole of the information.
         this.flushPendingMove();
-        this.post(move);
+        this.postMove(move);
         return;
       }
       this.pendingMove = move;
