@@ -1706,6 +1706,21 @@ export const UiProperties = {
   }),
 
   /**
+   * In a \`surfaceContent\`: drawn on the canvas over the surface, at the
+   * camera this thread last heard of, rather than into the tiles the page
+   * shows. For what answers the pointer at once, such as a hover outline:
+   * a change to it paints only the canvas, as anywhere else, and no tile.
+   * Not drawn while the page moves the camera, and not clipped by the
+   * boxes it sits in.
+   */
+  surfaceLive: defineProperty<boolean>({
+    name: 'surfaceLive',
+    defaultValue: false,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
    * Hold this subtree while it cannot be read: out of view, or drawn
    * smaller than `belowScale` of its size (a frame on a board zoomed
    * far out). Held, nothing in it is laid out, described or drawn again,

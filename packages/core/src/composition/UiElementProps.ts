@@ -182,6 +182,7 @@ export type PaintProps = PropsOf<
   | 'holdUnseen'
   | 'surface'
   | 'surfaceContent'
+  | 'surfaceLive'
 >;
 
 /**

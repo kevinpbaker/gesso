@@ -377,6 +377,10 @@ export class Canvas2DRenderer implements UiRenderer {
     ctx: PreciseContext;
   } | null = null;
   private tileGeometry = Number.NaN;
+  /** \`surfaceLive\` nodes the walk of a surface's content passed, with the transform it found each under. */
+  private liveNodes: { node: UiNode; a: number; b: number; c: number; d: number; e: number; f: number }[] = [];
+  /** Drawing those, after the content's walk. */
+  private drawingLive = false;
   /** Surfaces whose camera the page is moving. */
   private readonly surfacesMoving = new Set<string>();
   /** Layers this frame's budget held back: nothing of them is shown yet, on a layer or a tile. */
@@ -1112,6 +1116,14 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.tileMode) {
       tileDebug.tileDrawn++; // PERF-TEMP
     }
+    if ((this.tileMode || this.surfaceCamera !== null) && !this.drawingLive && node.properties.get('surfaceLive') === true) {
+      // Not on a tile; on the canvas once the content's walk is done, unless the page is moving the camera.
+      if (!this.tileMode && !this.surfacesMoving.has(this.surfaceId!)) {
+        const m = ctx.getTransform!();
+        this.liveNodes.push({ node, a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f });
+      }
+      return;
+    }
     if (!this.tileMode && node.properties.get('rasterize') === true) {
       tileDebug.rasterizeSeen++; // PERF-TEMP
     }
@@ -1292,6 +1304,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     if (emptyClip) {
       draw.restore();
+      this.drawLive(context, draw);
     }
     this.surfaceId = outerSurface;
     this.surfaceCamera = outerCamera;
@@ -1451,6 +1464,30 @@ export class Canvas2DRenderer implements UiRenderer {
     const m = ctx.getTransform!();
     this.noteLayer(node, surface, camera, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
     return true;
+  }
+
+  /**
+   * Draws the \`surfaceLive\` nodes the content's walk passed, each where
+   * the walk found it, over the surface's box (its clip is the one in
+   * force here) and outside the clip that hid the rest of the content.
+   */
+  private drawLive(context: RenderContext, draw: Canvas2DContext): void {
+    if (this.liveNodes.length === 0) {
+      return;
+    }
+    const live = this.liveNodes;
+    this.liveNodes = [];
+    this.drawingLive = true;
+    try {
+      for (const each of live) {
+        draw.save();
+        draw.setTransform(each.a, each.b, each.c, each.d, each.e, each.f);
+        this.renderNode(each.node, context, draw, false, false);
+        draw.restore();
+      }
+    } finally {
+      this.drawingLive = false;
+    }
   }
 
   /** Whether a layer's box lies on its surface's box on screen, so it is drawn before those only near it. */
@@ -1901,7 +1938,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const rects: ContentRect[] = [];
     if (changes.moved !== undefined) {
       for (const [node, from] of changes.moved.nodes) {
-        if (node === content) {
+        if (node === content || inLive(node, content, from.parent)) {
           continue;
         }
         if (from.added !== true) {
@@ -1935,6 +1972,9 @@ export class Canvas2DRenderer implements UiRenderer {
           tileDebug.contentFlags = flags; // PERF-TEMP
           return 'all';
         }
+        continue;
+      }
+      if (inLive(node, content)) {
         continue;
       }
       const rect = contentRect(node, content, layout);
@@ -3501,6 +3541,22 @@ const copyStats = {
   pixels: 0,
   since: 0
 };
+
+/**
+ * Whether a node is or lies in a \`surfaceLive\` subtree of a surface's
+ * content (through `parent` for one taken out), which no tile holds.
+ */
+function inLive(node: UiNode, content: UiNode, parent?: UiNode | null): boolean {
+  if (node.properties.get('surfaceLive') === true) {
+    return true;
+  }
+  for (let at = parent ?? node.parent; at !== null && at !== content; at = at.parent) {
+    if (at.properties.get('surfaceLive') === true) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * The border width of a box that paints its border alone, with nothing
