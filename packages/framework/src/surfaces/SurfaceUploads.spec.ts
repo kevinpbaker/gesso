@@ -47,6 +47,20 @@ describe('SurfaceUploads', () => {
     expect(uploads.pending).toBe(false);
   });
 
+  it('uploads the tiles of one update together, past the budget', () => {
+    const uploads = new SurfaceUploads();
+    uploads.change(tile(1));
+    uploads.change(tile(2));
+    uploads.change(tile(3));
+    uploads.endUpdate();
+    uploads.change(tile(4));
+    uploads.change(tile(5));
+    uploads.endUpdate();
+    // Three tiles cost 6 ms against a budget of 3: all of the first update, and none of the next.
+    expect(drain(uploads)).toEqual([1, 2, 3]);
+    expect(drain(uploads)).toEqual([4, 5]);
+  });
+
   it('keeps a tile and its drop in one queue', () => {
     const uploads = new SurfaceUploads();
     uploads.change(layer(1));

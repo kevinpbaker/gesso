@@ -131,6 +131,7 @@ export class SurfaceHost {
     for (const id of update.drops) {
       this.uploads.drop(id);
     }
+    this.uploads.endUpdate();
     perfMark(perfStats.applies); // PERF-TEMP
     this.requestDraw();
   }
