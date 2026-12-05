@@ -975,7 +975,9 @@ import {
   Size,
   SurfaceBoxUpdate,
   SurfaceFrameUpdate,
+  SurfaceHoverUpdate,
   SurfaceLayerUpdate,
+  SurfaceListUpdate,
   SvgResolver,
   TextMeasurer,
   TextMeasureRequest,
@@ -2765,6 +2767,9 @@ interface SurfaceShellUpdate {
   readonly surfaces: readonly SurfaceBoxUpdate[];
   readonly layers: readonly SurfaceLayerUpdate[];
   readonly drops: readonly number[];
+  readonly lists?: readonly SurfaceListUpdate[];
+  readonly hovers?: readonly SurfaceHoverUpdate[];
+  readonly inputSeq?: number;
 }
 type SurfaceCommand = ({
   readonly kind: 'configure';
@@ -2827,6 +2832,7 @@ type ShellToRuntimeMessage = {
   modifiers: UiKeyModifiers;
   pointer?: UiPointerDevice;
   at?: number;
+  seq?: number;
 } | {
   type: 'pointerUp';
   x: number;
@@ -3176,6 +3182,7 @@ declare class RenderWorkerApp {
   private agentNote;
   private readonly recentErrors;
   private errorCount;
+  private inputSeq;
   private readonly errorListeners;
   private clock;
   private channels;
@@ -4026,6 +4033,7 @@ declare class WorkerApp {
   private mirror;
   private islandHost;
   private surfaceHost;
+  private heldSurfaces;
   private heldIslands;
   private islandInput;
   private audio;
@@ -4049,6 +4057,7 @@ declare class WorkerApp {
   private canvasOrigin;
   private fullscreen;
   private pendingMove;
+  private moveSeq;
   private moveFrame;
   constructor(options: WorkerAppOptions);
   get appLogic(): WorkerHandle | undefined;
@@ -4084,6 +4093,8 @@ declare class WorkerApp {
   private wouldConsumeWheel;
   private readCanvasOrigin;
   private flushPendingMove;
+  private withSurfaces;
+  private postMove;
   private dropPendingMove;
   private attachInput;
 }

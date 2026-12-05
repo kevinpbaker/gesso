@@ -410,6 +410,26 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Interaction',
     note: 'Whether the node takes pointer input, or lets it through to what is behind.'
   },
+  surface: {
+    group: 'Paint',
+    note: 'Hands the box to the page as a surface with this id, which the page pans and zooms itself: a camera move never waits for the render worker.'
+  },
+  surfaceContent: {
+    group: 'Paint',
+    note: "The child of a `surface` that the page's camera moves; it lays out in surface units."
+  },
+  surfaceLive: {
+    group: 'Paint',
+    note: 'In a `surfaceContent`: drawn over the surface rather than into its tiles, for what answers the pointer at once, such as an outline.'
+  },
+  surfaceHover: {
+    group: 'Interaction',
+    note: 'In a `surfaceContent`: the page outlines the box under the pointer itself, on the frame the pointer moves.'
+  },
+  surfaceHoverOverlay: {
+    group: 'Interaction',
+    note: "On a `surfaceLive` subtree that follows the hover: left out while the page's own outline is newer."
+  },
   touchEmulation: {
     group: 'Interaction',
     note: 'Takes a mouse over the subtree as a finger: no hover without a press, hover dropped when it lifts, as a browser device mode does.'

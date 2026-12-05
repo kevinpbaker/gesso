@@ -23,11 +23,21 @@ import {
   NodeId,
   NodeProperty,
   OverlayShape,
+  PaintBox,
+  PaintCanvasFactory,
+  PaintContext2D,
+  PaintFillRule,
+  PaintLineCap,
+  PaintLineJoin,
+  PaintMaskMode,
+  PaintSurface,
+  PaintTextStyle,
   ParagraphLayout,
   ParagraphTextMeasurer,
   RenderChanges,
   RenderContext,
   RendererBackend,
+  ResolvedGradient,
   Size,
   SurfaceFrameUpdate,
   TextMeasurer,
@@ -56,14 +66,19 @@ import {
   UiFrame,
   UiFrameClockFactory,
   UiFrameTime,
+  UiGradient,
   UiGridAutoFlow,
   UiHitSlop,
+  UiImage,
+  UiLength,
   UiMotion,
   UiNode,
   UiNodeTransitions,
   UiNodeType,
   UiObjectFit,
   UiOverflow,
+  UiPaint,
+  UiPath,
   UiPlacement,
   UiPointerEvents,
   UiPosition,
@@ -81,6 +96,7 @@ import {
   UiTextWrapValue,
   UiThemeColors,
   UiThemeShapes,
+  UiTrackSize,
   UiTransform,
   UiTransitionSpec,
   UiTransitionValue,
@@ -873,167 +889,6 @@ declare function defineProperty<T>(options: Omit<UiPropertyDefinition<T>, 'name'
   name: string;
 }): UiPropertyDefinition<T>;
 declare function propertyValuesEqual<T>(definition: UiPropertyDefinition<T>, a: T, b: T): boolean;
-interface PercentLength {
-  readonly unit: 'percent';
-  readonly value: number;
-}
-interface AutoLength {
-  readonly unit: 'auto';
-}
-type UiLength = number | PercentLength | AutoLength;
-interface FrLength {
-  readonly unit: 'fr';
-  readonly value: number;
-}
-interface MinMaxTrack {
-  readonly unit: 'minmax';
-  readonly min: number | PercentLength | AutoLength;
-  readonly max: number | PercentLength | AutoLength | FrLength;
-}
-type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack;
-declare function fr(value: number): FrLength;
-declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMaxTrack;
-declare function repeat(count: number, ...sizes: UiTrackSize[]): UiTrackSize[];
-declare function isFrLength(value: unknown): value is FrLength;
-declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
-declare function percent(value: number): PercentLength;
-declare const auto: AutoLength;
-declare function isAutoLength(value: unknown): value is AutoLength | 'auto';
-declare function isPercentLength(value: unknown): value is PercentLength;
-declare function resolveLength(value: unknown, base: number | undefined, property: string, keepAuto?: boolean): number | undefined | 'auto';
-type UiGradientOffset = number | PercentLength;
-interface UiGradientStop {
-  readonly offset?: UiGradientOffset;
-  readonly color: UiColorValue;
-  readonly opacity?: number;
-}
-interface UiLinearGradient {
-  readonly kind: 'linear';
-  readonly angle: number;
-  readonly stops: readonly UiGradientStop[];
-}
-interface UiRadialGradient {
-  readonly kind: 'radial';
-  readonly centerX?: UiGradientOffset;
-  readonly centerY?: UiGradientOffset;
-  readonly radius?: UiGradientOffset;
-  readonly stops: readonly UiGradientStop[];
-}
-type UiGradient = UiLinearGradient | UiRadialGradient;
-declare const MAX_GRADIENT_STOPS = 8;
-declare function linearGradient(angle: number, stops: readonly UiGradientStop[]): UiLinearGradient;
-declare function radialGradient(stops: readonly UiGradientStop[], options?: Omit<UiRadialGradient, 'kind' | 'stops'>): UiRadialGradient;
-declare function validateGradient(value: unknown): string | undefined;
-declare function gradientsEqual(a: UiGradient | undefined, b: UiGradient | undefined): boolean;
-interface ResolvedGradientStop {
-  readonly offset: UiGradientOffset | undefined;
-  readonly color: UiColor;
-}
-type ResolvedGradient = {
-  readonly kind: 'linear';
-  readonly angle: number;
-  readonly stops: readonly ResolvedGradientStop[];
-} | {
-  readonly kind: 'radial';
-  readonly centerX: UiGradientOffset | undefined;
-  readonly centerY: UiGradientOffset | undefined;
-  readonly radius: UiGradientOffset | undefined;
-  readonly stops: readonly ResolvedGradientStop[];
-};
-interface GradientPaint {
-  readonly kind: 'linear' | 'radial';
-  readonly x0: number;
-  readonly y0: number;
-  readonly x1: number;
-  readonly y1: number;
-  readonly radius: number;
-  readonly stops: readonly {
-    readonly offset: number;
-    readonly color: UiColor;
-  }[];
-}
-declare function gradientPaint(gradient: ResolvedGradient, width: number, height: number): GradientPaint;
-type UiImage = ImageBitmap;
-interface PaintSurface {
-  save(): void;
-  restore(): void;
-  translate(x: number, y: number): void;
-  scale(x: number, y: number): void;
-  rotate(angle: number): void;
-  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
-  beginPath(): void;
-  moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
-  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
-  rect(x: number, y: number, width: number, height: number): void;
-  roundRect(x: number, y: number, width: number, height: number, radius: number): void;
-  closePath(): void;
-  path(d: string): void;
-  fillColor(color: UiColorValue): void;
-  fillGradient(gradient: UiGradient, x: number, y: number, width: number, height: number): void;
-  strokeColor(color: UiColorValue): void;
-  lineWidth(width: number): void;
-  lineCap(cap: PaintLineCap): void;
-  lineJoin(join: PaintLineJoin): void;
-  miterLimit(limit: number): void;
-  lineDash(segments: readonly number[], offset?: number): void;
-  alpha(value: number): void;
-  blur(radius: number): void;
-  beginMaskedLayer(x: number, y: number, width: number, height: number): void;
-  layerMask(mode?: PaintMaskMode): void;
-  endMaskedLayer(): void;
-  fill(rule?: PaintFillRule): void;
-  stroke(): void;
-  clip(rule?: PaintFillRule): void;
-  text(value: string, x: number, y: number, style?: PaintTextStyle): void;
-  measureText(value: string, style?: PaintTextStyle): number;
-  image(image: UiImage, x: number, y: number, width: number, height: number): void;
-}
-type PaintFillRule = 'nonzero' | 'evenodd';
-type PaintLineCap = 'butt' | 'round' | 'square';
-type PaintLineJoin = 'miter' | 'round' | 'bevel';
-type PaintTextAlign = 'left' | 'center' | 'right';
-type PaintMaskMode = 'luminance' | 'alpha';
-interface PaintTextStyle {
-  readonly fontSize?: number;
-  readonly fontFamily?: string;
-  readonly fontWeight?: number | string;
-  readonly fontStyle?: 'normal' | 'italic' | 'oblique';
-  readonly align?: PaintTextAlign;
-}
-interface PaintBox {
-  readonly width: number;
-  readonly height: number;
-  readonly paddingTop: number;
-  readonly paddingRight: number;
-  readonly paddingBottom: number;
-  readonly paddingLeft: number;
-  readonly scale: number;
-}
-interface UiPaint {
-  readonly draw: (surface: PaintSurface, box: PaintBox) => void;
-  readonly inputs?: readonly unknown[];
-  readonly intrinsicWidth?: number;
-  readonly intrinsicHeight?: number;
-}
-interface UiPath {
-  readonly d: string;
-  readonly viewBox?: number;
-  readonly fill?: UiColorValue;
-  readonly fillRule?: PaintFillRule;
-  readonly stroke?: UiColorValue;
-  readonly strokeWidth?: number;
-  readonly lineCap?: PaintLineCap;
-  readonly lineJoin?: PaintLineJoin;
-  readonly miterLimit?: number;
-  readonly dash?: readonly number[];
-  readonly dashOffset?: number;
-}
-declare function paintValuesEqual(a: UiPaint | undefined, b: UiPaint | undefined): boolean;
-declare function inputsEqual(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean;
-declare function pathValuesEqual(a: UiPath | undefined, b: UiPath | undefined): boolean;
 declare enum UiVisualState {
   Normal = "normal",
   Hovered = "hovered",
@@ -1380,6 +1235,10 @@ type UiHoldUnseen = true | {
   readonly belowScale?: number;
   readonly margin?: number;
 };
+interface UiSurfaceHover {
+  readonly color: UiColorValue;
+  readonly width?: number;
+}
 declare const UiProperties: {
   readonly width: UiPropertyDefinition<UiLength | undefined>;
   readonly height: UiPropertyDefinition<UiLength | undefined>;
@@ -1534,6 +1393,8 @@ declare const UiProperties: {
   readonly surface: UiPropertyDefinition<string | undefined>;
   readonly surfaceContent: UiPropertyDefinition<boolean>;
   readonly surfaceLive: UiPropertyDefinition<boolean>;
+  readonly surfaceHover: UiPropertyDefinition<UiSurfaceHover | undefined>;
+  readonly surfaceHoverOverlay: UiPropertyDefinition<boolean>;
   readonly holdUnseen: UiPropertyDefinition<UiHoldUnseen | undefined>;
   readonly text: UiPropertyDefinition<string | undefined>;
   readonly image: UiPropertyDefinition<ImageBitmap | undefined>;
@@ -1615,7 +1476,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'surface' | 'surfaceContent' | 'surfaceLive'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
@@ -3982,6 +3843,7 @@ interface Canvas2DRendererOptions {
   rasterCache?: boolean;
   rasterSettleMs?: number;
   dirtyRects?: boolean;
+  liveDisplayLists?: boolean;
 }
 declare class Canvas2DRenderer implements UiRenderer {
   private readonly options;
@@ -4025,8 +3887,17 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceContents;
   private readonly surfaceTiles;
   private readonly surfaceLiveTiles;
+  private readonly surfaceFloors;
   private readonly surfaceLiveRoots;
+  private liveScanned;
+  private readonly surfaceHoverRoots;
+  private hoverScanned;
+  private readonly surfaceHovers;
+  private nextHoverId;
   private readonly surfaceLiveInk;
+  private readonly surfaceLiveLists;
+  private readonly surfaceLiveInkShown;
+  private tilesWanted;
   private tileMode;
   private tileInk;
   private tileTarget;
@@ -4088,13 +3959,20 @@ declare class Canvas2DRenderer implements UiRenderer {
   private renderTileSet;
   private renderLiveTiles;
   private relevel;
+  private paintTiles;
+  private renderFloor;
   private dropOutside;
   private liveInk;
   private inkOf;
+  private renderLiveList;
+  private recordLive;
+  private sendHoverBoxes;
+  private hoverBoxesOf;
   private liveRoots;
   private paintTile;
   private paintTilePart;
   private dropTiles;
+  private dropTileMap;
   private drawTile;
   private tileCanvas;
   private tilePartCanvas;
@@ -4380,139 +4258,6 @@ declare class PaintRecorder implements PaintSurface {
 }
 declare function replayPaint(recording: PaintRecording, surface: PaintSurface): void;
 declare function tracePathData(surface: PaintSurface, d: string): void;
-interface PaintContext2D {
-  save(): void;
-  restore(): void;
-  translate(x: number, y: number): void;
-  scale(x: number, y: number): void;
-  rotate(angle: number): void;
-  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
-  beginPath(): void;
-  moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
-  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
-  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
-  rect(x: number, y: number, width: number, height: number): void;
-  closePath(): void;
-  fill(fillRule?: PaintFillRule): void;
-  stroke(): void;
-  clip(fillRule?: PaintFillRule): void;
-  fillText(text: string, x: number, y: number): void;
-  measureText(text: string): {
-    readonly width: number;
-  };
-  drawImage(image: UiImage, dx: number, dy: number, dw: number, dh: number): void;
-  setLineDash(segments: readonly number[]): void;
-  createLinearGradient(x0: number, y0: number, x1: number, y1: number): PaintGradient;
-  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): PaintGradient;
-  lineDashOffset: number;
-  lineWidth: number;
-  lineCap: PaintLineCap;
-  lineJoin: PaintLineJoin;
-  miterLimit: number;
-  globalAlpha: number;
-  filter?: string;
-  getTransform?(): PaintMatrix;
-  setTransform?(a: number, b: number, c: number, d: number, e: number, f: number): void;
-  globalCompositeOperation?: string;
-  getImageData?(x: number, y: number, width: number, height: number): PaintPixels;
-  putImageData?(pixels: PaintPixels, x: number, y: number): void;
-  fillStyle: string | PaintGradient;
-  strokeStyle: string | PaintGradient;
-  font: string;
-  textAlign: 'left' | 'center' | 'right';
-  textBaseline: 'alphabetic';
-}
-interface PaintMatrix {
-  readonly a: number;
-  readonly b: number;
-  readonly c: number;
-  readonly d: number;
-  readonly e: number;
-  readonly f: number;
-}
-interface PaintPixels {
-  readonly width: number;
-  readonly height: number;
-  readonly data: Uint8ClampedArray;
-}
-interface PaintCanvas {
-  context(): PaintContext2D | null;
-  take(): UiImage;
-}
-type PaintCanvasFactory = (width: number, height: number) => PaintCanvas | null;
-interface PaintLayers {
-  readonly create: PaintCanvasFactory;
-  readonly bounds: PaintDeviceRect;
-}
-interface PaintDeviceRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-interface PaintGradient {
-  addColorStop(offset: number, color: string): void;
-}
-interface PaintResolver {
-  color(value: UiColorValue): UiColor | undefined;
-  gradient(value: UiGradient): ResolvedGradient | undefined;
-}
-declare class PaintTarget implements PaintSurface {
-  private readonly resolver;
-  private readonly layerSource?;
-  private readonly blurStack;
-  private blurRadius;
-  private ctx;
-  private readonly layers;
-  private suppressed;
-  private readonly paths;
-  constructor(ctx: PaintContext2D, resolver: PaintResolver, layerSource?: PaintLayers | undefined);
-  save(): void;
-  restore(): void;
-  translate(x: number, y: number): void;
-  scale(x: number, y: number): void;
-  rotate(angle: number): void;
-  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
-  private get pathState();
-  private piece;
-  private toPieces;
-  private joined;
-  private reframed;
-  beginPath(): void;
-  moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
-  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
-  private arcTo;
-  rect(x: number, y: number, width: number, height: number): void;
-  roundRect(x: number, y: number, width: number, height: number, radius: number): void;
-  closePath(): void;
-  path(d: string): void;
-  fillColor(color: UiColorValue): void;
-  fillGradient(gradient: UiGradient, x: number, y: number, width: number, height: number): void;
-  strokeColor(color: UiColorValue): void;
-  lineWidth(width: number): void;
-  lineCap(cap: PaintLineCap): void;
-  lineJoin(join: PaintLineJoin): void;
-  miterLimit(limit: number): void;
-  lineDash(segments: readonly number[], offset?: number): void;
-  alpha(value: number): void;
-  blur(radius: number): void;
-  beginMaskedLayer(x: number, y: number, width: number, height: number): void;
-  layerMask(mode?: PaintMaskMode): void;
-  endMaskedLayer(): void;
-  private openLayerCanvas;
-  fill(rule?: PaintFillRule): void;
-  stroke(): void;
-  clip(rule?: PaintFillRule): void;
-  text(value: string, x: number, y: number, style?: PaintTextStyle): void;
-  measureText(value: string, style?: PaintTextStyle): number;
-  image(image: UiImage, x: number, y: number, width: number, height: number): void;
-}
 interface PaintStats {
   recorded: number;
   rasterized: number;
@@ -5096,9 +4841,7 @@ export {
   applyCanvasTextStyle,
   assertModifierList,
   atomicRangesOf,
-  auto,
   autoFocus,
-  AutoLength,
   AutoScrollOptions,
   AxisExplanation,
   bandOf,
@@ -5272,8 +5015,6 @@ export {
   formatConstraints,
   formatExplanation,
   formatShortcut,
-  fr,
-  FrLength,
   GestureInput,
   GestureRecognizerOptions,
   getPropertyNames,
@@ -5283,9 +5024,6 @@ export {
   GlyphShaper,
   GlyphSlot,
   GlyphUpload,
-  gradientPaint,
-  GradientPaint,
-  gradientsEqual,
   graphemeBoundaries,
   Grid,
   GridContribution,
@@ -5322,7 +5060,6 @@ export {
   inheritedPropertyFlags,
   inheritedPropertyNames,
   initializeWebGPU,
-  inputsEqual,
   insetPadding,
   InsetPaddingArgs,
   insetsEqual,
@@ -5333,14 +5070,11 @@ export {
   InteractionProps,
   interactive,
   InteractiveOptions,
-  isAutoLength,
   isComponentLikeElement,
   isContextMenuKey,
   isEditableNode,
-  isFrLength,
   isImeKey,
   isLayoutProtocol,
-  isMinMaxTrack,
   isMotionRest,
   isMultiline,
   isNodeFocusable,
@@ -5350,7 +5084,6 @@ export {
   isNodeTabStop,
   isObservable$1,
   isPaintVisible,
-  isPercentLength,
   isPrintable,
   isReadOnly,
   isScrollContainer,
@@ -5392,7 +5125,6 @@ export {
   LazySourceArgs,
   lengths,
   lightTheme,
-  linearGradient,
   lineEndAt,
   lineIndexAtY,
   lineIndexForOffset,
@@ -5406,15 +5138,12 @@ export {
   markInstant,
   markNow,
   matchRangesOf,
-  MAX_GRADIENT_STOPS,
   MAX_MEASURES_PER_CHILD,
   measure,
   measureFlow,
   measurePaintText,
   measureSpan,
   mediaLoadsInFlight,
-  minmax,
-  MinMaxTrack,
   motion,
   MOTION_CHANNELS,
   MOTION_REST,
@@ -5453,39 +5182,20 @@ export {
   overrideSources,
   OverrideSources,
   Paint,
-  PaintBox,
   PaintBoxShadow,
-  PaintCanvas,
-  PaintCanvasFactory,
-  PaintContext2D,
-  PaintDeviceRect,
   PaintElementProps,
-  PaintFillRule,
-  PaintGradient,
-  PaintLayers,
-  PaintLineCap,
-  PaintLineJoin,
-  PaintMaskMode,
-  PaintMatrix,
   PaintOp,
   PaintPictureCache,
   paintPictures,
-  PaintPixels,
   PaintProps,
   PaintRecorder,
   PaintRecording,
-  PaintResolver,
   PaintState,
   paintStateOf,
   PaintStats,
-  PaintSurface,
-  PaintTarget,
-  PaintTextAlign,
   paintTextMetrics,
   PaintTextMetrics,
   PaintTextSpan,
-  PaintTextStyle,
-  paintValuesEqual,
   paragraphGeometry,
   ParagraphGeometry,
   paragraphGeometryFrom,
@@ -5496,9 +5206,6 @@ export {
   parseShortcut,
   parseSvg,
   parseWebVtt,
-  pathValuesEqual,
-  percent,
-  PercentLength,
   performanceMarksEnabled,
   pinchable,
   PinchableOptions,
@@ -5531,7 +5238,6 @@ export {
   provideEnvironment,
   publishInset,
   PublishInsetArgs,
-  radialGradient,
   raiseContrast,
   rangeSource,
   RangeSourceOptions,
@@ -5546,17 +5252,13 @@ export {
   RenderTextCache,
   reorderable,
   ReorderableOptions,
-  repeat,
   replayPaint,
   resetOverrideWarnings,
   resetTransitionWarnings,
   resolveBoolean,
   resolveCursor,
-  ResolvedGradient,
-  ResolvedGradientStop,
   ResolvedMotionState,
   resolvedSpansOf,
-  resolveLength,
   resolveMotionState,
   resolveNumber,
   resolvePaintState,
@@ -5746,15 +5448,11 @@ export {
   UiFrameCallback,
   UiGestureEvent,
   UiGestureRecognizer,
-  UiGradient,
-  UiGradientOffset,
-  UiGradientStop,
   UiGraph,
   UiGraphBuilder,
   UiGroupEdit,
   UiHitTester,
   UiHoldUnseen,
-  UiImage,
   UiInputDispatcher,
   UiInputEvent,
   UiInputMode,
@@ -5769,9 +5467,7 @@ export {
   UiLayoutChild,
   UiLayoutContext,
   UiLayoutProtocol,
-  UiLength,
   UiLengths,
-  UiLinearGradient,
   UiListenerErrorReporter,
   UiLiveRegion,
   UiModifier,
@@ -5786,9 +5482,7 @@ export {
   UiNodeRef,
   UiOperatingSystem,
   UiOrientation,
-  UiPaint,
   UiPasteEvent,
-  UiPath,
   UiPinchEvent,
   UiPinchRecognizer,
   UiPlatformAdapter,
@@ -5805,7 +5499,6 @@ export {
   UiPropertyValues,
   UiProps,
   UiPropValue,
-  UiRadialGradient,
   UiResolvedTextSpan,
   UiRole,
   UiScheduler,
@@ -5834,6 +5527,7 @@ export {
   UiSourceLocation,
   UiSpacing,
   UiSpannedText,
+  UiSurfaceHover,
   UiTextBackgroundPadding,
   UiTextChangeEvent,
   UiTextDecoration,
@@ -5853,7 +5547,6 @@ export {
   UiThemeTouch,
   UiThemeTypography,
   UiTouchScroller,
-  UiTrackSize,
   UiTypography,
   UiTypographyExtensions,
   UiTypographyRole,
@@ -5870,7 +5563,6 @@ export {
   UiWheelEvent,
   unitsEqual,
   unknownContainerSize,
-  validateGradient,
   validateRole,
   validateStates,
   VerticalAlign,
@@ -5911,6 +5603,8 @@ export {
 import {
   AnimatedCell,
   assertTransitionMap,
+  auto,
+  AutoLength,
   borderRadius,
   borderRadiusCorners,
   borderRadiusEqual,
@@ -5921,6 +5615,7 @@ import {
   CapturedFrame,
   CharacterCountTextMeasurer,
   clampSize,
+  collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
   colorToHex,
@@ -5943,6 +5638,10 @@ import {
   defaultShapes,
   defineMotion,
   DirtyFlags,
+  DisplayGradient,
+  displayListDraws,
+  DisplayListRecorder,
+  DisplayOp,
   drawOverlayShapes,
   DrawStats,
   durationIn,
@@ -5953,14 +5652,27 @@ import {
   fitBorderRadius,
   FixedMetricsOptions,
   FontMetrics,
+  fr,
   FrameDamageStats,
+  FrLength,
+  gradientPaint,
+  GradientPaint,
+  gradientsEqual,
   hasDecorationPhase,
   hitSlopsEqual,
+  HOVER_BOX_STRIDE,
+  HoverMatrix,
+  HoverTransformer,
+  inputsEqual,
   interpolateColor,
   interpolateNumber,
   interpolateTransform,
   interpolatorFor,
+  isAutoLength,
   isColorName,
+  isFrLength,
+  isMinMaxTrack,
+  isPercentLength,
   isShapeName,
   LABEL_PADDING_X,
   labelOrigin,
@@ -5972,6 +5684,10 @@ import {
   LayoutStats,
   lightColors,
   linear,
+  linearGradient,
+  MAX_GRADIENT_STOPS,
+  minmax,
+  MinMaxTrack,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -5981,16 +5697,45 @@ import {
   normalizeTransition,
   offsetBorderRadius,
   OverlayShape,
+  PaintBox,
+  PaintCanvas,
+  PaintCanvasFactory,
+  PaintContext2D,
+  PaintDeviceRect,
+  PaintFillRule,
+  PaintGradient,
+  PaintLayers,
+  PaintLineCap,
+  PaintLineJoin,
+  PaintMaskMode,
+  PaintMatrix,
+  PaintPixels,
+  PaintResolver,
   paintsAfterChildren,
+  PaintSurface,
+  PaintTarget,
+  PaintTextAlign,
+  PaintTextStyle,
+  paintValuesEqual,
   ParagraphLayout,
   ParagraphTextMeasurer,
   parseColor,
   parseTransform,
+  pathValuesEqual,
+  percent,
+  PercentLength,
+  pickHoverBox,
   provided,
+  radialGradient,
   RenderChanges,
   RenderContext,
   RendererBackend,
   RenderHooks,
+  repeat,
+  replayDisplayList,
+  ResolvedGradient,
+  ResolvedGradientStop,
+  resolveLength,
   rgb8,
   rgba,
   shapesEqual,
@@ -6002,7 +5747,10 @@ import {
   steps,
   SurfaceBoxUpdate,
   SurfaceFrameUpdate,
+  SurfaceHoverRoot,
+  SurfaceHoverUpdate,
   SurfaceLayerUpdate,
+  SurfaceListUpdate,
   TextLine,
   TextLineRun,
   TextMeasurer,
@@ -6048,12 +5796,18 @@ import {
   UiFrameClock,
   UiFrameClockFactory,
   UiFrameTime,
+  UiGradient,
+  UiGradientOffset,
+  UiGradientStop,
   UiGridAutoFlow,
   UiHitSlop,
   UiHitSlopEdges,
   UiHostFrameClock,
   UiHostFrameClockOptions,
+  UiImage,
   UiInterpolator,
+  UiLength,
+  UiLinearGradient,
   UiManualFrameClock,
   UiMotion,
   UiMotionChanges,
@@ -6062,12 +5816,15 @@ import {
   UiNodeType,
   UiObjectFit,
   UiOverflow,
+  UiPaint,
+  UiPath,
   UiPlacement,
   UiPointerEvents,
   UiPosition,
   UiPropertyOverride,
   UiPropertyOverrides,
   UiProvision,
+  UiRadialGradient,
   UiReducedMotionPolicy,
   UiRenderer,
   UiSelfAlignment,
@@ -6089,6 +5846,7 @@ import {
   UiThemeShapes,
   UiTimerFrameClock,
   UiTimerFrameClockOptions,
+  UiTrackSize,
   UiTransform,
   UiTransforms,
   UiTransitionSpec,
@@ -6097,6 +5855,7 @@ import {
   UiTweenOptions,
   UiVerticalAlign,
   uniformBorderRadius,
+  validateGradient,
   validateSubgrid,
   WebGPUCanvasHost,
   WebGPURenderer,
@@ -6114,9 +5873,7 @@ import {
   applyCanvasTextStyle,
   assertModifierList,
   atomicRangesOf,
-  auto,
   autoFocus,
-  AutoLength,
   AutoScrollOptions,
   AxisExplanation,
   bandOf,
@@ -6290,8 +6047,6 @@ import {
   formatConstraints,
   formatExplanation,
   formatShortcut,
-  fr,
-  FrLength,
   GestureInput,
   GestureRecognizerOptions,
   getPropertyNames,
@@ -6301,9 +6056,6 @@ import {
   GlyphShaper,
   GlyphSlot,
   GlyphUpload,
-  gradientPaint,
-  GradientPaint,
-  gradientsEqual,
   graphemeBoundaries,
   Grid,
   GridContribution,
@@ -6340,7 +6092,6 @@ import {
   inheritedPropertyFlags,
   inheritedPropertyNames,
   initializeWebGPU,
-  inputsEqual,
   insetPadding,
   InsetPaddingArgs,
   insetsEqual,
@@ -6351,14 +6102,11 @@ import {
   InteractionProps,
   interactive,
   InteractiveOptions,
-  isAutoLength,
   isComponentLikeElement,
   isContextMenuKey,
   isEditableNode,
-  isFrLength,
   isImeKey,
   isLayoutProtocol,
-  isMinMaxTrack,
   isMotionRest,
   isMultiline,
   isNodeFocusable,
@@ -6368,7 +6116,6 @@ import {
   isNodeTabStop,
   isObservable,
   isPaintVisible,
-  isPercentLength,
   isPrintable,
   isReadOnly,
   isScrollContainer,
@@ -6410,7 +6157,6 @@ import {
   LazySourceArgs,
   lengths,
   lightTheme,
-  linearGradient,
   lineEndAt,
   lineIndexAtY,
   lineIndexForOffset,
@@ -6424,15 +6170,12 @@ import {
   markInstant,
   markNow,
   matchRangesOf,
-  MAX_GRADIENT_STOPS,
   MAX_MEASURES_PER_CHILD,
   measure,
   measureFlow,
   measurePaintText,
   measureSpan,
   mediaLoadsInFlight,
-  minmax,
-  MinMaxTrack,
   motion,
   MOTION_CHANNELS,
   MOTION_REST,
@@ -6471,39 +6214,20 @@ import {
   overrideSources,
   OverrideSources,
   Paint,
-  PaintBox,
   PaintBoxShadow,
-  PaintCanvas,
-  PaintCanvasFactory,
-  PaintContext2D,
-  PaintDeviceRect,
   PaintElementProps,
-  PaintFillRule,
-  PaintGradient,
-  PaintLayers,
-  PaintLineCap,
-  PaintLineJoin,
-  PaintMaskMode,
-  PaintMatrix,
   PaintOp,
   PaintPictureCache,
   paintPictures,
-  PaintPixels,
   PaintProps,
   PaintRecorder,
   PaintRecording,
-  PaintResolver,
   PaintState,
   paintStateOf,
   PaintStats,
-  PaintSurface,
-  PaintTarget,
-  PaintTextAlign,
   paintTextMetrics,
   PaintTextMetrics,
   PaintTextSpan,
-  PaintTextStyle,
-  paintValuesEqual,
   paragraphGeometry,
   ParagraphGeometry,
   paragraphGeometryFrom,
@@ -6514,9 +6238,6 @@ import {
   parseShortcut,
   parseSvg,
   parseWebVtt,
-  pathValuesEqual,
-  percent,
-  PercentLength,
   performanceMarksEnabled,
   pinchable,
   PinchableOptions,
@@ -6549,7 +6270,6 @@ import {
   provideEnvironment,
   publishInset,
   PublishInsetArgs,
-  radialGradient,
   raiseContrast,
   rangeSource,
   RangeSourceOptions,
@@ -6564,17 +6284,13 @@ import {
   RenderTextCache,
   reorderable,
   ReorderableOptions,
-  repeat,
   replayPaint,
   resetOverrideWarnings,
   resetTransitionWarnings,
   resolveBoolean,
   resolveCursor,
-  ResolvedGradient,
-  ResolvedGradientStop,
   ResolvedMotionState,
   resolvedSpansOf,
-  resolveLength,
   resolveMotionState,
   resolveNumber,
   resolvePaintState,
@@ -6764,15 +6480,11 @@ import {
   UiFrameCallback,
   UiGestureEvent,
   UiGestureRecognizer,
-  UiGradient,
-  UiGradientOffset,
-  UiGradientStop,
   UiGraph,
   UiGraphBuilder,
   UiGroupEdit,
   UiHitTester,
   UiHoldUnseen,
-  UiImage,
   UiInputDispatcher,
   UiInputEvent,
   UiInputMode,
@@ -6787,9 +6499,7 @@ import {
   UiLayoutChild,
   UiLayoutContext,
   UiLayoutProtocol,
-  UiLength,
   UiLengths,
-  UiLinearGradient,
   UiListenerErrorReporter,
   UiLiveRegion,
   UiModifier,
@@ -6804,9 +6514,7 @@ import {
   UiNodeRef,
   UiOperatingSystem,
   UiOrientation,
-  UiPaint,
   UiPasteEvent,
-  UiPath,
   UiPinchEvent,
   UiPinchRecognizer,
   UiPlatformAdapter,
@@ -6823,7 +6531,6 @@ import {
   UiPropertyValues,
   UiProps,
   UiPropValue,
-  UiRadialGradient,
   UiResolvedTextSpan,
   UiRole,
   UiScheduler,
@@ -6852,6 +6559,7 @@ import {
   UiSourceLocation,
   UiSpacing,
   UiSpannedText,
+  UiSurfaceHover,
   UiTextBackgroundPadding,
   UiTextChangeEvent,
   UiTextDecoration,
@@ -6871,7 +6579,6 @@ import {
   UiThemeTouch,
   UiThemeTypography,
   UiTouchScroller,
-  UiTrackSize,
   UiTypography,
   UiTypographyExtensions,
   UiTypographyRole,
@@ -6888,7 +6595,6 @@ import {
   UiWheelEvent,
   unitsEqual,
   unknownContainerSize,
-  validateGradient,
   validateRole,
   validateStates,
   VerticalAlign,
@@ -7000,6 +6706,7 @@ export {
   CLIP_STRIDE_FLOATS,
   clockOf,
   closestPropertyName,
+  collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
   colorToCss,
@@ -7066,6 +6773,8 @@ export {
   diffSemantics,
   DirtyFlags,
   DirtyNodeSet,
+  displayListDraws,
+  DisplayListRecorder,
   draggable,
   dragSessionFor,
   dragSource,
@@ -7125,7 +6834,9 @@ export {
   highContrastColors,
   HighContrastOptions,
   hitSlopsEqual,
+  HOVER_BOX_STRIDE,
   hoverable,
+  HoverMatrix,
   iconKey,
   IconRasterizer,
   iconSource,
@@ -7273,6 +6984,7 @@ export {
   pathValuesEqual,
   percent,
   performanceMarksEnabled,
+  pickHoverBox,
   pinchable,
   placeGridItems,
   platformDevice,
@@ -7302,6 +7014,7 @@ export {
   relativeLuminance,
   reorderable,
   repeat,
+  replayDisplayList,
   replayPaint,
   resetOverrideWarnings,
   resetTransitionWarnings,
@@ -7450,6 +7163,8 @@ export {
   type DefaultImageResolverOptions,
   type DefaultSvgResolverOptions,
   type DefaultVideoResolverOptions,
+  type DisplayGradient,
+  type DisplayOp,
   type DraggableOptions,
   type DragOffset,
   type DragSourceOptions,
@@ -7491,6 +7206,7 @@ export {
   type HitTester,
   type HitTestLayoutReader,
   type HitTestResult,
+  type HoverTransformer,
   type IconCanvas,
   type IconContext,
   type IconRasterizerOptions,
@@ -7637,7 +7353,10 @@ export {
   type SubtreeBounds,
   type SurfaceBoxUpdate,
   type SurfaceFrameUpdate,
+  type SurfaceHoverRoot,
+  type SurfaceHoverUpdate,
   type SurfaceLayerUpdate,
+  type SurfaceListUpdate,
   type SvgDocument,
   type SvgDrawOptions,
   type SvgFit,
@@ -7887,6 +7606,7 @@ export {
   UiSpringSpec,
   UiSpringToken,
   UiSubgridAxis,
+  UiSurfaceHover,
   UiTextAlign,
   UiTextBackgroundPadding,
   UiTextChangeEvent,
@@ -9180,6 +8900,167 @@ declare class UiNode {
   setProperty<T>(property: NodeProperty, value: T): void;
   removeProperty(property: NodeProperty): boolean;
 }
+interface PercentLength {
+  readonly unit: 'percent';
+  readonly value: number;
+}
+interface AutoLength {
+  readonly unit: 'auto';
+}
+type UiLength = number | PercentLength | AutoLength;
+interface FrLength {
+  readonly unit: 'fr';
+  readonly value: number;
+}
+interface MinMaxTrack {
+  readonly unit: 'minmax';
+  readonly min: number | PercentLength | AutoLength;
+  readonly max: number | PercentLength | AutoLength | FrLength;
+}
+type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack;
+declare function fr(value: number): FrLength;
+declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMaxTrack;
+declare function repeat(count: number, ...sizes: UiTrackSize[]): UiTrackSize[];
+declare function isFrLength(value: unknown): value is FrLength;
+declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
+declare function percent(value: number): PercentLength;
+declare const auto: AutoLength;
+declare function isAutoLength(value: unknown): value is AutoLength | 'auto';
+declare function isPercentLength(value: unknown): value is PercentLength;
+declare function resolveLength(value: unknown, base: number | undefined, property: string, keepAuto?: boolean): number | undefined | 'auto';
+type UiGradientOffset = number | PercentLength;
+interface UiGradientStop {
+  readonly offset?: UiGradientOffset;
+  readonly color: UiColorValue;
+  readonly opacity?: number;
+}
+interface UiLinearGradient {
+  readonly kind: 'linear';
+  readonly angle: number;
+  readonly stops: readonly UiGradientStop[];
+}
+interface UiRadialGradient {
+  readonly kind: 'radial';
+  readonly centerX?: UiGradientOffset;
+  readonly centerY?: UiGradientOffset;
+  readonly radius?: UiGradientOffset;
+  readonly stops: readonly UiGradientStop[];
+}
+type UiGradient = UiLinearGradient | UiRadialGradient;
+declare const MAX_GRADIENT_STOPS = 8;
+declare function linearGradient(angle: number, stops: readonly UiGradientStop[]): UiLinearGradient;
+declare function radialGradient(stops: readonly UiGradientStop[], options?: Omit<UiRadialGradient, 'kind' | 'stops'>): UiRadialGradient;
+declare function validateGradient(value: unknown): string | undefined;
+declare function gradientsEqual(a: UiGradient | undefined, b: UiGradient | undefined): boolean;
+interface ResolvedGradientStop {
+  readonly offset: UiGradientOffset | undefined;
+  readonly color: UiColor;
+}
+type ResolvedGradient = {
+  readonly kind: 'linear';
+  readonly angle: number;
+  readonly stops: readonly ResolvedGradientStop[];
+} | {
+  readonly kind: 'radial';
+  readonly centerX: UiGradientOffset | undefined;
+  readonly centerY: UiGradientOffset | undefined;
+  readonly radius: UiGradientOffset | undefined;
+  readonly stops: readonly ResolvedGradientStop[];
+};
+interface GradientPaint {
+  readonly kind: 'linear' | 'radial';
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly radius: number;
+  readonly stops: readonly {
+    readonly offset: number;
+    readonly color: UiColor;
+  }[];
+}
+declare function gradientPaint(gradient: ResolvedGradient, width: number, height: number): GradientPaint;
+type UiImage = ImageBitmap;
+interface PaintSurface {
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  roundRect(x: number, y: number, width: number, height: number, radius: number): void;
+  closePath(): void;
+  path(d: string): void;
+  fillColor(color: UiColorValue): void;
+  fillGradient(gradient: UiGradient, x: number, y: number, width: number, height: number): void;
+  strokeColor(color: UiColorValue): void;
+  lineWidth(width: number): void;
+  lineCap(cap: PaintLineCap): void;
+  lineJoin(join: PaintLineJoin): void;
+  miterLimit(limit: number): void;
+  lineDash(segments: readonly number[], offset?: number): void;
+  alpha(value: number): void;
+  blur(radius: number): void;
+  beginMaskedLayer(x: number, y: number, width: number, height: number): void;
+  layerMask(mode?: PaintMaskMode): void;
+  endMaskedLayer(): void;
+  fill(rule?: PaintFillRule): void;
+  stroke(): void;
+  clip(rule?: PaintFillRule): void;
+  text(value: string, x: number, y: number, style?: PaintTextStyle): void;
+  measureText(value: string, style?: PaintTextStyle): number;
+  image(image: UiImage, x: number, y: number, width: number, height: number): void;
+}
+type PaintFillRule = 'nonzero' | 'evenodd';
+type PaintLineCap = 'butt' | 'round' | 'square';
+type PaintLineJoin = 'miter' | 'round' | 'bevel';
+type PaintTextAlign = 'left' | 'center' | 'right';
+type PaintMaskMode = 'luminance' | 'alpha';
+interface PaintTextStyle {
+  readonly fontSize?: number;
+  readonly fontFamily?: string;
+  readonly fontWeight?: number | string;
+  readonly fontStyle?: 'normal' | 'italic' | 'oblique';
+  readonly align?: PaintTextAlign;
+}
+interface PaintBox {
+  readonly width: number;
+  readonly height: number;
+  readonly paddingTop: number;
+  readonly paddingRight: number;
+  readonly paddingBottom: number;
+  readonly paddingLeft: number;
+  readonly scale: number;
+}
+interface UiPaint {
+  readonly draw: (surface: PaintSurface, box: PaintBox) => void;
+  readonly inputs?: readonly unknown[];
+  readonly intrinsicWidth?: number;
+  readonly intrinsicHeight?: number;
+}
+interface UiPath {
+  readonly d: string;
+  readonly viewBox?: number;
+  readonly fill?: UiColorValue;
+  readonly fillRule?: PaintFillRule;
+  readonly stroke?: UiColorValue;
+  readonly strokeWidth?: number;
+  readonly lineCap?: PaintLineCap;
+  readonly lineJoin?: PaintLineJoin;
+  readonly miterLimit?: number;
+  readonly dash?: readonly number[];
+  readonly dashOffset?: number;
+}
+declare function paintValuesEqual(a: UiPaint | undefined, b: UiPaint | undefined): boolean;
+declare function inputsEqual(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean;
+declare function pathValuesEqual(a: UiPath | undefined, b: UiPath | undefined): boolean;
 interface Canvas2DGradient {
   addColorStop(offset: number, color: string): void;
 }
@@ -9432,6 +9313,258 @@ interface RenderChanges {
   readonly geometryVersion: number;
   readonly moved?: LayoutMoves;
 }
+interface PaintContext2D {
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  closePath(): void;
+  fill(fillRule?: PaintFillRule): void;
+  stroke(): void;
+  clip(fillRule?: PaintFillRule): void;
+  fillText(text: string, x: number, y: number): void;
+  measureText(text: string): {
+    readonly width: number;
+  };
+  drawImage(image: UiImage, dx: number, dy: number, dw: number, dh: number): void;
+  setLineDash(segments: readonly number[]): void;
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): PaintGradient;
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): PaintGradient;
+  lineDashOffset: number;
+  lineWidth: number;
+  lineCap: PaintLineCap;
+  lineJoin: PaintLineJoin;
+  miterLimit: number;
+  globalAlpha: number;
+  filter?: string;
+  getTransform?(): PaintMatrix;
+  setTransform?(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  globalCompositeOperation?: string;
+  getImageData?(x: number, y: number, width: number, height: number): PaintPixels;
+  putImageData?(pixels: PaintPixels, x: number, y: number): void;
+  fillStyle: string | PaintGradient;
+  strokeStyle: string | PaintGradient;
+  font: string;
+  textAlign: 'left' | 'center' | 'right';
+  textBaseline: 'alphabetic';
+}
+interface PaintMatrix {
+  readonly a: number;
+  readonly b: number;
+  readonly c: number;
+  readonly d: number;
+  readonly e: number;
+  readonly f: number;
+}
+interface PaintPixels {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+}
+interface PaintCanvas {
+  context(): PaintContext2D | null;
+  take(): UiImage;
+}
+type PaintCanvasFactory = (width: number, height: number) => PaintCanvas | null;
+interface PaintLayers {
+  readonly create: PaintCanvasFactory;
+  readonly bounds: PaintDeviceRect;
+}
+interface PaintDeviceRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+interface PaintGradient {
+  addColorStop(offset: number, color: string): void;
+}
+interface PaintResolver {
+  color(value: UiColorValue): UiColor | undefined;
+  gradient(value: UiGradient): ResolvedGradient | undefined;
+}
+declare class PaintTarget implements PaintSurface {
+  private readonly resolver;
+  private readonly layerSource?;
+  private readonly blurStack;
+  private blurRadius;
+  private ctx;
+  private readonly layers;
+  private suppressed;
+  private readonly paths;
+  constructor(ctx: PaintContext2D, resolver: PaintResolver, layerSource?: PaintLayers | undefined);
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  private get pathState();
+  private piece;
+  private toPieces;
+  private joined;
+  private reframed;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  private arcTo;
+  rect(x: number, y: number, width: number, height: number): void;
+  roundRect(x: number, y: number, width: number, height: number, radius: number): void;
+  closePath(): void;
+  path(d: string): void;
+  fillColor(color: UiColorValue): void;
+  fillGradient(gradient: UiGradient, x: number, y: number, width: number, height: number): void;
+  strokeColor(color: UiColorValue): void;
+  lineWidth(width: number): void;
+  lineCap(cap: PaintLineCap): void;
+  lineJoin(join: PaintLineJoin): void;
+  miterLimit(limit: number): void;
+  lineDash(segments: readonly number[], offset?: number): void;
+  alpha(value: number): void;
+  blur(radius: number): void;
+  beginMaskedLayer(x: number, y: number, width: number, height: number): void;
+  layerMask(mode?: PaintMaskMode): void;
+  endMaskedLayer(): void;
+  private openLayerCanvas;
+  fill(rule?: PaintFillRule): void;
+  stroke(): void;
+  clip(rule?: PaintFillRule): void;
+  text(value: string, x: number, y: number, style?: PaintTextStyle): void;
+  measureText(value: string, style?: PaintTextStyle): number;
+  image(image: UiImage, x: number, y: number, width: number, height: number): void;
+}
+type DisplayOp = readonly unknown[];
+interface DisplayGradient {
+  readonly gradient: 'linear' | 'radial';
+  readonly args: readonly number[];
+  readonly stops: [number, string][];
+}
+interface SurfaceListUpdate {
+  readonly surface: string;
+  readonly ops: readonly DisplayOp[];
+  readonly hoverOps?: readonly DisplayOp[];
+}
+declare function displayListDraws(ops: readonly DisplayOp[]): boolean;
+declare class DisplayListRecorder implements Canvas2DContext {
+  readonly ops: DisplayOp[];
+  unsupported: string | null;
+  private state;
+  private readonly states;
+  private set;
+  private refuse;
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  clearRect(x: number, y: number, width: number, height: number): void;
+  fillRect(x: number, y: number, width: number, height: number): void;
+  strokeRect(x: number, y: number, width: number, height: number): void;
+  beginPath(): void;
+  closePath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  clip(fillRule?: PaintFillRule): void;
+  fill(fillRule?: PaintFillRule): void;
+  stroke(): void;
+  setLineDash(segments: readonly number[]): void;
+  fillText(text: string, x: number, y: number, maxWidth?: number): void;
+  measureText(text: string): TextMetrics;
+  drawImage(): void;
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): Canvas2DGradient & PaintGradient;
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): Canvas2DGradient & PaintGradient;
+  get fillStyle(): string;
+  set fillStyle(value: string | Canvas2DGradient | CanvasPattern | PaintGradient);
+  get strokeStyle(): string;
+  set strokeStyle(value: string | Canvas2DGradient | CanvasPattern | PaintGradient);
+  private setStyle;
+  get lineWidth(): number;
+  set lineWidth(value: number);
+  get lineJoin(): CanvasLineJoin;
+  set lineJoin(value: CanvasLineJoin);
+  get lineCap(): CanvasLineCap;
+  set lineCap(value: CanvasLineCap);
+  get miterLimit(): number;
+  set miterLimit(value: number);
+  get lineDashOffset(): number;
+  set lineDashOffset(value: number);
+  get globalAlpha(): number;
+  set globalAlpha(value: number);
+  get font(): string;
+  set font(value: string);
+  get textAlign(): CanvasTextAlign;
+  set textAlign(value: CanvasTextAlign);
+  get textBaseline(): CanvasTextBaseline;
+  set textBaseline(value: CanvasTextBaseline);
+  get shadowColor(): string;
+  set shadowColor(value: string);
+  get shadowBlur(): number;
+  set shadowBlur(value: number);
+  get shadowOffsetX(): number;
+  set shadowOffsetX(value: number);
+  get shadowOffsetY(): number;
+  set shadowOffsetY(value: number);
+  get letterSpacing(): string;
+  set letterSpacing(value: string);
+  get fontStretch(): string;
+  set fontStretch(value: string);
+  get fontKerning(): string;
+  set fontKerning(value: string);
+  get lang(): string;
+  set lang(value: string);
+  get direction(): CanvasDirection;
+  set direction(value: CanvasDirection);
+}
+type ReplayContext = Pick<CanvasRenderingContext2D, 'setTransform' | 'transform' | 'createLinearGradient' | 'createRadialGradient' | 'save' | 'restore'>;
+declare function replayDisplayList(ctx: ReplayContext, ops: readonly DisplayOp[], base: readonly [number, number, number, number, number, number], shadowScale?: number): void;
+declare const HOVER_BOX_STRIDE = 8;
+interface SurfaceHoverUpdate {
+  readonly surface: string;
+  readonly roots: readonly number[];
+  readonly changed: readonly SurfaceHoverRoot[];
+}
+interface SurfaceHoverRoot {
+  readonly root: number;
+  readonly boxes: Float64Array;
+  readonly color: string;
+  readonly width: number;
+}
+declare class HoverMatrix {
+  private m;
+  private readonly saved;
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  mapRect(x: number, y: number, width: number, height: number, out: number[], at: number): void;
+}
+type HoverTransformer = (matrix: HoverMatrix, rec: LayoutRecord, transform: UiTransform) => void;
+declare function collectHoverBoxes(root: UiNode, layout: {
+  recordFor(node: UiNode): LayoutRecord | undefined;
+}, matrix: HoverMatrix, applyTransform: HoverTransformer, pointerNone: boolean): Float64Array;
+declare function pickHoverBox(boxes: Float64Array, x: number, y: number): number;
 interface SurfaceBoxUpdate {
   readonly id: string;
   readonly x: number;
@@ -9461,12 +9594,15 @@ interface SurfaceLayerUpdate {
   readonly hidden?: boolean;
   readonly overlay?: boolean;
   readonly live?: boolean;
+  readonly floor?: boolean;
 }
 interface SurfaceFrameUpdate {
   readonly surfaces: SurfaceBoxUpdate[];
   readonly layers: SurfaceLayerUpdate[];
   readonly drops: number[];
   readonly transfer: Transferable[];
+  lists?: SurfaceListUpdate[];
+  hovers?: SurfaceHoverUpdate[];
 }
 type RendererBackend = 'canvas2d' | 'webgpu';
 interface UiRenderer {
@@ -9606,6 +9742,8 @@ declare class WebGPURenderer implements UiRenderer {
 export {
   AnimatedCell,
   assertTransitionMap,
+  auto,
+  AutoLength,
   borderRadius,
   borderRadiusCorners,
   borderRadiusEqual,
@@ -9617,6 +9755,7 @@ export {
   CapturedFrame,
   CharacterCountTextMeasurer,
   clampSize,
+  collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
   colorToHex,
@@ -9640,6 +9779,10 @@ export {
   defaultShapes,
   defineMotion,
   DirtyFlags,
+  DisplayGradient,
+  displayListDraws,
+  DisplayListRecorder,
+  DisplayOp,
   drawOverlayShapes,
   DrawStats,
   durationIn,
@@ -9650,14 +9793,27 @@ export {
   fitBorderRadius,
   FixedMetricsOptions,
   FontMetrics,
+  fr,
   FrameDamageStats,
+  FrLength,
+  gradientPaint,
+  GradientPaint,
+  gradientsEqual,
   hasDecorationPhase,
   hitSlopsEqual,
+  HOVER_BOX_STRIDE,
+  HoverMatrix,
+  HoverTransformer,
+  inputsEqual,
   interpolateColor,
   interpolateNumber,
   interpolateTransform,
   interpolatorFor,
+  isAutoLength,
   isColorName,
+  isFrLength,
+  isMinMaxTrack,
+  isPercentLength,
   isShapeName,
   LABEL_PADDING_X,
   labelOrigin,
@@ -9669,6 +9825,10 @@ export {
   LayoutStats,
   lightColors,
   linear,
+  linearGradient,
+  MAX_GRADIENT_STOPS,
+  minmax,
+  MinMaxTrack,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -9678,16 +9838,45 @@ export {
   normalizeTransition,
   offsetBorderRadius,
   OverlayShape,
+  PaintBox,
+  PaintCanvas,
+  PaintCanvasFactory,
+  PaintContext2D,
+  PaintDeviceRect,
+  PaintFillRule,
+  PaintGradient,
+  PaintLayers,
+  PaintLineCap,
+  PaintLineJoin,
+  PaintMaskMode,
+  PaintMatrix,
+  PaintPixels,
+  PaintResolver,
   paintsAfterChildren,
+  PaintSurface,
+  PaintTarget,
+  PaintTextAlign,
+  PaintTextStyle,
+  paintValuesEqual,
   ParagraphLayout,
   ParagraphTextMeasurer,
   parseColor,
   parseTransform,
+  pathValuesEqual,
+  percent,
+  PercentLength,
+  pickHoverBox,
   provided,
+  radialGradient,
   RenderChanges,
   RenderContext,
   RendererBackend,
   RenderHooks,
+  repeat,
+  replayDisplayList,
+  ResolvedGradient,
+  ResolvedGradientStop,
+  resolveLength,
   rgb8,
   rgba,
   shapesEqual,
@@ -9699,7 +9888,10 @@ export {
   steps,
   SurfaceBoxUpdate,
   SurfaceFrameUpdate,
+  SurfaceHoverRoot,
+  SurfaceHoverUpdate,
   SurfaceLayerUpdate,
+  SurfaceListUpdate,
   TextLine,
   TextLineRun,
   TextMeasurer,
@@ -9745,12 +9937,18 @@ export {
   UiFrameClock,
   UiFrameClockFactory,
   UiFrameTime,
+  UiGradient,
+  UiGradientOffset,
+  UiGradientStop,
   UiGridAutoFlow,
   UiHitSlop,
   UiHitSlopEdges,
   UiHostFrameClock,
   UiHostFrameClockOptions,
+  UiImage,
   UiInterpolator,
+  UiLength,
+  UiLinearGradient,
   UiManualFrameClock,
   UiMotion,
   UiMotionChanges,
@@ -9759,12 +9957,15 @@ export {
   UiNodeType,
   UiObjectFit,
   UiOverflow,
+  UiPaint,
+  UiPath,
   UiPlacement,
   UiPointerEvents,
   UiPosition,
   UiPropertyOverride,
   UiPropertyOverrides,
   UiProvision,
+  UiRadialGradient,
   UiReducedMotionPolicy,
   UiRenderer,
   UiSelfAlignment,
@@ -9786,6 +9987,7 @@ export {
   UiThemeShapes,
   UiTimerFrameClock,
   UiTimerFrameClockOptions,
+  UiTrackSize,
   UiTransform,
   UiTransforms,
   UiTransitionSpec,
@@ -9794,6 +9996,7 @@ export {
   UiTweenOptions,
   UiVerticalAlign,
   uniformBorderRadius,
+  validateGradient,
   validateSubgrid,
   WebGPUCanvasHost,
   WebGPURenderer,
