@@ -526,4 +526,108 @@ describe('kept subtrees drawn ahead (rasterize)', () => {
     const widest = Math.max(...canvases.map(canvas => canvas.width));
     expect(widest).toBe(Math.ceil((300 + 4) * Math.sqrt(7500 / 60000)) + 1);
   });
+
+  /** Makes frame 3 tall, of `blocks` coloured blocks 100 high, and lays it out. */
+  function tallFrame(blocks: number): UiNode[] {
+    const frame = frames[3]!;
+    frame.setProperty('height', blocks * 100);
+    const children: UiNode[] = [];
+    for (let k = 0; k < blocks; k++) {
+      const block = graph.createNode(`block${k}`, UiNodeType.Box);
+      block.setProperty('height', 100);
+      block.setProperty('flexShrink', 0);
+      block.setProperty('backgroundColor', '#33669' + k);
+      graph.appendChild(frame, block);
+      children.push(block);
+    }
+    graph.markDirty(frame, propertyEffects('height'));
+    draw();
+    return children;
+  }
+
+  /** A turn of one band: the clock is past the deadline once a band is drawn. */
+  const oneBand = () => {
+    let time = quiet();
+    return renderer.prepareAhead(engine, time + 1.5, () => (time += 1));
+  };
+
+  it('draws a tall subtree a band a turn, culled to the band, and keeps it once every band is drawn', () => {
+    tallFrame(8);
+    const before = canvases.length;
+    expect(oneBand()).toBe(true);
+    const pending = canvases[before]!;
+    // The first band, a sixteenth of the rows: the frame's own fill and the block it reaches.
+    const firstFills = callsOf(pending.context, 'fillRect').length;
+    expect(firstFills).toBeLessThanOrEqual(3);
+    let turns = 1;
+    while (oneBand() === true && turns < 200) {
+      turns++;
+    }
+    expect(turns).toBeGreaterThan(4);
+    // Every block was drawn into it, and only in the bands it reaches: a band shorter than a block meets two at most.
+    const tops = callArgs(pending.context, 'fillRect')
+      .filter(([, , , height]) => height === 100)
+      .map(([, y]) => y);
+    expect(new Set(tops)).toEqual(new Set([0, 100, 200, 300, 400, 500, 600, 700]));
+    expect(tops.length).toBeLessThanOrEqual(2 * turns);
+    // A pan that brings it into view copies it.
+    board.setProperty('transform', { x: 0, y: 0, scaleX: 1, scaleY: 1, translateX: -500, translateY: 0 });
+    graph.markDirty(board, propertyEffects('transform'));
+    draw();
+    expect(callsOf(pending.context, 'fillRect')).toHaveLength(0);
+  });
+
+  it('counts a subtree drawn in bands as drawn, so a surface layer showing it sends its pixels', () => {
+    tallFrame(8);
+    const rasters = (renderer as unknown as { rasters: RasterCache }).rasters;
+    let turns = 0;
+    while (oneBand() === true && turns < 200) {
+      turns++;
+    }
+    expect(rasters.keptFor(frames[3]!)?.version).toBe(1);
+  });
+
+  it('clips each band to its rows', () => {
+    tallFrame(4);
+    const before = canvases.length;
+    oneBand();
+    const pending = canvases[before]!;
+    const clips = callsOf(pending.context, 'rect');
+    expect(clips.length).toBeGreaterThan(0);
+    const [x, y, width] = callArgs(pending.context, 'rect')[0]!;
+    expect([x, y]).toEqual([0, 0]);
+    expect(width).toBe(pending.width);
+  });
+
+  it('starts a part drawn subtree again from the top when a frame changes what it shows', () => {
+    const blocks = tallFrame(8);
+    const before = canvases.length;
+    oneBand();
+    oneBand();
+    oneBand();
+    const pending = canvases[before]!;
+    blocks[0]!.setProperty('backgroundColor', '#ff0000');
+    graph.markDirty(blocks[0]!, propertyEffects('backgroundColor'));
+    draw();
+    pending.context.calls.length = 0;
+    oneBand();
+    // Drawn from row 0 again: the first band clears from the top.
+    const cleared = callArgs(pending.context, 'clearRect')[0]!;
+    expect(cleared[1]).toBe(0);
+  });
+
+  it('lets go of a part drawn subtree a frame draws first', () => {
+    tallFrame(8);
+    const before = canvases.length;
+    oneBand();
+    const pending = canvases[before]!;
+    board.setProperty('transform', { x: 0, y: 0, scaleX: 1, scaleY: 1, translateX: -500, translateY: 0 });
+    graph.markDirty(board, propertyEffects('transform'));
+    draw();
+    // The frame drew it into a canvas of its own; the next turn lets the part drawn one go.
+    while (oneBand() === true) {
+      // Other frames ahead, if any.
+    }
+    expect(pending.width).toBe(0);
+  });
 });

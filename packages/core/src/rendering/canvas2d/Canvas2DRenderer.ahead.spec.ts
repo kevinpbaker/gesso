@@ -149,33 +149,34 @@ describe('Canvas2DRenderer.prepareAhead', () => {
     expect(turn()).toEqual([...near, ...far]);
   });
 
-  it('stops at the deadline, says there is more, and goes on from there the next turn', () => {
-    painted.length = 0;
-    // A clock that has passed the deadline once the first picture is made.
+  /** Turns at a deadline of `slice` on a clock that moves one a reading, until one says it is done. */
+  function turnsUntilDone(slice: number, reader = engine): (boolean | number)[] {
     let time = 0;
-    const clock = () => time;
-    const first = renderer.prepareAhead(engine, 1, () => {
-      const at = clock();
-      time = 5;
-      return at;
-    });
-    expect(first).toBe(true);
-    expect(painted).toEqual(['row2']);
-    expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
+    const clock = () => time++;
+    const turns: (boolean | number)[] = [];
+    do {
+      turns.push(renderer.prepareAhead(reader, time + slice, clock));
+    } while (turns.at(-1) === true && turns.length < 100);
+    return turns;
+  }
+
+  it('stops at the deadline, in the search or in making, and goes on from there the next turn', () => {
+    painted.length = 0;
+    const turns = turnsUntilDone(3);
+    expect(turns.length).toBeGreaterThan(2);
+    expect(turns.at(-1)).toBe(false);
     expect(painted).toEqual(['row2', 'row3']);
   });
 
-  it('makes one a turn even when the search took the whole turn, and so runs out of turns', () => {
+  it('does a node at least a turn, so turns that start past their deadline still come to an end', () => {
     painted.length = 0;
-    // Past the deadline from the start: on a Mockz board the search
-    // through three thousand painted nodes alone took it, and every turn
-    // asked for the next without making a picture.
-    const turns: (boolean | number)[] = [];
-    for (let k = 0; k < 4; k++) {
-      turns.push(renderer.prepareAhead(engine, 0, () => 1));
-    }
+    // On a Mockz board the search through three thousand painted nodes
+    // took a whole turn: a turn that stopped before doing anything asked
+    // for the next without end.
+    const turns = turnsUntilDone(-1);
+    expect(turns.at(-1)).toBe(false);
+    expect(turns.length).toBeLessThan(rows.length + 4);
     expect(painted).toEqual(['row2', 'row3']);
-    expect(turns).toEqual([true, false, false, false]);
   });
 
   it('looks again only after frames at a painted node it has no picture to make for', () => {
@@ -185,8 +186,9 @@ describe('Canvas2DRenderer.prepareAhead', () => {
     painted.length = 0;
     expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
     expect(paintPictures.hasPicture(rows[2]!)).toBe(false);
-    // Not asked for again, turn after turn.
-    expect(renderer.prepareAhead(engine, 0, () => 1)).toBe(false);
+    // Not asked for again, search after search.
+    expect(turnsUntilDone(0).at(-1)).toBe(false);
+    expect(turnsUntilDone(0).at(-1)).toBe(false);
     expect(painted).toEqual(['row3']);
   });
 });

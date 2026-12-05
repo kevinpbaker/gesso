@@ -3781,11 +3781,14 @@ declare class TextRasterCache {
   private make;
   private drop;
 }
+type BandPainter = (target: Canvas2DContext, width: number, height: number, top: number, bottom: number) => boolean;
+type BandResult = 'drawn' | 'more' | 'refused';
 declare class RasterCache {
   private readonly createCanvas;
   private readonly settleMs;
   private readonly clock;
   private readonly entries;
+  private readonly pending;
   private frame;
   private pixels;
   private open;
@@ -3804,6 +3807,12 @@ declare class RasterCache {
   beginFrame(changes: RenderChanges | undefined, surfacePixels?: number): void;
   endFrame(): void;
   dropAll(): void;
+  private restartChanged;
+  prepareInBands(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, deadline: number, paint: BandPainter, clock?: () => number): BandResult;
+  hasPending(node: UiNode): boolean;
+  private drawBand;
+  private install;
+  private dropPending;
   resetStats(): void;
   get nextRepaint(): number | undefined;
   draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean,
@@ -3928,6 +3937,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly layersAhead;
   private readonly aheadUnused;
   private aheadTurn;
+  private picturesScan;
   private readonly aheadFarUntil;
   private readonly textCache;
   get textCacheStats(): TextRasterCache['stats'] | null;
@@ -3986,6 +3996,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
   private followUnwalkedLayers;
   private keptPainter;
+  private keptBandPainter;
   private groupLayer;
   private renderChildren;
   private renderLifted;

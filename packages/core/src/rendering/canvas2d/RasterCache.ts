@@ -48,8 +48,26 @@ import type { LayerCanvasFactory } from './ScrollLayers';
  * something to the top layer; and one drawn again on most of its recent
  * frames, which a cache would only draw twice.
  */
+/**
+ * Draws the band of a kept subtree between layout `top` and `bottom`
+ * into the context it is handed, already placed and clipped to the
+ * band; true when what it drew may be kept. See `RasterCache.prepareInBands`.
+ */
+export type BandPainter = (
+  target: Canvas2DContext,
+  width: number,
+  height: number,
+  top: number,
+  bottom: number
+) => boolean;
+
+/** What `prepareInBands` did: the subtree is kept now, it has more bands to draw, or it will not be kept ahead. */
+export type BandResult = 'drawn' | 'more' | 'refused';
+
 export class RasterCache {
   private readonly entries = new Map<UiNode, Raster>();
+  /** Subtrees part drawn ahead, each in a canvas of its own until it is whole; see `prepareInBands`. */
+  private readonly pending = new Map<UiNode, PendingRaster>();
   private frame = 0;
   private pixels = 0;
   private open = false;
@@ -88,6 +106,9 @@ export class RasterCache {
     this.spent = 0;
     this.spentMs = 0;
     this.wanted = undefined;
+    if (this.pending.size > 0) {
+      this.restartChanged(changes, interrupted);
+    }
     if (this.entries.size === 0) {
       return;
     }
@@ -134,6 +155,217 @@ export class RasterCache {
     for (const [node, entry] of this.entries) {
       this.drop(node, entry);
     }
+    for (const node of this.pending.keys()) {
+      this.dropPending(node);
+    }
+  }
+
+  /**
+   * A subtree part drawn ahead starts again from its first band when the
+   * frame changed what it shows, as a kept one would be drawn again.
+   */
+  private restartChanged(changes: RenderChanges | undefined, interrupted: boolean): void {
+    if (interrupted || changes === undefined) {
+      for (const pending of this.pending.values()) {
+        pending.row = 0;
+      }
+      return;
+    }
+    for (const [node] of changes.frame.entries()) {
+      for (let at: UiNode | null = node; at !== null; at = at.parent) {
+        const pending = this.pending.get(at);
+        if (pending !== undefined) {
+          pending.row = 0;
+        }
+      }
+    }
+    for (const [node, pending] of this.pending) {
+      for (let ancestor = node.parent; ancestor !== null && pending.row > 0; ancestor = ancestor.parent) {
+        if ((changes.frame.dirtyFlagsFor(ancestor) & INHERITED) !== 0) {
+          pending.row = 0;
+        }
+      }
+    }
+  }
+
+  /**
+   * Between frames, until `deadline`: draws a subtree that has nothing
+   * kept yet into the cache a band of rows at a time, the node's corner
+   * at device (`x`, `y`), into a canvas of its own that takes its place
+   * once every band is drawn. `drawn` when it is whole and kept now,
+   * `more` when the deadline came first (the next call goes on from the
+   * band it reached, at the scale it started at), `refused` when it has
+   * something kept, would not be kept (see `draw`), or would take the
+   * cache past `AHEAD_PIXELS`.
+   *
+   * **Why bands.** One walk of a dense subtree, a Mockz frame of product
+   * cards, took 30 to 360 ms, and between frames that was a turn nothing
+   * could interrupt: a hover that arrived at its start waited it out. A
+   * band is a walk culled to its rows, so it costs about its share of
+   * the whole, and how many rows go in the next is taken from what the
+   * rows so far cost, to end near the deadline. At least one band of
+   * `MIN_BAND_ROWS` is drawn a call.
+   *
+   * A frame that changes what the subtree shows starts it again from the
+   * top; one that draws it first, on screen, makes it moot.
+   */
+  prepareInBands(
+    node: UiNode,
+    rec: LayoutRecord,
+    scale: number,
+    x: number,
+    y: number,
+    deadline: number,
+    paint: BandPainter,
+    clock: () => number = this.clock
+  ): BandResult {
+    if (this.entries.has(node)) {
+      this.dropPending(node);
+      return 'refused';
+    }
+    const area = areaOf(rec);
+    let pending = this.pending.get(node);
+    if (
+      pending !== undefined &&
+      (pending.width !== area.width ||
+        pending.height !== area.height ||
+        pending.left !== area.left ||
+        pending.top !== area.top ||
+        pending.cornerX !== rec.x + area.left ||
+        pending.cornerY !== rec.y + area.top)
+    ) {
+      this.dropPending(node);
+      pending = undefined;
+    }
+    if (pending === undefined) {
+      if (!(scale > 0) || !this.fits(area.width, area.height, scale, scale)) {
+        return 'refused';
+      }
+      const canvasWidth = Math.ceil(area.width * scale) + 1;
+      const canvasHeight = Math.ceil(area.height * scale) + 1;
+      if (this.pixels + canvasWidth * canvasHeight > AHEAD_PIXELS) {
+        return 'refused';
+      }
+      const host = this.createCanvas(canvasWidth, canvasHeight);
+      const raw = host?.getContext('2d') as Canvas2DContext | null | undefined;
+      if (host === null || raw === null || raw === undefined) {
+        return 'refused';
+      }
+      host.width = canvasWidth;
+      host.height = canvasHeight;
+      this.pixels += canvasWidth * canvasHeight;
+      const cornerX = x + scale * area.left;
+      const cornerY = y + scale * area.top;
+      pending = new PendingRaster(
+        host,
+        raw,
+        canvasWidth,
+        canvasHeight,
+        scale,
+        cornerX - Math.floor(cornerX),
+        cornerY - Math.floor(cornerY),
+        rec.x + area.left,
+        rec.y + area.top,
+        area
+      );
+      this.pending.set(node, pending);
+    }
+    do {
+      const rows = pending.rowsFor(deadline - clock());
+      const from = pending.row;
+      const started = clock();
+      const kept = this.drawBand(pending, rows, paint);
+      pending.spend(clock() - started, pending.row - from);
+      if (!kept) {
+        // Something in it is drawn outside it or follows the clock: not
+        // kept ahead, and tried again only as `draw` would, on screen.
+        this.dropPending(node);
+        return 'refused';
+      }
+      if (pending.row >= pending.canvasHeight) {
+        this.install(node, pending);
+        return 'drawn';
+      }
+    } while (clock() < deadline);
+    return 'more';
+  }
+
+  /** Whether a subtree is part drawn ahead. */
+  hasPending(node: UiNode): boolean {
+    return this.pending.has(node);
+  }
+
+  /** Draws the next `rows` device rows of a subtree drawn ahead; false when what was drawn may not be kept. */
+  private drawBand(pending: PendingRaster, rows: number, paint: BandPainter): boolean {
+    const top = pending.row;
+    const bottom = Math.min(pending.canvasHeight, top + rows);
+    const target = pending.ctx.reset(pending.raw);
+    pending.raw.setTransform(1, 0, 0, 1, 0, 0);
+    pending.raw.clearRect(0, top, pending.canvasWidth, bottom - top);
+    target.save();
+    target.setTransform(1, 0, 0, 1, 0, 0);
+    target.beginPath();
+    target.rect(0, top, pending.canvasWidth, bottom - top);
+    target.clip();
+    target.setTransform(
+      pending.scaleX,
+      0,
+      0,
+      pending.scaleY,
+      pending.fractionX - pending.scaleX * pending.cornerX,
+      pending.fractionY - pending.scaleY * pending.cornerY
+    );
+    target.globalAlpha = 1;
+    let kept: boolean;
+    try {
+      // The rows in layout pixels, a pixel spare either side for what
+      // antialiasing spills across the band's edge.
+      kept = paint(
+        target,
+        pending.canvasWidth,
+        pending.canvasHeight,
+        pending.cornerY + (top - pending.fractionY) / pending.scaleY - 1,
+        pending.cornerY + (bottom - pending.fractionY) / pending.scaleY + 1
+      );
+    } finally {
+      target.restore();
+    }
+    pending.row = bottom;
+    return kept;
+  }
+
+  /** Puts a subtree drawn ahead in place, whole, as `prepare` would have. */
+  private install(node: UiNode, pending: PendingRaster): void {
+    this.pending.delete(node);
+    const entry = new Raster(pending.host, pending.raw);
+    entry.canvasWidth = pending.canvasWidth;
+    entry.canvasHeight = pending.canvasHeight;
+    entry.scaleX = entry.seenX = pending.scaleX;
+    entry.scaleY = entry.seenY = pending.scaleY;
+    entry.fractionX = pending.fractionX;
+    entry.fractionY = pending.fractionY;
+    entry.left = pending.left;
+    entry.top = pending.top;
+    entry.width = pending.width;
+    entry.height = pending.height;
+    entry.cost = pending.cost;
+    entry.used = this.frame;
+    entry.changedAt = this.frame;
+    // Drawn, as `draw` counts it: a surface's layer sends what is kept when this moves.
+    entry.version++;
+    this.entries.set(node, entry);
+    this.stats.drawn++;
+  }
+
+  private dropPending(node: UiNode): void {
+    const pending = this.pending.get(node);
+    if (pending === undefined) {
+      return;
+    }
+    this.pending.delete(node);
+    this.pixels -= pending.canvasWidth * pending.canvasHeight;
+    pending.host.width = 0;
+    pending.host.height = 0;
   }
 
   resetStats(): void {
@@ -184,6 +416,10 @@ export class RasterCache {
     const m = ctx.getTransform?.();
     if (m === undefined || m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) {
       return false;
+    }
+    // On screen now, so the frame draws it: what was being drawn ahead is moot.
+    if (this.pending.size > 0) {
+      this.dropPending(node);
     }
     let entry = this.entries.get(node);
     if (entry !== undefined && entry.directUntil > this.frame) {
@@ -575,6 +811,62 @@ export class RasterCache {
   }
 }
 
+/** A subtree being drawn ahead a band at a time; see `RasterCache.prepareInBands`. */
+class PendingRaster {
+  readonly ctx: PreciseContext;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  /** The next device row to draw; 0 to start again. */
+  row = 0;
+  /** What the bands drawn so far took, in milliseconds, and how many rows they drew. */
+  cost = 0;
+  private rowsDrawn = 0;
+
+  constructor(
+    readonly host: CanvasHost,
+    readonly raw: Canvas2DContext,
+    readonly canvasWidth: number,
+    readonly canvasHeight: number,
+    readonly scale: number,
+    readonly fractionX: number,
+    readonly fractionY: number,
+    readonly cornerX: number,
+    readonly cornerY: number,
+    area: { left: number; top: number; width: number; height: number }
+  ) {
+    this.ctx = new PreciseContext(raw);
+    this.left = area.left;
+    this.top = area.top;
+    this.width = area.width;
+    this.height = area.height;
+  }
+
+  get scaleX(): number {
+    return this.scale;
+  }
+
+  get scaleY(): number {
+    return this.scale;
+  }
+
+  /** How many rows to draw next in `ms`: by what rows have cost so far, else a sixteenth of the whole. */
+  rowsFor(ms: number): number {
+    const left = this.canvasHeight - this.row;
+    if (this.rowsDrawn === 0 || this.cost <= 0) {
+      return Math.min(left, Math.max(MIN_BAND_ROWS, Math.ceil(this.canvasHeight / FIRST_BAND_SHARE)));
+    }
+    const perRow = this.cost / this.rowsDrawn;
+    return Math.min(left, Math.max(MIN_BAND_ROWS, Math.floor(ms / perRow)));
+  }
+
+  spend(ms: number, rows: number): void {
+    this.cost += ms;
+    this.rowsDrawn += rows;
+  }
+}
+
 /** What a surface's layer reads of a kept subtree: its pixels, and where and at what scale they were drawn. */
 /** How much of a frame drawing a surface's layer anew may take; `none` for a subtree copied onto the frame. */
 export type LayerBudget = 'none' | 'visible' | 'near';
@@ -669,6 +961,12 @@ const MOVING_MS = 4;
 
 /** The same once it has settled: most of a 60 Hz frame, the first one always, and the rest the next frame. */
 const SETTLED_MS = 12;
+
+/** The fewest device rows a band drawn ahead has; see `prepareInBands`. */
+const MIN_BAND_ROWS = 8;
+
+/** The share of a subtree's rows its first band drawn ahead has, before what rows cost is known. */
+const FIRST_BAND_SHARE = 64;
 
 /** Layout pixels kept past the extent on each side, for antialiasing. */
 const SPARE = 2;

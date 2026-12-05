@@ -55,7 +55,7 @@ import {
   type SurfaceTile,
   type TileOrigin
 } from './SurfaceTiles';
-import { RasterCache, type KeptRaster } from './RasterCache';
+import { RasterCache, type BandPainter, type KeptRaster } from './RasterCache';
 import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
 import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
 import { collectHoverBoxes, HoverMatrix, type SurfaceHoverRoot } from './SurfaceHover';
@@ -190,6 +190,9 @@ const RASTER_AHEAD_SCREENS = 4;
  * at this zoom stretches it until it settles and is drawn sharp.
  */
 const RASTER_AHEAD_SHARE = 1 / 16;
+
+/** Half the width of the column a band drawn ahead is culled to: every column a subtree can reach. */
+const BAND_CULL_REACH = 1e9;
 
 /** How long no frame must have been drawn before `prepareAhead` draws a kept subtree, whose walk is longer than a frame. */
 const RASTER_AHEAD_QUIET_MS = 250;
@@ -542,10 +545,23 @@ export class Canvas2DRenderer implements UiRenderer {
     return this.rastersAhead(layout, deadline, clock);
   }
 
-  /** The pictures of `paint` nodes about to scroll into view; true when it stopped with more to make. See `prepareAhead`. */
+  /**
+   * The pictures of `paint` nodes about to scroll into view; true when it
+   * stopped with more to make. See `prepareAhead`.
+   *
+   * The search keeps its place across turns (`picturesScan`): on a Mockz
+   * board, three thousand painted nodes, it alone took 15 to 19 ms, more
+   * than a turn may have, and a turn that had to finish it and then make
+   * one picture besides took 20 to 126 ms after every frame of a hover.
+   * Now a turn stops at its deadline wherever it is, in the search or in
+   * making, and the next goes on from there. What the search found is
+   * looked at again before its picture is made, so a node moved or given
+   * a picture by a frame in between is passed over.
+   */
   private picturesAhead(layout: LayoutReader, deadline: number, clock: () => number): boolean {
     const nodes = layout.allPaintNodes?.();
     if (nodes === undefined || nodes.size === 0 || layout.screenBox === undefined) {
+      this.picturesScan = null;
       return false;
     }
     const width = this.surface.logicalWidth;
@@ -556,54 +572,69 @@ export class Canvas2DRenderer implements UiRenderer {
     const dpr = this.surface.dpr;
     const reach = AHEAD_SCREENS * Math.max(width, height);
     const far = AHEAD_FAR_SCREENS * Math.max(width, height);
-    const turn = ++this.aheadTurn;
-    let ahead: { node: UiNode; rec: LayoutRecord; distance: number; scale: number }[] | undefined;
-    for (const node of nodes) {
+    let scan = this.picturesScan;
+    if (scan === null || scan.nodes !== nodes) {
+      scan = this.picturesScan = {
+        nodes,
+        iterator: nodes.values(),
+        searching: true,
+        turn: ++this.aheadTurn,
+        found: [],
+        next: 0
+      };
+    }
+    // Whether this turn has done anything yet: each does at least one
+    // node's worth, so turns that start past their deadline still end.
+    let progressed = false;
+    while (scan.searching) {
+      progressed = true;
+      const step = scan.iterator.next();
+      if (step.done === true) {
+        scan.searching = false;
+        scan.found.sort((a, b) => a.distance - b.distance);
+        break;
+      }
+      const node = step.value;
       if (
-        paintPictures.hasPicture(node) ||
-        (this.aheadFarUntil.get(node) ?? 0) > turn ||
-        (this.picturesAheadSkip.get(node) ?? 0) > this.renderCount
+        !paintPictures.hasPicture(node) &&
+        (this.aheadFarUntil.get(node) ?? 0) <= scan.turn &&
+        (this.picturesAheadSkip.get(node) ?? 0) <= this.renderCount
       ) {
-        continue;
-      }
-      const rec = layout.recordFor(node);
-      if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
-        continue;
-      }
-      const box = layout.screenBox(node);
-      const distance = Math.max(0, -(box.x + box.width), box.x - width, -(box.y + box.height), box.y - height);
-      if (distance > reach) {
-        if (distance > far) {
-          this.aheadFarUntil.set(node, turn + AHEAD_FAR_TURNS);
+        const rec = layout.recordFor(node);
+        if (rec !== undefined && rec.width > 0 && rec.height > 0) {
+          const box = layout.screenBox(node);
+          const distance = Math.max(0, -(box.x + box.width), box.x - width, -(box.y + box.height), box.y - height);
+          if (distance > reach) {
+            if (distance > far) {
+              this.aheadFarUntil.set(node, scan.turn + AHEAD_FAR_TURNS);
+            }
+          } else {
+            const s = (dpr * box.width) / rec.width;
+            scan.found.push({ node, rec, distance, scale: pictureScale({ a: s, b: 0, c: 0, d: s }, dpr) });
+          }
         }
-        continue;
       }
-      const s = (dpr * box.width) / rec.width;
-      (ahead ??= []).push({
-        node,
-        rec,
-        distance,
-        scale: pictureScale({ a: s, b: 0, c: 0, d: s }, dpr)
-      });
-    }
-    if (ahead === undefined) {
-      return false;
-    }
-    ahead.sort((a, b) => a.distance - b.distance);
-    for (let k = 0; k < ahead.length; k++) {
-      // One at least: on a Mockz board the search alone, three thousand
-      // painted nodes, took past the deadline, so every turn ended
-      // before making one and asked for the next, without end.
-      if (k > 0 && clock() >= deadline) {
+      if (clock() >= deadline) {
         return true;
       }
-      const { node, rec, scale } = ahead[k]!;
+    }
+    while (scan.next < scan.found.length) {
+      if (progressed && clock() >= deadline) {
+        return true;
+      }
+      progressed = true;
+      const { node, rec, scale } = scan.found[scan.next++]!;
+      // A frame since the search may have drawn it, or moved it.
+      if (paintPictures.hasPicture(node) || layout.recordFor(node) !== rec) {
+        continue;
+      }
       if (!paintPictures.prepare(node, rec, dpr, scale, clock())) {
         // Nothing to make (no painter): looked for again only after
         // frames have drawn, or the turns would ask for it without end.
         this.picturesAheadSkip.set(node, this.renderCount + PICTURES_AHEAD_RETRY);
       }
     }
+    this.picturesScan = null;
     return false;
   }
 
@@ -679,17 +710,33 @@ export class Canvas2DRenderer implements UiRenderer {
     if (clock() < quiet) {
       return quiet;
     }
-    ahead.sort((a, b) => a.distance - b.distance);
+    // The one part drawn first, so a subtree is finished before another is begun; then the nearest.
+    ahead.sort(
+      (a, b) => Number(rasters.hasPending(b.node)) - Number(rasters.hasPending(a.node)) || a.distance - b.distance
+    );
     for (let k = 0; k < ahead.length; k++) {
-      // One at least, as for pictures: the searches before it may have
-      // taken the turn's time already.
+      // One band at least, as for pictures: the searches before it may
+      // have taken the turn's time already.
       if (k > 0 && clock() >= deadline) {
         return true;
       }
       const { node, rec, box } = ahead[k]!;
       const pixels = this.surface.physicalWidth * this.surface.physicalHeight * RASTER_AHEAD_SHARE;
       const scale = Math.min((dpr * box.width) / rec.width, Math.sqrt(pixels / (rec.width * rec.height)));
-      if (!rasters.prepare(node, rec, scale, dpr * box.x, dpr * box.y, this.keptPainter(node, context))) {
+      const drawn = rasters.prepareInBands(
+        node,
+        rec,
+        scale,
+        dpr * box.x,
+        dpr * box.y,
+        deadline,
+        this.keptBandPainter(node, context),
+        clock
+      );
+      if (drawn === 'more') {
+        return true;
+      }
+      if (drawn === 'refused') {
         this.rasterAheadSkip.set(node, this.renderCount + RASTER_AHEAD_RETRY);
         continue;
       }
@@ -871,8 +918,17 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private readonly aheadUnused = new WeakMap<UiNode, number>();
 
-  /** `prepareAhead`'s turns, and the turn each far node is next looked at. */
+  /** `prepareAhead`'s searches for pictures to make, and the search each far node is next looked at in. */
   private aheadTurn = 0;
+  /** The search `picturesAhead` is part way through, and what it has found; null between searches. */
+  private picturesScan: {
+    readonly nodes: ReadonlySet<UiNode>;
+    readonly iterator: Iterator<UiNode>;
+    searching: boolean;
+    readonly turn: number;
+    readonly found: { node: UiNode; rec: LayoutRecord; distance: number; scale: number }[];
+    next: number;
+  } | null = null;
   private readonly aheadFarUntil = new WeakMap<UiNode, number>();
 
   /** Text kept as pixels; see `TextRasterCache.ts`. */
@@ -2872,6 +2928,44 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       // Pixels that change unannounced, or a node lifted out of it to
       // the top layer, which a copy would leave out: drawn this once.
+      return this.volatileDraws === volatile && this.liftedPass.length === lifted;
+    };
+  }
+
+  /**
+   * What draws a band of a kept subtree drawn ahead: the subtree culled
+   * to the band's rows, `top` to `bottom` in layout pixels, so a band
+   * costs about its share of the whole. See `RasterCache.prepareInBands`.
+   */
+  private keptBandPainter(node: UiNode, context: RenderContext): BandPainter {
+    return (target, width, height, top, bottom) => {
+      const volatile = this.volatileDraws;
+      const lifted = this.liftedPass.length;
+      const boundsWidth = this.boundsWidth;
+      const boundsHeight = this.boundsHeight;
+      const cull = [this.cullX, this.cullY, this.cullWidth, this.cullHeight] as const;
+      const cullDepth = this.cullStack.length;
+      this.boundsWidth = width;
+      this.boundsHeight = height;
+      // Every column, only the band's rows: the walk passes over a child
+      // whose extent misses them, as a frame's walk passes over one off
+      // screen.
+      this.cullX = -BAND_CULL_REACH;
+      this.cullWidth = 2 * BAND_CULL_REACH;
+      this.cullY = top;
+      this.cullHeight = bottom - top;
+      this.rasterDepth++;
+      this.layerDepth++;
+      try {
+        this.renderNode(node, context, target, true, false);
+      } finally {
+        this.layerDepth--;
+        this.rasterDepth--;
+        this.boundsWidth = boundsWidth;
+        this.boundsHeight = boundsHeight;
+        [this.cullX, this.cullY, this.cullWidth, this.cullHeight] = cull;
+        this.cullStack.length = cullDepth;
+      }
       return this.volatileDraws === volatile && this.liftedPass.length === lifted;
     };
   }
