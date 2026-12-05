@@ -358,6 +358,20 @@ describe('surfaceLive', () => {
     expect(named.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('paints the tiles a pixel to a pixel of the screen while the camera holds still', () => {
+    // Between half octaves: rounded up to the next, the page shrank every tile and blurred small text.
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.3, scaleY: 1.3 }, DirtyFlags.Transform);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine);
+    const tiles = (update?.layers ?? []).filter(
+      layer => layer.overlay === true && layer.live !== true && layer.width !== undefined
+    );
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const tile of tiles) {
+      expect(tile.width! * 1.3).toBeCloseTo(256);
+    }
+  });
+
   it('asks for a frame while tiles of a new zoom level wait', () => {
     frame();
     sent();

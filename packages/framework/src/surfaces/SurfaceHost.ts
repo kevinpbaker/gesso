@@ -400,9 +400,26 @@ export class SurfaceHost {
     this.moved(surface);
   }
 
-  /** The camera moved here: drawn on the next frame, and the worker told then. */
+  /**
+   * The camera moved here: drawn on the next frame, and the worker told
+   * then. Where it stops, its corner is put on a whole device pixel: the
+   * worker paints the tiles a pixel to a pixel there, and a tile placed
+   * between pixels is resampled, which blurs small text.
+   */
   private moved(surface: HostSurface): void {
-    cameraMoved(surface, this.post);
+    cameraMoved(surface, this.post, pageTimers, camera => {
+      const box = surface.box;
+      const dpr = window.devicePixelRatio || 1;
+      if (box === null) {
+        return camera;
+      }
+      this.requestDraw();
+      return {
+        ...camera,
+        x: Math.round((box.x + camera.x) * dpr) / dpr - box.x,
+        y: Math.round((box.y + camera.y) * dpr) / dpr - box.y
+      };
+    });
     this.requestDraw();
   }
 

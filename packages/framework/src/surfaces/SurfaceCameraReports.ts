@@ -42,7 +42,9 @@ export const pageTimers: ReportTimers = {
 export function cameraMoved(
   surface: ReportedSurface,
   post: (message: SurfaceCameraMessage) => void,
-  timers: ReportTimers = pageTimers
+  timers: ReportTimers = pageTimers,
+  /** The camera it stops at, from the one it held still at: placed on whole pixels, say. */
+  settle: (camera: SurfaceCamera) => SurfaceCamera = camera => camera
 ): void {
   surface.unreported = true;
   timers.clear(surface.stillTimer);
@@ -50,12 +52,16 @@ export function cameraMoved(
     surface.stillTimer = undefined;
     // The camera this sends is the latest: a frame not come yet has nothing left to tell.
     surface.unreported = false;
+    surface.camera = settle(surface.camera);
     post({ type: 'surfaceCamera', id: surface.id, camera: surface.camera, moving: false });
   }, STILL_MS);
 }
 
 /** Tells the worker every camera that moved since it was last told. */
-export function reportCameras(surfaces: Iterable<ReportedSurface>, post: (message: SurfaceCameraMessage) => void): void {
+export function reportCameras(
+  surfaces: Iterable<ReportedSurface>,
+  post: (message: SurfaceCameraMessage) => void
+): void {
   for (const surface of surfaces) {
     if (surface.unreported) {
       surface.unreported = false;

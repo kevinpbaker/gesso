@@ -41,6 +41,22 @@ describe('camera reports', () => {
     expect([...timers.due.values()]).toEqual([]);
   });
 
+  it('stops at the camera it settles on, and keeps it', () => {
+    const sent: SurfaceCameraMessage[] = [];
+    const timers = handTimers();
+    const board = surface();
+    board.camera = { x: 10.3, y: 4.6, scale: 1.5 };
+    cameraMoved(
+      board,
+      message => sent.push(message),
+      timers,
+      camera => ({ ...camera, x: Math.round(camera.x), y: Math.round(camera.y) })
+    );
+    timers.runAll();
+    expect(sent.at(-1)!.camera).toEqual({ x: 10, y: 5, scale: 1.5 });
+    expect(board.camera).toEqual({ x: 10, y: 5, scale: 1.5 });
+  });
+
   it('waits for the camera to hold still before it tells the stop', () => {
     const sent: SurfaceCameraMessage[] = [];
     const timers = handTimers();

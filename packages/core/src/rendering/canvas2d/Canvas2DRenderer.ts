@@ -1837,8 +1837,9 @@ export class Canvas2DRenderer implements UiRenderer {
     const sharp = sharpLevel(camera);
     const moving = this.surfacesMoving.has(id);
     const ratio = sharp / set.level;
-    const target = moving ? sharp / 2 : sharp;
-    if (set.level !== target && (!moving || ratio > 4 || ratio < 1)) {
+    // Still, a pixel of a tile is a pixel of the screen: rounded up and shrunk on the page, small text blurs.
+    const target = moving ? sharp / 2 : camera.a;
+    if (Math.abs(set.level - target) > target * 1e-6 && (!moving || ratio > 4 || ratio < 1)) {
       tileDebug.relevels++; // PERF-TEMP
       const shown = new Map<string, SurfaceTile>();
       for (const [key, tile] of set.tiles) {
