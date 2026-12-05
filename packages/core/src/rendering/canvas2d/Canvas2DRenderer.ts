@@ -2298,7 +2298,9 @@ export class Canvas2DRenderer implements UiRenderer {
       return false;
     }
     const m = ctx.getTransform?.();
-    if (m === undefined || m.b !== 0 || m.c !== 0) {
+    // Its own transform is not applied yet, and its box is not where it paints: a name scaled up
+    // from its box reaches tiles its box does not, which were let go as blank.
+    if (m === undefined || m.b !== 0 || m.c !== 0 || paint.hasTransform) {
       return true;
     }
     const left = m.a * (filled ? rec.extentMinX : rec.x) + m.e;

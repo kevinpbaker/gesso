@@ -340,6 +340,24 @@ describe('surfaceLive', () => {
     expect([first![0]!.x, first![0]!.y]).not.toEqual([0, 0]);
   });
 
+  it('paints a scaled name in every tile it reaches, past the box it is laid out in', () => {
+    // A name kept its size on screen is scaled up from its box as the board zooms out.
+    const group = box('group', null);
+    const name = box('name', '#ff00ff');
+    name.setProperty('left', 0);
+    name.setProperty('top', 0);
+    graph.appendChild(group, name);
+    graph.appendChild(graph.getNode('content')!, group);
+    graph.markDirty(graph.getNode('content')!, DirtyFlags.Children | DirtyFlags.Layout);
+    frame();
+    sent();
+    // Three times as large from its corner, with no layout: 300 units wide, to past the second tile.
+    graph.updateProperty('name', 'transform', { x: 0, y: 0, scaleX: 3, scaleY: 3 }, DirtyFlags.Transform);
+    frame();
+    const named = sent().filter(tile => !tile.live && filled(tile.calls, '#f0f'));
+    expect(named.length).toBeGreaterThanOrEqual(3);
+  });
+
   it('asks for a frame while tiles of a new zoom level wait', () => {
     frame();
     sent();

@@ -279,8 +279,9 @@ describe('dirty rectangles', () => {
       frame();
       set(b, 'opacity', 0.5);
       frame();
-      // `b` where it is, and the tip at 0..20 by 210..230, a spill wider.
-      expect(cleared()).toEqual([B, [0, 404, 56, 72]]);
+      // `b` where it is, and the tip at 0..20 by 210..230, a spill wider: `b`'s
+      // extent reaches the tip, carried through its transform, so one rectangle covers both.
+      expect(cleared()).toEqual([[0, 104, 216, 372]]);
     });
   });
 

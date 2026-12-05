@@ -16,6 +16,7 @@ import {
 } from './Alignment';
 import { resolveString } from '../properties/UiPropertyResolver';
 import { boxShadowReach, shadowsOf, type UiBoxShadow } from '../properties/UiBoxShadow';
+import { parseTransform } from '../properties/UiTransform';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import { isPercentLength, resolveLength } from './UiLength';
 import type { UiTrackSize } from './UiLength';
@@ -395,14 +396,46 @@ interface GridArrangement extends ArrangementMemo {
  * scrolling never re-measures or re-places them.
  */
 /**
- * Grows `into`'s extent to cover where `child` may paint: its box and
- * its own shadows if it clips, its extent if not. True when it grew.
+ * Grows \`into\`'s extent to cover where \`child\` may paint: its box and
+ * its own shadows if it clips, its extent if not, carried through the
+ * child's own transform (\`childNode\`), which its extent does not
+ * include: a name kept its size on screen by a scale is drawn well past
+ * its box, and an ancestor culled by its box alone left it out of the
+ * tiles it reached. True when it grew.
  */
-function growExtent(into: LayoutRecord, child: LayoutRecord): boolean {
-  const minX = child.clips ? child.x - child.paintReachLeft : child.extentMinX;
-  const minY = child.clips ? child.y - child.paintReachTop : child.extentMinY;
-  const maxX = child.clips ? child.x + child.width + child.paintReachRight : child.extentMaxX;
-  const maxY = child.clips ? child.y + child.height + child.paintReachBottom : child.extentMaxY;
+function growExtent(into: LayoutRecord, child: LayoutRecord, childNode: UiNode): boolean {
+  let minX = child.clips ? child.x - child.paintReachLeft : child.extentMinX;
+  let minY = child.clips ? child.y - child.paintReachTop : child.extentMinY;
+  let maxX = child.clips ? child.x + child.width + child.paintReachRight : child.extentMaxX;
+  let maxY = child.clips ? child.y + child.height + child.paintReachBottom : child.extentMaxY;
+  const raw = childNode.properties.get('transform');
+  const transform = raw === undefined ? undefined : parseTransform(raw);
+  if (transform !== undefined) {
+    if (transform.rotation !== 0) {
+      // Turned about anything: within a circle about its middle as wide as its scaled diagonal reaches.
+      const reach =
+        (Math.hypot(maxX - minX, maxY - minY) / 2) * Math.max(Math.abs(transform.scaleX), Math.abs(transform.scaleY)) +
+        Math.hypot(child.x + transform.x - (minX + maxX) / 2, child.y + transform.y - (minY + maxY) / 2) * 2;
+      const cx = (minX + maxX) / 2 + transform.translateX;
+      const cy = (minY + maxY) / 2 + transform.translateY;
+      minX = cx - reach;
+      maxX = cx + reach;
+      minY = cy - reach;
+      maxY = cy + reach;
+    } else {
+      // Drawn at translate + origin + scale·(p − origin), as the renderer places it.
+      const originX = child.x + transform.x;
+      const originY = child.y + transform.y;
+      const x0 = transform.translateX + originX + transform.scaleX * (minX - originX);
+      const x1 = transform.translateX + originX + transform.scaleX * (maxX - originX);
+      const y0 = transform.translateY + originY + transform.scaleY * (minY - originY);
+      const y1 = transform.translateY + originY + transform.scaleY * (maxY - originY);
+      minX = Math.min(x0, x1);
+      maxX = Math.max(x0, x1);
+      minY = Math.min(y0, y1);
+      maxY = Math.max(y0, y1);
+    }
+  }
   if (minX >= into.extentMinX && minY >= into.extentMinY && maxX <= into.extentMaxX && maxY <= into.extentMaxY) {
     return false;
   }
@@ -1365,6 +1398,10 @@ export class LayoutEngine {
         // its descendants keep their pre-scroll coordinates.
         const transform = node.properties.get('transform');
         const rec = this.record(node);
+        if (typeof transform === 'object' && transform !== null) {
+          // Where it paints now, for its ancestors' culling: no layout runs to tell them.
+          this.growExtentUp(node);
+        }
         // A `hitSlop` is the other thing a hit test reads off the node,
         // and its bounds grow with it (`SubtreeBounds`), scroll container or not.
         if (
@@ -6032,7 +6069,7 @@ export class LayoutEngine {
           }
           const cRec = this.records.get(child);
           if (cRec !== undefined) {
-            growExtent(rec, cRec);
+            growExtent(rec, cRec, child);
           }
         }
       };
@@ -6057,7 +6094,7 @@ export class LayoutEngine {
         parent = parent.parent;
       }
       const parentRec = parent === null ? undefined : this.records.get(parent);
-      if (parent === null || parentRec === undefined || parentRec.clips || !growExtent(parentRec, rec)) {
+      if (parent === null || parentRec === undefined || parentRec.clips || !growExtent(parentRec, rec, current)) {
         return;
       }
       current = parent;
