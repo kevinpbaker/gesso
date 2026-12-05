@@ -234,7 +234,7 @@ describe('surfaceLive', () => {
     expect(update?.drops.length).toBeGreaterThan(0);
   });
 
-  it('finds a live subtree put in under the content, and draws it in tree order', () => {
+  it('finds a live subtree put in under the content, and draws it once, in tree order', () => {
     withLists();
     frame();
     frame();
@@ -253,6 +253,8 @@ describe('surfaceLive', () => {
     const blue = calls.findIndex(call => call.name === 'set:fillStyle' && call.args[0] === '#00f');
     expect(green).toBeGreaterThanOrEqual(0);
     expect(green).toBeLessThan(blue);
+    // Found both as a move and as a child of a parent marked for it, and drawn once.
+    expect(calls.filter(call => call.name === 'set:fillStyle' && call.args[0] === '#0f0')).toHaveLength(1);
   });
 
   it('lets go of a live subtree taken out of the content', () => {

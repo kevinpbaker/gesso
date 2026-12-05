@@ -4296,9 +4296,10 @@ function updatedLiveRoots(
   if (!removed && added.length === 0) {
     return roots;
   }
+  // A node put in is both a move and a child of a parent marked for it: walked once.
   const putIn = new Set(added);
   const found: UiNode[] = [];
-  for (const node of added) {
+  for (const node of putIn) {
     let walkedFromAbove = false;
     for (let at = node.parent; at !== null && at !== content; at = at.parent) {
       // Walked from an added ancestor, or inside a live subtree already: nothing new outermost here.
