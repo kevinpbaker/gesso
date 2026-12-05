@@ -160,6 +160,10 @@ interface GroupLayer {
 const BAND_STEPS = 8;
 /** How far, in content units, a display list's walk reaches each way from the content's corner: culled by nothing. */
 const UNCULLED = 1e9;
+/** The changes that move a `surfaceHover` box. */
+const HOVER_CHANGES = DirtyFlags.Layout | DirtyFlags.SubtreeLayout | DirtyFlags.Children | DirtyFlags.Transform;
+/** How long a frame spends on `surfaceHover` boxes before it leaves the rest to the next. */
+const HOVER_BUDGET_MS = 3;
 
 /** How many layers built ahead a container may have dropped unused; see `buildLayerAhead`. */
 const MAX_UNUSED_AHEAD = 3;
@@ -406,7 +410,10 @@ export class Canvas2DRenderer implements UiRenderer {
    * the id it knows each by, and the content's origin the boxes were
    * laid in.
    */
-  private readonly surfaceHovers = new Map<string, { ids: Map<UiNode, number>; originX: number; originY: number }>();
+  private readonly surfaceHovers = new Map<
+    string,
+    { ids: Map<UiNode, number>; originX: number; originY: number; pending: Set<UiNode> }
+  >();
   private nextHoverId = 1;
   /** What each of those paints, by subtree (see \`liveInk\`), and all of it in drawing order once asked. */
   private readonly surfaceLiveInk = new Map<
@@ -2277,33 +2284,51 @@ export class Canvas2DRenderer implements UiRenderer {
     const camera = this.surfaceContents.get(id)!.camera!;
     const all =
       kept === undefined || kept.originX !== camera.originX || kept.originY !== camera.originY || this.tilesStale;
-    const touched = all ? 'all' : touchedLive(content, context, 'surfaceHover');
+    // Only what moves a box: a repaint does not, and a board's mocks repaint on most frames.
+    const touched = all ? 'all' : touchedLive(content, context, 'surfaceHover', HOVER_CHANGES);
     const old = kept?.ids ?? new Map<UiNode, number>();
     const ids = new Map<UiNode, number>();
-    const changed: SurfaceHoverRoot[] = [];
-    const pending = this.pendingSurfaces();
+    // Those never sent and those a frame left go first, so a frame that resends all cannot starve them.
+    const owed: UiNode[] = [];
+    const again: UiNode[] = [];
     for (const root of roots) {
       const known = old.get(root);
       ids.set(root, known ?? this.nextHoverId++);
-      if (known === undefined || touched === 'all' || touched.has(root)) {
-        const boxes = this.hoverBoxesOf(root, content, context, camera);
-        const style = root.properties.get('surfaceHover') as UiSurfaceHover;
-        const color = resolveColorValue(root, style.color);
-        changed.push({
-          root: ids.get(root)!,
-          boxes,
-          color: color === undefined ? 'transparent' : colorToCss(color),
-          width: style.width ?? 1
-        });
-        pending.transfer.push(boxes.buffer);
+      if (known === undefined || kept!.pending.has(root)) {
+        owed.push(root);
+      } else if (touched === 'all' || touched.has(root)) {
+        again.push(root);
       }
     }
-    this.surfaceHovers.set(id, { ids, originX: camera.originX, originY: camera.originY });
+    const pending = new Set([...owed, ...again]);
+    // A few milliseconds of boxes a frame, the rest on the next: a mock holds thousands of boxes.
+    const changed: SurfaceHoverRoot[] = [];
+    const frame = this.pendingSurfaces();
+    const start = performance.now();
+    for (const root of pending) {
+      if (changed.length > 0 && performance.now() - start > HOVER_BUDGET_MS) {
+        this.tilesWanted = true;
+        break;
+      }
+      pending.delete(root);
+      const boxes = this.hoverBoxesOf(root, content, context, camera);
+      const style = root.properties.get('surfaceHover') as UiSurfaceHover;
+      const color = resolveColorValue(root, style.color);
+      changed.push({
+        root: ids.get(root)!,
+        boxes,
+        color: color === undefined ? 'transparent' : colorToCss(color),
+        width: style.width ?? 1
+      });
+      frame.transfer.push(boxes.buffer);
+    }
+    this.surfaceHovers.set(id, { ids, originX: camera.originX, originY: camera.originY, pending });
     const sameRoots = old.size === ids.size && [...ids.keys()].every((root, i) => [...old.keys()][i] === root);
     if (changed.length > 0 || !sameRoots) {
-      (pending.hovers ??= []).push({ surface: id, roots: [...ids.values()], changed });
+      (frame.hovers ??= []).push({ surface: id, roots: [...ids.values()], changed });
     }
   }
+
 
   /** A `surfaceHover` subtree's boxes, in the units its surface's tiles are laid on. */
   private hoverBoxesOf(
@@ -4475,7 +4500,9 @@ function liveRootsIn(ink: readonly LiveInk[], area: ContentRect): UiNode[] {
 function touchedLive(
   content: UiNode,
   context: RenderContext,
-  marker: RootMarker = 'surfaceLive'
+  marker: RootMarker = 'surfaceLive',
+  /** The changes that count; all but semantics by default. */
+  mask: number = ~DirtyFlags.Semantics
 ): ReadonlySet<UiNode> | 'all' {
   const changes = context.changes;
   const moved = changes?.moved?.scopes?.get(content) ?? changes?.moved;
@@ -4490,7 +4517,7 @@ function touchedLive(
     }
   }
   for (const [node, flags] of changes.frame.entries()) {
-    if ((flags & ~DirtyFlags.Semantics) === 0) {
+    if ((flags & mask) === 0) {
       continue;
     }
     const root = liveRootOf(node, content, undefined, marker);

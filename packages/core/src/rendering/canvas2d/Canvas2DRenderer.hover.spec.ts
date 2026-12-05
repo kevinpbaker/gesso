@@ -35,6 +35,7 @@ describe('surfaceHover', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   beforeEach(() => {
@@ -149,6 +150,30 @@ describe('surfaceHover', () => {
     const update = frame();
     expect(update?.hovers).toHaveLength(1);
     expect(rows(update!.hovers![0]!.changed[0]!.boxes)[0]!.slice(0, 4)).toEqual([20, 20, 80, 40]);
+  });
+
+  it('sends no boxes for a repaint, which moves none', () => {
+    frame();
+    frame();
+    frame();
+    graph.updateProperty('a', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    expect(frame()?.hovers).toBeUndefined();
+  });
+
+  it('spends a few milliseconds a frame on boxes and sends the rest on the next', () => {
+    const other = box('other', 0, 150, 100, 50);
+    other.setProperty('surfaceHover', { color: '#00ff00' });
+    graph.appendChild(other, box('c', 0, 10, 20, 20));
+    graph.appendChild(content, other);
+    engine.layout(root, constraints);
+    // Each subtree's boxes take longer than a frame gives them.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    const first = frame()!.hovers![0]!;
+    expect(first.roots).toHaveLength(2);
+    expect(first.changed).toHaveLength(1);
+    const second = frame()!.hovers![0]!;
+    expect(second.changed[0]!.root).toBe(first.roots[1]);
   });
 
   it('sends a subtree put in, and drops one taken out from the roots', () => {
