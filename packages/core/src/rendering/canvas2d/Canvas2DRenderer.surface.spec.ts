@@ -42,6 +42,7 @@ describe('surfaceLive', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   beforeEach(() => {
@@ -230,6 +231,44 @@ describe('surfaceLive', () => {
     expect(tiles).toHaveLength(2);
     expect(tiles.every(tile => tile.region)).toBe(true);
     expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
+  });
+
+  it('paints the tiles of a new zoom level a few a frame, and lets the old ones go once all are in', () => {
+    // A frame over four tiles, and more at twice the zoom.
+    graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
+    graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
+    frame();
+    const old = sent()
+      .filter(tile => !tile.live)
+      .map(tile => tile.id);
+    expect(old.length).toBeGreaterThan(0);
+    // Every tile takes longer than a frame's share: one is painted a frame.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    const sentPerFrame: number[] = [];
+    let dropped: number[] = [];
+    for (let i = 0; i < 40 && !old.some(id => dropped.includes(id)); i++) {
+      frame();
+      const update = renderer.takeSurfaceUpdate(engine);
+      sentPerFrame.push((update?.layers ?? []).filter(layer => layer.overlay === true && layer.live !== true).length);
+      dropped = update?.drops ?? [];
+      graph.markDirty(root, DirtyFlags.Paint);
+    }
+    // The old tiles showed until the frame that painted the last new one, and went all at once.
+    expect(sentPerFrame.length).toBeGreaterThan(3);
+    expect(Math.max(...sentPerFrame)).toBe(1);
+    expect(old.every(id => dropped.includes(id))).toBe(true);
+  });
+
+  it('asks for a frame while tiles of a new zoom level wait', () => {
+    frame();
+    sent();
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    frame();
+    expect(renderer.nextRepaint()).toBeDefined();
   });
 
   it('keeps the live tiles while the page moves the camera', () => {
