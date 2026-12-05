@@ -39,8 +39,9 @@ describe('pictures made ahead of a scroll', () => {
     frame(0);
     expect(painted).toEqual(['top', 'next']);
 
-    // The turn after the frame.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    // A slice of the background queue after the frame: at once when the
+    // frame left time before the next would be due, else after that time.
+    await new Promise(resolve => setTimeout(resolve, 40));
     expect(painted).toEqual(['top', 'next', 'below', 'far']);
     expect(nodes.map(node => paintPictures.hasPicture(node))).toEqual([true, true, true, true, false]);
   });

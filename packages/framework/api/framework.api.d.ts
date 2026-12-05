@@ -2364,6 +2364,58 @@ declare class FrameService {
   afterLayoutListeners(run: () => void): void;
   tellLayoutListeners(tell: () => void): void;
 }
+interface BackgroundJob {
+  run(deadline: number): boolean | number | void;
+  priority?: () => number;
+}
+declare const BackgroundPriority: {
+  readonly Visible: 0;
+  readonly Ahead: 10;
+  readonly Later: 20;
+};
+interface BackgroundWorkHost {
+  now(): number;
+  framePending(): boolean;
+  yieldTo(run: () => void): void;
+  setTimer(run: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+}
+declare class BackgroundWork {
+  private readonly host;
+  private readonly entries;
+  private posted;
+  private sliceAsked;
+  private timer;
+  private timerAt;
+  private disposed;
+  private frameStart;
+  private frameEnd;
+  private period;
+  readonly stats: {
+    slices: number;
+    ms: number;
+    longest: number;
+  };
+  constructor(host: BackgroundWorkHost);
+  post(job: BackgroundJob): () => void;
+  cancel(job: BackgroundJob): void;
+  has(job: BackgroundJob): boolean;
+  frameStarted(at: number): void;
+  frameEnded(at: number): void;
+  deadline(now: number): number | null;
+  dispose(): void;
+  private ask;
+  private slice;
+  private next;
+  private hasReady;
+  private waitForEarliest;
+  private wait;
+}
+declare class BackgroundWorkService {
+  private work;
+  attach(work: BackgroundWork | null): void;
+  post(job: BackgroundJob): () => void;
+}
 declare class InspectionService {
   private host;
   attach(host: InspectionHost): void;
@@ -3517,6 +3569,7 @@ interface RuntimeInput {
 }
 type RendererChoice = RendererBackend | 'auto';
 interface GessoRuntimeOptions {
+  backgroundHost?: BackgroundWorkHost;
   root: FrameworkChild;
   canvas: CanvasHost;
   renderer?: RendererChoice;
@@ -3635,8 +3688,8 @@ declare class GessoRuntime {
   private caretTimer;
   private scrollbarTimer;
   private rendererTimer;
-  private aheadTimer;
-  private aheadAt;
+  private readonly background;
+  private readonly aheadJob;
   private inspectorTimer;
   private animationTimer;
   private replicas;
@@ -4122,6 +4175,9 @@ export {
   AudioSinkOutput,
   AudioState,
   AudioStatus,
+  BackgroundJob,
+  BackgroundPriority,
+  BackgroundWorkService,
   batch,
   bind,
   BoundStream,
@@ -4798,6 +4854,9 @@ import {
   AudioSinkOutput,
   AudioState,
   AudioStatus,
+  BackgroundJob,
+  BackgroundPriority,
+  BackgroundWorkService,
   batch,
   bind,
   BoundStream,
@@ -5098,6 +5157,8 @@ export {
   audioClock,
   AudioService,
   AudioSink,
+  BackgroundPriority,
+  BackgroundWorkService,
   batch,
   bind,
   bounds,
@@ -5273,6 +5334,7 @@ export {
   type AudioSinkOutput,
   type AudioState,
   type AudioStatus,
+  type BackgroundJob,
   type BoundStream,
   type Catalog,
   type CatalogSource,

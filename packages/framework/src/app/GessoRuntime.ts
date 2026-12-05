@@ -157,6 +157,14 @@ import { IslandService } from '../islands/IslandService';
 import type { IslandShellMessage, IslandUpdate } from '../islands/IslandProtocol';
 import { InspectionService } from './InspectionService';
 import { InputLatencyTracker } from './InputLatency';
+import {
+  BackgroundPriority,
+  BackgroundWork,
+  BackgroundWorkService,
+  threadBackgroundHost,
+  type BackgroundJob,
+  type BackgroundWorkHost
+} from './BackgroundWork';
 import { SmoothScroller } from './SmoothScroller';
 import { ChannelRegistry } from '../channel/ChannelRegistry';
 import { ServiceRegistry } from '../service/ServiceRegistry';
@@ -259,6 +267,11 @@ export interface RuntimeInput {
 export type RendererChoice = RendererBackend | 'auto';
 
 export interface GessoRuntimeOptions {
+  /**
+   * The thread the background queue runs on (`BackgroundWork`): a
+   * `MessageChannel` and timers by default. A spec gives one it drives.
+   */
+  backgroundHost?: BackgroundWorkHost;
   /** Root component or element. */
   root: FrameworkChild;
   /** Canvas to draw into: HTMLCanvasElement, OffscreenCanvas, or a test double. */
@@ -378,13 +391,6 @@ const PREVIEW = Symbol('preview');
 const HELD_SHELL_REQUESTS = 256;
 /** How many audio requests are held for a listener that has not arrived yet. */
 const MAX_PENDING_AUDIO = 32;
-/**
- * The most a turn between frames spends making what the next frames
- * need (pictures, a scroll layer), in milliseconds. A frame of a scroll
- * takes one or two of the sixteen; a piece already started finishes
- * past it.
- */
-const AHEAD_MS = 4;
 /** The longest last frame after which an input's frame is still drawn early: half a 60 Hz refresh. See `GessoRuntime.answerInput`. */
 const EARLY_FRAME_MAX_MS = 8;
 /** The least time between two early frames: about half a refresh at 60 Hz. See `GessoRuntime.answerInput`. */
@@ -625,9 +631,10 @@ export class GessoRuntime {
   private scrollbarTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending frame the renderer asked for though nothing changes; see \`UiRenderer.nextRepaint\`. */
   private rendererTimer: ReturnType<typeof setTimeout> | null = null;
-  /** The pending turn between frames that makes what the next frames need, and when it runs; see `scheduleAhead`. */
-  private aheadTimer: ReturnType<typeof setTimeout> | null = null;
-  private aheadAt = 0;
+  /** Work between frames, in slices: what the renderer makes ahead, and what the application posts. See `BackgroundWork`. */
+  private readonly background: BackgroundWork;
+  /** The renderer's turns ahead, as one job on `background`. See `scheduleAhead`. */
+  private readonly aheadJob: BackgroundJob;
   private inspectorTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending wake-up for an animation that does not want every frame. */
   private animationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -891,6 +898,10 @@ export class GessoRuntime {
     if (!this.services.has(FrameService)) {
       this.services.register(FrameService);
     }
+    // And the queue for work that waits for the frames (`BackgroundWork`).
+    if (!this.services.has(BackgroundWorkService)) {
+      this.services.register(BackgroundWorkService);
+    }
     // And the inspector's answers, for a tool built in Gesso that
     // points at what is on the screen; attached once input exists.
     if (!this.services.has(InspectionService)) {
@@ -1027,6 +1038,23 @@ export class GessoRuntime {
        */
       onFrameError: error => this.reportFrameError(error)
     });
+
+    this.background = new BackgroundWork(
+      options.backgroundHost ?? threadBackgroundHost(() => this.scheduler.framePending)
+    );
+    this.services.get(BackgroundWorkService).attach(this.background);
+    this.aheadJob = {
+      priority: () => BackgroundPriority.Ahead,
+      run: deadline => {
+        if (!this.renderer.isReady) {
+          return false;
+        }
+        const more = this.renderer.prepareAhead!(this.engine, deadline);
+        // What it made for a surface (a layer, tiles) goes to the page now, not with the next frame.
+        this.sendSurfaces();
+        return more;
+      }
+    };
 
     // An animation started between frames — from a click handler that
     // changes nothing else — has to arm the frame that will run its
@@ -2799,10 +2827,8 @@ export class GessoRuntime {
       clearTimeout(this.scrollbarTimer);
       this.scrollbarTimer = null;
     }
-    if (this.aheadTimer !== null) {
-      clearTimeout(this.aheadTimer);
-      this.aheadTimer = null;
-    }
+    this.background.dispose();
+    this.services.get(BackgroundWorkService).attach(null);
     if (this.rendererTimer !== null) {
       clearTimeout(this.rendererTimer);
       this.rendererTimer = null;
@@ -4156,6 +4182,7 @@ export class GessoRuntime {
    */
   private runPreCollectPhases(time: number): void {
     this.frameBegan = now();
+    this.background.frameStarted(this.frameBegan);
     this.phaseTimings = emptyPhaseTimings();
     this.frameTime = time;
     // The wheel's steps since the last frame, as one (see `wheel`), before
@@ -4781,6 +4808,7 @@ export class GessoRuntime {
     this.scheduleScrollbarFade(finished);
     this.scheduleRendererRepaint(finished);
     this.scheduleAhead();
+    this.background.frameEnded(finished);
     this.scheduleCaretBlink(finished);
     // A frame can change what is under a pointer that has not moved: an
     // overlay opened or closed, a row moved in. Hover follows it now, not
@@ -4917,36 +4945,17 @@ export class GessoRuntime {
    * After a frame, in the gap before the next: the renderer makes what
    * the next frames will need — the layer of a scroll container before
    * its first scroll, the pictures of `paint` nodes about to scroll into
-   * view — for at most `AHEAD_MS` a turn, and another turn follows while
-   * it has more, or at the time it asks for: Canvas2D waits for a quiet
-   * spell before it draws kept subtrees off screen. A frame's turn, at
-   * once, replaces a later one waiting. See `Canvas2DRenderer.prepareAhead`.
+   * view — in slices of the background queue, which runs them after the
+   * frames and the inputs and ends each before the next frame is due
+   * (`BackgroundWork`); another slice follows while it has more, or at
+   * the time it asks for: Canvas2D waits for a quiet spell before it
+   * draws kept subtrees off screen. A frame makes it ready at once, if
+   * it was waiting for a time. See `Canvas2DRenderer.prepareAhead`.
    */
-  private scheduleAhead(delay = 0): void {
-    if (this.renderer.prepareAhead === undefined) {
-      return;
+  private scheduleAhead(): void {
+    if (this.renderer.prepareAhead !== undefined) {
+      this.background.post(this.aheadJob);
     }
-    const at = now() + delay;
-    if (this.aheadTimer !== null) {
-      if (this.aheadAt <= at) {
-        return;
-      }
-      clearTimeout(this.aheadTimer);
-    }
-    this.aheadAt = at;
-    this.aheadTimer = setTimeout(() => {
-      this.aheadTimer = null;
-      if (!this.renderer.isReady) {
-        return;
-      }
-      const more = this.renderer.prepareAhead!(this.engine, now() + AHEAD_MS);
-      this.sendSurfaces();
-      if (more === true) {
-        this.scheduleAhead();
-      } else if (typeof more === 'number') {
-        this.scheduleAhead(Math.max(0, more - now()));
-      }
-    }, delay);
   }
 
   private scheduleScrollbarFade(now: number): void {
