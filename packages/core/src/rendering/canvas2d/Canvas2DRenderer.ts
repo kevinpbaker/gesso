@@ -45,7 +45,15 @@ import type { PaintContext2D } from '../PaintTarget';
 import { PreciseContext } from './PreciseContext';
 import { offscreenLayerCanvas, placeLayer, SCROLL_LAYER_OVERSCAN, ScrollLayerCache } from './ScrollLayers';
 import { TextRasterCache } from './TextRasterCache';
-import { markTile, ringRects, TILE, tilePart, type ContentRect, type SurfaceTile } from './SurfaceTiles';
+import {
+  markTile,
+  ringRects,
+  TILE,
+  tilePart,
+  type ContentRect,
+  type SurfaceTile,
+  type TileOrigin
+} from './SurfaceTiles';
 import { RasterCache, type KeptRaster } from './RasterCache';
 import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
 import { damageGroups, FrameDamage, placeThrough, SPILL, type FrameDamageStats } from '../FrameDamage';
@@ -375,6 +383,8 @@ export class Canvas2DRenderer implements UiRenderer {
     string,
     { roots: readonly UiNode[]; byRoot: Map<UiNode, LiveInk[]>; all: LiveInk[] | null }
   >();
+  /** What each surface's live tiles were last painted from, which a change there may have taken away. */
+  private readonly surfaceLiveInkShown = new Map<string, readonly LiveInk[]>();
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
   private tileMode = false;
   /** Whether the tile being walked was painted on. */
@@ -1657,7 +1667,9 @@ export class Canvas2DRenderer implements UiRenderer {
       };
       this.renderTileSet(id, node, context, view);
       const roots = this.liveRoots(id, node, context);
-      this.renderLiveTiles(id, node, context, view, this.liveInk(id, node, context, roots));
+      const ink = this.liveInk(id, node, context, roots);
+      this.renderLiveTiles(id, node, context, view, ink, this.surfaceLiveInkShown.get(id) ?? []);
+      this.surfaceLiveInkShown.set(id, ink);
     }
     this.tileGeometry = context.changes?.geometryVersion ?? Number.NaN;
     this.tilesStale = false;
@@ -1723,13 +1735,17 @@ export class Canvas2DRenderer implements UiRenderer {
    * Brings a surface's live tiles up to date over the view: only where
    * one of its \`surfaceLive\` subtrees paints (\`ink\`), each from the
    * subtrees that reach it. A tile nothing paints on any more is let go.
+   * A change is painted again only where those subtrees paint now or did
+   * (\`shown\`): elsewhere a live tile is clear before and after, and the
+   * subtrees are mostly boxes that paint nothing over a whole frame.
    */
   private renderLiveTiles(
     id: string,
     node: UiNode,
     context: RenderContext,
     view: ContentRect,
-    ink: readonly LiveInk[]
+    ink: readonly LiveInk[],
+    shown: readonly LiveInk[]
   ): void {
     const camera = this.surfaceContents.get(id)!.camera!;
     let set = this.surfaceLiveTiles.get(id);
@@ -1747,8 +1763,9 @@ export class Canvas2DRenderer implements UiRenderer {
     this.relevel(id, set, camera);
     const level = set.level;
     if (changed !== 'all') {
+      const painted = inkedChanges(changed, ink, shown, camera);
       for (const tile of set.tiles.values()) {
-        for (const rect of changed) {
+        for (const rect of painted) {
           markTile(tile, rect, level, camera);
         }
       }
@@ -1889,8 +1906,8 @@ export class Canvas2DRenderer implements UiRenderer {
             top: rect.top - originY,
             right: rect.right - originX,
             bottom: rect.bottom - originY,
-            // A border alone paints nothing inside its ring.
-            ring: filled ? null : paint.borderWidth + 2 * SPILL
+            // A border alone paints nothing inside its ring: its width and the spill each side, in content units.
+            ring: filled ? null : ringWidth(node, rect, paint.borderWidth, context.layout)
           });
         }
       }
@@ -1923,6 +1940,10 @@ export class Canvas2DRenderer implements UiRenderer {
       for (let child = node.lastChild; child !== null; child = child.previousSibling) {
         stack.push(child);
       }
+    }
+    // The same subtrees found again (a node came or went inside one) keep what is known of what they paint.
+    if (kept !== undefined && kept.content === content && sameNodes(kept.roots, roots)) {
+      return kept.roots;
     }
     this.surfaceLiveRoots.set(id, { content, roots });
     return roots;
@@ -3681,8 +3702,6 @@ interface SurfaceTileSet {
   readonly tiles: Map<string, SurfaceTile>;
 }
 
-
-
 // PERF-TEMP
 const tileDebug = {
   at: 0,
@@ -3757,6 +3776,85 @@ interface LiveInk extends ContentRect {
   readonly root: UiNode;
   /** For a border alone, how far in from the edge it paints; null when it paints across. */
   readonly ring: number | null;
+}
+
+/** How far in from its extent a box that paints only its border paints, in content units, as \`ringRects\` cuts it. */
+function ringWidth(node: UiNode, rect: ContentRect, borderWidth: number, layout: RenderContext['layout']): number {
+  const own = layout.recordFor(node);
+  const scale = own === undefined ? 1 : (rect.right - rect.left) / (own.extentMaxX - own.extentMinX + 2 * SPILL);
+  return (borderWidth + 2 * SPILL) * scale;
+}
+
+/** Past this many pairs of a change and an ink rect, a change is painted again whole rather than cut to the ink. */
+const INK_CUT_LIMIT = 20_000;
+
+/**
+ * The parts of the changes (layout units) where live subtrees paint, now
+ * (\`ink\`) or when last painted (\`shown\`), both in tile units; a border
+ * alone counts as its four strips.
+ */
+function inkedChanges(
+  changes: readonly ContentRect[],
+  ink: readonly LiveInk[],
+  shown: readonly LiveInk[],
+  origin: TileOrigin
+): readonly ContentRect[] {
+  if (changes.length * (ink.length + shown.length) > INK_CUT_LIMIT) {
+    return changes;
+  }
+  const cut: ContentRect[] = [];
+  const ox = origin.originX;
+  const oy = origin.originY;
+  for (const change of changes) {
+    const left = change.left - ox;
+    const top = change.top - oy;
+    const right = change.right - ox;
+    const bottom = change.bottom - oy;
+    for (const list of [ink, shown]) {
+      for (const each of list) {
+        if (each.right <= left || each.left >= right || each.bottom <= top || each.top >= bottom) {
+          continue;
+        }
+        for (const strip of inkStrips(each)) {
+          const l = Math.max(left, strip.left);
+          const t = Math.max(top, strip.top);
+          const r = Math.min(right, strip.right);
+          const b = Math.min(bottom, strip.bottom);
+          if (r > l && b > t) {
+            cut.push({ left: l + ox, top: t + oy, right: r + ox, bottom: b + oy });
+          }
+        }
+      }
+    }
+  }
+  return cut;
+}
+
+/** Where an ink rect paints: all of it, or the four strips of a border alone. */
+function inkStrips(ink: LiveInk): readonly ContentRect[] {
+  const t = ink.ring;
+  if (t === null || ink.right - ink.left <= 4 * t || ink.bottom - ink.top <= 4 * t) {
+    return [ink];
+  }
+  const { left, top, right, bottom } = ink;
+  return [
+    { left, top, right, bottom: top + t },
+    { left, top: bottom - t, right, bottom },
+    { left, top: top + t, right: left + t, bottom: bottom - t },
+    { left: right - t, top: top + t, right, bottom: bottom - t }
+  ];
+}
+
+function sameNodes(a: readonly UiNode[], b: readonly UiNode[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The live subtrees that paint on an area, in drawing order. */

@@ -198,6 +198,40 @@ describe('surfaceLive', () => {
     expect(sent().some(tile => tile.live && filled(tile.calls, '#00f'))).toBe(true);
   });
 
+  it('paints a change to a box that paints nothing again only where its subtree paints', () => {
+    // As an overlay's root: two tiles wide and empty, a dot in each tile.
+    const live = graph.getNode('live')!;
+    graph.updateProperty('live', 'left', 0, DirtyFlags.Layout);
+    graph.updateProperty('live', 'top', 0, DirtyFlags.Layout);
+    graph.updateProperty('live', 'width', 256, DirtyFlags.Layout);
+    graph.updateProperty('live', 'height', 128, DirtyFlags.Layout);
+    graph.updateProperty('outline', 'width', 10, DirtyFlags.Layout);
+    graph.updateProperty('outline', 'height', 10, DirtyFlags.Layout);
+    const far = box('far', '#0000ff');
+    far.setProperty('left', 160);
+    far.setProperty('width', 10);
+    far.setProperty('height', 10);
+    graph.appendChild(live, far);
+    graph.markDirty(live, DirtyFlags.Children | DirtyFlags.Layout);
+    frame();
+    expect(sent().filter(tile => tile.live)).toHaveLength(2);
+    // Once more with nothing changed, so the next frame's moves are the dot's alone.
+    frame();
+    sent();
+    // A child added changes the root, whole tiles of it; what is painted again is the dots.
+    const dot = box('dot', '#00ff00');
+    dot.setProperty('left', 30);
+    dot.setProperty('width', 10);
+    dot.setProperty('height', 10);
+    graph.appendChild(live, dot);
+    graph.markDirty(live, DirtyFlags.Children | DirtyFlags.Layout);
+    frame();
+    const tiles = sent().filter(tile => tile.live);
+    expect(tiles).toHaveLength(2);
+    expect(tiles.every(tile => tile.region)).toBe(true);
+    expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
+  });
+
   it('keeps the live tiles while the page moves the camera', () => {
     frame();
     sent();
