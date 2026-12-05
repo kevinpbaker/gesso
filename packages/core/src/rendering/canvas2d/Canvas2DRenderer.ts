@@ -391,7 +391,9 @@ export class Canvas2DRenderer implements UiRenderer {
   /** A coarse copy of each surface's whole content, under its tiles (see `renderFloor`). */
   private readonly surfaceFloors = new Map<string, SurfaceFloor>();
   /** The \`surfaceLive\` subtrees under each surface's content, found again when its nodes come or go. */
-  private readonly surfaceLiveRoots = new Map<string, { content: UiNode; roots: UiNode[] }>();
+  private readonly surfaceLiveRoots = new Map<string, { content: UiNode; roots: readonly UiNode[] }>();
+  /** Nodes a walk for live subtrees has been through: a child put in since is one it has not. */
+  private liveScanned = new WeakSet<UiNode>();
   /** What each of those paints, by subtree (see \`liveInk\`), and all of it in drawing order once asked. */
   private readonly surfaceLiveInk = new Map<
     string,
@@ -2248,24 +2250,21 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private liveRoots(id: string, content: UiNode, context: RenderContext): readonly UiNode[] {
     const kept = this.surfaceLiveRoots.get(id);
-    if (kept !== undefined && kept.content === content && !this.tilesStale && !structureChanged(content, context)) {
-      return kept.roots;
+    if (kept !== undefined && kept.content === content && !this.tilesStale) {
+      // From what came and went: a board that mounts its frames a few a frame changes its structure on every
+      // frame, and walking the whole content for each costs more than the rest of the frame.
+      const moved = context.changes?.moved?.scopes?.get(content);
+      if (moved?.complete === true) {
+        const roots = updatedLiveRoots(kept.roots, content, moved.nodes, context.changes!.frame, this.liveScanned);
+        if (roots !== kept.roots) {
+          this.surfaceLiveRoots.set(id, { content, roots });
+        }
+        return roots;
+      }
     }
     const roots: UiNode[] = [];
-    const stack: UiNode[] = [];
-    for (let child = content.lastChild; child !== null; child = child.previousSibling) {
-      stack.push(child);
-    }
-    while (stack.length > 0) {
-      const node = stack.pop()!;
-      if (node.properties.get('surfaceLive') === true) {
-        roots.push(node);
-        continue;
-      }
-      for (let child = node.lastChild; child !== null; child = child.previousSibling) {
-        stack.push(child);
-      }
-    }
+    this.liveScanned = new WeakSet();
+    collectLiveRoots(content, roots, this.liveScanned, true);
     // The same subtrees found again (a node came or went inside one) keep what is known of what they paint.
     if (kept !== undefined && kept.content === content && sameNodes(kept.roots, roots)) {
       return kept.roots;
@@ -4120,24 +4119,6 @@ function applyTransformTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: Ui
   ctx.translate(-originX, -originY);
 }
 
-/**
- * Whether a node under a surface's content came or went since the last
- * frame, by the moves the layout keeps for it (\`LayoutReader.trackMoves\`);
- * true when it keeps none, or not all.
- */
-function structureChanged(content: UiNode, context: RenderContext): boolean {
-  const moved = context.changes?.moved?.scopes?.get(content);
-  if (moved === undefined || !moved.complete) {
-    return true;
-  }
-  for (const from of moved.nodes.values()) {
-    if (from.added === true || from.parent !== undefined) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /** Device pixels per content unit a surface's tiles are sharp at: half an octave a step, never below the camera's own scale. */
 function sharpLevel(camera: SurfaceMatrix): number {
   return Math.pow(2, Math.ceil(Math.log2(camera.a) * 2) / 2);
@@ -4215,6 +4196,140 @@ function inkStrips(ink: LiveInk): readonly ContentRect[] {
     { left, top: top + t, right: left + t, bottom: bottom - t },
     { left: right - t, top: top + t, right, bottom: bottom - t }
   ];
+}
+
+/**
+ * Pushes the outermost `surfaceLive` subtrees under a node, in tree
+ * order; the node itself too unless `below`. Notes each node it goes
+ * through in `scanned`, a live subtree's insides apart.
+ */
+function collectLiveRoots(node: UiNode, roots: UiNode[], scanned: WeakSet<UiNode>, below = false): void {
+  const stack: UiNode[] = [];
+  if (below) {
+    for (let child = node.lastChild; child !== null; child = child.previousSibling) {
+      stack.push(child);
+    }
+  } else {
+    stack.push(node);
+  }
+  while (stack.length > 0) {
+    const at = stack.pop()!;
+    scanned.add(at);
+    if (at.properties.get('surfaceLive') === true) {
+      roots.push(at);
+      continue;
+    }
+    for (let child = at.lastChild; child !== null; child = child.previousSibling) {
+      stack.push(child);
+    }
+  }
+}
+
+/** Whether a node is in the tree under another. */
+function attachedUnder(node: UiNode, ancestor: UiNode): boolean {
+  for (let at = node.parent; at !== null; at = at.parent) {
+    if (at === ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether `a` comes before `b` in tree order; neither holds the other. */
+function precedes(a: UiNode, b: UiNode): boolean {
+  const childOnPath = new Map<UiNode, UiNode>();
+  for (let child = a, at = a.parent; at !== null; child = at, at = at.parent) {
+    childOnPath.set(at, child);
+  }
+  for (let child = b, at = b.parent; at !== null; child = at, at = at.parent) {
+    const fromA = childOnPath.get(at);
+    if (fromA !== undefined) {
+      for (let next = fromA.nextSibling; next !== null; next = next.nextSibling) {
+        if (next === child) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * The outermost `surfaceLive` subtrees under a surface's content after
+ * a frame, from those before it: the ones taken out of the tree let go,
+ * and those under what the frame put in found and placed in tree order.
+ * A node put in is neither a move nor dirty; its parent is marked
+ * `Children`, and among that parent's children it is one no walk has
+ * been through (`scanned`). The same array when nothing came or went.
+ */
+function updatedLiveRoots(
+  roots: readonly UiNode[],
+  content: UiNode,
+  moved: ReadonlyMap<UiNode, MovedFrom>,
+  frame: UiFrame,
+  scanned: WeakSet<UiNode>
+): readonly UiNode[] {
+  let removed = false;
+  const added: UiNode[] = [];
+  for (const [node, from] of moved) {
+    // A node taken out names its parent; one moved elsewhere also does, and is in the tree again.
+    if (from.parent !== undefined) {
+      removed = true;
+    }
+    if ((from.added === true || from.parent !== undefined) && attachedUnder(node, content)) {
+      added.push(node);
+    }
+  }
+  for (const [node, flags] of frame.entries()) {
+    if ((flags & DirtyFlags.Children) === 0 || (node !== content && !attachedUnder(node, content))) {
+      continue;
+    }
+    // Marked for a child taken out as well as one put in.
+    removed = true;
+    for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+      if (!scanned.has(child)) {
+        added.push(child);
+      }
+    }
+  }
+  if (!removed && added.length === 0) {
+    return roots;
+  }
+  const putIn = new Set(added);
+  const found: UiNode[] = [];
+  for (const node of added) {
+    let walkedFromAbove = false;
+    for (let at = node.parent; at !== null && at !== content; at = at.parent) {
+      // Walked from an added ancestor, or inside a live subtree already: nothing new outermost here.
+      if (putIn.has(at) || at.properties.get('surfaceLive') === true) {
+        walkedFromAbove = true;
+        break;
+      }
+    }
+    if (!walkedFromAbove) {
+      collectLiveRoots(node, found, scanned);
+    }
+  }
+  if (!removed && found.length === 0) {
+    return roots;
+  }
+  const fresh = new Set(found);
+  const next = roots.filter(root => !fresh.has(root) && (!removed || attachedUnder(root, content)));
+  for (const root of found) {
+    let low = 0;
+    let high = next.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (precedes(next[mid]!, root)) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    next.splice(low, 0, root);
+  }
+  return sameNodes(roots, next) ? roots : next;
 }
 
 function sameNodes(a: readonly UiNode[], b: readonly UiNode[]): boolean {

@@ -69,6 +69,8 @@ describe('surfaceLive', () => {
     );
     graph = new UiGraph();
     engine = new LayoutEngine(new CharacterCountTextMeasurer());
+    // As the runtime wires it: a node taken out is a move from where it was.
+    graph.setNodeRemovedListener((node, parent) => engine.detachNode(node, parent));
     context = new RecordingCanvasContext({ transform: true });
     surface = new CanvasSurface(new FakeCanvasHost(context));
     surface.setLogicalSize(400, 300, 1);
@@ -230,6 +232,37 @@ describe('surfaceLive', () => {
     const update = renderer.takeSurfaceUpdate(engine);
     expect(update?.lists?.[0]!.ops.length).toBeGreaterThan(0);
     expect(update?.drops.length).toBeGreaterThan(0);
+  });
+
+  it('finds a live subtree put in under the content, and draws it in tree order', () => {
+    withLists();
+    frame();
+    frame();
+    listsSent();
+    const added = box('added', null);
+    added.setProperty('surfaceLive', true);
+    graph.appendChild(added, box('addedOutline', '#00ff00'));
+    const content = graph.getNode('content')!;
+    graph.insertBefore(content, added, content.firstChild);
+    // As the builder marks a parent it put a child in.
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    const calls = replayed(listsSent().lists[0]!.ops);
+    expect(fills('#0f0')).toEqual([]);
+    const green = calls.findIndex(call => call.name === 'set:fillStyle' && call.args[0] === '#0f0');
+    const blue = calls.findIndex(call => call.name === 'set:fillStyle' && call.args[0] === '#00f');
+    expect(green).toBeGreaterThanOrEqual(0);
+    expect(green).toBeLessThan(blue);
+  });
+
+  it('lets go of a live subtree taken out of the content', () => {
+    withLists();
+    frame();
+    frame();
+    listsSent();
+    graph.removeNode(graph.getNode('live')!);
+    frame();
+    expect(listsSent().lists).toEqual([{ surface: 'board', ops: [] }]);
   });
 
   it('records the lists again for the page after it lost what it held', () => {
