@@ -46,6 +46,7 @@ import { PreciseContext } from './PreciseContext';
 import { offscreenLayerCanvas, placeLayer, SCROLL_LAYER_OVERSCAN, ScrollLayerCache } from './ScrollLayers';
 import { TextRasterCache } from './TextRasterCache';
 import {
+  floorLevel,
   markTile,
   ringRects,
   TILE,
@@ -376,6 +377,8 @@ export class Canvas2DRenderer implements UiRenderer {
    * those subtrees alone, and the page draws it under its own camera.
    */
   private readonly surfaceLiveTiles = new Map<string, SurfaceTileSet>();
+  /** A coarse copy of each surface's whole content, under its tiles (see `renderFloor`). */
+  private readonly surfaceFloors = new Map<string, SurfaceFloor>();
   /** The \`surfaceLive\` subtrees under each surface's content, found again when its nodes come or go. */
   private readonly surfaceLiveRoots = new Map<string, { content: UiNode; roots: UiNode[] }>();
   /** What each of those paints, by subtree (see \`liveInk\`), and all of it in drawing order once asked. */
@@ -868,7 +871,11 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** Kept subtrees, and everything on the surface, were drawn with the fallback face. */
   fontsChanged(): void {
-    for (const set of [...this.surfaceTiles.values(), ...this.surfaceLiveTiles.values()]) {
+    for (const set of [
+      ...this.surfaceTiles.values(),
+      ...this.surfaceLiveTiles.values(),
+      ...this.surfaceFloors.values()
+    ]) {
       for (const tile of set.tiles.values()) {
         tile.stale = true;
       }
@@ -1672,11 +1679,13 @@ export class Canvas2DRenderer implements UiRenderer {
         right: left + content.box.width / camera.a,
         bottom: top + content.box.height / camera.d
       };
-      this.renderTileSet(id, node, context, view);
+      const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
+      this.renderTileSet(id, node, context, view, changed);
       const roots = this.liveRoots(id, node, context);
       const ink = this.liveInk(id, node, context, roots);
       this.renderLiveTiles(id, node, context, view, ink, this.surfaceLiveInkShown.get(id) ?? []);
       this.surfaceLiveInkShown.set(id, ink);
+      this.renderFloor(id, node, context, view, changed);
     }
     this.tileGeometry = context.changes?.geometryVersion ?? Number.NaN;
     this.tilesStale = false;
@@ -1692,14 +1701,19 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /** Brings a surface's content tiles up to date over the view (content units), and lets go of those well out of it. */
-  private renderTileSet(id: string, node: UiNode, context: RenderContext, view: ContentRect): void {
+  private renderTileSet(
+    id: string,
+    node: UiNode,
+    context: RenderContext,
+    view: ContentRect,
+    changed: ContentRect[] | 'all'
+  ): void {
     const camera = this.surfaceContents.get(id)!.camera!;
     let set = this.surfaceTiles.get(id);
     if (set === undefined) {
       set = { level: sharpLevel(camera), tiles: new Map(), outgoing: [] };
       this.surfaceTiles.set(id, set);
     }
-    const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
     this.relevel(id, set, camera);
     const level = set.level;
     for (const tile of set.tiles.values()) {
@@ -1931,6 +1945,107 @@ export class Canvas2DRenderer implements UiRenderer {
     set.outgoing = [];
   }
 
+  /**
+   * Keeps a coarse copy of a surface's whole content, less its layers,
+   * which the page shows under the layers where no tile does: a zoom out
+   * that outruns the tiles shows the content blurred instead of holes
+   * while they come in. Its level is the finest at which the content's extent takes at
+   * most `FLOOR_TILES` tiles, so it is painted once and again only where
+   * something changes.
+   *
+   * Painted only while nothing else is, the camera still and the view's
+   * tiles all in, for at most `FLOOR_PAINT_MS` a frame. A floor tile
+   * something changed on goes from the page at once while the camera is
+   * still: under a tile that now paints nothing, it would show what was
+   * there. While the camera moves it stays until it can be painted again,
+   * since a hole is worse than a stale blur.
+   */
+  private renderFloor(
+    id: string,
+    node: UiNode,
+    context: RenderContext,
+    view: ContentRect,
+    changed: ContentRect[] | 'all'
+  ): void {
+    const camera = this.surfaceContents.get(id)!.camera!;
+    const rec = context.layout.recordFor(node);
+    if (rec === undefined || !(rec.extentMaxX > rec.extentMinX) || !(rec.extentMaxY > rec.extentMinY)) {
+      return;
+    }
+    const left = rec.extentMinX - SPILL - camera.originX;
+    const top = rec.extentMinY - SPILL - camera.originY;
+    const right = rec.extentMaxX + SPILL - camera.originX;
+    const bottom = rec.extentMaxY + SPILL - camera.originY;
+    const level = floorLevel(right - left, bottom - top);
+    let floor = this.surfaceFloors.get(id);
+    if (floor === undefined || floor.level !== level) {
+      if (floor !== undefined) {
+        this.dropTileMap(floor.tiles);
+      }
+      floor = { level, tiles: new Map() };
+      this.surfaceFloors.set(id, floor);
+    }
+    const span = TILE / level;
+    const x0 = Math.floor(left / span);
+    const y0 = Math.floor(top / span);
+    const x1 = Math.floor(right / span);
+    const y1 = Math.floor(bottom / span);
+    const moving = this.surfacesMoving.has(id);
+    for (const [key, tile] of floor.tiles) {
+      if (tile.ix < x0 || tile.ix > x1 || tile.iy < y0 || tile.iy > y1) {
+        if (tile.layerId !== null) {
+          this.pendingSurfaces().drops.push(tile.layerId);
+        }
+        floor.tiles.delete(key);
+        continue;
+      }
+      if (changed === 'all') {
+        tile.stale = true;
+      } else {
+        for (const rect of changed) {
+          markTile(tile, rect, level, camera);
+        }
+      }
+      // Painted again whole: a floor tile is a blur that shows for a moment, not worth a part's walk.
+      if (tile.dirty !== null) {
+        tile.stale = true;
+        tile.dirty = null;
+      }
+      if (tile.stale && !moving && tile.layerId !== null) {
+        this.pendingSurfaces().drops.push(tile.layerId);
+        tile.layerId = null;
+      }
+    }
+    const todo: SurfaceTile[] = [];
+    for (let iy = y0; iy <= y1; iy++) {
+      for (let ix = x0; ix <= x1; ix++) {
+        const key = `${ix},${iy}`;
+        let tile = floor.tiles.get(key);
+        if (tile === undefined) {
+          tile = { ix, iy, layerId: null, stale: true, dirty: null };
+          floor.tiles.set(key, tile);
+        }
+        if (tile.stale) {
+          todo.push(tile);
+        }
+      }
+    }
+    if (todo.length === 0 || moving || this.tilesWanted) {
+      return;
+    }
+    const cx = (view.left + view.right) / 2 / span - 0.5;
+    const cy = (view.top + view.bottom) / 2 / span - 0.5;
+    todo.sort((a, b) => (a.ix - cx) ** 2 + (a.iy - cy) ** 2 - ((b.ix - cx) ** 2 + (b.iy - cy) ** 2));
+    const start = performance.now();
+    for (const [index, tile] of todo.entries()) {
+      if (index > 0 && performance.now() - start > FLOOR_PAINT_MS) {
+        this.tilesWanted = true;
+        return;
+      }
+      this.paintTile(id, node, context, level, tile, null, true);
+    }
+  }
+
   /** Lets go of a set's tiles outside these tile indices. */
   private dropOutside(set: SurfaceTileSet, x0: number, y0: number, x1: number, y1: number): void {
     for (const [key, tile] of set.tiles) {
@@ -2064,7 +2179,8 @@ export class Canvas2DRenderer implements UiRenderer {
     context: RenderContext,
     level: number,
     tile: SurfaceTile,
-    live: readonly UiNode[] | null
+    live: readonly UiNode[] | null,
+    floor = false
   ): void {
     tileDebug.tilesPainted++; // PERF-TEMP
     tile.stale = false;
@@ -2093,7 +2209,7 @@ export class Canvas2DRenderer implements UiRenderer {
       width: span,
       height: span,
       bitmap,
-      overlay: true,
+      ...(floor ? { floor: true } : { overlay: true }),
       ...(live === null ? {} : { live: true })
     });
   }
@@ -2436,6 +2552,9 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     for (const set of [...this.surfaceTiles.values(), ...this.surfaceLiveTiles.values()]) {
       this.dropTiles(set);
+    }
+    for (const floor of this.surfaceFloors.values()) {
+      this.dropTileMap(floor.tiles);
     }
   }
 
@@ -3832,6 +3951,15 @@ interface OutgoingTiles {
   readonly level: number;
   readonly tiles: Map<string, SurfaceTile>;
 }
+
+/** A surface's floor: its content's whole extent in tiles at one coarse level (see `renderFloor`). */
+interface SurfaceFloor {
+  readonly level: number;
+  readonly tiles: Map<string, SurfaceTile>;
+}
+
+/** How long a frame paints floor tiles for, past the first. */
+const FLOOR_PAINT_MS = 4;
 
 /** Past this many old tiles kept, the oldest level's go first. */
 const OUTGOING_LIMIT = 512;

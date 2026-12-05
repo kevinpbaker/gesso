@@ -15,6 +15,24 @@ export const TILE_PART_LIMIT = 0.6;
 /** Parts a tile keeps apart before they are joined into the box around them all: each part is a walk. */
 export const TILE_PARTS = 6;
 
+/** The most tiles a surface's floor takes: about half a 4K screen's pixels. */
+export const FLOOR_TILES = 64;
+/** The finest a floor is painted at, in device pixels a content unit, however small the content. */
+const FLOOR_MOST_LEVEL = 0.5;
+
+/** The finest power of two, up to `FLOOR_MOST_LEVEL`, at which an extent this large takes at most `FLOOR_TILES`. */
+export function floorLevel(width: number, height: number): number {
+  let level = FLOOR_MOST_LEVEL;
+  // One more each way: the extent seldom starts on a tile's edge.
+  while (
+    level > 1e-6 &&
+    (Math.ceil((width * level) / TILE) + 1) * (Math.ceil((height * level) / TILE) + 1) > FLOOR_TILES
+  ) {
+    level /= 2;
+  }
+  return level;
+}
+
 /** A rectangle in a surface's content units. */
 export interface ContentRect {
   left: number;

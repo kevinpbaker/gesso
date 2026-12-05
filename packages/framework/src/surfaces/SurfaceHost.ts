@@ -60,7 +60,9 @@ export class SurfaceHost {
     this.gl = this.glCanvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
-      premultipliedAlpha: true
+      premultipliedAlpha: true,
+      // Marks where tiles show, so a surface's floor fills only what they leave.
+      stencil: true
     });
     // WebKit drops a context under GPU memory pressure or when the GPU
     // resets. Kept from the default, which is never to give it back, the
@@ -158,7 +160,7 @@ export class SurfaceHost {
         hidden: false,
         texture: null,
         placed: false,
-        tier: change.live === true ? 2 : change.overlay === true ? 1 : 0,
+        tier: change.live === true ? LIVE : change.floor === true ? FLOOR : change.overlay === true ? TILE : LAYER,
         pending: null
       };
       this.layers.set(change.id, layer);
@@ -601,28 +603,47 @@ export class SurfaceHost {
       const minY = -camera.y / camera.scale;
       const maxX = minX + box.width / camera.scale;
       const maxY = minY + box.height / camera.scale;
-      // The frames first, then what the content paints besides them (names, outlines) over them, then what
-      // follows the pointer over all.
-      for (const tier of TIERS) {
+      const shows = (layer: HostLayer, tier: number): boolean =>
+        layer.tier === tier &&
+        layer.surface === surface.id &&
+        !layer.hidden &&
+        layer.placed &&
+        layer.texture !== null &&
+        layer.x <= maxX &&
+        layer.y <= maxY &&
+        layer.x + layer.width >= minX &&
+        layer.y + layer.height >= minY;
+      const drawTier = (tier: number): void => {
         for (const layer of this.layers.values()) {
-          if (
-            layer.tier !== tier ||
-            layer.surface !== surface.id ||
-            layer.hidden ||
-            !layer.placed ||
-            layer.texture === null ||
-            layer.x > maxX ||
-            layer.y > maxY ||
-            layer.x + layer.width < minX ||
-            layer.y + layer.height < minY
-          ) {
-            continue;
+          if (shows(layer, tier)) {
+            gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+            gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           }
-          gl.bindTexture(gl.TEXTURE_2D, layer.texture);
-          gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
+      };
+      // The floor where no tile shows, under all: a layer is never a hole, and the floor's copy of a kept
+      // subtree it drew directly is far coarser. Then the frames, then what the content paints besides them
+      // (names, outlines) over them, then what follows the pointer over all.
+      if ([...this.layers.values()].some(layer => shows(layer, FLOOR))) {
+        // The tiles' squares, whole, into the stencil alone: a tile clear in a place still covers the floor
+        // there, which is older and coarser than it.
+        gl.enable(gl.STENCIL_TEST);
+        gl.clearStencil(0);
+        gl.clear(gl.STENCIL_BUFFER_BIT);
+        gl.colorMask(false, false, false, false);
+        gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        drawTier(TILE);
+        gl.colorMask(true, true, true, true);
+        gl.stencilFunc(gl.EQUAL, 0, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        drawTier(FLOOR);
+        gl.disable(gl.STENCIL_TEST);
       }
+      drawTier(LAYER);
+      drawTier(TILE);
+      drawTier(LIVE);
     }
     gl.disable(gl.SCISSOR_TEST);
   }
@@ -642,8 +663,12 @@ interface HostLayer {
   hidden: boolean;
   placed: boolean;
   texture: WebGLTexture | null;
-  /** Drawn in this order: 0 a layer, 1 a tile of the content besides its layers, 2 a tile of its live subtrees. */
-  readonly tier: 0 | 1 | 2;
+  /**
+   * Drawn in this order: a tile of the content's floor where no tile
+   * shows, a layer, a tile of the content besides its layers, a tile of
+   * its live subtrees.
+   */
+  readonly tier: Tier;
   /** New pixels coming in bands, and the place they take, shown once the last band is in. */
   pending: { texture: WebGLTexture; place: { x: number; y: number; width: number; height: number } | null } | null;
 }
@@ -706,7 +731,11 @@ function perfMark(times: number[]): void {
 const UPLOAD_BUDGET_MS = 3;
 
 /** The order layers are drawn in; see `HostLayer.tier`. */
-const TIERS = [0, 1, 2] as const;
+const FLOOR = 0;
+const LAYER = 1;
+const TILE = 2;
+const LIVE = 3;
+type Tier = typeof LAYER | typeof FLOOR | typeof TILE | typeof LIVE;
 
 const LAYER_VERTEX = `#version 300 es
 in vec2 corner;

@@ -53,6 +53,12 @@ export interface SurfaceLayerUpdate {
    * follows the pointer): drawn over the other overlay tiles.
    */
   readonly live?: boolean;
+  /**
+   * A tile of the content's floor: what the content paints besides its
+   * layers, coarse and whole, drawn under the layers and only where no
+   * other tile shows.
+   */
+  readonly floor?: boolean;
 }
 
 /** One frame's change to the surfaces, with the bitmaps to transfer. */

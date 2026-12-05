@@ -47,6 +47,14 @@ describe('SurfaceUploads', () => {
     expect(uploads.pending).toBe(false);
   });
 
+  it('uploads a floor tile with the tiles, before the layers', () => {
+    const uploads = new SurfaceUploads();
+    uploads.change(layer(1, { band: { y: 0, width: 10, height: 2, last: false } }));
+    uploads.change(layer(2, { floor: true }));
+    uploads.drop(2);
+    expect(drain(uploads)).toEqual([2, 'drop 2', 1]);
+  });
+
   it('uploads the tiles of one update together, past the budget', () => {
     const uploads = new SurfaceUploads();
     uploads.change(tile(1));

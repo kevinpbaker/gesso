@@ -11,10 +11,12 @@ export type SurfaceChange = SurfaceShellUpdate['layers'][number];
  *
  * Tiles go first. A tile is at most 256² pixels, and it is what an input
  * changed (an outline, a name, a pill); behind a big layer's bands it
- * would wait several frames. A layer's changes follow in what is left of
- * the frame, at least one a frame, so a big layer still comes in. Each
- * queue keeps its own order, and a layer's changes and its drop are in
- * one queue, so what a layer shows is never applied out of turn.
+ * would wait several frames. A floor tile goes with them: the worker
+ * sends one only when it has nothing else to paint. A layer's changes
+ * follow in what is left of the frame, at least one a frame, so a big
+ * layer still comes in. Each queue keeps its own order, and a layer's
+ * changes and its drop are in one queue, so what a layer shows is never
+ * applied out of turn.
  *
  * The tiles of one update go up together, whatever they cost: a label
  * changed across several tiles shows half old and half new when they
@@ -38,7 +40,7 @@ export class SurfaceUploads {
   }
 
   change(change: SurfaceChange): void {
-    if (change.overlay === true || this.tileIds.has(change.id)) {
+    if (change.overlay === true || change.floor === true || this.tileIds.has(change.id)) {
       this.tileIds.add(change.id);
       this.tiles.push(change);
       this.tileUpdates.push(this.update);

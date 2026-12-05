@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { markTile, ringRects, TILE, tilePart, type SurfaceTile } from './SurfaceTiles';
+import { FLOOR_TILES, floorLevel, markTile, ringRects, TILE, tilePart, type SurfaceTile } from './SurfaceTiles';
 
 const origin = { originX: 100, originY: 50 };
 
@@ -69,7 +69,12 @@ describe('markTile', () => {
 
 describe('tilePart', () => {
   it('rounds out to whole pixels with one more on each side, within the tile', () => {
-    expect(tilePart({ left: 10.4, top: 0.2, right: 20.6, bottom: TILE })).toEqual({ x: 9, y: 0, width: 13, height: TILE });
+    expect(tilePart({ left: 10.4, top: 0.2, right: 20.6, bottom: TILE })).toEqual({
+      x: 9,
+      y: 0,
+      width: 13,
+      height: TILE
+    });
     expect(tilePart({ left: 5, top: 5, right: 5, bottom: 5 })).toEqual({ x: 4, y: 4, width: 2, height: 2 });
   });
 });
@@ -93,5 +98,30 @@ describe('ringRects', () => {
   it('keeps a small outline whole', () => {
     const rect = { left: 0, top: 0, right: 60, bottom: 600 };
     expect(ringRects(rect, 1, 1, 8)).toEqual([rect]);
+  });
+});
+
+describe('floorLevel', () => {
+  /** The tiles an extent takes at a level, one more each way for where it starts. */
+  function tilesAt(width: number, height: number, level: number): number {
+    return (Math.ceil((width * level) / TILE) + 1) * (Math.ceil((height * level) / TILE) + 1);
+  }
+
+  it('paints a small content at the finest floor level', () => {
+    expect(floorLevel(400, 300)).toBe(0.5);
+  });
+
+  it('halves the level until a large content fits the floor', () => {
+    // A board 20,000 by 12,000 units: at 1/8 it takes 11 by 7 tiles, at 1/16 it fits in 6 by 4.
+    const level = floorLevel(20000, 12000);
+    expect(level).toBe(1 / 16);
+    expect(tilesAt(20000, 12000, level)).toBeLessThanOrEqual(FLOOR_TILES);
+    expect(tilesAt(20000, 12000, level * 2)).toBeGreaterThan(FLOOR_TILES);
+  });
+
+  it('fits a long, thin content too', () => {
+    const level = floorLevel(100000, 500);
+    expect(tilesAt(100000, 500, level)).toBeLessThanOrEqual(FLOOR_TILES);
+    expect(tilesAt(100000, 500, level * 2)).toBeGreaterThan(FLOOR_TILES);
   });
 });

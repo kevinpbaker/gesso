@@ -390,4 +390,83 @@ describe('surfaceLive', () => {
     frame();
     expect(renderer.takeSurfaceUpdate(engine)?.drops ?? []).toEqual([]);
   });
+  /** The floor tiles one frame sent, each with the calls that painted it, and the layers it dropped. */
+  function floorSent(): { tiles: { id: number; x: number; width: number; calls: RecordedCall[] }[]; drops: number[] } {
+    const update = renderer.takeSurfaceUpdate(engine);
+    return {
+      tiles: (update?.layers ?? [])
+        .filter(layer => layer.floor === true && layer.bitmap !== undefined)
+        .map(layer => ({ id: layer.id, x: layer.x!, width: layer.width!, calls: painted.get(layer.bitmap!) ?? [] })),
+      drops: update?.drops ?? []
+    };
+  }
+
+  it('paints a coarse floor of the whole content once the view is painted', () => {
+    // Zoomed in on the content's corner, the view's tiles miss most of the frame; the floor has it all.
+    graph.updateProperty('frame', 'width', 1000, DirtyFlags.Layout);
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 8, scaleY: 8 }, DirtyFlags.Transform);
+    frame();
+    const { tiles } = floorSent();
+    expect(tiles.length).toBeGreaterThan(0);
+    // At half a device pixel a unit, a tile spans 512 units: three reach the frame's far end.
+    expect(tiles.every(tile => tile.width === 512)).toBe(true);
+    expect(Math.max(...tiles.map(tile => tile.x + tile.width))).toBeGreaterThanOrEqual(1010);
+    expect(tiles.some(tile => filled(tile.calls, '#f00'))).toBe(true);
+    expect(tiles.some(tile => filled(tile.calls, '#00f'))).toBe(false);
+  });
+
+  it('takes a floor tile off the page when something on it changes, and paints it again', () => {
+    frame();
+    const shown = floorSent().tiles.map(tile => tile.id);
+    expect(shown.length).toBeGreaterThan(0);
+    graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    frame();
+    const { tiles, drops } = floorSent();
+    expect(shown.every(id => drops.includes(id))).toBe(true);
+    expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
+  });
+
+  it('keeps a floor tile something changed on while the camera moves, and paints it once it holds still', () => {
+    frame();
+    const shown = floorSent().tiles.map(tile => tile.id);
+    renderer.surfaceMoving('board', true);
+    graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    frame();
+    // A stale blur shows where a hole would.
+    const moving = floorSent();
+    expect(moving.tiles).toEqual([]);
+    expect(shown.filter(id => moving.drops.includes(id))).toEqual([]);
+    renderer.surfaceMoving('board', false);
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    const still = floorSent();
+    expect(shown.every(id => still.drops.includes(id))).toBe(true);
+    expect(still.tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
+  });
+
+  it('paints the floor only once the tiles of a new zoom level are all in', () => {
+    graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
+    graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
+    frame();
+    floorSent();
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    const floorPerFrame: number[] = [];
+    const tilesPerFrame: number[] = [];
+    for (let i = 0; i < 40 && !floorPerFrame.some(n => n > 0); i++) {
+      frame();
+      const update = renderer.takeSurfaceUpdate(engine);
+      const layers = update?.layers ?? [];
+      floorPerFrame.push(layers.filter(layer => layer.floor === true && layer.bitmap !== undefined).length);
+      tilesPerFrame.push(layers.filter(layer => layer.overlay === true && layer.live !== true).length);
+      graph.markDirty(root, DirtyFlags.Paint);
+    }
+    // New tiles came a frame at a time first; the floor waited for the last of them.
+    expect(floorPerFrame.at(-1)).toBeGreaterThan(0);
+    expect(floorPerFrame.slice(0, -1).every(n => n === 0)).toBe(true);
+    expect(tilesPerFrame.slice(0, -1).every(n => n > 0)).toBe(true);
+    expect(tilesPerFrame.length).toBeGreaterThan(3);
+  });
 });
