@@ -296,6 +296,32 @@ describe('surfaceLive', () => {
     expect(kept.every(id => dropsPerFrame.at(-1)!.includes(id))).toBe(true);
   });
 
+  it('paints a change on every tile that shows at once, while tiles of a new level come in a few a frame', () => {
+    graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
+    graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
+    frame();
+    const old = sent()
+      .filter(tile => !tile.live)
+      .map(tile => tile.id);
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    frame();
+    const shown = [
+      ...old,
+      ...sent()
+        .filter(tile => !tile.live)
+        .map(tile => tile.id)
+    ];
+    // A label that keeps its size on screen changes like this on every frame of a zoom.
+    graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    const again = sent().filter(tile => !tile.live);
+    expect(shown.every(id => again.some(tile => tile.id === id))).toBe(true);
+    expect(again.filter(tile => !shown.includes(tile.id))).toHaveLength(1);
+  });
+
   it('paints where no old tile shows before where one does', () => {
     graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
     graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);

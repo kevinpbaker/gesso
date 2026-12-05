@@ -1714,6 +1714,16 @@ export class Canvas2DRenderer implements UiRenderer {
         markTile(tile, rect, level, camera);
       }
     }
+    if (changed !== 'all') {
+      // The old levels' tiles still show: what moved on them is painted again too, or it shows twice.
+      for (const old of set.outgoing) {
+        for (const tile of old.tiles.values()) {
+          for (const rect of changed) {
+            markTile(tile, rect, old.level, camera);
+          }
+        }
+      }
+    }
     const span = TILE / level;
     const x0 = Math.floor(view.left / span);
     const y0 = Math.floor(view.top / span);
@@ -1851,11 +1861,15 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
-   * Paints what a set needs this frame. While the camera moves or tiles
-   * of another level still show, a few a frame and one at least
-   * (\`PAINT_WHILE_MOVING\`, \`PAINT_WHILE_REPLACING\`): first where no old
-   * tile shows, then nearest the middle of the view; another frame is
-   * asked for while some wait, and once none do the old tiles go.
+   * Paints what a set needs this frame. What changed on the tiles that
+   * show is all painted, on the old levels' tiles too: a label that keeps its
+   * size on screen changes on every frame of a zoom, across several
+   * tiles, and painting some of them cuts it at a tile's edge. New
+   * tiles, while the camera moves or tiles of another level still show,
+   * go a few a frame and one at least (\`PAINT_WHILE_MOVING\`,
+   * \`PAINT_WHILE_REPLACING\`): first where no old tile shows, then nearest
+   * the middle of the view; another frame is asked for while some wait,
+   * and once none do the old tiles go.
    */
   private paintTiles(
     id: string,
@@ -1865,6 +1879,26 @@ export class Canvas2DRenderer implements UiRenderer {
     todo: TileToPaint[],
     view: ContentRect
   ): void {
+    for (const old of set.outgoing) {
+      for (const tile of old.tiles.values()) {
+        if (tile.stale) {
+          this.paintTile(id, node, context, old.level, tile, null);
+        } else if (tile.dirty !== null) {
+          this.paintTilePart(id, node, context, old.level, tile, null);
+        }
+      }
+    }
+    const whole: TileToPaint[] = [];
+    for (const each of todo) {
+      if (each.tile.layerId === null) {
+        whole.push(each);
+      } else if (each.tile.stale) {
+        this.paintTile(id, node, context, set.level, each.tile, each.roots);
+      } else {
+        this.paintTilePart(id, node, context, set.level, each.tile, each.roots);
+      }
+    }
+    todo = whole;
     const moving = this.surfacesMoving.has(id);
     const limited = set.outgoing.length > 0 || moving;
     const most = moving ? PAINT_WHILE_MOVING : PAINT_WHILE_REPLACING;
@@ -1887,11 +1921,7 @@ export class Canvas2DRenderer implements UiRenderer {
         this.tilesWanted = true;
         return;
       }
-      if (tile.stale || tile.layerId === null) {
-        this.paintTile(id, node, context, set.level, tile, roots);
-      } else {
-        this.paintTilePart(id, node, context, set.level, tile, roots);
-      }
+      this.paintTile(id, node, context, set.level, tile, roots);
       painted++;
     }
     for (const old of set.outgoing) {
