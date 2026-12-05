@@ -1818,7 +1818,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * would be four times as many. Still, they are painted sharp.
    *
    * Painted again a few a frame (\`paintTiles\`), not all in one: a view of
-   * a hundred tiles is a tenth of a second, which an input would wait
+   * a hundred tiles is a fifth of a second, which an input would wait
    * behind. The tiles it has stay on the page meanwhile, under the new
    * ones; a level changing again before they are all in keeps the oldest.
    */
@@ -1846,10 +1846,10 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
-   * Paints what a set needs this frame. While tiles of another level
-   * still show, nearest the middle of the view first, for \`RELEVEL_MS\`
-   * at most and one at least, and another frame is asked for while some
-   * wait; once none do, the old tiles are let go.
+   * Paints what a set needs this frame. While the camera moves or tiles
+   * of another level still show, nearest the middle of the view first,
+   * \`PAINT_WHILE_MOVING\` at most and one at least, and another frame is
+   * asked for while some wait; once none do, the old tiles are let go.
    */
   private paintTiles(
     id: string,
@@ -1859,8 +1859,8 @@ export class Canvas2DRenderer implements UiRenderer {
     todo: TileToPaint[],
     view: ContentRect
   ): void {
-    const replacing = set.outgoing !== null;
-    if (replacing && todo.length > 1) {
+    const limited = set.outgoing !== null || this.surfacesMoving.has(id);
+    if (limited && todo.length > 1) {
       const span = TILE / set.level;
       const cx = (view.left + view.right) / 2 / span - 0.5;
       const cy = (view.top + view.bottom) / 2 / span - 0.5;
@@ -1870,7 +1870,11 @@ export class Canvas2DRenderer implements UiRenderer {
     const start = performance.now();
     let painted = 0;
     for (const { tile, roots } of todo) {
-      if (replacing && painted > 0 && performance.now() - start > RELEVEL_MS) {
+      if (
+        limited &&
+        painted > 0 &&
+        (painted >= PAINT_WHILE_MOVING || performance.now() - start > PAINT_WHILE_MOVING_MS)
+      ) {
         this.tilesWanted = true;
         return;
       }
@@ -3781,8 +3785,13 @@ interface SurfaceTileSet {
   outgoing: Map<string, SurfaceTile> | null;
 }
 
-/** For how long a frame paints tiles at a new level while those of the old one still show. */
-const RELEVEL_MS = 8;
+/**
+ * How many tiles a frame paints while the camera moves or tiles of an old level still show, and for how long
+ * at most. Counted rather than timed alone: a tile costs little to draw on the worker and most of its cost
+ * where its pixels are made, which the frame that sends them waits for, in WebKit as long as 8 ms a tile.
+ */
+const PAINT_WHILE_MOVING = 4;
+const PAINT_WHILE_MOVING_MS = 8;
 
 /** What a tile set paints this frame: a tile, and the live subtrees it is painted from (null for the content). */
 interface TileToPaint {
