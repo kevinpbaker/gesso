@@ -1,13 +1,13 @@
 import type { SurfaceBoxUpdate } from 'gesso-core';
 
 import type {
-  SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceResetMessage,
   SurfaceCommand,
   SurfaceOptions,
   SurfaceShellUpdate
 } from './SurfaceProtocol';
+import { cameraMoved, pageTimers, reportCameras, type ReportedSurface } from './SurfaceCameraReports';
 
 /**
  * The page's side of the surfaces: one WebGL canvas under the app's
@@ -317,7 +317,7 @@ export class SurfaceHost {
     this.detach();
     cancelAnimationFrame(this.frame);
     for (const surface of this.surfaces.values()) {
-      clearTimeout(surface.stillTimer);
+      pageTimers.clear(surface.stillTimer);
     }
     this.glCanvas.remove();
   }
@@ -425,16 +425,7 @@ export class SurfaceHost {
 
   /** The camera moved here: drawn on the next frame, and the worker told then. */
   private moved(surface: HostSurface): void {
-    surface.unreported = true;
-    clearTimeout(surface.stillTimer);
-    surface.stillTimer = setTimeout(() => {
-      this.post({
-        type: 'surfaceCamera',
-        id: surface.id,
-        camera: surface.camera,
-        moving: false
-      });
-    }, STILL_MS);
+    cameraMoved(surface, this.post);
     this.requestDraw();
   }
 
@@ -537,17 +528,7 @@ export class SurfaceHost {
 
   /** Tells the worker every camera that moved since it was last told. */
   private report(): void {
-    for (const surface of this.surfaces.values()) {
-      if (surface.unreported) {
-        surface.unreported = false;
-        this.post({
-          type: 'surfaceCamera',
-          id: surface.id,
-          camera: surface.camera,
-          moving: true
-        });
-      }
-    }
+    reportCameras(this.surfaces.values(), this.post);
   }
 
   private drawFrame(): void {
@@ -650,13 +631,9 @@ export class SurfaceHost {
   }
 }
 
-interface HostSurface {
-  readonly id: string;
+interface HostSurface extends ReportedSurface {
   box: SurfaceBoxUpdate | null;
-  camera: SurfaceCamera;
   options: SurfaceOptions;
-  unreported: boolean;
-  stillTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
 interface HostLayer {
@@ -725,8 +702,6 @@ function perfMark(times: number[]): void {
 }
 (globalThis as unknown as { __surfaceStats: typeof perfStats }).__surfaceStats = perfStats;
 
-/** How long the camera holds still before the worker is told it has stopped, to draw it sharp. */
-const STILL_MS = 150;
 
 /** Milliseconds of texture uploads a frame takes on, past the first. */
 const UPLOAD_BUDGET_MS = 3;
