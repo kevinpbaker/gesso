@@ -1080,6 +1080,9 @@ export class Canvas2DRenderer implements UiRenderer {
   // -------------------------------------------------------------------------
 
   private renderNode(node: UiNode, context: RenderContext, ctx: Canvas2DContext, cull: boolean, lifted: boolean): void {
+    if (this.tileMode) {
+      tileDebug.tileNodes++; // PERF-TEMP
+    }
     const rec = context.layout.recordFor(node);
     if (rec === undefined) {
       return;
@@ -1105,6 +1108,9 @@ export class Canvas2DRenderer implements UiRenderer {
     // doesn't clip lets an absolute child stand anywhere.
     if (cull && !this.extentVisible(node, rec)) {
       return;
+    }
+    if (this.tileMode) {
+      tileDebug.tileDrawn++; // PERF-TEMP
     }
     if (!this.tileMode && node.properties.get('rasterize') === true) {
       tileDebug.rasterizeSeen++; // PERF-TEMP
@@ -1709,25 +1715,26 @@ export class Canvas2DRenderer implements UiRenderer {
    * every pixel of each tile it touches.
    */
   private paintTilePart(surface: string, content: UiNode, context: RenderContext, level: number, tile: SurfaceTile): void {
-    const dirty = tile.dirty!;
+    const parts = tile.dirty!;
     tile.dirty = null;
     const camera = this.surfaceContents.get(surface)?.camera;
     if (camera === null || camera === undefined || tile.layerId === null) {
       return;
     }
     tileDebug.partsPainted++; // PERF-TEMP
-    const part = tilePart(dirty);
-    if (part === null) {
-      return;
-    }
-    tileDebug.partPixels += part.width * part.height; // PERF-TEMP
-    const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, part);
-    if (bitmap === null) {
-      return;
-    }
     const pending = this.pendingSurfaces();
-    pending.transfer.push(bitmap);
-    pending.layers.push({ id: tile.layerId, surface, bitmap, region: { x: part.x, y: part.y }, overlay: true });
+    for (const dirty of parts) {
+      const part = tilePart(dirty);
+      if (part === null) {
+        continue;
+      }
+      tileDebug.partPixels += part.width * part.height; // PERF-TEMP
+      const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, part);
+      if (bitmap !== null) {
+        pending.transfer.push(bitmap);
+        pending.layers.push({ id: tile.layerId, surface, bitmap, region: { x: part.x, y: part.y }, overlay: true });
+      }
+    }
   }
 
   private dropTiles(set: SurfaceTileSet): void {
@@ -3367,6 +3374,8 @@ const tileDebug = {
   maxTileMs: 0,
   partsPainted: 0,
   partPixels: 0,
+  tileNodes: 0,
+  tileDrawn: 0,
   allStale: 0
 };
 

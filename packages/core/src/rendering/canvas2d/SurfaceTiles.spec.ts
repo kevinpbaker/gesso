@@ -14,20 +14,43 @@ describe('markTile', () => {
     // Level 2: the tile spans content x 128–256 past the origin; the rect is 10 units wide at 150.
     markTile(t, { left: 100 + 150, top: 50 + 20, right: 100 + 160, bottom: 50 + 30 }, 2, origin);
     expect(t.stale).toBe(false);
-    expect(t.dirty).toEqual({ left: 44, top: 40, right: 64, bottom: 60 });
+    expect(t.dirty).toEqual([{ left: 44, top: 40, right: 64, bottom: 60 }]);
   });
 
-  it('joins changes into the box around them', () => {
+  it('keeps changes that do not overlap apart, and joins those that do', () => {
     const t = tile();
     markTile(t, { left: 110, top: 60, right: 120, bottom: 70 }, 1, origin);
     markTile(t, { left: 200, top: 100, right: 210, bottom: 120 }, 1, origin);
-    expect(t.dirty).toEqual({ left: 10, top: 10, right: 110, bottom: 70 });
+    expect(t.dirty).toEqual([
+      { left: 10, top: 10, right: 20, bottom: 20 },
+      { left: 100, top: 50, right: 110, bottom: 70 }
+    ]);
+    // Overlapping both: all three become one.
+    markTile(t, { left: 115, top: 65, right: 205, bottom: 105 }, 1, origin);
+    expect(t.dirty).toEqual([{ left: 10, top: 10, right: 110, bottom: 70 }]);
+  });
+
+  it('keeps an outline inside one tile as its four edges', () => {
+    const t = tile();
+    for (const strip of ringRects({ left: 120, top: 70, right: 320, bottom: 270 }, 1, 1, 8)) {
+      markTile(t, strip, 1, origin);
+    }
+    expect(t.stale).toBe(false);
+    expect(t.dirty).toHaveLength(4);
+  });
+
+  it('joins the parts into one past the limit of parts', () => {
+    const t = tile();
+    for (let i = 0; i < 7; i++) {
+      markTile(t, { left: 100 + i * 20, top: 50, right: 105 + i * 20, bottom: 55 }, 1, origin);
+    }
+    expect(t.dirty).toEqual([{ left: 0, top: 0, right: 125, bottom: 5 }]);
   });
 
   it('clips a change to the tile and leaves a tile it misses alone', () => {
     const t = tile();
     markTile(t, { left: 0, top: 0, right: 110, bottom: 60 }, 1, origin);
-    expect(t.dirty).toEqual({ left: 0, top: 0, right: 10, bottom: 10 });
+    expect(t.dirty).toEqual([{ left: 0, top: 0, right: 10, bottom: 10 }]);
     const missed = tile(3, 3);
     markTile(missed, { left: 0, top: 0, right: 110, bottom: 60 }, 1, origin);
     expect(missed.dirty).toBeNull();

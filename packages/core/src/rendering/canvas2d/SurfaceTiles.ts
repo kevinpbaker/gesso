@@ -12,6 +12,9 @@ export const TILE = 256;
 /** Past this share of a tile's pixels, a change paints the whole tile again: one walk, and no part to cut. */
 export const TILE_PART_LIMIT = 0.6;
 
+/** Parts a tile keeps apart before they are joined into the box around them all: each part is a walk. */
+export const TILE_PARTS = 6;
+
 /** A rectangle in a surface's content units. */
 export interface ContentRect {
   left: number;
@@ -35,8 +38,11 @@ export interface SurfaceTile {
   layerId: number | null;
   /** The whole tile is to be painted again. */
   stale: boolean;
-  /** The part of it to be painted again, in its device pixels; null when none. */
-  dirty: TileRect | null;
+  /**
+   * The parts of it to be painted again, in its device pixels, apart
+   * where they do not overlap (an outline's four edges); null when none.
+   */
+  dirty: TileRect[] | null;
 }
 
 /** Where a surface's content node lies in layout, which its tiles' units start from. */
@@ -47,8 +53,8 @@ export interface TileOrigin {
 
 /**
  * Adds what a rect in layout units covers of a tile, painted at `level`
- * device pixels a content unit, to the part of it painted again: the
- * whole tile once that part is most of it.
+ * device pixels a content unit, to the parts of it painted again: joined
+ * to a part it overlaps, and the whole tile once the parts are most of it.
  */
 export function markTile(tile: SurfaceTile, rect: ContentRect, level: number, origin: TileOrigin): void {
   if (tile.stale) {
@@ -61,15 +67,39 @@ export function markTile(tile: SurfaceTile, rect: ContentRect, level: number, or
   if (right <= left || bottom <= top) {
     return;
   }
-  const dirty = tile.dirty ?? (tile.dirty = { left, top, right, bottom });
-  dirty.left = Math.min(dirty.left, left);
-  dirty.top = Math.min(dirty.top, top);
-  dirty.right = Math.max(dirty.right, right);
-  dirty.bottom = Math.max(dirty.bottom, bottom);
-  if ((dirty.right - dirty.left) * (dirty.bottom - dirty.top) > TILE_PART_LIMIT * TILE * TILE) {
+  const parts = tile.dirty ?? (tile.dirty = []);
+  let added: TileRect = { left, top, right, bottom };
+  // Joined with every part it overlaps, and those with what they then overlap, so no pixel is painted twice.
+  // Parts that only touch stay apart: an outline's edges meet at its corners.
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i]!;
+    if (part.left < added.right && added.left < part.right && part.top < added.bottom && added.top < part.bottom) {
+      added = join(added, part);
+      parts.splice(i, 1);
+      i = parts.length;
+    }
+  }
+  parts.push(added);
+  if (parts.length > TILE_PARTS) {
+    tile.dirty = [parts.reduce(join)];
+  }
+  let area = 0;
+  for (const part of tile.dirty) {
+    area += (part.right - part.left) * (part.bottom - part.top);
+  }
+  if (area > TILE_PART_LIMIT * TILE * TILE) {
     tile.stale = true;
     tile.dirty = null;
   }
+}
+
+function join(a: TileRect, b: TileRect): TileRect {
+  return {
+    left: Math.min(a.left, b.left),
+    top: Math.min(a.top, b.top),
+    right: Math.max(a.right, b.right),
+    bottom: Math.max(a.bottom, b.bottom)
+  };
 }
 
 /**
