@@ -427,7 +427,12 @@ export class SurfaceHost {
     const changed =
       at === null || camera === undefined
         ? this.hover.move(null, 0, 0, performance.now())
-        : this.hover.move(at.surface.id, (at.x - camera.x) / camera.scale, (at.y - camera.y) / camera.scale, performance.now());
+        : this.hover.move(
+            at.surface.id,
+            (at.x - camera.x) / camera.scale,
+            (at.y - camera.y) / camera.scale,
+            performance.now()
+          );
     if (!changed) {
       return;
     }

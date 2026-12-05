@@ -22,7 +22,26 @@ describe('HoverMatrix', () => {
 
 describe('pickHoverBox', () => {
   const unclipped = [-Infinity, -Infinity, Infinity, Infinity];
-  const boxes = new Float64Array([0, 0, 100, 100, ...unclipped, 10, 10, 50, 50, ...unclipped, 40, 40, 90, 90, 0, 0, 60, 60]);
+  const boxes = new Float64Array([
+    0,
+    0,
+    100,
+    100,
+    ...unclipped,
+    10,
+    10,
+    50,
+    50,
+    ...unclipped,
+    40,
+    40,
+    90,
+    90,
+    0,
+    0,
+    60,
+    60
+  ]);
 
   it('finds the last box under the point, which is the one on top', () => {
     expect(pickHoverBox(boxes, 20, 20)).toBe(1);

@@ -2201,7 +2201,9 @@ export class Canvas2DRenderer implements UiRenderer {
       const ops = list.refused ? [] : roots.flatMap(root => (hovering(root) ? [] : (list.byRoot.get(root) ?? [])));
       const hoverOps = list.refused ? [] : roots.flatMap(root => (hovering(root) ? (list.byRoot.get(root) ?? []) : []));
       if (ops.length + hoverOps.length > 0 || (list.sent?.length ?? 1) > 0) {
-        (this.pendingSurfaces().lists ??= []).push(hoverOps.length > 0 ? { surface: id, ops, hoverOps } : { surface: id, ops });
+        (this.pendingSurfaces().lists ??= []).push(
+          hoverOps.length > 0 ? { surface: id, ops, hoverOps } : { surface: id, ops }
+        );
         list.sent = ops.length + hoverOps.length > 0 ? [...ops, ...hoverOps] : [];
       }
     }
@@ -2329,7 +2331,6 @@ export class Canvas2DRenderer implements UiRenderer {
     }
   }
 
-
   /** A `surfaceHover` subtree's boxes, in the units its surface's tiles are laid on. */
   private hoverBoxesOf(
     root: UiNode,
@@ -2348,7 +2349,6 @@ export class Canvas2DRenderer implements UiRenderer {
       pointerEventsOf(root.parent) === 'none'
     );
   }
-
 
   /**
    * The `surfaceLive` subtrees under a surface's content, outermost only,
