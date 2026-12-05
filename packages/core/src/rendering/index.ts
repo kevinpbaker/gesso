@@ -87,6 +87,7 @@ export { registerFontStack, fontStackFor, bumpFontStack, clearFontStacks } from 
 export type { TextLinePlacement, PlacedTextRun, TextRunRect, CanvasTextStyle, SpanPaint } from './TextRenderer';
 export type { PaintBoxShadow, PaintTextSpan } from './PaintState';
 export type { UiRenderer, RendererBackend } from './UiRenderer';
+export type { SurfaceBoxUpdate, SurfaceFrameUpdate, SurfaceLayerUpdate } from './SurfaceLayers';
 export { WebGPURenderer } from './webgpu/WebGPURenderer';
 export type { WebGPURendererOptions, RenderHooks, DrawStats, CapturedFrame } from './webgpu/WebGPURenderer';
 export { createWebGPUSurface, WebGPUSurface } from './webgpu/WebGPUSurface';

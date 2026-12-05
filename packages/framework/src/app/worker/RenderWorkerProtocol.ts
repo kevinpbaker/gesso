@@ -18,6 +18,12 @@ import type { ColorScheme, ColorSchemePreference } from '../colorScheme';
 import type { ShellFileRequest, ShellFileResult, ShellStorageOp, ShellStorageResult } from '../ShellService';
 import type { FramePhaseTimings, GpuStageTimings, RendererChoice } from '../GessoRuntime';
 import type { IslandShellMessage, IslandUpdate } from '../../islands/IslandProtocol';
+import type {
+  SurfaceCameraMessage,
+  SurfaceCommand,
+  SurfaceResetMessage,
+  SurfaceShellUpdate
+} from '../../surfaces/SurfaceProtocol';
 
 /**
  * Messages the main-thread shell sends to the render worker.
@@ -326,6 +332,8 @@ export type ShellToRuntimeMessage =
    * or had its form submitted from the page. See `IslandProtocol.ts`.
    */
   | IslandShellMessage
+  | SurfaceCameraMessage
+  | SurfaceResetMessage
   | { type: 'dispose' };
 
 /**
@@ -557,7 +565,11 @@ export type RuntimeToShellMessage =
    * focus. Sent after layout and before paint, so it leaves for the main
    * thread as early as it can; see `IslandService`.
    */
-  | { type: 'islands'; update: IslandUpdate };
+  | { type: 'islands'; update: IslandUpdate }
+  /** This frame's change to the surfaces' layers, their bitmaps transferred; see \`SurfaceHost\`. */
+  | { type: 'surfaces'; update: SurfaceShellUpdate }
+  /** A surface's camera moved, configured or dragged by the app; see \`SurfaceView\`. */
+  | { type: 'surfaceCommand'; command: SurfaceCommand };
 
 /**
  * The set of shell messages that carry a user input.

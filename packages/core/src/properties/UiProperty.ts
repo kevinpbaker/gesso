@@ -1678,6 +1678,34 @@ export const UiProperties = {
   }),
 
   /**
+   * Hands this box's area to the page as a pannable, zoomable surface
+   * with this id. The page draws the box's background and the kept
+   * pixels of the \`rasterize\` subtrees under its \`surfaceContent\`
+   * descendant, under a camera it moves itself, so a pan or a zoom never
+   * waits for this thread. What else the subtree paints is drawn on the
+   * canvas, over them. Canvas2D in a render worker only; elsewhere it is
+   * an ordinary box. See \`surfaces/\` in gesso-framework.
+   */
+  surface: defineProperty<string | undefined>({
+    name: 'surface',
+    defaultValue: undefined,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
+   * The child of a \`surface\` that the camera moves: what it lays out is
+   * in surface units, and its transform is the camera this thread last
+   * heard of.
+   */
+  surfaceContent: defineProperty<boolean>({
+    name: 'surfaceContent',
+    defaultValue: false,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
    * Hold this subtree while it cannot be read: out of view, or drawn
    * smaller than `belowScale` of its size (a frame on a board zoomed
    * far out). Held, nothing in it is laid out, described or drawn again,

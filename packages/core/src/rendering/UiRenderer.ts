@@ -1,3 +1,4 @@
+import type { SurfaceFrameUpdate } from './SurfaceLayers';
 import type { UiNode } from '../graph/UiNode';
 import type { LayoutReader, RenderContext } from './RenderContext';
 
@@ -60,5 +61,19 @@ export interface UiRenderer {
    * then, though no frame comes; false when it has nothing to make.
    */
   prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
+
+  /**
+   * What changed for the page's surfaces since the last call (see the
+   * \`surface\` property): their boxes, their layers' places and new
+   * pixels, and the layers gone. Null when nothing did. Canvas2D only.
+   */
+  /**
+   * Whether the page is moving a surface's camera: while it is, what
+   * the surface shows is stretched rather than painted at each scale.
+   */
+  surfaceMoving?(id: string, moving: boolean): void;
+  /** The page lost the layers it held; they are sent again. */
+  surfaceReset?(): void;
+  takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;
   dispose(): void;
 }

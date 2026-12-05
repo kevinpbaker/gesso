@@ -59,6 +59,13 @@ export class RasterCache {
   /** The frame's own size in device pixels; nothing larger is kept. */
   private surfacePixels = Infinity;
   private wanted: number | undefined = undefined;
+  /**
+   * Whether the last `draw` held a surface's layer back for the frame's
+   * budget: nothing kept to show yet, and the frame after draws it.
+   */
+  deferred = false;
+  /** Told when a node's kept pixels are let go, so a surface's page lets go of its copy too. */
+  onDrop: ((node: UiNode) => void) | null = null;
   /** Copies, draws into the cache, and draws left to the frame, since the last reset. For budget specs. */
   readonly stats = { copied: 0, drawn: 0, direct: 0 };
 
@@ -156,8 +163,24 @@ export class RasterCache {
     node: UiNode,
     rec: LayoutRecord,
     now: number,
-    paint: (target: Canvas2DContext, width: number, height: number) => boolean
+    paint: (target: Canvas2DContext, width: number, height: number) => boolean,
+    /**
+     * False when what is kept goes to the page rather than onto this frame
+     * (a surface's layer): kept, sharpened and budgeted the same, and not
+     * copied. Not bound by the frame's own size either, since the page,
+     * not this frame, shows it.
+     */
+    copy = true,
+    /**
+     * For a layer: whether it is on screen (`visible`) or only near it
+     * (`near`), and so how much of the frame drawing it anew may take.
+     * Over that, an out-of-date layer keeps what it shows and a new one
+     * waits, so a board that comes into view a hundred frames at once
+     * fills in over a few frames instead of holding up one for seconds.
+     */
+    budget: LayerBudget = 'none'
   ): boolean {
+    this.deferred = false;
     const m = ctx.getTransform?.();
     if (m === undefined || m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) {
       return false;
@@ -169,7 +192,7 @@ export class RasterCache {
       return false;
     }
     const { left, top, width, height } = areaOf(rec);
-    if (!this.fits(width, height, m.a, m.d)) {
+    if (!this.fits(width, height, m.a, m.d, !copy)) {
       // What it kept at a smaller scale stays, to be stretched when the
       // zoom comes back out: drawn anew, every frame it holds would be
       // drawn on one step.
@@ -202,6 +225,17 @@ export class RasterCache {
           return false;
         }
       }
+      const pixels = (Math.ceil(width * m.a) + 1) * (Math.ceil(height * m.d) + 1);
+      if (budget !== 'none' && !this.mayDraw(budget, pixels, entry?.cost ?? 0)) {
+        this.want(now + 1);
+        if (entry !== undefined) {
+          entry.used = this.frame;
+          return true;
+        }
+        this.deferred = true;
+        return false;
+      }
+      const started = this.clock();
       const drawn = this.redraw(
         node,
         entry,
@@ -217,6 +251,10 @@ export class RasterCache {
         height,
         paint
       );
+      if (budget !== 'none') {
+        this.spent += pixels;
+        this.spentMs += this.clock() - started;
+      }
       if (drawn === null) {
         this.stats.direct++;
         return false;
@@ -228,6 +266,9 @@ export class RasterCache {
     }
     const raster = entry!;
     raster.used = this.frame;
+    if (!copy) {
+      return true;
+    }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (sameScale(raster.scaleX, m.a) && sameScale(raster.scaleY, m.d)) {
@@ -307,6 +348,11 @@ export class RasterCache {
     return true;
   }
 
+  /** What is kept for a node, for a surface's layer to show; undefined when nothing is. */
+  keptFor(node: UiNode): KeptRaster | undefined {
+    return this.entries.get(node);
+  }
+
   /** Whether the node has pixels kept, up to date or not. */
   has(node: UiNode): boolean {
     return this.entries.has(node);
@@ -318,7 +364,7 @@ export class RasterCache {
    * it would hold is drawn again at every step of the zoom that made it
    * so large.
    */
-  private fits(width: number, height: number, scaleX: number, scaleY: number): boolean {
+  private fits(width: number, height: number, scaleX: number, scaleY: number, unbounded = false): boolean {
     if (!(width > 0) || !(height > 0)) {
       return false;
     }
@@ -326,7 +372,10 @@ export class RasterCache {
     const canvasHeight = Math.ceil(height * scaleY) + 1;
     const pixels = canvasWidth * canvasHeight;
     return (
-      canvasWidth <= MAX_SIDE && canvasHeight <= MAX_SIDE && pixels <= MAX_RASTER_PIXELS && pixels <= this.surfacePixels
+      canvasWidth <= MAX_SIDE &&
+      canvasHeight <= MAX_SIDE &&
+      pixels <= MAX_RASTER_PIXELS &&
+      (unbounded || pixels <= this.surfacePixels)
     );
   }
 
@@ -399,6 +448,15 @@ export class RasterCache {
     // Not yet, or not this frame: asked for when it will be.
     this.want(settled ? now + 1 : entry.seenAt + this.settleMs);
     return entry;
+  }
+
+  /** Whether a layer drawn anew still fits the frame: always the first, then by what the frame has spent. */
+  private mayDraw(budget: LayerBudget, pixels: number, cost: number): boolean {
+    if (this.spent === 0) {
+      return true;
+    }
+    const ms = budget === 'visible' ? SETTLED_MS : MOVING_MS;
+    return this.spentMs + cost <= ms && this.spent + pixels <= SETTLED_PIXELS;
   }
 
   private want(at: number): void {
@@ -483,6 +541,7 @@ export class RasterCache {
     entry.width = width;
     entry.height = height;
     entry.stale = false;
+    entry.version++;
     this.stats.drawn++;
     if (!kept) {
       entry.directUntil = this.frame + DIRECT_FRAMES;
@@ -508,6 +567,7 @@ export class RasterCache {
 
   private drop(node: UiNode, entry: Raster): void {
     this.entries.delete(node);
+    this.onDrop?.(node);
     this.pixels -= entry.canvasWidth * entry.canvasHeight;
     // A canvas's pixels are freed with it; shrinking it first frees them now.
     entry.host.width = 0;
@@ -515,8 +575,26 @@ export class RasterCache {
   }
 }
 
+/** What a surface's layer reads of a kept subtree: its pixels, and where and at what scale they were drawn. */
+/** How much of a frame drawing a surface's layer anew may take; `none` for a subtree copied onto the frame. */
+export type LayerBudget = 'none' | 'visible' | 'near';
+
+export interface KeptRaster {
+  readonly host: CanvasHost;
+  readonly canvasWidth: number;
+  readonly canvasHeight: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly fractionX: number;
+  readonly fractionY: number;
+  readonly left: number;
+  readonly top: number;
+  /** Counts the times it was drawn: a layer sends its pixels again when this moves. */
+  readonly version: number;
+}
+
 /** One subtree as pixels, and what they were drawn for. */
-class Raster {
+class Raster implements KeptRaster {
   readonly ctx: PreciseContext;
   canvasWidth = 0;
   canvasHeight = 0;
@@ -541,6 +619,7 @@ class Raster {
   directUntil = 0;
   /** How long its subtree's walk took the last time it was drawn, in milliseconds. */
   cost = 0;
+  version = 0;
 
   constructor(
     readonly host: CanvasHost,

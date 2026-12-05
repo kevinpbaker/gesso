@@ -36,6 +36,7 @@ import { EditingProxy, readClipboard, writeClipboard, writeClipboardImage } from
 import { SemanticsMirror } from '../SemanticsMirror';
 import type { IslandRegistration } from '../../islands/islandToken';
 import type { IslandHost } from '../../islands/IslandHost';
+import { SurfaceHost } from '../../surfaces/SurfaceHost';
 import type { IslandUpdate } from '../../islands/IslandProtocol';
 import { performShellStorage } from '../shellStorage';
 import { observeColorScheme, type ColorScheme, type ColorSchemePreference } from '../colorScheme';
@@ -502,6 +503,7 @@ export class WorkerApp {
   private mirror: SemanticsMirror | null = null;
   /** The DOM islands' host, once its module has loaded; see `islands`. */
   private islandHost: IslandHost | null = null;
+  private surfaceHost: SurfaceHost | null = null;
   /** Island updates that arrived before the host's module did, in order. */
   private heldIslands: IslandUpdate[] | null = null;
   /** `attachInput`'s own wheel and hover handlers, for input over an island's element. */
@@ -641,6 +643,8 @@ export class WorkerApp {
     canvas.tabIndex = 0;
     element.appendChild(canvas);
     this.canvas = canvas;
+    // Under the canvas, and before the input listeners, so a wheel over a surface is the page's first.
+    this.surfaceHost = new SurfaceHost(element, canvas, message => this.post(message));
 
     if (typeof canvas.transferControlToOffscreen !== 'function') {
       throw new Error(
@@ -1197,6 +1201,8 @@ export class WorkerApp {
     this.proxy = null;
     this.islandHost?.dispose();
     this.islandHost = null;
+    this.surfaceHost?.dispose();
+    this.surfaceHost = null;
     this.heldIslands = null;
     this.mirror?.dispose();
     this.mirror = null;
@@ -1455,6 +1461,14 @@ export class WorkerApp {
     }
     if (message.type === 'semantics') {
       this.mirror?.apply(message.update);
+      return;
+    }
+    if (message.type === 'surfaces') {
+      this.surfaceHost?.apply(message.update);
+      return;
+    }
+    if (message.type === 'surfaceCommand') {
+      this.surfaceHost?.command(message.command);
       return;
     }
     if (message.type === 'islands') {

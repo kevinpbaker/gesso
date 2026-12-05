@@ -1,3 +1,4 @@
+import { surfaces } from '../../surfaces/SurfaceRegistry';
 import type { FrameworkChild } from '../../ComponentElement';
 import { AgentActivityService } from '../AgentActivityService';
 import { createComponent } from '../../createComponent';
@@ -62,7 +63,7 @@ interface WorkerRejectionEvent {
  */
 interface WorkerGlobal {
   onmessage: ((event: MessageEvent<ShellToRuntimeMessage>) => void) | null;
-  postMessage(message: RuntimeToShellMessage): void;
+  postMessage(message: RuntimeToShellMessage, transfer?: Transferable[]): void;
   addEventListener(type: 'error', listener: (event: WorkerErrorEvent) => void): void;
   addEventListener(type: 'unhandledrejection', listener: (event: WorkerRejectionEvent) => void): void;
 }
@@ -778,6 +779,13 @@ export class RenderWorkerApp {
       case 'islandSubmit':
         runtime.applyIslandMessage(message);
         break;
+      case 'surfaceCamera':
+        surfaces.receive(message);
+        runtime.surfaceMoving(message.id, message.moving);
+        break;
+      case 'surfaceReset':
+        runtime.surfaceReset();
+        break;
       case 'dispose':
         this.setConsoleForwarding(false);
         runtime.dispose();
@@ -900,6 +908,10 @@ export class RenderWorkerApp {
     this.runtime.onIslands(update => {
       this.host.postMessage({ type: 'islands', update });
     });
+    this.runtime.onSurfaces(({ transfer, ...update }) => {
+      this.host.postMessage({ type: 'surfaces', update }, transfer);
+    });
+    surfaces.attach(command => this.host.postMessage({ type: 'surfaceCommand', command }));
     this.runtime.onAudioRequest(request => {
       this.host.postMessage({ type: 'audio', request });
     });

@@ -133,7 +133,8 @@ import {
   type UiPointer,
   type ScrollAnchor,
   writeOverrideProperty,
-  clearOverrideProperty
+  clearOverrideProperty,
+  type SurfaceFrameUpdate
 } from 'gesso-core';
 import { createComponent } from '../createComponent';
 import { OverlayLayer } from '../overlay/OverlayLayer';
@@ -1975,6 +1976,43 @@ export class GessoRuntime {
     this.islandListener = listener;
     if (listener !== null) {
       this.requestRepaint();
+    }
+  }
+
+  /**
+   * Receives what changed for the page's surfaces (see the \`surface\`
+   * property) after each frame and each turn between frames, with the
+   * bitmaps to transfer.
+   */
+  onSurfaces(listener: ((update: SurfaceFrameUpdate) => void) | null): void {
+    this.surfaceListener = listener;
+  }
+
+  private surfaceListener: ((update: SurfaceFrameUpdate) => void) | null = null;
+
+  /** The page lost its surfaces' layers (a GPU context reset): sent again on the next frame. */
+  surfaceReset(): void {
+    this.renderer.surfaceReset?.();
+    if (this.root !== undefined) {
+      this.graph.markDirty(this.root, DirtyFlags.Paint);
+    }
+  }
+
+  /** The page started or stopped moving a surface's camera; stopped, the surface is painted sharp at its scale. */
+  surfaceMoving(id: string, moving: boolean): void {
+    this.renderer.surfaceMoving?.(id, moving);
+    if (!moving && this.root !== undefined) {
+      this.graph.markDirty(this.root, DirtyFlags.Paint);
+    }
+  }
+
+  private sendSurfaces(): void {
+    if (this.surfaceListener === null || this.renderer.takeSurfaceUpdate === undefined) {
+      return;
+    }
+    const update = this.renderer.takeSurfaceUpdate(this.engine);
+    if (update !== null) {
+      this.surfaceListener(update);
     }
   }
 
@@ -4695,6 +4733,7 @@ export class GessoRuntime {
         })
     );
     this.updateHolds(frame, laidOut);
+    this.sendSurfaces();
     if (overlay !== null) {
       if (laidOut) {
         this.sendInspection();
@@ -4874,6 +4913,7 @@ export class GessoRuntime {
         return;
       }
       const more = this.renderer.prepareAhead!(this.engine, now() + AHEAD_MS);
+      this.sendSurfaces();
       if (more === true) {
         this.scheduleAhead();
       } else if (typeof more === 'number') {

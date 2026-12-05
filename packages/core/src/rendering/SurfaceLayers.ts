@@ -1,0 +1,46 @@
+/**
+ * What a renderer hands the page for its surfaces (see the `surface`
+ * property): each surface's box and background, and the kept pixels of
+ * the subtrees in it, placed in surface units, for the page to show under
+ * a camera it moves itself. Plain data and transferred bitmaps.
+ */
+
+/** A surface's box on the canvas, in CSS pixels, and the colour the page fills it with. */
+export interface SurfaceBoxUpdate {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** A CSS colour, or null for none. */
+  readonly background: string | null;
+}
+
+/**
+ * One layer: where its pixels lie in its surface's units, and the pixels
+ * themselves when they changed. `hidden` while the canvas draws it
+ * directly instead (zoomed past what can be kept).
+ */
+export interface SurfaceLayerUpdate {
+  readonly id: number;
+  readonly surface: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly bitmap?: ImageBitmap;
+  readonly hidden?: boolean;
+  /**
+   * A tile of what the surface's content paints besides its layers
+   * (names, outlines, chips): drawn over every layer, in the same units.
+   */
+  readonly overlay?: boolean;
+}
+
+/** One frame's change to the surfaces, with the bitmaps to transfer. */
+export interface SurfaceFrameUpdate {
+  readonly surfaces: SurfaceBoxUpdate[];
+  readonly layers: SurfaceLayerUpdate[];
+  readonly drops: number[];
+  readonly transfer: Transferable[];
+}

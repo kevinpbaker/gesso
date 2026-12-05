@@ -460,7 +460,7 @@ const box = { left: 0, top: 0, right: 0, bottom: 0 };
  * corners, and the box becomes the one that holds them; a zero scale
  * collapses it, which is nothing drawn.
  */
-function placeThrough(
+export function placeThrough(
   raw: unknown,
   rec: { x: number; y: number; stickyOffsetX: number; stickyOffsetY: number },
   into: typeof box

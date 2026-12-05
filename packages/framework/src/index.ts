@@ -268,6 +268,17 @@ export {
   type NativeInputIslandEvent
 } from './islands/nativeInput';
 export { Island, IslandController, islandController, type IslandProps } from './islands/Island';
+export { SurfaceView, surfaceView, type SurfaceRegistry } from './surfaces/SurfaceRegistry';
+export type {
+  SurfaceCamera,
+  SurfaceCameraMessage,
+  SurfaceResetMessage,
+  SurfaceCommand,
+  SurfaceDots,
+  SurfaceGestures,
+  SurfaceOptions,
+  SurfaceShellUpdate
+} from './surfaces/SurfaceProtocol';
 export { IslandService, type IslandHandle, type IslandSpec } from './islands/IslandService';
 export type {
   IslandMount,
