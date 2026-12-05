@@ -1116,7 +1116,11 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.tileMode) {
       tileDebug.tileDrawn++; // PERF-TEMP
     }
-    if ((this.tileMode || this.surfaceCamera !== null) && !this.drawingLive && node.properties.get('surfaceLive') === true) {
+    if (
+      (this.tileMode || this.surfaceCamera !== null) &&
+      !this.drawingLive &&
+      node.properties.get('surfaceLive') === true
+    ) {
       // Not on a tile; on the canvas once the content's walk is done, unless the page is moving the camera.
       if (!this.tileMode && !this.surfacesMoving.has(this.surfaceId!)) {
         const m = ctx.getTransform!();
@@ -1281,6 +1285,13 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceCameras.set(this.surfaceId, this.surfaceCamera);
       const content = this.surfaceContents.get(this.surfaceId);
       if (content !== undefined) {
+        if (content.node !== node) {
+          // Its tiles hold its subtree alone: its moves, apart from the rest's, say which to paint again.
+          if (content.node !== null) {
+            context.layout.untrackMoves?.(content.node);
+          }
+          context.layout.trackMoves?.(node);
+        }
         content.node = node;
         content.camera = this.surfaceCamera;
       }
@@ -1770,7 +1781,13 @@ export class Canvas2DRenderer implements UiRenderer {
    * outline moving over a frame changes thin strips of a few tiles, not
    * every pixel of each tile it touches.
    */
-  private paintTilePart(surface: string, content: UiNode, context: RenderContext, level: number, tile: SurfaceTile): void {
+  private paintTilePart(
+    surface: string,
+    content: UiNode,
+    context: RenderContext,
+    level: number,
+    tile: SurfaceTile
+  ): void {
     const parts = tile.dirty!;
     tile.dirty = null;
     const camera = this.surfaceContents.get(surface)?.camera;
@@ -1831,7 +1848,14 @@ export class Canvas2DRenderer implements UiRenderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, width, height);
     // The content's own units start at its layout corner, which the walk draws in.
-    ctx.setTransform(level, 0, 0, level, -ix * TILE - px - level * origin.originX, -iy * TILE - py - level * origin.originY);
+    ctx.setTransform(
+      level,
+      0,
+      0,
+      level,
+      -ix * TILE - px - level * origin.originX,
+      -iy * TILE - py - level * origin.originY
+    );
     this.cullStack.length = 0;
     this.cullX = origin.originX + (ix * TILE + px) / level - SPILL;
     this.cullY = origin.originY + (iy * TILE + py) / level - SPILL;
@@ -1873,7 +1897,10 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /** The canvas a part of a tile is painted on, sized to the part. */
-  private tilePartCanvas(width: number, height: number): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
+  private tilePartCanvas(
+    width: number,
+    height: number
+  ): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
     if (this.tilePartTarget === null) {
       const host = new OffscreenCanvas(width, height);
       const raw = host.getContext('2d') as unknown as Canvas2DContext | null;
@@ -1949,14 +1976,17 @@ export class Canvas2DRenderer implements UiRenderer {
       tileDebug.allNoChanges++; // PERF-TEMP
       return 'all';
     }
-    if (changes.geometryVersion !== this.tileGeometry && changes.moved?.complete !== true) {
+    // The moves under the content alone, when the layout keeps them apart: the chrome laid out again around the
+    // surface (a panel shown or hidden) moves nothing in its tiles.
+    const movedHere = changes.moved?.scopes?.get(content) ?? changes.moved;
+    if (changes.geometryVersion !== this.tileGeometry && movedHere?.complete !== true) {
       tileDebug.allIncomplete++; // PERF-TEMP
       return 'all';
     }
     const layout = context.layout;
     const rects: ContentRect[] = [];
-    if (changes.moved !== undefined) {
-      for (const [node, from] of changes.moved.nodes) {
+    if (movedHere !== undefined) {
+      for (const [node, from] of movedHere.nodes) {
         if (node === content || inLive(node, content, from.parent)) {
           continue;
         }
@@ -3438,8 +3468,6 @@ const tileDebug = {
   allStale: 0
 };
 
-
-
 /**
  * Where a node's subtree paints in a surface's content units: undefined
  * where it is not in that content or paints nothing that shows, null
@@ -3539,7 +3567,17 @@ function copyKeptBands(kept: KeptRaster): { y: number; bitmap: ImageBitmap }[] {
       canvas.height = height;
     }
     context.clearRect(0, 0, kept.canvasWidth, height);
-    context.drawImage(kept.host as unknown as OffscreenCanvas, 0, y, kept.canvasWidth, height, 0, 0, kept.canvasWidth, height);
+    context.drawImage(
+      kept.host as unknown as OffscreenCanvas,
+      0,
+      y,
+      kept.canvasWidth,
+      height,
+      0,
+      0,
+      kept.canvasWidth,
+      height
+    );
     bands.push({ y, bitmap: canvas.transferToImageBitmap() });
   }
   return bands;

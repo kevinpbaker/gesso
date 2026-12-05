@@ -597,6 +597,41 @@ describe('LayoutEngine invalidation', () => {
         expect(removing.complete).toBe(true);
         expect(removing.nodes.get(first)).toMatchObject({ parent: h.root, y: 0, extentMaxY: 20 });
       });
+
+      it('keeps the moves of a tracked subtree whole when the rest moved too much to keep', () => {
+        const h = createHarness(Constraints.loose(400, 100_000));
+        const many = Array.from({ length: 4200 }, () => Box({ width: 10, height: 2 }));
+        h.root = h.builder.build(
+          Row(
+            { x: 'start', y: 'start' },
+            Column({ x: 'start' }, ...many),
+            Column({ x: 'start' }, Box({ width: 50, height: 20 }), Box({ width: 50, height: 20 }))
+          )
+        );
+        firstFrame(h);
+        const chrome = h.root.firstChild!;
+        const content = chrome.nextSibling!;
+        h.engine.trackMoves(content);
+        // Moves before tracking began were not kept: the first take says so.
+        expect(h.engine.takeMoves().scopes?.get(content)?.complete).toBe(false);
+
+        h.graph.updateProperty(chrome.firstChild!.id, 'height', 3, DirtyFlags.Layout);
+        h.clock.tick(0);
+        const chromeMoved = h.engine.takeMoves();
+        expect(chromeMoved.complete).toBe(false);
+        expect(chromeMoved.scopes?.get(content)).toMatchObject({ complete: true });
+        expect(chromeMoved.scopes?.get(content)?.nodes.size).toBe(0);
+
+        const second = content.lastChild!;
+        h.graph.updateProperty(content.firstChild!.id, 'height', 30, DirtyFlags.Layout);
+        h.clock.tick(0);
+        const contentMoved = h.engine.takeMoves().scopes?.get(content);
+        expect(contentMoved?.complete).toBe(true);
+        expect(contentMoved?.nodes.get(second)).toMatchObject({ y: 20 });
+
+        h.engine.untrackMoves(content);
+        expect(h.engine.takeMoves().scopes).toBeUndefined();
+      });
     });
 
     it('moves for a sticky leaf laid out again', () => {

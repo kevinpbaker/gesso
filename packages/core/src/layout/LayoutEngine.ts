@@ -704,6 +704,13 @@ export class LayoutEngine {
    */
   private moves = new Map<UiNode, MovedFrom>();
   private movesComplete = true;
+  /**
+   * The same, apart, for the subtrees a renderer asked for with
+   * `trackMoves` (a surface's content): moves there are also here, but
+   * a frame that moved too much elsewhere (a side panel laid out again)
+   * leaves these complete.
+   */
+  private scopedMoves = new Map<UiNode, { nodes: Map<UiNode, MovedFrom>; complete: boolean }>();
 
   constructor(textMeasurer: TextMeasurer = new CharacterCountTextMeasurer()) {
     this.textMeasurer = textMeasurer;
@@ -744,6 +751,21 @@ export class LayoutEngine {
    */
   allRasterizedNodes(): ReadonlySet<UiNode> {
     return this.rasterizedNodes;
+  }
+
+  /**
+   * Keeps the moves under `node` apart from the rest from now on, in
+   * `LayoutMoves.scopes`, until `untrackMoves`: a renderer that keeps
+   * pixels of that subtree alone reads only those.
+   */
+  trackMoves(node: UiNode): void {
+    if (!this.scopedMoves.has(node)) {
+      this.scopedMoves.set(node, { nodes: new Map(), complete: false });
+    }
+  }
+
+  untrackMoves(node: UiNode): void {
+    this.scopedMoves.delete(node);
   }
 
   /**
@@ -5023,7 +5045,16 @@ export class LayoutEngine {
    * each node at its oldest place.
    */
   takeMoves(): LayoutMoves {
-    const taken: LayoutMoves = { nodes: this.moves, complete: this.movesComplete };
+    let scopes: Map<UiNode, LayoutMoves> | undefined;
+    for (const [root, scope] of this.scopedMoves) {
+      (scopes ??= new Map()).set(root, { nodes: scope.nodes, complete: scope.complete });
+      scope.nodes = new Map();
+      scope.complete = true;
+    }
+    const taken: LayoutMoves =
+      scopes === undefined
+        ? { nodes: this.moves, complete: this.movesComplete }
+        : { nodes: this.moves, complete: this.movesComplete, scopes };
     this.moves = new Map();
     this.movesComplete = true;
     return taken;
@@ -5050,7 +5081,7 @@ export class LayoutEngine {
    * what just changed. Allocates only for a node not already noted.
    */
   private recordMove(node: UiNode, rec: LayoutRecord, transform: unknown = KEEP_TRANSFORM): void {
-    if (!this.movesComplete || this.moves.has(node)) {
+    if ((!this.movesComplete || this.moves.has(node)) && !this.scopeWants(node)) {
       return;
     }
     if (!rec.placedOnce) {
@@ -5064,7 +5095,11 @@ export class LayoutEngine {
 
   /** Notes where each child of `node` is, looking through fragments, for a frame that may reorder them. */
   private recordChildren(node: UiNode): void {
-    for (let child = node.firstChild; child !== null && this.movesComplete; child = child.nextSibling) {
+    for (
+      let child = node.firstChild;
+      child !== null && (this.movesComplete || this.scopeOf(node)?.complete === true);
+      child = child.nextSibling
+    ) {
       if (child.type === UiNodeType.Fragment) {
         this.recordChildren(child);
         continue;
@@ -5076,24 +5111,57 @@ export class LayoutEngine {
     }
   }
 
-  /** Keeps a node's oldest place since the last `takeMoves`. */
+  /** Keeps a node's oldest place since the last `takeMoves`, and in its scope's (see `trackMoves`). */
   private keepMove(node: UiNode, before: MovedFrom): void {
-    if (!this.movesComplete || this.moves.has(node)) {
-      return;
+    if (this.movesComplete && !this.moves.has(node)) {
+      if (this.moves.size >= MOVES_LIMIT) {
+        // A caller that lays out and never takes them; or a frame that
+        // moved so much that drawing all of it is the cheaper answer.
+        this.movesComplete = false;
+        this.moves.clear();
+      } else {
+        this.moves.set(node, before);
+      }
     }
-    if (this.moves.size >= MOVES_LIMIT) {
-      // A caller that lays out and never takes them; or a frame that
-      // moved so much that drawing all of it is the cheaper answer.
-      this.movesIncomplete();
-      return;
+    const scope = this.scopeOf(node);
+    if (scope !== null && scope.complete && !scope.nodes.has(node)) {
+      if (scope.nodes.size >= MOVES_LIMIT) {
+        scope.complete = false;
+        scope.nodes.clear();
+      } else {
+        scope.nodes.set(node, before);
+      }
     }
-    this.moves.set(node, before);
+  }
+
+  /** The tracked scope `node` lies in (`trackMoves`), the nearest; null when none. */
+  private scopeOf(node: UiNode): { nodes: Map<UiNode, MovedFrom>; complete: boolean } | null {
+    if (this.scopedMoves.size === 0) {
+      return null;
+    }
+    for (let at: UiNode | null = node; at !== null; at = at.parent) {
+      const scope = this.scopedMoves.get(at);
+      if (scope !== undefined) {
+        return scope;
+      }
+    }
+    return null;
+  }
+
+  /** Whether `node`'s scope still keeps its moves and has none for it yet. */
+  private scopeWants(node: UiNode): boolean {
+    const scope = this.scopeOf(node);
+    return scope !== null && scope.complete && !scope.nodes.has(node);
   }
 
   /** Something moved that no entry describes: the next frame is drawn whole. */
   private movesIncomplete(): void {
     this.movesComplete = false;
     this.moves.clear();
+    for (const scope of this.scopedMoves.values()) {
+      scope.complete = false;
+      scope.nodes.clear();
+    }
   }
 
   /**

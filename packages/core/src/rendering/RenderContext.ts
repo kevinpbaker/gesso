@@ -35,6 +35,14 @@ export interface LayoutReader {
    * gets none drawn ahead.
    */
   allRasterizedNodes?(): ReadonlySet<UiNode>;
+  /**
+   * Keeps the moves under a node apart from now on, in
+   * `LayoutMoves.scopes`: what a renderer that keeps that subtree's
+   * pixels alone (a surface's tiles) reads. A reader without it has
+   * only the moves of the whole tree.
+   */
+  trackMoves?(node: UiNode): void;
+  untrackMoves?(node: UiNode): void;
   screenBox?(node: UiNode): LayoutBox;
 }
 

@@ -51,4 +51,10 @@ export interface MovedFrom {
 export interface LayoutMoves {
   readonly nodes: ReadonlyMap<UiNode, MovedFrom>;
   readonly complete: boolean;
+  /**
+   * The moves under each subtree a renderer tracks apart
+   * (`LayoutEngine.trackMoves`), each complete on its own: a frame that
+   * moved too much elsewhere to list leaves these whole.
+   */
+  readonly scopes?: ReadonlyMap<UiNode, LayoutMoves>;
 }
