@@ -9,6 +9,7 @@ import type {
 } from './SurfaceProtocol';
 import { cameraMoved, pageTimers, reportCameras, type ReportedSurface } from './SurfaceCameraReports';
 import { SurfaceUploads } from './SurfaceUploads';
+import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 
 /**
  * The page's side of the surfaces: one WebGL canvas under the app's
@@ -595,6 +596,7 @@ export class SurfaceHost {
       gl.useProgram(programs.layers.program);
       gl.uniform2f(programs.layers.view, width, height);
       gl.uniform3f(programs.layers.camera, (box.x + camera.x) * dpr, (box.y + camera.y) * dpr, camera.scale * dpr);
+      gl.uniform1f(programs.layers.straight, programs.straight ? 1 : 0);
       const minX = -camera.x / camera.scale;
       const minY = -camera.y / camera.scale;
       const maxX = minX + box.width / camera.scale;
@@ -659,7 +661,10 @@ interface Programs {
     readonly view: WebGLUniformLocation | null;
     readonly camera: WebGLUniformLocation | null;
     readonly rect: WebGLUniformLocation | null;
+    readonly straight: WebGLUniformLocation | null;
   };
+  /** Whether a bitmap's pixels reach a texture unpremultiplied here; see `uploadsStraightAlpha`. */
+  readonly straight: boolean;
   readonly dots: {
     readonly program: WebGLProgram;
     readonly view: WebGLUniformLocation | null;
@@ -719,8 +724,12 @@ const LAYER_FRAGMENT = `#version 300 es
 precision mediump float;
 in vec2 uv;
 uniform sampler2D pixels;
+uniform float straight;
 out vec4 color;
-void main() { color = texture(pixels, uv); }`;
+void main() {
+  color = texture(pixels, uv);
+  color.rgb *= mix(1.0, color.a, straight);
+}`;
 
 const DOTS_VERTEX = `#version 300 es
 in vec2 corner;
@@ -781,8 +790,10 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
       program: layers,
       view: gl.getUniformLocation(layers, 'view'),
       camera: gl.getUniformLocation(layers, 'camera'),
-      rect: gl.getUniformLocation(layers, 'rect')
+      rect: gl.getUniformLocation(layers, 'rect'),
+      straight: gl.getUniformLocation(layers, 'straight')
     },
+    straight: uploadsStraightAlpha(gl),
     dots: {
       program: dots,
       view: gl.getUniformLocation(dots, 'view'),
