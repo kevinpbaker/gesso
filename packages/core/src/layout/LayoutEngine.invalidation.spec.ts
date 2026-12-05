@@ -632,6 +632,27 @@ describe('LayoutEngine invalidation', () => {
         h.engine.untrackMoves(content);
         expect(h.engine.takeMoves().scopes).toBeUndefined();
       });
+
+      it("keeps a node taken out of a tracked subtree in that subtree's moves, from the parent it left", () => {
+        const h = createHarness(Constraints.loose(400, 400));
+        h.root = h.builder.build(
+          Row(
+            { x: 'start', y: 'start' },
+            Column({ x: 'start' }, Box({ width: 50, height: 20 })),
+            Column({ x: 'start' }, Box({ width: 50, height: 20 }), Box({ width: 50, height: 20 }))
+          )
+        );
+        firstFrame(h);
+        const content = h.root.lastChild!;
+        h.engine.trackMoves(content);
+        h.engine.takeMoves();
+        const first = content.firstChild!;
+        h.graph.removeNode(first);
+        h.clock.tick(0);
+        const removing = h.engine.takeMoves().scopes?.get(content);
+        expect(removing?.complete).toBe(true);
+        expect(removing?.nodes.get(first)).toMatchObject({ parent: content, y: 0 });
+      });
     });
 
     it('moves for a sticky leaf laid out again', () => {

@@ -2175,7 +2175,8 @@ export class LayoutEngine {
       if (parent === undefined || parent === null) {
         this.movesIncomplete();
       } else {
-        this.keepMove(node, { ...this.snapshot(node, rec), parent });
+        // Its scope found from the parent: the node itself is out of the tree already.
+        this.keepMove(node, { ...this.snapshot(node, rec), parent }, parent);
       }
     }
     this.flowWrites++;
@@ -5149,7 +5150,7 @@ export class LayoutEngine {
   }
 
   /** Keeps a node's oldest place since the last `takeMoves`, and in its scope's (see `trackMoves`). */
-  private keepMove(node: UiNode, before: MovedFrom): void {
+  private keepMove(node: UiNode, before: MovedFrom, scopeFrom: UiNode = node): void {
     if (this.movesComplete && !this.moves.has(node)) {
       if (this.moves.size >= MOVES_LIMIT) {
         // A caller that lays out and never takes them; or a frame that
@@ -5160,7 +5161,7 @@ export class LayoutEngine {
         this.moves.set(node, before);
       }
     }
-    const scope = this.scopeOf(node);
+    const scope = this.scopeOf(scopeFrom);
     if (scope !== null && scope.complete && !scope.nodes.has(node)) {
       if (scope.nodes.size >= MOVES_LIMIT) {
         scope.complete = false;
