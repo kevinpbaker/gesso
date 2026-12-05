@@ -29,6 +29,7 @@ import {
   RenderContext,
   RendererBackend,
   Size,
+  SurfaceFrameUpdate,
   TextMeasurer,
   TextMeasureRequest,
   TextOverflow,
@@ -1530,6 +1531,9 @@ declare const UiProperties: {
   readonly columnCount: UiPropertyDefinition<number | undefined>;
   readonly transform: UiPropertyDefinition<Partial<UiTransform> | undefined>;
   readonly rasterize: UiPropertyDefinition<boolean>;
+  readonly surface: UiPropertyDefinition<string | undefined>;
+  readonly surfaceContent: UiPropertyDefinition<boolean>;
+  readonly surfaceLive: UiPropertyDefinition<boolean>;
   readonly holdUnseen: UiPropertyDefinition<UiHoldUnseen | undefined>;
   readonly text: UiPropertyDefinition<string | undefined>;
   readonly image: UiPropertyDefinition<ImageBitmap | undefined>;
@@ -1611,7 +1615,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'surface' | 'surfaceContent' | 'surfaceLive'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
@@ -3115,11 +3119,14 @@ declare class LayoutEngine {
   private readonly scrolledThisFrame;
   private moves;
   private movesComplete;
+  private scopedMoves;
   constructor(textMeasurer?: TextMeasurer);
   recordFor(node: UiNode): LayoutRecord | undefined;
   allStickyNodes(): ReadonlySet<UiNode>;
   allPaintNodes(): ReadonlySet<UiNode>;
   allRasterizedNodes(): ReadonlySet<UiNode>;
+  trackMoves(node: UiNode): void;
+  untrackMoves(node: UiNode): void;
   subtreeBoundsFor(node: UiNode): SubtreeBounds | undefined;
   get geometryVersion(): number;
   get flowVersion(): number;
@@ -3265,6 +3272,8 @@ declare class LayoutEngine {
   private recordMove;
   private recordChildren;
   private keepMove;
+  private scopeOf;
+  private scopeWants;
   private movesIncomplete;
   private heldByScroll;
   private leafLaidOutAlone;
@@ -3923,6 +3932,8 @@ declare class RasterCache {
   private spentMs;
   private surfacePixels;
   private wanted;
+  deferred: boolean;
+  onDrop: ((node: UiNode) => void) | null;
   readonly stats: {
     copied: number;
     drawn: number;
@@ -3934,15 +3945,32 @@ declare class RasterCache {
   dropAll(): void;
   resetStats(): void;
   get nextRepaint(): number | undefined;
-  draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
+  draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean,
+  copy?: boolean,
+  budget?: LayerBudget): boolean;
   prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
+  keptFor(node: UiNode): KeptRaster | undefined;
   has(node: UiNode): boolean;
   private fits;
   private resharpen;
+  private mayDraw;
   private want;
   private redraw;
   private make;
   private drop;
+}
+type LayerBudget = 'none' | 'visible' | 'near';
+interface KeptRaster {
+  readonly host: CanvasHost;
+  readonly canvasWidth: number;
+  readonly canvasHeight: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly fractionX: number;
+  readonly fractionY: number;
+  readonly left: number;
+  readonly top: number;
+  readonly version: number;
 }
 interface Canvas2DRendererOptions {
   surface: CanvasSurface;
@@ -3987,6 +4015,27 @@ declare class Canvas2DRenderer implements UiRenderer {
   constructor(options: Canvas2DRendererOptions);
   private readonly rasters;
   private rasterDepth;
+  private surfaceId;
+  private surfaceCamera;
+  private readonly surfaceCameras;
+  private readonly surfaceLayers;
+  private readonly surfaceBoxes;
+  private surfacePending;
+  private nextLayerId;
+  private readonly surfaceContents;
+  private readonly surfaceTiles;
+  private readonly surfaceLiveTiles;
+  private readonly surfaceLiveRoots;
+  private readonly surfaceLiveInk;
+  private tileMode;
+  private tileInk;
+  private tileTarget;
+  private tilePartTarget;
+  private tileGeometry;
+  private drawingLive;
+  private readonly surfacesMoving;
+  private readonly deferredLayers;
+  private tilesStale;
   private boundsWidth;
   private boundsHeight;
   get rasterCacheStats(): RasterCache['stats'] | null;
@@ -4028,6 +4077,35 @@ declare class Canvas2DRenderer implements UiRenderer {
   private beginFrame;
   private renderNode;
   private drawKept;
+  private openSurface;
+  private drawLayer;
+  private layerOnScreen;
+  private noteLayer;
+  private hideLayer;
+  private pendingSurfaces;
+  private surfaceOf;
+  private renderSurfaceTiles;
+  private renderTileSet;
+  private renderLiveTiles;
+  private relevel;
+  private dropOutside;
+  private liveInk;
+  private inkOf;
+  private liveRoots;
+  private paintTile;
+  private paintTilePart;
+  private dropTiles;
+  private drawTile;
+  private tileCanvas;
+  private tilePartCanvas;
+  private cutOutLayer;
+  private inks;
+  private contentChanges;
+  private pushChange;
+  private dropLayer;
+  surfaceReset(): void;
+  surfaceMoving(id: string, moving: boolean): void;
+  takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
   private keptPainter;
   private groupLayer;
   private renderChildren;
@@ -4051,6 +4129,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private paintLayer;
   private walkLayer;
   private applyTransform;
+  private placeLive;
   private extentVisible;
   private intersectsCull;
   private paintScrollbars;
@@ -5921,6 +6000,9 @@ import {
   spring,
   springIn,
   steps,
+  SurfaceBoxUpdate,
+  SurfaceFrameUpdate,
+  SurfaceLayerUpdate,
   TextLine,
   TextLineRun,
   TextMeasurer,
@@ -7553,6 +7635,9 @@ export {
   type SpanPaint,
   type StackProps,
   type SubtreeBounds,
+  type SurfaceBoxUpdate,
+  type SurfaceFrameUpdate,
+  type SurfaceLayerUpdate,
   type SvgDocument,
   type SvgDrawOptions,
   type SvgFit,
@@ -9290,6 +9375,7 @@ interface MovedFrom {
 interface LayoutMoves {
   readonly nodes: ReadonlyMap<UiNode, MovedFrom>;
   readonly complete: boolean;
+  readonly scopes?: ReadonlyMap<UiNode, LayoutMoves>;
 }
 type OverlayShape = {
   kind: 'fill';
@@ -9330,6 +9416,8 @@ interface LayoutReader {
   allStickyNodes?(): ReadonlySet<UiNode>;
   allPaintNodes?(): ReadonlySet<UiNode>;
   allRasterizedNodes?(): ReadonlySet<UiNode>;
+  trackMoves?(node: UiNode): void;
+  untrackMoves?(node: UiNode): void;
   screenBox?(node: UiNode): LayoutBox;
 }
 interface RenderContext {
@@ -9344,6 +9432,42 @@ interface RenderChanges {
   readonly geometryVersion: number;
   readonly moved?: LayoutMoves;
 }
+interface SurfaceBoxUpdate {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly background: string | null;
+}
+interface SurfaceLayerUpdate {
+  readonly id: number;
+  readonly surface: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly bitmap?: ImageBitmap;
+  readonly region?: {
+    readonly x: number;
+    readonly y: number;
+  };
+  readonly band?: {
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly last: boolean;
+  };
+  readonly hidden?: boolean;
+  readonly overlay?: boolean;
+  readonly live?: boolean;
+}
+interface SurfaceFrameUpdate {
+  readonly surfaces: SurfaceBoxUpdate[];
+  readonly layers: SurfaceLayerUpdate[];
+  readonly drops: number[];
+  readonly transfer: Transferable[];
+}
 type RendererBackend = 'canvas2d' | 'webgpu';
 interface UiRenderer {
   readonly backend: RendererBackend;
@@ -9355,6 +9479,9 @@ interface UiRenderer {
   surfaceRestored?(): void;
   nextRepaint?(): number | undefined;
   prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
+  surfaceMoving?(id: string, moving: boolean): void;
+  surfaceReset?(): void;
+  takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;
   dispose(): void;
 }
 interface DamageRect {
@@ -9570,6 +9697,9 @@ export {
   spring,
   springIn,
   steps,
+  SurfaceBoxUpdate,
+  SurfaceFrameUpdate,
+  SurfaceLayerUpdate,
   TextLine,
   TextLineRun,
   TextMeasurer,

@@ -973,6 +973,9 @@ import {
   RendererBackend,
   setPerformanceMarks as setPerformanceMarks$1,
   Size,
+  SurfaceBoxUpdate,
+  SurfaceFrameUpdate,
+  SurfaceLayerUpdate,
   SvgResolver,
   TextMeasurer,
   TextMeasureRequest,
@@ -2739,6 +2742,51 @@ declare class SemanticsMirror implements IslandMirrorLink {
   private idOf;
   private trackCanvas;
 }
+interface SurfaceCamera {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+interface SurfaceDots {
+  readonly spacing: number;
+  readonly color: string;
+  readonly size: number;
+  readonly minGap: number;
+  readonly maxGap: number;
+}
+type SurfaceGestures = 'camera' | 'content';
+interface SurfaceOptions {
+  readonly gestures: SurfaceGestures;
+  readonly minScale: number;
+  readonly maxScale: number;
+  readonly dots: SurfaceDots | null;
+}
+interface SurfaceShellUpdate {
+  readonly surfaces: readonly SurfaceBoxUpdate[];
+  readonly layers: readonly SurfaceLayerUpdate[];
+  readonly drops: readonly number[];
+}
+type SurfaceCommand = ({
+  readonly kind: 'configure';
+  readonly id: string;
+} & SurfaceOptions) | {
+  readonly kind: 'set';
+  readonly id: string;
+  readonly camera: SurfaceCamera;
+} |
+{
+  readonly kind: 'drag';
+  readonly id: string;
+};
+interface SurfaceResetMessage {
+  readonly type: 'surfaceReset';
+}
+interface SurfaceCameraMessage {
+  readonly type: 'surfaceCamera';
+  readonly id: string;
+  readonly camera: SurfaceCamera;
+  readonly moving: boolean;
+}
 type ShellToRuntimeMessage = {
   type: 'init';
   canvas: OffscreenCanvas;
@@ -2934,7 +2982,7 @@ UiFileDropMessage |
   ms: number;
   origin: number;
 } |
-IslandShellMessage | {
+IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | {
   type: 'dispose';
 };
 type RuntimeErrorSource = 'message' | 'uncaught' | 'renderer' | 'channel' | 'listener' |
@@ -3080,6 +3128,14 @@ type RuntimeToShellMessage = {
 {
   type: 'islands';
   update: IslandUpdate;
+} |
+{
+  type: 'surfaces';
+  update: SurfaceShellUpdate;
+} |
+{
+  type: 'surfaceCommand';
+  command: SurfaceCommand;
 };
 interface WorkerErrorEvent {
   message?: string;
@@ -3093,7 +3149,7 @@ interface WorkerRejectionEvent {
 }
 interface WorkerGlobal {
   onmessage: ((event: MessageEvent<ShellToRuntimeMessage>) => void) | null;
-  postMessage(message: RuntimeToShellMessage): void;
+  postMessage(message: RuntimeToShellMessage, transfer?: Transferable[]): void;
   addEventListener(type: 'error', listener: (event: WorkerErrorEvent) => void): void;
   addEventListener(type: 'unhandledrejection', listener: (event: WorkerRejectionEvent) => void): void;
 }
@@ -3218,6 +3274,31 @@ interface IslandProps<P, E> extends IslandBoxProps {
   onStandIn?: (showing: boolean) => void;
 }
 declare function Island<P, E>(inputs: Inputs<IslandProps<P, E>>, ctx: ComponentContext): UiChild;
+declare class SurfaceView {
+  readonly id: string;
+  private readonly registry;
+  private readonly current;
+  private readonly still;
+  private options;
+  readonly camera$: Observable<SurfaceCamera>;
+  readonly still$: Observable<boolean>;
+  constructor(id: string, initial: SurfaceCamera, registry: SurfaceRegistry);
+  get camera(): SurfaceCamera;
+  set(camera: SurfaceCamera): void;
+  configure(options: Partial<SurfaceOptions>): void;
+  beginDrag(): void;
+  receive(camera: SurfaceCamera, moving: boolean): void;
+  replay(): SurfaceCommand[];
+}
+declare class SurfaceRegistry {
+  private readonly views;
+  private sink;
+  view(id: string, initial?: SurfaceCamera): SurfaceView;
+  attach(sink: ((command: SurfaceCommand) => void) | null): void;
+  send(command: SurfaceCommand): void;
+  receive(message: SurfaceCameraMessage): void;
+}
+declare function surfaceView(id: string, initial?: SurfaceCamera): SurfaceView;
 type MessageValue = string | number | boolean | Date | null | undefined;
 type MessageValues = Readonly<Record<string, MessageValue>>;
 declare class MessageFormatError extends Error {
@@ -3618,6 +3699,11 @@ declare class GessoRuntime {
   private sendClaimedKeys;
   onEditingState(listener: ((state: EditingState | null) => void) | null): void;
   onIslands(listener: ((update: IslandUpdate) => void) | null): void;
+  onSurfaces(listener: ((update: SurfaceFrameUpdate) => void) | null): void;
+  private surfaceListener;
+  surfaceReset(): void;
+  surfaceMoving(id: string, moving: boolean): void;
+  private sendSurfaces;
   applyIslandMessage(message: IslandShellMessage): void;
   private sendIslands;
   get editingState(): EditingState | null;
@@ -3939,6 +4025,7 @@ declare class WorkerApp {
   private proxy;
   private mirror;
   private islandHost;
+  private surfaceHost;
   private heldIslands;
   private islandInput;
   private audio;
@@ -4261,6 +4348,17 @@ export {
   storageReadFailure,
   storageReadValue,
   structurallyEqual,
+  SurfaceCamera,
+  SurfaceCameraMessage,
+  SurfaceCommand,
+  SurfaceDots,
+  SurfaceGestures,
+  SurfaceOptions,
+  SurfaceRegistry,
+  SurfaceResetMessage,
+  SurfaceShellUpdate,
+  surfaceView,
+  SurfaceView,
   TextService,
   themeTokenCell,
   ThemeTokenCell,
@@ -4925,6 +5023,17 @@ import {
   storageReadFailure,
   storageReadValue,
   structurallyEqual,
+  SurfaceCamera,
+  SurfaceCameraMessage,
+  SurfaceCommand,
+  SurfaceDots,
+  SurfaceGestures,
+  SurfaceOptions,
+  SurfaceRegistry,
+  SurfaceResetMessage,
+  SurfaceShellUpdate,
+  surfaceView,
+  SurfaceView,
   TextService,
   themeTokenCell,
   ThemeTokenCell,
@@ -5126,6 +5235,8 @@ export {
   storageReadFailure,
   storageReadValue,
   structurallyEqual,
+  surfaceView,
+  SurfaceView,
   TextService,
   themeTokenCell,
   ThemeTokenCell,
@@ -5310,6 +5421,15 @@ export {
   type StorageAdapter,
   type StorageOutcome,
   type StorageRead,
+  type SurfaceCamera,
+  type SurfaceCameraMessage,
+  type SurfaceCommand,
+  type SurfaceDots,
+  type SurfaceGestures,
+  type SurfaceOptions,
+  type SurfaceRegistry,
+  type SurfaceResetMessage,
+  type SurfaceShellUpdate,
   type Translations,
   type UiDuration,
   type UiEasingChoice,
