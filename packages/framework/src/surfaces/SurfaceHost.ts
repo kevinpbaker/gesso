@@ -131,6 +131,7 @@ export class SurfaceHost {
     for (const id of update.drops) {
       this.queue.push(id);
     }
+    perfMark(perfStats.applies); // PERF-TEMP
     this.requestDraw();
   }
 
@@ -141,6 +142,7 @@ export class SurfaceHost {
    * zoom's worth at once would hold the camera still.
    */
   private drain(): void {
+    const had = this.queue.length > this.queued; // PERF-TEMP
     const start = performance.now();
     let uploaded = false;
     while (this.queued < this.queue.length) {
@@ -161,6 +163,9 @@ export class SurfaceHost {
     if (this.queued === this.queue.length) {
       this.queue.length = 0;
       this.queued = 0;
+      if (had) {
+        perfMark(perfStats.settles); // PERF-TEMP
+      }
     }
   }
 
@@ -599,8 +604,17 @@ const perfStats = {
   maxUploadMs: 0,
   maxUploadPixels: 0,
   uploadPixels: 0,
-  mipMs: 0
+  mipMs: 0,
+  applies: [] as number[],
+  settles: [] as number[]
 };
+/** PERF-TEMP: when updates arrived and when the queue they joined was drawn out. */
+function perfMark(times: number[]): void {
+  times.push(performance.now());
+  if (times.length > 4000) {
+    times.splice(0, 2000);
+  }
+}
 (globalThis as unknown as { __surfaceStats: typeof perfStats }).__surfaceStats = perfStats;
 
 /** How long the camera holds still before the worker is told it has stopped, to draw it sharp. */

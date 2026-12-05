@@ -904,7 +904,11 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const slowWalk = performance.now() - slowStart; // PERF-TEMP
     if (this.surfaceContents.size > 0) {
+      const tileStart = performance.now(); // PERF-TEMP
       this.renderSurfaceTiles(frameContext);
+      const tileMs = performance.now() - tileStart; // PERF-TEMP
+      tileDebug.tileMs += tileMs; // PERF-TEMP
+      tileDebug.maxTileMs = Math.max(tileDebug.maxTileMs, tileMs); // PERF-TEMP
     }
     // PERF-TEMP: where a long frame went.
     const slowTotal = performance.now() - slowStart;
@@ -1579,6 +1583,9 @@ export class Canvas2DRenderer implements UiRenderer {
         continue;
       }
       const changed = this.tilesStale ? 'all' : this.contentChanges(node, context);
+      if (this.tilesStale) {
+        tileDebug.allStale++; // PERF-TEMP
+      }
       // Half an octave a step, never below the camera's own scale: sharp, and at most twice the pixels.
       const sharp = Math.pow(2, Math.ceil(Math.log2(camera.a) * 2) / 2);
       let set = this.surfaceTiles.get(id);
@@ -1642,8 +1649,9 @@ export class Canvas2DRenderer implements UiRenderer {
     if (now - tileDebug.at > 1000) {
       tileDebug.at = now;
       console.warn(
-        `[tiles] ${JSON.stringify([...this.surfaceContents].map(([id, c]) => ({ id, node: c.node !== null, camera: c.camera, box: c.box, tiles: this.surfaceTiles.get(id)?.tiles.size, inked: [...(this.surfaceTiles.get(id)?.tiles.values() ?? [])].filter(t => t.layerId !== null).length, layers: this.surfaceLayers.size, ...tileDebug })))}`
+        `[tiles] ${JSON.stringify([...this.surfaceContents].map(([id, c]) => ({ id, node: c.node !== null, camera: c.camera, box: c.box, tiles: this.surfaceTiles.get(id)?.tiles.size, inked: [...(this.surfaceTiles.get(id)?.tiles.values() ?? [])].filter(t => t.layerId !== null).length, layers: this.surfaceLayers.size, ...tileDebug, copy: { ...copyStats } })))}`
       );
+      tileDebug.maxTileMs = 0;
     }
   }
 
@@ -3268,7 +3276,12 @@ const tileDebug = {
   contentFlags: 0,
   nullRect: 0,
   tilesPainted: 0,
-  relevels: 0
+  relevels: 0,
+  tileMs: 0,
+  maxTileMs: 0,
+  partsPainted: 0,
+  partPixels: 0,
+  allStale: 0
 };
 
 /** Device pixels on a tile's side. */
