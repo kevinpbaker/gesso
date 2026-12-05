@@ -29,6 +29,11 @@ export interface SurfaceLayerUpdate {
   readonly width?: number;
   readonly height?: number;
   readonly bitmap?: ImageBitmap;
+  /**
+   * Where `bitmap` goes in the pixels the page holds for the layer, when
+   * it is only a part of them: the rest stay as they were.
+   */
+  readonly region?: { readonly x: number; readonly y: number };
   readonly hidden?: boolean;
   /**
    * A tile of what the surface's content paints besides its layers

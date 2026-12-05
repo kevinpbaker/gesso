@@ -196,7 +196,11 @@ export class SurfaceHost {
       layer.placed = true;
     }
     if (change.bitmap !== undefined) {
-      this.upload(layer, change.bitmap);
+      if (change.region === undefined) {
+        this.upload(layer, change.bitmap);
+      } else {
+        this.uploadPart(layer, change.bitmap, change.region.x, change.region.y);
+      }
     }
   }
 
@@ -415,6 +419,28 @@ export class SurfaceHost {
       perfStats.maxUploadMs = performance.now() - perfStart; // PERF-TEMP
       perfStats.maxUploadPixels = perfPixels; // PERF-TEMP
     }
+  }
+
+  /**
+   * Writes a part of a layer's pixels into the texture it has. With no
+   * texture (none yet, or the context was lost) there is nothing to write
+   * into, and the worker sends the whole layer again when it needs to.
+   */
+  private uploadPart(layer: HostLayer, bitmap: ImageBitmap, x: number, y: number): void {
+    const gl = this.gl;
+    if (gl === null || layer.texture === null) {
+      bitmap.close();
+      return;
+    }
+    const perfStart = performance.now(); // PERF-TEMP
+    gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    perfStats.uploads++; // PERF-TEMP
+    perfStats.uploadMs += performance.now() - perfStart; // PERF-TEMP
+    perfStats.uploadPixels += bitmap.width * bitmap.height; // PERF-TEMP
+    bitmap.close();
   }
 
   private draw(): void {

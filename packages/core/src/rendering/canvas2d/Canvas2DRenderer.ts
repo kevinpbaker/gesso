@@ -45,6 +45,7 @@ import type { PaintContext2D } from '../PaintTarget';
 import { PreciseContext } from './PreciseContext';
 import { offscreenLayerCanvas, placeLayer, SCROLL_LAYER_OVERSCAN, ScrollLayerCache } from './ScrollLayers';
 import { TextRasterCache } from './TextRasterCache';
+import { markTile, ringRects, TILE, tilePart, type ContentRect, type SurfaceTile } from './SurfaceTiles';
 import { RasterCache, type KeptRaster } from './RasterCache';
 import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
 import { damageGroups, FrameDamage, placeThrough, SPILL, type FrameDamageStats } from '../FrameDamage';
@@ -366,6 +367,11 @@ export class Canvas2DRenderer implements UiRenderer {
   /** Whether the tile being walked was painted on. */
   private tileInk = false;
   private tileTarget: {
+    host: OffscreenCanvas;
+    raw: Canvas2DContext;
+    ctx: PreciseContext;
+  } | null = null;
+  private tilePartTarget: {
     host: OffscreenCanvas;
     raw: Canvas2DContext;
     ctx: PreciseContext;
@@ -1607,8 +1613,15 @@ export class Canvas2DRenderer implements UiRenderer {
       const level = set.level;
       const span = TILE / level;
       for (const tile of set.tiles.values()) {
-        if (changed === 'all' || changed.some(rect => touchesTile(rect, tile, span, camera))) {
+        if (tile.stale) {
+          continue;
+        }
+        if (changed === 'all') {
           tile.stale = true;
+          continue;
+        }
+        for (const rect of changed) {
+          markTile(tile, rect, level, camera);
         }
       }
       const left = (content.box.x - camera.e) / camera.a - camera.originX;
@@ -1624,11 +1637,13 @@ export class Canvas2DRenderer implements UiRenderer {
           const key = `${ix},${iy}`;
           let tile = set.tiles.get(key);
           if (tile === undefined) {
-            tile = { ix, iy, layerId: null, stale: true };
+            tile = { ix, iy, layerId: null, stale: true, dirty: null };
             set.tiles.set(key, tile);
           }
-          if (tile.stale) {
+          if (tile.stale || (tile.dirty !== null && tile.layerId === null)) {
             this.paintTile(id, node, context, level, tile);
+          } else if (tile.dirty !== null) {
+            this.paintTilePart(id, node, context, level, tile);
           }
         }
       }
@@ -1658,6 +1673,7 @@ export class Canvas2DRenderer implements UiRenderer {
   private paintTile(surface: string, content: UiNode, context: RenderContext, level: number, tile: SurfaceTile): void {
     tileDebug.tilesPainted++; // PERF-TEMP
     tile.stale = false;
+    tile.dirty = null;
     const camera = this.surfaceContents.get(surface)?.camera;
     if (camera === null || camera === undefined) {
       return;
@@ -1686,6 +1702,34 @@ export class Canvas2DRenderer implements UiRenderer {
     });
   }
 
+  /**
+   * Paints again only the part of a tile that changed, and sends that
+   * part alone, for the page to write into the tile it holds: a hover
+   * outline moving over a frame changes thin strips of a few tiles, not
+   * every pixel of each tile it touches.
+   */
+  private paintTilePart(surface: string, content: UiNode, context: RenderContext, level: number, tile: SurfaceTile): void {
+    const dirty = tile.dirty!;
+    tile.dirty = null;
+    const camera = this.surfaceContents.get(surface)?.camera;
+    if (camera === null || camera === undefined || tile.layerId === null) {
+      return;
+    }
+    tileDebug.partsPainted++; // PERF-TEMP
+    const part = tilePart(dirty);
+    if (part === null) {
+      return;
+    }
+    tileDebug.partPixels += part.width * part.height; // PERF-TEMP
+    const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, part);
+    if (bitmap === null) {
+      return;
+    }
+    const pending = this.pendingSurfaces();
+    pending.transfer.push(bitmap);
+    pending.layers.push({ id: tile.layerId, surface, bitmap, region: { x: part.x, y: part.y }, overlay: true });
+  }
+
   private dropTiles(set: SurfaceTileSet): void {
     for (const tile of set.tiles.values()) {
       if (tile.layerId !== null) {
@@ -1695,38 +1739,41 @@ export class Canvas2DRenderer implements UiRenderer {
     set.tiles.clear();
   }
 
-  /** One tile of a surface's content, its layers cut out; null when it paints nothing. */
+  /**
+   * One tile of a surface's content, its layers cut out; null when it
+   * paints nothing. With a part, only that part of the tile, in its
+   * device pixels, and never null: what was there before is cleared.
+   */
   private drawTile(
     content: UiNode,
     origin: SurfaceMatrix,
     context: RenderContext,
     level: number,
     ix: number,
-    iy: number
+    iy: number,
+    part?: { x: number; y: number; width: number; height: number }
   ): ImageBitmap | null {
     if (typeof OffscreenCanvas === 'undefined') {
       return null;
     }
-    if (this.tileTarget === null) {
-      const host = new OffscreenCanvas(TILE, TILE);
-      const raw = host.getContext('2d') as unknown as Canvas2DContext | null;
-      if (raw === null) {
-        return null;
-      }
-      this.tileTarget = { host, raw, ctx: new PreciseContext(raw) };
+    const target = part === undefined ? this.tileCanvas() : this.tilePartCanvas(part.width, part.height);
+    if (target === null) {
+      return null;
     }
-    const target = this.tileTarget;
+    const px = part?.x ?? 0;
+    const py = part?.y ?? 0;
+    const width = part?.width ?? TILE;
+    const height = part?.height ?? TILE;
     const ctx = target.ctx.reset(target.raw);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, TILE, TILE);
+    ctx.clearRect(0, 0, width, height);
     // The content's own units start at its layout corner, which the walk draws in.
-    ctx.setTransform(level, 0, 0, level, -ix * TILE - level * origin.originX, -iy * TILE - level * origin.originY);
-    const span = TILE / level;
+    ctx.setTransform(level, 0, 0, level, -ix * TILE - px - level * origin.originX, -iy * TILE - py - level * origin.originY);
     this.cullStack.length = 0;
-    this.cullX = origin.originX + ix * span - SPILL;
-    this.cullY = origin.originY + iy * span - SPILL;
-    this.cullWidth = span + 2 * SPILL;
-    this.cullHeight = span + 2 * SPILL;
+    this.cullX = origin.originX + (ix * TILE + px) / level - SPILL;
+    this.cullY = origin.originY + (iy * TILE + py) / level - SPILL;
+    this.cullWidth = width / level + 2 * SPILL;
+    this.cullHeight = height / level + 2 * SPILL;
     this.paintOwner = null;
     this.layerDepth = 0;
     this.groupDepth = 0;
@@ -1746,7 +1793,38 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceId = surfaceId;
       this.surfaceCamera = camera;
     }
-    return this.tileInk ? target.host.transferToImageBitmap() : null;
+    return part !== undefined || this.tileInk ? target.host.transferToImageBitmap() : null;
+  }
+
+  /** The canvas a whole tile is painted on, made once. */
+  private tileCanvas(): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
+    if (this.tileTarget === null) {
+      const host = new OffscreenCanvas(TILE, TILE);
+      const raw = host.getContext('2d') as unknown as Canvas2DContext | null;
+      if (raw === null) {
+        return null;
+      }
+      this.tileTarget = { host, raw, ctx: new PreciseContext(raw) };
+    }
+    return this.tileTarget;
+  }
+
+  /** The canvas a part of a tile is painted on, sized to the part. */
+  private tilePartCanvas(width: number, height: number): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
+    if (this.tilePartTarget === null) {
+      const host = new OffscreenCanvas(width, height);
+      const raw = host.getContext('2d') as unknown as Canvas2DContext | null;
+      if (raw === null) {
+        return null;
+      }
+      this.tilePartTarget = { host, raw, ctx: new PreciseContext(raw) };
+    }
+    const target = this.tilePartTarget;
+    if (target.host.width !== width || target.host.height !== height) {
+      target.host.width = width;
+      target.host.height = height;
+    }
+    return target;
   }
 
   /** Where a rasterized subtree the page shows as a layer lies, cleared on a tile: the layer is under it. */
@@ -1826,7 +1904,7 @@ export class Canvas2DRenderer implements UiRenderer {
             return 'all';
           }
           if (was !== undefined) {
-            rects.push(was);
+            this.pushChange(rects, node, was, from);
           }
         }
         const is = contentRect(node, content, layout);
@@ -1834,7 +1912,7 @@ export class Canvas2DRenderer implements UiRenderer {
           return 'all';
         }
         if (is !== undefined) {
-          rects.push(is);
+          this.pushChange(rects, node, is, layout.recordFor(node));
         }
       }
     }
@@ -1857,10 +1935,32 @@ export class Canvas2DRenderer implements UiRenderer {
         return 'all';
       }
       if (rect !== undefined) {
-        rects.push(rect);
+        this.pushChange(rects, node, rect, layout.recordFor(node));
       }
     }
     return rects;
+  }
+
+  /**
+   * A changed node's rect in content units, as the tiles take it: a box
+   * that paints only its border (a hover outline) as the strips along its
+   * edges, since inside them it paints nothing, there or where it was.
+   */
+  private pushChange(
+    rects: ContentRect[],
+    node: UiNode,
+    rect: ContentRect,
+    own: { extentMinX: number; extentMaxX: number } | undefined
+  ): void {
+    const border = own === undefined ? null : borderOnly(node);
+    if (border === null) {
+      rects.push(rect);
+      return;
+    }
+    const scale = (rect.right - rect.left) / (own!.extentMaxX - own!.extentMinX + 2 * SPILL);
+    for (const strip of ringRects(rect, border, scale, SPILL)) {
+      rects.push(strip);
+    }
   }
 
   /** A node's layer let go of: the page drops its copy, and it is sent again when it is kept again. */
@@ -3248,21 +3348,7 @@ interface SurfaceTileSet {
   readonly tiles: Map<string, SurfaceTile>;
 }
 
-interface SurfaceTile {
-  readonly ix: number;
-  readonly iy: number;
-  /** The layer it is sent as; null while it paints nothing. */
-  layerId: number | null;
-  stale: boolean;
-}
 
-/** A rectangle in a surface's content units. */
-interface ContentRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
 
 // PERF-TEMP
 const tileDebug = {
@@ -3284,15 +3370,7 @@ const tileDebug = {
   allStale: 0
 };
 
-/** Device pixels on a tile's side. */
-const TILE = 256;
 
-/** Whether a rect in layout units meets a tile, which is in the content's own units. */
-function touchesTile(rect: ContentRect, tile: SurfaceTile, span: number, origin: SurfaceMatrix): boolean {
-  const left = origin.originX + tile.ix * span;
-  const top = origin.originY + tile.iy * span;
-  return rect.right > left && rect.left < left + span && rect.bottom > top && rect.top < top + span;
-}
 
 /**
  * Where a node's subtree paints in a surface's content units: undefined
@@ -3414,3 +3492,33 @@ const copyStats = {
   pixels: 0,
   since: 0
 };
+
+/**
+ * The border width of a box that paints its border alone, with nothing
+ * in it, under it or around it; null for anything else.
+ */
+function borderOnly(node: UiNode): number | null {
+  if (
+    node.firstChild !== null ||
+    node.decorations !== null ||
+    node.type === UiNodeType.Paint ||
+    node.type === UiNodeType.Text ||
+    node.type === UiNodeType.EditableText
+  ) {
+    return null;
+  }
+  const paint = paintStateOf(node);
+  if (
+    paint.backgroundColor !== undefined ||
+    paint.backgroundGradient !== undefined ||
+    paint.image !== undefined ||
+    paint.video !== undefined ||
+    paint.boxShadows.length > 0 ||
+    paint.backdropBlur > 0 ||
+    paint.text !== undefined ||
+    paint.editor !== undefined
+  ) {
+    return null;
+  }
+  return paint.borderWidth > 0 ? paint.borderWidth : null;
+}
