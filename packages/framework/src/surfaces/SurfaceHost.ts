@@ -47,7 +47,6 @@ export class SurfaceHost {
     private readonly canvas: HTMLCanvasElement,
     private readonly post: (message: SurfaceCameraMessage | SurfaceResetMessage) => void
   ) {
-    (globalThis as unknown as { __surfaceHost: unknown }).__surfaceHost = this; // PERF-TEMP
     this.glCanvas = document.createElement('canvas');
     this.glCanvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0';
     this.glCanvas.setAttribute('aria-hidden', 'true');
@@ -135,17 +134,12 @@ export class SurfaceHost {
       this.uploads.drop(id);
     }
     this.uploads.endUpdate();
-    perfMark(perfStats.applies); // PERF-TEMP
     this.requestDraw();
   }
 
   /** Applies what the worker sent until this frame has spent its upload budget (see `SurfaceUploads`). */
   private drain(): void {
-    const had = this.uploads.pending; // PERF-TEMP
     this.uploads.drain(next => (typeof next === 'number' ? this.drop(next) : this.change(next)), UPLOAD_BUDGET_MS);
-    if (had && !this.uploads.pending) {
-      perfMark(perfStats.settles); // PERF-TEMP
-    }
   }
 
   private change(change: SurfaceShellUpdate['layers'][number]): void {
@@ -225,18 +219,12 @@ export class SurfaceHost {
       bitmap.close();
       return;
     }
-    const perfStart = performance.now(); // PERF-TEMP
-    const perfPixels = bitmap.width * bitmap.height; // PERF-TEMP
     gl.bindTexture(gl.TEXTURE_2D, pending.texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, band.y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-    perfStats.uploads++; // PERF-TEMP
-    perfStats.uploadPixels += perfPixels; // PERF-TEMP
     bitmap.close();
     if (band.last) {
-      const perfMip = performance.now(); // PERF-TEMP
       gl.generateMipmap(gl.TEXTURE_2D);
-      perfStats.mipMs += performance.now() - perfMip; // PERF-TEMP
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -251,12 +239,6 @@ export class SurfaceHost {
         layer.hidden = false;
         layer.placed = true;
       }
-    }
-    const perfMs = performance.now() - perfStart; // PERF-TEMP
-    perfStats.uploadMs += perfMs; // PERF-TEMP
-    if (perfMs > perfStats.maxUploadMs) {
-      perfStats.maxUploadMs = perfMs; // PERF-TEMP
-      perfStats.maxUploadPixels = perfPixels; // PERF-TEMP
     }
   }
 
@@ -466,27 +448,16 @@ export class SurfaceHost {
       bitmap.close();
       return;
     }
-    const perfStart = performance.now(); // PERF-TEMP
-    const perfPixels = bitmap.width * bitmap.height; // PERF-TEMP
     layer.texture ??= gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, layer.texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-    const perfMip = performance.now(); // PERF-TEMP
     gl.generateMipmap(gl.TEXTURE_2D);
-    perfStats.mipMs += performance.now() - perfMip; // PERF-TEMP
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     bitmap.close();
-    perfStats.uploads++; // PERF-TEMP
-    perfStats.uploadMs += performance.now() - perfStart; // PERF-TEMP
-    perfStats.uploadPixels += perfPixels; // PERF-TEMP
-    if (performance.now() - perfStart > perfStats.maxUploadMs) {
-      perfStats.maxUploadMs = performance.now() - perfStart; // PERF-TEMP
-      perfStats.maxUploadPixels = perfPixels; // PERF-TEMP
-    }
   }
 
   /**
@@ -500,27 +471,11 @@ export class SurfaceHost {
       bitmap.close();
       return;
     }
-    const perfStart = performance.now(); // PERF-TEMP
     gl.bindTexture(gl.TEXTURE_2D, layer.texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
     gl.generateMipmap(gl.TEXTURE_2D);
-    perfStats.uploads++; // PERF-TEMP
-    perfStats.uploadMs += performance.now() - perfStart; // PERF-TEMP
-    perfStats.uploadPixels += bitmap.width * bitmap.height; // PERF-TEMP
     bitmap.close();
-  }
-
-  private draw(): void {
-    const perfStart = performance.now(); // PERF-TEMP
-    try {
-      this.drawFrame();
-    } finally {
-      const ms = performance.now() - perfStart; // PERF-TEMP
-      perfStats.draws++; // PERF-TEMP
-      perfStats.drawMs += ms; // PERF-TEMP
-      perfStats.maxDrawMs = Math.max(perfStats.maxDrawMs, ms); // PERF-TEMP
-    }
   }
 
   /** Tells the worker every camera that moved since it was last told. */
@@ -528,7 +483,7 @@ export class SurfaceHost {
     reportCameras(this.surfaces.values(), this.post);
   }
 
-  private drawFrame(): void {
+  private draw(): void {
     this.report();
     this.drain();
     if (this.uploads.pending) {
@@ -704,28 +659,6 @@ interface Programs {
 const WHEEL_ZOOM_RATE = 0.01;
 /** The most one wheel event zooms, a √2 step, so a mouse wheel's notch is not a lurch. */
 const WHEEL_ZOOM_STEP = Math.LN2 / 2;
-// PERF-TEMP: read by the Mockz bench hook.
-const perfStats = {
-  uploads: 0,
-  uploadMs: 0,
-  drawMs: 0,
-  draws: 0,
-  maxDrawMs: 0,
-  maxUploadMs: 0,
-  maxUploadPixels: 0,
-  uploadPixels: 0,
-  mipMs: 0,
-  applies: [] as number[],
-  settles: [] as number[]
-};
-/** PERF-TEMP: when updates arrived and when the queue they joined was drawn out. */
-function perfMark(times: number[]): void {
-  times.push(performance.now());
-  if (times.length > 4000) {
-    times.splice(0, 2000);
-  }
-}
-(globalThis as unknown as { __surfaceStats: typeof perfStats }).__surfaceStats = perfStats;
 
 /** Milliseconds of texture uploads a frame takes on, past the first. */
 const UPLOAD_BUDGET_MS = 3;
