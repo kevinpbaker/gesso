@@ -2399,6 +2399,13 @@ export class GessoRuntime {
    */
   inspectNode(node: UiNode): UiNodeReport {
     const box = this.engine.visibleBox(node);
+    // The semantics are read when the reader asks for them: the tree is
+    // built for the whole scene the first time it is read after a frame
+    // changed it, which on a board of many screens is most of a second,
+    // and a reader of boxes and sources (an editor checking a screen, an
+    // outline under the pointer) never asks.
+    let semantics: { readonly report: UiSemanticsReport | undefined } | undefined;
+    const read = () => this.semanticsOf(node);
     return {
       id: node.id,
       type: node.type,
@@ -2409,7 +2416,9 @@ export class GessoRuntime {
       modifiers: this.builder.modifiersFor(node)?.names ?? [],
       listens: this.dispatcher.listenerTypes(node),
       beneath: this.beneathAtPointer(node),
-      semantics: this.semanticsOf(node),
+      get semantics() {
+        return (semantics ??= { report: read() }).report;
+      },
       ...this.interactionOf(node),
       explanation: formatExplanation(this.engine.explain(node)),
       ...this.sourceReport(node)

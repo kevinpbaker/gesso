@@ -226,6 +226,26 @@ describe('inspectNode', () => {
     expect(report.semantics).toMatchObject({ role: 'button', label: 'Save' });
   });
 
+  it('builds the semantics tree only when the semantics are read, not for every report', () => {
+    const mounted = mountRuntime(Column({}, Button({ label: 'Save', text: 'Save' })));
+    mounted.frame();
+    const runtime = mounted.runtime as unknown as { semanticsTree(): unknown };
+    const built = runtime.semanticsTree;
+    let builds = 0;
+    runtime.semanticsTree = function (this: unknown) {
+      builds++;
+      return built.call(this);
+    };
+
+    const report = mounted.runtime.inspectNode(mounted.runtime.debugRoot().firstChild!);
+    expect(report.box.width).toBeGreaterThan(0);
+    expect(builds).toBe(0);
+
+    expect(report.semantics).toMatchObject({ role: 'button', label: 'Save' });
+    expect(report.semantics).toMatchObject({ role: 'button' });
+    expect(builds).toBe(1);
+  });
+
   it('crosses a thread boundary: everything in it survives a structured clone', () => {
     const mounted = mountRuntime(
       Column({ theme: darkTheme }, Box({ width: 10, height: 10, modifiers: [hoverable()] }))
