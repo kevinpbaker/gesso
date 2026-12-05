@@ -36,7 +36,7 @@ import { EditingProxy, readClipboard, writeClipboard, writeClipboardImage } from
 import { SemanticsMirror } from '../SemanticsMirror';
 import type { IslandRegistration } from '../../islands/islandToken';
 import type { IslandHost } from '../../islands/IslandHost';
-import { SurfaceHost } from '../../surfaces/SurfaceHost';
+import type { SurfaceHost } from '../../surfaces/SurfaceHost';
 import type { IslandUpdate } from '../../islands/IslandProtocol';
 import { performShellStorage } from '../shellStorage';
 import { observeColorScheme, type ColorScheme, type ColorSchemePreference } from '../colorScheme';
@@ -504,6 +504,8 @@ export class WorkerApp {
   /** The DOM islands' host, once its module has loaded; see `islands`. */
   private islandHost: IslandHost | null = null;
   private surfaceHost: SurfaceHost | null = null;
+  /** What came for the surfaces while their host's module loads, in order; null while none loads. */
+  private heldSurfaces: ((host: SurfaceHost) => void)[] | null = null;
   /** Island updates that arrived before the host's module did, in order. */
   private heldIslands: IslandUpdate[] | null = null;
   /** `attachInput`'s own wheel and hover handlers, for input over an island's element. */
@@ -645,8 +647,6 @@ export class WorkerApp {
     canvas.tabIndex = 0;
     element.appendChild(canvas);
     this.canvas = canvas;
-    // Under the canvas, and before the input listeners, so a wheel over a surface is the page's first.
-    this.surfaceHost = new SurfaceHost(element, canvas, message => this.post(message));
 
     if (typeof canvas.transferControlToOffscreen !== 'function') {
       throw new Error(
@@ -1205,6 +1205,7 @@ export class WorkerApp {
     this.islandHost = null;
     this.surfaceHost?.dispose();
     this.surfaceHost = null;
+    this.heldSurfaces = null;
     this.heldIslands = null;
     this.mirror?.dispose();
     this.mirror = null;
@@ -1466,11 +1467,13 @@ export class WorkerApp {
       return;
     }
     if (message.type === 'surfaces') {
-      this.surfaceHost?.apply(message.update);
+      const update = message.update;
+      this.withSurfaces(host => host.apply(update));
       return;
     }
     if (message.type === 'surfaceCommand') {
-      this.surfaceHost?.command(message.command);
+      const command = message.command;
+      this.withSurfaces(host => host.command(command));
       return;
     }
     if (message.type === 'islands') {
@@ -1735,6 +1738,53 @@ export class WorkerApp {
     if (move !== null) {
       this.postMove(move);
     }
+  }
+
+  /**
+   * Hands `use` the page's surfaces, made when the worker first sends one,
+   * and loaded then: only an app with surfaces carries their host. Made
+   * with the canvas, they put two canvases of their own in every app's
+   * element, and the shell carried the rasterizer the host replays lists
+   * with: Tab reached nothing in the accessibility mirror, the scaffold
+   * check found a canvas with no context, and the shell was over its
+   * budget. The host's input listeners capture, so they still come
+   * before the canvas's own.
+   */
+  private withSurfaces(use: (host: SurfaceHost) => void): void {
+    if (this.surfaceHost !== null) {
+      use(this.surfaceHost);
+      return;
+    }
+    const canvas = this.canvas;
+    const element = canvas?.parentElement;
+    if (this.disposed || canvas === undefined || element == null) {
+      return;
+    }
+    if (this.heldSurfaces !== null) {
+      this.heldSurfaces.push(use);
+      return;
+    }
+    this.heldSurfaces = [use];
+    const worker = this.renderWorker;
+    void import('../../surfaces/SurfaceHost').then(
+      ({ SurfaceHost }) => {
+        if (this.disposed || this.renderWorker !== worker) {
+          return;
+        }
+        const host = new SurfaceHost(element, canvas, message => this.post(message));
+        host.moveSent(this.moveSeq);
+        this.surfaceHost = host;
+        const held = this.heldSurfaces ?? [];
+        this.heldSurfaces = null;
+        for (const each of held) {
+          each(host);
+        }
+      },
+      (error: unknown) => {
+        this.heldSurfaces = null;
+        console.warn('[gesso] The surface host could not load:', error);
+      }
+    );
   }
 
   /** Posts a pointer move numbered, and tells the surfaces its number (see `SurfaceShellUpdate.inputSeq`). */
