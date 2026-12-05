@@ -1696,7 +1696,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const camera = this.surfaceContents.get(id)!.camera!;
     let set = this.surfaceTiles.get(id);
     if (set === undefined) {
-      set = { level: sharpLevel(camera), tiles: new Map(), outgoing: null };
+      set = { level: sharpLevel(camera), tiles: new Map(), outgoing: [] };
       this.surfaceTiles.set(id, set);
     }
     const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
@@ -1760,7 +1760,7 @@ export class Canvas2DRenderer implements UiRenderer {
       if (ink.length === 0) {
         return;
       }
-      set = { level: sharpLevel(camera), tiles: new Map(), outgoing: null };
+      set = { level: sharpLevel(camera), tiles: new Map(), outgoing: [] };
       this.surfaceLiveTiles.set(id, set);
     }
     const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, true);
@@ -1820,7 +1820,8 @@ export class Canvas2DRenderer implements UiRenderer {
    * Painted again a few a frame (\`paintTiles\`), not all in one: a view of
    * a hundred tiles is a fifth of a second, which an input would wait
    * behind. The tiles it has stay on the page meanwhile, under the new
-   * ones; a level changing again before they are all in keeps the oldest.
+   * ones, and so do those of each level a pinch passes through before the
+   * new ones are all in: zoomed in and back out, the view is still covered.
    */
   private relevel(id: string, set: SurfaceTileSet, camera: SurfaceMatrix): void {
     const sharp = sharpLevel(camera);
@@ -1829,16 +1830,20 @@ export class Canvas2DRenderer implements UiRenderer {
     const target = moving ? sharp / 2 : sharp;
     if (set.level !== target && (!moving || ratio > 4 || ratio < 1)) {
       tileDebug.relevels++; // PERF-TEMP
-      if (set.outgoing === null) {
-        const shown = new Map<string, SurfaceTile>();
-        for (const [key, tile] of set.tiles) {
-          if (tile.layerId !== null) {
-            shown.set(key, tile);
-          }
+      const shown = new Map<string, SurfaceTile>();
+      for (const [key, tile] of set.tiles) {
+        if (tile.layerId !== null) {
+          shown.set(key, tile);
         }
-        set.outgoing = shown.size > 0 ? shown : null;
-      } else {
-        this.dropTileMap(set.tiles);
+      }
+      if (shown.size > 0) {
+        set.outgoing.push({ level: set.level, tiles: shown });
+      }
+      let kept = set.outgoing.reduce((n, old) => n + old.tiles.size, 0);
+      while (kept > OUTGOING_LIMIT && set.outgoing.length > 1) {
+        const oldest = set.outgoing.shift()!;
+        kept -= oldest.tiles.size;
+        this.dropTileMap(oldest.tiles);
       }
       set.tiles = new Map();
       set.level = target;
@@ -1847,9 +1852,10 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /**
    * Paints what a set needs this frame. While the camera moves or tiles
-   * of another level still show, nearest the middle of the view first,
-   * \`PAINT_WHILE_MOVING\` at most and one at least, and another frame is
-   * asked for while some wait; once none do, the old tiles are let go.
+   * of another level still show, a few a frame and one at least
+   * (\`PAINT_WHILE_MOVING\`, \`PAINT_WHILE_REPLACING\`): first where no old
+   * tile shows, then nearest the middle of the view; another frame is
+   * asked for while some wait, and once none do the old tiles go.
    */
   private paintTiles(
     id: string,
@@ -1859,22 +1865,25 @@ export class Canvas2DRenderer implements UiRenderer {
     todo: TileToPaint[],
     view: ContentRect
   ): void {
-    const limited = set.outgoing !== null || this.surfacesMoving.has(id);
+    const moving = this.surfacesMoving.has(id);
+    const limited = set.outgoing.length > 0 || moving;
+    const most = moving ? PAINT_WHILE_MOVING : PAINT_WHILE_REPLACING;
     if (limited && todo.length > 1) {
       const span = TILE / set.level;
       const cx = (view.left + view.right) / 2 / span - 0.5;
       const cy = (view.top + view.bottom) / 2 / span - 0.5;
-      const away = (each: TileToPaint) => (each.tile.ix - cx) ** 2 + (each.tile.iy - cy) ** 2;
-      todo.sort((a, b) => away(a) - away(b));
+      const order = new Map<TileToPaint, number>();
+      for (const each of todo) {
+        const away = (each.tile.ix - cx) ** 2 + (each.tile.iy - cy) ** 2;
+        // A hole, where nothing shows, before a tile that only sharpens what does.
+        order.set(each, (each.tile.layerId === null && !oldTileUnder(set, each.tile) ? 0 : 1e9) + away);
+      }
+      todo.sort((a, b) => order.get(a)! - order.get(b)!);
     }
     const start = performance.now();
     let painted = 0;
     for (const { tile, roots } of todo) {
-      if (
-        limited &&
-        painted > 0 &&
-        (painted >= PAINT_WHILE_MOVING || performance.now() - start > PAINT_WHILE_MOVING_MS)
-      ) {
+      if (limited && painted > 0 && (painted >= most || performance.now() - start > PAINT_WHILE_MOVING_MS)) {
         this.tilesWanted = true;
         return;
       }
@@ -1885,10 +1894,10 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       painted++;
     }
-    if (set.outgoing !== null) {
-      this.dropTileMap(set.outgoing);
-      set.outgoing = null;
+    for (const old of set.outgoing) {
+      this.dropTileMap(old.tiles);
     }
+    set.outgoing = [];
   }
 
   /** Lets go of a set's tiles outside these tile indices. */
@@ -2103,10 +2112,10 @@ export class Canvas2DRenderer implements UiRenderer {
 
   private dropTiles(set: SurfaceTileSet): void {
     this.dropTileMap(set.tiles);
-    if (set.outgoing !== null) {
-      this.dropTileMap(set.outgoing);
-      set.outgoing = null;
+    for (const old of set.outgoing) {
+      this.dropTileMap(old.tiles);
     }
+    set.outgoing = [];
   }
 
   private dropTileMap(tiles: Map<string, SurfaceTile>): void {
@@ -3778,11 +3787,42 @@ interface SurfaceTileSet {
   level: number;
   tiles: Map<string, SurfaceTile>;
   /**
-   * The tiles painted at the level before, left on the page, stretched,
-   * until those at this level cover the view (see \`relevel\`); null when
-   * none wait.
+   * The tiles painted at the levels before, oldest first, left on the
+   * page, stretched, until those at this level cover the view (see
+   * \`relevel\`); empty when none wait.
    */
-  outgoing: Map<string, SurfaceTile> | null;
+  outgoing: OutgoingTiles[];
+}
+
+/** Tiles of an old level still on the page. */
+interface OutgoingTiles {
+  readonly level: number;
+  readonly tiles: Map<string, SurfaceTile>;
+}
+
+/** Past this many old tiles kept, the oldest level's go first. */
+const OUTGOING_LIMIT = 512;
+
+/** Whether a tile of an old level still shows somewhere on a tile of the set's level. */
+function oldTileUnder(set: SurfaceTileSet, tile: SurfaceTile): boolean {
+  const span = TILE / set.level;
+  const left = tile.ix * span;
+  const top = tile.iy * span;
+  for (const old of set.outgoing) {
+    const oldSpan = TILE / old.level;
+    const x0 = Math.floor(left / oldSpan);
+    const y0 = Math.floor(top / oldSpan);
+    const x1 = Math.ceil((left + span) / oldSpan) - 1;
+    const y1 = Math.ceil((top + span) / oldSpan) - 1;
+    for (let iy = y0; iy <= y1; iy++) {
+      for (let ix = x0; ix <= x1; ix++) {
+        if (old.tiles.get(`${ix},${iy}`)?.layerId != null) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -3790,7 +3830,9 @@ interface SurfaceTileSet {
  * at most. Counted rather than timed alone: a tile costs little to draw on the worker and most of its cost
  * where its pixels are made, which the frame that sends them waits for, in WebKit as long as 8 ms a tile.
  */
-const PAINT_WHILE_MOVING = 4;
+const PAINT_WHILE_MOVING = 8;
+/** As many, while the camera holds still and old tiles still show. */
+const PAINT_WHILE_REPLACING = 24;
 const PAINT_WHILE_MOVING_MS = 8;
 
 /** What a tile set paints this frame: a tile, and the live subtrees it is painted from (null for the content). */

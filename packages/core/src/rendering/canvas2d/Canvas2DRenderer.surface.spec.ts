@@ -261,6 +261,59 @@ describe('surfaceLive', () => {
     expect(old.every(id => dropped.includes(id))).toBe(true);
   });
 
+  it('keeps the tiles of each level a pinch passes through until the view is covered again', () => {
+    graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
+    graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
+    frame();
+    const old = sent()
+      .filter(tile => !tile.live)
+      .map(tile => tile.id);
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    // In: two tiles of the closer level come in, one a frame.
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    const between: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      frame();
+      const update = renderer.takeSurfaceUpdate(engine);
+      between.push(
+        ...(update?.layers ?? []).filter(layer => layer.overlay === true && layer.live !== true).map(layer => layer.id)
+      );
+      expect(old.filter(id => update?.drops.includes(id))).toEqual([]);
+      graph.markDirty(root, DirtyFlags.Paint);
+    }
+    expect(between).toHaveLength(2);
+    // And back out before the rest come in: both levels show until the new tiles cover the view.
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 2, scaleY: 2 }, DirtyFlags.Transform);
+    const kept = [...old, ...between];
+    const dropsPerFrame: number[][] = [];
+    for (let i = 0; i < 40 && !kept.some(id => dropsPerFrame.flat().includes(id)); i++) {
+      frame();
+      dropsPerFrame.push(renderer.takeSurfaceUpdate(engine)?.drops ?? []);
+      graph.markDirty(root, DirtyFlags.Paint);
+    }
+    expect(dropsPerFrame.length).toBeGreaterThan(1);
+    expect(kept.every(id => dropsPerFrame.at(-1)!.includes(id))).toBe(true);
+  });
+
+  it('paints where no old tile shows before where one does', () => {
+    graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
+    graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    frame();
+    sent();
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    // Zoomed out, the old tiles cover only the top left tile of the new level, the one nearest the middle.
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 2, scaleY: 2 }, DirtyFlags.Transform);
+    frame();
+    const first = renderer
+      .takeSurfaceUpdate(engine)
+      ?.layers.filter(layer => layer.overlay === true && layer.live !== true);
+    expect(first).toHaveLength(1);
+    expect([first![0]!.x, first![0]!.y]).not.toEqual([0, 0]);
+  });
+
   it('asks for a frame while tiles of a new zoom level wait', () => {
     frame();
     sent();
