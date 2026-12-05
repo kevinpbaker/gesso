@@ -173,6 +173,31 @@ describe('surfaceLive', () => {
     expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
   });
 
+  it('makes no live tiles where the live subtrees paint nothing, and lets them go once they stop', () => {
+    graph.updateProperty('outline', 'backgroundColor', undefined, DirtyFlags.Paint);
+    frame();
+    expect(sent().filter(tile => tile.live)).toEqual([]);
+    graph.updateProperty('outline', 'backgroundColor', '#0000ff', DirtyFlags.Paint);
+    frame();
+    const shown = sent().filter(tile => tile.live);
+    expect(shown.length).toBeGreaterThan(0);
+    graph.updateProperty('outline', 'backgroundColor', undefined, DirtyFlags.Paint);
+    frame();
+    const drops = renderer.takeSurfaceUpdate(engine)?.drops ?? [];
+    expect(shown.every(tile => drops.includes(tile.id))).toBe(true);
+  });
+
+  it('finds what a live subtree paints under a fragment', () => {
+    const fragment = graph.createNode('wrap', UiNodeType.Fragment);
+    const outline = graph.getNode('outline')!;
+    graph.removeNode(outline);
+    const moved = box('outline', '#0000ff');
+    graph.appendChild(fragment, moved);
+    graph.appendChild(graph.getNode('live')!, fragment);
+    frame();
+    expect(sent().some(tile => tile.live && filled(tile.calls, '#00f'))).toBe(true);
+  });
+
   it('keeps the live tiles while the page moves the camera', () => {
     frame();
     sent();

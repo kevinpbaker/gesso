@@ -370,6 +370,11 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceLiveTiles = new Map<string, SurfaceTileSet>();
   /** The \`surfaceLive\` subtrees under each surface's content, found again when its nodes come or go. */
   private readonly surfaceLiveRoots = new Map<string, { content: UiNode; roots: UiNode[] }>();
+  /** What each of those paints, by subtree (see \`liveInk\`), and all of it in drawing order once asked. */
+  private readonly surfaceLiveInk = new Map<
+    string,
+    { roots: readonly UiNode[]; byRoot: Map<UiNode, LiveInk[]>; all: LiveInk[] | null }
+  >();
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
   private tileMode = false;
   /** Whether the tile being walked was painted on. */
@@ -1650,10 +1655,9 @@ export class Canvas2DRenderer implements UiRenderer {
         right: left + content.box.width / camera.a,
         bottom: top + content.box.height / camera.d
       };
-      this.renderTileSet(id, node, context, this.surfaceTiles, view, null);
+      this.renderTileSet(id, node, context, view);
       const roots = this.liveRoots(id, node, context);
-      const live = liveBounds(roots, node, context.layout, camera);
-      this.renderTileSet(id, node, context, this.surfaceLiveTiles, live === null ? null : meet(view, live), roots);
+      this.renderLiveTiles(id, node, context, view, this.liveInk(id, node, context, roots));
     }
     this.tileGeometry = context.changes?.geometryVersion ?? Number.NaN;
     this.tilesStale = false;
@@ -1668,49 +1672,17 @@ export class Canvas2DRenderer implements UiRenderer {
     }
   }
 
-  /**
-   * Brings one set of a surface's tiles up to date over `bounds` (content
-   * units): the content's, or with `live`, its `surfaceLive` subtrees'.
-   * Live tiles outside `bounds` hold nothing now and are let go at once;
-   * the content's are kept a little way out of view.
-   */
-  private renderTileSet(
-    id: string,
-    node: UiNode,
-    context: RenderContext,
-    sets: Map<string, SurfaceTileSet>,
-    bounds: ContentRect | null,
-    live: readonly UiNode[] | null
-  ): void {
+  /** Brings a surface's content tiles up to date over the view (content units), and lets go of those well out of it. */
+  private renderTileSet(id: string, node: UiNode, context: RenderContext, view: ContentRect): void {
     const camera = this.surfaceContents.get(id)!.camera!;
-    // Half an octave a step, never below the camera's own scale: sharp, and at most twice the pixels.
-    const sharp = Math.pow(2, Math.ceil(Math.log2(camera.a) * 2) / 2);
-    let set = sets.get(id);
+    let set = this.surfaceTiles.get(id);
     if (set === undefined) {
-      if (bounds === null) {
-        return;
-      }
-      set = { level: sharp, tiles: new Map() };
-      sets.set(id, set);
+      set = { level: sharpLevel(camera), tiles: new Map() };
+      this.surfaceTiles.set(id, set);
     }
-    if (bounds === null) {
-      this.dropTiles(set);
-      return;
-    }
-    const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, live !== null);
-    // While the camera moves, the tiles it has are stretched, as the layers are, and painted again only at
-    // half the sharp scale: once the zoom has gone four times past them, or an octave out, where tiles that
-    // fine would be four times as many. Still, they are painted sharp.
-    const moving = this.surfacesMoving.has(id);
-    const ratio = sharp / set.level;
-    const target = moving ? sharp / 2 : sharp;
-    if (set.level !== target && (!moving || ratio > 4 || ratio < 1)) {
-      this.dropTiles(set);
-      tileDebug.relevels++; // PERF-TEMP
-      set.level = target;
-    }
+    const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
+    this.relevel(id, set, camera);
     const level = set.level;
-    const span = TILE / level;
     for (const tile of set.tiles.values()) {
       if (tile.stale) {
         continue;
@@ -1723,10 +1695,11 @@ export class Canvas2DRenderer implements UiRenderer {
         markTile(tile, rect, level, camera);
       }
     }
-    const x0 = Math.floor(bounds.left / span);
-    const y0 = Math.floor(bounds.top / span);
-    const x1 = Math.floor(bounds.right / span);
-    const y1 = Math.floor(bounds.bottom / span);
+    const span = TILE / level;
+    const x0 = Math.floor(view.left / span);
+    const y0 = Math.floor(view.top / span);
+    const x1 = Math.floor(view.right / span);
+    const y1 = Math.floor(view.bottom / span);
     for (let iy = y0; iy <= y1; iy++) {
       for (let ix = x0; ix <= x1; ix++) {
         const key = `${ix},${iy}`;
@@ -1736,21 +1709,194 @@ export class Canvas2DRenderer implements UiRenderer {
           set.tiles.set(key, tile);
         }
         if (tile.stale || (tile.dirty !== null && tile.layerId === null)) {
-          this.paintTile(id, node, context, level, tile, live);
+          this.paintTile(id, node, context, level, tile, null);
         } else if (tile.dirty !== null) {
-          this.paintTilePart(id, node, context, level, tile, live);
+          this.paintTilePart(id, node, context, level, tile, null);
         }
       }
     }
     // Tiles well out of view are let go; coming back paints them again.
-    const keep = live === null ? 4 : 0;
+    this.dropOutside(set, x0 - 4, y0 - 4, x1 + 4, y1 + 4);
+  }
+
+  /**
+   * Brings a surface's live tiles up to date over the view: only where
+   * one of its \`surfaceLive\` subtrees paints (\`ink\`), each from the
+   * subtrees that reach it. A tile nothing paints on any more is let go.
+   */
+  private renderLiveTiles(
+    id: string,
+    node: UiNode,
+    context: RenderContext,
+    view: ContentRect,
+    ink: readonly LiveInk[]
+  ): void {
+    const camera = this.surfaceContents.get(id)!.camera!;
+    let set = this.surfaceLiveTiles.get(id);
+    if (set === undefined) {
+      if (ink.length === 0) {
+        return;
+      }
+      set = { level: sharpLevel(camera), tiles: new Map() };
+      this.surfaceLiveTiles.set(id, set);
+    }
+    const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, true);
+    if (changed === 'all') {
+      this.dropTiles(set);
+    }
+    this.relevel(id, set, camera);
+    const level = set.level;
+    if (changed !== 'all') {
+      for (const tile of set.tiles.values()) {
+        for (const rect of changed) {
+          markTile(tile, rect, level, camera);
+        }
+      }
+    }
+    const span = TILE / level;
+    const x0 = Math.floor(view.left / span);
+    const y0 = Math.floor(view.top / span);
+    const x1 = Math.floor(view.right / span);
+    const y1 = Math.floor(view.bottom / span);
+    for (let iy = y0; iy <= y1; iy++) {
+      for (let ix = x0; ix <= x1; ix++) {
+        const key = `${ix},${iy}`;
+        let tile = set.tiles.get(key);
+        const area = { left: ix * span, top: iy * span, right: (ix + 1) * span, bottom: (iy + 1) * span };
+        const roots = liveRootsIn(ink, area);
+        if (roots.length === 0) {
+          if (tile !== undefined) {
+            if (tile.layerId !== null) {
+              this.pendingSurfaces().drops.push(tile.layerId);
+            }
+            set.tiles.delete(key);
+          }
+          continue;
+        }
+        if (tile === undefined) {
+          tile = { ix, iy, layerId: null, stale: true, dirty: null };
+          set.tiles.set(key, tile);
+        }
+        if (tile.stale || (tile.dirty !== null && tile.layerId === null)) {
+          this.paintTile(id, node, context, level, tile, roots);
+        } else if (tile.dirty !== null) {
+          this.paintTilePart(id, node, context, level, tile, roots);
+        }
+      }
+    }
+    this.dropOutside(set, x0, y0, x1, y1);
+  }
+
+  /**
+   * While the camera moves, the tiles it has are stretched, as the layers
+   * are, and painted again only at half the sharp scale: once the zoom has
+   * gone four times past them, or an octave out, where tiles that fine
+   * would be four times as many. Still, they are painted sharp.
+   */
+  private relevel(id: string, set: SurfaceTileSet, camera: SurfaceMatrix): void {
+    const sharp = sharpLevel(camera);
+    const moving = this.surfacesMoving.has(id);
+    const ratio = sharp / set.level;
+    const target = moving ? sharp / 2 : sharp;
+    if (set.level !== target && (!moving || ratio > 4 || ratio < 1)) {
+      this.dropTiles(set);
+      tileDebug.relevels++; // PERF-TEMP
+      set.level = target;
+    }
+  }
+
+  /** Lets go of a set's tiles outside these tile indices. */
+  private dropOutside(set: SurfaceTileSet, x0: number, y0: number, x1: number, y1: number): void {
     for (const [key, tile] of set.tiles) {
-      if (tile.ix < x0 - keep || tile.ix > x1 + keep || tile.iy < y0 - keep || tile.iy > y1 + keep) {
+      if (tile.ix < x0 || tile.ix > x1 || tile.iy < y0 || tile.iy > y1) {
         if (tile.layerId !== null) {
           this.pendingSurfaces().drops.push(tile.layerId);
         }
         set.tiles.delete(key);
       }
+    }
+  }
+
+  /**
+   * What the \`surfaceLive\` subtrees of a surface paint, node by node: a
+   * board can hold hundreds of them, frame-sized and empty until hovered
+   * or selected, and a live tile is painted only where one paints. Found
+   * again for the subtrees a frame changed, or all when it cannot say.
+   */
+  private liveInk(id: string, content: UiNode, context: RenderContext, roots: readonly UiNode[]): readonly LiveInk[] {
+    const camera = this.surfaceContents.get(id)!.camera!;
+    let kept = this.surfaceLiveInk.get(id);
+    const touched =
+      kept === undefined || kept.roots !== roots || this.tilesStale ? 'all' : touchedLive(content, context);
+    if (touched === 'all') {
+      kept = { roots, byRoot: new Map(), all: null };
+      for (const root of roots) {
+        this.inkOf(root, content, context, kept.byRoot, camera);
+      }
+      this.surfaceLiveInk.set(id, kept);
+    } else if (touched.size > 0) {
+      for (const root of touched) {
+        kept!.byRoot.delete(root);
+        this.inkOf(root, content, context, kept!.byRoot, camera);
+      }
+      kept!.all = null;
+    }
+    // In the order the subtrees are drawn in.
+    return (kept!.all ??= roots.flatMap(root => kept!.byRoot.get(root) ?? []));
+  }
+
+  /** Notes what a live subtree paints, and where, in the units a surface's tiles are laid on. */
+  private inkOf(
+    root: UiNode,
+    content: UiNode,
+    context: RenderContext,
+    byRoot: Map<UiNode, LiveInk[]>,
+    origin: SurfaceMatrix
+  ): void {
+    const originX = origin.originX;
+    const originY = origin.originY;
+    const stack = [root];
+    let found: LiveInk[] | null = null;
+    while (stack.length > 0) {
+      const node = stack.pop()!;
+      if (!isPaintVisible(node)) {
+        continue;
+      }
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+        stack.push(child);
+      }
+      // A fragment is laid out through, and paints nothing of its own.
+      if (context.layout.recordFor(node) === undefined) {
+        continue;
+      }
+      const paint = this.resolvePaint(node);
+      const filled =
+        paint.backgroundColor !== undefined ||
+        paint.backgroundGradient !== undefined ||
+        paint.image !== undefined ||
+        paint.boxShadows.length > 0 ||
+        paint.text !== undefined ||
+        paint.editor !== undefined ||
+        node.type === UiNodeType.Paint ||
+        node.decorations !== null;
+      const bordered = paint.borderWidth > 0 && paint.borderColor !== undefined;
+      if (filled || bordered) {
+        const rect = contentRect(node, content, context.layout);
+        if (rect !== null && rect !== undefined) {
+          (found ??= []).push({
+            root,
+            left: rect.left - originX,
+            top: rect.top - originY,
+            right: rect.right - originX,
+            bottom: rect.bottom - originY,
+            // A border alone paints nothing inside its ring.
+            ring: filled ? null : paint.borderWidth + 2 * SPILL
+          });
+        }
+      }
+    }
+    if (found !== null) {
+      byRoot.set(root, found);
     }
   }
 
@@ -3601,46 +3747,92 @@ function structureChanged(content: UiNode, context: RenderContext): boolean {
   return false;
 }
 
-/** Where the \`surfaceLive\` subtrees may paint, in the units a surface's tiles are laid on; null for nowhere. */
-function liveBounds(
-  roots: readonly UiNode[],
-  content: UiNode,
-  layout: RenderContext['layout'],
-  origin: SurfaceMatrix
-): ContentRect | null {
-  let bounds: ContentRect | null = null;
-  for (const root of roots) {
-    const rect = contentRect(root, content, layout);
-    if (rect === null || rect === undefined) {
-      continue;
-    }
-    if (bounds === null) {
-      bounds = { ...rect };
-    } else {
-      bounds.left = Math.min(bounds.left, rect.left);
-      bounds.top = Math.min(bounds.top, rect.top);
-      bounds.right = Math.max(bounds.right, rect.right);
-      bounds.bottom = Math.max(bounds.bottom, rect.bottom);
-    }
-  }
-  if (bounds === null) {
-    return null;
-  }
-  return {
-    left: bounds.left - origin.originX,
-    top: bounds.top - origin.originY,
-    right: bounds.right - origin.originX,
-    bottom: bounds.bottom - origin.originY
-  };
+/** Device pixels per content unit a surface's tiles are sharp at: half an octave a step, never below the camera's own scale. */
+function sharpLevel(camera: SurfaceMatrix): number {
+  return Math.pow(2, Math.ceil(Math.log2(camera.a) * 2) / 2);
 }
 
-/** Where two rects overlap; null when they do not. */
-function meet(a: ContentRect, b: ContentRect): ContentRect | null {
-  const left = Math.max(a.left, b.left);
-  const top = Math.max(a.top, b.top);
-  const right = Math.min(a.right, b.right);
-  const bottom = Math.min(a.bottom, b.bottom);
-  return right <= left || bottom <= top ? null : { left, top, right, bottom };
+/** Something a \`surfaceLive\` subtree paints, where, in the units a surface's tiles are laid on. */
+interface LiveInk extends ContentRect {
+  readonly root: UiNode;
+  /** For a border alone, how far in from the edge it paints; null when it paints across. */
+  readonly ring: number | null;
+}
+
+/** The live subtrees that paint on an area, in drawing order. */
+function liveRootsIn(ink: readonly LiveInk[], area: ContentRect): UiNode[] {
+  const roots: UiNode[] = [];
+  for (const each of ink) {
+    if (each.right <= area.left || each.left >= area.right || each.bottom <= area.top || each.top >= area.bottom) {
+      continue;
+    }
+    if (
+      each.ring !== null &&
+      area.left >= each.left + each.ring &&
+      area.right <= each.right - each.ring &&
+      area.top >= each.top + each.ring &&
+      area.bottom <= each.bottom - each.ring
+    ) {
+      continue;
+    }
+    if (roots.at(-1) !== each.root && !roots.includes(each.root)) {
+      roots.push(each.root);
+    }
+  }
+  return roots;
+}
+
+/**
+ * The live subtrees of a surface's content a frame changed something in,
+ * by its changes and moves; 'all' when it cannot say.
+ */
+function touchedLive(content: UiNode, context: RenderContext): ReadonlySet<UiNode> | 'all' {
+  const changes = context.changes;
+  const moved = changes?.moved?.scopes?.get(content) ?? changes?.moved;
+  if (changes === undefined || moved === undefined || !moved.complete) {
+    return 'all';
+  }
+  const touched = new Set<UiNode>();
+  for (const [node, from] of moved.nodes) {
+    const root = liveRootOf(node, content, from.parent);
+    if (root !== null) {
+      touched.add(root);
+    }
+  }
+  for (const [node, flags] of changes.frame.entries()) {
+    if ((flags & ~DirtyFlags.Semantics) === 0) {
+      continue;
+    }
+    const root = liveRootOf(node, content);
+    if (root !== null) {
+      touched.add(root);
+    } else if ((flags & DirtyFlags.Transform) !== 0 && node !== content && under(node, content)) {
+      // A transform above live subtrees moves what they paint, and the moves do not say so.
+      return 'all';
+    }
+  }
+  return touched;
+}
+
+/** Whether a node lies under another. */
+function under(node: UiNode, ancestor: UiNode): boolean {
+  for (let at = node.parent; at !== null; at = at.parent) {
+    if (at === ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The outermost \`surfaceLive\` node at or above a node, below the content; null when none. */
+function liveRootOf(node: UiNode, content: UiNode, parent?: UiNode | null): UiNode | null {
+  let root: UiNode | null = node.properties.get('surfaceLive') === true ? node : null;
+  for (let at = parent ?? node.parent; at !== null && at !== content; at = at.parent) {
+    if (at.properties.get('surfaceLive') === true) {
+      root = at;
+    }
+  }
+  return root;
 }
 
 function contentRect(
