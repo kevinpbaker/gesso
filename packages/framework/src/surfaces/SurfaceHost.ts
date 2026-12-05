@@ -181,9 +181,19 @@ export class SurfaceHost {
         hidden: false,
         texture: null,
         placed: false,
-        overlay: change.overlay === true
+        overlay: change.overlay === true,
+        pending: null
       };
       this.layers.set(change.id, layer);
+    }
+    if (change.band !== undefined) {
+      this.band(layer, change);
+      return;
+    }
+    if (layer.pending !== null) {
+      // Whole pixels, or none, replace a picture still coming in bands.
+      this.gl?.deleteTexture(layer.pending.texture);
+      layer.pending = null;
     }
     if (change.hidden === true) {
       layer.hidden = true;
@@ -204,11 +214,78 @@ export class SurfaceHost {
     }
   }
 
+  /**
+   * One band of a layer's new pixels, written into a texture of its own
+   * that replaces the one shown once the last band is in: until then the
+   * layer shows what it did, where it did.
+   */
+  private band(layer: HostLayer, change: SurfaceShellUpdate['layers'][number]): void {
+    const gl = this.gl;
+    const band = change.band!;
+    const bitmap = change.bitmap!;
+    if (gl === null) {
+      bitmap.close();
+      return;
+    }
+    if (band.y === 0) {
+      if (layer.pending !== null) {
+        gl.deleteTexture(layer.pending.texture);
+      }
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, band.width, band.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      layer.pending = {
+        texture,
+        place: change.x === undefined ? null : { x: change.x, y: change.y!, width: change.width!, height: change.height! }
+      };
+    }
+    const pending = layer.pending;
+    if (pending === null) {
+      // Its first band went to a texture since lost or replaced.
+      bitmap.close();
+      return;
+    }
+    const perfStart = performance.now(); // PERF-TEMP
+    const perfPixels = bitmap.width * bitmap.height; // PERF-TEMP
+    gl.bindTexture(gl.TEXTURE_2D, pending.texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, band.y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    perfStats.uploads++; // PERF-TEMP
+    perfStats.uploadPixels += perfPixels; // PERF-TEMP
+    bitmap.close();
+    if (band.last) {
+      const perfMip = performance.now(); // PERF-TEMP
+      gl.generateMipmap(gl.TEXTURE_2D);
+      perfStats.mipMs += performance.now() - perfMip; // PERF-TEMP
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (layer.texture !== null) {
+        gl.deleteTexture(layer.texture);
+      }
+      layer.texture = pending.texture;
+      layer.pending = null;
+      if (pending.place !== null) {
+        Object.assign(layer, pending.place);
+        layer.hidden = false;
+        layer.placed = true;
+      }
+    }
+    const perfMs = performance.now() - perfStart; // PERF-TEMP
+    perfStats.uploadMs += perfMs; // PERF-TEMP
+    if (perfMs > perfStats.maxUploadMs) {
+      perfStats.maxUploadMs = perfMs; // PERF-TEMP
+      perfStats.maxUploadPixels = perfPixels; // PERF-TEMP
+    }
+  }
+
   /** What lived in the lost context: the programs and every layer's texture. */
   private forgetTextures(): void {
     this.program = null;
     for (const layer of this.layers.values()) {
       layer.texture = null;
+      layer.pending = null;
     }
   }
 
@@ -216,6 +293,9 @@ export class SurfaceHost {
     const layer = this.layers.get(id);
     if (layer?.texture != null) {
       this.gl?.deleteTexture(layer.texture);
+    }
+    if (layer?.pending != null) {
+      this.gl?.deleteTexture(layer.pending.texture);
     }
     this.layers.delete(id);
   }
@@ -590,6 +670,8 @@ interface HostLayer {
   texture: WebGLTexture | null;
   /** A tile of the content besides its layers, drawn over them. */
   readonly overlay: boolean;
+  /** New pixels coming in bands, and the place they take, shown once the last band is in. */
+  pending: { texture: WebGLTexture; place: { x: number; y: number; width: number; height: number } | null } | null;
 }
 
 interface GestureLike extends Event {

@@ -34,6 +34,14 @@ export interface SurfaceLayerUpdate {
    * it is only a part of them: the rest stay as they were.
    */
   readonly region?: { readonly x: number; readonly y: number };
+  /**
+   * A band of new pixels for the layer, `bitmap` being rows from `y` of
+   * a picture `width` by `height`: the page writes the bands into a new
+   * texture, a few a frame, and shows it once the `last` is in, so no
+   * frame waits on uploading a large layer whole. The place sent with the
+   * first band applies then too.
+   */
+  readonly band?: { readonly y: number; readonly width: number; readonly height: number; readonly last: boolean };
   readonly hidden?: boolean;
   /**
    * A tile of what the surface's content paints besides its layers

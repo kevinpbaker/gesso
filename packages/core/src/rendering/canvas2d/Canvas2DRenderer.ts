@@ -1548,8 +1548,13 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const pending = this.pendingSurfaces();
     let bitmap: ImageBitmap | null = null;
+    let bands: { y: number; bitmap: ImageBitmap }[] | null = null;
     if (fresh) {
-      bitmap = copyKept(kept);
+      if (kept.canvasWidth * kept.canvasHeight > BAND_PIXELS) {
+        bands = copyKeptBands(kept);
+      } else {
+        bitmap = copyKept(kept);
+      }
       if (bitmap !== null) {
         pending.transfer.push(bitmap);
       }
@@ -1560,6 +1565,20 @@ export class Canvas2DRenderer implements UiRenderer {
     layer.width = width;
     layer.height = height;
     layer.hidden = false;
+    if (bands !== null && bands.length > 0) {
+      // The place goes with the first band, and the page applies it with the last.
+      for (const [index, band] of bands.entries()) {
+        pending.transfer.push(band.bitmap);
+        const last = index === bands.length - 1;
+        const of = { y: band.y, width: kept.canvasWidth, height: kept.canvasHeight, last };
+        pending.layers.push(
+          index === 0
+            ? { id: layer.id, surface, x, y, width, height, bitmap: band.bitmap, band: of }
+            : { id: layer.id, surface, bitmap: band.bitmap, band: of }
+        );
+      }
+      return;
+    }
     const update: SurfaceLayerUpdate =
       bitmap === null
         ? { id: layer.id, surface, x, y, width, height }
@@ -3493,6 +3512,37 @@ interface SentLayer {
 
 function near(a: number, b: number): boolean {
   return Math.abs(a - b) <= 1e-3;
+}
+
+/**
+ * Pixels past which a layer goes to the page in bands: about 2.5 ms of
+ * upload each in WebKit, which takes about a millisecond for every
+ * hundred thousand pixels and holds the page's thread while it does.
+ */
+const BAND_PIXELS = 256 * 1024;
+
+/** Kept pixels as bands of rows to transfer, each under `BAND_PIXELS`. Empty where there is no OffscreenCanvas. */
+function copyKeptBands(kept: KeptRaster): { y: number; bitmap: ImageBitmap }[] {
+  if (typeof OffscreenCanvas === 'undefined' || kept.canvasWidth <= 0 || kept.canvasHeight <= 0) {
+    return [];
+  }
+  const rows = Math.max(16, Math.floor(BAND_PIXELS / kept.canvasWidth));
+  const bands: { y: number; bitmap: ImageBitmap }[] = [];
+  const canvas = new OffscreenCanvas(kept.canvasWidth, Math.min(rows, kept.canvasHeight));
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    return [];
+  }
+  for (let y = 0; y < kept.canvasHeight; y += rows) {
+    const height = Math.min(rows, kept.canvasHeight - y);
+    if (canvas.height !== height) {
+      canvas.height = height;
+    }
+    context.clearRect(0, 0, kept.canvasWidth, height);
+    context.drawImage(kept.host as unknown as OffscreenCanvas, 0, y, kept.canvasWidth, height, 0, 0, kept.canvasWidth, height);
+    bands.push({ y, bitmap: canvas.transferToImageBitmap() });
+  }
+  return bands;
 }
 
 /** A copy of kept pixels as a bitmap to transfer; the cache keeps its own. Null where there is no OffscreenCanvas. */
