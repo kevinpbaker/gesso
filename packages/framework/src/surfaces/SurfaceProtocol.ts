@@ -1,4 +1,4 @@
-import type { SurfaceBoxUpdate, SurfaceLayerUpdate } from 'gesso-core';
+import type { SurfaceBoxUpdate, SurfaceLayerUpdate, SurfaceListUpdate } from 'gesso-core';
 
 /**
  * What crosses between the render worker and the page for surfaces (see
@@ -41,6 +41,8 @@ export interface SurfaceShellUpdate {
   readonly surfaces: readonly SurfaceBoxUpdate[];
   readonly layers: readonly SurfaceLayerUpdate[];
   readonly drops: readonly number[];
+  /** Display lists that replace what was last sent for their surfaces (see `SurfaceFrameUpdate.lists`). */
+  readonly lists?: readonly SurfaceListUpdate[];
 }
 
 /** What the worker asks of the page. */

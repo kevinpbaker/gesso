@@ -57,6 +57,7 @@ import {
 } from './SurfaceTiles';
 import { RasterCache, type KeptRaster } from './RasterCache';
 import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
+import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
 import { damageGroups, FrameDamage, placeThrough, SPILL, type FrameDamageStats } from '../FrameDamage';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { DirtyFlags } from '../../graph/DirtyFlags';
@@ -130,6 +131,14 @@ export interface Canvas2DRendererOptions {
    * draws every frame whole, as before. See `FrameDamage.ts`.
    */
   dirtyRects?: boolean;
+  /**
+   * Whether a surface's `surfaceLive` subtrees go to the page as display
+   * lists, which it draws under its camera, rather than painted into
+   * live tiles. Defaults to true; a subtree that paints what a list
+   * cannot carry (a picture, a pattern) puts its surface on live tiles
+   * all the same. See `DisplayList.ts`.
+   */
+  liveDisplayLists?: boolean;
 }
 
 /** An opacity group's canvas; see `Canvas2DRenderer.groups`. */
@@ -145,6 +154,8 @@ interface GroupLayer {
  * between them.
  */
 const BAND_STEPS = 8;
+/** How far, in content units, a display list's walk reaches each way from the content's corner: culled by nothing. */
+const UNCULLED = 1e9;
 
 /** How many layers built ahead a container may have dropped unused; see `buildLayerAhead`. */
 const MAX_UNUSED_AHEAD = 3;
@@ -385,6 +396,22 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceLiveInk = new Map<
     string,
     { roots: readonly UiNode[]; byRoot: Map<UiNode, LiveInk[]>; all: LiveInk[] | null }
+  >();
+  /**
+   * What each surface's `surfaceLive` subtrees paint, as display lists
+   * (see `renderLiveList`): one a subtree, null for one a list cannot
+   * carry, and the content's origin they were recorded from.
+   */
+  private readonly surfaceLiveLists = new Map<
+    string,
+    {
+      roots: readonly UiNode[];
+      byRoot: Map<UiNode, readonly DisplayOp[] | null>;
+      originX: number;
+      originY: number;
+      refused: boolean;
+      sent: readonly DisplayOp[] | null;
+    }
   >();
   /** What each surface's live tiles were last painted from, which a change there may have taken away. */
   private readonly surfaceLiveInkShown = new Map<string, readonly LiveInk[]>();
@@ -880,6 +907,7 @@ export class Canvas2DRenderer implements UiRenderer {
         tile.stale = true;
       }
     }
+    this.surfaceLiveLists.clear();
     this.rasters?.dropAll();
     this.damage.invalidate();
   }
@@ -1653,9 +1681,11 @@ export class Canvas2DRenderer implements UiRenderer {
       const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
       this.renderTileSet(id, node, context, view, changed);
       const roots = this.liveRoots(id, node, context);
-      const ink = this.liveInk(id, node, context, roots);
-      this.renderLiveTiles(id, node, context, view, ink, this.surfaceLiveInkShown.get(id) ?? []);
-      this.surfaceLiveInkShown.set(id, ink);
+      if (!this.renderLiveList(id, node, context, roots)) {
+        const ink = this.liveInk(id, node, context, roots);
+        this.renderLiveTiles(id, node, context, view, ink, this.surfaceLiveInkShown.get(id) ?? []);
+        this.surfaceLiveInkShown.set(id, ink);
+      }
       this.renderFloor(id, node, context, view, changed);
     }
     this.tileGeometry = context.changes?.geometryVersion ?? Number.NaN;
@@ -2103,6 +2133,116 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
+   * Keeps what a surface's `surfaceLive` subtrees paint as display lists,
+   * one a subtree, recorded again only for the subtrees a frame changed,
+   * and sends the surface's whole list when it changed. The page draws
+   * it under its camera every frame, so a hover outline costs a short
+   * message rather than a tile's raster, transfer and upload. False when
+   * a subtree paints what a list cannot carry: live tiles show it then,
+   * and the page is sent an empty list.
+   */
+  private renderLiveList(id: string, content: UiNode, context: RenderContext, roots: readonly UiNode[]): boolean {
+    if (this.options.liveDisplayLists === false) {
+      return false;
+    }
+    const camera = this.surfaceContents.get(id)!.camera!;
+    let kept = this.surfaceLiveLists.get(id);
+    const touched =
+      kept === undefined ||
+      kept.roots !== roots ||
+      kept.originX !== camera.originX ||
+      kept.originY !== camera.originY ||
+      this.tilesStale
+        ? 'all'
+        : touchedLive(content, context);
+    if (touched === 'all') {
+      kept = {
+        roots,
+        byRoot: new Map(),
+        originX: camera.originX,
+        originY: camera.originY,
+        refused: false,
+        sent: kept?.sent ?? null
+      };
+      this.surfaceLiveLists.set(id, kept);
+    }
+    const list = kept!;
+    if (touched === 'all' || touched.size > 0) {
+      for (const root of touched === 'all' ? roots : touched) {
+        list.byRoot.set(root, this.recordLive(root, content, context, camera));
+      }
+      list.refused = roots.some(root => list.byRoot.get(root) === null);
+      const ops = list.refused ? [] : roots.flatMap(root => list.byRoot.get(root) ?? []);
+      if (ops.length > 0 || (list.sent?.length ?? 1) > 0) {
+        (this.pendingSurfaces().lists ??= []).push({ surface: id, ops });
+        list.sent = ops;
+      }
+    }
+    if (list.refused) {
+      return false;
+    }
+    // The list shows the subtrees now: tiles painted of them before would show them twice.
+    const tiles = this.surfaceLiveTiles.get(id);
+    if (tiles !== undefined) {
+      this.dropTiles(tiles);
+      this.surfaceLiveTiles.delete(id);
+      this.surfaceLiveInk.delete(id);
+      this.surfaceLiveInkShown.delete(id);
+    }
+    return true;
+  }
+
+  /**
+   * What one `surfaceLive` subtree paints, as calls in the units the
+   * surface's tiles are laid on, wrapped so the next subtree's start as
+   * the context does. Empty when it paints nothing; null when it paints
+   * what a list cannot carry. Walked as a live tile walks it, culled by
+   * nothing: the page shows it wherever its camera goes.
+   */
+  private recordLive(
+    root: UiNode,
+    content: UiNode,
+    context: RenderContext,
+    origin: SurfaceMatrix
+  ): readonly DisplayOp[] | null {
+    const recorder = new DisplayListRecorder();
+    recorder.save();
+    recorder.setTransform(1, 0, 0, 1, -origin.originX, -origin.originY);
+    this.cullStack.length = 0;
+    this.cullX = -UNCULLED;
+    this.cullY = -UNCULLED;
+    this.cullWidth = 2 * UNCULLED;
+    this.cullHeight = 2 * UNCULLED;
+    this.paintOwner = null;
+    this.layerDepth = 0;
+    this.groupDepth = 0;
+    this.rasterDepth = 0;
+    const lifted = this.liftedPass.length;
+    const surfaceId = this.surfaceId;
+    const camera = this.surfaceCamera;
+    this.surfaceId = null;
+    this.surfaceCamera = null;
+    this.tileMode = true;
+    this.tileInk = false;
+    this.drawingLive = true;
+    try {
+      const plain = this.placeLive(recorder, root, content, context.layout);
+      this.renderNode(root, context, recorder, plain, false);
+    } finally {
+      this.drawingLive = false;
+      this.tileMode = false;
+      this.liftedPass.length = lifted;
+      this.surfaceId = surfaceId;
+      this.surfaceCamera = camera;
+    }
+    recorder.restore();
+    if (recorder.unsupported !== null) {
+      return null;
+    }
+    return displayListDraws(recorder.ops) ? recorder.ops : [];
+  }
+
+  /**
    * The `surfaceLive` subtrees under a surface's content, outermost only,
    * looked for again only when a node under the content came or went.
    */
@@ -2509,6 +2649,7 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const floor of this.surfaceFloors.values()) {
       this.dropTileMap(floor.tiles);
     }
+    this.surfaceLiveLists.clear();
   }
 
   surfaceMoving(id: string, moving: boolean): void {

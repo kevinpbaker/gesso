@@ -88,6 +88,14 @@ export type { TextLinePlacement, PlacedTextRun, TextRunRect, CanvasTextStyle, Sp
 export type { PaintBoxShadow, PaintTextSpan } from './PaintState';
 export type { UiRenderer, RendererBackend } from './UiRenderer';
 export type { SurfaceBoxUpdate, SurfaceFrameUpdate, SurfaceLayerUpdate } from './SurfaceLayers';
+export {
+  DisplayListRecorder,
+  displayListDraws,
+  replayDisplayList,
+  type DisplayGradient,
+  type DisplayOp,
+  type SurfaceListUpdate
+} from './canvas2d/DisplayList';
 export { WebGPURenderer } from './webgpu/WebGPURenderer';
 export type { WebGPURendererOptions, RenderHooks, DrawStats, CapturedFrame } from './webgpu/WebGPURenderer';
 export { createWebGPUSurface, WebGPUSurface } from './webgpu/WebGPUSurface';

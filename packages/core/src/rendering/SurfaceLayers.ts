@@ -1,3 +1,5 @@
+import type { SurfaceListUpdate } from './canvas2d/DisplayList';
+
 /**
  * What a renderer hands the page for its surfaces (see the `surface`
  * property): each surface's box and background, and the kept pixels of
@@ -67,4 +69,10 @@ export interface SurfaceFrameUpdate {
   readonly layers: SurfaceLayerUpdate[];
   readonly drops: number[];
   readonly transfer: Transferable[];
+  /**
+   * What the content's `surfaceLive` subtrees paint, as calls for the
+   * page to draw over every tile (see `DisplayList.ts`), for the
+   * surfaces whose list changed. Absent when none did.
+   */
+  lists?: SurfaceListUpdate[];
 }

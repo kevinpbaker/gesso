@@ -1,4 +1,4 @@
-import type { SurfaceBoxUpdate } from 'gesso-core';
+import { replayDisplayList, type DisplayOp, type SurfaceBoxUpdate } from 'gesso-core';
 
 import type {
   SurfaceCameraMessage,
@@ -31,6 +31,18 @@ import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 export class SurfaceHost {
   private readonly gl: WebGL2RenderingContext | null;
   private readonly glCanvas: HTMLCanvasElement;
+  /**
+   * Over the WebGL canvas and under the app's: each surface's display
+   * list (what follows the pointer), drawn as calls under its camera on
+   * every frame, so it is as sharp as the screen and moves with the
+   * content without waiting on a tile.
+   */
+  private readonly listCanvas: HTMLCanvasElement;
+  private readonly lists: CanvasRenderingContext2D | null;
+  /** Each surface's display list, as last sent. */
+  private readonly listOps = new Map<string, readonly DisplayOp[]>();
+  /** Whether the list canvas holds anything a frame must clear. */
+  private listsShown = false;
   private readonly surfaces = new Map<string, HostSurface>();
   private readonly layers = new Map<number, HostLayer>();
   /** What the worker sent that is not applied yet: a layer's change, or the id of one to drop. */
@@ -56,6 +68,11 @@ export class SurfaceHost {
     canvas.style.position = 'relative';
     canvas.style.zIndex = '1';
     host.insertBefore(this.glCanvas, canvas);
+    this.listCanvas = document.createElement('canvas');
+    this.listCanvas.style.cssText = this.glCanvas.style.cssText;
+    this.listCanvas.setAttribute('aria-hidden', 'true');
+    host.insertBefore(this.listCanvas, canvas);
+    this.lists = this.listCanvas.getContext('2d');
     this.gl = this.glCanvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
@@ -132,6 +149,14 @@ export class SurfaceHost {
     }
     for (const id of update.drops) {
       this.uploads.drop(id);
+    }
+    // Not queued: a list is a short message, and drawing it costs no upload.
+    for (const list of update.lists ?? []) {
+      if (list.ops.length === 0) {
+        this.listOps.delete(list.surface);
+      } else {
+        this.listOps.set(list.surface, list.ops);
+      }
     }
     this.uploads.endUpdate();
     this.requestDraw();
@@ -282,6 +307,7 @@ export class SurfaceHost {
       pageTimers.clear(surface.stillTimer);
     }
     this.glCanvas.remove();
+    this.listCanvas.remove();
   }
 
   // -------------------------------------------------------------------------
@@ -489,13 +515,14 @@ export class SurfaceHost {
     if (this.uploads.pending) {
       this.requestDraw();
     }
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(this.canvas.clientWidth * dpr);
+    const height = Math.round(this.canvas.clientHeight * dpr);
+    this.drawLists(dpr, width, height);
     const gl = this.gl;
     if (gl === null) {
       return;
     }
-    const dpr = window.devicePixelRatio || 1;
-    const width = Math.round(this.canvas.clientWidth * dpr);
-    const height = Math.round(this.canvas.clientHeight * dpr);
     if (this.glCanvas.width !== width || this.glCanvas.height !== height) {
       this.glCanvas.width = width;
       this.glCanvas.height = height;
@@ -601,6 +628,44 @@ export class SurfaceHost {
       drawTier(LIVE);
     }
     gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** Draws each surface's display list over its tiles, under its camera and inside its box. */
+  private drawLists(dpr: number, width: number, height: number): void {
+    const ctx = this.lists;
+    if (ctx === null || (this.listOps.size === 0 && !this.listsShown)) {
+      return;
+    }
+    if (this.listCanvas.width !== width || this.listCanvas.height !== height) {
+      this.listCanvas.width = width;
+      this.listCanvas.height = height;
+    } else {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+    }
+    this.listsShown = false;
+    for (const [id, ops] of this.listOps) {
+      const surface = this.surfaces.get(id);
+      const box = surface?.box;
+      if (surface === undefined || box === null || box === undefined) {
+        continue;
+      }
+      const camera = surface.camera;
+      const scale = camera.scale * dpr;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
+      ctx.clip();
+      // Recorded for a device pixel ratio's scale (shadows are in device pixels); the camera zooms from it.
+      replayDisplayList(
+        ctx,
+        ops,
+        [scale, 0, 0, scale, (box.x + camera.x) * dpr, (box.y + camera.y) * dpr],
+        camera.scale
+      );
+      ctx.restore();
+      this.listsShown = true;
+    }
   }
 }
 

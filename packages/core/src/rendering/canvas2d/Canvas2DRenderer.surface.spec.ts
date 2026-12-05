@@ -11,6 +11,7 @@ import { UiFrame } from '../../scheduler/UiFrame';
 import { FakeCanvasHost, RecordingCanvasContext, type RecordedCall } from '../RenderTestUtils';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
+import { DisplayListRecorder, replayDisplayList, type DisplayOp } from './DisplayList';
 
 /**
  * A surface's content is the page's to show: the canvas walks it for its
@@ -23,6 +24,7 @@ describe('surfaceLive', () => {
   let engine: LayoutEngine;
   let context: RecordingCanvasContext;
   let renderer: Canvas2DRenderer;
+  let surface: CanvasSurface;
   let root: UiNode;
   let frameId: number;
   const constraints = Constraints.tight(400, 300);
@@ -68,9 +70,10 @@ describe('surfaceLive', () => {
     graph = new UiGraph();
     engine = new LayoutEngine(new CharacterCountTextMeasurer());
     context = new RecordingCanvasContext({ transform: true });
-    const surface = new CanvasSurface(new FakeCanvasHost(context));
+    surface = new CanvasSurface(new FakeCanvasHost(context));
     surface.setLogicalSize(400, 300, 1);
-    renderer = new Canvas2DRenderer({ surface, textCache: false, scrollLayers: false });
+    // The live tiles' own specs; the display lists that replace them have theirs below.
+    renderer = new Canvas2DRenderer({ surface, textCache: false, scrollLayers: false, liveDisplayLists: false });
     frameId = 1;
     root = graph.createNode('app', UiNodeType.Column);
     const board = graph.createNode('board', UiNodeType.Box);
@@ -137,6 +140,106 @@ describe('surfaceLive', () => {
   function filled(calls: RecordedCall[], color: string): boolean {
     return calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase() === color);
   }
+
+  /** A renderer that sends the live subtrees as display lists, as it does unless told not to. */
+  function withLists(): void {
+    renderer = new Canvas2DRenderer({ surface, textCache: false, scrollLayers: false });
+  }
+
+  /** The lists one frame sent the page, and whether it sent any live tile. */
+  function listsSent(): { lists: { surface: string; ops: readonly DisplayOp[] }[]; liveTiles: boolean } {
+    const update = renderer.takeSurfaceUpdate(engine);
+    return {
+      lists: update?.lists ?? [],
+      liveTiles: (update?.layers ?? []).some(layer => layer.live === true && layer.bitmap !== undefined)
+    };
+  }
+
+  /** A list drawn as the page draws it, under a transform of its own, in the calls a context records. */
+  function replayed(ops: readonly DisplayOp[]): RecordedCall[] {
+    const page = new RecordingCanvasContext();
+    const raw = page as unknown as Record<string, unknown>;
+    raw.transform = (...args: number[]) => page.calls.push({ name: 'transform', args });
+    replayDisplayList(page as unknown as CanvasRenderingContext2D, ops, [1, 0, 0, 1, 0, 0]);
+    return page.calls;
+  }
+
+  it("sends a live subtree as a display list in the content tiles' units, and paints no live tiles", () => {
+    withLists();
+    frame();
+    expect(fills('#00f')).toEqual([]);
+    const { lists, liveTiles } = listsSent();
+    expect(liveTiles).toBe(false);
+    expect(lists.map(list => list.surface)).toEqual(['board']);
+    const calls = replayed(lists[0]!.ops);
+    expect(filled(calls, '#00f')).toBe(true);
+    expect(filled(calls, '#f00')).toBe(false);
+    // Laid out at 10,10 inside the live box at 10,10, unscaled: the page's camera scales it.
+    expect(calls.find(call => call.name === 'fillRect')).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
+  });
+
+  it('sends the list again only on a frame that changes a live subtree', () => {
+    withLists();
+    frame();
+    listsSent();
+    // The first frame starts keeping the content's moves; the next cannot yet say what changed.
+    frame();
+    listsSent();
+    frame();
+    expect(listsSent().lists).toEqual([]);
+    graph.updateProperty('frame', 'backgroundColor', '#ffff00', DirtyFlags.Paint);
+    frame();
+    expect(listsSent().lists).toEqual([]);
+    graph.updateProperty('outline', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    frame();
+    const { lists } = listsSent();
+    expect(lists).toHaveLength(1);
+    expect(filled(replayed(lists[0]!.ops), '#0f0')).toBe(true);
+  });
+
+  it('sends an empty list once the live subtrees paint nothing, and nothing while they still do not', () => {
+    withLists();
+    frame();
+    listsSent();
+    graph.updateProperty('outline', 'backgroundColor', undefined, DirtyFlags.Paint);
+    frame();
+    expect(listsSent().lists).toEqual([{ surface: 'board', ops: [] }]);
+    graph.updateProperty('outline', 'width', 120, DirtyFlags.Layout);
+    frame();
+    expect(listsSent().lists).toEqual([]);
+  });
+
+  it('paints a subtree a list cannot carry in live tiles, and clears the list it sent', () => {
+    withLists();
+    frame();
+    expect(listsSent().lists[0]!.ops.length).toBeGreaterThan(0);
+    const fillRect = vi
+      .spyOn(DisplayListRecorder.prototype, 'fillRect')
+      .mockImplementation(function (this: DisplayListRecorder) {
+        this.drawImage();
+      });
+    graph.updateProperty('outline', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    frame();
+    const fallback = listsSent();
+    expect(fallback.lists).toEqual([{ surface: 'board', ops: [] }]);
+    expect(fallback.liveTiles).toBe(true);
+    // Carried again: the list comes back, and the live tiles go.
+    fillRect.mockRestore();
+    graph.updateProperty('outline', 'backgroundColor', '#0000ff', DirtyFlags.Paint);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine);
+    expect(update?.lists?.[0]!.ops.length).toBeGreaterThan(0);
+    expect(update?.drops.length).toBeGreaterThan(0);
+  });
+
+  it('records the lists again for the page after it lost what it held', () => {
+    withLists();
+    frame();
+    listsSent();
+    renderer.surfaceReset();
+    frame();
+    expect(listsSent().lists).toHaveLength(1);
+  });
 
   it('leaves a live subtree off the canvas and off the content tiles', () => {
     frame();
