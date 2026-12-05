@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import { UiGraph } from '../../graph/UiGraph';
@@ -8,15 +8,15 @@ import { LayoutEngine } from '../../layout/LayoutEngine';
 import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
-import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
+import { FakeCanvasHost, RecordingCanvasContext, type RecordedCall } from '../RenderTestUtils';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 
 /**
  * A surface's content is the page's to show: the canvas walks it for its
- * layers under a clip that lets nothing through. A `surfaceLive` subtree
- * of it is the exception, drawn on the canvas after that walk, unless the
- * page is moving the camera.
+ * layers under a clip that lets nothing through, and paints the rest in
+ * tiles. A `surfaceLive` subtree of it is painted in tiles of its own,
+ * from that subtree alone, which the page draws over the content's.
  */
 describe('surfaceLive', () => {
   let graph: UiGraph;
@@ -40,7 +40,30 @@ describe('surfaceLive', () => {
     return node;
   }
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
+    // Tiles are painted on OffscreenCanvases, each bitmap remembering what painted it.
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        private readonly context = new RecordingCanvasContext({ transform: true });
+        constructor(
+          public width: number,
+          public height: number
+        ) {}
+        getContext(): RecordingCanvasContext {
+          return this.context;
+        }
+        transferToImageBitmap(): object {
+          const bitmap = {};
+          painted.set(bitmap, this.context.calls.splice(0));
+          return bitmap;
+        }
+      }
+    );
     graph = new UiGraph();
     engine = new LayoutEngine(new CharacterCountTextMeasurer());
     context = new RecordingCanvasContext({ transform: true });
@@ -78,7 +101,13 @@ describe('surfaceLive', () => {
     const collected = new UiFrame(frameId++, 0, dirty);
     engine.layoutForFrame(collected, constraints, root);
     context.calls.length = 0;
-    renderer.render(root, { layout: engine, text: new CharacterCountTextMeasurer(), now: Number.MAX_SAFE_INTEGER });
+    // With the frame's changes, as the runtime draws: without them every tile is painted again.
+    renderer.render(root, {
+      layout: engine,
+      text: new CharacterCountTextMeasurer(),
+      now: Number.MAX_SAFE_INTEGER,
+      changes: { frame: collected, geometryVersion: engine.geometryVersion, moved: engine.takeMoves() }
+    });
   }
 
   /** Where each fill of a colour was set, in call order. */
@@ -88,39 +117,68 @@ describe('surfaceLive', () => {
     );
   }
 
-  it('draws a live subtree after the hidden content, outside its empty clip', () => {
+  /** What each bitmap the tiles sent was painted with. */
+  const painted = new WeakMap<object, RecordedCall[]>();
+
+  /** The tiles one frame sent the page, each with the calls that painted it. */
+  function sent(): { live: boolean; calls: RecordedCall[]; region: boolean; id: number }[] {
+    const update = renderer.takeSurfaceUpdate(engine);
+    return (update?.layers ?? [])
+      .filter(layer => layer.overlay === true && layer.bitmap !== undefined)
+      .map(layer => ({
+        live: layer.live === true,
+        calls: painted.get(layer.bitmap!) ?? [],
+        region: layer.region !== undefined,
+        id: layer.id
+      }));
+  }
+
+  function filled(calls: RecordedCall[], color: string): boolean {
+    return calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase() === color);
+  }
+
+  it('leaves a live subtree off the canvas and off the content tiles', () => {
     frame();
-    const red = fills('#f00');
-    const blue = fills('#00f');
-    expect(red.length).toBeGreaterThan(0);
-    expect(blue.length).toBeGreaterThan(0);
-    const restored = context.calls.findIndex((call, index) => index > red.at(-1)! && call.name === 'restore');
-    expect(restored).toBeGreaterThan(red.at(-1)!);
-    expect(blue[0]).toBeGreaterThan(restored);
+    expect(fills('#00f')).toEqual([]);
+    const tiles = sent();
+    const content = tiles.filter(tile => !tile.live);
+    expect(content.some(tile => filled(tile.calls, '#f00'))).toBe(true);
+    expect(content.some(tile => filled(tile.calls, '#00f'))).toBe(false);
   });
 
-  it('draws it under the content camera', () => {
+  it('paints it alone in live tiles, under the content units', () => {
     frame();
-    const blue = fills('#00f')[0]!;
-    const fill = context.calls.findIndex((call, index) => index > blue && call.name.startsWith('fill'));
-    expect(fill).toBeGreaterThan(blue);
-    // The transform the content's walk found it under: the content's, scaled 2 about its middle and moved 20,30.
-    const transform = context.calls
+    const live = sent().filter(tile => tile.live);
+    expect(live.length).toBeGreaterThan(0);
+    expect(live.some(tile => filled(tile.calls, '#f00'))).toBe(false);
+    const tile = live.find(each => filled(each.calls, '#00f'))!;
+    const fill = tile.calls.findIndex(call => call.name === 'fillRect');
+    // The content's camera scales by 2, so the tiles are painted at 2 device pixels a unit, from its corner.
+    const transform = tile.calls
       .slice(0, fill)
       .reverse()
       .find(call => call.name === 'setTransform');
-    expect(transform?.args).toEqual([2, 0, 0, 2, -20, -30]);
-    expect(context.calls[fill]).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
+    expect(transform?.args).toEqual([2, 0, 0, 2, 0, 0]);
+    expect(tile.calls[fill]).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
   });
 
-  it('leaves it off the canvas while the page moves the camera', () => {
-    renderer.surfaceMoving('board', true);
+  it('paints only the live tiles again when the live subtree changes', () => {
     frame();
-    expect(fills('#f00').length).toBeGreaterThan(0);
-    expect(fills('#00f')).toEqual([]);
-    renderer.surfaceMoving('board', false);
+    sent();
+    graph.updateProperty('outline', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    frame();
+    const tiles = sent();
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles.every(tile => tile.live)).toBe(true);
+    expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
+  });
+
+  it('keeps the live tiles while the page moves the camera', () => {
+    frame();
+    sent();
+    renderer.surfaceMoving('board', true);
     graph.markDirty(root, DirtyFlags.Paint);
     frame();
-    expect(fills('#00f').length).toBeGreaterThan(0);
+    expect(renderer.takeSurfaceUpdate(engine)?.drops ?? []).toEqual([]);
   });
 });

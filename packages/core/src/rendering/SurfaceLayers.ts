@@ -48,6 +48,11 @@ export interface SurfaceLayerUpdate {
    * (names, outlines, chips): drawn over every layer, in the same units.
    */
   readonly overlay?: boolean;
+  /**
+   * An overlay tile of the content's \`surfaceLive\` subtrees alone (what
+   * follows the pointer): drawn over the other overlay tiles.
+   */
+  readonly live?: boolean;
 }
 
 /** One frame's change to the surfaces, with the bitmaps to transfer. */

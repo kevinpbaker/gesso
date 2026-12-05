@@ -52,7 +52,7 @@ import { damageGroups, FrameDamage, placeThrough, SPILL, type FrameDamageStats }
 import { UiFrame } from '../../scheduler/UiFrame';
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import { layerRegion, opacityNeedsLayer } from '../GroupOpacity';
-import { parseTransform } from '../../properties/UiTransform';
+import { parseTransform, type UiTransform } from '../../properties/UiTransform';
 import type { LayerCanvasFactory, LayerPlacement, LayerRect, ScrollLayer, ScrollLayerStats } from './ScrollLayers';
 
 export interface Canvas2DRendererOptions {
@@ -362,6 +362,14 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceContents = new Map<string, SurfaceContent>();
   /** The tiles each surface's content is painted in, besides its layers. */
   private readonly surfaceTiles = new Map<string, SurfaceTileSet>();
+  /**
+   * The tiles each surface's \`surfaceLive\` subtrees are painted in, apart,
+   * shown over the content's: what follows the pointer is painted from
+   * those subtrees alone, and the page draws it under its own camera.
+   */
+  private readonly surfaceLiveTiles = new Map<string, SurfaceTileSet>();
+  /** The \`surfaceLive\` subtrees under each surface's content, found again when its nodes come or go. */
+  private readonly surfaceLiveRoots = new Map<string, { content: UiNode; roots: UiNode[] }>();
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
   private tileMode = false;
   /** Whether the tile being walked was painted on. */
@@ -377,9 +385,7 @@ export class Canvas2DRenderer implements UiRenderer {
     ctx: PreciseContext;
   } | null = null;
   private tileGeometry = Number.NaN;
-  /** \`surfaceLive\` nodes the walk of a surface's content passed, with the transform it found each under. */
-  private liveNodes: { node: UiNode; a: number; b: number; c: number; d: number; e: number; f: number }[] = [];
-  /** Drawing those, after the content's walk. */
+  /** Painting a live tile: the \`surfaceLive\` subtrees are drawn, not passed over. */
   private drawingLive = false;
   /** Surfaces whose camera the page is moving. */
   private readonly surfacesMoving = new Set<string>();
@@ -841,7 +847,7 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** Kept subtrees, and everything on the surface, were drawn with the fallback face. */
   fontsChanged(): void {
-    for (const set of this.surfaceTiles.values()) {
+    for (const set of [...this.surfaceTiles.values(), ...this.surfaceLiveTiles.values()]) {
       for (const tile of set.tiles.values()) {
         tile.stale = true;
       }
@@ -1121,11 +1127,7 @@ export class Canvas2DRenderer implements UiRenderer {
       !this.drawingLive &&
       node.properties.get('surfaceLive') === true
     ) {
-      // Not on a tile; on the canvas once the content's walk is done, unless the page is moving the camera.
-      if (!this.tileMode && !this.surfacesMoving.has(this.surfaceId!)) {
-        const m = ctx.getTransform!();
-        this.liveNodes.push({ node, a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f });
-      }
+      // In its own tiles (\`surfaceLiveTiles\`), neither on the content's nor on the canvas.
       return;
     }
     if (!this.tileMode && node.properties.get('rasterize') === true) {
@@ -1315,7 +1317,6 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     if (emptyClip) {
       draw.restore();
-      this.drawLive(context, draw);
     }
     this.surfaceId = outerSurface;
     this.surfaceCamera = outerCamera;
@@ -1475,30 +1476,6 @@ export class Canvas2DRenderer implements UiRenderer {
     const m = ctx.getTransform!();
     this.noteLayer(node, surface, camera, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
     return true;
-  }
-
-  /**
-   * Draws the \`surfaceLive\` nodes the content's walk passed, each where
-   * the walk found it, over the surface's box (its clip is the one in
-   * force here) and outside the clip that hid the rest of the content.
-   */
-  private drawLive(context: RenderContext, draw: Canvas2DContext): void {
-    if (this.liveNodes.length === 0) {
-      return;
-    }
-    const live = this.liveNodes;
-    this.liveNodes = [];
-    this.drawingLive = true;
-    try {
-      for (const each of live) {
-        draw.save();
-        draw.setTransform(each.a, each.b, each.c, each.d, each.e, each.f);
-        this.renderNode(each.node, context, draw, false, false);
-        draw.restore();
-      }
-    } finally {
-      this.drawingLive = false;
-    }
   }
 
   /** Whether a layer's box lies on its surface's box on screen, so it is drawn before those only near it. */
@@ -1661,74 +1638,22 @@ export class Canvas2DRenderer implements UiRenderer {
       if (node === null || camera === null || !(camera.a > 0)) {
         continue;
       }
-      const changed = this.tilesStale ? 'all' : this.contentChanges(node, context);
       if (this.tilesStale) {
         tileDebug.allStale++; // PERF-TEMP
       }
-      // Half an octave a step, never below the camera's own scale: sharp, and at most twice the pixels.
-      const sharp = Math.pow(2, Math.ceil(Math.log2(camera.a) * 2) / 2);
-      let set = this.surfaceTiles.get(id);
-      if (set === undefined) {
-        set = { level: sharp, tiles: new Map() };
-        this.surfaceTiles.set(id, set);
-      }
-      // While the camera moves, the tiles it has are stretched, as the layers are, and painted again only at
-      // half the sharp scale: once the zoom has gone four times past them, or an octave out, where tiles that
-      // fine would be four times as many. Still, they are painted sharp.
-      const moving = this.surfacesMoving.has(id);
-      const ratio = sharp / set.level;
-      const target = moving ? sharp / 2 : sharp;
-      if (set.level !== target && (!moving || ratio > 4 || ratio < 1)) {
-        this.dropTiles(set);
-        tileDebug.relevels++; // PERF-TEMP
-        set.level = target;
-      }
-      const level = set.level;
-      const span = TILE / level;
-      for (const tile of set.tiles.values()) {
-        if (tile.stale) {
-          continue;
-        }
-        if (changed === 'all') {
-          tile.stale = true;
-          continue;
-        }
-        for (const rect of changed) {
-          markTile(tile, rect, level, camera);
-        }
-      }
+      // The view, in content units.
       const left = (content.box.x - camera.e) / camera.a - camera.originX;
       const top = (content.box.y - camera.f) / camera.d - camera.originY;
-      const right = left + content.box.width / camera.a;
-      const bottom = top + content.box.height / camera.d;
-      const x0 = Math.floor(left / span);
-      const y0 = Math.floor(top / span);
-      const x1 = Math.floor(right / span);
-      const y1 = Math.floor(bottom / span);
-      for (let iy = y0; iy <= y1; iy++) {
-        for (let ix = x0; ix <= x1; ix++) {
-          const key = `${ix},${iy}`;
-          let tile = set.tiles.get(key);
-          if (tile === undefined) {
-            tile = { ix, iy, layerId: null, stale: true, dirty: null };
-            set.tiles.set(key, tile);
-          }
-          if (tile.stale || (tile.dirty !== null && tile.layerId === null)) {
-            this.paintTile(id, node, context, level, tile);
-          } else if (tile.dirty !== null) {
-            this.paintTilePart(id, node, context, level, tile);
-          }
-        }
-      }
-      // Tiles well out of view are let go; coming back paints them again.
-      for (const [key, tile] of set.tiles) {
-        if (tile.ix < x0 - 4 || tile.ix > x1 + 4 || tile.iy < y0 - 4 || tile.iy > y1 + 4) {
-          if (tile.layerId !== null) {
-            this.pendingSurfaces().drops.push(tile.layerId);
-          }
-          set.tiles.delete(key);
-        }
-      }
+      const view = {
+        left,
+        top,
+        right: left + content.box.width / camera.a,
+        bottom: top + content.box.height / camera.d
+      };
+      this.renderTileSet(id, node, context, this.surfaceTiles, view, null);
+      const roots = this.liveRoots(id, node, context);
+      const live = liveBounds(roots, node, context.layout, camera);
+      this.renderTileSet(id, node, context, this.surfaceLiveTiles, live === null ? null : meet(view, live), roots);
     }
     this.tileGeometry = context.changes?.geometryVersion ?? Number.NaN;
     this.tilesStale = false;
@@ -1743,7 +1668,128 @@ export class Canvas2DRenderer implements UiRenderer {
     }
   }
 
-  private paintTile(surface: string, content: UiNode, context: RenderContext, level: number, tile: SurfaceTile): void {
+  /**
+   * Brings one set of a surface's tiles up to date over `bounds` (content
+   * units): the content's, or with `live`, its `surfaceLive` subtrees'.
+   * Live tiles outside `bounds` hold nothing now and are let go at once;
+   * the content's are kept a little way out of view.
+   */
+  private renderTileSet(
+    id: string,
+    node: UiNode,
+    context: RenderContext,
+    sets: Map<string, SurfaceTileSet>,
+    bounds: ContentRect | null,
+    live: readonly UiNode[] | null
+  ): void {
+    const camera = this.surfaceContents.get(id)!.camera!;
+    // Half an octave a step, never below the camera's own scale: sharp, and at most twice the pixels.
+    const sharp = Math.pow(2, Math.ceil(Math.log2(camera.a) * 2) / 2);
+    let set = sets.get(id);
+    if (set === undefined) {
+      if (bounds === null) {
+        return;
+      }
+      set = { level: sharp, tiles: new Map() };
+      sets.set(id, set);
+    }
+    if (bounds === null) {
+      this.dropTiles(set);
+      return;
+    }
+    const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, live !== null);
+    // While the camera moves, the tiles it has are stretched, as the layers are, and painted again only at
+    // half the sharp scale: once the zoom has gone four times past them, or an octave out, where tiles that
+    // fine would be four times as many. Still, they are painted sharp.
+    const moving = this.surfacesMoving.has(id);
+    const ratio = sharp / set.level;
+    const target = moving ? sharp / 2 : sharp;
+    if (set.level !== target && (!moving || ratio > 4 || ratio < 1)) {
+      this.dropTiles(set);
+      tileDebug.relevels++; // PERF-TEMP
+      set.level = target;
+    }
+    const level = set.level;
+    const span = TILE / level;
+    for (const tile of set.tiles.values()) {
+      if (tile.stale) {
+        continue;
+      }
+      if (changed === 'all') {
+        tile.stale = true;
+        continue;
+      }
+      for (const rect of changed) {
+        markTile(tile, rect, level, camera);
+      }
+    }
+    const x0 = Math.floor(bounds.left / span);
+    const y0 = Math.floor(bounds.top / span);
+    const x1 = Math.floor(bounds.right / span);
+    const y1 = Math.floor(bounds.bottom / span);
+    for (let iy = y0; iy <= y1; iy++) {
+      for (let ix = x0; ix <= x1; ix++) {
+        const key = `${ix},${iy}`;
+        let tile = set.tiles.get(key);
+        if (tile === undefined) {
+          tile = { ix, iy, layerId: null, stale: true, dirty: null };
+          set.tiles.set(key, tile);
+        }
+        if (tile.stale || (tile.dirty !== null && tile.layerId === null)) {
+          this.paintTile(id, node, context, level, tile, live);
+        } else if (tile.dirty !== null) {
+          this.paintTilePart(id, node, context, level, tile, live);
+        }
+      }
+    }
+    // Tiles well out of view are let go; coming back paints them again.
+    const keep = live === null ? 4 : 0;
+    for (const [key, tile] of set.tiles) {
+      if (tile.ix < x0 - keep || tile.ix > x1 + keep || tile.iy < y0 - keep || tile.iy > y1 + keep) {
+        if (tile.layerId !== null) {
+          this.pendingSurfaces().drops.push(tile.layerId);
+        }
+        set.tiles.delete(key);
+      }
+    }
+  }
+
+  /**
+   * The `surfaceLive` subtrees under a surface's content, outermost only,
+   * looked for again only when a node under the content came or went.
+   */
+  private liveRoots(id: string, content: UiNode, context: RenderContext): readonly UiNode[] {
+    const kept = this.surfaceLiveRoots.get(id);
+    if (kept !== undefined && kept.content === content && !this.tilesStale && !structureChanged(content, context)) {
+      return kept.roots;
+    }
+    const roots: UiNode[] = [];
+    const stack: UiNode[] = [];
+    for (let child = content.lastChild; child !== null; child = child.previousSibling) {
+      stack.push(child);
+    }
+    while (stack.length > 0) {
+      const node = stack.pop()!;
+      if (node.properties.get('surfaceLive') === true) {
+        roots.push(node);
+        continue;
+      }
+      for (let child = node.lastChild; child !== null; child = child.previousSibling) {
+        stack.push(child);
+      }
+    }
+    this.surfaceLiveRoots.set(id, { content, roots });
+    return roots;
+  }
+
+  private paintTile(
+    surface: string,
+    content: UiNode,
+    context: RenderContext,
+    level: number,
+    tile: SurfaceTile,
+    live: readonly UiNode[] | null
+  ): void {
     tileDebug.tilesPainted++; // PERF-TEMP
     tile.stale = false;
     tile.dirty = null;
@@ -1751,7 +1797,7 @@ export class Canvas2DRenderer implements UiRenderer {
     if (camera === null || camera === undefined) {
       return;
     }
-    const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy);
+    const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, live);
     if (bitmap === null) {
       if (tile.layerId !== null) {
         this.pendingSurfaces().drops.push(tile.layerId);
@@ -1771,7 +1817,8 @@ export class Canvas2DRenderer implements UiRenderer {
       width: span,
       height: span,
       bitmap,
-      overlay: true
+      overlay: true,
+      ...(live === null ? {} : { live: true })
     });
   }
 
@@ -1786,7 +1833,8 @@ export class Canvas2DRenderer implements UiRenderer {
     content: UiNode,
     context: RenderContext,
     level: number,
-    tile: SurfaceTile
+    tile: SurfaceTile,
+    live: readonly UiNode[] | null
   ): void {
     const parts = tile.dirty!;
     tile.dirty = null;
@@ -1802,10 +1850,17 @@ export class Canvas2DRenderer implements UiRenderer {
         continue;
       }
       tileDebug.partPixels += part.width * part.height; // PERF-TEMP
-      const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, part);
+      const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, live, part);
       if (bitmap !== null) {
         pending.transfer.push(bitmap);
-        pending.layers.push({ id: tile.layerId, surface, bitmap, region: { x: part.x, y: part.y }, overlay: true });
+        pending.layers.push({
+          id: tile.layerId,
+          surface,
+          bitmap,
+          region: { x: part.x, y: part.y },
+          overlay: true,
+          ...(live === null ? {} : { live: true })
+        });
       }
     }
   }
@@ -1820,8 +1875,9 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
-   * One tile of a surface's content, its layers cut out; null when it
-   * paints nothing. With a part, only that part of the tile, in its
+   * One tile of a surface's content, its layers and \`surfaceLive\`
+   * subtrees cut out; or with \`live\`, of those subtrees alone. Null when
+   * it paints nothing. With a part, only that part of the tile, in its
    * device pixels, and never null: what was there before is cleared.
    */
   private drawTile(
@@ -1831,6 +1887,7 @@ export class Canvas2DRenderer implements UiRenderer {
     level: number,
     ix: number,
     iy: number,
+    live: readonly UiNode[] | null,
     part?: { x: number; y: number; width: number; height: number }
   ): ImageBitmap | null {
     if (typeof OffscreenCanvas === 'undefined') {
@@ -1873,8 +1930,20 @@ export class Canvas2DRenderer implements UiRenderer {
     this.tileMode = true;
     this.tileInk = false;
     try {
-      this.renderChildren(content, context, ctx, true);
+      if (live === null) {
+        this.renderChildren(content, context, ctx, true);
+      } else {
+        this.drawingLive = true;
+        for (const root of live) {
+          ctx.save();
+          // Under what its ancestors below the content pass down, as the content's walk would have it.
+          const plain = this.placeLive(ctx, root, content, context.layout);
+          this.renderNode(root, context, ctx, plain, false);
+          ctx.restore();
+        }
+      }
     } finally {
+      this.drawingLive = false;
       this.tileMode = false;
       this.liftedPass.length = lifted;
       this.surfaceId = surfaceId;
@@ -1970,7 +2039,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * Where what changed this frame lies in a surface's content units,
    * where it was and where it is; 'all' where that cannot be said.
    */
-  private contentChanges(content: UiNode, context: RenderContext): ContentRect[] | 'all' {
+  private contentChanges(content: UiNode, context: RenderContext, live: boolean): ContentRect[] | 'all' {
     const changes = context.changes;
     if (changes === undefined) {
       tileDebug.allNoChanges++; // PERF-TEMP
@@ -1987,7 +2056,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const rects: ContentRect[] = [];
     if (movedHere !== undefined) {
       for (const [node, from] of movedHere.nodes) {
-        if (node === content || inLive(node, content, from.parent)) {
+        if (node === content || inLive(node, content, from.parent) !== live) {
           continue;
         }
         if (from.added !== true) {
@@ -2023,7 +2092,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         continue;
       }
-      if (inLive(node, content)) {
+      if (inLive(node, content) !== live) {
         continue;
       }
       const rect = contentRect(node, content, layout);
@@ -2079,7 +2148,7 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const layer of this.surfaceLayers.values()) {
       layer.version = -1;
     }
-    for (const set of this.surfaceTiles.values()) {
+    for (const set of [...this.surfaceTiles.values(), ...this.surfaceLiveTiles.values()]) {
       this.dropTiles(set);
     }
   }
@@ -3112,22 +3181,44 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   private applyTransform(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
-    const transform = paint.transform;
-    const originX = rec.x + transform.x;
-    const originY = rec.y + transform.y;
-    // Outside the pivot dance, so it moves the node rather than moving
-    // where it turns. See `UiTransform` for the difference.
-    if (transform.translateX !== 0 || transform.translateY !== 0) {
-      ctx.translate(transform.translateX, transform.translateY);
+    applyTransformTo(ctx, rec, paint.transform);
+  }
+
+  /**
+   * Sets \`ctx\` up to draw a \`surfaceLive\` root alone as the content's
+   * walk would reach it: each ancestor below the content shifts it if
+   * sticky, transforms it, and scrolls it. Their clips and opacity are
+   * not passed down. Whether nothing did, so culling by the tile still
+   * holds.
+   */
+  private placeLive(ctx: Canvas2DContext, root: UiNode, content: UiNode, layout: RenderContext['layout']): boolean {
+    const chain: UiNode[] = [];
+    for (let at = root.parent; at !== null && at !== content; at = at.parent) {
+      chain.push(at);
     }
-    ctx.translate(originX, originY);
-    if (transform.rotation !== 0) {
-      ctx.rotate(transform.rotation);
+    let plain = true;
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const node = chain[i]!;
+      const rec = layout.recordFor(node);
+      if (rec === undefined) {
+        continue;
+      }
+      if (rec.stickyOffsetX !== 0 || rec.stickyOffsetY !== 0) {
+        ctx.translate(rec.stickyOffsetX, rec.stickyOffsetY);
+        plain = false;
+      }
+      const raw = node.properties.get('transform');
+      const transform = raw === undefined ? undefined : parseTransform(raw);
+      if (transform !== undefined) {
+        applyTransformTo(ctx, rec, transform);
+        plain = false;
+      }
+      if (rec.scrollable && (rec.scrollX !== 0 || rec.scrollY !== 0)) {
+        ctx.translate(-snapScroll(rec.scrollX, this.surface.dpr), -snapScroll(rec.scrollY, this.surface.dpr));
+        plain = false;
+      }
     }
-    if (transform.scaleX !== 1 || transform.scaleY !== 1) {
-      ctx.scale(transform.scaleX, transform.scaleY);
-    }
-    ctx.translate(-originX, -originY);
+    return plain;
   }
 
   // -------------------------------------------------------------------------
@@ -3473,6 +3564,85 @@ const tileDebug = {
  * where it is not in that content or paints nothing that shows, null
  * where this cannot say.
  */
+/** Moves a context as a node's transform places its subtree: translate + origin + scale·(p − origin), turned. */
+function applyTransformTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: UiTransform): void {
+  const originX = rec.x + transform.x;
+  const originY = rec.y + transform.y;
+  // Outside the pivot dance, so it moves the node rather than moving
+  // where it turns. See `UiTransform` for the difference.
+  if (transform.translateX !== 0 || transform.translateY !== 0) {
+    ctx.translate(transform.translateX, transform.translateY);
+  }
+  ctx.translate(originX, originY);
+  if (transform.rotation !== 0) {
+    ctx.rotate(transform.rotation);
+  }
+  if (transform.scaleX !== 1 || transform.scaleY !== 1) {
+    ctx.scale(transform.scaleX, transform.scaleY);
+  }
+  ctx.translate(-originX, -originY);
+}
+
+/**
+ * Whether a node under a surface's content came or went since the last
+ * frame, by the moves the layout keeps for it (\`LayoutReader.trackMoves\`);
+ * true when it keeps none, or not all.
+ */
+function structureChanged(content: UiNode, context: RenderContext): boolean {
+  const moved = context.changes?.moved?.scopes?.get(content);
+  if (moved === undefined || !moved.complete) {
+    return true;
+  }
+  for (const from of moved.nodes.values()) {
+    if (from.added === true || from.parent !== undefined) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Where the \`surfaceLive\` subtrees may paint, in the units a surface's tiles are laid on; null for nowhere. */
+function liveBounds(
+  roots: readonly UiNode[],
+  content: UiNode,
+  layout: RenderContext['layout'],
+  origin: SurfaceMatrix
+): ContentRect | null {
+  let bounds: ContentRect | null = null;
+  for (const root of roots) {
+    const rect = contentRect(root, content, layout);
+    if (rect === null || rect === undefined) {
+      continue;
+    }
+    if (bounds === null) {
+      bounds = { ...rect };
+    } else {
+      bounds.left = Math.min(bounds.left, rect.left);
+      bounds.top = Math.min(bounds.top, rect.top);
+      bounds.right = Math.max(bounds.right, rect.right);
+      bounds.bottom = Math.max(bounds.bottom, rect.bottom);
+    }
+  }
+  if (bounds === null) {
+    return null;
+  }
+  return {
+    left: bounds.left - origin.originX,
+    top: bounds.top - origin.originY,
+    right: bounds.right - origin.originX,
+    bottom: bounds.bottom - origin.originY
+  };
+}
+
+/** Where two rects overlap; null when they do not. */
+function meet(a: ContentRect, b: ContentRect): ContentRect | null {
+  const left = Math.max(a.left, b.left);
+  const top = Math.max(a.top, b.top);
+  const right = Math.min(a.right, b.right);
+  const bottom = Math.min(a.bottom, b.bottom);
+  return right <= left || bottom <= top ? null : { left, top, right, bottom };
+}
+
 function contentRect(
   node: UiNode,
   content: UiNode,

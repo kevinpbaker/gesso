@@ -156,7 +156,7 @@ export class SurfaceHost {
         hidden: false,
         texture: null,
         placed: false,
-        overlay: change.overlay === true,
+        tier: change.live === true ? 2 : change.overlay === true ? 1 : 0,
         pending: null
       };
       this.layers.set(change.id, layer);
@@ -211,7 +211,8 @@ export class SurfaceHost {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, band.width, band.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       layer.pending = {
         texture,
-        place: change.x === undefined ? null : { x: change.x, y: change.y!, width: change.width!, height: change.height! }
+        place:
+          change.x === undefined ? null : { x: change.x, y: change.y!, width: change.width!, height: change.height! }
       };
     }
     const pending = layer.pending;
@@ -580,11 +581,12 @@ export class SurfaceHost {
       const minY = -camera.y / camera.scale;
       const maxX = minX + box.width / camera.scale;
       const maxY = minY + box.height / camera.scale;
-      // The frames first, then what the content paints besides them (names, outlines) over them.
-      for (const overlay of [false, true]) {
+      // The frames first, then what the content paints besides them (names, outlines) over them, then what
+      // follows the pointer over all.
+      for (const tier of TIERS) {
         for (const layer of this.layers.values()) {
           if (
-            layer.overlay !== overlay ||
+            layer.tier !== tier ||
             layer.surface !== surface.id ||
             layer.hidden ||
             !layer.placed ||
@@ -620,8 +622,8 @@ interface HostLayer {
   hidden: boolean;
   placed: boolean;
   texture: WebGLTexture | null;
-  /** A tile of the content besides its layers, drawn over them. */
-  readonly overlay: boolean;
+  /** Drawn in this order: 0 a layer, 1 a tile of the content besides its layers, 2 a tile of its live subtrees. */
+  readonly tier: 0 | 1 | 2;
   /** New pixels coming in bands, and the place they take, shown once the last band is in. */
   pending: { texture: WebGLTexture; place: { x: number; y: number; width: number; height: number } | null } | null;
 }
@@ -677,9 +679,11 @@ function perfMark(times: number[]): void {
 }
 (globalThis as unknown as { __surfaceStats: typeof perfStats }).__surfaceStats = perfStats;
 
-
 /** Milliseconds of texture uploads a frame takes on, past the first. */
 const UPLOAD_BUDGET_MS = 3;
+
+/** The order layers are drawn in; see `HostLayer.tier`. */
+const TIERS = [0, 1, 2] as const;
 
 const LAYER_VERTEX = `#version 300 es
 in vec2 corner;
