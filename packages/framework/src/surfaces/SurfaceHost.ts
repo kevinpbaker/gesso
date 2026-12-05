@@ -8,6 +8,7 @@ import type {
   SurfaceShellUpdate
 } from './SurfaceProtocol';
 import { cameraMoved, pageTimers, reportCameras, type ReportedSurface } from './SurfaceCameraReports';
+import { SurfaceUploads } from './SurfaceUploads';
 
 /**
  * The page's side of the surfaces: one WebGL canvas under the app's
@@ -32,8 +33,7 @@ export class SurfaceHost {
   private readonly surfaces = new Map<string, HostSurface>();
   private readonly layers = new Map<number, HostLayer>();
   /** What the worker sent that is not applied yet: a layer's change, or the id of one to drop. */
-  private readonly queue: (SurfaceShellUpdate['layers'][number] | number)[] = [];
-  private queued = 0;
+  private readonly uploads = new SurfaceUploads();
   private program: Programs | null = null;
   private frame = 0;
   private lastDown: { x: number; y: number } | null = null;
@@ -124,48 +124,23 @@ export class SurfaceHost {
     for (const box of update.surfaces) {
       this.surfaceFor(box.id).box = box;
     }
-    // In order, a few uploads a frame (see `drain`): what a layer showed stays until what replaces it is up.
+    // A few uploads a frame, tiles first (see `SurfaceUploads`): what a layer showed stays until what replaces it is up.
     for (const change of update.layers) {
-      this.queue.push(change);
+      this.uploads.change(change);
     }
     for (const id of update.drops) {
-      this.queue.push(id);
+      this.uploads.drop(id);
     }
     perfMark(perfStats.applies); // PERF-TEMP
     this.requestDraw();
   }
 
-  /**
-   * Applies what the worker sent, oldest first, until this frame has
-   * spent its upload budget: a texture upload blocks this thread, about
-   * a millisecond for every hundred thousand pixels in WebKit, and a
-   * zoom's worth at once would hold the camera still.
-   */
+  /** Applies what the worker sent until this frame has spent its upload budget (see `SurfaceUploads`). */
   private drain(): void {
-    const had = this.queue.length > this.queued; // PERF-TEMP
-    const start = performance.now();
-    let uploaded = false;
-    while (this.queued < this.queue.length) {
-      const next = this.queue[this.queued]!;
-      if (typeof next !== 'number' && next.bitmap !== undefined) {
-        if (uploaded && performance.now() - start > UPLOAD_BUDGET_MS) {
-          break;
-        }
-        uploaded = true;
-      }
-      this.queued++;
-      if (typeof next === 'number') {
-        this.drop(next);
-      } else {
-        this.change(next);
-      }
-    }
-    if (this.queued === this.queue.length) {
-      this.queue.length = 0;
-      this.queued = 0;
-      if (had) {
-        perfMark(perfStats.settles); // PERF-TEMP
-      }
+    const had = this.uploads.pending; // PERF-TEMP
+    this.uploads.drain(next => (typeof next === 'number' ? this.drop(next) : this.change(next)), UPLOAD_BUDGET_MS);
+    if (had && !this.uploads.pending) {
+      perfMark(perfStats.settles); // PERF-TEMP
     }
   }
 
@@ -534,7 +509,7 @@ export class SurfaceHost {
   private drawFrame(): void {
     this.report();
     this.drain();
-    if (this.queued < this.queue.length) {
+    if (this.uploads.pending) {
       this.requestDraw();
     }
     const gl = this.gl;
