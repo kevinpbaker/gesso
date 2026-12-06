@@ -701,6 +701,7 @@ export class Canvas2DRenderer implements UiRenderer {
           node,
           surface!,
           camera,
+          layout,
           dpr * box.x,
           dpr * box.y,
           (dpr * box.width) / rec.width,
@@ -1527,7 +1528,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return false;
     }
     const m = ctx.getTransform!();
-    this.noteLayer(node, surface, camera, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
+    this.noteLayer(node, surface, camera, context.layout, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
     return true;
   }
 
@@ -1554,6 +1555,7 @@ export class Canvas2DRenderer implements UiRenderer {
     node: UiNode,
     surface: string,
     camera: SurfaceMatrix,
+    layout: LayoutReader,
     cornerX: number,
     cornerY: number,
     perLayoutX: number,
@@ -1573,15 +1575,19 @@ export class Canvas2DRenderer implements UiRenderer {
     if (layer === undefined) {
       layer = {
         id: this.nextLayerId++,
+        surface,
         version: -1,
         x: NaN,
         y: NaN,
         width: NaN,
         height: NaN,
-        hidden: false
+        hidden: false,
+        at: null
       };
       this.surfaceLayers.set(node, layer);
     }
+    const content = this.surfaceContents.get(surface)?.node;
+    layer.at = content == null ? null : (contentRect(node, content, layout) ?? null);
     const fresh = layer.version !== kept.version;
     const moved = !near(layer.x, x) || !near(layer.y, y) || !near(layer.width, width) || !near(layer.height, height);
     if (!fresh && !moved && !layer.hidden) {
@@ -1633,12 +1639,14 @@ export class Canvas2DRenderer implements UiRenderer {
     if (layer === undefined) {
       this.surfaceLayers.set(node, {
         id: this.nextLayerId++,
+        surface,
         version: -1,
         x: NaN,
         y: NaN,
         width: NaN,
         height: NaN,
-        hidden: true
+        hidden: true,
+        at: null
       });
       this.tilesStale = true;
     } else if (!layer.hidden) {
@@ -2789,9 +2797,53 @@ export class Canvas2DRenderer implements UiRenderer {
         }
       }
     }
+    this.followUnwalkedLayers(layout);
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
+  }
+
+  /**
+   * Moves on the page the layers whose nodes the layout moved and no
+   * frame drew since: a node is placed only as a frame draws it, and one
+   * moved out of view is culled, so the page went on showing its layer
+   * where it was, over what is there now (a board's frames, all moved
+   * down by one that grew). Moved, the layer follows; resized, its pixels
+   * are no longer the node's, and the page drops them until it is drawn.
+   */
+  private followUnwalkedLayers(layout: LayoutReader): void {
+    for (const [node, layer] of this.surfaceLayers) {
+      const was = layer.at;
+      const content = this.surfaceContents.get(layer.surface)?.node;
+      if (layer.version === -1 || layer.hidden || was === null || content == null) {
+        continue;
+      }
+      const now = contentRect(node, content, layout);
+      if (now == null) {
+        continue;
+      }
+      const dx = now.left - was.left;
+      const dy = now.top - was.top;
+      if (!near(now.right - now.left, was.right - was.left) || !near(now.bottom - now.top, was.bottom - was.top)) {
+        this.surfaceLayers.delete(node);
+        this.pendingSurfaces().drops.push(layer.id);
+        continue;
+      }
+      if (near(dx, 0) && near(dy, 0)) {
+        continue;
+      }
+      layer.at = now;
+      layer.x += dx;
+      layer.y += dy;
+      this.pendingSurfaces().layers.push({
+        id: layer.id,
+        surface: layer.surface,
+        x: layer.x,
+        y: layer.y,
+        width: layer.width,
+        height: layer.height
+      });
+    }
   }
 
   /** What draws a kept subtree into its canvas; true when what it drew may be kept. See `RasterCache.draw`. */
@@ -4623,12 +4675,15 @@ function contentRect(
 /** What the page was last sent of a layer. */
 interface SentLayer {
   readonly id: number;
+  readonly surface: string;
   version: number;
   x: number;
   y: number;
   width: number;
   height: number;
   hidden: boolean;
+  /** Where its node was, in its surface's content units, when it was last placed; null when it could not be said. */
+  at: ContentRect | null;
 }
 
 function near(a: number, b: number): boolean {

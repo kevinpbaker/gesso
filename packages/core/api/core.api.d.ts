@@ -3984,6 +3984,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
+  private followUnwalkedLayers;
   private keptPainter;
   private groupLayer;
   private renderChildren;

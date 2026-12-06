@@ -43,6 +43,9 @@ class FakeTarget {
 
 const fakeWindow = new FakeTarget();
 
+/** A WebGL context the GPU took back: every call on it does nothing, and it says it is lost. */
+const lostContext = { isContextLost: () => true };
+
 function pointer(x: number, y: number, buttons: number): object {
   return { clientX: x, clientY: y, buttons, pointerType: 'mouse' };
 }
@@ -93,6 +96,24 @@ describe('SurfaceHost drag', () => {
     host.command({ kind: 'drag', id: 'board' });
     fakeWindow.fire('pointermove', pointer(30, 25, 0));
     expect(cameraOnNextPress()).toBeNull();
+  });
+
+  it('draws nothing on a lost context, rather than building its programs on it every frame', () => {
+    host.dispose();
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
+    vi.stubGlobal('document', {
+      createElement: () =>
+        Object.assign(new FakeTarget(), { getContext: (kind: string) => (kind === 'webgl2' ? lostContext : null) })
+    });
+    host = new SurfaceHost(
+      new FakeTarget() as unknown as HTMLElement,
+      canvas as unknown as HTMLCanvasElement,
+      message => posted.push(message)
+    );
+    host.command({ kind: 'set', id: 'board', camera: { x: 5, y: 5, scale: 1 } });
+    expect(frames.length).toBeGreaterThan(0);
+    expect(() => frames.splice(0).forEach(draw => draw())).not.toThrow();
   });
 
   it('ends a drag on a move with nothing held, when the page never heard the release', () => {

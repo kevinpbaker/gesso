@@ -583,7 +583,8 @@ export class SurfaceHost {
     const height = Math.round(this.canvas.clientHeight * dpr);
     this.drawLists(dpr, width, height);
     const gl = this.gl;
-    if (gl === null) {
+    // Lost, the context compiles nothing: building the programs on it threw on every frame until it came back.
+    if (gl === null || gl.isContextLost()) {
       return;
     }
     if (this.glCanvas.width !== width || this.glCanvas.height !== height) {
