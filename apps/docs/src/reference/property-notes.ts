@@ -302,6 +302,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Paint',
     note: 'Holds the subtree as it last was while it is out of view, or with `belowScale` drawn smaller than that share of its size: changes inside wait, and it catches up the frame it can be read again. For a board of many live screens.'
   },
+  keepPicture: {
+    group: 'Paint',
+    note: 'On a `rasterize` subtree: shows its last picture and keeps its size, so its children can be unmounted and the memory they hold let go. Stretched under a zoom and not sharpened; turn it off to draw it again.'
+  },
   paint: {
     group: 'Paint',
     note: 'A painter given a drawing surface, the resolved box and the scale it is drawn at (the device pixel ratio times any zoom above it), with the inputs it reads. Repainted when those change and not otherwise; under a zoom that is still moving, the last picture is stretched until the zoom holds.'

@@ -53,6 +53,7 @@ import {
   setPerformanceMarks,
   resolveCursor,
   type UiNode,
+  type UiHoldState,
   type UiHoldUnseen,
   UiNodeType,
   UiInputDispatcher,
@@ -650,7 +651,7 @@ export class GessoRuntime {
   /** Frames in a row that threw; see `reportFrameError`. */
   private framesFailed = 0;
   /** Nodes that declare `holdUnseen`, as frames have found them; see `updateHolds`. */
-  private readonly holdable = new Set<UiNode>();
+  private readonly holdable = new Map<UiNode, UiHoldState>();
 
   constructor(options: GessoRuntimeOptions) {
     this.services = options.services ?? new ServiceRegistry();
@@ -4621,14 +4622,16 @@ export class GessoRuntime {
         node.properties.get('holdUnseen') !== undefined &&
         !this.holdable.has(node)
       ) {
-        this.holdable.add(node);
+        this.holdable.set(node, 'seen');
         found = true;
       }
     }
     if (this.holdable.size === 0 || (!laidOut && !found)) {
       return;
     }
-    for (const node of this.holdable) {
+    // Told after the walk, which the app's answer (unmounting what is held) would otherwise change under it.
+    let told: { tell: (state: UiHoldState) => void; state: UiHoldState }[] | undefined;
+    for (const [node, was] of this.holdable) {
       const how = node.properties.get('holdUnseen') as UiHoldUnseen | undefined;
       if (how === undefined || this.graph.getNode(node.id) !== node) {
         this.graph.release(node);
@@ -4642,16 +4645,30 @@ export class GessoRuntime {
       const box = this.engine.screenBox(node);
       const margin = how === true ? 0 : (how.margin ?? 0);
       const below = how === true ? 0 : (how.belowScale ?? 0);
-      const seen =
+      const inView =
         box.x + box.width > -margin &&
         box.y + box.height > -margin &&
         box.x < this.width + margin &&
-        box.y < this.height + margin &&
-        box.width / rec.width >= below;
-      if (seen) {
+        box.y < this.height + margin;
+      const state: UiHoldState = !inView ? 'away' : box.width / rec.width >= below ? 'seen' : 'small';
+      if (state === 'seen') {
         this.graph.release(node);
       } else {
         this.graph.hold(node);
+      }
+      if (state !== was) {
+        this.holdable.set(node, state);
+        const tell = how === true ? undefined : how.onChange;
+        if (tell !== undefined) {
+          (told ??= []).push({ tell, state });
+        }
+      }
+    }
+    for (const { tell, state } of told ?? []) {
+      try {
+        tell(state);
+      } catch (error) {
+        console.error('A holdUnseen onChange threw', error);
       }
     }
   }

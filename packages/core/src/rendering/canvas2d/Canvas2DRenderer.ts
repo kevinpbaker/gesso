@@ -687,6 +687,8 @@ export class Canvas2DRenderer implements UiRenderer {
       if (
         node.properties.get('rasterize') !== true ||
         node.properties.get('transform') !== undefined ||
+        // Its picture is what it kept; drawn ahead, it would be what is beneath it now.
+        node.properties.get('keepPicture') === true ||
         rasters.has(node) ||
         (this.rasterAheadSkip.get(node) ?? 0) > this.renderCount
       ) {

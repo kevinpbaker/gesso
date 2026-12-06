@@ -112,9 +112,11 @@ export class RasterCache {
     if (this.entries.size === 0) {
       return;
     }
+    // A picture kept on purpose (`keepPicture`) is never out of date: what
+    // is beneath it now may be nothing, and drawing that would lose it.
     if (interrupted || changes === undefined) {
-      for (const entry of this.entries.values()) {
-        entry.stale = true;
+      for (const [node, entry] of this.entries) {
+        entry.stale = !keepsPicture(node);
       }
       return;
     }
@@ -124,7 +126,7 @@ export class RasterCache {
     for (const [node] of frame.entries()) {
       for (let at: UiNode | null = node; at !== null; at = at.parent) {
         const entry = this.entries.get(at);
-        if (entry !== undefined) {
+        if (entry !== undefined && !keepsPicture(at)) {
           entry.stale = true;
         }
       }
@@ -133,6 +135,9 @@ export class RasterCache {
     // it. An ancestor that only moved or scaled (a camera) changes
     // nothing kept: that is what the cache is for.
     for (const [node, entry] of this.entries) {
+      if (keepsPicture(node)) {
+        continue;
+      }
       for (let ancestor = node.parent; ancestor !== null && !entry.stale; ancestor = ancestor.parent) {
         if ((frame.dirtyFlagsFor(ancestor) & INHERITED) !== 0) {
           entry.stale = true;
@@ -422,6 +427,15 @@ export class RasterCache {
       this.dropPending(node);
     }
     let entry = this.entries.get(node);
+    if (entry !== undefined && keepsPicture(node)) {
+      // Copied as it was kept, where it was kept: nothing beneath it is
+      // drawn, at any scale, whatever its size or its churn would decide.
+      entry.used = this.frame;
+      if (copy) {
+        this.copy(ctx, entry, m, m.a * (rec.x + entry.left) + m.e, m.d * (rec.y + entry.top) + m.f);
+      }
+      return true;
+    }
     if (entry !== undefined && entry.directUntil > this.frame) {
       entry.used = this.frame;
       this.stats.direct++;
@@ -502,9 +516,20 @@ export class RasterCache {
     }
     const raster = entry!;
     raster.used = this.frame;
-    if (!copy) {
-      return true;
+    if (copy) {
+      this.copy(ctx, raster, m, x, y);
     }
+    return true;
+  }
+
+  /** Copies kept pixels onto the frame with their area's corner at device (`x`, `y`), stretched to the frame's scale. */
+  private copy(
+    ctx: Canvas2DContext,
+    raster: Raster,
+    m: { readonly a: number; readonly d: number },
+    x: number,
+    y: number
+  ): void {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (sameScale(raster.scaleX, m.a) && sameScale(raster.scaleY, m.d)) {
@@ -531,7 +556,6 @@ export class RasterCache {
     }
     ctx.restore();
     this.stats.copied++;
-    return true;
   }
 
   /**
@@ -943,6 +967,11 @@ function sameScale(kept: number, drawn: number): boolean {
 
 /** What an ancestor's dirt can say about how its descendants look. */
 const INHERITED = DirtyFlags.Properties | DirtyFlags.Environment;
+
+/** Whether a node shows what it kept whatever is beneath it now; see `keepPicture`. */
+function keepsPicture(node: UiNode): boolean {
+  return node.properties.get('keepPicture') === true;
+}
 
 /** How long a scale must hold before what was kept at another is drawn again, sharp. */
 export const SETTLE_MS = 120;

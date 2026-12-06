@@ -250,6 +250,81 @@ describe('kept subtrees (rasterize)', () => {
     expect(frameFills()).toBeGreaterThan(0);
   });
 
+  describe('keepPicture', () => {
+    /** Takes the first frame's swatch away, as unmounting what a frame shows does. */
+    function unmountSwatch(): void {
+      graph.removeNode(swatches[0]!);
+      engine.detachNode(swatches[0]!, frames[0]!);
+    }
+
+    it('copies what it kept while what was beneath it is taken away', () => {
+      camera(1);
+      frame();
+      set(frames[0]!, 'keepPicture', true);
+      unmountSwatch();
+      frame();
+      expect(keptFills()).toBe(0);
+      expect(frameFills()).toBe(0);
+      expect(copies()).toBeGreaterThan(0);
+    });
+
+    it('keeps the size its children gave it while they are gone', () => {
+      graph.removeNodeProperty(frames[0]!, 'height', propertyEffects('height'));
+      // Its own height, not the row's.
+      set(frames[0]!, 'selfY', 'start');
+      camera(1);
+      frame();
+      expect(engine.recordFor(frames[0]!)!.height).toBe(20);
+      set(frames[0]!, 'keepPicture', true);
+      unmountSwatch();
+      frame();
+      expect(engine.recordFor(frames[0]!)!.height).toBe(20);
+      set(frames[0]!, 'keepPicture', false);
+      frame();
+      expect(engine.recordFor(frames[0]!)!.height).toBe(0);
+    });
+
+    it('stretches it at another scale, and does not draw it sharp once the zoom settles', () => {
+      camera(1);
+      frame({ now: 0 });
+      set(frames[0]!, 'keepPicture', true);
+      unmountSwatch();
+      frame({ now: 8 });
+      const kept = canvases[0]!.width;
+      camera(1.5);
+      frame({ now: 16 });
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame({ now: 16 + SETTLE_MS });
+      // The other frame is drawn sharp; the kept one is copied, stretched.
+      expect(keptFills()).toBe(2);
+      expect(canvases[0]!.width).toBe(kept);
+      const widths = callArgs(context, 'drawImage').map(([, , , width]) => width as number);
+      expect(widths).toContainEqual(expect.closeTo(kept * 1.5, 5));
+    });
+
+    it('is drawn again as it now is once it is turned off', () => {
+      camera(1);
+      frame();
+      set(frames[0]!, 'keepPicture', true);
+      unmountSwatch();
+      frame();
+      set(frames[0]!, 'keepPicture', false);
+      frame();
+      // The background alone: its swatch is gone.
+      expect(keptFills()).toBe(1);
+    });
+
+    it('stays kept on a frame no one vouched for', () => {
+      camera(1);
+      frame();
+      set(frames[0]!, 'keepPicture', true);
+      unmountSwatch();
+      frame({ vouch: false });
+      // Only the other frame is drawn again.
+      expect(keptFills()).toBe(2);
+    });
+  });
+
   it('with the cache off, draws every frame directly', () => {
     setup({ rasterCache: false });
     camera(1);

@@ -1,7 +1,7 @@
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Text, type UiNode } from 'gesso-core';
+import { Box, Text, type UiHoldState, type UiNode, UiNodeType } from 'gesso-core';
 
 import { mountRuntime } from './RuntimeTestUtils';
 
@@ -11,7 +11,7 @@ import { mountRuntime } from './RuntimeTestUtils';
  * over one frame, a live screen whose text a clock writes. A board holds
  * hundreds of them; most are out of view, or drawn too small to read.
  */
-function mounted(view: { x: number; scale: number }) {
+function mounted(view: { x: number; scale: number }, onChange?: (state: UiHoldState) => void) {
   const camera = new BehaviorSubject(view);
   const ticks = new BehaviorSubject('tick 0');
   const transform = new BehaviorSubject({ translateX: view.x, translateY: 0, scaleX: view.scale, scaleY: view.scale });
@@ -23,7 +23,10 @@ function mounted(view: { x: number; scale: number }) {
       { width: 800, height: 600, overflow: 'hidden', position: 'relative' },
       Box(
         { position: 'absolute', left: 0, top: 0, transform },
-        Box({ label: 'frame', width: 390, height: 844, holdUnseen: { belowScale: 0.25 } }, Text({ text: ticks }))
+        Box(
+          { label: 'frame', width: 390, height: 844, holdUnseen: { belowScale: 0.25, onChange } },
+          Text({ text: ticks })
+        )
       )
     )
   );
@@ -31,6 +34,15 @@ function mounted(view: { x: number; scale: number }) {
   mount.frame();
   const frame = frameNode(mount.runtime.debugRoot());
   return { ...mount, camera, ticks, frame, text: frame.firstChild! };
+}
+
+/** The text nodes beneath a node. */
+function countText(node: UiNode): number {
+  let count = node.type === UiNodeType.Text ? 1 : 0;
+  for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+    count += countText(child);
+  }
+  return count;
 }
 
 /** The node labelled `frame`, depth first. */
@@ -93,6 +105,77 @@ describe('holdUnseen', () => {
     expect(clock.isPending).toBe(true);
     mountedFrame(clock);
     expect(runtime.debugLayoutBox(text).width).toBeGreaterThan(before);
+  });
+});
+
+describe('holdUnseen onChange', () => {
+  it('is told each time where it stands changes, and not for where it starts', () => {
+    const told: UiHoldState[] = [];
+    const { camera, clock } = mounted({ x: 0, scale: 1 }, state => told.push(state));
+    expect(told).toEqual([]);
+    camera.next({ x: 0, scale: 0.1 });
+    mountedFrame(clock);
+    camera.next({ x: 0, scale: 0.12 });
+    mountedFrame(clock);
+    expect(told).toEqual(['small']);
+    camera.next({ x: 5000, scale: 0.12 });
+    mountedFrame(clock);
+    expect(told).toEqual(['small', 'away']);
+    camera.next({ x: 0, scale: 1 });
+    mountedFrame(clock);
+    expect(told).toEqual(['small', 'away', 'seen']);
+  });
+
+  it('may take the subtree away while it is told, and build it again when it is let go', () => {
+    const shown = new BehaviorSubject(true);
+    const scale = new BehaviorSubject(1);
+    const mount = mountRuntime(
+      Box(
+        { width: 800, height: 600, overflow: 'hidden', position: 'relative' },
+        Box(
+          {
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            transform: scale.pipe(map(s => ({ scaleX: s, scaleY: s })))
+          },
+          Box(
+            {
+              label: 'frame',
+              width: 390,
+              height: 844,
+              holdUnseen: { belowScale: 0.25, onChange: (state: UiHoldState) => shown.next(state === 'seen') }
+            },
+            shown.pipe(map(show => (show ? Text({ text: 'live' }) : [])))
+          )
+        )
+      )
+    );
+    mount.frame();
+    mount.frame();
+    const frame = frameNode(mount.runtime.debugRoot());
+    const texts = () => countText(frame);
+    expect(texts()).toBe(1);
+    scale.next(0.1);
+    mountedFrame(mount.clock);
+    expect(texts()).toBe(0);
+    scale.next(1);
+    mountedFrame(mount.clock);
+    mountedFrame(mount.clock);
+    expect(frame.hold).toBeNull();
+    expect(texts()).toBe(1);
+  });
+
+  it('reports a throw and goes on', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { frame, camera, clock } = mounted({ x: 0, scale: 1 }, () => {
+      throw new Error('the app broke');
+    });
+    camera.next({ x: 0, scale: 0.1 });
+    mountedFrame(clock);
+    expect(frame.hold).not.toBeNull();
+    expect(error).toHaveBeenCalledWith('A holdUnseen onChange threw', expect.any(Error));
+    error.mockRestore();
   });
 });
 

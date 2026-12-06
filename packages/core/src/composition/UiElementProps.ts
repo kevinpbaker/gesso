@@ -180,6 +180,7 @@ export type PaintProps = PropsOf<
   | 'transform'
   | 'rasterize'
   | 'holdUnseen'
+  | 'keepPicture'
   | 'surface'
   | 'surfaceContent'
   | 'surfaceLive'

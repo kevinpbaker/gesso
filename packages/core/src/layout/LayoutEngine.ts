@@ -271,6 +271,14 @@ function mirrorAlignment(align: CrossAxisAlignment): CrossAxisAlignment {
   return align;
 }
 
+/** A `rasterize` node's content size and minimums, as its children last measured them; see `keepContent`. */
+interface KeptContent {
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+}
+
 interface FlexItem {
   child: UiNode;
   rec: LayoutRecord;
@@ -644,6 +652,13 @@ export class LayoutEngine {
   private readonly paintNodes = new Set<UiNode>();
   /** Every node marked `rasterize` when it was given a record; see `allRasterizedNodes`. */
   private readonly rasterizedNodes = new Set<UiNode>();
+  /**
+   * The content size each `rasterize` node last measured with its picture
+   * live, for one that turns `keepPicture` on to keep: by then its
+   * children may be gone, and its record, reset by a full pass, no longer
+   * says what they measured.
+   */
+  private readonly keptContent = new Map<UiNode, KeptContent>();
   /**
    * The sticky nodes whose shift came out different this pass. A shift
    * moves a node without moving its box, so it is the one thing the
@@ -2201,6 +2216,7 @@ export class LayoutEngine {
       this.offsetChanged.delete(current);
       this.paintNodes.delete(current);
       this.rasterizedNodes.delete(current);
+      this.keptContent.delete(current);
       for (let child = current.firstChild; child !== null; child = child.nextSibling) {
         stack.push(child);
       }
@@ -2271,6 +2287,7 @@ export class LayoutEngine {
       rec.hasBaseline = true;
       rec.baseline = declared;
     }
+    size = this.keepContent(node, rec, size);
     // The content's own size, before any explicit or parent size: the
     // "content size suggestion" a column uses for automatic minimums,
     // and what explain() reports the content asked for.
@@ -2294,6 +2311,34 @@ export class LayoutEngine {
     rec.outerWidth = rec.measuredWidth + rec.marginLeft + rec.marginRight;
     rec.outerHeight = rec.measuredHeight + rec.marginTop + rec.marginBottom;
     rec.measureDirty = false;
+  }
+
+  /**
+   * A `rasterize` node's content size: what its children measure, noted
+   * for later; or, with `keepPicture` on, what they last measured before
+   * it was, so the picture it shows keeps the box it was drawn for while
+   * its children are gone.
+   */
+  private keepContent(node: UiNode, rec: LayoutRecord, size: Size): Size {
+    if (!this.rasterizedNodes.has(node)) {
+      return size;
+    }
+    const kept = this.keptContent.get(node);
+    if (node.properties.get('keepPicture') === true && kept !== undefined) {
+      rec.minContentWidth = kept.minWidth;
+      rec.minContentHeight = kept.minHeight;
+      return { width: kept.width, height: kept.height };
+    }
+    const minHeight = rec.minContentHeight < 0 ? size.height : rec.minContentHeight;
+    if (kept === undefined) {
+      this.keptContent.set(node, { width: size.width, height: size.height, minWidth: rec.minContentWidth, minHeight });
+    } else {
+      kept.width = size.width;
+      kept.height = size.height;
+      kept.minWidth = rec.minContentWidth;
+      kept.minHeight = minHeight;
+    }
+    return size;
   }
 
   private measureContainer(node: UiNode, rec: LayoutRecord, effective: Constraints): Size {

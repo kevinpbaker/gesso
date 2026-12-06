@@ -1234,7 +1234,9 @@ type UiInputMode = 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'url' | 's
 type UiHoldUnseen = true | {
   readonly belowScale?: number;
   readonly margin?: number;
+  readonly onChange?: (state: UiHoldState) => void;
 };
+type UiHoldState = 'seen' | 'small' | 'away';
 interface UiSurfaceHover {
   readonly color: UiColorValue;
   readonly width?: number;
@@ -1396,6 +1398,7 @@ declare const UiProperties: {
   readonly surfaceHover: UiPropertyDefinition<UiSurfaceHover | undefined>;
   readonly surfaceHoverOverlay: UiPropertyDefinition<boolean>;
   readonly holdUnseen: UiPropertyDefinition<UiHoldUnseen | undefined>;
+  readonly keepPicture: UiPropertyDefinition<boolean>;
   readonly text: UiPropertyDefinition<string | undefined>;
   readonly image: UiPropertyDefinition<ImageBitmap | undefined>;
   readonly video: UiPropertyDefinition<UiVideoSurface | undefined>;
@@ -1476,7 +1479,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
@@ -2964,6 +2967,7 @@ declare class LayoutEngine {
   private readonly stickyNodes;
   private readonly paintNodes;
   private readonly rasterizedNodes;
+  private readonly keptContent;
   private readonly stickyShifted;
   private readonly textMeasurer;
   private readonly fontScratch;
@@ -3055,6 +3059,7 @@ declare class LayoutEngine {
   contentWindow(node: UiNode): LayoutBox;
   detachNode(node: UiNode, parent?: UiNode | null): void;
   private measure;
+  private keepContent;
   private measureContainer;
   private measureGrid;
   private placeGrid;
@@ -3819,6 +3824,7 @@ declare class RasterCache {
   draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean,
   copy?: boolean,
   budget?: LayerBudget): boolean;
+  private copy;
   prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
   keptFor(node: UiNode): KeptRaster | undefined;
   has(node: UiNode): boolean;
@@ -5465,6 +5471,7 @@ export {
   UiGraphBuilder,
   UiGroupEdit,
   UiHitTester,
+  UiHoldState,
   UiHoldUnseen,
   UiInputDispatcher,
   UiInputEvent,
@@ -6497,6 +6504,7 @@ import {
   UiGraphBuilder,
   UiGroupEdit,
   UiHitTester,
+  UiHoldState,
   UiHoldUnseen,
   UiInputDispatcher,
   UiInputEvent,
@@ -7554,6 +7562,7 @@ export {
   UiHitSlop,
   UiHitSlopEdges,
   UiHitTester,
+  UiHoldState,
   UiHoldUnseen,
   UiHostFrameClock,
   UiInputDispatcher,

@@ -69,17 +69,34 @@ import type { UiRole, UiSemanticStates } from './UiSemantics';
 import { statesEqual, validateRole, validateStates } from './UiSemantics';
 import type { UiAutocomplete, UiLiveRegion, UiOrientation } from './UiSemantics';
 
+/** The on-screen keyboards a field can ask for; HTML's `inputmode` values. */
+export type UiInputMode = 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'url' | 'search' | 'none';
+
 /**
  * When a subtree is held (`holdUnseen`): out of view, or, with
  * `belowScale`, also when drawn smaller than that share of its size.
  * `margin` is how far outside the view, in screen pixels, still counts
  * as in it, so a pan reaches it already caught up; 0 by default.
+ *
+ * `onChange` is told each time its state (`UiHoldState`) changes, after
+ * the frame that decided it is drawn: for an app that frees what it
+ * holds no one can see and builds it again once someone can (see
+ * `keepPicture`). Not called for the state it starts in, `seen`.
  */
+export type UiHoldUnseen =
+  | true
+  | {
+      readonly belowScale?: number;
+      readonly margin?: number;
+      readonly onChange?: (state: UiHoldState) => void;
+    };
 
-/** The on-screen keyboards a field can ask for; HTML's `inputmode` values. */
-export type UiInputMode = 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'url' | 'search' | 'none';
-
-export type UiHoldUnseen = true | { readonly belowScale?: number; readonly margin?: number };
+/**
+ * Where a `holdUnseen` subtree stands: `seen`, let go; `small`, held,
+ * in view (within its margin) but drawn smaller than `belowScale`, so
+ * what it shows is drawn; `away`, held, out of view, so it is not.
+ */
+export type UiHoldState = 'seen' | 'small' | 'away';
 
 /**
  * The outline the page draws round what is under the pointer in a
@@ -1772,6 +1789,28 @@ export const UiProperties = {
     defaultValue: undefined,
     inherited: false,
     affects: DirtyFlags.Properties
+  }),
+
+  /**
+   * On a `rasterize` node: show the pixels it last kept, at the size it
+   * last had, whatever happens beneath it until this turns false. Its
+   * children may change, be built, or be taken away meanwhile, and none
+   * of it is drawn or sizes it. Turned false, the subtree is laid out and
+   * drawn as it now is.
+   *
+   * For an app that unmounts a subtree to free its memory and keeps
+   * showing its picture: a design tool's board of hundreds of live
+   * screens, most of them held (`holdUnseen`), costs the screens it has
+   * mounted rather than every node on the board. What is shown is the
+   * pixels as they were kept: stretched at another scale, and nothing at
+   * all when nothing was kept, or when the renderer let them go to stay
+   * within its budget. Canvas2D only, as `rasterize` is.
+   */
+  keepPicture: defineProperty<boolean>({
+    name: 'keepPicture',
+    defaultValue: false,
+    inherited: false,
+    affects: L | P
   }),
 
   // -------------------------------------------------------------------------
