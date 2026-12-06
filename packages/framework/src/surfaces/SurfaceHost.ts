@@ -56,6 +56,13 @@ export class SurfaceHost {
   private program: Programs | null = null;
   private frame = 0;
   private lastDown: { x: number; y: number } | null = null;
+  /**
+   * Whether the press of `lastDown` is still held. The worker's `drag`
+   * comes back after the press, and late when the worker is busy: a tap
+   * (a trackpad's tap to click) is often up before it, and a drag begun
+   * then would pan on every move with nothing held.
+   */
+  private pressed = false;
   private dragging: { surface: HostSurface; x: number; y: number } | null = null;
   private pinch: { surface: HostSurface; scale: number } | null = null;
   private readonly detach: () => void;
@@ -107,6 +114,7 @@ export class SurfaceHost {
     const onGestureEnd = (event: Event): void => this.onGesture(event as GestureLike, 'end');
     const onDown = (event: PointerEvent): void => {
       this.lastDown = { x: event.clientX, y: event.clientY };
+      this.pressed = true;
       // Before the press reaches the worker, on the same channel: it is hit against the camera shown, not the last one reported.
       this.report();
     };
@@ -115,6 +123,7 @@ export class SurfaceHost {
       this.onHoverMove(event);
     };
     const onUp = (): void => {
+      this.pressed = false;
       this.dragging = null;
     };
     canvas.addEventListener('wheel', onWheel, {
@@ -312,7 +321,7 @@ export class SurfaceHost {
     } else if (command.kind === 'set') {
       surface.camera = command.camera;
       this.moved(surface);
-    } else if (command.kind === 'drag' && this.lastDown !== null) {
+    } else if (command.kind === 'drag' && this.lastDown !== null && this.pressed) {
       this.dragging = { surface, x: this.lastDown.x, y: this.lastDown.y };
     }
   }
@@ -404,6 +413,11 @@ export class SurfaceHost {
   private onDragMove(event: PointerEvent): void {
     const drag = this.dragging;
     if (drag === null) {
+      return;
+    }
+    // Nothing held: the release went somewhere the page did not hear (out of the window, a menu over it).
+    if (event.buttons === 0) {
+      this.dragging = null;
       return;
     }
     const camera = drag.surface.camera;
