@@ -264,11 +264,24 @@ export function modifiersOf(inputs: Inputs<ControlLayoutProps>, ...own: readonly
   return supplied === undefined || supplied.length === 0 ? own : [...own, ...supplied];
 }
 
-/** The layout props the caller actually supplied, as cells to bind. */
+/**
+ * The layout props the caller actually supplied, as cells to bind.
+ *
+ * Only the names the inputs say they are fed are read. Reading a name
+ * makes its cell and subscribes it, so reading all seventeen made
+ * seventeen cells for every control, most of them for props nobody
+ * passed: on a board of a few hundred live screens, about a tenth of the
+ * heap. `Reflect.ownKeys` asks the record for its names alone, where
+ * `Object.keys` would make a cell for each to see that it is enumerable.
+ */
 export function layoutOf(inputs: Inputs<ControlLayoutProps>): Record<string, unknown> {
   const passed: Record<string, unknown> = {};
   const cells = inputs as unknown as Record<string, InputCell<unknown> | undefined>;
+  const given = new Set(Reflect.ownKeys(cells));
   for (const name of LAYOUT_PROPS) {
+    if (!given.has(name)) {
+      continue;
+    }
     const cell = cells[name];
     if (cell !== undefined && cell.value !== undefined) {
       passed[name] = cell;

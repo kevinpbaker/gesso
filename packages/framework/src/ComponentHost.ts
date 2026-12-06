@@ -292,7 +292,17 @@ export class ComponentHost<P extends Record<string, unknown> = Record<string, un
     return new Proxy({} as Record<string, InputCell<unknown>>, {
       get: (_target, name) => (typeof name === 'string' ? cellFor(name) : undefined),
       has: (_target, name) => typeof name === 'string',
-      ownKeys: () => Array.from(new Set([...Object.keys(this.element.props), ...this.functionalCells.keys()])),
+      // Every name it is fed, from a preview and a start as well as from the parent: a control
+      // that reads only the names given (`layoutOf`) must still see a width a preview supplies.
+      ownKeys: () =>
+        Array.from(
+          new Set([
+            ...Object.keys(this.element.props),
+            ...Object.keys(this.previewed ?? {}),
+            ...Object.keys(this.started ?? {}),
+            ...this.functionalCells.keys()
+          ])
+        ),
       getOwnPropertyDescriptor: (_target, name) =>
         typeof name === 'string'
           ? { value: cellFor(name), enumerable: true, configurable: true, writable: false }
