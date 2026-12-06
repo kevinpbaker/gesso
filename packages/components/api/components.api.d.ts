@@ -1677,6 +1677,7 @@ interface PopoverProps {
   offset?: number;
   initialFocus?: UiNode | null;
   width?: number;
+  framed?: boolean;
   disabled?: boolean;
   panelRef?: UiNodeRef;
 }

@@ -126,6 +126,14 @@ export interface PopoverProps {
   /** Its width. Without one it is as wide as its content, up to 360 pixels, then wraps. */
   width?: number;
   /**
+   * Whether it draws its own frame: padding, fill, edge and corners.
+   * Default `true`. `false` draws the content alone, for content that
+   * brings a frame of its own, such as a copy of another app's popper;
+   * a field at its edge then needs room for its focus ring there too.
+   * Read when it opens.
+   */
+  framed?: boolean;
+  /**
    * Nothing opens it and it is not shown, whatever `open` says. For a
    * trigger that is unavailable for now; disable the trigger as well,
    * so it says so.
@@ -371,6 +379,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
 
   const body = (nested: boolean): UiChild => {
     const width = inputs.width.value;
+    const framed = inputs.framed.value ?? true;
     return Column(
       {
         ref: (node: UiNode | null) => {
@@ -393,11 +402,15 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
           settleFocus({ settle })
         ],
         ...(width === undefined ? { maxWidth: MAX_WIDTH } : { width }),
-        padding: 8,
-        backgroundColor: 'surface',
-        borderColor: 'border',
-        borderWidth: 1,
-        borderRadius: tokens.select(t => t.radius.sheet),
+        ...(framed
+          ? {
+              padding: 8,
+              backgroundColor: 'surface',
+              borderColor: 'border',
+              borderWidth: 1,
+              borderRadius: tokens.select(t => t.radius.sheet)
+            }
+          : {}),
         role: 'dialog',
         label,
         description,
@@ -413,7 +426,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
       // wants, as a dialog's body does. Four pixels of its own round
       // the content, so the focus ring outside a field at its edge is
       // not cut off where it clips.
-      Column({ flexShrink: 1, minHeight: 0, overflow: 'auto', padding: 4 }, inputs.content.value ?? Row())
+      Column({ flexShrink: 1, minHeight: 0, overflow: 'auto', padding: framed ? 4 : 0 }, inputs.content.value ?? Row())
     );
   };
 

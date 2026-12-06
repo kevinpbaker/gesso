@@ -156,6 +156,25 @@ describe('Popover, rendering', () => {
     // Under a trigger near the top, the room below is what it gets.
     expect(box.y + box.height).toBeLessThanOrEqual(300);
   });
+
+  it('draws the content alone when it is not framed, as wide as the panel', () => {
+    const content = Box({ label: 'Own frame', width: 240, height: 80 });
+    const framed = mount({ defaultOpen: true, width: 240, content });
+    const own = framed.getLayout(framed.getByLabel('Own frame'));
+    // Inside the frame, 12 pixels of padding on each side.
+    expect(own.x - framed.getLayout(panel(framed)).x).toBe(12);
+    expect(panel(framed).properties.get('borderWidth')).toBe(1);
+
+    const bare = mount({ defaultOpen: true, width: 240, framed: false, content });
+    const box = bare.getLayout(panel(bare));
+    const inner = bare.getLayout(bare.getByLabel('Own frame'));
+    expect(inner.x).toBe(box.x);
+    expect(inner.y).toBe(box.y);
+    expect(box.width).toBe(240);
+    expect(box.height).toBe(80);
+    expect(panel(bare).properties.get('borderWidth')).toBeUndefined();
+    expect(panel(bare).properties.get('backgroundColor')).toBeUndefined();
+  });
 });
 
 describe('Popover, controlled and uncontrolled', () => {
