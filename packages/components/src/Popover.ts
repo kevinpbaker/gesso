@@ -278,12 +278,32 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
    * inside it as far as the person is concerned.
    */
   const outside = (event: UiInputEvent): void => {
+    if (event.target !== null && elsewhere(event.target)) {
+      return;
+    }
     pressedAway = true;
     pressedOn = event.target;
     requestClose();
     pressedAway = false;
   };
   const insideToo = (): readonly (UiNode | null)[] => [anchor(), ...laterEntries(panel)];
+
+  /**
+   * Whether a node is in another part of the window, where neither a
+   * press nor focus has anything to do with this popover. Drawn in an
+   * `OverlayScope`, that is anywhere outside the scope: a design tool
+   * draws many screens at once, each in a scope of its own, and a press
+   * on the board or focus in another screen would otherwise close the
+   * popover every screen has open. Drawn in none, it is only a node
+   * outside the tree.
+   */
+  const elsewhere = (node: UiNode): boolean => {
+    if (panel === null) {
+      return true;
+    }
+    const scope = scopeOf(panel);
+    return isFocusBound(scope) ? !contains(scope, node) : rootOf(node) !== rootOf(panel);
+  };
 
   /** Whether a node is inside as a press is judged: the panel, the anchor, or an overlay opened from the panel. */
   const inside = (node: UiNode): boolean =>
@@ -296,11 +316,8 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
    * outside it is the one Tab out closes to avoid. Focus going nowhere
    * (`null`, a window losing focus) is not focus somewhere else. Only a
    * move counts: a change of modality on the same node is reported as a
-   * focus change too, and would use up the press it follows. Focus in
-   * another `OverlayScope`, or in the tool around this popover's scope,
-   * is that scope's own: a design tool draws many screens at once, and
-   * a popover open on one would otherwise close the one open on the
-   * screen before it.
+   * focus change too, and would use up the press it follows. Focus
+   * `elsewhere` is not this popover's to answer.
    */
   ctx.effect(focus.focused.pipe(distinctUntilChanged()), node => {
     const pressed = pressedOn;
@@ -308,7 +325,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
     // A node not in the tree is not a place focus went: a `Select`
     // focuses its list as it opens it, a moment before the list's entry
     // is attached in the overlay layer, where it would be judged inside.
-    if (node === null || panel === null || hiding || !overlay.isOpen() || scopeOf(node) !== scopeOf(panel)) {
+    if (node === null || panel === null || hiding || !overlay.isOpen() || elsewhere(node)) {
       return;
     }
     if (inside(node)) {
@@ -557,6 +574,14 @@ function laterEntries(panel: UiNode | null): UiNode[] {
     later.push(entry);
   }
   return later;
+}
+
+function rootOf(node: UiNode): UiNode {
+  let at = node;
+  while (at.parent !== null) {
+    at = at.parent;
+  }
+  return at;
 }
 
 /** The nearest `OverlayScope` holding a node, or its tree's root when it is in none. */

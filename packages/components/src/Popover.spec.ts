@@ -776,6 +776,45 @@ describe('Popover in OverlayScopes', () => {
     expect(ui.screens.map(screen => screen.changes)).toEqual([[], []]);
   });
 
+  it('stays open for a press on the tool or in another scope, and closes for one in its own', () => {
+    const ui = canvas();
+    pressOn(ui, ui.getByLabel('Tool'));
+    pressOn(ui, ui.getByLabel('Laptop after'));
+    expect(ui.queryByRole('dialog', { name: 'Desktop options' })).not.toBeNull();
+    expect(ui.screens[0]!.changes).toEqual([]);
+
+    pressOn(ui, ui.getByLabel('Desktop after'));
+    expect(ui.screens[0]!.changes).toEqual([false]);
+  });
+
+  it('closes a popover outside every scope for a press inside one, as for any press outside it', () => {
+    const anchor = new BehaviorSubject<UiNode | null>(null);
+    const changes: boolean[] = [];
+    const ui = renderTest(
+      Row(
+        { gap: 20, width: percent(100), height: percent(100) },
+        Button({ ref: (node: UiNode | null) => anchor.next(node), label: 'Menu', padding: 6 }, Text({ text: 'Menu' })),
+        createComponent(Popover, {
+          anchor,
+          open: new BehaviorSubject(true),
+          label: 'Menu options',
+          onOpenChange: (next: boolean) => changes.push(next),
+          content: Button({ label: 'Option', padding: 4 }, Text({ text: 'Option' }))
+        }),
+        Box(
+          { width: 300, height: 300 },
+          createComponent(OverlayScope, {
+            children: Button({ label: 'In the screen', padding: 6 }, Text({ text: 'In' }))
+          })
+        )
+      ),
+      { width: 800, height: 400 }
+    );
+    ui.frame();
+    pressOn(ui, ui.getByLabel('In the screen'));
+    expect(changes).toEqual([false]);
+  });
+
   it('still closes when focus leaves it for another control in its own scope', () => {
     const ui = canvas();
     ui.fireEvent.focus(ui.getByLabel('Desktop first'));
