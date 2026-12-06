@@ -2591,6 +2591,7 @@ declare class ScrollService {
   scrollIntoView(node: UiNode, padding?: number): void;
   keepInPlace(node: UiNode, options?: KeepInPlaceOptions): () => void;
 }
+declare function isFocusBound(node: UiNode): boolean;
 declare class FocusService {
   readonly focused: InternalState<UiNode | null>;
   readonly trapped: InternalState<boolean>;
@@ -4212,6 +4213,7 @@ export {
   Input,
   InspectionHost,
   InspectionService,
+  isFocusBound,
   island,
   Island,
   IslandContext,
@@ -4887,6 +4889,7 @@ import {
   Input,
   InspectionHost,
   InspectionService,
+  isFocusBound,
   island,
   Island,
   IslandContext,
@@ -5168,6 +5171,7 @@ export {
   isChannelHostMessage,
   isClassComponent,
   isComponentElement,
+  isFocusBound,
   isHubMessage,
   island,
   Island,

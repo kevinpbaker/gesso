@@ -17,7 +17,7 @@ import {
   type UiModifier,
   type UiNode
 } from 'gesso-core';
-import { OverlayService, createComponent } from 'gesso-framework';
+import { OverlayScope, OverlayService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
@@ -704,5 +704,85 @@ describe('Popover inside a dialog', () => {
     expect(ui.queryByRole('dialog', { name: 'About this setting' })).toBeNull();
     expect(ui.getByRole('dialog', { name: 'Settings' })).toBeDefined();
     expect(ui.getByLabel('Help')).toHaveFocus();
+  });
+});
+
+describe('Popover in OverlayScopes', () => {
+  /**
+   * A design tool's canvas: two screens side by side, each in its own
+   * scope with its Filters popover open from the start, as a state of
+   * the screen drawn on a board.
+   */
+  function canvas() {
+    const screens = ['Desktop', 'Laptop'].map(name => ({
+      name,
+      anchor: new BehaviorSubject<UiNode | null>(null),
+      changes: [] as boolean[]
+    }));
+    const ui = renderTest(
+      Row(
+        { gap: 20, width: percent(100), height: percent(100) },
+        Button({ label: 'Tool', padding: 6 }, Text({ text: 'Tool' })),
+        ...screens.map(screen =>
+          Box(
+            { width: 300, height: 300 },
+            createComponent(OverlayScope, {
+              children: Column(
+                { padding: 20, gap: 8 },
+                Button(
+                  {
+                    ref: (node: UiNode | null) => screen.anchor.next(node),
+                    label: `${screen.name} filters`,
+                    padding: 6
+                  },
+                  Text({ text: 'Filters' })
+                ),
+                Button({ label: `${screen.name} after`, padding: 6 }, Text({ text: 'After' })),
+                createComponent(Popover, {
+                  anchor: screen.anchor,
+                  open: new BehaviorSubject(true),
+                  label: `${screen.name} options`,
+                  onOpenChange: (next: boolean) => screen.changes.push(next),
+                  content: Button({ label: `${screen.name} first`, padding: 4 }, Text({ text: 'First' }))
+                })
+              )
+            })
+          )
+        )
+      ),
+      { width: 800, height: 400 }
+    );
+    ui.frame();
+    return Object.assign(ui, { screens });
+  }
+
+  it('keeps every screen’s popover open when each takes focus as it opens', () => {
+    const ui = canvas();
+    expect(ui.queryByRole('dialog', { name: 'Desktop options' })).not.toBeNull();
+    expect(ui.queryByRole('dialog', { name: 'Laptop options' })).not.toBeNull();
+    expect(ui.screens.map(screen => screen.changes)).toEqual([[], []]);
+  });
+
+  it('stays open when focus moves to another scope, or to the tool around them', () => {
+    const ui = canvas();
+    ui.fireEvent.focus(ui.getByLabel('Desktop first'));
+    ui.frame();
+    ui.fireEvent.focus(ui.getByLabel('Laptop first'));
+    ui.frame();
+    ui.fireEvent.focus(ui.getByLabel('Tool'));
+    ui.frame();
+    expect(ui.queryByRole('dialog', { name: 'Desktop options' })).not.toBeNull();
+    expect(ui.queryByRole('dialog', { name: 'Laptop options' })).not.toBeNull();
+    expect(ui.screens.map(screen => screen.changes)).toEqual([[], []]);
+  });
+
+  it('still closes when focus leaves it for another control in its own scope', () => {
+    const ui = canvas();
+    ui.fireEvent.focus(ui.getByLabel('Desktop first'));
+    ui.frame();
+    ui.fireEvent.focus(ui.getByLabel('Desktop after'));
+    ui.frame();
+    expect(ui.screens[0]!.changes).toEqual([false]);
+    expect(ui.screens[1]!.changes).toEqual([]);
   });
 });

@@ -5,7 +5,8 @@ import {
   type ComponentContext,
   type Inputs,
   type OverlayPlacement,
-  FocusService
+  FocusService,
+  isFocusBound
 } from 'gesso-framework';
 import {
   Column,
@@ -295,7 +296,11 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
    * outside it is the one Tab out closes to avoid. Focus going nowhere
    * (`null`, a window losing focus) is not focus somewhere else. Only a
    * move counts: a change of modality on the same node is reported as a
-   * focus change too, and would use up the press it follows.
+   * focus change too, and would use up the press it follows. Focus in
+   * another `OverlayScope`, or in the tool around this popover's scope,
+   * is that scope's own: a design tool draws many screens at once, and
+   * a popover open on one would otherwise close the one open on the
+   * screen before it.
    */
   ctx.effect(focus.focused.pipe(distinctUntilChanged()), node => {
     const pressed = pressedOn;
@@ -303,7 +308,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
     // A node not in the tree is not a place focus went: a `Select`
     // focuses its list as it opens it, a moment before the list's entry
     // is attached in the overlay layer, where it would be judged inside.
-    if (node === null || panel === null || hiding || !overlay.isOpen() || rootOf(node) !== rootOf(panel)) {
+    if (node === null || panel === null || hiding || !overlay.isOpen() || scopeOf(node) !== scopeOf(panel)) {
       return;
     }
     if (inside(node)) {
@@ -554,9 +559,10 @@ function laterEntries(panel: UiNode | null): UiNode[] {
   return later;
 }
 
-function rootOf(node: UiNode): UiNode {
+/** The nearest `OverlayScope` holding a node, or its tree's root when it is in none. */
+function scopeOf(node: UiNode): UiNode {
   let at = node;
-  while (at.parent !== null) {
+  while (at.parent !== null && !isFocusBound(at)) {
     at = at.parent;
   }
   return at;
