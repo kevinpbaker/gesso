@@ -246,6 +246,51 @@ describe('inspectNode', () => {
     expect(builds).toBe(1);
   });
 
+  it('prints the props and the environment, and hit-tests beneath, only when they are read', () => {
+    const mounted = mountRuntime(Column({ theme: darkTheme }, Box({ width: 10, height: 10 })));
+    mounted.frame();
+    const runtime = mounted.runtime as unknown as Record<
+      'propsOf' | 'environmentOf' | 'beneathAtPointer',
+      (...args: unknown[]) => unknown
+    >;
+    const calls = { propsOf: 0, environmentOf: 0, beneathAtPointer: 0 };
+    for (const name of Object.keys(calls) as (keyof typeof calls)[]) {
+      const original = runtime[name]!;
+      runtime[name] = function (this: unknown, ...args: unknown[]) {
+        calls[name]++;
+        return original.apply(this, args);
+      };
+    }
+
+    const report = mounted.runtime.inspectNode(mounted.runtime.debugRoot().firstChild!);
+    expect(report.box.width).toBe(10);
+    expect(calls).toEqual({ propsOf: 0, environmentOf: 0, beneathAtPointer: 0 });
+
+    expect(report.environment.find(entry => entry.key === 'theme')?.provided).toBe(false);
+    expect(report.environment).toBe(report.environment);
+    expect(report.props.map(prop => prop.name)).toContain('width');
+    expect(report.beneath).toEqual([]);
+    expect(calls).toEqual({ propsOf: 1, environmentOf: 1, beneathAtPointer: 1 });
+  });
+
+  it('says what was beneath the pointer where it was when the node was inspected', () => {
+    const mounted = mountRuntime(
+      Box(
+        { width: 300, height: 300, position: 'relative' },
+        Button({ position: 'absolute', left: 10, top: 10, width: 40, height: 40, onClick: () => {} }),
+        Column({ position: 'relative', width: 300, height: 300 }, Text({ text: 'content' }))
+      )
+    );
+    mounted.frame();
+    const root = mounted.runtime.debugRoot();
+    mounted.runtime.input.pointer.pointerMove(20, 20, 0, noKeyModifiers());
+
+    const report = mounted.runtime.inspectNode(root.lastChild!);
+    mounted.runtime.input.pointer.pointerMove(250, 250, 0, noKeyModifiers());
+
+    expect(report.beneath.map(under => under.id)).toEqual([root.firstChild!.id, root.id]);
+  });
+
   it('crosses a thread boundary: everything in it survives a structured clone', () => {
     const mounted = mountRuntime(
       Column({ theme: darkTheme }, Box({ width: 10, height: 10, modifiers: [hoverable()] }))

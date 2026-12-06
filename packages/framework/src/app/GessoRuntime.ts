@@ -2406,16 +2406,35 @@ export class GessoRuntime {
     // outline under the pointer) never asks.
     let semantics: { readonly report: UiSemanticsReport | undefined } | undefined;
     const read = () => this.semanticsOf(node);
+    // So are the props, the environment and what lies beneath the pointer: the environment prints every
+    // value in force (a theme is a whole object) and beneath hit-tests the scene, for every node inspected.
+    // An editor describing a screen at every size inspects thousands of nodes and reads none of them:
+    // eagerly they were one 4 s task on Mockz's Products board. Read late, they say what is true then,
+    // except the pointer, which is where it was when the node was inspected.
+    let props: readonly UiPropReport[] | undefined;
+    let environment: readonly UiEnvironmentReport[] | undefined;
+    let beneath: readonly UiBeneathReport[] | undefined;
+    const at = this.input.pointer.position;
+    const pointer = at === null ? null : { x: at.x, y: at.y };
+    const propsOf = () => this.propsOf(node);
+    const environmentOf = () => this.environmentOf(node);
+    const beneathAt = () => this.beneathAtPointer(node, pointer);
     return {
       id: node.id,
       type: node.type,
       box: { x: box.x, y: box.y, width: box.width, height: box.height },
       owners: this.ownersOf(node),
-      props: this.propsOf(node),
-      environment: this.environmentOf(node),
+      get props() {
+        return (props ??= propsOf());
+      },
+      get environment() {
+        return (environment ??= environmentOf());
+      },
       modifiers: this.builder.modifiersFor(node)?.names ?? [],
       listens: this.dispatcher.listenerTypes(node),
-      beneath: this.beneathAtPointer(node),
+      get beneath() {
+        return (beneath ??= beneathAt());
+      },
       get semantics() {
         return (semantics ??= { report: read() }).report;
       },
@@ -2431,8 +2450,7 @@ export class GessoRuntime {
    * inspector explains a dead click: the hovered node took the press,
    * and the button the person meant is listed here beneath it.
    */
-  private beneathAtPointer(node: UiNode): UiBeneathReport[] {
-    const at = this.input.pointer.position;
+  private beneathAtPointer(node: UiNode, at: { readonly x: number; readonly y: number } | null): UiBeneathReport[] {
     if (at === null) {
       return [];
     }
