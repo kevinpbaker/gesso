@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { SurfaceLayerUpdate } from 'gesso-core';
+
+import { SurfaceHost } from './SurfaceHost';
+
+/**
+ * A WebGL context that draws into a grid of cells, one a surface unit, and
+ * keeps for each the pictures drawn on it this frame: enough of the stencil
+ * test to say which tile a cell shows, not what colour. Constants are their
+ * own names; the camera is the identity (box at 0,0, scale 1, one device
+ * pixel a CSS pixel), so a layer's rect is its cells.
+ */
+function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string[][] } {
+  const cells: string[][] = Array.from({ length: size * size }, () => []);
+  const stencil = new Uint8Array(size * size);
+  const textureTags = new Map<object, string>();
+  let bound: object | null = null;
+  let rect = [0, 0, 0, 0];
+  let stencilOn = false;
+  let colorOn = true;
+  let clearStencil = 0;
+  let func: [string, number] = ['ALWAYS', 0];
+  let pass = 'KEEP';
+  const passes = (value: number): boolean =>
+    func[0] === 'ALWAYS' || (func[0] === 'EQUAL' && func[1] === value) || (func[0] === 'GREATER' && func[1] > value);
+  const calls: Record<string, (...args: never[]) => unknown> = {
+    isContextLost: () => false,
+    createTexture: () => ({}),
+    createProgram: () => ({}),
+    createShader: () => ({}),
+    createBuffer: () => ({}),
+    createVertexArray: () => ({}),
+    createFramebuffer: () => ({}),
+    getProgramParameter: () => true,
+    getShaderParameter: () => true,
+    getUniformLocation: () => ({}),
+    bindTexture: (_target: string, texture: object | null) => (bound = texture),
+    texImage2D: (...args: never[]) => {
+      const bitmap = args[args.length - 1] as { tag?: string } | null;
+      if (bound !== null && bitmap?.tag !== undefined) {
+        textureTags.set(bound, bitmap.tag);
+      }
+    },
+    uniform4f: (_at: object, x: number, y: number, width: number, height: number) => (rect = [x, y, width, height]),
+    enable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = true),
+    disable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = false),
+    colorMask: (red: boolean) => (colorOn = red),
+    clearStencil: (value: number) => (clearStencil = value),
+    stencilFunc: (name: string, ref: number) => (func = [name, ref]),
+    stencilOp: (_fail: string, _zfail: string, zpass: string) => (pass = zpass),
+    clear: (bits: string) => {
+      if (bits === 'COLOR_BUFFER_BIT') {
+        for (const cell of cells) {
+          cell.length = 0;
+        }
+      } else if (bits === 'STENCIL_BUFFER_BIT') {
+        stencil.fill(clearStencil);
+      }
+    },
+    drawArrays: () => {
+      const tag = bound === null ? undefined : textureTags.get(bound);
+      if (tag === undefined) {
+        return;
+      }
+      const [x, y, width, height] = rect;
+      for (let row = Math.max(0, y); row < Math.min(size, y + height); row++) {
+        for (let col = Math.max(0, x); col < Math.min(size, x + width); col++) {
+          const at = row * size + col;
+          if (stencilOn && !passes(stencil[at]!)) {
+            continue;
+          }
+          if (stencilOn && pass === 'REPLACE') {
+            stencil[at] = func[1];
+          }
+          if (colorOn) {
+            cells[at]!.push(tag);
+          }
+        }
+      }
+    }
+  };
+  const gl = new Proxy(calls, {
+    get: (target, name: string) => target[name] ?? (/^[A-Z0-9_]+$/.test(name) ? name : () => undefined)
+  });
+  return { gl: gl as unknown as WebGL2RenderingContext, drawn: () => cells.map(cell => [...cell]) };
+}
+
+class FakeElement {
+  readonly style: Record<string, string> = { cssText: '' };
+  width = 0;
+  height = 0;
+  clientWidth = 64;
+  clientHeight = 64;
+  constructor(private readonly context: unknown = null) {}
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  setAttribute(): void {}
+  insertBefore(): void {}
+  remove(): void {}
+  getContext(kind: string): unknown {
+    return kind === 'webgl2' ? this.context : null;
+  }
+  getBoundingClientRect(): { left: number; top: number } {
+    return { left: 0, top: 0 };
+  }
+}
+
+const bitmap = (tag: string): ImageBitmap => ({ tag, close: () => {} }) as unknown as ImageBitmap;
+
+/** A tile of what the content paints besides its layers, at a level whose tiles are `span` units wide. */
+function tile(id: number, x: number, y: number, span: number, tag: string): SurfaceLayerUpdate {
+  return { id, surface: 's', x, y, width: span, height: span, bitmap: bitmap(tag), overlay: true };
+}
+
+describe('SurfaceHost tiles', () => {
+  let host: SurfaceHost;
+  let drawn: () => string[][];
+  let frame: (() => void) | null;
+
+  beforeEach(() => {
+    const fake = fakeGl(64);
+    drawn = fake.drawn;
+    frame = null;
+    vi.stubGlobal('document', { createElement: () => new FakeElement(fake.gl) });
+    vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
+    vi.stubGlobal('window', { devicePixelRatio: 1, addEventListener: () => {}, removeEventListener: () => {} });
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => {
+      frame = run;
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    host = new SurfaceHost(
+      new FakeElement() as unknown as HTMLElement,
+      new FakeElement() as unknown as HTMLCanvasElement,
+      () => {}
+    );
+  });
+
+  afterEach(() => {
+    host.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  function draw(): string[][] {
+    const run = frame;
+    frame = null;
+    run?.();
+    return drawn();
+  }
+
+  it('shows each place of a zoom’s new level from its new tile alone, and the old level only where no new tile is yet', () => {
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [
+        // The frame's kept picture, under every tile.
+        { id: 1, surface: 's', x: 0, y: 0, width: 64, height: 64, bitmap: bitmap('frame') },
+        // The level the zoom left: 32-unit tiles, still on the page.
+        tile(2, 0, 0, 32, 'old'),
+        tile(3, 32, 0, 32, 'old'),
+        // The new level's first tiles, finer, over the first old one.
+        tile(7, 0, 0, 16, 'new'),
+        tile(8, 16, 0, 16, 'new')
+      ],
+      drops: []
+    });
+    const cells = draw();
+    const at = (x: number, y: number): string[] => cells[y * 64 + x]!;
+    // Where a new tile is, the old one under it is not drawn: a tint on both showed twice as dark.
+    expect(at(5, 5)).toEqual(['frame', 'new']);
+    expect(at(20, 10)).toEqual(['frame', 'new']);
+    // Where none is yet, the old tile still covers the view.
+    expect(at(5, 20)).toEqual(['frame', 'old']);
+    expect(at(40, 5)).toEqual(['frame', 'old']);
+    // Beyond every tile, the frame alone.
+    expect(at(40, 40)).toEqual(['frame']);
+    expect(cells.every(cell => cell.filter(tag => tag !== 'frame').length <= 1)).toBe(true);
+  });
+});

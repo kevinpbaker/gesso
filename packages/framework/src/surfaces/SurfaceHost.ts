@@ -688,10 +688,50 @@ export class SurfaceHost {
         gl.disable(gl.STENCIL_TEST);
       }
       drawTier(LAYER);
-      drawTier(TILE);
+      this.drawTilesNewestFirst(gl, programs, shows);
       drawTier(LIVE);
     }
     gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /**
+   * The content's tiles, each pixel from one tile only: the newest drawn
+   * first, and an older one only where no newer one is. While a zoom's new
+   * level comes in, the old level's tiles stay on the page under it (see
+   * `Canvas2DRenderer.relevel`), and drawn one over the other the
+   * half-transparent fills on both (a folder's tint, a band) showed twice
+   * as dark, and the old level's names showed through the new one's clear
+   * parts, for the frames until the old tiles went: a flash at the end of
+   * every zoom. A tile's ids are handed out in order, so the newest level's
+   * tiles have the highest.
+   */
+  private drawTilesNewestFirst(
+    gl: WebGL2RenderingContext,
+    programs: Programs,
+    shows: (layer: HostLayer, tier: number) => boolean
+  ): void {
+    const tiles: [number, HostLayer][] = [];
+    for (const [id, layer] of this.layers) {
+      if (shows(layer, TILE)) {
+        tiles.push([id, layer]);
+      }
+    }
+    if (tiles.length === 0) {
+      return;
+    }
+    tiles.sort((a, b) => b[0] - a[0]);
+    gl.enable(gl.STENCIL_TEST);
+    gl.clearStencil(0);
+    gl.clear(gl.STENCIL_BUFFER_BIT);
+    // Passes where nothing is drawn yet (1 > 0), and marks it drawn.
+    gl.stencilFunc(gl.GREATER, 1, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    for (const [, layer] of tiles) {
+      gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+      gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.disable(gl.STENCIL_TEST);
   }
 
   /** Draws each surface's display list over its tiles, under its camera and inside its box. */
