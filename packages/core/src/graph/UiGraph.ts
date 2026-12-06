@@ -1118,10 +1118,19 @@ export class UiGraph {
       // the frame's dirty set and the rebuild never happened.
       for (let pass = 0; pass === 0 || (this.environmentDirty && pass < MAX_ENVIRONMENT_PASSES); pass++) {
         this.environmentDirty = false;
-        for (const node of this.dirtyNodes.take()) {
+        const taken = this.dirtyNodes.take();
+        const rebuilt = new Set<UiNode>();
+        for (const node of taken) {
+          if ((node.dirtyFlags & DirtyFlags.Environment) !== 0) {
+            rebuilt.add(node);
+          }
+        }
+        for (const node of taken) {
           if ((node.dirtyFlags & DirtyFlags.Environment) !== 0) {
             node.dirtyFlags &= ~DirtyFlags.Environment;
-            this.rebuildEnvironment(node, inheritedPropertyFlags);
+            if (!this.rebuiltFromAbove(node, rebuilt)) {
+              this.rebuildEnvironment(node, inheritedPropertyFlags);
+            }
           }
           if (node.dirtyFlags !== DirtyFlags.None) {
             this.dirtyNodes.mark(node);
@@ -1131,6 +1140,25 @@ export class UiGraph {
     } finally {
       this.suppressDirtyListener = false;
     }
+  }
+
+  /**
+   * Whether `node`'s environment is rebuilt by the rebuild of a node
+   * above it in `rebuilt`, which walks every node beneath it down to a
+   * held one. A mock mounting on a board marked each of its nested
+   * providers, and each rebuilt the whole mock again: five walks of
+   * four thousand nodes in one frame where one does.
+   */
+  private rebuiltFromAbove(node: UiNode, rebuilt: ReadonlySet<UiNode>): boolean {
+    for (let above = node.parent; above !== null; above = above.parent) {
+      if (above.hold !== null) {
+        return false;
+      }
+      if (rebuilt.has(above)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private rebuildEnvironment(node: UiNode, inheritedFlags: DirtyFlags, above?: EnvironmentChange): void {

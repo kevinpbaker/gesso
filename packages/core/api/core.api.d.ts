@@ -1654,6 +1654,7 @@ declare class UiGraph {
   private inheritEnvironment;
   propagateEnvironment(node: UiNode): void;
   processEnvironmentDirty(): void;
+  private rebuiltFromAbove;
   private rebuildEnvironment;
   private environmentChangeFlags;
   private providedChangeFlags;

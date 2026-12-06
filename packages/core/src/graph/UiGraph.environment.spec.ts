@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { UiGraph } from './UiGraph';
 import { UiNodeType } from './UiNodeType';
@@ -141,6 +141,37 @@ describe('UiGraph environment propagation', () => {
 
     expect(parent.environment).not.toBe(before);
     expect(parent.isDirty()).toBe(true);
+  });
+
+  it('rebuilds nested dirty providers in one walk from the topmost', () => {
+    // A mock mounting on a board marks each of its nested providers; each
+    // rebuilt the whole mock again, five walks of four thousand nodes.
+    const graph = new UiGraph();
+    const outer = graph.createNode('outer', UiNodeType.Box);
+    const middle = graph.createNode('middle', UiNodeType.Box);
+    const inner = graph.createNode('inner', UiNodeType.Box);
+    const leaf = graph.createNode('leaf', UiNodeType.Text);
+    graph.appendChild(graph.root, outer);
+    graph.appendChild(outer, middle);
+    graph.appendChild(middle, inner);
+    graph.appendChild(inner, leaf);
+    graph.propagateEnvironment(graph.root);
+    for (const node of [graph.root, outer, middle, inner, leaf]) {
+      graph.clearDirty(node);
+    }
+
+    outer.setProperty('textStyle', { ...defaultTextStyle, fontSize: 20 });
+    inner.setProperty('textStyle', { ...defaultTextStyle, fontSize: 30 });
+    graph.markDirty(inner, DirtyFlags.Environment);
+    graph.markDirty(outer, DirtyFlags.Environment);
+    const built = vi.spyOn(graph, 'buildNodeEnvironment');
+    graph.processEnvironmentDirty();
+
+    expect(built.mock.calls.map(([node]) => node.id)).toEqual(['outer', 'middle', 'inner', 'leaf']);
+    expect(middle.environment!.get(UiEnvironmentKeys.textStyle).fontSize).toBe(20);
+    expect(leaf.environment!.get(UiEnvironmentKeys.textStyle).fontSize).toBe(30);
+    expect(inner.dirtyFlags & DirtyFlags.Environment).toBe(0);
+    expect(leaf.isDirty()).toBe(true);
   });
 
   it('does not arm another frame while processing environment dirt', () => {
