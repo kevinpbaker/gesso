@@ -296,6 +296,8 @@ interface HostServices {
 
 class Host implements UiModifierHost {
   private teardowns: UiModifierTeardown[] = [];
+  /** The waits `after` has running, called off together on detach. */
+  private waits: Set<() => void> | null = null;
   private readonly source: symbol;
   private readonly written = new Set<string>();
   private readonly subscriptions = new Map<string, Subscription>();
@@ -530,6 +532,36 @@ class Host implements UiModifierHost {
     this.services.animations?.stop(cell as AnimatedCell<unknown>);
   }
 
+  after(ms: number, fire: () => void): () => void {
+    const clock = clockOf(this.node);
+    const driver = this.services.animations;
+    if (this.waits === null) {
+      const waits = new Set<() => void>();
+      this.waits = waits;
+      this.own(() => {
+        for (const cancel of waits) cancel();
+      });
+    }
+    const waits = this.waits;
+    let stop: () => void;
+    const done = (): void => {
+      waits.delete(cancel);
+      fire();
+    };
+    if (clock === null || driver === undefined) {
+      const timer = setTimeout(done, ms);
+      stop = () => clearTimeout(timer);
+    } else {
+      stop = driver.after(ms, done, clock);
+    }
+    const cancel = (): void => {
+      waits.delete(cancel);
+      stop();
+    };
+    waits.add(cancel);
+    return cancel;
+  }
+
   get shared(): UiSharedElements | null {
     const registry = this.services.sharedElements;
     if (registry === undefined) {
@@ -575,6 +607,7 @@ class Host implements UiModifierHost {
     this.animated.clear();
     const teardowns = this.teardowns;
     this.teardowns = [];
+    this.waits = null;
     for (let index = teardowns.length - 1; index >= 0; index--) {
       const teardown = teardowns[index];
       if (typeof teardown === 'function') {

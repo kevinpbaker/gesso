@@ -8,8 +8,10 @@ import {
   type MotionTiming,
   type UiChild,
   type UiElement,
-  type UiLength
+  type UiLength,
+  UiEnvironmentKeys
 } from 'gesso-core';
+import { AnimationService } from './app/AnimationService';
 import type { ComponentContext, Inputs } from './FunctionComponent';
 
 /**
@@ -131,14 +133,19 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
   let entries: PresenceEntry[] = [];
   /** In `wait` mode, the children held back until the screen is clear. */
   let held: PresenceEntry[] | null = null;
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Each exit's fallback, called off by the function kept here. */
+  const timers = new Map<string, () => void>();
+  const animations = ctx.inject(AnimationService);
+  // On the clock where it is drawn: a slowed or paused exit is not cut
+  // short by a fallback counting real time.
+  const clock = ctx.environment(UiEnvironmentKeys.clock);
   const output = new BehaviorSubject<readonly UiChild[]>([]);
   let disposed = false;
 
   const clearTimer = (key: string): void => {
     const timer = timers.get(key);
     if (timer !== undefined) {
-      clearTimeout(timer);
+      timer();
       timers.delete(key);
     }
   };
@@ -212,10 +219,14 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
     clearTimer(entry.key);
     timers.set(
       entry.key,
-      setTimeout(() => {
-        timers.delete(entry.key);
-        settle(entry);
-      }, inputs.exitTimeout.value ?? DEFAULT_EXIT_TIMEOUT_MS)
+      animations.after(
+        inputs.exitTimeout.value ?? DEFAULT_EXIT_TIMEOUT_MS,
+        () => {
+          timers.delete(entry.key);
+          settle(entry);
+        },
+        { clock }
+      )
     );
   };
 

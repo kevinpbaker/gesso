@@ -3493,6 +3493,9 @@ declare class AnimationService {
   get motion(): UiMotion;
   applyReducedMotion(reduced: boolean): void;
   animate<T>(cell: AnimatedCell<T>, to: T, options?: AnimateOptions): Observable<T>;
+  after(ms: number, fire: () => void, options?: {
+    readonly clock?: UiClock | null;
+  }): () => void;
   spring(cell: AnimatedCell<number>, to: number, options?: SpringOptions): Observable<number>;
   stop<T>(cell: AnimatedCell<T>): boolean;
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;

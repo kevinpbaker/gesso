@@ -239,6 +239,15 @@ export interface UiModifierHost {
    */
   stopAnimation<T>(cell: AnimatedCell<T>): void;
   /**
+   * Calls `fire` once `ms` have passed on the node's clock, and calls it
+   * off on detach. Returns the way to call it off sooner.
+   *
+   * Real time when nothing provides a clock. Under one it slows, pauses
+   * and seeks with the motion it waits beside, and never fires on a
+   * settled clock; see `AnimationDriver.after`. A tooltip's delay is one.
+   */
+  after(ms: number, fire: () => void): () => void;
+  /**
    * Who else has been called what, so a node arriving under a name
    * another node was using can find out where that node is.
    *

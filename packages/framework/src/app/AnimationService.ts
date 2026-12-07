@@ -185,6 +185,28 @@ export class AnimationService {
   }
 
   /**
+   * Calls `fire` once `ms` have passed, on a clock when given one, and
+   * returns the way to call it off.
+   *
+   * The wait behind something that changes on its own after a time: a
+   * toast that leaves, a tooltip that opens, an exit's fallback. Given
+   * the clock where it is drawn (`ctx.environment(UiEnvironmentKeys.clock)`),
+   * it slows, pauses and seeks with the motion beside it and never fires
+   * on a settled clock, so a design tool playing a screen at a quarter
+   * of the speed sees the toast leave when it would; see
+   * `AnimationDriver.after`. Without one it is a plain timer in real time.
+   */
+  after(ms: number, fire: () => void, options: { readonly clock?: UiClock | null } = {}): () => void {
+    const clock = options.clock ?? null;
+    const driver = this.driver;
+    if (clock === null || driver === null) {
+      const timer = setTimeout(fire, ms);
+      return () => clearTimeout(timer);
+    }
+    return driver.after(ms, fire, clock);
+  }
+
+  /**
    * Pulls a number towards a value on a spring, with no duration.
    *
    * What a gesture wants: retargeting mid-flight keeps the velocity,

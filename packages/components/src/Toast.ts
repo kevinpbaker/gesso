@@ -1,7 +1,7 @@
 import { distinctUntilChanged, map, skip } from 'rxjs';
 
-import { FocusService, input, show, type ComponentContext, type Inputs } from 'gesso-framework';
-import { Button, Row, Text, type UiChild, type UiNode } from 'gesso-core';
+import { AnimationService, FocusService, input, show, type ComponentContext, type Inputs } from 'gesso-framework';
+import { Button, Row, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
 import { useOverlay } from './overlay';
 import { wordsFor } from './messages';
 
@@ -70,7 +70,11 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
   const offset = input(inputs.offset, 24);
   const overlay = useOverlay(ctx, 'toast');
   const focus = ctx.inject(FocusService);
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  const animations = ctx.inject(AnimationService);
+  // Its time is the clock's where it is drawn, so a toast played slowed
+  // or paused in a design tool leaves when its motion says it would.
+  const clock = ctx.environment(UiEnvironmentKeys.clock);
+  let timer: (() => void) | null = null;
   let placeholder: UiNode | null = null;
   /** The toast's node while it is up. */
   let shown: UiNode | null = null;
@@ -80,7 +84,7 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
 
   const cancel = (): void => {
     if (timer !== null) {
-      clearTimeout(timer);
+      timer();
       timer = null;
     }
   };
@@ -90,7 +94,7 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
   const start = (): void => {
     cancel();
     if (overlay.isOpen() && duration.value > 0 && !pointed && !focused) {
-      timer = setTimeout(close, duration.value);
+      timer = animations.after(duration.value, close, { clock });
     }
   };
 

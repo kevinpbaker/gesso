@@ -122,4 +122,71 @@ describe('UiClock', () => {
     expect(width.value).toBe(100);
     expect(driver.isRunning).toBe(false);
   });
+
+  describe('after: a wait on a clock', () => {
+    it("is due in the clock's time: a quarter of the speed waits four times as long in real time", () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock({ speed: 0.25 });
+      const fired: number[] = [];
+      driver.after(100, () => fired.push(1), clock);
+      expect(driver.isRunning).toBe(true);
+      expect(driver.nextTickAt(1000)).toBe(1000);
+      driver.advance(1000);
+      expect(driver.nextTickAt(1000)).toBe(1400);
+      driver.advance(1200);
+      expect(fired).toEqual([]);
+      driver.advance(1400);
+      expect(fired).toEqual([1]);
+      expect(driver.isRunning).toBe(false);
+    });
+
+    it('holds while the clock is paused, asking for no frames, and fires when a seek passes it', () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      let fired = 0;
+      driver.after(500, () => fired++, clock);
+      driver.advance(1000);
+      clock.speed = 0;
+      driver.advance(1100);
+      expect(driver.nextTickAt(1100)).toBeUndefined();
+      driver.advance(9000);
+      expect(fired).toBe(0);
+      clock.seek(clock.now + 500);
+      expect(driver.nextTickAt(9000)).toBe(9000);
+      driver.advance(9000);
+      expect(fired).toBe(1);
+    });
+
+    it("never fires on a settled clock: a board's open toast stays open", () => {
+      const driver = new AnimationDriver();
+      let fired = 0;
+      driver.after(100, () => fired++, new UiClock({ settled: true }));
+      driver.advance(1000);
+      driver.advance(60_000);
+      expect(fired).toBe(0);
+      expect(driver.isRunning).toBe(false);
+    });
+
+    it('can be called off, and is gone with everything else on stopAll', () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      let fired = 0;
+      const cancel = driver.after(100, () => fired++, clock);
+      driver.advance(1000);
+      cancel();
+      driver.after(100, () => fired++, clock);
+      driver.stopAll();
+      driver.advance(2000);
+      expect(fired).toBe(0);
+      expect(driver.isRunning).toBe(false);
+    });
+
+    it('wakes an idle driver, as a first animation does', () => {
+      const driver = new AnimationDriver();
+      let woken = 0;
+      driver.setWakeListener(() => woken++);
+      driver.after(100, () => {}, new UiClock());
+      expect(woken).toBe(1);
+    });
+  });
 });

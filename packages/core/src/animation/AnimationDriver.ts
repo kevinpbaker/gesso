@@ -6,6 +6,18 @@ import type { UiClock } from './UiClock';
 /** An animation of some value, with the value's type erased. */
 type AnyAnimation = UiAnimation<unknown>;
 
+/** How early a frame may come and still fire a wait due then. */
+const TIMER_SLACK_MS = 2;
+
+/** A wait on a clock; see `AnimationDriver.after`. */
+interface ClockTimer {
+  readonly clock: UiClock;
+  readonly ms: number;
+  readonly fire: () => void;
+  /** The local time it is due at, set on the first frame after it was asked for. */
+  due: number | null;
+}
+
 function erase<T>(animation: UiAnimation<T>): AnyAnimation {
   return animation as unknown as AnyAnimation;
 }
@@ -31,6 +43,8 @@ export class AnimationDriver {
   private readonly clocks = new Map<object, UiClock>();
   /** Each clock's `moves` as last drawn: one moved since (a seek) is drawn at its new time at once. */
   private readonly seenMoves = new WeakMap<UiClock, number>();
+  /** Waits on a clock, due in its time; see `after`. */
+  private readonly timers = new Set<ClockTimer>();
   private reducedMotion = false;
   private hidden = false;
   private advancing = false;
@@ -59,9 +73,9 @@ export class AnimationDriver {
     return this.advancing;
   }
 
-  /** Whether anything is running, so the `ticks` phase can report 0. */
+  /** Whether anything is running or waiting on a clock, so the `ticks` phase can report 0. */
   get isRunning(): boolean {
-    return this.running.size > 0;
+    return this.running.size > 0 || this.timers.size > 0;
   }
 
   get size(): number {
@@ -119,6 +133,39 @@ export class AnimationDriver {
     return animation.values;
   }
 
+  /**
+   * Calls `fire` once `ms` have passed on `clock`: the wait behind a
+   * toast that leaves on its own, a tooltip's delay, an exit's fallback.
+   *
+   * A wait in real time ignores the clock a design tool plays a screen
+   * on: at a quarter of the speed the toast still left after its real
+   * four seconds, before its entrance had finished, and paused it left
+   * anyway. On the clock it is due in the clock's time, so it is slowed
+   * with the motion around it, held while the clock is paused, and
+   * fired by a seek past it. On a settled clock time does not pass at
+   * all, so it never fires: a board's picture of an open toast stays
+   * open. It is measured from the first frame after the call, the time
+   * every animation started then is measured from.
+   *
+   * Returns the way to call it off. A wait in real time is a plain
+   * timer; `AnimationService.after` and the modifier host's `after`
+   * choose between the two.
+   */
+  after(ms: number, fire: () => void, clock: UiClock): () => void {
+    if (clock.settled) {
+      return () => {};
+    }
+    const timer: ClockTimer = { clock, ms: Math.max(0, ms), fire, due: null };
+    const wasIdle = !this.isRunning;
+    this.timers.add(timer);
+    if (wasIdle) {
+      this.wake?.();
+    }
+    return () => {
+      this.timers.delete(timer);
+    };
+  }
+
   /** The animation currently driving a cell, if any. */
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined {
     return this.running.get(cell as object) as unknown as UiAnimation<T> | undefined;
@@ -147,6 +194,7 @@ export class AnimationDriver {
     const animations = [...this.running.values()];
     this.running.clear();
     this.clocks.clear();
+    this.timers.clear();
     for (const animation of animations) {
       animation.cancel();
     }
@@ -236,7 +284,10 @@ export class AnimationDriver {
    * frames at all) rather than the weak one (frames that did nothing).
    */
   nextTickAt(now: number): number | undefined {
-    let earliest: number | undefined;
+    let earliest = this.nextTimerAt(now);
+    if (earliest !== undefined && earliest <= now) {
+      return now;
+    }
     for (const [cell, animation] of this.running) {
       const clock = this.clocks.get(cell);
       if (clock?.settled === true) {
@@ -292,11 +343,65 @@ export class AnimationDriver {
   private advanceRunning(now: number): void {
     // The clocks moved since the last frame are drawn at their new time
     // this frame, and seen as moved no longer after it.
-    const moved = [...new Set(this.clocks.values())].filter(clock => clock.moves !== (this.seenMoves.get(clock) ?? 0));
+    const clocks = new Set(this.clocks.values());
+    for (const timer of this.timers) {
+      clocks.add(timer.clock);
+    }
+    const moved = [...clocks].filter(clock => clock.moves !== (this.seenMoves.get(clock) ?? 0));
     this.advanceEach(now);
+    const due = this.dueTimers(now);
     for (const clock of moved) {
       this.seenMoves.set(clock, clock.moves);
     }
+    // Fired last, and after the bookkeeping: what a wait does (close a
+    // toast, start an exit) may start or stop animations of its own.
+    for (const timer of due) {
+      timer.fire();
+    }
+  }
+
+  /** When the earliest wait on a clock next wants a frame, in real time. */
+  private nextTimerAt(now: number): number | undefined {
+    let earliest: number | undefined;
+    for (const timer of this.timers) {
+      const { clock } = timer;
+      if (timer.due === null || clock.moves !== (this.seenMoves.get(clock) ?? 0)) {
+        // Not yet measured from a frame, or moved to another time.
+        return now;
+      }
+      if (clock.settled) {
+        continue;
+      }
+      const due = clock.real(timer.due);
+      if (Number.isFinite(due) && (earliest === undefined || due < earliest)) {
+        earliest = due;
+      }
+    }
+    return earliest;
+  }
+
+  /**
+   * Takes the waits that have come due out of the set, and measures the
+   * new ones from this frame.
+   */
+  private dueTimers(now: number): ClockTimer[] {
+    const due: ClockTimer[] = [];
+    for (const timer of this.timers) {
+      const { clock } = timer;
+      if (clock.settled) {
+        continue;
+      }
+      const at = clock.local(now);
+      if (timer.due === null) {
+        timer.due = at + timer.ms;
+      }
+      // A frame a moment early counts, as an animation's slack does.
+      if (at >= timer.due - TIMER_SLACK_MS) {
+        this.timers.delete(timer);
+        due.push(timer);
+      }
+    }
+    return due;
   }
 
   private advanceEach(now: number): void {

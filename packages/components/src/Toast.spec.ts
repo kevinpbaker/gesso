@@ -3,7 +3,7 @@ import { BehaviorSubject } from 'rxjs';
 
 import { createComponent, OverlayService } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
-import { Column, darkTheme, percent, UiEnvironmentKeys, type UiChild } from 'gesso-core';
+import { Box, Column, darkTheme, percent, provided, UiClock, UiEnvironmentKeys, type UiChild } from 'gesso-core';
 import { Toast, type ToastPlacement, type ToastProps } from './Toast';
 
 /**
@@ -53,6 +53,58 @@ describe('a toast with an action', () => {
 
     expect(ui.entries()).toHaveLength(0);
     expect(acted).not.toHaveBeenCalled();
+  });
+});
+
+describe('a toast played on a clock of its own', () => {
+  // A design tool plays a screen slowed or paused. The toast left after
+  // its real duration whatever the clock said: at a quarter of the speed
+  // it was gone before its entrance finished, and paused it left anyway.
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function mountOn(clock: UiClock) {
+    const open = new BehaviorSubject(true);
+    const closed = vi.fn(() => open.next(false));
+    const ui = renderTest(
+      Box(
+        { width: 600, height: 400, provide: [provided(UiEnvironmentKeys.clock, clock)] },
+        createComponent(Toast, { message: 'Saved', duration: 1000, open, onClose: closed })
+      ),
+      { width: 600, height: 400 }
+    );
+    let now = 0;
+    ui.frame(now);
+    /** Real time passing: the runtime's timers, and the frames they ask for. */
+    const wait = (ms: number): void => {
+      for (let step = 0; step < ms; step += 16) {
+        now += 16;
+        vi.advanceTimersByTime(16);
+        ui.frame(now);
+      }
+    };
+    return { ui, closed, wait };
+  }
+
+  it("leaves after its duration in the clock's time, not in real time", () => {
+    const { closed, wait } = mountOn(new UiClock({ speed: 0.25 }));
+    wait(1500);
+    expect(closed).not.toHaveBeenCalled();
+    wait(3000);
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays while the clock is paused, and on a settled clock', () => {
+    const paused = mountOn(new UiClock({ speed: 0 }));
+    paused.wait(5000);
+    expect(paused.closed).not.toHaveBeenCalled();
+    const settled = mountOn(new UiClock({ settled: true }));
+    settled.wait(5000);
+    expect(settled.closed).not.toHaveBeenCalled();
   });
 });
 

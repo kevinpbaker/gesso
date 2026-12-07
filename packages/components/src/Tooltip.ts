@@ -1,9 +1,10 @@
 import { combineLatest } from 'rxjs';
 
-import { FocusService, input, type ComponentContext, type Inputs } from 'gesso-framework';
+import { AnimationService, FocusService, input, type ComponentContext, type Inputs } from 'gesso-framework';
 import {
   Box,
   Text,
+  UiEnvironmentKeys,
   UiEventType,
   UiNodeType,
   defineModifier,
@@ -73,12 +74,14 @@ export function Tooltip(inputs: Inputs<TooltipProps>, ctx: ComponentContext): Ui
   const placement = input(inputs.placement, 'top');
   const delay = input(inputs.delay, 400);
   const overlay = useOverlay(ctx, 'tooltip');
+  const animations = ctx.inject(AnimationService);
+  const clock = ctx.environment(UiEnvironmentKeys.clock);
   let anchor: UiNode | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let timer: (() => void) | null = null;
 
   const cancel = (): void => {
     if (timer !== null) {
-      clearTimeout(timer);
+      timer();
       timer = null;
     }
   };
@@ -121,7 +124,7 @@ export function Tooltip(inputs: Inputs<TooltipProps>, ctx: ComponentContext): Ui
       modifiers: [escapeCloses({ isOpen: () => overlay.isOpen(), close: hide })],
       onPointerEnter: () => {
         cancel();
-        timer = setTimeout(show, delay.value);
+        timer = animations.after(delay.value, show, { clock });
       },
       onPointerLeave: hide,
       onPointerDown: hide
@@ -187,7 +190,7 @@ const tooltipKind = defineModifier<TooltipArgs>({
   name: 'tooltip',
   attach(host, args) {
     let current = args;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let timer: (() => void) | null = null;
     tooltipArgs.set(host, next => {
       current = next;
       // An open tooltip whose text changed is reopened with the new
@@ -200,7 +203,7 @@ const tooltipKind = defineModifier<TooltipArgs>({
 
     const cancel = (): void => {
       if (timer !== null) {
-        clearTimeout(timer);
+        timer();
         timer = null;
       }
     };
@@ -229,7 +232,7 @@ const tooltipKind = defineModifier<TooltipArgs>({
 
     host.on(UiEventType.PointerEnter, () => {
       cancel();
-      timer = setTimeout(show, current.delay ?? 400);
+      timer = host.after(current.delay ?? 400, show);
     });
     host.on(UiEventType.PointerLeave, hide);
     host.on(UiEventType.PointerDown, hide);

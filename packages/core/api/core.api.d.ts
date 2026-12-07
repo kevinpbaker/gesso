@@ -136,6 +136,7 @@ declare class AnimationDriver {
   private readonly running;
   private readonly clocks;
   private readonly seenMoves;
+  private readonly timers;
   private reducedMotion;
   private hidden;
   private advancing;
@@ -147,6 +148,7 @@ declare class AnimationDriver {
   get isReducedMotion(): boolean;
   private lands;
   start<T>(animation: UiAnimation<T>, clock?: UiClock | null): Observable<T>;
+  after(ms: number, fire: () => void, clock: UiClock): () => void;
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
   stop<T>(cell: AnimatedCell<T>): boolean;
   stopAll(): void;
@@ -156,6 +158,8 @@ declare class AnimationDriver {
   nextTickAt(now: number): number | undefined;
   advance(now: number): void;
   private advanceRunning;
+  private nextTimerAt;
+  private dueTimers;
   private advanceEach;
 }
 interface SharedClaim {
@@ -505,6 +509,7 @@ interface UiModifierHost {
   animate<T>(cell: AnimatedCell<T>, to: T, options: UiTweenOptions): Observable<T>;
   spring(cell: AnimatedCell<number>, to: number, options: UiSpringOptions): Observable<number>;
   stopAnimation<T>(cell: AnimatedCell<T>): void;
+  after(ms: number, fire: () => void): () => void;
   readonly shared: UiSharedElements | null;
   requestFrame(): void;
 }
