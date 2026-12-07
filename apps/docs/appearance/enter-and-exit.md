@@ -66,6 +66,35 @@ readily as a value. `null` means rest, so
 `hovered.pipe(map(over => (over ? scaleFrom(0.97) : null)))` needs no
 ceremony to say "and back to normal".
 
+## One after another: `stagger`
+
+A list that enters row by row is a delay per row, and `stagger` says
+which turn a row has:
+
+```ts
+rows.map((row, i) =>
+  Row({ key: row.id, modifiers: [motion({ initial: [fade, slideUp(8)], delay: stagger(i, { each: 'fast' }) })] })
+);
+```
+
+The gap between rows is a name from the motion vocabulary, like a
+duration, and it is resolved where the row is drawn: a design whose
+`fast` is 100 staggers its lists by 100. `start` is how long the first
+row waits, and `limit` is how many rows wait their turn; the ones past
+it start with the last that did, so a long list is not a long wait at
+its end.
+
+| Option  | Type                | Default | What it is                         |
+| ------- | ------------------- | ------- | ---------------------------------- |
+| `each`  | duration name or ms |         | The time between one row and next  |
+| `start` | duration name or ms | `0`     | How long the first row waits       |
+| `limit` | `number`            | none    | The last index that waits its turn |
+
+A row's delay is `start + min(index, limit) × each`. It is data, not a
+number, so the inspection report says `stagger: { index: 2, each:
+'fast' }` and a handoff can write it as a `transition-delay`. `delay`
+also takes a duration name on its own: `delay: 'fast'`.
+
 ## What holds a node while it leaves
 
 `Presence` renders the children it is given, and goes on rendering the

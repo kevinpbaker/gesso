@@ -4,7 +4,10 @@ import { AnimationDriver } from '../animation/AnimationDriver';
 import { UiClock } from '../animation/UiClock';
 import { provided } from '../environment/UiEnvironmentKey';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
-import { fade, slideUp } from '../animation/UiMotionState';
+import { delayIn, fade, slideUp, stagger } from '../animation/UiMotionState';
+import { linear } from '../animation/UiEasing';
+import { defineMotion } from '../environment/UiMotion';
+import type { UiNode } from '../graph/UiNode';
 import { Box } from '../composition/UiComponents';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
 import { UiGraph } from '../graph/UiGraph';
@@ -89,5 +92,66 @@ describe('an entrance under a clock of its own', () => {
     expect(animations.isRunning).toBe(true);
     expect(node.properties.get('opacity')).toBeGreaterThan(0);
     expect(node.properties.get('opacity')).toBeLessThan(1);
+  });
+});
+
+describe('a list that enters one after another (stagger)', () => {
+  function mountList(animations: AnimationDriver, clock: UiClock, count: number) {
+    const graph = new UiGraph();
+    const builder = new UiGraphBuilder(graph, { animations });
+    builder.reconcileChildren(graph.root, [
+      Box(
+        {
+          provide: [
+            provided(UiEnvironmentKeys.clock, clock),
+            provided(UiEnvironmentKeys.motion, defineMotion({ durations: { fast: 100 } }))
+          ]
+        },
+        ...Array.from({ length: count }, (_, i) =>
+          Box({
+            key: `row-${i}`,
+            width: 100,
+            height: 20,
+            modifiers: [
+              motion({ initial: fade, duration: 'fast', easing: linear, delay: stagger(i, { each: 'fast', limit: 2 }) })
+            ]
+          })
+        )
+      )
+    ]);
+    const rows: UiNode[] = [];
+    for (let at = graph.root.firstChild!.firstChild; at !== null; at = at.nextSibling) rows.push(at);
+    return rows;
+  }
+
+  it('resolves each item’s turn in the design’s names, where it is drawn', () => {
+    const slow = defineMotion({ durations: { fast: 150, normal: 300 } });
+    expect(delayIn(slow, stagger(0, { each: 'fast' }))).toBe(0);
+    expect(delayIn(slow, stagger(3, { each: 'fast' }))).toBe(450);
+    expect(delayIn(slow, stagger(3, { each: 'fast', start: 'normal' }))).toBe(750);
+    expect(delayIn(slow, stagger(9, { each: 'fast', limit: 4 }))).toBe(600);
+    expect(delayIn(slow, 'normal')).toBe(300);
+    expect(delayIn(slow, 40)).toBe(40);
+  });
+
+  it('scrubs: each row arrives its own `each` after the one before, back and forth on a holding clock', () => {
+    const animations = new AnimationDriver();
+    const clock = new UiClock();
+    const rows = mountList(animations, clock, 4);
+    animations.advance(1000);
+    clock.speed = 0;
+    clock.holding = true;
+    const opacities = (at: number): number[] => {
+      clock.seek(1000 + at);
+      animations.advance(5000);
+      return rows.map(row => (row.properties.get('opacity') as number | undefined) ?? 1);
+    };
+    expect(opacities(50)).toEqual([0.5, 0, 0, 0]);
+    expect(opacities(150)).toEqual([1, 0.5, 0, 0]);
+    // The fourth is past `limit`: it starts with the third.
+    expect(opacities(250)).toEqual([1, 1, 0.5, 0.5]);
+    // Back again, which is what Scrub in a design tool does.
+    expect(opacities(120)).toEqual([1, expect.closeTo(0.2, 5), 0, 0]);
+    expect(animations.endsOn(clock)).toBe(1300);
   });
 });

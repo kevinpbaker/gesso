@@ -1,6 +1,13 @@
 import type { UiEasing } from './UiEasing';
 import type { UiReducedMotionPolicy } from './UiAnimation';
-import type { UiDurationToken, UiEasingToken, UiSpringSpec, UiSpringToken } from '../environment/UiMotion';
+import {
+  durationIn,
+  type UiDurationToken,
+  type UiEasingToken,
+  type UiMotion,
+  type UiSpringSpec,
+  type UiSpringToken
+} from '../environment/UiMotion';
 
 /**
  * Where an element is, visually, relative to where the layout put it.
@@ -138,10 +145,83 @@ export interface MotionTiming {
   readonly easing?: UiEasing | UiEasingToken;
   /** Use a spring instead of a tween. Named, or given outright. */
   readonly spring?: UiSpringToken | UiSpringSpec;
-  /** Wait this long before starting; see `UiAnimationOptions.delay`. */
-  readonly delay?: number;
+  /**
+   * Wait this long before starting; see `UiAnimationOptions.delay`.
+   * Milliseconds, a name from the vocabulary, or an item's turn in a
+   * list (`stagger`).
+   */
+  readonly delay?: MotionDelay;
   /** What a reduced-motion preference does to it. Defaults to `snap`. */
   readonly reducedMotion?: UiReducedMotionPolicy;
+}
+
+/** How long a motion waits: milliseconds, a name from the vocabulary, or an item's turn (`stagger`). */
+export type MotionDelay = number | UiDurationToken | MotionStagger;
+
+/**
+ * One item's turn in a list that enters one after another, as a delay.
+ *
+ * Data rather than a number, for the reason a duration is a name: the
+ * gap between items is the design's `fast`, resolved where the item is
+ * drawn, so a design that slows its `fast` slows its lists with it. And
+ * a design tool reading the element can say "the third, `fast` after
+ * the second" rather than "240".
+ */
+export interface MotionStagger {
+  /** Which item this is: 0 for the first. */
+  readonly index: number;
+  /** The time between one item and the next: a name from the vocabulary, or milliseconds. */
+  readonly each: number | UiDurationToken;
+  /** How long the first waits, as `delay` would be. None by default. */
+  readonly start?: number | UiDurationToken;
+  /**
+   * How many items wait their turn. The ones past it start with the
+   * last that did, so a long list is not a long wait at its end.
+   */
+  readonly limit?: number;
+}
+
+/**
+ * A delay for the `index`th item of a list that enters one after
+ * another:
+ *
+ *   rows.map((row, i) => Row({ key: row.id, modifiers: [motion({ initial: fade, delay: stagger(i, { each: 'fast' }) })] }))
+ *
+ * `each` is a name from the motion vocabulary, as a duration is. The
+ * delay is `start + index × each`, with `index` no more than `limit`.
+ */
+export function stagger(
+  index: number,
+  options: {
+    readonly each: number | UiDurationToken;
+    readonly start?: number | UiDurationToken;
+    readonly limit?: number;
+  }
+): MotionStagger {
+  return {
+    index: Math.max(0, Math.floor(index)),
+    each: options.each,
+    ...(options.start === undefined ? {} : { start: options.start }),
+    ...(options.limit === undefined ? {} : { limit: options.limit })
+  };
+}
+
+/** Whether a delay is an item's turn (`stagger`) rather than a time. */
+export function isMotionStagger(delay: MotionDelay | undefined): delay is MotionStagger {
+  return typeof delay === 'object' && delay !== null;
+}
+
+/** A delay in milliseconds, its names resolved in `motion`. */
+export function delayIn(motion: UiMotion, delay: MotionDelay | undefined): number {
+  if (delay === undefined) {
+    return 0;
+  }
+  if (!isMotionStagger(delay)) {
+    return typeof delay === 'number' ? delay : durationIn(motion, delay);
+  }
+  const start = delay.start === undefined ? 0 : durationIn(motion, delay.start);
+  const turn = delay.limit === undefined ? delay.index : Math.min(delay.index, Math.max(0, delay.limit));
+  return start + turn * durationIn(motion, delay.each);
 }
 
 // ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import {
   MOTION_CHANNELS,
   MOTION_REST,
   easingCss,
+  isMotionStagger,
   resolveMotionState,
   type AnimateLayoutOptions,
   type MotionArgs,
@@ -41,8 +42,19 @@ export interface UiMotionReport {
   readonly easing?: string;
   /** A named spring, or one given outright. */
   readonly spring?: string | UiSpringSpec;
-  /** Milliseconds as written. */
-  readonly delay?: number;
+  /** A name from the motion vocabulary, or milliseconds, as written; with `stagger`, the item's turn. */
+  readonly delay?: string | number;
+  /**
+   * The item's turn in a list that enters one after another (`stagger`):
+   * its index, the time between items, and how long the first waits, as
+   * written. Its delay is `start + min(index, limit) × each`.
+   */
+  readonly stagger?: {
+    readonly index: number;
+    readonly each: string | number;
+    readonly start?: string | number;
+    readonly limit?: number;
+  };
   readonly reducedMotion?: string;
   /** `sharedElement`: the name it is matched by across screens. */
   readonly name?: string;
@@ -117,7 +129,11 @@ function timingOf(timing: MotionTiming): Omit<UiMotionReport, 'kind'> {
     ...(timing.duration === undefined ? {} : { duration: timing.duration }),
     ...(easing === undefined ? {} : { easing }),
     ...(timing.spring === undefined ? {} : { spring: timing.spring }),
-    ...(timing.delay === undefined ? {} : { delay: timing.delay }),
+    ...(timing.delay === undefined
+      ? {}
+      : isMotionStagger(timing.delay)
+        ? { stagger: { ...timing.delay } }
+        : { delay: timing.delay }),
     ...(timing.reducedMotion === undefined ? {} : { reducedMotion: timing.reducedMotion })
   };
 }

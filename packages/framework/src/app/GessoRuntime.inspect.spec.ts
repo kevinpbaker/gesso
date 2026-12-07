@@ -14,6 +14,7 @@ import {
   fade,
   interactive,
   motion,
+  stagger,
   noKeyModifiers,
   scaleFrom,
   sharedElement,
@@ -256,11 +257,38 @@ describe('inspectNode', () => {
     expect(mounted.runtime.inspectNode(still!).motion).toBeUndefined();
   });
 
+  it("says an item's turn in a staggered list as written, the design's names kept", () => {
+    const mounted = mountRuntime(
+      Column(
+        {},
+        Box({
+          width: 10,
+          height: 10,
+          modifiers: [motion({ initial: fade, delay: stagger(2, { each: 'fast', start: 'normal', limit: 5 }) })]
+        }),
+        Box({ width: 10, height: 10, modifiers: [motion({ initial: fade, delay: 'slow' })] })
+      )
+    );
+    mounted.frame();
+    const [staggered, named] = collect(mounted.runtime.debugRoot().firstChild!);
+    expect(mounted.runtime.inspectNode(staggered!).motion).toEqual([
+      { kind: 'motion', initial: { opacity: 0 }, stagger: { index: 2, each: 'fast', start: 'normal', limit: 5 } }
+    ]);
+    expect(mounted.runtime.inspectNode(named!).motion).toEqual([
+      { kind: 'motion', initial: { opacity: 0 }, delay: 'slow' }
+    ]);
+  });
+
   it('says where what Presence shows goes when it leaves, which its motion holds only once it is leaving', () => {
     const mounted = mountRuntime(
       Column(
         { width: 200, height: 200 },
-        createComponent(Presence, { enter: [fade, slideUp(8)], exit: fade, timing: { duration: 'normal' }, children: Text({ key: 'a', text: 'Saved' }) })
+        createComponent(Presence, {
+          enter: [fade, slideUp(8)],
+          exit: fade,
+          timing: { duration: 'normal' },
+          children: Text({ key: 'a', text: 'Saved' })
+        })
       )
     );
     mounted.frame();
@@ -275,14 +303,17 @@ describe('inspectNode', () => {
     ]);
   });
 
-  it('gives Presence\'s exit to its layer only, not to a motion of its own inside what it shows', () => {
+  it("gives Presence's exit to its layer only, not to a motion of its own inside what it shows", () => {
     let inner: UiNode | undefined;
     const mounted = mountRuntime(
       Column(
         { width: 200, height: 200 },
         createComponent(Presence, {
           exit: fade,
-          children: Column({ key: 'a' }, Box({ width: 10, height: 10, modifiers: [motion({ initial: scaleFrom(0.9) })] }))
+          children: Column(
+            { key: 'a' },
+            Box({ width: 10, height: 10, modifiers: [motion({ initial: scaleFrom(0.9) })] })
+          )
         })
       )
     );
@@ -293,7 +324,9 @@ describe('inspectNode', () => {
       for (let child = node.firstChild; child !== null; child = child.nextSibling) walk(child);
     };
     walk(mounted.runtime.debugRoot());
-    expect(mounted.runtime.inspectNode(inner!).motion).toEqual([{ kind: 'motion', initial: { scaleX: 0.9, scaleY: 0.9 } }]);
+    expect(mounted.runtime.inspectNode(inner!).motion).toEqual([
+      { kind: 'motion', initial: { scaleX: 0.9, scaleY: 0.9 } }
+    ]);
   });
 
   it('reports what the node inherits and who provided it', () => {
@@ -498,7 +531,9 @@ function collect(first: ReturnType<ReturnType<typeof mountRuntime>['runtime']['d
  */
 describe('capturing a node', () => {
   it('captures the window at the box the node is seen in', async () => {
-    const mounted = mountRuntime(Box({ width: 400, height: 400, padding: 20 }, Box({ padding: 10 }, Box({ width: 200, height: 100 }))));
+    const mounted = mountRuntime(
+      Box({ width: 400, height: 400, padding: 20 }, Box({ padding: 10 }, Box({ width: 200, height: 100 })))
+    );
     mounted.frame();
     const shot = { png: new Uint8Array([1]), x: 0, y: 0, width: 0, height: 0, scale: 1 };
     const capture = vi.spyOn(mounted.runtime, 'capture').mockResolvedValue(shot);
@@ -513,7 +548,10 @@ describe('capturing a node', () => {
   it('cuts a node scaled on itself at its drawn size, not its laid-out size', async () => {
     // A design tool's player scales its frame to fit on the frame's own node.
     const mounted = mountRuntime(
-      Box({ width: 400, height: 400 }, Box({ width: 200, height: 100, transform: transform({ scaleX: 0.5, scaleY: 0.5 }) }))
+      Box(
+        { width: 400, height: 400 },
+        Box({ width: 200, height: 100, transform: transform({ scaleX: 0.5, scaleY: 0.5 }) })
+      )
     );
     mounted.frame();
     const capture = vi.spyOn(mounted.runtime, 'capture').mockResolvedValue('stub');

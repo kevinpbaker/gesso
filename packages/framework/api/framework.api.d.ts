@@ -1094,7 +1094,13 @@ interface UiMotionReport {
   readonly duration?: string | number;
   readonly easing?: string;
   readonly spring?: string | UiSpringSpec;
-  readonly delay?: number;
+  readonly delay?: string | number;
+  readonly stagger?: {
+    readonly index: number;
+    readonly each: string | number;
+    readonly start?: string | number;
+    readonly limit?: number;
+  };
   readonly reducedMotion?: string;
   readonly name?: string;
   readonly morph?: string;

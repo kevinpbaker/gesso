@@ -6,6 +6,7 @@ import type { AnimatedCell } from '../animation/UiAnimation';
 import {
   MOTION_CHANNELS,
   MOTION_REST,
+  delayIn,
   isMotionRest,
   resolveMotionState,
   type MotionChannel,
@@ -326,7 +327,7 @@ class MotionLayer {
     if (timing.spring !== undefined) {
       return this.host.spring(cell, to, {
         spring: springIn(motionOf(this.host.node), timing.spring),
-        delay: timing.delay,
+        delay: delayIn(motionOf(this.host.node), timing.delay),
         reducedMotion: timing.reducedMotion,
         // These channels are opacities and scales as often as pixels,
         // so the default 0.01 would leave a scale visibly short.
@@ -336,7 +337,7 @@ class MotionLayer {
     return this.host.animate(cell, to, {
       duration: durationIn(motionOf(this.host.node), timing.duration),
       easing: easingIn(motionOf(this.host.node), timing.easing),
-      delay: timing.delay,
+      delay: delayIn(motionOf(this.host.node), timing.delay),
       reducedMotion: timing.reducedMotion
     });
   }
@@ -995,7 +996,7 @@ class SharedElementController {
         timing.spring !== undefined
           ? this.host.spring(cell, to, {
               spring: springIn(motionOf(this.host.node), timing.spring),
-              delay: timing.delay,
+              delay: delayIn(motionOf(this.host.node), timing.delay),
               reducedMotion: timing.reducedMotion,
               // Half a pixel is the same pixel on a 1x screen;
               // scheduling frames past it buys a movement nobody can
@@ -1005,7 +1006,7 @@ class SharedElementController {
           : this.host.animate(cell, to, {
               duration: durationIn(motionOf(this.host.node), timing.duration),
               easing: easingIn(motionOf(this.host.node), timing.easing),
-              delay: timing.delay,
+              delay: delayIn(motionOf(this.host.node), timing.delay),
               reducedMotion: timing.reducedMotion
             });
       values.subscribe({ complete: done });

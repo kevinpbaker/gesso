@@ -202,9 +202,23 @@ interface MotionTiming {
   readonly duration?: number | UiDurationToken;
   readonly easing?: UiEasing | UiEasingToken;
   readonly spring?: UiSpringToken | UiSpringSpec;
-  readonly delay?: number;
+  readonly delay?: MotionDelay;
   readonly reducedMotion?: UiReducedMotionPolicy;
 }
+type MotionDelay = number | UiDurationToken | MotionStagger;
+interface MotionStagger {
+  readonly index: number;
+  readonly each: number | UiDurationToken;
+  readonly start?: number | UiDurationToken;
+  readonly limit?: number;
+}
+declare function stagger(index: number, options: {
+  readonly each: number | UiDurationToken;
+  readonly start?: number | UiDurationToken;
+  readonly limit?: number;
+}): MotionStagger;
+declare function isMotionStagger(delay: MotionDelay | undefined): delay is MotionStagger;
+declare function delayIn(motion: UiMotion, delay: MotionDelay | undefined): number;
 declare const fade: MotionState;
 declare function slideUp(distance?: number): MotionState;
 declare function slideDown(distance?: number): MotionState;
@@ -4985,6 +4999,7 @@ export {
   defineModifier,
   defineProperty,
   defineThemeExtension,
+  delayIn,
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
@@ -5112,6 +5127,7 @@ export {
   isImeKey,
   isLayoutProtocol,
   isMotionRest,
+  isMotionStagger,
   isMultiline,
   isNodeFocusable,
   isNodeHitTestable,
@@ -5185,7 +5201,9 @@ export {
   MOTION_REST,
   MotionArgs,
   MotionChannel,
+  MotionDelay,
   motionOf,
+  MotionStagger,
   MotionState,
   MotionStateInput,
   MotionTiming,
@@ -5396,6 +5414,7 @@ export {
   splitMp3Frames,
   Stack,
   StackProps,
+  stagger,
   statesEqual,
   SubtreeBounds,
   SvgDocument,
@@ -6019,6 +6038,7 @@ import {
   defineModifier,
   defineProperty,
   defineThemeExtension,
+  delayIn,
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
@@ -6146,6 +6166,7 @@ import {
   isImeKey,
   isLayoutProtocol,
   isMotionRest,
+  isMotionStagger,
   isMultiline,
   isNodeFocusable,
   isNodeHitTestable,
@@ -6219,7 +6240,9 @@ import {
   MOTION_REST,
   MotionArgs,
   MotionChannel,
+  MotionDelay,
   motionOf,
+  MotionStagger,
   MotionState,
   MotionStateInput,
   MotionTiming,
@@ -6430,6 +6453,7 @@ import {
   splitMp3Frames,
   Stack,
   StackProps,
+  stagger,
   statesEqual,
   SubtreeBounds,
   SvgDocument,
@@ -6801,6 +6825,7 @@ export {
   defineMotion,
   defineProperty,
   defineThemeExtension,
+  delayIn,
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
@@ -6905,6 +6930,7 @@ export {
   isLayoutProtocol,
   isMinMaxTrack,
   isMotionRest,
+  isMotionStagger,
   isMultiline,
   isNodeFocusable,
   isNodeHitTestable,
@@ -7134,6 +7160,7 @@ export {
   spring,
   springIn,
   Stack,
+  stagger,
   statesEqual,
   steps,
   svgPaint,
@@ -7283,6 +7310,8 @@ export {
   type MinMaxTrack,
   type MotionArgs,
   type MotionChannel,
+  type MotionDelay,
+  type MotionStagger,
   type MotionState,
   type MotionStateInput,
   type MotionTiming,
