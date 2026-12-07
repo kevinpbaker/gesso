@@ -17,7 +17,9 @@ function handTimers(): ReportTimers & { runAll(): void; due: Map<number, { run: 
       due.delete(handle as number);
     },
     runAll: () => {
-      for (const [handle, timer] of [...due]) {
+      // The ones due now: a timer that one of them sets waits for the next run.
+      const now = Array.from(due);
+      for (const [handle, timer] of now) {
         due.delete(handle);
         timer.run();
       }
