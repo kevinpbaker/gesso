@@ -6,7 +6,9 @@ import {
   Row,
   animateLayout,
   motion,
+  stagger,
   type AnimateLayoutOptions,
+  type MotionStagger,
   type MotionStateInput,
   type MotionTiming,
   type UiChild,
@@ -44,8 +46,16 @@ export interface AnimatedListProps {
   enter?: MotionStateInput;
   /** Where a row goes as it leaves, in its slot. Omitted means it goes at once and the gap closes. */
   exit?: MotionStateInput;
-  /** How the enter and the exit are timed. One timing serves both; `delay` may be a `stagger`. */
+  /** How the enter and the exit are timed. One timing serves both. */
   timing?: MotionTiming;
+  /**
+   * Rows that arrive together enter one after another, `each` apart, in
+   * their order in the list: the first rows of a list as it opens, or a
+   * page of results as it lands. A row that arrives alone waits only
+   * `start`. It takes the place of `timing.delay` for an entrance; an
+   * exit keeps `timing.delay`.
+   */
+  stagger?: Omit<MotionStagger, 'index'>;
   /**
    * How the rows that stay move to their new places, or `false` for not
    * at all. A spring by default, as `animateLayout`'s is.
@@ -69,6 +79,24 @@ export function AnimatedList(inputs: Inputs<AnimatedListProps>, ctx: ComponentCo
     place: 'inPlace'
   });
 
+  // Each row's place among the rows that arrived with it, kept from
+  // the change that brought it: its turn does not move as others come
+  // and go after it has entered.
+  const turns = new WeakMap<KeptEntry, number>();
+  const takeTurns = (entries: readonly KeptEntry[]): void => {
+    let arriving = 0;
+    for (const entry of entries) {
+      if (!turns.has(entry)) {
+        turns.set(entry, arriving++);
+      }
+    }
+  };
+
+  const delayFor = (entry: KeptEntry): MotionTiming['delay'] => {
+    const each = inputs.stagger.value;
+    return each === undefined || entry.leaving ? inputs.timing.value?.delay : stagger(turns.get(entry) ?? 0, each);
+  };
+
   const rowFor = (entry: KeptEntry): UiChild => {
     const layout = inputs.layout.value;
     return Box(
@@ -85,6 +113,7 @@ export function AnimatedList(inputs: Inputs<AnimatedListProps>, ctx: ComponentCo
           modifiers: [
             motion({
               ...inputs.timing.value,
+              delay: delayFor(entry),
               initial: inputs.enter.value,
               state: entry.leaving ? (inputs.exit.value ?? null) : null,
               onSettled: entry.leaving ? () => kept.settle(entry) : undefined
@@ -96,7 +125,12 @@ export function AnimatedList(inputs: Inputs<AnimatedListProps>, ctx: ComponentCo
     );
   };
 
-  const rows = kept.entries.pipe(map(entries => entries.map(rowFor)));
+  const rows = kept.entries.pipe(
+    map(entries => {
+      takeTurns(entries);
+      return entries.map(rowFor);
+    })
+  );
 
   return (inputs.direction.value === 'row' ? Row : Column)(
     {

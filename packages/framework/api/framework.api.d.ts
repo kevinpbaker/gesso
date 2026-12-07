@@ -1018,6 +1018,7 @@ import {
   markNow,
   measureSpan,
   MotionChannel,
+  MotionStagger,
   MotionStateInput,
   MotionTiming,
   performanceMarksEnabled,
@@ -2620,6 +2621,7 @@ interface AnimatedListProps {
   enter?: MotionStateInput;
   exit?: MotionStateInput;
   timing?: MotionTiming;
+  stagger?: Omit<MotionStagger, 'index'>;
   layout?: AnimateLayoutOptions | false;
   direction?: 'column' | 'row';
   gap?: number;

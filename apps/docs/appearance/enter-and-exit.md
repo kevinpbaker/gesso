@@ -169,6 +169,7 @@ createComponent(AnimatedList, {
   enter: [fade, slideUp(8)],
   exit: fade,
   timing: { duration: 'normal' },
+  stagger: { each: 'fast' },
   gap: 8,
   children: rows.pipe(map(list => list.map(row => Row({ key: row.id }, Text({ text: row.title })))))
 });
@@ -179,7 +180,8 @@ createComponent(AnimatedList, {
 | `children`    | `UiChild \| UiChild[]`          | none       | The keyed rows. One that stops appearing leaves in place  |
 | `enter`       | `MotionStateInput`              | none       | Where a row starts. Omitted means it just appears         |
 | `exit`        | `MotionStateInput`              | none       | Where a row goes in its slot. Omitted, the gap closes now |
-| `timing`      | `MotionTiming`                  | none       | One timing serves both; `delay` may be a `stagger`        |
+| `timing`      | `MotionTiming`                  | none       | One timing serves both                                    |
+| `stagger`     | `{ each, start?, limit? }`      | none       | Rows that arrive together enter one after another         |
 | `layout`      | `AnimateLayoutOptions \| false` | a spring   | How the rows that stay move to their places               |
 | `direction`   | `'column' \| 'row'`             | `'column'` | Down the page, or across it                               |
 | `gap`         | `number`                        | none       | Space between rows                                        |
@@ -188,7 +190,10 @@ createComponent(AnimatedList, {
 Each row is two boxes around what it is given: the outer one moves with
 the layout and the inner one enters and leaves, since one box cannot
 hold two modifiers that both write its transform. A row on its way out
-takes no presses. Rows must be keyed: without a key a row is its
+takes no presses. With `stagger`, the rows that arrive in one change
+take turns in their list order, `each` apart: the first rows as the list
+opens, or a page of results as it lands. A row that arrives alone waits
+only `start`, and an exit keeps `timing.delay`. Rows must be keyed: without a key a row is its
 position, and removing one reads as the last row leaving.
 
 `RouterOutlet` takes an optional `transition` and renders its chain

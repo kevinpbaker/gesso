@@ -144,4 +144,41 @@ describe('AnimatedList', () => {
     mounted.frame(1450);
     expect(rowOf(texts.get('b')!).inner.properties.get('opacity')).toBe(0);
   });
+
+  it('gives the rows that arrive together their turns in list order, and a later batch turns of its own', () => {
+    const clock = new UiClock();
+    const items = internalState(['a', 'b', 'c']);
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 400, provide: [provided(UiEnvironmentKeys.clock, clock)] },
+        createComponent(AnimatedList, {
+          enter: fade,
+          timing: { duration: 100, easing: linear },
+          stagger: { each: 100 },
+          children: items.pipe(map(list => list.map(item => Box({ key: item, height: 40 }, Text({ text: item })))))
+        })
+      )
+    );
+    mounted.frame(1000);
+    const opacity = (text: string): number =>
+      (rowOf(textNodes(rootOf(mounted)).get(text)!).inner.properties.get('opacity') as number | undefined) ?? 1;
+    mounted.frame(1050);
+    expect(opacity('a')).toBeCloseTo(0.5, 1);
+    expect(opacity('b')).toBe(0);
+    expect(opacity('c')).toBe(0);
+    mounted.frame(1150);
+    expect(opacity('a')).toBe(1);
+    expect(opacity('b')).toBeCloseTo(0.5, 1);
+    expect(opacity('c')).toBe(0);
+    for (let at = 1166; at < 1500; at += 16) mounted.frame(at);
+    expect(opacity('c')).toBe(1);
+
+    // Two more land at once, after the first three: they take turns 0 and 1, not 3 and 4.
+    items.value = ['a', 'b', 'c', 'd', 'e'];
+    mounted.frame(2000);
+    mounted.frame(2050);
+    expect(opacity('d')).toBeCloseTo(0.5, 1);
+    expect(opacity('e')).toBe(0);
+    expect(opacity('a')).toBe(1);
+  });
 });
