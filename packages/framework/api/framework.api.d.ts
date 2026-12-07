@@ -373,6 +373,9 @@ import {
 } from "rxjs";
 import {
   CanvasHost,
+  IconRasterizer,
+  ImageResolver,
+  SvgResolver,
   UiChild,
   UiDevice,
   UiKeyModifiers,
@@ -382,7 +385,8 @@ import {
   UiSemanticsMap,
   UiSemanticsRecord,
   UiSourceLocation,
-  UiTheme
+  UiTheme,
+  VideoResolver
 } from "gesso-core";
 type JsonSchema = {
   readonly [keyword: string]: unknown;
@@ -638,6 +642,31 @@ type FrameworkChild = UiChild | ComponentElement;
 type ColorScheme = 'light' | 'dark';
 type ColorSchemePreference = ColorScheme | 'auto';
 declare function observeColorScheme(onChange: (scheme: ColorScheme) => void): () => void;
+interface MediaOptions {
+  resolver?: ImageResolver;
+  rasterizer?: IconRasterizer;
+  vectors?: SvgResolver;
+  videoResolver?: VideoResolver;
+}
+declare class MediaService {
+  private imageResolver;
+  private iconRasterizer;
+  private svgResolver;
+  private videoResolver;
+  private ownsResolver;
+  private ownsRasterizer;
+  private ownsVideoResolver;
+  get images(): ImageResolver;
+  get vectors(): SvgResolver;
+  setSvgResolver(resolver: SvgResolver): void;
+  get icons(): IconRasterizer;
+  get videos(): VideoResolver;
+  setResolver(resolver: ImageResolver): void;
+  setVideoResolver(resolver: VideoResolver): void;
+  setRasterizer(rasterizer: IconRasterizer): void;
+  setPixelRatio(ratio: number): void;
+  dispose(): void;
+}
 interface PictureCanvas extends CanvasHost {
   convertToBlob(options?: {
     type?: string;
@@ -657,6 +686,7 @@ interface RenderFrameOptions {
   readonly colorScheme?: ColorScheme;
   readonly settleMs?: number;
   readonly claims?: (error: unknown) => boolean;
+  readonly media?: MediaOptions;
   readonly createCanvas?: (width: number, height: number) => PictureCanvas;
 }
 interface RenderedFrame {
@@ -868,6 +898,8 @@ export {
   isPortErrorMessage,
   isPortHandshake,
   JsonSchema,
+  MediaOptions,
+  MediaService,
   MessageEndpoint,
   NotedError,
   notedSurface,
@@ -938,6 +970,7 @@ import {
   ComponentElement,
   DesignThemes,
   FrameworkChild,
+  MediaOptions,
   ServiceRegistry,
   UiHost,
   WorkerHandle
@@ -958,8 +991,6 @@ import {
   EditingState,
   EditingState as EditingState$1,
   FocusOptions,
-  IconRasterizer,
-  ImageResolver,
   LayoutExplanation,
   LayoutInspector,
   MARK_PREFIX,
@@ -978,7 +1009,6 @@ import {
   SurfaceHoverUpdate,
   SurfaceLayerUpdate,
   SurfaceListUpdate,
-  SvgResolver,
   TextMeasurer,
   TextMeasureRequest,
   UI_ROLES,
@@ -1033,8 +1063,7 @@ import {
   UiThemeExtension,
   UiTouchScroller,
   UiWheelController,
-  VideoClock,
-  VideoResolver
+  VideoClock
 } from "gesso-core";
 interface UiNodeReport {
   readonly id: string;
@@ -1952,31 +1981,6 @@ interface HistoryWindow {
   removeEventListener(type: string, listener: () => void): void;
 }
 declare function createShellHistory(options?: ShellHistoryOptions, host?: HistoryWindow | undefined): ShellHistory;
-interface MediaOptions {
-  resolver?: ImageResolver;
-  rasterizer?: IconRasterizer;
-  vectors?: SvgResolver;
-  videoResolver?: VideoResolver;
-}
-declare class MediaService {
-  private imageResolver;
-  private iconRasterizer;
-  private svgResolver;
-  private videoResolver;
-  private ownsResolver;
-  private ownsRasterizer;
-  private ownsVideoResolver;
-  get images(): ImageResolver;
-  get vectors(): SvgResolver;
-  setSvgResolver(resolver: SvgResolver): void;
-  get icons(): IconRasterizer;
-  get videos(): VideoResolver;
-  setResolver(resolver: ImageResolver): void;
-  setVideoResolver(resolver: VideoResolver): void;
-  setRasterizer(rasterizer: IconRasterizer): void;
-  setPixelRatio(ratio: number): void;
-  dispose(): void;
-}
 interface FontFaceDeclaration {
   source: string | ArrayBuffer;
   weight?: string | number;
@@ -4298,8 +4302,6 @@ export {
   markInstant,
   markNow,
   measureSpan,
-  MediaOptions,
-  MediaService,
   MediaSessionLike,
   MemoryStorage,
   MessageFormatError,
@@ -4817,6 +4819,8 @@ import {
   isPortErrorMessage,
   isPortHandshake,
   JsonSchema,
+  MediaOptions,
+  MediaService,
   MessageEndpoint,
   observeColorScheme,
   PictureCanvas,
@@ -4977,8 +4981,6 @@ import {
   markInstant,
   markNow,
   measureSpan,
-  MediaOptions,
-  MediaService,
   MediaSessionLike,
   MemoryStorage,
   MessageFormatError,

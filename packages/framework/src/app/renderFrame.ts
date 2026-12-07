@@ -18,6 +18,7 @@ import { ServiceRegistry } from '../service/ServiceRegistry';
 import { claimErrors } from './claimedErrors';
 import type { ColorScheme } from './colorScheme';
 import { GessoRuntime } from './GessoRuntime';
+import type { MediaOptions } from './MediaService';
 import { ShellService } from './ShellService';
 
 /**
@@ -102,6 +103,15 @@ export interface RenderFrameOptions {
    * `errors`, and still reported.
    */
   readonly claims?: (error: unknown) => boolean;
+  /**
+   * Where the frame's pictures, icons, SVG files and video come from:
+   * the runtime's `media` option. Left out, each frame builds its own,
+   * and so fetches and decodes every picture and SVG file it shows
+   * again. A caller that draws many frames passes the same ones to
+   * each, so each file is read once. They stay the caller's: the frame
+   * does not dispose them.
+   */
+  readonly media?: MediaOptions;
   /** Makes the canvas (default `new OffscreenCanvas`). */
   readonly createCanvas?: (width: number, height: number) => PictureCanvas;
 }
@@ -182,6 +192,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     height: probe,
     dpr: scale,
     ...(options.channels === undefined ? {} : { channels: options.channels }),
+    ...(options.media === undefined ? {} : { media: options.media }),
     services,
     clock: callback => (clock = new UiManualFrameClock(callback))
   });

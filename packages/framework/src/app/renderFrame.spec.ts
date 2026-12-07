@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   Box,
   Column,
+  DefaultImageResolver,
+  DefaultSvgResolver,
   LayoutEngine,
   Text,
   darkTheme,
@@ -11,7 +13,10 @@ import {
   type UiChild,
   type UiImage
 } from 'gesso-core';
+import { Component } from '../Component';
 import { createComponent } from '../createComponent';
+import { Inject } from '../decorators';
+import { MediaService } from './MediaService';
 import { mockCanvas } from './RuntimeTestUtils';
 import { renderFrame, type PictureCanvas } from './renderFrame';
 
@@ -105,6 +110,37 @@ describe('renderFrame', () => {
     } finally {
       mountPass.mockRestore();
     }
+  });
+
+  it('reads pictures and SVG files through the resolvers it is given, and leaves them to the caller', async () => {
+    const { createCanvas } = canvases();
+    const resolver = new DefaultImageResolver({
+      fetch: () => Promise.resolve(new Blob()),
+      decode: () => Promise.reject(new Error('nothing decodes in a spec'))
+    });
+    const vectors = new DefaultSvgResolver({
+      fetch: () => Promise.resolve('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    });
+    const disposed = vi.spyOn(resolver, 'dispose');
+    const seen: { images?: unknown; vectors?: unknown } = {};
+    class MediaProbe extends Component {
+      @Inject(MediaService) media!: MediaService;
+
+      override render(): UiChild {
+        seen.images = this.media.images;
+        seen.vectors = this.media.vectors;
+        return Box({ height: 40 });
+      }
+    }
+    await renderFrame(createComponent(MediaProbe, {}), {
+      width: 200,
+      media: { resolver, vectors },
+      createCanvas,
+      settleMs: 200
+    });
+    expect(seen.images).toBe(resolver);
+    expect(seen.vectors).toBe(vectors);
+    expect(disposed).not.toHaveBeenCalled();
   });
 
   it('keeps the height it is given', async () => {
