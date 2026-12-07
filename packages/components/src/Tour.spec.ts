@@ -335,10 +335,11 @@ describe('Tour with named anchors', () => {
         anchor: 'compose',
         side: 'top',
         padding: 6,
-        blocks: 'outside'
+        blocks: 'outside',
+        advance: 'next'
       },
-      { title: 'Again', anchor: null, side: 'bottom', padding: 0, blocks: 'outside' },
-      { title: 'That is all', side: 'bottom', padding: 6, blocks: 'outside' }
+      { title: 'Again', anchor: null, side: 'bottom', padding: 0, blocks: 'outside', advance: 'next' },
+      { title: 'That is all', side: 'bottom', padding: 6, blocks: 'outside', advance: 'next' }
     ]);
     expect(tour!.target(0)).toBe(compose);
     expect(tour!.target(1)).toBe(compose);
@@ -408,5 +409,119 @@ describe('Tour’s dim', () => {
     expect(all.properties.get('controls')).toBeNull();
     const none = mount({ blocks: 'none' }).ui.getByRole('dialog', { name: 'Write a message' });
     expect(none.properties.get('states')).toEqual([]);
+  });
+});
+
+describe('Tour’s ways on', () => {
+  it('moves on when the target of an action step is pressed, with no Next on its card', () => {
+    const asked: (number | null)[] = [];
+    const first = tourTarget();
+    const second = tourTarget();
+    const done: string[] = [];
+    const flow = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20, gap: 140 },
+        Button({ ref: first.ref, width: 100, height: 40, text: 'Fire', onClick: () => done.push('fire') }),
+        Button({ ref: second.ref, width: 100, height: 40, text: 'Flower', onClick: () => done.push('flower') }),
+        createComponent(Tour, {
+          onStepChange: step => asked.push(step),
+          steps: [
+            { target: first, title: 'Try one', advance: 'action' },
+            { target: second, title: 'Now narrow further', advance: 'both' }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    flow.frame();
+    expect(flow.queryByRole('button', { name: 'Next' })).toBeNull();
+    flow.fireEvent.click(flow.getByRole('button', { name: 'Fire' }));
+    flow.frame();
+    // The target acted on the press first, then the tour moved on.
+    expect(done).toEqual(['fire']);
+    expect(asked.at(-1)).toBe(1);
+    // Both: Done is on the card, and the target ends it too.
+    expect(flow.getByRole('button', { name: 'Done' })).toBeDefined();
+    flow.fireEvent.click(flow.getByRole('button', { name: 'Flower' }));
+    flow.frame();
+    expect(done).toEqual(['fire', 'flower']);
+    expect(asked.at(-1)).toBeNull();
+  });
+
+  it('does not move on for a press on the target of a step done with Next', () => {
+    const asked: (number | null)[] = [];
+    const { ui, pressed } = mount({ onStepChange: step => asked.push(step) });
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Compose' }));
+    ui.frame();
+    expect(pressed).toEqual(['compose']);
+    expect(asked).toEqual([]);
+  });
+
+  it('opens what a step needs as it enters and closes it as it leaves', () => {
+    const open = internalState(false);
+    const calls: string[] = [];
+    const first = tourTarget();
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20, gap: 20 },
+        Button({ ref: first.ref, width: 100, height: 40, text: 'Filters' }),
+        open.pipe(
+          map(on => (on ? [Button({ width: 100, height: 40, text: 'Price', modifiers: [tourAnchor('price')] })] : []))
+        ),
+        createComponent(Tour, {
+          steps: [
+            { target: first, title: 'Filters' },
+            {
+              target: 'price',
+              title: 'Price',
+              onEnter: step => {
+                calls.push(`enter ${step.at} of ${step.count}`);
+                open.value = true;
+              },
+              onLeave: () => {
+                calls.push('leave');
+                open.value = false;
+              }
+            }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    expect(calls).toEqual([]);
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    for (let i = 0, time = 1000; i < 40; i++) ui.frame((time += 16));
+    expect(calls).toEqual(['enter 1 of 2']);
+    expect(ui.getByRole('dialog', { name: 'Price' })).toBeDefined();
+    const price = ui.getByRole('button', { name: 'Price' });
+    expect(ui.getLayout(holeOf(ui.allNodes())).y).toBe(ui.getLayout(price).y - 8);
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Done' }));
+    ui.frame();
+    expect(calls).toEqual(['enter 1 of 2', 'leave']);
+    expect(ui.queryByRole('button', { name: 'Price' })).toBeNull();
+  });
+
+  it('runs the hook of the step it starts at, as a board draws a later step', () => {
+    const calls: string[] = [];
+    const first = tourTarget();
+    const ui = renderTest(
+      createComponent(StartingInputs, {
+        of: { Tour: { step: 1 } },
+        children: Column(
+          { width: 400, height: 300, padding: 20 },
+          Button({ ref: first.ref, width: 100, height: 40, text: 'Filters' }),
+          createComponent(Tour, {
+            steps: [
+              { target: first, title: 'Filters' },
+              { target: first, title: 'Again', onEnter: () => calls.push('enter') }
+            ]
+          })
+        )
+      }),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    expect(calls).toEqual(['enter']);
   });
 });

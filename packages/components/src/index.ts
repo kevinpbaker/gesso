@@ -199,10 +199,12 @@ export {
   tourTarget,
   toursChanged,
   toursUnder,
+  type TourAdvance,
   type TourBlocks,
   type TourProps,
   type TourReport,
   type TourStep,
+  type TourStepControls,
   type TourStepReport,
   type TourTarget
 } from './Tour';

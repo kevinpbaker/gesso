@@ -1851,6 +1851,7 @@ interface TourStepReport {
   readonly side: 'bottom' | 'top' | 'start' | 'end';
   readonly padding: number;
   readonly blocks: TourBlocks;
+  readonly advance: TourAdvance;
   readonly radius?: number;
 }
 declare const toursChanged: Observable<void>;
@@ -1863,6 +1864,17 @@ interface TourStep {
   readonly padding?: number;
   readonly radius?: number;
   readonly blocks?: TourBlocks;
+  readonly advance?: TourAdvance;
+  readonly onEnter?: (step: TourStepControls) => void;
+  readonly onLeave?: (step: TourStepControls) => void;
+}
+type TourAdvance = 'next' | 'action' | 'both';
+interface TourStepControls {
+  readonly at: number;
+  readonly count: number;
+  next(): void;
+  back(): void;
+  end(): void;
 }
 type TourBlocks = 'outside' | 'all' | 'none';
 interface TourProps {
@@ -1874,6 +1886,7 @@ interface TourProps {
   radius?: number;
   blocks?: TourBlocks;
   dim?: UiColorValue;
+  advance?: TourAdvance;
   doneLabel?: string;
   modal?: boolean;
 }
@@ -2470,10 +2483,12 @@ export {
   type TooltipArgs,
   type TooltipModifierOptions,
   type TooltipProps,
+  type TourAdvance,
   type TourBlocks,
   type TourProps,
   type TourReport,
   type TourStep,
+  type TourStepControls,
   type TourStepReport,
   type TourTarget,
   type TreeDecoration,

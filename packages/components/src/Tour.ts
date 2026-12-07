@@ -21,8 +21,10 @@ import {
   Row,
   Text,
   UiEnvironmentKeys,
+  UiEventType,
   type UiChild,
   type UiColorValue,
+  type UiInputEvent,
   type UiNode,
   type UiNodeRef
 } from 'gesso-core';
@@ -157,6 +159,7 @@ export interface TourStepReport {
   /** The room around its target, its own or the tour's. */
   readonly padding: number;
   readonly blocks: TourBlocks;
+  readonly advance: TourAdvance;
   /** The hole's corner radius, its own or the tour's; absent for the theme's. */
   readonly radius?: number;
 }
@@ -200,6 +203,35 @@ export interface TourStep {
   readonly radius?: number;
   /** What this step's dim takes presses from, in place of the tour's `blocks`. */
   readonly blocks?: TourBlocks;
+  /**
+   * How the person moves on from this step. `next`, the default: the
+   * card's Next. `action`: doing what the step asks, a press on its
+   * target, with no Next on the card; on the last step it ends the tour.
+   * `both`: either.
+   */
+  readonly advance?: TourAdvance;
+  /**
+   * Called as the step opens, before its target is looked for: open the
+   * sheet, the menu or the tray the target is in. The target is waited
+   * for, so it may appear a frame or two later.
+   */
+  readonly onEnter?: (step: TourStepControls) => void;
+  /** Called as the step closes, for another step or because the tour ended: close what `onEnter` opened. */
+  readonly onLeave?: (step: TourStepControls) => void;
+}
+
+/** How a person moves on from a step; see `TourStep.advance`. */
+export type TourAdvance = 'next' | 'action' | 'both';
+
+/** What a step's hooks are given: where the tour is, and how to move it, for a step that completes itself. */
+export interface TourStepControls {
+  /** The step, from 0. */
+  readonly at: number;
+  readonly count: number;
+  /** Moves on, as Next does; ends the tour on the last step. */
+  next(): void;
+  back(): void;
+  end(): void;
 }
 
 /**
@@ -229,6 +261,8 @@ export interface TourProps {
   blocks?: TourBlocks;
   /** The colour of the dim. Default the theme's `scrim`. */
   dim?: UiColorValue;
+  /** How a person moves on from each step; see `TourStep.advance`. Default `next`. */
+  advance?: TourAdvance;
   /** The last step's button. Default "Done". */
   doneLabel?: string;
   /**
@@ -327,6 +361,8 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   };
 
   const steps = (): readonly TourStep[] => inputs.steps.value ?? [];
+  const advance = input<TourAdvance>(inputs.advance, 'next');
+  const advanceOf = (each: TourStep): TourAdvance => each.advance ?? advance.value;
   const go = (to: number | null): void => step.change(to === null || to < 0 || to >= steps().length ? null : to);
 
   /** A step target's element: a target's cell, or the nearest holder of a name, followed as holders come and go. */
@@ -419,7 +455,9 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         tabStop: false,
         onKeyDown: keymap({
           Escape: () => go(null),
-          ArrowRight: () => go(last ? null : at + 1),
+          ArrowRight: () => {
+            if (advanceOf(current) !== 'action') go(last ? null : at + 1);
+          },
           ArrowLeft: () => go(Math.max(0, at - 1))
         }),
         modifiers: [motion({ initial: fade, duration: 'fast', easing: 'decelerate' })]
@@ -455,16 +493,21 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
                 onClick: () => go(at - 1)
               })
             ]),
-        doneLabel.pipe(
-          map(done =>
-            createComponent(Button, {
-              label: last ? done : say('gesso.tour.next'),
-              size: 'small',
-              variant: 'filled',
-              onClick: () => go(last ? null : at + 1)
-            })
-          )
-        )
+        // A step done by doing what it asks has no Next: the target is the way on.
+        ...(advanceOf(current) === 'action'
+          ? []
+          : [
+              doneLabel.pipe(
+                map(done =>
+                  createComponent(Button, {
+                    label: last ? done : say('gesso.tour.next'),
+                    size: 'small',
+                    variant: 'filled',
+                    onClick: () => go(last ? null : at + 1)
+                  })
+                )
+              )
+            ])
       )
     );
   };
@@ -642,13 +685,47 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   // Opened once mounted, as a dialog is, so the overlay inherits the
   // theme from the placeholder rather than the default palette.
   let following: Subscription | null = null;
+  /** The step whose `onEnter` ran last and whose `onLeave` has not, with its controls. */
+  let entered: { readonly step: TourStep; readonly controls: TourStepControls } | null = null;
+  const leave = (): void => {
+    const was = entered;
+    entered = null;
+    was?.step.onLeave?.(was.controls);
+  };
+  const enter = (at: number | null): void => {
+    const now = at === null ? undefined : steps()[at];
+    if (now !== undefined && entered?.step === now) return;
+    leave();
+    if (now === undefined || at === null) return;
+    const controls: TourStepControls = {
+      at,
+      count: steps().length,
+      next: () => go(at + 1 >= steps().length ? null : at + 1),
+      back: () => go(Math.max(0, at - 1)),
+      end: () => go(null)
+    };
+    entered = { step: now, controls };
+    now.onEnter?.(controls);
+  };
   ctx.onMount(() => {
-    following = shown.subscribe(show);
+    // The hooks first, so what a step opens is on its way before its target is looked for.
+    following = combineLatest([inputs.steps, step.value]).subscribe(([, at]) => enter(at));
+    following.add(shown.subscribe(show));
   });
   ctx.onUnmount(() => {
     following?.unsubscribe();
+    leave();
     release();
   });
+
+  /** A press that reached the target of a step done by doing it, heard after the target has acted on it. */
+  const heard = (event: UiInputEvent): void => {
+    const at = step.current();
+    const current = at === null ? undefined : steps()[at];
+    if (at === null || current === undefined || advanceOf(current) === 'next') return;
+    if (shownNode === null || event.target === null || !within(event.target, shownNode)) return;
+    go(at + 1 >= steps().length ? null : at + 1);
+  };
 
   const report = (): TourReport => {
     const all = steps();
@@ -661,6 +738,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         side: each.side ?? 'bottom',
         padding: each.padding ?? padding.value,
         blocks: each.blocks ?? blocks.value,
+        advance: advanceOf(each),
         ...((each.radius ?? inputs.radius.value) === undefined ? {} : { radius: (each.radius ?? inputs.radius.value)! })
       })),
       target: at => {
@@ -675,6 +753,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     position: 'absolute',
     width: 0,
     height: 0,
+    modifiers: [tourPresses(heard)],
     ref: node => {
       if (placeholder !== null) tours.delete(placeholder);
       placeholder = node;
@@ -683,6 +762,14 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     }
   });
 }
+
+/** Hears every press in the tree, after whatever it reached has acted on it: how a tour learns a step was done. */
+const tourPresses = defineModifier<(event: UiInputEvent) => void>({
+  name: 'tourPresses',
+  attach(host, heard) {
+    host.onRoot(UiEventType.Click, event => heard(event), { capture: false });
+  }
+});
 
 /** Whether `node` is `ancestor` or under it, in the tree as it is now: false for a node taken out of it. */
 function within(node: UiNode, ancestor: UiNode): boolean {

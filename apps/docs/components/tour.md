@@ -53,6 +53,9 @@ pointing at nothing.
 | `padding`  | Room around this step's target, in place of the tour's `padding`: `0` for a bar at the window's edge |
 | `radius`   | The corner radius of this step's hole, in place of the tour's `radius`: `999` for a round chip       |
 | `blocks`   | What this step's dim takes presses from, in place of the tour's `blocks`                             |
+| `advance`  | `'next'` (default), `'action'` or `'both'`: how the person moves on; see below                       |
+| `onEnter`  | Called as the step opens, before its target is looked for: open the sheet it is in                   |
+| `onLeave`  | Called as the step closes: close what `onEnter` opened                                               |
 
 ## Props
 
@@ -66,6 +69,7 @@ pointing at nothing.
 | `radius`       | theme     | The corner radius of the hole; the theme's sheet radius when not given   |
 | `blocks`       | `outside` | What the dim takes presses from: `outside`, `all` or `none`              |
 | `dim`          | `scrim`   | The colour of the dim                                                    |
+| `advance`      | `'next'`  | How the person moves on from each step, unless a step says otherwise     |
 | `doneLabel`    | `'Done'`  | The last step's button                                                   |
 
 Like every stateful control, it is controlled by `step` and
@@ -77,6 +81,39 @@ A screen showing its tour at a later step, beside the screen as
 written, wraps the screen in
 [`StartingInputs`](/guide/cells-and-bindings#a-screen-at-a-moment)
 with `of` set to `{ Tour: { step: 1 } }`.
+
+## Steps done by doing them
+
+A step's `advance` says how the person moves on. `next`, the default,
+is the card's Next. `action` is doing what the step asks: a press on
+its target moves the tour on, after the target has acted on it, and the
+card has no Next (on the last step the press ends the tour). `both` is
+either. A step that asks for a press wants `blocks: 'outside'`, so the
+target can take it.
+
+A step can need something opened first: a filter in a sheet, a row in
+a tray. Its `onEnter` runs as the step opens, before its target is
+looked for, and its `onLeave` as it closes, for another step or because
+the tour ended. Both are given the step's place and `next`, `back` and
+`end`, for a step that completes itself some other way. The target is
+waited for, so a sheet that opens over a frame or two is fine. A tour
+started at a later step, as a design tool's board draws one, runs that
+step's `onEnter`.
+
+```tsx
+const filters = internalState(false);
+<Tour
+  steps={[
+    { target: 'quality-filters', title: 'Try one', advance: 'action' },
+    {
+      target: 'price',
+      title: 'Set a price',
+      onEnter: () => (filters.value = true),
+      onLeave: () => (filters.value = false)
+    }
+  ]}
+/>;
+```
 
 ## The dim and the hole
 
@@ -132,7 +169,11 @@ target; that Next glides the hole, the same dim, part way and then
 onto the next target, Back moves it back, a step with no target
 centres its card and shrinks the hole to a point in the middle of the
 last target, and Done ends the tour, reporting each step asked for; that Escape ends it; and that a `null` step shows nothing.
-A third set presses through each `blocks`, reads a step's radius over
+A fourth set presses an action step's target and sees it act and then
+the tour move on, ends a `both` step from its target, leaves a `next`
+step where it is when its target is pressed, opens a named target's
+sheet in `onEnter` and closes it in `onLeave`, and runs the hook of a
+step a tour starts at. A third set presses through each `blocks`, reads a step's radius over
 the tour's and the dim's colour, and reads the card's `modal` state and
 the target it controls; the outline spec checks that a modal record
 leaves what it controls in reach. A second set points steps at `tourAnchor` names inside a component of
