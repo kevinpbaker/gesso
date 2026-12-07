@@ -1,5 +1,7 @@
 import type { UiSourceLocation } from 'gesso-core';
 
+import type { UiMotionReport } from './MotionReport';
+
 /**
  * What a node is, as plain data (the inspector).
  *
@@ -55,6 +57,13 @@ export interface UiNodeReport {
    * as `:hover` and `:active`. Absent when it changes nothing.
    */
   readonly interaction?: UiInteractionReport;
+  /**
+   * How its `motion`, `animateLayout` and `sharedElement` modifiers move
+   * it: where it enters from, the timing as written, the shared name.
+   * For a design tool's handoff, which writes keyframes from it, and its
+   * checker. Absent when it has none.
+   */
+  readonly motion?: readonly UiMotionReport[];
   /** `formatExplanation` of the node's layout, which is L8's answer. */
   readonly explanation: string;
   /**

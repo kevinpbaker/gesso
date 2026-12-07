@@ -14,6 +14,7 @@ import {
   type UiPropReport,
   type UiSemanticsReport
 } from './NodeReport';
+import { motionReports, type UiMotionReport } from './MotionReport';
 import {
   treeText,
   type DevtoolsEvent,
@@ -2525,6 +2526,7 @@ export class GessoRuntime {
         return (semantics ??= { report: read() }).report;
       },
       ...this.interactionOf(node),
+      ...this.motionOf(node),
       explanation: formatExplanation(this.engine.explain(node)),
       ...this.sourceReport(node)
     };
@@ -2582,6 +2584,12 @@ export class GessoRuntime {
   private sourceReport(node: UiNode): { source?: UiSourceLocation } {
     const source = this.builder.sourceOf(node);
     return source === undefined ? {} : { source };
+  }
+
+  /** How the node's motion modifiers move it; see `UiMotionReport`. */
+  private motionOf(node: UiNode): { motion?: readonly UiMotionReport[] } {
+    const motion = motionReports(this.builder.modifiersFor(node)?.modifiers ?? []);
+    return motion === undefined ? {} : { motion };
   }
 
   /** The props the node's `interactive` modifiers write while hovered and pressed, later ones over earlier. */

@@ -1,0 +1,123 @@
+import {
+  MOTION_CHANNELS,
+  MOTION_REST,
+  easingCss,
+  resolveMotionState,
+  type AnimateLayoutOptions,
+  type MotionArgs,
+  type MotionChannel,
+  type MotionStateInput,
+  type MotionTiming,
+  type SharedElementArgs,
+  type UiSpringSpec
+} from 'gesso-core';
+
+/** A motion state's channels that differ from rest, as plain numbers: `{ opacity: 0, y: 12 }`. */
+export type UiMotionChannels = Partial<Record<MotionChannel, number>>;
+
+/**
+ * How one of a node's motion modifiers moves it, as plain data: what a
+ * design tool's handoff writes as a keyframe or a note, and what its
+ * checker reads for timings written in milliseconds.
+ *
+ * Only what the modifier was given. A `state` bound to an Observable is
+ * reported as `'bound'`, because the state it is in now is the screen's
+ * business, not the modifier's.
+ */
+export interface UiMotionReport {
+  readonly kind: 'motion' | 'animateLayout' | 'sharedElement';
+  /** `motion`: where it starts on the frame it appears, when it enters. */
+  readonly initial?: UiMotionChannels;
+  /** `motion`: where it is told to be, when that is not rest; `'bound'` when it follows a stream. */
+  readonly state?: UiMotionChannels | 'bound';
+  /** A name from the motion vocabulary, or milliseconds as written. */
+  readonly duration?: string | number;
+  /** A name from the vocabulary, a CSS curve, or `'custom'` for a function CSS cannot name. */
+  readonly easing?: string;
+  /** A named spring, or one given outright. */
+  readonly spring?: string | UiSpringSpec;
+  /** Milliseconds as written. */
+  readonly delay?: number;
+  readonly reducedMotion?: string;
+  /** `sharedElement`: the name it is matched by across screens. */
+  readonly name?: string;
+  /** `sharedElement`: how it travels, `transform` or `geometry`. */
+  readonly morph?: string;
+  /** `animateLayout`: the smallest move, in pixels, it animates. */
+  readonly threshold?: number;
+}
+
+/** The motion reports of a node's modifiers, in the order the element lists them; undefined with none. */
+export function motionReports(
+  modifiers: readonly { readonly kind: { readonly name: string }; readonly args: unknown }[]
+): readonly UiMotionReport[] | undefined {
+  const reports: UiMotionReport[] = [];
+  for (const modifier of modifiers) {
+    const name = modifier.kind.name;
+    if (name === 'motion') {
+      const args = (modifier.args ?? {}) as MotionArgs;
+      const initial = args.initial === undefined ? undefined : channelsOf(args.initial);
+      const state =
+        args.state === undefined || args.state === null
+          ? undefined
+          : isObservable(args.state)
+            ? ('bound' as const)
+            : channelsOf(args.state as MotionStateInput);
+      reports.push({
+        kind: 'motion',
+        ...(initial === undefined || Object.keys(initial).length === 0 ? {} : { initial }),
+        ...(state === undefined || (state !== 'bound' && Object.keys(state).length === 0) ? {} : { state }),
+        ...timingOf(args)
+      });
+    } else if (name === 'animateLayout') {
+      const args = (modifier.args ?? {}) as AnimateLayoutOptions;
+      reports.push({
+        kind: 'animateLayout',
+        ...timingOf(args as MotionTiming),
+        ...(args.threshold === undefined ? {} : { threshold: args.threshold })
+      });
+    } else if (name === 'sharedElement') {
+      const args = modifier.args as SharedElementArgs;
+      reports.push({
+        kind: 'sharedElement',
+        name: args.name,
+        ...(args.morph === undefined ? {} : { morph: args.morph }),
+        ...timingOf(args)
+      });
+    }
+  }
+  return reports.length === 0 ? undefined : reports;
+}
+
+function timingOf(timing: MotionTiming): Omit<UiMotionReport, 'kind'> {
+  const easing =
+    timing.easing === undefined
+      ? undefined
+      : typeof timing.easing === 'string'
+        ? timing.easing
+        : (easingCss(timing.easing) ?? 'custom');
+  return {
+    ...(timing.duration === undefined ? {} : { duration: timing.duration }),
+    ...(easing === undefined ? {} : { easing }),
+    ...(timing.spring === undefined ? {} : { spring: timing.spring }),
+    ...(timing.delay === undefined ? {} : { delay: timing.delay }),
+    ...(timing.reducedMotion === undefined ? {} : { reducedMotion: timing.reducedMotion })
+  };
+}
+
+function channelsOf(state: MotionStateInput): UiMotionChannels {
+  const resolved = resolveMotionState(state);
+  const channels: UiMotionChannels = {};
+  for (const channel of MOTION_CHANNELS) {
+    if (resolved[channel] !== MOTION_REST[channel]) {
+      channels[channel] = resolved[channel];
+    }
+  }
+  return channels;
+}
+
+function isObservable(value: unknown): boolean {
+  return (
+    typeof value === 'object' && value !== null && typeof (value as { subscribe?: unknown }).subscribe === 'function'
+  );
+}

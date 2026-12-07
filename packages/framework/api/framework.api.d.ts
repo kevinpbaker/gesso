@@ -1016,6 +1016,7 @@ import {
   markInstant,
   markNow,
   measureSpan,
+  MotionChannel,
   MotionStateInput,
   MotionTiming,
   performanceMarksEnabled,
@@ -1084,6 +1085,26 @@ import {
   UiWheelController,
   VideoClock
 } from "gesso-core";
+type UiMotionChannels = Partial<Record<MotionChannel, number>>;
+interface UiMotionReport {
+  readonly kind: 'motion' | 'animateLayout' | 'sharedElement';
+  readonly initial?: UiMotionChannels;
+  readonly state?: UiMotionChannels | 'bound';
+  readonly duration?: string | number;
+  readonly easing?: string;
+  readonly spring?: string | UiSpringSpec;
+  readonly delay?: number;
+  readonly reducedMotion?: string;
+  readonly name?: string;
+  readonly morph?: string;
+  readonly threshold?: number;
+}
+declare function motionReports(modifiers: readonly {
+  readonly kind: {
+    readonly name: string;
+  };
+  readonly args: unknown;
+}[]): readonly UiMotionReport[] | undefined;
 interface UiNodeReport {
   readonly id: string;
   readonly type: string;
@@ -1101,6 +1122,7 @@ interface UiNodeReport {
   readonly beneath: readonly UiBeneathReport[];
   readonly semantics?: UiSemanticsReport;
   readonly interaction?: UiInteractionReport;
+  readonly motion?: readonly UiMotionReport[];
   readonly explanation: string;
   readonly source?: UiSourceLocation;
 }
@@ -3836,6 +3858,7 @@ declare class GessoRuntime {
   private beneathAtPointer;
   private pathOf;
   private sourceReport;
+  private motionOf;
   private interactionOf;
   private ownersOf;
   private propsOf;
@@ -4341,6 +4364,7 @@ export {
   MessageRef,
   MessageValue,
   MessageValues,
+  motionReports,
   mutate,
   MutateOptions,
   Mutation,
@@ -4478,6 +4502,8 @@ export {
   UiEnvironmentReport,
   UiFramePhase,
   UiInteractionReport,
+  UiMotionChannels,
+  UiMotionReport,
   UiNodeReport,
   UiOwnerInput,
   UiOwnerReport,
@@ -5020,6 +5046,7 @@ import {
   MessageRef,
   MessageValue,
   MessageValues,
+  motionReports,
   mutate,
   MutateOptions,
   Mutation,
@@ -5157,6 +5184,8 @@ import {
   UiEnvironmentReport,
   UiFramePhase,
   UiInteractionReport,
+  UiMotionChannels,
+  UiMotionReport,
   UiNodeReport,
   UiOwnerInput,
   UiOwnerReport,
@@ -5285,6 +5314,7 @@ export {
   MediaService,
   MemoryStorage,
   MessageFormatError,
+  motionReports,
   mutate,
   nativeInputIsland,
   NativeInputIsland,
@@ -5548,6 +5578,8 @@ export {
   type UiEnvironmentReport,
   type UiFramePhase,
   type UiInteractionReport,
+  type UiMotionChannels,
+  type UiMotionReport,
   type UiNodeReport,
   type UiOwnerInput,
   type UiOwnerReport,

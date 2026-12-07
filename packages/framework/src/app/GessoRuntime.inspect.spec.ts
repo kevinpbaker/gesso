@@ -9,8 +9,15 @@ import {
   darkTheme,
   defineModifier,
   hoverable,
+  animateLayout,
+  cubicBezier,
+  fade,
   interactive,
-  noKeyModifiers
+  motion,
+  noKeyModifiers,
+  scaleFrom,
+  sharedElement,
+  slideUp
 } from 'gesso-core';
 import { Component } from '../Component';
 import { Define } from '../decorators';
@@ -205,6 +212,47 @@ describe('inspectNode', () => {
     expect(mounted.runtime.inspectNode(plain).interaction).toBeUndefined();
   });
 
+  it('says how its motion modifiers move it, as written, for a handoff to write keyframes from', () => {
+    // A handoff wrote only a node's transitions: an entrance, a list
+    // row's layout animation and a shared element were lost, because the
+    // report named the modifiers and dropped what they were given.
+    const state = new BehaviorSubject<null>(null);
+    const mounted = mountRuntime(
+      Column(
+        {},
+        Box({
+          width: 10,
+          height: 10,
+          modifiers: [motion({ initial: [fade, slideUp(12)], duration: 'normal', easing: 'decelerate', delay: 120 })]
+        }),
+        Box({ width: 10, height: 10, modifiers: [motion({ state, spring: 'snappy', initial: scaleFrom(0.9) })] }),
+        Box({
+          width: 10,
+          height: 10,
+          modifiers: [animateLayout({ duration: 200, easing: cubicBezier(0.2, 0, 0, 1) })]
+        }),
+        Box({ width: 10, height: 10, modifiers: [sharedElement({ name: 'cover', duration: 'slow' })] }),
+        Box({ width: 10, height: 10 })
+      )
+    );
+    mounted.frame();
+    const [entrance, sprung, layout, shared, still] = collect(mounted.runtime.debugRoot().firstChild!);
+
+    expect(mounted.runtime.inspectNode(entrance!).motion).toEqual([
+      { kind: 'motion', initial: { opacity: 0, y: 12 }, duration: 'normal', easing: 'decelerate', delay: 120 }
+    ]);
+    expect(mounted.runtime.inspectNode(sprung!).motion).toEqual([
+      { kind: 'motion', initial: { scaleX: 0.9, scaleY: 0.9 }, state: 'bound', spring: 'snappy' }
+    ]);
+    expect(mounted.runtime.inspectNode(layout!).motion).toEqual([
+      { kind: 'animateLayout', duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+    ]);
+    expect(mounted.runtime.inspectNode(shared!).motion).toEqual([
+      { kind: 'sharedElement', name: 'cover', duration: 'slow' }
+    ]);
+    expect(mounted.runtime.inspectNode(still!).motion).toBeUndefined();
+  });
+
   it('reports what the node inherits and who provided it', () => {
     const mounted = mountRuntime(Column({ theme: darkTheme }, Box({ width: 10, height: 10 })));
     mounted.frame();
@@ -391,3 +439,10 @@ describe('formatNodeReport', () => {
     expect(printed).toContain('width = 120');
   });
 });
+
+/** A node and the siblings after it. */
+function collect(first: ReturnType<ReturnType<typeof mountRuntime>['runtime']['debugRoot']>): (typeof first)[] {
+  const nodes: (typeof first)[] = [];
+  for (let at: typeof first | null = first; at !== null; at = at.nextSibling) nodes.push(at);
+  return nodes;
+}
