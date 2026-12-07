@@ -1,4 +1,4 @@
-import { darkTheme, lightTheme, type UiTheme } from 'gesso-core';
+import { darkTheme, lightTheme, type UiMotion, type UiTheme } from 'gesso-core';
 
 /** A theme an agent asks for: the application's own, or the light or dark one it designs in. */
 export type AgentThemeName = 'app' | 'light' | 'dark';
@@ -11,6 +11,8 @@ export type AgentThemeName = 'app' | 'light' | 'dark';
 export interface DesignThemes {
   readonly light?: UiTheme;
   readonly dark?: UiTheme;
+  /** The motion vocabulary the design is timed by, when it is not the application's own. */
+  readonly motion?: UiMotion;
 }
 
 /**

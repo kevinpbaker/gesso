@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { Button, Column, colorToHex, darkColors, darkTheme, lightTheme, rgb8, type UiTheme } from 'gesso-core';
+import {
+  Button,
+  Column,
+  colorToHex,
+  darkColors,
+  darkTheme,
+  defineMotion,
+  lightTheme,
+  rgb8,
+  type UiTheme
+} from 'gesso-core';
 import { mountRuntime } from '../app/RuntimeTestUtils';
 import { resultText } from './AgentSurface';
 import type { DesignThemes } from './designedTheme';
-import { findTokens, type ThemeTokens } from './tokens';
+import { findTokens, motionTokens, type ThemeTokens } from './tokens';
 import { uiSurface, type UiHost } from './ui';
 
 /**
@@ -32,7 +42,9 @@ function screen(withTheme = true, designThemes?: () => DesignThemes) {
     applySemanticsAction: action => mounted.runtime.applySemanticsAction(action),
     key: () => {},
     flush: () => mounted.frame(),
-    ...(withTheme ? { theme: (at?: string) => mounted.runtime.themeAt(at) } : {}),
+    ...(withTheme
+      ? { theme: (at?: string) => mounted.runtime.themeAt(at), motion: (at?: string) => mounted.runtime.motionAt(at) }
+      : {}),
     ...(designThemes === undefined ? {} : { designThemes })
   };
   return uiSurface(() => host, { quietMs: 1, settleMs: 100 });
@@ -77,6 +89,25 @@ describe('tokens_view', () => {
     expect(resultText(light)).toContain('The light theme being designed in. Write these names');
     expect((dark.structuredContent as unknown as ThemeTokens).colors.primary).toBe(colorToHex(rgb8(0, 200, 150)));
     expect((own.structuredContent as unknown as ThemeTokens).colors.primary).toBe(colorToHex(orange));
+  });
+
+  it('reads the motion: durations, curves as CSS, and each spring with how long it takes to settle', async () => {
+    const result = await screen().call('tokens_view', {});
+    const { motion } = result.structuredContent as unknown as ThemeTokens;
+
+    expect(motion?.durations.normal).toBe(200);
+    expect(motion?.easings.standard).toBe('cubic-bezier(0.2, 0, 0, 1)');
+    expect(motion?.springs.snappy).toMatchObject({ stiffness: 220, damping: 24, mass: 1 });
+    expect(motion?.springs.snappy?.settleMs).toBeGreaterThan(200);
+    expect(motion?.springs.snappy?.css).toMatch(/^linear\(0, .*, 1\)$/);
+    expect(resultText(result)).toContain('motion: motion(), transition and animateLayout take the names');
+    expect(resultText(result)).toMatch(/ {4}snappy 220\/24\/1, \d+ ms/);
+  });
+
+  it('reads the motion being designed in, where the application designs in a vocabulary of its own', async () => {
+    const motion = defineMotion({ durations: { fast: 140 } });
+    const result = await screen(true, () => ({ light: lightTheme, motion })).call('tokens_view', {});
+    expect((result.structuredContent as unknown as ThemeTokens).motion?.durations.fast).toBe(140);
   });
 
   it('says so when the control named is not on the screen', async () => {
@@ -125,6 +156,9 @@ describe('tokens_view find', () => {
     expect(findTokens(tokens, { color: '#e53936' })[0]).toMatch(
       /^Colour: no theme colour is #e53936\. The nearest: danger #e53935/
     );
+    expect(findTokens({ ...tokens, motion: motionTokens(defineMotion({})) }, { duration: 250 })).toEqual([
+      'duration 250: not on the scale. The nearest: normal 200, slow 320, fast 120.'
+    ]);
     expect(findTokens(tokens, { spacing: 16, radius: 10 })).toEqual([
       'spacing 16: "medium".',
       'borderRadius 10: not on the scale. The nearest: medium 8, large 12.'

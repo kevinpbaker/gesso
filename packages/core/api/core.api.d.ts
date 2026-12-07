@@ -5853,6 +5853,7 @@ import {
   SpannedRuns,
   spannedRunsFor,
   spring,
+  springCurve,
   springIn,
   steps,
   SurfaceBoxUpdate,
@@ -5945,6 +5946,7 @@ import {
   UiShapeName,
   UiShapes,
   UiSpring,
+  UiSpringCurve,
   UiSpringExtensions,
   UiSpringOptions,
   UiSpringSpec,
@@ -7232,6 +7234,7 @@ export {
   spansDifferOnlyInPaint,
   splitMp3Frames,
   spring,
+  springCurve,
   springIn,
   Stack,
   stagger,
@@ -7599,6 +7602,7 @@ export {
   type UiShortcutStep,
   type UiShownAs,
   type UiSourceLocation,
+  type UiSpringCurve,
   type UiSpringOptions,
   type UiTextInput,
   type UiTextInputState,
@@ -8532,6 +8536,11 @@ declare class UiSpring extends UiAnimation<number> {
   };
 }
 declare function createTween<T>(cell: AnimatedCell<T>, to: T, options: UiTweenOptions): UiTween<T> | undefined;
+interface UiSpringCurve {
+  readonly durationMs: number;
+  readonly css: string;
+}
+declare function springCurve(spec: UiSpringSpec, points?: number): UiSpringCurve;
 type UiTransitionSpec = {
   readonly kind: 'tween';
   readonly duration: number | UiDurationToken;
@@ -10076,6 +10085,7 @@ export {
   SpannedRuns,
   spannedRunsFor,
   spring,
+  springCurve,
   springIn,
   steps,
   SurfaceBoxUpdate,
@@ -10168,6 +10178,7 @@ export {
   UiShapeName,
   UiShapes,
   UiSpring,
+  UiSpringCurve,
   UiSpringExtensions,
   UiSpringOptions,
   UiSpringSpec,

@@ -1,4 +1,13 @@
-import { colorToHex, type UiBoxShadow, type UiColor, type UiTheme } from 'gesso-core';
+import {
+  colorToHex,
+  easingCss,
+  springCurve,
+  type UiBoxShadow,
+  type UiColor,
+  type UiMotion,
+  type UiSpringSpec,
+  type UiTheme
+} from 'gesso-core';
 
 /**
  * A theme, as the design tokens an agent designs with.
@@ -28,6 +37,33 @@ export interface ThemeTokens {
   readonly units: { readonly pixelsPerInch: number; readonly rootFontSize: number };
   /** Token groups the application or a library added, by the name each was declared with. */
   readonly extensions: Readonly<Record<string, unknown>>;
+  /** The motion vocabulary, when the host reports it. */
+  readonly motion?: MotionTokens;
+}
+
+/** The motion's names and what each is: what `motion()`, `transition` and `animateLayout` take. */
+export interface MotionTokens {
+  /** Milliseconds. */
+  readonly durations: Readonly<Record<string, number>>;
+  /** As CSS: `cubic-bezier(0.2, 0, 0, 1)`; `custom` for a curve CSS cannot name. */
+  readonly easings: Readonly<Record<string, string>>;
+  /** The spring, how long it takes to come to rest, and that move as a CSS `linear()` curve. */
+  readonly springs: Readonly<Record<string, UiSpringSpec & { readonly settleMs: number; readonly css: string }>>;
+}
+
+export function motionTokens(motion: UiMotion): MotionTokens {
+  const springs: Record<string, MotionTokens['springs'][string]> = {};
+  for (const [name, spec] of Object.entries(motion.springs) as [string, UiSpringSpec][]) {
+    const curve = springCurve(spec);
+    springs[name] = { ...spec, settleMs: curve.durationMs, css: curve.css };
+  }
+  return {
+    durations: { ...motion.durations },
+    easings: Object.fromEntries(
+      Object.entries(motion.easings).map(([name, easing]) => [name, easingCss(easing) ?? 'custom'])
+    ),
+    springs
+  };
 }
 
 export interface TextStyleToken {
@@ -110,6 +146,23 @@ export function formatThemeTokens(tokens: ThemeTokens, which: string): string {
       `1mm = ${round(pixelsPerInch / 25.4)}px, 1rem = ${rootFontSize}px. To write one in these units, ` +
       "convert with the theme's: const { rem, inch, pt, mm } = lengths(theme.units) from gesso-core."
   );
+  if (tokens.motion !== undefined) {
+    const { durations, easings, springs } = tokens.motion;
+    lines.push(
+      '',
+      "motion: motion(), transition and animateLayout take the names (duration: 'normal', easing: 'decelerate', " +
+        "spring: 'snappy'). A spring has no duration of its own: it settles in about settleMs.",
+      `  durations (ms): ${inline(durations)}`,
+      '  easings:'
+    );
+    for (const [name, css] of Object.entries(easings)) {
+      lines.push(`    ${name} ${css}`);
+    }
+    lines.push('  springs: stiffness/damping/mass, settles in');
+    for (const [name, spring] of Object.entries(springs)) {
+      lines.push(`    ${name} ${spring.stiffness}/${spring.damping}/${spring.mass}, ${spring.settleMs} ms`);
+    }
+  }
   const extensions = Object.entries(tokens.extensions);
   if (extensions.length > 0) {
     lines.push('', 'extensions: token groups the application added.');
@@ -185,6 +238,8 @@ export interface TokenQuery {
   readonly color?: string;
   readonly spacing?: number;
   readonly radius?: number;
+  /** Milliseconds, as a CSS `transition` or an animation library writes one: 250. */
+  readonly duration?: number;
 }
 
 /** How many near tokens are named when none is the value. */
@@ -214,8 +269,15 @@ export function findTokens(tokens: ThemeTokens, query: TokenQuery): string[] {
     );
     lines.push(...findNumber('borderRadius', radii, query.radius));
   }
+  if (query.duration !== undefined) {
+    lines.push(
+      ...(tokens.motion === undefined
+        ? ['duration: this application does not report its motion.']
+        : findNumber('duration', tokens.motion.durations, query.duration))
+    );
+  }
   return lines.length === 0
-    ? ['Give a fontFamily, fontSize, fontWeight, lineHeight, color, spacing or radius to find.']
+    ? ['Give a fontFamily, fontSize, fontWeight, lineHeight, color, spacing, radius or duration to find.']
     : lines;
 }
 

@@ -7,6 +7,7 @@ import type {
   UiSemanticsAction,
   UiSemanticsMap,
   UiSemanticsRecord,
+  UiMotion,
   UiTheme
 } from 'gesso-core';
 
@@ -25,7 +26,7 @@ import {
 } from './AgentSurface';
 import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
 import { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT, type RenderRequest } from './render';
-import { findTokens, formatThemeTokens, themeTokens, type TokenQuery } from './tokens';
+import { findTokens, formatThemeTokens, motionTokens, themeTokens, type TokenQuery } from './tokens';
 import {
   changedOutline,
   describeRecord,
@@ -100,6 +101,8 @@ export interface UiHost {
    * `tokens_view` says it cannot answer.
    */
   theme?(at?: string): UiTheme | undefined;
+  /** The motion vocabulary in force at a node, as `theme`; without it, `tokens_view` gives no motion. */
+  motion?(at?: string): UiMotion | undefined;
   /** The themes the application designs in, if they are not its own; see `designedTheme`. */
   designThemes?(): DesignThemes;
   /**
@@ -310,7 +313,8 @@ const TOOLS: readonly AgentTool[] = [
     name: 'tokens_view',
     title: 'Read the design tokens',
     description:
-      "The theme's colours, type styles, corner radii, spacing scale and shadows, by name and value, as the screen " +
+      "The theme's colours, type styles, corner radii, spacing scale and shadows, and the motion's durations, curves " +
+      'and springs, by name and value, as the screen ' +
       'draws them. Read it before designing, and write the names rather than raw values. Name a control, by ref or ' +
       'by role and name, to read the theme where it is: part of a screen may have a theme of its own. Give find to ' +
       'look values up the other way, as read off an app or a CSS file: which text style is Poppins 12/400 at 1.2, ' +
@@ -331,7 +335,8 @@ const TOOLS: readonly AgentTool[] = [
             lineHeight: { type: 'number', description: 'Pixels, or a multiple of the size when under 4.' },
             color: { type: 'string', description: 'A hex colour: #e53935.' },
             spacing: { type: 'number', description: 'Pixels.' },
-            radius: { type: 'number', description: 'Pixels.' }
+            radius: { type: 'number', description: 'Pixels.' },
+            duration: { type: 'number', description: 'Milliseconds: 250.' }
           },
           additionalProperties: false
         }
@@ -797,7 +802,13 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
           if (theme === undefined) {
             return failure('The application has not drawn anything yet, so no theme is in force.');
           }
-          const tokens = themeTokens(theme);
+          const motion =
+            at !== undefined
+              ? ui.motion?.(at.id)
+              : args.theme === 'app'
+                ? ui.motion?.()
+                : (ui.designThemes?.().motion ?? ui.motion?.());
+          const tokens = { ...themeTokens(theme), ...(motion === undefined ? {} : { motion: motionTokens(motion) }) };
           if (typeof args.find === 'object' && args.find !== null) {
             const found = findTokens(tokens, args.find as TokenQuery);
             return {

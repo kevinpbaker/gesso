@@ -61,8 +61,10 @@ import {
   WAITS_UP_TO
 } from "../app.js";
 import {
+  UiMotion,
   UiSemanticsMap,
   UiSemanticsRecord,
+  UiSpringSpec,
   UiTheme
 } from "gesso-core";
 interface AgentGrant {
@@ -257,6 +259,15 @@ interface ThemeTokens {
     readonly rootFontSize: number;
   };
   readonly extensions: Readonly<Record<string, unknown>>;
+  readonly motion?: MotionTokens;
+}
+interface MotionTokens {
+  readonly durations: Readonly<Record<string, number>>;
+  readonly easings: Readonly<Record<string, string>>;
+  readonly springs: Readonly<Record<string, UiSpringSpec & {
+    readonly settleMs: number;
+    readonly css: string;
+  }>>;
 }
 interface TextStyleToken {
   readonly fontFamily: string;
@@ -393,6 +404,7 @@ import {
   UiChild,
   UiDevice,
   UiKeyModifiers,
+  UiMotion,
   UiNode,
   UiPointer,
   UiSemanticsAction,
@@ -621,6 +633,7 @@ type AgentThemeName = 'app' | 'light' | 'dark';
 interface DesignThemes {
   readonly light?: UiTheme;
   readonly dark?: UiTheme;
+  readonly motion?: UiMotion;
 }
 declare function designedTheme(asked: AgentThemeName | undefined, themes: DesignThemes, appTheme: () => UiTheme | undefined): {
   readonly theme: UiTheme;
@@ -746,6 +759,7 @@ interface UiHost {
   key(key: string, modifiers: UiKeyModifiers): void;
   flush(): void;
   theme?(at?: string): UiTheme | undefined;
+  motion?(at?: string): UiMotion | undefined;
   designThemes?(): DesignThemes;
   agentConfirmAt?(id: string): string | true | undefined;
   modalBound?(id: string): ((id: string) => boolean) | null;
@@ -3828,6 +3842,7 @@ declare class GessoRuntime {
   snapshotTree(): UiTreeSnapshot;
   private sendTree;
   themeAt(id?: string): UiTheme | undefined;
+  motionAt(id?: string): UiMotion | undefined;
   contentNode(): UiNode | undefined;
   agentConfirmAt(id: string): string | true | undefined;
   modalBound(id: string): ((id: string) => boolean) | null;

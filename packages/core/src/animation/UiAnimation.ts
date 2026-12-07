@@ -700,3 +700,41 @@ export function createTween<T>(cell: AnimatedCell<T>, to: T, options: UiTweenOpt
   }
   return new UiTween(cell, to, options, interpolate);
 }
+
+/** A spring's move from 0 to 1, as a design tool hands it off: see `springCurve`. */
+export interface UiSpringCurve {
+  /** How long it takes to come to rest, in milliseconds, to within a thousandth of the move. */
+  readonly durationMs: number;
+  /** The move as a CSS `linear()` easing over `durationMs`, overshoot included. */
+  readonly css: string;
+}
+
+/**
+ * A spring as a duration and a curve, for code that has no springs: a
+ * CSS transition, a keyframe animation, a tween library. Worked through
+ * from rest at 0 to 1, as `UiSpring` works it, and sampled at `points`
+ * even times. A spring with a start velocity, or a move of a few pixels,
+ * comes to rest sooner; this is the whole move's curve.
+ */
+export function springCurve(spec: UiSpringSpec, points = 32): UiSpringCurve {
+  const { stiffness, damping, mass } = spec;
+  const seconds = SPRING_STEP_MS / 1000;
+  const path: number[] = [0];
+  let position = 0;
+  let velocity = 0;
+  let at = 0;
+  while (at < SPRING_SETTLE_LIMIT_MS && !(Math.abs(position - 1) < 0.001 && Math.abs(velocity) < 0.01)) {
+    const acceleration = (-stiffness * (position - 1) - damping * velocity) / mass;
+    velocity += acceleration * seconds;
+    position += velocity * seconds;
+    at += SPRING_STEP_MS;
+    path.push(position);
+  }
+  path[path.length - 1] = 1;
+  const stops: string[] = [];
+  for (let index = 0; index <= points; index++) {
+    const value = path[Math.round((index / points) * (path.length - 1))]!;
+    stops.push(String(Math.round(value * 1000) / 1000));
+  }
+  return { durationMs: Math.round(at), css: `linear(${stops.join(', ')})` };
+}

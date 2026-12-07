@@ -12,11 +12,13 @@ export {
   UiSpring,
   UiTween,
   createTween,
+  springCurve,
   type AnimatedCell,
   type UiAnimationOptions,
   type UiKeyframeStop,
   type UiKeyframesOptions,
   type UiReducedMotionPolicy,
+  type UiSpringCurve,
   type UiSpringOptions,
   type UiTweenOptions
 } from './UiAnimation';

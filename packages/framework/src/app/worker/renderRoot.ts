@@ -548,6 +548,7 @@ export class RenderWorkerApp {
           },
           flush: () => this.clock?.flush(),
           theme: at => runtime.themeAt(at),
+          motion: at => runtime.motionAt(at),
           agentConfirmAt: id => runtime.agentConfirmAt(id),
           modalBound: id => runtime.modalBound(id),
           within: (id, ancestor) => runtime.within(id, ancestor),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AnimationDriver } from './AnimationDriver';
 import { interpolatorFor } from './Interpolate';
-import { UiSpring, UiTween, createTween, type AnimatedCell } from './UiAnimation';
+import { UiSpring, UiTween, createTween, springCurve, type AnimatedCell } from './UiAnimation';
 import { cubicBezier, easings, linear, steps } from './UiEasing';
 import { defaultMotion } from '../environment/UiMotion';
 
@@ -504,5 +504,27 @@ describe('a hidden document', () => {
     driver.advance(0);
     driver.advance(100);
     expect(target.value).toBeCloseTo(25, 6);
+  });
+});
+
+describe('springCurve', () => {
+  it('gives a spring the time it takes to settle and its move as a CSS curve, overshoot included', () => {
+    const snappy = springCurve({ stiffness: 220, damping: 24, mass: 1 });
+    const stiff = springCurve({ stiffness: 400, damping: 32, mass: 1 });
+    expect(snappy.durationMs).toBeGreaterThan(300);
+    expect(stiff.durationMs).toBeLessThan(snappy.durationMs);
+    const stops = /^linear\((.*)\)$/.exec(snappy.css)![1]!.split(', ').map(Number);
+    expect(stops).toHaveLength(33);
+    expect(stops[0]).toBe(0);
+    expect(stops.at(-1)).toBe(1);
+    // Under-damped: it passes 1 on its way to rest.
+    expect(Math.max(...stops)).toBeGreaterThan(1);
+  });
+
+  it('lands where UiSpring lands it, at the same time', () => {
+    const spec = { stiffness: 120, damping: 20, mass: 1 };
+    const cell = { value: 0 };
+    const spring = new UiSpring(cell, 1, { spring: spec, restDelta: 0.001 });
+    expect(Math.abs(springCurve(spec).durationMs - spring.totalMs)).toBeLessThan(50);
   });
 });

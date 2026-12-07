@@ -307,6 +307,7 @@ export class GessoApp {
       },
       flush: () => this.flushFrame(),
       theme: at => runtime.themeAt(at),
+      motion: at => runtime.motionAt(at),
       agentConfirmAt: id => runtime.agentConfirmAt(id),
       modalBound: id => runtime.modalBound(id),
       within: (id, ancestor) => runtime.within(id, ancestor),

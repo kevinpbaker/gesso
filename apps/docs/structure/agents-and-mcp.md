@@ -476,7 +476,7 @@ its channels, and offers them beside the channel and screen tools:
 | `library_overview` | Every component, one line each: what it is for, where it is from, how often used |
 | `library_search`   | The components a few words find, best first                                      |
 | `library_get`      | One in full: each input's type, default and meaning, and the files that use it   |
-| `tokens_view`      | The theme's colours, type styles, radii, spacing and shadows, by name and value  |
+| `tokens_view`      | The theme's colours, type, radii, spacing and shadows, and the motion, by name   |
 | `render_frame`     | A module drawn to a PNG at a width, in the app's own pixels                      |
 
 A component is a function whose first parameter is `Inputs<P>` and that
@@ -493,11 +493,15 @@ the instructions an agent gets when it connects tell it to. `tokens_view`
 is answered in the page, because a theme is a value in the running
 application: it reads the theme in force at a control, or at the
 application's outermost content when none is named, and tells the agent
-to write `backgroundColor="surface"` rather than the colour.
+to write `backgroundColor="surface"` rather than the colour. It gives the
+motion in force there too: each duration in milliseconds, each curve as
+CSS, and each spring with how long it settles in and its move as a CSS
+`linear()` curve, so a handoff can write a spring as a transition.
 
 An application that designs something other than itself, as a design
 editor designs its project, names the themes it designs in with
-`renderThemesWith` on its render root. Then `tokens_view` and
+`renderThemesWith` on its render root, and the motion it times them by
+as `motion` beside them. Then `tokens_view` and
 `render_frame` mean those when asked for no theme, the light one before
 the dark, because the editor's own chrome is not what the agent is
 designing; `theme: "app"` still asks for the application's own.

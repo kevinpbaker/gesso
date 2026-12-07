@@ -100,6 +100,7 @@ import {
   type UiSemanticsAction,
   type UiSourceLocation,
   type UiTheme,
+  type UiMotion,
   type UiFileDropMessage,
   dragSessionFor,
   type UiSemanticsBox,
@@ -1722,6 +1723,15 @@ export class GessoRuntime {
       return undefined;
     }
     return (node.environment ?? this.graph.buildNodeEnvironment(node)).get(UiEnvironmentKeys.theme);
+  }
+
+  /** The motion vocabulary in force at a node, as `themeAt` finds the theme. */
+  motionAt(id?: string): UiMotion | undefined {
+    const node = id === undefined ? this.contentNode() : this.graph.getNode(id);
+    if (node === undefined) {
+      return undefined;
+    }
+    return (node.environment ?? this.graph.buildNodeEnvironment(node)).get(UiEnvironmentKeys.motion);
   }
 
   /**
