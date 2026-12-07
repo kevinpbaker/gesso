@@ -12,6 +12,7 @@ import {
   FocusRingOptions,
   LayoutBox,
   MotionStateInput,
+  MotionTiming,
   ObjectFit,
   PaintSurface,
   Reactive,
@@ -1848,12 +1849,18 @@ declare function tourTarget(): TourTarget;
 declare const tourAnchor: ((args: string, key?: string | number) => import("gesso-core").UiModifier<string>) & {
   readonly kind: import("gesso-core").UiModifierKind<string>;
 };
+interface TourMotionReport {
+  readonly glide: MotionTiming;
+  readonly dim: MotionTiming;
+  readonly card: MotionTiming;
+}
 interface TourReport {
   readonly step: number | null;
   readonly steps: readonly TourStepReport[];
   target(at: number): UiNode | null;
   readonly node: UiNode;
   card(): UiNode | null;
+  readonly motion: TourMotionReport;
 }
 interface TourStepReport {
   readonly title: string;
@@ -2515,6 +2522,7 @@ export {
   type TourAdvance,
   type TourBlocks,
   type TourCard,
+  type TourMotionReport,
   type TourProps,
   type TourReport,
   type TourStep,

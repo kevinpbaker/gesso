@@ -17,6 +17,7 @@ import {
   defineModifier,
   fade,
   motion,
+  type MotionTiming,
   percent,
   Row,
   Text,
@@ -141,6 +142,27 @@ function nearestAnchor(name: string, from: UiNode): UiNode | null {
   return best;
 }
 
+/**
+ * How the tour moves, as named in the motion vocabulary: the hole and
+ * card glide to the next step, the dim fades in when it opens, and the
+ * card fades in at each step.
+ */
+const TOUR_MOTION = {
+  glide: { duration: 'normal', easing: 'standard' },
+  dim: { duration: 'slow', easing: 'decelerate' },
+  card: { duration: 'fast', easing: 'decelerate' }
+} as const satisfies TourMotionReport;
+
+/** How a tour moves, from `TourReport.motion`: what a design tool hands off with its steps. */
+export interface TourMotionReport {
+  /** The hole, and the card with it, moving from one step's target to the next's; the hole's corners too. */
+  readonly glide: MotionTiming;
+  /** The dim fading in as the tour opens. */
+  readonly dim: MotionTiming;
+  /** The card fading in at each step. */
+  readonly card: MotionTiming;
+}
+
 /** A tour as a design tool reads it, from `toursUnder`: its steps as plain data, and the step shown. */
 export interface TourReport {
   /** The step shown, from 0; null while the tour is closed. */
@@ -152,6 +174,8 @@ export interface TourReport {
   readonly node: UiNode;
   /** The card as it is shown now, in the overlay layer; null while no step shows. */
   card(): UiNode | null;
+  /** How it moves between steps, and in as it opens. */
+  readonly motion: TourMotionReport;
 }
 
 /** One step of a `TourReport`. */
@@ -554,7 +578,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           },
           ArrowLeft: content.back
         }),
-        modifiers: [motion({ initial: fade, duration: 'fast', easing: 'decelerate' }), laidOut(placed)]
+        modifiers: [motion({ initial: fade, ...TOUR_MOTION.card }), laidOut(placed)]
       },
       // Under the card, so the card covers the half of it inside the card and its two edges there.
       arrowNow.pipe(map(place => (place === null || !arrows() ? [] : [arrowFor(place)]))),
@@ -677,7 +701,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           map(color => [{ offsetX: 0, offsetY: 0, blurRadius: 0, spreadRadius: BEYOND, color }])
         ),
         hitTestable: false,
-        modifiers: [motion({ initial: fade, duration: 'slow', easing: 'decelerate' }), laidOut(placed)]
+        modifiers: [motion({ initial: fade, ...TOUR_MOTION.dim }), laidOut(placed)]
       }),
       blocker({ left: -BEYOND, top: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),
       blocker({ left: -BEYOND, bottom: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),
@@ -754,7 +778,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     const progress = internalState(0);
     const mine = { from, to, progress };
     glide = mine;
-    animations.animate(progress as unknown as { value: number }, 1, { duration: 'normal', easing: 'standard', clock });
+    animations.animate(progress as unknown as { value: number }, 1, { ...TOUR_MOTION.glide, clock });
     return progress.pipe(
       map(t => {
         if (t >= 1 && glide === mine) {
@@ -788,11 +812,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       animations.stop(radiusNow as unknown as { value: number });
       radiusNow.value = radius;
     } else {
-      animations.animate(radiusNow as unknown as { value: number }, radius, {
-        duration: 'normal',
-        easing: 'standard',
-        clock
-      });
+      animations.animate(radiusNow as unknown as { value: number }, radius, { ...TOUR_MOTION.glide, clock });
     }
     if (next.node === undefined) {
       // No target: the same dim, its hole shrunk to a point in the middle
@@ -882,6 +902,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     return {
       node: placeholder!,
       card: () => cardNode,
+      motion: TOUR_MOTION,
       step: step.current(),
       steps: all.map(each => ({
         title: each.title,

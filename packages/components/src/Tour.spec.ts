@@ -341,6 +341,12 @@ describe('Tour with named anchors', () => {
       { title: 'Again', anchor: null, side: 'bottom', padding: 0, blocks: 'outside', advance: 'next' },
       { title: 'That is all', side: 'bottom', padding: 6, blocks: 'outside', advance: 'next' }
     ]);
+    // How it moves, by the names it is played with: a handoff writes these.
+    expect(tour!.motion).toEqual({
+      glide: { duration: 'normal', easing: 'standard' },
+      dim: { duration: 'slow', easing: 'decelerate' },
+      card: { duration: 'fast', easing: 'decelerate' }
+    });
     expect(tour!.target(0)).toBe(compose);
     expect(tour!.target(1)).toBe(compose);
     expect(tour!.target(2)).toBeNull();
