@@ -1,7 +1,17 @@
 import { BehaviorSubject, map } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
-import { Box, Button, Column, EditableText, Text, lightTheme, type UiTextChangeEvent } from 'gesso-core';
+import {
+  Box,
+  Button,
+  Column,
+  EditableText,
+  Row,
+  Text,
+  lightTheme,
+  type UiNode,
+  type UiTextChangeEvent
+} from 'gesso-core';
 import { mountRuntime } from '../app/RuntimeTestUtils';
 import { createComponent } from '../createComponent';
 import { OverlayScope } from '../overlay/OverlayScope';
@@ -311,6 +321,36 @@ describe('a modal layer on the screen', () => {
     expect(snapshot).toContain('dialog "Add to Home Screen" [modal]');
     await text('ui_press', { name: 'Share' });
     expect(tool.value).toBe(1);
+  });
+
+  it('leaves in reach the controls inside a plain row it controls, as a tour card leaves the filters it lights', async () => {
+    const lit = new BehaviorSubject<UiNode | null>(null);
+    const mounted = mountRuntime(
+      Column(
+        Row(
+          { ref: node => lit.next(node) },
+          Button({ text: 'Fire In Fire Out' }),
+          Button({ text: 'Handled With Care' })
+        ),
+        Button({ text: 'Search' }),
+        Box({ role: 'dialog', label: 'Try one', states: ['modal'], controls: lit }, Button({ text: 'Next' }))
+      ),
+      {}
+    );
+    mounted.frame(0);
+    const host: UiHost = {
+      semanticsTree: () => mounted.runtime.semanticsTree(),
+      focusedNodeId: () => mounted.runtime.focusedNodeId(),
+      applySemanticsAction: action => mounted.runtime.applySemanticsAction(action),
+      key: () => {},
+      flush: () => mounted.frame(),
+      within: (id, ancestor) => mounted.runtime.within(id, ancestor)
+    };
+    const snapshot = resultText(await uiSurface(() => host, { quietMs: 1, settleMs: 100 }).call('ui_snapshot', {}));
+    expect(snapshot).toContain('button "Fire In Fire Out"');
+    expect(snapshot).toContain('button "Handled With Care"');
+    expect(snapshot).not.toContain('button "Search"');
+    expect(snapshot).toContain('button "Next"');
   });
 
   it('leaves out what is behind it, and will not act on it, as a person cannot', async () => {

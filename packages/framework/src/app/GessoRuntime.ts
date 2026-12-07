@@ -1777,6 +1777,24 @@ export class GessoRuntime {
   }
 
   /**
+   * Whether the node behind record `id` is inside the node `ancestor`
+   * (`UiHost.within`), through nodes with no record of their own.
+   */
+  within(id: string, ancestor: string): boolean {
+    const inside = this.graph.getNode(ancestor);
+    if (inside === undefined) return false;
+    for (
+      let node: UiNode | null | undefined =
+        this.graph.getNode(id) ?? this.graph.getNode(id.split(TEXT_RUN_ID_SEPARATOR)[0]);
+      node !== null && node !== undefined;
+      node = node.parent
+    ) {
+      if (node === inside) return true;
+    }
+    return false;
+  }
+
+  /**
    * The window as last drawn, as a PNG: all of it, a region of it, or the
    * box of the node behind a semantics record, in logical pixels. Drawn
    * at `scale` (default 1; at most the screen's own density). Only a

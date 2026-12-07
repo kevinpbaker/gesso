@@ -146,7 +146,8 @@ hole. `dim` is its colour, the theme's `scrim` by default.
 While the dim takes presses, the card is modal, as a dialog is, and it
 controls the target when the target can be pressed. So an agent's
 outline of what a person can reach lists the card and the target, and
-leaves out the page under the dim.
+leaves out the page under the dim. A target that is only layout, such
+as a row of filters, is listed by the controls in it.
 
 ## For a design tool
 

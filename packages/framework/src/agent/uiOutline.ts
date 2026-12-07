@@ -75,6 +75,15 @@ export const MOST_CHANGED_LINES = 120;
 export type ModalBound = (modal: string) => ((id: string) => boolean) | null;
 
 /**
+ * Whether the node behind record `id` is inside the node `ancestor`,
+ * however many nodes with no record of their own are between them. What
+ * finds the records a modal leaves in reach when what it `controls` is
+ * such a node: a plain row a `Tour` lights, whose buttons are records
+ * and the row is not.
+ */
+export type NodeWithin = (id: string, ancestor: string) => boolean;
+
+/**
  * The records a person can reach: everything, or, while a record marked
  * `modal` is open, that record, what is in it, the records it is inside
  * of, and what comes after it in the tree (a layer opened over it, such
@@ -85,7 +94,9 @@ export type ModalBound = (modal: string) => ((id: string) => boolean) | null;
  *
  * A modal record that `controls` another leaves that record, and what
  * is in it, in reach: a `Tour`'s card controls the element lit in its
- * hole, which a person can still press through the dim.
+ * hole, which a person can still press through the dim. With `within`,
+ * what it controls may be a node with no record of its own, such as a
+ * plain row of buttons: the records inside that node stay in reach.
  *
  * Any record can be modal: Gesso's `Dialog`, `Drawer` and
  * `CommandPalette` are, and so is a node given `states: ['modal']`, as a
@@ -99,7 +110,8 @@ export type ModalBound = (modal: string) => ((id: string) => boolean) | null;
  */
 export function reachableRecords(
   tree: UiSemanticsMap,
-  boundOf?: ModalBound
+  boundOf?: ModalBound,
+  within?: NodeWithin
 ): {
   readonly tree: UiSemanticsMap;
   readonly modal: UiSemanticsRecord | null;
@@ -136,7 +148,7 @@ export function reachableRecords(
       for (let at: string | null = record.id; at !== null; at = tree.get(at)?.parent ?? null) {
         if (at === spared) return true;
       }
-      return false;
+      return within?.(record.id, spared) === true;
     };
     let hid = false;
     for (let at = 0; at < place; at++) {
@@ -220,9 +232,10 @@ export function outlineScreen(
   focused: string | null,
   refOf: (id: string) => string,
   asks?: (id: string) => unknown,
-  boundOf?: ModalBound
+  boundOf?: ModalBound,
+  within?: NodeWithin
 ): OutlineScreen {
-  const reachable = reachableRecords(tree, boundOf);
+  const reachable = reachableRecords(tree, boundOf, within);
   return {
     lines: outlineLines(reachable.tree, focused, refOf, asks),
     modal: reachable.modal,

@@ -309,6 +309,7 @@ export class GessoApp {
       theme: at => runtime.themeAt(at),
       agentConfirmAt: id => runtime.agentConfirmAt(id),
       modalBound: id => runtime.modalBound(id),
+      within: (id, ancestor) => runtime.within(id, ancestor),
       capture: (area, scale) => runtime.capture(area, scale),
       agentContext: () => ({
         hidden: !runtime.isVisible(),

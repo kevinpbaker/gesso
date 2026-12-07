@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { UiSemanticsMap, UiSemanticsRecord } from 'gesso-core';
-import { changedOutline, MOST_CHANGED_LINES, outlineScreen, rememberOutline, scopeOutline } from './uiOutline';
+import {
+  changedOutline,
+  MOST_CHANGED_LINES,
+  outlineScreen,
+  reachableRecords,
+  rememberOutline,
+  scopeOutline
+} from './uiOutline';
 
 type Spec = Omit<UiSemanticsRecord, 'index' | 'parent' | 'role'> & {
   readonly parent?: string | null;
@@ -188,6 +195,27 @@ describe('a modal layer', () => {
     expect(lines).toContain('  - button "Fire In Fire Out" [fire]');
     expect(lines.join('\n')).not.toContain('Search');
     expect(lines).toContain('  - button "Next" [next]');
+  });
+
+  it('leaves in reach the records inside a plain node it controls, which has no record of its own', () => {
+    const TOUR = tree(
+      { id: 'root' },
+      { id: 'content', parent: 'root', role: 'main', label: 'Products' },
+      { id: 'fire', parent: 'content', role: 'button', label: 'Fire In Fire Out' },
+      { id: 'care', parent: 'content', role: 'button', label: 'Handled With Care' },
+      { id: 'search', parent: 'content', role: 'textbox', label: 'Search' },
+      { id: 'layer', parent: 'root' },
+      { id: 'card', parent: 'layer', role: 'dialog', label: 'Try one', states: ['modal'], controls: 'row' },
+      { id: 'next', parent: 'card', role: 'button', label: 'Next' }
+    );
+    // The row of filters is drawn, and lit, but is only layout: no record.
+    const inRow = new Set(['fire', 'care']);
+    const kept = [
+      ...reachableRecords(TOUR, undefined, (id, ancestor) => ancestor === 'row' && inRow.has(id)).tree.keys()
+    ];
+    expect(kept).toEqual(expect.arrayContaining(['fire', 'care', 'card', 'next']));
+    expect(kept).not.toContain('search');
+    expect([...reachableRecords(TOUR).tree.keys()]).not.toContain('fire');
   });
 
   it('holds only its own part of the window when it is open in one, as a dialog in a design tool’s frame is', () => {

@@ -236,7 +236,8 @@ declare function connectWebMcp(app: {
 }, options?: WebMcpOptions): Promise<() => void>;
 declare function confirmInWindow(request: AgentConfirmation): AgentAnswer;
 type ModalBound = (modal: string) => ((id: string) => boolean) | null;
-declare function reachableRecords(tree: UiSemanticsMap, boundOf?: ModalBound): {
+type NodeWithin = (id: string, ancestor: string) => boolean;
+declare function reachableRecords(tree: UiSemanticsMap, boundOf?: ModalBound, within?: NodeWithin): {
   readonly tree: UiSemanticsMap;
   readonly modal: UiSemanticsRecord | null;
   readonly behind: ReadonlyMap<string, UiSemanticsRecord>;
@@ -357,6 +358,7 @@ export {
   type McpServerInfo,
   type ModalBound,
   type ModelContextLike,
+  type NodeWithin,
   type NotedError,
   type RenderDependencies,
   type RenderRequest,
@@ -747,6 +749,7 @@ interface UiHost {
   designThemes?(): DesignThemes;
   agentConfirmAt?(id: string): string | true | undefined;
   modalBound?(id: string): ((id: string) => boolean) | null;
+  within?(id: string, ancestor: string): boolean;
   render?(request: RenderRequest): Promise<AgentToolResult>;
   capture?(area: {
     readonly x: number;
@@ -3758,6 +3761,7 @@ declare class GessoRuntime {
   contentNode(): UiNode | undefined;
   agentConfirmAt(id: string): string | true | undefined;
   modalBound(id: string): ((id: string) => boolean) | null;
+  within(id: string, ancestor: string): boolean;
   capture(area: {
     readonly x: number;
     readonly y: number;

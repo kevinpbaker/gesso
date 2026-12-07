@@ -115,6 +115,12 @@ export interface UiHost {
    * Optional; without it, every modal layer holds the whole window.
    */
   modalBound?(id: string): ((id: string) => boolean) | null;
+  /**
+   * Whether the node behind record `id` is inside the node `ancestor`,
+   * through nodes with no record of their own. Optional; without it, a
+   * modal leaves in reach only a record it controls and that record's own.
+   */
+  within?(id: string, ancestor: string): boolean;
   /** Draws a module of the project to a PNG; see `renderModule`. Optional, as `theme` is. */
   render?(request: RenderRequest): Promise<AgentToolResult>;
   /**
@@ -548,7 +554,8 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
         ui.focusedNodeId(),
         id => refs.refOf(id),
         ui.agentConfirmAt === undefined ? undefined : id => ui.agentConfirmAt!(id),
-        ui.modalBound === undefined ? undefined : id => ui.modalBound!(id)
+        ui.modalBound === undefined ? undefined : id => ui.modalBound!(id),
+        ui.within === undefined ? undefined : (id, ancestor) => ui.within!(id, ancestor)
       );
       const current = wholeOutline(screen);
       if (current === previous || Date.now() - start >= settleMs) {
@@ -635,7 +642,11 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     ui.flush();
     const tree = ui.semanticsTree();
     // A control behind an open modal layer takes no input from a person, so none from an agent either.
-    const reachable = reachableRecords(tree, ui.modalBound === undefined ? undefined : id => ui.modalBound!(id));
+    const reachable = reachableRecords(
+      tree,
+      ui.modalBound === undefined ? undefined : id => ui.modalBound!(id),
+      ui.within === undefined ? undefined : (id, ancestor) => ui.within!(id, ancestor)
+    );
     const hidden = typeof args.ref === 'string' ? tree.get(refs.idOf(args.ref)) : undefined;
     const cover = hidden === undefined ? undefined : reachable.behind.get(hidden.id);
     if (hidden !== undefined && cover !== undefined) {
