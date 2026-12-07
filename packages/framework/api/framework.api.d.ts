@@ -1001,6 +1001,7 @@ import {
 } from "rxjs";
 import {
   AnimatedCell,
+  AnimateLayoutOptions,
   AnimationDriver,
   BoxProps,
   CanvasHost,
@@ -2610,6 +2611,19 @@ declare class RouterOutlet extends Component {
   transition: InputCell<RouteTransition | undefined>;
   render(): UiChild;
 }
+interface AnimatedListProps {
+  children?: UiChild | readonly UiChild[];
+  enter?: MotionStateInput;
+  exit?: MotionStateInput;
+  timing?: MotionTiming;
+  layout?: AnimateLayoutOptions | false;
+  direction?: 'column' | 'row';
+  gap?: number;
+  width?: UiLength | number;
+  height?: UiLength | number;
+  exitTimeout?: number;
+}
+declare function AnimatedList(inputs: Inputs<AnimatedListProps>, ctx: ComponentContext): UiChild;
 interface PresenceProps {
   children?: UiChild | readonly UiChild[];
   enter?: MotionStateInput;
@@ -4244,6 +4258,8 @@ declare function createApp(options?: CreateAppOptions): WorkerApp;
 export {
   ActionCause,
   ActionEntry,
+  AnimatedList,
+  AnimatedListProps,
   AnimateOptions,
   AnimationService,
   AppLogicEndpoint,
@@ -4928,6 +4944,8 @@ import {
 import {
   ActionCause,
   ActionEntry,
+  AnimatedList,
+  AnimatedListProps,
   AnimateOptions,
   AnimationService,
   AppLogicEndpoint,
@@ -5242,6 +5260,7 @@ import {
 } from "./createApp.js";
 export {
   AgentActivityService,
+  AnimatedList,
   AnimationService,
   APPLICATION_WORKER,
   applyPatch,
@@ -5416,6 +5435,7 @@ export {
   type ActionEntry,
   type AgentActivityEntry,
   type AgentOutcome,
+  type AnimatedListProps,
   type AnimateOptions,
   type AppLogicEndpoint,
   type AudioAction,

@@ -156,10 +156,40 @@ for it. That is exactly what a screen transition, a dialog and a toast
 want, and it is exactly the wrong shape for a **row leaving a list**,
 where the neighbours have to close the gap behind it.
 
-There is no exit animation for a list row today. What a list wants is
-[`animateLayout`](/appearance/motion) on the rows that stay, so the gap
-closes as a movement, and the row itself going on the frame it is
-removed.
+## A list: `AnimatedList`
+
+`AnimatedList` is the same keyed bookkeeping laid out in the flow. A row
+that stops appearing keeps its slot, where it was, for as long as its
+`exit` runs; then it goes, and the rows after it move up into the gap as
+a movement, by [`animateLayout`](/appearance/motion). A row that arrives
+pushes its neighbours aside the same way, and enters from `enter`.
+
+```ts
+createComponent(AnimatedList, {
+  enter: [fade, slideUp(8)],
+  exit: fade,
+  timing: { duration: 'normal' },
+  gap: 8,
+  children: rows.pipe(map(list => list.map(row => Row({ key: row.id }, Text({ text: row.title })))))
+});
+```
+
+| Prop          | Type                            | Default    | What it does                                              |
+| ------------- | ------------------------------- | ---------- | --------------------------------------------------------- |
+| `children`    | `UiChild \| UiChild[]`          | none       | The keyed rows. One that stops appearing leaves in place  |
+| `enter`       | `MotionStateInput`              | none       | Where a row starts. Omitted means it just appears         |
+| `exit`        | `MotionStateInput`              | none       | Where a row goes in its slot. Omitted, the gap closes now |
+| `timing`      | `MotionTiming`                  | none       | One timing serves both; `delay` may be a `stagger`        |
+| `layout`      | `AnimateLayoutOptions \| false` | a spring   | How the rows that stay move to their places               |
+| `direction`   | `'column' \| 'row'`             | `'column'` | Down the page, or across it                               |
+| `gap`         | `number`                        | none       | Space between rows                                        |
+| `exitTimeout` | `number`                        | `2000`     | A ceiling on how long a row may take to leave             |
+
+Each row is two boxes around what it is given: the outer one moves with
+the layout and the inner one enters and leaves, since one box cannot
+hold two modifiers that both write its transform. A row on its way out
+takes no presses. Rows must be keyed: without a key a row is its
+position, and removing one reads as the last row leaving.
 
 `RouterOutlet` takes an optional `transition` and renders its chain
 through `Presence` when it is given one. With none, which is the

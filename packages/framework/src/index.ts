@@ -197,6 +197,7 @@ export {
 } from './router/RouterService';
 export { RouteState } from './router/RouteState';
 export { RouterOutlet } from './router/RouterOutlet';
+export { AnimatedList, type AnimatedListProps } from './AnimatedList';
 export { Presence, type PresenceProps } from './Presence';
 export {
   route,

@@ -15,6 +15,7 @@ import {
   type UiSemanticsReport
 } from './NodeReport';
 import { motionReports, withPresenceExit, type UiMotionReport } from './MotionReport';
+import { AnimatedList } from '../AnimatedList';
 import { Presence } from '../Presence';
 import type { ComponentHost } from '../ComponentHost';
 import {
@@ -2601,9 +2602,15 @@ export class GessoRuntime {
     if (motion === undefined) {
       return {};
     }
-    // A layer Presence shows leaves by Presence's exit, which its motion is given only once it is leaving.
-    const shownBy = this.componentAbove(node);
-    return { motion: shownBy?.component === Presence ? withPresenceExit(motion, shownBy.suppliedInputs().get('exit')) : motion };
+    // A layer Presence shows, or a row AnimatedList shows (in the box
+    // that moves with the layout), leaves by the component's exit, which
+    // its motion is given only once it is leaving.
+    const layerOf = this.componentAbove(node);
+    const rowOf = node.parent === null ? undefined : this.componentAbove(node.parent);
+    const shownBy = layerOf?.component === Presence ? layerOf : rowOf?.component === AnimatedList ? rowOf : undefined;
+    return {
+      motion: shownBy === undefined ? motion : withPresenceExit(motion, shownBy.suppliedInputs().get('exit'))
+    };
   }
 
   /**

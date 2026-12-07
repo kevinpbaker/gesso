@@ -1,4 +1,4 @@
-import { BehaviorSubject, type Observable } from 'rxjs';
+import { map, type Observable } from 'rxjs';
 
 import {
   Box,
@@ -7,12 +7,10 @@ import {
   type MotionStateInput,
   type MotionTiming,
   type UiChild,
-  type UiElement,
-  type UiLength,
-  UiEnvironmentKeys
+  type UiLength
 } from 'gesso-core';
-import { AnimationService } from './app/AnimationService';
 import type { ComponentContext, Inputs } from './FunctionComponent';
+import { keptWhileLeaving, type KeptEntry } from './keptWhileLeaving';
 
 /**
  * Keeps a child on screen while it leaves.
@@ -49,7 +47,8 @@ import type { ComponentContext, Inputs } from './FunctionComponent';
  * for as long as the transition lasts — and it is why this is the
  * right shape for a route outlet, a dialog and a toast, and the wrong
  * shape for a row leaving a list, where the neighbours must close the
- * gap behind it. A list wants `animateLayout` on the rows that stay.
+ * gap behind it. A list wants `AnimatedList`, which keeps a leaving
+ * row in its slot by the same bookkeeping (`keptWhileLeaving`).
  */
 export interface PresenceProps {
   /**
@@ -117,40 +116,17 @@ export interface PresenceProps {
   exitTimeout?: number;
 }
 
-/** One child that is on screen: its definition, and whether it is going. */
-interface PresenceEntry {
-  readonly key: string;
-  child: UiChild;
-  leaving: boolean;
-  /** Bumped when a child comes back before it finished leaving. */
-  generation: number;
-}
-
-const DEFAULT_EXIT_TIMEOUT_MS = 2000;
-
 export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): UiChild {
-  /** What is on screen, departing children first; drawn in that order unless `leaving` is `over`. */
-  let entries: PresenceEntry[] = [];
-  /** In `wait` mode, the children held back until the screen is clear. */
-  let held: PresenceEntry[] | null = null;
-  /** Each exit's fallback, called off by the function kept here. */
-  const timers = new Map<string, () => void>();
-  const animations = ctx.inject(AnimationService);
-  // On the clock where it is drawn: a slowed or paused exit is not cut
-  // short by a fallback counting real time.
-  const clock = ctx.environment(UiEnvironmentKeys.clock);
-  const output = new BehaviorSubject<readonly UiChild[]>([]);
-  let disposed = false;
+  const kept = keptWhileLeaving(ctx, {
+    children: inputs.children,
+    hasExit: () => inputs.exit.value !== undefined,
+    mode: () => inputs.mode.value,
+    exitTimeout: () => inputs.exitTimeout.value,
+    // Departing children first, drawn in that order unless `leaving` is `over`.
+    place: 'first'
+  });
 
-  const clearTimer = (key: string): void => {
-    const timer = timers.get(key);
-    if (timer !== undefined) {
-      timer();
-      timers.delete(key);
-    }
-  };
-
-  const layerFor = (entry: PresenceEntry): UiChild =>
+  const layerFor = (entry: KeptEntry): UiChild =>
     Box(
       {
         key: entry.key,
@@ -173,117 +149,22 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
             ...inputs.timing.value,
             initial: inputs.enter.value,
             state: entry.leaving ? (inputs.exit.value ?? null) : null,
-            onSettled: entry.leaving ? () => settle(entry) : undefined
+            onSettled: entry.leaving ? () => kept.settle(entry) : undefined
           })
         ]
       },
       entry.child
     );
 
-  const emit = (): void => {
-    if (!disposed) {
+  const layers = kept.entries.pipe(
+    map(entries => {
       const ordered =
         inputs.leaving.value === 'over'
           ? [...entries.filter(entry => !entry.leaving), ...entries.filter(entry => entry.leaving)]
           : entries;
-      output.next(ordered.map(layerFor));
-    }
-  };
-
-  /** A child has finished leaving, so it may finally be dropped. */
-  const settle = (entry: PresenceEntry): void => {
-    const index = entries.indexOf(entry);
-    if (!entry.leaving || index === -1) {
-      return;
-    }
-    clearTimer(entry.key);
-    entries.splice(index, 1);
-    releaseHeld();
-    emit();
-  };
-
-  /**
-   * `wait` mode lets its arrivals in once the last departure is over,
-   * which is the only moment they can be built without overlapping
-   * what they replace.
-   */
-  const releaseHeld = (): void => {
-    if (held === null || entries.some(entry => entry.leaving)) {
-      return;
-    }
-    entries.push(...held);
-    held = null;
-  };
-
-  const armTimeout = (entry: PresenceEntry): void => {
-    clearTimer(entry.key);
-    timers.set(
-      entry.key,
-      animations.after(
-        inputs.exitTimeout.value ?? DEFAULT_EXIT_TIMEOUT_MS,
-        () => {
-          timers.delete(entry.key);
-          settle(entry);
-        },
-        { clock }
-      )
-    );
-  };
-
-  const apply = (children: UiChild | readonly UiChild[] | undefined): void => {
-    const next = normalize(children);
-    const wanted = new Set(next.map(child => child.key));
-    // Anything still wanted is refreshed in place, so a child that came
-    // back mid-exit keeps its node — and its scroll position, and its
-    // component's state — rather than being rebuilt from nothing.
-    const staying: PresenceEntry[] = [];
-    for (const { key, child } of next) {
-      const existing = entries.find(entry => entry.key === key) ?? held?.find(entry => entry.key === key);
-      if (existing === undefined) {
-        staying.push({ key, child, leaving: false, generation: 0 });
-        continue;
-      }
-      if (existing.leaving) {
-        clearTimer(key);
-        existing.leaving = false;
-        existing.generation++;
-      }
-      existing.child = child;
-      staying.push(existing);
-    }
-    const hasExit = inputs.exit.value !== undefined;
-    const leaving = hasExit ? entries.filter(entry => entry.leaving || !wanted.has(entry.key)) : [];
-    for (const entry of leaving) {
-      if (!entry.leaving) {
-        entry.leaving = true;
-        armTimeout(entry);
-      }
-    }
-    for (const entry of entries) {
-      if (!wanted.has(entry.key) && !leaving.includes(entry)) {
-        clearTimer(entry.key);
-      }
-    }
-    if (inputs.mode.value === 'wait' && leaving.length > 0) {
-      entries = leaving;
-      held = staying;
-    } else {
-      entries = [...leaving, ...staying];
-      held = null;
-    }
-    emit();
-  };
-
-  const subscription = inputs.children.subscribe(children => apply(children));
-
-  ctx.onUnmount(() => {
-    disposed = true;
-    subscription.unsubscribe();
-    for (const key of timers.keys()) {
-      clearTimer(key);
-    }
-    output.complete();
-  });
+      return ordered.map(layerFor);
+    })
+  );
 
   return Box(
     {
@@ -294,36 +175,6 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
       width: inputs.width.value ?? percent(100),
       height: inputs.height.value ?? percent(100)
     },
-    output as Observable<readonly UiChild[]>
+    layers as Observable<readonly UiChild[]>
   );
-}
-
-/** A child list flattened and keyed, with the empties dropped. */
-function normalize(children: UiChild | readonly UiChild[] | undefined): readonly { key: string; child: UiChild }[] {
-  if (children === undefined || children === null) {
-    return [];
-  }
-  const list = Array.isArray(children) ? (children as readonly UiChild[]) : [children as UiChild];
-  const keyed: { key: string; child: UiChild }[] = [];
-  for (const [index, child] of list.entries()) {
-    if (child === undefined || child === null) {
-      continue;
-    }
-    keyed.push({ key: keyOf(child, index), child });
-  }
-  return keyed;
-}
-
-/**
- * A child's identity: its own `key` when it has one, its position
- * otherwise.
- *
- * Both shapes are read because both appear here — a plain element
- * carries its key in `props`, and a component element carries it
- * beside them.
- */
-function keyOf(child: UiChild, index: number): string {
-  const element = child as Partial<UiElement> & { key?: unknown };
-  const declared = (element.props as { key?: unknown } | undefined)?.key ?? element.key;
-  return declared === undefined || declared === null ? `#${index}` : String(declared);
 }

@@ -22,6 +22,7 @@ import {
   slideUp,
   transform
 } from 'gesso-core';
+import { AnimatedList } from '../AnimatedList';
 import { Component } from '../Component';
 import { Define } from '../decorators';
 import { createComponent } from '../createComponent';
@@ -340,6 +341,38 @@ describe('inspectNode', () => {
     walk(mounted.runtime.debugRoot());
     expect(mounted.runtime.inspectNode(layer!).motion).toEqual([
       { kind: 'motion', initial: { opacity: 0, y: 8 }, exit: { opacity: 0 }, duration: 'normal' }
+    ]);
+  });
+
+  it("says a row AnimatedList shows moves with the layout and leaves in its slot by the list's exit", () => {
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 200 },
+        createComponent(AnimatedList, {
+          enter: fade,
+          exit: [fade, slideUp(8)],
+          timing: { duration: 'fast', delay: stagger(0, { each: 'fast' }) },
+          children: [Text({ key: 'a', text: 'Row' })]
+        })
+      )
+    );
+    mounted.frame();
+    const reports: unknown[] = [];
+    const walk = (node: UiNode): void => {
+      const motion = mounted.runtime.inspectNode(node).motion;
+      if (motion !== undefined) reports.push(...motion);
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) walk(child);
+    };
+    walk(mounted.runtime.debugRoot());
+    expect(reports).toEqual([
+      { kind: 'animateLayout' },
+      {
+        kind: 'motion',
+        initial: { opacity: 0 },
+        exit: { opacity: 0, y: 8 },
+        duration: 'fast',
+        stagger: { index: 0, each: 'fast' }
+      }
     ]);
   });
 
