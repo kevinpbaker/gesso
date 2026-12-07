@@ -172,6 +172,24 @@ describe('a modal layer', () => {
     );
   });
 
+  it('leaves in reach what it controls, as a tour card leaves the element lit in its hole', () => {
+    const TOUR = tree(
+      { id: 'root' },
+      { id: 'content', parent: 'root', role: 'main', label: 'Products' },
+      { id: 'filters', parent: 'content', role: 'group', label: 'Quality filters' },
+      { id: 'fire', parent: 'filters', role: 'button', label: 'Fire In Fire Out' },
+      { id: 'search', parent: 'content', role: 'textbox', label: 'Search' },
+      { id: 'layer', parent: 'root' },
+      { id: 'card', parent: 'layer', role: 'dialog', label: 'Try one', states: ['modal'], controls: 'filters' },
+      { id: 'next', parent: 'card', role: 'button', label: 'Next' }
+    );
+    const lines = scopeOutline(screen(TOUR), {}).split('\n');
+    expect(lines).toContain('- group "Quality filters" [filters]');
+    expect(lines).toContain('  - button "Fire In Fire Out" [fire]');
+    expect(lines.join('\n')).not.toContain('Search');
+    expect(lines).toContain('  - button "Next" [next]');
+  });
+
   it('holds only its own part of the window when it is open in one, as a dialog in a design tool’s frame is', () => {
     const BOARD = tree(
       { id: 'root' },

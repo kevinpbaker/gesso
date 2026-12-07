@@ -51,17 +51,22 @@ pointing at nothing.
 | `body`     | A sentence or two under the title                                                                    |
 | `side`     | `'bottom'` (default), `'top'`, `'start'` or `'end'`: the side of the target the card is on           |
 | `padding`  | Room around this step's target, in place of the tour's `padding`: `0` for a bar at the window's edge |
+| `radius`   | The corner radius of this step's hole, in place of the tour's `radius`: `999` for a round chip       |
+| `blocks`   | What this step's dim takes presses from, in place of the tour's `blocks`                             |
 
 ## Props
 
-| Prop           | Default  | What it does                                                             |
-| -------------- | -------- | ------------------------------------------------------------------------ |
-| `steps`        | none     | The steps, in order                                                      |
-| `step`         | none     | The step shown, from 0, for an application that owns it; `null` hides it |
-| `defaultStep`  | `0`      | The step it starts at, for a tour that owns its own                      |
-| `onStepChange` | none     | Called with the step it asks for, and `null` when it ends                |
-| `padding`      | `8`      | Room between the target and the edge of the lit hole, in pixels          |
-| `doneLabel`    | `'Done'` | The last step's button                                                   |
+| Prop           | Default   | What it does                                                             |
+| -------------- | --------- | ------------------------------------------------------------------------ |
+| `steps`        | none      | The steps, in order                                                      |
+| `step`         | none      | The step shown, from 0, for an application that owns it; `null` hides it |
+| `defaultStep`  | `0`       | The step it starts at, for a tour that owns its own                      |
+| `onStepChange` | none      | Called with the step it asks for, and `null` when it ends                |
+| `padding`      | `8`       | Room between the target and the edge of the lit hole, in pixels          |
+| `radius`       | theme     | The corner radius of the hole; the theme's sheet radius when not given   |
+| `blocks`       | `outside` | What the dim takes presses from: `outside`, `all` or `none`              |
+| `dim`          | `scrim`   | The colour of the dim                                                    |
+| `doneLabel`    | `'Done'`  | The last step's button                                                   |
 
 Like every stateful control, it is controlled by `step` and
 `onStepChange` together, and owns its own step otherwise: a `<Tour
@@ -89,6 +94,19 @@ the target itself, in the hole, can still be pressed. The card has the
 keyboard while it is open: Escape ends the tour, as its ✕ (End tour) does for the pointer, and the arrow keys
 step through it.
 
+`blocks` says what the dim takes presses from, for the tour or for one
+step. `outside`, the default, is the above: the target can be pressed,
+nothing else. `all` takes presses on the target too, for a step that
+only explains it. `none` takes none, and the dim is only a picture. The
+hole's corners take the step's `radius`, else the tour's, else the
+theme's sheet radius, and glide from one step's to the next with the
+hole. `dim` is its colour, the theme's `scrim` by default.
+
+While the dim takes presses, the card is modal, as a dialog is, and it
+controls the target when the target can be pressed. So an agent's
+outline of what a person can reach lists the card and the target, and
+leaves out the page under the dim.
+
 ## For a design tool
 
 `toursUnder(root)` lists the tours drawn under a node, and `toursChanged` says when one is mounted or unmounted: each one's steps
@@ -114,7 +132,10 @@ target; that Next glides the hole, the same dim, part way and then
 onto the next target, Back moves it back, a step with no target
 centres its card and shrinks the hole to a point in the middle of the
 last target, and Done ends the tour, reporting each step asked for; that Escape ends it; and that a `null` step shows nothing.
-A second set points steps at `tourAnchor` names inside a component of
+A third set presses through each `blocks`, reads a step's radius over
+the tour's and the dim's colour, and reads the card's `modal` state and
+the target it controls; the outline spec checks that a modal record
+leaves what it controls in reach. A second set points steps at `tourAnchor` names inside a component of
 their own, draws one screen twice with each copy's tour on its own
 copy's elements, waits for a named element drawn later, and reads the
 steps back with `toursUnder`. A layout spec checks that `placement: 'over'` lays a node over its

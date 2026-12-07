@@ -329,13 +329,84 @@ describe('Tour with named anchors', () => {
     expect(heard).toBeGreaterThan(0);
     expect(tour!.step).toBe(0);
     expect(tour!.steps).toEqual([
-      { title: 'Write a message', body: 'Start one here.', anchor: 'compose', side: 'top', padding: 6 },
-      { title: 'Again', anchor: null, side: 'bottom', padding: 0 },
-      { title: 'That is all', side: 'bottom', padding: 6 }
+      {
+        title: 'Write a message',
+        body: 'Start one here.',
+        anchor: 'compose',
+        side: 'top',
+        padding: 6,
+        blocks: 'outside'
+      },
+      { title: 'Again', anchor: null, side: 'bottom', padding: 0, blocks: 'outside' },
+      { title: 'That is all', side: 'bottom', padding: 6, blocks: 'outside' }
     ]);
     expect(tour!.target(0)).toBe(compose);
     expect(tour!.target(1)).toBe(compose);
     expect(tour!.target(2)).toBeNull();
     listening.unsubscribe();
+  });
+});
+
+describe('Tour’s dim', () => {
+  const press = (ui: ReturnType<typeof mount>['ui'], x: number, y: number) => {
+    ui.fireEvent.pointerDown(x, y);
+    ui.fireEvent.pointerUp(x, y);
+    ui.frame();
+  };
+
+  it('takes presses on the target too when it blocks all, and none when it blocks none', () => {
+    const all = mount({ blocks: 'all' });
+    press(all.ui, 70, 40);
+    press(all.ui, 70, 220);
+    expect(all.pressed).toEqual([]);
+    const none = mount({ blocks: 'none' });
+    press(none.ui, 70, 40);
+    press(none.ui, 70, 220);
+    expect(none.pressed).toEqual(['compose', 'archive']);
+  });
+
+  it('takes a step’s own blocks in place of the tour’s', () => {
+    const first = tourTarget();
+    const pressed: string[] = [];
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20 },
+        Button({ ref: first.ref, width: 100, height: 40, text: 'Compose', onClick: () => pressed.push('compose') }),
+        createComponent(Tour, { blocks: 'all', steps: [{ target: first, title: 'Try it', blocks: 'outside' }] })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    press(ui, 70, 40);
+    expect(pressed).toEqual(['compose']);
+  });
+
+  it('rounds its hole by the step’s radius, else the tour’s, and dims in the colour given', () => {
+    const { ui } = mount({ radius: 12, dim: 'rgba(0, 0, 0, 0.7)' });
+    const hole = holeOf(ui.allNodes());
+    expect(hole.properties.get('borderRadius')).toBe(12);
+    expect((hole.properties.get('boxShadows') as { color: unknown }[])[0]!.color).toBe('rgba(0, 0, 0, 0.7)');
+    const round = tourTarget();
+    const second = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20 },
+        Button({ ref: round.ref, width: 100, height: 40, text: 'Chip' }),
+        createComponent(Tour, { radius: 12, steps: [{ target: round, title: 'A chip', radius: 999 }] })
+      ),
+      { width: 400, height: 300 }
+    );
+    second.frame();
+    expect(holeOf(second.allNodes()).properties.get('borderRadius')).toBe(999);
+  });
+
+  it('is modal but for its target, so an outline of what can be reached leaves out the page under the dim', () => {
+    const { ui } = mount();
+    const card = ui.getByRole('dialog', { name: 'Write a message' });
+    expect(card.properties.get('states')).toEqual(['modal']);
+    expect(card.properties.get('controls')).toBe(ui.getByRole('button', { name: 'Compose' }));
+    const all = mount({ blocks: 'all' }).ui.getByRole('dialog', { name: 'Write a message' });
+    expect(all.properties.get('controls')).toBeNull();
+    const none = mount({ blocks: 'none' }).ui.getByRole('dialog', { name: 'Write a message' });
+    expect(none.properties.get('states')).toEqual([]);
   });
 });

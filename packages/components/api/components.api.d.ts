@@ -1850,6 +1850,8 @@ interface TourStepReport {
   readonly anchor?: string | null;
   readonly side: 'bottom' | 'top' | 'start' | 'end';
   readonly padding: number;
+  readonly blocks: TourBlocks;
+  readonly radius?: number;
 }
 declare const toursChanged: Observable<void>;
 declare function toursUnder(root: UiNode): readonly TourReport[];
@@ -1859,13 +1861,19 @@ interface TourStep {
   readonly body?: string;
   readonly side?: 'bottom' | 'top' | 'start' | 'end';
   readonly padding?: number;
+  readonly radius?: number;
+  readonly blocks?: TourBlocks;
 }
+type TourBlocks = 'outside' | 'all' | 'none';
 interface TourProps {
   readonly steps?: readonly TourStep[];
   step?: number | null;
   defaultStep?: number | null;
   onStepChange?: (step: number | null) => void;
   padding?: number;
+  radius?: number;
+  blocks?: TourBlocks;
+  dim?: UiColorValue;
   doneLabel?: string;
   modal?: boolean;
 }
@@ -2462,6 +2470,7 @@ export {
   type TooltipArgs,
   type TooltipModifierOptions,
   type TooltipProps,
+  type TourBlocks,
   type TourProps,
   type TourReport,
   type TourStep,

@@ -22,6 +22,7 @@ import {
   Text,
   UiEnvironmentKeys,
   type UiChild,
+  type UiColorValue,
   type UiNode,
   type UiNodeRef
 } from 'gesso-core';
@@ -155,6 +156,9 @@ export interface TourStepReport {
   readonly side: 'bottom' | 'top' | 'start' | 'end';
   /** The room around its target, its own or the tour's. */
   readonly padding: number;
+  readonly blocks: TourBlocks;
+  /** The hole's corner radius, its own or the tour's; absent for the theme's. */
+  readonly radius?: number;
 }
 
 /** Every tour mounted, by its placeholder, with how to read it. */
@@ -192,7 +196,19 @@ export interface TourStep {
   readonly side?: 'bottom' | 'top' | 'start' | 'end';
   /** Room around this step's target, in place of the tour's `padding`: 0 for a bar at a window's edge, whose room would light what is beside it. */
   readonly padding?: number;
+  /** The corner radius of this step's hole, in place of the tour's `radius`: 999 for a round chip. */
+  readonly radius?: number;
+  /** What this step's dim takes presses from, in place of the tour's `blocks`. */
+  readonly blocks?: TourBlocks;
 }
+
+/**
+ * What the dim takes presses from. `outside`, the default: everything
+ * but the target, which can still be pressed in the hole. `all`: the
+ * target too, for a step that only explains it. `none`: nothing, the
+ * dim is only a picture and the whole page can be used.
+ */
+export type TourBlocks = 'outside' | 'all' | 'none';
 
 export interface TourProps {
   readonly steps?: readonly TourStep[];
@@ -207,6 +223,12 @@ export interface TourProps {
   onStepChange?: (step: number | null) => void;
   /** Room between the target and the edge of the lit hole around it, in pixels. Default 8. */
   padding?: number;
+  /** The corner radius of the hole. Default the theme's sheet radius. */
+  radius?: number;
+  /** What the dim takes presses from; see `TourBlocks`. Default `outside`. */
+  blocks?: TourBlocks;
+  /** The colour of the dim. Default the theme's `scrim`. */
+  dim?: UiColorValue;
   /** The last step's button. Default "Done". */
   doneLabel?: string;
   /**
@@ -251,6 +273,8 @@ const BEYOND = 10000;
  */
 export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild {
   const padding = input(inputs.padding, 8);
+  const blocks = input<TourBlocks>(inputs.blocks, 'outside');
+  const dimColor = input<UiColorValue>(inputs.dim, 'scrim');
   const say = wordsFor(ctx);
   const doneLabel = orWord(inputs.doneLabel, say('gesso.tour.done'));
   const modal = input(inputs.modal, true);
@@ -262,6 +286,15 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   const hole = useOverlay(ctx, 'tour-dim');
   const card = useOverlay(ctx, 'tour-card');
   const tokens = themeTokenCell(controlTokens);
+  /** The theme's sheet radius, the hole's when neither the tour nor the step gives one. */
+  let sheetRadius = 0;
+  ctx.effect(
+    tokens.select(t => t.radius.sheet),
+    radius => (sheetRadius = radius)
+  );
+  /** What the step shown blocks, and its hole's radius, which glides with the hole. */
+  const blocksNow = internalState<TourBlocks>('outside');
+  const radiusNow = internalState(0);
   const step = controlled<number | null>({
     component: 'Tour',
     name: 'step',
@@ -373,6 +406,11 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         borderRadius: tokens.select(t => t.radius.sheet),
         boxShadows: 'large',
         role: 'dialog',
+        // Modal while the dim takes presses, as a dialog is, but for the element lit in the hole when it can be
+        // pressed: an outline of what a person can reach lists the card and that element, and not the page under the
+        // dim.
+        states: blocksNow.pipe(map(now => (now === 'none' ? [] : ['modal' as const]))),
+        controls: blocksNow.pipe(map(now => (now === 'outside' ? shownNode : null))),
         label: current.title,
         description: current.body ?? '',
         // The card's home for the keyboard, as a dialog's is, without a
@@ -437,22 +475,27 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
    * screen that take the presses the dim would let through.
    */
   const dim = (): UiChild => {
-    const blocker = (edges: Record<string, number>) =>
-      Box({ position: 'absolute', ...edges, onPointerDown: () => {}, onWheel: () => {} });
+    const outside = blocksNow.pipe(map(now => now !== 'none'));
+    const blocker = (edges: Record<string, number>, takes: Observable<boolean>) =>
+      Box({ position: 'absolute', ...edges, hitTestable: takes, onPointerDown: () => {}, onWheel: () => {} });
     return Box(
       { position: 'relative', width: percent(100), height: percent(100), hitTestable: false },
       Box({
         width: percent(100),
         height: percent(100),
-        borderRadius: tokens.select(t => t.radius.sheet),
-        boxShadows: [{ offsetX: 0, offsetY: 0, blurRadius: 0, spreadRadius: BEYOND, color: 'scrim' }],
+        borderRadius: radiusNow,
+        boxShadows: dimColor.pipe(
+          map(color => [{ offsetX: 0, offsetY: 0, blurRadius: 0, spreadRadius: BEYOND, color }])
+        ),
         hitTestable: false,
         modifiers: [motion({ initial: fade, duration: 'slow', easing: 'decelerate' })]
       }),
-      blocker({ left: -BEYOND, top: -BEYOND, width: 2 * BEYOND, height: BEYOND }),
-      blocker({ left: -BEYOND, bottom: -BEYOND, width: 2 * BEYOND, height: BEYOND }),
-      blocker({ left: -BEYOND, top: 0, bottom: 0, width: BEYOND }),
-      blocker({ right: -BEYOND, top: 0, bottom: 0, width: BEYOND })
+      blocker({ left: -BEYOND, top: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),
+      blocker({ left: -BEYOND, bottom: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),
+      blocker({ left: -BEYOND, top: 0, bottom: 0, width: BEYOND }, outside),
+      blocker({ right: -BEYOND, top: 0, bottom: 0, width: BEYOND }, outside),
+      // Over the hole itself, for a step that only explains its target.
+      blocker({ left: 0, top: 0, right: 0, bottom: 0 }, blocksNow.pipe(map(now => now === 'all')))
     );
   };
 
@@ -550,6 +593,18 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     const current = steps()[next.at]!;
     gapNow = current.padding ?? padding.value;
     const gap = gapNow;
+    blocksNow.value = current.blocks ?? blocks.value;
+    const radius = current.radius ?? inputs.radius.value ?? sheetRadius;
+    if (was === null) {
+      animations.stop(radiusNow as unknown as { value: number });
+      radiusNow.value = radius;
+    } else {
+      animations.animate(radiusNow as unknown as { value: number }, radius, {
+        duration: 'normal',
+        easing: 'standard',
+        clock
+      });
+    }
     if (next.node === undefined) {
       // No target: the same dim, its hole shrunk to a point in the middle
       // of where it was, and the card in the middle.
@@ -604,7 +659,9 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         ...(each.body === undefined ? {} : { body: each.body }),
         ...(each.target === undefined ? {} : { anchor: typeof each.target === 'string' ? each.target : null }),
         side: each.side ?? 'bottom',
-        padding: each.padding ?? padding.value
+        padding: each.padding ?? padding.value,
+        blocks: each.blocks ?? blocks.value,
+        ...((each.radius ?? inputs.radius.value) === undefined ? {} : { radius: (each.radius ?? inputs.radius.value)! })
       })),
       target: at => {
         const target = all[at]?.target;

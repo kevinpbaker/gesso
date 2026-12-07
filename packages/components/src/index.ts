@@ -199,6 +199,7 @@ export {
   tourTarget,
   toursChanged,
   toursUnder,
+  type TourBlocks,
   type TourProps,
   type TourReport,
   type TourStep,

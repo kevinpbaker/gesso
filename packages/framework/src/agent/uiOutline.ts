@@ -83,6 +83,10 @@ export type ModalBound = (modal: string) => ((id: string) => boolean) | null;
  * focus, so an outline that listed it would offer controls nobody can
  * use.
  *
+ * A modal record that `controls` another leaves that record, and what
+ * is in it, in reach: a `Tour`'s card controls the element lit in its
+ * hole, which a person can still press through the dim.
+ *
  * Any record can be modal: Gesso's `Dialog`, `Drawer` and
  * `CommandPalette` are, and so is a node given `states: ['modal']`, as a
  * mock draws a dialog in place. The tree is in document order, which is
@@ -125,10 +129,20 @@ export function reachableRecords(
     for (let up = modal.parent; up !== null; up = tree.get(up)?.parent ?? null) {
       above.add(up);
     }
+    // What the modal record controls stays in reach: a tour's card controls the element lit in its hole.
+    const spared = modal.controls;
+    const isSpared = (record: UiSemanticsRecord): boolean => {
+      if (spared === undefined) return false;
+      for (let at: string | null = record.id; at !== null; at = tree.get(at)?.parent ?? null) {
+        if (at === spared) return true;
+      }
+      return false;
+    };
     let hid = false;
     for (let at = 0; at < place; at++) {
       const record = records[at]!;
       if (above.has(record.id) || behind.has(record.id) || (inBound !== null && !inBound(record.id))) continue;
+      if (isSpared(record)) continue;
       behind.set(record.id, modal);
       hid = true;
     }
