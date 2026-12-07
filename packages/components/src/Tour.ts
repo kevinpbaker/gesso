@@ -1,8 +1,20 @@
-import { combineLatest, map, of, switchMap, type Observable, type Subscription } from 'rxjs';
+import {
+  combineLatest,
+  distinctUntilChanged,
+  filter,
+  map,
+  of,
+  startWith,
+  Subject,
+  switchMap,
+  type Observable,
+  type Subscription
+} from 'rxjs';
 
 import {
   Box,
   Column,
+  defineModifier,
   fade,
   motion,
   percent,
@@ -51,10 +63,129 @@ export function tourTarget(): TourTarget {
   return { node, ref: drawn => (node.value = drawn) };
 }
 
+/** The elements that answer to each anchor name, in the order they took it. */
+const anchors = new Map<string, Set<UiNode>>();
+/** The names whose elements changed: one taken, given up, or laid out for the first time. */
+const anchorsMoved = new Subject<string>();
+
+/**
+ * Names an element for a tour to point at, from anywhere: a step whose
+ * `target` is the name shows it, with no ref passed down from the
+ * screen to the component that draws it.
+ *
+ * ```tsx
+ * <row modifiers={[tourAnchor('quality-filters')]}>…</row>
+ * <Tour steps={[{ target: 'quality-filters', title: 'Quality filters' }]} />
+ * ```
+ *
+ * A name names a thing, as an app's walkthrough anchors do, and
+ * several elements may hold it: a screen drawn twice, as a design
+ * tool's board draws one screen at several steps, holds each name once
+ * per copy. A tour takes the holder nearest to it in the tree, the one
+ * in its own copy of the screen; between two holders as near, the one
+ * that took the name first.
+ */
+export const tourAnchor = defineModifier<string>({
+  name: 'tourAnchor',
+  attach(host, name) {
+    const node = host.node;
+    let holders = anchors.get(name);
+    if (holders === undefined) {
+      holders = new Set();
+      anchors.set(name, holders);
+    }
+    holders.add(node);
+    anchorsMoved.next(name);
+    // Said again once it is laid out: an element takes its modifiers before it is placed in its parent, when no tour
+    // can tell whether it is the nearest holder.
+    let placed = false;
+    const stop = host.onLayout(() => {
+      if (placed) return;
+      placed = true;
+      anchorsMoved.next(name);
+    });
+    host.own(() => {
+      stop();
+      const all = anchors.get(name);
+      all?.delete(node);
+      if (all?.size === 0) anchors.delete(name);
+      anchorsMoved.next(name);
+    });
+  }
+});
+
+/** The element holding an anchor name nearest to `from` in the tree; null when none holds it beside `from`. */
+function nearestAnchor(name: string, from: UiNode): UiNode | null {
+  const holders = anchors.get(name);
+  if (holders === undefined) return null;
+  const depth = new Map<UiNode, number>();
+  let up = 0;
+  for (let at: UiNode | null = from; at !== null; at = at.parent) depth.set(at, up++);
+  let best: UiNode | null = null;
+  let bestDepth = Infinity;
+  for (const node of holders) {
+    for (let at: UiNode | null = node; at !== null; at = at.parent) {
+      const shared = depth.get(at);
+      if (shared === undefined) continue;
+      if (shared < bestDepth) {
+        best = node;
+        bestDepth = shared;
+      }
+      break;
+    }
+  }
+  return best;
+}
+
+/** A tour as a design tool reads it, from `toursUnder`: its steps as plain data, and the step shown. */
+export interface TourReport {
+  /** The step shown, from 0; null while the tour is closed. */
+  readonly step: number | null;
+  readonly steps: readonly TourStepReport[];
+  /** The element step `at` points at now, as the tour finds it; null for none drawn, or a step with no target. */
+  target(at: number): UiNode | null;
+}
+
+/** One step of a `TourReport`. */
+export interface TourStepReport {
+  readonly title: string;
+  readonly body?: string;
+  /** The anchor name it points at; null for a `tourTarget()`, and absent for a step with no target. */
+  readonly anchor?: string | null;
+  readonly side: 'bottom' | 'top' | 'start' | 'end';
+  /** The room around its target, its own or the tour's. */
+  readonly padding: number;
+}
+
+/** Every tour mounted, by its placeholder, with how to read it. */
+const tours = new Map<UiNode, () => TourReport>();
+const toursMoved = new Subject<void>();
+
+/** Says when a tour is mounted or unmounted, for a design tool that reads them with `toursUnder`. */
+export const toursChanged: Observable<void> = toursMoved;
+
+/**
+ * The tours drawn under `root`, in no set order: for a design tool that
+ * draws each step of a screen's walkthrough, lists the steps, or hands
+ * them off to code. Plain data but for `target`.
+ */
+export function toursUnder(root: UiNode): readonly TourReport[] {
+  const found: TourReport[] = [];
+  for (const [node, read] of tours) {
+    if (within(node, root)) found.push(read());
+  }
+  return found;
+}
+
 /** One stop on a tour: what it points at, and what it says there. */
 export interface TourStep {
-  /** The element it shows. Without one, the card sits in the middle of the screen, over a plain dim. */
-  readonly target?: TourTarget;
+  /**
+   * The element it shows: a `tourTarget()`, or the name a `tourAnchor`
+   * gave it. Without one, the card sits in the middle of the screen,
+   * over a plain dim. A named element not drawn yet is waited for, as a
+   * target is.
+   */
+  readonly target?: TourTarget | string;
   readonly title: string;
   readonly body?: string;
   /** The side of the target the card opens on. Default `bottom`; `start` and `end` follow the reading direction. */
@@ -143,6 +274,8 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   let placeholder: UiNode | null = null;
   /** The card's node while focus is kept in it. */
   let trapped: UiNode | null = null;
+  /** The element the step shown points at, once it is drawn. */
+  let shownNode: UiNode | null = null;
   /** The card's node, while it is drawn. The overlay keeps the same node from step to step. */
   let cardNode: UiNode | null = null;
   /** The step a tour that is not modal last gave the keyboard for, so it is given once a step. */
@@ -163,6 +296,17 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   const steps = (): readonly TourStep[] => inputs.steps.value ?? [];
   const go = (to: number | null): void => step.change(to === null || to < 0 || to >= steps().length ? null : to);
 
+  /** A step target's element: a target's cell, or the nearest holder of a name, followed as holders come and go. */
+  const nodeOf = (target: TourTarget | string): Observable<UiNode | null> =>
+    typeof target !== 'string'
+      ? target.node
+      : anchorsMoved.pipe(
+          filter(name => name === target),
+          startWith(target),
+          map(() => (placeholder === null ? null : nearestAnchor(target, placeholder))),
+          distinctUntilChanged()
+        );
+
   /** The step shown, with its target's node: null for none shown, undefined for a step that has no target. */
   const shown: Observable<{ at: number; node: UiNode | null | undefined } | null> = combineLatest([
     inputs.steps,
@@ -173,9 +317,10 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       if (at === null || current === undefined) {
         return of(null);
       }
-      return current.target === undefined
-        ? of({ at, node: undefined })
-        : current.target.node.pipe(map(node => ({ at, node })));
+      if (current.target === undefined) {
+        return of({ at, node: undefined });
+      }
+      return nodeOf(current.target).pipe(map(node => ({ at, node })));
     })
   );
 
@@ -203,7 +348,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         // person was working, if that is in the step's target. On the next turn: a ref fires before the overlay
         // holding the card is in the tree, where focus would be refused.
         given = opened;
-        const target = current.target?.node.value ?? null;
+        const target = shownNode;
         setTimeout(() => {
           if (given !== opened || cardNode !== node) return;
           const place = working;
@@ -389,6 +534,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   };
 
   const show = (next: { at: number; node: UiNode | null | undefined } | null): void => {
+    shownNode = next?.node ?? null;
     if (next === null || next.node === null) {
       // Closed, or its target not drawn yet: nothing over the page until it is.
       card.hide();
@@ -449,7 +595,36 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     release();
   });
 
-  return Box({ position: 'absolute', width: 0, height: 0, ref: node => (placeholder = node) });
+  const report = (): TourReport => {
+    const all = steps();
+    return {
+      step: step.current(),
+      steps: all.map(each => ({
+        title: each.title,
+        ...(each.body === undefined ? {} : { body: each.body }),
+        ...(each.target === undefined ? {} : { anchor: typeof each.target === 'string' ? each.target : null }),
+        side: each.side ?? 'bottom',
+        padding: each.padding ?? padding.value
+      })),
+      target: at => {
+        const target = all[at]?.target;
+        if (target === undefined || placeholder === null) return null;
+        return typeof target === 'string' ? nearestAnchor(target, placeholder) : target.node.value;
+      }
+    };
+  };
+
+  return Box({
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    ref: node => {
+      if (placeholder !== null) tours.delete(placeholder);
+      placeholder = node;
+      if (node !== null) tours.set(node, report);
+      toursMoved.next();
+    }
+  });
 }
 
 /** Whether `node` is `ancestor` or under it, in the tree as it is now: false for a node taken out of it. */

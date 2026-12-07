@@ -15,15 +15,38 @@ person sees it, or to show a design's walkthrough as it would run.
 
 ## Naming what a step points at
 
-A step points at a `tourTarget()`, given to the element as its `ref`.
-It is a cell rather than the element itself because a component runs
-before the refs of what it draws are called: the step learns where its
-element is once it is drawn, and a step whose element is not drawn yet
-waits for it rather than pointing at nothing.
+A step points at an element in one of two ways.
+
+**By name**, from anywhere. Give the element the `tourAnchor` modifier
+with a name, and give the step that name as its `target`:
+
+```tsx
+// Inside the component that draws the filters, however deep.
+<row modifiers={[tourAnchor('quality-filters')]}>…</row>
+
+// On the screen.
+<Tour steps={[{ target: 'quality-filters', title: 'Quality filters' }]} />
+```
+
+Nothing is passed down from the screen to the component that draws
+the element, which is how an app's walkthrough anchors work: the
+anchor sits in the template, and the walkthrough names it. Several
+elements may hold one name, as a screen drawn twice holds each of its
+names twice. A tour takes the holder nearest to it in the tree, the one
+in its own copy of the screen, and between two as near, the one that
+took the name first.
+
+**By ref**, for an element the screen draws itself. A `tourTarget()`,
+given to the element as its `ref`, is a cell rather than the element
+because a component runs before the refs of what it draws are called.
+
+Either way, the step learns where its element is once it is drawn, and
+a step whose element is not drawn yet waits for it rather than
+pointing at nothing.
 
 | Step field | What it does                                                                                         |
 | ---------- | ---------------------------------------------------------------------------------------------------- |
-| `target`   | The element it shows. Without one, the card is centred over a plain dim                              |
+| `target`   | The element it shows: a `tourAnchor` name or a `tourTarget()`. Without one, the card is centred      |
 | `title`    | The card's heading, and its name for a screen reader                                                 |
 | `body`     | A sentence or two under the title                                                                    |
 | `side`     | `'bottom'` (default), `'top'`, `'start'` or `'end'`: the side of the target the card is on           |
@@ -66,6 +89,14 @@ the target itself, in the hole, can still be pressed. The card has the
 keyboard while it is open: Escape ends the tour, as its ✕ (End tour) does for the pointer, and the arrow keys
 step through it.
 
+## For a design tool
+
+`toursUnder(root)` lists the tours drawn under a node, and `toursChanged` says when one is mounted or unmounted: each one's steps
+as plain data (title, body, the anchor name it points at, side and
+padding), the step shown, and `target(at)`, the element a step points
+at now. A design tool draws every step of a walkthrough from it, lists
+the steps, or hands them off as an app's walkthrough definition.
+
 ## Inside an OverlayScope
 
 A tour drawn inside an [`OverlayScope`](/layout/positioning-and-overlays#the-overlay-layer)
@@ -83,6 +114,9 @@ target; that Next glides the hole, the same dim, part way and then
 onto the next target, Back moves it back, a step with no target
 centres its card and shrinks the hole to a point in the middle of the
 last target, and Done ends the tour, reporting each step asked for; that Escape ends it; and that a `null` step shows nothing.
-A layout spec checks that `placement: 'over'` lays a node over its
+A second set points steps at `tourAnchor` names inside a component of
+their own, draws one screen twice with each copy's tour on its own
+copy's elements, waits for a named element drawn later, and reads the
+steps back with `toursUnder`. A layout spec checks that `placement: 'over'` lays a node over its
 anchor, grown by the offset. The spec beside the example walks it to
 the end and starts it again.

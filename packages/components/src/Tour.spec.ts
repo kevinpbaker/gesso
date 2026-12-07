@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { Button, Column, type UiNode } from 'gesso-core';
-import { createComponent, StartingInputs } from 'gesso-framework';
+import { map } from 'rxjs';
+
+import { Button, Column, Row, type UiChild, type UiNode } from 'gesso-core';
+import { createComponent, internalState, StartingInputs } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Tour, tourTarget, type TourProps } from './Tour';
+import { Tour, tourAnchor, tourTarget, toursChanged, toursUnder, type TourProps } from './Tour';
 
 /**
  * A 400 by 300 screen with two buttons to point at, the first at 20, 20
@@ -231,5 +233,109 @@ describe('Tour', () => {
   it('is not shown at all with no step', () => {
     const { ui } = mount({ defaultStep: null });
     expect(ui.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Tour with named anchors', () => {
+  /** A toolbar drawn by a component of its own, its buttons named for a tour with no ref passed down. */
+  function Toolbar(): UiChild {
+    return Column(
+      { gap: 140 },
+      Button({ width: 100, height: 40, text: 'Compose', modifiers: [tourAnchor('compose')] }),
+      Button({ width: 100, height: 40, text: 'Archive', modifiers: [tourAnchor('archive')] })
+    );
+  }
+  const steps = [
+    { target: 'compose', title: 'Write a message' },
+    { target: 'archive', title: 'Clear it away' }
+  ];
+
+  it('points at an element named inside another component', () => {
+    const ui = renderTest(
+      Column({ width: 400, height: 300, padding: 20 }, createComponent(Toolbar, {}), createComponent(Tour, { steps })),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    expect(ui.getLayout(holeOf(ui.allNodes()))).toEqual({ x: 12, y: 12, width: 116, height: 56 });
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    for (let i = 0, time = 1000; i < 40; i++) ui.frame((time += 16));
+    expect(ui.getLayout(holeOf(ui.allNodes()))).toEqual({ x: 12, y: 200 - 8, width: 116, height: 56 });
+  });
+
+  it('takes the holder of a name in its own copy of a screen drawn twice', () => {
+    const copy = (step: number) =>
+      Column(
+        { width: 200, height: 300, padding: 20 },
+        createComponent(Toolbar, {}),
+        createComponent(StartingInputs, { of: { Tour: { step } }, children: createComponent(Tour, { steps }) })
+      );
+    const ui = renderTest(Row({ width: 400, height: 300 }, copy(0), copy(1)), { width: 400, height: 300 });
+    ui.frame();
+    const holes = ui
+      .allNodes()
+      .filter(node => Array.isArray(node.properties.get('boxShadows')) && node.properties.get('hitTestable') === false)
+      .map(node => ui.getLayout(node));
+    expect(holes).toContainEqual({ x: 12, y: 12, width: 116, height: 56 });
+    expect(holes).toContainEqual({ x: 212, y: 200 - 8, width: 116, height: 56 });
+  });
+
+  it('waits for a named element that is not drawn yet', () => {
+    const shown = internalState(false);
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20 },
+        shown.pipe(
+          map(on =>
+            on ? [Button({ width: 100, height: 40, text: 'Compose', modifiers: [tourAnchor('compose')] })] : []
+          )
+        ),
+        createComponent(Tour, { steps: [{ target: 'compose', title: 'Write a message' }] })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    expect(ui.queryByRole('dialog')).toBeNull();
+    shown.value = true;
+    ui.frame();
+    ui.frame();
+    expect(ui.queryByRole('dialog', { name: 'Write a message' })).not.toBeNull();
+    expect(ui.getLayout(holeOf(ui.allNodes()))).toEqual({ x: 12, y: 12, width: 116, height: 56 });
+  });
+
+  it('reports its steps and their targets to a design tool, and says when it comes', () => {
+    let heard = 0;
+    const listening = toursChanged.subscribe(() => heard++);
+    const first = tourTarget();
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20 },
+        Button({ ref: first.ref, width: 100, height: 40, text: 'Compose', modifiers: [tourAnchor('compose')] }),
+        createComponent(Tour, {
+          padding: 6,
+          steps: [
+            { target: 'compose', title: 'Write a message', body: 'Start one here.', side: 'top' },
+            { target: first, title: 'Again', padding: 0 },
+            { title: 'That is all' }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    const compose = ui.getByRole('button', { name: 'Compose' });
+    let root: UiNode = compose;
+    while (root.parent !== null) root = root.parent;
+    const [tour] = toursUnder(root);
+    expect(heard).toBeGreaterThan(0);
+    expect(tour!.step).toBe(0);
+    expect(tour!.steps).toEqual([
+      { title: 'Write a message', body: 'Start one here.', anchor: 'compose', side: 'top', padding: 6 },
+      { title: 'Again', anchor: null, side: 'bottom', padding: 0 },
+      { title: 'That is all', side: 'bottom', padding: 6 }
+    ]);
+    expect(tour!.target(0)).toBe(compose);
+    expect(tour!.target(1)).toBe(compose);
+    expect(tour!.target(2)).toBeNull();
+    listening.unsubscribe();
   });
 });

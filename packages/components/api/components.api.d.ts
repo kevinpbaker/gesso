@@ -1836,8 +1836,25 @@ interface TourTarget {
   readonly node: InternalState<UiNode | null>;
 }
 declare function tourTarget(): TourTarget;
+declare const tourAnchor: ((args: string, key?: string | number) => import("gesso-core").UiModifier<string>) & {
+  readonly kind: import("gesso-core").UiModifierKind<string>;
+};
+interface TourReport {
+  readonly step: number | null;
+  readonly steps: readonly TourStepReport[];
+  target(at: number): UiNode | null;
+}
+interface TourStepReport {
+  readonly title: string;
+  readonly body?: string;
+  readonly anchor?: string | null;
+  readonly side: 'bottom' | 'top' | 'start' | 'end';
+  readonly padding: number;
+}
+declare const toursChanged: Observable<void>;
+declare function toursUnder(root: UiNode): readonly TourReport[];
 interface TourStep {
-  readonly target?: TourTarget;
+  readonly target?: TourTarget | string;
   readonly title: string;
   readonly body?: string;
   readonly side?: 'bottom' | 'top' | 'start' | 'end';
@@ -2243,6 +2260,9 @@ export {
   Tooltip,
   tooltipContent,
   Tour,
+  tourAnchor,
+  toursChanged,
+  toursUnder,
   tourTarget,
   trackFocus,
   Tree,
@@ -2443,7 +2463,9 @@ export {
   type TooltipModifierOptions,
   type TooltipProps,
   type TourProps,
+  type TourReport,
   type TourStep,
+  type TourStepReport,
   type TourTarget,
   type TreeDecoration,
   type TreeNode,
