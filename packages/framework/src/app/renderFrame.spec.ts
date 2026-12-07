@@ -143,6 +143,67 @@ describe('renderFrame', () => {
     expect(disposed).not.toHaveBeenCalled();
   });
 
+  it('at a fast pace, never sleeps a frame and still waits for a picture on its way', async () => {
+    const { createCanvas } = canvases();
+    const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;
+    let arrived = false;
+    const resolver: ImageResolver = {
+      resolve: () =>
+        new Promise(resolve =>
+          setTimeout(() => {
+            arrived = true;
+            resolve(bitmap);
+          }, 250)
+        ),
+      release: () => {},
+      dispose: () => {}
+    };
+    let drawnAfterArrival: boolean | undefined;
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      await renderFrame(Box({ width: 10, height: 10, modifiers: [imageSource({ resolver, source: 'hero.png' })] }), {
+        width: 100,
+        pace: 'fast',
+        createCanvas: (width, height) =>
+          Object.assign(createCanvas(width, height), {
+            convertToBlob: async () => {
+              drawnAfterArrival = arrived;
+              return new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+            }
+          }),
+        settleMs: 2000
+      });
+      expect(timers.mock.calls.some(([, ms]) => ms === 16 || ms === 20)).toBe(false);
+    } finally {
+      timers.mockRestore();
+    }
+    expect(drawnAfterArrival).toBe(true);
+  });
+
+  it('hands back the pixels as a bitmap, without encoding a PNG', async () => {
+    const { createCanvas } = canvases();
+    const pixels = { width: 200, height: 40, close() {} } as unknown as ImageBitmap;
+    const encode = vi.fn();
+    const frame = await renderFrame(Box({ height: 40 }), {
+      width: 200,
+      output: 'bitmap',
+      createCanvas: (width, height) =>
+        Object.assign(createCanvas(width, height), { convertToBlob: encode, transferToImageBitmap: () => pixels }),
+      settleMs: 200
+    });
+    expect(frame.bitmap).toBe(pixels);
+    expect(frame.png.length).toBe(0);
+    expect(frame.height).toBe(40);
+    expect(encode).not.toHaveBeenCalled();
+  });
+
+  it('will not draw a bitmap on a canvas that cannot hand one over', async () => {
+    const { createCanvas } = canvases();
+    await expect(
+      renderFrame(Box({ height: 40 }), { width: 200, output: 'bitmap', createCanvas, settleMs: 200 })
+    ).rejects.toThrow('transferToImageBitmap');
+  });
+
   it('keeps the height it is given', async () => {
     const { createCanvas } = canvases();
     const frame = await renderFrame(Column({ flex: 1 }, Box({ height: 40 })), {

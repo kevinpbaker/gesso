@@ -671,6 +671,7 @@ interface PictureCanvas extends CanvasHost {
   convertToBlob(options?: {
     type?: string;
   }): Promise<Blob>;
+  transferToImageBitmap?(): ImageBitmap;
 }
 interface RenderFrameOptions {
   readonly width: number;
@@ -687,10 +688,13 @@ interface RenderFrameOptions {
   readonly settleMs?: number;
   readonly claims?: (error: unknown) => boolean;
   readonly media?: MediaOptions;
+  readonly pace?: 'frame' | 'fast';
+  readonly output?: 'png' | 'bitmap';
   readonly createCanvas?: (width: number, height: number) => PictureCanvas;
 }
 interface RenderedFrame {
   readonly png: Uint8Array;
+  readonly bitmap?: ImageBitmap;
   readonly scale: number;
   readonly width: number;
   readonly height: number;

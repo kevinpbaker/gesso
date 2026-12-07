@@ -38,11 +38,26 @@ export function mediaLoadsInFlight(): number {
   return inFlight;
 }
 
+/** Who waits for the next load in this thread to settle. */
+let landWaiters: (() => void)[] = [];
+
+/**
+ * Settles when the next picture in this thread lands or fails, so a
+ * caller waiting on pictures (`renderFrame` in a worker) wakes for it
+ * rather than spin or sleep a fixed time.
+ */
+export function nextMediaLoad(): Promise<void> {
+  return new Promise(resolve => landWaiters.push(resolve));
+}
+
 /** Counts a load from its start until it settles, either way. */
 function counted<T>(loading: Promise<T>): Promise<T> {
   inFlight++;
   const done = () => {
     inFlight--;
+    const waiters = landWaiters;
+    landWaiters = [];
+    waiters.forEach(wake => wake());
   };
   loading.then(done, done);
   return loading;

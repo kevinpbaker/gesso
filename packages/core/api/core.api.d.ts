@@ -3587,6 +3587,7 @@ declare class IconRasterizer {
   private draw;
 }
 declare function mediaLoadsInFlight(): number;
+declare function nextMediaLoad(): Promise<void>;
 type ImageSources = string | readonly string[];
 interface ImageSourceArgs {
   readonly resolver: ImageResolver;
@@ -5182,6 +5183,7 @@ export {
   Mp4VideoTrack,
   nextCaretToggle,
   nextGraphemeEnd,
+  nextMediaLoad,
   nextWordEnd,
   NO_CLIP_INDEX,
   NodeTransitions,
@@ -6215,6 +6217,7 @@ import {
   Mp4VideoTrack,
   nextCaretToggle,
   nextGraphemeEnd,
+  nextMediaLoad,
   nextWordEnd,
   NO_CLIP_INDEX,
   NodeTransitions,
@@ -6960,6 +6963,7 @@ export {
   Mp3Frames,
   nextCaretToggle,
   nextGraphemeEnd,
+  nextMediaLoad,
   nextWordEnd,
   NO_CLIP_INDEX,
   NodeTransitions,

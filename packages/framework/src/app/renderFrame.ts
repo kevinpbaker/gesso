@@ -4,6 +4,7 @@ import {
   UiManualFrameClock,
   lightTheme,
   mediaLoadsInFlight,
+  nextMediaLoad,
   provided,
   type CanvasHost,
   type UiChild,
@@ -41,6 +42,8 @@ import { ShellService } from './ShellService';
 /** A canvas this can read a PNG back from: an `OffscreenCanvas`, in a worker or a page. */
 export interface PictureCanvas extends CanvasHost {
   convertToBlob(options?: { type?: string }): Promise<Blob>;
+  /** Hands the pixels over as a bitmap, for `output: 'bitmap'`. */
+  transferToImageBitmap?(): ImageBitmap;
 }
 
 export interface RenderFrameOptions {
@@ -112,12 +115,33 @@ export interface RenderFrameOptions {
    * does not dispose them.
    */
   readonly media?: MediaOptions;
+  /**
+   * How it waits while the tree settles. `frame` (the default) waits a
+   * frame's 16 ms between frames, as a screen would. `fast` is for a
+   * worker that draws many frames, one after another: it goes on as
+   * soon as the thread's other tasks have run, and while only pictures
+   * are on their way it sleeps until one lands, then up to 16 ms more
+   * for the others, so one frame paints several. The picture is the
+   * same; most of a small frame's time under `frame` is spent asleep.
+   */
+  readonly pace?: 'frame' | 'fast';
+  /**
+   * What it hands back. `png` (the default) encodes the canvas as a PNG.
+   * `bitmap` hands over the pixels as an `ImageBitmap` in `bitmap`, to
+   * send to another thread or draw, and skips the encode and the blank
+   * check: `png` is empty and `blank` false. The canvas must have
+   * `transferToImageBitmap`, as an `OffscreenCanvas` does.
+   */
+  readonly output?: 'png' | 'bitmap';
   /** Makes the canvas (default `new OffscreenCanvas`). */
   readonly createCanvas?: (width: number, height: number) => PictureCanvas;
 }
 
 export interface RenderedFrame {
+  /** The picture, as a PNG; empty with `output: 'bitmap'`. */
   readonly png: Uint8Array;
+  /** The picture, with `output: 'bitmap'`: the caller's, to close or transfer. */
+  readonly bitmap?: ImageBitmap;
   /** Device pixels per logical pixel it was drawn at: the one asked for, or lower to keep under `maxPixels`. */
   readonly scale: number;
   /** Logical pixels; the PNG is these times `scale`. */
@@ -131,7 +155,8 @@ export interface RenderedFrame {
    * Whether every pixel came out one colour, the background's: a frame
    * that has a height, so is not `empty`, but drew nothing in it. A
    * dialog that is closed until an input opens it, given a height, is
-   * one. False where the canvas cannot be read back.
+   * one. False where the canvas cannot be read back, and with
+   * `output: 'bitmap'`, which does not check.
    */
   readonly blank: boolean;
   /**
@@ -217,6 +242,10 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
   scope.addEventListener?.('error', uncaught);
   scope.addEventListener?.('unhandledrejection', uncaught);
   const release = options.claims === undefined ? () => {} : claimErrors(options.claims);
+  const fast = options.pace === 'fast';
+  if (options.output === 'bitmap' && canvas.transferToImageBitmap === undefined) {
+    throw new Error("A frame drawn with output 'bitmap' needs a canvas with transferToImageBitmap.");
+  }
   try {
     runtime.start();
     let now = 0;
@@ -234,7 +263,14 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
         } else {
           quiet++;
         }
-        await new Promise(resolve => setTimeout(resolve, 16));
+        if (!fast) {
+          await sleep(16);
+        } else if (!clock.isPending && mediaLoadsInFlight() > 0) {
+          // Nothing to do but wait for pictures: sleep until they land, not spin.
+          await picturesLanded(deadline);
+        } else {
+          await yieldTask();
+        }
       }
       if (failure !== null) {
         throw new Error(`The frame threw while it was drawn:\n${failure}`);
@@ -256,6 +292,19 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       await settle();
     }
 
+    if (options.output === 'bitmap') {
+      return {
+        png: new Uint8Array(0),
+        bitmap: canvas.transferToImageBitmap!(),
+        scale,
+        width,
+        height,
+        clipped,
+        empty,
+        blank: false,
+        errors
+      };
+    }
     const blob = await canvas.convertToBlob({ type: 'image/png' });
     return {
       png: new Uint8Array(await blob.arrayBuffer()),
@@ -271,8 +320,9 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     runtime.dispose();
     // RxJS rethrows what a subscriber did not catch from a timer, so an
     // error from the last frame, or from taking the tree down, arrives
-    // after this would otherwise have stopped listening.
-    await new Promise(resolve => setTimeout(resolve, 20));
+    // after this would otherwise have stopped listening. RxJS reports it
+    // on a timer of 0, so a fast frame's timer of 0 still comes after it.
+    await sleep(fast ? 0 : 20);
     release();
     scope.removeEventListener?.('error', uncaught);
     scope.removeEventListener?.('unhandledrejection', uncaught);
@@ -317,4 +367,32 @@ function oneColour(canvas: PictureCanvas, width: number, height: number): boolea
     if (pixels[at] !== first) return false;
   }
   return true;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
+}
+
+/** Lets the thread's other tasks run, then goes on: no timer, so no 4 ms clamp on a long run of them. */
+function yieldTask(): Promise<void> {
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+}
+
+/**
+ * Waits for the next picture to land, then up to 16 ms more while others
+ * are still on their way, so one frame paints several. Never past `deadline`.
+ */
+async function picturesLanded(deadline: number): Promise<void> {
+  await Promise.race([nextMediaLoad(), sleep(deadline - Date.now())]);
+  const until = Math.min(deadline, Date.now() + 16);
+  while (mediaLoadsInFlight() > 0 && Date.now() < until) {
+    await Promise.race([nextMediaLoad(), sleep(until - Date.now())]);
+  }
 }
