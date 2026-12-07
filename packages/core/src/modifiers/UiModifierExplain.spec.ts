@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BehaviorSubject } from 'rxjs';
 
 import { Box, Column } from '../composition/UiComponents';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
@@ -6,13 +7,16 @@ import type { UiChild } from '../composition/UiElement';
 import { UiGraph } from '../graph/UiGraph';
 import { resetOverrideWarnings } from '../graph/UiPropertyOverrides';
 import { LayoutEngine } from '../layout/LayoutEngine';
-import { formatExplanation } from '../layout/LayoutExplanation';
+import { describeLength, formatExplanation } from '../layout/LayoutExplanation';
 import { Constraints } from '../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../layout/TextMeasurer';
 import { LayoutInspector } from '../rendering/LayoutInspector';
 import { defineModifier } from './UiModifier';
 import { hoverable } from './interaction';
 import { focusRing } from './decoration';
+import { createEnvironmentKey, provided } from '../environment/UiEnvironmentKey';
+
+const LIVE = createEnvironmentKey<BehaviorSubject<number> | null>({ name: 'live', defaultValue: null });
 
 /**
  * L8 made layout explain itself, and B1 then
@@ -106,6 +110,41 @@ describe('a layout explanation with modifiers on the node', () => {
     // a colour distinguishable from a bare token.
     expect(printed).toContain('overrides: backgroundColor set by writer (declared "#111")');
     expect(node.properties.get('backgroundColor')).toBe('#f00');
+  });
+
+  it('explains a node whose declared value holds a live subscription, rather than throwing', () => {
+    // As `overlayEnvironment` overrides `provide`: the providers the
+    // element declared hold subjects with subscribers, a cycle to JSON.
+    const subject = new BehaviorSubject(1);
+    subject.subscribe(() => {});
+    const { engine, node } = build(
+      Column(
+        {},
+        Box({
+          width: 40,
+          height: 20,
+          provide: [provided(LIVE, subject)],
+          modifiers: [writer({ property: 'provide', value: [] })]
+        })
+      )
+    );
+    expect(formatExplanation(engine.explain(node))).toContain('overrides: provide set by writer (declared 1 values)');
+  });
+
+  it('says a stream the element declared is a bound value', () => {
+    const { engine, node } = build(
+      Column(
+        {},
+        Box({
+          width: 40,
+          height: 20,
+          backgroundColor: '#111',
+          modifiers: [writer({ property: 'backgroundColor', value: '#f00' })]
+        })
+      )
+    );
+    expect(describeLength(new BehaviorSubject(1))).toBe('a bound value');
+    expect(engine.explain(node).sources?.backgroundColor).toBe('set by writer (declared "#111")');
   });
 
   it('has no sources at all when no modifier writes anything', () => {

@@ -1,3 +1,5 @@
+import { isObservable } from 'rxjs';
+
 import type { UiNode } from '../graph/UiNode';
 import type { Constraints, LayoutBox, Size } from './LayoutTypes';
 import { isAutoLength, isPercentLength } from './UiLength';
@@ -432,7 +434,18 @@ export function describeLength(raw: unknown): string {
   if (raw === undefined) {
     return 'unset';
   }
-  return JSON.stringify(raw);
+  // An override's `declared` is whatever the element wrote: a stream it
+  // binds, or a list of providers holding live subjects (what
+  // `overlayEnvironment` overrides), whose subscriptions are a cycle
+  // JSON cannot print. Inspecting a node must not throw for it.
+  if (isObservable(raw)) {
+    return 'a bound value';
+  }
+  try {
+    return JSON.stringify(raw);
+  } catch {
+    return Array.isArray(raw) ? `${raw.length} values` : 'a value it cannot print';
+  }
 }
 
 export function formatNumber(value: number): string {
