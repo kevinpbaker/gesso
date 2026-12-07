@@ -33,7 +33,7 @@ export {
   type IconSourceArgs,
   type ImageSources
 } from './media';
-export { motion, sharedElement, type MotionArgs, type SharedElementArgs } from './motion';
+export { motion, motionKeyframesPlaying, sharedElement, type MotionArgs, type SharedElementArgs } from './motion';
 export { swipeToDismiss, type SwipeDirection, type SwipeToDismissOptions } from './swipe';
 export { videoSource, type VideoSourceArgs, type VideoTransport, type VideoClock, type VideoState } from './video';
 export { scrollPosition, type ScrollOffset, type ScrollPositionArgs } from './scroll';

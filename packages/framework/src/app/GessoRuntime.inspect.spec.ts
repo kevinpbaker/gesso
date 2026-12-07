@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
 
 import {
   Box,
@@ -319,6 +319,40 @@ describe('inspectNode', () => {
         duration: 'slow'
       }
     ]);
+  });
+
+  it('says the keyframes a bound state is playing, and stops saying them once it is given a plain state', () => {
+    const pulsing = new BehaviorSubject(true);
+    const pulse = keyframes([
+      { at: 0.4, scale: 1.2 },
+      { at: 1, scale: 1 }
+    ]);
+    const mounted = mountRuntime(
+      Column(
+        {},
+        Box({
+          width: 10,
+          height: 10,
+          modifiers: [motion({ state: pulsing.pipe(map(on => (on ? pulse : null))), duration: 'slow' })]
+        })
+      )
+    );
+    mounted.frame();
+    const [node] = collect(mounted.runtime.debugRoot().firstChild!);
+    expect(mounted.runtime.inspectNode(node!).motion).toEqual([
+      {
+        kind: 'motion',
+        state: 'bound',
+        keyframes: [
+          { at: 0.4, scaleX: 1.2, scaleY: 1.2 },
+          { at: 1, scaleX: 1, scaleY: 1 }
+        ],
+        duration: 'slow'
+      }
+    ]);
+    pulsing.next(false);
+    mounted.frame();
+    expect(mounted.runtime.inspectNode(node!).motion).toEqual([{ kind: 'motion', state: 'bound', duration: 'slow' }]);
   });
 
   it('says how a swipe sends it off, for a handoff to note the gesture', () => {

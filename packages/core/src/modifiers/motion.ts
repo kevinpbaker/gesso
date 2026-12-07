@@ -488,6 +488,21 @@ export const motion = defineModifier<MotionArgs>({
 
 const controllers = new WeakMap<UiModifierHost, MotionController>();
 
+/** The keyframes each `motion` is playing, by its args: what a bound `state` last gave it. */
+const playing = new WeakMap<MotionArgs, MotionKeyframes>();
+
+/**
+ * The keyframes a `motion` modifier is playing, given its args, or
+ * undefined when its state is not keyframes.
+ *
+ * A state written as keyframes is in the args already; one bound to a
+ * stream is not, and this is how an inspection says what the stream
+ * gave it.
+ */
+export function motionKeyframesPlaying(args: MotionArgs): MotionKeyframes | undefined {
+  return playing.get(args);
+}
+
 class MotionController {
   private readonly layer: MotionLayer;
   private subscription: Subscription | null = null;
@@ -543,9 +558,11 @@ class MotionController {
 
   private animate(state: MotionStateInput | MotionKeyframes | null | undefined): void {
     if (isMotionKeyframes(state)) {
+      playing.set(this.args, state);
       this.layer.playKeyframes(state, this.args, this.args.onSettled);
       return;
     }
+    playing.delete(this.args);
     this.layer.animateTo(resolveMotionState(state), this.args, this.args.onSettled);
   }
 }

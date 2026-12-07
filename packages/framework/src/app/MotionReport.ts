@@ -5,6 +5,7 @@ import {
   isMotionKeyframes,
   isMotionStagger,
   keyframeChannels,
+  motionKeyframesPlaying,
   resolveMotionState,
   type AnimateLayoutOptions,
   type MotionArgs,
@@ -102,9 +103,14 @@ export function motionReports(
     if (name === 'motion') {
       const args = (modifier.args ?? {}) as MotionArgs;
       const initial = args.initial === undefined ? undefined : channelsOf(args.initial);
-      const frames = isMotionKeyframes(args.state) ? args.state : undefined;
+      // A bound state's keyframes are what the stream last gave it.
+      const frames = isMotionKeyframes(args.state)
+        ? args.state
+        : isObservable(args.state)
+          ? motionKeyframesPlaying(args)
+          : undefined;
       const state =
-        args.state === undefined || args.state === null || frames !== undefined
+        args.state === undefined || args.state === null || isMotionKeyframes(args.state)
           ? undefined
           : isObservable(args.state)
             ? ('bound' as const)

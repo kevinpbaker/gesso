@@ -3663,6 +3663,7 @@ interface MotionArgs extends MotionTiming {
 declare const motion: ((args: MotionArgs, key?: string | number) => UiModifier<MotionArgs>) & {
   readonly kind: UiModifierKind<MotionArgs>;
 };
+declare function motionKeyframesPlaying(args: MotionArgs): MotionKeyframes | undefined;
 interface SharedElementArgs extends MotionTiming {
   readonly name: string;
   readonly morph?: 'transform' | 'geometry';
@@ -5247,6 +5248,7 @@ export {
   MotionDelay,
   MotionKeyframe,
   MotionKeyframes,
+  motionKeyframesPlaying,
   MotionKeyframeTrackStop,
   motionOf,
   MotionStagger,
@@ -6300,6 +6302,7 @@ import {
   MotionDelay,
   MotionKeyframe,
   MotionKeyframes,
+  motionKeyframesPlaying,
   MotionKeyframeTrackStop,
   motionOf,
   MotionStagger,
@@ -7068,6 +7071,7 @@ export {
   motion,
   MOTION_CHANNELS,
   MOTION_REST,
+  motionKeyframesPlaying,
   motionOf,
   MOUSE_POINTER,
   Mp3Frames,
