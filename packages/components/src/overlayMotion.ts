@@ -107,7 +107,7 @@ export function overlayMotion(ctx: ComponentContext, options: OverlayMotionOptio
       }
       done = then;
       fallback?.();
-      fallback = animations.after(EXIT_FALLBACK_MS, finish, { clock });
+      fallback = animations.after(EXIT_FALLBACK_MS, finish, { clock, fallback: true });
       going.next(exit);
     },
     get leaving(): boolean {

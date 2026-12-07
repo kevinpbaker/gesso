@@ -157,6 +157,28 @@ describe('UiClock', () => {
       expect(fired).toBe(1);
     });
 
+    it('says when the last wait on a clock is due, in its time, and none once it has fired', () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      driver.after(3000, () => {}, clock);
+      driver.after(500, () => {}, clock);
+      driver.advance(1000);
+      expect(driver.waitsOn(clock)).toBe(4000);
+      expect(driver.waitsOn(new UiClock())).toBeNull();
+      driver.advance(4000);
+      expect(driver.waitsOn(clock)).toBeNull();
+    });
+
+    it("leaves out an exit's fallback, which the design does not wait on", () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      driver.after(2000, () => {}, clock, true);
+      driver.advance(0);
+      expect(driver.waitsOn(clock)).toBeNull();
+      driver.after(300, () => {}, clock);
+      expect(driver.waitsOn(clock)).toBe(300);
+    });
+
     it("never fires on a settled clock: a board's open toast stays open", () => {
       const driver = new AnimationDriver();
       let fired = 0;

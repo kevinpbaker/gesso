@@ -16,6 +16,8 @@ interface ClockTimer {
   readonly fire: () => void;
   /** The local time it is due at, set on the first frame after it was asked for. */
   due: number | null;
+  /** A safety net (an exit that never reported its end), which `waitsOn` leaves out. */
+  readonly fallback: boolean;
 }
 
 function erase<T>(animation: UiAnimation<T>): AnyAnimation {
@@ -149,13 +151,14 @@ export class AnimationDriver {
    *
    * Returns the way to call it off. A wait in real time is a plain
    * timer; `AnimationService.after` and the modifier host's `after`
-   * choose between the two.
+   * choose between the two. `fallback` marks a safety net, which
+   * `waitsOn` leaves out because the design does not wait on it.
    */
-  after(ms: number, fire: () => void, clock: UiClock): () => void {
+  after(ms: number, fire: () => void, clock: UiClock, fallback = false): () => void {
     if (clock.settled) {
       return () => {};
     }
-    const timer: ClockTimer = { clock, ms: Math.max(0, ms), fire, due: null };
+    const timer: ClockTimer = { clock, ms: Math.max(0, ms), fire, due: null, fallback };
     const wasIdle = !this.isRunning;
     this.timers.add(timer);
     if (wasIdle) {
@@ -182,6 +185,27 @@ export class AnimationDriver {
       const end = animation.endsAt(now);
       if (end !== null && (last === null || end > last)) {
         last = end;
+      }
+    }
+    return last;
+  }
+
+  /**
+   * When the last wait on `clock` is due (`after`), in the clock's time,
+   * or null when none is: a toast's stay, a tooltip's delay. What a design
+   * tool films past, to show what a press set waiting as well as moving.
+   * A wait asked for since the last frame is due its time from now. A
+   * fallback (an exit's safety net) is left out.
+   */
+  waitsOn(clock: UiClock): number | null {
+    let last: number | null = null;
+    for (const timer of this.timers) {
+      if (timer.clock !== clock || clock.settled || timer.fallback) {
+        continue;
+      }
+      const due = timer.due ?? clock.now + timer.ms;
+      if (last === null || due > last) {
+        last = due;
       }
     }
     return last;

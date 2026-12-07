@@ -113,7 +113,7 @@ export function keptWhileLeaving(ctx: ComponentContext, options: KeptWhileLeavin
           timers.delete(entry.key);
           settle(entry);
         },
-        { clock }
+        { clock, fallback: true }
       )
     );
   };

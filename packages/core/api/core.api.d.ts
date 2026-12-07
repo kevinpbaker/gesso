@@ -152,6 +152,7 @@ declare class AnimationDriver {
   start<T>(animation: UiAnimation<T>, clock?: UiClock | null): Observable<T>;
   after(ms: number, fire: () => void, clock: UiClock): () => void;
   endsOn(clock: UiClock): number | null;
+  waitsOn(clock: UiClock): number | null;
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
   stop<T>(cell: AnimatedCell<T>): boolean;
   stopAll(): void;

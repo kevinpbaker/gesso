@@ -196,14 +196,18 @@ export class AnimationService {
    * of the speed sees the toast leave when it would; see
    * `AnimationDriver.after`. Without one it is a plain timer in real time.
    */
-  after(ms: number, fire: () => void, options: { readonly clock?: UiClock | null } = {}): () => void {
+  after(
+    ms: number,
+    fire: () => void,
+    options: { readonly clock?: UiClock | null; readonly fallback?: boolean } = {}
+  ): () => void {
     const clock = options.clock ?? null;
     const driver = this.driver;
     if (clock === null || driver === null) {
       const timer = setTimeout(fire, ms);
       return () => clearTimeout(timer);
     }
-    return driver.after(ms, fire, clock);
+    return driver.after(ms, fire, clock, options.fallback ?? false);
   }
 
   /**
@@ -213,6 +217,16 @@ export class AnimationService {
    */
   endsOn(clock: UiClock): number | null {
     return this.driver?.endsOn(clock) ?? null;
+  }
+
+  /**
+   * When the last wait on `clock` (`after`) is due, in its time, or null
+   * when none is; see `AnimationDriver.waitsOn`. A toast's stay, so a
+   * design tool's filmstrip reaches its exit. A wait asked for with
+   * `fallback: true` (an exit's safety net) is left out.
+   */
+  waitsOn(clock: UiClock): number | null {
+    return this.driver?.waitsOn(clock) ?? null;
   }
 
   /**

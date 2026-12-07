@@ -3577,6 +3577,7 @@ declare class AnimationService {
     readonly clock?: UiClock | null;
   }): () => void;
   endsOn(clock: UiClock): number | null;
+  waitsOn(clock: UiClock): number | null;
   spring(cell: AnimatedCell<number>, to: number, options?: SpringOptions): Observable<number>;
   stop<T>(cell: AnimatedCell<T>): boolean;
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
