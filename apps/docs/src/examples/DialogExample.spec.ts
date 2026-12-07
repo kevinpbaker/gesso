@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Button } from 'gesso-core';
 import { Dialog } from 'gesso-components';
-import { OverlayService, createComponent } from 'gesso-framework';
+import { AnimationService, OverlayService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
@@ -11,7 +11,12 @@ import { Notes } from './DialogExample';
 
 const SIZE = { width: 460, height: 340 };
 
-const mount = () => renderTest(createComponent(Notes, {}), SIZE);
+const mount = (): Rendered => {
+  const ui = renderTest(createComponent(Notes, {}), SIZE);
+  // A close here is about focus and state, not motion: under reduced motion a panel goes at once.
+  ui.runtime.services.get(AnimationService).applyReducedMotion(true);
+  return ui;
+};
 
 /** The overlay entries that are open, which is what a dialog is. */
 const entries = (ui: Rendered) => ui.runtime.services.get(OverlayService).entries.value;
@@ -154,6 +159,8 @@ describe('the docs dialog example', () => {
       }),
       SIZE
     );
+    // A close here is about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
 
     open.next(true);
     ui.frame();

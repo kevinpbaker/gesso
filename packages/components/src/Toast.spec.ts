@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BehaviorSubject } from 'rxjs';
 
-import { createComponent, OverlayService } from 'gesso-framework';
+import { AnimationService, createComponent, OverlayService } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import { Box, Column, darkTheme, percent, provided, UiClock, UiEnvironmentKeys, type UiChild } from 'gesso-core';
 import { Toast, type ToastPlacement, type ToastProps } from './Toast';
@@ -15,6 +15,8 @@ function mount(props: ToastProps) {
   const open = new BehaviorSubject(true);
   const closed = vi.fn(() => open.next(false));
   const ui = renderTest(createComponent(Toast, { ...props, open, onClose: closed }), { width: 600, height: 400 });
+  // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+  ui.runtime.services.get(AnimationService).applyReducedMotion(true);
   ui.frame();
   return { ...ui, closed, entries: () => ui.runtime.services.get(OverlayService).entries.value };
 }
@@ -208,6 +210,8 @@ describe('a toast in right-to-left text', () => {
       ),
       { width: 600, height: 400 }
     );
+    // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     ui.frame();
     return ui.getLayout(ui.getByRole('status'));
   };

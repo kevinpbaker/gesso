@@ -17,7 +17,7 @@ import {
   type UiModifier,
   type UiNode
 } from 'gesso-core';
-import { OverlayScope, OverlayService, createComponent } from 'gesso-framework';
+import { AnimationService, OverlayScope, OverlayService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
@@ -91,6 +91,8 @@ function mount(
     ),
     { width, height }
   );
+  // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+  ui.runtime.services.get(AnimationService).applyReducedMotion(true);
   ui.frame();
   return Object.assign(ui, { anchor, changes, presses });
 }
@@ -672,6 +674,8 @@ describe('Popover, right to left', () => {
       ),
       { width: 600, height: 400 }
     );
+    // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     ui.frame();
     expect(ui.getLayout(ui.getByLabel('First')).x).toBeGreaterThan(ui.getLayout(ui.getByLabel('Second')).x);
   });
@@ -710,6 +714,8 @@ describe('Popover inside a dialog', () => {
       ),
       { width: 500, height: 400 }
     );
+    // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     ui.frame();
     ui.frame(1000);
     ui.fireEvent.focus(ui.getByLabel('Help'));
@@ -771,6 +777,8 @@ describe('Popover in OverlayScopes', () => {
       ),
       { width: 800, height: 400 }
     );
+    // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     ui.frame();
     return Object.assign(ui, { screens });
   }
@@ -829,6 +837,8 @@ describe('Popover in OverlayScopes', () => {
       ),
       { width: 800, height: 400 }
     );
+    // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     ui.frame();
     pressOn(ui, ui.getByLabel('In the screen'));
     expect(changes).toEqual([false]);

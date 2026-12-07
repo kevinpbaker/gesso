@@ -1,8 +1,18 @@
 import { distinctUntilChanged, map, skip } from 'rxjs';
 
 import { AnimationService, FocusService, input, show, type ComponentContext, type Inputs } from 'gesso-framework';
-import { Button, Row, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
+import {
+  Button,
+  Row,
+  Text,
+  UiEnvironmentKeys,
+  slideUp,
+  type MotionStateInput,
+  type UiChild,
+  type UiNode
+} from 'gesso-core';
 import { useOverlay } from './overlay';
+import { overlayMotion, panelFade } from './overlayMotion';
 import { wordsFor } from './messages';
 
 /**
@@ -55,7 +65,18 @@ export interface ToastProps {
   placement?: ToastPlacement;
   /** Pixels between the toast and the viewport's edges. */
   offset?: number;
+  /**
+   * Where it comes from as it appears, on the clock where it is drawn.
+   * Default: it fades in rising 8 pixels. `null` shows it at once. Read
+   * when it opens.
+   */
+  enter?: MotionStateInput | null;
+  /** Where it goes as it leaves. Default: the way it came. `null` takes it away at once. Read when it closes. */
+  exit?: MotionStateInput | null;
 }
+
+/** A toast's way in and out by default: up a little from the edge it is pinned to. */
+const TOAST_MOTION: MotionStateInput = [panelFade, slideUp(8)];
 
 export type ToastPlacement = 'bottom-start' | 'bottom' | 'bottom-end';
 
@@ -69,6 +90,11 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
   const placement = input(inputs.placement, 'bottom-start');
   const offset = input(inputs.offset, 24);
   const overlay = useOverlay(ctx, 'toast');
+  const moves = overlayMotion(ctx, {
+    enter: () => (inputs.enter.value === undefined ? TOAST_MOTION : inputs.enter.value),
+    exit: () => (inputs.exit.value === undefined ? TOAST_MOTION : inputs.exit.value),
+    timing: { duration: 'normal', easing: 'decelerate' }
+  });
   const focus = ctx.inject(FocusService);
   const animations = ctx.inject(AnimationService);
   // Its time is the clock's where it is drawn, so a toast played slowed
@@ -109,9 +135,13 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
     }
   });
 
+  /** Leaves, and says so at once: the exit is only its way out. */
   const close = (): void => {
     cancel();
-    overlay.hide();
+    if (moves.leaving) {
+      return;
+    }
+    moves.leave(() => overlay.hide());
     inputs.onClose.value?.();
   };
 
@@ -141,6 +171,7 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
         role: isError.pipe(map(error => (error ? 'alert' : 'status'))),
         label: message,
         ref: (node: UiNode | null) => (shown = node),
+        modifiers: [moves.modifier()],
         onPointerEnter: () => {
           pointed = true;
           cancel();
@@ -196,7 +227,11 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
 
   let wanted = false;
   const sync = (): void => {
-    if (wanted && !overlay.isOpen()) {
+    if (wanted && overlay.isOpen() && moves.leaving) {
+      // Up again while it was leaving: it comes back, for its whole duration.
+      moves.turnBack();
+      start();
+    } else if (wanted && !overlay.isOpen()) {
       // A toast declared open runs this before its placeholder exists,
       // and opened then it would take no theme: it waits for it.
       if (placeholder === null) {
@@ -206,7 +241,14 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
       // that left one as it closed was not heard leaving.
       pointed = false;
       focused = false;
-      overlay.show(body(), { ...pin(placement.value, offset.value), environment: placeholder, onClose: cancel });
+      overlay.show(body(), {
+        ...pin(placement.value, offset.value),
+        environment: placeholder,
+        onClose: () => {
+          cancel();
+          moves.reset();
+        }
+      });
       start();
     } else if (!wanted && overlay.isOpen()) {
       close();

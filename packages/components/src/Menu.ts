@@ -17,6 +17,7 @@ import {
   measureFlow,
   resolveString,
   type LayoutBox,
+  type MotionStateInput,
   type UiChild,
   type UiElement,
   type UiKeyboardEvent,
@@ -26,6 +27,7 @@ import {
 import { fuzzyMatch, matchSpans } from './fuzzy';
 import { CONTROL_FOCUS_RING, CONTROL_INTERACTION, keymap, menuBadge } from './internals';
 import { useOverlay, type OverlayPlacement } from './overlay';
+import { anchoredMotion, overlayMotion } from './overlayMotion';
 import { orWord, wordsFor } from './messages';
 
 export interface MenuItem {
@@ -102,6 +104,18 @@ export interface MenuProps {
   searchPlaceholder?: string;
   /** Shown in a searchable menu when nothing matches. Default "Nothing matches". */
   emptyText?: string;
+  /**
+   * Where it comes from as it opens, on the clock where it is drawn.
+   * Default: it fades and grows a little out of its anchor's side.
+   * `null` opens it at rest at once. Read when it opens.
+   */
+  enter?: MotionStateInput | null;
+  /**
+   * Where it goes as it closes, after a choice, Escape or `open` going
+   * false; a press on the backdrop closes it at once. Default: the way
+   * it came. `null` closes it at once. Read when it closes.
+   */
+  exit?: MotionStateInput | null;
 }
 
 /** An item as a searchable menu lists it: what of its label matched, to draw strong. */
@@ -133,6 +147,15 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   const focus = ctx.inject(FocusService);
   const scroll = ctx.inject(ScrollService);
   const overlay = useOverlay(ctx, 'menu');
+  /** The side of its anchor it opens on, which it grows out of. */
+  const opensOn = (): 'top' | 'bottom' | 'left' | 'right' => {
+    const side = (placement.value ?? 'bottom-start').split('-')[0];
+    return side === 'top' || side === 'left' || side === 'right' ? side : 'bottom';
+  };
+  const moves = overlayMotion(ctx, {
+    enter: () => (inputs.enter.value === undefined ? anchoredMotion(opensOn()) : inputs.enter.value),
+    exit: () => (inputs.exit.value === undefined ? anchoredMotion(opensOn()) : inputs.exit.value)
+  });
   const compact = inputs.compact.value === true;
   const searchable = inputs.searchable?.value === true;
   const searchPlaceholder = orWord(inputs.searchPlaceholder, wordsFor(ctx)('gesso.menu.search'));
@@ -215,8 +238,8 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
    * report each of them twice.
    */
   const close = (): void => {
-    if (overlay.isOpen()) {
-      overlay.hide();
+    if (overlay.isOpen() && !moves.leaving) {
+      moves.leave(() => overlay.hide());
     }
   };
 
@@ -422,6 +445,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
             focus.trap(node);
           }
         },
+        modifiers: [moves.modifier()],
         focusable: true,
         minWidth: 160,
         padding: 4,
@@ -512,6 +536,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
       // keep the pointer from its menu's other items.
       dismissOnOutsidePress: inputs.submenu.value !== true,
       onClose: () => {
+        moves.reset();
         shown = null;
         if (sub.value !== null) sub.next(null);
         release();
@@ -521,7 +546,10 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   };
 
   inputs.open.subscribe(isOpen => {
-    if (isOpen === true && !overlay.isOpen()) {
+    if (isOpen === true && overlay.isOpen() && moves.leaving) {
+      // Opened again while it was leaving: it turns round where it is.
+      moves.turnBack();
+    } else if (isOpen === true && !overlay.isOpen()) {
       // Each opening starts with every item listed.
       query.next('');
       // -1 when nothing can be chosen: no row is highlighted, rather
@@ -530,7 +558,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
       shown = body();
       place(shown);
     } else if (isOpen !== true && overlay.isOpen()) {
-      overlay.hide();
+      close();
     }
   });
   // Where it is, followed while it is open. A caller that opens it and

@@ -11,6 +11,7 @@ import {
 import {
   FocusRingOptions,
   LayoutBox,
+  MotionStateInput,
   ObjectFit,
   PaintSurface,
   Reactive,
@@ -1029,6 +1030,8 @@ interface ToastProps {
   onAction?: () => void;
   placement?: ToastPlacement;
   offset?: number;
+  enter?: MotionStateInput | null;
+  exit?: MotionStateInput | null;
 }
 type ToastPlacement = 'bottom-start' | 'bottom' | 'bottom-end';
 declare function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChild;
@@ -1151,6 +1154,8 @@ interface MenuProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   emptyText?: string;
+  enter?: MotionStateInput | null;
+  exit?: MotionStateInput | null;
 }
 declare function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild;
 declare const componentMessages: {
@@ -1680,6 +1685,8 @@ interface PopoverProps {
   framed?: boolean;
   disabled?: boolean;
   panelRef?: UiNodeRef;
+  enter?: MotionStateInput | null;
+  exit?: MotionStateInput | null;
 }
 declare function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): UiChild;
 interface TreeNode {

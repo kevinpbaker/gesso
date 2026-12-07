@@ -280,6 +280,8 @@ describe("Dialog's scrim", () => {
     expect(fills(ui)).toContain(colorToCss(lightColors.scrim));
     open.next(false);
     ui.frame();
+    // It fades out the way it came, and the scrim goes with it.
+    ui.frame(20_000);
     expect(scrim()).toBeUndefined();
   });
 
@@ -427,6 +429,8 @@ describe('Dialog closed from code under something open over it', () => {
       ),
       { width: 400, height: 400 }
     );
+    // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     ui.frame();
     menu.next(true);
     ui.frame();
@@ -476,6 +480,8 @@ describe('Dialog closed from code under something open over it', () => {
       ),
       { width: 400, height: 400 }
     );
+    // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+    ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     const opener = ui.getByLabel('Open');
     ui.fireEvent.focus(opener);
     dialog.next(true);

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UiNode } from 'gesso-core';
-import { createComponent } from 'gesso-framework';
+import { AnimationService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
@@ -9,7 +9,12 @@ import { NoteList } from './RecipeDialogExample';
 
 const SIZE = { width: 460, height: 360 };
 
-const mount = () => renderTest(createComponent(NoteList, {}), SIZE);
+const mount = (): Rendered => {
+  const ui = renderTest(createComponent(NoteList, {}), SIZE);
+  // A close here is about focus and state, not motion: under reduced motion a panel goes at once.
+  ui.runtime.services.get(AnimationService).applyReducedMotion(true);
+  return ui;
+};
 
 /** The accessible name of whatever holds the keyboard. */
 const focused = (ui: Rendered): string =>

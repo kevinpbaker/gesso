@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BehaviorSubject, combineLatest, map } from 'rxjs';
 
 import {
+  AnimationService,
   createComponent,
   EditingService,
   OverlayService,
@@ -28,6 +29,8 @@ import { useOverlay, type OverlayHandle } from './overlay';
 
 function mount(root: Parameters<typeof renderTest>[0]) {
   const ui = renderTest(root, { width: 400, height: 400 });
+  // Closes here are about focus and state, not motion: under reduced motion a panel goes at once.
+  ui.runtime.services.get(AnimationService).applyReducedMotion(true);
   return {
     ...ui,
     /** The overlay entries currently open, which is what a dialog or a select is. */

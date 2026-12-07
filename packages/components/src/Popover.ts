@@ -15,6 +15,7 @@ import {
   clickOutside,
   defineModifier,
   isNodeTabStop,
+  type MotionStateInput,
   type UiChild,
   type UiInputEvent,
   type UiKeyboardEvent,
@@ -24,6 +25,7 @@ import {
 import { controlled } from './controlled';
 import { keymap } from './internals';
 import { useOverlay } from './overlay';
+import { anchoredMotion, overlayMotion } from './overlayMotion';
 import { controlTokens } from './tokens';
 
 /** The side of the anchor a popover opens on. `start` and `end` follow the reading direction. */
@@ -144,6 +146,19 @@ export interface PopoverProps {
    * closes: the value for the trigger's `controls`.
    */
   panelRef?: UiNodeRef;
+  /**
+   * Where the panel comes from as it opens, on the clock where it is
+   * drawn. Default: it fades and grows a little out of its anchor's
+   * side (`fade`, `scaleFrom(0.96)`, 4 pixels from the anchor). `null`
+   * opens it at rest at once. Read when it opens.
+   */
+  enter?: MotionStateInput | null;
+  /**
+   * Where it goes as it closes; it stays in the overlay layer until it
+   * gets there. Default: the way it came. `null` closes it at once.
+   * Read when it closes.
+   */
+  exit?: MotionStateInput | null;
 }
 
 /** The widest a popover with no `width` draws, so a paragraph wraps at a readable measure. */
@@ -159,6 +174,12 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
   const focus = ctx.inject(FocusService);
   const overlay = useOverlay(ctx, 'popover');
   const tokens = themeTokenCell(controlTokens);
+  const physicalSide = (): 'top' | 'bottom' | 'left' | 'right' =>
+    side.value === 'start' ? 'left' : side.value === 'end' ? 'right' : side.value;
+  const moves = overlayMotion(ctx, {
+    enter: () => (inputs.enter.value === undefined ? anchoredMotion(physicalSide()) : inputs.enter.value),
+    exit: () => (inputs.exit.value === undefined ? anchoredMotion(physicalSide()) : inputs.exit.value)
+  });
   const open = controlled<boolean>({
     component: 'Popover',
     name: 'open',
@@ -398,6 +419,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
         },
         modifiers: [
           tokens.modifier,
+          moves.modifier(),
           clickOutside({ onOutside: outside, except: insideToo, wheel: false }),
           settleFocus({ settle })
         ],
@@ -449,12 +471,14 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
       dismissOnOutsidePress: false,
       onClose: () => {
         release();
+        moves.reset();
         // Closed by something other than this component following
         // `open`, such as the overlay service closing everything: the
         // state hears about it, so it does not go on saying open.
         if (!hiding && open.current()) {
           open.change(false);
         }
+        hiding = false;
       }
     });
   };
@@ -466,14 +490,23 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
    * the panel's nodes out of the tree, and the focus with them.
    */
   const hide = (): void => {
+    if (moves.leaving) {
+      return;
+    }
     const trigger = anchor();
     const restore = !pressedAway && trigger !== null && panel !== null && contains(panel, focus.focused.value);
+    // Hiding from here until the layer has dropped it: a panel playing
+    // its exit is on its way out, and focus leaving it, a press beside
+    // it or the layer closing it is no new reason to close.
     hiding = true;
-    overlay.hide();
-    hiding = false;
+    release();
     if (restore && focus.focused.value !== trigger) {
       focus.focus(trigger);
     }
+    moves.leave(() => {
+      overlay.hide();
+      hiding = false;
+    });
   };
 
   // Shown while open and enabled, and only once the placeholder is in
@@ -482,7 +515,11 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
   let mounted = false;
   const sync = (): void => {
     const wanted = mounted && open.current() && !disabled.value;
-    if (wanted && !overlay.isOpen()) {
+    if (wanted && overlay.isOpen() && moves.leaving) {
+      // Opened again while it was leaving: it turns round where it is.
+      moves.turnBack();
+      hiding = false;
+    } else if (wanted && !overlay.isOpen()) {
       show();
     } else if (!wanted && overlay.isOpen()) {
       hide();

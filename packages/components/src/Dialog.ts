@@ -88,6 +88,8 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
    * layout at all.
    */
   const enter = internalState(0);
+  /** Whether it is fading out, on its way to being hidden. */
+  let leaving = false;
 
   /**
    * Every close goes through the entry, so `onClose` is reported from
@@ -96,9 +98,21 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
    * and calling the prop here as well would report each of them twice.
    */
   const close = (): void => {
-    if (overlay.isOpen()) {
-      overlay.hide();
+    if (!overlay.isOpen() || leaving) {
+      return;
     }
+    // Out the way it came, faster, then hidden. A press on the backdrop
+    // closes through the layer and goes at once.
+    leaving = true;
+    animations.animate(enter, 0, { duration: 'fast', easing: 'accelerate', clock }).subscribe({
+      // Completion also means superseded: an opening that turned it
+      // round ends this animation too, and must not lose the entry.
+      complete: () => {
+        if (leaving && enter.value === 0) {
+          overlay.hide();
+        }
+      }
+    });
   };
 
   /**
@@ -232,10 +246,14 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
     if (inputs.open.value === true && !overlay.isOpen()) openDialog();
   });
   inputs.open.subscribe(isOpen => {
-    if (isOpen === true && !overlay.isOpen()) {
+    if (isOpen === true && overlay.isOpen() && leaving) {
+      // Opened again while it was leaving: it turns round where it is.
+      leaving = false;
+      animations.animate(enter, 1, { duration: 'slow', easing: 'decelerate', clock });
+    } else if (isOpen === true && !overlay.isOpen()) {
       if (mounted) openDialog();
     } else if (isOpen !== true && overlay.isOpen()) {
-      overlay.hide();
+      close();
     }
   });
   function openDialog(): void {
@@ -243,6 +261,7 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
     // is on screen is the one it starts from rather than a frame of
     // the previous opening's final state.
     enter.value = 0;
+    leaving = false;
     overlay.show(body(), {
       // Centred in the canvas on both axes.
       //
@@ -265,6 +284,8 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
       scrim: scrim.value,
       onClose: () => {
         release();
+        leaving = false;
+        animations.stop(enter);
         inputs.onClose.value?.();
       }
     });

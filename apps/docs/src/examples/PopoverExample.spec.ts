@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { OverlayService, createComponent } from 'gesso-framework';
+import { AnimationService, OverlayService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
@@ -8,7 +8,12 @@ import { Filters } from './PopoverExample';
 
 const SIZE = { width: 460, height: 340 };
 
-const mount = () => renderTest(createComponent(Filters, {}), SIZE);
+const mount = (): Rendered => {
+  const ui = renderTest(createComponent(Filters, {}), SIZE);
+  // A close here is about focus and state, not motion: under reduced motion a panel goes at once.
+  ui.runtime.services.get(AnimationService).applyReducedMotion(true);
+  return ui;
+};
 
 const entries = (ui: Rendered) => ui.runtime.services.get(OverlayService).entries.value;
 

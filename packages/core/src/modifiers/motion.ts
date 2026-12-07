@@ -273,6 +273,10 @@ class MotionLayer {
     let settled = 0;
     for (const channel of MOTION_CHANNELS) {
       if (Math.abs(this.holder.state[channel] - target[channel]) < channelEpsilon(channel)) {
+        // There already, though an earlier aim may still be driving it
+        // away: a state set and set back before a frame has passed. Left
+        // running, that animation would carry it off the state it is in.
+        this.host.stopAnimation(this.cells[channel]);
         continue;
       }
       started++;
