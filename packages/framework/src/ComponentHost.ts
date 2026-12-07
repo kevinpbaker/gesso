@@ -88,6 +88,8 @@ export class ComponentHost<P extends Record<string, unknown> = Record<string, un
 
   /** A class's input values from before they were previewed, for the ones its parent does not pass. */
   private readonly beforePreview = new Map<string, unknown>();
+  /** The same, for the inputs `startInputs` started that its parent does not pass. */
+  private readonly beforeStart = new Map<string, unknown>();
   private readonly mountHooks: Array<() => void> = [];
   private readonly unmountHooks: Array<() => void> = [];
   /** True only while the component function runs; hooks may register then. */
@@ -226,6 +228,64 @@ export class ComponentHost<P extends Record<string, unknown> = Record<string, un
       if (cell !== undefined) {
         this.applyInput(name, cell, this.providedFor(name), true, true);
       }
+    }
+  }
+
+  /**
+   * Starts the inputs `values` names again from them, live, as a
+   * `StartingInputs` above starts a component when it is made: each is
+   * the parent's again once the parent passes something new for it, so
+   * a sheet a design tool started open still closes when its own Close
+   * is pressed. A later call replaces the earlier one, and the inputs it
+   * no longer names are the parent's again; null hands every one back.
+   *
+   * What a design tool's player does when the next step of a flow is
+   * the same screen at another moment: the tree stays, and what the step
+   * changes moves to it, a tour gliding to its next stop rather than the
+   * screen being built again. Like a preview, each input it starts or
+   * hands back is handed its value even when it holds it already.
+   */
+  startInputs(values: Readonly<Record<string, unknown>> | null): void {
+    const names = new Set([...Object.keys(this.started ?? {}), ...Object.keys(values ?? {})]);
+    const props = this.element.props as Record<string, unknown>;
+    if (this.instance !== undefined) {
+      // A class keeps its own default for an input its parent leaves
+      // out, which a start writes over: kept here, and given back.
+      const cells = this.instance as unknown as Record<string, InputCell<unknown>>;
+      const inputs = new Set(getComponentMetadata(this.element.component).inputs);
+      for (const name of Object.keys(values ?? {})) {
+        if (inputs.has(name) && !this.beforeStart.has(name) && props[name] === undefined) {
+          this.beforeStart.set(name, cells[name]!.getValue());
+        }
+      }
+      this.restart(values, props);
+      this.wireInputs(names);
+      for (const [name, value] of this.beforeStart) {
+        if (values === null || !Object.hasOwn(values, name)) {
+          this.beforeStart.delete(name);
+          if (this.providedFor(name) === undefined) {
+            cells[name]!.next(value);
+          }
+        }
+      }
+      return;
+    }
+    this.restart(values, props);
+    for (const name of names) {
+      const cell = this.functionalCells.get(name);
+      if (cell !== undefined) {
+        this.applyInput(name, cell, this.providedFor(name), true, true);
+      }
+    }
+  }
+
+  /** Puts `values` in place of what the component was started with, over what the parent passes now. */
+  private restart(values: Readonly<Record<string, unknown>> | null, props: Record<string, unknown>): void {
+    this.started = values === null ? null : { ...values };
+    this.startedOver.clear();
+    this.startedStreams.clear();
+    for (const name of Object.keys(values ?? {})) {
+      this.startedOver.set(name, props[name]);
     }
   }
 

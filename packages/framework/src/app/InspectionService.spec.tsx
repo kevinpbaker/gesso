@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EditableText, transform, type UiChild, type UiNode } from 'gesso-core';
-import { map } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
 
 import { Component } from '../Component';
 import { controlled } from '../controlled';
@@ -222,6 +222,91 @@ describe('InspectionService', () => {
     inspection.endInputPreview(anchor);
     mounted.frame();
     expect(texts()).toEqual(['Email', '', 'on']);
+  });
+
+  it('starts a live component again from inputs, which its parent takes back by passing something new', () => {
+    let inspection!: InspectionService;
+    let turn!: () => void;
+    /** A sheet its screen opens and closes, with a switch in it that owns what it was started at. */
+    function Sheet(
+      inputs: Inputs<{ open?: boolean; on?: boolean; defaultOn?: boolean; onChange?: (on: boolean) => void }>
+    ): UiChild {
+      const on = controlled({
+        component: 'Sheet',
+        name: 'on',
+        source: inputs.on,
+        initial: inputs.defaultOn,
+        fallback: false,
+        onChange: inputs.onChange
+      });
+      turn = () => on.change(!on.current());
+      return (
+        <column>
+          <text text={inputs.open.pipe(map(open => (open === true ? 'open' : 'closed')))} />
+          <text text={on.value.pipe(map(value => (value ? 'on' : 'off')))} />
+        </column>
+      );
+    }
+    const open = new BehaviorSubject(false);
+    function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
+      inspection = ctx.inject(InspectionService);
+      return (
+        <column>
+          <Sheet open={open} on={false} />
+        </column>
+      );
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Canvas />
+      </column>
+    );
+    mounted.frame();
+    const texts = (): string[] => {
+      const out: string[] = [];
+      const visit = (node: UiNode): void => {
+        if (node.type === 'text') {
+          out.push(String(node.getProperty('text')));
+        }
+        for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+          visit(child);
+        }
+      };
+      visit(mounted.runtime.debugRoot());
+      return out;
+    };
+    const first = inspection.nodesAt(5, 5).find(node => node.type === 'text')!;
+    const anchor = inspection.inspect(first).owners.find(owner => owner.name === 'Sheet')!.anchorId;
+    expect(texts()).toEqual(['closed', 'off']);
+
+    // The next step: the same sheet, open, its switch on.
+    inspection.startInputs(anchor, { open: true, on: true });
+    mounted.frame();
+    expect(texts()).toEqual(['open', 'on']);
+
+    // The screen's own Close: its parent passes something new, and the sheet is the parent's again.
+    // A preview would have held it open.
+    open.next(false);
+    mounted.frame();
+    expect(texts()).toEqual(['closed', 'on']);
+
+    // A person turns the switch off; a step that starts it on again turns it on.
+    turn();
+    mounted.frame();
+    expect(texts()).toEqual(['closed', 'off']);
+    inspection.startInputs(anchor, { open: true, on: true });
+    mounted.frame();
+    expect(texts()).toEqual(['open', 'on']);
+
+    // A step that names only the switch hands the sheet back to its parent, which has it closed.
+    inspection.startInputs(anchor, { on: true });
+    mounted.frame();
+    expect(texts()).toEqual(['closed', 'on']);
+
+    // Null hands everything back: the switch as the parent wrote it.
+    inspection.startInputs(anchor, null);
+    mounted.frame();
+    expect(texts()).toEqual(['closed', 'off']);
   });
 
   it('gives a class component back its own default for an input its parent leaves out', () => {

@@ -1111,6 +1111,7 @@ export class GessoRuntime {
       preview: (node, property, value) => this.previewProperty(node, property, value),
       endPreview: (node, property) => this.endPreviews(node, property),
       previewInputs: (anchorId, inputs) => this.resolver.hostFor(anchorId)?.previewInputs(inputs),
+      startInputs: (anchorId, inputs) => this.resolver.hostFor(anchorId)?.startInputs(inputs),
       // A node this frame removed is a stale press, as a stale id is the mirror's.
       act: (node, action, value) =>
         this.graph.getNode(node.id) === node && this.actOn(node, value === undefined ? { action } : { action, value })

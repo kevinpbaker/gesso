@@ -128,6 +128,22 @@ export class InspectionService {
   }
 
   /**
+   * Starts a live component again from `inputs`, as `StartingInputs`
+   * starts one when it is made: each is its parent's again once the
+   * parent passes something new for it, unlike a preview, which holds
+   * it. A later call replaces this one, and the inputs it no longer
+   * names are the parent's again; null hands every one back.
+   *
+   * What a design editor's player does when a flow's next step is the
+   * same screen with other inputs: the screen stays, so a sheet the step
+   * closes plays its exit and a tour glides to the step's stop. An
+   * anchor no component holds is ignored.
+   */
+  startInputs(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void {
+    this.host?.startInputs?.(anchorId, inputs);
+  }
+
+  /**
    * Presses a node, or replaces the text of the field it is, as a
    * person would: a click at the middle of where it is drawn, which
    * its handlers and every handler above it get, or the edit a
@@ -162,5 +178,7 @@ export interface InspectionHost {
   endPreview?(node: UiNode, property?: string): void;
   /** Null ends the preview. */
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
+  /** Null hands every started input back to the parent. */
+  startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
 }

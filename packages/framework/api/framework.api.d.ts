@@ -1794,6 +1794,7 @@ declare class ComponentHost<P extends Record<string, unknown> = Record<string, u
   private readonly live;
   private previewed;
   private readonly beforePreview;
+  private readonly beforeStart;
   private readonly mountHooks;
   private readonly unmountHooks;
   private rendering;
@@ -1805,6 +1806,8 @@ declare class ComponentHost<P extends Record<string, unknown> = Record<string, u
   dispose(): void;
   updateProps(props: P): void;
   previewInputs(values: Readonly<Record<string, unknown>> | null): void;
+  startInputs(values: Readonly<Record<string, unknown>> | null): void;
+  private restart;
   private providedFor;
   private renderFunction;
   private createInputRecord;
@@ -2446,6 +2449,7 @@ declare class InspectionService {
   endPreview(node: UiNode, property?: string): void;
   previewInputs(anchorId: string, inputs: Readonly<Record<string, unknown>>): void;
   endInputPreview(anchorId: string): void;
+  startInputs(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   act(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
 }
 interface InspectionHost {
@@ -2467,6 +2471,7 @@ interface InspectionHost {
   preview?(node: UiNode, property: string, value: unknown): void;
   endPreview?(node: UiNode, property?: string): void;
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
+  startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
 }
 declare function audioClock(audio: AudioService, source: string): VideoClock;
