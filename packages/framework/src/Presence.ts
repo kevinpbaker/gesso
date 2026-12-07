@@ -84,6 +84,19 @@ export interface PresenceProps {
    * top of each other, and wrong whenever anything is shared.
    */
   mode?: 'together' | 'wait';
+  /**
+   * Which is painted over the other while both are on screen.
+   *
+   * `under` (the default): the departing child is under the one
+   * arriving, which slides or fades in over it: a screen pushed on, a
+   * sheet presented.
+   *
+   * `over`: the departing child is over the one arriving, so what it
+   * covered shows as it goes: a screen popped back off, a sheet
+   * dismissed. Read each time the children change, so a player can set
+   * it with the direction of the move it is about to make.
+   */
+  leaving?: 'under' | 'over';
   /** How the enter and the exit are timed. One timing serves both. */
   timing?: MotionTiming;
   /** The container's size. Both default to filling whatever it is given. */
@@ -114,7 +127,7 @@ interface PresenceEntry {
 const DEFAULT_EXIT_TIMEOUT_MS = 2000;
 
 export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): UiChild {
-  /** What is on screen: departing children first, so arrivals paint over them. */
+  /** What is on screen, departing children first; drawn in that order unless `leaving` is `over`. */
   let entries: PresenceEntry[] = [];
   /** In `wait` mode, the children held back until the screen is clear. */
   let held: PresenceEntry[] | null = null;
@@ -162,7 +175,11 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
 
   const emit = (): void => {
     if (!disposed) {
-      output.next(entries.map(layerFor));
+      const ordered =
+        inputs.leaving.value === 'over'
+          ? [...entries.filter(entry => !entry.leaving), ...entries.filter(entry => entry.leaving)]
+          : entries;
+      output.next(ordered.map(layerFor));
     }
   };
 

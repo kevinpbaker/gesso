@@ -85,6 +85,51 @@ describe('Presence', () => {
     expect(mounted.clock.isPending).toBe(false);
   });
 
+  it('paints the departing child over the arriving one when it leaves over', () => {
+    /** The texts in the order they are drawn: later ones are painted over earlier ones. */
+    const drawnOrder = (node: UiNode): string[] => {
+      const found: string[] = [];
+      const visit = (at: UiNode): void => {
+        const text = at.properties.get('text');
+        if (typeof text === 'string') {
+          found.push(text);
+        }
+        for (let child = at.firstChild; child !== null; child = child.nextSibling) {
+          visit(child);
+        }
+      };
+      visit(node);
+      return found;
+    };
+    const swap = (leaving?: 'under' | 'over'): string[] => {
+      const showFirst = internalState(true);
+      const mounted = mountRuntime(
+        Column(
+          { width: 200, height: 200 },
+          createComponent(Presence, {
+            exit: slideUp(200),
+            leaving,
+            timing: { duration: 200, easing: linear },
+            children: showFirst.pipe(
+              map(first => [first ? Text({ key: 'a', text: 'first' }) : Text({ key: 'b', text: 'second' })])
+            )
+          })
+        )
+      );
+      drain(mounted);
+      showFirst.value = false;
+      mounted.frame();
+      const order = drawnOrder(rootOf(mounted));
+      drain(mounted);
+      expect(textsIn(rootOf(mounted))).toEqual(['second']);
+      return order;
+    };
+    // A screen pushed on: the arriving one is drawn last, over the one going.
+    expect(swap()).toEqual(['first', 'second']);
+    // A screen popped back off, a sheet dismissed: the one going stays on top as it goes.
+    expect(swap('over')).toEqual(['second', 'first']);
+  });
+
   it('drops a departed child at once when nothing says how it leaves', () => {
     const showFirst = internalState(true);
     const mounted = mountRuntime(

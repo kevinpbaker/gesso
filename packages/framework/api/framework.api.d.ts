@@ -2555,6 +2555,7 @@ interface PresenceProps {
   enter?: MotionStateInput;
   exit?: MotionStateInput;
   mode?: 'together' | 'wait';
+  leaving?: 'under' | 'over';
   timing?: MotionTiming;
   width?: UiLength | number;
   height?: UiLength | number;
