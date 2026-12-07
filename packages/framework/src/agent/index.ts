@@ -75,6 +75,7 @@ export {
   type WebMcpOptions
 } from './webmcp';
 export { outline, resolveTarget, SCREEN_TOOL_NAMES, UiRefs, uiSurface, type UiHost, type UiSurfaceOptions } from './ui';
+export { reachableRecords, type ModalBound } from './uiOutline';
 export {
   AGENT_CONFIRM_MS,
   errorNote,

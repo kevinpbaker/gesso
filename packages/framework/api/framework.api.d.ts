@@ -61,6 +61,8 @@ import {
   WAITS_UP_TO
 } from "../app.js";
 import {
+  UiSemanticsMap,
+  UiSemanticsRecord,
   UiTheme
 } from "gesso-core";
 interface AgentGrant {
@@ -233,6 +235,14 @@ declare function connectWebMcp(app: {
   openRenderPort(key: string): MessagePort | undefined;
 }, options?: WebMcpOptions): Promise<() => void>;
 declare function confirmInWindow(request: AgentConfirmation): AgentAnswer;
+type ModalBound = (modal: string) => ((id: string) => boolean) | null;
+declare function reachableRecords(tree: UiSemanticsMap, boundOf?: ModalBound): {
+  readonly tree: UiSemanticsMap;
+  readonly modal: UiSemanticsRecord | null;
+  readonly behind: ReadonlyMap<string, UiSemanticsRecord>;
+  readonly modals: readonly UiSemanticsRecord[];
+  readonly bounded: ReadonlySet<string>;
+};
 interface ThemeTokens {
   readonly colors: Readonly<Record<string, string>>;
   readonly typography: Readonly<Record<string, TextStyleToken>>;
@@ -292,6 +302,7 @@ export {
   PROTECTED_RESOURCE_PATH,
   protectedResourceMetadata,
   protectedResourceMetadataUrl,
+  reachableRecords,
   recordAgentActivity,
   registerWebMcpTools,
   remoteSurface,
@@ -344,6 +355,7 @@ export {
   type McpHandlerOptions,
   type McpOAuthOptions,
   type McpServerInfo,
+  type ModalBound,
   type ModelContextLike,
   type NotedError,
   type RenderDependencies,
