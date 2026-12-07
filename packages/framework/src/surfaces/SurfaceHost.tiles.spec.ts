@@ -17,6 +17,7 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
   const textureTags = new Map<object, string>();
   let bound: object | null = null;
   let rect = [0, 0, 0, 0];
+  let opacity = 1;
   let stencilOn = false;
   let colorOn = true;
   let clearStencil = 0;
@@ -34,7 +35,7 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
     createFramebuffer: () => ({}),
     getProgramParameter: () => true,
     getShaderParameter: () => true,
-    getUniformLocation: () => ({}),
+    getUniformLocation: (_program: object, name: string) => ({ name }),
     bindTexture: (_target: string, texture: object | null) => (bound = texture),
     texImage2D: (...args: never[]) => {
       const bitmap = args[args.length - 1] as { tag?: string } | null;
@@ -43,6 +44,7 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
       }
     },
     uniform4f: (_at: object, x: number, y: number, width: number, height: number) => (rect = [x, y, width, height]),
+    uniform1f: (at: { name: string }, value: number) => at.name === 'opacity' && (opacity = value),
     enable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = true),
     disable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = false),
     colorMask: (red: boolean) => (colorOn = red),
@@ -74,7 +76,7 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
             stencil[at] = func[1];
           }
           if (colorOn) {
-            cells[at]!.push(tag);
+            cells[at]!.push(opacity === 1 ? tag : `${tag}@${opacity}`);
           }
         }
       }
@@ -175,5 +177,28 @@ describe('SurfaceHost tiles', () => {
     // Beyond every tile, the frame alone.
     expect(at(40, 40)).toEqual(['frame']);
     expect(cells.every(cell => cell.filter(tag => tag !== 'frame').length <= 1)).toBe(true);
+  });
+
+  it('draws a layer at the opacity sent with it, and none at none', () => {
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [
+        { id: 1, surface: 's', x: 0, y: 0, width: 16, height: 16, bitmap: bitmap('name') },
+        { id: 2, surface: 's', x: 32, y: 0, width: 16, height: 16, bitmap: bitmap('other') },
+        tile(3, 0, 32, 32, 'tile')
+      ],
+      drops: []
+    });
+    draw();
+    // A fade from the boxes above the name: a number, with no pixels.
+    host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', opacity: 0.5 }], drops: [] });
+    let cells = draw();
+    expect(cells[5 * 64 + 5]).toEqual(['name@0.5']);
+    // The tiles and the other layer keep theirs.
+    expect(cells[5 * 64 + 40]).toEqual(['other']);
+    expect(cells[40 * 64 + 5]).toEqual(['tile']);
+    host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', opacity: 0 }], drops: [] });
+    cells = draw();
+    expect(cells[5 * 64 + 5]).toEqual([]);
   });
 });

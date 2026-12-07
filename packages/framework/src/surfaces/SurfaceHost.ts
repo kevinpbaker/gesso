@@ -203,12 +203,16 @@ export class SurfaceHost {
         width: 0,
         height: 0,
         hidden: false,
+        opacity: 1,
         texture: null,
         placed: false,
         tier: change.live === true ? LIVE : change.floor === true ? FLOOR : change.overlay === true ? TILE : LAYER,
         pending: null
       };
       this.layers.set(change.id, layer);
+    }
+    if (change.opacity !== undefined) {
+      layer.opacity = change.opacity;
     }
     if (change.band !== undefined) {
       this.band(layer, change);
@@ -653,6 +657,7 @@ export class SurfaceHost {
         layer.tier === tier &&
         layer.surface === surface.id &&
         !layer.hidden &&
+        layer.opacity > 0 &&
         layer.placed &&
         layer.texture !== null &&
         layer.x <= maxX &&
@@ -664,6 +669,7 @@ export class SurfaceHost {
           if (shows(layer, tier)) {
             gl.bindTexture(gl.TEXTURE_2D, layer.texture);
             gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
+            gl.uniform1f(programs.layers.opacity, layer.opacity);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           }
         }
@@ -729,6 +735,7 @@ export class SurfaceHost {
     for (const [, layer] of tiles) {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
       gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
+      gl.uniform1f(programs.layers.opacity, layer.opacity);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.STENCIL_TEST);
@@ -817,6 +824,8 @@ interface HostLayer {
   width: number;
   height: number;
   hidden: boolean;
+  /** How opaque it is drawn, from the boxes above its node; see \`SurfaceLayerUpdate.opacity\`. */
+  opacity: number;
   placed: boolean;
   texture: WebGLTexture | null;
   /**
@@ -843,6 +852,7 @@ interface Programs {
     readonly camera: WebGLUniformLocation | null;
     readonly rect: WebGLUniformLocation | null;
     readonly straight: WebGLUniformLocation | null;
+    readonly opacity: WebGLUniformLocation | null;
   };
   /** Whether a bitmap's pixels reach a texture unpremultiplied here; see `uploadsStraightAlpha`. */
   readonly straight: boolean;
@@ -888,10 +898,12 @@ precision mediump float;
 in vec2 uv;
 uniform sampler2D pixels;
 uniform float straight;
+uniform float opacity;
 out vec4 color;
 void main() {
   color = texture(pixels, uv);
   color.rgb *= mix(1.0, color.a, straight);
+  color *= opacity;
 }`;
 
 const DOTS_VERTEX = `#version 300 es
@@ -954,7 +966,8 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
       view: gl.getUniformLocation(layers, 'view'),
       camera: gl.getUniformLocation(layers, 'camera'),
       rect: gl.getUniformLocation(layers, 'rect'),
-      straight: gl.getUniformLocation(layers, 'straight')
+      straight: gl.getUniformLocation(layers, 'straight'),
+      opacity: gl.getUniformLocation(layers, 'opacity')
     },
     straight: uploadsStraightAlpha(gl),
     dots: {
