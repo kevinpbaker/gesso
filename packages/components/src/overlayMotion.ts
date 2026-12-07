@@ -26,6 +26,8 @@ export interface OverlayMotionOptions {
   readonly exit: () => MotionStateInput | null;
   /** Defaults to `fast` with the standard curve. */
   readonly timing?: MotionTiming;
+  /** Read each time the panel opens: how long it stays before it leaves by itself, or `null` when it stays. */
+  readonly leavesAfter?: () => number | null;
 }
 
 /**
@@ -80,10 +82,15 @@ export function overlayMotion(ctx: ComponentContext, options: OverlayMotionOptio
   return {
     modifier: () => {
       reset();
+      const leavesAfter = options.leavesAfter?.() ?? null;
       return motion({
         ...timing,
         initial: options.enter() ?? undefined,
         state: going,
+        // For the report: a board shows the panel open, so its exit and
+        // its wait are only seen here.
+        exit: options.exit() ?? undefined,
+        ...(leavesAfter === null ? {} : { leavesAfter }),
         // Told on every arrival, the entrance's at rest included: only
         // the arrival at the exit ends the panel.
         onSettled: () => {

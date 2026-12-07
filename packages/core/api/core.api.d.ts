@@ -3659,6 +3659,8 @@ interface MotionArgs extends MotionTiming {
   readonly state?: MotionStateInput | MotionKeyframes | Observable<MotionStateInput | MotionKeyframes | null> | null;
   readonly initial?: MotionStateInput;
   readonly onSettled?: () => void;
+  readonly exit?: MotionStateInput;
+  readonly leavesAfter?: number;
 }
 declare const motion: ((args: MotionArgs, key?: string | number) => UiModifier<MotionArgs>) & {
   readonly kind: UiModifierKind<MotionArgs>;

@@ -1095,6 +1095,7 @@ interface UiMotionReport {
   readonly keyframes?: readonly UiMotionKeyframeReport[];
   readonly repeat?: boolean;
   readonly exit?: UiMotionChannels;
+  readonly leavesAfter?: number;
   readonly duration?: string | number;
   readonly easing?: string;
   readonly spring?: string | UiSpringSpec;

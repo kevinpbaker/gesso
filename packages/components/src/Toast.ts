@@ -104,7 +104,8 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
   const moves = overlayMotion(ctx, {
     enter: () => (inputs.enter.value === undefined ? TOAST_MOTION : inputs.enter.value),
     exit: () => (inputs.exit.value === undefined ? TOAST_MOTION : inputs.exit.value),
-    timing: { duration: 'normal', easing: 'decelerate' }
+    timing: { duration: 'normal', easing: 'decelerate' },
+    leavesAfter: () => (duration.value > 0 ? duration.value : null)
   });
   const focus = ctx.inject(FocusService);
   const animations = ctx.inject(AnimationService);

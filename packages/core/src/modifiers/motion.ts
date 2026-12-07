@@ -451,6 +451,18 @@ export interface MotionArgs extends MotionTiming {
    * at all for a target that was superseded before it was reached.
    */
   readonly onSettled?: () => void;
+  /**
+   * Where it goes when it leaves, for a design tool's report only: the
+   * component that removes it plays the exit by moving `state` there.
+   * An overlay panel says so here, as `Presence` says it for its child.
+   */
+  readonly exit?: MotionStateInput;
+  /**
+   * It leaves by itself this many milliseconds after it appears, for a
+   * design tool's report only: the component arms the wait (a toast,
+   * which holds it while the pointer or focus is on it).
+   */
+  readonly leavesAfter?: number;
 }
 
 /**

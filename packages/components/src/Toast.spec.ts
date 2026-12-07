@@ -70,6 +70,21 @@ describe('a toast with an action', () => {
   });
 });
 
+describe('the motion report of a toast', () => {
+  it('says where it goes and how long it waits before it leaves by itself', () => {
+    const ui = mount({ message: 'Saved', duration: 3000 });
+    const [report] = ui.runtime.inspectNode(ui.getByRole('status')).motion ?? [];
+    expect(report).toMatchObject({ kind: 'motion', exit: { opacity: 0.001 }, leavesAfter: 3000, duration: 'normal' });
+  });
+
+  it('has no wait when it stays until it is dismissed', () => {
+    const ui = mount({ message: 'Saved', duration: 0 });
+    const [report] = ui.runtime.inspectNode(ui.getByRole('status')).motion ?? [];
+    expect(report.exit).toBeDefined();
+    expect(report.leavesAfter).toBeUndefined();
+  });
+});
+
 describe('a toast played on a clock of its own', () => {
   // A design tool plays a screen slowed or paused. The toast left after
   // its real duration whatever the clock said: at a quarter of the speed

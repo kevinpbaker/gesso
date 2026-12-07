@@ -46,10 +46,13 @@ export interface UiMotionReport {
   /** `keyframes` that start again for as long as they are the state. */
   readonly repeat?: boolean;
   /**
-   * `motion` on what `Presence` shows: where it goes when it leaves,
-   * Presence's `exit`. Its `state` is rest until then.
+   * `motion` on what `Presence` shows, or on an overlay panel: where it
+   * goes when it leaves, Presence's or the panel's `exit`. Its `state`
+   * is rest until then.
    */
   readonly exit?: UiMotionChannels;
+  /** `motion` on what leaves by itself (a toast): how long after it appears, in milliseconds. */
+  readonly leavesAfter?: number;
   /** A name from the motion vocabulary, or milliseconds as written. */
   readonly duration?: string | number;
   /** A name from the vocabulary, a CSS curve, or `'custom'` for a function CSS cannot name. */
@@ -109,6 +112,7 @@ export function motionReports(
         : isObservable(args.state)
           ? motionKeyframesPlaying(args)
           : undefined;
+      const exit = args.exit === undefined ? undefined : channelsOf(args.exit);
       const state =
         args.state === undefined || args.state === null || isMotionKeyframes(args.state)
           ? undefined
@@ -122,6 +126,8 @@ export function motionReports(
         ...(frames === undefined
           ? {}
           : { keyframes: frames.keyframes.map(stopOf), ...(frames.repeat === true ? { repeat: true } : {}) }),
+        ...(exit === undefined || Object.keys(exit).length === 0 ? {} : { exit }),
+        ...(args.leavesAfter === undefined ? {} : { leavesAfter: args.leavesAfter }),
         ...timingOf(args)
       });
     } else if (name === 'animateLayout') {

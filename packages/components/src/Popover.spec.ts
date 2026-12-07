@@ -613,6 +613,15 @@ describe('Popover, semantics', () => {
   });
 });
 
+describe('Popover, motion report', () => {
+  it('says where an open panel goes when it closes, which a board drawn open never shows', () => {
+    const ui = mount({ defaultOpen: true });
+    const [report] = ui.runtime.inspectNode(panel(ui)).motion ?? [];
+    expect(report).toMatchObject({ kind: 'motion', initial: { opacity: 0.001 }, exit: { opacity: 0.001 } });
+    expect(report.leavesAfter).toBeUndefined();
+  });
+});
+
 describe('Popover, disabled', () => {
   it('does not open on a press, and closes when disabled while open', () => {
     const disabled = new BehaviorSubject(true);
