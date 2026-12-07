@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Column, Text, darkTheme, imageSource, type ImageResolver, type UiChild, type UiImage } from 'gesso-core';
+import {
+  Box,
+  Column,
+  LayoutEngine,
+  Text,
+  darkTheme,
+  imageSource,
+  type ImageResolver,
+  type UiChild,
+  type UiImage
+} from 'gesso-core';
 import { createComponent } from '../createComponent';
 import { mockCanvas } from './RuntimeTestUtils';
 import { renderFrame, type PictureCanvas } from './renderFrame';
@@ -77,6 +87,24 @@ describe('renderFrame', () => {
     );
     expect(frame.width).toBe(100);
     expect(drawnAfterArrival).toBe(true);
+  });
+
+  it('lays the tree out on its first frame, not once more as the runtime is made', async () => {
+    const { createCanvas } = canvases();
+    // `layout` is the cold mount pass; a frame lays out through `layoutForFrame`.
+    const mountPass = vi.spyOn(LayoutEngine.prototype, 'layout');
+    try {
+      const frame = await renderFrame(Column(Box({ height: 120 }), Text({ text: 'Settings' })), {
+        width: 390,
+        createCanvas,
+        settleMs: 200
+      });
+      expect(mountPass).not.toHaveBeenCalled();
+      expect(frame.height).toBeGreaterThan(120);
+      expect(frame.height).toBeLessThan(200);
+    } finally {
+      mountPass.mockRestore();
+    }
   });
 
   it('keeps the height it is given', async () => {

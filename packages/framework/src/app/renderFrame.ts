@@ -176,6 +176,8 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     ),
     canvas,
     renderer: 'canvas2d',
+    // The first frame runs straight after start(), so the tree is laid out there, once.
+    layoutOnFirstFrame: true,
     width,
     height: probe,
     dpr: scale,

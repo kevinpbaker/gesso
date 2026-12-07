@@ -280,6 +280,18 @@ export interface GessoRuntimeOptions {
   /** The rendering backend. Defaults to `canvas2d`; see RendererChoice. */
   renderer?: RendererChoice;
   /**
+   * Leave the tree unlaid when the constructor is given a size, and lay
+   * it out on the first frame instead. For a caller that runs a frame
+   * straight after `start()`, as `renderFrame` does. Off by default,
+   * the constructor lays the tree out cold and the first frame lays it
+   * out again in full, because the build left it marked dirty: two
+   * passes where one would do. On the heaviest screen of a mock board
+   * that was about 12 ms of an 80 ms frame. A host that resizes before
+   * `start()` and shows the canvas before the first frame must leave
+   * this off, or the canvas has no laid-out tree until then.
+   */
+  layoutOnFirstFrame?: boolean;
+  /**
    * Draw on an opaque Canvas2D context, so text may get subpixel (LCD)
    * antialiasing; see `createApp`'s `opaqueCanvas`. Off by default.
    */
@@ -431,6 +443,8 @@ export class GessoRuntime {
   private height: number;
   /** Whether a Canvas2D context is asked for opaque; see `GessoRuntimeOptions.opaqueCanvas`. */
   private readonly opaqueCanvas: boolean;
+  /** See `GessoRuntimeOptions.layoutOnFirstFrame`. */
+  private readonly layoutOnFirstFrame: boolean;
 
   /** The layout root: a stack holding the app root and the overlay layer. */
   private root: UiNode | undefined;
@@ -670,6 +684,7 @@ export class GessoRuntime {
     // GPU path on an engine that has no entry point, so that it can
     // report what it could not have.
     this.opaqueCanvas = options.opaqueCanvas === true;
+    this.layoutOnFirstFrame = options.layoutOnFirstFrame === true;
     const choice = options.renderer ?? 'canvas2d';
     const drawWithWebGPU = choice === 'webgpu' || (choice === 'auto' && isWebGPUAvailable());
     if (!drawWithWebGPU) {
@@ -1339,7 +1354,7 @@ export class GessoRuntime {
     if (this.root === undefined) {
       return;
     }
-    if (this.laidOutOnce) {
+    if (this.laidOutOnce || this.layoutOnFirstFrame) {
       // Marked, not laid out here. `engine.layout()` is the *mount*
       // path: it retires every record and hands each one back through
       // `LayoutRecord.reset()`, which restores `measureDirty` and
@@ -1355,6 +1370,9 @@ export class GessoRuntime {
       // nodes measured, against 1.8 ms and *one* node measured for a
       // height-only drag. A width drag still re-measures what genuinely
       // re-wraps; it does not re-measure everything else as well.
+      //
+      // A runtime told to lay out on its first frame comes here for its
+      // first size too: that frame lays the tree out from the mark.
       this.graph.markDirty(this.root, DirtyFlags.Layout | DirtyFlags.Paint);
     } else {
       // The first size the runtime is given, before any frame has run.

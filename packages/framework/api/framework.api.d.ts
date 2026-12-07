@@ -3573,6 +3573,7 @@ interface GessoRuntimeOptions {
   root: FrameworkChild;
   canvas: CanvasHost;
   renderer?: RendererChoice;
+  layoutOnFirstFrame?: boolean;
   opaqueCanvas?: boolean;
   measureCanvas?: CanvasHost;
   textMeasurer?: TextMeasurer;
@@ -3609,6 +3610,7 @@ declare class GessoRuntime {
   private width;
   private height;
   private readonly opaqueCanvas;
+  private readonly layoutOnFirstFrame;
   private root;
   private appRoot;
   private readonly viewportSize;
