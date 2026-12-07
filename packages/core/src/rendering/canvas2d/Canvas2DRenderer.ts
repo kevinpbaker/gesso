@@ -464,6 +464,15 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfacesMoving = new Set<string>();
   /** Layers this frame's budget held back: nothing of them is shown yet, on a layer or a tile. */
   private readonly deferredLayers = new Set<UiNode>();
+  /**
+   * Layers a tile was painted over without clearing where they lie: held
+   * back, or not drawn by a frame yet. What lies under them on the tile (a
+   * section's colour) stays there until the tile is painted again, which
+   * nothing else asks for, so their layer, once it comes, asks for it.
+   */
+  private readonly uncutLayers = new WeakSet<UiNode>();
+  /** Where such layers came, in their surface's content units, for its tiles to paint again. */
+  private readonly cutsDue = new Map<string, ContentRect[]>();
   /** A layer turned to drawing directly: every tile is painted again, with it. */
   private tilesStale = false;
   /**
@@ -1252,6 +1261,7 @@ export class Canvas2DRenderer implements UiRenderer {
       // Held back, or not reached by a frame's walk yet: its layer comes
       // when it is, and painting it here would cost what the budget saved.
       if (this.deferredLayers.has(node) || layer === undefined) {
+        this.uncutLayers.add(node);
         return;
       }
       if (!layer.hidden) {
@@ -1645,7 +1655,20 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceLayers.set(node, layer);
     }
     const content = this.surfaceContents.get(surface)?.node;
-    layer.at = content == null ? null : (contentRect(node, content, layout) ?? null);
+    const at = content == null ? null : contentRect(node, content, layout);
+    layer.at = at ?? null;
+    if (this.uncutLayers.delete(node)) {
+      if (at == null) {
+        this.tilesStale = true;
+      } else {
+        const due = this.cutsDue.get(surface);
+        if (due === undefined) {
+          this.cutsDue.set(surface, [at]);
+        } else {
+          due.push(at);
+        }
+      }
+    }
     const fresh = layer.version !== kept.version;
     const moved = !near(layer.x, x) || !near(layer.y, y) || !near(layer.width, width) || !near(layer.height, height);
     if (!fresh && !moved && !layer.hidden) {
@@ -1768,7 +1791,15 @@ export class Canvas2DRenderer implements UiRenderer {
         bottom: top + content.box.height / camera.d
       };
       const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
-      this.renderTileSet(id, node, context, view, changed);
+      const cuts = this.cutsDue.get(id);
+      this.cutsDue.delete(id);
+      this.renderTileSet(
+        id,
+        node,
+        context,
+        view,
+        changed === 'all' || cuts === undefined ? changed : [...changed, ...cuts]
+      );
       const roots = this.liveRoots(id, node, context);
       if (!this.renderLiveList(id, node, context, roots)) {
         const ink = this.liveInk(id, node, context, roots);

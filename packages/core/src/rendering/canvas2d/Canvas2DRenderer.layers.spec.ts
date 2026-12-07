@@ -152,4 +152,57 @@ describe('surface layers moved out of view', () => {
     set(frame, 'height', 400);
     expect(draw()?.drops).toContain(first.id);
   });
+
+  /*
+    The tiles are drawn over the layers, so a tile clears where each
+    layer lies (\`cutOutLayer\`). A layer held back by the frame's budget,
+    or not drawn by any frame yet, has nothing to clear: the tile shows
+    what is under it there, a section's status colour. Once its layer
+    comes, the tile is painted again there, or the colour stays over the
+    frame's picture: the top of a board's frames tinted down to a tile's
+    edge.
+  */
+  it('paints the tiles over a layer again once a layer held back by the budget comes', () => {
+    const backdrop = graph.createNode('backdrop', UiNodeType.Box);
+    backdrop.setProperty('position', 'absolute');
+    backdrop.setProperty('left', 0);
+    backdrop.setProperty('top', 0);
+    backdrop.setProperty('width', 400);
+    backdrop.setProperty('height', 300);
+    backdrop.setProperty('zIndex', -1);
+    backdrop.setProperty('backgroundColor', '#8000ff40');
+    const content = frame.parent!;
+    graph.insertBefore(content, backdrop, frame);
+    const second = frameAt('second', 20);
+    second.setProperty('left', 200);
+    graph.appendChild(content, second);
+    engine.layout(root, constraints);
+    // Each draw into the cache takes 20 ms: past the first, a frame's budget holds the rest back.
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 20));
+    const isFrame = (layer: { overlay?: boolean; floor?: boolean; y?: number }) =>
+      layer.overlay !== true && layer.floor !== true && layer.y !== undefined;
+    let tilesBefore = false;
+    for (let tries = 0; tries < 10; tries++) {
+      // As the runtime does when the renderer asks for a frame (\`nextRepaint\`).
+      graph.markDirty(root, DirtyFlags.Paint);
+      const update = draw();
+      const frames = update?.layers.filter(isFrame) ?? [];
+      const tiles = update?.layers.filter(layer => layer.overlay === true) ?? [];
+      if (frames.length === 2) {
+        throw new Error('The budget held neither frame back.');
+      }
+      if (frames.length === 1 && tilesBefore) {
+        // The second frame's layer: the tiles over it are painted again on this frame.
+        const layer = frames[0]!;
+        const over = tiles.filter(
+          tile => tile.region !== undefined || (tile.x! < layer.x! + layer.width! && tile.x! + tile.width! > layer.x!)
+        );
+        expect(over.length).toBeGreaterThan(0);
+        return;
+      }
+      tilesBefore ||= frames.length === 1 && tiles.length > 0;
+    }
+    throw new Error('The held-back layer never came.');
+  });
 });
