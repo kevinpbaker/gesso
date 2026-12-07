@@ -1843,6 +1843,8 @@ interface TourReport {
   readonly step: number | null;
   readonly steps: readonly TourStepReport[];
   target(at: number): UiNode | null;
+  readonly node: UiNode;
+  card(): UiNode | null;
 }
 interface TourStepReport {
   readonly title: string;

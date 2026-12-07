@@ -148,6 +148,10 @@ export interface TourReport {
   readonly steps: readonly TourStepReport[];
   /** The element step `at` points at now, as the tour finds it; null for none drawn, or a step with no target. */
   target(at: number): UiNode | null;
+  /** Where the `Tour` is drawn in its screen: what a design tool reads the line that wrote it from. */
+  readonly node: UiNode;
+  /** The card as it is shown now, in the overlay layer; null while no step shows. */
+  card(): UiNode | null;
 }
 
 /** One step of a `TourReport`. */
@@ -873,6 +877,8 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   const report = (): TourReport => {
     const all = steps();
     return {
+      node: placeholder!,
+      card: () => cardNode,
       step: step.current(),
       steps: all.map(each => ({
         title: each.title,

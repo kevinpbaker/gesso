@@ -152,9 +152,12 @@ leaves out the page under the dim.
 
 `toursUnder(root)` lists the tours drawn under a node, and `toursChanged` says when one is mounted or unmounted: each one's steps
 as plain data (title, body, the anchor name it points at, side and
-padding), the step shown, and `target(at)`, the element a step points
-at now. A design tool draws every step of a walkthrough from it, lists
-the steps, or hands them off as an app's walkthrough definition.
+padding), the step shown, `target(at)`, the element a step points
+at now, `card()`, the card as shown, and `node`, where the `Tour` is
+drawn. A design tool draws every step of a walkthrough from it, lists
+the steps, checks each target is drawn and each card fits, credits
+what is wrong inside the card to the line that wrote the `Tour`, or
+hands the steps off as an app's walkthrough definition.
 
 ## The card
 

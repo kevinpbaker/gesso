@@ -344,6 +344,10 @@ describe('Tour with named anchors', () => {
     expect(tour!.target(0)).toBe(compose);
     expect(tour!.target(1)).toBe(compose);
     expect(tour!.target(2)).toBeNull();
+    let top: UiNode = tour!.node;
+    while (top.parent !== null) top = top.parent;
+    expect(top).toBe(root);
+    expect(tour!.card()).toBe(ui.getByRole('dialog', { name: 'Write a message' }));
     listening.unsubscribe();
   });
 });
