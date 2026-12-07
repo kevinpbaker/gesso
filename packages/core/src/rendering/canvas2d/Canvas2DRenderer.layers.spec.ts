@@ -205,4 +205,127 @@ describe('surface layers moved out of view', () => {
     }
     throw new Error('The held-back layer never came.');
   });
+
+  /*
+    A board's names are each a box that scales a kept picture, on every
+    step of the ease after a zoom. The box paints nothing and its picture
+    is a layer, so a step moves only the layer: the tiles under it, a
+    section's status colour, are painted again once, on the first frame
+    the name holds still, not on every step.
+  */
+  it('paints no tiles for a box that only scales a layer, and paints them once it holds still', () => {
+    const content = frame.parent!;
+    const backdrop = graph.createNode('backdrop', UiNodeType.Box);
+    backdrop.setProperty('position', 'absolute');
+    backdrop.setProperty('left', 0);
+    backdrop.setProperty('top', 0);
+    backdrop.setProperty('width', 400);
+    backdrop.setProperty('height', 300);
+    backdrop.setProperty('backgroundColor', '#8000ff40');
+    graph.insertBefore(content, backdrop, frame);
+    const name = graph.createNode('name', UiNodeType.Box);
+    name.setProperty('position', 'absolute');
+    name.setProperty('left', 150);
+    name.setProperty('top', 200);
+    const picture = frameAt('picture', 0);
+    picture.setProperty('position', 'relative');
+    picture.setProperty('left', 0);
+    picture.setProperty('width', 60);
+    picture.setProperty('height', 12);
+    graph.appendChild(name, picture);
+    graph.appendChild(content, name);
+    engine.layout(root, constraints);
+    const isPicture = (layer: { overlay?: boolean; floor?: boolean; width?: number }) =>
+      layer.overlay !== true && layer.floor !== true && layer.width !== undefined;
+    const tiles = (update: SurfaceFrameUpdate | null) => update?.layers.filter(layer => layer.overlay === true) ?? [];
+    let shown = false;
+    for (let tries = 0; tries < 10 && !shown; tries++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      shown = draw()?.layers.some(layer => isPicture(layer) && layer.width! < 100) ?? false;
+    }
+    expect(shown).toBe(true);
+    draw();
+    // The first change to it paints its tiles, as any change does: what it painted before is not known.
+    set(name, 'transform', { scaleX: 1.2, scaleY: 1.2 });
+    expect(tiles(draw()).length).toBeGreaterThan(0);
+    for (const scale of [1.4, 1.6, 1.8]) {
+      set(name, 'transform', { scaleX: scale, scaleY: scale });
+      const step = draw();
+      expect(step?.layers.some(isPicture)).toBe(true);
+      expect(tiles(step)).toEqual([]);
+      expect(renderer.nextRepaint()).toBeDefined();
+    }
+    // Held still: the frame it asked for paints its tiles, where it began and where it is.
+    graph.markDirty(root, DirtyFlags.Paint);
+    expect(tiles(draw()).length).toBeGreaterThan(0);
+  });
+
+  it('paints the tiles of a box that scales a layer and paints a background of its own on every step', () => {
+    const content = frame.parent!;
+    const name = graph.createNode('name', UiNodeType.Box);
+    name.setProperty('position', 'absolute');
+    name.setProperty('left', 150);
+    name.setProperty('top', 200);
+    name.setProperty('backgroundColor', '#00ff00');
+    const picture = frameAt('picture', 0);
+    picture.setProperty('position', 'relative');
+    picture.setProperty('left', 0);
+    picture.setProperty('width', 60);
+    picture.setProperty('height', 12);
+    graph.appendChild(name, picture);
+    graph.appendChild(content, name);
+    engine.layout(root, constraints);
+    for (let tries = 0; tries < 10; tries++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      draw();
+    }
+    for (const scale of [1.2, 1.4, 1.6]) {
+      set(name, 'transform', { scaleX: scale, scaleY: scale });
+      expect(draw()?.layers.some(layer => layer.overlay === true)).toBe(true);
+    }
+  });
+
+  /*
+    A layer's pixels hold what its own subtree paints; a box above it that
+    fades it is the page's to apply. Its pixels stay as they are, and each
+    step of a fade is a number sent: a board's names, faded as a zoom
+    leaves them too small to read, were each drawn again on every step.
+  */
+  it('sends the opacity of the boxes above a layer, without its pixels, and none when they fade to nothing', () => {
+    const content = frame.parent!;
+    const name = graph.createNode('name', UiNodeType.Box);
+    name.setProperty('position', 'absolute');
+    name.setProperty('left', 150);
+    name.setProperty('top', 200);
+    const picture = frameAt('picture', 0);
+    picture.setProperty('position', 'relative');
+    picture.setProperty('left', 0);
+    picture.setProperty('width', 60);
+    picture.setProperty('height', 12);
+    graph.appendChild(name, picture);
+    graph.appendChild(content, name);
+    engine.layout(root, constraints);
+    let id: number | undefined;
+    for (let tries = 0; tries < 10 && id === undefined; tries++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      id = draw()?.layers.find(
+        layer => layer.overlay !== true && layer.floor !== true && layer.width !== undefined && layer.width < 100
+      )?.id;
+    }
+    expect(id).toBeDefined();
+    const sentFor = (update: SurfaceFrameUpdate | null) => update?.layers.filter(layer => layer.id === id) ?? [];
+    for (const opacity of [0.75, 0.5, 0.25]) {
+      set(name, 'opacity', opacity);
+      const sent = sentFor(draw());
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.opacity).toBe(opacity);
+      expect(sent[0]!.bitmap).toBeUndefined();
+    }
+    // Faded to nothing, the walk stops at the box and places no layer under it: the page is told.
+    set(name, 'opacity', 0);
+    expect(sentFor(draw()).map(layer => layer.opacity)).toEqual([0]);
+    expect(sentFor(draw())).toEqual([]);
+    set(name, 'opacity', 1);
+    expect(sentFor(draw()).map(layer => layer.opacity)).toEqual([1]);
+  });
 });

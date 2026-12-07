@@ -160,6 +160,36 @@ describe('surfaceHover', () => {
     expect(frame()?.hovers).toBeUndefined();
   });
 
+  it('sends no boxes for a transform beside the subtree, which moves none of them', () => {
+    // A name over a frame on a board, scaled on every step of the ease after a zoom.
+    const name = box('name', 10, 0, 80, 10);
+    graph.appendChild(content, name);
+    frame();
+    frame();
+    frame();
+    graph.updateProperty('name', 'transform', { scaleX: 1.5, scaleY: 1.5 }, DirtyFlags.Transform);
+    expect(frame()?.hovers).toBeUndefined();
+  });
+
+  it('sends the boxes again for a transform above the subtree, a box put in above it included', () => {
+    const mock = graph.requireNode('mock');
+    const wrap = graph.createNode('wrap', UiNodeType.Box);
+    wrap.setProperty('position', 'absolute');
+    wrap.setProperty('left', 0);
+    wrap.setProperty('top', 0);
+    frame();
+    frame();
+    graph.detachNode(mock);
+    graph.appendChild(wrap, mock);
+    graph.appendChild(content, wrap);
+    frame();
+    frame();
+    graph.updateProperty('wrap', 'transform', { translateX: 5 }, DirtyFlags.Transform);
+    const update = frame();
+    expect(update?.hovers).toHaveLength(1);
+    expect(rows(update!.hovers![0]!.changed[0]!.boxes)[0]!.slice(0, 4)).toEqual([25, 20, 75, 40]);
+  });
+
   it('spends a few milliseconds a frame on boxes and sends the rest on the next', () => {
     const other = box('other', 0, 150, 100, 50);
     other.setProperty('surfaceHover', { color: '#00ff00' });

@@ -47,6 +47,12 @@ export interface SurfaceLayerUpdate {
   readonly band?: { readonly y: number; readonly width: number; readonly height: number; readonly last: boolean };
   readonly hidden?: boolean;
   /**
+   * How opaque the page draws the layer, from 0 to 1, when it changed:
+   * the opacity of the boxes above its node, which its pixels leave out.
+   * Absent, it stays as it was; a layer starts at 1.
+   */
+  readonly opacity?: number;
+  /**
    * A tile of what the surface's content paints besides its layers
    * (names, outlines, chips): drawn over every layer, in the same units.
    */

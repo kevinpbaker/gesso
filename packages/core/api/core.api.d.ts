@@ -3923,7 +3923,11 @@ declare class Canvas2DRenderer implements UiRenderer {
   private drawingLive;
   private readonly surfacesMoving;
   private readonly deferredLayers;
+  private readonly uncutLayers;
+  private readonly cutsDue;
   private tilesStale;
+  private readonly layersOnly;
+  private readonly layerMovesDue;
   private boundsWidth;
   private boundsHeight;
   get rasterCacheStats(): RasterCache['stats'] | null;
@@ -3970,6 +3974,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private drawLayer;
   private layerOnScreen;
   private noteLayer;
+  private fadeOutLayers;
   private hideLayer;
   private pendingSurfaces;
   private surfaceOf;
@@ -3997,6 +4002,10 @@ declare class Canvas2DRenderer implements UiRenderer {
   private cutOutLayer;
   private inks;
   private contentChanges;
+  private movesOnlyLayers;
+  private holdsOnlyLayers;
+  private deferLayerMove;
+  private settleLayerMoves;
   private pushChange;
   private dropLayer;
   surfaceReset(): void;
@@ -9618,6 +9627,7 @@ interface SurfaceLayerUpdate {
     readonly last: boolean;
   };
   readonly hidden?: boolean;
+  readonly opacity?: number;
   readonly overlay?: boolean;
   readonly live?: boolean;
   readonly floor?: boolean;

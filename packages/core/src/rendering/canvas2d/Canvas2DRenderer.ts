@@ -476,6 +476,17 @@ export class Canvas2DRenderer implements UiRenderer {
   /** A layer turned to drawing directly: every tile is painted again, with it. */
   private tilesStale = false;
   /**
+   * Nodes that held only layers when last changed (see \`movesOnlyLayers\`):
+   * a change to one moves pictures the page holds, and nothing on a tile.
+   */
+  private readonly layersOnly = new WeakSet<UiNode>();
+  /**
+   * Such nodes moving, by where they were before they began, in content
+   * units: their tiles are painted again, once, on the first frame they
+   * hold still (see \`contentChanges\`).
+   */
+  private readonly layerMovesDue = new Map<UiNode, ContentRect | null>();
+  /**
    * The device pixels the walk draws within: the surface's, or a kept
    * subtree's canvas while it is drawn into. An opacity group's region is
    * cut to them.
@@ -505,7 +516,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const kept = this.rasters?.nextRepaint;
     const pictures = paintPictures.nextRepaint;
     const soonest = kept === undefined ? pictures : pictures === undefined ? kept : Math.min(kept, pictures);
-    return this.tilesWanted ? performance.now() : soonest;
+    return this.tilesWanted || this.layerMovesDue.size > 0 ? performance.now() : soonest;
   }
 
   /**
@@ -1232,6 +1243,9 @@ export class Canvas2DRenderer implements UiRenderer {
     // property resolutions the full state costs. A long list culls most
     // of what it walks, which is where that adds up.
     if (!isPaintVisible(node)) {
+      if (this.surfaceCamera !== null && this.rasterDepth === 0) {
+        this.fadeOutLayers(node, context);
+      }
       return;
     }
     if (rec.lifted && !lifted) {
@@ -1650,6 +1664,7 @@ export class Canvas2DRenderer implements UiRenderer {
         width: NaN,
         height: NaN,
         hidden: false,
+        opacity: 1,
         at: null
       };
       this.surfaceLayers.set(node, layer);
@@ -1671,7 +1686,13 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const fresh = layer.version !== kept.version;
     const moved = !near(layer.x, x) || !near(layer.y, y) || !near(layer.width, width) || !near(layer.height, height);
+    const opacity = opacityAbove(node, content ?? null);
+    const faded = opacity !== layer.opacity;
+    layer.opacity = opacity;
     if (!fresh && !moved && !layer.hidden) {
+      if (faded) {
+        this.pendingSurfaces().layers.push({ id: layer.id, surface, opacity });
+      }
       return;
     }
     const pending = this.pendingSurfaces();
@@ -1701,7 +1722,17 @@ export class Canvas2DRenderer implements UiRenderer {
         const of = { y: band.y, width: kept.canvasWidth, height: kept.canvasHeight, last };
         pending.layers.push(
           index === 0
-            ? { id: layer.id, surface, x, y, width, height, bitmap: band.bitmap, band: of }
+            ? {
+                id: layer.id,
+                surface,
+                x,
+                y,
+                width,
+                height,
+                bitmap: band.bitmap,
+                band: of,
+                ...(faded ? { opacity } : {})
+              }
             : { id: layer.id, surface, bitmap: band.bitmap, band: of }
         );
       }
@@ -1709,9 +1740,37 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const update: SurfaceLayerUpdate =
       bitmap === null
-        ? { id: layer.id, surface, x, y, width, height }
-        : { id: layer.id, surface, x, y, width, height, bitmap };
+        ? { id: layer.id, surface, x, y, width, height, ...(faded ? { opacity } : {}) }
+        : { id: layer.id, surface, x, y, width, height, bitmap, ...(faded ? { opacity } : {}) };
     pending.layers.push(update);
+  }
+
+  /**
+   * The layers under a node that paints nothing now (hidden, or faded to
+   * nothing), shown at no opacity on the page: the walk stops at the node
+   * and places none of them, so the page went on showing each as it last
+   * was, a name faded to a twentieth left at a twentieth. Only on the frame
+   * the node changes: on the others the page already has it.
+   */
+  private fadeOutLayers(node: UiNode, context: RenderContext): void {
+    if ((context.changes?.frame.dirtyFlagsFor(node) ?? DirtyFlags.Paint) === 0) {
+      return;
+    }
+    const stack = [node];
+    while (stack.length > 0) {
+      const at = stack.pop()!;
+      const layer = this.surfaceLayers.get(at);
+      if (layer !== undefined) {
+        if (layer.opacity !== 0) {
+          layer.opacity = 0;
+          this.pendingSurfaces().layers.push({ id: layer.id, surface: layer.surface, opacity: 0 });
+        }
+        continue;
+      }
+      for (let child = at.firstChild; child !== null; child = child.nextSibling) {
+        stack.push(child);
+      }
+    }
   }
 
   /** A layer drawn directly instead, on the tiles; those already painted without it are painted again. */
@@ -1727,6 +1786,7 @@ export class Canvas2DRenderer implements UiRenderer {
         width: NaN,
         height: NaN,
         hidden: true,
+        opacity: 1,
         at: null
       });
       this.tilesStale = true;
@@ -2712,19 +2772,10 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** Whether a node paints anything on the tile being walked. */
   private inks(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, paint: PaintState): boolean {
-    const filled =
-      paint.backgroundColor !== undefined ||
-      paint.backgroundGradient !== undefined ||
-      paint.image !== undefined ||
-      paint.boxShadows.length > 0 ||
-      paint.text !== undefined ||
-      paint.editor !== undefined ||
-      node.type === UiNodeType.Paint ||
-      node.decorations !== null;
-    const bordered = paint.borderWidth > 0 && paint.borderColor !== undefined;
-    if (!filled && !bordered) {
+    if (!paintsInk(node, paint)) {
       return false;
     }
+    const filled = fills(node, paint);
     const m = ctx.getTransform?.();
     // Its own transform is not applied yet, and its box is not where it paints: a name scaled up
     // from its box reaches tiles its box does not, which were let go as blank.
@@ -2765,6 +2816,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const layout = context.layout;
     const rects: ContentRect[] = [];
+    const deferred = new Set<UiNode>();
     if (movedHere !== undefined) {
       for (const [node, from] of movedHere.nodes) {
         if (node === content || inLive(node, content, from.parent) !== live) {
@@ -2773,7 +2825,12 @@ export class Canvas2DRenderer implements UiRenderer {
         if (from.added !== true) {
           const was = contentRect(node, content, layout, from);
           if (was === null) {
+            this.layerMovesDue.clear();
             return 'all';
+          }
+          if (!live && this.movesOnlyLayers(node, context)) {
+            this.deferLayerMove(node, was ?? null, deferred);
+            continue;
           }
           if (was !== undefined) {
             this.pushChange(rects, node, was, from);
@@ -2781,6 +2838,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         const is = contentRect(node, content, layout);
         if (is === null) {
+          this.layerMovesDue.clear();
           return 'all';
         }
         if (is !== undefined) {
@@ -2796,6 +2854,7 @@ export class Canvas2DRenderer implements UiRenderer {
         // Tiles hold neither its transform, the camera, nor its own paint, only its children's; what it passes
         // down to them changes them all.
         if ((flags & (DirtyFlags.Content | DirtyFlags.Properties | DirtyFlags.Environment)) !== 0) {
+          this.layerMovesDue.clear();
           return 'all';
         }
         continue;
@@ -2803,15 +2862,116 @@ export class Canvas2DRenderer implements UiRenderer {
       if (inLive(node, content) !== live) {
         continue;
       }
+      if (!live && (deferred.has(node) || this.movesOnlyLayers(node, context))) {
+        this.deferLayerMove(node, null, deferred);
+        continue;
+      }
       const rect = contentRect(node, content, layout);
       if (rect === null) {
+        this.layerMovesDue.clear();
         return 'all';
       }
       if (rect !== undefined) {
         this.pushChange(rects, node, rect, layout.recordFor(node));
       }
     }
+    if (!live) {
+      this.settleLayerMoves(content, layout, deferred, rects);
+    }
     return rects;
+  }
+
+  /**
+   * Whether a change to a node moves only pictures the page holds: it
+   * paints nothing itself, and what is under it paints only in layers
+   * shown as such (or in live subtrees, which are not on tiles), now and
+   * when it last changed. Then its tiles hold nothing of it, and a change
+   * that only moves or scales it paints none of them again.
+   *
+   * A board's names are each a box that scales a kept picture. On every
+   * step of the ease after a zoom, each one changed painted the tiles under
+   * it again and sent them to the page: most of what a step cost, and, as a
+   * step costs more than a frame, what made the ease look like a low frame
+   * rate.
+   *
+   * Last time too: a box that painted a background and paints none now
+   * left it on its tiles, which only painting them again clears.
+   */
+  private movesOnlyLayers(node: UiNode, context: RenderContext): boolean {
+    const was = this.layersOnly.has(node);
+    const now = this.holdsOnlyLayers(node, context);
+    if (now) {
+      this.layersOnly.add(node);
+    } else {
+      this.layersOnly.delete(node);
+    }
+    return was && now;
+  }
+
+  /** Whether a subtree paints nothing on tiles and holds a layer, which it then moves. */
+  private holdsOnlyLayers(node: UiNode, context: RenderContext): boolean {
+    let layers = 0;
+    const stack = [node];
+    while (stack.length > 0) {
+      const at = stack.pop()!;
+      const layer = this.surfaceLayers.get(at);
+      if (layer !== undefined && !layer.hidden) {
+        layers++;
+        continue;
+      }
+      if (at !== node && at.properties.get('surfaceLive') === true) {
+        continue;
+      }
+      // Hidden, it may have just been: what it painted is still on the tiles.
+      if (!isPaintVisible(at)) {
+        return false;
+      }
+      if (context.layout.recordFor(at) !== undefined && paintsInk(at, this.resolvePaint(at))) {
+        return false;
+      }
+      for (let child = at.firstChild; child !== null; child = child.nextSibling) {
+        stack.push(child);
+      }
+    }
+    return layers > 0;
+  }
+
+  /** Leaves a move of a node that holds only layers for the frame it holds still, keeping where it began. */
+  private deferLayerMove(node: UiNode, was: ContentRect | null, deferred: Set<UiNode>): void {
+    deferred.add(node);
+    if (!this.layerMovesDue.has(node)) {
+      this.layerMovesDue.set(node, was);
+    }
+  }
+
+  /**
+   * Paints again, once, the tiles of the nodes that moved only layers and
+   * held still this frame, where they began and where they are: each
+   * layer is cut out of the tiles where it lies, so what a tile holds
+   * under it does not cover it, and the cut stays where it was made while
+   * the layer moves. Until then, a tile that holds something under a
+   * moving name shows it over the name's new edge, for the few frames of
+   * an ease.
+   */
+  private settleLayerMoves(
+    content: UiNode,
+    layout: RenderContext['layout'],
+    deferred: ReadonlySet<UiNode>,
+    rects: ContentRect[]
+  ): void {
+    for (const [node, was] of this.layerMovesDue) {
+      if (deferred.has(node)) {
+        continue;
+      }
+      this.layerMovesDue.delete(node);
+      if (was !== null) {
+        rects.push(was);
+      }
+      const is = attachedUnder(node, content) ? contentRect(node, content, layout) : undefined;
+      if (is !== null && is !== undefined) {
+        rects.push(is);
+      }
+    }
   }
 
   /**
@@ -4702,8 +4862,14 @@ function touchedLive(
     const root = liveRootOf(node, content, undefined, marker);
     if (root !== null) {
       touched.add(root);
-    } else if ((flags & DirtyFlags.Transform) !== 0 && node !== content && under(node, content)) {
-      // A transform above live subtrees moves what they paint, and the moves do not say so.
+    } else if (
+      (flags & DirtyFlags.Transform) !== 0 &&
+      node !== content &&
+      under(node, content) &&
+      holdsRoot(node, marker)
+    ) {
+      // A transform above live subtrees moves what they paint, and the moves do not say so. Only above one: a
+      // board's names, each scaled on every step of the ease after a zoom, sent every mock's boxes again on each.
       return 'all';
     }
   }
@@ -4715,6 +4881,38 @@ function under(node: UiNode, ancestor: UiNode): boolean {
   for (let at = node.parent; at !== null; at = at.parent) {
     if (at === ancestor) {
       return true;
+    }
+  }
+  return false;
+}
+
+/** The most nodes \`holdsRoot\` looks at before it takes a subtree to hold a root. */
+const ROOT_SEARCH_LIMIT = 256;
+
+/**
+ * Whether a root of that kind lies under a node: its subtree looked
+ * through, up to \`ROOT_SEARCH_LIMIT\` nodes, past which it is taken to
+ * hold one, as every transform once was. What a frame transforms most
+ * often is small (a name scaled through an ease), and a walk up from
+ * every root, kept until a node moved, was a board's mocks walked again
+ * on every frame that mounted one.
+ */
+function holdsRoot(node: UiNode, marker: RootMarker): boolean {
+  const stack: UiNode[] = [];
+  for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+    stack.push(child);
+  }
+  let seen = 0;
+  while (stack.length > 0) {
+    if (++seen > ROOT_SEARCH_LIMIT) {
+      return true;
+    }
+    const at = stack.pop()!;
+    if (marks(at, marker)) {
+      return true;
+    }
+    for (let child = at.firstChild; child !== null; child = child.nextSibling) {
+      stack.push(child);
     }
   }
   return false;
@@ -4743,6 +4941,43 @@ function liveRootOf(
     }
   }
   return root;
+}
+
+/**
+ * The opacity a layer's node is drawn at from the boxes above it, under
+ * the surface's content: the page applies it, since a layer's pixels hold
+ * only what its own subtree paints. Faded by a box above it rather than by
+ * its own opacity, its pixels stay as they are while it fades, and a fade
+ * is a number sent to the page, not a picture drawn again on every step.
+ */
+function opacityAbove(node: UiNode, content: UiNode | null): number {
+  let opacity = 1;
+  for (let at = node.parent; at !== null && at !== content; at = at.parent) {
+    const own = at.properties.get('opacity') as number | undefined;
+    if (own !== undefined) {
+      opacity *= Math.max(0, Math.min(1, own));
+    }
+  }
+  return opacity;
+}
+
+/** Whether a node fills its box: a background, an image, a shadow, text, drawing of its own. */
+function fills(node: UiNode, paint: PaintState): boolean {
+  return (
+    paint.backgroundColor !== undefined ||
+    paint.backgroundGradient !== undefined ||
+    paint.image !== undefined ||
+    paint.boxShadows.length > 0 ||
+    paint.text !== undefined ||
+    paint.editor !== undefined ||
+    node.type === UiNodeType.Paint ||
+    node.decorations !== null
+  );
+}
+
+/** Whether a node paints anything of its own: what \`fills\` says, or a border. */
+function paintsInk(node: UiNode, paint: PaintState): boolean {
+  return fills(node, paint) || (paint.borderWidth > 0 && paint.borderColor !== undefined);
 }
 
 function contentRect(
@@ -4809,6 +5044,8 @@ interface SentLayer {
   width: number;
   height: number;
   hidden: boolean;
+  /** The opacity of the boxes above it, as last sent; see \`SurfaceLayerUpdate.opacity\`. */
+  opacity: number;
   /** Where its node was, in its surface's content units, when it was last placed; null when it could not be said. */
   at: ContentRect | null;
 }
