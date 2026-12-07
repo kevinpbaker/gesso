@@ -166,6 +166,27 @@ export class AnimationDriver {
     };
   }
 
+  /**
+   * When the last animation running on `clock` ends, in the clock's
+   * time, or null when none there ends on its own: how far a design
+   * tool's scrubber has to reach to show everything a press set going,
+   * delays and springs included. A repeating one is left out.
+   */
+  endsOn(clock: UiClock): number | null {
+    let last: number | null = null;
+    const now = clock.now;
+    for (const [cell, animation] of this.running) {
+      if (this.clocks.get(cell) !== clock) {
+        continue;
+      }
+      const end = animation.endsAt(now);
+      if (end !== null && (last === null || end > last)) {
+        last = end;
+      }
+    }
+    return last;
+  }
+
   /** The animation currently driving a cell, if any. */
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined {
     return this.running.get(cell as object) as unknown as UiAnimation<T> | undefined;

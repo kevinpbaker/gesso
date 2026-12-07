@@ -149,6 +149,7 @@ declare class AnimationDriver {
   private lands;
   start<T>(animation: UiAnimation<T>, clock?: UiClock | null): Observable<T>;
   after(ms: number, fire: () => void, clock: UiClock): () => void;
+  endsOn(clock: UiClock): number | null;
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
   stop<T>(cell: AnimatedCell<T>): boolean;
   stopAll(): void;
@@ -8325,6 +8326,7 @@ declare abstract class UiAnimation<T> {
   private nextDueAt;
   private lastWritten;
   private finished;
+  protected sampledHeld: boolean;
   protected constructor(cell: AnimatedCell<T>, stepMs: number, reducedMotionPolicy: UiReducedMotionPolicy, delayMs?: number);
   get values(): Observable<T>;
   get isFinished(): boolean;
@@ -8334,11 +8336,14 @@ declare abstract class UiAnimation<T> {
     value: T;
     done: boolean;
   };
+  abstract get totalMs(): number | null;
+  endsAt(now: number): number | null;
   begin(now: number): void;
   get hasBegun(): boolean;
   continueFrom(previous: UiAnimation<T>): void;
   protected onBegin(): void;
   advance(now: number, hold?: boolean): void;
+  private write;
   private scheduleNext;
   snap(): void;
   cancel(): void;
@@ -8353,8 +8358,10 @@ declare class UiTween<T> extends UiAnimation<T> {
   private readonly easing;
   private readonly repeat;
   private readonly interpolate;
+  private readonly delay;
   constructor(cell: AnimatedCell<T>, to: T, options: UiTweenOptions, interpolate: UiInterpolator<T>);
   get isRepeating(): boolean;
+  get totalMs(): number | null;
   protected get target(): T;
   protected sample(_now: number, elapsedMs: number): {
     value: T;
@@ -8370,11 +8377,16 @@ declare class UiSpring extends UiAnimation<number> {
   private readonly spec;
   private readonly restDelta;
   private simulatedTo;
+  private readonly startPosition;
+  private readonly startVelocity;
+  private readonly delay;
+  private settleMs;
   constructor(cell: AnimatedCell<number>, to: number, options: UiSpringOptions);
   get destination(): number;
   get currentVelocity(): number;
   protected onBegin(): void;
   protected get target(): number;
+  get totalMs(): number;
   protected sample(_now: number, elapsedMs: number): {
     value: number;
     done: boolean;

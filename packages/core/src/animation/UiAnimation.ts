@@ -122,6 +122,8 @@ export abstract class UiAnimation<T> {
   private nextDueAt: number | null = null;
   private lastWritten: T | undefined;
   private finished = false;
+  /** Whether the sample being taken is on a holding clock, which may move back and jump ahead (`UiClock.holding`). */
+  protected sampledHeld = false;
 
   protected constructor(
     readonly cell: AnimatedCell<T>,
@@ -176,6 +178,22 @@ export abstract class UiAnimation<T> {
 
   /** Where it is at `now`, and whether that is the end of it. */
   protected abstract sample(now: number, elapsedMs: number): { value: T; done: boolean };
+
+  /**
+   * How long it runs from its start to its end, its delay included, or
+   * null when it never ends on its own (a repeating tween).
+   */
+  abstract get totalMs(): number | null;
+
+  /**
+   * When it ends, in the time of the clock it runs on: from its start,
+   * or from `now` when no frame has begun it yet. Null when it never
+   * ends on its own. What a design tool scrubs to, to show it all.
+   */
+  endsAt(now: number): number | null {
+    const total = this.totalMs;
+    return total === null ? null : (this.begun ? this.startedAt : now) + total;
+  }
 
   /**
    * Begins at `now`, on the first frame that advances it.
@@ -233,12 +251,20 @@ export abstract class UiAnimation<T> {
     this.begin(now);
     this.lastAdvancedAt = now;
     const elapsed = now - this.startedAt;
+    this.sampledHeld = hold;
     if (elapsed < this.delayMs) {
       // Waiting. The cell is deliberately not written: whoever asked
       // for the delay has already put the cell where it wants it, and
       // writing it again would dirty a node for nothing. The timeline
       // is left unanchored so that the first sample after the delay
       // starts it, rather than it starting somewhere inside the wait.
+      //
+      // Unless it has written already and is held: a clock moved back
+      // into the delay shows where the animation starts, as a scrubbed
+      // entrance should, not where it had got to.
+      if (hold && this.lastWritten !== undefined) {
+        this.write(this.sample(now, 0).value);
+      }
       return;
     }
     const { value, done } = this.sample(now, elapsed - this.delayMs);
@@ -246,13 +272,17 @@ export abstract class UiAnimation<T> {
     // A stepped easing holds one value across many frames, and a
     // spring at rest holds its target: writing an unchanged value
     // would emit through the cell and dirty a node for nothing.
+    this.write(value);
+    if (done && !hold) {
+      this.finish();
+    }
+  }
+
+  private write(value: T): void {
     if (this.lastWritten === undefined || !this.valuesEqual(this.lastWritten, value)) {
       this.lastWritten = value;
       this.cell.value = value;
       this.subject.next(value);
-    }
-    if (done && !hold) {
-      this.finish();
     }
   }
 
@@ -322,6 +352,7 @@ export class UiTween<T> extends UiAnimation<T> {
   private readonly easing: UiEasing;
   private readonly repeat: boolean;
   private readonly interpolate: UiInterpolator<T>;
+  private readonly delay: number;
 
   constructor(cell: AnimatedCell<T>, to: T, options: UiTweenOptions, interpolate: UiInterpolator<T>) {
     super(cell, options.stepMs ?? 0, options.reducedMotion ?? 'snap', options.delay ?? 0);
@@ -331,11 +362,16 @@ export class UiTween<T> extends UiAnimation<T> {
     this.easing = options.easing ?? easings.standard;
     this.repeat = options.repeat === true;
     this.interpolate = interpolate;
+    this.delay = options.delay ?? 0;
   }
 
   /** Whether it will ever finish on its own. */
   get isRepeating(): boolean {
     return this.repeat;
+  }
+
+  override get totalMs(): number | null {
+    return this.repeat ? null : this.delay + Math.max(0, this.duration);
   }
 
   protected override get target(): T {
@@ -374,6 +410,8 @@ const SPRING_STEP_MS = 1000 / 240;
  * animation simply carrying on.
  */
 const SPRING_MAX_FRAME_MS = 64;
+/** The longest a spring is worked through to find when it comes to rest. */
+const SPRING_SETTLE_LIMIT_MS = 10_000;
 
 /**
  * A number pulled towards a target by a spring.
@@ -398,12 +436,20 @@ export class UiSpring extends UiAnimation<number> {
   private readonly spec: UiSpringSpec;
   private readonly restDelta: number;
   private simulatedTo: number;
+  /** Where it started and how fast, to be worked out again from there when a held clock moves back. */
+  private readonly startPosition: number;
+  private readonly startVelocity: number;
+  private readonly delay: number;
+  private settleMs: number | undefined;
 
   constructor(cell: AnimatedCell<number>, to: number, options: UiSpringOptions) {
     super(cell, options.stepMs ?? 0, options.reducedMotion ?? 'snap', options.delay ?? 0);
     this.position = cell.value;
     this.previousPosition = this.position;
     this.velocity = options.velocity ?? 0;
+    this.startPosition = this.position;
+    this.startVelocity = this.velocity;
+    this.delay = options.delay ?? 0;
     this.to = to;
     this.spec = options.spring;
     this.restDelta = options.restDelta ?? 0.01;
@@ -428,8 +474,44 @@ export class UiSpring extends UiAnimation<number> {
     return this.to;
   }
 
+  /**
+   * Its delay and the time it takes to come to rest, found by working
+   * the spring through from its start once: it has no duration of its
+   * own, and a design tool scrubbing it wants to know how far to go.
+   */
+  override get totalMs(): number {
+    if (this.settleMs === undefined) {
+      const { stiffness, damping, mass } = this.spec;
+      const seconds = SPRING_STEP_MS / 1000;
+      let position = this.startPosition;
+      let velocity = this.startVelocity;
+      let at = 0;
+      while (at < SPRING_SETTLE_LIMIT_MS) {
+        if (Math.abs(position - this.to) < this.restDelta && Math.abs(velocity) < this.restDelta * 10) {
+          break;
+        }
+        const acceleration = (-stiffness * (position - this.to) - damping * velocity) / mass;
+        velocity += acceleration * seconds;
+        position += velocity * seconds;
+        at += SPRING_STEP_MS;
+      }
+      this.settleMs = at;
+    }
+    return this.delay + this.settleMs;
+  }
+
   protected override sample(_now: number, elapsedMs: number): { value: number; done: boolean } {
-    const until = Math.min(elapsedMs, this.simulatedTo + SPRING_MAX_FRAME_MS);
+    if (this.sampledHeld && elapsedMs < this.simulatedTo - SPRING_STEP_MS) {
+      // A held clock moved back: worked out again from the start. The
+      // integration is deterministic, so the way back is the way it came.
+      this.position = this.startPosition;
+      this.previousPosition = this.startPosition;
+      this.velocity = this.startVelocity;
+      this.simulatedTo = 0;
+    }
+    // A held clock jumps where it is put, so it is followed all the way
+    // there; real time is clamped, for the stall a clamp is there for.
+    const until = this.sampledHeld ? elapsedMs : Math.min(elapsedMs, this.simulatedTo + SPRING_MAX_FRAME_MS);
     const { stiffness, damping, mass } = this.spec;
     const seconds = SPRING_STEP_MS / 1000;
     // Whole sub-steps only, with the remainder carried into the next

@@ -207,6 +207,15 @@ export class AnimationService {
   }
 
   /**
+   * When the last animation running on `clock` ends, in its time, or
+   * null when none there ends on its own; see `AnimationDriver.endsOn`.
+   * What a design tool's scrubber reaches to.
+   */
+  endsOn(clock: UiClock): number | null {
+    return this.driver?.endsOn(clock) ?? null;
+  }
+
+  /**
    * Pulls a number towards a value on a spring, with no duration.
    *
    * What a gesture wants: retargeting mid-flight keeps the velocity,

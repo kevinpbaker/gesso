@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AnimationDriver } from './AnimationDriver';
-import { createTween, type AnimatedCell } from './UiAnimation';
+import { UiSpring, createTween, type AnimatedCell } from './UiAnimation';
 import { UiClock } from './UiClock';
 import { linear } from './UiEasing';
 
@@ -187,6 +187,62 @@ describe('UiClock', () => {
       driver.setWakeListener(() => woken++);
       driver.after(100, () => {}, new UiClock());
       expect(woken).toBe(1);
+    });
+  });
+
+  describe('scrubbing on a holding clock', () => {
+    it('runs a spring back the way it came, and forward again to the same place', () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      const x = cell(0);
+      driver.start(new UiSpring(x, 100, { spring: { stiffness: 170, damping: 26, mass: 1 } }), clock);
+      driver.advance(1000);
+      clock.speed = 0;
+      clock.holding = true;
+      const at = (ms: number): number => {
+        clock.seek(1000 + ms);
+        driver.advance(5000);
+        return x.value;
+      };
+      const forward = [at(50), at(150), at(400)];
+      expect(forward[0]).toBeGreaterThan(0);
+      expect(forward[2]).toBeGreaterThan(forward[1]!);
+      // Back to the start, then forward again: the same values.
+      expect(at(0)).toBe(0);
+      expect(at(150)).toBeCloseTo(forward[1]!, 6);
+      expect(at(50)).toBeCloseTo(forward[0]!, 6);
+      // Far past its rest, and back from there.
+      expect(at(5000)).toBe(100);
+      expect(at(150)).toBeCloseTo(forward[1]!, 6);
+    });
+
+    it('shows where a delayed entrance starts when moved back into its delay', () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      const opacity = cell(0);
+      driver.start(createTween(opacity, 1, { duration: 200, easing: linear, delay: 100 })!, clock);
+      driver.advance(1000);
+      clock.speed = 0;
+      clock.holding = true;
+      clock.seek(1250);
+      driver.advance(5000);
+      expect(opacity.value).toBeCloseTo(0.75, 5);
+      clock.seek(1050);
+      driver.advance(5000);
+      expect(opacity.value).toBe(0);
+    });
+
+    it('knows when the last animation on a clock ends: delays and springs included, loops left out', () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      driver.start(createTween(cell(0), 1, { duration: 200, easing: linear, delay: 300 })!, clock);
+      driver.start(createTween(cell(0), 1, { duration: 100, easing: linear, repeat: true })!, clock);
+      driver.advance(1000);
+      expect(driver.endsOn(clock)).toBe(1500);
+      driver.start(new UiSpring(cell(0), 100, { spring: { stiffness: 100, damping: 5, mass: 1 } }), clock);
+      driver.advance(1000);
+      expect(driver.endsOn(clock)).toBeGreaterThan(2000);
+      expect(driver.endsOn(new UiClock())).toBeNull();
     });
   });
 });

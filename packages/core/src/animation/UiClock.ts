@@ -40,7 +40,9 @@ export class UiClock {
    * finishing: so moving the time back (`seek`) plays them back. What a
    * design tool scrubs a transition with; let go, they finish as they
    * would have. A spring, which is worked out step by step rather than
-   * from the time, holds but does not run back.
+   * from the time, is worked out again from its start when moved back,
+   * so it runs back the way it came; and moved back into an animation's
+   * delay, it shows where the animation starts.
    */
   holding = false;
 
