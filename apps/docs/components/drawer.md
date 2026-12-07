@@ -29,20 +29,21 @@ nothing is dimmed, and Filters beside it can still be pressed.
 
 ## Props
 
-| Prop           | Type                                    | Default   | What it does                                                                                 |
-| -------------- | --------------------------------------- | --------- | -------------------------------------------------------------------------------------------- |
-| `open`         | `boolean`                               | none      | Whether it is open. Given, the application owns it.                                          |
-| `defaultOpen`  | `boolean`                               | none      | Whether it starts open, for a drawer that owns its own state. Not with `open`.               |
-| `onOpenChange` | `(open: boolean) => void`               | none      | Called with `false` when the person closes it: Escape, the close button, or the dimmed page. |
-| `onClose`      | `() => void`                            | none      | Called alongside `onOpenChange(false)`, under the name `Dialog` uses for the same request.   |
-| `side`         | `'start' \| 'end' \| 'top' \| 'bottom'` | `'start'` | The edge it comes in from. `start` and `end` are reading edges. Read when it opens.          |
-| `size`         | `number`                                | `320`     | Width for `start` and `end`, height for `top` and `bottom`, never more than the window.      |
-| `modal`        | `boolean`                               | `true`    | Dim the page, keep it from presses, and trap the keyboard. Read when it opens.               |
-| `dismissible`  | `boolean`                               | `true`    | Escape, the close button and a press on the dimmed page close it. Off removes all three.     |
-| `title`        | `string`                                | `''`      | Drawn at the top, and the accessible name unless `label` is given.                           |
-| `description`  | `string`                                | `''`      | Drawn under the title, and carried on the record as the description.                         |
-| `label`        | `string`                                | `''`      | The accessible name, for a drawer with no visible title.                                     |
-| `content`      | `UiChild`                               | empty row | The body. It scrolls when it is longer than the room there is. Read when it opens.           |
+| Prop             | Type                                    | Default   | What it does                                                                                         |
+| ---------------- | --------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `open`           | `boolean`                               | none      | Whether it is open. Given, the application owns it.                                                  |
+| `defaultOpen`    | `boolean`                               | none      | Whether it starts open, for a drawer that owns its own state. Not with `open`.                       |
+| `onOpenChange`   | `(open: boolean) => void`               | none      | Called with `false` when the person closes it: Escape, the close button, or the dimmed page.         |
+| `onClose`        | `() => void`                            | none      | Called alongside `onOpenChange(false)`, under the name `Dialog` uses for the same request.           |
+| `side`           | `'start' \| 'end' \| 'top' \| 'bottom'` | `'start'` | The edge it comes in from. `start` and `end` are reading edges. Read when it opens.                  |
+| `size`           | `number`                                | `320`     | Width for `start` and `end`, height for `top` and `bottom`, never more than the window.              |
+| `modal`          | `boolean`                               | `true`    | Dim the page, keep it from presses, and trap the keyboard. Read when it opens.                       |
+| `dismissible`    | `boolean`                               | `true`    | Escape, the close button and a press on the dimmed page close it. Off removes all three.             |
+| `title`          | `string`                                | `''`      | Drawn at the top, and the accessible name unless `label` is given.                                   |
+| `description`    | `string`                                | `''`      | Drawn under the title, and carried on the record as the description.                                 |
+| `label`          | `string`                                | `''`      | The accessible name, for a drawer with no visible title.                                             |
+| `content`        | `UiChild`                               | empty row | The body. It scrolls when it is longer than the room there is. Read when it opens.                   |
+| `swipeToDismiss` | `boolean`                               | `false`   | A swipe towards its edge closes it, the dim following. Only while `dismissible`. Read when it opens. |
 
 Like `Dialog`, a drawer takes none of the shared layout props and has
 no `rootModifiers`: nothing is drawn where it is declared, so there is
@@ -135,6 +136,14 @@ where it is.
 
 Under reduced motion both movements snap: the drawer is simply there,
 and simply gone, which is the end state either way.
+
+With `swipeToDismiss`, a swipe towards its edge pushes it away and the
+dim fades with the distance. Past half its size, or flicked, it goes on
+the clock where it is drawn and closes as Escape would, through
+`onOpenChange(false)`; short of that it springs back. A controlled
+drawer whose owner keeps it open springs back too. It is off by
+default, because a drag inside the drawer's content otherwise belongs
+to the content.
 
 ## Keyboard
 

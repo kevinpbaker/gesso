@@ -1,7 +1,17 @@
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
-import { Box, Button, Column, percent, type UiChild, type UiNode } from 'gesso-core';
+import {
+  Box,
+  Button,
+  Column,
+  percent,
+  UiEventType,
+  UiGestureEvent,
+  UiPointerEvent,
+  type UiChild,
+  type UiNode
+} from 'gesso-core';
 import { AnimationService, OverlayService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
@@ -446,5 +456,71 @@ describe('Drawer, among other overlays', () => {
     };
     expect(ui.runtime.input.focus.trapped).toBe(true);
     expect(inMenu()).toBe(true);
+  });
+});
+
+describe('Drawer, swiped away', () => {
+  const swipe = (ui: Rendered, by: number, velocity = 0): void => {
+    const panel = drawer(ui);
+    const send = (event: UiPointerEvent): void => {
+      ui.runtime.input.dispatcher.dispatch(event, panel);
+    };
+    send(new UiPointerEvent(UiEventType.PanStart, 0, 0));
+    send(new UiPointerEvent(UiEventType.PanMove, by, 0));
+    send(new UiGestureEvent(UiEventType.PanEnd, by, 0, 0, undefined, undefined, velocity, 0));
+  };
+  const scrimOpacity = (ui: Rendered): number => {
+    const panel = drawer(ui);
+    return panel.parent!.firstChild!.properties.get('opacity') as number;
+  };
+
+  it('springs back from a swipe short of half its size, the dim following it', () => {
+    const { ui, changes } = mount({ swipeToDismiss: true });
+    openFrom(ui);
+    const panel = drawer(ui);
+    ui.runtime.input.dispatcher.dispatch(new UiPointerEvent(UiEventType.PanStart, 0, 0), panel);
+    ui.runtime.input.dispatcher.dispatch(new UiPointerEvent(UiEventType.PanMove, -80, 0), panel);
+    ui.frame((clock += 16));
+    expect((panel.properties.get('transform') as { translateX: number }).translateX).toBe(-80);
+    expect(scrimOpacity(ui)).toBeCloseTo(0.75, 5);
+    ui.runtime.input.dispatcher.dispatch(
+      new UiGestureEvent(UiEventType.PanEnd, -80, 0, 0, undefined, undefined, 0, 0),
+      panel
+    );
+    for (let i = 0; i < 120; i++) ui.frame((clock += 16));
+    expect((panel.properties.get('transform') as { translateX: number }).translateX).toBe(0);
+    expect(scrimOpacity(ui)).toBe(1);
+    expect(changes).toEqual([]);
+  });
+
+  it('closes from a swipe past half its size, towards its own edge', () => {
+    const { ui, changes, closes } = mount({ swipeToDismiss: true, side: 'end' });
+    openFrom(ui);
+    swipe(ui, 200);
+    for (let i = 0; i < 60; i++) ui.frame((clock += 16));
+    expect(changes).toEqual([false]);
+    expect(closes()).toBe(1);
+    settle(ui);
+    expect(entries(ui)).toHaveLength(0);
+  });
+
+  it('springs back when its owner keeps it open', () => {
+    const open = new BehaviorSubject(true);
+    const { ui, changes } = mount({ open, swipeToDismiss: true, onOpenChange: next => changes.push(next) });
+    settle(ui);
+    swipe(ui, -200);
+    for (let i = 0; i < 200; i++) ui.frame((clock += 16));
+    expect(changes).toEqual([false]);
+    expect(entries(ui)).toHaveLength(1);
+    expect((drawer(ui).properties.get('transform') as { translateX: number }).translateX).toBe(0);
+  });
+
+  it('takes no swipe unless asked to', () => {
+    const { ui, changes } = mount();
+    openFrom(ui);
+    swipe(ui, -300, 2000);
+    for (let i = 0; i < 60; i++) ui.frame((clock += 16));
+    expect(changes).toEqual([]);
+    expect(entries(ui)).toHaveLength(1);
   });
 });

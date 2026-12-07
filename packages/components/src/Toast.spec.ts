@@ -3,7 +3,19 @@ import { BehaviorSubject } from 'rxjs';
 
 import { AnimationService, createComponent, OverlayService } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
-import { Box, Column, darkTheme, percent, provided, UiClock, UiEnvironmentKeys, type UiChild } from 'gesso-core';
+import {
+  Box,
+  Column,
+  darkTheme,
+  percent,
+  provided,
+  UiClock,
+  UiEnvironmentKeys,
+  UiEventType,
+  UiGestureEvent,
+  UiPointerEvent,
+  type UiChild
+} from 'gesso-core';
 import { Toast, type ToastPlacement, type ToastProps } from './Toast';
 
 /**
@@ -293,5 +305,62 @@ describe('a toast kept up for a second notice', () => {
     ui.frame();
     expect(ui.entries()).toHaveLength(0);
     expect(ui.closed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a toast swiped away', () => {
+  function mountSwipeable(props: ToastProps) {
+    const open = new BehaviorSubject(true);
+    const closed = vi.fn(() => open.next(false));
+    const ui = renderTest(createComponent(Toast, { duration: 0, ...props, open, onClose: closed }), {
+      width: 600,
+      height: 400
+    });
+    let now = 0;
+    const run = (frames: number): void => {
+      for (let i = 0; i < frames; i++) ui.frame((now += 16));
+    };
+    run(40);
+    const toast = ui.getByRole('status');
+    const swipe = (by: number, velocity = 0): void => {
+      const send = (event: UiPointerEvent): void => {
+        ui.runtime.input.dispatcher.dispatch(event, toast);
+      };
+      send(new UiPointerEvent(UiEventType.PanStart, 0, 0));
+      send(new UiPointerEvent(UiEventType.PanMove, by, 0));
+      send(new UiGestureEvent(UiEventType.PanEnd, by, 0, 0, undefined, undefined, velocity, 0));
+    };
+    return { ui, toast, swipe, run, closed, entries: () => ui.runtime.services.get(OverlayService).entries.value };
+  }
+
+  it('is flicked away towards the side it is pinned to, fading as it goes', () => {
+    const { toast, swipe, run, closed, entries } = mountSwipeable({ message: 'Saved', swipeToDismiss: true });
+    swipe(-30, -1200);
+    run(2);
+    expect(toast.properties.get('opacity') as number).toBeLessThan(1);
+    run(60);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(entries()).toHaveLength(0);
+  });
+
+  it('springs back from a swipe that is short and slow, and from one the wrong way', () => {
+    const { toast, swipe, run, closed } = mountSwipeable({
+      message: 'Saved',
+      swipeToDismiss: true,
+      placement: 'bottom-end'
+    });
+    swipe(30);
+    run(120);
+    swipe(-200);
+    run(120);
+    expect(closed).not.toHaveBeenCalled();
+    expect(toast.properties.get('transform')).toBeUndefined();
+  });
+
+  it('takes no swipe unless asked to', () => {
+    const { swipe, run, closed } = mountSwipeable({ message: 'Saved' });
+    swipe(-400, -3000);
+    run(60);
+    expect(closed).not.toHaveBeenCalled();
   });
 });

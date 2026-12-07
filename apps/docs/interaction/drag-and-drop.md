@@ -102,6 +102,32 @@ case the source has to handle by putting the node back. `velocity` is
 pixels per second, from the gesture that ended, ready for the spring
 that catches it.
 
+## Swiped away
+
+`swipeToDismiss` is `draggable` with a release that decides: a toast
+flicked aside, a sheet pushed back to its edge.
+
+```ts
+Row({
+  modifiers: [swipeToDismiss({ direction: 'right', fade: true, onDismiss: () => (open.value = false) })]
+});
+```
+
+Past `distance` (half the element's size along the swipe), or flicked
+faster than `velocity` (500 pixels a second), the element leaves by its
+edge on the clock where it is drawn, over `duration` on `easing`
+(`normal` and `accelerate`), and `onDismiss` is told. Return `false`
+from it to keep the element after all, and it springs back. Short of
+both thresholds a `spring` (`snappy`) brings it back from the velocity
+the finger left it with. A drag the wrong way gives a fifth of the
+pointer's travel and never dismisses. `onSwipe` hears the distance as it
+is dragged, sprung and sent off, for a dim that fades with it, and
+`fade` fades the element itself.
+
+It moves the element through a motion layer of its own, so it adds to
+an entrance or an exit the element also has. `Drawer` and `Toast` take
+it as a `swipeToDismiss` prop.
+
 ## A list that reorders
 
 ```ts

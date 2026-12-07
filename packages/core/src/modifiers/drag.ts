@@ -109,6 +109,17 @@ const kind = defineModifier<DraggableOptions>({
 const controllers = new WeakMap<UiModifierHost, Draggable>();
 
 /**
+ * Where a drag reads the offset it starts from and writes the ones it
+ * moves through, for a modifier built on `draggable` that draws the
+ * node its own way (`swipeToDismiss`, through the node's motion
+ * layers). Without one, the drag writes the node's transform itself.
+ */
+export interface DragSurface {
+  at(): { readonly x: number; readonly y: number };
+  place(x: number, y: number): void;
+}
+
+/**
  * Moves a node with the pointer.
  *
  * Hoist the options object: arguments are compared by identity, so a
@@ -120,7 +131,7 @@ export function draggable(options: DraggableOptions = EMPTY_OPTIONS): UiModifier
 
 const EMPTY_OPTIONS: DraggableOptions = Object.freeze({});
 
-class Draggable {
+export class Draggable {
   /** Where the pointer was when the gesture started. */
   private originX = 0;
   private originY = 0;
@@ -141,7 +152,8 @@ class Draggable {
 
   constructor(
     private readonly host: UiModifierHost,
-    private options: DraggableOptions
+    private options: DraggableOptions,
+    private readonly surface: DragSurface | null = null
   ) {}
 
   attach(): this {
@@ -188,8 +200,9 @@ class Draggable {
     this.dragging = true;
     this.originX = event.x;
     this.originY = event.y;
-    this.startX = this.offsetX;
-    this.startY = this.offsetY;
+    const from = this.surface?.at() ?? { x: this.offsetX, y: this.offsetY };
+    this.startX = from.x;
+    this.startY = from.y;
     for (const [property, value] of Object.entries(this.options.dragging ?? {})) {
       this.host.set(property, value);
     }
@@ -241,6 +254,10 @@ class Draggable {
   private setOffset(x: number, y: number): void {
     this.offsetX = x;
     this.offsetY = y;
+    if (this.surface !== null) {
+      this.surface.place(x, y);
+      return;
+    }
     if (x === 0 && y === 0) {
       this.host.clear('transform');
       return;

@@ -15,6 +15,7 @@ import {
   percent,
   resolveString,
   Row,
+  swipeToDismiss,
   Text,
   UiEnvironmentKeys,
   type UiChild,
@@ -106,6 +107,13 @@ export interface DrawerProps {
   label?: string;
   /** The body. It scrolls when it is taller than the room there is. */
   content?: UiChild;
+  /**
+   * A swipe towards its edge closes it, as a sheet is pushed away:
+   * past half its size, or flicked; short of that it springs back.
+   * Default false, since a drag inside its content is otherwise its
+   * content's. Only while `dismissible`. Read when it opens.
+   */
+  swipeToDismiss?: boolean;
 }
 
 /** The physical edge a side lands on. */
@@ -119,6 +127,7 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
   const title = input(inputs.title, '');
   const description = input(inputs.description, '');
   const label = input(inputs.label, '');
+  const swipeable = input(inputs.swipeToDismiss, false);
   const focus = ctx.inject(FocusService);
   const animations = ctx.inject(AnimationService);
   // Where it is drawn: a design tool's board settles it, its player may slow it.
@@ -154,6 +163,8 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
   const slide = internalState(0);
   /** True from the moment it is asked to close until it has left. */
   const leaving = internalState(false);
+  /** How far a swipe has pushed the panel towards its edge, in pixels; the dim fades with it. */
+  const swiped = internalState(0);
   /**
    * Whether the panel itself may hold focus, false until its trap is
    * taken.
@@ -265,9 +276,10 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
     // Reset before the tree is built, so the first frame is the panel
     // beyond its edge and not wherever a previous opening left it.
     slide.value = 0;
+    swiped.value = 0;
     leaving.value = false;
     ready.value = false;
-    overlay.show(body(edge, rtl, size.value, shownModal), {
+    overlay.show(body(edge, rtl, size.value, shownModal, swipeable.value), {
       // Stretched over the whole window and not hit-testable itself, as
       // `center` makes it: the content below positions the panel at its
       // edge inside that box, and a press beside the panel goes past it.
@@ -320,7 +332,27 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
 
   const name = combineLatest([label, title]).pipe(map(([given, heading]) => (given !== '' ? given : heading)));
 
-  function body(edge: Edge, rtl: boolean, length: number, isModal: boolean): UiChild {
+  /**
+   * A swipe that carried the panel off. The swipe has already taken it
+   * there on the clock, so it closes without sliding again; a controlled
+   * drawer whose owner keeps it open has it spring back.
+   */
+  const swipedAway = (): boolean => {
+    if (!dismissible.value) {
+      return false;
+    }
+    requestClose();
+    if (!leaving.value) {
+      return false;
+    }
+    // At its end already: the slide out is stopped there, and stopping
+    // it is what lets the overlay go (see `leave`).
+    slide.value = 0;
+    animations.stop(slide);
+    return true;
+  };
+
+  function body(edge: Edge, rtl: boolean, length: number, isModal: boolean, canSwipe: boolean): UiChild {
     const horizontal = edge === 'left' || edge === 'right';
     /**
      * Pinned to its edge and stretched along it. `size` is what it
@@ -367,9 +399,10 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
             bottom: 0,
             left: 0,
             backgroundColor: 'scrim',
-            // Fades with the slide. At 0 it is inert, and the layer's
-            // backdrop under it still keeps the page from the press.
-            opacity: slide,
+            // Fades with the slide, and with a swipe. At 0 it is inert,
+            // and the layer's backdrop under it still keeps the page from
+            // the press.
+            opacity: combineLatest([slide, swiped]).pipe(map(([t, away]) => t * Math.max(0, 1 - away / length))),
             onPointerDown: () => {
               if (dismissible.value) requestClose();
             }
@@ -389,6 +422,18 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
             takeKeyboard(node);
           },
           transform,
+          // Over the slide's transform while a swipe moves it: at rest
+          // the two agree, and once the swipe lets go it hands back.
+          modifiers:
+            canSwipe && dismissible.value
+              ? [
+                  swipeToDismiss({
+                    direction: edge === 'top' ? 'up' : edge === 'bottom' ? 'down' : edge,
+                    onDismiss: swipedAway,
+                    onSwipe: away => (swiped.value = away)
+                  })
+                ]
+              : [],
           disabled: leaving,
           backgroundColor: 'surface',
           borderColor: 'border',

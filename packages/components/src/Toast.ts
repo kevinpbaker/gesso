@@ -6,7 +6,10 @@ import {
   Row,
   Text,
   UiEnvironmentKeys,
+  resolveString,
   slideUp,
+  swipeToDismiss,
+  type SwipeDirection,
   type MotionStateInput,
   type UiChild,
   type UiNode
@@ -73,6 +76,13 @@ export interface ToastProps {
   enter?: MotionStateInput | null;
   /** Where it goes as it leaves. Default: the way it came. `null` takes it away at once. Read when it closes. */
   exit?: MotionStateInput | null;
+  /**
+   * A swipe flicks it away, fading as it goes: towards the side of the
+   * screen it is pinned to, or down from `bottom`. Past half its width,
+   * or flicked; short of that it springs back. Default false. Only while
+   * `dismissible`. Read when it opens.
+   */
+  swipeToDismiss?: boolean;
 }
 
 /** A toast's way in and out by default: up a little from the edge it is pinned to. */
@@ -89,6 +99,7 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
   const action = input(inputs.action, '');
   const placement = input(inputs.placement, 'bottom-start');
   const offset = input(inputs.offset, 24);
+  const swipeable = input(inputs.swipeToDismiss, false);
   const overlay = useOverlay(ctx, 'toast');
   const moves = overlayMotion(ctx, {
     enter: () => (inputs.enter.value === undefined ? TOAST_MOTION : inputs.enter.value),
@@ -157,6 +168,15 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
 
   const isError = tone.pipe(map(t => t === 'error'));
 
+  /** Towards the side it is pinned to, in the direction it was declared in; down from the middle. */
+  const swipeDirection = (): SwipeDirection => {
+    if (placement.value === 'bottom') {
+      return 'down';
+    }
+    const rtl = placeholder !== null && resolveString(placeholder, 'textDirection') === 'rtl';
+    return (placement.value === 'bottom-start') !== rtl ? 'left' : 'right';
+  };
+
   const body = (): UiChild =>
     Row(
       {
@@ -171,7 +191,15 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
         role: isError.pipe(map(error => (error ? 'alert' : 'status'))),
         label: message,
         ref: (node: UiNode | null) => (shown = node),
-        modifiers: [moves.modifier()],
+        modifiers:
+          swipeable.value && dismissible.value
+            ? [
+                moves.modifier(),
+                // Its own layer, so it adds to the entrance and the exit
+                // rather than fighting them for the transform.
+                swipeToDismiss({ direction: swipeDirection(), fade: true, onDismiss: close })
+              ]
+            : [moves.modifier()],
         onPointerEnter: () => {
           pointed = true;
           cancel();

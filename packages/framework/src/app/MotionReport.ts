@@ -13,6 +13,7 @@ import {
   type MotionStateInput,
   type MotionTiming,
   type SharedElementArgs,
+  type SwipeToDismissOptions,
   type UiSpringSpec
 } from 'gesso-core';
 
@@ -29,7 +30,7 @@ export type UiMotionChannels = Partial<Record<MotionChannel, number>>;
  * business, not the modifier's.
  */
 export interface UiMotionReport {
-  readonly kind: 'motion' | 'animateLayout' | 'sharedElement';
+  readonly kind: 'motion' | 'animateLayout' | 'sharedElement' | 'swipeToDismiss';
   /** `motion`: where it starts on the frame it appears, when it enters. */
   readonly initial?: UiMotionChannels;
   /** `motion`: where it is told to be, when that is not rest; `'bound'` when it follows a stream. */
@@ -74,6 +75,14 @@ export interface UiMotionReport {
   readonly morph?: string;
   /** `animateLayout`: the smallest move, in pixels, it animates. */
   readonly threshold?: number;
+  /** `swipeToDismiss`: the edge a swipe sends it off by. */
+  readonly direction?: 'left' | 'right' | 'up' | 'down';
+  /** `swipeToDismiss`: how far, in pixels, a release must carry it to dismiss; half its size when not given. */
+  readonly distance?: number;
+  /** `swipeToDismiss`: how fast, in pixels a second, a flick must be to dismiss; 500 when not given. */
+  readonly velocity?: number;
+  /** `swipeToDismiss`: whether it fades as it goes. */
+  readonly fade?: boolean;
 }
 
 /** One stop of a `keyframes` state, as written: `{ at: 0.4, scaleX: 1.1, scaleY: 1.1, easing: 'decelerate' }`. */
@@ -115,6 +124,16 @@ export function motionReports(
         kind: 'animateLayout',
         ...timingOf(args as MotionTiming),
         ...(args.threshold === undefined ? {} : { threshold: args.threshold })
+      });
+    } else if (name === 'swipeToDismiss') {
+      const args = modifier.args as SwipeToDismissOptions;
+      reports.push({
+        kind: 'swipeToDismiss',
+        direction: args.direction,
+        ...(args.distance === undefined ? {} : { distance: args.distance }),
+        ...(args.velocity === undefined ? {} : { velocity: args.velocity }),
+        ...(args.fade === true ? { fade: true } : {}),
+        ...timingOf({ duration: args.duration, easing: args.easing, spring: args.spring })
       });
     } else if (name === 'sharedElement') {
       const args = modifier.args as SharedElementArgs;

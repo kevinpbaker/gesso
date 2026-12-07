@@ -1032,6 +1032,7 @@ interface ToastProps {
   offset?: number;
   enter?: MotionStateInput | null;
   exit?: MotionStateInput | null;
+  swipeToDismiss?: boolean;
 }
 type ToastPlacement = 'bottom-start' | 'bottom' | 'bottom-end';
 declare function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChild;
@@ -1055,6 +1056,7 @@ interface DrawerProps {
   description?: string;
   label?: string;
   content?: UiChild;
+  swipeToDismiss?: boolean;
 }
 declare function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiChild;
 interface OverlayHandle {

@@ -16,6 +16,7 @@ import {
   keyframes,
   motion,
   stagger,
+  swipeToDismiss,
   noKeyModifiers,
   scaleFrom,
   sharedElement,
@@ -317,6 +318,24 @@ describe('inspectNode', () => {
         repeat: true,
         duration: 'slow'
       }
+    ]);
+  });
+
+  it('says how a swipe sends it off, for a handoff to note the gesture', () => {
+    const mounted = mountRuntime(
+      Column(
+        {},
+        Box({
+          width: 10,
+          height: 10,
+          modifiers: [swipeToDismiss({ direction: 'right', fade: true, velocity: 800, onDismiss: () => undefined })]
+        })
+      )
+    );
+    mounted.frame();
+    const [swiped] = collect(mounted.runtime.debugRoot().firstChild!);
+    expect(mounted.runtime.inspectNode(swiped!).motion).toEqual([
+      { kind: 'swipeToDismiss', direction: 'right', velocity: 800, fade: true }
     ]);
   });
 

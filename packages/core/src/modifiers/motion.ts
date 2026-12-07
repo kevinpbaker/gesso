@@ -201,7 +201,7 @@ function composerFor(node: UiNode): MotionComposer {
  * position and velocity, and there is no honest velocity for a whole
  * state taken together).
  */
-class MotionLayer {
+export class MotionLayer {
   private readonly key = Symbol('motion');
   private readonly cells: Record<MotionChannel, AnimatedCell<number>>;
   /**
@@ -216,7 +216,11 @@ class MotionLayer {
   private outstanding = 0;
   private onSettled: (() => void) | null = null;
 
-  constructor(private readonly host: UiModifierHost) {
+  /** `moved` hears every state the layer is put in, by a drive or a snap: what `swipeToDismiss` reports its distance from. */
+  constructor(
+    private readonly host: UiModifierHost,
+    private readonly moved: ((state: ResolvedMotionState) => void) | null = null
+  ) {
     const composer = composerFor(host.node);
     const holder = this.holder;
     const key = this.key;
@@ -227,6 +231,7 @@ class MotionLayer {
       set value(next: number) {
         holder.state = { ...holder.state, [channel]: next };
         composer.set(key, holder.state);
+        moved?.(holder.state);
       }
     });
     this.cells = {
@@ -254,18 +259,24 @@ class MotionLayer {
     }
     this.holder.state = state;
     composerFor(this.host.node).set(this.key, state);
+    this.moved?.(state);
   }
 
   /**
    * Moves every channel that is not already there, and calls back once
    * they have all arrived; see `runChannels`.
    */
-  animateTo(target: ResolvedMotionState, timing: MotionTiming, onDone?: () => void): void {
+  animateTo(
+    target: ResolvedMotionState,
+    timing: MotionTiming,
+    onDone?: () => void,
+    velocity?: Partial<Record<MotionChannel, number>>
+  ): void {
     this.runChannels(channel => {
       if (Math.abs(this.holder.state[channel] - target[channel]) < channelEpsilon(channel)) {
         return null;
       }
-      return this.drive(this.cells[channel], target[channel], timing);
+      return this.drive(this.cells[channel], target[channel], timing, velocity?.[channel]);
     }, onDone);
   }
 
@@ -376,10 +387,11 @@ class MotionLayer {
     settled?.();
   }
 
-  private drive(cell: AnimatedCell<number>, to: number, timing: MotionTiming): Observable<number> {
+  private drive(cell: AnimatedCell<number>, to: number, timing: MotionTiming, velocity?: number): Observable<number> {
     if (timing.spring !== undefined) {
       return this.host.spring(cell, to, {
         spring: springIn(motionOf(this.host.node), timing.spring),
+        ...(velocity === undefined ? {} : { velocity }),
         delay: delayIn(motionOf(this.host.node), timing.delay),
         reducedMotion: timing.reducedMotion,
         // These channels are opacities and scales as often as pixels,

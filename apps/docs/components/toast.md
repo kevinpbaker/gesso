@@ -27,18 +27,19 @@ seconds; the second is an error, has no duration, and stays until the
 
 ## Props
 
-| Prop          | Type                                         | Default          | What it does                                                                      |
-| ------------- | -------------------------------------------- | ---------------- | --------------------------------------------------------------------------------- |
-| `open`        | `boolean`                                    | none             | Whether the notice is up. The application owns this.                              |
-| `onClose`     | `() => void`                                 | none             | Called when the timer expires or the ✕ is pressed. Write `open` back here.        |
-| `message`     | `string`                                     | `''`             | The text, and the accessible name of the box.                                     |
-| `tone`        | `'info' \| 'error'`                          | `'info'`         | `info` waits its turn; `error` interrupts. See the semantics below.               |
-| `duration`    | `number`                                     | `4000`           | Milliseconds before it dismisses itself, paused while hovered. `0` keeps it up.   |
-| `dismissible` | `boolean`                                    | `true`           | Shows the ✕ that closes it.                                                       |
-| `action`      | `string`                                     | `''`             | The text of a button that acts on the notice: `Undo`, `Retry`. None when empty.   |
-| `onAction`    | `() => void`                                 | none             | Called when the action is pressed. The toast then closes, through `onClose`.      |
-| `placement`   | `'bottom-start' \| 'bottom' \| 'bottom-end'` | `'bottom-start'` | Which part of the bottom edge it is pinned to. `start` follows reading direction. |
-| `offset`      | `number`                                     | `24`             | Pixels between the toast and the viewport's edges.                                |
+| Prop             | Type                                         | Default          | What it does                                                                               |
+| ---------------- | -------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| `open`           | `boolean`                                    | none             | Whether the notice is up. The application owns this.                                       |
+| `onClose`        | `() => void`                                 | none             | Called when the timer expires or the ✕ is pressed. Write `open` back here.                 |
+| `message`        | `string`                                     | `''`             | The text, and the accessible name of the box.                                              |
+| `tone`           | `'info' \| 'error'`                          | `'info'`         | `info` waits its turn; `error` interrupts. See the semantics below.                        |
+| `duration`       | `number`                                     | `4000`           | Milliseconds before it dismisses itself, paused while hovered. `0` keeps it up.            |
+| `dismissible`    | `boolean`                                    | `true`           | Shows the ✕ that closes it.                                                                |
+| `action`         | `string`                                     | `''`             | The text of a button that acts on the notice: `Undo`, `Retry`. None when empty.            |
+| `onAction`       | `() => void`                                 | none             | Called when the action is pressed. The toast then closes, through `onClose`.               |
+| `placement`      | `'bottom-start' \| 'bottom' \| 'bottom-end'` | `'bottom-start'` | Which part of the bottom edge it is pinned to. `start` follows reading direction.          |
+| `offset`         | `number`                                     | `24`             | Pixels between the toast and the viewport's edges.                                         |
+| `swipeToDismiss` | `boolean`                                    | `false`          | A swipe flicks it away towards the side it is pinned to, fading. Only while `dismissible`. |
 
 Every prop takes a plain value or an Observable of one. `Toast` takes
 none of the shared layout props, because it is not placed in your
@@ -99,6 +100,19 @@ There is no queue and no stack. Two toasts open at once are two entries
 pinned to the same corner, drawn on top of each other, so raise one at
 a time: the example holds two `Toast` elements and one cell each, and
 opening either closes the other.
+
+## Swiped away
+
+With `swipeToDismiss`, a person can flick a toast away: towards the
+side of the screen it is pinned to, `start` and `end` following reading
+direction, or down from `bottom`. It fades as it goes. Past half its
+width, or flicked faster than 500 pixels a second, it leaves on the
+clock where it is drawn and closes through `onClose`; short of that a
+spring brings it back with the speed the finger left it. A drag the
+other way gives a little and no more. It is the
+[`swipeToDismiss`](/interaction/drag-and-drop#swiped-away) modifier, on
+a motion layer of its own, so it adds to the toast's entrance and exit
+rather than fighting them for the transform.
 
 ## Keyboard
 

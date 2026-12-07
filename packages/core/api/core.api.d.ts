@@ -3674,6 +3674,21 @@ interface SharedElementArgs extends MotionTiming {
 declare const sharedElement: ((args: SharedElementArgs, key?: string | number) => UiModifier<SharedElementArgs>) & {
   readonly kind: UiModifierKind<SharedElementArgs>;
 };
+type SwipeDirection = 'left' | 'right' | 'up' | 'down';
+interface SwipeToDismissOptions {
+  readonly direction: SwipeDirection;
+  readonly distance?: number;
+  readonly velocity?: number;
+  readonly spring?: UiSpringToken | UiSpringSpec;
+  readonly duration?: number | UiDurationToken;
+  readonly easing?: UiEasing | UiEasingToken;
+  readonly fade?: boolean;
+  readonly onDismiss: () => boolean | void;
+  readonly onSwipe?: (distance: number) => void;
+}
+declare const swipeToDismiss: ((args: SwipeToDismissOptions, key?: string | number) => UiModifier<SwipeToDismissOptions>) & {
+  readonly kind: UiModifierKind<SwipeToDismissOptions>;
+};
 type VideoState = 'loading' | 'playing' | 'failed';
 interface VideoClock {
   positionSeconds(): number;
@@ -5454,6 +5469,9 @@ export {
   svgPaint,
   SvgRect,
   SvgResolver,
+  SwipeDirection,
+  swipeToDismiss,
+  SwipeToDismissOptions,
   syncEditorValue,
   Text,
   TEXT_MATCHES_PROP,
@@ -6504,6 +6522,9 @@ import {
   svgPaint,
   SvgRect,
   SvgResolver,
+  SwipeDirection,
+  swipeToDismiss,
+  SwipeToDismissOptions,
   syncEditorValue,
   Text,
   TEXT_MATCHES_PROP,
@@ -7211,6 +7232,7 @@ export {
   statesEqual,
   steps,
   svgPaint,
+  swipeToDismiss,
   syncEditorValue,
   Text,
   TEXT_MATCHES_PROP,
@@ -7482,6 +7504,8 @@ export {
   type SvgFit,
   type SvgRect,
   type SvgResolver,
+  type SwipeDirection,
+  type SwipeToDismissOptions,
   type TextAlign,
   type TextContentProps,
   type TextLine,

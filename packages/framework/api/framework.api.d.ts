@@ -1088,7 +1088,7 @@ import {
 } from "gesso-core";
 type UiMotionChannels = Partial<Record<MotionChannel, number>>;
 interface UiMotionReport {
-  readonly kind: 'motion' | 'animateLayout' | 'sharedElement';
+  readonly kind: 'motion' | 'animateLayout' | 'sharedElement' | 'swipeToDismiss';
   readonly initial?: UiMotionChannels;
   readonly state?: UiMotionChannels | 'bound';
   readonly keyframes?: readonly UiMotionKeyframeReport[];
@@ -1108,6 +1108,10 @@ interface UiMotionReport {
   readonly name?: string;
   readonly morph?: string;
   readonly threshold?: number;
+  readonly direction?: 'left' | 'right' | 'up' | 'down';
+  readonly distance?: number;
+  readonly velocity?: number;
+  readonly fade?: boolean;
 }
 interface UiMotionKeyframeReport extends UiMotionChannels {
   readonly at: number;
