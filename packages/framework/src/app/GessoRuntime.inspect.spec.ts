@@ -24,9 +24,10 @@ import { Component } from '../Component';
 import { Define } from '../decorators';
 import { createComponent } from '../createComponent';
 import type { Inputs } from '../FunctionComponent';
-import type { UiElement } from 'gesso-core';
+import type { UiElement, UiNode } from 'gesso-core';
 import { formatNodeReport, printPropValue } from './NodeReport';
 import { InspectionService } from './InspectionService';
+import { Presence } from '../Presence';
 import { mountRuntime } from './RuntimeTestUtils';
 
 /**
@@ -253,6 +254,46 @@ describe('inspectNode', () => {
       { kind: 'sharedElement', name: 'cover', duration: 'slow' }
     ]);
     expect(mounted.runtime.inspectNode(still!).motion).toBeUndefined();
+  });
+
+  it('says where what Presence shows goes when it leaves, which its motion holds only once it is leaving', () => {
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 200 },
+        createComponent(Presence, { enter: [fade, slideUp(8)], exit: fade, timing: { duration: 'normal' }, children: Text({ key: 'a', text: 'Saved' }) })
+      )
+    );
+    mounted.frame();
+    let layer: UiNode | undefined;
+    const walk = (node: UiNode) => {
+      if (layer === undefined && mounted.runtime.inspectNode(node).motion !== undefined) layer = node;
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) walk(child);
+    };
+    walk(mounted.runtime.debugRoot());
+    expect(mounted.runtime.inspectNode(layer!).motion).toEqual([
+      { kind: 'motion', initial: { opacity: 0, y: 8 }, exit: { opacity: 0 }, duration: 'normal' }
+    ]);
+  });
+
+  it('gives Presence\'s exit to its layer only, not to a motion of its own inside what it shows', () => {
+    let inner: UiNode | undefined;
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 200 },
+        createComponent(Presence, {
+          exit: fade,
+          children: Column({ key: 'a' }, Box({ width: 10, height: 10, modifiers: [motion({ initial: scaleFrom(0.9) })] }))
+        })
+      )
+    );
+    mounted.frame();
+    const walk = (node: UiNode) => {
+      const motion = mounted.runtime.inspectNode(node).motion;
+      if (motion?.[0]?.initial?.scaleX === 0.9) inner = node;
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) walk(child);
+    };
+    walk(mounted.runtime.debugRoot());
+    expect(mounted.runtime.inspectNode(inner!).motion).toEqual([{ kind: 'motion', initial: { scaleX: 0.9, scaleY: 0.9 } }]);
   });
 
   it('reports what the node inherits and who provided it', () => {

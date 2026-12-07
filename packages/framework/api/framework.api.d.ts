@@ -1090,6 +1090,7 @@ interface UiMotionReport {
   readonly kind: 'motion' | 'animateLayout' | 'sharedElement';
   readonly initial?: UiMotionChannels;
   readonly state?: UiMotionChannels | 'bound';
+  readonly exit?: UiMotionChannels;
   readonly duration?: string | number;
   readonly easing?: string;
   readonly spring?: string | UiSpringSpec;
@@ -3869,6 +3870,7 @@ declare class GessoRuntime {
   private pathOf;
   private sourceReport;
   private motionOf;
+  private componentAbove;
   private interactionOf;
   private ownersOf;
   private propsOf;

@@ -30,6 +30,11 @@ export interface UiMotionReport {
   readonly initial?: UiMotionChannels;
   /** `motion`: where it is told to be, when that is not rest; `'bound'` when it follows a stream. */
   readonly state?: UiMotionChannels | 'bound';
+  /**
+   * `motion` on what `Presence` shows: where it goes when it leaves,
+   * Presence's `exit`. Its `state` is rest until then.
+   */
+  readonly exit?: UiMotionChannels;
   /** A name from the motion vocabulary, or milliseconds as written. */
   readonly duration?: string | number;
   /** A name from the vocabulary, a CSS curve, or `'custom'` for a function CSS cannot name. */
@@ -87,6 +92,18 @@ export function motionReports(
     }
   }
   return reports.length === 0 ? undefined : reports;
+}
+
+/**
+ * The reports of a layer `Presence` shows, with Presence's `exit` on its
+ * motion: the motion itself holds it only once the layer is leaving.
+ */
+export function withPresenceExit(reports: readonly UiMotionReport[], exit: unknown): readonly UiMotionReport[] {
+  if (exit === undefined || exit === null || isObservable(exit)) {
+    return reports;
+  }
+  const channels = channelsOf(exit as MotionStateInput);
+  return reports.map(report => (report.kind === 'motion' ? { ...report, exit: channels } : report));
 }
 
 function timingOf(timing: MotionTiming): Omit<UiMotionReport, 'kind'> {

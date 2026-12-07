@@ -14,7 +14,9 @@ import {
   type UiPropReport,
   type UiSemanticsReport
 } from './NodeReport';
-import { motionReports, type UiMotionReport } from './MotionReport';
+import { motionReports, withPresenceExit, type UiMotionReport } from './MotionReport';
+import { Presence } from '../Presence';
+import type { ComponentHost } from '../ComponentHost';
 import {
   treeText,
   type DevtoolsEvent,
@@ -2596,7 +2598,31 @@ export class GessoRuntime {
   /** How the node's motion modifiers move it; see `UiMotionReport`. */
   private motionOf(node: UiNode): { motion?: readonly UiMotionReport[] } {
     const motion = motionReports(this.builder.modifiersFor(node)?.modifiers ?? []);
-    return motion === undefined ? {} : { motion };
+    if (motion === undefined) {
+      return {};
+    }
+    // A layer Presence shows leaves by Presence's exit, which its motion is given only once it is leaving.
+    const shownBy = this.componentAbove(node);
+    return { motion: shownBy?.component === Presence ? withPresenceExit(motion, shownBy.suppliedInputs().get('exit')) : motion };
+  }
+
+  /**
+   * The component that draws a node as its own layer: through fragments
+   * and the one box a layer is drawn in (Presence's), and none when more
+   * of an element's own tree is between.
+   */
+  private componentAbove(node: UiNode): ComponentHost | undefined {
+    let elements = 0;
+    for (let at = node.parent; at !== null; at = at.parent) {
+      const host = this.resolver.hostFor(at.id);
+      if (host !== undefined) {
+        return host;
+      }
+      if (at.type !== UiNodeType.Fragment && ++elements > 1) {
+        return undefined;
+      }
+    }
+    return undefined;
   }
 
   /** The props the node's `interactive` modifiers write while hovered and pressed, later ones over earlier. */
