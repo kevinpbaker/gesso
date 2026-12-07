@@ -3500,8 +3500,8 @@ interface ContextMenuOptions {
 declare function contextMenu(options: ContextMenuOptions): UiModifier<ContextMenuOptions>;
 interface AnimateLayoutOptions {
   spring?: UiSpringToken | UiSpringSpec;
-  duration?: number;
-  easing?: UiEasing;
+  duration?: number | UiDurationToken;
+  easing?: UiEasing | UiEasingToken;
   threshold?: number;
 }
 declare const animateLayout: ((args: AnimateLayoutOptions | undefined, key?: string | number) => UiModifier<AnimateLayoutOptions | undefined>) & {

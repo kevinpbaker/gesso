@@ -513,6 +513,44 @@ describe('animateLayout', () => {
     expect(frames).toBeGreaterThan(4);
   });
 
+  it("takes a tween by the design's names, as motion() does, resolved where it is drawn", () => {
+    const seen = new Map<number, UiNode>();
+    const ref = refs(seen);
+    const order = internalState([0, 1]);
+    const slow = defineMotion({ durations: { slow: 1000 }, easings: { standard: linear } });
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 300, provide: [provided(UiEnvironmentKeys.motion, slow)] },
+        order.pipe(
+          map(ids =>
+            ids.map(id =>
+              Box({
+                key: id,
+                ref: ref(id),
+                width: 20,
+                height: 40,
+                modifiers: [animateLayout({ duration: 'slow', easing: 'standard' })]
+              })
+            )
+          )
+        )
+      )
+    );
+    let time = 0;
+    while (mounted.clock.isPending) {
+      time += 16;
+      mounted.clock.tick(time);
+    }
+    order.value = [1, 0];
+    time += 16;
+    mounted.clock.tick(time);
+    expect(translationOf(seen.get(1)!).y).toBeCloseTo(40, 3);
+    // Halfway through `slow`, made a second on a straight line: halfway home.
+    mounted.clock.tick(time + 16);
+    mounted.clock.tick(time + 516);
+    expect(translationOf(seen.get(1)!).y).toBeCloseTo(20, 0);
+  });
+
   it('follows a neighbour that grows instead of being held still', () => {
     // The bug the browser found on the example's first click: the card
     // above expands, and the card below — pinned by its own FLIP while

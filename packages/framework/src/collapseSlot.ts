@@ -123,8 +123,8 @@ class SlotCollapse {
     const closing =
       layout.duration !== undefined
         ? this.host.animate(this.cell, 0, {
-            duration: layout.duration,
-            easing: layout.easing ?? easingIn(motion, undefined),
+            duration: durationIn(motion, layout.duration),
+            easing: easingIn(motion, layout.easing),
             delay: after
           })
         : this.host.spring(this.cell, 0, {

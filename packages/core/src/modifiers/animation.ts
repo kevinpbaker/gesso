@@ -1,4 +1,12 @@
-import { springIn, type UiSpringSpec, type UiSpringToken } from '../environment/UiMotion';
+import {
+  durationIn,
+  easingIn,
+  springIn,
+  type UiDurationToken,
+  type UiEasingToken,
+  type UiSpringSpec,
+  type UiSpringToken
+} from '../environment/UiMotion';
 import { motionOf } from '../animation/UiClock';
 import type { AnimatedCell, UiEasing } from '../animation';
 import type { UiNode } from '../graph/UiNode';
@@ -8,9 +16,13 @@ import type { UiModifierHost } from './UiModifierHost';
 export interface AnimateLayoutOptions {
   /** The spring that carries the node home. Named, or given outright. */
   spring?: UiSpringToken | UiSpringSpec;
-  /** Use a tween of this many milliseconds instead of a spring. */
-  duration?: number;
-  easing?: UiEasing;
+  /**
+   * Use a tween instead of a spring: a name from the motion vocabulary
+   * (`'normal'`), as `motion()` takes it, or milliseconds.
+   */
+  duration?: number | UiDurationToken;
+  /** The tween's curve, or its name. Defaults to `standard`. */
+  easing?: UiEasing | UiEasingToken;
   /** Movements smaller than this are not worth animating. */
   threshold?: number;
 }
@@ -220,7 +232,11 @@ class LayoutAnimation {
       return;
     }
     if (this.options.duration !== undefined) {
-      this.host.animate(cell, 0, { duration: this.options.duration, easing: this.options.easing });
+      const motion = motionOf(this.host.node);
+      this.host.animate(cell, 0, {
+        duration: durationIn(motion, this.options.duration),
+        easing: easingIn(motion, this.options.easing)
+      });
       return;
     }
     const named = this.options.spring ?? 'snappy';

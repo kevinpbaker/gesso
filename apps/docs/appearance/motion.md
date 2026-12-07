@@ -232,6 +232,11 @@ frame, draws it back there, and springs it home:
 
 <<< @/src/examples/MotionExample.tsx#flip
 
+It springs by default (`snappy`; name another with `spring`). Give it a
+`duration` instead and it tweens, timed by the design's names as
+`motion()` is: `animateLayout({ duration: 'normal', easing: 'decelerate' })`.
+A number is still milliseconds.
+
 Two things about it are worth having in mind before you use it.
 
 **It animates a reorder and follows everything else.** A row that
