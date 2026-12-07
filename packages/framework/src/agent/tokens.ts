@@ -173,3 +173,152 @@ function plain(value: unknown): unknown {
   }
   return value;
 }
+
+/** What `tokens_view`'s `find` asks for: the token for a value read off the app or a CSS file. */
+export interface TokenQuery {
+  readonly fontFamily?: string;
+  readonly fontSize?: number;
+  readonly fontWeight?: string | number;
+  /** Pixels, or a multiple of the size when under 4 (CSS's `line-height: 1.2`). */
+  readonly lineHeight?: number;
+  /** Any CSS hex: #e53935, #fff. */
+  readonly color?: string;
+  readonly spacing?: number;
+  readonly radius?: number;
+}
+
+/** How many near tokens are named when none is the value. */
+const NEAREST = 3;
+
+/**
+ * The theme's tokens for values, each exact when one is, else the
+ * nearest few with what differs: nothing answered "Poppins 12/400 at
+ * 1.2: which text style?", so styles were added by hand that the theme
+ * already had.
+ */
+export function findTokens(tokens: ThemeTokens, query: TokenQuery): string[] {
+  const lines: string[] = [];
+  const typed = [query.fontFamily, query.fontSize, query.fontWeight, query.lineHeight].some(each => each !== undefined);
+  if (typed) {
+    lines.push(...findType(tokens, query));
+  }
+  if (query.color !== undefined) {
+    lines.push(...findColor(tokens, query.color));
+  }
+  if (query.spacing !== undefined) {
+    lines.push(...findNumber('spacing', tokens.spacing, query.spacing));
+  }
+  if (query.radius !== undefined) {
+    const radii = Object.fromEntries(
+      Object.entries(tokens.shapes).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+    );
+    lines.push(...findNumber('borderRadius', radii, query.radius));
+  }
+  return lines.length === 0
+    ? ['Give a fontFamily, fontSize, fontWeight, lineHeight, color, spacing or radius to find.']
+    : lines;
+}
+
+function family(value: string): string {
+  return (value.split(',')[0] ?? '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .toLowerCase();
+}
+
+function findType(tokens: ThemeTokens, query: TokenQuery): string[] {
+  const scored = Object.entries(tokens.typography).map(([role, style]) => {
+    const differs: string[] = [];
+    if (query.fontFamily !== undefined && family(query.fontFamily) !== family(style.fontFamily)) {
+      differs.push(`family ${style.fontFamily}`);
+    }
+    if (query.fontSize !== undefined && query.fontSize !== style.fontSize) {
+      differs.push(`size ${style.fontSize}`);
+    }
+    if (query.fontWeight !== undefined && String(query.fontWeight) !== String(style.fontWeight)) {
+      differs.push(`weight ${style.fontWeight}`);
+    }
+    if (query.lineHeight !== undefined) {
+      const size = query.fontSize ?? style.fontSize;
+      const wanted = query.lineHeight < 4 ? query.lineHeight * size : query.lineHeight;
+      if (Math.abs(wanted - style.lineHeight) > 0.5) {
+        differs.push(`line height ${style.lineHeight}, not ${round(wanted)}`);
+      }
+    }
+    return { role, style, differs };
+  });
+  const said = (each: (typeof scored)[number]) =>
+    `  ${each.role} ${each.style.fontFamily} ${each.style.fontSize}/${each.style.lineHeight} ${each.style.fontWeight}${each.differs.length === 0 ? '' : `: ${each.differs.join(', ')}`}`;
+  const exact = scored.filter(each => each.differs.length === 0);
+  if (exact.length > 0) {
+    return [
+      `Type: textStyle="${exact[0]!.role}"${
+        exact.length > 1
+          ? ` (also ${exact
+              .slice(1)
+              .map(each => each.role)
+              .join(', ')})`
+          : ''
+      }.`,
+      ...exact.map(said)
+    ];
+  }
+  const nearest = [...scored].sort((a, b) => a.differs.length - b.differs.length).slice(0, NEAREST);
+  return ['Type: no text style is all of that. The nearest:', ...nearest.map(said)];
+}
+
+function rgbOf(value: string): [number, number, number] | null {
+  const digits = value.trim().replace(/^#/, '').toLowerCase();
+  const full =
+    digits.length === 3 || digits.length === 4
+      ? digits
+          .slice(0, 3)
+          .split('')
+          .map(each => each + each)
+          .join('')
+      : digits.slice(0, 6);
+  return /^[0-9a-f]{6}$/.test(full)
+    ? ([0, 2, 4].map(at => parseInt(full.slice(at, at + 2), 16)) as [number, number, number])
+    : null;
+}
+
+function findColor(tokens: ThemeTokens, value: string): string[] {
+  const wanted = rgbOf(value);
+  if (wanted === null) {
+    return [`Colour: ${value} is not a hex colour (#e53935).`];
+  }
+  const scored = Object.entries(tokens.colors)
+    .map(([name, hexValue]) => {
+      const rgb = rgbOf(hexValue);
+      return {
+        name,
+        hexValue,
+        off: rgb === null ? Infinity : Math.hypot(rgb[0] - wanted[0], rgb[1] - wanted[1], rgb[2] - wanted[2])
+      };
+    })
+    .sort((a, b) => a.off - b.off);
+  const exact = scored.filter(each => each.off < 1);
+  if (exact.length > 0) {
+    return [`Colour: ${exact.map(each => `"${each.name}"`).join(', ')} ${exact[0]!.hexValue}.`];
+  }
+  return [
+    `Colour: no theme colour is ${value}. The nearest: ${scored
+      .slice(0, NEAREST)
+      .map(each => `${each.name} ${each.hexValue}`)
+      .join(', ')}.`
+  ];
+}
+
+function findNumber(prop: string, scale: Readonly<Record<string, number>>, value: number): string[] {
+  const entries = Object.entries(scale).sort((a, b) => Math.abs(a[1] - value) - Math.abs(b[1] - value));
+  const exact = entries.filter(([, each]) => each === value);
+  if (exact.length > 0) {
+    return [`${prop} ${value}: ${exact.map(([name]) => `"${name}"`).join(', ')}.`];
+  }
+  return [
+    `${prop} ${value}: not on the scale. The nearest: ${entries
+      .slice(0, NEAREST)
+      .map(([name, each]) => `${name} ${each}`)
+      .join(', ')}.`
+  ];
+}

@@ -4,7 +4,7 @@ import { Button, Column, colorToHex, darkColors, darkTheme, lightTheme, rgb8, ty
 import { mountRuntime } from '../app/RuntimeTestUtils';
 import { resultText } from './AgentSurface';
 import type { DesignThemes } from './designedTheme';
-import type { ThemeTokens } from './tokens';
+import { findTokens, type ThemeTokens } from './tokens';
 import { uiSurface, type UiHost } from './ui';
 
 /**
@@ -88,5 +88,46 @@ describe('tokens_view', () => {
     const result = await screen(false).call('tokens_view', {});
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe('This application does not report its theme to agents.');
+  });
+});
+
+describe('tokens_view find', () => {
+  const tokens: ThemeTokens = {
+    colors: { danger: '#e53935', text: '#111111', surface: '#ffffff' },
+    typography: {
+      body: { fontFamily: 'Poppins, sans-serif', fontSize: 14, fontWeight: 400, lineHeight: 21, letterSpacing: 0 },
+      caption: { fontFamily: 'Poppins', fontSize: 12, fontWeight: '400', lineHeight: 14.4, letterSpacing: 0 },
+      label: { fontFamily: 'Poppins', fontSize: 12, fontWeight: 600, lineHeight: 16, letterSpacing: 0 }
+    },
+    spacing: { small: 8, medium: 16 },
+    shapes: { medium: 8, large: 12, pill: { kind: 'capsule' } },
+    shadows: {},
+    density: 'comfortable',
+    contrast: 'normal',
+    units: { pixelsPerInch: 96, rootFontSize: 16 },
+    extensions: {}
+  };
+
+  it('names the text style that is a CSS font, a line height given as a multiple', () => {
+    expect(findTokens(tokens, { fontFamily: "'Poppins'", fontSize: 12, fontWeight: 400, lineHeight: 1.2 })[0]).toBe(
+      'Type: textStyle="caption".'
+    );
+  });
+
+  it('names the nearest styles and what differs when none is the font', () => {
+    const found = findTokens(tokens, { fontFamily: 'Poppins', fontSize: 12, fontWeight: 500 });
+    expect(found[0]).toBe('Type: no text style is all of that. The nearest:');
+    expect(found[1]).toBe('  caption Poppins 12/14.4 400: weight 400');
+  });
+
+  it('names a colour, a spacing and a radius, or the nearest', () => {
+    expect(findTokens(tokens, { color: '#E53935' })).toEqual(['Colour: "danger" #e53935.']);
+    expect(findTokens(tokens, { color: '#e53936' })[0]).toMatch(
+      /^Colour: no theme colour is #e53936\. The nearest: danger #e53935/
+    );
+    expect(findTokens(tokens, { spacing: 16, radius: 10 })).toEqual([
+      'spacing 16: "medium".',
+      'borderRadius 10: not on the scale. The nearest: medium 8, large 12.'
+    ]);
   });
 });

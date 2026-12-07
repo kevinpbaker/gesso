@@ -25,7 +25,7 @@ import {
 } from './AgentSurface';
 import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
 import { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT, type RenderRequest } from './render';
-import { formatThemeTokens, themeTokens } from './tokens';
+import { findTokens, formatThemeTokens, themeTokens, type TokenQuery } from './tokens';
 import {
   changedOutline,
   describeRecord,
@@ -306,9 +306,32 @@ const TOOLS: readonly AgentTool[] = [
     description:
       "The theme's colours, type styles, corner radii, spacing scale and shadows, by name and value, as the screen " +
       'draws them. Read it before designing, and write the names rather than raw values. Name a control, by ref or ' +
-      'by role and name, to read the theme where it is: part of a screen may have a theme of its own. Example: {}, ' +
-      'or {"theme": "dark"}.',
-    inputSchema: { type: 'object', properties: { ...TARGET, theme: THEME }, additionalProperties: false },
+      'by role and name, to read the theme where it is: part of a screen may have a theme of its own. Give find to ' +
+      'look values up the other way, as read off an app or a CSS file: which text style is Poppins 12/400 at 1.2, ' +
+      'which colour is #e53935. Example: {}, {"theme": "dark"}, or {"find": {"fontFamily": "Poppins", "fontSize": ' +
+      '12, "fontWeight": 400, "lineHeight": 1.2}}.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...TARGET,
+        theme: THEME,
+        find: {
+          type: 'object',
+          description: "Values to find the theme's tokens for: the exact one when there is one, else the nearest.",
+          properties: {
+            fontFamily: { type: 'string' },
+            fontSize: { type: 'number' },
+            fontWeight: { type: ['string', 'number'] },
+            lineHeight: { type: 'number', description: 'Pixels, or a multiple of the size when under 4.' },
+            color: { type: 'string', description: 'A hex colour: #e53935.' },
+            spacing: { type: 'number', description: 'Pixels.' },
+            radius: { type: 'number', description: 'Pixels.' }
+          },
+          additionalProperties: false
+        }
+      },
+      additionalProperties: false
+    },
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: { [SCOPE_META]: 'design' }
   },
@@ -764,6 +787,14 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             return failure('The application has not drawn anything yet, so no theme is in force.');
           }
           const tokens = themeTokens(theme);
+          if (typeof args.find === 'object' && args.find !== null) {
+            const found = findTokens(tokens, args.find as TokenQuery);
+            return {
+              content: [{ type: 'text', text: [`${which}:`, ...found].join('\n') }],
+              structuredContent: { found },
+              isError: false
+            };
+          }
           return {
             content: [{ type: 'text', text: formatThemeTokens(tokens, which) }],
             structuredContent: tokens as unknown as Record<string, unknown>,
