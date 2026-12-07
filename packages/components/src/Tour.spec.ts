@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { map } from 'rxjs';
 
-import { Button, Column, Row, type UiChild, type UiNode } from 'gesso-core';
+import { Button, Column, percent, Row, Text, type UiChild, type UiNode } from 'gesso-core';
 import { createComponent, internalState, StartingInputs } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
@@ -523,5 +523,74 @@ describe('Tour’s ways on', () => {
     );
     ui.frame();
     expect(calls).toEqual(['enter']);
+  });
+});
+
+describe('Tour’s card', () => {
+  /** The arrow: the turned square under the card. */
+  const arrowOf = (nodes: readonly UiNode[]) =>
+    nodes.find(
+      node => (node.properties.get('transform') as { rotation?: number } | undefined)?.rotation === Math.PI / 4
+    );
+
+  it('glides with the hole from one target to the next', () => {
+    const { ui } = mount();
+    let time = 1000;
+    const before = ui.getLayout(ui.getByRole('dialog', { name: 'Write a message' })).y;
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    ui.frame(time);
+    time += 100;
+    ui.frame(time);
+    const card = ui.getLayout(ui.getByRole('dialog', { name: 'Clear it away' }));
+    const hole = ui.getLayout(holeOf(ui.allNodes()));
+    // Part way, and above the hole, as the second step asks, wherever the hole is now.
+    expect(hole.y).toBeGreaterThan(12);
+    expect(hole.y).toBeLessThan(200 - 8);
+    expect(card.y + card.height).toBe(hole.y - 8);
+    expect(card.y).not.toBe(before);
+  });
+
+  it('points an arrow at the target from the edge that faces it', () => {
+    const { ui } = mount({ arrow: true });
+    ui.frame();
+    const card = ui.getLayout(ui.getByRole('dialog', { name: 'Write a message' }));
+    const arrow = arrowOf(ui.allNodes())!;
+    const box = ui.getLayout(arrow);
+    // On the card's top edge, half out of it, under the middle of the target (20 + 100 / 2).
+    expect(box.y).toBe(card.y - 6);
+    expect(box.x + 6).toBe(70);
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    for (let i = 0, time = 1000; i < 40; i++) ui.frame((time += 16));
+    const above = ui.getLayout(ui.getByRole('dialog', { name: 'Clear it away' }));
+    expect(ui.getLayout(arrowOf(ui.allNodes())!).y).toBe(above.y + above.height - 6);
+    // None for a step with no target.
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    for (let i = 0, time = 2000; i < 40; i++) ui.frame((time += 16));
+    expect(arrowOf(ui.allNodes())).toBeUndefined();
+  });
+
+  it('draws a card of the design’s own, with the count as the design words it, and keeps its name and keyboard', () => {
+    const { ui } = mount({
+      cardWidth: 320,
+      counter: (step, count) => `${step} / ${count}`,
+      card: card =>
+        Column(
+          { width: percent(100), padding: 12, backgroundColor: 'surface' },
+          Text({ text: card.title.toUpperCase() }),
+          Text({ text: card.counter }),
+          Button({ text: card.canNext ? 'Next ›' : '', onClick: card.next })
+        )
+    });
+    const dialog = ui.getByRole('dialog', { name: 'Write a message' });
+    expect(ui.getLayout(dialog).width).toBe(320);
+    expect(ui.getByText('WRITE A MESSAGE')).toBeDefined();
+    expect(ui.getByText('1 / 3')).toBeDefined();
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next ›' }));
+    ui.frame();
+    expect(ui.getByText('2 / 3')).toBeDefined();
+    ui.fireEvent.focus(ui.getByRole('dialog', { name: 'Clear it away' }));
+    ui.fireEvent.keyDown('Escape');
+    ui.frame();
+    expect(ui.queryByRole('dialog')).toBeNull();
   });
 });

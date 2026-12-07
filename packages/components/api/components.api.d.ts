@@ -1868,6 +1868,20 @@ interface TourStep {
   readonly onEnter?: (step: TourStepControls) => void;
   readonly onLeave?: (step: TourStepControls) => void;
 }
+interface TourCard {
+  readonly title: string;
+  readonly body?: string;
+  readonly at: number;
+  readonly count: number;
+  readonly counter: Reactive<string>;
+  readonly first: boolean;
+  readonly last: boolean;
+  readonly canNext: boolean;
+  readonly nextLabel: Reactive<string>;
+  next(): void;
+  back(): void;
+  end(): void;
+}
 type TourAdvance = 'next' | 'action' | 'both';
 interface TourStepControls {
   readonly at: number;
@@ -1887,6 +1901,10 @@ interface TourProps {
   blocks?: TourBlocks;
   dim?: UiColorValue;
   advance?: TourAdvance;
+  arrow?: boolean | UiColorValue;
+  cardWidth?: number;
+  counter?: (step: number, count: number) => string;
+  card?: (card: TourCard) => UiChild;
   doneLabel?: string;
   modal?: boolean;
 }
@@ -2485,6 +2503,7 @@ export {
   type TooltipProps,
   type TourAdvance,
   type TourBlocks,
+  type TourCard,
   type TourProps,
   type TourReport,
   type TourStep,

@@ -201,6 +201,7 @@ export {
   toursUnder,
   type TourAdvance,
   type TourBlocks,
+  type TourCard,
   type TourProps,
   type TourReport,
   type TourStep,

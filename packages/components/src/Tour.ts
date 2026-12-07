@@ -26,6 +26,7 @@ import {
   type UiColorValue,
   type UiInputEvent,
   type UiNode,
+  type Reactive,
   type UiNodeRef
 } from 'gesso-core';
 import {
@@ -220,6 +221,26 @@ export interface TourStep {
   readonly onLeave?: (step: TourStepControls) => void;
 }
 
+/** What a tour's `card` draws from: the step's words, where the tour is, and the ways on. */
+export interface TourCard {
+  readonly title: string;
+  readonly body?: string;
+  /** The step, from 0, and the number of steps. */
+  readonly at: number;
+  readonly count: number;
+  /** The count as the tour words it: its `counter`, else "2 of 6". */
+  readonly counter: Reactive<string>;
+  readonly first: boolean;
+  readonly last: boolean;
+  /** Whether the card offers Next (Done on the last step): false on a step done by doing it. */
+  readonly canNext: boolean;
+  /** Next, or the tour's `doneLabel` on the last step. */
+  readonly nextLabel: Reactive<string>;
+  next(): void;
+  back(): void;
+  end(): void;
+}
+
 /** How a person moves on from a step; see `TourStep.advance`. */
 export type TourAdvance = 'next' | 'action' | 'both';
 
@@ -263,6 +284,27 @@ export interface TourProps {
   dim?: UiColorValue;
   /** How a person moves on from each step; see `TourStep.advance`. Default `next`. */
   advance?: TourAdvance;
+  /**
+   * A small arrow on the card's edge that faces the target, at the
+   * target's middle: `true` in the card's own colours, or the colour of a
+   * card drawn by `card`. Default none.
+   */
+  arrow?: boolean | UiColorValue;
+  /** The card's width. Default 280; it never grows past what the tour is drawn in. */
+  cardWidth?: number;
+  /**
+   * The count on the card, from the step (from 1) and the number of
+   * steps. Default the words for "2 of 6"; `(step, count) => `${step} / ${count}``
+   * for "2 / 6".
+   */
+  counter?: (step: number, count: number) => string;
+  /**
+   * Draws the inside of the card, for a design whose card is not
+   * Gesso's: its own type, buttons and colours. Given the step's words
+   * and the ways to move on; the tour keeps the card's place, its glide,
+   * its arrow, its keyboard and its name for a screen reader.
+   */
+  card?: (card: TourCard) => UiChild;
   /** The last step's button. Default "Done". */
   doneLabel?: string;
   /**
@@ -287,6 +329,41 @@ export interface TourProps {
 
 /** Far enough past any screen that the dim and the blockers reach every edge of it. */
 const BEYOND = 10000;
+/** The side of the square turned on its corner that makes the card's arrow: 12 across, 8.5 of it showing. */
+const ARROW = 12;
+
+type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+/** The edge of the card the arrow is on, and how far along that edge its middle is. */
+interface ArrowPlace {
+  readonly edge: 'top' | 'bottom' | 'left' | 'right';
+  readonly along: number;
+}
+
+/**
+ * Where the arrow goes: on the edge of the card that faces the hole,
+ * wherever the card was placed (an overlay that would run off the
+ * screen flips to the other side), at the hole's middle, kept clear of
+ * the card's corners. Null for a card over the hole.
+ */
+function arrowPlace(card: Rect, hole: Rect): ArrowPlace | null {
+  const inset = 12 + ARROW / 2;
+  const clamp = (value: number, size: number) => Math.min(Math.max(value, inset), Math.max(inset, size - inset));
+  const middleX = clamp(hole.x + hole.width / 2 - card.x, card.width);
+  const middleY = clamp(hole.y + hole.height / 2 - card.y, card.height);
+  if (card.y >= hole.y + hole.height - 0.5) return { edge: 'top', along: middleX };
+  if (card.y + card.height <= hole.y + 0.5) return { edge: 'bottom', along: middleX };
+  if (card.x >= hole.x + hole.width - 0.5) return { edge: 'left', along: middleY };
+  if (card.x + card.width <= hole.x + 0.5) return { edge: 'right', along: middleY };
+  return null;
+}
+
+/** Tells the tour each time its card is laid out, so its arrow can follow the card's place. */
+const cardPlaced = defineModifier<() => void>({
+  name: 'tourCardPlaced',
+  attach(host, placed) {
+    host.onLayout(() => placed());
+  }
+});
 
 /**
  * A guided walk through a screen, one element at a time: everything
@@ -341,6 +418,8 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   let placeholder: UiNode | null = null;
   /** The card's node while focus is kept in it. */
   let trapped: UiNode | null = null;
+  /** The box whose shadow is the dim, the size of the hole. */
+  let holeNode: UiNode | null = null;
   /** The element the step shown points at, once it is drawn. */
   let shownNode: UiNode | null = null;
   /** The card's node, while it is drawn. The overlay keeps the same node from step to step. */
@@ -429,18 +508,26 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         }, 0);
       }
     };
-    return Column(
+    const canNext = advanceOf(current) !== 'action';
+    const content: TourCard = {
+      title: current.title,
+      ...(current.body === undefined ? {} : { body: current.body }),
+      at,
+      count: all.length,
+      counter: inputs.counter.value?.(at + 1, all.length) ?? say('gesso.stepOf', { step: at + 1, count: all.length }),
+      first: at === 0,
+      last,
+      canNext,
+      nextLabel: last ? doneLabel : say('gesso.tour.next'),
+      next: () => go(last ? null : at + 1),
+      back: () => go(Math.max(0, at - 1)),
+      end: () => go(null)
+    };
+    return Box(
       {
         ref: mine,
-        width: 280,
+        width: input(inputs.cardWidth, 280),
         maxWidth: percent(100),
-        gap: 8,
-        padding: 16,
-        backgroundColor: 'surface',
-        borderColor: 'border',
-        borderWidth: 1,
-        borderRadius: tokens.select(t => t.radius.sheet),
-        boxShadows: 'large',
         role: 'dialog',
         // Modal while the dim takes presses, as a dialog is, but for the element lit in the hole when it can be
         // pressed: an outline of what a person can reach lists the card and that element, and not the page under the
@@ -456,60 +543,111 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         onKeyDown: keymap({
           Escape: () => go(null),
           ArrowRight: () => {
-            if (advanceOf(current) !== 'action') go(last ? null : at + 1);
+            if (canNext) content.next();
           },
-          ArrowLeft: () => go(Math.max(0, at - 1))
+          ArrowLeft: content.back
         }),
-        modifiers: [motion({ initial: fade, duration: 'fast', easing: 'decelerate' })]
+        modifiers: [motion({ initial: fade, duration: 'fast', easing: 'decelerate' }), cardPlaced(placed)]
+      },
+      // Under the card, so the card covers the half of it inside the card and its two edges there.
+      arrowNow.pipe(map(place => (place === null || !arrows() ? [] : [arrowFor(place)]))),
+      inputs.card.value?.(content) ?? defaultCard(content)
+    );
+  };
+
+  /** The card as Gesso draws it, when the tour is not given its own. */
+  const defaultCard = (content: TourCard): UiChild =>
+    Column(
+      {
+        width: percent(100),
+        gap: 8,
+        padding: 16,
+        backgroundColor: 'surface',
+        borderColor: 'border',
+        borderWidth: 1,
+        borderRadius: tokens.select(t => t.radius.sheet),
+        boxShadows: 'large'
       },
       Row(
         { y: 'start', gap: 8 },
-        Text({ text: current.title, textStyle: 'title', color: 'text', flex: 1, minWidth: 0 }),
+        Text({ text: content.title, textStyle: 'title', color: 'text', flex: 1, minWidth: 0 }),
         // The pointer's way out at any step, beside Escape for the keyboard.
         createComponent(Button, {
           label: say('gesso.tour.end'),
           variant: 'plain',
           size: 'small',
-          onClick: () => go(null),
+          onClick: content.end,
           children: Text({ text: '✕', color: 'textMuted', fontSize: 14 })
         })
       ),
-      ...(current.body === undefined ? [] : [Text({ text: current.body, textStyle: 'body', color: 'textMuted' })]),
+      ...(content.body === undefined ? [] : [Text({ text: content.body, textStyle: 'body', color: 'textMuted' })]),
       Row(
         { y: 'center', gap: 8, paddingTop: 4 },
-        Text({
-          text: say('gesso.stepOf', { step: at + 1, count: all.length }),
-          textStyle: 'bodySmall',
-          color: 'textMuted',
-          flex: 1
-        }),
-        ...(at === 0
+        Text({ text: content.counter, textStyle: 'bodySmall', color: 'textMuted', flex: 1 }),
+        ...(content.first
           ? []
           : [
               createComponent(Button, {
                 label: say('gesso.tour.back'),
                 size: 'small',
                 variant: 'plain',
-                onClick: () => go(at - 1)
+                onClick: content.back
               })
             ]),
         // A step done by doing what it asks has no Next: the target is the way on.
-        ...(advanceOf(current) === 'action'
-          ? []
-          : [
-              doneLabel.pipe(
-                map(done =>
-                  createComponent(Button, {
-                    label: last ? done : say('gesso.tour.next'),
-                    size: 'small',
-                    variant: 'filled',
-                    onClick: () => go(last ? null : at + 1)
-                  })
-                )
-              )
-            ])
+        ...(content.canNext
+          ? [
+              createComponent(Button, {
+                label: content.nextLabel,
+                size: 'small',
+                variant: 'filled',
+                onClick: content.next
+              })
+            ]
+          : [])
       )
     );
+
+  /** Which edge of the card the arrow is on, and how far along it, once the card is placed beside the hole. */
+  const arrowNow = internalState<ArrowPlace | null>(null);
+  const arrows = (): boolean => inputs.arrow.value !== undefined && inputs.arrow.value !== false;
+  /** Called as the card is laid out: the arrow goes on the edge that faces the hole, at the hole's middle. */
+  const placed = (): void => {
+    const next =
+      cardNode === null || holeNode === null || !arrows() || holeIs === null || !('over' in holeIs)
+        ? null
+        : arrowPlace(inspection.box(cardNode), inspection.box(holeNode));
+    const was = arrowNow.getValue();
+    if (
+      next === was ||
+      (next !== null && was !== null && next.edge === was.edge && Math.abs(next.along - was.along) < 0.5)
+    )
+      return;
+    arrowNow.value = next;
+  };
+  const arrowFor = (place: ArrowPlace): UiChild => {
+    const color = inputs.arrow.value;
+    const custom = typeof color === 'string';
+    const half = ARROW / 2;
+    const along = place.along - half;
+    const edges =
+      place.edge === 'top'
+        ? { top: -half, left: along }
+        : place.edge === 'bottom'
+          ? { bottom: -half, left: along }
+          : place.edge === 'left'
+            ? { left: -half, top: along }
+            : { right: -half, top: along };
+    return Box({
+      position: 'absolute',
+      ...edges,
+      width: ARROW,
+      height: ARROW,
+      backgroundColor: custom ? (color as UiColorValue) : 'surface',
+      ...(custom ? {} : { borderColor: 'border', borderWidth: 1 }),
+      transform: { x: half, y: half, rotation: Math.PI / 4 },
+      hitTestable: false
+    });
   };
 
   /**
@@ -524,6 +662,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     return Box(
       { position: 'relative', width: percent(100), height: percent(100), hitTestable: false },
       Box({
+        ref: node => (holeNode = node),
         width: percent(100),
         height: percent(100),
         borderRadius: radiusNow,
@@ -667,15 +806,19 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       return;
     }
     holeIs = { over: next.node };
+    // One glide for the hole and the card: the card is placed beside where the hole is as it moves, so it travels
+    // with it rather than jumping to the next target ahead of it.
+    const moving = was === null ? undefined : gliding(next.node, was, grownBox(next.node), true);
     hole.show(shownDim, {
       anchor: next.node,
-      anchorRect: was === null ? undefined : gliding(next.node, was, grownBox(next.node), true),
+      anchorRect: moving,
       placement: 'over',
       offset: gap,
       environment: placeholder
     });
     card.show(cardFor(next.at), {
       anchor: next.node,
+      anchorRect: moving,
       placement: (current.side ?? 'bottom') as OverlayPlacement,
       offset: gap + 8,
       environment: placeholder

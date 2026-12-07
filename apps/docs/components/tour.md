@@ -70,6 +70,10 @@ pointing at nothing.
 | `blocks`       | `outside` | What the dim takes presses from: `outside`, `all` or `none`              |
 | `dim`          | `scrim`   | The colour of the dim                                                    |
 | `advance`      | `'next'`  | How the person moves on from each step, unless a step says otherwise     |
+| `arrow`        | none      | An arrow on the card's edge facing the target: `true`, or a colour       |
+| `cardWidth`    | `280`     | The card's width; never more than the tour is drawn in                   |
+| `counter`      | `2 of 6`  | The count's words from the step (from 1) and the number of steps         |
+| `card`         | Gesso's   | Draws the inside of the card from a `TourCard`; see below                |
 | `doneLabel`    | `'Done'`  | The last step's button                                                   |
 
 Like every stateful control, it is controlled by `step` and
@@ -152,6 +156,43 @@ padding), the step shown, and `target(at)`, the element a step points
 at now. A design tool draws every step of a walkthrough from it, lists
 the steps, or hands them off as an app's walkthrough definition.
 
+## The card
+
+The card is placed beside the hole and travels with it: from one step
+to the next it glides on the same motion as the hole, and its words
+change as it sets off. `arrow` adds a small arrow on the edge of the
+card that faces the target, at the target's middle, on whichever side
+the card ended up (a card that would run off the screen flips).
+
+A design whose card is not Gesso's draws its own with `card`. It is
+given a `TourCard`: the step's `title` and `body`, `at` and `count`,
+`counter` (worded by the tour's `counter`, such as `(step, count) =>
+`${step} / ${count}``), `first`, `last`, `canNext` (false on a step
+done by doing it), `nextLabel`, and `next`, `back` and `end`. The tour
+keeps the card's width (`cardWidth`), its place and glide, the arrow,
+the keyboard and the card's name for a screen reader; `card` draws
+everything inside, its background and corners included, and `arrow`
+takes that background's colour.
+
+```tsx
+<Tour
+  arrow="white"
+  cardWidth={320}
+  counter={(step, count) => `${step} / ${count}`}
+  card={card => (
+    <column width={percent(100)} padding={16} gap={8} backgroundColor="white" borderRadius={12}>
+      <text text={card.title} textStyle="title" />
+      <text text={card.body} />
+      <row>
+        <text text={card.counter} flex={1} />
+        {card.canNext ? <Button label={card.nextLabel} onClick={card.next} /> : null}
+      </row>
+    </column>
+  )}
+  steps={steps}
+/>
+```
+
 ## Inside an OverlayScope
 
 A tour drawn inside an [`OverlayScope`](/layout/positioning-and-overlays#the-overlay-layer)
@@ -169,7 +210,12 @@ target; that Next glides the hole, the same dim, part way and then
 onto the next target, Back moves it back, a step with no target
 centres its card and shrinks the hole to a point in the middle of the
 last target, and Done ends the tour, reporting each step asked for; that Escape ends it; and that a `null` step shows nothing.
-A fourth set presses an action step's target and sees it act and then
+A fifth set checks that the card glides part way with the hole and
+stays beside it, that the arrow sits half out of the card's edge facing
+the target, under its middle, moves to the other edge when the card is
+above, and is gone for a step with no target, and that a card of the
+design's own is drawn at its width with its own count and still answers
+to its name and Escape. A fourth set presses an action step's target and sees it act and then
 the tour move on, ends a `both` step from its target, leaves a `next`
 step where it is when its target is pressed, opens a named target's
 sheet in `onEnter` and closes it in `onLeave`, and runs the hook of a
