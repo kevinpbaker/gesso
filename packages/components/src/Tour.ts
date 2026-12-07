@@ -361,9 +361,12 @@ function arrowPlace(card: Rect, hole: Rect): ArrowPlace | null {
   return null;
 }
 
-/** Tells the tour each time its card is laid out, so its arrow can follow the card's place. */
-const cardPlaced = defineModifier<() => void>({
-  name: 'tourCardPlaced',
+/**
+ * Tells the tour each time its card or its hole is laid out, so its arrow
+ * follows both: a hole moves under a card held in place at the screen's edge.
+ */
+const laidOut = defineModifier<() => void>({
+  name: 'tourLaidOut',
   attach(host, placed) {
     host.onLayout(() => placed());
   }
@@ -551,7 +554,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           },
           ArrowLeft: content.back
         }),
-        modifiers: [motion({ initial: fade, duration: 'fast', easing: 'decelerate' }), cardPlaced(placed)]
+        modifiers: [motion({ initial: fade, duration: 'fast', easing: 'decelerate' }), laidOut(placed)]
       },
       // Under the card, so the card covers the half of it inside the card and its two edges there.
       arrowNow.pipe(map(place => (place === null || !arrows() ? [] : [arrowFor(place)]))),
@@ -615,7 +618,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   /** Which edge of the card the arrow is on, and how far along it, once the card is placed beside the hole. */
   const arrowNow = internalState<ArrowPlace | null>(null);
   const arrows = (): boolean => inputs.arrow.value !== undefined && inputs.arrow.value !== false;
-  /** Called as the card is laid out: the arrow goes on the edge that faces the hole, at the hole's middle. */
+  /** Called as the card or the hole is laid out: the arrow goes on the edge that faces the hole, at the hole's middle. */
   const placed = (): void => {
     const next =
       cardNode === null || holeNode === null || !arrows() || holeIs === null || !('over' in holeIs)
@@ -674,7 +677,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           map(color => [{ offsetX: 0, offsetY: 0, blurRadius: 0, spreadRadius: BEYOND, color }])
         ),
         hitTestable: false,
-        modifiers: [motion({ initial: fade, duration: 'slow', easing: 'decelerate' })]
+        modifiers: [motion({ initial: fade, duration: 'slow', easing: 'decelerate' }), laidOut(placed)]
       }),
       blocker({ left: -BEYOND, top: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),
       blocker({ left: -BEYOND, bottom: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),

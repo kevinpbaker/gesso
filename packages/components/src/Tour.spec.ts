@@ -573,6 +573,37 @@ describe('Tour’s card', () => {
     expect(arrowOf(ui.allNodes())).toBeUndefined();
   });
 
+  it('moves its arrow with the hole when the card stays where it is, held at the screen’s edge', () => {
+    const ui = renderTest(
+      Row(
+        { width: 400, height: 300, padding: 20, gap: 20, y: 'start' },
+        Button({ width: 60, height: 40, text: 'Fire', modifiers: [tourAnchor('fire')] }),
+        Button({ width: 60, height: 40, text: 'Care', modifiers: [tourAnchor('care')] }),
+        createComponent(Tour, {
+          arrow: true,
+          cardWidth: 400,
+          steps: [
+            { target: 'fire', title: 'Fire' },
+            { target: 'care', title: 'Care' }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    const middle = (name: string) => {
+      const box = ui.getLayout(ui.getByRole('button', { name }));
+      return box.x + box.width / 2;
+    };
+    const card = ui.getLayout(ui.getByRole('dialog', { name: 'Fire' }));
+    expect(ui.getLayout(arrowOf(ui.allNodes())!).x + 6).toBe(middle('Fire'));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    for (let i = 0, time = 1000; i < 120; i++) ui.frame((time += 16));
+    expect(ui.getLayout(ui.getByRole('dialog', { name: 'Care' })).x).toBe(card.x);
+    // Within the half point the arrow is left alone for, so a hole still settling does not move it every frame.
+    expect(ui.getLayout(arrowOf(ui.allNodes())!).x + 6).toBeCloseTo(middle('Care'), 0);
+  });
+
   it('draws a card of the design’s own, with the count as the design words it, and keeps its name and keyboard', () => {
     const { ui } = mount({
       cardWidth: 320,
