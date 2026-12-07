@@ -160,9 +160,12 @@ where the neighbours have to close the gap behind it.
 
 `AnimatedList` is the same keyed bookkeeping laid out in the flow. A row
 that stops appearing keeps its slot, where it was, for as long as its
-`exit` runs; then it goes, and the rows after it move up into the gap as
-a movement, by [`animateLayout`](/appearance/motion). A row that arrives
-pushes its neighbours aside the same way, and enters from `enter`.
+`exit` runs; then its slot closes, timed by `layout`, and the rows after
+it follow it up, its gap included. The close is on the clock where the
+list is drawn, so slowed play and a scrubbed timeline show the gap close
+and open again. A row that arrives pushes its neighbours aside as a
+movement, by [`animateLayout`](/appearance/motion), and enters from
+`enter`.
 
 ```ts
 createComponent(AnimatedList, {
@@ -182,7 +185,7 @@ createComponent(AnimatedList, {
 | `exit`        | `MotionStateInput`              | none       | Where a row goes in its slot. Omitted, the gap closes now |
 | `timing`      | `MotionTiming`                  | none       | One timing serves both                                    |
 | `stagger`     | `{ each, start?, limit? }`      | none       | Rows that arrive together enter one after another         |
-| `layout`      | `AnimateLayoutOptions \| false` | a spring   | How the rows that stay move to their places               |
+| `layout`      | `AnimateLayoutOptions \| false` | a spring   | How rows move, and a slot closes. `false`: the gap snaps  |
 | `direction`   | `'column' \| 'row'`             | `'column'` | Down the page, or across it                               |
 | `gap`         | `number`                        | none       | Space between rows                                        |
 | `exitTimeout` | `number`                        | `2000`     | A ceiling on how long a row may take to leave             |

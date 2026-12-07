@@ -79,15 +79,49 @@ describe('AnimatedList', () => {
     // It takes no press on its way out.
     expect(rowOf(during.get('b')!).inner.properties.get('pointerEvents')).toBe('none');
 
-    // Its exit over, it goes, and the row after it moves up into the gap.
+    // Its exit over, its slot closes on the clock, and the row after it
+    // follows it up: no jump, and no transform to catch up with.
+    const c = rowOf(during.get('c')!).outer;
+    const b = rowOf(during.get('b')!).outer;
+    const y = (): number => mounted.runtime.inspectNode(c).box.y;
+    mounted.frame(1300);
     mounted.frame(1400);
-    mounted.frame(1416);
+    expect(y()).toBeLessThan(cAt);
+    expect(y()).toBeGreaterThan(cAt - 40);
+    expect(c.properties.get('transform')).toBeUndefined();
+    for (let at = 1416; at < 2000; at += 16) mounted.frame(at);
     const after = textNodes(rootOf(mounted));
     expect([...after.keys()].sort()).toEqual(['a', 'c']);
-    const c = rowOf(after.get('c')!).outer;
-    const shift = (c.properties.get('transform') as { translateY?: number } | undefined)?.translateY ?? 0;
-    expect(shift).toBeGreaterThan(0);
-    for (let at = 1432; at < 2000; at += 16) mounted.frame(at);
+    // Up by the whole slot: its 40, with no gap left behind.
+    expect(y()).toBe(cAt - 40);
+    expect(b.parent).toBeNull();
+  });
+
+  it('takes back the gap after a row it closes, so the rows below land where they will stay', () => {
+    const clock = new UiClock();
+    const items = internalState(['a', 'b', 'c']);
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 300, provide: [provided(UiEnvironmentKeys.clock, clock)] },
+        createComponent(AnimatedList, {
+          exit: fade,
+          gap: 8,
+          timing: { duration: 100, easing: linear },
+          layout: { duration: 100, easing: linear },
+          children: items.pipe(map(list => list.map(item => Box({ key: item, height: 40 }, Text({ text: item })))))
+        })
+      )
+    );
+    mounted.frame(1000);
+    const c = rowOf(textNodes(rootOf(mounted)).get('c')!).outer;
+    const cAt = mounted.runtime.inspectNode(c).box.y;
+    items.value = ['a', 'c'];
+    for (let at = 1016; at < 1250; at += 16) mounted.frame(at);
+    // Closed, not yet dropped this frame or dropped: either way c sits one row and one gap up.
+    expect(mounted.runtime.inspectNode(c).box.y).toBe(cAt - 48);
+    for (let at = 1250; at < 1600; at += 16) mounted.frame(at);
+    expect([...textNodes(rootOf(mounted)).keys()].sort()).toEqual(['a', 'c']);
+    expect(mounted.runtime.inspectNode(c).box.y).toBe(cAt - 48);
     expect(c.properties.get('transform')).toBeUndefined();
   });
 
@@ -111,6 +145,18 @@ describe('AnimatedList', () => {
     // Held at its end, the row is not dropped: a scrub can bring it back.
     expect(textNodes(rootOf(mounted)).has('b')).toBe(true);
     expect(at(50)).toBeCloseTo(0.75, 1);
+    // Past its exit, its slot closes as the clock goes on, and opens again as it goes back.
+    const c = rowOf(textNodes(rootOf(mounted)).get('c')!).outer;
+    const cy = (ms: number): number => {
+      at(ms);
+      return mounted.runtime.inspectNode(c).box.y;
+    };
+    const open = cy(150);
+    expect(cy(300)).toBeLessThan(open);
+    expect(cy(450)).toBe(open - 40);
+    expect(textNodes(rootOf(mounted)).has('b')).toBe(true);
+    expect(cy(150)).toBe(open);
+    expect(at(150)).toBeCloseTo(0.25, 1);
     // Let go, it finishes leaving.
     clock.holding = false;
     clock.speed = 1;
