@@ -8,7 +8,11 @@ import {
   LayoutEngine,
   Text,
   darkTheme,
+  fade,
   imageSource,
+  motion,
+  slideUp,
+  type UiNode,
   type ImageResolver,
   type UiChild,
   type UiImage
@@ -252,5 +256,26 @@ describe('renderFrame', () => {
     await expect(renderFrame(createComponent(Broken), { width: 200, createCanvas, settleMs: 200 })).rejects.toThrow(
       'no data'
     );
+  });
+
+  it('draws a lone delayed entrance where it lands, not before it has begun', async () => {
+    // Its next frame was asked for on a real timer 120 ms off, which this
+    // clock never sees: three quiet frames later the picture was taken,
+    // with the entrance not begun and nothing where it was going to be.
+    // An undelayed sibling hid it, by asking for every frame meanwhile.
+    const { createCanvas } = canvases();
+    let entering: UiNode | null = null;
+    await renderFrame(
+      Column(
+        Box({ height: 120 }),
+        Box({
+          ref: (node: UiNode | null) => (entering = node ?? entering),
+          height: 20,
+          modifiers: [motion({ initial: [fade, slideUp(12)], duration: 'normal', delay: 120 })]
+        })
+      ),
+      { width: 390, height: 300, createCanvas, settleMs: 500, pace: 'fast' }
+    );
+    expect(entering!.properties.get('opacity') ?? 1).toBe(1);
   });
 });

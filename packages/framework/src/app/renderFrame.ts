@@ -39,6 +39,13 @@ import { ShellService } from './ShellService';
  * them: the same layout engine, text shaping and paint.
  */
 
+/**
+ * How far into a frame's own time its clock may jump to an animation
+ * waiting for later: past any entrance's delay and duration, short of
+ * running a spinner's steps until the deadline.
+ */
+const FAST_FORWARD_MS = 1500;
+
 /** A canvas this can read a PNG back from: an `OffscreenCanvas`, in a worker or a page. */
 export interface PictureCanvas extends CanvasHost {
   convertToBlob(options?: { type?: string }): Promise<Blob>;
@@ -253,8 +260,15 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       const deadline = Date.now() + (options.settleMs ?? 2000);
       let quiet = 0;
       while (quiet < 3 && Date.now() < deadline) {
-        if (clock.isPending) {
+        const waiting = clock.isPending || now >= FAST_FORWARD_MS ? undefined : runtime.wakeForNextAnimation(now);
+        if (clock.isPending && waiting === undefined) {
           clock.tick((now += 16));
+          quiet = 0;
+        } else if (waiting !== undefined) {
+          // An animation waits for a later time (an entrance's delay, a
+          // spinner's next step) on a real timer this clock never sees:
+          // the clock goes there now rather than calling it quiet.
+          clock.tick((now = Math.max(now + 16, waiting)));
           quiet = 0;
         } else if (mediaLoadsInFlight() > 0) {
           // Quiet only because a picture is still being fetched or

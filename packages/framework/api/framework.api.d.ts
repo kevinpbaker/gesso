@@ -3780,6 +3780,7 @@ declare class GessoRuntime {
     height: number;
     scale: number;
   } | string>;
+  wakeForNextAnimation(now: number): number | undefined;
   isVisible(): boolean;
   private previewProperty;
   private endPreviews;

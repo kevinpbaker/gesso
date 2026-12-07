@@ -1857,6 +1857,26 @@ export class GessoRuntime {
     return { png: new Uint8Array(await blob.arrayBuffer()), x, y, width, height, scale: drawn };
   }
 
+  /**
+   * When the running animations next want a frame, in the frame clock's
+   * time, or undefined when nothing is running; and that frame is asked
+   * for now, ahead of its time.
+   *
+   * For a caller that drives the frame clock itself and is about to
+   * call the screen quiet: `renderFrame`, which ends its wait after a
+   * few frames with nothing pending. An entrance delayed by 120 ms asks
+   * for its next frame on a real timer, not on that clock, so the
+   * picture was taken first, with the entrance not begun and nothing
+   * where it was going to be. It jumps its clock to this time instead.
+   */
+  wakeForNextAnimation(now: number): number | undefined {
+    const next = this.animations.nextTickAt(now);
+    if (next !== undefined) {
+      this.scheduler.wake();
+    }
+    return next;
+  }
+
   /** Whether the shell last said the window is visible (`setVisible`). A hidden one draws no frames. */
   isVisible(): boolean {
     return this.visible;
