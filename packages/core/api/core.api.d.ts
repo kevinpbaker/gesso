@@ -70,6 +70,8 @@ import {
   UiGridAutoFlow,
   UiHitSlop,
   UiImage,
+  UiKeyframesOptions,
+  UiKeyframeStop,
   UiLength,
   UiMotion,
   UiNode,
@@ -219,6 +221,26 @@ declare function stagger(index: number, options: {
 }): MotionStagger;
 declare function isMotionStagger(delay: MotionDelay | undefined): delay is MotionStagger;
 declare function delayIn(motion: UiMotion, delay: MotionDelay | undefined): number;
+interface MotionKeyframe extends MotionState {
+  readonly at: number;
+  readonly easing?: UiEasing | UiEasingToken;
+}
+interface MotionKeyframes {
+  readonly keyframes: readonly MotionKeyframe[];
+  readonly repeat?: boolean;
+}
+declare function keyframes(stops: readonly MotionKeyframe[], options?: {
+  readonly repeat?: boolean;
+}): MotionKeyframes;
+declare function isMotionKeyframes(state: unknown): state is MotionKeyframes;
+interface MotionKeyframeTrackStop {
+  readonly at: number;
+  readonly value: number;
+  readonly easing?: UiEasing | UiEasingToken;
+}
+declare function keyframeChannels(stop: MotionState): Partial<Record<MotionChannel, number>>;
+declare function keyframeTracks(frames: MotionKeyframes, from: ResolvedMotionState): Record<MotionChannel, readonly MotionKeyframeTrackStop[]>;
+declare function keyframesEnd(frames: MotionKeyframes): ResolvedMotionState;
 declare const fade: MotionState;
 declare function slideUp(distance?: number): MotionState;
 declare function slideDown(distance?: number): MotionState;
@@ -523,6 +545,7 @@ interface UiModifierHost {
   decorate(shapes: readonly DecorationShape[] | null): void;
   animate<T>(cell: AnimatedCell<T>, to: T, options: UiTweenOptions): Observable<T>;
   spring(cell: AnimatedCell<number>, to: number, options: UiSpringOptions): Observable<number>;
+  keyframes(cell: AnimatedCell<number>, stops: readonly UiKeyframeStop[], options: UiKeyframesOptions): Observable<number>;
   stopAnimation<T>(cell: AnimatedCell<T>): void;
   after(ms: number, fire: () => void): () => void;
   readonly shared: UiSharedElements | null;
@@ -3633,7 +3656,7 @@ declare const iconSource: ((args: IconSourceArgs, key?: string | number) => UiMo
   readonly kind: UiModifierKind<IconSourceArgs>;
 };
 interface MotionArgs extends MotionTiming {
-  readonly state?: MotionStateInput | Observable<MotionStateInput | null> | null;
+  readonly state?: MotionStateInput | MotionKeyframes | Observable<MotionStateInput | MotionKeyframes | null> | null;
   readonly initial?: MotionStateInput;
   readonly onSettled?: () => void;
 }
@@ -5126,6 +5149,7 @@ export {
   isEditableNode,
   isImeKey,
   isLayoutProtocol,
+  isMotionKeyframes,
   isMotionRest,
   isMotionStagger,
   isMultiline,
@@ -5151,6 +5175,10 @@ export {
   isWebGPUAvailable,
   KEY_SCROLL_STEP,
   KeyboardControllerOptions,
+  keyframeChannels,
+  keyframes,
+  keyframesEnd,
+  keyframeTracks,
   keysClaimedOnPath,
   labelNode,
   LayerCanvasFactory,
@@ -5202,6 +5230,9 @@ export {
   MotionArgs,
   MotionChannel,
   MotionDelay,
+  MotionKeyframe,
+  MotionKeyframes,
+  MotionKeyframeTrackStop,
   motionOf,
   MotionStagger,
   MotionState,
@@ -5863,6 +5894,9 @@ import {
   UiHostFrameClockOptions,
   UiImage,
   UiInterpolator,
+  UiKeyframes,
+  UiKeyframesOptions,
+  UiKeyframeStop,
   UiLength,
   UiLinearGradient,
   UiManualFrameClock,
@@ -6165,6 +6199,7 @@ import {
   isEditableNode,
   isImeKey,
   isLayoutProtocol,
+  isMotionKeyframes,
   isMotionRest,
   isMotionStagger,
   isMultiline,
@@ -6190,6 +6225,10 @@ import {
   isWebGPUAvailable,
   KEY_SCROLL_STEP,
   KeyboardControllerOptions,
+  keyframeChannels,
+  keyframes,
+  keyframesEnd,
+  keyframeTracks,
   keysClaimedOnPath,
   labelNode,
   LayerCanvasFactory,
@@ -6241,6 +6280,9 @@ import {
   MotionArgs,
   MotionChannel,
   MotionDelay,
+  MotionKeyframe,
+  MotionKeyframes,
+  MotionKeyframeTrackStop,
   motionOf,
   MotionStagger,
   MotionState,
@@ -6929,6 +6971,7 @@ export {
   isImeKey,
   isLayoutProtocol,
   isMinMaxTrack,
+  isMotionKeyframes,
   isMotionRest,
   isMotionStagger,
   isMultiline,
@@ -6956,6 +6999,10 @@ export {
   isVideoSurface,
   isWebGPUAvailable,
   KEY_SCROLL_STEP,
+  keyframeChannels,
+  keyframes,
+  keyframesEnd,
+  keyframeTracks,
   keysClaimedOnPath,
   LABEL_PADDING_X,
   labelNode,
@@ -7311,6 +7358,9 @@ export {
   type MotionArgs,
   type MotionChannel,
   type MotionDelay,
+  type MotionKeyframe,
+  type MotionKeyframes,
+  type MotionKeyframeTrackStop,
   type MotionStagger,
   type MotionState,
   type MotionStateInput,
@@ -7476,6 +7526,8 @@ export {
   type UiHostFrameClockOptions,
   type UiImage,
   type UiInterpolator,
+  type UiKeyframesOptions,
+  type UiKeyframeStop,
   type UiKeyModifiers,
   type UiLayoutChild,
   type UiLayoutContext,
@@ -7624,6 +7676,7 @@ export {
   UiKeyboardController,
   UiKeyboardEvent,
   UiKeyboardScroller,
+  UiKeyframes,
   UiLengths,
   UiLinearGradient,
   UiLiveRegion,
@@ -8398,6 +8451,32 @@ declare class UiTween<T> extends UiAnimation<T> {
     done: boolean;
   };
   protected valuesEqual(a: T, b: T): boolean;
+}
+interface UiKeyframeStop {
+  readonly at: number;
+  readonly value: number;
+  readonly easing?: UiEasing;
+}
+interface UiKeyframesOptions extends UiAnimationOptions {
+  duration: number;
+  easing?: UiEasing;
+  repeat?: boolean;
+}
+declare class UiKeyframes extends UiAnimation<number> {
+  private readonly stops;
+  private readonly duration;
+  private readonly easing;
+  private readonly repeat;
+  private readonly delay;
+  constructor(cell: AnimatedCell<number>, stops: readonly UiKeyframeStop[], options: UiKeyframesOptions);
+  get isRepeating(): boolean;
+  get totalMs(): number | null;
+  protected get target(): number;
+  valueAt(progress: number): number;
+  protected sample(_now: number, elapsedMs: number): {
+    value: number;
+    done: boolean;
+  };
 }
 declare class UiSpring extends UiAnimation<number> {
   private position;
@@ -10030,6 +10109,9 @@ export {
   UiHostFrameClockOptions,
   UiImage,
   UiInterpolator,
+  UiKeyframes,
+  UiKeyframesOptions,
+  UiKeyframeStop,
   UiLength,
   UiLinearGradient,
   UiManualFrameClock,

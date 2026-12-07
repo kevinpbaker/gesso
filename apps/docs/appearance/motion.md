@@ -191,6 +191,39 @@ on a 60Hz display is 33.3ms, 50ms, 33.3ms, which is the same judder
 every player has and the reason a rate-matched display exists. What
 scheduling decides is whether the average comes out right.
 
+## Several stops: `keyframes`
+
+A two-point tween goes from where a value is to where it is told. A
+press that overshoots and settles, a notice that nudges, or a badge
+that pulses goes through more than two, and `keyframes` is the state
+for that, given to `motion()`:
+
+```ts
+motion({
+  state: keyframes([
+    { at: 0, scale: 1 },
+    { at: 0.4, scale: 1.15, easing: 'decelerate' },
+    { at: 1, scale: 1 }
+  ]),
+  duration: 'slow'
+});
+```
+
+Each stop is a [motion state](/appearance/enter-and-exit) and an `at`
+from 0 to 1 of the duration. A channel that a stop leaves out is carried
+from the stops either side that name it: with no stop at 0 it starts
+where it is, and with no stop at 1 it ends at rest. A stop's `easing` is
+the curve to the next stop, as a CSS keyframe's own timing function is;
+the motion's `easing` serves the stops that name none.
+`keyframes(stops, { repeat: true })` loops while it is the state.
+
+Each channel runs as one `UiKeyframes` animation on the driver, a tween
+in every way that matters to it, so it runs on the clock where it is
+drawn: a slowed clock shows it stop by stop, a held one scrubs it back
+and forth, and a settled one draws where it ends. Keyframes are timed,
+so a `spring` given with them is not used. Under reduced motion they
+land on the last stop, unless `reducedMotion: 'keep'`.
+
 ## FLIP on reorder
 
 Nothing declares where a reordered row animates from, because the

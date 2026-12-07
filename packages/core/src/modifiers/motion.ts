@@ -7,9 +7,13 @@ import {
   MOTION_CHANNELS,
   MOTION_REST,
   delayIn,
+  isMotionKeyframes,
   isMotionRest,
+  keyframeTracks,
   resolveMotionState,
   type MotionChannel,
+  type MotionKeyframeTrackStop,
+  type MotionKeyframes,
   type MotionStateInput,
   type MotionTiming,
   type ResolvedMotionState
@@ -254,7 +258,55 @@ class MotionLayer {
 
   /**
    * Moves every channel that is not already there, and calls back once
-   * they have all arrived.
+   * they have all arrived; see `runChannels`.
+   */
+  animateTo(target: ResolvedMotionState, timing: MotionTiming, onDone?: () => void): void {
+    this.runChannels(channel => {
+      if (Math.abs(this.holder.state[channel] - target[channel]) < channelEpsilon(channel)) {
+        return null;
+      }
+      return this.drive(this.cells[channel], target[channel], timing);
+    }, onDone);
+  }
+
+  /**
+   * Takes every channel through its stops (`keyframes`), on the same
+   * driver and clock as `animateTo`, and calls back once they have all
+   * reached their last. A repeating run never does.
+   */
+  playKeyframes(frames: MotionKeyframes, timing: MotionTiming, onDone?: () => void): void {
+    const tracks = keyframeTracks(frames, this.holder.state);
+    const motion = motionOf(this.host.node);
+    const easingOf = (easing: MotionKeyframeTrackStop['easing']) =>
+      easing === undefined ? undefined : easingIn(motion, easing);
+    if (timing.spring !== undefined) {
+      warnKeyframesSpring();
+    }
+    this.runChannels(channel => {
+      const track = tracks[channel];
+      const epsilon = channelEpsilon(channel);
+      const current = this.holder.state[channel];
+      if (track.every(stop => Math.abs(stop.value - current) < epsilon)) {
+        return null;
+      }
+      return this.host.keyframes(
+        this.cells[channel],
+        track.map(stop => ({ at: stop.at, value: stop.value, easing: easingOf(stop.easing) })),
+        {
+          duration: durationIn(motion, timing.duration),
+          easing: easingIn(motion, timing.easing),
+          delay: delayIn(motion, timing.delay),
+          reducedMotion: timing.reducedMotion,
+          repeat: frames.repeat === true
+        }
+      );
+    }, onDone);
+  }
+
+  /**
+   * Starts each channel's run, and calls back once all that started
+   * have arrived. `start` gives null for a channel that is already
+   * where it is going.
    *
    * `onDone` is what an exit waits on, so it must fire exactly once and
    * only for the run that is still current: a retarget mid-flight
@@ -262,7 +314,7 @@ class MotionLayer {
    * "arrived" would drop an element off the screen halfway through its
    * replacement.
    */
-  animateTo(target: ResolvedMotionState, timing: MotionTiming, onDone?: () => void): void {
+  private runChannels(start: (channel: MotionChannel) => Observable<number> | null, onDone?: () => void): void {
     const generation = ++this.generation;
     this.onSettled = onDone ?? null;
     this.outstanding = 0;
@@ -273,7 +325,8 @@ class MotionLayer {
     let started = 0;
     let settled = 0;
     for (const channel of MOTION_CHANNELS) {
-      if (Math.abs(this.holder.state[channel] - target[channel]) < channelEpsilon(channel)) {
+      const values = start(channel);
+      if (values === null) {
         // There already, though an earlier aim may still be driving it
         // away: a state set and set back before a frame has passed. Left
         // running, that animation would carry it off the state it is in.
@@ -281,7 +334,7 @@ class MotionLayer {
         continue;
       }
       started++;
-      this.drive(this.cells[channel], target[channel], timing).subscribe({
+      values.subscribe({
         complete: () => {
           if (generation !== this.generation) {
             return;
@@ -367,7 +420,7 @@ export interface MotionArgs extends MotionTiming {
    * `hovered$.pipe(map(h => (h ? scaleFrom(0.97) : null)))` — needs no
    * ceremony to say "and back to normal".
    */
-  readonly state?: MotionStateInput | Observable<MotionStateInput | null> | null;
+  readonly state?: MotionStateInput | MotionKeyframes | Observable<MotionStateInput | MotionKeyframes | null> | null;
   /**
    * Where it starts on the frame it appears, before moving to `state`.
    *
@@ -476,7 +529,11 @@ class MotionController {
     this.animate(state ?? null);
   }
 
-  private animate(state: MotionStateInput | null | undefined): void {
+  private animate(state: MotionStateInput | MotionKeyframes | null | undefined): void {
+    if (isMotionKeyframes(state)) {
+      this.layer.playKeyframes(state, this.args, this.args.onSettled);
+      return;
+    }
     this.layer.animateTo(resolveMotionState(state), this.args, this.args.onSettled);
   }
 }
@@ -1074,6 +1131,19 @@ function numberOrZero(value: unknown): number | null {
     return 0;
   }
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+let warnedKeyframesSpring = false;
+
+function warnKeyframesSpring(): void {
+  if (warnedKeyframesSpring) {
+    return;
+  }
+  warnedKeyframesSpring = true;
+  console.warn(
+    `motion() was given keyframes and a spring. Keyframes are timed, from stop to stop over a duration, so the ` +
+      `spring is not used: give a duration instead.`
+  );
 }
 
 const warnedGeometry = new Set<string>();

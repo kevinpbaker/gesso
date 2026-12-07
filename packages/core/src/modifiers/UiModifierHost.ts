@@ -7,7 +7,14 @@ import type { UiEventListener, UiEventListenerOptions } from '../input/UiInputDi
 import type { UiEventType } from '../input/UiInputEvent';
 import type { FocusOptions } from '../input/UiFocusManager';
 import type { DecorationShape } from '../rendering/Decorations';
-import type { AnimatedCell, UiSharedElements, UiSpringOptions, UiTweenOptions } from '../animation';
+import type {
+  AnimatedCell,
+  UiKeyframeStop,
+  UiKeyframesOptions,
+  UiSharedElements,
+  UiSpringOptions,
+  UiTweenOptions
+} from '../animation';
 
 /** Anything a modifier can hand to `own` to have released on detach. */
 export type UiModifierTeardown = (() => void) | { unsubscribe(): void };
@@ -228,6 +235,12 @@ export interface UiModifierHost {
   animate<T>(cell: AnimatedCell<T>, to: T, options: UiTweenOptions): Observable<T>;
   /** The same, on a spring. See `UiSpring` for why springs take numbers only. */
   spring(cell: AnimatedCell<number>, to: number, options: UiSpringOptions): Observable<number>;
+  /** The same, through several stops over one duration; see `UiKeyframes`. */
+  keyframes(
+    cell: AnimatedCell<number>,
+    stops: readonly UiKeyframeStop[],
+    options: UiKeyframesOptions
+  ): Observable<number>;
   /**
    * Stops whatever is driving a cell, leaving it exactly where it
    * stands.

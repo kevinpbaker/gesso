@@ -2,11 +2,14 @@ import { EMPTY, isObservable, type Observable, type Subscription } from 'rxjs';
 
 import {
   AnimationDriver,
+  UiKeyframes,
   UiSharedElements,
   UiSpring,
   clockOf,
   createTween,
   type AnimatedCell,
+  type UiKeyframeStop,
+  type UiKeyframesOptions,
   type UiSpringOptions,
   type UiTweenOptions
 } from '../animation';
@@ -518,6 +521,22 @@ class Host implements UiModifierHost {
     const previous = driver.animationFor(cell);
     const velocity = options.velocity ?? (previous instanceof UiSpring ? previous.currentVelocity : 0);
     return driver.start(new UiSpring(cell, to, { ...options, velocity }), clockOf(this.node));
+  }
+
+  keyframes(
+    cell: AnimatedCell<number>,
+    stops: readonly UiKeyframeStop[],
+    options: UiKeyframesOptions
+  ): Observable<number> {
+    const driver = this.services.animations;
+    if (driver === undefined) {
+      warnMissing(this.name, 'animate a value', 'animations');
+      cell.value = stops[stops.length - 1]?.value ?? cell.value;
+      return EMPTY as Observable<number>;
+    }
+    const frames = new UiKeyframes(cell, stops, options);
+    this.animated.add(cell as AnimatedCell<unknown>);
+    return driver.start(frames, clockOf(this.node));
   }
 
   own(teardown: UiModifierTeardown): void {

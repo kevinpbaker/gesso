@@ -2,11 +2,14 @@ import {
   MOTION_CHANNELS,
   MOTION_REST,
   easingCss,
+  isMotionKeyframes,
   isMotionStagger,
+  keyframeChannels,
   resolveMotionState,
   type AnimateLayoutOptions,
   type MotionArgs,
   type MotionChannel,
+  type MotionKeyframe,
   type MotionStateInput,
   type MotionTiming,
   type SharedElementArgs,
@@ -31,6 +34,15 @@ export interface UiMotionReport {
   readonly initial?: UiMotionChannels;
   /** `motion`: where it is told to be, when that is not rest; `'bound'` when it follows a stream. */
   readonly state?: UiMotionChannels | 'bound';
+  /**
+   * `motion` whose state is several stops (`keyframes`): each stop's
+   * place in the duration, the channels it names, and its curve to the
+   * next as written. A channel with no stop at 0 starts where it is;
+   * one with no stop at 1 ends at rest.
+   */
+  readonly keyframes?: readonly UiMotionKeyframeReport[];
+  /** `keyframes` that start again for as long as they are the state. */
+  readonly repeat?: boolean;
   /**
    * `motion` on what `Presence` shows: where it goes when it leaves,
    * Presence's `exit`. Its `state` is rest until then.
@@ -64,6 +76,13 @@ export interface UiMotionReport {
   readonly threshold?: number;
 }
 
+/** One stop of a `keyframes` state, as written: `{ at: 0.4, scaleX: 1.1, scaleY: 1.1, easing: 'decelerate' }`. */
+export interface UiMotionKeyframeReport extends UiMotionChannels {
+  readonly at: number;
+  /** A name from the vocabulary, a CSS curve, or `'custom'`. */
+  readonly easing?: string;
+}
+
 /** The motion reports of a node's modifiers, in the order the element lists them; undefined with none. */
 export function motionReports(
   modifiers: readonly { readonly kind: { readonly name: string }; readonly args: unknown }[]
@@ -74,8 +93,9 @@ export function motionReports(
     if (name === 'motion') {
       const args = (modifier.args ?? {}) as MotionArgs;
       const initial = args.initial === undefined ? undefined : channelsOf(args.initial);
+      const frames = isMotionKeyframes(args.state) ? args.state : undefined;
       const state =
-        args.state === undefined || args.state === null
+        args.state === undefined || args.state === null || frames !== undefined
           ? undefined
           : isObservable(args.state)
             ? ('bound' as const)
@@ -84,6 +104,9 @@ export function motionReports(
         kind: 'motion',
         ...(initial === undefined || Object.keys(initial).length === 0 ? {} : { initial }),
         ...(state === undefined || (state !== 'bound' && Object.keys(state).length === 0) ? {} : { state }),
+        ...(frames === undefined
+          ? {}
+          : { keyframes: frames.keyframes.map(stopOf), ...(frames.repeat === true ? { repeat: true } : {}) }),
         ...timingOf(args)
       });
     } else if (name === 'animateLayout') {
@@ -118,13 +141,17 @@ export function withPresenceExit(reports: readonly UiMotionReport[], exit: unkno
   return reports.map(report => (report.kind === 'motion' ? { ...report, exit: channels } : report));
 }
 
+function stopOf(stop: MotionKeyframe): UiMotionKeyframeReport {
+  const easing = easingName(stop.easing);
+  return { at: stop.at, ...keyframeChannels(stop), ...(easing === undefined ? {} : { easing }) };
+}
+
+function easingName(easing: MotionTiming['easing']): string | undefined {
+  return easing === undefined ? undefined : typeof easing === 'string' ? easing : (easingCss(easing) ?? 'custom');
+}
+
 function timingOf(timing: MotionTiming): Omit<UiMotionReport, 'kind'> {
-  const easing =
-    timing.easing === undefined
-      ? undefined
-      : typeof timing.easing === 'string'
-        ? timing.easing
-        : (easingCss(timing.easing) ?? 'custom');
+  const easing = easingName(timing.easing);
   return {
     ...(timing.duration === undefined ? {} : { duration: timing.duration }),
     ...(easing === undefined ? {} : { easing }),

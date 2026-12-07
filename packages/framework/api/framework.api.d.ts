@@ -1090,6 +1090,8 @@ interface UiMotionReport {
   readonly kind: 'motion' | 'animateLayout' | 'sharedElement';
   readonly initial?: UiMotionChannels;
   readonly state?: UiMotionChannels | 'bound';
+  readonly keyframes?: readonly UiMotionKeyframeReport[];
+  readonly repeat?: boolean;
   readonly exit?: UiMotionChannels;
   readonly duration?: string | number;
   readonly easing?: string;
@@ -1105,6 +1107,10 @@ interface UiMotionReport {
   readonly name?: string;
   readonly morph?: string;
   readonly threshold?: number;
+}
+interface UiMotionKeyframeReport extends UiMotionChannels {
+  readonly at: number;
+  readonly easing?: string;
 }
 declare function motionReports(modifiers: readonly {
   readonly kind: {
@@ -4521,6 +4527,7 @@ export {
   UiFramePhase,
   UiInteractionReport,
   UiMotionChannels,
+  UiMotionKeyframeReport,
   UiMotionReport,
   UiNodeCapture,
   UiNodeReport,
@@ -5204,6 +5211,7 @@ import {
   UiFramePhase,
   UiInteractionReport,
   UiMotionChannels,
+  UiMotionKeyframeReport,
   UiMotionReport,
   UiNodeCapture,
   UiNodeReport,
@@ -5599,6 +5607,7 @@ export {
   type UiFramePhase,
   type UiInteractionReport,
   type UiMotionChannels,
+  type UiMotionKeyframeReport,
   type UiMotionReport,
   type UiNodeCapture,
   type UiNodeReport,

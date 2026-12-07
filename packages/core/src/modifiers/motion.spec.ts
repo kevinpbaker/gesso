@@ -4,14 +4,14 @@ import { AnimationDriver } from '../animation/AnimationDriver';
 import { UiClock } from '../animation/UiClock';
 import { provided } from '../environment/UiEnvironmentKey';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
-import { delayIn, fade, slideUp, stagger } from '../animation/UiMotionState';
-import { linear } from '../animation/UiEasing';
+import { delayIn, fade, keyframes, keyframesEnd, slideUp, stagger } from '../animation/UiMotionState';
+import { linear, steps } from '../animation/UiEasing';
 import { defineMotion } from '../environment/UiMotion';
 import type { UiNode } from '../graph/UiNode';
 import { Box } from '../composition/UiComponents';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
 import { UiGraph } from '../graph/UiGraph';
-import { motion } from './motion';
+import { motion, type MotionArgs } from './motion';
 
 function mount(animations: AnimationDriver) {
   const graph = new UiGraph();
@@ -153,5 +153,132 @@ describe('a list that enters one after another (stagger)', () => {
     // Back again, which is what Scrub in a design tool does.
     expect(opacities(120)).toEqual([1, expect.closeTo(0.2, 5), 0, 0]);
     expect(animations.endsOn(clock)).toBe(1300);
+  });
+});
+
+describe('a motion through several stops (keyframes)', () => {
+  function mountFrames(animations: AnimationDriver, clock: UiClock, args: MotionArgs) {
+    const graph = new UiGraph();
+    const builder = new UiGraphBuilder(graph, { animations });
+    builder.reconcileChildren(graph.root, [
+      Box(
+        { provide: [provided(UiEnvironmentKeys.clock, clock)] },
+        Box({ width: 100, height: 20, modifiers: [motion(args)] })
+      )
+    ]);
+    return graph.root.firstChild!.firstChild!;
+  }
+  const scaleOf = (node: UiNode): number =>
+    (node.properties.get('transform') as { scaleX?: number } | undefined)?.scaleX ?? 1;
+  const opacityOf = (node: UiNode): number => (node.properties.get('opacity') as number | undefined) ?? 1;
+  const bump = keyframes([
+    { at: 0, scale: 1 },
+    { at: 0.5, scale: 1.2 },
+    { at: 1, scale: 1 }
+  ]);
+
+  it('scrubs stop by stop, back and forth, on a holding clock', () => {
+    const animations = new AnimationDriver();
+    const clock = new UiClock();
+    const node = mountFrames(animations, clock, { state: bump, duration: 200, easing: linear });
+    animations.advance(1000);
+    clock.speed = 0;
+    clock.holding = true;
+    const at = (ms: number): number => {
+      clock.seek(1000 + ms);
+      animations.advance(5000);
+      return scaleOf(node);
+    };
+    expect(at(50)).toBeCloseTo(1.1, 5);
+    expect(at(100)).toBeCloseTo(1.2, 5);
+    expect(at(150)).toBeCloseTo(1.1, 5);
+    expect(at(25)).toBeCloseTo(1.05, 5);
+    expect(animations.endsOn(clock)).toBe(1200);
+  });
+
+  it('takes each segment on its own stop’s curve, in the design’s names', () => {
+    const animations = new AnimationDriver();
+    const clock = new UiClock();
+    const node = mountFrames(animations, clock, {
+      state: keyframes([
+        { at: 0, opacity: 0, easing: 'accelerate' },
+        { at: 0.5, opacity: 1, easing: steps(1) },
+        { at: 1, opacity: 0.5 }
+      ]),
+      duration: 200,
+      easing: linear
+    });
+    animations.advance(1000);
+    clock.speed = 0;
+    clock.holding = true;
+    clock.seek(1050);
+    animations.advance(5000);
+    // Halfway through an accelerating segment is less than halfway there.
+    expect(opacityOf(node)).toBeLessThan(0.5);
+    clock.seek(1150);
+    animations.advance(5000);
+    // A stepped segment holds its stop until the next.
+    expect(opacityOf(node)).toBe(1);
+  });
+
+  it('carries a channel a stop leaves out from where it is to rest', () => {
+    const animations = new AnimationDriver();
+    const clock = new UiClock();
+    const node = mountFrames(animations, clock, {
+      initial: fade,
+      state: keyframes([{ at: 0.5, scale: 1.2 }]),
+      duration: 200,
+      easing: linear
+    });
+    animations.advance(1000);
+    clock.speed = 0;
+    clock.holding = true;
+    clock.seek(1100);
+    animations.advance(5000);
+    expect(opacityOf(node)).toBeCloseTo(0.5, 5);
+    expect(scaleOf(node)).toBeCloseTo(1.2, 5);
+  });
+
+  it('loops while it is the state when it repeats, and its end is never reached', () => {
+    const animations = new AnimationDriver();
+    const clock = new UiClock();
+    let settled = 0;
+    const node = mountFrames(animations, clock, {
+      state: keyframes(bump.keyframes, { repeat: true }),
+      duration: 200,
+      easing: linear,
+      reducedMotion: 'keep',
+      onSettled: () => settled++
+    });
+    animations.advance(1000);
+    animations.advance(1250);
+    expect(scaleOf(node)).toBeCloseTo(1.1, 5);
+    expect(animations.endsOn(clock)).toBeNull();
+    expect(settled).toBe(0);
+  });
+
+  it('is where it ends on a settled clock, as a frame on a board is, and says it has arrived', () => {
+    const animations = new AnimationDriver();
+    let settled = 0;
+    const node = mountFrames(animations, new UiClock({ settled: true }), {
+      state: keyframes([
+        { at: 0, x: 0 },
+        { at: 0.5, x: 40 },
+        { at: 1, x: 10 }
+      ]),
+      onSettled: () => settled++
+    });
+    expect(animations.isRunning).toBe(false);
+    expect((node.properties.get('transform') as { translateX: number }).translateX).toBe(10);
+    expect(settled).toBe(1);
+    expect(
+      keyframesEnd(
+        keyframes([
+          { at: 0, x: 0 },
+          { at: 0.5, x: 40 },
+          { at: 1, x: 10 }
+        ])
+      ).x
+    ).toBe(10);
   });
 });

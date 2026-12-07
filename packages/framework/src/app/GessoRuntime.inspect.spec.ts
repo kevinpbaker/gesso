@@ -13,6 +13,7 @@ import {
   cubicBezier,
   fade,
   interactive,
+  keyframes,
   motion,
   stagger,
   noKeyModifiers,
@@ -276,6 +277,45 @@ describe('inspectNode', () => {
     ]);
     expect(mounted.runtime.inspectNode(named!).motion).toEqual([
       { kind: 'motion', initial: { opacity: 0 }, delay: 'slow' }
+    ]);
+  });
+
+  it('says a motion through several stops stop by stop, each with the channels it names', () => {
+    const mounted = mountRuntime(
+      Column(
+        {},
+        Box({
+          width: 10,
+          height: 10,
+          modifiers: [
+            motion({
+              state: keyframes(
+                [
+                  { at: 0, scale: 1, easing: 'decelerate' },
+                  { at: 0.4, scale: 1.15, opacity: 1 },
+                  { at: 1, scale: 1 }
+                ],
+                { repeat: true }
+              ),
+              duration: 'slow'
+            })
+          ]
+        })
+      )
+    );
+    mounted.frame();
+    const [pulse] = collect(mounted.runtime.debugRoot().firstChild!);
+    expect(mounted.runtime.inspectNode(pulse!).motion).toEqual([
+      {
+        kind: 'motion',
+        keyframes: [
+          { at: 0, scaleX: 1, scaleY: 1, easing: 'decelerate' },
+          { at: 0.4, scaleX: 1.15, scaleY: 1.15, opacity: 1 },
+          { at: 1, scaleX: 1, scaleY: 1 }
+        ],
+        repeat: true,
+        duration: 'slow'
+      }
     ]);
   });
 

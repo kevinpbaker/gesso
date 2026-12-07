@@ -398,6 +398,99 @@ export class UiTween<T> extends UiAnimation<T> {
   }
 }
 
+/** One stop of a keyframed number: its value at `at` (0 to 1 of the duration), and the curve to the next stop. */
+export interface UiKeyframeStop {
+  readonly at: number;
+  readonly value: number;
+  /** The curve from this stop to the next. The animation's `easing` when not given. */
+  readonly easing?: UiEasing;
+}
+
+export interface UiKeyframesOptions extends UiAnimationOptions {
+  /** Milliseconds, from the first stop to the last. */
+  duration: number;
+  /** The curve between stops that do not name their own. Defaults to `standard`. */
+  easing?: UiEasing;
+  /** Start again from the first stop forever. A repeating run is never done. */
+  repeat?: boolean;
+}
+
+/**
+ * A number taken through several stops over one duration: CSS's
+ * `@keyframes`, for one channel.
+ *
+ * A tween in every way the driver cares about: a pure function of its
+ * elapsed time, so a held clock scrubs it back and forth, a slowed one
+ * slows it, and `endsOn` knows when it ends. Each segment has a curve of
+ * its own, the stop's `easing`, as each keyframe has its own
+ * `animation-timing-function`.
+ *
+ * The stops are taken as given, sorted by `at`: a caller puts a stop at
+ * 0 and at 1, as `motion()` does with where the channel is and where it
+ * rests.
+ */
+export class UiKeyframes extends UiAnimation<number> {
+  private readonly stops: readonly UiKeyframeStop[];
+  private readonly duration: number;
+  private readonly easing: UiEasing;
+  private readonly repeat: boolean;
+  private readonly delay: number;
+
+  constructor(cell: AnimatedCell<number>, stops: readonly UiKeyframeStop[], options: UiKeyframesOptions) {
+    super(cell, options.stepMs ?? 0, options.reducedMotion ?? 'snap', options.delay ?? 0);
+    const sorted = [...stops]
+      .map(stop => ({ ...stop, at: Math.min(1, Math.max(0, stop.at)) }))
+      .sort((a, b) => a.at - b.at);
+    this.stops = sorted.length === 0 ? [{ at: 0, value: cell.value }] : sorted;
+    this.duration = options.duration;
+    this.easing = options.easing ?? easings.standard;
+    this.repeat = options.repeat === true;
+    this.delay = options.delay ?? 0;
+  }
+
+  /** Whether it will ever finish on its own. */
+  get isRepeating(): boolean {
+    return this.repeat;
+  }
+
+  override get totalMs(): number | null {
+    return this.repeat ? null : this.delay + Math.max(0, this.duration);
+  }
+
+  protected override get target(): number {
+    return this.stops[this.stops.length - 1]!.value;
+  }
+
+  /** Its value `progress` (0 to 1) of the way through. */
+  valueAt(progress: number): number {
+    const stops = this.stops;
+    if (progress <= stops[0]!.at) {
+      return stops[0]!.value;
+    }
+    for (let i = 1; i < stops.length; i++) {
+      const to = stops[i]!;
+      if (progress <= to.at) {
+        const from = stops[i - 1]!;
+        const span = to.at - from.at;
+        const local = span <= 0 ? 1 : (progress - from.at) / span;
+        return from.value + (to.value - from.value) * (from.easing ?? this.easing)(local);
+      }
+    }
+    return stops[stops.length - 1]!.value;
+  }
+
+  protected override sample(_now: number, elapsedMs: number): { value: number; done: boolean } {
+    if (this.duration <= 0) {
+      return { value: this.target, done: !this.repeat };
+    }
+    if (this.repeat) {
+      return { value: this.valueAt((elapsedMs % this.duration) / this.duration), done: false };
+    }
+    const progress = Math.min(1, Math.max(0, elapsedMs / this.duration));
+    return { value: this.valueAt(progress), done: progress >= 1 };
+  }
+}
+
 /** Sub-step for the spring integrator, in milliseconds. */
 const SPRING_STEP_MS = 1000 / 240;
 /**

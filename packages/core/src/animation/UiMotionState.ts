@@ -225,6 +225,122 @@ export function delayIn(motion: UiMotion, delay: MotionDelay | undefined): numbe
 }
 
 // ---------------------------------------------------------------------------
+// Several stops
+// ---------------------------------------------------------------------------
+
+/**
+ * One stop of a motion through several: a state, and where in the
+ * duration it is reached, `at` 0 to 1. `easing` is the curve from this
+ * stop to the next, as a CSS keyframe's own timing function is.
+ */
+export interface MotionKeyframe extends MotionState {
+  readonly at: number;
+  readonly easing?: UiEasing | UiEasingToken;
+}
+
+/** A motion through several states over one duration; see `keyframes`. */
+export interface MotionKeyframes {
+  readonly keyframes: readonly MotionKeyframe[];
+  /** Start again from the first stop for as long as it is the state. */
+  readonly repeat?: boolean;
+}
+
+/**
+ * A motion through several states over one duration, for `motion`'s
+ * `state`: a press that overshoots and settles, a notice that nudges,
+ * a badge that pulses.
+ *
+ *   motion({ state: keyframes([{ at: 0, scale: 1 }, { at: 0.4, scale: 1.15 }, { at: 1, scale: 1 }]), duration: 'slow' })
+ *
+ * Each stop names the channels it sets. A channel a stop leaves out is
+ * carried from the stops either side that do name it; one with no stop
+ * at 0 starts where it is, and one with no stop at 1 ends at rest. It
+ * runs on the clock where it is drawn, as every motion does, so a
+ * design tool's slowed and scrubbed play shows it stop by stop, and its
+ * board draws where it ends. `repeat` loops it while it is the state.
+ */
+export function keyframes(
+  stops: readonly MotionKeyframe[],
+  options: { readonly repeat?: boolean } = {}
+): MotionKeyframes {
+  return { keyframes: stops, ...(options.repeat === true ? { repeat: true } : {}) };
+}
+
+/** Whether a state is a motion through several stops (`keyframes`). */
+export function isMotionKeyframes(state: unknown): state is MotionKeyframes {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    !Array.isArray(state) &&
+    Array.isArray((state as { keyframes?: unknown }).keyframes)
+  );
+}
+
+/** One channel's stops, the curve from each to the next as written. */
+export interface MotionKeyframeTrackStop {
+  readonly at: number;
+  readonly value: number;
+  readonly easing?: UiEasing | UiEasingToken;
+}
+
+/** The channels a stop names, `scale` taken as both axes. */
+export function keyframeChannels(stop: MotionState): Partial<Record<MotionChannel, number>> {
+  const named: Partial<Record<MotionChannel, number>> = {};
+  if (stop.opacity !== undefined) named.opacity = stop.opacity;
+  if (stop.x !== undefined) named.x = stop.x;
+  if (stop.y !== undefined) named.y = stop.y;
+  if (stop.scale !== undefined) {
+    named.scaleX = stop.scale;
+    named.scaleY = stop.scale;
+  }
+  if (stop.scaleX !== undefined) named.scaleX = stop.scaleX;
+  if (stop.scaleY !== undefined) named.scaleY = stop.scaleY;
+  if (stop.rotate !== undefined) named.rotate = stop.rotate;
+  return named;
+}
+
+/**
+ * Each channel's stops, from `from` (where the element is) at 0 to rest
+ * at 1 where no stop names them, sorted by `at`.
+ */
+export function keyframeTracks(
+  frames: MotionKeyframes,
+  from: ResolvedMotionState
+): Record<MotionChannel, readonly MotionKeyframeTrackStop[]> {
+  const sorted = [...frames.keyframes]
+    .map(stop => ({ ...stop, at: Math.min(1, Math.max(0, stop.at)) }))
+    .sort((a, b) => a.at - b.at);
+  const tracks = {} as Record<MotionChannel, readonly MotionKeyframeTrackStop[]>;
+  for (const channel of MOTION_CHANNELS) {
+    const track: MotionKeyframeTrackStop[] = [];
+    for (const stop of sorted) {
+      const value = keyframeChannels(stop)[channel];
+      if (value !== undefined) {
+        track.push({ at: stop.at, value, ...(stop.easing === undefined ? {} : { easing: stop.easing }) });
+      }
+    }
+    if (track[0]?.at !== 0) {
+      track.unshift({ at: 0, value: from[channel] });
+    }
+    if (track[track.length - 1]!.at !== 1) {
+      track.push({ at: 1, value: MOTION_REST[channel] });
+    }
+    tracks[channel] = track;
+  }
+  return tracks;
+}
+
+/** Where a motion through several stops ends: each channel's last stop. */
+export function keyframesEnd(frames: MotionKeyframes): ResolvedMotionState {
+  const tracks = keyframeTracks(frames, MOTION_REST);
+  const end = { ...MOTION_REST } as Record<MotionChannel, number>;
+  for (const channel of MOTION_CHANNELS) {
+    end[channel] = tracks[channel][tracks[channel].length - 1]!.value;
+  }
+  return end;
+}
+
+// ---------------------------------------------------------------------------
 // The presets
 // ---------------------------------------------------------------------------
 
