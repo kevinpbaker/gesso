@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BehaviorSubject } from 'rxjs';
 
 import {
@@ -17,7 +17,8 @@ import {
   noKeyModifiers,
   scaleFrom,
   sharedElement,
-  slideUp
+  slideUp,
+  transform
 } from 'gesso-core';
 import { Component } from '../Component';
 import { Define } from '../decorators';
@@ -25,6 +26,7 @@ import { createComponent } from '../createComponent';
 import type { Inputs } from '../FunctionComponent';
 import type { UiElement } from 'gesso-core';
 import { formatNodeReport, printPropValue } from './NodeReport';
+import { InspectionService } from './InspectionService';
 import { mountRuntime } from './RuntimeTestUtils';
 
 /**
@@ -446,3 +448,46 @@ function collect(first: ReturnType<ReturnType<typeof mountRuntime>['runtime']['d
   for (let at: typeof first | null = first; at !== null; at = at.nextSibling) nodes.push(at);
   return nodes;
 }
+
+/**
+ * A design tool's agent took pictures of a live frame only of the whole
+ * window, through the agent's own screenshot tool; a tool of the app's
+ * could not take one at all. The inspection service now captures a
+ * node, at its box where it is seen.
+ */
+describe('capturing a node', () => {
+  it('captures the window at the box the node is seen in', async () => {
+    const mounted = mountRuntime(Box({ width: 400, height: 400, padding: 20 }, Box({ padding: 10 }, Box({ width: 200, height: 100 }))));
+    mounted.frame();
+    const shot = { png: new Uint8Array([1]), x: 0, y: 0, width: 0, height: 0, scale: 1 };
+    const capture = vi.spyOn(mounted.runtime, 'capture').mockResolvedValue(shot);
+    const inspection = mounted.runtime.services.get(InspectionService);
+    const inner = mounted.runtime.debugRoot().firstChild!.firstChild!;
+    expect(await inspection.capture(inner, 2)).toBe(shot);
+    const seen = inspection.screenBox(inner);
+    expect(capture).toHaveBeenCalledWith({ x: seen.x, y: seen.y, width: seen.width, height: seen.height }, 2);
+    expect(seen).toMatchObject({ x: 30, y: 30, width: 200, height: 100 });
+  });
+
+  it('cuts a node scaled on itself at its drawn size, not its laid-out size', async () => {
+    // A design tool's player scales its frame to fit on the frame's own node.
+    const mounted = mountRuntime(
+      Box({ width: 400, height: 400 }, Box({ width: 200, height: 100, transform: transform({ scaleX: 0.5, scaleY: 0.5 }) }))
+    );
+    mounted.frame();
+    const capture = vi.spyOn(mounted.runtime, 'capture').mockResolvedValue('stub');
+    const scaled = mounted.runtime.debugRoot().firstChild!;
+    await mounted.runtime.services.get(InspectionService).capture(scaled);
+    const [box] = capture.mock.calls[0]!;
+    expect(box).toMatchObject({ width: 100, height: 50 });
+  });
+
+  it('says why when the canvas cannot be read back, or there is no runtime', async () => {
+    const mounted = mountRuntime(Box({ width: 200, height: 200 }, Box({ width: 50, height: 50 })));
+    mounted.frame();
+    const inspection = mounted.runtime.services.get(InspectionService);
+    const node = mounted.runtime.debugRoot().firstChild!;
+    expect(await inspection.capture(node)).toBe('This canvas cannot be read back.');
+    expect(await new InspectionService().capture(node)).toContain('before the runtime');
+  });
+});

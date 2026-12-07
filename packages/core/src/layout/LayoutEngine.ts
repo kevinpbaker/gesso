@@ -1725,6 +1725,38 @@ export class LayoutEngine {
   }
 
   /**
+   * Where a node's box is drawn: through its own transform as well as
+   * every one above it, as `screenBox` is through those above it only.
+   * What a picture of the node is cut from: a frame scaled to fit is
+   * drawn at its scaled size, where its box is the size it is laid out at.
+   */
+  drawnBox(node: UiNode): LayoutBox {
+    const rec = this.records.get(node);
+    if (rec === undefined) {
+      return { x: 0, y: 0, width: 0, height: 0 };
+    }
+    if (!hasTransformedChain(node)) {
+      return this.visibleBox(node);
+    }
+    // As projectBox, with the node's own transform taken too.
+    const corners = this.cornersOf(rec.x, rec.y, rec.width, rec.height);
+    for (let current: UiNode | null = node; current !== null; current = current.parent) {
+      const at = this.records.get(current);
+      if (at === undefined) {
+        continue;
+      }
+      if (current !== node && at.scrollable) {
+        for (let i = 0; i < corners.length; i += 2) {
+          corners[i] -= at.scrollX;
+          corners[i + 1] -= at.scrollY;
+        }
+      }
+      transformPointsOut(current, at, corners);
+    }
+    return this.boundsOfCorners(corners);
+  }
+
+  /**
    * Where everything under a node is drawn, through every transform
    * above it: its subtree's bounds, as `subtreeBoundsFor` left them,
    * projected as `screenBox` projects the node's own box. Null when the

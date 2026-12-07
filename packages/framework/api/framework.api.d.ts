@@ -2488,6 +2488,7 @@ declare class InspectionService {
   endInputPreview(anchorId: string): void;
   startInputs(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   act(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
+  capture(node: UiNode, scale?: number): Promise<UiNodeCapture | string>;
 }
 interface InspectionHost {
   nodesAt(x: number, y: number): readonly UiNode[];
@@ -2510,6 +2511,15 @@ interface InspectionHost {
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
+  capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
+}
+interface UiNodeCapture {
+  readonly png: Uint8Array;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
 }
 declare function audioClock(audio: AudioService, source: string): VideoClock;
 interface AudioElementLike extends EventTarget {
@@ -4504,6 +4514,7 @@ export {
   UiInteractionReport,
   UiMotionChannels,
   UiMotionReport,
+  UiNodeCapture,
   UiNodeReport,
   UiOwnerInput,
   UiOwnerReport,
@@ -5186,6 +5197,7 @@ import {
   UiInteractionReport,
   UiMotionChannels,
   UiMotionReport,
+  UiNodeCapture,
   UiNodeReport,
   UiOwnerInput,
   UiOwnerReport,
@@ -5580,6 +5592,7 @@ export {
   type UiInteractionReport,
   type UiMotionChannels,
   type UiMotionReport,
+  type UiNodeCapture,
   type UiNodeReport,
   type UiOwnerInput,
   type UiOwnerReport,

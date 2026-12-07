@@ -1115,7 +1115,14 @@ export class GessoRuntime {
       startInputs: (anchorId, inputs) => this.resolver.hostFor(anchorId)?.startInputs(inputs),
       // A node this frame removed is a stale press, as a stale id is the mirror's.
       act: (node, action, value) =>
-        this.graph.getNode(node.id) === node && this.actOn(node, value === undefined ? { action } : { action, value })
+        this.graph.getNode(node.id) === node && this.actOn(node, value === undefined ? { action } : { action, value }),
+      capture: (node, scale) => {
+        if (this.graph.getNode(node.id) !== node) {
+          return Promise.resolve('That node is no longer on the screen.');
+        }
+        const box = this.engine.drawnBox(node);
+        return this.capture({ x: box.x, y: box.y, width: box.width, height: box.height }, scale);
+      }
     });
     this.services.get(FocusService).setManager(this.input.focus);
     this.services.get(EditingService).setController(this.input.editing);

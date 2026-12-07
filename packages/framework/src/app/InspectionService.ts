@@ -162,6 +162,24 @@ export class InspectionService {
     }
     return this.host.act(node, action, value);
   }
+
+  /**
+   * The node as the window last drew it, as a PNG: its box as drawn,
+   * through its own transform and those above it, cut to the window, at `scale` (default 1, at most
+   * the screen's density). The pixels of the last frame, so a caller that
+   * changed what is drawn has a frame drawn first.
+   *
+   * What a design editor's agent takes a picture of a live frame by, at
+   * moments it chose: a prototype's motion seeked to 0, 120 and 240 ms on
+   * a held clock. Only a Canvas2D window is read back; on WebGPU, or with
+   * nothing to read, it answers why not, as text.
+   */
+  capture(node: UiNode, scale = 1): Promise<UiNodeCapture | string> {
+    if (this.host?.capture === undefined) {
+      return Promise.resolve('Nothing can be captured before the runtime has built its tree.');
+    }
+    return this.host.capture(node, scale);
+  }
 }
 
 /** What the runtime gives the service. */
@@ -181,4 +199,15 @@ export interface InspectionHost {
   /** Null hands every started input back to the parent. */
   startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
+  capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
+}
+
+/** A node as last drawn, as a PNG, and where in the window, in logical pixels. */
+export interface UiNodeCapture {
+  readonly png: Uint8Array;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
 }

@@ -3029,6 +3029,7 @@ declare class LayoutEngine {
   worldBox(node: UiNode): LayoutBox;
   visibleBox(node: UiNode): LayoutBox;
   screenBox(node: UiNode, part?: LayoutBox): LayoutBox;
+  drawnBox(node: UiNode): LayoutBox;
   screenBounds(node: UiNode): LayoutBox | null;
   scrollAnchor(node: UiNode): ScrollAnchor | null;
   anchorAdjustment(anchor: ScrollAnchor): ScrollAdjustment | null;

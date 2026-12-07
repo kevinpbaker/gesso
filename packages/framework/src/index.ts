@@ -165,7 +165,7 @@ export {
   type AgentActivityEntry,
   type AgentOutcome
 } from './app/AgentActivityService';
-export { InspectionService, type InspectionHost } from './app/InspectionService';
+export { InspectionService, type InspectionHost, type UiNodeCapture } from './app/InspectionService';
 export {
   AudioService,
   type AudioAction,
