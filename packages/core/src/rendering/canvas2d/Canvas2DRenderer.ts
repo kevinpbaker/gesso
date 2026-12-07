@@ -371,6 +371,21 @@ export class Canvas2DRenderer implements UiRenderer {
     }
   }
 
+  /** See `UiRenderer.pictureVersion`. */
+  pictureVersion(node: UiNode): number | undefined {
+    return this.rasters?.currentVersion(node);
+  }
+
+  /** See `UiRenderer.pictureKept`. */
+  pictureKept(node: UiNode): boolean {
+    return this.rasters?.has(node) ?? false;
+  }
+
+  /** See `UiRenderer.takeLostPictures`. */
+  takeLostPictures(): ReadonlySet<UiNode> | undefined {
+    return this.rasters?.takeLost();
+  }
+
   /** Subtrees marked \`rasterize\` kept as pixels; see \`RasterCache.ts\`. */
   private readonly rasters: RasterCache | null;
   /** How deep inside a kept subtree's own walk the traversal is. One is not kept inside another. */
@@ -994,6 +1009,15 @@ export class Canvas2DRenderer implements UiRenderer {
     this.layers.dropAll();
     this.textCache?.dropAll();
     this.rasters?.dropAll();
+    this.groups.length = 0;
+    this.damage.invalidate();
+  }
+
+  /** See `UiRenderer.surfaceShown`. Kept subtrees are checked one by one rather than all let go. */
+  surfaceShown(): void {
+    this.layers.dropAll();
+    this.textCache?.dropAll();
+    this.rasters?.dropTakenBack();
     this.groups.length = 0;
     this.damage.invalidate();
   }

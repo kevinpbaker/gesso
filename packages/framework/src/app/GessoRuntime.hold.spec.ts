@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { Box, Text, type UiHoldState, type UiNode, UiNodeType } from 'gesso-core';
 
-import { mountRuntime } from './RuntimeTestUtils';
+import { mockCanvas, mountRuntime } from './RuntimeTestUtils';
 
 /**
  * `holdUnseen`: a subtree held while nobody can read it. The scene is a
@@ -11,7 +11,7 @@ import { mountRuntime } from './RuntimeTestUtils';
  * over one frame, a live screen whose text a clock writes. A board holds
  * hundreds of them; most are out of view, or drawn too small to read.
  */
-function mounted(view: { x: number; scale: number }, onChange?: (state: UiHoldState) => void) {
+function mounted(view: { x: number; scale: number }, onChange?: (state: UiHoldState) => void, hold?: boolean) {
   const camera = new BehaviorSubject(view);
   const ticks = new BehaviorSubject('tick 0');
   const transform = new BehaviorSubject({ translateX: view.x, translateY: 0, scaleX: view.scale, scaleY: view.scale });
@@ -24,7 +24,7 @@ function mounted(view: { x: number; scale: number }, onChange?: (state: UiHoldSt
       Box(
         { position: 'absolute', left: 0, top: 0, transform },
         Box(
-          { label: 'frame', width: 390, height: 844, holdUnseen: { belowScale: 0.25, onChange } },
+          { label: 'frame', width: 390, height: 844, holdUnseen: { belowScale: 0.25, onChange, hold } },
           Text({ text: ticks })
         )
       )
@@ -126,6 +126,17 @@ describe('holdUnseen onChange', () => {
     expect(told).toEqual(['small', 'away', 'seen']);
   });
 
+  it('with hold false, is told where it stands and is not held', () => {
+    const told: UiHoldState[] = [];
+    const { frame, ticks, camera, clock } = mounted({ x: 0, scale: 1 }, state => told.push(state), false);
+    camera.next({ x: 0, scale: 0.1 });
+    mountedFrame(clock);
+    expect(told).toEqual(['small']);
+    expect(frame.hold).toBeNull();
+    ticks.next('tick 1');
+    expect(clock.isPending).toBe(true);
+  });
+
   it('may take the subtree away while it is told, and build it again when it is let go', () => {
     const shown = new BehaviorSubject(true);
     const scale = new BehaviorSubject(1);
@@ -209,3 +220,97 @@ function mountedFrame(clock: { isPending: boolean; tick: (time: number) => void 
   }
 }
 mountedFrame.now = 10_000;
+
+describe('pictureListener', () => {
+  it('is told current once the frame is drawn, and current again each time a change in it is drawn', () => {
+    // Kept pixels go in layer canvases, which the renderer makes as OffscreenCanvases.
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        constructor(width: number, height: number) {
+          return mockCanvas(width, height);
+        }
+      }
+    );
+    const told: string[] = [];
+    const ticks = new BehaviorSubject('tick 0');
+    const mount = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        Box({ width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) }, Text({ text: ticks }))
+      )
+    );
+    mount.frame();
+    mount.frame();
+    expect(told).toEqual(['current']);
+    ticks.next('tick 1');
+    mountedFrame(mount.clock);
+    expect(told).toEqual(['current', 'current']);
+    vi.unstubAllGlobals();
+  });
+
+  it('is told outdated while the frame is held with changes waiting, however fresh its pixels', () => {
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        constructor(width: number, height: number) {
+          return mockCanvas(width, height);
+        }
+      }
+    );
+    const told: string[] = [];
+    const ticks = new BehaviorSubject('tick 0');
+    const scale = new BehaviorSubject(1);
+    const mount = mountRuntime(
+      Box(
+        { width: 800, height: 600, overflow: 'hidden', position: 'relative' },
+        Box(
+          { position: 'absolute', left: 0, top: 0, transform: scale.pipe(map(s => ({ scaleX: s, scaleY: s }))) },
+          Box(
+            { width: 390, height: 300, rasterize: true, holdUnseen: { belowScale: 0.25 }, pictureListener: state => told.push(state) },
+            Text({ text: ticks })
+          )
+        )
+      )
+    );
+    mount.frame();
+    mount.frame();
+    expect(told).toEqual(['current']);
+    scale.next(0.1);
+    mountedFrame(mount.clock);
+    mountedFrame(mount.clock);
+    ticks.next('tick 1');
+    // Nothing is drawn for a write in a held subtree, so a frame has to come from elsewhere.
+    scale.next(0.11);
+    mountedFrame(mount.clock);
+    expect(told.at(-1)).toBe('outdated');
+    vi.unstubAllGlobals();
+  });
+
+  it('is told gone when the renderer lets its pixels go, as it does when the fonts change', () => {
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        constructor(width: number, height: number) {
+          return mockCanvas(width, height);
+        }
+      }
+    );
+    const told: string[] = [];
+    const mount = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        Box({ width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) }, Text({ text: 'tick 0' }))
+      )
+    );
+    mount.frame();
+    mount.frame();
+    expect(told).toEqual(['current']);
+    // A font arriving drops every kept picture, and lays the tree out and paints it again.
+    (mount.runtime as unknown as { fontsChanged(): void }).fontsChanged();
+    // Drawn again in the next frame, it is told it went first, so it is not read as only out of date.
+    mountedFrame(mount.clock);
+    expect(told).toEqual(['current', 'gone', 'current']);
+    vi.unstubAllGlobals();
+  });
+});

@@ -59,6 +59,7 @@ import {
   type UiNode,
   type UiHoldState,
   type UiHoldUnseen,
+  type UiPictureState,
   UiNodeType,
   UiInputDispatcher,
   UiPointerEvent,
@@ -671,6 +672,8 @@ export class GessoRuntime {
   private framesFailed = 0;
   /** Nodes that declare `holdUnseen`, as frames have found them; see `updateHolds`. */
   private readonly holdable = new Map<UiNode, UiHoldState>();
+  /** Nodes that declare `pictureListener`, and the picture each was last told of; see `updatePictures`. */
+  private readonly pictured = new Map<UiNode, number | undefined | 'gone'>();
 
   constructor(options: GessoRuntimeOptions) {
     this.services = options.services ?? new ServiceRegistry();
@@ -1071,6 +1074,8 @@ export class GessoRuntime {
           return false;
         }
         const more = this.renderer.prepareAhead!(this.engine, deadline);
+        // Pictures drawn ahead are as good as a frame's.
+        this.updatePictures(undefined);
         // What it made for a surface (a layer, tiles) goes to the page now, not with the next frame.
         this.sendSurfaces();
         return more;
@@ -2266,7 +2271,15 @@ export class GessoRuntime {
     // And a whole repaint rather than whatever is dirty, because a
     // hidden canvas is the one a browser takes back, and not every
     // engine says so with `contextrestored`.
-    this.surfaceRestored();
+    // The renderer checks what it kept rather than letting all of it
+    // go, where it can: a board's kept pictures cost as much to draw
+    // again as its first draw.
+    if (this.renderer.surfaceShown === undefined) {
+      this.surfaceRestored();
+    } else {
+      this.renderer.surfaceShown();
+      this.requestRepaint();
+    }
     this.scheduler.wake();
   }
 
@@ -4766,7 +4779,7 @@ export class GessoRuntime {
         box.x < this.width + margin &&
         box.y < this.height + margin;
       const state: UiHoldState = !inView ? 'away' : box.width / rec.width >= below ? 'seen' : 'small';
-      if (state === 'seen') {
+      if (state === 'seen' || (how !== true && how.hold === false)) {
         this.graph.release(node);
       } else {
         this.graph.hold(node);
@@ -4784,6 +4797,60 @@ export class GessoRuntime {
         tell(state);
       } catch (error) {
         console.error('A holdUnseen onChange threw', error);
+      }
+    }
+  }
+
+  /**
+   * Tells each `pictureListener` node `current` when
+   * the renderer has drawn a new up-to-date picture of it since it was
+   * last told, and `outdated` when its picture went out of date. After the frame is drawn, and told after the walk, since the
+   * app's answer (unmounting) would change the set under it. Without a
+   * frame (`prepareAhead`) only the nodes already found are read.
+   */
+  private updatePictures(frame: UiFrame | undefined): void {
+    const read = this.renderer.pictureVersion;
+    if (read === undefined) {
+      return;
+    }
+    // `pictureListener` is written with `Properties`, so only a node marked so can have just declared it.
+    for (const [node, flags] of frame?.entries() ?? []) {
+      if ((flags & DirtyFlags.Properties) !== 0 && node.properties.get('pictureListener') !== undefined && !this.pictured.has(node)) {
+        this.pictured.set(node, 'gone');
+      }
+    }
+    // Taken every time, so that it does not grow with nobody listening.
+    const lost = this.renderer.takeLostPictures?.();
+    if (this.pictured.size === 0) {
+      return;
+    }
+    let told: { tell: (state: UiPictureState) => void; state: UiPictureState }[] | undefined;
+    for (let [node, was] of this.pictured) {
+      const tell = node.properties.get('pictureListener') as ((state: UiPictureState) => void) | undefined;
+      if (tell === undefined || this.graph.getNode(node.id) !== node) {
+        this.pictured.delete(node);
+        continue;
+      }
+      // Let go and drawn again since the last look: told it went, so it is not read as only out of date.
+      if (lost?.has(node) && was !== 'gone') {
+        was = 'gone';
+        this.pictured.set(node, was);
+        (told ??= []).push({ tell, state: 'gone' });
+      }
+      // Held with changes waiting, what is drawn is not the subtree as it now is, however fresh the pixels.
+      const waiting = node.hold !== null && node.hold.pending.size > 0;
+      const kept = this.renderer.pictureKept?.(node) ?? true;
+      const version = !kept ? 'gone' : waiting ? undefined : read.call(this.renderer, node);
+      if (version !== was) {
+        this.pictured.set(node, version);
+        (told ??= []).push({ tell, state: version === 'gone' ? 'gone' : version === undefined ? 'outdated' : 'current' });
+      }
+    }
+    for (const { tell, state } of told ?? []) {
+      try {
+        tell(state);
+      } catch (error) {
+        console.error('A pictureListener threw', error);
       }
     }
   }
@@ -4919,6 +4986,7 @@ export class GessoRuntime {
         })
     );
     this.updateHolds(frame, laidOut);
+    this.updatePictures(frame);
     this.sendSurfaces();
     if (overlay !== null) {
       if (laidOut) {

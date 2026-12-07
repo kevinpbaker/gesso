@@ -89,6 +89,12 @@ export type UiHoldUnseen =
       readonly belowScale?: number;
       readonly margin?: number;
       readonly onChange?: (state: UiHoldState) => void;
+      /**
+       * False to be told where it stands without
+       * being held, as when an app wants a subtree it has just built drawn
+       * once before it may be held. True when left out.
+       */
+      readonly hold?: boolean;
     };
 
 /**
@@ -97,6 +103,18 @@ export type UiHoldUnseen =
  * what it shows is drawn; `away`, held, out of view, so it is not.
  */
 export type UiHoldState = 'seen' | 'small' | 'away';
+
+/**
+ * What the renderer keeps of a `rasterize`
+ * subtree (see `pictureListener`). `current`: pixels drawn since the subtree
+ * last changed, so they show it as it is now. `outdated`: pixels kept,
+ * but the subtree changed since they were drawn, or none drawn yet.
+ * `gone`: no pixels kept at all, as before the first draw, or after the
+ * renderer let them go (fonts changed, the surface was lost, or it was
+ * not drawn for long). A `keepPicture` subtree that is told `gone` shows
+ * nothing it kept: it is drawn again as it is now.
+ */
+export type UiPictureState = 'current' | 'outdated' | 'gone';
 
 /**
  * The outline the page draws round what is under the pointer in a
@@ -1811,6 +1829,29 @@ export const UiProperties = {
     defaultValue: false,
     inherited: false,
     affects: L | P
+  }),
+
+  /**
+   * On a `rasterize` node: told `current` each
+   * time the renderer has drawn new pixels of it that show it as it is
+   * now, `outdated` when what it keeps stops showing that, and `gone`
+   * when it keeps nothing of it any more (`UiPictureState`). Told after
+   * the frame that drew it, as `holdUnseen`'s `onChange` is. Not told for
+   * the state it starts in, `gone`. A subtree that changes and is drawn again within one
+   * frame is told `current` again, with no `outdated` between.
+   *
+   * For an app that turns `keepPicture` on to unmount a subtree: on
+   * `current` the pixels it would keep show the subtree as it is, so it
+   * may be taken away. Without it the app guesses with a timer, and a
+   * renderer that put the subtree's redraw off to keep its frames short
+   * keeps the pixels from before, for good. Canvas2D only, as
+   * `rasterize` is; other renderers never call it.
+   */
+  pictureListener: defineProperty<((state: UiPictureState) => void) | undefined>({
+    name: 'pictureListener',
+    defaultValue: undefined,
+    inherited: false,
+    affects: DirtyFlags.Properties
   }),
 
   // -------------------------------------------------------------------------

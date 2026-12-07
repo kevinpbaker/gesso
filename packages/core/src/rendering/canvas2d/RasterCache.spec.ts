@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import { UiGraph } from '../../graph/UiGraph';
@@ -243,11 +243,73 @@ describe('kept subtrees (rasterize)', () => {
     expect(direct).toBeGreaterThan(0);
   });
 
+  it('keeps a frame that changed on every frame again once the board has been still a second, and asks for that frame', () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      camera(1);
+      frame();
+      for (let k = 0; k < 10; k++) {
+        set(swatches[0]!, 'backgroundColor', `#0000${(k + 16).toString(16)}`);
+        frame();
+      }
+      expect(renderer.pictureVersion(frames[0]!)).toBeUndefined();
+      const asked = renderer.nextRepaint();
+      expect(asked).toBeGreaterThan(performance.now());
+      vi.advanceTimersByTime(1001);
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+      expect(renderer.pictureVersion(frames[0]!)).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('draws directly a frame too large to keep at the scale it is drawn at', () => {
     camera(100);
     frame();
     expect(keptFills()).toBe(0);
     expect(frameFills()).toBeGreaterThan(0);
+  });
+
+  describe('a page shown again', () => {
+    /** Gives each kept canvas pixels to read: its marker, until a browser takes the canvas back. */
+    function withPixels(): ((canvas: FakeCanvas) => void) {
+      const marks = new Map<FakeCanvas, number>();
+      for (const canvas of canvases) {
+        Object.assign(canvas.context, {
+          createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+          putImageData: (pixels: { data: Uint8ClampedArray }) => void marks.set(canvas, pixels.data[3]!),
+          getImageData: () => ({ data: [0, 0, 0, marks.get(canvas) ?? 0] })
+        });
+      }
+      return canvas => void marks.set(canvas, 0);
+    }
+
+    it('keeps what a browser left alone, and draws again what it took back', () => {
+      camera(1);
+      frame();
+      const takeBack = withPixels();
+      // Drawn again once the canvases can be read, so each is marked.
+      set(swatches[0]!, 'backgroundColor', '#00ff00');
+      set(swatches[1]!, 'backgroundColor', '#00ff00');
+      frame();
+      takeBack(canvases[1]!);
+      renderer.surfaceShown();
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+      // Only the frame whose canvas was emptied is drawn again: its background and swatch.
+      expect(keptFills()).toBe(2);
+      expect(copies()).toBe(2);
+    });
+
+    it('draws everything again where kept pixels cannot be read', () => {
+      camera(1);
+      frame();
+      renderer.surfaceShown();
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+      expect(keptFills()).toBe(4);
+    });
   });
 
   describe('keepPicture', () => {
@@ -312,6 +374,27 @@ describe('kept subtrees (rasterize)', () => {
       frame();
       // The background alone: its swatch is gone.
       expect(keptFills()).toBe(1);
+    });
+
+    it('gives the version of an up-to-date picture, none once something beneath changes, and a newer one once redrawn', () => {
+      expect(renderer.pictureVersion(frames[0]!)).toBeUndefined();
+      camera(1);
+      frame();
+      const first = renderer.pictureVersion(frames[0]!);
+      expect(first).toBeGreaterThan(0);
+      set(swatches[0]!, 'backgroundColor', '#00ff00');
+      // Not drawn: off screen, so the change leaves the picture out of date.
+      camera(1, -1000, 0);
+      frame();
+      expect(renderer.pictureVersion(frames[0]!)).toBeUndefined();
+      camera(1);
+      frame();
+      expect(renderer.pictureVersion(frames[0]!)).toBeGreaterThan(first!);
+      // Changed and drawn again on one frame: a newer version, never undefined between.
+      const second = renderer.pictureVersion(frames[0]!)!;
+      set(swatches[0]!, 'backgroundColor', '#0000ff');
+      frame();
+      expect(renderer.pictureVersion(frames[0]!)).toBeGreaterThan(second);
     });
 
     it('stays kept on a frame no one vouched for', () => {

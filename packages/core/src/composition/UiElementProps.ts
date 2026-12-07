@@ -181,6 +181,7 @@ export type PaintProps = PropsOf<
   | 'rasterize'
   | 'holdUnseen'
   | 'keepPicture'
+  | 'pictureListener'
   | 'surface'
   | 'surfaceContent'
   | 'surfaceLive'

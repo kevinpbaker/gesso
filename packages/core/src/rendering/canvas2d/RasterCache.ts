@@ -84,6 +84,8 @@ export class RasterCache {
   deferred = false;
   /** Told when a node's kept pixels are let go, so a surface's page lets go of its copy too. */
   onDrop: ((node: UiNode) => void) | null = null;
+  /** Nodes with a `pictureListener` whose pixels were let go since `takeLost`. */
+  private readonly lost = new Set<UiNode>();
   /** Copies, draws into the cache, and draws left to the frame, since the last reset. For budget specs. */
   readonly stats = { copied: 0, drawn: 0, direct: 0 };
 
@@ -153,6 +155,25 @@ export class RasterCache {
       if (this.frame - entry.used > IDLE_FRAMES) {
         this.drop(node, entry);
       }
+    }
+  }
+
+  /**
+   * On a page shown again, lets go only of the kept
+   * pixels a browser took back while it was hidden: a canvas whose
+   * context is lost, or whose marker pixel (`markKept`) reads blank or
+   * cannot be read. The rest are still good, and drawing them all again
+   * would cost as much as the first draw of the board. What is drawn
+   * ahead in bands starts again either way.
+   */
+  dropTakenBack(): void {
+    for (const [node, entry] of this.entries) {
+      if (!stillKept(entry)) {
+        this.drop(node, entry);
+      }
+    }
+    for (const node of this.pending.keys()) {
+      this.dropPending(node);
     }
   }
 
@@ -358,6 +379,7 @@ export class RasterCache {
     entry.changedAt = this.frame;
     // Drawn, as `draw` counts it: a surface's layer sends what is kept when this moves.
     entry.version++;
+    markKept(entry);
     this.entries.set(node, entry);
     this.stats.drawn++;
   }
@@ -436,9 +458,12 @@ export class RasterCache {
       }
       return true;
     }
-    if (entry !== undefined && entry.directUntil > this.frame) {
+    // Drawn directly for `DIRECT_FRAMES` frames or `DIRECT_MS`, whichever ends first, and a
+    // frame asked for then. Counted in frames alone, a board that went still kept it direct, and stale, for good.
+    if (entry !== undefined && entry.directUntil > this.frame && this.clock() < entry.directUntilMs) {
       entry.used = this.frame;
       this.stats.direct++;
+      this.want(entry.directUntilMs);
       return false;
     }
     const { left, top, width, height } = areaOf(rec);
@@ -470,6 +495,8 @@ export class RasterCache {
         if (entry.churn >= CHURN_LIMIT) {
           entry.churn = 0;
           entry.directUntil = this.frame + DIRECT_FRAMES;
+          entry.directUntilMs = this.clock() + DIRECT_MS;
+          this.want(entry.directUntilMs);
           entry.used = this.frame;
           this.stats.direct++;
           return false;
@@ -611,6 +638,25 @@ export class RasterCache {
   /** What is kept for a node, for a surface's layer to show; undefined when nothing is. */
   keptFor(node: UiNode): KeptRaster | undefined {
     return this.entries.get(node);
+  }
+
+  /** How many times the node's pixels were drawn, when they show its subtree as it is now. */
+  currentVersion(node: UiNode): number | undefined {
+    const entry = this.entries.get(node);
+    return entry !== undefined && entry.version > 0 && !entry.stale ? entry.version : undefined;
+  }
+
+  /**
+   * The nodes with a `pictureListener` whose pixels were let go since the
+   * last call. One drawn again in the same frame would otherwise read as only out of date.
+   */
+  takeLost(): ReadonlySet<UiNode> {
+    if (this.lost.size === 0) {
+      return this.lost;
+    }
+    const lost = new Set(this.lost);
+    this.lost.clear();
+    return lost;
   }
 
   /** Whether the node has pixels kept, up to date or not. */
@@ -802,9 +848,12 @@ export class RasterCache {
     entry.height = height;
     entry.stale = false;
     entry.version++;
+    markKept(entry);
     this.stats.drawn++;
     if (!kept) {
       entry.directUntil = this.frame + DIRECT_FRAMES;
+      entry.directUntilMs = this.clock() + DIRECT_MS;
+      this.want(entry.directUntilMs);
       entry.stale = true;
     }
     return entry;
@@ -828,6 +877,9 @@ export class RasterCache {
   private drop(node: UiNode, entry: Raster): void {
     this.entries.delete(node);
     this.onDrop?.(node);
+    if (node.properties.get('pictureListener') !== undefined) {
+      this.lost.add(node);
+    }
     this.pixels -= entry.canvasWidth * entry.canvasHeight;
     // A canvas's pixels are freed with it; shrinking it first frees them now.
     entry.host.width = 0;
@@ -933,6 +985,8 @@ class Raster implements KeptRaster {
   changedAt = 0;
   churn = 0;
   directUntil = 0;
+  /** When, on the cache's clock, it is drawn directly no longer, whatever the frames. */
+  directUntilMs = 0;
   /** How long its subtree's walk took the last time it was drawn, in milliseconds. */
   cost = 0;
   version = 0;
@@ -942,6 +996,51 @@ class Raster implements KeptRaster {
     readonly raw: Canvas2DContext
   ) {
     this.ctx = new PreciseContext(raw);
+  }
+}
+
+/**
+ * One nearly clear pixel in the canvas's spare
+ * bottom-right corner, past the area anything paints, so a canvas a
+ * browser emptied behind the page's back can be told from one that kept
+ * its pixels. At an alpha of 1/255 it does not show when copied.
+ */
+function markKept(entry: Raster): void {
+  const raw = entry.raw as Canvas2DContext & {
+    createImageData?: (w: number, h: number) => { data: Uint8ClampedArray };
+    putImageData?: (pixels: unknown, x: number, y: number) => void;
+  };
+  const { createImageData, putImageData } = raw;
+  if (entry.canvasWidth < 1 || entry.canvasHeight < 1 || typeof createImageData !== 'function' || typeof putImageData !== 'function') {
+    return;
+  }
+  // Written as it is, past any transform, clip or blend the paint left set. A canvas that will not
+  // take it is only checked less well later (`stillKept` reads it blank), never a frame lost.
+  try {
+    const pixel = createImageData.call(raw, 1, 1);
+    if (pixel?.data === undefined) {
+      return;
+    }
+    pixel.data.set([255, 255, 255, 1]);
+    putImageData.call(raw, pixel, entry.canvasWidth - 1, entry.canvasHeight - 1);
+  } catch {
+    // As above.
+  }
+}
+
+/** Whether a kept canvas still holds what was drawn: its context alive and its marker there. */
+function stillKept(entry: Raster): boolean {
+  const raw = entry.raw as Canvas2DContext & {
+    isContextLost?: () => boolean;
+    getImageData?: (x: number, y: number, w: number, h: number) => { data: ArrayLike<number> };
+  };
+  if (raw.isContextLost?.() === true || typeof raw.getImageData !== 'function') {
+    return false;
+  }
+  try {
+    return (raw.getImageData(entry.canvasWidth - 1, entry.canvasHeight - 1, 1, 1)?.data?.[3] ?? 0) > 0;
+  } catch {
+    return false;
   }
 }
 
@@ -1026,3 +1125,5 @@ const CHURN_LIMIT = 3;
 
 /** How long a subtree that churned, or that cannot be kept, is drawn directly. */
 const DIRECT_FRAMES = 60;
+/** At most this long, in milliseconds, so a board that goes still draws it kept again. */
+const DIRECT_MS = 1000;

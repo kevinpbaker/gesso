@@ -40,6 +40,14 @@ export interface UiRenderer {
    * emptied too and will not say so. The next frame redraws everything.
    */
   surfaceRestored?(): void;
+
+  /**
+   * The page is shown again after being hidden. A
+   * browser may have taken back a hidden canvas without saying so: the
+   * renderer lets go of what it cannot vouch for and keeps the rest.
+   * Without it, `surfaceRestored` is called instead.
+   */
+  surfaceShown?(): void;
   /**
    * When, on the \`performance.now\` clock, the renderer wants a frame
    * though nothing changes: Canvas2D's kept subtrees, drawn stretched
@@ -61,6 +69,24 @@ export interface UiRenderer {
    * then, though no frame comes; false when it has nothing to make.
    */
   prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
+
+  /**
+   * For the pixels kept of a `rasterize` node that
+   * show it as it is now, a number that moves each time they are drawn
+   * again; undefined when none kept do (see `pictureListener`). Read after each
+   * frame and after `prepareAhead`. A renderer that keeps none need not
+   * implement it.
+   */
+  pictureVersion?(node: UiNode): number | undefined;
+
+  /** Whether any pixels of a `rasterize` node are kept, up to date or not. */
+  pictureKept?(node: UiNode): boolean;
+
+  /**
+   * The `pictureListener` nodes whose kept pixels were let go since the last
+   * call, though they may be kept again now.
+   */
+  takeLostPictures?(): ReadonlySet<UiNode> | undefined;
 
   /**
    * What changed for the page's surfaces since the last call (see the
