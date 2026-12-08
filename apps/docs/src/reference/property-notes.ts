@@ -306,6 +306,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Paint',
     note: 'On a `rasterize` subtree: shows its last picture and keeps its size, so its children can be unmounted and the memory they hold let go. Stretched under a zoom and not sharpened; turn it off to draw it again.'
   },
+  pictureListener: {
+    group: 'Paint',
+    note: 'On a `rasterize` subtree: told `current` when its kept pixels show it as it is now, `outdated` when they stop, and `gone` when nothing is kept. Wait for `current` before `keepPicture` unmounts the children. Canvas2D only.'
+  },
   paint: {
     group: 'Paint',
     note: 'A painter given a drawing surface, the resolved box and the scale it is drawn at (the device pixel ratio times any zoom above it), with the inputs it reads. Repainted when those change and not otherwise; under a zoom that is still moving, the last picture is stretched until the zoom holds.'
