@@ -3575,6 +3575,7 @@ declare class AnimationService {
   animate<T>(cell: AnimatedCell<T>, to: T, options?: AnimateOptions): Observable<T>;
   after(ms: number, fire: () => void, options?: {
     readonly clock?: UiClock | null;
+    readonly fallback?: boolean;
   }): () => void;
   endsOn(clock: UiClock): number | null;
   waitsOn(clock: UiClock): number | null;
@@ -3814,6 +3815,7 @@ declare class GessoRuntime {
   private laidOutOnce;
   private framesFailed;
   private readonly holdable;
+  private readonly pictured;
   constructor(options: GessoRuntimeOptions);
   deferPatchesFrom(sources: readonly PatchSource[]): void;
   start(): void;
@@ -3985,6 +3987,7 @@ declare class GessoRuntime {
   private finishSettling;
   private warnLayoutPasses;
   private updateHolds;
+  private updatePictures;
   private heldPoints;
   private handleFrame;
   private scheduleAnimationTick;

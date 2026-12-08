@@ -150,7 +150,7 @@ declare class AnimationDriver {
   get isReducedMotion(): boolean;
   private lands;
   start<T>(animation: UiAnimation<T>, clock?: UiClock | null): Observable<T>;
-  after(ms: number, fire: () => void, clock: UiClock): () => void;
+  after(ms: number, fire: () => void, clock: UiClock, fallback?: boolean): () => void;
   endsOn(clock: UiClock): number | null;
   waitsOn(clock: UiClock): number | null;
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
@@ -1279,8 +1279,10 @@ type UiHoldUnseen = true | {
   readonly belowScale?: number;
   readonly margin?: number;
   readonly onChange?: (state: UiHoldState) => void;
+  readonly hold?: boolean;
 };
 type UiHoldState = 'seen' | 'small' | 'away';
+type UiPictureState = 'current' | 'outdated' | 'gone';
 interface UiSurfaceHover {
   readonly color: UiColorValue;
   readonly width?: number;
@@ -1443,6 +1445,7 @@ declare const UiProperties: {
   readonly surfaceHoverOverlay: UiPropertyDefinition<boolean>;
   readonly holdUnseen: UiPropertyDefinition<UiHoldUnseen | undefined>;
   readonly keepPicture: UiPropertyDefinition<boolean>;
+  readonly pictureListener: UiPropertyDefinition<((state: UiPictureState) => void) | undefined>;
   readonly text: UiPropertyDefinition<string | undefined>;
   readonly image: UiPropertyDefinition<ImageBitmap | undefined>;
   readonly video: UiPropertyDefinition<UiVideoSurface | undefined>;
@@ -1523,7 +1526,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
@@ -3868,6 +3871,7 @@ declare class RasterCache {
   private wanted;
   deferred: boolean;
   onDrop: ((node: UiNode) => void) | null;
+  private readonly lost;
   readonly stats: {
     copied: number;
     drawn: number;
@@ -3876,6 +3880,7 @@ declare class RasterCache {
   constructor(createCanvas: LayerCanvasFactory, settleMs?: number, clock?: () => number);
   beginFrame(changes: RenderChanges | undefined, surfacePixels?: number): void;
   endFrame(): void;
+  dropTakenBack(): void;
   dropAll(): void;
   private restartChanged;
   prepareInBands(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, deadline: number, paint: BandPainter, clock?: () => number): BandResult;
@@ -3891,6 +3896,8 @@ declare class RasterCache {
   private copy;
   prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
   keptFor(node: UiNode): KeptRaster | undefined;
+  currentVersion(node: UiNode): number | undefined;
+  takeLost(): ReadonlySet<UiNode>;
   has(node: UiNode): boolean;
   private fits;
   private resharpen;
@@ -3955,6 +3962,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly scrollLayersOn;
   private readonly overscan;
   constructor(options: Canvas2DRendererOptions);
+  pictureVersion(node: UiNode): number | undefined;
+  pictureKept(node: UiNode): boolean;
+  takeLostPictures(): ReadonlySet<UiNode> | undefined;
   private readonly rasters;
   private rasterDepth;
   private surfaceId;
@@ -4023,6 +4033,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   get isReady(): boolean;
   resize(width: number, height: number, dpr: number): void;
   surfaceRestored(): void;
+  surfaceShown(): void;
   fontsChanged(): void;
   dispose(): void;
   render(root: UiNode, context: RenderContext): void;
@@ -5594,6 +5605,7 @@ export {
   UiOperatingSystem,
   UiOrientation,
   UiPasteEvent,
+  UiPictureState,
   UiPinchEvent,
   UiPinchRecognizer,
   UiPlatformAdapter,
@@ -6650,6 +6662,7 @@ import {
   UiOperatingSystem,
   UiOrientation,
   UiPasteEvent,
+  UiPictureState,
   UiPinchEvent,
   UiPinchRecognizer,
   UiPlatformAdapter,
@@ -7726,6 +7739,7 @@ export {
   UiOrientation,
   UiOverflow,
   UiPasteEvent,
+  UiPictureState,
   UiPinchEvent,
   UiPinchRecognizer,
   UiPlacement,
@@ -9815,8 +9829,12 @@ interface UiRenderer {
   resize(width: number, height: number, dpr: number): void;
   fontsChanged?(): void;
   surfaceRestored?(): void;
+  surfaceShown?(): void;
   nextRepaint?(): number | undefined;
   prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
+  pictureVersion?(node: UiNode): number | undefined;
+  pictureKept?(node: UiNode): boolean;
+  takeLostPictures?(): ReadonlySet<UiNode> | undefined;
   surfaceMoving?(id: string, moving: boolean): void;
   surfaceReset?(): void;
   takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;
