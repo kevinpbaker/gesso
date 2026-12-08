@@ -88,3 +88,51 @@ describe('marginX and marginY', () => {
     expect(harness.box(child)).toMatchObject({ x: 1, y: 2 });
   });
 });
+
+/**
+ * `reserveBorder`: a border that takes room, as CSS lays one out. Off,
+ * a border is paint alone and children cover it.
+ */
+describe('reserveBorder', () => {
+  const card = (reserve: boolean | undefined) => {
+    const harness = new LayoutHarness();
+    const root = harness.createNode('card', UiNodeType.Box);
+    root.setProperty('borderWidth', 2);
+    root.setProperty('padding', 4);
+    if (reserve !== undefined) {
+      root.setProperty('reserveBorder', reserve);
+    }
+    const child = harness.createNode('child', UiNodeType.Box);
+    child.setProperty('width', percent(100));
+    child.setProperty('height', percent(100));
+    harness.append(root, child);
+    harness.layout(root, Constraints.tight(100, 60));
+    return harness.box(child);
+  };
+
+  it('insets the content by the border on top of the padding', () => {
+    expect(card(true)).toEqual({ x: 6, y: 6, width: 88, height: 48 });
+  });
+
+  it('leaves a border paint alone when off', () => {
+    expect(card(undefined)).toEqual({ x: 4, y: 4, width: 92, height: 52 });
+    expect(card(false)).toEqual({ x: 4, y: 4, width: 92, height: 52 });
+  });
+
+  it('adds the border to a hugging box', () => {
+    const harness = new LayoutHarness();
+    const row = harness.createNode('row', UiNodeType.Row);
+    row.setProperty('y', 'start');
+    const root = harness.createNode('card', UiNodeType.Box);
+    root.setProperty('borderWidth', 1);
+    root.setProperty('reserveBorder', true);
+    const child = harness.createNode('child', UiNodeType.Box);
+    child.setProperty('width', 40);
+    child.setProperty('height', 20);
+    harness.append(row, root);
+    harness.append(root, child);
+    harness.layout(row, Constraints.loose(200, 100));
+    expect(harness.box(root)).toMatchObject({ width: 42, height: 22 });
+    expect(harness.box(child)).toEqual({ x: 1, y: 1, width: 40, height: 20 });
+  });
+});

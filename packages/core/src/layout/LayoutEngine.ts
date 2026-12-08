@@ -5803,6 +5803,15 @@ export class LayoutEngine {
     rec.paddingRight = this.spacingProp(props, 'paddingRight', leftIsStart ? 'paddingEnd' : 'paddingStart', 'paddingX');
     rec.paddingTop = this.spacingProp(props, 'paddingTop', undefined, 'paddingY');
     rec.paddingBottom = this.spacingProp(props, 'paddingBottom', undefined, 'paddingY');
+    if (props.get('reserveBorder') === true) {
+      const border = props.get('borderWidth');
+      if (typeof border === 'number' && border > 0) {
+        rec.paddingLeft += border;
+        rec.paddingRight += border;
+        rec.paddingTop += border;
+        rec.paddingBottom += border;
+      }
+    }
     const marginLeft = this.marginProp(props, 'marginLeft', leftIsStart ? 'marginStart' : 'marginEnd', 'marginX');
     const marginRight = this.marginProp(props, 'marginRight', leftIsStart ? 'marginEnd' : 'marginStart', 'marginX');
     const marginTop = this.marginProp(props, 'marginTop', undefined, 'marginY');

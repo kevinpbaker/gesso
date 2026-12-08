@@ -1370,6 +1370,7 @@ declare const UiProperties: {
   readonly color: UiPropertyDefinition<UiColorValue>;
   readonly borderColor: UiPropertyDefinition<UiColorValue | undefined>;
   readonly borderWidth: UiPropertyDefinition<number | undefined>;
+  readonly reserveBorder: UiPropertyDefinition<boolean | undefined>;
   readonly borderRadius: UiPropertyDefinition<UiBorderRadiusValue>;
   readonly opacity: UiPropertyDefinition<number>;
   readonly boxShadows: UiPropertyDefinition<UiBoxShadows>;
@@ -1526,7 +1527,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;

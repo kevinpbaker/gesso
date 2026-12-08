@@ -280,7 +280,14 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     note: 'A gradient over the background colour and under the image. Built with `linearGradient` or `radialGradient`. A numeric stop offset is a pixel length along the ramp, not a fraction of it; a fraction is `percent(45)`, and a gradient whose numeric offsets all lie within 0 to 1 is refused.'
   },
   borderColor: { group: 'Paint', note: 'Colour of the border, drawn inside the box.', defaultValue: 'black' },
-  borderWidth: { group: 'Paint', note: 'Thickness of that border, in pixels.' },
+  borderWidth: {
+    group: 'Paint',
+    note: 'Thickness of that border, in pixels. Paint alone: children are laid out over it, unless `reserveBorder` is set.'
+  },
+  reserveBorder: {
+    group: 'Spacing',
+    note: 'The border takes room, as a CSS border does: content is laid out `borderWidth` in from each side, on top of the padding.'
+  },
   borderRadius: {
     group: 'Paint',
     note: 'Corner rounding: one number, four, or a name in the theme\'s shape scale (`borderRadius="medium"`), resolved at paint against the theme the element is under. Clips the background, the image and `overflow: hidden`.',

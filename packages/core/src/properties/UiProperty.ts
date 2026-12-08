@@ -940,11 +940,31 @@ export const UiProperties = {
     compare: colorValuesEqual
   }),
 
+  /**
+   * Thickness of the border, in pixels. Painted inside the box, and by
+   * default over the box's content edge: children are laid out as if
+   * there were no border. `reserveBorder` makes it take room.
+   */
   borderWidth: defineProperty<number | undefined>({
     name: 'borderWidth',
     defaultValue: undefined,
     inherited: false,
-    affects: P
+    // Layout too: with `reserveBorder` the width insets the content.
+    affects: L | P
+  }),
+
+  /**
+   * The border takes room, as a CSS border does: the box's content is
+   * laid out inside it, `borderWidth` in from each side on top of the
+   * padding, so a child's background or a picture no longer paints
+   * over the border. Off by default, where a border is paint alone and
+   * a card that wants its edge visible needs `padding={1}` for it.
+   */
+  reserveBorder: defineProperty<boolean | undefined>({
+    name: 'reserveBorder',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L
   }),
 
   /**

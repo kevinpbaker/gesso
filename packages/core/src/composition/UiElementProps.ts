@@ -172,6 +172,7 @@ export type PaintProps = PropsOf<
   | 'backgroundGradient'
   | 'borderColor'
   | 'borderWidth'
+  | 'reserveBorder'
   | 'borderRadius'
   | 'opacity'
   | 'boxShadows'
