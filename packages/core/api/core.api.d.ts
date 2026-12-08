@@ -1674,6 +1674,7 @@ declare class UiGraph {
   get subscriptionCount(): number;
   getChildrenBindingForNode(node: UiNode): UiChildrenBinding | undefined;
   bindChildren(fragmentNode: UiNode, binding: UiChildrenBinding): void;
+  disconnectAll(): void;
   unbindChildren(node: UiNode): void;
   getEventBindingsForNode(node: UiNode): UiEventBinding[];
   getEventBindingForType(node: UiNode, type: string): UiEventBinding | undefined;

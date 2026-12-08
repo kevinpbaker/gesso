@@ -3037,6 +3037,11 @@ export class GessoRuntime {
     this.graph.setEnvironmentChangedListener(null);
     this.graph.setDirtyListener(null);
     this.graph.setNodeRemovedListener(null);
+    // A prop bound to a stream that outlives this runtime (a theme or a
+    // clock shared by many frames) kept that stream subscribed, and
+    // through it this whole tree: a worker drawing frame after frame
+    // grew by tens of megabytes a frame until it was stopped.
+    this.graph.disconnectAll();
     this.frameListener = null;
     // Its listeners are on the root node, which the dispatcher holds by
     // reference; a disposed runtime must not keep either alive.

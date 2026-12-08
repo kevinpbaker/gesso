@@ -460,6 +460,24 @@ export class UiGraph {
     binding.connect();
   }
 
+  /**
+   * Stops every binding's subscription, of properties and of children.
+   * For a tree being disposed whole: a binding to a stream that outlives
+   * the tree (a theme, a clock shared by many frames) otherwise keeps the
+   * stream subscribed, and through it the graph and every node in it.
+   */
+  public disconnectAll(): void {
+    for (const binding of this.bindings.values()) {
+      binding.disconnect();
+    }
+    this.bindings.clear();
+    this.nodeBindings.clear();
+    for (const binding of this.childrenBindings.values()) {
+      binding.disconnect();
+    }
+    this.childrenBindings.clear();
+  }
+
   public unbindChildren(node: UiNode): void {
     const binding = this.childrenBindings.get(node);
     if (binding === undefined) {

@@ -33,6 +33,19 @@ describe('the subscriptions a graph holds', () => {
     expect(built.subscriptionCount).toBe(2);
   });
 
+  it('stops every subscription at once when the whole tree is disposed, leaving a shared stream unobserved', () => {
+    const { graph: built, node } = graph();
+    const shared = new BehaviorSubject(10);
+    built.bind(node, 'width', shared, DirtyFlags.Layout);
+    built.bind(built.root, 'height', shared, DirtyFlags.Layout);
+    expect(shared.observed).toBe(true);
+
+    built.disconnectAll();
+
+    expect(shared.observed).toBe(false);
+    expect(built.subscriptionCount).toBe(0);
+  });
+
   it('falls back when a node goes, so a count that keeps climbing is a leak and not a rebuild', () => {
     const { graph: built, node } = graph();
     built.bind(node, 'width', new BehaviorSubject(10), DirtyFlags.Layout);

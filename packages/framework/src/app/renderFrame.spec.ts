@@ -1,3 +1,4 @@
+import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -15,7 +16,8 @@ import {
   type UiNode,
   type ImageResolver,
   type UiChild,
-  type UiImage
+  type UiImage,
+  type UiProvision
 } from 'gesso-core';
 import { Component } from '../Component';
 import { createComponent } from '../createComponent';
@@ -206,6 +208,20 @@ describe('renderFrame', () => {
     await expect(
       renderFrame(Box({ height: 40 }), { width: 200, output: 'bitmap', createCanvas, settleMs: 200 })
     ).rejects.toThrow('transferToImageBitmap');
+  });
+
+  it('lets go of a stream it was given once it is drawn, though the stream lives on', async () => {
+    // A worker draws frame after frame with the same theme stream; each
+    // frame that stayed subscribed was kept, tree and all, by the stream.
+    const { createCanvas } = canvases();
+    const shared = new BehaviorSubject<readonly UiProvision[]>([]);
+    await renderFrame(Box({ width: 40, height: 40, provide: shared }), {
+      width: 100,
+      height: 100,
+      createCanvas,
+      settleMs: 200
+    });
+    expect(shared.observed).toBe(false);
   });
 
   it('keeps the height it is given', async () => {
