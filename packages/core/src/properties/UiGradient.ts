@@ -1,5 +1,5 @@
 import type { PercentLength } from '../layout/UiLength';
-import { isPercentLength } from '../layout/UiLength';
+import { isPercentLength, percentOf } from '../layout/UiLength';
 import type { UiColor } from './UiColor';
 import type { UiColorValue } from './UiPropertyValues';
 import { colorValuesEqual } from './UiColor';
@@ -253,7 +253,7 @@ function offsetsEqual(a: UiGradientOffset | undefined, b: UiGradientOffset | und
     return true;
   }
   if (isPercentLength(a) && isPercentLength(b)) {
-    return a.value === b.value;
+    return a.value === b.value && (a.offset ?? 0) === (b.offset ?? 0);
   }
   return false;
 }
@@ -372,7 +372,7 @@ function resolveOffset(offset: UiGradientOffset | undefined, base: number, fallb
   if (offset === undefined) {
     return fallback;
   }
-  return isPercentLength(offset) ? (offset.value / 100) * base : offset;
+  return isPercentLength(offset) ? percentOf(offset, base) : offset;
 }
 
 function placeStops(
@@ -397,7 +397,7 @@ function resolveFraction(offset: UiGradientOffset | undefined, length: number): 
     return 0;
   }
   if (isPercentLength(offset)) {
-    return offset.value / 100;
+    return offset.value / 100 + (length > 0 ? (offset.offset ?? 0) / length : 0);
   }
   return length > 0 ? offset / length : 0;
 }

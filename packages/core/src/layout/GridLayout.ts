@@ -1,6 +1,6 @@
 import { AlignContent } from './Alignment';
 import type { UiTrackSize } from './UiLength';
-import { isAutoLength, isFrLength, isMinMaxTrack, isPercentLength } from './UiLength';
+import { isAutoLength, isFrLength, isMinMaxTrack, isPercentLength, percentOf } from './UiLength';
 
 /**
  * The grid algorithm, without nodes: placement into cells and track
@@ -375,7 +375,7 @@ function initialTrack(size: UiTrackSize, available: number | undefined): WorkTra
   }
   if (isPercentLength(size)) {
     if (available !== undefined) {
-      track.base = (available * size.value) / 100;
+      track.base = percentOf(size, available);
       track.limit = track.base;
     } else {
       track.intrinsicMin = true;
@@ -402,14 +402,14 @@ function initialTrack(size: UiTrackSize, available: number | undefined): WorkTra
     if (typeof min === 'number') {
       track.base = min;
     } else if (isPercentLength(min) && available !== undefined) {
-      track.base = (available * min.value) / 100;
+      track.base = percentOf(min, available);
     } else {
       track.intrinsicMin = true;
     }
     if (typeof max === 'number') {
       track.limit = max;
     } else if (isPercentLength(max) && available !== undefined) {
-      track.limit = (available * max.value) / 100;
+      track.limit = percentOf(max, available);
     } else if (isFrLength(max)) {
       track.flex = max.value;
     } else {

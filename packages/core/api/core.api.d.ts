@@ -9127,6 +9127,7 @@ declare class UiNode {
 interface PercentLength {
   readonly unit: 'percent';
   readonly value: number;
+  readonly offset?: number;
 }
 interface AutoLength {
   readonly unit: 'auto';
@@ -9147,7 +9148,7 @@ declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMa
 declare function repeat(count: number, ...sizes: UiTrackSize[]): UiTrackSize[];
 declare function isFrLength(value: unknown): value is FrLength;
 declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
-declare function percent(value: number): PercentLength;
+declare function percent(value: number, offset?: number): PercentLength;
 declare const auto: AutoLength;
 declare function isAutoLength(value: unknown): value is AutoLength | 'auto';
 declare function isPercentLength(value: unknown): value is PercentLength;

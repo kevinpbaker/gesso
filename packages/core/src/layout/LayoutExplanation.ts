@@ -426,7 +426,11 @@ export function describeLength(raw: unknown): string {
     return formatNumber(raw);
   }
   if (isPercentLength(raw)) {
-    return `${formatNumber(raw.value)}%`;
+    const offset = raw.offset ?? 0;
+    if (offset === 0) {
+      return `${formatNumber(raw.value)}%`;
+    }
+    return `${formatNumber(raw.value)}% ${offset < 0 ? '-' : '+'} ${formatNumber(Math.abs(offset))}`;
   }
   if (isAutoLength(raw)) {
     return 'auto';

@@ -9,6 +9,8 @@
  *   width: 200            // pixels
  *   width: percent(50)    // half of the containing size, when it is
  *                         // definite; behaves as `auto` otherwise
+ *   width: percent(100, 32) // the containing size plus 32, CSS's
+ *                         // `calc(100% + 32px)`
  *   margin: auto          // or 'auto': main-axis auto margins absorb free space;
  *                         // cross-axis ones centre the item
  *   minWidth: auto        // the default: a flex item's automatic
@@ -18,6 +20,8 @@
 export interface PercentLength {
   readonly unit: 'percent';
   readonly value: number;
+  /** Pixels added once the percentage is resolved. Absent means 0. */
+  readonly offset?: number;
 }
 
 export interface AutoLength {
@@ -86,11 +90,25 @@ export function isMinMaxTrack(value: unknown): value is MinMaxTrack {
   return typeof value === 'object' && value !== null && (value as MinMaxTrack).unit === 'minmax';
 }
 
-export function percent(value: number): PercentLength {
+/**
+ * A percentage of the containing size, plus `offset` pixels:
+ * `percent(100, 32)` is CSS's `calc(100% + 32px)`, `percent(50, -8)` its
+ * `calc(50% - 8px)`. Like any percentage it needs a definite base, and
+ * behaves as `auto` without one, offset and all.
+ */
+export function percent(value: number, offset = 0): PercentLength {
   if (!Number.isFinite(value)) {
     throw new Error(`percent(): expected a finite number, got ${String(value)}.`);
   }
-  return { unit: 'percent', value };
+  if (!Number.isFinite(offset)) {
+    throw new Error(`percent(): expected a finite offset, got ${String(offset)}.`);
+  }
+  return offset === 0 ? { unit: 'percent', value } : { unit: 'percent', value, offset };
+}
+
+/** A percentage resolved against a definite `base`, its offset added. */
+export function percentOf(length: PercentLength, base: number): number {
+  return (base * length.value) / 100 + (length.offset ?? 0);
 }
 
 export const auto: AutoLength = Object.freeze({ unit: 'auto' });
@@ -142,7 +160,7 @@ export function resolveLength(
     if (base === undefined || !Number.isFinite(base)) {
       return undefined;
     }
-    return (base * value.value) / 100;
+    return percentOf(value, base);
   }
   throw new Error(
     `Property '${property}' has an invalid length ${describe(value)}. Use a number of pixels, percent(n), or auto.`

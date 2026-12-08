@@ -60,6 +60,7 @@ import { auto, percent } from 'gesso-core';
 
 <box width={240} />            // 240 px
 <box width={percent(50)} />    // half the parent's content box
+<box width={percent(100, 32)} /> // the parent's content box plus 32, CSS's calc(100% + 32px)
 <box width={auto} />           // sized by content
 ```
 
@@ -68,6 +69,9 @@ and names the property, because the alternative is a hot path that
 parses strings on every measure. The one exception is `'auto'`, which
 is the same as the `auto` constant. Percentages resolve against the
 parent's definite content box, and behave as `auto` when it has none.
+`percent(value, offset)` adds `offset` pixels once the percentage is
+resolved, which covers the `calc()` a layout most often needs: an
+element that overhangs its parent by a fixed amount.
 
 ## Space
 

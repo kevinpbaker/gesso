@@ -157,6 +157,17 @@ describe('sizeGridTracks', () => {
     expect(result.tracks.map(t => t.size)).toEqual([50, 150]);
   });
 
+  it('adds a percentage track its offset', () => {
+    const result = sizeGridTracks({
+      sizes: [percent(25, 10), minmax(percent(10, 5), fr(1))],
+      available: 200,
+      gap: 0,
+      distribution: AlignContent.Stretch,
+      items: noItems
+    });
+    expect(result.tracks.map(t => t.size)).toEqual([60, 140]);
+  });
+
   it('distributes spare space between tracks for space-between', () => {
     const result = sizeGridTracks({
       sizes: [50, 50],
