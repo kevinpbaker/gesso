@@ -1625,6 +1625,7 @@ declare class UiChildrenBinding {
   constructor(id: ChildrenBindingId, parentId: NodeId, fragmentId: NodeId, observable: Observable<UiChild | readonly UiChild[]>, graph: UiGraph, builder: UiGraphBuilder);
   connect(): void;
   disconnect(): void;
+  private failure;
   private handleValue;
 }
 declare class UiEventBinding {

@@ -38,7 +38,7 @@ export class UiChildrenBinding {
     this.subscription = this.observable.subscribe({
       next: value => this.handleValue(value),
       error: error => {
-        console.error(`Children binding ${this.id} failed (${this.parentId} → ${this.fragmentId})`, error);
+        console.error(this.failure(error), error);
         this.disconnect();
       }
     });
@@ -50,6 +50,24 @@ export class UiChildrenBinding {
   disconnect(): void {
     this.subscription?.unsubscribe();
     this.subscription = null;
+  }
+
+  /**
+   * What went wrong first, then where it is written, then the node ids.
+   * The ids are paths from the root and run long in a deep tree; a log
+   * line cut to its first few hundred characters must still say what
+   * failed and where.
+   */
+  private failure(error: unknown): string {
+    const said =
+      error instanceof Error ? `${error.name}: ${error.message}` : typeof error === 'string' ? error : String(error);
+    const parent = this.graph.getNode(this.parentId);
+    const source = parent === undefined ? undefined : this.builder.sourceOf(parent);
+    const where =
+      source === undefined
+        ? ''
+        : ` The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`;
+    return `Children binding ${this.id} failed: ${said}.${where} (${this.parentId} → ${this.fragmentId})`;
   }
 
   private handleValue(value: UiChild | readonly UiChild[]): void {
