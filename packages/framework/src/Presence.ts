@@ -114,6 +114,15 @@ export interface PresenceProps {
   width?: UiLength | number;
   height?: UiLength | number;
   /**
+   * The container's `zIndex` among its own siblings.
+   *
+   * A child's `zIndex` orders it only inside the `Presence`, which wraps
+   * each child in a layer of its own, so a sheet's or a tray's
+   * `zIndex` does nothing against what sits beside the `Presence`.
+   * Set it here instead. Read as the `Presence` is built.
+   */
+  zIndex?: number;
+  /**
    * A ceiling on how long a child may take to leave, in milliseconds.
    *
    * Insurance rather than policy. An exit that never settles — a
@@ -196,6 +205,9 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
       position: 'relative',
       width: inputs.width.value ?? percent(100),
       height: inputs.height.value ?? percent(100),
+      // The children's own zIndex stays inside their layers: the
+      // layers' order is how `leaving` puts one child over the other.
+      ...(inputs.zIndex.value === undefined ? {} : { zIndex: inputs.zIndex.value }),
       // It fills its parent and draws nothing: over a page, as a sheet's
       // or a toast's host is, it would take every press the page should
       // (and an editor's every pick). What it shows takes them.

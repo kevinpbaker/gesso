@@ -2714,6 +2714,7 @@ interface PresenceProps {
   timing?: MotionTiming;
   width?: UiLength | number;
   height?: UiLength | number;
+  zIndex?: number;
   exitTimeout?: number;
 }
 declare function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): UiChild;

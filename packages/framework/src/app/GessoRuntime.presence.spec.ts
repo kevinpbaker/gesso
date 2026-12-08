@@ -86,6 +86,41 @@ describe('Presence', () => {
     expect(mounted.clock.isPending).toBe(false);
   });
 
+  it('stacks against its own siblings by its zIndex', () => {
+    const mounted = mountRuntime(
+      Box(
+        { width: 200, height: 200, position: 'relative' },
+        createComponent(Presence, {
+          zIndex: 2,
+          children: [Text({ key: 'tray', text: 'tray', zIndex: 9 })]
+        }),
+        Box({ position: 'absolute', left: 0, top: 0, width: 200, height: 40, zIndex: 1 }, Text({ text: 'bar' }))
+      )
+    );
+    drain(mounted);
+    /** The nearest ancestor of a text that sets a zIndex, and its value. */
+    const stackOf = (text: string): unknown => {
+      const visit = (at: UiNode, zIndex: unknown): unknown => {
+        const own = at.properties.get('zIndex') ?? zIndex;
+        if (at.properties.get('text') === text) {
+          return zIndex;
+        }
+        for (let child = at.firstChild; child !== null; child = child.nextSibling) {
+          const found = visit(child, own);
+          if (found !== undefined) {
+            return found;
+          }
+        }
+        return undefined;
+      };
+      return visit(rootOf(mounted), undefined);
+    };
+    // The tray's own 9 orders it only inside its layer; the container
+    // carries the 2 that puts it over the bar's 1.
+    expect(stackOf('tray')).toBe(2);
+    expect(stackOf('bar')).toBe(1);
+  });
+
   it('paints the departing child over the arriving one when it leaves over', () => {
     /** The texts in the order they are drawn: later ones are painted over earlier ones. */
     const drawnOrder = (node: UiNode): string[] => {
