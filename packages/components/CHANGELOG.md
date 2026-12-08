@@ -1,5 +1,218 @@
 # gesso-components
 
+## 0.10.0
+
+### Minor Changes
+
+- 1e31083: What AI agents do to an app is written down and shown to the person. Every runtime has an `AgentActivityService`; the agent bridge records each call of a tool that can change something (a command, a screen action, an app's own tool that is not read-only) with the agent's name and what came of it (`changed`, `unchanged`, `declined`, `unasked`, `failed`), and leaves reads out. `gesso-components` adds `AgentActivityToast`, which says each burst of changes once the agent is quiet ("Claude Code made 9 changes: update ×8, create."), and new projects include it. `describeAgentActivity` writes that sentence for any run of entries, and `recordAgentActivity(surface, activity)` records a server's calls the same way. Tool results carry what came of them as `_meta['gesso/outcome']`.
+- ae2cd97: An AI agent's `@confirm` command is put to the person in their own words, on the app's own screen, and an agent can tell a no from nobody being asked.
+
+  - **Wording.** Text after the tag is the question, with `{parameter}` for an argument: `@confirm Delete the note {id}?`. For wording from the data, `serve(token, { confirm: { remove: id => ({ title, detail, action }) } })` (and `useChannel`'s `source`) words each command's question on the thread that owns the data. `AgentConfirmation` gains `question` and `agent`, the client's own name from MCP's `clientInfo`, which `mcpHandler` and the dev server now pass through.
+  - **In-app dialog.** `renderRoot(App).useAgentConfirm(ask)` (and the single-thread builder's) asks on the canvas before the page's `window.confirm`. `gesso-components` adds `agentConfirmDialog()`, drawn with `Dialog`, and new projects use it.
+  - **Answers.** `confirm` may answer `'approved' | 'declined' | 'unavailable'` or `{ unavailable: why }`, as well as a boolean. A hidden window, a browser that suppressed its dialog, an in-app question unanswered for `AGENT_CONFIRM_MS` (110 s) and an app with no way to ask now tell the agent that nobody could be asked and why, where they used to say the person declined or hold the call until it timed out.
+  - `messageBoxConfirm` in `gesso-electrobun` shows the question, its detail and which agent asks, with the question's own word on its button.
+
+- 54b2444: Canvas editing kit: what a drag snaps to is taken when it begins, so a shape that moves with what is dragged (a dimension glued to a corner) is never snapped to. A shape's `anchor` is the point a move snaps to the grid by, and `snap.gridOrigin` is where the grid's lines cross, so an application's numbers stay round. A handle can be `snaps: false`, dragged freely for a turning handle that steps by its own rule, and `look: 'none'`, drawn by the application. Every edit carries `modifiers`, whether Shift and Alt were held. `snapMove` and `snapPoint` take the same grid origin and anchor, and a shape's `movesWith` (a dimension glued to a corner) keeps it from being snapped to while what it follows moves. Calcwright's whole drawing editor runs on the kit with these.
+- 7b48a10: Canvas editing kit: `clickToDraw` lets a click begin a shape and the next press end it, with the shape following the pointer between; a drag still draws. `typedValue` takes a size typed while a shape is drawn or anything is dragged (`480`, `480<30`, `300,200`, `Ø100`): a digit opens the readout as a field, the application makes the edit exact from the text, and Enter ends it there. With shapes chosen, a typed value and an arrow move them by it. `commitTyped` commits a value from elsewhere, `typed` is the text being typed, and `handle.pointerUp` and `handle.pointerMove` say whether they began or moved a clicked shape.
+- 15b47cd: Canvas editing kit: `focusRing` draws a ring round the canvas while it has the keyboard, after a click as well as after Tab, and none while a field beside it has it, so it is always clear where the next key goes. `CanvasEditor` takes it as a prop. A canvas built on `canvasEditing` calls the new `handlers.onFocus` and `handlers.onBlur` from its focusable node, and `focused` says whether it has the keyboard.
+- 081cb60: Canvas editing kit: a `SnapHit` can carry a `label`, and the overlay writes it in small type beside the snap mark (`end`, `center`, `tangent`, `grid`), at the place nearest the mark that is clear of the readout. A `SnapTarget` can carry one too, and `snapPoint` and `snapMove` pass it to the hit. `CanvasOverlayState` takes an optional `snapLabel`, and `show` takes one for an application's own drags.
+- 7b48a10: Canvas editing kit: while a point is dragged or drawn, Tab moves it to the next snap in reach and Shift+Tab to the one before, as in AutoCAD, for two snaps close together (a hole's centre and a tangent to it). `snap.candidates` gives the application's snaps in reach, best first; without it, Tab steps through the shapes' `snapPoints` in reach. `toPoint` and `candidates` are told `reach`, in canvas pixels at the zoom now (`CanvasSnapContext`).
+- a3cb0c8: The canvas editing kit: `CanvasEditor`, and `canvasEditing(ctx, options)` under it, for a canvas whose shapes the application owns. The application describes its shapes (an id, a box, a name, optionally its own handles, hit test and snap points) and paints them; the kit chooses by click, Shift-click and marquee, outlines the shape under the pointer, puts eight handles on a chosen box (a side handle moves one side, Shift on a corner keeps the proportions) or a shape's own handles, snaps to points, edges, centres and a grid with guides and a mark, shows a measured readout beside the pointer, answers the arrows, Alt+arrows, Tab, ⌘A, Delete and Escape, and puts each shape in the semantics tree as an option a screen reader or an agent chooses. Edits (`move`, `resize`, `handle`, `draw`) go `start`, `live`, `end` or `cancel`, each value a total since `start`, so one drag is one undo step and Escape rolls it back. The pure parts (`resizeRect`, `snapPoint`, `snapMove`, `holdAngle`, `readoutText`, `paintCanvasOverlay`, `paintReadout`) work without a canvas. Designed against Calcwright's drawings, Flatwright's parts and Mockz's screens.
+- 84d5070: `Chart` draws line, area, bar and scatter charts of plain rows. `x` names the field that places a row (on a linear, time or band axis), and each of `series` names a field to draw. Ticks are round numbers or calendar steps, written in the locale of the `I18n` the chart is under. Series take the eight colours of `chartTokens`, a light list and a dark one, chosen by the theme's background. The pointer shows a crosshair and one tooltip with every series. The arrow keys move through the points, and the plot is a `slider` whose value text reads each point out. The chart is a `group` whose description says what it shows, and "Show as table" shows the rows in a read-only `DataGrid`. A line of 100,000 points keeps at most four points for each pixel column, and a hover does not draw the series again. `describeChart` writes the same description for an app's own channel.
+- d883441: Waits that change something on their own run on the clock where they are drawn, so a design tool playing a screen slowed, paused or scrubbed sees a toast leave, a tooltip open and an exit's fallback end when its motion says they would.
+
+  - `AnimationService.after(ms, fire, { clock })` and the modifier host's `after(ms, fire)` call `fire` once `ms` have passed on the clock, and return the way to call it off. On a slowed clock the wait is slowed; while it is paused it holds and asks for no frames; a seek past it fires it; on a settled clock it never fires, so a board's picture of an open toast stays open. Without a clock it is a plain timer, as before.
+  - `AnimationDriver.after(ms, fire, clock)` is the wait itself, measured from the first frame after the call.
+  - `Toast`'s `duration`, `Tooltip`'s `delay` (the component and the `tooltip()` modifier) and `Presence`'s `exitTimeout` use it. They used to count real time whatever the clock: at a quarter of the speed a toast left before its entrance had finished.
+
+- 457251a: A right-click opens a menu again. The browser's own is held back over the canvas, and nothing took its place, so right-clicking a field, selected text or a link did nothing. `ContextMenus`, wrapped round an app's root once, offers Cut, Copy, Paste and Select All on a text field (focusing it first, as a browser does), Copy on selected text, and Open Link in New Tab and Copy Link on a `Link`. It answers only what nothing inside answered, so a node with its own `contextMenu` keeps it. `EditingService` gains `cut`, `copy`, `paste`, `selectAll`, `copyText`, `selectedText` and `focusedField`, which it does through the shell's clipboard. Both `create-gesso-app` templates wrap their screen in it.
+- 38a7c25: A text field can ask for a phone keyboard and for spellchecking. `EditableText` takes `inputMode` (`'numeric'`, `'decimal'`, `'email'`, `'tel'`, `'url'`, `'search'`) and `spellCheck`, and the shell's editing proxy sets `inputmode`, `spellcheck` and `autocorrect` from them while the field has focus; they were always off before. `TextInput` and `TextArea` take both, and spellchecking is on by default in a `TextArea`, which is for prose, and off in a `TextInput`. `NumberInput` asks for the decimal pad when its `min` is zero or more (iOS's has no minus sign), and `RichTextEditor` spellchecks its text but not its code blocks. A `secret` field is never spellchecked.
+- c9689b1: The pieces of a property inspector. `InspectorSection` is a heading that folds the rows under it, and `InspectorRow` is a label and its value, the labels in one column so a section's values line up. `UnitField` is a number with a unit: typed (in another unit it knows too, `2 in` in a field in mm), stepped with the arrows (Shift ten, Alt a tenth) or scrubbed by dragging its label, live through `onChange` and committed once through `onCommit`. `mixed` shows `Mixed` for a selection whose values differ, and `onNudge` reports how far an arrow or a scrub moved instead of a value, so each chosen thing moves from its own, or a formula `b/2` scrubbed by 20 becomes `b/2+20`. `sharedValue(values)` is the value several things share, or mixed. Calcwright, Mockz and Flatwright each built these by hand.
+- 4facdb3: The motion report says how an overlay panel leaves. `motion()` takes `exit` and `leavesAfter`, for the report only, and `inspectNode(node).motion` carries them. A Popover or Menu reports its exit, and a Toast also reports its duration as `leavesAfter`, so a design tool that draws the panel open can still hand off how it goes.
+- c2eca7b: Popover, Menu and Toast enter and leave with motion of their own, and a Dialog leaves the way it came, on the clock where they are drawn.
+
+  - `Popover` and `Menu` fade and grow a little out of their anchor's side, and leave the same way. `Toast` fades in rising 8 pixels, and leaves the same way. Each takes `enter` and `exit` (a motion state, or `null` for none), read when it opens and closes. A panel stays in the overlay layer until its exit has played; opened again on its way out, it turns round where it stands. A press on a menu's backdrop still closes it at once.
+  - `Dialog` fades and shrinks out after Escape, its close button or `open` going false, and reports `onClose` once it has gone. A press on the backdrop still closes it at once.
+  - On a settled clock (a design tool's board) every panel is drawn open at rest and goes at once; under reduced motion it comes and goes at once.
+  - The default fades start from an opacity of 0.001, not 0: the focus manager treats a node at opacity 0 as inert, and a panel has to take focus on the frame it opens.
+  - `motion()` set to a state and back before a frame had passed no longer ends at the first state: the way back cancels what was still driving a channel away.
+
+- 6d7e31b: `swipeToDismiss` lets a person swipe an element away, and `Drawer` and `Toast` take it as a prop.
+
+  - `swipeToDismiss({ direction, onDismiss })` is built on `draggable`. Past `distance` (half the element's size) or flicked faster than `velocity` (500 px/s), the element leaves by its edge on the clock where it is drawn and `onDismiss` is told; returning `false` keeps it, and it springs back. Short of both, a `spring` brings it back from the release velocity. `fade` fades it as it goes; `onSwipe` hears the distance. It moves the element through a motion layer of its own, so it composes with `motion`.
+  - `Drawer`'s `swipeToDismiss` closes it with a swipe towards its edge, the dim following, as Escape would. `Toast`'s flicks it away towards the side it is pinned to, fading. Both are off by default and only while `dismissible`.
+  - The inspection report gives a `swipeToDismiss` modifier as `{ kind: 'swipeToDismiss', direction, distance?, velocity?, fade? }` and its timing.
+
+- d3b7efe: `Toolbar` takes `items`: tools it draws itself, each with a tooltip that says its label and shortcut. The tools that do not fit the toolbar's width fold, from the end, into a ⋯ menu at its end and come back when there is room. The toolbar becomes one tab stop that the arrows walk, ⋯ included. An item can be `pressed`, `disabled` or start a group with `separator`. `shortcutBadges` draws a short shortcut in its button's corner, and `keepFocus` lets a pointer press leave keyboard focus on a canvas that takes the tool keys. A toolbar with children only is unchanged. Calcwright's drawing toolbar was hand-built at a fixed 460 px and ran past the page on a drawing near its right edge.
+- e388acd: `Toolbar` takes `wrap` with `items`: the tools that do not fit go onto more rows instead of into the ⋯ menu, and nothing folds. It is still one tab stop. Left and Right walk every tool across the rows, and Up and Down go to the nearest tool in the row above or below.
+- b048960: A `Tour` step can be done by doing it. `advance: 'action'` moves the tour on when the step's target is pressed, after the target has acted on the press, and takes Next off the card; `'both'` takes either. `onEnter` and `onLeave` run as a step opens and closes, to open the sheet or tray its target is in, and are given `next`, `back` and `end` for a step that completes itself another way. HighGuide's quality-filters walkthrough asks for a filter to be picked, and its surface steps open the Filters sheet before they point into it.
+- 2a395af: `Tour` steps can point at an element by name. Give the element `modifiers={[tourAnchor('quality-filters')]}`, wherever it is drawn, and the step `target: 'quality-filters'`: no ref is passed down from the screen. A tour takes the holder of the name nearest to it in the tree, so a screen drawn twice, as a design tool's board draws a walkthrough's steps, points each copy's tour at its own copy's elements. `toursUnder(root)` reads the tours under a node as plain data (steps, anchor names, side, padding, the step shown), with each step's target, the card as shown and where the `Tour` is drawn, for a design tool. Mockz's HighGuide walkthrough needed about 25 changed lines in two shared components to pass refs down to its targets.
+- f495c82: `Tour` takes `blocks` (`outside`, the default; `all`, which takes presses on the target too, for a step that only explains it; `none`, a dim that is only a picture), a hole `radius`, both for the tour or per step, and a `dim` colour. The hole's radius glides with the hole. While the dim takes presses, the card is modal and controls the target, and `ui_snapshot` leaves what a modal record controls in reach: an agent's outline of a tour lists the card and the lit element, not the page under the dim. What the card controls may be a plain row with no semantics of its own: a `UiHost` with `within` (Gesso's runtime has it) keeps the records inside that row in reach. `reachableRecords` is exported from `gesso-framework/agent`, so a tool that reads a screen in its own words leaves out the same records. HighGuide's walkthroughs block clicks on the target for the steps that only explain it, round a chip's hole, and dim in black at 0.7.
+- 6a862ca: A `Tour`'s card glides with the hole from one step to the next, instead of jumping to the next target ahead of it. `arrow` points it at the target from the edge that faces it, on whichever side the card ended up. `card` draws the inside of the card for a design whose card is not Gesso's, from a `TourCard` (the step's words, the count, and `next`, `back` and `end`); `counter` words the count, such as "2 / 6"; and `cardWidth` sizes it. HighGuide's walkthrough card is 320 wide, with text buttons and chevrons, a "2 / 6" count and a 12 px arrow, and glides with its cutout.
+- 7f9618f: `TourReport` has `motion`: how the tour moves, by the names it plays them with. The hole and card glide `normal`/`standard` between steps, the dim fades in `slow`/`decelerate`, and the card fades in `fast`/`decelerate`. A design tool can hand off a walkthrough's motion with its steps.
+
+### Patch Changes
+
+- dfea675: Canvas editing kit: `groupHandles: false` keeps several chosen shapes from sharing eight handles, for an application that resizes one shape at a time; the dashed box round several chosen shapes is drawn either way. `colors` takes the readout's plate, ink and font (`readout`, `readoutText`, `readoutFont`), and so does `paintReadout`, so an application's own palette and type carry over.
+- ef60aef: `canvasEditing` paints its overlay again only when the zoom scale changes, not on every frame of a scroll. The overlay followed the canvas's screen box, which a scroll moves on every frame, and drew the same overlay each time.
+- 7539aa2: The keys that scroll a page no longer scroll it under an application that uses them. In a worker, the shell could not wait to hear whether Down was used, so with a menu open in an embedded app, Down moved the highlight and scrolled the page as well. The runtime now says ahead of time which of the arrows, Page Up and Down, Home, End and Space it will use at its focus, and the shell cancels those and no others. A key is claimed when a key handler from the focused node up is marked with it, when a role on that path owns it (a menu, a list, a grid, a tree, a slider, a tab list, a toolbar and others), or when the keyboard's own scroller would move a pane with it, only the way the pane has room to go. A key nothing will use still scrolls the page.
+
+  `keymap` marks its handlers with their keys. `claimKeys(handler, keys)` marks one written by hand, `claimedKeysOf` reads a mark, `keysClaimedOnPath` works out the claims for a focus, `isScrollingKey` and `SCROLLING_KEYS` name the keys, and `UiKeyboardScroller.wouldScroll` says whether a key would move a pane without moving it. `GessoRuntime.onClaimedKeys` and `claimedKeys()` give the set, and the render worker posts it as a `claimedKeys` message.
+
+- e4618c1: A frame where only a leaf was laid out again, and no box moved, is now drawn in part. Before, any layout pass counted as moving a box, so a label whose text changed in a box of the same size drew the whole surface. The layout engine still counts a pass as a move when a node with children, a sticky node or an anchored node was laid out, because those can change what is drawn without writing a box.
+
+  The video controls' time label keeps one width while the clip plays. A canvas cannot ask for tabular figures, and in `system-ui` on macOS the label was up to 6 px narrower or wider from one second to the next, which moved the volume and fullscreen buttons. The label's width is now held by hidden copies of it written with each digit, so the clock ticks without moving anything, and a playing clip draws no whole frames.
+
+- 611e9b1: `ColorPalette`: a `PaletteColor` takes `swatch`, what it is painted when its `value` is not itself a colour, so an app can offer colours it names its own way (a drawing's `blue`, drawn as its own blue). A recent colour the grid has is named and painted as the grid does it ("recent red", not "recent #ff0000"). `customLabel` names the "Custom colour…" row, for a page in US English. `Button` takes `onFocusChange`, told from its own focus and blur, as `InspectorSection`'s is.
+- 37ff089: The Menu key and Shift+F10 open a context menu. The keyboard controller sends the focused node the `ContextMenu` event a right-click sends, so `ContextMenus` and the `contextMenu` modifier answer both without asking which. With nothing focused, it asks the text node the canvas selection ends in. A key listener that calls `preventDefault()` takes the key. The event has no buttons and no modifiers, so Shift+F10 does not read as a Shift-click.
+
+  The runtime opens the menu from under the caret in a field, and otherwise from the focused node's lower left, kept inside the canvas. `KeyboardControllerOptions.contextMenu` takes that point (`menuAt`) and the node to ask when nothing has focus (`unfocused`), `isContextMenuKey(key, modifiers)` says which keys ask, and `UiSelectionController.endNode` is the text node a selection ends in.
+
+  The worker shell cancels both keys on the spot, as it cancels Tab, and the editing proxy's textarea and the semantics mirror hold the browser's menu back, so the browser's menu no longer opens over the app's.
+
+  `ContextMenus` no longer shows a blank row between Paste and Select All, or between a link's items and a field's: the rule is drawn above the item that starts a group, and there is no empty item for the arrows to stop on.
+
+- cb5b0fd: DOM islands: a box in the layout that a real DOM element covers, for what a canvas cannot be. A password manager, the browser's autofill and a phone's one-time-code suggestion fill only a real `<input>`, and a map, a payment field or an embedded editor comes as DOM.
+
+  `NativeInput` in `gesso-components` is a text field whose text is a native `<input>`. The canvas draws its label, frame, focus ring and message. Fields with the same `form` are one `<form method="post">` on the page, so Chrome sees a username field and a password field as one sign-in form. Enter submits the form with `requestSubmit()`, which a password manager watches for. A sign-in button drawn on the canvas calls `IslandService.submitForm`. The shell registers the field with `createApp({ islands: [nativeInputIsland] })`. Only the field you type in shows its DOM text, and the canvas draws every other field in the same font.
+
+  For an island of your own, declare a token with `island<Props, Event>(kind)` in the contract module. Register a factory on the shell with `provideIsland(token, factory)`, or with a function that imports the factory when the first island of that kind mounts. Put it in the tree with `<Island of={token} props={…} onEvent={…} />`. `elementIsland(create)` makes the element once. `islandController()` posts messages to the element. The `standIn` rule hides the element while its box moves and draws the island's children in its place.
+
+  On every frame the shell places each element over its box, snapped to device pixels. Scroll containers clip the element. Overlay entries and sticky nodes cut it away where they cover it, so a menu opened over a field shows and takes the press. A menu's transparent backdrop makes the element ignore the pointer without hiding it. An island is a tab stop. Tab, Shift+Tab and an unused Escape in the element go back to the app's focus order. A wheel over the element scrolls the canvas unless the element keeps it. The semantics mirror points at the element with `aria-owns`. The island host loads as a separate chunk, only for an app that registers islands. The element is one frame behind its box while the box moves. The islands guide has the measurements.
+
+- faf6c3d: Ctrl/Cmd+F works out of the box. The runtime tells the shell whether a `FindBar` is mounted, and the shell takes the shortcut from the browser exactly while one is, so an application with a bar no longer has to know to pass `interceptFind: true`, and one without keeps the browser's find. `interceptFind` still overrides it either way. `FindService.hasBar` says whether a bar is mounted, and `ShellService.claimFindShortcut` is the request behind it. Both `create-gesso-app` templates now mount a `FindBar`.
+- ea3d56a: `UnitField` and `InspectorSection` take `onFocusChange`, told from the control's own focus and blur, so moving focus from one control to the next is told as this one's blur before the next one's focus. A focus event does not bubble, so a box round the control could not hear it, and Calcwright's inspector closed its diagram when a unit field took focus.
+- 0536e09: `ProgressBar` paints its fill and its indeterminate sweep at a fraction of the track instead of laying them out there, as `Slider` with `paintedFill` does. Each step of the sweep, and each new value, was a layout change, so it drew the whole surface. Now it is a new picture of a box that does not move, and the frame draws only the track. The edges are snapped to device pixels as a laid-out box's are.
+- 5dc690b: A playing clip's seek bar moves without a layout change, so its frames are drawn in part on both renderers. The fill and thumb were laid out at the position, and every step of it (ten a second) was a layout change, which draws the whole surface. `Slider` has a new `paintedFill` prop that draws the fill and thumb at the value instead, on whole device pixels as a laid-out box is; `VideoControls` turns it on for the seek bar. A slider with its label hidden also stops giving the hidden label new text, which was laid out once a second for a seek bar.
+- 1307e17: Text that can be selected shows the I-beam under the pointer, as a paragraph does in a browser, unless a box around it sets a cursor of its own; before, only an editable did. `DatePicker` starts its weeks on the day the platform's locale does, Sunday in the US and Canada and Monday in most of Europe, where it always started on Monday; `weekStart` still overrides it, and `localeWeekStart(locale)` is exported.
+- 135ba41: `Toolbar` with `keepFocus`: a mouse press now chooses the tool, and opens ⋯, on the press itself. A press whose default is prevented is followed by no click, so tools did nothing under the mouse. ⋯ keeps focus where it was too. `onFocusChange` says when focus comes into the toolbar, its ⋯ menu included, and when it leaves, for a panel that stays open while its own controls have focus.
+- 55d4a7f: Applications can be translated. `createI18n` takes catalogs of ICU messages (plural, select, selectordinal, number, currency, date and time), typed by the source catalog with `defineMessages` and `Translations`, and `provideI18n` gives them to a subtree. `i18nFrom(ctx).message(id, values)` is a cell that follows the language and any cell argument. `setLocale` switches language while the app runs, and loads a catalog first, so the old language stays until the new one is ready. `i18n.direction` mirrors the root for Arabic and Hebrew. The built-in components read their own words (`Dismiss`, `Close`, `Previous page`, and the context menu) from the `I18n` they are placed under, and show English when none is provided. `componentMessages` is the English catalog to translate them from. `DatePicker` names days and months in that language unless its `locale` says otherwise. `gesso-framework/worker` has `defineMessages` and `formatMessage` for the data layer.
+- 49e5bb9: The rate, the loop and the volume of a video with sound now reach the sound. A `VideoClock` can have `setRate`, `setLoop` and `setVolume`. The clip gives them to the clock when it is ready and again each time the transport changes one. On a clock with `setLoop` the clip loops with its sound; on a clock without it the clip holds its last frame at the end. `audioClock` has all three and gives them to `AudioService` while its source is the one loaded, and again each time that source is loaded.
+
+  `AudioService` has `setRate` and `setLoop`, and `AudioState` has `rate`. The shell sends the element's rate in each sample, and the position moves on at that rate between samples. A `load` puts the rate back to 1 and the loop off, as a new source on an element does, and the load request now goes to the shell before the state changes, so a subscriber that answers the new source reaches the shell after it. `AudioRequest` has `rate` and `loop`, and `AudioElementLike` has `playbackRate` and `loop`.
+
+  `Video` draws its volume control when its `clock` has `setVolume`, as well as when it has `onVolume`.
+
+- d5cae5f: `AnimationService.waitsOn(clock)` says when the last wait on a clock (`after`) is due, as `endsOn` says when its last animation ends. A design tool's filmstrip reaches a toast's exit with it. A wait asked for with `after(ms, fire, { clock, fallback: true })`, an exit's safety net, is left out; Presence's and the overlays' own exit fallbacks are asked for that way.
+- Updated dependencies [a978fa8]
+- Updated dependencies [1e31083]
+- Updated dependencies [ae2cd97]
+- Updated dependencies [11adb0b]
+- Updated dependencies [11adb0b]
+- Updated dependencies [bf88d7b]
+- Updated dependencies [3028448]
+- Updated dependencies [fee3339]
+- Updated dependencies [dbf00da]
+- Updated dependencies [d5baf99]
+- Updated dependencies [4fd174b]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [428d174]
+- Updated dependencies [009bcd1]
+- Updated dependencies [497d734]
+- Updated dependencies [bf24788]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [902fd51]
+- Updated dependencies [0aeadf0]
+- Updated dependencies [ac4a8dd]
+- Updated dependencies [6a135b9]
+- Updated dependencies [0b322fb]
+- Updated dependencies [2b8ff6d]
+- Updated dependencies [5f15884]
+- Updated dependencies [9149554]
+- Updated dependencies [7539aa2]
+- Updated dependencies [e4618c1]
+- Updated dependencies [d883441]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [bed37d1]
+- Updated dependencies [7f93fc0]
+- Updated dependencies [37ff089]
+- Updated dependencies [457251a]
+- Updated dependencies [9c63d9a]
+- Updated dependencies [cb5b0fd]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [4f5fff4]
+- Updated dependencies [730bbec]
+- Updated dependencies [af8a271]
+- Updated dependencies [faf6c3d]
+- Updated dependencies [aa5c02b]
+- Updated dependencies [38a7c25]
+- Updated dependencies [a2525d7]
+- Updated dependencies [38a7c25]
+- Updated dependencies [7125117]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [38a7c25]
+- Updated dependencies [38a7c25]
+- Updated dependencies [954fec3]
+- Updated dependencies [eaa88b3]
+- Updated dependencies [bf31a52]
+- Updated dependencies [47b87fd]
+- Updated dependencies [38a7c25]
+- Updated dependencies [a437a6e]
+- Updated dependencies [38a7c25]
+- Updated dependencies [ab94f67]
+- Updated dependencies [8d8fc32]
+- Updated dependencies [a3912c6]
+- Updated dependencies [4102960]
+- Updated dependencies [c143005]
+- Updated dependencies [f7290b4]
+- Updated dependencies [6b7673e]
+- Updated dependencies [45bf642]
+- Updated dependencies [4facdb3]
+- Updated dependencies [c2eca7b]
+- Updated dependencies [38a7c25]
+- Updated dependencies [5875372]
+- Updated dependencies [a1b5bb6]
+- Updated dependencies [2d8fef8]
+- Updated dependencies [285463b]
+- Updated dependencies [a052a58]
+- Updated dependencies [9c63d9a]
+- Updated dependencies [9591cee]
+- Updated dependencies [37dd0d6]
+- Updated dependencies [11adb0b]
+- Updated dependencies [82f1f23]
+- Updated dependencies [03277ae]
+- Updated dependencies [04a60c9]
+- Updated dependencies [b3ac274]
+- Updated dependencies [a04c524]
+- Updated dependencies [02bbb11]
+- Updated dependencies [572d56b]
+- Updated dependencies [2128582]
+- Updated dependencies [87d5994]
+- Updated dependencies [54db07c]
+- Updated dependencies [299d929]
+- Updated dependencies [4c8b8b3]
+- Updated dependencies [2bfb9b6]
+- Updated dependencies [79a5d77]
+- Updated dependencies [32353aa]
+- Updated dependencies [867c52e]
+- Updated dependencies [3376865]
+- Updated dependencies [fd02f4f]
+- Updated dependencies [d2f22d3]
+- Updated dependencies [bda8608]
+- Updated dependencies [8976f73]
+- Updated dependencies [15761ed]
+- Updated dependencies [6d7e31b]
+- Updated dependencies [b7b0e07]
+- Updated dependencies [7d45c5d]
+- Updated dependencies [361f04e]
+- Updated dependencies [1307e17]
+- Updated dependencies [5f15884]
+- Updated dependencies [c048bfe]
+- Updated dependencies [f495c82]
+- Updated dependencies [55d4a7f]
+- Updated dependencies [135076f]
+- Updated dependencies [3fd5492]
+- Updated dependencies [49e5bb9]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [d5cae5f]
+- Updated dependencies [7339450]
+- Updated dependencies [21f49a9]
+- Updated dependencies [5f15884]
+- Updated dependencies [57dd3e0]
+  - gesso-core@0.10.0
+  - gesso-framework@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

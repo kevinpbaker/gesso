@@ -1,5 +1,106 @@
 # gesso-electrobun
 
+## 0.10.0
+
+### Minor Changes
+
+- ae2cd97: An AI agent's `@confirm` command is put to the person in their own words, on the app's own screen, and an agent can tell a no from nobody being asked.
+
+  - **Wording.** Text after the tag is the question, with `{parameter}` for an argument: `@confirm Delete the note {id}?`. For wording from the data, `serve(token, { confirm: { remove: id => ({ title, detail, action }) } })` (and `useChannel`'s `source`) words each command's question on the thread that owns the data. `AgentConfirmation` gains `question` and `agent`, the client's own name from MCP's `clientInfo`, which `mcpHandler` and the dev server now pass through.
+  - **In-app dialog.** `renderRoot(App).useAgentConfirm(ask)` (and the single-thread builder's) asks on the canvas before the page's `window.confirm`. `gesso-components` adds `agentConfirmDialog()`, drawn with `Dialog`, and new projects use it.
+  - **Answers.** `confirm` may answer `'approved' | 'declined' | 'unavailable'` or `{ unavailable: why }`, as well as a boolean. A hidden window, a browser that suppressed its dialog, an in-app question unanswered for `AGENT_CONFIRM_MS` (110 s) and an app with no way to ask now tell the agent that nobody could be asked and why, where they used to say the person declined or hold the call until it timed out.
+  - `messageBoxConfirm` in `gesso-electrobun` shows the question, its detail and which agent asks, with the question's own word on its button.
+
+### Patch Changes
+
+- e7e0e70: The screen tools answer with less. `ui_snapshot` takes `ref` (a control and what is in it), `within` (what is under each control or group whose name has these words, ignoring case) and `role` (only the controls of that role), alone or together; without them it reads the whole window as before. `ui_press`, `ui_type`, `ui_focus` and `ui_key` now answer with what changed since the outline the agent's MCP session last read: each changed line with the lines it is under, the control acted on, what has focus and a `Gone:` line, up to 120 lines. With nothing read before, they answer with the dialog, menu or list open on top, else the whole window, and `full: true` gives the whole outline. While a modal layer is open, what is behind it is left out of the outline and a control there is refused, as it takes no input from a person either.
+
+  `render_frame` sends its PNG once, as the image. Its structured content no longer carries the same PNG in base64 as `data`, which went over some clients' limits at scale 2; it carries `bytes`, the PNG's size, instead. Through WebMCP, which has no image blocks, the picture is still in the structured answer.
+
+  `AgentCallContext` has a new `session`, the MCP session a call belongs to, and relays name it in `_meta` under the new `AGENT_SESSION_META` (`gesso/session`), as they name the agent under `AGENT_META`. The Electrobun screen relay now passes the caller on to the window, so a screen action asks the person in the agent's name there too.
+
+- 367486e: `drawAtDisplayRate(window.webview.ptr, ffi)` from `gesso-electrobun/desktop` lets a window's page draw at the display's own rate on macOS. WebKit holds a page near 60 frames a second even on a 120 Hz display, so a Gesso app's scrolling, zooming and dragging moved at half the screen's rate there. It turns WebKit's `PreferPageRenderingUpdatesNear60FPSEnabled` flag off in the web view's preferences, through `bun:ffi`, which the caller passes, and says why when it cannot.
+- Updated dependencies [a978fa8]
+- Updated dependencies [1e31083]
+- Updated dependencies [ae2cd97]
+- Updated dependencies [11adb0b]
+- Updated dependencies [11adb0b]
+- Updated dependencies [bf88d7b]
+- Updated dependencies [3028448]
+- Updated dependencies [fee3339]
+- Updated dependencies [dbf00da]
+- Updated dependencies [d5baf99]
+- Updated dependencies [4fd174b]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [428d174]
+- Updated dependencies [bf24788]
+- Updated dependencies [902fd51]
+- Updated dependencies [0aeadf0]
+- Updated dependencies [6a135b9]
+- Updated dependencies [0b322fb]
+- Updated dependencies [2b8ff6d]
+- Updated dependencies [5f15884]
+- Updated dependencies [9149554]
+- Updated dependencies [7539aa2]
+- Updated dependencies [d883441]
+- Updated dependencies [7f93fc0]
+- Updated dependencies [37ff089]
+- Updated dependencies [457251a]
+- Updated dependencies [9c63d9a]
+- Updated dependencies [cb5b0fd]
+- Updated dependencies [4f5fff4]
+- Updated dependencies [faf6c3d]
+- Updated dependencies [aa5c02b]
+- Updated dependencies [38a7c25]
+- Updated dependencies [a2525d7]
+- Updated dependencies [38a7c25]
+- Updated dependencies [7125117]
+- Updated dependencies [38a7c25]
+- Updated dependencies [38a7c25]
+- Updated dependencies [954fec3]
+- Updated dependencies [eaa88b3]
+- Updated dependencies [bf31a52]
+- Updated dependencies [47b87fd]
+- Updated dependencies [38a7c25]
+- Updated dependencies [a437a6e]
+- Updated dependencies [38a7c25]
+- Updated dependencies [8d8fc32]
+- Updated dependencies [a3912c6]
+- Updated dependencies [4102960]
+- Updated dependencies [c143005]
+- Updated dependencies [f7290b4]
+- Updated dependencies [6b7673e]
+- Updated dependencies [4facdb3]
+- Updated dependencies [38a7c25]
+- Updated dependencies [9591cee]
+- Updated dependencies [37dd0d6]
+- Updated dependencies [11adb0b]
+- Updated dependencies [82f1f23]
+- Updated dependencies [03277ae]
+- Updated dependencies [04a60c9]
+- Updated dependencies [b3ac274]
+- Updated dependencies [a04c524]
+- Updated dependencies [299d929]
+- Updated dependencies [2bfb9b6]
+- Updated dependencies [79a5d77]
+- Updated dependencies [32353aa]
+- Updated dependencies [867c52e]
+- Updated dependencies [3376865]
+- Updated dependencies [d2f22d3]
+- Updated dependencies [8976f73]
+- Updated dependencies [15761ed]
+- Updated dependencies [6d7e31b]
+- Updated dependencies [b7b0e07]
+- Updated dependencies [c048bfe]
+- Updated dependencies [f495c82]
+- Updated dependencies [55d4a7f]
+- Updated dependencies [135076f]
+- Updated dependencies [3fd5492]
+- Updated dependencies [49e5bb9]
+- Updated dependencies [e7e0e70]
+- Updated dependencies [d5cae5f]
+  - gesso-framework@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

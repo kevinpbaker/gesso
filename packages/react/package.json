@@ -1,6 +1,6 @@
 {
   "name": "gesso-react",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Mount a Gesso app inside a React app, one panel at a time: a component for the surface and a hook for the channels it reads.",
   "license": "MIT",
   "author": "Kevin Baker",
