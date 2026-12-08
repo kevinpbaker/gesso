@@ -1011,7 +1011,12 @@ function markKept(entry: Raster): void {
     putImageData?: (pixels: unknown, x: number, y: number) => void;
   };
   const { createImageData, putImageData } = raw;
-  if (entry.canvasWidth < 1 || entry.canvasHeight < 1 || typeof createImageData !== 'function' || typeof putImageData !== 'function') {
+  if (
+    entry.canvasWidth < 1 ||
+    entry.canvasHeight < 1 ||
+    typeof createImageData !== 'function' ||
+    typeof putImageData !== 'function'
+  ) {
     return;
   }
   // Written as it is, past any transform, clip or blend the paint left set. A canvas that will not

@@ -521,7 +521,21 @@ describe('Presence and presses', () => {
         Box({ key: 'page', label: 'page', width: percent(100), height: percent(100) }),
         createComponent(Presence, {
           children: open.pipe(
-            map(shown => (shown ? [Box({ key: 'panel', label: 'panel', position: 'absolute', right: 0, top: 0, width: 100, height: percent(100) })] : []))
+            map(shown =>
+              shown
+                ? [
+                    Box({
+                      key: 'panel',
+                      label: 'panel',
+                      position: 'absolute',
+                      right: 0,
+                      top: 0,
+                      width: 100,
+                      height: percent(100)
+                    })
+                  ]
+                : []
+            )
           )
         })
       ),
@@ -529,7 +543,9 @@ describe('Presence and presses', () => {
     );
     drain(mounted);
     const inspection = mounted.runtime.services.get(InspectionService);
-    const hitTester = (mounted.runtime as unknown as { hitTester: { hitTest(x: number, y: number): { node: UiNode } | null } }).hitTester;
+    const hitTester = (
+      mounted.runtime as unknown as { hitTester: { hitTest(x: number, y: number): { node: UiNode } | null } }
+    ).hitTester;
     const labelAt = (x: number, y: number) => ({
       top: inspection.nodesAt(x, y)[0]?.properties.get('label'),
       pressed: hitTester.hitTest(x, y)?.node.properties.get('label')

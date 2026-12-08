@@ -273,7 +273,7 @@ describe('kept subtrees (rasterize)', () => {
 
   describe('a page shown again', () => {
     /** Gives each kept canvas pixels to read: its marker, until a browser takes the canvas back. */
-    function withPixels(): ((canvas: FakeCanvas) => void) {
+    function withPixels(): (canvas: FakeCanvas) => void {
       const marks = new Map<FakeCanvas, number>();
       for (const canvas of canvases) {
         Object.assign(canvas.context, {

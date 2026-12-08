@@ -237,7 +237,10 @@ describe('pictureListener', () => {
     const mount = mountRuntime(
       Box(
         { width: 800, height: 600 },
-        Box({ width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) }, Text({ text: ticks }))
+        Box(
+          { width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) },
+          Text({ text: ticks })
+        )
       )
     );
     mount.frame();
@@ -267,7 +270,13 @@ describe('pictureListener', () => {
         Box(
           { position: 'absolute', left: 0, top: 0, transform: scale.pipe(map(s => ({ scaleX: s, scaleY: s }))) },
           Box(
-            { width: 390, height: 300, rasterize: true, holdUnseen: { belowScale: 0.25 }, pictureListener: state => told.push(state) },
+            {
+              width: 390,
+              height: 300,
+              rasterize: true,
+              holdUnseen: { belowScale: 0.25 },
+              pictureListener: state => told.push(state)
+            },
             Text({ text: ticks })
           )
         )
@@ -300,7 +309,10 @@ describe('pictureListener', () => {
     const mount = mountRuntime(
       Box(
         { width: 800, height: 600 },
-        Box({ width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) }, Text({ text: 'tick 0' }))
+        Box(
+          { width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) },
+          Text({ text: 'tick 0' })
+        )
       )
     );
     mount.frame();
