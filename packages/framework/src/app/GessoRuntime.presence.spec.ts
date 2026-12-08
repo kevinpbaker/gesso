@@ -10,6 +10,7 @@ import { RouterOutlet } from '../router/RouterOutlet';
 import { RouterService } from '../router/RouterService';
 import type { Inputs } from '../FunctionComponent';
 import type { OutletProps } from '../router/RouteDefinition';
+import { InspectionService } from './InspectionService';
 import { mountRuntime, type MountedRuntime } from './RuntimeTestUtils';
 
 /**
@@ -506,5 +507,43 @@ describe('Presence, on its first build', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe('Presence and presses', () => {
+  it('takes no press itself: the page under it is pressed, and what it shows is', () => {
+    // A screen with its sheets' Presence over the page, as an overlay
+    // host is: empty, and then showing a small panel at the right.
+    const open = internalState(false);
+    const mounted = mountRuntime(
+      Box(
+        { width: 400, height: 300, position: 'relative' },
+        Box({ key: 'page', label: 'page', width: percent(100), height: percent(100) }),
+        createComponent(Presence, {
+          children: open.pipe(
+            map(shown => (shown ? [Box({ key: 'panel', label: 'panel', position: 'absolute', right: 0, top: 0, width: 100, height: percent(100) })] : []))
+          )
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    drain(mounted);
+    const inspection = mounted.runtime.services.get(InspectionService);
+    const hitTester = (mounted.runtime as unknown as { hitTester: { hitTest(x: number, y: number): { node: UiNode } | null } }).hitTester;
+    const labelAt = (x: number, y: number) => ({
+      top: inspection.nodesAt(x, y)[0]?.properties.get('label'),
+      pressed: hitTester.hitTest(x, y)?.node.properties.get('label')
+    });
+
+    // Empty, the Presence's own box fills the screen over the page: it
+    // must not be what a press, or an editor's pick, lands on.
+    expect(labelAt(100, 100)).toEqual({ top: 'page', pressed: 'page' });
+
+    open.value = true;
+    drain(mounted);
+    // Showing a child, its layer fills the screen too: beside the
+    // child the page is still pressed; on it, the child is.
+    expect(labelAt(100, 100)).toEqual({ top: 'page', pressed: 'page' });
+    expect(labelAt(350, 100)).toEqual({ top: 'panel', pressed: 'panel' });
   });
 });

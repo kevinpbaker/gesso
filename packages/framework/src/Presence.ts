@@ -155,6 +155,9 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
         top: 0,
         width: percent(100),
         height: percent(100),
+        // Every layer fills the container, whatever its child covers: a
+        // press beside the child is for what is under the Presence.
+        hitTestable: false,
         // Each layer is its own top layer. A `lift`ed element inside a
         // child escapes whatever clips it within that child, and stops
         // there: without this it would be painted over every layer,
@@ -192,7 +195,11 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
       // above, which is usually the whole screen.
       position: 'relative',
       width: inputs.width.value ?? percent(100),
-      height: inputs.height.value ?? percent(100)
+      height: inputs.height.value ?? percent(100),
+      // It fills its parent and draws nothing: over a page, as a sheet's
+      // or a toast's host is, it would take every press the page should
+      // (and an editor's every pick). What it shows takes them.
+      hitTestable: false
     },
     layers as Observable<readonly UiChild[]>
   );
