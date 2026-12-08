@@ -1,11 +1,12 @@
 /**
- * A wheel pan, moved on the page's frames at the speed the input moved,
- * rather than by whatever deltas reached each frame.
+ * A pan, by the wheel or by dragging, moved on the page's frames at the
+ * speed the input moved, rather than by whatever deltas reached each
+ * frame.
  *
- * Wheel events do not come on the display's clock. A trackpad's come at
- * its own rate (and macOS's momentum events near 60 a second), a mouse's
- * at 125 or so, and the engine hands the page those that arrived since
- * the last frame. Applied as they come, a 120 Hz frame moves by none, one
+ * Input does not come on the display's clock. A trackpad's wheel events
+ * come at its own rate (and macOS's momentum events near 60 a second), a
+ * mouse's wheel and moves at 125 or more, and the engine hands the page
+ * those that arrived since the last frame. Applied as they come, a 120 Hz frame moves by none, one
  * or two events' worth: at 125 Hz input, one frame in eight moves 0× or
  * 2× its share; at 60 Hz input, every other frame stands still. The pan
  * jumps, though no frame is dropped.

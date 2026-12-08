@@ -90,6 +90,46 @@ describe('SurfaceHost drag', () => {
     expect(cameraOnNextPress()).toEqual({ x: 20, y: 15 });
   });
 
+  it('moves a drag on the frames by even steps, though the moves come at their own rate', () => {
+    const frames: ((time: number) => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: (time: number) => void) => frames.push(callback));
+    canvas.fire('pointerdown', pointer(0, 0, 1));
+    host.command({ kind: 'drag', id: 'board' });
+    // A 125 Hz mouse moving 1 px a ms, its moves reaching the page 3 ms after their time; frames at 165 Hz.
+    const frame = 1000 / 165;
+    const xs: number[] = [];
+    let next = 8;
+    for (let time = frame; time < 600; time += frame) {
+      while (next + 3 <= time && next < 500) {
+        fakeWindow.fire('pointermove', { ...pointer(next, 0, 1), timeStamp: next });
+        next += 8;
+      }
+      posted = [];
+      for (const run of frames.splice(0)) {
+        run(time);
+      }
+      const report = posted.find(message => message.type === 'surfaceCamera');
+      xs.push(report === undefined ? (xs[xs.length - 1] ?? 0) : report.camera.x);
+    }
+    const steps = xs.slice(1).map((x, index) => x - xs[index]!);
+    // Past the first frames, while the delay finds its level, and before the end. The moves drift against the
+    // frames, so the delay creeps up a little now and then: a step 4% short, where as they came one in four was 0.
+    for (const step of steps.slice(30, 70)) {
+      expect(step / frame).toBeGreaterThan(0.95);
+      expect(step / frame).toBeLessThan(1.05);
+    }
+    // All of it, once the moves stop.
+    expect(xs[xs.length - 1]).toBe(next - 8);
+  });
+
+  it('lands a pan still coming in on a press', () => {
+    canvas.fire('pointerdown', pointer(10, 10, 1));
+    host.command({ kind: 'drag', id: 'board' });
+    fakeWindow.fire('pointermove', { ...pointer(30, 25, 1), timeStamp: 5 });
+    fakeWindow.fire('pointerup', pointer(30, 25, 0));
+    expect(cameraOnNextPress()).toEqual({ x: 20, y: 15 });
+  });
+
   it('starts no drag when the press is up before the worker asks for one', () => {
     canvas.fire('pointerdown', pointer(10, 10, 1));
     fakeWindow.fire('pointerup', pointer(10, 10, 0));

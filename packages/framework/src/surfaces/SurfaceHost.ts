@@ -119,6 +119,10 @@ export class SurfaceHost {
     const onDown = (event: PointerEvent): void => {
       this.lastDown = { x: event.clientX, y: event.clientY };
       this.pressed = true;
+      // A press stops a pan still coming in (see `PanResampler`): it lands where the pan was going.
+      for (const surface of this.surfaces.values()) {
+        this.flushPan(surface);
+      }
       // Before the press reaches the worker, on the same channel: it is hit against the camera shown, not the last one reported.
       this.report();
     };
@@ -330,7 +334,7 @@ export class SurfaceHost {
       surface.options = command;
       this.requestDraw();
     } else if (command.kind === 'set') {
-      surface.wheelPan.reset();
+      surface.pan.reset();
       surface.camera = command.camera;
       this.moved(surface);
     } else if (command.kind === 'drag' && this.lastDown !== null && this.pressed) {
@@ -396,7 +400,7 @@ export class SurfaceHost {
       this.zoomAt(at.surface, at.x, at.y, Math.exp(step));
     } else {
       // Moved on the frames, at the input's speed: applied as it comes, a frame moves by none, one or two events.
-      at.surface.wheelPan.push(event.timeStamp, -event.deltaX * unit, -event.deltaY * unit);
+      at.surface.pan.push(event.timeStamp, -event.deltaX * unit, -event.deltaY * unit);
       this.requestDraw();
     }
   }
@@ -437,16 +441,16 @@ export class SurfaceHost {
       this.dragging = null;
       return;
     }
-    this.flushWheelPan(drag.surface);
-    const camera = drag.surface.camera;
-    drag.surface.camera = {
-      ...camera,
-      x: camera.x + event.clientX - drag.x,
-      y: camera.y + event.clientY - drag.y
-    };
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    this.moved(drag.surface);
+    // Moved on the frames at the pointer's speed, as a wheel pan is: a mouse's moves come at its own rate, not
+    // the display's. Each sample the engine merged into this move counts, at its own time.
+    const samples = event.getCoalescedEvents?.() ?? [];
+    for (const sample of samples.length > 0 ? samples : [event]) {
+      const time = Number.isFinite(sample.timeStamp) ? sample.timeStamp : performance.now();
+      drag.surface.pan.push(time, sample.clientX - drag.x, sample.clientY - drag.y);
+      drag.x = sample.clientX;
+      drag.y = sample.clientY;
+    }
+    this.requestDraw();
   }
 
   /** Finds what a hover move is over and outlines it on this frame (see `PageHover`). */
@@ -486,29 +490,29 @@ export class SurfaceHost {
     this.moved(surface);
   }
 
-  /** What a wheel pan has not shown yet, now: before a zoom or a drag moves the camera from where it is. */
-  private flushWheelPan(surface: HostSurface): void {
-    const { dx, dy } = surface.wheelPan.flush();
+  /** What a pan has not shown yet, now: before a zoom moves the camera from where it is, or on a press. */
+  private flushPan(surface: HostSurface): void {
+    const { dx, dy } = surface.pan.flush();
     if (dx !== 0 || dy !== 0) {
       this.panBy(surface, dx, dy);
     }
   }
 
-  /** Each surface's wheel pan, moved to where its input was one input interval before this frame. */
-  private stepWheelPans(frameTime: number): void {
+  /** Each surface's pan, moved along its input's path to this frame's point (see `PanResampler`). */
+  private stepPans(frameTime: number): void {
     for (const surface of this.surfaces.values()) {
-      const { dx, dy } = surface.wheelPan.take(frameTime);
+      const { dx, dy } = surface.pan.take(frameTime);
       if (dx !== 0 || dy !== 0) {
         this.panBy(surface, dx, dy);
       }
-      if (surface.wheelPan.pending) {
+      if (surface.pan.pending) {
         this.requestDraw();
       }
     }
   }
 
   private zoomAt(surface: HostSurface, x: number, y: number, factor: number): void {
-    this.flushWheelPan(surface);
+    this.flushPan(surface);
     const camera = surface.camera;
     const scale = Math.min(surface.options.maxScale, Math.max(surface.options.minScale, camera.scale * factor));
     const ratio = scale / camera.scale;
@@ -562,7 +566,7 @@ export class SurfaceHost {
         },
         unreported: false,
         stillTimer: undefined,
-        wheelPan: new PanResampler()
+        pan: new PanResampler()
       };
       this.surfaces.set(id, surface);
     }
@@ -573,7 +577,7 @@ export class SurfaceHost {
     if (this.frame === 0) {
       this.frame = requestAnimationFrame(time => {
         this.frame = 0;
-        this.stepWheelPans(time);
+        this.stepPans(time);
         this.draw();
       });
     }
@@ -859,8 +863,8 @@ function strokeOutline(
 interface HostSurface extends ReportedSurface {
   box: SurfaceBoxUpdate | null;
   options: SurfaceOptions;
-  /** Its wheel pan, moved on the frames at the input's speed (see `PanResampler`). */
-  readonly wheelPan: PanResampler;
+  /** Its wheel and drag pans, moved on the frames at the input's speed (see `PanResampler`). */
+  readonly pan: PanResampler;
 }
 
 interface HostLayer {
