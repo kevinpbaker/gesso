@@ -3549,9 +3549,17 @@ interface SvgDocument {
   readonly width: number;
   readonly height: number;
   readonly viewBox: SvgRect;
+  readonly aspect: SvgAspect;
   readonly ids: ReadonlyMap<string, SvgXmlElement>;
   readonly rules: readonly SvgStyleRule[];
   readonly unsupported: readonly string[];
+}
+interface SvgAspect {
+  readonly align: {
+    readonly x: number;
+    readonly y: number;
+  } | null;
+  readonly slice: boolean;
 }
 interface SvgRect {
   readonly x: number;

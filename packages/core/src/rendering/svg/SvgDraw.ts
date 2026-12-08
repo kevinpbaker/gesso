@@ -6,12 +6,15 @@ import { tracePathData } from '../PaintPathData';
 import type { PaintBox, PaintFillRule, PaintLineCap, PaintLineJoin, PaintSurface, UiPaint } from '../PaintSurface';
 import {
   dropShadowOf,
+  fitViewBox,
   localName,
   numbersIn,
   parseDeclarations,
+  parseAspect,
   parseViewBox,
   referencedId,
   selectorMatches,
+  type SvgAspect,
   type SvgDocument,
   type SvgRect
 } from './SvgDocument';
@@ -45,32 +48,42 @@ export function drawSvg(
 ): void {
   const { viewBox } = document;
   const fit = options.fit ?? 'contain';
-  let scaleX = box.width / viewBox.width;
-  let scaleY = box.height / viewBox.height;
+  // An <img> of an SVG fits the file's own size into the box, as it fits a bitmap: that is the SVG's viewport. The
+  // viewBox is then placed in the viewport by `preserveAspectRatio`, and what falls outside the viewport is cut off.
+  // So a viewBox narrower than the file's size, with drawing past its sides, is drawn whole and so is what is past it.
+  // `fill` stretches the viewBox to the box, as it always has here.
+  let viewport: SvgRect = { x: 0, y: 0, width: box.width, height: box.height };
   if (fit !== 'fill') {
-    const contain = Math.min(scaleX, scaleY);
-    const natural = document.width / viewBox.width;
-    const uniform =
+    const contain = Math.min(box.width / document.width, box.height / document.height);
+    const scale =
       fit === 'cover'
-        ? Math.max(scaleX, scaleY)
+        ? Math.max(box.width / document.width, box.height / document.height)
         : fit === 'none'
-          ? natural
+          ? 1
           : fit === 'scale-down'
-            ? Math.min(contain, natural)
+            ? Math.min(contain, 1)
             : contain;
-    scaleX = uniform;
-    scaleY = uniform;
+    const width = document.width * scale;
+    const height = document.height * scale;
+    viewport = { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height };
   }
   surface.save();
-  if (fit === 'cover' || fit === 'none') {
-    // Drawn past the box on one axis, which the box cuts off as an
-    // `<img>` cuts off a covering picture.
+  if (!sameRect(viewport, { x: 0, y: 0, width: box.width, height: box.height })) {
+    // The viewport cuts off what is drawn past it, and the box what is past the box (a covering picture).
+    const left = Math.max(0, viewport.x);
+    const top = Math.max(0, viewport.y);
     surface.beginPath();
-    surface.rect(0, 0, box.width, box.height);
+    surface.rect(
+      left,
+      top,
+      Math.min(box.width, viewport.x + viewport.width) - left,
+      Math.min(box.height, viewport.y + viewport.height) - top
+    );
     surface.clip();
   }
-  surface.translate((box.width - viewBox.width * scaleX) / 2, (box.height - viewBox.height * scaleY) / 2);
-  surface.scale(scaleX, scaleY);
+  const placed = fitViewBox(viewBox, viewport, fit === 'fill' ? STRETCH : document.aspect);
+  surface.translate(placed.x, placed.y);
+  surface.scale(placed.scaleX, placed.scaleY);
   surface.translate(-viewBox.x, -viewBox.y);
   const context: Context = { document, surface, currentColor: options.color ?? 'currentColor', using: new Set() };
   // The root's own presentation attributes are inherited like any
@@ -82,6 +95,15 @@ export function drawSvg(
     context
   );
   surface.restore();
+}
+
+/** `preserveAspectRatio="none"`. */
+const STRETCH: SvgAspect = { align: null, slice: false };
+
+/** Whether two rectangles are the same, to a hundredth of a pixel. */
+function sameRect(a: SvgRect, b: SvgRect): boolean {
+  const near = (p: number, q: number) => Math.abs(p - q) < 0.01;
+  return near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height);
 }
 
 const paints = new WeakMap<SvgDocument, Map<string, UiPaint>>();
@@ -503,9 +525,13 @@ function drawNested(element: SvgXmlElement, style: Style, viewport: SvgRect, con
   const viewBox = parseViewBox(element.attributes.viewBox);
   surface.translate(x, y);
   if (viewBox !== undefined) {
-    const scale = Math.min(width / viewBox.width, height / viewBox.height);
-    surface.translate((width - viewBox.width * scale) / 2, (height - viewBox.height * scale) / 2);
-    surface.scale(scale, scale);
+    const placed = fitViewBox(
+      viewBox,
+      { x: 0, y: 0, width, height },
+      parseAspect(element.attributes.preserveAspectRatio)
+    );
+    surface.translate(placed.x, placed.y);
+    surface.scale(placed.scaleX, placed.scaleY);
     surface.translate(-viewBox.x, -viewBox.y);
   }
   drawChildren(element, style, viewBox ?? { x: 0, y: 0, width, height }, context);

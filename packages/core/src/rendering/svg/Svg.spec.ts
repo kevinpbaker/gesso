@@ -64,6 +64,11 @@ describe('reading the file', () => {
     expect(parseSvg('<svg width="1in" height="72pt"/>')).toMatchObject({ width: 96, height: 96 });
   });
 
+  it('takes a missing width or height from the other and the viewBox', () => {
+    expect(parseSvg('<svg width="44" viewBox="0 0 18 32"/>')).toMatchObject({ width: 44, height: (44 * 32) / 18 });
+    expect(parseSvg('<svg height="64" viewBox="0 0 18 32"/>')).toMatchObject({ width: 36, height: 64 });
+  });
+
   it('says what it cannot draw, once each', () => {
     const document = parseSvg(
       '<svg viewBox="0 0 10 10"><image/><image/><rect filter="url(#f)"/><text><textPath>A</textPath></text></svg>'
@@ -157,6 +162,50 @@ describe('drawing it', () => {
     expect(only(cover, 'scale', 'clip')).toEqual([
       { op: 'clip', rule: 'nonzero' },
       { op: 'scale', x: 4, y: 4 }
+    ]);
+  });
+
+  it('fits its own width and height into the box, then the viewBox into that, as an <img> of it does', () => {
+    // HighGuide's flame: a 44 square whose viewBox is a narrow strip of it, with the stroke past the strip's sides.
+    // A browser fits the square into the box, so the strip is drawn whole and the stroke past it shows.
+    const flame = '<svg width="44" height="44" viewBox="12 8 18 32"><path d="M5 8H37"/></svg>';
+    for (const fit of ['cover', 'contain'] as const) {
+      const ops = draw(flame, { width: 20, height: 20 }, { fit });
+      expect(only(ops, 'translate', 'scale', 'clip')).toEqual([
+        { op: 'translate', x: 4.375, y: 0 },
+        { op: 'scale', x: 0.625, y: 0.625 },
+        { op: 'translate', x: -12, y: -8 }
+      ]);
+    }
+    // At its own size the square is 44, centred, and what is past it is cut off, as its viewport cuts it.
+    const natural = draw(flame, { width: 60, height: 60 }, { fit: 'none' });
+    expect(only(natural, 'rect', 'clip', 'scale')).toEqual([
+      { op: 'rect', x: 8, y: 8, width: 44, height: 44 },
+      { op: 'clip', rule: 'nonzero' },
+      { op: 'scale', x: 1.375, y: 1.375 }
+    ]);
+  });
+
+  it('places the viewBox in its viewport as preserveAspectRatio says', () => {
+    const square = (aspect: string) =>
+      `<svg width="40" height="40" viewBox="0 0 20 10" preserveAspectRatio="${aspect}"/>`;
+    const fitted = (aspect: string) =>
+      only(draw(square(aspect), { width: 40, height: 40 }), 'translate', 'scale').slice(0, 2);
+    expect(fitted('xMinYMin meet')).toEqual([
+      { op: 'translate', x: 0, y: 0 },
+      { op: 'scale', x: 2, y: 2 }
+    ]);
+    expect(fitted('xMaxYMax')).toEqual([
+      { op: 'translate', x: 0, y: 20 },
+      { op: 'scale', x: 2, y: 2 }
+    ]);
+    expect(fitted('xMidYMid slice')).toEqual([
+      { op: 'translate', x: -20, y: 0 },
+      { op: 'scale', x: 4, y: 4 }
+    ]);
+    expect(fitted('none')).toEqual([
+      { op: 'translate', x: 0, y: 0 },
+      { op: 'scale', x: 2, y: 4 }
     ]);
   });
 

@@ -26,6 +26,8 @@ export interface SvgDocument {
   readonly height: number;
   /** The region of the drawing's own coordinates that fills that size. */
   readonly viewBox: SvgRect;
+  /** How the viewBox is placed in that size when their shapes differ: its `preserveAspectRatio`. */
+  readonly aspect: SvgAspect;
   /** Every element with an `id`, for `<use>`, gradients, clip paths, masks and filters. */
   readonly ids: ReadonlyMap<string, SvgXmlElement>;
   /** The rules of its `<style>` elements, in document order. */
@@ -37,6 +39,62 @@ export interface SvgDocument {
    * is a `mask` that names something other than a `<mask>`.
    */
   readonly unsupported: readonly string[];
+}
+
+/**
+ * A `preserveAspectRatio`: where the viewBox sits in a viewport of another shape (0 the start, 0.5 the middle, 1 the
+ * end of each axis), and whether it is scaled to fit inside (`meet`) or to cover (`slice`). `align` is null for
+ * `none`, which stretches the viewBox to the viewport.
+ */
+export interface SvgAspect {
+  readonly align: { readonly x: number; readonly y: number } | null;
+  readonly slice: boolean;
+}
+
+/** `xMidYMid meet`, SVG's default. */
+export const DEFAULT_ASPECT: SvgAspect = { align: { x: 0.5, y: 0.5 }, slice: false };
+
+const ALIGN_PART: Readonly<Record<string, number>> = { Min: 0, Mid: 0.5, Max: 1 };
+
+/** A `preserveAspectRatio` value, or the default for one that is absent or not one. */
+export function parseAspect(value: string | undefined): SvgAspect {
+  const words = (value ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(word => word !== 'defer');
+  const [align, meetOrSlice] = words;
+  const slice = meetOrSlice === 'slice';
+  if (align === 'none') {
+    return { align: null, slice: false };
+  }
+  const parts = align === undefined ? null : /^x(Min|Mid|Max)Y(Min|Mid|Max)$/.exec(align);
+  if (parts === null) {
+    return slice ? { ...DEFAULT_ASPECT, slice } : DEFAULT_ASPECT;
+  }
+  return { align: { x: ALIGN_PART[parts[1]!]!, y: ALIGN_PART[parts[2]!]! }, slice };
+}
+
+/**
+ * Fits a viewBox into a viewport as `preserveAspectRatio` says: where its top left goes and how much each axis is
+ * scaled.
+ */
+export function fitViewBox(
+  viewBox: SvgRect,
+  viewport: SvgRect,
+  aspect: SvgAspect
+): { x: number; y: number; scaleX: number; scaleY: number } {
+  const scaleX = viewport.width / viewBox.width;
+  const scaleY = viewport.height / viewBox.height;
+  if (aspect.align === null) {
+    return { x: viewport.x, y: viewport.y, scaleX, scaleY };
+  }
+  const scale = aspect.slice ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
+  return {
+    x: viewport.x + (viewport.width - viewBox.width * scale) * aspect.align.x,
+    y: viewport.y + (viewport.height - viewBox.height * scale) * aspect.align.y,
+    scaleX: scale,
+    scaleY: scale
+  };
 }
 
 export interface SvgRect {
@@ -122,13 +180,25 @@ export function parseSvg(source: string): SvgDocument {
   }
 
   const viewBox = parseViewBox(root.attributes.viewBox);
-  const width = absoluteLength(root.attributes.width) ?? viewBox?.width ?? 300;
-  const height = absoluteLength(root.attributes.height) ?? viewBox?.height ?? 150;
+  // A missing side is the other at the viewBox's proportions, as a browser sizes an <img> of the file.
+  const givenWidth = absoluteLength(root.attributes.width);
+  const givenHeight = absoluteLength(root.attributes.height);
+  const width =
+    givenWidth ??
+    (givenHeight !== undefined && viewBox !== undefined
+      ? (givenHeight * viewBox.width) / viewBox.height
+      : (viewBox?.width ?? 300));
+  const height =
+    givenHeight ??
+    (givenWidth !== undefined && viewBox !== undefined
+      ? (givenWidth * viewBox.height) / viewBox.width
+      : (viewBox?.height ?? 150));
   return {
     root,
     width,
     height,
     viewBox: viewBox ?? { x: 0, y: 0, width, height },
+    aspect: parseAspect(root.attributes.preserveAspectRatio),
     ids,
     rules,
     unsupported: [...unsupported]
