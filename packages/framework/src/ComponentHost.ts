@@ -344,6 +344,7 @@ export class ComponentHost<P extends Record<string, unknown> = Record<string, un
       if (cell === undefined) {
         cell = new InputCell<unknown>(undefined);
         cell.label = `${this.element.tag}.${name}`;
+        cell.writtenAt = this.element.source;
         this.functionalCells.set(name, cell);
         this.applyInput(name, cell, this.providedFor(name), true);
       }

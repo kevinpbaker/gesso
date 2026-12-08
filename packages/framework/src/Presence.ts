@@ -64,6 +64,16 @@ export interface PresenceProps {
   /** Where a child starts when it appears. Omitted means it just appears. */
   enter?: MotionStateInput;
   /**
+   * `false` — the children there when the `Presence` is built are
+   * simply there, without their `enter`; only a child that appears
+   * later enters. What a screen that opens with its sheet already up
+   * wants: the sheet is on show, not arriving. `true` (the default)
+   * plays the `enter` for every child, the first ones too.
+   *
+   * Read once, as the `Presence` is built.
+   */
+  initial?: boolean;
+  /**
    * Where a child goes as it leaves. Omitted means it just goes, on
    * the frame it stops being asked for, exactly as it did before this
    * component existed.
@@ -119,12 +129,20 @@ export interface PresenceProps {
 export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): UiChild {
   const kept = keptWhileLeaving(ctx, {
     children: inputs.children,
-    hasExit: () => inputs.exit.value !== undefined,
-    mode: () => inputs.mode.value,
-    exitTimeout: () => inputs.exitTimeout.value,
+    // `getValue`, not `.value`: this is read again on every change of
+    // the children, so it is never a snapshot of the first `exit`.
+    hasExit: () => inputs.exit.getValue() !== undefined,
+    mode: () => inputs.mode.getValue(),
+    exitTimeout: () => inputs.exitTimeout.getValue(),
     // Departing children first, drawn in that order unless `leaving` is `over`.
     place: 'first'
   });
+
+  // The children on show as the Presence is built, when `initial` is
+  // `false`: they skip their enter. A child that leaves and is later
+  // asked for again is a new entry, so it enters as any other.
+  const skipEnter = inputs.initial.getValue() === false;
+  let firstEntries: WeakSet<KeptEntry> | undefined;
 
   const layerFor = (entry: KeptEntry): UiChild =>
     Box(
@@ -146,9 +164,9 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
         liftBoundary: true,
         modifiers: [
           motion({
-            ...inputs.timing.value,
-            initial: inputs.enter.value,
-            state: entry.leaving ? (inputs.exit.value ?? null) : null,
+            ...inputs.timing.getValue(),
+            initial: skipEnter && firstEntries?.has(entry) === true ? undefined : inputs.enter.getValue(),
+            state: entry.leaving ? (inputs.exit.getValue() ?? null) : null,
             onSettled: entry.leaving ? () => kept.settle(entry) : undefined
           })
         ]
@@ -158,8 +176,9 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
 
   const layers = kept.entries.pipe(
     map(entries => {
+      firstEntries ??= new WeakSet(entries);
       const ordered =
-        inputs.leaving.value === 'over'
+        inputs.leaving.getValue() === 'over'
           ? [...entries.filter(entry => !entry.leaving), ...entries.filter(entry => entry.leaving)]
           : entries;
       return ordered.map(layerFor);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { map } from 'rxjs';
 
 import { Box, Column, Text, fade, linear, percent, sharedElement, slideUp, type UiNode } from 'gesso-core';
@@ -448,6 +448,63 @@ describe('opening one card after another', () => {
       }
       drain(mounted);
       expect(card.properties.get('lift')).toBeUndefined();
+    }
+  });
+});
+
+describe('Presence, on its first build', () => {
+  it('builds its first children without their enter when initial is false', () => {
+    const open = (initial?: boolean): { atMount: boolean; afterSwap: boolean } => {
+      const showFirst = internalState(true);
+      const mounted = mountRuntime(
+        Column(
+          { width: 200, height: 200 },
+          createComponent(Presence, {
+            enter: slideUp(200),
+            initial,
+            timing: { duration: 200, easing: linear },
+            children: showFirst.pipe(
+              map(first => [first ? Text({ key: 'a', text: 'first' }) : Text({ key: 'b', text: 'second' })])
+            )
+          })
+        )
+      );
+      mounted.frame();
+      const atMount = mounted.clock.isPending;
+      drain(mounted);
+      showFirst.value = false;
+      mounted.frame();
+      const afterSwap = mounted.clock.isPending;
+      drain(mounted);
+      expect(textsIn(rootOf(mounted))).toEqual(['second']);
+      return { atMount, afterSwap };
+    };
+    // The default: the first child enters as any other does.
+    expect(open()).toEqual({ atMount: true, afterSwap: true });
+    // `initial: false`: the first child is simply there; the next one still enters.
+    expect(open(false)).toEqual({ atMount: false, afterSwap: true });
+  });
+
+  it('says nothing about exit when a parent passes a new but equal exit object', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const exit = internalState({ opacity: 0 });
+      const mounted = mountRuntime(
+        Column(
+          { width: 200, height: 200 },
+          createComponent(Presence, {
+            exit,
+            timing: { duration: 200, easing: linear },
+            children: [Text({ key: 'a', text: 'first' })]
+          })
+        )
+      );
+      drain(mounted);
+      exit.value = { opacity: 0 };
+      mounted.frame();
+      expect(warn.mock.calls.map(call => String(call[0])).filter(said => said.includes('Presence.exit'))).toEqual([]);
+    } finally {
+      warn.mockRestore();
     }
   });
 });

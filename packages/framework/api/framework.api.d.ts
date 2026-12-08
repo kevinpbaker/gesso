@@ -2707,6 +2707,7 @@ declare function AnimatedList(inputs: Inputs<AnimatedListProps>, ctx: ComponentC
 interface PresenceProps {
   children?: UiChild | readonly UiChild[];
   enter?: MotionStateInput;
+  initial?: boolean;
   exit?: MotionStateInput;
   mode?: 'together' | 'wait';
   leaving?: 'under' | 'over';
@@ -4734,6 +4735,11 @@ declare function isChannelClientMessage(value: unknown): value is ChannelClientM
 declare function isChannelHostMessage(value: unknown): value is ChannelHostMessage;
 declare class InputCell<T> extends BehaviorSubject<T> {
   label: string | undefined;
+  writtenAt: {
+    readonly fileName: string;
+    readonly lineNumber: number;
+    readonly columnNumber: number;
+  } | undefined;
   private snapshotBy;
   private warnedStale;
   private emitted;

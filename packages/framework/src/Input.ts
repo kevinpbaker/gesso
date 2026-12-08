@@ -22,6 +22,11 @@ export class InputCell<T> extends BehaviorSubject<T> {
    * reported as "a cell".
    */
   label: string | undefined;
+  /**
+   * Where the element that feeds this cell is written, in development,
+   * so the stale-read warning can say which line to change.
+   */
+  writtenAt: { readonly fileName: string; readonly lineNumber: number; readonly columnNumber: number } | undefined;
   /** The component whose body read `.value`, for the stale-read warning below. */
   private snapshotBy: string | null = null;
   private warnedStale = false;
@@ -90,7 +95,7 @@ export class InputCell<T> extends BehaviorSubject<T> {
     }
     if (this.snapshotBy !== null && !this.warnedStale && !this.observed) {
       this.warnedStale = true;
-      warnStaleRead(this.snapshotBy, this.label, super.getValue(), value);
+      warnStaleRead(this.snapshotBy, this.label, super.getValue(), value, this.writtenAt);
     }
     noteWrite();
     super.next(value);
@@ -190,14 +195,27 @@ export function withBodyOf<T>(tag: string, run: () => T): T {
   }
 }
 
-function warnStaleRead(tag: string, label: string | undefined, from: unknown, to: unknown): void {
+function warnStaleRead(
+  tag: string,
+  label: string | undefined,
+  from: unknown,
+  to: unknown,
+  writtenAt: InputCell<unknown>['writtenAt']
+): void {
   const what = label === undefined ? 'a cell' : `\`${label}\``;
   const change = describeChange(from, to);
+  // The same words the graph builder uses for a bad prop, so a tool
+  // that finds the file in one finds it in the other.
+  const where =
+    writtenAt === undefined
+      ? ''
+      : ` The element is written at ${writtenAt.fileName}:${writtenAt.lineNumber}:${writtenAt.columnNumber}.`;
   console.warn(
     `Component '${tag}' read ${what} with .value while its body ran, and nothing is following that cell. ` +
       `It has since changed ${change}, and whatever was built from the first value still shows it. ` +
       `A component body runs once: bind the cell instead (pass it, or pipe it, into the prop it feeds), ` +
-      `or give the component a key so a new value builds a new one.`
+      `or give the component a key so a new value builds a new one.` +
+      where
   );
 }
 

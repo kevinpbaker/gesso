@@ -114,6 +114,7 @@ component's state, rather than being rebuilt from nothing.
 | `children`    | `UiChild \| UiChild[]` | none         | The keyed children. One that stops appearing is animated out |
 | `enter`       | `MotionStateInput`     | none         | Where a child starts. Omitted means it just appears          |
 | `exit`        | `MotionStateInput`     | none         | Where a child goes. Omitted means it just goes               |
+| `initial`     | `boolean`              | `true`       | `false`: the first children skip their `enter`               |
 | `mode`        | `'together' \| 'wait'` | `'together'` | Whether the arriving child waits for the departing one       |
 | `timing`      | `MotionTiming`         | none         | One timing serves both directions                            |
 | `width`       | `UiLength \| number`   | `100%`       | The container's size                                         |
@@ -125,6 +126,12 @@ gone, which is right when the two would read as clutter on top of each
 other. It is wrong whenever anything is
 [shared](/appearance/shared-elements), because a morph is measured off
 the element that is still standing there.
+
+`initial: false` builds the children that are there when the `Presence`
+is built without their `enter`: they are on show, not arriving. Only a
+child that appears later enters. It is what a screen that opens with its
+sheet already up wants, and what a design tool's still picture of that
+screen needs. It is read once, as the `Presence` is built.
 
 `exitTimeout` is insurance rather than policy. An exit that never
 settles, a spring given absurd numbers or an element unmounted before it
