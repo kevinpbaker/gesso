@@ -28,11 +28,15 @@ _gesso_ (**JESS**-oh): the primer coat that makes a raw canvas take paint.
 
 ## Built with Gesso
 
-Three applications, each drawn entirely by Gesso. Open any of them in a browser.
+Four applications, each drawn entirely by Gesso. Open any of them in a browser.
 
 **[Calcwright](https://calcwright.app)**: an engineering calculation worksheet, like Mathcad. Type the math with its units; the results, the OK or NG checks and the beam drawn from the values follow.
 
 [![Calcwright: a steel beam check on engineering paper, with its load, shear and moment diagrams](brand/showcase/calcwright.png)](https://calcwright.app)
+
+**[Mockz](https://design.mockz.app)**: a design tool, like Figma. Each screen is Gesso TSX that developers can read, shown at phone, tablet and desktop size, with flows you can play. The [sample design](https://design.mockz.app/?repo=kevinpbaker/mockz-sample) opens without an account.
+
+[![Mockz: the sample design Harbor, a shared support inbox, with its conversation screen at desktop size on the board](brand/showcase/mockz.png)](https://design.mockz.app/?repo=kevinpbaker/mockz-sample)
 
 **[Gesso Sheets](https://gesso-sheets.vercel.app/)**: a spreadsheet. Formulas that spill, charts and scenarios across a workbook of five sheets.
 
