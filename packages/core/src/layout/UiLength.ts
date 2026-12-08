@@ -9,7 +9,7 @@
  *   width: 200            // pixels
  *   width: percent(50)    // half of the containing size, when it is
  *                         // definite; behaves as `auto` otherwise
- *   margin: auto          // main-axis auto margins absorb free space;
+ *   margin: auto          // or 'auto': main-axis auto margins absorb free space;
  *                         // cross-axis ones centre the item
  *   minWidth: auto        // the default: a flex item's automatic
  *                         // minimum, its min-content size
@@ -24,7 +24,12 @@ export interface AutoLength {
   readonly unit: 'auto';
 }
 
-export type UiLength = number | PercentLength | AutoLength;
+/**
+ * `'auto'` is the one string a length takes, the same as the `auto`
+ * constant: it is what an author coming from CSS writes first
+ * (`marginLeft="auto"`), and the engine already reads it as `auto`.
+ */
+export type UiLength = number | PercentLength | AutoLength | 'auto';
 
 /** A grid track that takes a share of free space, `fr(1)`. */
 export interface FrLength {

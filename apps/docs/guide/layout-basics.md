@@ -65,7 +65,8 @@ import { auto, percent } from 'gesso-core';
 
 There is no `"50%"`. A string where a length belongs throws at layout
 and names the property, because the alternative is a hot path that
-parses strings on every measure. Percentages resolve against the
+parses strings on every measure. The one exception is `'auto'`, which
+is the same as the `auto` constant. Percentages resolve against the
 parent's definite content box, and behave as `auto` when it has none.
 
 ## Space

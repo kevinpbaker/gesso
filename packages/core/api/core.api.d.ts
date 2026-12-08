@@ -9131,7 +9131,7 @@ interface PercentLength {
 interface AutoLength {
   readonly unit: 'auto';
 }
-type UiLength = number | PercentLength | AutoLength;
+type UiLength = number | PercentLength | AutoLength | 'auto';
 interface FrLength {
   readonly unit: 'fr';
   readonly value: number;

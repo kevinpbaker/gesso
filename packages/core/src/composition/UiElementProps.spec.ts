@@ -45,6 +45,13 @@ describe('element prop types', () => {
     expect(element.props.x).toBe('space-between');
   });
 
+  it("takes 'auto' as a length, as the auto constant", () => {
+    const pushed = Row({}, Box({ marginLeft: 'auto' }));
+    const centred = Column({}, Box({ marginLeft: 'auto', marginRight: 'auto', width: 'auto' }));
+    expect(pushed.children).toHaveLength(1);
+    expect(centred.children).toHaveLength(1);
+  });
+
   it('rejects a misspelled prop', () => {
     // @ts-expect-error 'widht' is not a prop
     Row({ widht: 100 });
