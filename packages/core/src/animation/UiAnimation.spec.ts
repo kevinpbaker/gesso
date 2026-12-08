@@ -505,6 +505,50 @@ describe('a hidden document', () => {
     driver.advance(100);
     expect(target.value).toBeCloseTo(25, 6);
   });
+
+  // A loop has no end to land on: landed, it is over, and nothing starts
+  // it again when the page comes back (a Skeleton shimmer stood still for
+  // good after one tab switch).
+  const loop = (target: AnimatedCell<number>) =>
+    new UiTween(target, 100, { duration: 1000, easing: linear, repeat: true }, (a, b, t) => a + (b - a) * t);
+
+  it('holds a loop where it is while hidden, and carries it on once the page is back', () => {
+    const driver = new AnimationDriver();
+    const target = cell(0);
+    driver.start(loop(target));
+    driver.advance(0);
+    driver.advance(250);
+    expect(target.value).toBeCloseTo(25, 6);
+    driver.setHidden(true);
+    expect(target.value).toBeCloseTo(25, 6);
+    expect(driver.isRunning).toBe(true);
+    driver.setHidden(false);
+    driver.advance(2500);
+    expect(target.value).toBeCloseTo(50, 6);
+    expect(driver.isRunning).toBe(true);
+  });
+
+  it('keeps a loop started while hidden, to begin once the page is back', () => {
+    const driver = new AnimationDriver();
+    driver.setHidden(true);
+    const target = cell(0);
+    driver.start(loop(target));
+    expect(target.value).toBe(0);
+    expect(driver.isRunning).toBe(true);
+    driver.setHidden(false);
+    driver.advance(1000);
+    driver.advance(1300);
+    expect(target.value).toBeCloseTo(30, 6);
+  });
+
+  it('still lands a loop under reduced motion', () => {
+    const driver = new AnimationDriver();
+    driver.setReducedMotion(true);
+    const target = cell(0);
+    driver.start(loop(target));
+    expect(target.value).toBe(100);
+    expect(driver.isRunning).toBe(false);
+  });
 });
 
 describe('springCurve', () => {

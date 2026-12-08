@@ -281,8 +281,10 @@ function defaultWidths(count: number): readonly UiLength[] {
  * for it to stop. A shimmer carries nothing a still block does not
  * already carry. The grey box says "content is coming" whether or not
  * it breathes, so the breath is pure decoration and takes the default
- * `'snap'` policy: under a reduced-motion preference, and on a hidden
- * tab, `AnimationDriver` never lets it into the running set at all.
+ * `'snap'` policy: under a reduced-motion preference `AnimationDriver`
+ * never lets it into the running set at all. A hidden tab holds it
+ * where it is instead, as it holds any loop, and it breathes again
+ * when the tab is back.
  *
  * Which is why the tween runs *from* the dim end *to* full strength
  * rather than the other way round. `snap()` writes the target, so a

@@ -137,9 +137,11 @@ not a calmer spinner but one that says work has stopped: its movement
 is the information, and WCAG 2.3.3 is about motion triggered by
 interaction rather than about a busy indicator. A shimmer carries
 nothing a still block does not already carry, so it takes the default
-`snap` policy. Under a reduced-motion preference, and on a hidden tab,
-the tween never enters the running set at all, and a running one is
-landed where it was going.
+`snap` policy. Under a reduced-motion preference the tween never
+enters the running set at all, and a running one is landed where it was
+going. A hidden tab does not land it, because a loop has no end to land
+on and a landed one would never start again: it holds where it is and
+breathes again when the tab is back.
 
 Which is why the tween runs from the dim end towards full strength and
 not the other way round. Landing writes the target, so a stopped

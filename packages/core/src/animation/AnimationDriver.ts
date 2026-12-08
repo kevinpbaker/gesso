@@ -99,18 +99,29 @@ export class AnimationDriver {
    * animation says its movement is the information rather than the
    * decoration.
    */
-  private lands(policy: AnyAnimation['reducedMotionPolicy'], clock: UiClock | undefined): boolean {
+  private lands(animation: AnyAnimation, clock: UiClock | undefined): boolean {
     // A settled clock is a picture: everything on it lands, a spinner
     // included, where reduced motion and a hidden page spare `keep`.
-    return clock?.settled === true || (policy === 'snap' && (this.reducedMotion || this.hidden));
+    if (clock?.settled === true) {
+      return true;
+    }
+    if (animation.reducedMotionPolicy !== 'snap') {
+      return false;
+    }
+    // A hidden page spares a loop as well: one that never ends has no
+    // end to land on, and landing it ends it for good. It stays in the
+    // set, held where it is (a hidden page runs no ticks), and goes on
+    // when the page is shown. See `setHidden`.
+    return this.reducedMotion || (this.hidden && animation.totalMs !== null);
   }
 
   /**
    * Starts an animation, replacing whatever was driving its cell.
    *
    * Returns the values it will write. Under reduced motion, or while
-   * the document is hidden, an animation whose policy is `snap` never
-   * enters the set at all: the cell takes its target here, in the
+   * the document is hidden (for one that ends; a loop is kept, see
+   * `setHidden`), an animation whose policy is `snap` never enters the
+   * set at all: the cell takes its target here, in the
    * caller's turn, and the returned observable has already completed.
    * So a reduced-motion app runs no animation frames, rather than
    * running them and drawing the same thing sixty times.
@@ -120,7 +131,7 @@ export class AnimationDriver {
     this.running.get(cell)?.cancel();
     this.running.delete(cell);
     this.clocks.delete(cell);
-    if (this.lands(animation.reducedMotionPolicy, clock ?? undefined)) {
+    if (this.lands(erase(animation), clock ?? undefined)) {
       animation.snap();
       return animation.values;
     }
@@ -292,6 +303,18 @@ export class AnimationDriver {
    * while it waits to be looked at. An animation whose movement is the
    * information (`keep`) is left alone either way, so a spinner is
    * still a spinner when the tab comes back.
+   *
+   * A loop (`repeat`, `totalMs` null) is left alone too, whatever its
+   * policy. It has no end state to hold: landing one writes its target
+   * and completes it, and nothing starts it again when the page comes
+   * back, so a `Skeleton` shimmer, or any loop a screen made, stood
+   * still for good after a tab switch or a hidden window. Kept, it is
+   * held at the value it had reached, which for a loop is as good a
+   * picture as any, and the frame `GessoRuntime.setVisible` draws on
+   * the way back carries it on. A loop started while the page is
+   * hidden is kept the same way and begins on that frame. Reduced
+   * motion still lands it, because that preference is about the
+   * movement itself.
    */
   setHidden(hidden: boolean): void {
     if (this.hidden === hidden) {
@@ -309,7 +332,7 @@ export class AnimationDriver {
     // Deleting the current entry while iterating a Map is defined and
     // does not skip the next one.
     for (const [cell, animation] of this.running) {
-      if (this.lands(animation.reducedMotionPolicy, this.clocks.get(cell))) {
+      if (this.lands(animation, this.clocks.get(cell))) {
         this.running.delete(cell);
         this.clocks.delete(cell);
         animation.snap();
