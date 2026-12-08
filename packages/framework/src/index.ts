@@ -284,7 +284,9 @@ export type {
   SurfaceCommand,
   SurfaceDots,
   SurfaceGestures,
+  SurfaceCover,
   SurfaceOptions,
+  SurfaceRuntimeUpdate,
   SurfaceShellUpdate
 } from './surfaces/SurfaceProtocol';
 export { IslandService, type IslandHandle, type IslandSpec } from './islands/IslandService';

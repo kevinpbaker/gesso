@@ -143,6 +143,49 @@ export function islandGeometry(
   return { visible: true, box, clip: clip ?? EMPTY, cuts, opacity, inert };
 }
 
+/**
+ * What the overlay layers lay over the canvas, on the screen and inside
+ * the viewport: the box of every entry they show, or of the layer itself
+ * when it takes presses (a page an app draws over its board in the tree,
+ * marked with `IslandService.markLayer`, as the runtime's layer is).
+ *
+ * A backdrop that paints nothing counts, since it takes the press and
+ * the wheel outside its menu. A box that takes no presses itself (the
+ * runtime's layer, a centred dialog's span, an entry laid over its
+ * anchor) counts as the boxes inside it that do. A hidden box, or one
+ * with pointer events off, does not count. A surface whose camera the
+ * page moves takes no wheel or pinch over these: they go to the worker,
+ * to what is drawn there (see `SurfaceShellUpdate.covers`).
+ */
+export function overlayCovers(
+  source: IslandGeometrySource,
+  viewport: IslandRect,
+  layers: Iterable<UiNode>
+): IslandRect[] {
+  const covers: IslandRect[] = [];
+  const cover = (node: UiNode): void => {
+    if (node.properties.get('visible') === false || node.properties.get('pointerEvents') === 'none') {
+      return;
+    }
+    if (node.properties.get('hitTestable') === false) {
+      entriesOf(node).forEach(cover);
+      return;
+    }
+    const rec = source.recordFor(node);
+    if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
+      return;
+    }
+    const seen = intersect(viewport, source.screenBox(node));
+    if (seen !== null) {
+      covers.push(seen);
+    }
+  };
+  for (const layer of layers) {
+    cover(layer);
+  }
+  return covers;
+}
+
 /** The overlap of two rectangles, or null when they do not overlap. */
 export function intersect(a: IslandRect, b: IslandRect): IslandRect | null {
   const x = Math.max(a.x, b.x);

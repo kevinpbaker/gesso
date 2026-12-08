@@ -1227,6 +1227,64 @@ interface UiSemanticsReport {
 declare function printPropValue(value: unknown): string;
 declare function formatSourceLocation(source: UiSourceLocation): string;
 declare function formatNodeReport(report: UiNodeReport): string;
+interface SurfaceCamera {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+interface SurfaceDots {
+  readonly spacing: number;
+  readonly color: string;
+  readonly size: number;
+  readonly minGap: number;
+  readonly maxGap: number;
+}
+type SurfaceGestures = 'camera' | 'content';
+interface SurfaceOptions {
+  readonly gestures: SurfaceGestures;
+  readonly minScale: number;
+  readonly maxScale: number;
+  readonly dots: SurfaceDots | null;
+}
+interface SurfaceShellUpdate {
+  readonly surfaces: readonly SurfaceBoxUpdate[];
+  readonly layers: readonly SurfaceLayerUpdate[];
+  readonly drops: readonly number[];
+  readonly lists?: readonly SurfaceListUpdate[];
+  readonly hovers?: readonly SurfaceHoverUpdate[];
+  readonly inputSeq?: number;
+  readonly covers?: readonly SurfaceCover[];
+}
+type SurfaceRuntimeUpdate = SurfaceFrameUpdate & {
+  readonly covers?: readonly SurfaceCover[];
+};
+interface SurfaceCover {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+type SurfaceCommand = ({
+  readonly kind: 'configure';
+  readonly id: string;
+} & SurfaceOptions) | {
+  readonly kind: 'set';
+  readonly id: string;
+  readonly camera: SurfaceCamera;
+} |
+{
+  readonly kind: 'drag';
+  readonly id: string;
+};
+interface SurfaceResetMessage {
+  readonly type: 'surfaceReset';
+}
+interface SurfaceCameraMessage {
+  readonly type: 'surfaceCamera';
+  readonly id: string;
+  readonly camera: SurfaceCamera;
+  readonly moving: boolean;
+}
 type ShellRequest = {
   type: 'clipboard';
   id: number;
@@ -1833,6 +1891,7 @@ declare class IslandService {
   attach(node: UiNode, spec: IslandSpec, props: unknown): IslandHandle;
   submitForm(name: string): void;
   markLayer(node: UiNode, on: boolean): void;
+  covers(source: IslandGeometrySource, viewport: IslandRect): IslandRect[];
   collect(source: IslandGeometrySource, viewport: IslandRect, focused: UiNode | null): IslandUpdate | null;
   receive(message: IslandShellMessage): void;
   dispose(): void;
@@ -2906,54 +2965,6 @@ declare class SemanticsMirror implements IslandMirrorLink {
   private idOf;
   private trackCanvas;
 }
-interface SurfaceCamera {
-  readonly x: number;
-  readonly y: number;
-  readonly scale: number;
-}
-interface SurfaceDots {
-  readonly spacing: number;
-  readonly color: string;
-  readonly size: number;
-  readonly minGap: number;
-  readonly maxGap: number;
-}
-type SurfaceGestures = 'camera' | 'content';
-interface SurfaceOptions {
-  readonly gestures: SurfaceGestures;
-  readonly minScale: number;
-  readonly maxScale: number;
-  readonly dots: SurfaceDots | null;
-}
-interface SurfaceShellUpdate {
-  readonly surfaces: readonly SurfaceBoxUpdate[];
-  readonly layers: readonly SurfaceLayerUpdate[];
-  readonly drops: readonly number[];
-  readonly lists?: readonly SurfaceListUpdate[];
-  readonly hovers?: readonly SurfaceHoverUpdate[];
-  readonly inputSeq?: number;
-}
-type SurfaceCommand = ({
-  readonly kind: 'configure';
-  readonly id: string;
-} & SurfaceOptions) | {
-  readonly kind: 'set';
-  readonly id: string;
-  readonly camera: SurfaceCamera;
-} |
-{
-  readonly kind: 'drag';
-  readonly id: string;
-};
-interface SurfaceResetMessage {
-  readonly type: 'surfaceReset';
-}
-interface SurfaceCameraMessage {
-  readonly type: 'surfaceCamera';
-  readonly id: string;
-  readonly camera: SurfaceCamera;
-  readonly moving: boolean;
-}
 type ShellToRuntimeMessage = {
   type: 'init';
   canvas: OffscreenCanvas;
@@ -3881,11 +3892,13 @@ declare class GessoRuntime {
   private sendClaimedKeys;
   onEditingState(listener: ((state: EditingState | null) => void) | null): void;
   onIslands(listener: ((update: IslandUpdate) => void) | null): void;
-  onSurfaces(listener: ((update: SurfaceFrameUpdate) => void) | null): void;
+  onSurfaces(listener: ((update: SurfaceRuntimeUpdate) => void) | null): void;
   private surfaceListener;
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
   private sendSurfaces;
+  private surfacesShown;
+  private coversSent;
   applyIslandMessage(message: IslandShellMessage): void;
   private sendIslands;
   get editingState(): EditingState | null;
@@ -4545,11 +4558,13 @@ export {
   SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceCommand,
+  SurfaceCover,
   SurfaceDots,
   SurfaceGestures,
   SurfaceOptions,
   SurfaceRegistry,
   SurfaceResetMessage,
+  SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
   surfaceView,
   SurfaceView,
@@ -5231,11 +5246,13 @@ import {
   SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceCommand,
+  SurfaceCover,
   SurfaceDots,
   SurfaceGestures,
   SurfaceOptions,
   SurfaceRegistry,
   SurfaceResetMessage,
+  SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
   surfaceView,
   SurfaceView,
@@ -5640,11 +5657,13 @@ export {
   type SurfaceCamera,
   type SurfaceCameraMessage,
   type SurfaceCommand,
+  type SurfaceCover,
   type SurfaceDots,
   type SurfaceGestures,
   type SurfaceOptions,
   type SurfaceRegistry,
   type SurfaceResetMessage,
+  type SurfaceRuntimeUpdate,
   type SurfaceShellUpdate,
   type Translations,
   type UiDuration,

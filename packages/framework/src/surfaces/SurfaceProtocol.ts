@@ -1,4 +1,10 @@
-import type { SurfaceBoxUpdate, SurfaceHoverUpdate, SurfaceLayerUpdate, SurfaceListUpdate } from 'gesso-core';
+import type {
+  SurfaceBoxUpdate,
+  SurfaceFrameUpdate,
+  SurfaceHoverUpdate,
+  SurfaceLayerUpdate,
+  SurfaceListUpdate
+} from 'gesso-core';
 
 /**
  * What crosses between the render worker and the page for surfaces (see
@@ -47,6 +53,26 @@ export interface SurfaceShellUpdate {
   readonly hovers?: readonly SurfaceHoverUpdate[];
   /** The last pointer move the worker took before drawing this (its `seq`), for the page's hover to know it is caught up. */
   readonly inputSeq?: number;
+  /**
+   * What the overlay layers draw over the canvas (a dialog, a popover, a
+   * menu, a backdrop), in CSS pixels on the canvas, replacing what was
+   * last sent; absent, they are as they were. A wheel or a pinch over one
+   * is not the surface's to pan or zoom: the page leaves it to the worker,
+   * so it scrolls the dialog's notes rather than moving the board under
+   * them, and scrolled past their end, it moves nothing.
+   */
+  readonly covers?: readonly SurfaceCover[];
+}
+
+/** What the runtime hands the worker for the page each frame: the renderer's update, and the covers when they changed. */
+export type SurfaceRuntimeUpdate = SurfaceFrameUpdate & { readonly covers?: readonly SurfaceCover[] };
+
+/** A rectangle the overlay layers draw over the canvas; see `SurfaceShellUpdate.covers`. */
+export interface SurfaceCover {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** What the worker asks of the page. */

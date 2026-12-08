@@ -124,3 +124,102 @@ describe('SurfaceHost drag', () => {
     expect(cameraOnNextPress()).toBeNull();
   });
 });
+
+describe('SurfaceHost wheel', () => {
+  let canvas: FakeTarget;
+  let host: SurfaceHost;
+  let posted: (SurfaceCameraMessage | SurfaceResetMessage)[];
+
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: () => new FakeTarget() });
+    vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
+    vi.stubGlobal('window', Object.assign(fakeWindow, { devicePixelRatio: 1 }));
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    canvas = new FakeTarget();
+    posted = [];
+    host = new SurfaceHost(
+      new FakeTarget() as unknown as HTMLElement,
+      canvas as unknown as HTMLCanvasElement,
+      message => posted.push(message)
+    );
+    host.command({ kind: 'configure', id: 'board', gestures: 'camera', minScale: 0.1, maxScale: 8, dots: null });
+    // The board fills the canvas, 800 by 600.
+    host.apply({
+      surfaces: [{ id: 'board', x: 0, y: 0, width: 800, height: 600, background: null }],
+      layers: [],
+      drops: []
+    });
+  });
+
+  afterEach(() => {
+    host.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  /** A wheel over the canvas, and whether the page took it (prevented it, so the worker's page does not scroll). */
+  function wheel(x: number, y: number, extra: object = {}): { taken: boolean } {
+    let taken = false;
+    canvas.fire('wheel', {
+      clientX: x,
+      clientY: y,
+      deltaX: 0,
+      deltaY: 40,
+      deltaMode: 0,
+      ctrlKey: false,
+      metaKey: false,
+      preventDefault: () => (taken = true),
+      stopImmediatePropagation: () => {},
+      ...extra
+    });
+    return { taken };
+  }
+
+  it('pans the board on a wheel over it', () => {
+    expect(wheel(100, 100).taken).toBe(true);
+  });
+
+  it('leaves a wheel over a dialog to the worker, so it scrolls the dialog and not the board under it', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
+    expect(wheel(400, 300).taken).toBe(false);
+    expect(wheel(400, 300, { ctrlKey: true }).taken).toBe(false);
+    expect(wheel(20, 20).taken).toBe(true);
+  });
+
+  it('pans again once the dialog is gone', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
+    host.apply({ surfaces: [], layers: [], drops: [], covers: [] });
+    expect(wheel(400, 300).taken).toBe(true);
+  });
+
+  it('keeps the covers it has when an update says nothing of them', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
+    host.apply({
+      surfaces: [{ id: 'board', x: 0, y: 0, width: 800, height: 600, background: '#fff' }],
+      layers: [],
+      drops: []
+    });
+    expect(wheel(400, 300).taken).toBe(false);
+  });
+
+  it('leaves a pinch begun over a dialog to the worker', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
+    let taken = false;
+    canvas.fire('gesturestart', {
+      clientX: 400,
+      clientY: 300,
+      scale: 1,
+      preventDefault: () => (taken = true),
+      stopImmediatePropagation: () => {}
+    });
+    canvas.fire('gesturechange', {
+      clientX: 400,
+      clientY: 300,
+      scale: 1.5,
+      preventDefault: () => (taken = true),
+      stopImmediatePropagation: () => {}
+    });
+    expect(taken).toBe(false);
+    expect(posted.filter(message => message.type === 'surfaceCamera')).toEqual([]);
+  });
+});

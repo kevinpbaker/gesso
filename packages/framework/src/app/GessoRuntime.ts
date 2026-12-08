@@ -140,9 +140,9 @@ import {
   type UiPointer,
   type ScrollAnchor,
   writeOverrideProperty,
-  clearOverrideProperty,
-  type SurfaceFrameUpdate
+  clearOverrideProperty
 } from 'gesso-core';
+import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { createComponent } from '../createComponent';
 import { OverlayLayer } from '../overlay/OverlayLayer';
 import { OverlayService } from '../overlay/OverlayService';
@@ -2096,11 +2096,11 @@ export class GessoRuntime {
    * property) after each frame and each turn between frames, with the
    * bitmaps to transfer.
    */
-  onSurfaces(listener: ((update: SurfaceFrameUpdate) => void) | null): void {
+  onSurfaces(listener: ((update: SurfaceRuntimeUpdate) => void) | null): void {
     this.surfaceListener = listener;
   }
 
-  private surfaceListener: ((update: SurfaceFrameUpdate) => void) | null = null;
+  private surfaceListener: ((update: SurfaceRuntimeUpdate) => void) | null = null;
 
   /** The page lost its surfaces' layers (a GPU context reset): sent again on the next frame. */
   surfaceReset(): void {
@@ -2122,11 +2122,31 @@ export class GessoRuntime {
     if (this.surfaceListener === null || this.renderer.takeSurfaceUpdate === undefined) {
       return;
     }
-    const update = this.renderer.takeSurfaceUpdate(this.engine);
+    let update: SurfaceRuntimeUpdate | null = this.renderer.takeSurfaceUpdate(this.engine);
+    if (update !== null && update.surfaces.length > 0) {
+      this.surfacesShown = true;
+    }
+    // What the overlays cover, once there is a surface for it to matter
+    // to: sent before it, it would wake the page's surfaces for nothing.
+    if (this.surfacesShown) {
+      const covers = this.services
+        .get(IslandService)
+        .covers(this.engine, { x: 0, y: 0, width: this.width, height: this.height });
+      const key = covers.map(cover => `${cover.x},${cover.y},${cover.width},${cover.height}`).join('|');
+      if (key !== this.coversSent) {
+        this.coversSent = key;
+        update = { ...(update ?? { surfaces: [], layers: [], drops: [], transfer: [] }), covers };
+      }
+    }
     if (update !== null) {
       this.surfaceListener(update);
     }
   }
+
+  /** Whether a surface has been sent: until one has, the overlays' covers are not. */
+  private surfacesShown = false;
+  /** The covers last sent, as a key. */
+  private coversSent = '';
 
   /** What an island's element did on the shell; see `IslandService.receive`. */
   applyIslandMessage(message: IslandShellMessage): void {
@@ -4815,7 +4835,11 @@ export class GessoRuntime {
     }
     // `pictureListener` is written with `Properties`, so only a node marked so can have just declared it.
     for (const [node, flags] of frame?.entries() ?? []) {
-      if ((flags & DirtyFlags.Properties) !== 0 && node.properties.get('pictureListener') !== undefined && !this.pictured.has(node)) {
+      if (
+        (flags & DirtyFlags.Properties) !== 0 &&
+        node.properties.get('pictureListener') !== undefined &&
+        !this.pictured.has(node)
+      ) {
         this.pictured.set(node, 'gone');
       }
     }
@@ -4843,7 +4867,10 @@ export class GessoRuntime {
       const version = !kept ? 'gone' : waiting ? undefined : read.call(this.renderer, node);
       if (version !== was) {
         this.pictured.set(node, version);
-        (told ??= []).push({ tell, state: version === 'gone' ? 'gone' : version === undefined ? 'outdated' : 'current' });
+        (told ??= []).push({
+          tell,
+          state: version === 'gone' ? 'gone' : version === undefined ? 'outdated' : 'current'
+        });
       }
     }
     for (const { tell, state } of told ?? []) {

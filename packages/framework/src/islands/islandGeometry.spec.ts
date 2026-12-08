@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { UiNodeType, type UiNode } from 'gesso-core';
-import { intersect, islandGeometry, subtractRects, type IslandGeometrySource } from './islandGeometry';
+import { intersect, islandGeometry, overlayCovers, subtractRects, type IslandGeometrySource } from './islandGeometry';
 import type { IslandRect } from './IslandProtocol';
 
 /**
@@ -149,6 +149,56 @@ describe('islandGeometry', () => {
     node('other', rect(0, 0, 800, 600), [elsewhere], { clips: true, scrollable: true });
     const geometry = islandGeometry(as(field), source([header, elsewhere]), VIEWPORT, []);
     expect(geometry.cuts).toEqual([rect(100, 30, 200, 20)]);
+  });
+});
+
+describe('overlayCovers', () => {
+  it('covers each entry of a layer, and the backdrop a menu spreads, inside the viewport', () => {
+    const backdrop = node('backdrop', VIEWPORT);
+    const menu = node('menu', rect(700, 500, 200, 200), [node('item', rect(700, 500, 200, 30))]);
+    const layer = node('layer', VIEWPORT, [backdrop, menu], { props: { hitTestable: false } });
+    expect(overlayCovers(source(), VIEWPORT, [as(layer)])).toEqual([VIEWPORT, rect(700, 500, 100, 100)]);
+  });
+
+  it('reads through the fragment an observable child is realised as', () => {
+    const dialog = node('dialog', rect(90, 50, 620, 500));
+    const layer = node('layer', VIEWPORT, [node('fragment', VIEWPORT, [dialog], { type: UiNodeType.Fragment })], {
+      props: { hitTestable: false }
+    });
+    expect(overlayCovers(source(), VIEWPORT, [as(layer)])).toEqual([rect(90, 50, 620, 500)]);
+  });
+
+  it('covers what takes presses inside an entry that takes none itself, as a centred dialog’s span', () => {
+    const dialog = node('dialog', rect(90, 50, 620, 500));
+    const layer = node('layer', VIEWPORT, [node('span', VIEWPORT, [dialog], { props: { hitTestable: false } })], {
+      props: { hitTestable: false }
+    });
+    expect(overlayCovers(source(), VIEWPORT, [as(layer)])).toEqual([rect(90, 50, 620, 500)]);
+  });
+
+  it('leaves out an entry that is hidden, takes no pointer or has no size', () => {
+    const layer = node(
+      'layer',
+      VIEWPORT,
+      [
+        node('hidden', rect(10, 10, 100, 100), [], { props: { visible: false } }),
+        node('off', rect(10, 10, 100, 100), [], { props: { pointerEvents: 'none' } }),
+        node('empty', rect(10, 10, 0, 0))
+      ],
+      { props: { hitTestable: false } }
+    );
+    expect(overlayCovers(source(), VIEWPORT, [as(layer)])).toEqual([]);
+  });
+
+  it('covers a layer that takes presses itself whole, as a page drawn over a board in the tree', () => {
+    const page = node('home', rect(0, 0, 600, 600), [node('card', rect(20, 20, 200, 100))]);
+    expect(overlayCovers(source(), VIEWPORT, [as(page)])).toEqual([rect(0, 0, 600, 600)]);
+  });
+
+  it('leaves out such a layer while it is hidden or takes no pointer', () => {
+    const hidden = node('player', VIEWPORT, [node('bar', rect(0, 0, 800, 40))], { props: { visible: false } });
+    const off = node('compare', VIEWPORT, [node('bar', rect(0, 0, 800, 40))], { props: { pointerEvents: 'none' } });
+    expect(overlayCovers(source(), VIEWPORT, [as(hidden), as(off)])).toEqual([]);
   });
 });
 

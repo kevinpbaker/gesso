@@ -1,7 +1,7 @@
 import { BehaviorSubject, type Observable } from 'rxjs';
 import type { UiNode } from 'gesso-core';
 
-import { islandGeometry, type IslandGeometrySource } from './islandGeometry';
+import { islandGeometry, overlayCovers, type IslandGeometrySource } from './islandGeometry';
 import type {
   IslandMount,
   IslandPlacement,
@@ -187,13 +187,22 @@ export class IslandService {
     }
   }
 
-  /** Marks an overlay layer, whose entries cut the islands under them. */
+  /**
+   * Marks an overlay layer, whose entries cut the islands under them and
+   * which a camera surface takes no wheel under (see `overlayCovers`):
+   * the runtime's, and a page an app draws over its board in the tree.
+   */
   markLayer(node: UiNode, on: boolean): void {
     if (on) {
       this.layers.add(node);
     } else {
       this.layers.delete(node);
     }
+  }
+
+  /** The boxes the overlay layers' entries cover on the screen; see `overlayCovers`. */
+  covers(source: IslandGeometrySource, viewport: IslandRect): IslandRect[] {
+    return overlayCovers(source, viewport, this.layers);
   }
 
   /**

@@ -4,6 +4,7 @@ import type {
   SurfaceCameraMessage,
   SurfaceResetMessage,
   SurfaceCommand,
+  SurfaceCover,
   SurfaceOptions,
   SurfaceShellUpdate
 } from './SurfaceProtocol';
@@ -50,6 +51,8 @@ export class SurfaceHost {
   private readonly hover = new PageHover();
   private hoverTimer: unknown = undefined;
   private readonly surfaces = new Map<string, HostSurface>();
+  /** What the overlay layers draw over the canvas, where no surface takes the wheel (see `SurfaceShellUpdate.covers`). */
+  private covers: readonly SurfaceCover[] = [];
   private readonly layers = new Map<number, HostLayer>();
   /** What the worker sent that is not applied yet: a layer's change, or the id of one to drop. */
   private readonly uploads = new SurfaceUploads();
@@ -158,6 +161,9 @@ export class SurfaceHost {
   }
 
   apply(update: SurfaceShellUpdate): void {
+    if (update.covers !== undefined) {
+      this.covers = update.covers;
+    }
     for (const box of update.surfaces) {
       this.surfaceFor(box.id).box = box;
     }
@@ -345,11 +351,20 @@ export class SurfaceHost {
   // Input
   // -------------------------------------------------------------------------
 
-  /** The camera surface under a point in client pixels, and the point in its box. */
+  /**
+   * The camera surface under a point in client pixels, and the point in
+   * its box; none where an overlay (a dialog, a popover, a menu) is drawn
+   * over it, which is the worker's to answer, as what is under the pointer.
+   */
   private surfaceAt(clientX: number, clientY: number): { surface: HostSurface; x: number; y: number } | null {
     const origin = this.canvas.getBoundingClientRect();
     const x = clientX - origin.left;
     const y = clientY - origin.top;
+    for (const cover of this.covers) {
+      if (x >= cover.x && y >= cover.y && x < cover.x + cover.width && y < cover.y + cover.height) {
+        return null;
+      }
+    }
     for (const surface of this.surfaces.values()) {
       const box = surface.box;
       if (
