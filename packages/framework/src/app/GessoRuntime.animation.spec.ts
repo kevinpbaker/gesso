@@ -15,7 +15,16 @@ import {
   provided,
   spring,
   tween,
-  animateLayout
+  animateLayout,
+  darkTheme,
+  interpolateColor,
+  lightTheme,
+  percent,
+  rgb8,
+  type UiColor,
+  type UiColorValue,
+  type UiLength,
+  type UiTheme
 } from 'gesso-core';
 import { internalState } from '../InternalState';
 import { AnimationService } from './AnimationService';
@@ -383,16 +392,13 @@ describe('a declared transition', () => {
   it('writes a value it cannot blend directly, and says so once', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const color = internalState<string>('surface');
+      const width = internalState<UiLength>(20);
       let node: UiNode | null = null;
       mountRuntime(
-        Column(
-          { ref: (n: UiNode | null) => (node = n) },
-          Box({ width: 20, height: 20, backgroundColor: color, transition: { backgroundColor: 200 } })
-        )
+        Column({ ref: (n: UiNode | null) => (node = n) }, Box({ width, height: 20, transition: { width: 200 } }))
       );
-      color.value = 'controlAccent';
-      expect(firstBox(node).properties.get('backgroundColor')).toBe('controlAccent');
+      width.value = percent(50);
+      expect(firstBox(node).properties.get('width')).toEqual(percent(50));
       expect(warn).toHaveBeenCalledOnce();
     } finally {
       warn.mockRestore();
@@ -441,6 +447,172 @@ describe('a declared transition', () => {
       mounted.clock.tick(time);
     }
     expect(mounted.clock.isPending).toBe(false);
+  });
+});
+
+/**
+ * A colour written as a name is resolved where it is painted, against
+ * the node's theme, so the transition resolves it there too: each end
+ * is looked up on every frame, the frames between are `UiColor`s, and
+ * the last frame is the name again, so the colour at rest still follows
+ * the theme.
+ */
+describe('a declared transition on a colour written as a name', () => {
+  const pillGreen = rgb8(145, 255, 204);
+  /** A theme with a name of its own, as an app's brand palette adds one. */
+  const brand = { ...darkTheme, colors: { ...darkTheme.colors, pillGreen } } as UiTheme;
+
+  function mountColor(
+    property: 'backgroundColor' | 'color' | 'borderColor',
+    start: UiColorValue,
+    theme: UiTheme | ReturnType<typeof internalState<UiTheme>> = lightTheme
+  ) {
+    const value = internalState<UiColorValue>(start);
+    let root: UiNode | null = null;
+    const mounted = mountRuntime(
+      Column(
+        { theme, ref: (n: UiNode | null) => (root = n) },
+        Box({ width: 20, height: 20, [property]: value, transition: { [property]: tween(200, { easing: linear }) } })
+      )
+    );
+    let time = 0;
+    while (mounted.clock.isPending) {
+      time += 16;
+      mounted.clock.tick(time);
+    }
+    const box = root!.firstChild!;
+    return {
+      value,
+      box,
+      mounted,
+      /** Advances the clock to `ms` after now and returns what is drawn. */
+      at(ms: number): unknown {
+        time += ms;
+        mounted.clock.tick(time);
+        return box.properties.get(property);
+      },
+      settle(): unknown {
+        let frames = 0;
+        while (mounted.clock.isPending && frames < 100) {
+          time += 16;
+          frames++;
+          mounted.clock.tick(time);
+        }
+        return box.properties.get(property);
+      }
+    };
+  }
+
+  function expectColor(actual: unknown, expected: UiColor): void {
+    const color = actual as UiColor;
+    expect(color.r).toBeCloseTo(expected.r, 5);
+    expect(color.g).toBeCloseTo(expected.g, 5);
+    expect(color.b).toBeCloseTo(expected.b, 5);
+    expect(color.a).toBeCloseTo(expected.a, 5);
+  }
+
+  /** How far a linear 200 ms tween has got after its first frame and `ms` more. */
+  function progressOf(first: UiColor, last: UiColor, drawn: UiColor): number {
+    return (drawn.g - first.g) / (last.g - first.g);
+  }
+
+  it('blends one palette name into another, and comes to rest on the name', () => {
+    const { value, at, settle } = mountColor('backgroundColor', 'surface');
+    value.value = 'controlAccent';
+    at(16);
+    const midway = at(84) as UiColor;
+    expect(typeof midway).toBe('object');
+    const t = progressOf(lightTheme.colors.surface, lightTheme.colors.controlAccent, midway);
+    expect(t).toBeGreaterThan(0.2);
+    expect(t).toBeLessThan(0.8);
+    expectColor(midway, interpolateColor(lightTheme.colors.surface, lightTheme.colors.controlAccent, t));
+    expect(settle()).toBe('controlAccent');
+  });
+
+  it("resolves a name against the node's own theme, one of its own included", () => {
+    const { value, at, settle } = mountColor('color', 'white', brand);
+    value.value = 'pillGreen';
+    at(16);
+    const midway = at(84) as UiColor;
+    const white = { r: 1, g: 1, b: 1, a: 1 };
+    // `g` is 1 at both ends, so the progress is read from red.
+    const t = (midway.r - white.r) / (pillGreen.r - white.r);
+    expect(t).toBeGreaterThan(0.2);
+    expect(t).toBeLessThan(0.8);
+    expectColor(midway, interpolateColor(white, pillGreen, t));
+    expect(settle()).toBe('pillGreen');
+  });
+
+  it('blends a name into a UiColor, and a UiColor into a name', () => {
+    const red = { r: 1, g: 0, b: 0, a: 1 };
+    const there = mountColor('borderColor', 'controlAccent');
+    there.value.value = red;
+    there.at(16);
+    const out = there.at(84) as UiColor;
+    expect(out.r).toBeGreaterThan(lightTheme.colors.controlAccent.r);
+    expect(out.r).toBeLessThan(1);
+    expect(there.settle()).toEqual(red);
+
+    const back = mountColor('borderColor', red);
+    back.value.value = 'controlAccent';
+    back.at(16);
+    const home = back.at(84) as UiColor;
+    expect(home.r).toBeLessThan(1);
+    expect(home.r).toBeGreaterThan(lightTheme.colors.controlAccent.r);
+    expect(back.settle()).toBe('controlAccent');
+  });
+
+  it('blends CSS colour text, and turns back from where it got to', () => {
+    const { value, at, settle } = mountColor('backgroundColor', '#ffffff');
+    value.value = '#000000';
+    at(16);
+    const midway = at(84) as UiColor;
+    expect(midway.r).toBeGreaterThan(0);
+    expect(midway.r).toBeLessThan(1);
+    // Sent back before it arrived: from the colour drawn, not from black.
+    value.value = '#ffffff';
+    const turned = at(16) as UiColor;
+    expect(turned.r).toBeGreaterThanOrEqual(midway.r);
+    expect(turned.r).toBeLessThan(1);
+    expect(settle()).toBe('#ffffff');
+  });
+
+  it('follows a theme that changes while it runs, and rests in the new one', () => {
+    const theme = internalState<UiTheme>(lightTheme);
+    const { value, at, settle } = mountColor('backgroundColor', 'surface', theme);
+    value.value = 'controlAccent';
+    at(16);
+    at(50);
+    theme.value = darkTheme;
+    // The frame the theme arrives on samples before it rebuilds the
+    // environment, so it is the next frame that draws the new theme.
+    at(16);
+    const after = at(18) as UiColor;
+    // Both ends are the dark theme's now: the frame is on the line
+    // between them, not between the light ones.
+    const t = progressOf(darkTheme.colors.surface, darkTheme.colors.controlAccent, after);
+    expect(t).toBeGreaterThan(0.2);
+    expect(t).toBeLessThan(0.8);
+    expectColor(after, interpolateColor(darkTheme.colors.surface, darkTheme.colors.controlAccent, t));
+    expect(settle()).toBe('controlAccent');
+  });
+
+  it('arrives at once under reduced motion, as the name', () => {
+    const { value, box, mounted } = mountColor('backgroundColor', 'surface');
+    mounted.runtime.setReducedMotion(true);
+    value.value = 'controlAccent';
+    expect(box.properties.get('backgroundColor')).toBe('controlAccent');
+  });
+
+  it('writes a name that names nothing directly', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { value, box } = mountColor('backgroundColor', 'surface');
+      value.value = 'notAColour';
+      expect(box.properties.get('backgroundColor')).toBe('notAColour');
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

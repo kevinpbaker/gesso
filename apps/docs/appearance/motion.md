@@ -42,9 +42,9 @@ cascade, so it moves the value whoever changed it: the element, or a
 modifier writing over it. A press that `interactive` draws as
 `pressed: { opacity: 0.8 }` on an element that declares
 `transition={ { opacity: 120 } }` dims and comes back over 120 ms, as a
-CSS transition follows a `:hover`. A palette name cannot be blended (below),
-so a hover that should ease names a colour, or moves opacity or a
-transform.
+CSS transition follows a `:hover`. A colour eases the same way, written
+as a palette name or not: `transition={ { color: 240 } }` takes `'text'`
+to `'controlAccent'` through the colours between them.
 
 Five rules fall out of where it interposes:
 
@@ -60,13 +60,22 @@ Five rules fall out of where it interposes:
   mean animating from a default nobody asked for.
 - **Re-emitting the same target does not restart it.** A spring told
   repeatedly where it is already going would never settle.
+- **A colour written as a name is resolved where it is drawn.** A
+  palette name (`'controlAccent'`, or one a custom theme adds) and CSS
+  colour text (`'#91ffcc'`, `'white'`) are looked up against the theme
+  the node is under, on every frame, and the frames between are
+  `UiColor`s. A theme that changes while the colour moves moves both
+  ends with it, from the next frame. The last frame writes the name
+  itself, so the colour at rest still follows the theme. Under reduced
+  motion it is written at once, as any transition is.
 - **What cannot be blended is written, and says so once.** Numbers,
   colours and transforms interpolate. A typed length does not, because
   `auto` into `fr(1)` means nothing until layout has resolved both; a
-  palette name does not either, because it resolves against a node at
-  paint and an animation has a cell rather than a node. Both fall back
-  to writing the value with one warning per property, so "my transition
-  does nothing" is never silent.
+  colour that names nothing in the node's theme does not either. Both
+  fall back to writing the value with one warning per property, so "my
+  transition does nothing" is never silent. `AnimationService.animate`
+  drives a cell rather than a node, so it has no theme to look a name
+  up in: give it `UiColor` values.
 
 `transition` is not a registered property. Nothing in layout, paint,
 input or the environment reads one, so it is reserved beside `key`,

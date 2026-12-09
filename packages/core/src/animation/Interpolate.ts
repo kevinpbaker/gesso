@@ -84,10 +84,12 @@ function isTransform(value: object): boolean {
  * layout engine has resolved both — an animation that took a length
  * would be choosing a frame's resolved value and writing it back as a
  * fixed one, which is a different layout. A colour that names a
- * palette entry (`'controlAccent'`) is not blendable either: it
+ * palette entry (`'controlAccent'`) is not blendable here either: it
  * resolves against the node at paint, and this code has a cell rather
  * than a node. Both cases fall back to writing the value, which is
- * the honest outcome — no animation rather than a wrong one.
+ * the honest outcome — no animation rather than a wrong one. A
+ * declared `transition` does have the node, so it resolves a named
+ * colour there and blends it (see `UiPropertyTransitions`).
  */
 export function interpolatorFor(from: unknown, to: unknown): UiInterpolator<unknown> | undefined {
   if (typeof from === 'number' && typeof to === 'number') {
