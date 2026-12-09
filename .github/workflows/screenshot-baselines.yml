@@ -81,4 +81,5 @@ jobs:
             apps/docs/screenshots/*.png
             apps/docs/screenshots/manifest.json
             !**/*.actual.png
+          retention-days: 7
           if-no-files-found: error

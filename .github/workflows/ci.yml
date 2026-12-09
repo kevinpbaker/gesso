@@ -458,6 +458,7 @@ jobs:
           name: safari-routes
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
+          retention-days: 7
 
   screenshots:
     name: route screenshots
@@ -510,6 +511,7 @@ jobs:
           name: route-screenshots
           path: apps/playground/screenshots/*.actual.png
           if-no-files-found: ignore
+          retention-days: 7
 
   docs-screenshots:
     name: docs screenshots
@@ -561,3 +563,4 @@ jobs:
           name: docs-screenshots
           path: apps/docs/screenshots/*.actual.png
           if-no-files-found: ignore
+          retention-days: 7
