@@ -40,6 +40,7 @@ did.
 | `fontFamily`, `fontSize`, `fontWeight`      | The face the run is measured and drawn in          |
 | `fontStyle`                                 | `normal`, `italic` or `oblique`                    |
 | `fontStretch`, `fontVariant`, `fontKerning` | The width axis, small caps, and the font's kerning |
+| `fontVariantNumeric`                        | `tabular-nums` for digits of one width             |
 | `letterSpacing`                             | Tracking, for this run only                        |
 | `hidden`                                    | Keeps the run in the text but draws nothing for it |
 | `color`, `backgroundColor`                  | A value or a theme token, resolved per run         |

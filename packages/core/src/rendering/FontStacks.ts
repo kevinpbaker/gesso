@@ -24,19 +24,77 @@ interface FontStack {
   generation: number;
   /** The list as last built, so a measure does not rebuild it. */
   list: string;
+  /** The list with the tabular twin in front; undefined where no twin can be made. */
+  tabularList: string | undefined;
+  /** Makes the twin's faces; cleared once called, so it runs once per declaration. */
+  requestTabular: (() => void) | undefined;
+}
+
+/** What a declaration can do beyond naming its fallback. */
+export interface FontStackOptions {
+  /**
+   * Makes the family's tabular twin: its faces again, under
+   * `tabularFamilyName(family)`, with the `tnum` feature on. Called
+   * once, the first time text asks for the family with
+   * `fontVariantNumeric: 'tabular-nums'`; a family declared without it
+   * has no twin, and its tabular text is drawn in its own faces.
+   */
+  readonly requestTabular?: () => void;
 }
 
 const stacks = new Map<string, FontStack>();
 
 /** Declares the families tried after `family`, in order. */
-export function registerFontStack(family: string, fallback: readonly string[]): void {
+export function registerFontStack(family: string, fallback: readonly string[], options: FontStackOptions = {}): void {
   const families = [family, ...fallback].map(cssFamilyName);
-  stacks.set(family, { families, generation: 0, list: families.join(', ') });
+  const twin = options.requestTabular === undefined ? undefined : cssFamilyName(tabularFamilyName(family));
+  stacks.set(family, {
+    families,
+    generation: 0,
+    list: families.join(', '),
+    tabularList: twin === undefined ? undefined : [twin, ...families].join(', '),
+    requestTabular: options.requestTabular
+  });
 }
 
-/** The CSS font-family list for a family: its declared stack, or the name as given. */
-export function fontStackFor(family: string): string {
-  return stacks.get(family)?.list ?? family;
+/**
+ * The family name a declared family's tabular twin is registered
+ * under. Private by its suffix: nothing installed is called that, so a
+ * list that names it before the twin has loaded falls through to the
+ * family itself.
+ */
+export function tabularFamilyName(family: string): string {
+  return `${family} gesso-tnum`;
+}
+
+/**
+ * The CSS font-family list for a family: its declared stack, or the
+ * name as given.
+ *
+ * With `tabular`, a declared family that can have a twin gets it in
+ * front, `"Inter gesso-tnum", Inter, system-ui, sans-serif`, and the
+ * first such ask makes the twin. Until its faces arrive the list falls
+ * through to the family's own faces, and drawing is proportional; when
+ * they do, the stack is bumped (see `bumpFontStack`) and the runtime
+ * measures again. A canvas cannot turn a font feature on any other way:
+ * the context has no `fontFeatureSettings`, and the font shorthand
+ * carries no `font-variant-numeric`. A family that was not declared
+ * has no file to make a twin from, and is returned as given.
+ */
+export function fontStackFor(family: string, tabular = false): string {
+  const stack = stacks.get(family);
+  if (stack === undefined) {
+    return family;
+  }
+  if (!tabular || stack.tabularList === undefined) {
+    return stack.list;
+  }
+  const request = stack.requestTabular;
+  if (request !== undefined) {
+    stack.requestTabular = undefined;
+    request();
+  }
+  return stack.tabularList;
 }
 
 /**
@@ -63,7 +121,11 @@ export function bumpFontStack(family: string): void {
     return;
   }
   stack.generation++;
-  stack.list = [...stack.families, `gesso-reload-${stack.generation}`].join(', ');
+  const reload = `gesso-reload-${stack.generation}`;
+  stack.list = [...stack.families, reload].join(', ');
+  if (stack.tabularList !== undefined) {
+    stack.tabularList = [cssFamilyName(tabularFamilyName(family)), ...stack.families, reload].join(', ');
+  }
 }
 
 /** Forgets every declared stack; for tests. */

@@ -123,6 +123,7 @@ describe('TextRasterCache', () => {
       p => (p.fontWeight = 700),
       p => (p.fontStyle = 'italic'),
       p => (p.fontVariant = 'small-caps'),
+      p => (p.fontVariantNumeric = 'tabular-nums'),
       p => (p.fontStretch = 'condensed'),
       p => (p.letterSpacing = 1),
       p => (p.fontKerning = 'none'),

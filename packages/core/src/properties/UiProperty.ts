@@ -22,6 +22,7 @@ import type {
   UiFontStretch,
   UiFontStyle,
   UiFontVariant,
+  UiFontVariantNumeric,
   UiTextDecoration,
   UiTextDecorationStyle,
   UiTextSpan,
@@ -1108,6 +1109,20 @@ export const UiProperties = {
     affects: L | P,
     environmentKey: UiEnvironmentKeys.textStyle as UiEnvironmentKey<unknown>,
     resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).fontVariant ?? 'normal'
+  }),
+
+  /**
+   * How digits are set. `tabular-nums` gives every digit one advance,
+   * so a number that changes keeps its width; see `UiFontVariantNumeric`
+   * for which fonts it reaches.
+   */
+  fontVariantNumeric: defineProperty<UiFontVariantNumeric>({
+    name: 'fontVariantNumeric',
+    defaultValue: 'normal',
+    inherited: true,
+    affects: L | P,
+    environmentKey: UiEnvironmentKeys.textStyle as UiEnvironmentKey<unknown>,
+    resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).fontVariantNumeric ?? 'normal'
   }),
 
   fontKerning: defineProperty<UiFontKerning>({

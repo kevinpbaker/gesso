@@ -712,6 +712,7 @@ interface UiTextStyle {
   readonly fontStyle?: UiFontStyle;
   readonly fontStretch?: UiFontStretch;
   readonly fontVariant?: UiFontVariant;
+  readonly fontVariantNumeric?: UiFontVariantNumeric;
   readonly fontKerning?: UiFontKerning;
   readonly textDecoration?: UiTextDecoration;
   readonly textDecorationStyle?: UiTextDecorationStyle;
@@ -721,6 +722,7 @@ interface UiTextStyle {
 type UiFontStyle = 'normal' | 'italic' | 'oblique';
 type UiFontStretch = 'ultra-condensed' | 'extra-condensed' | 'condensed' | 'semi-condensed' | 'normal' | 'semi-expanded' | 'expanded' | 'extra-expanded' | 'ultra-expanded';
 type UiFontVariant = 'normal' | 'small-caps';
+type UiFontVariantNumeric = 'normal' | 'tabular-nums';
 type UiFontKerning = 'auto' | 'normal' | 'none';
 type UiTextDecoration = 'none' | 'underline' | 'line-through' | 'underline line-through';
 type UiTextDecorationStyle = 'solid' | 'wavy' | 'dotted' | 'dashed';
@@ -731,6 +733,7 @@ interface UiTextMetrics {
   readonly fontStyle?: UiFontStyle;
   readonly fontStretch?: UiFontStretch;
   readonly fontVariant?: UiFontVariant;
+  readonly fontVariantNumeric?: UiFontVariantNumeric;
   readonly fontKerning?: UiFontKerning;
   readonly letterSpacing?: number;
   readonly hidden?: boolean;
@@ -1385,6 +1388,7 @@ declare const UiProperties: {
   readonly fontStyle: UiPropertyDefinition<UiFontStyle>;
   readonly fontStretch: UiPropertyDefinition<UiFontStretch>;
   readonly fontVariant: UiPropertyDefinition<UiFontVariant>;
+  readonly fontVariantNumeric: UiPropertyDefinition<UiFontVariantNumeric>;
   readonly fontKerning: UiPropertyDefinition<UiFontKerning>;
   readonly textDecoration: UiPropertyDefinition<UiTextDecoration>;
   readonly textDecorationStyle: UiPropertyDefinition<UiTextDecorationStyle>;
@@ -1528,7 +1532,7 @@ type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset'>;
 type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
-type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
+type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
 type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide'>;
@@ -1846,6 +1850,7 @@ interface PaintState {
   fontStyle: UiFontStyle;
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
+  fontVariantNumeric: UiFontVariantNumeric;
   fontKerning: UiFontKerning;
   lang: string;
   textDecoration: UiTextDecoration;
@@ -1932,6 +1937,7 @@ declare function layoutTextLines(box: LayoutBox, state: PaintState, measurer: Te
 declare function buildFontString(state: Pick<PaintState, 'fontWeight' | 'fontSize' | 'fontFamily'> & {
   fontStyle?: string;
   fontVariant?: string;
+  fontVariantNumeric?: string;
 }): string;
 declare function runFontString(request: TextRunStyle, style: TextRunStyle | undefined): string;
 interface CanvasTextStyle {
@@ -1948,7 +1954,7 @@ declare function runCanvasStyleInto(request: TextRunStyle & {
 declare function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void;
 declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void;
 declare function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void;
-type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
+type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
 declare function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare function textRunDecorations(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare class EditableLayout {
@@ -4416,8 +4422,12 @@ declare class PaintPictureCache {
   private rasterize;
 }
 declare const paintPictures: PaintPictureCache;
-declare function registerFontStack(family: string, fallback: readonly string[]): void;
-declare function fontStackFor(family: string): string;
+interface FontStackOptions {
+  readonly requestTabular?: () => void;
+}
+declare function registerFontStack(family: string, fallback: readonly string[], options?: FontStackOptions): void;
+declare function tabularFamilyName(family: string): string;
+declare function fontStackFor(family: string, tabular?: boolean): string;
 declare function bumpFontStack(family: string): void;
 declare function clearFontStacks(): void;
 declare class WebGPUError extends Error {
@@ -5127,6 +5137,7 @@ export {
   FocusRingOptions,
   FocusSource,
   fontStackFor,
+  FontStackOptions,
   formatConstraints,
   formatExplanation,
   formatShortcut,
@@ -5500,6 +5511,7 @@ export {
   swipeToDismiss,
   SwipeToDismissOptions,
   syncEditorValue,
+  tabularFamilyName,
   Text,
   TEXT_MATCHES_PROP,
   TEXT_RUN_ID_SEPARATOR,
@@ -5576,6 +5588,7 @@ export {
   UiFontStretch,
   UiFontStyle,
   UiFontVariant,
+  UiFontVariantNumeric,
   UiFormFactor,
   UiFrameCallback,
   UiGestureEvent,
@@ -6184,6 +6197,7 @@ import {
   FocusRingOptions,
   FocusSource,
   fontStackFor,
+  FontStackOptions,
   formatConstraints,
   formatExplanation,
   formatShortcut,
@@ -6557,6 +6571,7 @@ import {
   swipeToDismiss,
   SwipeToDismissOptions,
   syncEditorValue,
+  tabularFamilyName,
   Text,
   TEXT_MATCHES_PROP,
   TEXT_RUN_ID_SEPARATOR,
@@ -6633,6 +6648,7 @@ import {
   UiFontStretch,
   UiFontStyle,
   UiFontVariant,
+  UiFontVariantNumeric,
   UiFormFactor,
   UiFrameCallback,
   UiGestureEvent,
@@ -7268,6 +7284,7 @@ export {
   svgPaint,
   swipeToDismiss,
   syncEditorValue,
+  tabularFamilyName,
   Text,
   TEXT_MATCHES_PROP,
   TEXT_RUN_ID_SEPARATOR,
@@ -7361,6 +7378,7 @@ export {
   type FocusRingOptions,
   type FocusSource,
   type FontMetrics,
+  type FontStackOptions,
   type FrameDamageStats,
   type FrLength,
   type GestureInput,
@@ -7708,6 +7726,7 @@ export {
   UiFontStretch,
   UiFontStyle,
   UiFontVariant,
+  UiFontVariantNumeric,
   UiFontWeight,
   UiFormFactor,
   UiFrame,
@@ -8704,6 +8723,7 @@ interface TextRunStyle {
   fontStyle?: string;
   fontStretch?: string;
   fontVariant?: string;
+  fontVariantNumeric?: string;
   fontKerning?: string;
   letterSpacing?: number;
 }
@@ -8724,6 +8744,7 @@ interface TextMeasureRequest {
   fontStyle?: string;
   fontStretch?: string;
   fontVariant?: string;
+  fontVariantNumeric?: string;
   fontKerning?: string;
   lang?: string;
   wrap?: TextWrap;

@@ -92,11 +92,21 @@ describe('resolveFont', () => {
       fontStyle: '',
       fontStretch: '',
       fontVariant: '',
+      fontVariantNumeric: '',
       fontKerning: '',
       lang: ''
     };
     resolveFontInto(text, target);
     expect(target).toEqual({ ...resolveFont(text) });
+  });
+
+  it('takes tabular figures from the node, its parent or a text style, for layout and paint alike', () => {
+    expect(resolveFont(tree({}, {}).text).fontVariantNumeric).toBe('normal');
+    expect(resolveFont(tree({}, { fontVariantNumeric: 'tabular-nums' }).text).fontVariantNumeric).toBe('tabular-nums');
+    expect(resolveFont(tree({ fontVariantNumeric: 'tabular-nums' }, {}).text).fontVariantNumeric).toBe('tabular-nums');
+    const styled = tree({ textStyle: { ...defaultTypography.body, fontVariantNumeric: 'tabular-nums' } }, {}).text;
+    expect(resolveFont(styled).fontVariantNumeric).toBe('tabular-nums');
+    expect(resolvePaintState(styled, createPaintState()).fontVariantNumeric).toBe('tabular-nums');
   });
 });
 

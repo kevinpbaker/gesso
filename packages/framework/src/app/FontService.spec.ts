@@ -3,22 +3,38 @@ import { clearFontStacks, fontStackFor } from 'gesso-core';
 
 import { FontService, type FontFaceLike, type FontHost } from './FontService';
 
+/** A face the fake host made, with what it was made from. */
+interface CreatedFace {
+  family: string;
+  source: string | ArrayBuffer;
+  descriptors: FontFaceDescriptors;
+}
+
 /** A font set that remembers what was added, with faces whose loads the test settles. */
-function fakeHost(): FontHost & { added: FontFaceLike[]; settle: (family: string, ok?: boolean) => void } {
+function fakeHost(): FontHost & {
+  added: FontFaceLike[];
+  created: CreatedFace[];
+  settle: (family: string, ok?: boolean) => void;
+} {
   const added: FontFaceLike[] = [];
+  const created: CreatedFace[] = [];
   const settlers = new Map<string, Array<(ok: boolean) => void>>();
   return {
     added,
+    created,
     fonts: { add: face => added.push(face) },
-    createFace: family => ({
-      family,
-      load: () =>
-        new Promise((resolve, reject) => {
-          const list = settlers.get(family) ?? [];
-          list.push(ok => (ok ? resolve(undefined) : reject(new Error('no such font'))));
-          settlers.set(family, list);
-        })
-    }),
+    createFace: (family, source, descriptors) => {
+      created.push({ family, source, descriptors });
+      return {
+        family,
+        load: () =>
+          new Promise((resolve, reject) => {
+            const list = settlers.get(family) ?? [];
+            list.push(ok => (ok ? resolve(undefined) : reject(new Error('no such font'))));
+            settlers.set(family, list);
+          })
+      };
+    },
     settle: (family, ok = true) => {
       for (const settle of settlers.get(family) ?? []) {
         settle(ok);
@@ -146,5 +162,86 @@ describe('FontService', () => {
     await service.ready;
     await tick();
     expect(changes).toEqual([]);
+  });
+
+  describe('tabular figures', () => {
+    it('makes no twin until tabular text names the family', () => {
+      const host = fakeHost();
+      new FontService().declare([{ family: 'Lazy', faces: [{ source: 'https://x/lazy.woff2' }] }], host);
+      fontStackFor('Lazy');
+      expect(host.created.map(face => face.family)).toEqual(['Lazy']);
+    });
+
+    it('adds each face again with tnum on, then bumps the stack and tells the runtime', async () => {
+      const service = new FontService();
+      const host = fakeHost();
+      const changes: string[] = [];
+      service.setListener(family => changes.push(family));
+      service.declare(
+        [
+          {
+            family: 'Count',
+            faces: [
+              { source: 'https://x/count-400.woff2', weight: 400 },
+              { source: 'https://x/count-600.woff2', weight: 600, style: 'normal' }
+            ],
+            fallback: ['sans-serif']
+          }
+        ],
+        host
+      );
+      host.settle('Count');
+      await service.ready;
+      expect(changes).toEqual(['Count']);
+
+      expect(fontStackFor('Count', true)).toBe('"Count gesso-tnum", Count, sans-serif, gesso-reload-2');
+      const twins = host.created.filter(face => face.family === 'Count gesso-tnum');
+      expect(twins).toEqual([
+        {
+          family: 'Count gesso-tnum',
+          source: 'url("https://x/count-400.woff2")',
+          descriptors: { weight: '400', featureSettings: '"tnum"' }
+        },
+        {
+          family: 'Count gesso-tnum',
+          source: 'url("https://x/count-600.woff2")',
+          descriptors: { weight: '600', style: 'normal', featureSettings: '"tnum"' }
+        }
+      ]);
+      expect(host.added).toHaveLength(4);
+
+      host.settle('Count gesso-tnum');
+      await service.ready;
+      // A new string, so a worker that resolved the list before the twin arrived resolves it again.
+      expect(fontStackFor('Count', true)).toBe('"Count gesso-tnum", Count, sans-serif, gesso-reload-3');
+      expect(changes).toEqual(['Count', 'Count']);
+      // The family's own status is about its own faces.
+      expect(service.statusOf('Count')).toBe('loaded');
+    });
+
+    it('leaves the family as it was when its twin fails', async () => {
+      const service = new FontService();
+      const host = fakeHost();
+      const changes: string[] = [];
+      service.setListener(family => changes.push(family));
+      service.declare([{ family: 'Broken', faces: [{ source: 'https://x/broken.woff2' }] }], host);
+      host.settle('Broken');
+      await service.ready;
+      fontStackFor('Broken', true);
+      host.settle('Broken gesso-tnum', false);
+      await service.ready;
+      expect(changes).toEqual(['Broken']);
+      expect(service.statusOf('Broken')).toBe('loaded');
+    });
+
+    it('has no twin on a thread without a font set', () => {
+      new FontService().declare([{ family: 'Bare', faces: [{ source: 'https://x/bare.woff2' }] }], {
+        fonts: undefined,
+        createFace: () => {
+          throw new Error('should not be called');
+        }
+      });
+      expect(fontStackFor('Bare', true)).toBe('Bare, sans-serif');
+    });
   });
 });

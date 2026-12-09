@@ -281,6 +281,7 @@ class TextRaster {
   private linkHover = 0;
   private fontStyle: PaintState['fontStyle'] | undefined;
   private fontVariant: PaintState['fontVariant'] | undefined;
+  private fontVariantNumeric: PaintState['fontVariantNumeric'] | undefined;
   private fontWeight: PaintState['fontWeight'] | undefined;
   private fontStretch: PaintState['fontStretch'] | undefined;
   private fontSize = 0;
@@ -343,6 +344,7 @@ class TextRaster {
       this.fontWeight === paint.fontWeight &&
       this.fontStyle === paint.fontStyle &&
       this.fontVariant === paint.fontVariant &&
+      this.fontVariantNumeric === paint.fontVariantNumeric &&
       this.fontStretch === paint.fontStretch &&
       this.lineHeight === paint.lineHeight &&
       sameColor(this.textColor, paint.textColor) &&
@@ -384,6 +386,7 @@ class TextRaster {
     this.height = height;
     this.fontStyle = paint.fontStyle;
     this.fontVariant = paint.fontVariant;
+    this.fontVariantNumeric = paint.fontVariantNumeric;
     this.fontWeight = paint.fontWeight;
     this.fontStretch = paint.fontStretch;
     this.fontSize = paint.fontSize;

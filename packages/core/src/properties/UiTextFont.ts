@@ -3,7 +3,7 @@ import { UiProperties } from './UiProperty';
 import { resolveProperty } from './UiPropertyResolver';
 import { textScaleOf } from '../environment/UiTextScale';
 import type { UiFontWeight } from './UiPropertyValues';
-import type { UiFontKerning, UiFontStretch, UiFontStyle, UiFontVariant } from './UiTextStyle';
+import type { UiFontKerning, UiFontStretch, UiFontStyle, UiFontVariant, UiFontVariantNumeric } from './UiTextStyle';
 
 /**
  * `line-height: normal`: the factor of the font size a line takes when
@@ -21,6 +21,7 @@ export interface UiResolvedFont {
   readonly fontStyle: UiFontStyle;
   readonly fontStretch: UiFontStretch;
   readonly fontVariant: UiFontVariant;
+  readonly fontVariantNumeric: UiFontVariantNumeric;
   readonly fontKerning: UiFontKerning;
   /** A BCP 47 tag, or empty for the page's language; see `UiProperties.lang`. */
   readonly lang: string;
@@ -54,6 +55,7 @@ export function resolveFont(node: UiNode): UiResolvedFont {
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
+    fontVariantNumeric: 'normal',
     fontKerning: 'auto',
     lang: ''
   };
@@ -80,6 +82,7 @@ export interface UiFontFields {
   fontStyle: string;
   fontStretch: string;
   fontVariant: string;
+  fontVariantNumeric: string;
   fontKerning: string;
   lang: string;
 }
@@ -106,6 +109,7 @@ export function resolveFontInto(node: UiNode, out: UiFontFields): void {
   out.fontStyle = nonEmpty(resolveProperty(node, UiProperties.fontStyle)) ?? 'normal';
   out.fontStretch = nonEmpty(resolveProperty(node, UiProperties.fontStretch)) ?? 'normal';
   out.fontVariant = nonEmpty(resolveProperty(node, UiProperties.fontVariant)) ?? 'normal';
+  out.fontVariantNumeric = nonEmpty(resolveProperty(node, UiProperties.fontVariantNumeric)) ?? 'normal';
   out.fontKerning = nonEmpty(node.properties.get('fontKerning')) ?? 'auto';
   out.lang = nonEmpty(resolveProperty(node, UiProperties.lang)) ?? '';
 }

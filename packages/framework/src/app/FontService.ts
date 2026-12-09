@@ -1,4 +1,4 @@
-import { bumpFontStack, registerFontStack } from 'gesso-core';
+import { bumpFontStack, registerFontStack, tabularFamilyName } from 'gesso-core';
 
 /**
  * One face of a family: where its bytes come from and what it covers.
@@ -85,7 +85,10 @@ export class FontService {
   declare(families: readonly FontFamilyDeclaration[], host: FontHost = platformFontHost()): void {
     const loads: Promise<void>[] = [];
     for (const declaration of families) {
-      registerFontStack(declaration.family, declaration.fallback ?? ['sans-serif']);
+      const { family, faces } = declaration;
+      registerFontStack(family, declaration.fallback ?? ['sans-serif'], {
+        requestTabular: host.fonts === undefined ? undefined : () => this.loadTabular(family, faces, host)
+      });
       if (host.fonts === undefined) {
         this.statuses.set(declaration.family, 'unavailable');
         continue;
@@ -148,6 +151,44 @@ export class FontService {
     this.settle(family);
   }
 
+  /**
+   * Makes a family's tabular twin: each declared face again, under
+   * `tabularFamilyName(family)`, with `featureSettings: '"tnum"'`. Asked
+   * for by `gesso-core` the first time text sets the family with
+   * `fontVariantNumeric: 'tabular-nums'`, so an application that never
+   * does loads nothing more. A URL is fetched once by the browser for
+   * both faces; bytes are parsed twice.
+   *
+   * The family's status is not touched: its own faces are what it is
+   * waiting for, and a twin that fails leaves tabular text in them, as
+   * a font without `tnum` would in CSS. Once every twin face settled,
+   * the stack is bumped and the runtime told, as for a face of its own.
+   */
+  private loadTabular(family: string, faces: readonly FontFaceDeclaration[], host: FontHost): void {
+    const twin = tabularFamilyName(family);
+    const loads = faces.map(async declaration => {
+      try {
+        const face = faceFor(twin, declaration, host, TABULAR_FEATURES);
+        host.fonts!.add(face);
+        await face.load();
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    this.batches.push(
+      Promise.all(loads).then(loaded => {
+        if (!loaded.includes(true)) {
+          return;
+        }
+        bumpFontStack(family);
+        if (!this.disposed) {
+          this.listener?.(family);
+        }
+      })
+    );
+  }
+
   private settle(family: string): void {
     const left = (this.pending.get(family) ?? 1) - 1;
     this.pending.set(family, left);
@@ -202,8 +243,19 @@ const FACE_WAIT_MS = 100;
  */
 const createdFaces = new Map<string, FontFaceLike>();
 
-function faceFor(family: string, declaration: FontFaceDeclaration, host: FontHost): FontFaceLike {
+/** The feature a tabular twin turns on: CSS `font-variant-numeric: tabular-nums`. */
+const TABULAR_FEATURES = '"tnum"';
+
+function faceFor(
+  family: string,
+  declaration: FontFaceDeclaration,
+  host: FontHost,
+  featureSettings?: string
+): FontFaceLike {
   const descriptors = descriptorsOf(declaration);
+  if (featureSettings !== undefined) {
+    descriptors.featureSettings = featureSettings;
+  }
   if (typeof declaration.source !== 'string') {
     return host.createFace(family, declaration.source, descriptors);
   }

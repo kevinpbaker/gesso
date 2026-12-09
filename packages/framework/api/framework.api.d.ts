@@ -2157,6 +2157,7 @@ declare class FontService {
   setListener(listener: ((family: string) => void) | null): void;
   dispose(): void;
   private loadFace;
+  private loadTabular;
   private settle;
 }
 interface WebMcpChoice {
