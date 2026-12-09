@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import * as ts from 'typescript/unstable/sync';
 
@@ -419,6 +419,43 @@ describe('a contract, read by the checker', () => {
     // Its schema is not written, but its contract is still read for what cannot cross a thread.
     expect(legacy.channels.get('Stamps')!.view).toEqual({ type: 'object' });
     expect(legacy.warnings).toEqual(['Stamps.view.at is a Date, which is not plain data and cannot cross a channel.']);
+  });
+
+  it('closes the checker after its idle time, and the next read starts one that sees what changed meanwhile', () => {
+    vi.useFakeTimers();
+    let opened = 0;
+    let closed = 0;
+    class Counted extends ts.API {
+      constructor(options: ts.APIOptions) {
+        super(options);
+        opened += 1;
+      }
+      override close(): void {
+        closed += 1;
+        super.close();
+      }
+    }
+    const idle = new ContractReader({ ...ts, API: Counted } as typeof ts, dir, memory, 1000);
+    try {
+      const file = `${dir}/counter.ts`;
+      files.set(file, LEGACY);
+      expect(idle.read(file).channels.has('Counter')).toBe(true);
+      vi.advanceTimersByTime(999);
+      idle.read(file);
+      vi.advanceTimersByTime(999);
+      expect([opened, closed]).toEqual([1, 0]);
+      vi.advanceTimersByTime(1);
+      expect([opened, closed]).toEqual([1, 1]);
+
+      files.set(file, LEGACY.replace('dark: boolean;', 'dark: boolean;\n  label: string;'));
+      idle.invalidate(file);
+      const view = idle.read(file).channels.get('Counter')!.view as { properties: Record<string, unknown> };
+      expect(Object.keys(view.properties)).toContain('label');
+      expect(opened).toBe(2);
+    } finally {
+      idle.close();
+      vi.useRealTimers();
+    }
   });
 
   it('sees an edit once it is told the file changed', () => {
