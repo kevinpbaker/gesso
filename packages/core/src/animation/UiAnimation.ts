@@ -691,7 +691,9 @@ function valuesLookEqual(a: unknown, b: unknown): boolean {
  *
  * Undefined is a real answer and not a failure: see `interpolatorFor`
  * for the two cases (typed lengths, palette names) where the honest
- * thing is to write the value rather than to invent a midpoint.
+ * thing is to write the value rather than to invent a midpoint. A
+ * palette name needs the node it is painted on; a declared
+ * `transition` has one and blends it.
  */
 export function createTween<T>(cell: AnimatedCell<T>, to: T, options: UiTweenOptions): UiTween<T> | undefined {
   const interpolate = interpolatorFor(cell.value, to) as UiInterpolator<T> | undefined;

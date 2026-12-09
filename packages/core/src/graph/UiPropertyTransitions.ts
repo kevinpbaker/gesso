@@ -1,6 +1,9 @@
-import type { AnimatedCell, UiTransitionSpec } from '../animation';
-import { AnimationDriver, UiSpring, clockOf, createTween, motionOf } from '../animation';
+import type { AnimatedCell, UiInterpolator, UiTransitionSpec, UiTweenOptions } from '../animation';
+import { AnimationDriver, UiSpring, UiTween, clockOf, createTween, interpolateColor, motionOf } from '../animation';
 import { durationIn, easingIn, springIn } from '../environment/UiMotion';
+import { colorValuesEqual } from '../properties/UiColor';
+import { findPropertyDefinition } from '../properties/UiPropertyRegistry';
+import { lookUpColorValue } from '../properties/UiThemeColor';
 import type { DirtyFlags } from './DirtyFlags';
 import type { UiGraph } from './UiGraph';
 import type { NodeProperty, UiNode, UiNodeTransitions } from './UiNode';
@@ -174,13 +177,15 @@ export class NodeTransitions implements UiNodeTransitions {
       return true;
     }
     const motion = motionOf(this.node);
-    const tween = createTween(cell, to, {
+    const options: UiTweenOptions = {
       duration: durationIn(motion, spec.duration),
       // The motion's own `standard` when none is named, not Gesso's.
       easing: easingIn(motion, spec.easing),
       stepMs: spec.stepMs,
       reducedMotion: spec.reducedMotion
-    });
+    };
+    const named = namedColorInterpolator(this.node, property, cell.value, to);
+    const tween = named !== undefined ? new UiTween(cell, to, options, named) : createTween(cell, to, options);
     if (tween === undefined) {
       warnNotInterpolable(property);
       return false;
@@ -188,6 +193,54 @@ export class NodeTransitions implements UiNodeTransitions {
     this.driver.start(tween, clockOf(this.node));
     return true;
   }
+}
+
+/**
+ * Whether a property holds a colour: the ones the registry compares as
+ * colours, which are the ones the painter resolves through the theme.
+ * `contentColor` is a colour too, but it is provided to the subtree
+ * rather than painted, so it is left to write as it is.
+ */
+function isColorProperty(property: NodeProperty): boolean {
+  return findPropertyDefinition(property)?.compare === colorValuesEqual;
+}
+
+/**
+ * The blend for a colour property when either end is written as a name
+ * (`'controlAccent'`, `'#91ffcc'`, `'white'`), or undefined when it is
+ * not one of those or an end names nothing.
+ *
+ * A name is resolved where it is painted, against the theme the node
+ * is under, so it is resolved here the same way and again on every
+ * frame: a theme that changes while the colour moves moves both ends
+ * with it, and the frame after that is drawn in the new theme's
+ * colours rather than finishing the old ones. The last frame writes the
+ * name itself (`UiTween` ends on its target), so the colour at rest
+ * still follows the theme. Two `UiColor` objects are left to
+ * `createTween`, which blends them without a lookup.
+ */
+function namedColorInterpolator(
+  node: UiNode,
+  property: NodeProperty,
+  from: unknown,
+  to: unknown
+): UiInterpolator<unknown> | undefined {
+  if (typeof from !== 'string' && typeof to !== 'string') {
+    return undefined;
+  }
+  if (!isColorProperty(property)) {
+    return undefined;
+  }
+  if (lookUpColorValue(node, from) === undefined || lookUpColorValue(node, to) === undefined) {
+    return undefined;
+  }
+  return (start, end, t) => {
+    const a = lookUpColorValue(node, start);
+    const b = lookUpColorValue(node, end);
+    // A theme that dropped the name since: what is drawn goes to where
+    // it is going, and the painter says what it cannot find.
+    return a === undefined || b === undefined ? end : interpolateColor(a, b, t);
+  };
 }
 
 const warnedProperties = new Set<string>();
@@ -207,8 +260,9 @@ function warnNotInterpolable(property: NodeProperty): void {
   warnedProperties.add(property);
   console.warn(
     `A 'transition' was declared for '${property}', but its values cannot be blended, so it is written directly. ` +
-      `Numbers, UiColor objects and transforms can be animated; typed lengths (percent, fr, auto) and palette ` +
-      `names cannot. See interpolatorFor in packages/core/src/animation/Interpolate.ts.`
+      `Numbers, colours (UiColor objects, palette names and CSS colour text) and transforms can be animated; ` +
+      `typed lengths (percent, fr, auto) and a colour that names nothing cannot. ` +
+      `See interpolatorFor in packages/core/src/animation/Interpolate.ts.`
   );
 }
 

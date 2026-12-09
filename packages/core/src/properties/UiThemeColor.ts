@@ -43,17 +43,27 @@ export function resolveColor<T extends UiColorValue | undefined>(
  * colour.
  */
 export function resolveColorValue(node: UiNode, value: UiColorValue | undefined): UiColor | undefined {
+  const color = lookUpColorValue(node, value);
+  if (color === undefined && typeof value === 'string') {
+    warnUnknownColor(value);
+  }
+  return color;
+}
+
+/**
+ * The same resolution without the warning, for code that asks whether
+ * a value is a colour before it decides what to do with it: a
+ * transition that finds it is not one writes the value as it is, and
+ * the painter says so when it paints.
+ */
+export function lookUpColorValue(node: UiNode, value: unknown): UiColor | undefined {
   if (typeof value === 'string') {
     const themed = themeColorFor(node, value);
     if (themed !== undefined) {
       return themed;
     }
   }
-  const color = normalizeColor(value);
-  if (color === undefined && typeof value === 'string') {
-    warnUnknownColor(value);
-  }
-  return color;
+  return normalizeColor(value);
 }
 
 const warned = new Set<string>();
