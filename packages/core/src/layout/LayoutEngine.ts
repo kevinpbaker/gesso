@@ -678,6 +678,7 @@ export class LayoutEngine {
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
+    fontVariantNumeric: 'normal',
     fontKerning: 'auto',
     lang: ''
   };
@@ -3801,6 +3802,7 @@ export class LayoutEngine {
         last.fontStyle === font.fontStyle &&
         last.fontStretch === font.fontStretch &&
         last.fontVariant === font.fontVariant &&
+        last.fontVariantNumeric === font.fontVariantNumeric &&
         last.fontKerning === font.fontKerning &&
         last.lang === font.lang &&
         last.wrap === wrap &&
@@ -3823,6 +3825,7 @@ export class LayoutEngine {
           fontStyle: font.fontStyle,
           fontStretch: font.fontStretch,
           fontVariant: font.fontVariant,
+          fontVariantNumeric: font.fontVariantNumeric,
           fontKerning: font.fontKerning,
           lang: font.lang,
           maxWidth,

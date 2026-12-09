@@ -24,6 +24,7 @@ import type {
   UiFontStretch,
   UiFontStyle,
   UiFontVariant,
+  UiFontVariantNumeric,
   UiTextDecoration,
   UiTextDecorationStyle,
   UiTextBackgroundPadding,
@@ -106,6 +107,7 @@ export interface PaintState {
   fontStyle: UiFontStyle;
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
+  fontVariantNumeric: UiFontVariantNumeric;
   fontKerning: UiFontKerning;
   /** The text's language as a BCP 47 tag, or empty for the page's; see `UiProperties.lang`. */
   lang: string;
@@ -449,6 +451,7 @@ function resetTextStyle(out: PaintState): void {
   out.fontStyle = 'normal';
   out.fontStretch = 'normal';
   out.fontVariant = 'normal';
+  out.fontVariantNumeric = 'normal';
   out.fontKerning = 'auto';
   out.lang = '';
   out.textDecoration = 'none';
@@ -490,6 +493,7 @@ function resolvePaintSpans(node: UiNode, spans: readonly UiResolvedTextSpan[]): 
     fontStyle: span.fontStyle,
     fontStretch: span.fontStretch,
     fontVariant: span.fontVariant,
+    fontVariantNumeric: span.fontVariantNumeric,
     fontKerning: span.fontKerning,
     letterSpacing: span.letterSpacing,
     hidden: span.hidden,
@@ -661,6 +665,7 @@ export function createPaintState(): PaintState {
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
+    fontVariantNumeric: 'normal',
     fontKerning: 'auto',
     lang: '',
     textDecoration: 'none',

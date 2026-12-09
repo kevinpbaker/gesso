@@ -1305,6 +1305,7 @@ const textStyleFieldNames: readonly string[] = [
   'fontStyle',
   'fontStretch',
   'fontVariant',
+  'fontVariantNumeric',
   'fontKerning',
   'textDecoration',
   'textDecorationStyle',
@@ -1330,6 +1331,7 @@ function textStyleFontsEqual(a: UiTextStyle, b: UiTextStyle): boolean {
     a.fontStyle === b.fontStyle &&
     a.fontStretch === b.fontStretch &&
     a.fontVariant === b.fontVariant &&
+    a.fontVariantNumeric === b.fontVariantNumeric &&
     a.fontKerning === b.fontKerning &&
     a.lang === b.lang
   );

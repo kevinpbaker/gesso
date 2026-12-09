@@ -129,6 +129,7 @@ export function textMeasureRequest(
     | 'fontStyle'
     | 'fontStretch'
     | 'fontVariant'
+    | 'fontVariantNumeric'
     | 'fontKerning'
     | 'lang'
     | 'textWrap'
@@ -152,6 +153,7 @@ export function textMeasureRequest(
     fontStyle: state.fontStyle,
     fontStretch: state.fontStretch,
     fontVariant: state.fontVariant,
+    fontVariantNumeric: state.fontVariantNumeric,
     fontKerning: state.fontKerning,
     lang: state.lang,
     maxWidth: box.width > 0 ? box.width : undefined,
@@ -256,15 +258,26 @@ export function placeLines(
  * weight then size then family, and it is the whole of what a canvas
  * font string can say. A variable font's `wght` is reached through a
  * numeric weight, `wdth` through `fontStretch` — a context property,
- * not part of this string — and `tnum` and `liga` are not reachable at
- * all.
+ * not part of this string — and `liga` is not reachable at all.
+ *
+ * `tnum` is reached through the family: `fontVariantNumeric:
+ * 'tabular-nums'` puts a declared family's tabular twin, the same faces
+ * with the feature on, at the front of its stack (see `fontStackFor`).
+ * The string differs from the proportional one, so every cache keyed by
+ * it, the measurer's widths and the WebGPU atlas among them, keeps the
+ * two apart.
  */
 export function buildFontString(
-  state: Pick<PaintState, 'fontWeight' | 'fontSize' | 'fontFamily'> & { fontStyle?: string; fontVariant?: string }
+  state: Pick<PaintState, 'fontWeight' | 'fontSize' | 'fontFamily'> & {
+    fontStyle?: string;
+    fontVariant?: string;
+    fontVariantNumeric?: string;
+  }
 ): string {
   const style = state.fontStyle !== undefined && state.fontStyle !== 'normal' ? `${state.fontStyle} ` : '';
   const variant = state.fontVariant !== undefined && state.fontVariant !== 'normal' ? `${state.fontVariant} ` : '';
-  return `${style}${variant}${String(state.fontWeight)} ${state.fontSize}px ${fontStackFor(state.fontFamily)}`;
+  const family = fontStackFor(state.fontFamily, state.fontVariantNumeric === 'tabular-nums');
+  return `${style}${variant}${String(state.fontWeight)} ${state.fontSize}px ${family}`;
 }
 
 /**
@@ -277,7 +290,8 @@ export function runFontString(request: TextRunStyle, style: TextRunStyle | undef
     fontSize: style?.fontSize ?? request.fontSize ?? 0,
     fontFamily: style?.fontFamily ?? request.fontFamily ?? 'sans-serif',
     fontStyle: style?.fontStyle ?? request.fontStyle,
-    fontVariant: style?.fontVariant ?? request.fontVariant
+    fontVariant: style?.fontVariant ?? request.fontVariant,
+    fontVariantNumeric: style?.fontVariantNumeric ?? request.fontVariantNumeric
   });
 }
 
@@ -516,6 +530,7 @@ export type SpanPaint = Pick<
   | 'fontStyle'
   | 'fontStretch'
   | 'fontVariant'
+  | 'fontVariantNumeric'
   | 'fontKerning'
   | 'lang'
   | 'textDecoration'

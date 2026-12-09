@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { hardLineMemoSize } from './ParagraphLayout';
-import { CharacterCountTextMeasurer, layoutFitsAnyWidth } from './TextMeasurer';
+import { CharacterCountTextMeasurer, layoutFitsAnyWidth, ParagraphTextMeasurer } from './TextMeasurer';
+import type { FontMetrics } from './TextMeasurer';
 import type { TextMeasureRequest } from './TextMeasurer';
 
 describe('CharacterCountTextMeasurer', () => {
@@ -81,6 +82,33 @@ describe('ParagraphTextMeasurer', () => {
     measurer.layout({ ...request, maxLines: 1, overflow: 'ellipsis' });
     measurer.layout({ ...request, text: `${request.text}!` });
     expect(measurer.runs).toBeGreaterThan(runs);
+  });
+
+  it('measures tabular figures apart from proportional ones, a run in its own setting', () => {
+    // Digits 6 wide when tabular, as a font with `tnum` would set them, and 4 when not.
+    class DigitMeasurer extends ParagraphTextMeasurer {
+      measureRunWidth(text: string, request: TextMeasureRequest): number {
+        return text.length * (request.fontVariantNumeric === 'tabular-nums' ? 6 : 4);
+      }
+      fontMetrics(): FontMetrics {
+        return { ascent: 8, descent: 2 };
+      }
+    }
+    const measurer = new DigitMeasurer();
+    const proportional = measurer.layout({ text: '34', fontSize: 10 });
+    const tabular = measurer.layout({ text: '34', fontSize: 10, fontVariantNumeric: 'tabular-nums' });
+    expect(tabular).not.toBe(proportional);
+    expect(proportional.width).toBe(8);
+    expect(tabular.width).toBe(12);
+    expect(measurer.cachedParagraphs).toBe(2);
+
+    const spanned = measurer.layout({
+      text: 'Found 34',
+      fontSize: 10,
+      spans: [{ start: 6, end: 8, fontVariantNumeric: 'tabular-nums' }]
+    });
+    expect(spanned.width).toBe(6 * 4 + 2 * 6);
+    expect(spanned.lines[0].runs?.map(run => run.width)).toEqual([24, 12]);
   });
 
   it('forgets everything on invalidate, and the oldest paragraph once the cap is reached', () => {

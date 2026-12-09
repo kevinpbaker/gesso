@@ -89,6 +89,39 @@ await this.fonts.ready;
 and `unavailable` on a thread with no font set at all, which is what a
 test environment is: the stack is still registered, and nothing loads.
 
+## Tabular figures
+
+A number that changes, such as a count, a clock or a price, moves
+sideways when its digits have different widths: in most fonts "1" is
+narrower than "4". Set `fontVariantNumeric="tabular-nums"` to give
+every digit the same width, as CSS `font-variant-numeric: tabular-nums`
+does:
+
+```tsx
+<text fontFamily="Inter" fontVariantNumeric="tabular-nums">
+  {`${count} results`}
+</text>
+```
+
+It is a text prop, a field of a span and of a text style, and it
+inherits. It turns on the font's own `tnum` feature. A canvas cannot
+turn on a font feature directly, so the first time text asks for it,
+Gesso adds the family's declared faces again under a second family
+name with `featureSettings: '"tnum"'`, and puts that name in front of
+the stack. Until those faces load, the digits draw in the plain faces.
+When they load, the tree is measured again, as for any other face.
+
+What it does not reach:
+
+- A family that was not declared with `useFonts`, `system-ui` among
+  them. Gesso has no file to make the second family from, so the
+  digits keep their own widths.
+- A font with no `tnum` feature. The digits keep their own widths, as
+  they do in CSS. Check the font before you depend on it.
+- `oldstyle-nums`, `slashed-zero`, fractions and other
+  `font-variant-numeric` values. Only `normal` and `tabular-nums` are
+  here.
+
 ## What is and is not here
 
 - Faces are shared across runtimes on a thread. Two runtimes in one

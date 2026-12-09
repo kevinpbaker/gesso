@@ -352,7 +352,7 @@ function hardLinesFor(runs: TextRunMeasurer): HardLineMemo {
 function styleKey(request: TextMeasureRequest): string {
   return `${request.fontSize}\0${request.fontFamily ?? ''}\0${request.fontWeight ?? ''}\0${request.letterSpacing ?? ''}\0${
     request.fontStyle ?? ''
-  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontKerning ?? ''}\0${request.lang ?? ''}`;
+  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontVariantNumeric ?? ''}\0${request.fontKerning ?? ''}\0${request.lang ?? ''}`;
 }
 
 function hardLine(memo: HardLineMemo, style: string, text: string, wrap: TextWrap, measure: Measure): HardLine {

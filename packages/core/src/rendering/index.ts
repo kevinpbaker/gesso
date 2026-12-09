@@ -83,7 +83,8 @@ export {
   textRunBackgrounds,
   textRunDecorations
 } from './TextRenderer';
-export { registerFontStack, fontStackFor, bumpFontStack, clearFontStacks } from './FontStacks';
+export { registerFontStack, fontStackFor, bumpFontStack, clearFontStacks, tabularFamilyName } from './FontStacks';
+export type { FontStackOptions } from './FontStacks';
 export type { TextLinePlacement, PlacedTextRun, TextRunRect, CanvasTextStyle, SpanPaint } from './TextRenderer';
 export type { PaintBoxShadow, PaintTextSpan } from './PaintState';
 export type { UiRenderer, RendererBackend } from './UiRenderer';

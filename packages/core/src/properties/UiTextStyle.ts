@@ -28,6 +28,7 @@ export interface UiTextStyle {
   readonly fontStyle?: UiFontStyle;
   readonly fontStretch?: UiFontStretch;
   readonly fontVariant?: UiFontVariant;
+  readonly fontVariantNumeric?: UiFontVariantNumeric;
   readonly fontKerning?: UiFontKerning;
   readonly textDecoration?: UiTextDecoration;
   /** How the decoration lines are drawn; solid when absent. */
@@ -72,6 +73,20 @@ export type UiFontStretch =
  */
 export type UiFontVariant = 'normal' | 'small-caps';
 
+/**
+ * How digits are set, as CSS `font-variant-numeric` names it, less the
+ * values no one has asked for yet. `tabular-nums` turns on the font's
+ * own `tnum` feature, so every digit takes the same advance and a
+ * number that changes (a count, a clock, a price) keeps its width.
+ *
+ * A canvas font string cannot ask for a feature, so a family declared
+ * with `useFonts` gets a second copy of its faces with `tnum` on, made
+ * the first time text asks for it (see `fontStackFor`). A family that
+ * was not declared, `system-ui` among them, is drawn as `normal`, and
+ * so is a font with no `tnum` feature, as it is in CSS.
+ */
+export type UiFontVariantNumeric = 'normal' | 'tabular-nums';
+
 /** Whether the shaper applies the font's kerning pairs. */
 export type UiFontKerning = 'auto' | 'normal' | 'none';
 
@@ -100,6 +115,7 @@ export interface UiTextMetrics {
   readonly fontStyle?: UiFontStyle;
   readonly fontStretch?: UiFontStretch;
   readonly fontVariant?: UiFontVariant;
+  readonly fontVariantNumeric?: UiFontVariantNumeric;
   readonly fontKerning?: UiFontKerning;
   readonly letterSpacing?: number;
   /**
@@ -259,6 +275,7 @@ export function flattenTextSpans(spans: readonly UiTextSpan[]): UiSpannedText {
       fontStyle: span.fontStyle,
       fontStretch: span.fontStretch,
       fontVariant: span.fontVariant,
+      fontVariantNumeric: span.fontVariantNumeric,
       fontKerning: span.fontKerning,
       letterSpacing: span.letterSpacing,
       hidden: span.hidden,
@@ -573,6 +590,7 @@ export function spansDifferOnlyInPaint(
       x.fontStyle !== y.fontStyle ||
       x.fontStretch !== y.fontStretch ||
       x.fontVariant !== y.fontVariant ||
+      x.fontVariantNumeric !== y.fontVariantNumeric ||
       x.fontKerning !== y.fontKerning ||
       x.letterSpacing !== y.letterSpacing ||
       x.hidden !== y.hidden ||
@@ -593,6 +611,7 @@ function spansEqual(a: UiTextSpan, b: UiTextSpan): boolean {
     a.fontStyle === b.fontStyle &&
     a.fontStretch === b.fontStretch &&
     a.fontVariant === b.fontVariant &&
+    a.fontVariantNumeric === b.fontVariantNumeric &&
     a.fontKerning === b.fontKerning &&
     a.letterSpacing === b.letterSpacing &&
     a.hidden === b.hidden &&
@@ -648,6 +667,7 @@ export function textStylesEqual(a: UiTextStyle, b: UiTextStyle): boolean {
     a.fontStyle === b.fontStyle &&
     a.fontStretch === b.fontStretch &&
     a.fontVariant === b.fontVariant &&
+    a.fontVariantNumeric === b.fontVariantNumeric &&
     a.fontKerning === b.fontKerning &&
     a.textDecoration === b.textDecoration &&
     a.textDecorationStyle === b.textDecorationStyle &&

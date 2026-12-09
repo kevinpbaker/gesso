@@ -18,6 +18,7 @@ export interface TextRunStyle {
   fontStyle?: string;
   fontStretch?: string;
   fontVariant?: string;
+  fontVariantNumeric?: string;
   fontKerning?: string;
   letterSpacing?: number;
 }
@@ -61,6 +62,7 @@ export interface TextMeasureRequest {
   fontStyle?: string;
   fontStretch?: string;
   fontVariant?: string;
+  fontVariantNumeric?: string;
   fontKerning?: string;
   /**
    * The language, as a BCP 47 tag; empty or absent for the page's. It
@@ -252,6 +254,7 @@ export function spannedRunsFor(
     fontStyle: span.fontStyle ?? request.fontStyle,
     fontStretch: span.fontStretch ?? request.fontStretch,
     fontVariant: span.fontVariant ?? request.fontVariant,
+    fontVariantNumeric: span.fontVariantNumeric ?? request.fontVariantNumeric,
     fontKerning: span.fontKerning ?? request.fontKerning,
     letterSpacing: span.letterSpacing ?? request.letterSpacing
   }));
@@ -632,9 +635,9 @@ function paragraphStyleKey(request: TextMeasureRequest): string {
     request.lineHeight ?? ''
   }\0${request.letterSpacing ?? ''}\0${request.wrap ?? ''}\0${request.maxLines ?? ''}\0${request.overflow ?? ''}\0${
     request.fontStyle ?? ''
-  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontKerning ?? ''}\0${
-    request.lang ?? ''
-  }\0${spansKey(request.spans)}\0${request.text}`;
+  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontVariantNumeric ?? ''}\0${
+    request.fontKerning ?? ''
+  }\0${request.lang ?? ''}\0${spansKey(request.spans)}\0${request.text}`;
 }
 
 /**
@@ -660,7 +663,7 @@ function spansKey(spans: readonly TextRunSpan[] | undefined): string {
   for (const span of spans) {
     key += `${span.start}:${span.end}:${span.fontFamily ?? ''}:${span.fontWeight ?? ''}:${span.fontSize ?? ''}:${
       span.fontStyle ?? ''
-    }:${span.fontStretch ?? ''}:${span.fontVariant ?? ''}:${span.fontKerning ?? ''}:${span.letterSpacing ?? ''}:${span.hidden === true ? 'h' : ''};`;
+    }:${span.fontStretch ?? ''}:${span.fontVariant ?? ''}:${span.fontVariantNumeric ?? ''}:${span.fontKerning ?? ''}:${span.letterSpacing ?? ''}:${span.hidden === true ? 'h' : ''};`;
   }
   spanKeys.set(spans, key);
   return key;

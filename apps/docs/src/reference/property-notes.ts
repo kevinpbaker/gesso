@@ -353,6 +353,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   fontStyle: { group: 'Text', note: 'Upright or sloped: `normal`, `italic` or `oblique`.' },
   fontStretch: { group: 'Text', note: "The width axis, as CSS keywords. Reaches a variable font's `wdth`." },
   fontVariant: { group: 'Text', note: 'The one variant a canvas font string carries: `normal` or `small-caps`.' },
+  fontVariantNumeric: {
+    group: 'Text',
+    note: "`tabular-nums` turns on the font's `tnum`, so digits share one width. Declared families only."
+  },
   fontKerning: { group: 'Text', note: "Whether the shaper applies the font's kerning pairs." },
   textDecoration: {
     group: 'Text',

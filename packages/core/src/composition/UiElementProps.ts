@@ -206,6 +206,7 @@ export type TypographyProps = PropsOf<
   | 'fontStyle'
   | 'fontStretch'
   | 'fontVariant'
+  | 'fontVariantNumeric'
   | 'fontKerning'
   | 'textDecoration'
   | 'textDecorationStyle'
