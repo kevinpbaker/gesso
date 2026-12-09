@@ -2561,7 +2561,9 @@ declare class BackgroundWorkService {
 declare class InspectionService {
   private host;
   attach(host: InspectionHost): void;
-  nodesAt(x: number, y: number): readonly UiNode[];
+  nodesAt(x: number, y: number, options?: {
+    readonly drawn?: boolean;
+  }): readonly UiNode[];
   inspect(node: UiNode): UiNodeReport;
   explain(node: UiNode): LayoutExplanation | null;
   box(node: UiNode): {
@@ -2585,7 +2587,9 @@ declare class InspectionService {
   capture(node: UiNode, scale?: number): Promise<UiNodeCapture | string>;
 }
 interface InspectionHost {
-  nodesAt(x: number, y: number): readonly UiNode[];
+  nodesAt(x: number, y: number, options?: {
+    readonly drawn?: boolean;
+  }): readonly UiNode[];
   inspect(node: UiNode): UiNodeReport;
   explain?(node: UiNode): LayoutExplanation | null;
   box?(node: UiNode): {

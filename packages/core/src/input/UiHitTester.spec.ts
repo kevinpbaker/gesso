@@ -1052,4 +1052,47 @@ describe('UiHitTester', () => {
       expect(checkbox({ hitSlop: -5 }).tester.hitTest(99, 113)).toBeNull();
     });
   });
+
+  describe('hitStack with drawn', () => {
+    const ids = (nodes: readonly { readonly id: string }[]) => nodes.map(node => node.id);
+    function layers(props: Record<string, unknown>) {
+      const h = new InputTestHarness();
+      const page = h.node('page', UiNodeType.Box, { width: 400, height: 400 });
+      const button = h.node('button', UiNodeType.Box, {
+        position: 'absolute',
+        left: 100,
+        top: 100,
+        width: 80,
+        height: 30,
+        ...props
+      });
+      const label = h.node('label', UiNodeType.Box, { position: 'absolute', left: 10, top: 5, width: 40, height: 20 });
+      h.add(button, label);
+      h.add(page, button);
+      h.add(h.root, page);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      return { page, button, label, tester: h.createHitTester() };
+    }
+
+    it('lists a disabled control and what it holds, which a press passes over', () => {
+      const { tester } = layers({ disabled: true });
+      expect(ids(tester.hitStack(120, 110))).toEqual(['page']);
+      expect(ids(tester.hitStack(120, 110, { drawn: true }))).toEqual(['label', 'button', 'page']);
+    });
+
+    it('still passes over what takes no pointer, and what is not hit-testable', () => {
+      const none = layers({ pointerEvents: 'none' });
+      expect(ids(none.tester.hitStack(120, 110, { drawn: true }))).toEqual(['page']);
+      const off = layers({ hitTestable: false });
+      expect(ids(off.tester.hitStack(170, 110, { drawn: true }))).toEqual(['page']);
+    });
+
+    it('still leaves out what is not drawn', () => {
+      const { tester } = layers({ visible: false });
+      expect(ids(tester.hitStack(120, 110, { drawn: true }))).toEqual(['page']);
+      const clear = layers({ opacity: 0 });
+      expect(ids(clear.tester.hitStack(120, 110, { drawn: true }))).toEqual(['page']);
+    });
+  });
 });

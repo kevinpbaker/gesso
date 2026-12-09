@@ -156,6 +156,8 @@ export class UiHitTester implements HitTester {
    * of them may say 'auto'.
    */
   private pointerNone = false;
+  /** True while answering `hitStack` with `drawn`: a disabled subtree is listed too. */
+  private drawnOnly = false;
 
   constructor(
     private layout: HitTestLayoutReader,
@@ -189,23 +191,35 @@ export class UiHitTester implements HitTester {
    * inspector, which answers "why did my click land on this" by naming
    * what lies beneath. Scrollbars are not counted; a press on one is
    * not a press on a node.
+   *
+   * With `drawn`, a disabled control and what it holds are listed too,
+   * though a press passes over them: for a design tool, where a
+   * disabled button is still a layer to pick. What sets
+   * `pointerEvents: 'none'` or `hitTestable: false` is still passed over
+   * (an overlay drawn over everything is no layer to pick), and what is
+   * not drawn (`visible: false`, opacity 0) is still left out.
    */
-  hitStack(x: number, y: number): UiNode[] {
+  hitStack(x: number, y: number, options?: { readonly drawn?: boolean }): UiNode[] {
     const out: UiNode[] = [];
-    this.forEachLifted(x, y, (node, px, py) => {
-      this.inLifted = true;
-      this.pointerNone = pointerEventsOf(node.parent) === 'none';
-      this.collectNode(node, px, py, out);
-      this.pointerNone = false;
-      this.inLifted = false;
-      return false;
-    });
-    this.collectNode(this.root, x, y, out);
+    this.drawnOnly = options?.drawn === true;
+    try {
+      this.forEachLifted(x, y, (node, px, py) => {
+        this.inLifted = true;
+        this.pointerNone = pointerEventsOf(node.parent) === 'none';
+        this.collectNode(node, px, py, out);
+        this.pointerNone = false;
+        this.inLifted = false;
+        return false;
+      });
+      this.collectNode(this.root, x, y, out);
+    } finally {
+      this.drawnOnly = false;
+    }
     return out;
   }
 
   private collectNode(node: UiNode, x: number, y: number, out: UiNode[]): void {
-    if (isSubtreeInert(node)) {
+    if (this.drawnOnly ? !isDrawn(node) : isSubtreeInert(node)) {
       return;
     }
     const outer = this.pointerNone;
@@ -721,4 +735,13 @@ function slopSide(value: unknown): number {
 
 function toFinite(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** Whether the node is drawn at all: not hidden, and not fully transparent. Disabled is still drawn. */
+function isDrawn(node: UiNode): boolean {
+  if (node.properties.get('visible') === false) {
+    return false;
+  }
+  const opacity = node.properties.get('opacity');
+  return !(typeof opacity === 'number' && Number.isFinite(opacity) && opacity <= 0);
 }

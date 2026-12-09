@@ -2144,10 +2144,13 @@ declare class UiHitTester implements HitTester {
   private readonly liftedScratch;
   private inLifted;
   private pointerNone;
+  private drawnOnly;
   constructor(layout: HitTestLayoutReader, root: UiNode);
   setRoot(root: UiNode): void;
   hitTest(x: number, y: number): HitTestResult | null;
-  hitStack(x: number, y: number): UiNode[];
+  hitStack(x: number, y: number, options?: {
+    readonly drawn?: boolean;
+  }): UiNode[];
   private collectNode;
   private collectOwn;
   private collectChildren;

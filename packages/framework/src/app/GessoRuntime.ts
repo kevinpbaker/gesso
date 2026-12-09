@@ -1107,7 +1107,7 @@ export class GessoRuntime {
     this.buildRoot(options.root);
     this.input = this.createInput();
     this.services.get(InspectionService).attach({
-      nodesAt: (x, y) => this.hitTester.hitStack(x, y),
+      nodesAt: (x, y, options) => this.hitTester.hitStack(x, y, options),
       inspect: node => this.inspectNode(node),
       explain: node => this.engine.explain(node),
       box: node => {

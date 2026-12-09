@@ -26,9 +26,13 @@ export class InspectionService {
    * Every node under a point, topmost first, in the coordinates a
    * pointer event carries: the one a press would reach, then each one
    * it is painted over. Empty before the first frame.
+   *
+   * With `drawn`, a disabled control and what it holds are listed too,
+   * though a press passes over them: what a design tool picks from,
+   * where a disabled button is a layer like any other.
    */
-  nodesAt(x: number, y: number): readonly UiNode[] {
-    return this.host?.nodesAt(x, y) ?? [];
+  nodesAt(x: number, y: number, options?: { readonly drawn?: boolean }): readonly UiNode[] {
+    return this.host?.nodesAt(x, y, options) ?? [];
   }
 
   /**
@@ -184,7 +188,7 @@ export class InspectionService {
 
 /** What the runtime gives the service. */
 export interface InspectionHost {
-  nodesAt(x: number, y: number): readonly UiNode[];
+  nodesAt(x: number, y: number, options?: { readonly drawn?: boolean }): readonly UiNode[];
   inspect(node: UiNode): UiNodeReport;
   /** Why the node has its size, as the layout engine explains it. */
   explain?(node: UiNode): LayoutExplanation | null;
