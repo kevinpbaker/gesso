@@ -129,6 +129,15 @@ export interface GessoPluginOptions {
    */
   readonly channelSchemas?: boolean;
   /**
+   * Close TypeScript's checker after this many milliseconds without a
+   * read, and start a new one at the next (default 0, never). The
+   * checker reads channels and the component catalog, and its process
+   * holds about half a gigabyte for a real project: an editor that
+   * keeps several dev servers open can give that back while nobody
+   * asks. A read after the close costs what the first one did.
+   */
+  readonly checkerIdleMs?: number;
+  /**
    * Serve MCP at `/__gesso/mcp` (or `agentPath`) while the dev server
    * runs, so an AI agent can read the open page's channels and send
    * their commands (default true). Development only: a build carries
@@ -265,7 +274,7 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
   let catalog: ComponentCatalog | null = null;
   const readerFor = (warn: (message: string) => void): Promise<ContractReader | null> =>
     (contracts ??= import('typescript/unstable/sync').then(
-      ts => new ContractReader(ts as TypeScriptApi, root),
+      ts => new ContractReader(ts as TypeScriptApi, root, undefined, options.checkerIdleMs ?? 0),
       () => {
         warn(
           'Channels are not described, because TypeScript 7 is not installed. Add `typescript` (7 or later) to ' +

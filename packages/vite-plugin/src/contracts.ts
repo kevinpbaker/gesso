@@ -256,20 +256,27 @@ export class ContractReader {
   /** Each contract's tsconfig, found once. */
   private readonly configs = new Map<string, string>();
 
-  /**
-   * @param fs Callbacks the checker reads through before the disk, for
-   *   a spec that keeps its project in memory.
-   */
   private readonly ts: TypeScriptApi;
   private readonly cwd: string;
   private readonly fs: TsApi.APIOptions['fs'];
+  private readonly idleMs: number;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /**
+   * @param fs Callbacks the checker reads through before the disk, for
+   *   a spec that keeps its project in memory.
+   * @param idleMs Close the checker after this long without a read, 0
+   *   (the default) never. Its process holds about half a gigabyte for
+   *   a real project; the next read starts a new one, which costs what
+   *   the first read did.
+   */
   // Fields assigned by hand rather than parameter properties: the
   // plugin is loaded by Node's type stripping, which rejects those.
-  constructor(ts: TypeScriptApi, cwd: string, fs?: TsApi.APIOptions['fs']) {
+  constructor(ts: TypeScriptApi, cwd: string, fs?: TsApi.APIOptions['fs'], idleMs = 0) {
     this.ts = ts;
     this.cwd = cwd;
     this.fs = fs;
+    this.idleMs = idleMs;
   }
 
   /**
@@ -293,11 +300,19 @@ export class ContractReader {
    * opens only what is asked of it again.
    */
   private snapshot(request: NonNullable<Parameters<TsApi.API['updateSnapshot']>[0]>): TsApi.Snapshot {
-    const api = (this.api ??= new this.ts.API({ cwd: this.cwd, ...(this.fs === undefined ? {} : { fs: this.fs }) }));
+    this.closeWhenIdle();
+    if (this.api === null) {
+      // A checker started afresh reads the disk as it is now: what
+      // changed while none ran is already in what it reads.
+      this.takeChanges();
+      this.api = new this.ts.API({ cwd: this.cwd, ...(this.fs === undefined ? {} : { fs: this.fs }) });
+      return this.api.updateSnapshot(request);
+    }
+    const api = this.api;
     try {
       return api.updateSnapshot({ ...request, fileChanges: this.takeChanges() });
     } catch {
-      this.close();
+      api.close();
       this.configs.clear();
       const fresh = (this.api = new this.ts.API({ cwd: this.cwd, ...(this.fs === undefined ? {} : { fs: this.fs }) }));
       const { fileChanges: _changes, ...rest } = request;
@@ -477,7 +492,30 @@ export class ContractReader {
     return { checker, exports: module === undefined ? [] : checker.getExportsOfModule(module) };
   }
 
+  /** Starts the idle time again, at each read. */
+  private closeWhenIdle(): void {
+    if (!(this.idleMs > 0)) {
+      return;
+    }
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer);
+    }
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      this.api?.close();
+      this.api = null;
+      // A new checker has no project open: each is found again.
+      this.configs.clear();
+    }, this.idleMs);
+    // An idle checker never keeps the process alive.
+    this.idleTimer.unref?.();
+  }
+
   close(): void {
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
     this.api?.close();
     this.api = null;
   }
