@@ -8,6 +8,8 @@ type AnyAnimation = UiAnimation<unknown>;
 
 /** How early a frame may come and still fire a wait due then. */
 const TIMER_SLACK_MS = 2;
+/** How many waits deep a frame follows waits asked for by those it fires. */
+const MAX_WAIT_ROUNDS = 32;
 
 /** A wait on a clock; see `AnimationDriver.after`. */
 interface ClockTimer {
@@ -50,6 +52,8 @@ export class AnimationDriver {
   private reducedMotion = false;
   private hidden = false;
   private advancing = false;
+  /** The wait firing now, while it fires: a wait it asks for is measured from when this one was due. */
+  private firing: ClockTimer | null = null;
   private wake: (() => void) | null = null;
 
   /**
@@ -169,7 +173,10 @@ export class AnimationDriver {
     if (clock.settled) {
       return () => {};
     }
-    const timer: ClockTimer = { clock, ms: Math.max(0, ms), fire, due: null, fallback };
+    // Asked for by a wait as it fires, it follows on from when that one was due, not from the frame that fired it: a
+    // toast's drop 700 ms after its 6 s stay, fired by a seek to 8 s, is due at 6.7 s, and the same seek passes it.
+    const from = this.firing !== null && this.firing.clock === clock ? this.firing.due : null;
+    const timer: ClockTimer = { clock, ms: Math.max(0, ms), fire, due: from === null ? null : from + Math.max(0, ms), fallback };
     const wasIdle = !this.isRunning;
     this.timers.add(timer);
     if (wasIdle) {
@@ -417,14 +424,25 @@ export class AnimationDriver {
     }
     const moved = [...clocks].filter(clock => clock.moves !== (this.seenMoves.get(clock) ?? 0));
     this.advanceEach(now);
-    const due = this.dueTimers(now);
+    let due = this.dueTimers(now);
     for (const clock of moved) {
       this.seenMoves.set(clock, clock.moves);
     }
     // Fired last, and after the bookkeeping: what a wait does (close a
     // toast, start an exit) may start or stop animations of its own.
-    for (const timer of due) {
-      timer.fire();
+    // In the order they were due, and on through the waits they ask for
+    // that are due by now too, as they would have been on their way here.
+    for (let round = 0; due.length > 0 && round < MAX_WAIT_ROUNDS; round++) {
+      due.sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
+      for (const timer of due) {
+        this.firing = timer;
+        try {
+          timer.fire();
+        } finally {
+          this.firing = null;
+        }
+      }
+      due = this.dueTimers(now);
     }
   }
 

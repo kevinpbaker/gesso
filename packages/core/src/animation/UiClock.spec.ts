@@ -157,6 +157,37 @@ describe('UiClock', () => {
       expect(fired).toBe(1);
     });
 
+    it('follows a wait asked for by one that fired from when that one was due, so a seek past both fires both', () => {
+      // A toast's 6 s stay, then its drop 700 ms later, set while Play played; then held and seeked to 8 s.
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      const fired: string[] = [];
+      driver.after(6000, () => {
+        fired.push('stay');
+        driver.after(700, () => fired.push('drop'), clock);
+      }, clock);
+      driver.advance(1000);
+      clock.speed = 0;
+      driver.advance(2000);
+      clock.seek(clock.now + 8000);
+      driver.advance(2016);
+      expect(fired).toEqual(['stay', 'drop']);
+    });
+
+    it('measures a wait the firing one asks for from its due time at speed too, and leaves one not yet due waiting', () => {
+      const driver = new AnimationDriver();
+      const clock = new UiClock();
+      const fired: number[] = [];
+      driver.after(100, () => driver.after(500, () => fired.push(2), clock), clock);
+      driver.advance(1000);
+      // The frame that fires the first is 40 ms late: the second is still due 600 ms after the start.
+      driver.advance(1140);
+      expect(fired).toEqual([]);
+      expect(driver.waitsOn(clock)).toBe(1600);
+      driver.advance(1600);
+      expect(fired).toEqual([2]);
+    });
+
     it('says when the last wait on a clock is due, in its time, and none once it has fired', () => {
       const driver = new AnimationDriver();
       const clock = new UiClock();
