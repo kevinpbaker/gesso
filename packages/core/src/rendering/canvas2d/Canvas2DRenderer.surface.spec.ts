@@ -553,18 +553,34 @@ describe('surfaceLive', () => {
     expect(tiles.some(tile => filled(tile.calls, '#00f'))).toBe(false);
   });
 
-  it('takes a floor tile off the page when something on it changes, and paints it again', () => {
+  it('takes a floor tile off the page when something on it changes, and paints it again once the content rests', () => {
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
     frame();
     const shown = floorSent().tiles.map(tile => tile.id);
     expect(shown.length).toBeGreaterThan(0);
     graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
     frame();
-    const { tiles, drops } = floorSent();
-    expect(shown.every(id => drops.includes(id))).toBe(true);
-    expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
+    const changed = floorSent();
+    expect(shown.every(id => changed.drops.includes(id))).toBe(true);
+    // Not on every step of a change that goes on (a drag): the view's tiles show it, over the floor.
+    expect(changed.tiles).toEqual([]);
+    clock += 200;
+    graph.updateProperty('frame', 'backgroundColor', '#0000ff', DirtyFlags.Paint);
+    frame();
+    expect(floorSent().tiles).toEqual([]);
+    // A frame is asked for once it has rested, which paints it.
+    expect(renderer.nextRepaint()).toBe(1500);
+    clock = 1500;
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    expect(floorSent().tiles.some(tile => filled(tile.calls, '#00f'))).toBe(true);
+    expect(renderer.nextRepaint()).toBeUndefined();
   });
 
   it('keeps a floor tile something changed on while the camera moves, and paints it once it holds still', () => {
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
     frame();
     const shown = floorSent().tiles.map(tile => tile.id);
     renderer.surfaceMoving('board', true);
@@ -575,6 +591,7 @@ describe('surfaceLive', () => {
     expect(moving.tiles).toEqual([]);
     expect(shown.filter(id => moving.drops.includes(id))).toEqual([]);
     renderer.surfaceMoving('board', false);
+    clock += 300;
     graph.markDirty(root, DirtyFlags.Paint);
     frame();
     const still = floorSent();
@@ -589,8 +606,14 @@ describe('surfaceLive', () => {
     floorSent();
     let clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
-    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    // A floor tile to paint again, its content long at rest by the zoom.
+    renderer.surfaceMoving('board', true);
     graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    frame();
+    floorSent();
+    renderer.surfaceMoving('board', false);
+    clock += 1000;
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
     const floorPerFrame: number[] = [];
     const tilesPerFrame: number[] = [];
     for (let i = 0; i < 40 && !floorPerFrame.some(n => n > 0); i++) {

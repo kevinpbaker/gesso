@@ -464,6 +464,13 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceLiveInkShown = new Map<string, readonly LiveInk[]>();
   /** Some surface's tiles at a new level were left for the next frame (see \`paintTiles\`). */
   private tilesWanted = false;
+  /**
+   * When each surface's content last changed under its floor, and so
+   * when its floor may be painted again (see `renderFloor`).
+   */
+  private readonly floorQuietUntil = new Map<string, number>();
+  /** The soonest a floor held back for its content's changes may be painted, for `nextRepaint`. */
+  private floorDue: number | undefined = undefined;
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
   private tileMode = false;
   /** Whether the tile being walked was painted on. */
@@ -537,7 +544,11 @@ export class Canvas2DRenderer implements UiRenderer {
     const kept = this.rasters?.nextRepaint;
     const pictures = paintPictures.nextRepaint;
     const soonest = kept === undefined ? pictures : pictures === undefined ? kept : Math.min(kept, pictures);
-    return this.tilesWanted || this.layerMovesDue.size > 0 ? performance.now() : soonest;
+    if (this.tilesWanted || this.layerMovesDue.size > 0) {
+      return performance.now();
+    }
+    const floor = this.floorDue;
+    return floor === undefined ? soonest : soonest === undefined ? floor : Math.min(floor, soonest);
   }
 
   /**
@@ -1898,6 +1909,7 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private renderSurfaceTiles(context: RenderContext): void {
     this.tilesWanted = false;
+    this.floorDue = undefined;
     for (const [id, content] of this.surfaceContents) {
       const node = content.node;
       const camera = content.camera;
@@ -2189,7 +2201,9 @@ export class Canvas2DRenderer implements UiRenderer {
    * something changes.
    *
    * Painted only while nothing else is, the camera still and the view's
-   * tiles all in, for at most `FLOOR_PAINT_MS` a frame. A floor tile
+   * tiles all in, for at most `FLOOR_PAINT_MS` a frame, and once the
+   * content has rested `FLOOR_QUIET_MS` since it last changed: a frame
+   * dragged on a board changes it on every step. A floor tile
    * something changed on goes from the page at once while the camera is
    * still: under a tile that now paints nothing, it would show what was
    * there. While the camera moves it stays until it can be painted again,
@@ -2226,6 +2240,8 @@ export class Canvas2DRenderer implements UiRenderer {
     const x1 = Math.floor(right / span);
     const y1 = Math.floor(bottom / span);
     const moving = this.surfacesMoving.has(id);
+    // A change to content the floor already shows, painted or waiting to be: the floor covers all of it.
+    const touched = changed === 'all' ? floor.tiles.size > 0 : changed.length > 0;
     for (const [key, tile] of floor.tiles) {
       if (tile.ix < x0 || tile.ix > x1 || tile.iy < y0 || tile.iy > y1) {
         if (tile.layerId !== null) {
@@ -2265,7 +2281,18 @@ export class Canvas2DRenderer implements UiRenderer {
         }
       }
     }
+    const now = performance.now();
+    if (touched) {
+      this.floorQuietUntil.set(id, now + FLOOR_QUIET_MS);
+    }
     if (todo.length === 0 || moving || this.tilesWanted) {
+      return;
+    }
+    // Content that keeps changing (a frame dragged, resized, typed into) is painted again once it rests: under
+    // the view's tiles the floor does not show, and each step painted again every floor tile the change crossed.
+    const quiet = this.floorQuietUntil.get(id);
+    if (quiet !== undefined && now < quiet) {
+      this.floorDue = this.floorDue === undefined ? quiet : Math.min(this.floorDue, quiet);
       return;
     }
     const cx = (view.left + view.right) / 2 / span - 0.5;
@@ -4586,6 +4613,9 @@ interface SurfaceFloor {
 
 /** How long a frame paints floor tiles for, past the first. */
 const FLOOR_PAINT_MS = 4;
+
+/** How long a surface's content rests after a change before its floor is painted again. */
+const FLOOR_QUIET_MS = 300;
 
 /** Past this many old tiles kept, the oldest level's go first. */
 const OUTGOING_LIMIT = 512;
