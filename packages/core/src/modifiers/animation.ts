@@ -25,6 +25,18 @@ export interface AnimateLayoutOptions {
   easing?: UiEasing | UiEasingToken;
   /** Movements smaller than this are not worth animating. */
   threshold?: number;
+  /**
+   * Also move the node's height from what it was to what its content
+   * now takes, as CSS's `grid-template-rows: 0fr` to `1fr` opens a
+   * panel: a form that mounts in a card the card grows to hold, and one
+   * that unmounts it shrinks from. Put it on the node that clips
+   * (`overflow: 'hidden'`), so what it holds is cut off while it opens.
+   * The height is held (`maxHeight` while it grows, `minHeight` while
+   * it shrinks) and let go when it gets there, so at rest the node is
+   * as tall as its content again. Any change of height moves, a window
+   * that rewraps the content included.
+   */
+  height?: boolean;
 }
 
 /**
@@ -104,6 +116,12 @@ class LayoutAnimation {
 
   private readonly cellX: AnimatedCell<number>;
   private readonly cellY: AnimatedCell<number>;
+  /** The height its content takes, as last seen with nothing held; -1 before the first layout. */
+  private naturalHeight = -1;
+  /** What holds the height while it moves: a cap while it grows, a floor while it shrinks. */
+  private hold: 'maxHeight' | 'minHeight' | null = null;
+  private held = 0;
+  private readonly cellHeight: AnimatedCell<number>;
 
   constructor(
     private readonly host: UiModifierHost,
@@ -117,6 +135,10 @@ class LayoutAnimation {
     this.cellY = this.makeCell(
       () => this.offsetY,
       next => this.setOffset(this.offsetX, next)
+    );
+    this.cellHeight = this.makeCell(
+      () => this.held,
+      next => this.setHeld(next)
     );
   }
 
@@ -183,6 +205,9 @@ class LayoutAnimation {
     if (box === null) {
       return;
     }
+    if (this.options.height === true) {
+      this.followHeight(box.height);
+    }
     // The translation is paint-only, so the flow box the notifier
     // reports never contains it — but the subtraction is kept because
     // the node's place in the flow is still what this watches, and a
@@ -227,20 +252,71 @@ class LayoutAnimation {
     this.release(this.cellY);
   }
 
-  private release(cell: AnimatedCell<number>): void {
-    if (cell.value === 0) {
+  /**
+   * Moves the height when what the node holds changes it. Its own hold
+   * changes the height too, so what it reads past the hold is only what
+   * the content asks: a box shorter than its cap, or taller than its
+   * floor, is the content changing under it, and the move turns there.
+   */
+  private followHeight(height: number): void {
+    const threshold = this.options.threshold ?? 0.5;
+    if (this.naturalHeight < 0) {
+      this.naturalHeight = height;
+      return;
+    }
+    if (this.hold === null) {
+      if (Math.abs(height - this.naturalHeight) >= threshold) {
+        const from = this.naturalHeight;
+        this.naturalHeight = height;
+        this.moveHeight(from, height);
+      }
+      return;
+    }
+    const turned = this.hold === 'maxHeight' ? height < this.held - threshold : height > this.held + threshold;
+    if (turned) {
+      this.naturalHeight = height;
+      this.moveHeight(this.held, height);
+    }
+  }
+
+  private moveHeight(from: number, to: number): void {
+    const hold = to > from ? 'maxHeight' : 'minHeight';
+    if (this.hold !== null && this.hold !== hold) {
+      this.host.clear(this.hold);
+    }
+    this.hold = hold;
+    this.cellHeight.value = from;
+    this.release(this.cellHeight, to);
+  }
+
+  /** Holds the height where the move has got to; there, it lets go, and the node is as tall as its content. */
+  private setHeld(height: number): void {
+    this.held = height;
+    if (this.hold === null) {
+      return;
+    }
+    if (Math.abs(height - this.naturalHeight) < 0.01) {
+      this.host.clear(this.hold);
+      this.hold = null;
+      return;
+    }
+    this.host.set(this.hold, height);
+  }
+
+  private release(cell: AnimatedCell<number>, to = 0): void {
+    if (cell.value === to) {
       return;
     }
     if (this.options.duration !== undefined) {
       const motion = motionOf(this.host.node);
-      this.host.animate(cell, 0, {
+      this.host.animate(cell, to, {
         duration: durationIn(motion, this.options.duration),
         easing: easingIn(motion, this.options.easing)
       });
       return;
     }
     const named = this.options.spring ?? 'snappy';
-    this.host.spring(cell, 0, {
+    this.host.spring(cell, to, {
       spring: springIn(motionOf(this.host.node), named),
       // Half a pixel: closer than this is the same pixel on a 1× screen
       // and within one on a 2×, so continuing to schedule frames for it

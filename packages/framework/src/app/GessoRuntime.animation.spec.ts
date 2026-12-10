@@ -886,6 +886,51 @@ describe('animateLayout', () => {
   });
 });
 
+describe('animateLayout with height', () => {
+  it('opens a clip from none to what its content takes, and shuts it, as grid-template-rows 0fr to 1fr does', () => {
+    const open = internalState(false);
+    let clip: UiNode | null = null;
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 300 },
+        Column(
+          {
+            ref: (n: UiNode | null) => (clip = n),
+            width: 200,
+            overflow: 'hidden',
+            modifiers: [animateLayout({ height: true, duration: 160, easing: linear })]
+          },
+          open.pipe(map(on => (on ? [Box({ key: 'form', width: 200, height: 120 })] : [])))
+        )
+      )
+    );
+    const height = () => mounted.runtime.debugLayoutBox(clip!).height;
+    const play = () => {
+      const seen: number[] = [];
+      for (let at = 0; at < 30 && (mounted.clock.isPending || seen.length === 0); at++) {
+        mounted.frame();
+        seen.push(height());
+      }
+      return seen;
+    };
+    play();
+    expect(height()).toBe(0);
+    open.value = true;
+    const opening = play();
+    // On its way, not there on the first frame.
+    expect(opening[0]).toBeLessThan(60);
+    expect(opening.some(each => each > 20 && each < 100)).toBe(true);
+    expect(height()).toBe(120);
+    // Let go at rest: as tall as its content again.
+    expect(clip!.properties.has('maxHeight')).toBe(false);
+    open.value = false;
+    const shutting = play();
+    expect(shutting[0]).toBeGreaterThan(60);
+    expect(height()).toBe(0);
+    expect(clip!.properties.has('minHeight')).toBe(false);
+  });
+});
+
 describe('animateLayout and scrolling', () => {
   it('does not mistake a scroll for a move', () => {
     // The browser found this one. `onLayout` reports the *visible*

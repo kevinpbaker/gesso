@@ -3541,6 +3541,7 @@ interface AnimateLayoutOptions {
   duration?: number | UiDurationToken;
   easing?: UiEasing | UiEasingToken;
   threshold?: number;
+  height?: boolean;
 }
 declare const animateLayout: ((args: AnimateLayoutOptions | undefined, key?: string | number) => UiModifier<AnimateLayoutOptions | undefined>) & {
   readonly kind: UiModifierKind<AnimateLayoutOptions | undefined>;
