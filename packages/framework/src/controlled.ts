@@ -46,7 +46,8 @@ export interface ControlledOptions<T> {
  * A `value` with no `onChange` beside it has nobody to own it, so it is
  * where the control starts, and the control owns it from there; a new
  * value from the parent starts it again, as does a new starting value
- * while the parent owns nothing. A screen written as a picture
+ * while the parent owns nothing and the person has not changed it. A
+ * screen written as a picture
  * of a moment, `<Switch checked={true} />`, is then one a person can
  * use: the design tool's Play mode runs mocks written exactly so, and a
  * value that only the parent may change is what `readOnly` and
@@ -83,18 +84,23 @@ export function controlled<T>(options: ControlledOptions<T>): ControlledValue<T>
   // what the control holds. The cell completes with the component,
   // which ends this with it; the host already drops a value that is
   // the one it holds.
+  /** Whether the person has left it as it last started: nothing changed through it since mount or the last start. */
+  let pristine = true;
   source.pipe(skip(1)).subscribe(value => {
     if (value !== undefined) {
       own.value = value;
+      pristine = true;
     } else if (isControlled) {
       own.value = fallback;
+      pristine = true;
     }
   });
-  // A later starting value starts it again too, while the parent owns nothing: the same Play gives a field already on
-  // the screen a step's `default*`, the PIN or password the step has typed, which was dropped once mounted. Nothing
-  // given again leaves what it holds.
+  // A later starting value starts it again too, while the parent owns nothing and the person has changed nothing, as
+  // a form library treats a default: the same Play gives a field already on the screen a step's `default*`, the PIN
+  // or password the step has typed, which was dropped once mounted. What a person typed is never undone by a default
+  // the parent works out again. Nothing given again leaves what it holds.
   initial.pipe(skip(1)).subscribe(value => {
-    if (value !== undefined && source.value === undefined) {
+    if (value !== undefined && source.value === undefined && pristine) {
       own.value = value;
     }
   });
@@ -103,6 +109,7 @@ export function controlled<T>(options: ControlledOptions<T>): ControlledValue<T>
     current: () => own.value,
     change: next => {
       own.value = next;
+      pristine = false;
       onChange.emit(next);
     }
   };

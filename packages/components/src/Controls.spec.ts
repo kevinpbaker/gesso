@@ -314,6 +314,20 @@ describe('TextInput', () => {
     expect(ui.recordFor('textbox').valueText).toBe('12345');
   });
 
+  it('keeps what a person typed over a starting value the parent works out again', () => {
+    const default$ = new BehaviorSubject<string>('ada@');
+    const ui = mount(createComponent(TextInput, { label: 'Email', defaultValue: default$ }));
+    ui.fireEvent.focus(ui.getByRole('textbox'));
+    ui.fireEvent.keyDown('End');
+    ui.fireEvent.type('example.com');
+    ui.frame();
+    expect(ui.recordFor('textbox').valueText).toBe('ada@example.com');
+    // The parent renders again and works out a new default: what was typed stays.
+    default$.next('grace@');
+    ui.frame();
+    expect(ui.recordFor('textbox').valueText).toBe('ada@example.com');
+  });
+
   it('keeps a hidden label as its name, and draws none', () => {
     const ui = mount(createComponent(TextInput, { label: 'Search stacks', placeholder: 'Search', labelHidden: true }));
 

@@ -116,10 +116,12 @@ where the control starts, and the control owns it from there; a new
 value from the parent starts it again. A mock written as a picture of a
 moment, `<Toggle on={true} />`, is then one a person can use, and a
 component of your own gets that by going through `controlled()`. A new
-`defaultValue` starts it again too, unless the parent owns the value:
-a design tool's Play gives a field already on the screen the next
-step's starting value. Giving nothing again leaves what the control
-holds.
+`defaultValue` starts it again too, while the parent does not own the
+value and the person has not changed it, as a form library treats a
+default: a design tool's Play gives a field already on the screen the
+next step's starting value, and what a person typed is never undone by
+a default worked out again. Giving nothing again leaves what the
+control holds.
 
 For the plain case where the owner is a local cell, `bind` is the
 spread: `<Slider {...bind(volume)} />` passes the cell as `value` and
