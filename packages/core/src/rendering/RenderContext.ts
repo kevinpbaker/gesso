@@ -36,6 +36,13 @@ export interface LayoutReader {
    */
   allRasterizedNodes?(): ReadonlySet<UiNode>;
   /**
+   * A number that changes whenever a node's place in the layout may
+   * have, transforms apart (see `LayoutEngine.flowVersion`). A renderer
+   * that keeps where nodes were reads it to skip asking again on a frame
+   * that moved nothing; a reader without it is asked every frame.
+   */
+  readonly flowVersion?: number;
+  /**
    * Keeps the moves under a node apart from now on, in
    * `LayoutMoves.scopes`: what a renderer that keeps that subtree's
    * pixels alone (a surface's tiles) reads. A reader without it has

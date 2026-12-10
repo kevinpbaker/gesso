@@ -1,0 +1,5 @@
+---
+'gesso-core': patch
+---
+
+Panning a surface's camera costs the render worker a fraction of what it did. A pan moves the content's own transform, and its box at the camera's origin damaged a strip of the canvas on every frame. The walk that repaints that strip went into the content for its layers and visited every node in the column under it: 7,000 to 8,000 nodes a frame on a board of 400 mocks, none of them changed. A frame drawn in part now leaves the content's subtree alone when only its camera translated and nothing in it changed. Whole frames, a zoom and any change inside still walk it. Layers that no frame drew are followed only after the layout moved something. Canvas2D's `getTransform` is answered from a copy of the matrix kept by the context wrapper, rather than a native `DOMMatrix` per node. The surface's hover boxes compare their roots in one pass, not one per root. On the Budsense board a 6 s trackpad pan went from 9.1 / 19.8 ms per worker frame (p50 / p95) to 3.5 / 6.9, and the worker was busy 1.1 s of it rather than 2.3.

@@ -399,6 +399,12 @@ export class Canvas2DRenderer implements UiRenderer {
   private surfaceCamera: SurfaceMatrix | null = null;
   /** Each surface's camera as last drawn, for layers drawn between frames. */
   private readonly surfaceCameras = new Map<string, SurfaceMatrix>();
+  /** The layout's `flowVersion` when `followUnwalkedLayers` last asked where every layer is. */
+  private followedFlow: number | undefined = undefined;
+  /** Whether a transform changed since then, other than a surface content's own (its camera). */
+  private layerTransformsChanged = true;
+  /** Whether the walk under way draws the frame in part (`walkDamage`), not whole. */
+  private walkingPart = false;
   /** The layers sent to the page, by the node kept. */
   private readonly surfaceLayers = new Map<UiNode, SentLayer>();
   private readonly surfaceBoxes = new Map<string, string>();
@@ -485,7 +491,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * section's colour) stays there until the tile is painted again, which
    * nothing else asks for, so their layer, once it comes, asks for it.
    */
-  private readonly uncutLayers = new WeakSet<UiNode>();
+  private readonly uncutLayers = new Set<UiNode>();
   /** Where such layers came, in their surface's content units, for its tiles to paint again. */
   private readonly cutsDue = new Map<string, ContentRect[]>();
   /** A layer turned to drawing directly: every tile is painted again, with it. */
@@ -1077,6 +1083,19 @@ export class Canvas2DRenderer implements UiRenderer {
     this.layerCandidates.clear();
     this.deferredLayers.clear();
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
+    if (!this.layerTransformsChanged && this.surfaceLayers.size > 0) {
+      const changes = frameContext.changes;
+      if (changes === undefined) {
+        this.layerTransformsChanged = true;
+      } else {
+        for (const [node, flags] of changes.frame.entries()) {
+          if ((flags & DirtyFlags.Transform) !== 0 && node.properties.get('surfaceContent') !== true) {
+            this.layerTransformsChanged = true;
+            break;
+          }
+        }
+      }
+    }
     this.liftedDrawn = [];
     this.boundaryLiftedDrawn = false;
     this.boundsWidth = width;
@@ -1139,6 +1158,7 @@ export class Canvas2DRenderer implements UiRenderer {
     this.layerDepth = 0;
     this.groupDepth = 0;
     this.rasterDepth = 0;
+    this.walkingPart = partial;
     this.renderNode(root, context, ctx, true, false);
     if (partial) {
       // The lifted nodes the last whole walk met, whether or not this one
@@ -1433,6 +1453,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const liftedBefore = this.liftedPass.length;
     let emptyClip = false;
+    let contentStill = false;
     const outerSurface = this.surfaceId;
     const outerCamera = this.surfaceCamera;
     const surface = node.properties.get('surface') as string | undefined;
@@ -1445,9 +1466,25 @@ export class Canvas2DRenderer implements UiRenderer {
       node.properties.get('surfaceContent') === true
     ) {
       const m = draw.getTransform!();
+      const before = this.surfaceCameras.get(this.surfaceId);
       this.surfaceCamera = { a: m.a, d: m.d, e: m.e, f: m.f, originX: rec.x, originY: rec.y };
       this.surfaceCameras.set(this.surfaceId, this.surfaceCamera);
       const content = this.surfaceContents.get(this.surfaceId);
+      // A frame drawn in part that reaches the content only because the camera panned it: its layers are in
+      // content units and none of them changed, so its subtree has nothing to do. A board's pan reached
+      // here on every frame (the content's own box moves with the camera) and walked thousands of nodes.
+      // Whole frames walk it all the same: a settling zoom's sharpening and a deferred layer ask for one.
+      contentStill =
+        this.walkingPart &&
+        content?.node === node &&
+        before !== undefined &&
+        before.a === m.a &&
+        before.d === m.d &&
+        before.originX === rec.x &&
+        before.originY === rec.y &&
+        this.deferredLayers.size === 0 &&
+        this.uncutLayers.size === 0 &&
+        nothingChangedIn(node, context);
       if (content !== undefined) {
         if (content.node !== node) {
           // Its tiles hold its subtree alone: its moves, apart from the rest's, say which to paint again.
@@ -1467,7 +1504,9 @@ export class Canvas2DRenderer implements UiRenderer {
       draw.clip();
       emptyClip = true;
     }
-    if (!rec.scrollable || this.tileMode || !this.renderScrolledThroughLayer(node, rec, context, draw)) {
+    if (contentStill) {
+      // Nothing to walk; see above.
+    } else if (!rec.scrollable || this.tileMode || !this.renderScrolledThroughLayer(node, rec, context, draw)) {
       if (rec.scrollable) {
         draw.save();
         draw.translate(-snapScroll(rec.scrollX, this.surface.dpr), -snapScroll(rec.scrollY, this.surface.dpr));
@@ -2506,7 +2545,7 @@ export class Canvas2DRenderer implements UiRenderer {
       frame.transfer.push(boxes.buffer);
     }
     this.surfaceHovers.set(id, { ids, originX: camera.originX, originY: camera.originY, pending });
-    const sameRoots = old.size === ids.size && [...ids.keys()].every((root, i) => [...old.keys()][i] === root);
+    const sameRoots = old.size === ids.size && sameKeys(old, ids);
     if (changed.length > 0 || !sameRoots) {
       (frame.hovers ??= []).push({ surface: id, roots: [...ids.values()], changed });
     }
@@ -3068,6 +3107,11 @@ export class Canvas2DRenderer implements UiRenderer {
             this.pendingSurfaces().drops.push(layer.id);
           }
         }
+        for (const node of this.uncutLayers) {
+          if (!live.has(node)) {
+            this.uncutLayers.delete(node);
+          }
+        }
       }
     }
     this.followUnwalkedLayers(layout);
@@ -3085,6 +3129,14 @@ export class Canvas2DRenderer implements UiRenderer {
    * are no longer the node's, and the page drops them until it is drawn.
    */
   private followUnwalkedLayers(layout: LayoutReader): void {
+    // Nothing moved since the last time: every layer is where it was. A pan moves the content's own
+    // transform alone, which places no layer in its content, and this asked every layer on every frame.
+    const flow = layout.flowVersion;
+    if (flow !== undefined && flow === this.followedFlow && !this.layerTransformsChanged) {
+      return;
+    }
+    this.followedFlow = flow;
+    this.layerTransformsChanged = false;
     for (const [node, layer] of this.surfaceLayers) {
       const was = layer.at;
       const content = this.surfaceContents.get(layer.surface)?.node;
@@ -5177,4 +5229,66 @@ function borderOnly(node: UiNode): number | null {
     return null;
   }
   return paint.borderWidth > 0 ? paint.borderWidth : null;
+}
+
+/** Whether two maps hold the same keys in the same order: one walk of each, not one of `a` per key of `b`. */
+function sameKeys<K>(a: ReadonlyMap<K, unknown>, b: ReadonlyMap<K, unknown>): boolean {
+  const theirs = b.keys();
+  for (const key of a.keys()) {
+    if (theirs.next().value !== key) return false;
+  }
+  return theirs.next().done === true;
+}
+
+/**
+ * Whether this frame changed nothing a surface's layers are drawn from:
+ * nothing under its content, moved or dirtied, and nothing above it that
+ * passes something down. The content's own transform (the camera) and
+ * position are not its layers' business.
+ */
+function nothingChangedIn(content: UiNode, context: RenderContext): boolean {
+  const changes = context.changes;
+  if (changes === undefined) {
+    return false;
+  }
+  const moved = changes.moved;
+  if (moved !== undefined) {
+    if (moved.complete !== true) {
+      return false;
+    }
+    for (const node of moved.nodes.keys()) {
+      if (node !== content && isUnder(content, node)) {
+        return false;
+      }
+    }
+  }
+  for (const [node, flags] of changes.frame.entries()) {
+    if ((flags & ~DirtyFlags.Semantics) === 0) {
+      continue;
+    }
+    if (node === content) {
+      if ((flags & (DirtyFlags.Content | DirtyFlags.Properties | DirtyFlags.Environment)) !== 0) {
+        return false;
+      }
+      continue;
+    }
+    // Under the content, or above it passing down an opacity or a colour.
+    if (
+      isUnder(content, node) ||
+      ((flags & ~(DirtyFlags.Semantics | DirtyFlags.Layout | DirtyFlags.Transform | DirtyFlags.Children)) !== 0 &&
+        isUnder(node, content))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isUnder(ancestor: UiNode, node: UiNode): boolean {
+  for (let at = node.parent; at !== null; at = at.parent) {
+    if (at === ancestor) {
+      return true;
+    }
+  }
+  return false;
 }

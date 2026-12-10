@@ -134,6 +134,34 @@ describe('surface layers moved out of view', () => {
     throw new Error('The layer was never sent.');
   }
 
+  it('walks no layer under the content on a frame that only pans its camera, and keeps the camera', () => {
+    const content = frame.parent!;
+    // A box of its own, so its transform damages the canvas as a board's content does.
+    set(content, 'width', 60);
+    set(content, 'height', 60);
+    placed();
+    draw();
+    const walked = vi.spyOn(renderer as unknown as { drawLayer: () => boolean }, 'drawLayer');
+    set(content, 'transform', { translateX: 30, translateY: -12, scaleX: 1, scaleY: 1 });
+    draw();
+    expect(walked).not.toHaveBeenCalled();
+    const camera = (
+      renderer as unknown as { surfaceCameras: Map<string, { e: number; f: number }> }
+    ).surfaceCameras.get('board');
+    expect(camera?.e).toBeCloseTo(30);
+    expect(camera?.f).toBeCloseTo(-12);
+    // A change under the content is walked, panned or not.
+    set(frame, 'backgroundColor', '#00ff00');
+    set(content, 'transform', { translateX: 40, translateY: -12, scaleX: 1, scaleY: 1 });
+    draw();
+    expect(walked).toHaveBeenCalled();
+    // And so is a zoom, which its layers are drawn sharp again after.
+    walked.mockClear();
+    set(content, 'transform', { translateX: 40, translateY: -12, scaleX: 1.5, scaleY: 1.5 });
+    draw();
+    expect(walked).toHaveBeenCalled();
+  });
+
   it('moves the layer on the page by as much as the layout moved its node', () => {
     const first = placed();
     set(frame, 'top', 2000);
