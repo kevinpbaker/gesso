@@ -127,12 +127,20 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
   host.clear('image');
   host.clear('paint');
   host.clear('src');
+  host.clear('srcFailed');
+  const failures: string[] = [];
   const attempt = (index: number, lastError: unknown): void => {
     if (!live) {
       return;
     }
+    if (index > 0 && sources[index - 1] !== undefined) {
+      failures.push(failureOf(sources[index - 1]!, lastError));
+    }
     const source = sources[index];
     if (source === undefined) {
+      if (failures.length > 0) {
+        host.set('srcFailed', failures.join('; '));
+      }
       args.onState?.('failed', lastError ?? new Error('No image source was given.'));
       return;
     }
@@ -383,4 +391,11 @@ function sameSpec(a: IconSpec, b: IconSpec): boolean {
     a.color.b === b.color.b &&
     a.color.a === b.color.a
   );
+}
+
+/** A source that did not load, and why, as `srcFailed` says it. */
+function failureOf(source: string, error: unknown): string {
+  const why = error instanceof Error ? error.message : String(error);
+  const said = source.startsWith('data:') ? `inline ${source.slice(5, Math.max(5, source.search(/[;,]/)))}` : source;
+  return why.includes(source) ? why : `${said}: ${why}`;
 }

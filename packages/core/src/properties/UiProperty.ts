@@ -1943,6 +1943,23 @@ export const UiProperties = {
     affects: DirtyFlags.None
   }),
 
+  /**
+   * Why the node's picture is not there, when `imageSource` tried every
+   * source it was given and none loaded: each URL and what it failed
+   * with. Cleared when it loads one.
+   *
+   * Like `src`, nothing draws it. A failed picture draws its placeholder
+   * and nothing else, so without this a design tool's checks saw a grey
+   * box and said nothing: a path Vite could not resolve looked the same
+   * as a picture still on its way.
+   */
+  srcFailed: defineProperty<string | undefined>({
+    name: 'srcFailed',
+    defaultValue: undefined,
+    inherited: false,
+    affects: DirtyFlags.None
+  }),
+
   objectFit: defineProperty<UiObjectFit | undefined>({
     name: 'objectFit',
     defaultValue: undefined,

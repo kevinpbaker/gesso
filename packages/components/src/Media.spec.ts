@@ -487,6 +487,8 @@ describe('Image', () => {
       'https://up.example/a.jpg'
     ]);
     expect(node!.properties.get('image')).toBeDefined();
+    // One loaded: nothing failed, whatever the ones before it did.
+    expect(node!.properties.get('srcFailed')).toBeUndefined();
     // Only the one that answered is held.
     expect(resolver.size).toBe(1);
 
@@ -507,6 +509,8 @@ describe('Image', () => {
     await hopeless.settle();
     expect(failed!.properties.get('image')).toBeUndefined();
     expect(failed!.properties.get('backgroundColor')).toBe('danger');
+    // Said on the node, for a design tool's checks: a grey box alone looked like a picture still on its way.
+    expect(failed!.properties.get('srcFailed')).toBe('https://down.example/b.jpg: 502');
   });
 
   it('releases the bitmap when its row leaves the tree', async () => {
