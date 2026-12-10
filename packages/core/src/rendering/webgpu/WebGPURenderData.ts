@@ -41,6 +41,7 @@ import { gradientPaint, MAX_GRADIENT_STOPS, type ResolvedGradient } from '../../
 import { BOX_SHADOW_BLUR_REACH } from '../../properties/UiBoxShadow';
 import type { PaintState } from '../PaintState';
 import { normalizeColor } from '../../properties/UiColor';
+import { borderDashes } from '../../properties/UiBorderStyle';
 import { flatTurn, turnStrips, turnsWithPerspective, type TurnStrip, type UiTransform } from '../../properties/UiTransform';
 import { LABEL_PADDING_X, labelOrigin, type OverlayShape } from '../OverlayShapes';
 import { decorationColor, decorationRect, hasDecorationPhase, type DecorationShape } from '../Decorations';
@@ -76,7 +77,8 @@ import { paragraphGeometryFrom, selectionRectsIn } from '../../selection/TextSel
  * offset and spread, with the box's own radius last. An inset shadow's
  * rectangle is the box, and the hole it is cast from is the box moved
  * by the offset and shrunk by the spread, with the hole's radius last.
- * Every other instance writes zeros there.
+ * A dashed border writes its dash and gap in the first two (`borderDashes`);
+ * every other instance writes zeros there.
  */
 export const INSTANCE_STRIDE_FLOATS = 32;
 export const INSTANCE_STRIDE_BYTES = INSTANCE_STRIDE_FLOATS * 4;
@@ -1131,6 +1133,9 @@ export function buildRenderList(
     // Border stroke.
     if (paint.borderWidth > 0 && paint.borderColor !== undefined) {
       const color = parseColor(paint.borderColor);
+      const borderWidth = snapped ? snapBorderWidth(paint.borderWidth, dpr) : paint.borderWidth;
+      const dashes =
+        paint.borderStyle === 'dashed' ? borderDashes(box.width, box.height, fitBorderRadius(paint.borderRadius, box.width, box.height), borderWidth) : null;
       if (color !== undefined) {
         beginPrimitives(ownScissor);
         pushInstance(
@@ -1142,10 +1147,14 @@ export function buildRenderList(
           color,
           fitBorderRadius(paint.borderRadius, box.width, box.height),
           effectiveOpacity,
-          snapped ? snapBorderWidth(paint.borderWidth, dpr) : paint.borderWidth,
+          borderWidth,
           PrimitiveKind.Border,
           nodeCtm,
-          ownRounded
+          ownRounded,
+          NO_GRADIENT_INDEX,
+          // A dashed border's dash and gap, in the shadow's slots a border leaves empty (`borderDashes`).
+          dashes?.dash ?? 0,
+          dashes?.gap ?? 0
         );
       }
     }

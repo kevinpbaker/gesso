@@ -6,6 +6,7 @@ import { UiProperties } from '../properties/UiProperty';
 import type { UiColor } from '../properties/UiColor';
 import { UiBasicColors, colorToHex, colorToRgba } from '../properties/UiColor';
 import type { UiBorderRadius } from '../properties/UiBorderRadius';
+import { parseBorderStyle, type UiBorderStyle } from '../properties/UiBorderStyle';
 import { resolveBorderRadiusValue } from '../properties/UiThemeShape';
 import { shadowsOf, type UiBoxShadow } from '../properties/UiBoxShadow';
 import type { UiTransform } from '../properties/UiTransform';
@@ -77,6 +78,8 @@ export interface PaintState {
   objectFit: ObjectFit;
   borderColor: UiColor | undefined;
   borderWidth: number;
+  /** `dashed` draws the border in dashes (`borderDashes`). */
+  borderStyle: UiBorderStyle;
   borderRadius: UiBorderRadius;
   /**
    * The node's shadows, in the order they were declared, with palette
@@ -272,6 +275,7 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   out.backgroundGradient = resolveGradient(node, resolveProperty(node, UiProperties.backgroundGradient));
   out.borderColor = resolveColor(node, UiProperties.borderColor);
   out.borderWidth = resolveNumber(node, 'borderWidth') ?? 0;
+  out.borderStyle = parseBorderStyle(node.properties.get('borderStyle'));
   out.borderRadius = resolveBorderRadiusValue(node, resolveProperty(node, UiProperties.borderRadius));
   out.boxShadows = resolvePaintShadows(node, resolveProperty(node, UiProperties.boxShadows));
   out.image = parseImage(node.properties.get('image'));
@@ -650,6 +654,7 @@ export function createPaintState(): PaintState {
     objectFit: 'fill',
     borderColor: undefined,
     borderWidth: 0,
+    borderStyle: 'solid',
     borderRadius: { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 },
     boxShadows: NO_SHADOWS,
     hasTransform: false,

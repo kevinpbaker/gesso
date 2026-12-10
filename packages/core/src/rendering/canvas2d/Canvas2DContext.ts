@@ -72,6 +72,8 @@ export interface Canvas2DContext {
   clip(): void;
   fill(): void;
   stroke(): void;
+  /** Dashes for the strokes after it; an empty list for a solid line. Optional, as a test double may leave it out. */
+  setLineDash?(segments: number[]): void;
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   measureText(text: string): TextMetrics;
   /**

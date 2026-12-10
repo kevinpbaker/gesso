@@ -84,6 +84,7 @@ import {
   type TurnStrip,
   type UiTransform
 } from '../../properties/UiTransform';
+import { borderDashes } from '../../properties/UiBorderStyle';
 import type { LayerCanvasFactory, LayerPlacement, LayerRect, ScrollLayer, ScrollLayerStats } from './ScrollLayers';
 
 export interface Canvas2DRendererOptions {
@@ -3875,6 +3876,13 @@ export class Canvas2DRenderer implements UiRenderer {
     // outline painted into a scroll layer on the frame it changed kept a
     // corner 17 levels off what a whole frame drew.
     ctx.lineJoin = rounded ? 'round' : 'miter';
+    // Dashed: along the centre line from where the top edge leaves the top-left corner, clockwise, which is where
+    // both paths below start, a whole number of dashes round (`borderDashes`), as WebGPU's band draws them.
+    const dashes =
+      paint.borderStyle === 'dashed' ? borderDashes(rec.width, rec.height, fitBorderRadius(paint.borderRadius, rec.width, rec.height), borderWidth) : null;
+    if (dashes !== null) {
+      ctx.setLineDash?.([dashes.dash, dashes.gap]);
+    }
     if (rounded) {
       // The stroke's centre line: every corner pulled in by half the
       // width, after fitting to the box the border's outer edge is.
@@ -3883,6 +3891,9 @@ export class Canvas2DRenderer implements UiRenderer {
       ctx.stroke();
     } else {
       ctx.strokeRect(x, y, width, height);
+    }
+    if (dashes !== null) {
+      ctx.setLineDash?.([]);
     }
   }
 

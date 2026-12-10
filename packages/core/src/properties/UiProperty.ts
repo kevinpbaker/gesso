@@ -9,6 +9,7 @@ import { defineProperty, type UiPropertyDefinition } from './UiPropertyDefinitio
 import type { UiEnvironmentKey, UiProvision } from '../environment/UiEnvironmentKey';
 import { UiBasicColors, colorValuesEqual } from './UiColor';
 import { UiBorderRadiuses, borderRadiusValuesEqual } from './UiBorderRadius';
+import type { UiBorderStyle } from './UiBorderStyle';
 import type { UiBoxShadows } from './UiBoxShadow';
 import { boxShadowValuesEqual } from './UiBoxShadow';
 import type { UiGradient } from './UiGradient';
@@ -952,6 +953,19 @@ export const UiProperties = {
     inherited: false,
     // Layout too: with `reserveBorder` the width insets the content.
     affects: L | P
+  }),
+
+  /**
+   * How the border is drawn: `solid` (the default) or `dashed`, as CSS's
+   * `border-style`. Dashes run along the border's middle, round its
+   * corners too, each dash and gap three border widths, fitted so a
+   * whole number of them goes round. See `borderDashes`.
+   */
+  borderStyle: defineProperty<UiBorderStyle | undefined>({
+    name: 'borderStyle',
+    defaultValue: undefined,
+    inherited: false,
+    affects: P
   }),
 
   /**

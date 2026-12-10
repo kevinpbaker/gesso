@@ -1,4 +1,5 @@
 export * from './UiBorderRadius';
+export * from './UiBorderStyle';
 export * from './UiBoxShadow';
 export * from './UiColor';
 export * from './UiGradient';

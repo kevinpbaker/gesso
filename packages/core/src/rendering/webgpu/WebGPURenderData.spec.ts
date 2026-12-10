@@ -361,6 +361,19 @@ describe('buildRenderList transforms', () => {
     expect(inst.transform[3]).toBe(1);
   });
 
+  it('gives a dashed border its dash and gap, and a solid one none', () => {
+    const h = new RenderHarness();
+    const root = h.graph.root;
+    h.graph.appendChild(root, box(h, 'zone', { width: 300, height: 120, borderWidth: 1, borderColor: '#999', borderRadius: 10, borderStyle: 'dashed' }));
+    h.graph.appendChild(root, box(h, 'card', { width: 300, height: 120, borderWidth: 1, borderColor: '#999' }));
+    const list = layoutAndBuild(h, root);
+    const borders = Array.from({ length: list.instanceData.length / INSTANCE_STRIDE_FLOATS }, (_, at) => at * INSTANCE_STRIDE_FLOATS);
+    const [dashed, solid] = borders.map(at => [list.instanceData[at + 20]!, list.instanceData[at + 21]!]);
+    expect(dashed![0]).toBeCloseTo(3, 0);
+    expect(dashed![1]).toBe(dashed![0]);
+    expect(solid).toEqual([0, 0]);
+  });
+
   it('encodes a scale transform', () => {
     const h = new RenderHarness();
     const root = h.graph.root;

@@ -944,6 +944,13 @@ declare function defineProperty<T>(options: Omit<UiPropertyDefinition<T>, 'name'
   name: string;
 }): UiPropertyDefinition<T>;
 declare function propertyValuesEqual<T>(definition: UiPropertyDefinition<T>, a: T, b: T): boolean;
+type UiBorderStyle = 'solid' | 'dashed';
+declare function parseBorderStyle(value: unknown): UiBorderStyle;
+declare function borderDashes(width: number, height: number, radii: UiBorderRadius, borderWidth: number): {
+  readonly dash: number;
+  readonly gap: number;
+  readonly perimeter: number;
+} | null;
 declare enum UiVisualState {
   Normal = "normal",
   Hovered = "hovered",
@@ -1381,6 +1388,7 @@ declare const UiProperties: {
   readonly color: UiPropertyDefinition<UiColorValue>;
   readonly borderColor: UiPropertyDefinition<UiColorValue | undefined>;
   readonly borderWidth: UiPropertyDefinition<number | undefined>;
+  readonly borderStyle: UiPropertyDefinition<UiBorderStyle | undefined>;
   readonly reserveBorder: UiPropertyDefinition<boolean | undefined>;
   readonly borderRadius: UiPropertyDefinition<UiBorderRadiusValue>;
   readonly opacity: UiPropertyDefinition<number>;
@@ -1845,6 +1853,7 @@ interface PaintState {
   objectFit: ObjectFit;
   borderColor: UiColor | undefined;
   borderWidth: number;
+  borderStyle: UiBorderStyle;
   borderRadius: UiBorderRadius;
   boxShadows: readonly PaintBoxShadow[];
   hasTransform: boolean;
@@ -5039,6 +5048,7 @@ export {
   AxisExplanation,
   bandOf,
   BindingId,
+  borderDashes,
   BorderEdge,
   borders,
   borderShapes,
@@ -5408,6 +5418,7 @@ export {
   ParagraphGeometry,
   paragraphGeometryFrom,
   parseAlignContent,
+  parseBorderStyle,
   parseCrossAxisAlignment,
   parseFlexDirection,
   parseMainAxisAlignment,
@@ -5621,6 +5632,7 @@ export {
   UiAutocomplete,
   UiBeforeInputEvent,
   UiBinding,
+  UiBorderStyle,
   UiBoxShadow,
   UiBoxShadows,
   UiBrowser,
@@ -6112,6 +6124,7 @@ import {
   AxisExplanation,
   bandOf,
   BindingId,
+  borderDashes,
   BorderEdge,
   borders,
   borderShapes,
@@ -6481,6 +6494,7 @@ import {
   ParagraphGeometry,
   paragraphGeometryFrom,
   parseAlignContent,
+  parseBorderStyle,
   parseCrossAxisAlignment,
   parseFlexDirection,
   parseMainAxisAlignment,
@@ -6694,6 +6708,7 @@ import {
   UiAutocomplete,
   UiBeforeInputEvent,
   UiBinding,
+  UiBorderStyle,
   UiBoxShadow,
   UiBoxShadows,
   UiBrowser,
@@ -6913,6 +6928,7 @@ export {
   auto,
   autoFocus,
   bandOf,
+  borderDashes,
   borderRadius,
   borderRadiusCorners,
   borderRadiusEqual,
@@ -7242,6 +7258,7 @@ export {
   paragraphGeometryFrom,
   ParagraphTextMeasurer,
   parseAlignContent,
+  parseBorderStyle,
   parseColor,
   parseCrossAxisAlignment,
   parseFlexDirection,
@@ -7782,6 +7799,7 @@ export {
   UiBorderRadius,
   UiBorderRadiuses,
   UiBorderRadiusValue,
+  UiBorderStyle,
   UiBoxShadow,
   UiBoxShadows,
   UiBrowser,
@@ -9471,6 +9489,7 @@ interface Canvas2DContext {
   clip(): void;
   fill(): void;
   stroke(): void;
+  setLineDash?(segments: number[]): void;
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   measureText(text: string): TextMetrics;
   drawImage(image: ImageBitmap | VideoFrame | OffscreenCanvas, dx: number, dy: number, dw: number, dh: number): void;

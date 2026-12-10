@@ -327,6 +327,69 @@ fn shadowAlpha(kind: u32, local: vec2f, size: vec2f, radii: vec4f, blur: f32, sh
   return inside * (1.0 - blurredRoundedRect(local, holeOrigin, holeSize, other, sigma, pixelsPerUnit));
 }
 
+// How far along a border's middle line a point is, clockwise from where
+// the top edge leaves the top-left corner, with the line's corners each
+// the outer one pulled in by half the width: as Canvas2D strokes a
+// dashed border. A point in a corner's square is placed by its angle on
+// that corner's arc; any other by the nearest side.
+fn borderArcLength(point: vec2f, size: vec2f, outer: vec4f, bw: f32) -> f32 {
+  let h = bw * 0.5;
+  let q = point - vec2f(h, h);
+  let s = size - vec2f(bw, bw);
+  let r = max(outer - vec4f(h), vec4f(0.0));
+  let quarter = 1.5707963;
+  let top = s.x - r.x - r.y;
+  let right = s.y - r.y - r.z;
+  let bottom = s.x - r.z - r.w;
+  let left = s.y - r.w - r.x;
+  // Top-right corner, then bottom-right, bottom-left, top-left.
+  if (q.x > s.x - r.y && q.y < r.y) {
+    let c = vec2f(s.x - r.y, r.y);
+    let a = atan2(q.x - c.x, c.y - q.y);
+    return top + r.y * clamp(a, 0.0, quarter);
+  }
+  if (q.x > s.x - r.z && q.y > s.y - r.z) {
+    let c = vec2f(s.x - r.z, s.y - r.z);
+    let a = atan2(q.y - c.y, q.x - c.x);
+    return top + r.y * quarter + right + r.z * clamp(a, 0.0, quarter);
+  }
+  if (q.x < r.w && q.y > s.y - r.w) {
+    let c = vec2f(r.w, s.y - r.w);
+    let a = atan2(c.x - q.x, q.y - c.y);
+    return top + (r.y + r.z) * quarter + right + bottom + r.w * clamp(a, 0.0, quarter);
+  }
+  if (q.x < r.x && q.y < r.x) {
+    let c = vec2f(r.x, r.x);
+    let a = atan2(c.y - q.y, c.x - q.x);
+    return top + (r.y + r.z + r.w) * quarter + right + bottom + left + r.x * clamp(a, 0.0, quarter);
+  }
+  let toTop = q.y;
+  let toRight = s.x - q.x;
+  let toBottom = s.y - q.y;
+  let toLeft = q.x;
+  let nearest = min(min(toTop, toRight), min(toBottom, toLeft));
+  if (nearest == toTop) {
+    return clamp(q.x - r.x, 0.0, top);
+  }
+  if (nearest == toRight) {
+    return top + r.y * quarter + clamp(q.y - r.y, 0.0, right);
+  }
+  if (nearest == toBottom) {
+    return top + (r.y + r.z) * quarter + right + clamp(s.x - r.z - q.x, 0.0, bottom);
+  }
+  return top + (r.y + r.z + r.w) * quarter + right + bottom + clamp(s.y - r.w - q.y, 0.0, left);
+}
+
+// How much of a pixel lies on a dash: inside a dash 1, in a gap 0, its
+// ends anti-aliased over a pixel as an edge is.
+fn dashCoverage(point: vec2f, size: vec2f, outer: vec4f, bw: f32, dash: f32, gap: f32, pixelsPerUnit: f32) -> f32 {
+  let along = borderArcLength(point, size, outer, bw);
+  let period = dash + gap;
+  let at = along - floor(along / period) * period;
+  let inside = min(at, dash - at);
+  return clamp(inside * pixelsPerUnit + 0.5, 0.0, 1.0);
+}
+
 struct VertexOutput {
   @builtin(position) position: vec4f,
   @location(0) localPos: vec2f,
@@ -414,6 +477,10 @@ fn fs(in: VertexOutput) -> @location(0) vec4f {
     // by borderWidth.
     let bw = max(in.radiusOpacityBorder.z, 0.0);
     shape = min(shape, coverage(-(dist + bw), pixelsPerUnit));
+    // Dashed: a dash and a gap in the shadow's slots, along the band's middle line.
+    if (in.shadow.x > 0.0) {
+      shape = shape * dashCoverage(in.localPos, in.size, in.radii, bw, in.shadow.x, in.shadow.y, pixelsPerUnit);
+    }
   }
   let alpha = shape * clipCoverage(in.position.xy, dpr, in.clipIndex);
   if (alpha <= 0.0) {

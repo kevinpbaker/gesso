@@ -554,6 +554,18 @@ describe('Canvas2DRenderer transforms', () => {
     expect(Math.min(...tall)).toBeLessThan(1);
   });
 
+  it('strokes a dashed border in dashes that fit it, and goes back to a solid line after', () => {
+    const h = new RenderHarness();
+    const root = h.createNode('app', UiNodeType.Column);
+    h.append(root, box(h, 'zone', { width: 300, height: 120, borderWidth: 1, borderColor: '#999', borderRadius: 10, borderStyle: 'dashed' }));
+    h.layout(root);
+    h.render(root);
+    const dashes = callArgs(h.context, 'setLineDash');
+    expect(dashes).toHaveLength(2);
+    expect((dashes[0]![0] as number[])[0]).toBeCloseTo(3, 0);
+    expect(dashes[1]).toEqual([[]]);
+  });
+
   it('composes nested transforms', () => {
     const h = new RenderHarness();
     const root = h.createNode('app', UiNodeType.Column);
