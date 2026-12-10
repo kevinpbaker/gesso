@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { map } from 'rxjs';
 
-import { Button, Column, defineMotion, linear, percent, provided, Row, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
+import { Button, Column, defineMotion, linear, percent, provided, Row, ScrollView, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
 import { createComponent, internalState, StartingInputs } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
@@ -671,6 +671,30 @@ describe('Tour’s card', () => {
     const y = ui.getLayout(holeOf(ui.allNodes())).y;
     expect(y).toBeGreaterThan(80);
     expect(y).toBeLessThan(125);
+  });
+
+  it('scrolls a step’s target into view, with its room around it', () => {
+    // A row of pills scrolled sideways, the last half past the screen's edge, as HighGuide's tag groups at a phone.
+    const ui = renderTest(
+      Column(
+        { width: 390, height: 300 },
+        ScrollView(
+          { direction: 'horizontal', width: 390, height: 60 },
+          Row(
+            { gap: 12, padding: 8 },
+            Button({ width: 160, height: 40, text: 'Flower' }),
+            Button({ width: 160, height: 40, text: 'Vape' }),
+            Button({ width: 95, height: 40, text: 'Hardware', modifiers: [tourAnchor('hardware')] })
+          )
+        ),
+        createComponent(Tour, { steps: [{ target: 'hardware', title: 'Pick one' }] })
+      ),
+      { width: 390, height: 300 }
+    );
+    for (let i = 0, time = 1000; i < 40; i++) ui.frame((time += 16));
+    // Laid out from 352 to 447 in the row: scrolled so its right edge and the 8 of room around it meet the screen's.
+    const row = ui.allNodes().find(node => node.type === 'scroll-view')!;
+    expect(row.properties.get('scrollX')).toBe(447 + 8 - 390);
   });
 
   it('sizes a card given a least and a most to its words, between the two, and never past the screen', () => {

@@ -40,6 +40,7 @@ import {
   InspectionService,
   input,
   internalState,
+  ScrollService,
   themeTokenCell,
   type ComponentContext,
   type InternalState,
@@ -476,6 +477,14 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   const focus = ctx.inject(FocusService);
   const inspection = ctx.inject(InspectionService);
   const animations = ctx.inject(AnimationService);
+  const scroll = ctx.inject(ScrollService);
+  /** The step and target last scrolled into view, so a step is scrolled to once and not on every show. */
+  let scrolledTo: { readonly at: number; readonly node: UiNode } | null = null;
+  /**
+   * A target still to scroll into view, with its room: done once the card is laid out, as the target then is. A step
+   * shown before its target is laid out (the first, as the tour opens) has nowhere to scroll it to yet.
+   */
+  let toReveal: { readonly node: UiNode; readonly gap: number } | null = null;
   // Where it is drawn: a design tool's board settles the glide, its player may slow it.
   const clock = ctx.environment(UiEnvironmentKeys.clock);
   const viewport = ctx.environment(UiEnvironmentKeys.viewportSize);
@@ -720,6 +729,11 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   const arrows = (): boolean => inputs.arrow.value !== undefined && inputs.arrow.value !== false;
   /** Called as the card or the hole is laid out: the arrow goes on the edge that faces the hole, at the hole's middle. */
   const placed = (): void => {
+    if (toReveal !== null) {
+      const { node, gap } = toReveal;
+      toReveal = null;
+      scroll.scrollIntoView(node, gap);
+    }
     const next =
       cardNode === null || holeNode === null || !arrows() || holeIs === null || !('over' in holeIs)
         ? null
@@ -909,6 +923,12 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       return;
     }
     holeIs = { over: next.node };
+    // Its target into view with the room around it, as a design's walkthrough scrolls a pill half off a row to
+    // where it can be seen: the hole and the card are anchored to it, so they follow the scroll.
+    if (scrolledTo?.at !== next.at || scrolledTo.node !== next.node) {
+      scrolledTo = { at: next.at, node: next.node };
+      toReveal = { node: next.node, gap };
+    }
     // One glide for the hole and the card: the card is placed beside where the hole is as it moves, so it travels
     // with it rather than jumping to the next target ahead of it.
     const moving = was === null ? undefined : gliding(next.node, was, grownBox(next.node), true);

@@ -149,6 +149,11 @@ outline of what a person can reach lists the card and the target, and
 leaves out the page under the dim. A target that is only layout, such
 as a row of filters, is listed by the controls in it.
 
+A step's target is scrolled into view as the step opens, with the
+hole's room around it, the way a walkthrough brings a pill half past
+the edge of a row of them to where it can be seen. A target already in
+view does not move. The hole and the card follow it through the scroll.
+
 ## For a design tool
 
 `toursUnder(root)` lists the tours drawn under a node, and `toursChanged` says when one is mounted or unmounted: each one's steps
