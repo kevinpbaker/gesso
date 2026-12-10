@@ -137,7 +137,11 @@ describe('kept subtrees (rasterize)', () => {
   }
 
   /** Fills drawn into kept canvases on the last frame: a subtree drawn again. */
-  const keptFills = () => canvases.reduce((count, canvas) => count + callsOf(canvas.context, 'fillRect').length, 0);
+  const keptFills = () =>
+    canvases.reduce(
+      (count, canvas) => count + callsOf(canvas.context, 'fillRect').filter(call => !isMarker(call.args)).length,
+      0
+    );
   const frameFills = () => callsOf(context, 'fillRect').length;
   const copies = () => callsOf(context, 'drawImage').length;
 
@@ -276,9 +280,14 @@ describe('kept subtrees (rasterize)', () => {
     function withPixels(): (canvas: FakeCanvas) => void {
       const marks = new Map<FakeCanvas, number>();
       for (const canvas of canvases) {
+        const fill = canvas.context.fillRect.bind(canvas.context);
         Object.assign(canvas.context, {
-          createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
-          putImageData: (pixels: { data: Uint8ClampedArray }) => void marks.set(canvas, pixels.data[3]!),
+          fillRect: (x: number, y: number, width: number, height: number) => {
+            if (isMarker([x, y, width, height])) {
+              marks.set(canvas, 1);
+            }
+            fill(x, y, width, height);
+          },
           getImageData: () => ({ data: [0, 0, 0, marks.get(canvas) ?? 0] })
         });
       }
@@ -633,7 +642,11 @@ describe('kept subtrees drawn ahead (rasterize)', () => {
   }
 
   const quiet = () => performance.now() + 1000;
-  const keptFills = () => canvases.reduce((count, canvas) => count + callsOf(canvas.context, 'fillRect').length, 0);
+  const keptFills = () =>
+    canvases.reduce(
+      (count, canvas) => count + callsOf(canvas.context, 'fillRect').filter(call => !isMarker(call.args)).length,
+      0
+    );
 
   it('waits for the frames to stop, and says when to ask again', () => {
     const drawn = canvases.length;
@@ -789,3 +802,8 @@ describe('kept subtrees drawn ahead (rasterize)', () => {
     expect(pending.width).toBe(0);
   });
 });
+
+/** The pixel `markKept` fills in a kept canvas's corner, which says the canvas kept its pixels and draws nothing. */
+function isMarker(args: readonly unknown[]): boolean {
+  return args[2] === 1 && args[3] === 1;
+}

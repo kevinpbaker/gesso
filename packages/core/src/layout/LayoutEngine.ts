@@ -547,6 +547,38 @@ interface AbsoluteBlock {
   readonly of: UiNode;
 }
 
+/** An affine map as a canvas's matrix: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+type Affine = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
+
+const IDENTITY: Affine = [1, 0, 0, 1, 0, 0];
+
+/** `outer` after `inner`: a point taken through `inner` first. */
+function compose(outer: Affine, inner: Affine): Affine {
+  const [a1, b1, c1, d1, e1, f1] = outer;
+  const [a2, b2, c2, d2, e2, f2] = inner;
+  return [
+    a1 * a2 + c1 * b2,
+    b1 * a2 + d1 * b2,
+    a1 * c2 + c1 * d2,
+    b1 * c2 + d1 * d2,
+    a1 * e2 + c1 * f2 + e1,
+    b1 * e2 + d1 * f2 + f1
+  ];
+}
+
+/** A node's way out to the screen, through it and every ancestor; see `LayoutEngine.screenBoxVia`. */
+interface ScreenWay {
+  readonly map: Affine;
+  /** Whether it or an ancestor has a transform. */
+  readonly transformed: boolean;
+}
+
+/** The way out above the root: nothing moved, nothing transformed. */
+const UNMOVED: ScreenWay = { map: IDENTITY, transformed: false };
+
+/** The ways out `LayoutEngine.screenBoxVia` has worked out in one pass, by node: `new Map()` to start one. */
+export type ScreenWays = Map<UiNode, ScreenWay>;
+
 export class LayoutEngine {
   private records = new Map<UiNode, LayoutRecord>();
   /** A box's corners on their way through `projectBox` and `unprojectBox`. */
@@ -1723,6 +1755,113 @@ export class LayoutEngine {
     return part === undefined
       ? this.projectBox(node, rec.x, rec.y, rec.width, rec.height)
       : this.projectBox(node, rec.x + part.x, rec.y + part.y, part.width, part.height);
+  }
+
+  /**
+   * `screenBox` for many nodes in one pass, each ancestor's way to the
+   * screen worked out once in `ways` and shared by every node below it.
+   *
+   * `screenBox` walks every ancestor of the node it is asked for, which
+   * is right for one node and was most of a frame for many: a board's
+   * held frames (`holdUnseen`) are asked for on every frame the camera
+   * moves, three hundred of them each walking the same dozen ancestors
+   * through the camera's transform, 0.8 s of a 6 s pan. Every step out
+   * through an ancestor (its scroll, its transform, its sticky shift) is
+   * an affine map, so an ancestor's whole way out is one, made from its
+   * parent's.
+   *
+   * `ways` holds while nothing is laid out, transformed or scrolled: make
+   * one for a pass over many nodes and drop it after. The box is the one
+   * `screenBox` answers, to rounding.
+   */
+  screenBoxVia(node: UiNode, ways: ScreenWays): LayoutBox {
+    const rec = this.records.get(node);
+    if (rec === undefined) {
+      return { x: 0, y: 0, width: 0, height: 0 };
+    }
+    const way = node.parent === null ? null : this.wayOut(node.parent, ways);
+    if (way === null || !way.transformed) {
+      return this.visibleBox(node);
+    }
+    // The node's own step leaves its transform out and has no scroll of its own to take: its sticky shift alone.
+    const [a, b, c, d, e, f] = way.map;
+    const left = rec.x + rec.stickyOffsetX;
+    const top = rec.y + rec.stickyOffsetY;
+    const right = left + rec.width;
+    const bottom = top + rec.height;
+    const corners = this.cornerScratch;
+    corners[0] = a * left + c * top + e;
+    corners[1] = b * left + d * top + f;
+    corners[2] = a * right + c * top + e;
+    corners[3] = b * right + d * top + f;
+    corners[4] = a * left + c * bottom + e;
+    corners[5] = b * left + d * bottom + f;
+    corners[6] = a * right + c * bottom + e;
+    corners[7] = b * right + d * bottom + f;
+    return this.boundsOfCorners(corners);
+  }
+
+  /**
+   * The map carrying points in `node`'s record space out to the screen,
+   * through it and every ancestor, as `projectBox` carries them past each,
+   * and whether any of them has a transform (`hasTransformedChain`): with
+   * none, `screenBox` answers `visibleBox` instead.
+   */
+  private wayOut(node: UiNode, ways: ScreenWays): ScreenWay {
+    const known = ways.get(node);
+    if (known !== undefined) {
+      return known;
+    }
+    const outer = node.parent === null ? UNMOVED : this.wayOut(node.parent, ways);
+    const transform = node.properties.get('transform');
+    const step = this.stepOut(node);
+    // Most ancestors move nothing, and share the way of the one above them: on a board, the many between the
+    // camera and each frame's content. Composed, each was a map made for every node on every frame.
+    const way: ScreenWay =
+      step === IDENTITY
+        ? outer
+        : {
+            map: outer.map === IDENTITY ? step : compose(outer.map, step),
+            transformed: outer.transformed || (typeof transform === 'object' && transform !== null)
+          };
+    ways.set(node, way);
+    return way;
+  }
+
+  /** One ancestor's step out, as an affine map: its scroll taken off, then its transform, then its sticky shift. */
+  private stepOut(node: UiNode): Affine {
+    const rec = this.records.get(node);
+    if (rec === undefined) {
+      return IDENTITY;
+    }
+    const scrollX = rec.scrollable ? rec.scrollX : 0;
+    const scrollY = rec.scrollable ? rec.scrollY : 0;
+    const transform = parseTransform(node.properties.get('transform'));
+    if (transform === undefined) {
+      const dx = rec.stickyOffsetX - scrollX;
+      const dy = rec.stickyOffsetY - scrollY;
+      return dx === 0 && dy === 0 ? IDENTITY : [1, 0, 0, 1, dx, dy];
+    }
+    // transformPointsOut: about the origin, scaled, turned, moved.
+    const cos = Math.cos(transform.rotation);
+    const sin = Math.sin(transform.rotation);
+    const a = transform.scaleX * cos;
+    const b = transform.scaleX * sin;
+    const c = -transform.scaleY * sin;
+    const d = transform.scaleY * cos;
+    const originX = rec.x + transform.x;
+    const originY = rec.y + transform.y;
+    const e = originX + transform.translateX - a * originX - c * originY;
+    const f = originY + transform.translateY - b * originX - d * originY;
+    // The scroll is taken first, so it is carried through the transform.
+    return [
+      a,
+      b,
+      c,
+      d,
+      e - a * scrollX - c * scrollY + rec.stickyOffsetX,
+      f - b * scrollX - d * scrollY + rec.stickyOffsetY
+    ];
   }
 
   /**

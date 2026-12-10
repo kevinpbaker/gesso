@@ -939,6 +939,62 @@ describe('LayoutEngine positioning', () => {
       expect(h.engine.stats.measured).toBe(0);
     });
 
+    it('answers screenBox for many nodes at once, sharing their ancestors', () => {
+      // A camera that pans, zooms and turns, over a list that scrolls and
+      // holds a sticky header: every step `projectBox` takes past an ancestor.
+      const h = new LayoutHarness();
+      const root = box(h, 'top', { position: 'relative' });
+      const lens = box(h, 'camera', {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: 400,
+        height: 300,
+        transform: { x: 30, y: 20, translateX: 100, translateY: 50, scaleX: 2, scaleY: 1.5, rotation: 0.4 }
+      });
+      const list = column(h, 'list', {
+        position: 'absolute',
+        left: 20,
+        top: 10,
+        width: 120,
+        height: 100,
+        overflow: 'scroll'
+      });
+      const header = box(h, 'header', { position: 'sticky', top: 0, width: 60, height: 20, flexShrink: 0 });
+      const rows = Array.from({ length: 6 }, (_, i) => box(h, `row${i}`, { width: 80, height: 40, flexShrink: 0 }));
+      const inner = box(h, 'inner', {
+        position: 'absolute',
+        left: 200,
+        top: 150,
+        width: 50,
+        height: 30,
+        transform: { x: 0, y: 0, translateX: 5, translateY: 0, scaleX: 0.5, scaleY: 0.5, rotation: 0 }
+      });
+      const leaf = box(h, 'leaf', { width: 10, height: 10 });
+      const plain = box(h, 'plain', { position: 'absolute', left: 300, top: 5, width: 20, height: 20 });
+      h.append(inner, leaf);
+      h.append(list, header, ...rows);
+      h.append(lens, list, inner);
+      h.append(root, lens, plain);
+      h.layout(root, Constraints.loose(400, 300));
+      list.setProperty('scrollY', 70);
+      h.engine.layoutForFrame(new UiFrame(1, 0, new Map([[list, DirtyFlags.Transform]])), Constraints.loose(400, 300));
+
+      const ways = new Map();
+      for (const each of [list, header, ...rows, inner, leaf, plain, lens, root]) {
+        const one = h.engine.screenBox(each);
+        const many = h.engine.screenBoxVia(each, ways);
+        expect(many.x, each.id).toBeCloseTo(one.x, 9);
+        expect(many.y, each.id).toBeCloseTo(one.y, 9);
+        expect(many.width, each.id).toBeCloseTo(one.width, 9);
+        expect(many.height, each.id).toBeCloseTo(one.height, 9);
+      }
+      // With no transform above it, the very box `visibleBox` gives.
+      expect(h.engine.screenBoxVia(plain, ways)).toEqual(h.visibleBox(plain));
+      // The sticky header is held at the list's top as it scrolls.
+      expect(h.record(header).stickyOffsetY).toBe(70);
+    });
+
     it('takes the bounding box of an anchor under a rotated parent', () => {
       // A quarter turn about the card's top-left corner (20, 10), which
       // is its parent's too, swings it to span x 0..20 and y 10..40: the

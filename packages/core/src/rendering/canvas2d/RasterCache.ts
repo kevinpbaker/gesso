@@ -1004,34 +1004,42 @@ class Raster implements KeptRaster {
  * bottom-right corner, past the area anything paints, so a canvas a
  * browser emptied behind the page's back can be told from one that kept
  * its pixels. At an alpha of 1/255 it does not show when copied.
+ *
+ * Filled, not put: `putImageData` waits for the canvas's drawing so far
+ * to be done before it writes, which for a kept frame of text took about
+ * a millisecond, every time one was drawn (107 ms of a board's pan, all of
+ * it here). A fill is queued behind the drawing like any other.
  */
 function markKept(entry: Raster): void {
-  const raw = entry.raw as Canvas2DContext & {
-    createImageData?: (w: number, h: number) => { data: Uint8ClampedArray };
-    putImageData?: (pixels: unknown, x: number, y: number) => void;
-  };
-  const { createImageData, putImageData } = raw;
-  if (
-    entry.canvasWidth < 1 ||
-    entry.canvasHeight < 1 ||
-    typeof createImageData !== 'function' ||
-    typeof putImageData !== 'function'
-  ) {
+  const raw = entry.raw as Canvas2DContext & { filter?: string; globalCompositeOperation?: string };
+  if (entry.canvasWidth < 1 || entry.canvasHeight < 1) {
     return;
   }
-  // Written as it is, past any transform, clip or blend the paint left set. A canvas that will not
-  // take it is only checked less well later (`stillKept` reads it blank), never a frame lost.
+  // Past any transform, blend or shadow the paint left set; a clip it
+  // left would keep the marker out, which only checks the canvas less
+  // well later (`stillKept` reads it blank), never a frame lost.
+  raw.save();
   try {
-    const pixel = createImageData.call(raw, 1, 1);
-    if (pixel?.data === undefined) {
-      return;
+    raw.setTransform(1, 0, 0, 1, 0, 0);
+    raw.globalAlpha = 1;
+    if (raw.globalCompositeOperation !== undefined) {
+      raw.globalCompositeOperation = 'source-over';
     }
-    pixel.data.set([255, 255, 255, 1]);
-    putImageData.call(raw, pixel, entry.canvasWidth - 1, entry.canvasHeight - 1);
+    raw.shadowColor = 'transparent';
+    if (raw.filter !== undefined) {
+      raw.filter = 'none';
+    }
+    raw.fillStyle = MARKER;
+    raw.fillRect(entry.canvasWidth - 1, entry.canvasHeight - 1, 1, 1);
   } catch {
     // As above.
+  } finally {
+    raw.restore();
   }
 }
+
+/** White at an alpha of 1/255: what `markKept` leaves, read back as an alpha above none. */
+const MARKER = '#ffffff01';
 
 /** Whether a kept canvas still holds what was drawn: its context alive and its marker there. */
 function stillKept(entry: Raster): boolean {

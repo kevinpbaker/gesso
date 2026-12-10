@@ -88,8 +88,19 @@ export class TextRasterCache {
     return this.leaving;
   }
 
-  /** Lets go of text not drawn lately: removed, scrolled far away, or hidden. */
+  /**
+   * Lets go of text not drawn lately: removed, scrolled far away, or
+   * hidden. Looked for once every `SWEEP_FRAMES`, not on every frame: a
+   * board keeps thousands of pieces of text, and visiting every one on
+   * every frame of a pan was 185 ms of a 6 s pan, to let go of a few. Text
+   * is let go of between `IDLE_FRAMES` and `IDLE_FRAMES + SWEEP_FRAMES`
+   * frames after it was last drawn; the pixel budget is kept as it was,
+   * since a draw that would pass it lets go of the least recently used.
+   */
   endFrame(): void {
+    if (this.frame % SWEEP_FRAMES !== 0) {
+      return;
+    }
     // `forEach` rather than `for...of`: the entry pairs an iterator hands
     // out are an allocation for each kept node on every frame. Deleting
     // the entry being visited is safe in either.
@@ -464,6 +475,9 @@ const MAX_ENTRY_PIXELS = 4_000_000;
 const MAX_PIXELS = 32_000_000;
 /** Frames text is kept for without being drawn: about two seconds at 60 Hz. */
 const IDLE_FRAMES = 120;
+
+/** How many frames apart `endFrame` looks for text to let go of. */
+const SWEEP_FRAMES = 30;
 /** Drawn again within this many frames of the last time counts toward churn. */
 const CHURN_FRAMES = 2;
 /** Times in a row text may churn before it is drawn directly. */

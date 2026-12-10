@@ -3,7 +3,8 @@ export {
   SCROLLBAR_LINGER_MS,
   SCROLLBAR_FADE_MS,
   type ScrollAdjustment,
-  type ScrollAnchor
+  type ScrollAnchor,
+  type ScreenWays
 } from './LayoutEngine';
 export type { LayoutMoves, MovedFrom } from './LayoutMoves';
 export {

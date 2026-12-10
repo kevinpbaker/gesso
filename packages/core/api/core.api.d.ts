@@ -3007,6 +3007,12 @@ interface ScrollAnchor {
   readonly container: UiNode;
   readonly offsetY: number;
 }
+type Affine$1 = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
+interface ScreenWay {
+  readonly map: Affine$1;
+  readonly transformed: boolean;
+}
+type ScreenWays = Map<UiNode, ScreenWay>;
 declare class LayoutEngine {
   private records;
   private readonly cornerScratch;
@@ -3082,6 +3088,9 @@ declare class LayoutEngine {
   worldBox(node: UiNode): LayoutBox;
   visibleBox(node: UiNode): LayoutBox;
   screenBox(node: UiNode, part?: LayoutBox): LayoutBox;
+  screenBoxVia(node: UiNode, ways: ScreenWays): LayoutBox;
+  private wayOut;
+  private stepOut;
   drawnBox(node: UiNode): LayoutBox;
   screenBounds(node: UiNode): LayoutBox | null;
   scrollAnchor(node: UiNode): ScrollAnchor | null;
@@ -3990,6 +3999,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private surfaceId;
   private surfaceCamera;
   private readonly surfaceCameras;
+  private followedFlow;
+  private layerTransformsChanged;
+  private walkingPart;
   private readonly surfaceLayers;
   private readonly surfaceBoxes;
   private surfacePending;
@@ -5420,6 +5432,7 @@ export {
   scaleFrom,
   scaleSpacing,
   ScissorRect,
+  ScreenWays,
   ScrollAdjustment,
   ScrollAnchor,
   SCROLLBAR_FADE_MS,
@@ -6480,6 +6493,7 @@ import {
   scaleFrom,
   scaleSpacing,
   ScissorRect,
+  ScreenWays,
   ScrollAdjustment,
   ScrollAnchor,
   SCROLLBAR_FADE_MS,
@@ -7512,6 +7526,7 @@ export {
   type RowProps,
   type RunMeasure,
   type ScissorRect,
+  type ScreenWays,
   type ScrollAdjustment,
   type ScrollAnchor,
   type ScrollbarAxis,
@@ -9548,6 +9563,7 @@ interface LayoutReader {
   allStickyNodes?(): ReadonlySet<UiNode>;
   allPaintNodes?(): ReadonlySet<UiNode>;
   allRasterizedNodes?(): ReadonlySet<UiNode>;
+  readonly flowVersion?: number;
   trackMoves?(node: UiNode): void;
   untrackMoves?(node: UiNode): void;
   screenBox?(node: UiNode): LayoutBox;

@@ -112,6 +112,7 @@ import {
   type UiSemanticsUpdate,
   type LayoutBox,
   LayoutEngine,
+  type ScreenWays,
   type LayoutExplanation,
   Constraints,
   Canvas2DRenderer,
@@ -4784,6 +4785,9 @@ export class GessoRuntime {
     }
     // Told after the walk, which the app's answer (unmounting what is held) would otherwise change under it.
     let told: { tell: (state: UiHoldState) => void; state: UiHoldState }[] | undefined;
+    // Every held node's ancestors' way to the screen, worked out once for all of them: a board's frames share
+    // the camera and the column above it, which `screenBox` walked again for each (`screenBoxVia`).
+    const ways: ScreenWays = new Map();
     for (const [node, was] of this.holdable) {
       const how = node.properties.get('holdUnseen') as UiHoldUnseen | undefined;
       if (how === undefined || this.graph.getNode(node.id) !== node) {
@@ -4795,7 +4799,7 @@ export class GessoRuntime {
       if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
         continue;
       }
-      const box = this.engine.screenBox(node);
+      const box = this.engine.screenBoxVia(node, ways);
       const margin = how === true ? 0 : (how.margin ?? 0);
       const below = how === true ? 0 : (how.belowScale ?? 0);
       const inView =
