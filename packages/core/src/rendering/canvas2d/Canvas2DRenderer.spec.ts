@@ -771,9 +771,22 @@ describe('Canvas2DRenderer box shadows', () => {
     // A quarter turn: what is thrown along the node's x lands on the
     // device's y, and the cast back has to follow it there.
     const h = new RenderHarness();
-    (h.context as { getTransform?: () => object }).getTransform = () => ({ a: 0, b: 1, c: -1, d: 0, e: 0, f: 0 });
+    // A context that tracks its matrix, as a real one does, so the turn is the node's own.
+    const tracked = h.context as unknown as { matrix: number[]; getTransform?: () => object };
+    tracked.getTransform = () => {
+      const [a, b, c, d, e, f] = tracked.matrix;
+      return { a, b, c, d, e, f };
+    };
     const root = h.createNode('app', UiNodeType.Column);
-    h.append(root, box(h, 'card', { width: 100, height: 40, boxShadows: [boxShadow(0, 0, 4, 0, '#000')] }));
+    h.append(
+      root,
+      box(h, 'card', {
+        width: 100,
+        height: 40,
+        transform: { rotation: Math.PI / 2 },
+        boxShadows: [boxShadow(0, 0, 4, 0, '#000')]
+      })
+    );
     h.layout(root);
     h.render(root);
     const [throwX] = shadowSets(h, 'shadowOffsetX') as number[];

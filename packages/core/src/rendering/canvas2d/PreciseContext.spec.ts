@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { UiNodeType } from '../../graph/UiNodeType';
 import { Constraints } from '../../layout/LayoutTypes';
-import { callArgs, callNames, RenderHarness } from '../RenderTestUtils';
+import { callArgs, callNames, RecordingCanvasContext, RenderHarness } from '../RenderTestUtils';
 import { PRECISE_ABOVE, PreciseContext } from './PreciseContext';
 import type { Canvas2DContext } from './Canvas2DContext';
 
@@ -114,5 +114,68 @@ describe('Canvas2DRenderer, scrolled millions of pixels down', () => {
     expect(callArgs(h.context, 'translate').every(([, y]) => Math.abs(y as number) < PRECISE_ABOVE)).toBe(true);
     expect(callArgs(h.context, 'fillRect')).toEqual([[0, 74, 200, 26]]);
     expect(callNames(h.context)).toContain('fillRect');
+  });
+
+  it('answers getTransform from its own copy, reading the canvas once a frame', () => {
+    const inner = new RecordingCanvasContext({ transform: true });
+    const native = inner.getTransform!;
+    let reads = 0;
+    inner.getTransform = () => {
+      reads++;
+      return native();
+    };
+    const precise = new PreciseContext(inner);
+    // What the canvas would answer, with the translation held here added, as it was computed before.
+    const expected = () => {
+      const m = native();
+      const held = precise as unknown as { dx: number; dy: number };
+      return {
+        a: m.a,
+        b: m.b,
+        c: m.c,
+        d: m.d,
+        e: m.a * held.dx + m.c * held.dy + m.e,
+        f: m.b * held.dx + m.d * held.dy + m.f
+      };
+    };
+    let seed = 7;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let frame = 0; frame < 20; frame++) {
+      // Whatever was done to the canvas directly before the frame counts.
+      inner.setTransform(2, 0, 0, 2, frame, -frame);
+      precise.reset(inner);
+      reads = 0;
+      let open = 0;
+      for (let step = 0; step < 200; step++) {
+        const pick = random();
+        if (pick < 0.2) {
+          precise.save();
+          open++;
+        } else if (pick < 0.38) {
+          precise.restore();
+          open = Math.max(0, open - 1);
+        } else if (pick < 0.6) {
+          const big = random() < 0.2 ? PRECISE_ABOVE * 3 : 40;
+          precise.translate((random() - 0.5) * big, (random() - 0.5) * big);
+        } else if (pick < 0.68) {
+          precise.scale(0.5 + random(), 0.5 + random());
+        } else if (pick < 0.74) {
+          precise.rotate(random() * Math.PI);
+        } else if (pick < 0.8) {
+          precise.transform(1, 0.1 * random(), 0, 1, random() * 10, 0);
+        } else if (pick < 0.84) {
+          precise.setTransform(1.5, 0, 0, 1.5, random() * 100, random() * 100);
+        }
+        const got = precise.getTransform!();
+        const want = expected();
+        for (const key of ['a', 'b', 'c', 'd', 'e', 'f'] as const) {
+          expect(got[key]).toBeCloseTo(want[key], 6);
+        }
+      }
+      expect(reads).toBeLessThanOrEqual(1);
+    }
   });
 });

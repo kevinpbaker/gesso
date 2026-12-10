@@ -29,6 +29,16 @@ import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
  * `restore` scope it exactly as they scope the canvas's own transform.
  * WebGPU has no need of this: it keeps its transform in JavaScript and
  * applies it before positions become floats.
+ *
+ * It also answers `getTransform` from a copy of the canvas's matrix
+ * kept here, rather than asking the canvas. The renderer asks for every
+ * node it snaps to device pixels, and the native call allocates a
+ * `DOMMatrix` each time: on a large board it was a fifth of the render
+ * worker's time while the camera moved. The copy is read from the canvas
+ * once after each `reset` (whatever was done to the canvas directly
+ * before that counts), then follows every transform call made through
+ * here, `save` and `restore` included. A transform changed on the canvas
+ * itself after that would go unseen: change it through here.
  */
 
 /** A translation at or beyond this many pixels is held back. Float32 resolves an eighth of a pixel here. */
@@ -41,6 +51,19 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
   private dx = 0;
   private dy = 0;
   private readonly saved: number[] = [];
+  /**
+   * The canvas's own matrix (the held translation apart), once known:
+   * unknown after a `reset` until it is first asked for.
+   */
+  private known = false;
+  private ma = 1;
+  private mb = 0;
+  private mc = 0;
+  private md = 1;
+  private me = 0;
+  private mf = 0;
+  /** Per open `save`: whether the matrix was known, then its six numbers. */
+  private readonly savedMatrices: number[] = [];
   getTransform?: () => { a: number; b: number; c: number; d: number; e: number; f: number };
 
   constructor(inner: Canvas2DContext) {
@@ -69,22 +92,62 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
     this.dx = 0;
     this.dy = 0;
     this.saved.length = 0;
+    this.known = false;
+    this.savedMatrices.length = 0;
     this.getTransform =
       inner.getTransform === undefined
         ? undefined
         : () => {
-            const m = this.inner.getTransform!();
+            this.know();
             // The canvas's matrix, then the translation held here.
             return {
-              a: m.a,
-              b: m.b,
-              c: m.c,
-              d: m.d,
-              e: m.a * this.dx + m.c * this.dy + m.e,
-              f: m.b * this.dx + m.d * this.dy + m.f
+              a: this.ma,
+              b: this.mb,
+              c: this.mc,
+              d: this.md,
+              e: this.ma * this.dx + this.mc * this.dy + this.me,
+              f: this.mb * this.dx + this.md * this.dy + this.mf
             };
           };
     return this;
+  }
+
+  /** Reads the canvas's matrix, if it is not known yet. */
+  private know(): void {
+    if (this.known) return;
+    const m = this.inner.getTransform!();
+    this.ma = m.a;
+    this.mb = m.b;
+    this.mc = m.c;
+    this.md = m.d;
+    this.me = m.e;
+    this.mf = m.f;
+    this.known = true;
+  }
+
+  /** The canvas's matrix times `[a b c d e f]`, as the canvas multiplies (`transform`). */
+  private multiply(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    if (!this.known) return;
+    // A call with a number that is not finite is ignored by the canvas, and so here.
+    if (
+      !(
+        Number.isFinite(a) &&
+        Number.isFinite(b) &&
+        Number.isFinite(c) &&
+        Number.isFinite(d) &&
+        Number.isFinite(e) &&
+        Number.isFinite(f)
+      )
+    ) {
+      return;
+    }
+    const { ma, mb, mc, md } = this;
+    this.ma = ma * a + mc * b;
+    this.mb = mb * a + md * b;
+    this.mc = ma * c + mc * d;
+    this.md = mb * c + md * d;
+    this.me += ma * e + mc * f;
+    this.mf += mb * e + md * f;
   }
 
   /** Whether a translation is being held back, for a spec to ask. */
@@ -95,7 +158,10 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
   // ------------------------------------------------------------------ state
 
   save(): void {
+    // Known before it is saved, so a restore never brings back a matrix that has to be read again.
+    if (!this.known && this.inner.getTransform !== undefined) this.know();
     this.saved.push(this.dx, this.dy);
+    this.savedMatrices.push(this.known ? 1 : 0, this.ma, this.mb, this.mc, this.md, this.me, this.mf);
     this.inner.save();
   }
 
@@ -103,6 +169,19 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
     if (this.saved.length >= 2) {
       this.dy = this.saved.pop()!;
       this.dx = this.saved.pop()!;
+    }
+    // With nothing saved, the canvas's restore does nothing, and the matrix stays as it is.
+    if (this.savedMatrices.length >= 7) {
+      const at = this.savedMatrices.length - 7;
+      const m = this.savedMatrices;
+      this.known = m[at] === 1;
+      this.ma = m[at + 1]!;
+      this.mb = m[at + 2]!;
+      this.mc = m[at + 3]!;
+      this.md = m[at + 4]!;
+      this.me = m[at + 5]!;
+      this.mf = m[at + 6]!;
+      m.length = at;
     }
     this.inner.restore();
   }
@@ -113,27 +192,51 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
       this.dy += y;
       return;
     }
+    this.multiply(1, 0, 0, 1, x, y);
     this.inner.translate(x, y);
   }
 
   scale(x: number, y: number): void {
     this.flush();
+    this.multiply(x, 0, 0, y, 0, 0);
     this.inner.scale(x, y);
   }
 
   rotate(angle: number): void {
     this.flush();
+    if (Number.isFinite(angle)) {
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      this.multiply(cos, sin, -sin, cos, 0, 0);
+    }
     this.inner.rotate(angle);
   }
 
   transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
     this.flush();
+    this.multiply(a, b, c, d, e, f);
     this.inner.transform!(a, b, c, d, e, f);
   }
 
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
     this.dx = 0;
     this.dy = 0;
+    if (
+      Number.isFinite(a) &&
+      Number.isFinite(b) &&
+      Number.isFinite(c) &&
+      Number.isFinite(d) &&
+      Number.isFinite(e) &&
+      Number.isFinite(f)
+    ) {
+      this.known = true;
+      this.ma = a;
+      this.mb = b;
+      this.mc = c;
+      this.md = d;
+      this.me = e;
+      this.mf = f;
+    }
     this.inner.setTransform(a, b, c, d, e, f);
   }
 
@@ -147,8 +250,8 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
    */
   adoptTransform(from: Canvas2DContext, offsetX = 0, offsetY = 0): void {
     if (from instanceof PreciseContext) {
-      const m = from.inner.getTransform!();
-      this.inner.setTransform(m.a, m.b, m.c, m.d, m.e - offsetX, m.f - offsetY);
+      from.know();
+      this.setTransform(from.ma, from.mb, from.mc, from.md, from.me - offsetX, from.mf - offsetY);
       this.dx = from.dx;
       this.dy = from.dy;
       return;
@@ -160,6 +263,7 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
   /** Writes a held translation out for real, for a transform it does not commute with. */
   private flush(): void {
     if (this.holding) {
+      this.multiply(1, 0, 0, 1, this.dx, this.dy);
       this.inner.translate(this.dx, this.dy);
       this.dx = 0;
       this.dy = 0;
