@@ -39,7 +39,41 @@ export type UiTransitionSpec =
  * transition does. A spring is for a property that is one number, like
  * `opacity`: a transform only tweens (see `spring`).
  */
-export type UiTransitionValue = number | UiDurationToken | UiTransitionSpec;
+export type UiTransitionValue = number | UiDurationToken | UiTransitionSpec | UiTransitionChoice;
+
+/**
+ * A transition chosen by where the value is going, as CSS uses the
+ * transition of the state an element goes into: a fill that fades in
+ * after a delay when a vote is cast, and leaves at once when it is
+ * undone. `choose` is given the value as written (`'primary'`,
+ * `undefined`) and the one it leaves, and gives a transition, or null to
+ * draw the change at once. Built by `toward`.
+ */
+export interface UiTransitionChoice {
+  readonly kind: 'toward';
+  readonly choose: (to: unknown, from: unknown) => UiTransitionValue | null;
+}
+
+/**
+ * A transition by where the value goes: `toward(to => to === undefined
+ * ? 'fast' : tween('fast', { delay: 'fast' }))` is CSS's
+ * `transition: background-color .15s .15s` on the voted state only.
+ */
+export function toward(choose: (to: unknown, from: unknown) => UiTransitionValue | null): UiTransitionChoice {
+  return { kind: 'toward', choose };
+}
+
+/** The transition for one change: a choice made for where it goes, or the spec as declared; null draws it at once. */
+export function transitionFor(declared: UiTransitionSpec | UiTransitionChoice, to: unknown, from: unknown): UiTransitionSpec | null {
+  if (declared.kind !== 'toward') {
+    return declared;
+  }
+  const chosen = declared.choose(to, from);
+  if (chosen === null || chosen === undefined) {
+    return null;
+  }
+  return typeof chosen === 'object' && chosen.kind === 'toward' ? transitionFor(chosen, to, from) : normalizeTransition(chosen);
+}
 
 /** A tween of `duration` milliseconds along `easing`. */
 export function tween(
@@ -66,7 +100,7 @@ export function spring(
   };
 }
 
-export function normalizeTransition(value: UiTransitionValue): UiTransitionSpec {
+export function normalizeTransition(value: Exclude<UiTransitionValue, UiTransitionChoice>): UiTransitionSpec {
   return typeof value === 'number' || typeof value === 'string' ? { kind: 'tween', duration: value } : value;
 }
 
@@ -78,11 +112,11 @@ export function assertTransitionMap(
   nodeId: string,
   value: unknown,
   isKnownProperty: (name: string) => boolean
-): ReadonlyMap<string, UiTransitionSpec> {
+): ReadonlyMap<string, UiTransitionSpec | UiTransitionChoice> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(`The 'transition' prop on node '${nodeId}' must be an object, got ${describe(value)}.`);
   }
-  const specs = new Map<string, UiTransitionSpec>();
+  const specs = new Map<string, UiTransitionSpec | UiTransitionChoice>();
   for (const [property, entry] of Object.entries(value as Record<string, unknown>)) {
     if (!isKnownProperty(property)) {
       throw new Error(
@@ -113,9 +147,13 @@ export function assertTransitionMap(
       specs.set(property, entry as UiTransitionSpec);
       continue;
     }
+    if (typeof entry === 'object' && entry !== null && (entry as UiTransitionChoice).kind === 'toward' && typeof (entry as UiTransitionChoice).choose === 'function') {
+      specs.set(property, entry as UiTransitionChoice);
+      continue;
+    }
     throw new Error(
       `The 'transition' for '${property}' on node '${nodeId}' must be a duration in milliseconds or by name, or a spec ` +
-        `built by tween() or spring(), got ${describe(entry)}.`
+        `built by tween(), spring() or toward(), got ${describe(entry)}.`
     );
   }
   return specs;

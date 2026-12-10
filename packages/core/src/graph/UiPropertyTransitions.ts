@@ -1,5 +1,5 @@
-import type { AnimatedCell, UiInterpolator, UiTransitionSpec, UiTweenOptions } from '../animation';
-import { AnimationDriver, UiSpring, UiTween, clockOf, createTween, interpolateColor, motionOf } from '../animation';
+import type { AnimatedCell, UiInterpolator, UiTransitionChoice, UiTransitionSpec, UiTweenOptions } from '../animation';
+import { AnimationDriver, UiSpring, UiTween, clockOf, createTween, interpolateColor, motionOf, transitionFor } from '../animation';
 import { durationIn, easingIn, springIn } from '../environment/UiMotion';
 import { colorValuesEqual, type UiColor } from '../properties/UiColor';
 import { findPropertyDefinition } from '../properties/UiPropertyRegistry';
@@ -28,7 +28,7 @@ import type { NodeProperty, UiNode, UiNodeTransitions } from './UiNode';
  * added to an element without touching anything else about it.
  */
 export class NodeTransitions implements UiNodeTransitions {
-  private specs: ReadonlyMap<NodeProperty, UiTransitionSpec> = new Map();
+  private specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice> = new Map();
   private readonly cells = new Map<NodeProperty, AnimatedCell<unknown>>();
   private readonly targets = new Map<NodeProperty, unknown>();
 
@@ -39,7 +39,7 @@ export class NodeTransitions implements UiNodeTransitions {
   ) {}
 
   /** Replaces what the element declares; a property dropped from the list stops animating. */
-  setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec>): void {
+  setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice>): void {
     // Deleting the current key while iterating a Map is defined and
     // does not skip the next one.
     for (const property of this.cells.keys()) {
@@ -89,8 +89,14 @@ export class NodeTransitions implements UiNodeTransitions {
     if (this.cells.has(property) && Object.is(this.targets.get(property), value)) {
       return true;
     }
+    // A transition chosen by where the value goes (`toward`), as CSS takes the one of the state it goes into.
+    const chosen = transitionFor(spec, value, this.leaving(property, current));
+    if (chosen === null) {
+      this.stopProperty(property);
+      return false;
+    }
     const cell = this.cellFor(property, flags);
-    const started = this.startAnimation(cell, value, spec, property);
+    const started = this.startAnimation(cell, value, chosen, property);
     if (!started) {
       this.stopProperty(property);
       return false;
@@ -117,13 +123,23 @@ export class NodeTransitions implements UiNodeTransitions {
     if (this.cells.has(property) && this.targets.has(property) && this.targets.get(property) === undefined) {
       return true;
     }
+    const chosen = transitionFor(spec, undefined, this.leaving(property, this.node.properties.get(property)));
+    if (chosen === null) {
+      this.stopProperty(property);
+      return false;
+    }
     const cell = this.cellFor(property, flags);
-    if (!this.startAnimation(cell, undefined, spec, property)) {
+    if (!this.startAnimation(cell, undefined, chosen, property)) {
       this.stopProperty(property);
       return false;
     }
     this.targets.set(property, undefined);
     return true;
+  }
+
+  /** The value a change leaves, as written: where one under way was going, else what is drawn. */
+  private leaving(property: NodeProperty, drawn: unknown): unknown {
+    return this.cells.has(property) && this.targets.has(property) ? this.targets.get(property) : drawn;
   }
 
   /** Whether a colour property's absence is a colour to move from or to: transparent, on a node in the tree. */
@@ -145,8 +161,17 @@ export class NodeTransitions implements UiNodeTransitions {
     this.stopProperty(property);
   }
 
+  /** What the element declares; a transition chosen by where the value goes (`toward`), as chosen for where it is now. */
   get declared(): ReadonlyMap<NodeProperty, UiTransitionSpec> {
-    return this.specs;
+    const declared = new Map<NodeProperty, UiTransitionSpec>();
+    for (const [property, spec] of this.specs) {
+      const now = this.node.properties.get(property);
+      const chosen = spec.kind === 'toward' ? transitionFor(spec, now, now) : spec;
+      if (chosen !== null) {
+        declared.set(property, chosen);
+      }
+    }
+    return declared;
   }
 
   private stopProperty(property: NodeProperty): void {

@@ -101,6 +101,7 @@ import {
   UiThemeShapes,
   UiTrackSize,
   UiTransform,
+  UiTransitionChoice,
   UiTransitionSpec,
   UiTransitionValue,
   UiTweenOptions,
@@ -2292,10 +2293,11 @@ declare class NodeTransitions implements UiNodeTransitions {
   private readonly cells;
   private readonly targets;
   constructor(node: UiNode, graph: UiGraph, driver: AnimationDriver);
-  setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec>): void;
+  setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice>): void;
   get size(): number;
   write(property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
   remove(property: NodeProperty, flags: DirtyFlags): boolean;
+  private leaving;
   private fromClear;
   release(): void;
   cancel(property: NodeProperty): void;
@@ -5970,9 +5972,11 @@ import {
   TextWrap,
   tightenConstraints,
   TightenOptions,
+  toward,
   transform,
   transformIsIdentity,
   transformsEqual,
+  transitionFor,
   tween,
   UI_SUBGRID_AXES,
   UiAlignment,
@@ -6061,6 +6065,7 @@ import {
   UiTrackSize,
   UiTransform,
   UiTransforms,
+  UiTransitionChoice,
   UiTransitionSpec,
   UiTransitionValue,
   UiTween,
@@ -7367,11 +7372,13 @@ export {
   tightenConstraints,
   TOUCH_TARGET,
   touchActionFor,
+  toward,
   tracePathData,
   traceRoundedRect,
   transform,
   transformIsIdentity,
   transformsEqual,
+  transitionFor,
   tween,
   type Affine,
   type AnimatedCell,
@@ -7714,6 +7721,7 @@ export {
   type UiTextPosition,
   type UiTimerFrameClockOptions,
   type UiTrackSize,
+  type UiTransitionChoice,
   type UiTransitionSpec,
   type UiTransitionValue,
   type UiTweenOptions,
@@ -8662,7 +8670,13 @@ type UiTransitionSpec = {
   readonly reducedMotion?: UiReducedMotionPolicy;
   readonly delay?: number | UiDurationToken;
 };
-type UiTransitionValue = number | UiDurationToken | UiTransitionSpec;
+type UiTransitionValue = number | UiDurationToken | UiTransitionSpec | UiTransitionChoice;
+interface UiTransitionChoice {
+  readonly kind: 'toward';
+  readonly choose: (to: unknown, from: unknown) => UiTransitionValue | null;
+}
+declare function toward(choose: (to: unknown, from: unknown) => UiTransitionValue | null): UiTransitionChoice;
+declare function transitionFor(declared: UiTransitionSpec | UiTransitionChoice, to: unknown, from: unknown): UiTransitionSpec | null;
 declare function tween(duration: number | UiDurationToken, options?: {
   easing?: UiEasing | UiEasingToken;
   stepMs?: number;
@@ -8674,8 +8688,8 @@ declare function spring(spec?: UiSpringToken | UiSpringSpec, options?: {
   reducedMotion?: UiReducedMotionPolicy;
   delay?: number | UiDurationToken;
 }): UiTransitionSpec;
-declare function normalizeTransition(value: UiTransitionValue): UiTransitionSpec;
-declare function assertTransitionMap(nodeId: string, value: unknown, isKnownProperty: (name: string) => boolean): ReadonlyMap<string, UiTransitionSpec>;
+declare function normalizeTransition(value: Exclude<UiTransitionValue, UiTransitionChoice>): UiTransitionSpec;
+declare function assertTransitionMap(nodeId: string, value: unknown, isKnownProperty: (name: string) => boolean): ReadonlyMap<string, UiTransitionSpec | UiTransitionChoice>;
 declare enum DirtyFlags {
   None = 0,
   Content = 1,
@@ -10225,9 +10239,11 @@ export {
   TextWrap,
   tightenConstraints,
   TightenOptions,
+  toward,
   transform,
   transformIsIdentity,
   transformsEqual,
+  transitionFor,
   tween,
   UI_SUBGRID_AXES,
   UiAlignment,
@@ -10316,6 +10332,7 @@ export {
   UiTrackSize,
   UiTransform,
   UiTransforms,
+  UiTransitionChoice,
   UiTransitionSpec,
   UiTransitionValue,
   UiTween,

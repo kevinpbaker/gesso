@@ -32,7 +32,7 @@ import {
   type UiModifierFocus,
   type UiModifierLayout
 } from '../modifiers/UiModifierSet';
-import { assertTransitionMap, type AnimationDriver, type UiSharedElements, type UiTransitionSpec } from '../animation';
+import { assertTransitionMap, type AnimationDriver, type UiSharedElements, type UiTransitionChoice, type UiTransitionSpec } from '../animation';
 import { NodeTransitions } from '../graph/UiPropertyTransitions';
 
 /**
@@ -993,7 +993,7 @@ export class UiGraphBuilder {
       transitions = new NodeTransitions(node, this.graph, driver);
       node.transitions = transitions;
     }
-    (transitions as NodeTransitions).setSpecs(specs as ReadonlyMap<string, UiTransitionSpec>);
+    (transitions as NodeTransitions).setSpecs(specs as ReadonlyMap<string, UiTransitionSpec | UiTransitionChoice>);
   }
 
   private warnMissingAnimations(): void {

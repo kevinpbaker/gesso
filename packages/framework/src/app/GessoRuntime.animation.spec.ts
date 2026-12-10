@@ -14,6 +14,7 @@ import {
   motion,
   provided,
   spring,
+  toward,
   tween,
   animateLayout,
   darkTheme,
@@ -243,6 +244,52 @@ describe('a declared transition', () => {
     expect(out.some(each => each !== undefined && each.a > 0 && each.a < 1)).toBe(true);
     // Gone at the end, as it was before: not a transparent colour left behind.
     expect(box.properties.has('backgroundColor')).toBe(false);
+  });
+
+  it('chooses a transition by where the value goes, as CSS takes the one of the state it goes into', () => {
+    vi.useFakeTimers();
+    try {
+      const on = internalState(false);
+      let node: UiNode | null = null;
+      const red = rgb8(255, 0, 0);
+      const mounted = mountRuntime(
+        Column(
+          { ref: (n: UiNode | null) => (node = n) },
+          Box({
+            width: 20,
+            height: 20,
+            backgroundColor: on.pipe(map(value => (value ? red : undefined))),
+            // In after a delay when voted; out at once when undone.
+            transition: { backgroundColor: toward(to => (to === undefined ? null : tween(100, { easing: linear, delay: 100 }))) }
+          })
+        )
+      );
+      let time = 0;
+      const frames = (ms: number) => {
+        const seen: [number, UiColor | undefined][] = [];
+        const start = time;
+        while (time - start < ms) {
+          time += 16;
+          vi.advanceTimersByTime(16);
+          if (mounted.clock.isPending) {
+            mounted.clock.tick(time);
+          }
+          seen.push([time - start, firstBox(node).properties.get('backgroundColor') as UiColor | undefined]);
+        }
+        return seen;
+      };
+      frames(100);
+      on.value = true;
+      const into = frames(300);
+      expect(into.filter(([at]) => at < 90).every(([, fill]) => fill === undefined || fill.a === 0)).toBe(true);
+      expect(into.some(([at, fill]) => at > 100 && fill !== undefined && fill.a > 0 && fill.a < 1)).toBe(true);
+      expect(firstBox(node).properties.get('backgroundColor')).toEqual(red);
+      on.value = false;
+      // Gone on the write, with no frame.
+      expect(firstBox(node).properties.get('backgroundColor')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   /** Frames until nothing more is asked for, or `until` ms; the values `read` saw on each. */

@@ -26,7 +26,10 @@ export {
   assertTransitionMap,
   normalizeTransition,
   spring,
+  toward,
+  transitionFor,
   tween,
+  type UiTransitionChoice,
   type UiTransitionSpec,
   type UiTransitionValue
 } from './UiTransition';
