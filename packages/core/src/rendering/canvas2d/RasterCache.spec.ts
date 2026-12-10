@@ -14,7 +14,7 @@ import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 import type { CanvasHost } from './CanvasSurface';
 import { LayoutRecord } from '../../layout/LayoutRecord';
-import { RasterCache, SETTLE_MS } from './RasterCache';
+import { RasterCache, SETTLE_MS, settledStep } from './RasterCache';
 
 /** A recording context that keeps its transform, as a real one does: a kept subtree is placed by reading it. */
 class TransformingContext extends RecordingCanvasContext {
@@ -850,3 +850,160 @@ describe('kept subtrees drawn ahead (rasterize)', () => {
 function isMarker(args: readonly unknown[]): boolean {
   return args[2] === 1 && args[3] === 1;
 }
+
+/**
+ * A surface's layers, which the page shows under its own camera: kept at
+ * steps of the zoom (`settledStep`), so a zoom that settles again in the
+ * step they were kept at draws nothing, and zoomed out, shrunk from the
+ * pixels they have rather than walked again.
+ */
+describe('layers kept at steps of the zoom', () => {
+  const frameChanges = (id: number) => ({
+    frame: new UiFrame(id, 0, new Map()),
+    geometryVersion: 0
+  });
+
+  function layers(count: number) {
+    const graph = new UiGraph();
+    const root = graph.createNode('board', UiNodeType.Row);
+    const records = Array.from({ length: count }, (_, i) => {
+      const node = graph.createNode(`frame${i}`, UiNodeType.Column);
+      graph.appendChild(root, node);
+      const rec = new LayoutRecord(node);
+      rec.x = i * 120;
+      rec.width = 100;
+      rec.height = 80;
+      rec.extentMinX = rec.x;
+      rec.extentMaxX = rec.x + 100;
+      rec.extentMaxY = 80;
+      return rec;
+    });
+    const canvases: {
+      width: number;
+      height: number;
+      context: TransformingContext;
+    }[] = [];
+    const cache = new RasterCache((width, height) => {
+      const context = new TransformingContext();
+      const canvas = {
+        width,
+        height,
+        context,
+        getContext: () => context as unknown as OffscreenCanvasRenderingContext2D
+      };
+      canvases.push(canvas);
+      return canvas;
+    }, SETTLE_MS);
+    const context = new TransformingContext();
+    let id = 1;
+    let walks = 0;
+    /** One frame at a scale and a time, as a surface's layers are drawn: what it walked and what it shrank. */
+    const draw = (scale: number, now: number, rested = false): { walked: number; derived: number } => {
+      cache.resetStats();
+      cache.beginFrame(id === 1 ? undefined : frameChanges(id));
+      id++;
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      walks = 0;
+      for (const rec of records) {
+        cache.draw(
+          context,
+          rec.node,
+          rec,
+          now,
+          () => {
+            walks++;
+            return true;
+          },
+          false,
+          'visible',
+          rested ? undefined : settledStep(scale, 1) / scale
+        );
+      }
+      cache.endFrame();
+      return { walked: walks, derived: cache.stats.derived };
+    };
+    return { draw, cache, records, canvases };
+  }
+
+  it('settles a zoom of 1 at a pixel to a pixel', () => {
+    const { draw, cache, records } = layers(1);
+    draw(1, 0);
+    expect(cache.keptFor(records[0]!.node)?.scaleX).toBe(1);
+  });
+
+  it('keeps the step nearest the scale, within an eighth of an octave', () => {
+    for (const scale of [0.13, 0.5, 0.77, 1.3, 2.9]) {
+      const step = settledStep(scale, 1);
+      expect(Math.abs(Math.log2(step / scale))).toBeLessThanOrEqual(1 / 8 + 1e-12);
+      expect(Math.log2(step) * 4).toBeCloseTo(Math.round(Math.log2(step) * 4));
+    }
+    expect(settledStep(2, 2)).toBe(2);
+    expect(settledStep(2.5, 2)).toBeCloseTo(2 * Math.pow(2, 1 / 4));
+  });
+
+  it('draws nothing when a zoom settles again in the step it was kept at', () => {
+    const { draw } = layers(3);
+    draw(1.3, 0);
+    draw(1.35, 16);
+    expect(draw(1.35, 16 + SETTLE_MS)).toEqual({ walked: 0, derived: 0 });
+  });
+
+  it('shrinks what it kept rather than walking it again once a zoom out settles', () => {
+    const { draw, cache, records } = layers(3);
+    expect(draw(1, 0).walked).toBe(3);
+    expect(draw(0.7, 16)).toEqual({ walked: 0, derived: 0 });
+    expect(draw(0.7, 16 + SETTLE_MS)).toEqual({ walked: 0, derived: 3 });
+    const kept = cache.keptFor(records[0]!.node)!;
+    expect(kept.scaleX).toBeCloseTo(settledStep(0.7, 1));
+    expect(kept.canvasWidth).toBe(Math.ceil(kept.scaleX * 104) + 1);
+  });
+
+  it('places the shrunk pixels where the walk would have drawn them', () => {
+    const { draw, canvases } = layers(1);
+    draw(1, 0);
+    draw(0.5, 16);
+    draw(0.5, 16 + SETTLE_MS);
+    const shrunk = canvases.at(-1)!;
+    const copy = shrunk.context.calls.find(call => call.name === 'drawImage')!;
+    // Its corner on the same fraction of a pixel, the whole of what it kept at half the size.
+    expect(copy.args.slice(1)).toEqual([0, 0, (104 + 1) * 0.5, (84 + 1) * 0.5]);
+  });
+
+  it('walks again when zoomed in, and after shrinking twice running by less than an octave', () => {
+    const { draw } = layers(1);
+    draw(1, 0);
+    let now = 0;
+    const settle = (scale: number) => {
+      draw(scale, (now += 16));
+      return draw(scale, (now += SETTLE_MS));
+    };
+    expect(settle(0.84)).toEqual({ walked: 0, derived: 1 });
+    expect(settle(0.71)).toEqual({ walked: 0, derived: 1 });
+    expect(settle(0.59)).toEqual({ walked: 1, derived: 0 });
+    // An octave down averages what an earlier shrink softened.
+    expect(settle(0.25)).toEqual({ walked: 0, derived: 1 });
+    expect(settle(0.5)).toEqual({ walked: 1, derived: 0 });
+  });
+
+  it('walks it again at the scale itself once the zoom rests, however near the step', () => {
+    const { draw, cache, records } = layers(2);
+    draw(1, 0);
+    draw(0.7, 16);
+    expect(draw(0.7, 16 + SETTLE_MS)).toEqual({ walked: 0, derived: 2 });
+    expect(draw(0.7, 600, true)).toEqual({ walked: 2, derived: 0 });
+    expect(cache.keptFor(records[0]!.node)?.scaleX).toBe(0.7);
+  });
+
+  it('keeps what it drew at rest while a zoom moves inside the same step', () => {
+    const { draw } = layers(2);
+    draw(0.7, 0, true);
+    draw(0.72, 16);
+    expect(draw(0.72, 16 + SETTLE_MS)).toEqual({ walked: 0, derived: 0 });
+  });
+
+  it('shrinks rather than walks mid-zoom, once stretched past what reads', () => {
+    const { draw } = layers(1);
+    draw(1, 0);
+    expect(draw(0.3, 16)).toEqual({ walked: 0, derived: 1 });
+  });
+});

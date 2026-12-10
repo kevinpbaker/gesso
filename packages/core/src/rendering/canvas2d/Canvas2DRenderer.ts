@@ -57,6 +57,8 @@ import {
 } from './SurfaceTiles';
 import {
   RasterCache,
+  REST_MS,
+  settledStep,
   type BandPainter,
   type KeptBox,
   type KeptPainter,
@@ -478,6 +480,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly floorQuietUntil = new Map<string, number>();
   /** The soonest a floor held back for its content's changes may be painted, for `nextRepaint`. */
   private floorDue: number | undefined = undefined;
+  /** The soonest a surface's zoom rests, and its layers and tiles are drawn at its scale (\`keptScale\`), for \`nextRepaint\`. */
+  private restDue: number | undefined = undefined;
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
   private tileMode = false;
   /** Whether the tile being walked was painted on. */
@@ -548,7 +552,8 @@ export class Canvas2DRenderer implements UiRenderer {
    * a surface's tiles at a new level still being painted.
    */
   nextRepaint(): number | undefined {
-    const kept = this.rasters?.nextRepaint;
+    const rest = this.restDue;
+    const kept = rest === undefined ? this.rasters?.nextRepaint : Math.min(rest, this.rasters?.nextRepaint ?? Infinity);
     const pictures = paintPictures.nextRepaint;
     const soonest = kept === undefined ? pictures : pictures === undefined ? kept : Math.min(kept, pictures);
     if (this.tilesWanted || this.layerMovesDue.size > 0) {
@@ -783,7 +788,11 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       const { node, rec, box } = ahead[k]!;
       const pixels = this.surface.physicalWidth * this.surface.physicalHeight * RASTER_AHEAD_SHARE;
-      const scale = Math.min((dpr * box.width) / rec.width, Math.sqrt(pixels / (rec.width * rec.height)));
+      // In a surface, at the step of the scale its layers are kept at, so that coming on screen it is not drawn again.
+      const surface = this.surfaceOf(node);
+      const camera = surface === null ? undefined : this.surfaceCameras.get(surface);
+      const snap = camera === undefined ? 1 : (this.layerSnap(surface!, camera) ?? 1);
+      const scale = Math.min((snap * dpr * box.width) / rec.width, Math.sqrt(pixels / (rec.width * rec.height)));
       const drawn = rasters.prepareInBands(
         node,
         rec,
@@ -802,8 +811,6 @@ export class Canvas2DRenderer implements UiRenderer {
         continue;
       }
       // In a surface, the page shows it from now on: sent as soon as it is drawn.
-      const surface = this.surfaceOf(node);
-      const camera = surface === null ? undefined : this.surfaceCameras.get(surface);
       if (camera !== undefined) {
         this.noteLayer(
           node,
@@ -1098,6 +1105,7 @@ export class Canvas2DRenderer implements UiRenderer {
     this.lastContext = frameContext;
     this.lastRenderAt = performance.now();
     this.renderCount++;
+    this.restDue = undefined;
     this.layerCandidates.clear();
     this.deferredLayers.clear();
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
@@ -1657,10 +1665,14 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceContents.set(id, {
         node: null,
         camera: null,
-        box: deviceBox
+        box: deviceBox,
+        unit: m.a,
+        scale: Number.NaN,
+        scaleSince: 0
       });
     } else {
       content.box = deviceBox;
+      content.unit = m.a;
     }
     this.surfaceId = id;
     this.surfaceCamera = null;
@@ -1683,7 +1695,8 @@ export class Canvas2DRenderer implements UiRenderer {
         context.now ?? performance.now(),
         this.keptPainter(node, context),
         false,
-        this.layerOnScreen(surface, rec, ctx) ? 'visible' : 'near'
+        this.layerOnScreen(surface, rec, ctx) ? 'visible' : 'near',
+        this.layerSnap(surface, camera)
       );
     if (!kept && this.rasters!.deferred) {
       this.deferredLayers.add(node);
@@ -1696,6 +1709,46 @@ export class Canvas2DRenderer implements UiRenderer {
     const m = ctx.getTransform!();
     this.noteLayer(node, surface, camera, context.layout, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
     return true;
+  }
+
+  /**
+   * What a surface's layers are kept at over the scale they are drawn at:
+   * the camera's scale to its step (\`settledStep\`) over the camera's,
+   * until the zoom has rested, and then undefined, the scale itself.
+   */
+  private layerSnap(surface: string, camera: SurfaceMatrix): number | undefined {
+    const kept = this.keptScale(surface, camera.a);
+    return kept === camera.a && this.rests(surface) ? undefined : kept / camera.a;
+  }
+
+  /** Whether a surface's zoom has rested; see \`keptScale\`. */
+  private rests(surface: string): boolean {
+    const content = this.surfaceContents.get(surface);
+    return (
+      content !== undefined && !this.surfacesMoving.has(surface) && performance.now() - content.scaleSince >= REST_MS
+    );
+  }
+
+  /**
+   * The scale a surface's layers and tiles are kept at for a camera's: its
+   * step (\`settledStep\`) while the zoom moves or has only paused, the scale
+   * itself once it has held still \`REST_MS\` with the page not moving it.
+   */
+  private keptScale(surface: string, scale: number): number {
+    const content = this.surfaceContents.get(surface);
+    const now = performance.now();
+    if (content !== undefined && content.scale !== scale) {
+      content.scale = scale;
+      content.scaleSince = now;
+    }
+    if (this.rests(surface)) {
+      return scale;
+    }
+    if (content !== undefined) {
+      // The frame that draws it at rest, which nothing else would ask for.
+      this.restDue = Math.min(this.restDue ?? Infinity, content.scaleSince + REST_MS);
+    }
+    return settledStep(scale, content?.unit ?? this.surface.dpr);
   }
 
   /** Whether a layer's box lies on its surface's box on screen, so it is drawn before those only near it. */
@@ -2132,8 +2185,10 @@ export class Canvas2DRenderer implements UiRenderer {
     const sharp = sharpLevel(camera);
     const moving = this.surfacesMoving.has(id);
     const ratio = sharp / set.level;
-    // Still, a pixel of a tile is a pixel of the screen: rounded up and shrunk on the page, small text blurs.
-    const target = moving ? sharp / 2 : camera.a;
+    // Still, at the camera's step (\`keptScale\`), and once the zoom has rested, at its scale: a pixel of a tile is a
+    // pixel of the screen. A zoom that pauses again in the same step paints nothing until it rests. Rounded up to
+    // \`sharpLevel\` and shrunk on the page, small text blurred.
+    const target = moving ? sharp / 2 : this.keptScale(id, camera.a);
     if (Math.abs(set.level - target) > target * 1e-6 && (!moving || ratio > 4 || ratio < 1)) {
       const shown = new Map<string, SurfaceTile>();
       for (const [key, tile] of set.tiles) {
@@ -4626,6 +4681,11 @@ interface SurfaceContent {
   camera: SurfaceMatrix | null;
   /** The surface's box, in device pixels. */
   box: { x: number; y: number; width: number; height: number };
+  /** Device pixels per layout pixel at the surface's box: the camera's scale at a zoom of 1. */
+  unit: number;
+  /** The camera's scale as last drawn, and since when, on \`performance.now\`'s clock; see \`keptScale\`. */
+  scale: number;
+  scaleSince: number;
 }
 
 /** The tiles a surface's content is painted in, at one scale. */

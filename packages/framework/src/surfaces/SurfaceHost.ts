@@ -1029,6 +1029,16 @@ void main() {
   gl_Position = vec4(device / view * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
 
+/**
+ * What a layer's sampling is moved toward its own pixels, in octaves: the
+ * worker keeps layers and tiles at steps of the zoom (\`settledStep\` in
+ * gesso-core), up to an eighth of an octave larger than they show, and
+ * a shrink that small sampled from its own pixels is sharp, where
+ * trilinear filtering mixed in the next mipmap's, half as sharp, and
+ * small text blurred. Past it, mipmaps take over as before.
+ */
+const LOD_BIAS = -0.125;
+
 const LAYER_FRAGMENT = `#version 300 es
 precision mediump float;
 in vec2 uv;
@@ -1037,7 +1047,7 @@ uniform float straight;
 uniform float opacity;
 out vec4 color;
 void main() {
-  color = texture(pixels, uv);
+  color = texture(pixels, uv, ${LOD_BIAS.toFixed(3)});
   color.rgb *= mix(1.0, color.a, straight);
   color *= opacity;
 }`;

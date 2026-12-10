@@ -122,7 +122,9 @@ export class RasterCache {
   /** Nodes with a `pictureListener` whose pixels were let go since `takeLost`. */
   private readonly lost = new Set<UiNode>();
   /** Copies, draws into the cache, and draws left to the frame, since the last reset. For budget specs. */
-  readonly stats = { copied: 0, drawn: 0, direct: 0 };
+  readonly stats = { copied: 0, drawn: 0, direct: 0, derived: 0 };
+  /** False once an engine's canvas could not shrink kept pixels into another; see \`derive\`. */
+  private canDerive = true;
   /** The layout's geometry as of the last frame begun with changes; NaN after one without. */
   private geometry = Number.NaN;
   /** Repairs drawn (see \`repair\`) and the canvas pixels they drew, since the last reset. For specs and benchmarks. */
@@ -450,6 +452,7 @@ export class RasterCache {
     this.stats.copied = 0;
     this.stats.drawn = 0;
     this.stats.direct = 0;
+    this.stats.derived = 0;
     this.repairs.count = 0;
     this.repairs.pixels = 0;
   }
@@ -490,13 +493,27 @@ export class RasterCache {
      * waits, so a board that comes into view a hundred frames at once
      * fills in over a few frames instead of holding up one for seconds.
      */
-    budget: LayerBudget = 'none'
+    budget: LayerBudget = 'none',
+    /**
+     * For a layer: what its pixels are kept at over the scale it is drawn
+     * at while a zoom moves or has only paused (\`settledStep\`). Pixels
+     * kept anywhere in that step are kept as they are, and smaller ones
+     * are shrunk from larger rather than walked (\`derive\`): a zoom that
+     * paused at each step drew every frame on the board again at each
+     * pause. Undefined once the zoom has rested (\`REST_MS\`), and for
+     * anything not a layer: drawn again at the scale it is drawn at,
+     * walked, and as sharp as a direct draw.
+     */
+    step?: number
   ): boolean {
     this.deferred = false;
     const m = ctx.getTransform?.();
     if (m === undefined || m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) {
       return false;
     }
+    // The scale the pixels are kept at, and the frame's.
+    const keepX = m.a * (step ?? 1);
+    const keepY = m.d * (step ?? 1);
     // On screen now, so the frame draws it: what was being drawn ahead is moot.
     if (this.pending.size > 0) {
       this.dropPending(node);
@@ -520,7 +537,7 @@ export class RasterCache {
       return false;
     }
     const { left, top, width, height } = areaOf(rec);
-    if (!this.fits(width, height, m.a, m.d, !copy)) {
+    if (!this.fits(width, height, keepX, keepY, !copy)) {
       // What it kept at a smaller scale stays, to be stretched when the
       // zoom comes back out: drawn anew, every frame it holds would be
       // drawn on one step.
@@ -537,7 +554,7 @@ export class RasterCache {
     // few and the rest still holds (same area, same scale).
     let parts: KeptPart[] | null = null;
     if (entry !== undefined && entry.damage !== null && !entry.stale) {
-      parts = this.partsOf(entry, m.a, m.d, rec.x + left, rec.y + top, left, top, width, height);
+      parts = this.partsOf(entry, keepX, keepY, rec.x + left, rec.y + top, left, top, width, height);
       if (parts === null) {
         entry.stale = true;
       }
@@ -564,7 +581,7 @@ export class RasterCache {
           return false;
         }
       }
-      const pixels = (Math.ceil(width * m.a) + 1) * (Math.ceil(height * m.d) + 1);
+      const pixels = (Math.ceil(width * keepX) + 1) * (Math.ceil(height * keepY) + 1);
       if (budget !== 'none' && !this.mayDraw(budget, pixels, entry?.cost ?? 0)) {
         this.want(now + 1);
         if (entry !== undefined) {
@@ -578,8 +595,8 @@ export class RasterCache {
       const drawn = this.redraw(
         node,
         entry,
-        m.a,
-        m.d,
+        keepX,
+        keepY,
         x,
         y,
         rec.x + left,
@@ -607,8 +624,13 @@ export class RasterCache {
         this.spent += part.width * part.height;
       }
       this.spentMs += this.clock() - started;
-    } else if (!sameScale(entry!.scaleX, m.a) || !sameScale(entry!.scaleY, m.d)) {
-      entry = this.resharpen(node, entry!, m.a, m.d, x, y, rec.x + left, rec.y + top, now, paint);
+    } else if (
+      step === undefined
+        ? !sameScale(entry!.scaleX, keepX) || !sameScale(entry!.scaleY, keepY)
+        : !sameStep(entry!.scaleX, keepX) || !sameStep(entry!.scaleY, keepY)
+    ) {
+      const shrink = !copy && step !== undefined;
+      entry = this.resharpen(node, entry!, keepX, keepY, m.a, m.d, x, y, rec.x + left, rec.y + top, now, paint, shrink);
     }
     const raster = entry!;
     raster.used = this.frame;
@@ -755,32 +777,44 @@ export class RasterCache {
   }
 
   /**
-   * A subtree kept at another scale than it is drawn at: stretched while
-   * the scale is moving, drawn again once it has settled or when it is
-   * stretched too far, as the frame's budget allows.
+   * A subtree kept at another scale than it is to be (\`scaleX\`, \`scaleY\`):
+   * stretched while the scale it is drawn at (\`drawnX\`, \`drawnY\`) is
+   * moving, drawn again once it has settled or when it is stretched too
+   * far, as the frame's budget allows. Smaller than what is kept, it is
+   * shrunk from those pixels rather than walked again (\`derive\`).
    */
   private resharpen(
     node: UiNode,
     entry: Raster,
     scaleX: number,
     scaleY: number,
+    drawnX: number,
+    drawnY: number,
     x: number,
     y: number,
     cornerX: number,
     cornerY: number,
     now: number,
-    paint: (target: Canvas2DContext, width: number, height: number) => boolean
+    paint: (target: Canvas2DContext, width: number, height: number) => boolean,
+    /**
+     * Whether smaller pixels may be shrunk from those kept: for a layer,
+     * which the page samples. Copied onto the frame a pixel to a pixel,
+     * a subtree is walked again, as sharp as a direct draw.
+     */
+    shrink: boolean
   ): Raster {
-    if (entry.seenX !== scaleX || entry.seenY !== scaleY) {
-      entry.seenX = scaleX;
-      entry.seenY = scaleY;
+    // Settled by the scale it is drawn at: a zoom that moves on inside
+    // one step is still moving.
+    if (entry.seenX !== drawnX || entry.seenY !== drawnY) {
+      entry.seenX = drawnX;
+      entry.seenY = drawnY;
       entry.seenAt = now;
     }
     const stretch = Math.max(
-      scaleX / entry.scaleX,
-      scaleY / entry.scaleY,
-      entry.scaleX / scaleX,
-      entry.scaleY / scaleY
+      drawnX / entry.scaleX,
+      drawnY / entry.scaleY,
+      entry.scaleX / drawnX,
+      entry.scaleY / drawnY
     );
     const settled = now - entry.seenAt >= this.settleMs;
     // Counted in pixels and in the time its walk took the last time.
@@ -793,6 +827,15 @@ export class RasterCache {
     // since one dropped frame is a stutter, and the rest is stretched
     // until it settles.
     const pixels = (Math.ceil(entry.width * scaleX) + 1) * (Math.ceil(entry.height * scaleY) + 1);
+    const shrinks = shrink && this.mayDerive(entry, scaleX, scaleY);
+    if (shrinks && (settled || stretch > MAX_STRETCH) && this.spent + pixels <= SETTLED_PIXELS) {
+      const started = this.clock();
+      if (this.derive(entry, scaleX, scaleY, x, y)) {
+        this.spent += pixels;
+        this.spentMs += this.clock() - started;
+        return entry;
+      }
+    }
     const sharpen = settled
       ? this.spent === 0 || (this.spent + pixels <= SETTLED_PIXELS && this.spentMs + entry.cost <= SETTLED_MS)
       : stretch > MAX_STRETCH && this.spent + pixels <= MOVING_PIXELS && this.spentMs + entry.cost <= MOVING_MS;
@@ -832,6 +875,88 @@ export class RasterCache {
     }
     const ms = budget === 'visible' ? SETTLED_MS : MOVING_MS;
     return this.spentMs + cost <= ms && this.spent + pixels <= SETTLED_PIXELS;
+  }
+
+  /**
+   * Whether kept pixels may be shrunk to a smaller scale rather than the
+   * subtree walked again: they are up to date and larger on both axes,
+   * with no part waiting to be drawn again (\`repair\`), and not themselves
+   * shrunk from others more than \`MAX_DERIVED\` times running, unless by
+   * an octave or more, where averaging the pixels leaves what an earlier
+   * shrink softened sharp again.
+   */
+  private mayDerive(entry: Raster, scaleX: number, scaleY: number): boolean {
+    if (
+      entry.stale ||
+      entry.damage !== null ||
+      !(scaleX < entry.scaleX) ||
+      !(scaleY < entry.scaleY) ||
+      !this.canDerive
+    ) {
+      return false;
+    }
+    return entry.derived < MAX_DERIVED || (2 * scaleX <= entry.scaleX && 2 * scaleY <= entry.scaleY);
+  }
+
+  /**
+   * Kept pixels shrunk to a smaller scale, the area's corner at device
+   * (\`x\`, \`y\`): a first level of detail. Zoomed out, a board's frames are
+   * what they were, smaller, and walking each again to say so was most
+   * of what a zoom out's settling cost; a copy averages them down in a
+   * fraction of it. Into a canvas of its own, which then takes the old
+   * one's place. False when no canvas could be had.
+   */
+  private derive(entry: Raster, scaleX: number, scaleY: number, x: number, y: number): boolean {
+    const canvasWidth = Math.ceil(entry.width * scaleX) + 1;
+    const canvasHeight = Math.ceil(entry.height * scaleY) + 1;
+    const host = this.createCanvas(canvasWidth, canvasHeight);
+    const raw = host?.getContext('2d') as
+      | (Canvas2DContext & {
+          imageSmoothingEnabled?: boolean;
+          imageSmoothingQuality?: string;
+        })
+      | null
+      | undefined;
+    if (host === null || raw === null || raw === undefined || typeof raw.drawImage !== 'function') {
+      this.canDerive = host === null ? this.canDerive : false;
+      return false;
+    }
+    host.width = canvasWidth;
+    host.height = canvasHeight;
+    const fractionX = x - Math.floor(x);
+    const fractionY = y - Math.floor(y);
+    const kx = scaleX / entry.scaleX;
+    const ky = scaleY / entry.scaleY;
+    const octave = 2 * kx <= 1 && 2 * ky <= 1;
+    raw.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in raw) {
+      raw.imageSmoothingQuality = 'high';
+    }
+    // A kept pixel's corner at (fx + (i - fractionX) * k): where the subtree's
+    // point it shows lands at the new scale, with the new fraction.
+    raw.drawImage(
+      entry.host as unknown as OffscreenCanvas,
+      fractionX - entry.fractionX * kx,
+      fractionY - entry.fractionY * ky,
+      entry.canvasWidth * kx,
+      entry.canvasHeight * ky
+    );
+    // The old canvas's pixels are freed with it; shrinking it first frees them now.
+    entry.host.width = 0;
+    entry.host.height = 0;
+    this.pixels += canvasWidth * canvasHeight - entry.canvasWidth * entry.canvasHeight;
+    entry.replace(host, raw);
+    entry.canvasWidth = canvasWidth;
+    entry.canvasHeight = canvasHeight;
+    entry.scaleX = scaleX;
+    entry.scaleY = scaleY;
+    entry.fractionX = fractionX;
+    entry.fractionY = fractionY;
+    entry.derived = octave ? 1 : entry.derived + 1;
+    entry.version++;
+    markKept(entry);
+    this.stats.derived++;
+    return true;
   }
 
   private want(at: number): void {
@@ -916,6 +1041,7 @@ export class RasterCache {
     entry.width = width;
     entry.height = height;
     entry.stale = false;
+    entry.derived = 0;
     entry.damage = null;
     entry.version++;
     markKept(entry);
@@ -1156,7 +1282,7 @@ export interface KeptRaster {
 
 /** One subtree as pixels, and what they were drawn for. */
 class Raster implements KeptRaster {
-  readonly ctx: PreciseContext;
+  ctx: PreciseContext;
   canvasWidth = 0;
   canvasHeight = 0;
   /** The device scale it was drawn at, and the fraction of a pixel its corner sat at. */
@@ -1188,16 +1314,25 @@ class Raster implements KeptRaster {
   /** What its last repair drew, and the version it made; see \`KeptRaster.partsSince\`. */
   parts: readonly KeptPart[] | null = null;
   partsOf = -1;
+  /** How many times running its pixels were shrunk from those it had rather than walked (\`RasterCache.derive\`); 0 when walked. */
+  derived = 0;
 
   constructor(
-    readonly host: CanvasHost,
-    readonly raw: Canvas2DContext
+    public host: CanvasHost,
+    public raw: Canvas2DContext
   ) {
     this.ctx = new PreciseContext(raw);
   }
 
   partsSince(version: number): readonly KeptPart[] | null {
     return this.partsOf === this.version && version === this.version - 1 ? this.parts : null;
+  }
+
+  /** Takes another canvas in place of its own, which the caller has let go of. */
+  replace(host: CanvasHost, raw: Canvas2DContext): void {
+    this.host = host;
+    this.raw = raw;
+    this.ctx = new PreciseContext(raw);
   }
 }
 
@@ -1278,6 +1413,32 @@ function areaOf(rec: LayoutRecord): { left: number; top: number; width: number; 
 function sameScale(kept: number, drawn: number): boolean {
   return Math.abs(kept - drawn) <= drawn * 1e-9;
 }
+
+/**
+ * The scale a surface's layers and tiles are kept at once a zoom settles
+ * at \`scale\`: the nearest of \`STEPS_PER_OCTAVE\` steps an octave, counted
+ * from \`unit\`, the scale of a zoom of 1, which is always a step itself.
+ *
+ * A board's zoom settles wherever a pinch or a wheel leaves it, and
+ * kept at that exact scale, every frame on screen and every tile was drawn
+ * again at each settle: a zoom in small steps drew the board again on
+ * each, which saturated the worker. In steps, a settle in the step the
+ * pixels were kept at draws nothing. The page shows them at most an
+ * eighth of an octave larger or smaller than they were drawn, sampled
+ * from their own pixels, not a softer mipmap (\`SurfaceHost\`), which
+ * leaves text sharp.
+ */
+export function settledStep(scale: number, unit: number): number {
+  // While it moves; once it rests, a surface's pixels are drawn at the scale itself (\`REST_MS\`).
+  if (!(scale > 0) || !(unit > 0)) {
+    return scale;
+  }
+  const steps = Math.round(Math.log2(scale / unit) * STEPS_PER_OCTAVE);
+  return unit * Math.pow(2, steps / STEPS_PER_OCTAVE);
+}
+
+/** The steps an octave of zoom a surface's kept pixels are drawn at; see \`settledStep\`. */
+export const STEPS_PER_OCTAVE = 4;
 
 /**
  * Marks where a frame's changes put kept subtrees out of date, for
@@ -1400,6 +1561,19 @@ const REPAIR_MOST = 0.5;
 /** Canvas pixels apart under which two parts are drawn and sent as one. */
 const REPAIR_REACH = 16;
 
+/** Whether pixels kept at one scale lie in the step of the zoom (\`settledStep\`) another stands for. */
+function sameStep(kept: number, step: number): boolean {
+  return Math.abs(Math.log2(kept / step)) <= 0.5 / STEPS_PER_OCTAVE + 1e-9;
+}
+
+/**
+ * How long a surface's zoom holds still, the page no longer moving it,
+ * before its layers and tiles are drawn again at the scale it rests at
+ * (see \`settledStep\`): past the pauses of a zoom made in steps, so it
+ * is done once, when the zoom is done.
+ */
+export const REST_MS = 500;
+
 /** What an ancestor's dirt can say about how its descendants look. */
 const INHERITED = DirtyFlags.Properties | DirtyFlags.Environment;
 
@@ -1410,6 +1584,12 @@ function keepsPicture(node: UiNode): boolean {
 
 /** How long a scale must hold before what was kept at another is drawn again, sharp. */
 export const SETTLE_MS = 120;
+
+/**
+ * How many times running kept pixels are shrunk from those shrunk before
+ * by less than an octave, each a little softer, before the subtree is walked again.
+ */
+const MAX_DERIVED = 2;
 
 /** How far kept pixels are stretched, either way, before they are drawn again mid-zoom. */
 const MAX_STRETCH = 3;

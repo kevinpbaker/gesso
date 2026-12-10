@@ -12,6 +12,7 @@ import { FakeCanvasHost, RecordingCanvasContext, type RecordedCall } from '../Re
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 import { DisplayListRecorder, replayDisplayList, type DisplayOp } from './DisplayList';
+import { REST_MS, settledStep } from './RasterCache';
 
 /**
  * A surface's content is the page's to show: the canvas walks it for its
@@ -496,7 +497,7 @@ describe('surfaceLive', () => {
     expect(named.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('paints the tiles a pixel to a pixel of the screen while the camera holds still', () => {
+  it('paints the tiles within an eighth of an octave of the screen while the camera holds still', () => {
     // Between half octaves: rounded up to the next, the page shrank every tile and blurred small text.
     graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.3, scaleY: 1.3 }, DirtyFlags.Transform);
     frame();
@@ -506,7 +507,58 @@ describe('surfaceLive', () => {
     );
     expect(tiles.length).toBeGreaterThan(0);
     for (const tile of tiles) {
+      expect(tile.width! * settledStep(1.3, 1)).toBeCloseTo(256);
+      expect(Math.abs(Math.log2((tile.width! * 1.3) / 256))).toBeLessThanOrEqual(1 / 8 + 1e-9);
+    }
+  });
+
+  it('paints no tile again when a zoom settles in the step it was painted at', () => {
+    // Before the zoom rests (\`REST_MS\`), however slow the machine.
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.3, scaleY: 1.3 }, DirtyFlags.Transform);
+    frame();
+    const before = new Set(sent().map(tile => tile.id));
+    // 1.3 and 1.35 both settle at the half octave, √2: the tiles stay, none of another level comes in.
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.35, scaleY: 1.35 }, DirtyFlags.Transform);
+    frame();
+    const tiles = (renderer.takeSurfaceUpdate(engine)?.layers ?? []).filter(
+      layer => layer.overlay === true && layer.live !== true && layer.floor !== true
+    );
+    for (const tile of tiles) {
+      expect(before.has(tile.id)).toBe(true);
+    }
+  });
+
+  it('paints the tiles a pixel to a pixel of the screen once the zoom has rested', () => {
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.3, scaleY: 1.3 }, DirtyFlags.Transform);
+    frame();
+    sent();
+    // The frame the rest needs, asked for since nothing else would.
+    expect(renderer.nextRepaint()).toBe(REST_MS);
+    clock = REST_MS;
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    const tiles = (renderer.takeSurfaceUpdate(engine)?.layers ?? []).filter(
+      layer => layer.overlay === true && layer.live !== true && layer.floor !== true && layer.width !== undefined
+    );
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const tile of tiles) {
       expect(tile.width! * 1.3).toBeCloseTo(256);
+    }
+  });
+
+  it('paints a zoom of 1 at a pixel to a pixel of the screen', () => {
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1, scaleY: 1 }, DirtyFlags.Transform);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine);
+    const tiles = (update?.layers ?? []).filter(
+      layer => layer.overlay === true && layer.live !== true && layer.width !== undefined
+    );
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const tile of tiles) {
+      expect(tile.width).toBe(256);
     }
   });
 
