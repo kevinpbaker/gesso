@@ -178,6 +178,8 @@ export type PaintProps = PropsOf<
   | 'opacity'
   | 'boxShadows'
   | 'backdropBlur'
+  // On any element but `paint`, the element and everything in it; on `paint`, its picture (`PaintElementProps`).
+  | 'blur'
   | 'visible'
   | 'transform'
   | 'rasterize'

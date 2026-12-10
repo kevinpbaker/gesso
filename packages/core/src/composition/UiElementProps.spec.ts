@@ -30,6 +30,7 @@ describe('element prop types', () => {
         backgroundColor: 'primary',
         borderColor: '#333',
         borderStyle: 'dashed',
+        blur: 10,
         color: { r: 1, g: 1, b: 1, a: 1 },
         fontWeight: '500',
         transform: { rotation: 0.2, rotateY: 0.5, perspective: 224 },
