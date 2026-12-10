@@ -2725,6 +2725,7 @@ interface PresenceProps {
   mode?: 'together' | 'wait';
   leaving?: 'under' | 'over';
   timing?: MotionTiming;
+  exitTiming?: MotionTiming;
   width?: UiLength | number;
   height?: UiLength | number;
   zIndex?: number;

@@ -86,6 +86,33 @@ describe('Presence', () => {
     expect(mounted.clock.isPending).toBe(false);
   });
 
+  it('times the exit by exitTiming, and the enter by timing', () => {
+    const showFirst = internalState(true);
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 200 },
+        createComponent(Presence, {
+          enter: fade,
+          exit: fade,
+          timing: { duration: 400, easing: linear },
+          exitTiming: { duration: 100, easing: linear },
+          children: showFirst.pipe(map(first => [first ? Text({ key: 'a', text: 'first' }) : Text({ key: 'b', text: 'second' })]))
+        })
+      )
+    );
+    drain(mounted);
+    showFirst.value = false;
+    mounted.frame(1000);
+    expect(textsIn(rootOf(mounted))).toEqual(['first', 'second']);
+    // The exit's 100 ms are over; the enter's 400 are not.
+    mounted.frame(1150);
+    mounted.frame(1170);
+    expect(textsIn(rootOf(mounted))).toEqual(['second']);
+    expect(mounted.clock.isPending).toBe(true);
+    drain(mounted);
+    expect(mounted.clock.isPending).toBe(false);
+  });
+
   it('stacks against its own siblings by its zIndex', () => {
     const mounted = mountRuntime(
       Box(

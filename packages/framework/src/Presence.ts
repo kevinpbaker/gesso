@@ -108,8 +108,14 @@ export interface PresenceProps {
    * it with the direction of the move it is about to make.
    */
   leaving?: 'under' | 'over';
-  /** How the enter and the exit are timed. One timing serves both. */
+  /** How the enter is timed, and the exit too unless `exitTiming` says otherwise. */
   timing?: MotionTiming;
+  /**
+   * How the exit is timed, when it is not as the enter is: a page that
+   * fades in over 180 ms easing out and fades out over 130 ms easing in,
+   * as a CSS transition written per state does.
+   */
+  exitTiming?: MotionTiming;
   /** The container's size. Both default to filling whatever it is given. */
   width?: UiLength | number;
   height?: UiLength | number;
@@ -176,7 +182,7 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
         liftBoundary: true,
         modifiers: [
           motion({
-            ...inputs.timing.getValue(),
+            ...(entry.leaving ? (inputs.exitTiming.getValue() ?? inputs.timing.getValue()) : inputs.timing.getValue()),
             initial: skipEnter && firstEntries?.has(entry) === true ? undefined : inputs.enter.getValue(),
             state: entry.leaving ? (inputs.exit.getValue() ?? null) : null,
             onSettled: entry.leaving ? () => kept.settle(entry) : undefined

@@ -142,6 +142,7 @@ declare class AnimationDriver {
   private reducedMotion;
   private hidden;
   private advancing;
+  private firing;
   private wake;
   setWakeListener(listener: (() => void) | null): void;
   get isAdvancing(): boolean;
@@ -4020,6 +4021,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceLiveLists;
   private readonly surfaceLiveInkShown;
   private tilesWanted;
+  private readonly floorQuietUntil;
+  private floorDue;
   private tileMode;
   private tileInk;
   private tileTarget;
