@@ -17,6 +17,7 @@ import {
   defineModifier,
   fade,
   motion,
+  type MotionState,
   type MotionTiming,
   percent,
   Row,
@@ -163,6 +164,15 @@ export interface TourMotionReport {
   readonly card: MotionTiming;
 }
 
+/** How a tour moves, for `TourProps.motion`: each part left out is Gesso's own. */
+export interface TourMotion {
+  readonly glide?: MotionTiming;
+  readonly dim?: MotionTiming;
+  readonly card?: MotionTiming;
+  /** Where the card comes in from at each step. Default a fade. */
+  readonly cardFrom?: MotionState;
+}
+
 /** A tour as a design tool reads it, from `toursUnder`: its steps as plain data, and the step shown. */
 export interface TourReport {
   /** The step shown, from 0; null while the tour is closed. */
@@ -191,6 +201,12 @@ export interface TourStepReport {
   readonly advance: TourAdvance;
   /** The hole's corner radius, its own or the tour's; absent for the theme's. */
   readonly radius?: number;
+  /**
+   * True when the step has an `onEnter`: what it points at may be drawn
+   * only once that has run (a sheet it opens, a pill it selects), so
+   * its target is read at the step, not before it.
+   */
+  readonly enters?: true;
 }
 
 /** Every tour mounted, by its placeholder, with how to read it. */
@@ -321,6 +337,16 @@ export interface TourProps {
   /** The card's width. Default 280; it never grows past what the tour is drawn in. */
   cardWidth?: number;
   /**
+   * How the tour moves, as a design's walkthrough does: the glide from
+   * step to step, the dim fading in, the card coming in, and where the
+   * card comes in from (`cardFrom`, a fade by default;
+   * `{ opacity: 0, transform: { translateY: 4 } }` rises 4 as it
+   * fades). Each part left out is Gesso's: glide `normal`/`standard`,
+   * dim `slow`/`decelerate`, card `fast`/`decelerate`. Read when the
+   * tour mounts; `toursUnder` reports what it moves by.
+   */
+  motion?: TourMotion;
+  /**
    * The count on the card, from the step (from 1) and the number of
    * steps. Default the words for "2 of 6"; `(step, count) => `${step} / ${count}``
    * for "2 / 6".
@@ -417,6 +443,17 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   const padding = input(inputs.padding, 8);
   const blocks = input<TourBlocks>(inputs.blocks, 'outside');
   const dimColor = input<UiColorValue>(inputs.dim, 'scrim');
+  // How it moves, read when it mounts: each part the design leaves out is Gesso's.
+  const designed = inputs.motion.getValue();
+  const tourMoves = {
+    glide: designed?.glide ?? TOUR_MOTION.glide,
+    dim: designed?.dim ?? TOUR_MOTION.dim,
+    card: designed?.card ?? TOUR_MOTION.card,
+    cardFrom: designed?.cardFrom ?? fade
+  };
+  const moves = () => tourMoves;
+  // The glide as the AnimationService takes it: a tween, by its time and curve.
+  const glideTiming = () => ({ duration: tourMoves.glide.duration, easing: tourMoves.glide.easing });
   const say = wordsFor(ctx);
   const doneLabel = orWord(inputs.doneLabel, say('gesso.tour.done'));
   const modal = input(inputs.modal, true);
@@ -578,7 +615,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           },
           ArrowLeft: content.back
         }),
-        modifiers: [motion({ initial: fade, ...TOUR_MOTION.card }), laidOut(placed)]
+        modifiers: [motion({ initial: moves().cardFrom, ...moves().card }), laidOut(placed)]
       },
       // Under the card, so the card covers the half of it inside the card and its two edges there.
       arrowNow.pipe(map(place => (place === null || !arrows() ? [] : [arrowFor(place)]))),
@@ -701,7 +738,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           map(color => [{ offsetX: 0, offsetY: 0, blurRadius: 0, spreadRadius: BEYOND, color }])
         ),
         hitTestable: false,
-        modifiers: [motion({ initial: fade, ...TOUR_MOTION.dim }), laidOut(placed)]
+        modifiers: [motion({ initial: fade, ...moves().dim }), laidOut(placed)]
       }),
       blocker({ left: -BEYOND, top: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),
       blocker({ left: -BEYOND, bottom: -BEYOND, width: 2 * BEYOND, height: BEYOND }, outside),
@@ -778,7 +815,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     const progress = internalState(0);
     const mine = { from, to, progress };
     glide = mine;
-    animations.animate(progress as unknown as { value: number }, 1, { ...TOUR_MOTION.glide, clock });
+    animations.animate(progress as unknown as { value: number }, 1, { ...glideTiming(), clock });
     return progress.pipe(
       map(t => {
         if (t >= 1 && glide === mine) {
@@ -812,7 +849,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       animations.stop(radiusNow as unknown as { value: number });
       radiusNow.value = radius;
     } else {
-      animations.animate(radiusNow as unknown as { value: number }, radius, { ...TOUR_MOTION.glide, clock });
+      animations.animate(radiusNow as unknown as { value: number }, radius, { ...glideTiming(), clock });
     }
     if (next.node === undefined) {
       // No target: the same dim, its hole shrunk to a point in the middle
@@ -902,7 +939,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     return {
       node: placeholder!,
       card: () => cardNode,
-      motion: TOUR_MOTION,
+      motion: { glide: moves().glide, dim: moves().dim, card: moves().card },
       step: step.current(),
       steps: all.map(each => ({
         title: each.title,
@@ -912,7 +949,8 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         padding: each.padding ?? padding.value,
         blocks: each.blocks ?? blocks.value,
         advance: advanceOf(each),
-        ...((each.radius ?? inputs.radius.value) === undefined ? {} : { radius: (each.radius ?? inputs.radius.value)! })
+        ...((each.radius ?? inputs.radius.value) === undefined ? {} : { radius: (each.radius ?? inputs.radius.value)! }),
+        ...(each.onEnter === undefined ? {} : { enters: true as const })
       })),
       target: at => {
         const target = all[at]?.target;

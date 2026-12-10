@@ -11,6 +11,7 @@ import {
 import {
   FocusRingOptions,
   LayoutBox,
+  MotionState,
   MotionStateInput,
   MotionTiming,
   ObjectFit,
@@ -1854,6 +1855,12 @@ interface TourMotionReport {
   readonly dim: MotionTiming;
   readonly card: MotionTiming;
 }
+interface TourMotion {
+  readonly glide?: MotionTiming;
+  readonly dim?: MotionTiming;
+  readonly card?: MotionTiming;
+  readonly cardFrom?: MotionState;
+}
 interface TourReport {
   readonly step: number | null;
   readonly steps: readonly TourStepReport[];
@@ -1871,6 +1878,7 @@ interface TourStepReport {
   readonly blocks: TourBlocks;
   readonly advance: TourAdvance;
   readonly radius?: number;
+  readonly enters?: true;
 }
 declare const toursChanged: Observable<void>;
 declare function toursUnder(root: UiNode): readonly TourReport[];
@@ -1921,6 +1929,7 @@ interface TourProps {
   advance?: TourAdvance;
   arrow?: boolean | UiColorValue;
   cardWidth?: number;
+  motion?: TourMotion;
   counter?: (step: number, count: number) => string;
   card?: (card: TourCard) => UiChild;
   doneLabel?: string;
@@ -2522,6 +2531,7 @@ export {
   type TourAdvance,
   type TourBlocks,
   type TourCard,
+  type TourMotion,
   type TourMotionReport,
   type TourProps,
   type TourReport,

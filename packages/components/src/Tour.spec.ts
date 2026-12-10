@@ -302,6 +302,35 @@ describe('Tour with named anchors', () => {
     expect(ui.getLayout(holeOf(ui.allNodes()))).toEqual({ x: 12, y: 12, width: 116, height: 56 });
   });
 
+  it('reports a step with an onEnter, and moves as the design says when given a motion', () => {
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20 },
+        Button({ width: 100, height: 40, text: 'Compose', modifiers: [tourAnchor('compose')] }),
+        createComponent(Tour, {
+          motion: { glide: { duration: 300, easing: 'easeInOut' }, card: { duration: 160 }, cardFrom: { opacity: 0, transform: { translateY: 4 } } },
+          steps: [
+            { target: 'compose', title: 'Write a message' },
+            { target: 'later', title: 'Opened by the step', onEnter: () => undefined }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    let root: UiNode = ui.getByRole('button', { name: 'Compose' });
+    while (root.parent !== null) root = root.parent;
+    const [tour] = toursUnder(root);
+    expect(tour!.steps[0]!.enters).toBeUndefined();
+    expect(tour!.steps[1]!.enters).toBe(true);
+    // What it was given, and Gesso's own for what it was not.
+    expect(tour!.motion).toEqual({
+      glide: { duration: 300, easing: 'easeInOut' },
+      dim: { duration: 'slow', easing: 'decelerate' },
+      card: { duration: 160 }
+    });
+  });
+
   it('reports its steps and their targets to a design tool, and says when it comes', () => {
     let heard = 0;
     const listening = toursChanged.subscribe(() => heard++);
