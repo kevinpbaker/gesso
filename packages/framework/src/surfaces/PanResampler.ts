@@ -18,9 +18,21 @@
  * it covers times the speed. Measured on a Mac trackpad at 165 Hz
  * (2026-12-08): events come 6, 6 and 12 ms apart and reach the page 4-7
  * ms after their time, so the newest one is up to ~14 ms old at a frame;
- * that is the delay, and the latency this adds over showing each event
- * as it comes (~7 ms). Nothing is lost: once the input stops, the path
- * ends at the last event and the camera there.
+ * that is the delay.
+ *
+ * That delay is latency, so while the input is coming the frame reads up
+ * to `LEAD_MS` later than that, never past the frame's own time: where
+ * the newest event does not reach, the path goes on along the line
+ * fitted through the last 40 ms of events. Measured with
+ * `scripts/check-input-latency.ts` (2026-12-10), a board pan by wheel
+ * then showed the input 15 ms after it, not 30 (Chromium, 165 Hz), and
+ * 19 ms, not 28 (WebKitGTK, 60 Hz); by drag 6 not 15, and 16 not 24, with
+ * the steps as even as before. The cost is at a stop: what the line
+ * predicted past where the input stopped is shown, then eased back. A
+ * hand slowing over 150 ms overshoots ~1.5 px; one stopped dead at
+ * 1.2 px/ms, ~9 px. A prediction never steps back while the input is
+ * coming. Nothing is lost: once the input stops, the camera ends exactly
+ * at the last event.
  */
 export class PanResampler {
   /** The input's path: where it had moved to, in total, at each event's time. */
@@ -37,6 +49,18 @@ export class PanResampler {
   private delay = MIN_DELAY_MS;
   /** How old the newest event was at each of the last frames, newest last. */
   private readonly staleness: number[] = [];
+
+  /**
+   * How much nearer the frame than the delay the path is read, in ms,
+   * while the input is coming (see `LEAD_MS`).
+   */
+  private readonly lead: number;
+  /** Whether the shown point ran past the path (a prediction the input did not follow), to ease back. */
+  private settling = false;
+
+  constructor(options: { lead?: number } = {}) {
+    this.lead = options.lead ?? LEAD_MS;
+  }
 
   /** Whether some of the input is not shown yet: draw another frame. */
   get pending(): boolean {
@@ -78,17 +102,26 @@ export class PanResampler {
       return { dx: 0, dy: 0 };
     }
     const last = path[path.length - 1]!;
-    this.staleness.push(Math.min(MAX_DELAY_MS, frameTime - last.time));
+    const age = frameTime - last.time;
+    this.staleness.push(Math.min(MAX_DELAY_MS, age));
     if (this.staleness.length > FRAMES_KEPT) {
       this.staleness.shift();
     }
     this.delay = Math.max(MIN_DELAY_MS, ...this.staleness, this.delay - DELAY_DECAY_MS);
-    const at = frameTime - this.delay;
+    // The input is still coming while its newest event is no older than events have been at a frame.
+    const coming = age <= this.delay + STOP_SLACK_MS;
+    const at = frameTime - (coming ? Math.max(0, this.delay - this.lead) : this.delay);
     let x: number;
     let y: number;
     if (at >= last.time) {
       x = last.x;
       y = last.y;
+      const ahead = Math.min(at - last.time, this.lead);
+      const velocity = coming && ahead > 0 ? this.velocity() : null;
+      if (velocity !== null) {
+        x += velocity.x * ahead;
+        y += velocity.y * ahead;
+      }
     } else {
       let index = path.length - 1;
       while (index > 0 && path[index - 1]!.time > at) {
@@ -105,19 +138,89 @@ export class PanResampler {
         y = before.y + (after.y - before.y) * t;
       }
     }
+    if (this.lead > 0) {
+      ({ x, y } = this.steady(x, y, last, coming));
+    }
     const dx = x - this.shownX;
     const dy = y - this.shownY;
     this.shownX = x;
     this.shownY = y;
-    // What is behind the shown point is drawn: keep one point before it to interpolate from.
-    while (path.length > 2 && path[1]!.time <= at) {
+    // What is behind the shown point is drawn: keep one point before it to interpolate from, and the
+    // events the line through the last of them is fitted to.
+    const keepFrom = Math.min(at, last.time - VELOCITY_WINDOW_MS);
+    while (path.length > 2 && path[1]!.time <= keepFrom) {
       path.shift();
     }
     return { dx, dy };
   }
 
+  /**
+   * The predicted point, kept from stepping back: a prediction the input
+   * did not follow (it slowed, or stopped) holds where it got to until the
+   * input catches up, rather than springing back, which the eye sees. Once
+   * the input has stopped, the point eases onto where the input ended, so
+   * the camera moves by exactly the input in the end.
+   */
+  private steady(x: number, y: number, last: PanSample, coming: boolean): { x: number; y: number } {
+    if (!coming) {
+      if (!this.settling) {
+        return { x, y };
+      }
+      const offX = last.x - this.shownX;
+      const offY = last.y - this.shownY;
+      if (Math.abs(offX) < SETTLED_PX && Math.abs(offY) < SETTLED_PX) {
+        this.settling = false;
+        return { x: last.x, y: last.y };
+      }
+      return { x: this.shownX + offX * SETTLE_RATE, y: this.shownY + offY * SETTLE_RATE };
+    }
+    const first = this.path[0]!;
+    const dirX = Math.sign(last.x - first.x);
+    const dirY = Math.sign(last.y - first.y);
+    if ((x - this.shownX) * dirX < 0) x = this.shownX;
+    if ((y - this.shownY) * dirY < 0) y = this.shownY;
+    // Past the input's newest point: eased back to it if the input stops here.
+    this.settling = (x - last.x) * dirX > SETTLED_PX || (y - last.y) * dirY > SETTLED_PX;
+    return { x, y };
+  }
+
+  /** The input's speed, px/ms, off a line through its events of the last `VELOCITY_WINDOW_MS`; null with too few. */
+  private velocity(): { x: number; y: number } | null {
+    const path = this.path;
+    const last = path[path.length - 1]!;
+    let count = 0;
+    let meanT = 0;
+    let meanX = 0;
+    let meanY = 0;
+    for (let index = path.length - 1; index >= 0 && path[index]!.time >= last.time - VELOCITY_WINDOW_MS; index--) {
+      const sample = path[index]!;
+      count++;
+      meanT += sample.time;
+      meanX += sample.x;
+      meanY += sample.y;
+    }
+    if (count < MIN_FIT_EVENTS) {
+      return null;
+    }
+    meanT /= count;
+    meanX /= count;
+    meanY /= count;
+    let varT = 0;
+    let covX = 0;
+    let covY = 0;
+    for (let index = path.length - count; index < path.length; index++) {
+      const sample = path[index]!;
+      const dt = sample.time - meanT;
+      varT += dt * dt;
+      covX += dt * (sample.x - meanX);
+      covY += dt * (sample.y - meanY);
+    }
+    return varT === 0 ? null : { x: covX / varT, y: covY / varT };
+  }
+
   /** All that is not shown yet, at once: for a camera something else is about to move (a zoom, a jump). */
   flush(): { dx: number; dy: number } {
+    this.settling = false;
     const last = this.path[this.path.length - 1];
     if (last === undefined) {
       return { dx: 0, dy: 0 };
@@ -130,6 +233,7 @@ export class PanResampler {
 
   /** Drops what is not shown yet: the camera was put somewhere else (a fit, a jump to a frame). */
   reset(): void {
+    this.settling = false;
     this.path.length = 0;
     this.delay = MIN_DELAY_MS;
     this.staleness.length = 0;
@@ -158,3 +262,19 @@ const DELAY_DECAY_MS = 0.08;
 const MIN_DELAY_MS = 1000 / 240;
 /** The most latency the delay adds, whatever a stall made the events: a 40 Hz input's gap. */
 const MAX_DELAY_MS = 25;
+/** An input whose newest event is this much older than events have been at a frame has stopped. */
+const STOP_SLACK_MS = 8;
+/**
+ * How much of the delay a frame takes back while the input is coming, in
+ * ms: about all of it in Chromium at 165 Hz (where the delay is ~9 ms by
+ * wheel, ~6 by drag), and as much as the eye forgives in a stop's
+ * overshoot. Each ms of it is a ms of the input's speed shown past a dead
+ * stop, then eased back.
+ */
+const LEAD_MS = 8;
+/** The events the input's speed is fitted to, for a prediction. */
+const VELOCITY_WINDOW_MS = 40;
+const MIN_FIT_EVENTS = 3;
+/** How much of what a stopped prediction ran past the input is taken back a frame. */
+const SETTLE_RATE = 0.35;
+const SETTLED_PX = 0.25;

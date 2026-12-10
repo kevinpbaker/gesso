@@ -5,22 +5,29 @@ import { PanResampler } from './PanResampler';
 /**
  * A steady pan at `speed` px/ms from input at `inputHz`, shown on frames
  * at `frameHz`, each event reaching the page `lag` ms after its time:
- * each frame's step over the step a steady pan makes in a frame.
+ * each frame's step over the step a steady pan makes in a frame, and how
+ * far behind its frame each frame showed the input, in ms. Frames go on
+ * until nothing is pending.
  */
 function pan(
   inputHz: number,
   ms: number,
-  { speed = 1, frameHz = 120, lag = 0 }: { speed?: number; frameHz?: number; lag?: number } = {}
-): { steps: number[]; total: number; sent: number } {
-  const resampler = new PanResampler();
+  { speed = 1, frameHz = 120, lag = 0, lead }: { speed?: number; frameHz?: number; lag?: number; lead?: number } = {}
+): { steps: number[]; behind: number[]; total: number; sent: number; peak: number } {
+  const resampler = new PanResampler(lead === undefined ? {} : { lead });
   const FRAME = 1000 / frameHz;
   const period = 1000 / inputHz;
   let nextEvent = 0.4;
   let lastEvent = 0;
   let sent = 0;
   let total = 0;
+  let peak = 0;
   const steps: number[] = [];
-  for (let frame = FRAME; frame < ms + 100; frame += FRAME) {
+  const behind: number[] = [];
+  for (let frame = FRAME; frame < ms + 100 || resampler.pending; frame += FRAME) {
+    if (frame > ms + 1000) {
+      throw new Error('still pending a second after the input stopped');
+    }
     while (nextEvent + lag <= frame && nextEvent < ms) {
       const delta = speed * (nextEvent - lastEvent);
       resampler.push(nextEvent, delta, 0);
@@ -30,9 +37,12 @@ function pan(
     }
     const { dx } = resampler.take(frame);
     total += dx;
+    peak = Math.max(peak, total);
     steps.push(dx / (speed * FRAME));
+    // The input reached `total` at 0.4 ms (the first event) plus `total / speed` on.
+    behind.push(frame - (0.4 + total / speed));
   }
-  return { steps, total, sent };
+  return { steps, behind, total, sent, peak };
 }
 
 /** The steps of the steady part: past the first frames, while the delay finds its level, and before the end. */
@@ -67,9 +77,35 @@ describe('PanResampler', () => {
   it('loses nothing: once the input stops the camera has moved by all of it', () => {
     for (const hz of [60, 90, 120, 125, 144]) {
       for (const lag of [0, 7]) {
-        const { total, sent } = pan(hz, 700, { lag });
-        expect(total).toBeCloseTo(sent, 6);
+        for (const lead of [0, undefined]) {
+          const { total, sent } = pan(hz, 700, { lag, lead });
+          expect(total).toBeCloseTo(sent, 6);
+        }
       }
+    }
+  });
+
+  it('shows the input nearer its frame by reading the path on along its line', () => {
+    // The trackpad at 165 Hz: the newest event is up to ~13 ms old at a frame, so without a lead the
+    // pan is that far behind; with it, about as far as the events come late.
+    const middle = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1]!;
+    const held = middle(steady(pan(120, 1000, { frameHz: 165, lag: 5, lead: 0 }).behind));
+    const led = middle(steady(pan(120, 1000, { frameHz: 165, lag: 5 }).behind));
+    expect(held).toBeGreaterThan(11);
+    expect(led).toBeLessThan(held - 7);
+    expect(led).toBeGreaterThan(0);
+  });
+
+  it('never steps back while the input comes, and eases onto where it stopped dead', () => {
+    for (const hz of [60, 120, 125]) {
+      const { steps, total, sent, peak } = pan(hz, 700, { frameHz: 165, lag: 3, speed: 1.2 });
+      const stop = Math.floor((700 + 3) / (1000 / 165));
+      for (const step of steps.slice(0, stop)) {
+        expect(step).toBeGreaterThanOrEqual(0);
+      }
+      // Past the stop by at most the lead's worth of motion, then exactly where the input ended.
+      expect(peak - sent).toBeLessThanOrEqual(8 * 1.2 + 1e-6);
+      expect(total).toBeCloseTo(sent, 6);
     }
   });
 
@@ -82,7 +118,7 @@ describe('PanResampler', () => {
   });
 
   it('gives what is not shown yet at once on a flush, and drops it on a reset', () => {
-    const resampler = new PanResampler();
+    const resampler = new PanResampler({ lead: 0 });
     resampler.push(0, 5, 0);
     resampler.push(8, 5, 0);
     resampler.take(9);
@@ -98,7 +134,7 @@ describe('PanResampler', () => {
   });
 
   it('starts a new gesture after a pause, from where the last ended', () => {
-    const resampler = new PanResampler();
+    const resampler = new PanResampler({ lead: 0 });
     resampler.push(0, 5, 0);
     expect(resampler.take(50).dx).toBe(5);
     resampler.push(500, 3, 0);
