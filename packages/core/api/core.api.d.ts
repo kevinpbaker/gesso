@@ -502,6 +502,7 @@ declare class UiFocusManager {
   private notify;
   private notifyScope;
   blur(): void;
+  releaseHidden(): void;
   focusOnPress(node: UiNode): void;
   focusNext(): boolean;
   focusPrevious(): boolean;

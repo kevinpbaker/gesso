@@ -145,6 +145,34 @@ describe('UiFocusManager', () => {
     expect(manager.focusedNode).toBe(inHidden);
   });
 
+  it('lets go of focus when what holds the focused node hides or is disabled, as a browser blurs it', () => {
+    const h = new InputTestHarness();
+    const panel = h.node('panel', UiNodeType.Column, {});
+    const submit = h.node('submit', UiNodeType.Button, { width: 100, height: 20 });
+    const other = h.node('other', UiNodeType.Button, { width: 100, height: 20 });
+    h.add(panel, submit);
+    h.add(h.root, panel, other);
+    h.layoutTree();
+    const manager = h.createFocusManager();
+    const blurred = vi.fn();
+    h.dispatcher.addEventListener(submit, UiEventType.Blur, blurred);
+    manager.focus(submit);
+    manager.releaseHidden();
+    expect(manager.focusedNode).toBe(submit);
+    panel.setProperty('visible', false);
+    manager.releaseHidden();
+    expect(manager.focusedNode).toBeNull();
+    expect(blurred).toHaveBeenCalledTimes(1);
+    panel.setProperty('visible', true);
+    manager.focus(submit);
+    submit.setProperty('disabled', true);
+    manager.releaseHidden();
+    expect(manager.focusedNode).toBeNull();
+    manager.focus(other);
+    manager.releaseHidden();
+    expect(manager.focusedNode).toBe(other);
+  });
+
   it('moves focus with Blur on the old node then Focus on the new', () => {
     const { h, btn1, btn2, focusManager } = setup();
     focusManager.focus(btn1);

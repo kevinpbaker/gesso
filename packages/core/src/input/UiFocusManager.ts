@@ -276,6 +276,25 @@ export class UiFocusManager {
   }
 
   /**
+   * Lets go of focus held by a node since hidden or disabled, or put
+   * under one that is, as a browser blurs what `visibility: hidden` or
+   * `inert` takes: it could not be focused now, so it is not left
+   * focused. A form's submit button kept focus in a panel that closed
+   * and hid, and its ring stayed drawn where the button had been. Run
+   * at the start of each frame, so what changed since the last one is
+   * seen before anything is drawn; one walk up from one node.
+   */
+  releaseHidden(): void {
+    const node = this.focused;
+    if (node === null) {
+      return;
+    }
+    if (node.properties.get('visible') === false || node.properties.get('disabled') === true || this.insideHidden(node)) {
+      this.blur();
+    }
+  }
+
+  /**
    * Focus-on-press hook: focuses the nearest focusable node at or above
    * the one that was pressed.
    *

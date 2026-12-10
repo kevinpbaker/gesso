@@ -4931,6 +4931,8 @@ export class GessoRuntime {
     // subtree here, so a dialog opened this frame gets the caret in
     // it before the frame is laid out and revealed.
     this.focusManager.settleScope();
+    // Focus held by what has since hidden or been disabled is let go before anything is drawn: its ring with it.
+    this.focusManager.releaseHidden();
 
     const firstPass = frameNeedsLayout(collected);
     // Where the focused node sits in its scroll container before this
