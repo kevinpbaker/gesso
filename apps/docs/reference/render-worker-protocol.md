@@ -71,6 +71,11 @@ view model never touches the main thread.
 
 Coordinates are in CSS pixels, relative to the canvas's bounding
 rectangle. `modifiers` is `{ shift, ctrl, alt, meta }` throughout.
+Both directions stay in CSS pixels at any UI scale
+(`ShellService.setUiScale`): the render worker turns them into the
+application's pixels as they arrive and back as they leave, and only
+`islands` carries the scale itself, as `scale`, for the shell to draw
+its elements at.
 
 | Message             | When the shell sends it                                                                                                                | What it carries                                                                                                                                             |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |

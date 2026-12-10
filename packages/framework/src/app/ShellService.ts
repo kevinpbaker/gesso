@@ -30,6 +30,7 @@ export type ShellRequest =
   | { type: 'popup'; id: number; url: string; name: string; width: number; height: number }
   | { type: 'storage'; id: number; op: ShellStorageOp; key: string; value?: string }
   | { type: 'file'; id: number; request: ShellFileRequest }
+  | { type: 'uiScale'; scale: number }
   | { type: 'history'; action: 'push' | 'replace'; url: string }
   | { type: 'history'; action: 'back' | 'forward'; url?: undefined };
 
@@ -187,6 +188,7 @@ export class ShellService {
   private readonly scheme = internalState<ColorScheme>('light');
   private readonly contrastState = internalState<UiContrast>('standard');
   private readonly textScaleState = internalState(1);
+  private readonly uiScaleState = internalState(1);
   private readonly pointerState = internalState<UiPointer>('fine');
   private readonly activeState = internalState(true);
   private readonly insets = internalState<UiInsets>(noInsets);
@@ -362,6 +364,39 @@ export class ShellService {
    * its labels.
    */
   readonly textScale: ReadableCell<number> = this.textScaleState;
+
+  /** Called by the runtime once a UI scale is in effect; not for applications. */
+  applyUiScale(scale: number): void {
+    if (this.uiScaleState.value !== scale) {
+      this.uiScaleState.value = scale;
+    }
+  }
+
+  /**
+   * Draws the whole interface `scale` times larger, or smaller below 1,
+   * as an IDE's View › Zoom does: every length, text included, with the
+   * window's size shared out again at that size, and text drawn at the
+   * screen's own resolution. Between 0.25 and 4; 1 is as written.
+   *
+   * The app's pixels are its own from then on: hit-testing, layout
+   * reads, its agent tools' boxes and clicks are all in them, and the
+   * page's pixels are only where the two meet. A `surface` keeps its
+   * place and its size on the screen: its camera is the page's, and
+   * the app reads it in its own pixels, its scale divided by this one.
+   *
+   * In a render worker (`renderRoot`, mounted with `createApp`); on the
+   * page's own thread (`GessoApp`) it does nothing, and `uiScale` stays 1.
+   * Not the browser's zoom, which still zooms everything, and which the
+   * app sees as the screen's pixel ratio changing.
+   */
+  setUiScale(scale: number): void {
+    if (scale > 0 && Number.isFinite(scale)) {
+      this.handler?.({ type: 'uiScale', scale });
+    }
+  }
+
+  /** The UI scale in effect (`setUiScale`): 1 until one is set, and once it is, between 0.25 and 4. */
+  readonly uiScale: ReadableCell<number> = this.uiScaleState;
 
   applyContrast(contrast: UiContrast): void {
     if (this.contrastState.value !== contrast) {

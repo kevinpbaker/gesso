@@ -222,6 +222,22 @@ describe('IslandHost', () => {
     ]);
   });
 
+  it("draws the element at the app's UI scale, placed in the app's pixels, and again when the scale changes", () => {
+    const { host, layer } = setup();
+    host.apply({
+      scale: 1.5,
+      mounts: [{ id: 'a', kind: 'spec:plain', props: { n: 1 }, standIn: 'never' }],
+      places: [placement({ box: { x: 10, y: 20, width: 100, height: 30 } })]
+    });
+    const style = element(layer).style;
+    // At 1.5 the box's corner is at 15, 30 on the page, and the element is its own size, scaled from that corner.
+    expect([style.transform, style.width, style.height]).toEqual(['translate(15px, 30px) scale(1.5)', '100px', '30px']);
+
+    // A scale alone places every element again.
+    host.apply({ scale: 1 });
+    expect(style.transform).toBe('translate(10px, 20px)');
+  });
+
   it('cuts the element where its clip ends and where something covers it', () => {
     const { host, layer } = setup();
     host.apply({

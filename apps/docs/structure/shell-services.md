@@ -177,6 +177,35 @@ element, which matters when the host has padding: `clientWidth` includes
 it and the canvas is sized to its content box, so measuring the host
 started the runtime with a viewport wider than the surface it draws on.
 
+### Scaling the interface
+
+`ShellService.setUiScale(scale)` draws the whole interface larger, or
+smaller below 1, as an editor's View › Zoom does: from 0.25 to 4, read
+back as `ShellService.uiScale`. The runtime lays out at the window's
+size divided by the scale and draws at the device pixel ratio times
+it, which is what browser zoom does to a page, so text and edges are
+rasterized at the screen's own resolution whatever the scale.
+
+```ts
+const shell = ctx.inject(ShellService);
+shell.setUiScale(shell.uiScale.value + 0.1);
+```
+
+The application's pixels stay its own. Pointer positions, layout
+reads, hit tests, overlays and an agent's boxes and clicks are all in
+them; the render worker turns what crosses to the page into the page's
+pixels and back, and the shell never hears of the scale. A `surface`
+keeps its place and its size on the screen, because its camera is the
+page's: the application reads the camera's scale divided by the UI
+scale, so a board that shows 100% shows `camera.scale * uiScale`.
+
+Two limits. It is a render worker's (`createApp`); on the page's own
+thread (`GessoApp`) the request does nothing and `uiScale` stays 1.
+And browser zoom still applies on top, the board with it: an
+application that binds Ctrl/Cmd and `=`, `-` or `0` to its own scale
+passes `interceptKey` to `createApp`, so the browser does not zoom as
+well.
+
 ## Files
 
 A picker, a download and a `FileSystemFileHandle` are all the window's,

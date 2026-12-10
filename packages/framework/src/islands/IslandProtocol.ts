@@ -67,6 +67,12 @@ export interface IslandPlacement {
  * unmounts, mounts, props, placements, focus, posts, submissions.
  */
 export interface IslandUpdate {
+  /**
+   * The app's UI scale, when it changed (`ShellService.setUiScale`): the
+   * places are in the app's pixels, and each island is drawn this many
+   * times larger from its corner, its own text with it.
+   */
+  readonly scale?: number;
   readonly unmounts?: readonly string[];
   readonly mounts?: readonly IslandMount[];
   /** `seen`: the last event number the worker had handled from that island; see `IslandUpdateInfo`. */

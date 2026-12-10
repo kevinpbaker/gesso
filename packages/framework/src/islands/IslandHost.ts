@@ -158,6 +158,12 @@ export class IslandHost implements IslandMirrorTarget {
     if (this.disposed) {
       return;
     }
+    if (update.scale !== undefined && update.scale > 0 && update.scale !== this.scale) {
+      this.scale = update.scale;
+      for (const island of this.islands.values()) {
+        this.place(island);
+      }
+    }
     for (const id of update.unmounts ?? []) {
       this.unmount(id);
     }
@@ -399,6 +405,9 @@ export class IslandHost implements IslandMirrorTarget {
    * it at device resolution and a fractional offset would put the text a
    * half pixel off the frame on one display and not on another.
    */
+  /** The app's UI scale: its pixels to the page's (`IslandUpdate.scale`). */
+  private scale = 1;
+
   private place(island: HostedIsland): void {
     const placement = island.placement;
     const element = island.instance?.element;
@@ -415,13 +424,15 @@ export class IslandHost implements IslandMirrorTarget {
       return;
     }
     const dpr = this.doc.defaultView?.devicePixelRatio || 1;
-    const snap = (value: number): number => Math.round(value * dpr) / dpr;
+    const scale = this.scale;
+    // To device pixels on the page, at the scale: the box is in the app's pixels.
+    const snap = (value: number): number => Math.round(value * scale * dpr) / dpr;
     const box = placement.box;
     const x = snap(box.x);
     const y = snap(box.y);
-    style.transform = `translate(${x}px, ${y}px)`;
-    style.width = `${snap(box.width)}px`;
-    style.height = `${snap(box.height)}px`;
+    style.transform = scale === 1 ? `translate(${x}px, ${y}px)` : `translate(${x}px, ${y}px) scale(${scale})`;
+    style.width = `${snap(box.width) / scale}px`;
+    style.height = `${snap(box.height) / scale}px`;
     const whole =
       pieces.length === 1 &&
       pieces[0]!.x <= box.x &&

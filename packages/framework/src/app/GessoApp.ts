@@ -719,6 +719,10 @@ export class GessoApp {
       }
       return;
     }
+    if (request.type === 'uiScale') {
+      // A worker's alone (`renderRoot`): on this thread the interface stays as written, and `uiScale` at 1.
+      return;
+    }
     if (request.type === 'colorScheme') {
       // Before the canvas check too: the preference is the host's
       // switch, and an app with no window still reports what it was told.

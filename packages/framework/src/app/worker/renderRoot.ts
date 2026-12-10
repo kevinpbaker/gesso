@@ -22,6 +22,8 @@ import type { ChannelSource } from '../../channel/provide';
 import type { ChannelToken } from '../../channel/ChannelToken';
 import { UiHostFrameClock } from 'gesso-core';
 import { FrameService } from '../FrameService';
+import { ShellService } from '../ShellService';
+import { UiScaleBoundary } from './uiScale';
 import { GessoRuntime, type RendererChoice } from '../GessoRuntime';
 import { ServiceRegistry } from '../../service/ServiceRegistry';
 import type { MediaOptions } from '../MediaService';
@@ -103,6 +105,9 @@ export class RenderWorkerApp {
   private media: MediaOptions | undefined;
   private fonts: readonly FontFamilyDeclaration[] | undefined;
   private root: FrameworkChild;
+  /** The page's pixels and the application's, at the UI scale (`ShellService.setUiScale`). */
+  private readonly uiScale = new UiScaleBoundary();
+  /** The worker global, every message to the page put into its pixels on the way (`uiScale`). */
   private readonly host: WorkerGlobal;
 
   private runtime: GessoRuntime | undefined;
@@ -148,7 +153,7 @@ export class RenderWorkerApp {
 
   constructor(root: FrameworkChild | ComponentType, host: WorkerGlobal = self as unknown as WorkerGlobal) {
     this.root = typeof root === 'function' ? createComponent(root as ComponentType) : root;
-    this.host = host;
+    this.host = scaledHost(host, this.uiScale);
     this.host.onmessage = event => this.receive(event.data);
     // An agent asking, through the page, what this application serves.
     // Wrapped around `receive` rather than in it, because the question
@@ -586,18 +591,21 @@ export class RenderWorkerApp {
   /** Whether the shell asked for a `frame` message per frame; see `frameMetrics` on `init`. */
   private postFrames = true;
 
-  private dispatch(message: ShellToRuntimeMessage): void {
+  private dispatch(received: ShellToRuntimeMessage): void {
+    // In the application's pixels from here on (`UiScaleBoundary`).
+    const message = received.type === 'init' || received.type === 'resize' ? received : this.uiScale.inbound(received);
     if (message.type === 'init') {
       // The shell's channel to the application-logic worker, when it spawned
       // one. Held before initialize, because the channels registered
       // without a worker of their own are opened over it there.
       this.appLogicWorker = message.appPort === undefined ? undefined : portHandle(message.appPort);
       this.postFrames = message.frameMetrics !== false;
+      const size = this.uiScale.pageResized(message);
       this.initialize(
         message.canvas,
-        message.width,
-        message.height,
-        message.dpr,
+        size.width,
+        size.height,
+        size.dpr,
         message.renderer,
         message.accessibility !== false,
         message.url,
@@ -631,7 +639,9 @@ export class RenderWorkerApp {
       // what the compositor has actually shown, and the queue this
       // exists to bound is a queue of layouts.
       try {
-        this.runtime?.resize(message.width, message.height, message.dpr);
+        // Laid out at the UI scale; answered in the page's own numbers, which it compares.
+        const size = this.uiScale.pageResized(message);
+        this.runtime?.resize(size.width, size.height, size.dpr);
       } finally {
         this.host.postMessage({
           type: 'resized',
@@ -813,6 +823,28 @@ export class RenderWorkerApp {
   }
 
   /**
+   * Draws the interface at a new UI scale: laid out again at the page's
+   * size over it, its surfaces told their cameras in its pixels, and
+   * the page's islands scaled with it. The page hears nothing else.
+   */
+  private applyUiScale(scale: number): void {
+    const changed = this.uiScale.setScale(scale);
+    const runtime = this.runtime;
+    runtime?.services.get(ShellService).applyUiScale(this.uiScale.scale);
+    if (!changed) {
+      return;
+    }
+    const size = this.uiScale.layoutSize();
+    if (runtime !== undefined && size !== null) {
+      runtime.resize(size.width, size.height, size.dpr);
+    }
+    for (const report of this.uiScale.cameraReports()) {
+      surfaces.receive(report);
+    }
+    this.host.postMessage({ type: 'islands', update: {} });
+  }
+
+  /**
    * Swaps the `APPLICATION_WORKER` placeholder for the shell's port.
    *
    * Registrations run before `init`, so a registration naming the
@@ -956,6 +988,8 @@ export class RenderWorkerApp {
         });
       } else if (request.type === 'file') {
         this.host.postMessage({ type: 'file', id: request.id, request: request.request });
+      } else if (request.type === 'uiScale') {
+        this.applyUiScale(request.scale);
       } else if (request.type === 'storage') {
         this.host.postMessage({
           type: 'storage',
@@ -1012,6 +1046,31 @@ export class RenderWorkerApp {
     this.runtime.start();
     this.host.postMessage({ type: 'ready' });
   }
+}
+
+/**
+ * The worker global with each message to the page put into the page's
+ * pixels first: one place, so no message that carries a box can be
+ * sent past the UI scale.
+ */
+function scaledHost(host: WorkerGlobal, boundary: UiScaleBoundary): WorkerGlobal {
+  return {
+    get onmessage() {
+      return host.onmessage;
+    },
+    set onmessage(listener) {
+      host.onmessage = listener;
+    },
+    postMessage: (message, transfer) =>
+      transfer === undefined
+        ? host.postMessage(boundary.outbound(message))
+        : host.postMessage(boundary.outbound(message), transfer),
+    addEventListener: ((type: 'error' | 'unhandledrejection', listener: (event: never) => void) =>
+      host.addEventListener(
+        type as 'error',
+        listener as (event: WorkerErrorEvent) => void
+      )) as WorkerGlobal['addEventListener']
+  };
 }
 
 /** `file:line:column` from an error event that carried no Error. */

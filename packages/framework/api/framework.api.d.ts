@@ -1335,6 +1335,9 @@ type ShellRequest = {
   id: number;
   request: ShellFileRequest;
 } | {
+  type: 'uiScale';
+  scale: number;
+} | {
   type: 'history';
   action: 'push' | 'replace';
   url: string;
@@ -1424,6 +1427,7 @@ declare class ShellService {
   private readonly scheme;
   private readonly contrastState;
   private readonly textScaleState;
+  private readonly uiScaleState;
   private readonly pointerState;
   private readonly activeState;
   private readonly insets;
@@ -1451,6 +1455,9 @@ declare class ShellService {
   applyPointer(pointer: UiPointer): void;
   applyTextScale(scale: number): void;
   readonly textScale: ReadableCell<number>;
+  applyUiScale(scale: number): void;
+  setUiScale(scale: number): void;
+  readonly uiScale: ReadableCell<number>;
   applyContrast(contrast: UiContrast): void;
   applyViewportInsets(insets: UiInsets): void;
   copyText(text: string): Promise<boolean>;
@@ -1820,6 +1827,7 @@ interface IslandPlacement {
   readonly inert: boolean;
 }
 interface IslandUpdate {
+  readonly scale?: number;
   readonly unmounts?: readonly string[];
   readonly mounts?: readonly IslandMount[];
   readonly props?: readonly {
@@ -3352,6 +3360,7 @@ declare class RenderWorkerApp {
   private media;
   private fonts;
   private root;
+  private readonly uiScale;
   private readonly host;
   private runtime;
   private renderThemes;
@@ -3393,6 +3402,7 @@ declare class RenderWorkerApp {
   private setConsoleForwarding;
   private postFrames;
   private dispatch;
+  private applyUiScale;
   private resolveWorker;
   private initialize;
 }

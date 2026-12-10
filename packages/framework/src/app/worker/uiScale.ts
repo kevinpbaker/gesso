@@ -1,0 +1,244 @@
+import type { EditingState, UiSemanticsUpdate } from 'gesso-core';
+
+import type { SurfaceCameraMessage, SurfaceCommand, SurfaceShellUpdate } from '../../surfaces/SurfaceProtocol';
+import type { RuntimeToShellMessage, ShellToRuntimeMessage } from './RenderWorkerProtocol';
+
+/**
+ * The interface's scale, as an IDE's View › Zoom sets it: every length
+ * the app lays out, its text, its panels and its popovers, drawn this
+ * many times larger, with the window's size shared out again at that
+ * size (`ShellService.setUiScale`).
+ *
+ * Browser zoom is that, for a page, but it cannot be asked for by an
+ * app, and it zooms a surface the app pans and zooms itself (a board, a
+ * map) as well. Done here instead, it is done the way the browser does
+ * it: the app lays out at the page's size over the scale, and draws at
+ * the screen's pixel ratio times it, so text and edges are rasterized at
+ * the screen's own resolution whatever the scale, as on a display of a
+ * fractional ratio. Everything the app reads and answers is in its own
+ * pixels (hit-testing, overlays, its agent tools' boxes and clicks), and
+ * what crosses to the page is turned into the page's pixels here, at the
+ * one place they cross: so the page, and the surfaces it moves itself,
+ * never hear of the scale. A surface's camera is the page's, in CSS
+ * pixels, so a board stays exactly where it was on the screen when the
+ * scale changes; its camera in the app reads its scale over the UI scale.
+ */
+
+/** The smallest UI scale an app may ask for. */
+export const MIN_UI_SCALE = 0.25;
+/** The largest UI scale an app may ask for. */
+export const MAX_UI_SCALE = 4;
+
+/** A UI scale within what may be asked for; 1 for anything that is not a positive number. */
+export function clampUiScale(scale: number): number {
+  if (!(scale > 0) || !Number.isFinite(scale)) {
+    return 1;
+  }
+  return Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, scale));
+}
+
+/** The page's size, as the shell last sent it. */
+interface PageSize {
+  readonly width: number;
+  readonly height: number;
+  readonly dpr: number;
+}
+
+/**
+ * Turns the page's pixels into the app's and back, for one render
+ * worker: the messages in, the messages out, and the size to lay out at.
+ * At scale 1 every message passes through as it is.
+ */
+export class UiScaleBoundary {
+  private current = 1;
+  private page: PageSize | null = null;
+  /** Each surface's camera as the page last reported it, in its pixels, to report again in the app's when the scale changes. */
+  private readonly cameras = new Map<string, SurfaceCameraMessage>();
+  /** The scale the page's islands last heard. */
+  private islandScale = 1;
+
+  /** The UI scale: app pixels to CSS pixels. */
+  get scale(): number {
+    return this.current;
+  }
+
+  /**
+   * Sets the scale. True when it changed, and the app has to lay out
+   * again at `layoutSize()` and hear its surfaces' cameras again
+   * (`cameraReports()`).
+   */
+  setScale(scale: number): boolean {
+    const next = clampUiScale(scale);
+    if (next === this.current) {
+      return false;
+    }
+    this.current = next;
+    return true;
+  }
+
+  /** The size the app lays out at, and the pixel ratio it draws at, for the page's last size; null before it has one. */
+  layoutSize(): PageSize | null {
+    return this.page === null ? null : this.toApp(this.page);
+  }
+
+  /** The page's size as the app lays out at it, remembered as the page's last. */
+  pageResized(size: PageSize): PageSize {
+    this.page = { width: size.width, height: size.height, dpr: size.dpr };
+    return this.toApp(this.page);
+  }
+
+  /** The surfaces' cameras where the page last put them, in the app's pixels at the scale now. */
+  cameraReports(): SurfaceCameraMessage[] {
+    return [...this.cameras.values()].map(message => this.cameraIn(message));
+  }
+
+  /**
+   * A message from the page, in the app's pixels. `resize` and `init`
+   * are not here: their size goes through `pageResized`, and the page
+   * hears back the size it sent.
+   */
+  inbound(message: ShellToRuntimeMessage): ShellToRuntimeMessage {
+    if (message.type === 'surfaceCamera') {
+      this.cameras.set(message.id, message);
+      return this.current === 1 ? message : this.cameraIn(message);
+    }
+    const s = this.current;
+    if (s === 1) {
+      return message;
+    }
+    switch (message.type) {
+      case 'pointerDown':
+      case 'pointerMove':
+      case 'pointerUp':
+        return { ...message, x: message.x / s, y: message.y / s };
+      case 'wheel':
+        // Lines and pages are counts, not distances: only pixels scale.
+        return (message.deltaMode ?? 0) === 0
+          ? { ...message, x: message.x / s, y: message.y / s, deltaX: message.deltaX / s, deltaY: message.deltaY / s }
+          : { ...message, x: message.x / s, y: message.y / s };
+      case 'fileDrop':
+        return { ...message, x: message.x / s, y: message.y / s };
+      case 'viewportInsets': {
+        const { top, right, bottom, left } = message.insets;
+        return { ...message, insets: { top: top / s, right: right / s, bottom: bottom / s, left: left / s } };
+      }
+      default:
+        return message;
+    }
+  }
+
+  /** A message for the page, in its pixels. */
+  outbound(message: RuntimeToShellMessage): RuntimeToShellMessage {
+    const s = this.current;
+    if (message.type === 'islands') {
+      // Islands are placed in the app's pixels and scaled as a whole by
+      // the page (`IslandHost`), so their own text is drawn at the scale
+      // too: told the scale when it changes, not given other numbers.
+      if (this.islandScale === s) {
+        return message;
+      }
+      this.islandScale = s;
+      return { ...message, update: { ...message.update, scale: s } };
+    }
+    if (s === 1) {
+      this.noteSet(message);
+      return message;
+    }
+    switch (message.type) {
+      case 'editing':
+        return message.state === null ? message : { ...message, state: editingOut(message.state, s) };
+      case 'semantics':
+        return { ...message, update: semanticsOut(message.update, s) };
+      case 'surfaces':
+        return { ...message, update: surfacesOut(message.update, s) };
+      case 'surfaceCommand': {
+        const scaled: RuntimeToShellMessage = { ...message, command: commandOut(message.command, s) };
+        this.noteSet(scaled);
+        return scaled;
+      }
+      default:
+        return message;
+    }
+  }
+
+  /** A camera the app puts a surface at is where the page has it, until the page says otherwise. */
+  private noteSet(message: RuntimeToShellMessage): void {
+    if (message.type === 'surfaceCommand' && message.command.kind === 'set') {
+      this.cameras.set(message.command.id, {
+        type: 'surfaceCamera',
+        id: message.command.id,
+        camera: message.command.camera,
+        moving: false
+      });
+    }
+  }
+
+  private toApp(size: PageSize): PageSize {
+    const s = this.current;
+    return { width: size.width / s, height: size.height / s, dpr: size.dpr * s };
+  }
+
+  private cameraIn(message: SurfaceCameraMessage): SurfaceCameraMessage {
+    const s = this.current;
+    const { x, y, scale } = message.camera;
+    return { ...message, camera: { x: x / s, y: y / s, scale: scale / s } };
+  }
+}
+
+function boxOut<T extends { x: number; y: number; width: number; height: number }>(box: T, s: number): T {
+  return { ...box, x: box.x * s, y: box.y * s, width: box.width * s, height: box.height * s };
+}
+
+function editingOut(state: EditingState, s: number): EditingState {
+  return { ...state, caret: boxOut(state.caret, s) };
+}
+
+function semanticsOut(update: UiSemanticsUpdate, s: number): UiSemanticsUpdate {
+  return { ...update, boxes: update.boxes.map(entry => ({ ...entry, box: boxOut(entry.box, s) })) };
+}
+
+/**
+ * A surface's box and what covers it are on the canvas, in its pixels;
+ * its layers, lists and hover boxes are in the surface's own units,
+ * which the page's camera places, so only the hover outline's width,
+ * in screen pixels, scales with them.
+ */
+function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate {
+  return {
+    ...update,
+    surfaces: update.surfaces.map(surface => boxOut(surface, s)),
+    ...(update.covers === undefined ? {} : { covers: update.covers.map(cover => boxOut(cover, s)) }),
+    ...(update.hovers === undefined
+      ? {}
+      : {
+          hovers: update.hovers.map(hover => ({
+            ...hover,
+            changed: hover.changed.map(root => ({ ...root, width: root.width * s }))
+          }))
+        })
+  };
+}
+
+function commandOut(command: SurfaceCommand, s: number): SurfaceCommand {
+  if (command.kind === 'set') {
+    const { x, y, scale } = command.camera;
+    return { ...command, camera: { x: x * s, y: y * s, scale: scale * s } };
+  }
+  if (command.kind === 'configure') {
+    return {
+      ...command,
+      minScale: command.minScale * s,
+      maxScale: command.maxScale * s,
+      dots:
+        command.dots === null
+          ? null
+          : {
+              ...command.dots,
+              size: command.dots.size * s,
+              minGap: command.dots.minGap * s,
+              maxGap: command.dots.maxGap * s
+            }
+    };
+  }
+  return command;
+}
