@@ -8614,21 +8614,25 @@ type UiTransitionSpec = {
   readonly easing?: UiEasing | UiEasingToken;
   readonly stepMs?: number;
   readonly reducedMotion?: UiReducedMotionPolicy;
+  readonly delay?: number | UiDurationToken;
 } | {
   readonly kind: 'spring';
   readonly spring: UiSpringSpec | UiSpringToken;
   readonly restDelta?: number;
   readonly reducedMotion?: UiReducedMotionPolicy;
+  readonly delay?: number | UiDurationToken;
 };
 type UiTransitionValue = number | UiDurationToken | UiTransitionSpec;
 declare function tween(duration: number | UiDurationToken, options?: {
   easing?: UiEasing | UiEasingToken;
   stepMs?: number;
   reducedMotion?: UiReducedMotionPolicy;
+  delay?: number | UiDurationToken;
 }): UiTransitionSpec;
 declare function spring(spec?: UiSpringToken | UiSpringSpec, options?: {
   restDelta?: number;
   reducedMotion?: UiReducedMotionPolicy;
+  delay?: number | UiDurationToken;
 }): UiTransitionSpec;
 declare function normalizeTransition(value: UiTransitionValue): UiTransitionSpec;
 declare function assertTransitionMap(nodeId: string, value: unknown, isKnownProperty: (name: string) => boolean): ReadonlyMap<string, UiTransitionSpec>;

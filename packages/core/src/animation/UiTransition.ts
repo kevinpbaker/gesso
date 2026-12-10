@@ -14,6 +14,12 @@ export type UiTransitionSpec =
       readonly easing?: UiEasing | UiEasingToken;
       readonly stepMs?: number;
       readonly reducedMotion?: UiReducedMotionPolicy;
+      /**
+       * How long the change waits before it starts moving, in
+       * milliseconds or by name, as CSS's `transition-delay`: the old
+       * value holds until then.
+       */
+      readonly delay?: number | UiDurationToken;
     }
   | {
       readonly kind: 'spring';
@@ -21,6 +27,8 @@ export type UiTransitionSpec =
       readonly spring: UiSpringSpec | UiSpringToken;
       readonly restDelta?: number;
       readonly reducedMotion?: UiReducedMotionPolicy;
+      /** How long the change waits before the spring lets go, as a tween's `delay`. */
+      readonly delay?: number | UiDurationToken;
     };
 
 /**
@@ -36,7 +44,7 @@ export type UiTransitionValue = number | UiDurationToken | UiTransitionSpec;
 /** A tween of `duration` milliseconds along `easing`. */
 export function tween(
   duration: number | UiDurationToken,
-  options: { easing?: UiEasing | UiEasingToken; stepMs?: number; reducedMotion?: UiReducedMotionPolicy } = {}
+  options: { easing?: UiEasing | UiEasingToken; stepMs?: number; reducedMotion?: UiReducedMotionPolicy; delay?: number | UiDurationToken } = {}
 ): UiTransitionSpec {
   return { kind: 'tween', duration, ...options };
 }
@@ -49,7 +57,7 @@ export function tween(
  */
 export function spring(
   spec: UiSpringToken | UiSpringSpec = 'snappy',
-  options: { restDelta?: number; reducedMotion?: UiReducedMotionPolicy } = {}
+  options: { restDelta?: number; reducedMotion?: UiReducedMotionPolicy; delay?: number | UiDurationToken } = {}
 ): UiTransitionSpec {
   return {
     kind: 'spring',

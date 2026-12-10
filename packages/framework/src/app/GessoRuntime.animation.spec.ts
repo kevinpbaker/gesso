@@ -160,6 +160,44 @@ describe('a declared transition', () => {
     expect(seen.some(value => value > 0 && value < 1)).toBe(true);
   });
 
+  it('holds the old value for its delay, then moves, as transition-delay does', () => {
+    vi.useFakeTimers();
+    try {
+      const opacity = internalState(1);
+      let node: UiNode | null = null;
+      const mounted = mountRuntime(
+        Column(
+          { ref: (n: UiNode | null) => (node = n) },
+          Box({ width: 20, height: 20, opacity, transition: { opacity: tween(100, { easing: linear, delay: 200 }) } })
+        )
+      );
+      let time = 0;
+      while (mounted.clock.isPending) {
+        time += 16;
+        mounted.clock.tick(time);
+      }
+      const box = firstBox(node);
+      opacity.value = 0;
+      const start = time;
+      const seen: [number, number][] = [];
+      // Every 16 ms for 400. Through the delay the runtime sleeps on a timer, asking for no frame until it ends.
+      while (time - start < 400) {
+        time += 16;
+        vi.advanceTimersByTime(16);
+        if (mounted.clock.isPending) {
+          mounted.clock.tick(time);
+        }
+        seen.push([time - start, box.properties.get('opacity') as number]);
+      }
+      // Still 1 through the delay; between after it; 0 by its end, 300 ms on.
+      expect(seen.filter(([at]) => at < 190).every(([, value]) => value === 1)).toBe(true);
+      expect(seen.some(([at, value]) => at > 200 && value > 0 && value < 1)).toBe(true);
+      expect(seen.find(([, value]) => value === 0)![0]).toBeLessThan(340);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   /** Frames until nothing more is asked for, or `until` ms; the values `read` saw on each. */
   function run(
     mounted: ReturnType<typeof mountRuntime>,

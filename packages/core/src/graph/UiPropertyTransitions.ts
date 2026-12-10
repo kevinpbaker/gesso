@@ -170,7 +170,8 @@ export class NodeTransitions implements UiNodeTransitions {
           spring: springIn(motionOf(this.node), spec.spring),
           velocity,
           restDelta: spec.restDelta,
-          reducedMotion: spec.reducedMotion
+          reducedMotion: spec.reducedMotion,
+          ...(spec.delay === undefined ? {} : { delay: durationIn(motionOf(this.node), spec.delay) })
         }),
         clockOf(this.node)
       );
@@ -182,7 +183,8 @@ export class NodeTransitions implements UiNodeTransitions {
       // The motion's own `standard` when none is named, not Gesso's.
       easing: easingIn(motion, spec.easing),
       stepMs: spec.stepMs,
-      reducedMotion: spec.reducedMotion
+      reducedMotion: spec.reducedMotion,
+      ...(spec.delay === undefined ? {} : { delay: durationIn(motion, spec.delay) })
     };
     const named = namedColorInterpolator(this.node, property, cell.value, to);
     const tween = named !== undefined ? new UiTween(cell, to, options, named) : createTween(cell, to, options);
