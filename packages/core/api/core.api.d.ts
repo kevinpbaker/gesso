@@ -487,6 +487,7 @@ declare class UiFocusManager {
   private readonly listeners;
   private readonly scopeListeners;
   private readonly scopes;
+  private fellBackIn;
   private isBound;
   private readonly groupEntries;
   edgeExit: ((direction: 1 | -1) => void) | null;
