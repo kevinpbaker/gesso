@@ -3927,7 +3927,9 @@ declare class RasterCache {
     copied: number;
     drawn: number;
     direct: number;
+    derived: number;
   };
+  private canDerive;
   private geometry;
   readonly repairs: {
     count: number;
@@ -3948,7 +3950,8 @@ declare class RasterCache {
   get nextRepaint(): number | undefined;
   draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: KeptPainter,
   copy?: boolean,
-  budget?: LayerBudget): boolean;
+  budget?: LayerBudget,
+  step?: number): boolean;
   private copy;
   prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
   keptFor(node: UiNode): KeptRaster | undefined;
@@ -3958,6 +3961,8 @@ declare class RasterCache {
   private fits;
   private resharpen;
   private mayDraw;
+  private mayDerive;
+  private derive;
   private want;
   private redraw;
   private partsOf;
@@ -4052,6 +4057,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private tilesWanted;
   private readonly floorQuietUntil;
   private floorDue;
+  private restDue;
   private tileMode;
   private tileInk;
   private tileTarget;
@@ -4110,6 +4116,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private drawKept;
   private openSurface;
   private drawLayer;
+  private layerSnap;
+  private rests;
+  private keptScale;
   private layerOnScreen;
   private noteLayer;
   private fadeOutLayers;
