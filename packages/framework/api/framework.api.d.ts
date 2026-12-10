@@ -2571,6 +2571,7 @@ declare class InspectionService {
   attach(host: InspectionHost): void;
   nodesAt(x: number, y: number, options?: {
     readonly drawn?: boolean;
+    readonly within?: UiNode;
   }): readonly UiNode[];
   inspect(node: UiNode): UiNodeReport;
   explain(node: UiNode): LayoutExplanation | null;
@@ -2597,6 +2598,7 @@ declare class InspectionService {
 interface InspectionHost {
   nodesAt(x: number, y: number, options?: {
     readonly drawn?: boolean;
+    readonly within?: UiNode;
   }): readonly UiNode[];
   inspect(node: UiNode): UiNodeReport;
   explain?(node: UiNode): LayoutExplanation | null;

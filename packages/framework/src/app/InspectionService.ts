@@ -30,8 +30,12 @@ export class InspectionService {
    * With `drawn`, a disabled control and what it holds are listed too,
    * though a press passes over them: what a design tool picks from,
    * where a disabled button is a layer like any other.
+   *
+   * With `within`, only that node and what it holds, and nothing else
+   * is looked at: for a tool that picks inside one frame of a board of
+   * hundreds, which is otherwise every frame walked on each pointer move.
    */
-  nodesAt(x: number, y: number, options?: { readonly drawn?: boolean }): readonly UiNode[] {
+  nodesAt(x: number, y: number, options?: { readonly drawn?: boolean; readonly within?: UiNode }): readonly UiNode[] {
     return this.host?.nodesAt(x, y, options) ?? [];
   }
 
@@ -188,7 +192,7 @@ export class InspectionService {
 
 /** What the runtime gives the service. */
 export interface InspectionHost {
-  nodesAt(x: number, y: number, options?: { readonly drawn?: boolean }): readonly UiNode[];
+  nodesAt(x: number, y: number, options?: { readonly drawn?: boolean; readonly within?: UiNode }): readonly UiNode[];
   inspect(node: UiNode): UiNodeReport;
   /** Why the node has its size, as the layout engine explains it. */
   explain?(node: UiNode): LayoutExplanation | null;

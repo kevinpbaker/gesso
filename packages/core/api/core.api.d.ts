@@ -2147,13 +2147,18 @@ declare class UiHitTester implements HitTester {
   private inLifted;
   private pointerNone;
   private drawnOnly;
+  private within;
+  private readonly withinPath;
+  private insideWithin;
   constructor(layout: HitTestLayoutReader, root: UiNode);
   setRoot(root: UiNode): void;
   hitTest(x: number, y: number): HitTestResult | null;
   hitStack(x: number, y: number, options?: {
     readonly drawn?: boolean;
+    readonly within?: UiNode;
   }): UiNode[];
   private collectNode;
+  private listed;
   private collectOwn;
   private collectChildren;
   scrollbarZoneAt(x: number, y: number): {

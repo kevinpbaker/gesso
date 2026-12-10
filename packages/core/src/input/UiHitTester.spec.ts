@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DirtyFlags } from '../graph/DirtyFlags';
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
+import { UiHitTester } from './UiHitTester';
 import { Constraints } from '../layout/LayoutTypes';
 import { UiFrame } from '../scheduler/UiFrame';
 import { InputTestHarness } from './UiInputTestUtils';
@@ -1093,6 +1094,105 @@ describe('UiHitTester', () => {
       expect(ids(tester.hitStack(120, 110, { drawn: true }))).toEqual(['page']);
       const clear = layers({ opacity: 0 });
       expect(ids(clear.tester.hitStack(120, 110, { drawn: true }))).toEqual(['page']);
+    });
+  });
+  describe('hitStack on a board', () => {
+    const ids = (nodes: readonly { readonly id: string }[]) => nodes.map(node => node.id);
+    /**
+     * A design tool's board: a moved, zoomed content node that does not
+     * clip, holding frames side by side, each with a layer in it, and a
+     * cover drawn over the first frame as the board's own UI.
+     */
+    function board(count = 3) {
+      const h = new InputTestHarness();
+      const content = h.node('content', UiNodeType.Box, {
+        width: 2000,
+        height: 400,
+        transform: { translateX: 10, translateY: 20, scaleX: 0.5, scaleY: 0.5, x: -0, y: -0 }
+      });
+      const frames: UiNode[] = [];
+      for (let i = 0; i < count; i++) {
+        const frame = h.node(`frame-${i}`, UiNodeType.Box, {
+          position: 'absolute',
+          left: i * 300,
+          top: 0,
+          width: 200,
+          height: 200
+        });
+        const layer = h.node(`layer-${i}`, UiNodeType.Box, {
+          position: 'absolute',
+          left: 20,
+          top: 20,
+          width: 100,
+          height: 50
+        });
+        h.add(frame, layer);
+        frames.push(frame);
+      }
+      const cover = h.node('cover', UiNodeType.Box, { position: 'absolute', left: 0, top: 0, width: 200, height: 200 });
+      h.add(content, ...frames, cover);
+      h.add(h.root, content);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      return { h, content, frames, cover, tester: h.createHitTester() };
+    }
+
+    it('lists only what is within the node asked for, through the transform above it', () => {
+      const { frames, tester } = board();
+      // Layer 0 spans content 20..120 × 20..70: the board's half scale and offset put (40, 40) in it.
+      expect(ids(tester.hitStack(40, 40))).toEqual(['cover', 'layer-0', 'frame-0', 'content']);
+      expect(ids(tester.hitStack(40, 40, { within: frames[0]! }))).toEqual(['layer-0', 'frame-0']);
+      expect(tester.hitStack(40, 40, { within: frames[1]! })).toEqual([]);
+      // Frame 1 starts at content x 300: screen x 160.
+      expect(ids(tester.hitStack(175, 40, { within: frames[1]! }))).toEqual(['layer-1', 'frame-1']);
+    });
+
+    it('lists nothing within a node a clip above it hides at the point', () => {
+      const h = new InputTestHarness();
+      const viewport = h.node('viewport', UiNodeType.Box, { width: 100, height: 100, overflow: 'hidden' });
+      const inner = h.node('inner', UiNodeType.Box, { position: 'absolute', left: 50, top: 0, width: 200, height: 50 });
+      h.add(viewport, inner);
+      h.add(h.root, viewport);
+      h.layoutTree();
+      const tester = h.createHitTester();
+      expect(ids(tester.hitStack(60, 10, { within: inner }))).toEqual(['inner']);
+      expect(tester.hitStack(150, 10, { within: inner })).toEqual([]);
+    });
+
+    it('lists the same stack after a layer moves, with or without within', () => {
+      const { h, frames, tester } = board();
+      const layer = frames[2]!.firstChild!;
+      layer.setProperty('left', 150);
+      h.layout.engine.layoutForFrame(
+        new UiFrame(1, 0, new Map([[layer, DirtyFlags.Layout]])),
+        Constraints.loose(400, 400)
+      );
+      // Layer 2 now spans content 750..850: screen x 385..435.
+      expect(ids(tester.hitStack(400, 40))).toEqual(['layer-2', 'frame-2', 'content']);
+      expect(ids(tester.hitStack(400, 40, { within: frames[2]! }))).toEqual(['layer-2', 'frame-2']);
+    });
+
+    it('passes over the frames the point is outside of, and every frame but the one asked for', () => {
+      const { h, frames } = board(40);
+      const read = new Set<UiNode>();
+      const engine = h.layout.engine;
+      const reader = {
+        recordFor: (node: UiNode) => {
+          read.add(node);
+          return engine.recordFor(node);
+        },
+        lifted: engine.lifted,
+        subtreeBoundsFor: (node: UiNode) => engine.subtreeBoundsFor(node)
+      };
+      const tester = new UiHitTester(reader, h.root);
+      tester.hitStack(175, 40);
+      // The root, the content, frame 1 and its layer: no other frame, nor anything in one.
+      expect([...read].filter(node => node.id.startsWith('layer-'))).toEqual([frames[1]!.firstChild]);
+      read.clear();
+      tester.hitStack(175, 40, { within: frames[1]! });
+      expect(
+        [...read].filter(node => node.id.startsWith('frame-') || node.id.startsWith('layer-')).map(node => node.id)
+      ).toEqual(['frame-1', 'layer-1']);
     });
   });
 });

@@ -75,6 +75,43 @@ describe('InspectionService', () => {
     expect(inspection.screenBox(box)).toMatchObject({ x: 40, y: 40, width: 100, height: 50 });
   });
 
+  it('lists only what is within a node, through the scale above it', () => {
+    let inspection!: InspectionService;
+    function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
+      inspection = ctx.inject(InspectionService);
+      // Two frames on a board drawn at half its size, and a cover over the first, as a design tool's own.
+      return (
+        <column padding={20}>
+          <box width={1000} height={300} transform={transform({ scaleX: 0.5, scaleY: 0.5 })}>
+            <box key="first" position="absolute" left={0} top={0} width={400} height={300}>
+              <box key="inFirst" width={200} height={100} />
+            </box>
+            <box key="second" position="absolute" left={500} top={0} width={400} height={300}>
+              <box key="inSecond" width={200} height={100} />
+            </box>
+            <box key="cover" position="absolute" left={0} top={0} width={400} height={300} />
+          </box>
+        </column>
+      );
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Canvas />
+      </column>
+    );
+    mounted.frame();
+
+    const whole = inspection.nodesAt(40, 40);
+    const [cover, , first] = whole;
+    const second = first!.nextSibling!;
+    expect(whole.length).toBeGreaterThan(3);
+    expect(inspection.nodesAt(40, 40, { within: first! })).toEqual([first!.firstChild, first]);
+    expect(inspection.nodesAt(40, 40, { within: second })).toEqual([]);
+    expect(inspection.nodesAt(40, 40, { within: cover! })).toEqual([cover]);
+    // The second frame starts at 500 in the board, 250 on screen past the padding.
+    expect(inspection.nodesAt(280, 40, { within: second })).toEqual([second.firstChild, second]);
+  });
+
   it('says which rule sized each axis: a length, a flex share, a stretch or the content', () => {
     let inspection!: InspectionService;
     function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {

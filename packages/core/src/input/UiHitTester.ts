@@ -158,6 +158,12 @@ export class UiHitTester implements HitTester {
   private pointerNone = false;
   /** True while answering `hitStack` with `drawn`: a disabled subtree is listed too. */
   private drawnOnly = false;
+  /** The node `hitStack` was asked to look `within`, or null to look at the whole tree. */
+  private within: UiNode | null = null;
+  /** `within` and every node above it up to the root: the only way down to it. */
+  private readonly withinPath = new Set<UiNode>();
+  /** True while collecting inside `within`, where everything is looked at. */
+  private insideWithin = false;
 
   constructor(
     private layout: HitTestLayoutReader,
@@ -198,37 +204,77 @@ export class UiHitTester implements HitTester {
    * `pointerEvents: 'none'` or `hitTestable: false` is still passed over
    * (an overlay drawn over everything is no layer to pick), and what is
    * not drawn (`visible: false`, opacity 0) is still left out.
+   *
+   * With `within`, only that node and what it holds are listed, and
+   * nothing else is looked at: the walk goes straight down to it,
+   * through the clips, transforms and scrolls above it, as the whole
+   * walk would. For a design tool that picks inside one frame of a
+   * board of hundreds, which is otherwise every frame's subtree visited
+   * on each pointer move and each listed only to be thrown away.
    */
-  hitStack(x: number, y: number, options?: { readonly drawn?: boolean }): UiNode[] {
+  hitStack(x: number, y: number, options?: { readonly drawn?: boolean; readonly within?: UiNode }): UiNode[] {
     const out: UiNode[] = [];
     this.drawnOnly = options?.drawn === true;
+    const within = options?.within ?? null;
+    if (within !== null) {
+      for (let at: UiNode | null = within; at !== null; at = at === this.root ? null : at.parent) {
+        this.withinPath.add(at);
+      }
+    }
+    this.within = within;
     try {
       this.forEachLifted(x, y, (node, px, py) => {
+        // A lifted node is looked at when `within` is in it, or it is in `within`.
+        const inside = within !== null && !this.withinPath.has(node) && contains(within, node);
+        if (within !== null && !inside && !this.withinPath.has(node)) {
+          return false;
+        }
+        this.insideWithin = inside;
         this.inLifted = true;
         this.pointerNone = pointerEventsOf(node.parent) === 'none';
         this.collectNode(node, px, py, out);
         this.pointerNone = false;
         this.inLifted = false;
+        this.insideWithin = false;
         return false;
       });
       this.collectNode(this.root, x, y, out);
     } finally {
       this.drawnOnly = false;
+      this.within = null;
+      this.withinPath.clear();
+      this.insideWithin = false;
     }
     return out;
   }
 
   private collectNode(node: UiNode, x: number, y: number, out: UiNode[]): void {
+    if (this.within !== null && !this.insideWithin && !this.withinPath.has(node)) {
+      // Not on the way down to `within`, nor in it.
+      return;
+    }
     if (this.drawnOnly ? !isDrawn(node) : isSubtreeInert(node)) {
       return;
     }
     const outer = this.pointerNone;
+    const enters = node === this.within;
     this.pointerNone = this.inheritsNone(node, outer);
+    if (enters) {
+      this.insideWithin = true;
+    }
     try {
       this.collectOwn(node, x, y, out);
     } finally {
       this.pointerNone = outer;
+      if (enters) {
+        this.insideWithin = false;
+      }
     }
+  }
+
+  /** Whether a node collected now is listed: anywhere, or only inside `within`. */
+  private listed(node: UiNode): boolean {
+    return (this.within === null || this.insideWithin) && this.targetable(node);
   }
 
   private collectOwn(node: UiNode, x: number, y: number, out: UiNode[]): void {
@@ -246,7 +292,7 @@ export class UiHitTester implements HitTester {
     const reached = inside || inSlop(node, rec, px, py);
     if (rec.clips && !inside) {
       // In the slop of a clipping node: the node, and none of what it clips.
-      if (reached && this.targetable(node)) {
+      if (reached && this.listed(node)) {
         out.push(node);
       }
       return;
@@ -254,23 +300,31 @@ export class UiHitTester implements HitTester {
     const shiftX = rec.clips && rec.scrollable ? rec.scrollX : 0;
     const shiftY = rec.clips && rec.scrollable ? rec.scrollY : 0;
     this.collectChildren(node, px + shiftX, py + shiftY, out);
-    if (reached && this.targetable(node)) {
+    if (reached && this.listed(node)) {
       out.push(node);
     }
   }
 
+  /**
+   * The children, topmost first, each passed over when the point is
+   * outside its subtree's bounds, as `hitTestChildren` does: the stack
+   * under a point on a board of hundreds of frames, which do not clip,
+   * is otherwise a descent into every frame's subtree.
+   */
   private collectChildren(parent: UiNode, x: number, y: number, out: UiNode[]): void {
     const order = this.layout.recordFor(parent)?.paintOrder;
     if (order !== null && order !== undefined) {
       for (let i = order.length - 1; i >= 0; i--) {
-        this.collectNode(order[i], x, y, out);
+        if (!this.outsideSubtree(order[i], x, y)) {
+          this.collectNode(order[i], x, y, out);
+        }
       }
       return;
     }
     for (let child = parent.lastChild; child !== null; child = child.previousSibling) {
       if (child.type === UiNodeType.Fragment) {
         this.collectChildren(child, x, y, out);
-      } else {
+      } else if (!this.outsideSubtree(child, x, y)) {
         this.collectNode(child, x, y, out);
       }
     }
@@ -735,6 +789,16 @@ function slopSide(value: unknown): number {
 
 function toFinite(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** Whether `ancestor` is `node` or above it. */
+function contains(ancestor: UiNode, node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (at === ancestor) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether the node is drawn at all: not hidden, and not fully transparent. Disabled is still drawn. */
