@@ -175,6 +175,12 @@ export interface BrowserOptions {
   /** Extra flags; pass `WEBGPU_FLAGS` when the page needs an adapter. */
   readonly flags?: readonly string[];
   readonly profileDir: string;
+  /**
+   * Run with a window (default false). Headless Chrome paces its frames
+   * at 60 Hz from a timer, with no display behind them; a check of what
+   * reaches the screen when needs the real one.
+   */
+  readonly headed?: boolean;
 }
 
 /**
@@ -216,7 +222,7 @@ async function launch(chrome: string, options: BrowserOptions): Promise<{ browse
   const browser = spawn(
     chrome,
     [
-      '--headless=new',
+      ...(options.headed === true ? [] : ['--headless=new']),
       '--no-first-run',
       '--no-default-browser-check',
       '--hide-scrollbars',

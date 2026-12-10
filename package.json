@@ -39,6 +39,7 @@
     "bench:graph": "vite-node scripts/bench-graph.ts",
     "bench:frame": "vite-node scripts/bench-frame.ts",
     "bench:rewrap": "vite-node scripts/bench-rewrap.ts",
+    "bench:latency": "node scripts/check-input-latency.ts",
     "api:check": "node scripts/check-api.ts",
     "api:update": "node scripts/check-api.ts --update",
     "changeset": "changeset",

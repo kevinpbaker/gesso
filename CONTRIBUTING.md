@@ -110,6 +110,7 @@ because they are slow:
 | `pnpm fixtures:text:check`              | Text still breaks where Chrome breaks                                                                         |
 | `pnpm screenshots:docker`               | Every covered route and docs page still paints its committed baseline                                         |
 | `pnpm check:browsers --browser firefox` | The playground works in Firefox (or `safari`); see below                                                      |
+| `pnpm bench:latency`                    | How soon input reaches the screen in Chrome and WebKitGTK, hop by hop (`--budget` judges it)                  |
 
 Run them one at a time. They share Chrome's devtools port.
 
