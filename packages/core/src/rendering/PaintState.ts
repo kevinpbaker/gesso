@@ -6,6 +6,8 @@ import { UiProperties } from '../properties/UiProperty';
 import type { UiColor } from '../properties/UiColor';
 import { UiBasicColors, colorToHex, colorToRgba } from '../properties/UiColor';
 import type { UiBorderRadius } from '../properties/UiBorderRadius';
+import { subtreeBlurOf } from '../properties/UiBlur';
+import { UiNodeType } from '../graph/UiNodeType';
 import { parseBorderStyle, type UiBorderStyle } from '../properties/UiBorderStyle';
 import { resolveBorderRadiusValue } from '../properties/UiThemeShape';
 import { shadowsOf, type UiBoxShadow } from '../properties/UiBoxShadow';
@@ -57,6 +59,11 @@ export interface PaintState {
   opacity: number;
   /** How far what is behind the node is blurred inside its box, in logical pixels; 0 for not at all. See `backdropBlur`. */
   backdropBlur: number;
+  /**
+   * How far the node and everything in it is blurred, in logical pixels: `blur` on anything but a `paint` element,
+   * whose `blur` blurs its picture alone. 0 for not at all.
+   */
+  subtreeBlur: number;
   backgroundColor: UiColor | undefined;
   /**
    * A gradient filling the box, painted over `backgroundColor` and
@@ -270,6 +277,7 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   out.opacity = opacity === undefined ? 1 : Math.min(Math.max(opacity, 0), 1);
   const backdropBlur = resolveNumber(node, 'backdropBlur');
   out.backdropBlur = backdropBlur !== undefined && Number.isFinite(backdropBlur) && backdropBlur > 0 ? backdropBlur : 0;
+  out.subtreeBlur = node.type === UiNodeType.Paint ? 0 : subtreeBlurOf(node);
 
   out.backgroundColor = resolveColor(node, UiProperties.backgroundColor);
   out.backgroundGradient = resolveGradient(node, resolveProperty(node, UiProperties.backgroundGradient));
@@ -647,6 +655,7 @@ export function createPaintState(): PaintState {
     visible: true,
     opacity: 1,
     backdropBlur: 0,
+    subtreeBlur: 0,
     backgroundColor: undefined,
     backgroundGradient: undefined,
     image: undefined,

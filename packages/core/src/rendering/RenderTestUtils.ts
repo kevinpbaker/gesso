@@ -644,7 +644,11 @@ export class FakeCanvasHost implements CanvasHost {
   constructor(
     private readonly context: Canvas2DContext | null,
     readonly label?: string
-  ) {}
+  ) {
+    // A context knows its canvas, as a browser's does: what reads back what was drawn into it (a backdrop blur) finds
+    // it there.
+    if (context !== null) (context as { canvas?: unknown }).canvas = this;
+  }
 
   getContext(
     _contextId: '2d',

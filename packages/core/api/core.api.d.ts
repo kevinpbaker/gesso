@@ -1846,6 +1846,7 @@ interface PaintState {
   visible: boolean;
   opacity: number;
   backdropBlur: number;
+  subtreeBlur: number;
   backgroundColor: UiColor | undefined;
   backgroundGradient: ResolvedGradient | undefined;
   image: UiImage | undefined;

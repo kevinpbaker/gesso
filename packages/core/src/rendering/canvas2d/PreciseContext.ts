@@ -71,6 +71,11 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
     this.reset(inner);
   }
 
+  /** The context it draws through: for what has to read the canvas drawn into, as a backdrop blur does. */
+  get drawingInto(): Canvas2DContext {
+    return this.inner;
+  }
+
   /**
    * Points at a context for a new frame, holding nothing back. Returns itself.
    *

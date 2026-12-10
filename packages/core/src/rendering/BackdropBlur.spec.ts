@@ -98,6 +98,45 @@ describe('backdropBlur in Canvas2D', () => {
     expect(calls.slice(back, panelFill).some(call => call.name === 'restore')).toBe(true);
   });
 
+  it('blurs what of an opacity group is drawn under it, read from the group’s own canvas', () => {
+    const h = new RenderHarness(200, 100, 1, { groups: true });
+    // Every context a filter, the group's own included, which is made as the frame draws.
+    const proto = Object.getPrototypeOf(h.context) as object;
+    const filters = new WeakMap<object, string>();
+    Object.defineProperty(proto, 'filter', {
+      configurable: true,
+      get(this: object) {
+        return filters.get(this) ?? 'none';
+      },
+      set(this: RecordingCanvasContext, value: string) {
+        filters.set(this, value);
+        this.calls.push({ name: 'set:filter', args: [value] } as RecordedCall);
+      }
+    });
+    // The photo and the frosted panel in a card at half opacity, drawn as one layer.
+    const root = h.createNode('page', UiNodeType.Box);
+    const card = box(h, 'card', { width: 200, height: 100, opacity: 0.5 });
+    const photo = box(h, 'photo', { width: 200, height: 100, backgroundColor: '#ff0000' });
+    const panel = box(h, 'panel', { position: 'absolute', left: 20, top: 50, width: 100, height: 40, backdropBlur: 4 });
+    h.append(root, card);
+    h.append(card, photo);
+    h.append(card, panel);
+    h.layout(root, Constraints.tight(200, 100));
+    let calls: readonly RecordedCall[];
+    try {
+      calls = render(h, root);
+    } finally {
+      delete (proto as { filter?: unknown }).filter;
+    }
+    const group = h.groupLayers.get('group0')!;
+    // Copied from the group's canvas, which holds the photo, into the scratch canvas: not from the surface, which does
+    // not hold it yet.
+    const copy = calls.find(call => call.name === 'drawImage' && call.args[0] === group && call.target === 'group1');
+    expect(copy).toBeDefined();
+    expect(calls.some(call => call.name === 'drawImage' && call.args[0] === h.host && call.target === 'group1')).toBe(false);
+    expect(calls.some(call => call.name === 'set:filter' && call.args[0] === 'blur(4px)')).toBe(true);
+  });
+
   it('scales the blur with the device pixel ratio, as a canvas filter is in device pixels', () => {
     const h = new RenderHarness(200, 100, 2, { groups: true });
     withFilter(h.context);

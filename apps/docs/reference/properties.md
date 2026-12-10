@@ -163,8 +163,8 @@ Fills, borders, shadows and everything else that changes pixels without changing
 | `paint` | `unset` | no | Paint, Layout | A painter given a drawing surface, the resolved box and the scale it is drawn at (the device pixel ratio times any zoom above it), with the inputs it reads. Repainted when those change and not otherwise; under a zoom that is still moving, the last picture is stretched until the zoom holds. |
 | `path` | `unset` | no | Paint | A static vector shape, with its own fill rule, stroke, dash, caps and joins. |
 | `clipPath` | `unset` | no | Paint | Clips this node to a path, in the same vocabulary `path` takes. |
-| `blur` | `unset` | no | Paint | Blurs the picture of a `paint` element (or a node drawing a `path`), in pixels. Only those: on a box, text or image, or on a group with children, it does nothing, since blurring a subtree needs an offscreen pass WebGPU does not have. Not a backdrop blur. |
-| `backdropBlur` | `unset` | no | Paint | Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Canvas2D only; WebGPU draws it unblurred. |
+| `blur` | `unset` | no | Paint | Blurs, in pixels. On a `paint` element (or a node drawing a `path`), its picture. On anything else, the node and everything in it, as CSS's `filter: blur()`: Canvas2D draws the subtree into a layer and back through the blur, which spreads three times the radius past it. WebGPU draws it sharp. Not a backdrop blur. |
+| `backdropBlur` | `unset` | no | Paint | Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Canvas2D, also inside a scroll layer, an opacity group or a kept subtree, where it blurs what of that layer is drawn under the node. WebGPU draws it unblurred. |
 
 ## Text
 

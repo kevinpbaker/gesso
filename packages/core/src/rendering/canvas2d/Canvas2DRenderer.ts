@@ -1397,8 +1397,10 @@ export class Canvas2DRenderer implements UiRenderer {
     let draw = ctx;
     let group: GroupLayer | null = null;
     let region: DeviceRect | null = null;
+    /** A subtree blurred, in device pixels, drawn back from its group through a filter; 0 for none. */
+    let blurred = 0;
     let saves = 0;
-    if (paint.opacity < 1 || paint.hasTransform || sticky) {
+    if (paint.opacity < 1 || paint.subtreeBlur > 0 || paint.hasTransform || sticky) {
       ctx.save();
       saves++;
       if (sticky) {
@@ -1406,7 +1408,11 @@ export class Canvas2DRenderer implements UiRenderer {
         // children included; its record keeps the flow position.
         ctx.translate(rec.stickyOffsetX, rec.stickyOffsetY);
       }
-      group = paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, context.layout) ? this.groupLayer(ctx) : null;
+      // A blurred subtree is drawn whole into a layer and drawn back through the blur, as an opacity group is faded.
+      group =
+        (paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, context.layout)) || paint.subtreeBlur > 0
+          ? this.groupLayer(ctx)
+          : null;
       if (paint.opacity < 1 && group === null) {
         ctx.globalAlpha *= paint.opacity;
       }
@@ -1428,10 +1434,12 @@ export class Canvas2DRenderer implements UiRenderer {
         // backing: drawing into the one the last group was blended
         // from would make Chrome copy it first, which costs more than
         // everything else a group does.
+        const m = ctx.getTransform!();
+        blurred = paint.subtreeBlur * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
         region = layerRegion(
           node,
           rec,
-          ctx.getTransform!(),
+          m,
           context.layout,
           this.boundsWidth,
           this.boundsHeight,
@@ -1624,6 +1632,9 @@ export class Canvas2DRenderer implements UiRenderer {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha *= opacity;
+        if (blurred > 0 && ctx.filter !== undefined) {
+          ctx.filter = `blur(${blurred}px)`;
+        }
         ctx.drawImage(group.host as unknown as OffscreenCanvas, region!.x, region!.y, region!.width, region!.height);
         ctx.restore();
       }
@@ -3543,19 +3554,24 @@ export class Canvas2DRenderer implements UiRenderer {
    * itself, because a filter on a draw of a whole canvas blurs every
    * pixel of it; the copy is only the part the blur reads.
    *
-   * Only straight onto the surface. Inside an opacity group, a scroll
-   * layer or a kept subtree the canvas being drawn holds that subtree
-   * alone, so there is no backdrop in it to blur, and a context without
-   * filters cannot blur at all: in either case the node is drawn as it
-   * would be without the property, over a backdrop left sharp.
+   * Read from the canvas being drawn into: the surface, or inside an
+   * opacity group, a scroll layer or a kept subtree that one's own
+   * canvas, which holds what of it was drawn before the node (a scrim
+   * over a scrolled page blurs the page under it). What lies under such
+   * a canvas, outside its subtree, is not in it and is not blurred. A
+   * context that only records, to be drawn later, has no pixels to
+   * read, and one without filters cannot blur: in either case the node
+   * is drawn as it would be without the property, over a backdrop left
+   * sharp.
    *
    * What it drew depends on pixels other nodes drew, which a partial
    * frame may not redraw before it, so the area is noted to be drawn
    * again whole on the next frame, as a video's is.
    */
   private paintBackdrop(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
-    const m = this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 ? undefined : ctx.getTransform?.();
-    if (m === undefined || ctx.filter === undefined) {
+    const source = this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 ? canvasDrawnInto(ctx) : this.surface.host;
+    const m = source === null ? undefined : ctx.getTransform?.();
+    if (source === null || m === undefined || ctx.filter === undefined) {
       return;
     }
     const scratch = this.backdropScratch();
@@ -3580,8 +3596,8 @@ export class Canvas2DRenderer implements UiRenderer {
         bottom = Math.max(bottom, y);
       }
     }
-    const width = this.surface.physicalWidth;
-    const height = this.surface.physicalHeight;
+    const width = source === this.surface.host ? this.surface.physicalWidth : source.width;
+    const height = source === this.surface.host ? this.surface.physicalHeight : source.height;
     const x0 = Math.max(0, Math.floor(left) - reach);
     const y0 = Math.max(0, Math.floor(top) - reach);
     const x1 = Math.min(width, Math.ceil(right) + reach);
@@ -3592,7 +3608,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // Resizing gives the copy a fresh, clear backing, as a group's does.
     scratch.host.width = x1 - x0;
     scratch.host.height = y1 - y0;
-    scratch.ctx.drawImage(this.surface.host as unknown as OffscreenCanvas, -x0, -y0, width, height);
+    scratch.ctx.drawImage(source as unknown as OffscreenCanvas, -x0, -y0, width, height);
     const reachLogical = reach / Math.max(1e-6, Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)));
     this.noteVolatile(ctx, {
       x: rec.x - reachLogical,
@@ -5585,4 +5601,15 @@ function isUnder(ancestor: UiNode, node: UiNode): boolean {
     }
   }
   return false;
+}
+
+/**
+ * The canvas a context draws into, read through the wrappers the renderer puts on one, for what has to copy what is
+ * already drawn there (a backdrop blur). Null for a context that only records, as a display list does, or that has no
+ * canvas to say.
+ */
+function canvasDrawnInto(ctx: Canvas2DContext): CanvasHost | null {
+  const raw = ctx instanceof PreciseContext ? ctx.drawingInto : ctx;
+  const canvas = (raw as { canvas?: unknown }).canvas as CanvasHost | undefined;
+  return canvas !== undefined && canvas !== null && typeof canvas.width === 'number' && canvas.width > 0 ? canvas : null;
 }

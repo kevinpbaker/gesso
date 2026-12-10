@@ -1,6 +1,7 @@
 import { DirtyFlags } from '../graph/DirtyFlags';
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
+import { subtreeBlurOf } from '../properties/UiBlur';
 import { resolveFontInto } from '../properties/UiTextFont';
 import type { UiFontFields } from '../properties/UiTextFont';
 import { editableSpansOf, resolvedSpansOf, textContentOf } from '../properties/UiTextStyle';
@@ -489,12 +490,16 @@ function readPaintReach(node: UiNode, rec: LayoutRecord): boolean {
   let top = 0;
   let right = 0;
   let bottom = 0;
-  if (Array.isArray(shadows) && shadows.length > 0) {
-    boxShadowReach(shadows, reachScratch);
-    left = reachOf(reachScratch.left);
-    top = reachOf(reachScratch.top);
-    right = reachOf(reachScratch.right);
-    bottom = reachOf(reachScratch.bottom);
+  // A subtree blurred (`blur` on anything but a \`paint\` element) spreads past what it paints by three deviations,
+  // where a Gaussian's tail is under a percent: its shadows too.
+  const blur = node.type === UiNodeType.Paint ? 0 : subtreeBlurOf(node);
+  if ((Array.isArray(shadows) && shadows.length > 0) || blur > 0) {
+    reachScratch.left = reachScratch.top = reachScratch.right = reachScratch.bottom = 0;
+    if (Array.isArray(shadows) && shadows.length > 0) boxShadowReach(shadows, reachScratch);
+    left = reachOf(reachScratch.left + 3 * blur);
+    top = reachOf(reachScratch.top + 3 * blur);
+    right = reachOf(reachScratch.right + 3 * blur);
+    bottom = reachOf(reachScratch.bottom + 3 * blur);
   }
   if (
     left === rec.paintReachLeft &&
