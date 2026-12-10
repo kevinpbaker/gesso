@@ -194,6 +194,19 @@ describe('a value nothing hears', () => {
     expect(isOn(ui)).toBe(false);
   });
 
+  it('starts from a value the parent gives later, though it gave none at mount', () => {
+    const checked$ = new BehaviorSubject<boolean | undefined>(undefined);
+    const ui = mount(createComponent(Switch, { label: 'Mentions', checked: checked$ }));
+    expect(isOn(ui)).toBe(false);
+    checked$.next(true);
+    ui.frame();
+    expect(isOn(ui)).toBe(true);
+    // Nothing again leaves what it holds.
+    checked$.next(undefined);
+    ui.frame();
+    expect(isOn(ui)).toBe(true);
+  });
+
   it('takes typing from the value it was given', () => {
     const ui = mount(createComponent(TextInput, { label: 'Email', value: 'jordan@' }));
     const field = ui.focusRole('textbox');

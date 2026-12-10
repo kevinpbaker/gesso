@@ -75,12 +75,20 @@ export function controlled<T>(options: ControlledOptions<T>): ControlledValue<T>
   const own: InternalState<T> = internalState(start === undefined ? fallback : start);
   // What a person turned it to, for a tool saving the moment (`liveInput`).
   liveInput(name, () => own.getValue());
-  if (isControlled) {
-    // The parent's later values, each a new start. The cell completes
-    // with the component, which ends this with it; the host already
-    // drops a value that is the one it holds.
-    source.pipe(skip(1)).subscribe(value => (own.value = value === undefined ? fallback : value));
-  }
+  // The parent's later values, each a new start, whether or not it gave
+  // one at mount: a design tool's Play gives a screen the next step's
+  // inputs, and a step that sets what the first left out (a menu open)
+  // was dropped. Nothing given again, after nothing at mount, leaves
+  // what the control holds. The cell completes with the component,
+  // which ends this with it; the host already drops a value that is
+  // the one it holds.
+  source.pipe(skip(1)).subscribe(value => {
+    if (value !== undefined) {
+      own.value = value;
+    } else if (isControlled) {
+      own.value = fallback;
+    }
+  });
   return {
     value: own,
     current: () => own.value,
