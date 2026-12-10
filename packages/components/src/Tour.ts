@@ -4,6 +4,7 @@ import {
   filter,
   map,
   of,
+  shareReplay,
   startWith,
   Subject,
   switchMap,
@@ -345,6 +346,12 @@ export interface TourProps {
    */
   cardWidth?: TourCardWidth;
   /**
+   * Room kept between the card and the screen's edges, in pixels: the
+   * card is never wider than the screen less this on both sides, and is
+   * moved in that far from an edge it would touch. Default 0.
+   */
+  cardInset?: number;
+  /**
    * How the tour moves, as a design's walkthrough does: the glide from
    * step to step, the dim fading in, the card coming in, and where the
    * card comes in from (`cardFrom`, a fade by default;
@@ -488,19 +495,30 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   // Where it is drawn: a design tool's board settles the glide, its player may slow it.
   const clock = ctx.environment(UiEnvironmentKeys.clock);
   const viewport = ctx.environment(UiEnvironmentKeys.viewportSize);
+  const cardInset = input(inputs.cardInset, 0);
   /**
-   * The card's width as box properties. A range sizes it to its words: no width, at least `min`, and at most `max`
-   * or the screen's width, whichever is less, as `percent(100)` holds a fixed one (a length cannot be the lesser of
-   * two).
+   * The card's width as box properties, following the width it is given, the screen and the inset. A range sizes it
+   * to its words: no width, at least `min`, and at most `max` or the screen less the inset, whichever is less. A fixed
+   * width is held to the screen the same way. Before the screen has a size, a fixed width is held to what the tour is
+   * drawn in (`percent(100)`), and a range to its `max`.
    */
-  const cardSize = () => {
-    const given = inputs.cardWidth.value ?? 280;
-    if (typeof given === 'number') return { width: given, maxWidth: percent(100) };
-    return {
-      minWidth: given.min,
-      maxWidth: viewport.changes.pipe(map(size => (size.width > 0 ? Math.min(given.max, size.width) : given.max)))
-    };
-  };
+  const sized = combineLatest([inputs.cardWidth, viewport.changes, cardInset]).pipe(
+    map(([cardWidth, size, inset]) => {
+      const given = cardWidth ?? 280;
+      const room = size.width > 0 ? Math.max(0, size.width - 2 * Math.max(0, inset)) : null;
+      return typeof given === 'number'
+        ? { width: given, minWidth: undefined, maxWidth: room ?? percent(100) }
+        : { width: undefined, minWidth: given.min, maxWidth: room === null ? given.max : Math.min(given.max, room) };
+    }),
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
+  const cardSize = () => ({
+    width: sized.pipe(map(size => size.width)),
+    minWidth: sized.pipe(map(size => size.minWidth)),
+    maxWidth: sized.pipe(map(size => size.maxWidth))
+  });
+  /** The card in the room `cardInset` keeps around it, which the overlay holds on the screen as it does the card. */
+  const inset = (child: UiChild): UiChild => Box({ padding: cardInset }, child);
   const hole = useOverlay(ctx, 'tour-dim');
   const card = useOverlay(ctx, 'tour-card');
   const tokens = themeTokenCell(controlTokens);
@@ -919,7 +937,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         offset: gap,
         environment: placeholder
       });
-      card.show(cardFor(next.at), { center: 'both', environment: placeholder });
+      card.show(inset(cardFor(next.at)), { center: 'both', environment: placeholder });
       return;
     }
     holeIs = { over: next.node };
@@ -939,11 +957,12 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       offset: gap,
       environment: placeholder
     });
-    card.show(cardFor(next.at), {
+    card.show(inset(cardFor(next.at)), {
       anchor: next.node,
       anchorRect: moving,
       placement: (current.side ?? 'bottom') as OverlayPlacement,
-      offset: gap + 8,
+      // The inset's room is part of the gap to the target.
+      offset: Math.max(0, gap + 8 - Math.max(0, cardInset.value)),
       environment: placeholder
     });
   };

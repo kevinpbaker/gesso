@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { map } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
 
 import { Button, Column, defineMotion, linear, percent, provided, Row, ScrollView, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
 import { createComponent, internalState, StartingInputs } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Tour, tourAnchor, tourTarget, toursChanged, toursUnder, type TourProps } from './Tour';
+import { Tour, tourAnchor, tourTarget, toursChanged, toursUnder, type TourCardWidth, type TourProps } from './Tour';
 
 /**
  * A 400 by 300 screen with two buttons to point at, the first at 20, 20
@@ -718,6 +718,35 @@ describe('Tour’s card', () => {
     const long = 'A great deal more to say about this one, which goes on for long enough to need several lines.';
     expect(sized('Write a message', long)).toBe(320);
     expect(sized('Write a message', long, 260)).toBe(260);
+  });
+
+  it('follows a width given later, and keeps the card its inset clear of the screen’s edges', () => {
+    // As a design passes its phone's width once the screen has one: the first value is not the last.
+    const width = new BehaviorSubject<TourCardWidth>({ min: 220, max: 320 });
+    const target = tourTarget();
+    const long = 'A great deal more to say about this one, which goes on for long enough to need several lines.';
+    const ui = renderTest(
+      Column(
+        { width: 390, height: 300, padding: 20 },
+        Button({ ref: target.ref, width: 100, height: 40, text: 'Compose' }),
+        createComponent(Tour, {
+          cardWidth: width,
+          cardInset: 16,
+          steps: [{ target, title: 'Write a message', body: long }]
+        })
+      ),
+      { width: 390, height: 300 }
+    );
+    ui.frame();
+    const dialog = () => ui.getByRole('dialog', { name: 'Write a message' });
+    expect(ui.getLayout(dialog()).width).toBe(320);
+    width.next({ min: 220, max: 400 });
+    ui.frame();
+    // The most it is given, held to the screen less 16 each side.
+    expect(ui.getLayout(dialog()).width).toBe(358);
+    const placed = ui.getVisibleBox(dialog());
+    expect(placed.x).toBeGreaterThanOrEqual(16 - 0.5);
+    expect(placed.x + placed.width).toBeLessThanOrEqual(390 - 16 + 0.5);
   });
 
   it('draws a card of the design’s own, with the count as the design words it, and keeps its name and keyboard', () => {

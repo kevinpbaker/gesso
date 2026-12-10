@@ -1929,6 +1929,7 @@ interface TourProps {
   advance?: TourAdvance;
   arrow?: boolean | UiColorValue;
   cardWidth?: TourCardWidth;
+  cardInset?: number;
   motion?: TourMotion;
   counter?: (step: number, count: number) => string;
   card?: (card: TourCard) => UiChild;
