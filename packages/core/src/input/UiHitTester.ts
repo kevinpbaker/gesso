@@ -3,6 +3,7 @@ import type { UiNode } from '../graph/UiNode';
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import type { SubtreeBounds } from '../layout/SubtreeBounds';
 import { isNodeHitTestable, isSubtreeInert, pointerEventsOf } from './UiInteraction';
+import { UiTransforms, unturnPoint } from '../properties/UiTransform';
 import type { UiHitSlop } from '../properties/UiPropertyValues';
 import {
   pointInBox,
@@ -712,11 +713,15 @@ export class UiHitTester implements HitTester {
     let offsetY = 0;
     let translateX = 0;
     let translateY = 0;
+    let rotateY = 0;
+    let perspective = 0;
     const raw = node.properties.get('transform');
     if (typeof raw === 'object' && raw !== null) {
       const transform = raw as Partial<
-        Record<'x' | 'y' | 'translateX' | 'translateY' | 'scaleX' | 'scaleY' | 'rotation', unknown>
+        Record<'x' | 'y' | 'translateX' | 'translateY' | 'scaleX' | 'scaleY' | 'rotation' | 'rotateY' | 'perspective', unknown>
       >;
+      rotateY = toFinite(transform.rotateY) ?? 0;
+      perspective = toFinite(transform.perspective) ?? 0;
       scaleX = toFinite(transform.scaleX) ?? 1;
       scaleY = toFinite(transform.scaleY) ?? 1;
       rotation = toFinite(transform.rotation) ?? 0;
@@ -734,7 +739,7 @@ export class UiHitTester implements HitTester {
     // so undoing it is the first thing the inverse does.
     const dx = x - translateX - originX;
     const dy = y - translateY - originY;
-    if (rotation === 0) {
+    if (rotation === 0 && rotateY === 0) {
       this.point.x = dx / scaleX + originX;
       this.point.y = dy / scaleY + originY;
       return true;
@@ -743,8 +748,18 @@ export class UiHitTester implements HitTester {
     const sin = Math.sin(rotation);
     const rotatedX = dx * cos + dy * sin;
     const rotatedY = -dx * sin + dy * cos;
-    this.point.x = rotatedX / scaleX + originX;
-    this.point.y = rotatedY / scaleY + originY;
+    if (rotateY === 0) {
+      this.point.x = rotatedX / scaleX + originX;
+      this.point.y = rotatedY / scaleY + originY;
+      return true;
+    }
+    // The depth turn is the innermost factor, so undoing it is the last thing: where on the node, if anywhere,
+    // the point was drawn from.
+    if (!unturnPoint({ ...UiTransforms.identity, rotateY, perspective: Math.max(0, perspective) }, rotatedX / scaleX, rotatedY / scaleY, this.point)) {
+      return false;
+    }
+    this.point.x += originX;
+    this.point.y += originY;
     return true;
   }
 }

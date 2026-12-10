@@ -16,7 +16,7 @@ import {
 } from './Alignment';
 import { resolveString } from '../properties/UiPropertyResolver';
 import { boxShadowReach, shadowsOf, type UiBoxShadow } from '../properties/UiBoxShadow';
-import { parseTransform } from '../properties/UiTransform';
+import { parseTransform, turnBox, turnsInDepth } from '../properties/UiTransform';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import { isPercentLength, resolveLength } from './UiLength';
 import type { UiTrackSize } from './UiLength';
@@ -419,6 +419,15 @@ function growExtent(into: LayoutRecord, child: LayoutRecord, childNode: UiNode):
   const raw = childNode.properties.get('transform');
   const transform = raw === undefined ? undefined : parseTransform(raw);
   if (transform !== undefined) {
+    if (turnsInDepth(transform)) {
+      // Turned in depth about the pivot first, as it is drawn.
+      const turned = { left: minX, top: minY, right: maxX, bottom: maxY };
+      turnBox(transform, child.x + transform.x, child.y + transform.y, turned);
+      minX = turned.left;
+      minY = turned.top;
+      maxX = turned.right;
+      maxY = turned.bottom;
+    }
     if (transform.rotation !== 0) {
       // Turned about anything: within a circle about its middle as wide as its scaled diagonal reaches.
       const reach =
@@ -1842,11 +1851,13 @@ export class LayoutEngine {
       const dy = rec.stickyOffsetY - scrollY;
       return dx === 0 && dy === 0 ? IDENTITY : [1, 0, 0, 1, dx, dy];
     }
-    // transformPointsOut: about the origin, scaled, turned, moved.
+    // transformPointsOut: about the origin, scaled, turned, moved. A depth turn is not affine: it stands here as its
+    // squeeze seen straight on (cos of the turn across), which is where its middle column's neighbours are drawn.
     const cos = Math.cos(transform.rotation);
     const sin = Math.sin(transform.rotation);
-    const a = transform.scaleX * cos;
-    const b = transform.scaleX * sin;
+    const across = transform.scaleX * Math.cos(transform.rotateY ?? 0);
+    const a = across * cos;
+    const b = across * sin;
     const c = -transform.scaleY * sin;
     const d = transform.scaleY * cos;
     const originX = rec.x + transform.x;

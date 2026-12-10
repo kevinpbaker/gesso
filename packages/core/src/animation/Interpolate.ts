@@ -44,7 +44,11 @@ export const interpolateTransform: UiInterpolator<Partial<UiTransform>> = (from,
   translateY: interpolateNumber(from.translateY ?? 0, to.translateY ?? 0, t),
   scaleX: interpolateNumber(from.scaleX ?? 1, to.scaleX ?? 1, t),
   scaleY: interpolateNumber(from.scaleY ?? 1, to.scaleY ?? 1, t),
-  rotation: interpolateNumber(from.rotation ?? 0, to.rotation ?? 0, t)
+  rotation: interpolateNumber(from.rotation ?? 0, to.rotation ?? 0, t),
+  // A depth turn blends as a number, a spin past a full turn included (the spinner's 0 to 8π); its perspective
+  // is the eye's place and blends with it.
+  ...(from.rotateY === undefined && to.rotateY === undefined ? {} : { rotateY: interpolateNumber(from.rotateY ?? 0, to.rotateY ?? 0, t) }),
+  ...(from.perspective === undefined && to.perspective === undefined ? {} : { perspective: interpolateNumber(from.perspective ?? 0, to.perspective ?? 0, t) })
 });
 
 function isColor(value: object): boolean {
@@ -57,7 +61,7 @@ function isColor(value: object): boolean {
   );
 }
 
-const TRANSFORM_FIELDS = ['x', 'y', 'translateX', 'translateY', 'scaleX', 'scaleY', 'rotation'] as const;
+const TRANSFORM_FIELDS = ['x', 'y', 'translateX', 'translateY', 'scaleX', 'scaleY', 'rotation', 'rotateY', 'perspective'] as const;
 
 function isTransform(value: object): boolean {
   const candidate = value as Record<string, unknown>;

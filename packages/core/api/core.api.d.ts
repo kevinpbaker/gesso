@@ -189,6 +189,8 @@ interface MotionState {
   readonly scaleX?: number;
   readonly scaleY?: number;
   readonly rotate?: number;
+  readonly rotateY?: number;
+  readonly perspective?: number;
 }
 type MotionStateInput = MotionState | readonly MotionState[];
 interface ResolvedMotionState {
@@ -198,9 +200,11 @@ interface ResolvedMotionState {
   readonly scaleX: number;
   readonly scaleY: number;
   readonly rotate: number;
+  readonly rotateY: number;
+  readonly perspective: number;
 }
 declare const MOTION_REST: ResolvedMotionState;
-declare const MOTION_CHANNELS: readonly ['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotate'];
+declare const MOTION_CHANNELS: readonly ['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotate', 'rotateY', 'perspective'];
 type MotionChannel = (typeof MOTION_CHANNELS)[number];
 declare function resolveMotionState(input: MotionStateInput | null | undefined): ResolvedMotionState;
 declare function isMotionRest(state: ResolvedMotionState): boolean;
@@ -4190,6 +4194,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private paintLayer;
   private walkLayer;
   private applyTransform;
+  private turning;
+  private renderTurned;
   private placeLive;
   private extentVisible;
   private intersectsCull;
@@ -5848,6 +5854,7 @@ import {
   defaultMotion,
   defaultShapes,
   defineMotion,
+  depthDivisor,
   DirtyFlags,
   DisplayGradient,
   displayListDraws,
@@ -5862,6 +5869,7 @@ import {
   findEnvironmentKey,
   fitBorderRadius,
   FixedMetricsOptions,
+  flatTurn,
   FontMetrics,
   fr,
   FrameDamageStats,
@@ -5979,6 +5987,12 @@ import {
   transformIsIdentity,
   transformsEqual,
   transitionFor,
+  turnBox,
+  turnPoint,
+  turnsInDepth,
+  TurnStrip,
+  turnStrips,
+  turnsWithPerspective,
   tween,
   UI_SUBGRID_AXES,
   UiAlignment,
@@ -6074,6 +6088,7 @@ import {
   UiTweenOptions,
   UiVerticalAlign,
   uniformBorderRadius,
+  unturnPoint,
   validateGradient,
   validateSubgrid,
   WebGPUCanvasHost,
@@ -7008,6 +7023,7 @@ export {
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
+  depthDivisor,
   describeLength,
   describeOverrides,
   describeShortcut,
@@ -7052,6 +7068,7 @@ export {
   fitBorderRadius,
   fittedShadowRadius,
   flattenTextSpans,
+  flatTurn,
   FlexDirection,
   FocusNotifier,
   focusRing,
@@ -7381,6 +7398,12 @@ export {
   transformIsIdentity,
   transformsEqual,
   transitionFor,
+  turnBox,
+  turnPoint,
+  turnsInDepth,
+  TurnStrip,
+  turnStrips,
+  turnsWithPerspective,
   tween,
   type Affine,
   type AnimatedCell,
@@ -7926,6 +7949,7 @@ export {
   uniformBorderRadius,
   unitsEqual,
   unknownContainerSize,
+  unturnPoint,
   validateGradient,
   validateRole,
   validateStates,
@@ -8482,6 +8506,8 @@ interface UiTransform {
   readonly scaleX: number;
   readonly scaleY: number;
   readonly rotation: number;
+  readonly rotateY?: number;
+  readonly perspective?: number;
 }
 declare const UiTransforms: {
   readonly identity: {
@@ -8495,6 +8521,32 @@ declare const UiTransforms: {
   };
 };
 declare function transform(partial?: Partial<UiTransform>): UiTransform;
+declare function turnsInDepth(transform: UiTransform | undefined): boolean;
+declare function depthDivisor(transform: UiTransform, u: number): number;
+declare function turnPoint(transform: UiTransform, u: number, v: number, out: {
+  x: number;
+  y: number;
+}): void;
+declare function turnBox(transform: UiTransform, originX: number, originY: number, box: {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}): void;
+interface TurnStrip {
+  readonly x0: number;
+  readonly x1: number;
+  readonly sx: number;
+  readonly tx: number;
+  readonly k: number;
+}
+declare function turnStrips(transform: UiTransform, left: number, right: number, pixelsPerUnit: number): TurnStrip[];
+declare function flatTurn(transform: UiTransform): number;
+declare function turnsWithPerspective(transform: UiTransform | undefined): boolean;
+declare function unturnPoint(transform: UiTransform, x: number, y: number, out: {
+  x: number;
+  y: number;
+}): boolean;
 declare function parseTransform(value: unknown): UiTransform | undefined;
 declare function transformsEqual(a: UiTransform, b: UiTransform): boolean;
 declare function transformIsIdentity(transform: UiTransform): boolean;
@@ -10115,6 +10167,7 @@ export {
   defaultMotion,
   defaultShapes,
   defineMotion,
+  depthDivisor,
   DirtyFlags,
   DisplayGradient,
   displayListDraws,
@@ -10129,6 +10182,7 @@ export {
   findEnvironmentKey,
   fitBorderRadius,
   FixedMetricsOptions,
+  flatTurn,
   FontMetrics,
   fr,
   FrameDamageStats,
@@ -10246,6 +10300,12 @@ export {
   transformIsIdentity,
   transformsEqual,
   transitionFor,
+  turnBox,
+  turnPoint,
+  turnsInDepth,
+  TurnStrip,
+  turnStrips,
+  turnsWithPerspective,
   tween,
   UI_SUBGRID_AXES,
   UiAlignment,
@@ -10341,6 +10401,7 @@ export {
   UiTweenOptions,
   UiVerticalAlign,
   uniformBorderRadius,
+  unturnPoint,
   validateGradient,
   validateSubgrid,
   WebGPUCanvasHost,

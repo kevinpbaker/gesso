@@ -221,6 +221,34 @@ describe('a motion through several stops (keyframes)', () => {
     expect(opacityOf(node)).toBe(1);
   });
 
+  it('turns in depth by keyframes, with the perspective it is seen from', () => {
+    const animations = new AnimationDriver();
+    const clock = new UiClock();
+    // HighGuide's spinner: perspective(224px), rotateY 0 to -65deg at 10% to 2880deg at 90%.
+    const node = mountFrames(animations, clock, {
+      state: keyframes(
+        [
+          { at: 0, rotateY: 0, perspective: 224 },
+          { at: 0.1, rotateY: (-65 * Math.PI) / 180 },
+          { at: 0.9, rotateY: 16 * Math.PI },
+          // A channel a stop leaves out goes to rest: the eye is named at both ends, so it stays.
+          { at: 1, rotateY: 16 * Math.PI, perspective: 224 }
+        ],
+        { repeat: true }
+      ),
+      duration: 3000,
+      easing: linear
+    });
+    animations.advance(1000);
+    clock.speed = 0;
+    clock.holding = true;
+    clock.seek(1300);
+    animations.advance(5000);
+    const turned = node.properties.get('transform') as { rotateY?: number; perspective?: number };
+    expect(turned.rotateY).toBeCloseTo((-65 * Math.PI) / 180, 5);
+    expect(turned.perspective).toBe(224);
+  });
+
   it('carries a channel a stop leaves out from where it is to rest', () => {
     const animations = new AnimationDriver();
     const clock = new UiClock();

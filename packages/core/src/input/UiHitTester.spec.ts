@@ -126,6 +126,29 @@ describe('UiHitTester', () => {
       expect(tester.hitTest(250, 150)).toBeNull();
     });
 
+    it('hits a node turned in depth where it is drawn, its far side shrunk by the perspective', () => {
+      const h = new InputTestHarness();
+      // 100 square, turned 60deg about its middle column, seen from 200 away: the right edge turns away.
+      const box = h.node('box', UiNodeType.Box, {
+        width: 100,
+        height: 100,
+        transform: { x: 50, y: 50, rotateY: Math.PI / 3, perspective: 200 }
+      });
+      h.add(h.root, box);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      const tester = h.createHitTester();
+      // Its right edge: u = 50, w = 1 + 50·sin60/200 ≈ 1.2165, drawn at x = 50 + 25/w ≈ 70.55, 50/w ≈ 41.1 high.
+      const hit = tester.hitTest(68, 50);
+      expect(hit?.node).toBe(box);
+      expect(hit!.localX).toBeGreaterThan(90);
+      // Past the turned right edge, and above its shrunk far corner, nothing.
+      expect(tester.hitTest(75, 50)).toBeNull();
+      expect(tester.hitTest(69, 5)).toBeNull();
+      // The near side reaches past its flat box.
+      expect(tester.hitTest(50 - 25 / (1 - (50 * Math.sin(Math.PI / 3)) / 200) + 1, 50)?.node).toBe(box);
+    });
+
     it('hits a rotated node around its top-left corner', () => {
       const h = new InputTestHarness();
       const box = h.node('box', UiNodeType.Box, {

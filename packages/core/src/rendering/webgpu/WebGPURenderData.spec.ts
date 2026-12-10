@@ -330,6 +330,37 @@ describe('buildRenderList transforms', () => {
     expect(screenBox(list, 0)).toEqual({ x: 10, y: 10, width: 50, height: 50 });
   });
 
+  it('draws a depth turn with a perspective in strips, each cut by a clip and placed by its own transform', () => {
+    const h = new RenderHarness();
+    const root = h.graph.root;
+    const node = box(h, 'box', { width: 112, height: 112, backgroundColor: '#f00', transform: { x: 56, y: 56, rotateY: (-65 * Math.PI) / 180, perspective: 224 } });
+    h.graph.appendChild(root, node);
+    const list = layoutAndBuild(h, root);
+    const count = list.instanceData.length / INSTANCE_STRIDE_FLOATS;
+    expect(count).toBeGreaterThan(4);
+    const clips = new Set<number>();
+    const heights: number[] = [];
+    for (let at = 0; at < count; at++) {
+      const inst = readInstance(list, at);
+      clips.add(inst.clipIndex);
+      heights.push(inst.transform[3]);
+      expect(readClip(list, inst.clipIndex).width).toBeLessThan(112);
+    }
+    // One clip per strip, and the near side drawn taller than the far one.
+    expect(clips.size).toBe(count);
+    expect(Math.max(...heights)).toBeGreaterThan(1);
+    expect(Math.min(...heights)).toBeLessThan(1);
+  });
+
+  it('folds a depth turn seen straight on into the scale across', () => {
+    const h = new RenderHarness();
+    const root = h.graph.root;
+    h.graph.appendChild(root, box(h, 'box', { width: 50, height: 50, backgroundColor: '#f00', transform: { rotateY: Math.PI / 3 } }));
+    const inst = readInstance(layoutAndBuild(h, root), 0);
+    expect(inst.transform[0]).toBeCloseTo(0.5, 9);
+    expect(inst.transform[3]).toBe(1);
+  });
+
   it('encodes a scale transform', () => {
     const h = new RenderHarness();
     const root = h.graph.root;

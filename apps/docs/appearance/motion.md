@@ -233,6 +233,41 @@ and forth, and a settled one draws where it ends. Keyframes are timed,
 so a `spring` given with them is not used. Under reduced motion they
 land on the last stop, unless `reducedMotion: 'keep'`.
 
+### Turning in depth: `rotateY` and `perspective`
+
+A state can turn a node about its vertical axis, as CSS's `rotateY`,
+and say how far the eye is, as its `perspective()`. HighGuide's spinner
+is `perspective(224px) rotateY(…)` in keyframes:
+
+```ts
+motion({
+  state: keyframes(
+    [
+      { at: 0, rotateY: 0, perspective: 224 },
+      { at: 0.1, rotateY: (-65 * Math.PI) / 180 },
+      { at: 0.9, rotateY: 16 * Math.PI },
+      { at: 1, rotateY: 16 * Math.PI, perspective: 224 }
+    ],
+    { repeat: true }
+  ),
+  duration: 3000
+});
+```
+
+The turn is about the node's centre, as `rotate` is, and is applied
+before the scale and rotation. With no `perspective` it is seen straight
+on: a squeeze to the cosine of the turn, mirrored past a quarter turn.
+With one, the far edge is drawn smaller and the near edge larger. Name
+`perspective` at the last stop as well as the first: a channel a stop
+leaves out goes to rest, and an eye at rest is none. The same two
+fields are on `transform` (`{ x, y, rotateY, perspective }`, the pivot
+in `x` and `y`). Both renderers draw it, and a press lands where the
+turned node is drawn. A transform's matrix in either renderer is
+affine and a perspective is not, so a node turned with one is drawn in
+strips about two device pixels wide, each exact at its middle; its
+subtree is drawn once per strip, so keep what turns small, as a
+spinner is.
+
 ## FLIP on reorder
 
 Nothing declares where a reordered row animates from, because the

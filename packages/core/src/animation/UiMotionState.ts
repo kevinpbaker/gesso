@@ -36,6 +36,13 @@ export interface MotionState {
   readonly scaleY?: number;
   /** Radians, about the node's centre. */
   readonly rotate?: number;
+  /**
+   * A turn about the vertical axis through the node's centre, in
+   * radians: CSS's `rotateY`. Seen straight on unless `perspective` is given.
+   */
+  readonly rotateY?: number;
+  /** How far the eye is, in logical pixels, for `rotateY`: CSS's `perspective(224px)`. */
+  readonly perspective?: number;
 }
 
 /**
@@ -49,7 +56,7 @@ export interface MotionState {
  */
 export type MotionStateInput = MotionState | readonly MotionState[];
 
-/** The six channels a motion state drives, all resolved. */
+/** The channels a motion state drives, all resolved. */
 export interface ResolvedMotionState {
   readonly opacity: number;
   readonly x: number;
@@ -57,6 +64,9 @@ export interface ResolvedMotionState {
   readonly scaleX: number;
   readonly scaleY: number;
   readonly rotate: number;
+  readonly rotateY: number;
+  /** 0 for none. */
+  readonly perspective: number;
 }
 
 /** Where an element sits when nothing is animating it. */
@@ -66,11 +76,13 @@ export const MOTION_REST: ResolvedMotionState = {
   y: 0,
   scaleX: 1,
   scaleY: 1,
-  rotate: 0
+  rotate: 0,
+  rotateY: 0,
+  perspective: 0
 };
 
 /** The channel names, for anything that has to walk them. */
-export const MOTION_CHANNELS = ['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotate'] as const;
+export const MOTION_CHANNELS = ['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotate', 'rotateY', 'perspective'] as const;
 
 export type MotionChannel = (typeof MOTION_CHANNELS)[number];
 
@@ -93,6 +105,8 @@ export function resolveMotionState(input: MotionStateInput | null | undefined): 
   let scaleX = MOTION_REST.scaleX;
   let scaleY = MOTION_REST.scaleY;
   let rotate = MOTION_REST.rotate;
+  let rotateY = MOTION_REST.rotateY;
+  let perspective = MOTION_REST.perspective;
   for (const state of states) {
     if (state === null || state === undefined) {
       continue;
@@ -110,8 +124,10 @@ export function resolveMotionState(input: MotionStateInput | null | undefined): 
     scaleX = state.scaleX ?? scaleX;
     scaleY = state.scaleY ?? scaleY;
     rotate = state.rotate ?? rotate;
+    rotateY = state.rotateY ?? rotateY;
+    perspective = state.perspective ?? perspective;
   }
-  return { opacity, x, y, scaleX, scaleY, rotate };
+  return { opacity, x, y, scaleX, scaleY, rotate, rotateY, perspective };
 }
 
 /** Whether a resolved state is rest, to a pixel nobody can see. */
@@ -122,7 +138,8 @@ export function isMotionRest(state: ResolvedMotionState): boolean {
     Math.abs(state.y) < 0.01 &&
     Math.abs(state.scaleX - 1) < 1e-4 &&
     Math.abs(state.scaleY - 1) < 1e-4 &&
-    Math.abs(state.rotate) < 1e-5
+    Math.abs(state.rotate) < 1e-5 &&
+    Math.abs(state.rotateY ?? 0) < 1e-5
   );
 }
 
@@ -296,6 +313,8 @@ export function keyframeChannels(stop: MotionState): Partial<Record<MotionChanne
   if (stop.scaleX !== undefined) named.scaleX = stop.scaleX;
   if (stop.scaleY !== undefined) named.scaleY = stop.scaleY;
   if (stop.rotate !== undefined) named.rotate = stop.rotate;
+  if (stop.rotateY !== undefined) named.rotateY = stop.rotateY;
+  if (stop.perspective !== undefined) named.perspective = stop.perspective;
   return named;
 }
 

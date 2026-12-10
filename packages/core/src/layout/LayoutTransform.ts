@@ -1,6 +1,6 @@
 import type { LayoutRecord } from './LayoutRecord';
 import type { UiNode } from '../graph/UiNode';
-import { parseTransform } from '../properties/UiTransform';
+import { parseTransform, turnPoint, unturnPoint } from '../properties/UiTransform';
 
 export interface Transform {
   x: number;
@@ -69,6 +69,9 @@ export function hasTransformedChain(node: UiNode | null): boolean {
   return false;
 }
 
+/** Scratch for the depth turn's points. */
+const turned = { x: 0, y: 0 };
+
 /**
  * Carries points in a node's record space out to its parent's: through
  * its transform (unless `withTransform` is false), then its sticky
@@ -92,8 +95,10 @@ export function transformPointsOut(
     if (transform !== undefined) {
       const originX = record.x + transform.x;
       const originY = record.y + transform.y;
-      const dx = (x - originX) * transform.scaleX;
-      const dy = (y - originY) * transform.scaleY;
+      // The depth turn first (rotateY), about the pivot; then scale and rotation.
+      turnPoint(transform, x - originX, y - originY, turned);
+      const dx = turned.x * transform.scaleX;
+      const dy = turned.y * transform.scaleY;
       const cos = Math.cos(transform.rotation);
       const sin = Math.sin(transform.rotation);
       x = originX + dx * cos - dy * sin + transform.translateX;
@@ -123,8 +128,16 @@ export function transformPointsIn(node: UiNode, record: LayoutRecord, points: Fl
       const dy = y - transform.translateY - originY;
       const cos = Math.cos(transform.rotation);
       const sin = Math.sin(transform.rotation);
-      x = (dx * cos + dy * sin) / transform.scaleX + originX;
-      y = (-dx * sin + dy * cos) / transform.scaleY + originY;
+      const flatX = (dx * cos + dy * sin) / transform.scaleX;
+      const flatY = (-dx * sin + dy * cos) / transform.scaleY;
+      // Back through the depth turn; a point no part of the node is drawn at stays where it is, far off the node.
+      if (unturnPoint(transform, flatX, flatY, turned)) {
+        x = turned.x + originX;
+        y = turned.y + originY;
+      } else {
+        x = Number.POSITIVE_INFINITY;
+        y = Number.POSITIVE_INFINITY;
+      }
     }
     points[i] = x;
     points[i + 1] = y;

@@ -5,7 +5,7 @@ import { isPaintVisible, paintStateOf } from './PaintState';
 import type { PaintState } from './PaintState';
 import { decorationRect } from './Decorations';
 import { snapScroll } from './ScrollSnap';
-import { parseTransform, type UiTransform } from '../properties/UiTransform';
+import { parseTransform, type UiTransform, flatTurn } from '../properties/UiTransform';
 
 /**
  * Group opacity: `opacity` composites a node and its subtree as one
@@ -285,8 +285,10 @@ function ownTransform(rec: LayoutRecord, t: UiTransform): Matrix {
   const originY = rec.y + t.y;
   const cos = Math.cos(t.rotation);
   const sin = Math.sin(t.rotation);
-  const a = cos * t.scaleX;
-  const b = sin * t.scaleX;
+  // A depth turn seen straight on is a squeeze across; one with a perspective is about as wide as its flat self.
+  const across = t.scaleX * flatTurn(t);
+  const a = cos * across;
+  const b = sin * across;
   const c = -sin * t.scaleY;
   const d = cos * t.scaleY;
   return [

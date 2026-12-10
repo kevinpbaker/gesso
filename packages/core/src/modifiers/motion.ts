@@ -139,6 +139,8 @@ class MotionComposer {
     let scaleX = 1;
     let scaleY = 1;
     let rotate = 0;
+    let rotateY = 0;
+    let perspective = 0;
     for (const { state } of this.layers.values()) {
       opacity *= state.opacity;
       x += state.x;
@@ -146,8 +148,11 @@ class MotionComposer {
       scaleX *= state.scaleX;
       scaleY *= state.scaleY;
       rotate += state.rotate;
+      rotateY += state.rotateY;
+      // The nearest eye any layer asks for.
+      perspective = state.perspective > 0 && (perspective === 0 || state.perspective < perspective) ? state.perspective : perspective;
     }
-    const rest = isMotionRest({ opacity, x, y, scaleX, scaleY, rotate });
+    const rest = isMotionRest({ opacity, x, y, scaleX, scaleY, rotate, rotateY, perspective });
     for (const { host } of this.layers.values()) {
       if (rest) {
         // Back at rest, the overrides are dropped rather than written
@@ -166,7 +171,8 @@ class MotionComposer {
         translateY: y,
         scaleX,
         scaleY,
-        rotation: rotate
+        rotation: rotate,
+        ...(rotateY === 0 ? {} : { rotateY, ...(perspective > 0 ? { perspective } : {}) })
       });
       host.set('opacity', opacity);
     }
@@ -240,7 +246,9 @@ export class MotionLayer {
       y: cellFor('y'),
       scaleX: cellFor('scaleX'),
       scaleY: cellFor('scaleY'),
-      rotate: cellFor('rotate')
+      rotate: cellFor('rotate'),
+      rotateY: cellFor('rotateY'),
+      perspective: cellFor('perspective')
     };
     composer.add(this.key, host);
   }
@@ -958,7 +966,9 @@ class SharedElementController {
       y: from.y + from.height / 2 - (box.y + box.height / 2),
       scaleX,
       scaleY: uniform ? scaleX : scaleY,
-      rotate: 0
+      rotate: 0,
+      rotateY: 0,
+      perspective: 0
     };
     // The transform lands *this* frame — `onLayout` runs after the boxes
     // are final and before anything paints from them — so the element is

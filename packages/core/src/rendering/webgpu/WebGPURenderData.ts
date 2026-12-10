@@ -41,6 +41,7 @@ import { gradientPaint, MAX_GRADIENT_STOPS, type ResolvedGradient } from '../../
 import { BOX_SHADOW_BLUR_REACH } from '../../properties/UiBoxShadow';
 import type { PaintState } from '../PaintState';
 import { normalizeColor } from '../../properties/UiColor';
+import { flatTurn, turnStrips, turnsWithPerspective, type TurnStrip, type UiTransform } from '../../properties/UiTransform';
 import { LABEL_PADDING_X, labelOrigin, type OverlayShape } from '../OverlayShapes';
 import { decorationColor, decorationRect, hasDecorationPhase, type DecorationShape } from '../Decorations';
 import { paintPictures } from '../PaintPicture';
@@ -776,6 +777,43 @@ export function buildRenderList(
     }
   }
 
+  /** The node drawn a strip at a time now, and its strip (`visitTurned`); null while none is. */
+  let turning: { readonly node: UiNode; readonly strip: TurnStrip } | null = null;
+
+  /**
+   * A node turned in depth with a perspective, drawn as its strips, as
+   * Canvas2D draws it: the whole node once per strip, each cut to its
+   * columns by a clip in the chain, and placed where the turn draws them.
+   * An instance's transform is affine and a perspective is not; within a
+   * strip it nearly is.
+   */
+  function visitTurned(node: UiNode, rec: LayoutRecord, transform: UiTransform, sticky: boolean, lifted: boolean): void {
+    const baseCtm = sticky ? translateTransform(state.ctm, rec.stickyOffsetX, rec.stickyOffsetY) : state.ctm;
+    // The node's transform with no turn: the space its strips are cut in, about the pivot.
+    const flat = multiplyTransform(baseCtm, buildOwnTransform(rec, { ...transform, rotateY: 0 }));
+    const inverse = invertTransform(flat);
+    if (inverse === null) {
+      return;
+    }
+    const originX = rec.x + transform.x;
+    const originY = rec.y + transform.y;
+    const pixelsPerUnit = Math.hypot(flat[0], flat[1]) * dpr;
+    const outer = turning;
+    const outerRounded = state.rounded;
+    try {
+      for (const strip of turnStrips(transform, rec.extentMinX - originX, rec.extentMaxX - originX, pixelsPerUnit)) {
+        state.rounded = clipData.length / CLIP_STRIDE_FLOATS;
+        const band = { x: originX + strip.x0, y: originY - TURN_REACH, width: strip.x1 - strip.x0, height: 2 * TURN_REACH };
+        pushClip(clipData, band, SQUARE, outerRounded, inverse);
+        turning = { node, strip };
+        visit(node, lifted);
+      }
+    } finally {
+      turning = outer;
+      state.rounded = outerRounded;
+    }
+  }
+
   function visit(node: UiNode, lifted = false): void {
     const rec = layout.recordFor(node);
     if (rec === undefined) {
@@ -819,6 +857,10 @@ export function buildRenderList(
     }
 
     const paint = paintStateOf(node);
+    if (paint.hasTransform && turning?.node !== node && turnsWithPerspective(paint.transform)) {
+      visitTurned(node, rec, { ...paint.transform }, sticky, lifted);
+      return;
+    }
     // An opacity group that paints more than once is drawn into a layer
     // of its own and blended once (`GroupOpacity.ts`). Inside it the
     // subtree draws at full strength and under none of its ancestors'
@@ -833,7 +875,9 @@ export function buildRenderList(
     // A sticky node (and its children) is shifted to its scroll
     // container's edge; the record keeps the flow position.
     const baseCtm = sticky ? translateTransform(state.ctm, rec.stickyOffsetX, rec.stickyOffsetY) : state.ctm;
-    const nodeCtm = paint.hasTransform ? multiplyTransform(baseCtm, buildOwnTransform(rec, paint.transform)) : baseCtm;
+    const nodeCtm = paint.hasTransform
+      ? multiplyTransform(baseCtm, turning?.node === node ? stripTransform(rec, paint.transform, turning.strip) : buildOwnTransform(rec, paint.transform))
+      : baseCtm;
     // The node's box on device pixels, as Canvas2D snaps it; see
     // `PixelSnap.ts`. Read by the clip, background and border below,
     // all before the walk reaches the children that reuse the scratch.
@@ -1996,18 +2040,7 @@ function pushTextured(
   return at / TEXTURED_STRIDE_FLOATS;
 }
 
-function buildOwnTransform(
-  rec: LayoutBox,
-  local: {
-    x: number;
-    y: number;
-    translateX: number;
-    translateY: number;
-    scaleX: number;
-    scaleY: number;
-    rotation: number;
-  }
-): Affine {
+function buildOwnTransform(rec: LayoutBox, local: UiTransform): Affine {
   const originX = rec.x + local.x;
   const originY = rec.y + local.y;
 
@@ -2018,14 +2051,36 @@ function buildOwnTransform(
   // matching the Canvas2D renderer's translate sequence. Pre-composing
   // a translation only adds to the translation column, which is why it
   // costs two additions rather than a matrix multiply.
-  const m00 = cos * local.scaleX;
-  const m01 = sin * local.scaleX;
+  // A depth turn seen straight on is a squeeze across, innermost (`flatTurn`).
+  const across = local.scaleX * flatTurn(local);
+  const m00 = cos * across;
+  const m01 = sin * across;
   const m10 = -sin * local.scaleY;
   const m11 = cos * local.scaleY;
   const tx = originX - originX * m00 - originY * m10 + local.translateX;
   const ty = originY - originX * m01 - originY * m11 + local.translateY;
 
   return [m00, m01, m10, m11, tx, ty];
+}
+
+/** How far up and down a turned node's strip is cut: further than anything is drawn. */
+const TURN_REACH = 1e6;
+
+/** A strip's clip has square corners. */
+const SQUARE = { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
+
+/**
+ * A node's own transform with one strip of its depth turn for the turn:
+ * `buildOwnTransform` with no turn, after the strip's map about the
+ * pivot (`x = tx + sx · u`, `y = k · v`).
+ */
+function stripTransform(rec: LayoutBox, local: UiTransform, strip: TurnStrip): Affine {
+  const originX = rec.x + local.x;
+  const originY = rec.y + local.y;
+  const flat = buildOwnTransform(rec, { ...local, rotateY: 0 });
+  // T(origin) · strip · T(-origin), in the node's record space.
+  const turn: Affine = [strip.sx, 0, 0, strip.k, originX + strip.tx - strip.sx * originX, originY - strip.k * originY];
+  return multiplyTransform(flat, turn);
 }
 
 export function multiplyTransform(a: Affine, b: Affine): Affine {

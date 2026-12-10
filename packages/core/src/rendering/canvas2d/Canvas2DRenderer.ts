@@ -75,7 +75,15 @@ import { damageGroups, FrameDamage, placeThrough, SPILL, type FrameDamageStats }
 import { UiFrame } from '../../scheduler/UiFrame';
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import { layerRegion, opacityNeedsLayer } from '../GroupOpacity';
-import { parseTransform, type UiTransform } from '../../properties/UiTransform';
+import {
+  flatTurn,
+  parseTransform,
+  turnsInDepth,
+  turnStrips,
+  turnsWithPerspective,
+  type TurnStrip,
+  type UiTransform
+} from '../../properties/UiTransform';
 import type { LayerCanvasFactory, LayerPlacement, LayerRect, ScrollLayer, ScrollLayerStats } from './ScrollLayers';
 
 export interface Canvas2DRendererOptions {
@@ -1334,6 +1342,13 @@ export class Canvas2DRenderer implements UiRenderer {
     // doesn't clip lets an absolute child stand anywhere.
     if (cull && !this.extentVisible(node, rec)) {
       return;
+    }
+    if (this.turning?.node !== node) {
+      const turn = parseTransform(node.properties.get('transform'));
+      if (turnsWithPerspective(turn)) {
+        this.renderTurned(node, rec, turn!, context, ctx, cull, lifted);
+        return;
+      }
     }
     if (
       (this.tileMode || this.surfaceCamera !== null) &&
@@ -4336,7 +4351,37 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   private applyTransform(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
+    const turning = this.turning;
+    if (turning !== null && turning.rec === rec) {
+      applyStripTo(ctx, rec, paint.transform, turning.strip);
+      return;
+    }
     applyTransformTo(ctx, rec, paint.transform);
+  }
+
+  /** The node drawn a strip at a time now, and its strip (`renderTurned`); null while none is. */
+  private turning: { readonly node: UiNode; readonly rec: LayoutRecord; readonly strip: TurnStrip } | null = null;
+
+  /**
+   * A node turned in depth with a perspective (`rotateY` and
+   * `perspective` in its transform), drawn as its strips: the whole
+   * node once per strip, each cut to its columns and placed where the
+   * turn draws them. A canvas's transforms are affine and a perspective
+   * is not; within a strip it nearly is.
+   */
+  private renderTurned(node: UiNode, rec: LayoutRecord, transform: UiTransform, context: RenderContext, ctx: Canvas2DContext, cull: boolean, lifted: boolean): void {
+    const originX = rec.x + transform.x;
+    const m = ctx.getTransform?.();
+    const pixelsPerUnit = Math.hypot(m?.a ?? this.surface.dpr, m?.b ?? 0) * Math.abs(transform.scaleX);
+    const outer = this.turning;
+    try {
+      for (const strip of turnStrips(transform, rec.extentMinX - originX, rec.extentMaxX - originX, pixelsPerUnit)) {
+        this.turning = { node, rec, strip };
+        this.renderNode(node, context, ctx, cull, lifted);
+      }
+    } finally {
+      this.turning = outer;
+    }
   }
 
   /**
@@ -4394,7 +4439,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const raw = node.properties.get('transform');
     const transform = raw === undefined ? undefined : parseTransform(raw);
     if (transform !== undefined) {
-      if (transform.rotation !== 0) {
+      if (transform.rotation !== 0 || turnsInDepth(transform)) {
         return true;
       }
       // Drawn at translate + origin + scale·(p − origin), as \`applyTransform\` places it.
@@ -4486,7 +4531,7 @@ export class Canvas2DRenderer implements UiRenderer {
     let originY = 0;
     if (paint.hasTransform) {
       const transform = paint.transform;
-      if (transform.rotation !== 0 || !(transform.scaleX > 0) || !(transform.scaleY > 0)) {
+      if (transform.rotation !== 0 || turnsInDepth(transform) || !(transform.scaleX > 0) || !(transform.scaleY > 0)) {
         return false;
       }
       shiftX += transform.translateX;
@@ -4778,11 +4823,45 @@ function applyTransformTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: Ui
   if (transform.rotation !== 0) {
     ctx.rotate(transform.rotation);
   }
-  if (transform.scaleX !== 1 || transform.scaleY !== 1) {
-    ctx.scale(transform.scaleX, transform.scaleY);
+  // A depth turn seen straight on is a squeeze across, innermost; one with a perspective is drawn a strip at a
+  // time (`renderTurned`), each strip's map from `applyStripTo`.
+  const across = transform.scaleX * flatTurn(transform);
+  if (across !== 1 || transform.scaleY !== 1) {
+    ctx.scale(across, transform.scaleY);
   }
   ctx.translate(-originX, -originY);
 }
+
+/**
+ * Moves a context as `applyTransformTo` does, with a depth turn's strip
+ * for the turn: what lies across the strip is drawn where the turn puts
+ * it, and the context cut to the strip, so the strips together draw the
+ * turned node.
+ */
+function applyStripTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: UiTransform, strip: TurnStrip): void {
+  const originX = rec.x + transform.x;
+  const originY = rec.y + transform.y;
+  if (transform.translateX !== 0 || transform.translateY !== 0) {
+    ctx.translate(transform.translateX, transform.translateY);
+  }
+  ctx.translate(originX, originY);
+  if (transform.rotation !== 0) {
+    ctx.rotate(transform.rotation);
+  }
+  if (transform.scaleX !== 1 || transform.scaleY !== 1) {
+    ctx.scale(transform.scaleX, transform.scaleY);
+  }
+  // In the turned space, about the pivot: the strip's columns.
+  ctx.beginPath();
+  ctx.rect(strip.x0, -TURN_REACH, strip.x1 - strip.x0, 2 * TURN_REACH);
+  ctx.clip();
+  ctx.translate(strip.tx, 0);
+  ctx.scale(strip.sx, strip.k);
+  ctx.translate(-originX, -originY);
+}
+
+/** How far up and down a turned node's strip is cut: further than anything is drawn. */
+const TURN_REACH = 1e6;
 
 /** Device pixels per content unit a surface's tiles are sharp at: half an octave a step, never below the camera's own scale. */
 function sharpLevel(camera: SurfaceMatrix): number {
