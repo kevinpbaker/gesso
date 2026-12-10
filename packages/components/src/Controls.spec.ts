@@ -297,6 +297,23 @@ describe('TextInput', () => {
     expect(record.description).toBe('We only use it to sign you in.');
   });
 
+  it('starts again from a starting value the parent gives later, as a design tool’s next step does', () => {
+    // Play gives a field already on the screen the next step's inputs: the PIN a step has typed.
+    const typed$ = new BehaviorSubject<string | undefined>(undefined);
+    const ui = mount(createComponent(TextInput, { label: 'PIN', defaultValue: typed$ }));
+    expect(ui.recordFor('textbox').valueText ?? '').toBe('');
+    typed$.next('1234');
+    ui.frame();
+    expect(ui.recordFor('textbox').valueText).toBe('1234');
+    // What a person types after it stays theirs, and nothing given again leaves it.
+    ui.fireEvent.focus(ui.getByRole('textbox'));
+    ui.fireEvent.keyDown('End');
+    ui.fireEvent.type('5');
+    typed$.next(undefined);
+    ui.frame();
+    expect(ui.recordFor('textbox').valueText).toBe('12345');
+  });
+
   it('keeps a hidden label as its name, and draws none', () => {
     const ui = mount(createComponent(TextInput, { label: 'Search stacks', placeholder: 'Search', labelHidden: true }));
 

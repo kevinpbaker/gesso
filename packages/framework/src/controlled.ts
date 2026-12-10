@@ -45,7 +45,8 @@ export interface ControlledOptions<T> {
  *
  * A `value` with no `onChange` beside it has nobody to own it, so it is
  * where the control starts, and the control owns it from there; a new
- * value from the parent starts it again. A screen written as a picture
+ * value from the parent starts it again, as does a new starting value
+ * while the parent owns nothing. A screen written as a picture
  * of a moment, `<Switch checked={true} />`, is then one a person can
  * use: the design tool's Play mode runs mocks written exactly so, and a
  * value that only the parent may change is what `readOnly` and
@@ -87,6 +88,14 @@ export function controlled<T>(options: ControlledOptions<T>): ControlledValue<T>
       own.value = value;
     } else if (isControlled) {
       own.value = fallback;
+    }
+  });
+  // A later starting value starts it again too, while the parent owns nothing: the same Play gives a field already on
+  // the screen a step's `default*`, the PIN or password the step has typed, which was dropped once mounted. Nothing
+  // given again leaves what it holds.
+  initial.pipe(skip(1)).subscribe(value => {
+    if (value !== undefined && source.value === undefined) {
+      own.value = value;
     }
   });
   return {
