@@ -4652,7 +4652,8 @@ declare const enum CommandKind {
   Glyphs = 1,
   Image = 2,
   BeginLayer = 3,
-  EndLayer = 4
+  EndLayer = 4,
+  Backdrop = 5
 }
 type Affine = [number, number, number, number, number, number];
 interface ScissorRect {
@@ -4691,8 +4692,17 @@ interface EndLayerCommand {
   kind: CommandKind.EndLayer;
   instance: number | null;
   scissor: ScissorRect | null;
+  blur: number;
+  region: ScissorRect;
 }
-type RenderCommand = PrimitiveCommand | GlyphCommand | ImageCommand | BeginLayerCommand | EndLayerCommand;
+interface BackdropCommand {
+  kind: CommandKind.Backdrop;
+  instance: number;
+  scissor: ScissorRect | null;
+  blur: number;
+  region: ScissorRect;
+}
+type RenderCommand = PrimitiveCommand | GlyphCommand | ImageCommand | BeginLayerCommand | EndLayerCommand | BackdropCommand;
 interface TextRunDraw {
   text: string;
   font: string;
@@ -4720,6 +4730,7 @@ interface RenderList {
   lifted: UiNode[];
   liftedNodes: UiNode[];
   boundaryLifted: boolean;
+  blurs: number;
 }
 interface PartialBuild {
   cull: CullRect;
@@ -10114,6 +10125,11 @@ declare class WebGPURenderer implements UiRenderer {
   private cachedInstanceLength;
   private readonly viewUniform;
   private groupLayers;
+  private blurPipeline;
+  private blurSampler;
+  private blurLayers;
+  private blurUniforms;
+  private blurred;
   private kept;
   private clearPipeline;
   private readonly damage;
@@ -10138,6 +10154,8 @@ declare class WebGPURenderer implements UiRenderer {
   private draw;
   private keptFrame;
   private groupLayer;
+  private blurLayer;
+  private blurPass;
   private takeCapture;
   private clearFrame;
   resize(width: number, height: number, dpr?: number): void;

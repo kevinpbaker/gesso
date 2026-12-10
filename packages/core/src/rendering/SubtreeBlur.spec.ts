@@ -5,10 +5,11 @@ import type { UiNode } from '../graph/UiNode';
 import { Constraints } from '../layout/LayoutTypes';
 import { RenderHarness } from './RenderTestUtils';
 import type { RecordedCall } from './RenderTestUtils';
+import { buildRenderList, CommandKind, type EndLayerCommand } from './webgpu/WebGPURenderData';
 
 /**
  * `blur` on anything but a `paint` element: the node and everything in it, blurred, as CSS's `filter: blur()` draws
- * HighGuide's not-signed-up hero. Canvas2D draws the subtree into a layer and draws the layer back through the blur.
+ * HighGuide's not-signed-up hero. Both backends draw the subtree into a layer and the layer back through the blur.
  */
 function box(h: RenderHarness, id: string, props: Record<string, unknown>): UiNode {
   const node = h.createNode(id, UiNodeType.Box);
@@ -65,5 +66,29 @@ describe('a blurred subtree in Canvas2D', () => {
     h.context.calls.length = 0;
     h.renderer.render(root, { layout: h.engine, text: h.measurer, now: 0 });
     expect(h.groupLayers.size).toBe(0);
+  });
+});
+
+describe('a blurred subtree in WebGPU', () => {
+  it('draws it into a layer, blurred by the radius in device pixels as it is blended', () => {
+    const h = new RenderHarness(300, 200, 2);
+    const { root } = scene(h, { blur: 10 });
+    const list = buildRenderList(root, h.engine, h.measurer, 300, 200, 2, 0);
+    const kinds = list.commands.map(command => command.kind);
+    expect(kinds).toContain(CommandKind.BeginLayer);
+    const end = list.commands.find(command => command.kind === CommandKind.EndLayer) as EndLayerCommand;
+    expect(end.blur).toBe(20);
+    expect(end.instance).not.toBeNull();
+    // The region the blur reads and writes takes in its spread: 31 pixels each way, at twice the pixels.
+    expect(end.region.x).toBeLessThanOrEqual((50 - 31) * 2);
+    expect(end.region.x + end.region.width).toBeGreaterThanOrEqual((150 + 31) * 2);
+    expect(list.blurs).toBe(1);
+  });
+
+  it('opens no layer without it', () => {
+    const h = new RenderHarness(300, 200, 1);
+    const { root } = scene(h, {});
+    const list = buildRenderList(root, h.engine, h.measurer, 300, 200, 1, 0);
+    expect(list.commands.some(command => command.kind === CommandKind.BeginLayer)).toBe(false);
   });
 });

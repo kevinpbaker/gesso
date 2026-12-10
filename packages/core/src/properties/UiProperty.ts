@@ -2354,10 +2354,10 @@ export const UiProperties = {
   /**
    * Blurs, by a radius in logical pixels. A `paint` element's, or a
    * node drawing a `path`, its picture alone. Anything else, the node
-   * and everything in it, as CSS's `filter: blur()`: Canvas2D draws the
-   * subtree into a layer and draws the layer back through the blur,
-   * which spreads three times the radius past what it blurs. WebGPU
-   * draws it sharp. What lies behind a node is `backdropBlur`.
+   * and everything in it, as CSS's `filter: blur()`: both backends draw
+   * the subtree into a layer and draw the layer back through the blur,
+   * which spreads three times the radius past what it blurs. What lies
+   * behind a node is `backdropBlur`.
    */
   blur: defineProperty<number | undefined>({
     name: 'blur',
@@ -2374,11 +2374,11 @@ export const UiProperties = {
    * Not `blur`, which blurs the node's own picture. The node's own
    * background, drawn over the blurred backdrop, is what tints it, so a
    * frosted panel is a translucent `backgroundColor` with this beside
-   * it. Canvas2D draws it on the surface, and inside an opacity group,
-   * a scroll layer or a kept subtree, where what is behind is what of
-   * that layer is drawn under the node. WebGPU draws the node without
-   * the blur: what is behind shows through unblurred, and nothing else
-   * changes.
+   * it. Drawn on the surface, and inside an opacity group, a scroll
+   * layer or a kept subtree, where what is behind is what of that layer
+   * is drawn under the node. WebGPU copies it out of the texture it is
+   * drawing into and blurs it in two passes; a context that only
+   * records, to be drawn later, draws the node without the blur.
    */
   backdropBlur: defineProperty<number | undefined>({
     name: 'backdropBlur',

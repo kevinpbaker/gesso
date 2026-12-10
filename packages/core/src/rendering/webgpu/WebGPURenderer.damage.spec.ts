@@ -41,7 +41,7 @@ type MockBuffer = {
   unmap(): void;
   destroy(): void;
 };
-type MockPipeline = { kind: 'clear' | 'primitive' | 'other' };
+type MockPipeline = { kind: 'clear' | 'primitive' | 'blur' | 'other'; getBindGroupLayout?: () => object };
 
 function recordingDevice(log: Recorded): GPUDevice {
   const texture = (descriptor: GPUTextureDescriptor): GPUTexture => {
@@ -93,7 +93,10 @@ function recordingDevice(log: Recorded): GPUDevice {
           end: vi.fn()
         };
       },
-      copyTextureToTexture: () => log.presented++,
+      // A copy with an origin is a backdrop blur's, out of the kept frame; one without is the frame shown.
+      copyTextureToTexture: (source: GPUImageCopyTexture) => {
+        if (source.origin === undefined) log.presented++;
+      },
       copyTextureToBuffer: vi.fn(),
       finish: () => ({})
     };
@@ -116,11 +119,14 @@ function recordingDevice(log: Recorded): GPUDevice {
       submit: () => log.submits++,
       copyExternalImageToTexture: vi.fn()
     },
-    createShaderModule: () => ({}),
+    createShaderModule: (descriptor: GPUShaderModuleDescriptor) => ({ code: descriptor.code }),
     createBindGroupLayout: () => ({}),
     createPipelineLayout: () => ({}),
     createRenderPipeline: (descriptor: GPURenderPipelineDescriptor): MockPipeline => {
       const buffers = [...(descriptor.vertex.buffers ?? [])];
+      if ((descriptor.vertex.module as unknown as { code: string }).code.includes('struct Blur')) {
+        return { kind: 'blur', getBindGroupLayout: () => ({}) };
+      }
       if (buffers.length === 0) {
         return { kind: 'clear' };
       }
@@ -418,6 +424,14 @@ describe('WebGPU dirty rectangles', () => {
       expect(log.cleared).toEqual([WHOLE]);
       expect(log.presented).toBe(1);
     }
+
+    it('after a frame that drew a blur, which reads past what a frame drawn in part draws again', () => {
+      set(b, 'backdropBlur', 4);
+      frame();
+      set(a, 'backgroundColor', '#00ff00');
+      frame();
+      expectWhole();
+    });
 
     it('on a frame no one vouched for', () => {
       set(b, 'backgroundColor', '#00ff00');

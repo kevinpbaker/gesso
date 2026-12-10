@@ -7,6 +7,8 @@ import { initializeWebGPU } from './WebGPUDevice';
 import { WebGPUError } from './WebGPUError';
 import { boundingRect, damageGroups, FrameDamage, SPILL, type FrameDamageStats } from '../FrameDamage';
 import {
+  BLUR_UNIFORM_FLOATS,
+  createBlurPipeline,
   createClearPipeline,
   createFrameBindGroupLayout,
   createPrimitivePipeline,
@@ -69,9 +71,19 @@ export interface RenderHooks {
 const vertexBufferUsage = typeof GPUBufferUsage !== 'undefined' ? GPUBufferUsage.VERTEX : 0x20;
 const storageBufferUsage = typeof GPUBufferUsage !== 'undefined' ? GPUBufferUsage.STORAGE : 0x80;
 const copyDstBufferUsage = typeof GPUBufferUsage !== 'undefined' ? GPUBufferUsage.COPY_DST : 0x8;
+const uniformBufferUsage = typeof GPUBufferUsage !== 'undefined' ? GPUBufferUsage.UNIFORM : 0x40;
+/** A layer is also copied from, for a backdrop blur drawn inside it. */
 const layerTextureUsage =
   (typeof GPUTextureUsage !== 'undefined' ? GPUTextureUsage.RENDER_ATTACHMENT : 0x10) |
-  (typeof GPUTextureUsage !== 'undefined' ? GPUTextureUsage.TEXTURE_BINDING : 0x4);
+  (typeof GPUTextureUsage !== 'undefined' ? GPUTextureUsage.TEXTURE_BINDING : 0x4) |
+  (typeof GPUTextureUsage !== 'undefined' ? GPUTextureUsage.COPY_SRC : 0x1);
+/** A blur's scratch: copied into, drawn into, and sampled. */
+const blurTextureUsage =
+  (typeof GPUTextureUsage !== 'undefined' ? GPUTextureUsage.RENDER_ATTACHMENT : 0x10) |
+  (typeof GPUTextureUsage !== 'undefined' ? GPUTextureUsage.TEXTURE_BINDING : 0x4) |
+  (typeof GPUTextureUsage !== 'undefined' ? GPUTextureUsage.COPY_DST : 0x2);
+/** Past this many taps a side, a blur pass reads every few pixels. */
+const BLUR_TAPS = 32;
 
 /** Damage is drawn under its one bounding box when the box adds no more than this share of the surface to it. */
 const ONE_BOX_EXTRA = 0.25;
@@ -173,6 +185,15 @@ export class WebGPURenderer implements UiRenderer {
    * time a frame reaches that depth and again when the surface resizes.
    */
   private groupLayers: GroupLayer[] = [];
+  /** The pipeline a blur's two passes run through, and the sampler they read with; see `createBlurPipeline`. */
+  private blurPipeline: GPURenderPipeline | null = null;
+  private blurSampler: GPUSampler | null = null;
+  /** The two textures a blur runs through, at the surface's size: across into one, down into the other. */
+  private blurLayers: GroupLayer[] = [];
+  /** One uniform buffer for each blur pass a list has drawn so far, kept for the next. */
+  private blurUniforms: GPUBuffer[] = [];
+  /** Whether the last frame drew a blur, so this one is drawn whole; see `RenderList.blurs`. */
+  private blurred = false;
   /** The frame as last drawn; see `keptFrame`. */
   private kept: KeptFrame | null = null;
   /** Clears a frame's damage before it is drawn again. */
@@ -254,6 +275,10 @@ export class WebGPURenderer implements UiRenderer {
     this.primitives = createPrimitivePipeline(init.device, init.format, this.frameLayout);
     this.textured = createTexturedPipeline(init.device, init.format, this.frameLayout);
     this.clearPipeline = createClearPipeline(init.device, init.format);
+    this.blurPipeline = createBlurPipeline(init.device, init.format);
+    this.blurSampler = init.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    this.blurLayers = [];
+    this.blurUniforms = [];
     this.textures = new WebGPUTextureCache(init.device, this.textured);
     this.glyphPages = new WebGPUGlyphPages(init.device, this.textured, this.textCache.atlas);
     this.lost = false;
@@ -322,7 +347,10 @@ export class WebGPURenderer implements UiRenderer {
     if (this.options.dirtyRects === false) {
       this.damage.invalidate();
     }
-    const damage = this.damage.begin(root, context, dpr, width, height);
+    const begun = this.damage.begin(root, context, dpr, width, height);
+    // A blur reads past what it blurs, which a frame drawn in part need not have drawn again: drawn whole instead.
+    const damage = this.blurred && begun !== null && begun.length > 0 ? null : begun;
+    let blurs = 0;
     this.timing.prepare = 0;
     this.timing.upload = 0;
     this.timing.encode = 0;
@@ -349,6 +377,7 @@ export class WebGPURenderer implements UiRenderer {
         }
       }
       boundaryLifted ||= list.boundaryLifted;
+      blurs += list.blurs;
     };
     if (damage === null) {
       const list = this.build(root, context, null);
@@ -405,6 +434,9 @@ export class WebGPURenderer implements UiRenderer {
       mapCapture?.();
     }
     this.timing.encode += performance.now() - encodeStart;
+    if (damage === null || damage.length > 0) {
+      this.blurred = blurs > 0;
+    }
     this.damage.end(liftedNodes, boundaryLifted);
     this.hooks.onPrepareEnd?.(this.timing.prepare);
     this.hooks.onUploadEnd?.(this.timing.upload);
@@ -507,6 +539,8 @@ export class WebGPURenderer implements UiRenderer {
     // for each opacity group open. A group ends one pass and begins
     // another.
     const targets: GPUTextureView[] = [kept.view];
+    const targetTextures: GPUTexture[] = [kept.texture];
+    let blurPasses = 0;
     let pass = commandEncoder.beginRenderPass({
       colorAttachments: [
         clip === null
@@ -541,9 +575,19 @@ export class WebGPURenderer implements UiRenderer {
         if (command.kind === CommandKind.BeginLayer) {
           layer = this.groupLayer(device, depth, kept.texture.width, kept.texture.height);
           targets.push(layer.view);
+          targetTextures.push(layer.texture);
         } else {
           layer = this.groupLayers[depth - 1]!;
           targets.pop();
+          targetTextures.pop();
+          if (command.blur > 0 && command.instance !== null) {
+            // A subtree blurred: across into one scratch, down into the other, which is blended in the layer's stead.
+            const across = this.blurLayer(device, 0, kept.texture.width, kept.texture.height);
+            const down = this.blurLayer(device, 1, kept.texture.width, kept.texture.height);
+            this.blurPass(device, commandEncoder, layer.texture, across, 1, 0, command.blur, command.region, blurPasses++);
+            this.blurPass(device, commandEncoder, across.texture, down, 0, 1, command.blur, command.region, blurPasses++);
+            layer = down;
+          }
         }
         // A layer starts transparent; the target a layer is blended
         // onto keeps what was drawn on it before the layer began.
@@ -579,6 +623,37 @@ export class WebGPURenderer implements UiRenderer {
       if (scissor.width <= 0 || scissor.height <= 0) {
         // Everything under this clip is off screen; a zero scissor
         // draws nothing and some validators reject it.
+        continue;
+      }
+      if (command.kind === CommandKind.Backdrop) {
+        // What is drawn so far under the box, copied out of the target (a pass cannot read what it draws into),
+        // blurred across and down, and drawn back over it inside the box.
+        pass.end();
+        const region = command.region;
+        const copy = this.blurLayer(device, 0, kept.texture.width, kept.texture.height);
+        const across = this.blurLayer(device, 1, kept.texture.width, kept.texture.height);
+        commandEncoder.copyTextureToTexture(
+          { texture: targetTextures[targetTextures.length - 1], origin: { x: region.x, y: region.y } },
+          { texture: copy.texture, origin: { x: region.x, y: region.y } },
+          [region.width, region.height]
+        );
+        this.blurPass(device, commandEncoder, copy.texture, across, 1, 0, command.blur, region, blurPasses++);
+        this.blurPass(device, commandEncoder, across.texture, copy, 0, 1, command.blur, region, blurPasses++);
+        pass = commandEncoder.beginRenderPass({
+          colorAttachments: [{ view: targets[targets.length - 1], loadOp: 'load', storeOp: 'store' }]
+        });
+        pass.setBindGroup(1, this.frameBindGroup!);
+        currentScissor = null;
+        currentKind = null;
+        pass.setPipeline(textured.layerPipeline);
+        pass.setVertexBuffer(0, textured.vertexBuffer);
+        pass.setVertexBuffer(1, this.texturedBuffer!);
+        pass.setIndexBuffer(textured.indexBuffer, 'uint16');
+        pass.setBindGroup(0, copy.bindGroup);
+        currentScissor = setScissor(pass, currentScissor, scissor);
+        pass.drawIndexed(textured.indexCount, 1, 0, 0, command.instance);
+        this.lastDraws.texturedDraws++;
+        this.lastDraws.texturedInstances++;
         continue;
       }
       if (command.kind === CommandKind.Primitives) {
@@ -669,6 +744,78 @@ export class WebGPURenderer implements UiRenderer {
     };
     this.groupLayers[depth] = layer;
     return layer;
+  }
+
+  /** The scratch a blur runs through at `index` (0 or 1), made or remade at the surface's size. */
+  private blurLayer(device: GPUDevice, index: number, width: number, height: number): GroupLayer {
+    const existing = this.blurLayers[index];
+    if (existing !== undefined && existing.texture.width === width && existing.texture.height === height) {
+      return existing;
+    }
+    existing?.texture.destroy();
+    const texture = device.createTexture({ size: [width, height], format: this.format!, usage: blurTextureUsage });
+    const layer: GroupLayer = {
+      texture,
+      view: texture.createView(),
+      bindGroup: createTexturedBindGroup(device, this.textured!, texture, this.textured!.textSampler)
+    };
+    this.blurLayers[index] = layer;
+    return layer;
+  }
+
+  /**
+   * One pass of a blur: `source` blurred one way, by `deviation` device pixels, into `target` inside `region`, read
+   * no further than the region's edge. Encoded as a pass of its own; `slot` is its uniform buffer, one each, since every
+   * write lands before the commands run.
+   */
+  private blurPass(
+    device: GPUDevice,
+    encoder: GPUCommandEncoder,
+    source: GPUTexture,
+    target: GroupLayer,
+    dx: number,
+    dy: number,
+    deviation: number,
+    region: ScissorRect,
+    slot: number
+  ): void {
+    let uniform = this.blurUniforms[slot];
+    if (uniform === undefined) {
+      uniform = device.createBuffer({ size: BLUR_UNIFORM_FLOATS * 4, usage: uniformBufferUsage | copyDstBufferUsage });
+      this.blurUniforms[slot] = uniform;
+    }
+    const reach = Math.ceil(3 * deviation);
+    device.queue.writeBuffer(
+      uniform,
+      0,
+      new Float32Array([
+        dx,
+        dy,
+        deviation,
+        Math.max(1, Math.ceil(reach / BLUR_TAPS)),
+        region.x + 0.5,
+        region.y + 0.5,
+        region.x + region.width - 0.5,
+        region.y + region.height - 0.5
+      ])
+    );
+    const pipeline = this.blurPipeline!;
+    const bindGroup = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: source.createView() },
+        { binding: 1, resource: this.blurSampler! },
+        { binding: 2, resource: { buffer: uniform } }
+      ]
+    });
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: target.view, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }]
+    });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.setScissorRect(region.x, region.y, region.width, region.height);
+    pass.draw(3);
+    pass.end();
   }
 
   /**
@@ -811,6 +958,15 @@ export class WebGPURenderer implements UiRenderer {
       layer.texture.destroy();
     }
     this.groupLayers = [];
+    for (const layer of this.blurLayers) {
+      layer.texture.destroy();
+    }
+    this.blurLayers = [];
+    for (const uniform of this.blurUniforms) {
+      uniform.destroy();
+    }
+    this.blurUniforms = [];
+    this.blurPipeline = null;
     this.kept?.texture.destroy();
     this.kept = null;
     this.clearPipeline = null;

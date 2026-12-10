@@ -166,7 +166,9 @@ export const enum CommandKind {
    */
   BeginLayer = 3,
   /** The layer is done, and is blended onto what holds it at the group's opacity. */
-  EndLayer = 4
+  EndLayer = 4,
+  /** What is drawn so far under a box, copied out, blurred and drawn back inside it: `backdropBlur`. */
+  Backdrop = 5
 }
 
 export type Affine = [number, number, number, number, number, number];
@@ -242,9 +244,34 @@ export interface EndLayerCommand {
   instance: number | null;
   /** The ancestors' clip, in physical pixels; null for none. */
   scissor: ScissorRect | null;
+  /** A subtree blurred (`blur`): the layer is blurred by this deviation, in device pixels, before it is blended. 0 for none. */
+  blur: number;
+  /** The group's region, in device pixels: what the blur reads and writes. */
+  region: ScissorRect;
 }
 
-export type RenderCommand = PrimitiveCommand | GlyphCommand | ImageCommand | BeginLayerCommand | EndLayerCommand;
+export interface BackdropCommand {
+  kind: CommandKind.Backdrop;
+  /**
+   * The textured instance that draws the blurred copy back: a quad over `region`, one texel to a device pixel, at the
+   * node's opacity, clipped to the node's rounded box.
+   */
+  instance: number;
+  /** The ancestors' clip, in physical pixels; null for none. */
+  scissor: ScissorRect | null;
+  /** The deviation, in device pixels. */
+  blur: number;
+  /** The box on device pixels, and as far past it as the blur reads: what is copied and blurred. */
+  region: ScissorRect;
+}
+
+export type RenderCommand =
+  | PrimitiveCommand
+  | GlyphCommand
+  | ImageCommand
+  | BeginLayerCommand
+  | EndLayerCommand
+  | BackdropCommand;
 
 /**
  * One line of text the frame drew, as a whole.
@@ -306,6 +333,11 @@ export interface RenderList {
   liftedNodes: UiNode[];
   /** Whether a lifted node was drawn at a lift boundary rather than over the frame. */
   boundaryLifted: boolean;
+  /**
+   * How many blurs the frame draws (`blur` on a subtree, `backdropBlur`): each reads pixels around what it blurs, which
+   * a frame drawn in part may not have drawn again, so a frame after one with blurs is drawn whole.
+   */
+  blurs: number;
 }
 
 /** A lifted node held for the top layer, with the opacity and transform it keeps of its ancestors. */
@@ -495,6 +527,7 @@ export function buildRenderList(
   const liftedPass: LiftedEntry[] = [];
   const liftedNodes: UiNode[] = [];
   let boundaryLifted = false;
+  let blurs = 0;
   const volatile: DamageRect[] = [];
 
   /**
@@ -543,6 +576,66 @@ export function buildRenderList(
       commands.push({ kind: CommandKind.Primitives, start: openStart, end, scissor: openScissor });
     }
     openStart = end;
+  }
+
+  /**
+   * A backdrop blur: the box on device pixels, and as far past it as a Gaussian of the radius reads (three deviations),
+   * copied, blurred and drawn back as a quad over that region, clipped to the node's rounded box. Off the surface, or
+   * under a transform that cannot be undone, nothing.
+   */
+  function pushBackdrop(
+    rec: LayoutRecord,
+    box: SnapBox,
+    paint: PaintState,
+    ctm: Affine,
+    opacity: number,
+    scissor: ScissorRect | null,
+    rounded: number
+  ): void {
+    const inverse = invertTransform(ctm);
+    if (inverse === null) {
+      return;
+    }
+    const blur = paint.backdropBlur * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])) * dpr;
+    const reach = Math.ceil(blur * 3);
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const px of [rec.x, rec.x + rec.width]) {
+      for (const py of [rec.y, rec.y + rec.height]) {
+        const x = (px * ctm[0] + py * ctm[2] + ctm[4]) * dpr;
+        const y = (px * ctm[1] + py * ctm[3] + ctm[5]) * dpr;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    const x0 = Math.max(0, Math.floor(left) - reach);
+    const y0 = Math.max(0, Math.floor(top) - reach);
+    const x1 = Math.min(physicalWidth, Math.ceil(right) + reach);
+    const y1 = Math.min(physicalHeight, Math.ceil(bottom) + reach);
+    if (x1 <= x0 || y1 <= y0) {
+      return;
+    }
+    const clip = clipData.length / CLIP_STRIDE_FLOATS;
+    pushClip(clipData, box, paint.borderRadius, rounded, inverse);
+    closePrimitives();
+    const instance = pushTextured(texturedData, x0 / dpr, y0 / dpr, (x1 - x0) / dpr, (y1 - y0) / dpr, opacity, IDENTITY, clip, {
+      u: x0 / physicalWidth,
+      v: y0 / physicalHeight,
+      uw: (x1 - x0) / physicalWidth,
+      vh: (y1 - y0) / physicalHeight
+    });
+    blurs++;
+    commands.push({
+      kind: CommandKind.Backdrop,
+      instance,
+      scissor,
+      blur,
+      region: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+    });
   }
 
   function beginPrimitives(scissor: ScissorRect | null): void {
@@ -868,7 +961,8 @@ export function buildRenderList(
     // subtree draws at full strength and under none of its ancestors'
     // clips, as Canvas2D draws it into an offscreen canvas: those clips,
     // and the opacity, apply when the layer is blended.
-    const layered = paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, layout);
+    // A subtree blurred is drawn into a layer too, blurred as it is blended.
+    const layered = (paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, layout)) || paint.subtreeBlur > 0;
     const opacity = paint.opacity;
     const outerOpacity = state.opacity;
     const outerClip = state.clip;
@@ -906,6 +1000,10 @@ export function buildRenderList(
           dpr
         )
       : null;
+    if (paint.backdropBlur > 0) {
+      // Before a layer opens, as Canvas2D draws it: what lies behind is what holds the layer.
+      pushBackdrop(rec, box, paint, nodeCtm, outerOpacity * opacity, outerClip, outerRounded);
+    }
     if (layered) {
       closePrimitives();
       commands.push({ kind: CommandKind.BeginLayer, scissor: null });
@@ -1469,7 +1567,17 @@ export function buildRenderList(
               }
             )
           : null;
-      commands.push({ kind: CommandKind.EndLayer, instance, scissor: outerClip });
+      const blur = paint.subtreeBlur > 0 ? paint.subtreeBlur * Math.sqrt(Math.abs(nodeCtm[0] * nodeCtm[3] - nodeCtm[1] * nodeCtm[2])) * dpr : 0;
+      if (blur > 0) {
+        blurs++;
+      }
+      commands.push({
+        kind: CommandKind.EndLayer,
+        instance,
+        scissor: outerClip,
+        blur,
+        region: { x: region.x, y: region.y, width: region.width, height: region.height }
+      });
     }
   }
 
@@ -1701,7 +1809,8 @@ export function buildRenderList(
     volatile,
     lifted,
     liftedNodes,
-    boundaryLifted
+    boundaryLifted,
+    blurs
   };
 }
 

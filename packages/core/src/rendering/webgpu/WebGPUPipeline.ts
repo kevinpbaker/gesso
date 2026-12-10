@@ -81,6 +81,61 @@ export function createClearPipeline(device: GPUDevice, format: GPUTextureFormat)
   });
 }
 
+/**
+ * One pass of a separable Gaussian: each pixel the weighted sum of its row's (or column's) neighbours out to three
+ * deviations, read clamped to the region the blur was given, so a pixel past it is not read. Run across, then down.
+ * Past 32 taps a side, it reads every few pixels: a wide blur loses nothing it would show.
+ */
+const BLUR_SHADER = /* wgsl */ `
+struct Blur {
+  direction: vec2f,
+  deviation: f32,
+  step: f32,
+  low: vec2f,
+  high: vec2f,
+}
+
+@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var sourceSampler: sampler;
+@group(0) @binding(2) var<uniform> blur: Blur;
+
+@vertex
+fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+  let corners = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  return vec4f(corners[index], 0.0, 1.0);
+}
+
+@fragment
+fn fs(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(source));
+  let reach = ceil(3.0 * blur.deviation);
+  let twoVariance = 2.0 * blur.deviation * blur.deviation;
+  var sum = vec4f(0.0);
+  var weight = 0.0;
+  for (var offset = -reach; offset <= reach; offset = offset + blur.step) {
+    let w = exp(-(offset * offset) / twoVariance);
+    let at = clamp(position.xy + blur.direction * offset, blur.low, blur.high);
+    sum = sum + w * textureSampleLevel(source, sourceSampler, at / size, 0.0);
+    weight = weight + w;
+  }
+  return sum / weight;
+}
+`;
+
+/** Floats in one blur pass's uniform: direction, deviation, step, then the region's low and high pixel centres. */
+export const BLUR_UNIFORM_FLOATS = 8;
+
+/** The pipeline that blurs a texture one way into another, replacing what is there; three vertices, no buffers. */
+export function createBlurPipeline(device: GPUDevice, format: GPUTextureFormat): GPURenderPipeline {
+  const module = device.createShaderModule({ code: BLUR_SHADER });
+  return device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vs', buffers: [] },
+    fragment: { module, entryPoint: 'fs', targets: [{ format }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' }
+  });
+}
+
 const QUAD_VERTICES = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const QUAD_INDICES = new Uint16Array([0, 1, 2, 2, 1, 3]);
 

@@ -5,14 +5,14 @@ import type { UiNode } from '../graph/UiNode';
 import { Constraints } from '../layout/LayoutTypes';
 import { RenderHarness } from './RenderTestUtils';
 import type { RecordedCall, RecordingCanvasContext } from './RenderTestUtils';
-import { buildRenderList } from './webgpu/WebGPURenderData';
+import { buildRenderList, CommandKind, type BackdropCommand } from './webgpu/WebGPURenderData';
 
 /**
  * `backdropBlur`: what is behind a node, blurred inside its box, as
  * CSS's `backdrop-filter: blur()` draws it. Canvas2D copies the pixels
- * behind the box out and draws them back through a filter; WebGPU has
- * no pass that can read what it has drawn, and draws the node as if
- * the property were not set.
+ * behind the box out and draws them back through a filter; WebGPU
+ * copies them out of the texture it is drawing into, blurs them across
+ * and down, and draws them back inside the box.
  */
 
 function box(h: RenderHarness, id: string, props: Record<string, unknown>): UiNode {
@@ -163,13 +163,26 @@ describe('backdropBlur in Canvas2D', () => {
 });
 
 describe('backdropBlur in WebGPU', () => {
-  it('draws the node as it would without the property', () => {
-    const blurred = new RenderHarness(200, 100, 1);
-    const plain = new RenderHarness(200, 100, 1);
-    const a = scene(blurred).root;
-    const b = scene(plain, { backdropBlur: undefined }).root;
-    const one = buildRenderList(a, blurred.engine, blurred.measurer, 200, 100, 1, 0);
-    const other = buildRenderList(b, plain.engine, plain.measurer, 200, 100, 1, 0);
-    expect(one.commands).toEqual(other.commands);
+  it('copies the box and as far past it as the blur reads, and draws it back blurred, before the background', () => {
+    const h = new RenderHarness(200, 100, 1);
+    const { root } = scene(h);
+    const list = buildRenderList(root, h.engine, h.measurer, 200, 100, 1, 0);
+    const at = list.commands.findIndex(command => command.kind === CommandKind.Backdrop);
+    const backdrop = list.commands[at] as BackdropCommand;
+    // The panel at 20,50, 100×40, twelve pixels wider each way for a 4 pixel radius, cut to the surface.
+    expect(backdrop.region).toEqual({ x: 8, y: 38, width: 124, height: 62 });
+    expect(backdrop.blur).toBe(4);
+    expect(list.blurs).toBe(1);
+    // Drawn after the photo and before the panel's own background.
+    expect(list.commands.slice(0, at).some(command => command.kind === CommandKind.Primitives)).toBe(true);
+    expect(list.commands.slice(at + 1).some(command => command.kind === CommandKind.Primitives)).toBe(true);
+  });
+
+  it('adds nothing without the property', () => {
+    const h = new RenderHarness(200, 100, 1);
+    const { root } = scene(h, { backdropBlur: undefined });
+    const list = buildRenderList(root, h.engine, h.measurer, 200, 100, 1, 0);
+    expect(list.commands.some(command => command.kind === CommandKind.Backdrop)).toBe(false);
+    expect(list.blurs).toBe(0);
   });
 });

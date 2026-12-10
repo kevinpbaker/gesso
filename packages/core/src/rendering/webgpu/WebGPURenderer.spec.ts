@@ -21,7 +21,7 @@ function createMockDevice(): GPUDevice {
     createBindGroupLayout: vi.fn(() => ({})),
     createPipelineLayout: vi.fn(() => ({})),
     createRenderPipeline: vi.fn(() => ({
-      // mock pipeline
+      getBindGroupLayout: vi.fn(() => ({}))
     })),
     createBuffer: vi.fn(descriptor => {
       const buffer = new ArrayBuffer(descriptor.size ?? 0);
@@ -443,6 +443,62 @@ describe('WebGPURenderer text batching', () => {
       renderer.dispose();
     } finally {
       (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas = originalOffscreen;
+      Object.defineProperty(globalThis, 'navigator', { value: originalNavigator, configurable: true });
+    }
+  });
+});
+
+describe('WebGPURenderer blurs', () => {
+  it('copies what is behind a frosted panel and blurs it across and down', async () => {
+    const device = createMockDevice();
+    const adapter = createMockAdapter(device);
+    const originalNavigator = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { gpu: { requestAdapter: vi.fn(async () => adapter), getPreferredCanvasFormat: vi.fn(() => 'bgra8unorm') } },
+      configurable: true
+    });
+    try {
+      const { host } = createMockHost(createMockContext());
+      const renderer = new WebGPURenderer({ surface: new WebGPUSurface(host) });
+      await renderer.initialize();
+      renderer.resize(200, 100, 1);
+      const h = new RenderHarness(200, 100, 1);
+      const root = h.createNode('page', UiNodeType.Box);
+      const photo = h.createNode('photo', UiNodeType.Box);
+      for (const [key, value] of Object.entries({ width: 200, height: 100, backgroundColor: '#ff0000' })) {
+        photo.setProperty(key, value);
+      }
+      const panel = h.createNode('panel', UiNodeType.Box);
+      for (const [key, value] of Object.entries({
+        position: 'absolute',
+        left: 20,
+        top: 50,
+        width: 100,
+        height: 40,
+        backgroundColor: 'rgba(255, 255, 255, 0.5)',
+        backdropBlur: 4
+      })) {
+        panel.setProperty(key, value);
+      }
+      h.graph.appendChild(root, photo);
+      h.graph.appendChild(root, panel);
+      h.layout(root, Constraints.tight(200, 100));
+
+      const encoders = vi.mocked(device.createCommandEncoder);
+      encoders.mockClear();
+      renderer.render(root, { layout: h.engine, text: h.measurer, now: 0 });
+      const frame = encoders.mock.results.map(result => result.value as ReturnType<GPUDevice['createCommandEncoder']>);
+      const copies = frame.flatMap(encoder => vi.mocked(encoder.copyTextureToTexture).mock.calls);
+      // The panel and twelve pixels past it each way, out of the kept frame and into the blur's scratch.
+      expect(copies.some(call => (call[0] as GPUImageCopyTexture).origin !== undefined)).toBe(true);
+      const copy = copies.find(call => (call[0] as GPUImageCopyTexture).origin !== undefined)!;
+      expect(copy[0].origin).toEqual({ x: 8, y: 38 });
+      expect(copy[2]).toEqual([124, 62]);
+      const passes = frame.flatMap(encoder => vi.mocked(encoder.beginRenderPass).mock.results.map(r => r.value as GPURenderPassEncoder));
+      expect(passes.filter(pass => vi.mocked(pass.draw).mock.calls.some(call => call[0] === 3)).length).toBe(2);
+
+      renderer.dispose();
+    } finally {
       Object.defineProperty(globalThis, 'navigator', { value: originalNavigator, configurable: true });
     }
   });
