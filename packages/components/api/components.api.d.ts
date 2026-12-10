@@ -1928,13 +1928,17 @@ interface TourProps {
   dim?: UiColorValue;
   advance?: TourAdvance;
   arrow?: boolean | UiColorValue;
-  cardWidth?: number;
+  cardWidth?: TourCardWidth;
   motion?: TourMotion;
   counter?: (step: number, count: number) => string;
   card?: (card: TourCard) => UiChild;
   doneLabel?: string;
   modal?: boolean;
 }
+type TourCardWidth = number | {
+  readonly min: number;
+  readonly max: number;
+};
 declare function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild;
 interface ScrollAreaProps extends ControlLayoutProps {
   children?: UiChild;
@@ -2531,6 +2535,7 @@ export {
   type TourAdvance,
   type TourBlocks,
   type TourCard,
+  type TourCardWidth,
   type TourMotion,
   type TourMotionReport,
   type TourProps,

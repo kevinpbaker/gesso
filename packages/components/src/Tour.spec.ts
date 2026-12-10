@@ -308,7 +308,7 @@ describe('Tour with named anchors', () => {
         { width: 400, height: 300, padding: 20 },
         Button({ width: 100, height: 40, text: 'Compose', modifiers: [tourAnchor('compose')] }),
         createComponent(Tour, {
-          motion: { glide: { duration: 300, easing: 'easeInOut' }, card: { duration: 160 }, cardFrom: { opacity: 0, transform: { translateY: 4 } } },
+          motion: { glide: { duration: 300, easing: 'emphasized' }, card: { duration: 160 }, cardFrom: { opacity: 0, y: 4 } },
           steps: [
             { target: 'compose', title: 'Write a message' },
             { target: 'later', title: 'Opened by the step', onEnter: () => undefined }
@@ -325,7 +325,7 @@ describe('Tour with named anchors', () => {
     expect(tour!.steps[1]!.enters).toBe(true);
     // What it was given, and Gesso's own for what it was not.
     expect(tour!.motion).toEqual({
-      glide: { duration: 300, easing: 'easeInOut' },
+      glide: { duration: 300, easing: 'emphasized' },
       dim: { duration: 'slow', easing: 'decelerate' },
       card: { duration: 160 }
     });
@@ -637,6 +637,29 @@ describe('Tour’s card', () => {
     expect(ui.getLayout(ui.getByRole('dialog', { name: 'Care' })).x).toBe(card.x);
     // Within the half point the arrow is left alone for, so a hole still settling does not move it every frame.
     expect(ui.getLayout(arrowOf(ui.allNodes())!).x + 6).toBeCloseTo(middle('Care'), 0);
+  });
+
+  it('sizes a card given a least and a most to its words, between the two, and never past the screen', () => {
+    const sized = (title: string, body: string, width = 400) => {
+      const target = tourTarget();
+      const ui = renderTest(
+        Column(
+          { width, height: 300, padding: 20 },
+          Button({ ref: target.ref, width: 100, height: 40, text: 'Compose' }),
+          createComponent(Tour, { cardWidth: { min: 220, max: 320 }, steps: [{ target, title, body }] })
+        ),
+        { width, height: 300 }
+      );
+      ui.frame();
+      return ui.getLayout(ui.getByRole('dialog', { name: title })).width;
+    };
+    expect(sized('Hi', 'Short.')).toBe(220);
+    const between = sized('Hi', 'Twenty-four letters long.');
+    expect(between).toBeGreaterThan(220);
+    expect(between).toBeLessThan(320);
+    const long = 'A great deal more to say about this one, which goes on for long enough to need several lines.';
+    expect(sized('Write a message', long)).toBe(320);
+    expect(sized('Write a message', long, 260)).toBe(260);
   });
 
   it('draws a card of the design’s own, with the count as the design words it, and keeps its name and keyboard', () => {

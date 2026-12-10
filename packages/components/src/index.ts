@@ -202,6 +202,7 @@ export {
   type TourAdvance,
   type TourBlocks,
   type TourCard,
+  type TourCardWidth,
   type TourMotion,
   type TourMotionReport,
   type TourProps,

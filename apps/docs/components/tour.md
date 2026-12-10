@@ -71,7 +71,7 @@ pointing at nothing.
 | `dim`          | `scrim`   | The colour of the dim                                                    |
 | `advance`      | `'next'`  | How the person moves on from each step, unless a step says otherwise     |
 | `arrow`        | none      | An arrow on the card's edge facing the target: `true`, or a colour       |
-| `cardWidth`    | `280`     | The card's width; never more than the tour is drawn in                   |
+| `cardWidth`    | `280`     | The card's width, or `{ min, max }` to fit its words between the two; never more than the tour is drawn in |
 | `counter`      | `2 of 6`  | The count's words from the step (from 1) and the number of steps         |
 | `card`         | Gesso's   | Draws the inside of the card from a `TourCard`; see below                |
 | `doneLabel`    | `'Done'`  | The last step's button                                                   |

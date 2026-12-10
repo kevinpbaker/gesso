@@ -334,8 +334,13 @@ export interface TourProps {
    * card drawn by `card`. Default none.
    */
   arrow?: boolean | UiColorValue;
-  /** The card's width. Default 280; it never grows past what the tour is drawn in. */
-  cardWidth?: number;
+  /**
+   * The card's width. Default 280; it never grows past what the tour is
+   * drawn in. Or `{ min, max }`: as wide as its words need between the
+   * two, as a design's walkthrough card is (`min-width` and
+   * `max-width`), and still never wider than the screen.
+   */
+  cardWidth?: TourCardWidth;
   /**
    * How the tour moves, as a design's walkthrough does: the glide from
    * step to step, the dim fading in, the card coming in, and where the
@@ -439,6 +444,9 @@ const laidOut = defineModifier<() => void>({
  * screen, the dim covers that screen and nothing else. On a settled
  * clock, a design tool's board, it is drawn at rest.
  */
+/** A tour card's width: fixed, or as wide as its words need between a least and a most. */
+export type TourCardWidth = number | { readonly min: number; readonly max: number };
+
 export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild {
   const padding = input(inputs.padding, 8);
   const blocks = input<TourBlocks>(inputs.blocks, 'outside');
@@ -462,6 +470,20 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   const animations = ctx.inject(AnimationService);
   // Where it is drawn: a design tool's board settles the glide, its player may slow it.
   const clock = ctx.environment(UiEnvironmentKeys.clock);
+  const viewport = ctx.environment(UiEnvironmentKeys.viewportSize);
+  /**
+   * The card's width as box properties. A range sizes it to its words: no width, at least `min`, and at most `max`
+   * or the screen's width, whichever is less, as `percent(100)` holds a fixed one (a length cannot be the lesser of
+   * two).
+   */
+  const cardSize = () => {
+    const given = inputs.cardWidth.value ?? 280;
+    if (typeof given === 'number') return { width: given, maxWidth: percent(100) };
+    return {
+      minWidth: given.min,
+      maxWidth: viewport.changes.pipe(map(size => (size.width > 0 ? Math.min(given.max, size.width) : given.max)))
+    };
+  };
   const hole = useOverlay(ctx, 'tour-dim');
   const card = useOverlay(ctx, 'tour-card');
   const tokens = themeTokenCell(controlTokens);
@@ -594,8 +616,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     return Box(
       {
         ref: mine,
-        width: input(inputs.cardWidth, 280),
-        maxWidth: percent(100),
+        ...cardSize(),
         role: 'dialog',
         // Modal while the dim takes presses, as a dialog is, but for the element lit in the hole when it can be
         // pressed: an outline of what a person can reach lists the card and that element, and not the page under the
