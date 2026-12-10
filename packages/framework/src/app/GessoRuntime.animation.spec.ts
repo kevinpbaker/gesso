@@ -198,6 +198,53 @@ describe('a declared transition', () => {
     }
   });
 
+  it('fades a colour in from none and out to none, as CSS has an absent background-color transparent', () => {
+    const on = internalState(false);
+    let node: UiNode | null = null;
+    const red = rgb8(255, 0, 0);
+    const mounted = mountRuntime(
+      Column(
+        { ref: (n: UiNode | null) => (node = n) },
+        Box({
+          width: 20,
+          height: 20,
+          backgroundColor: on.pipe(map(value => (value ? red : undefined))),
+          transition: { backgroundColor: tween(100, { easing: linear }) }
+        })
+      )
+    );
+    let time = 0;
+    while (mounted.clock.isPending) {
+      time += 16;
+      mounted.clock.tick(time);
+    }
+    const box = firstBox(node);
+    // Its first value, none, is not a change: nothing moves until it does.
+    expect(box.properties.has('backgroundColor')).toBe(false);
+    const fill = () => box.properties.get('backgroundColor') as UiColor | undefined;
+    const play = () => {
+      const seen: (UiColor | undefined)[] = [];
+      while (mounted.clock.isPending) {
+        time += 16;
+        mounted.clock.tick(time);
+        seen.push(fill());
+      }
+      return seen;
+    };
+    on.value = true;
+    const into = play();
+    // Red all along, its alpha rising: no grey or black on the way.
+    const between = into.filter(each => each !== undefined && each.a > 0 && each.a < 1) as UiColor[];
+    expect(between.length).toBeGreaterThan(2);
+    expect(between.every(each => each.r === red.r && each.g === red.g && each.b === red.b)).toBe(true);
+    expect(fill()).toEqual(red);
+    on.value = false;
+    const out = play();
+    expect(out.some(each => each !== undefined && each.a > 0 && each.a < 1)).toBe(true);
+    // Gone at the end, as it was before: not a transparent colour left behind.
+    expect(box.properties.has('backgroundColor')).toBe(false);
+  });
+
   /** Frames until nothing more is asked for, or `until` ms; the values `read` saw on each. */
   function run(
     mounted: ReturnType<typeof mountRuntime>,

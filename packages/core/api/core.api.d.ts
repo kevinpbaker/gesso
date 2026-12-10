@@ -1704,6 +1704,7 @@ declare class UiGraph {
   updateNodePropertyNow<T>(node: UiNode, property: string, value: T, dirtyFlags?: DirtyFlags): boolean;
   applyResolvedProperty(node: UiNode, property: NodeProperty, present: boolean, value: unknown, dirtyFlags: DirtyFlags, snap?: boolean): boolean;
   applyAnimatedValue(node: UiNode, property: NodeProperty, value: unknown, dirtyFlags: DirtyFlags): boolean;
+  removeAnimatedValue(node: UiNode, property: NodeProperty, dirtyFlags: DirtyFlags): boolean;
   private withProvidedFlags;
   processDirty(callback: (node: UiNode) => void): void;
   private traverseOnce;
@@ -2294,6 +2295,8 @@ declare class NodeTransitions implements UiNodeTransitions {
   setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec>): void;
   get size(): number;
   write(property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
+  remove(property: NodeProperty, flags: DirtyFlags): boolean;
+  private fromClear;
   release(): void;
   cancel(property: NodeProperty): void;
   get declared(): ReadonlyMap<NodeProperty, UiTransitionSpec>;
@@ -9177,6 +9180,7 @@ interface UiPropertyOverrides {
 }
 interface UiNodeTransitions {
   write(property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
+  remove(property: NodeProperty, flags: DirtyFlags): boolean;
   cancel(property: NodeProperty): void;
   readonly declared: ReadonlyMap<NodeProperty, UiTransitionSpec>;
   release(): void;

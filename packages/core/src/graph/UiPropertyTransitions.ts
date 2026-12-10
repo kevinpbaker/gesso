@@ -1,7 +1,7 @@
 import type { AnimatedCell, UiInterpolator, UiTransitionSpec, UiTweenOptions } from '../animation';
 import { AnimationDriver, UiSpring, UiTween, clockOf, createTween, interpolateColor, motionOf } from '../animation';
 import { durationIn, easingIn, springIn } from '../environment/UiMotion';
-import { colorValuesEqual } from '../properties/UiColor';
+import { colorValuesEqual, type UiColor } from '../properties/UiColor';
 import { findPropertyDefinition } from '../properties/UiPropertyRegistry';
 import { lookUpColorValue } from '../properties/UiThemeColor';
 import type { DirtyFlags } from './DirtyFlags';
@@ -75,7 +75,9 @@ export class NodeTransitions implements UiNodeTransitions {
       this.stopProperty(property);
       return false;
     }
-    if (!this.node.properties.has(property)) {
+    // A colour the node had none of is transparent, as CSS has an absent background-color, so on a node already in the
+    // tree it fades in from there; a node's first values, written before it is placed, are not a change.
+    if (!this.node.properties.has(property) && !this.fromClear(property)) {
       return false;
     }
     const current = this.node.properties.get(property);
@@ -95,6 +97,38 @@ export class NodeTransitions implements UiNodeTransitions {
     }
     this.targets.set(property, value);
     return true;
+  }
+
+  /**
+   * Takes over a colour's removal, or declines it: a colour taken off a
+   * node in the tree fades to transparent and is taken off when it gets
+   * there, as CSS has a background-color that stops applying. A fill
+   * bound to `selected ? 'primary' : undefined` snapped both ways, its
+   * transition's delay with it.
+   */
+  remove(property: NodeProperty, flags: DirtyFlags): boolean {
+    const spec = this.specs.get(property);
+    if (spec === undefined || this.driver.isAdvancing || !this.node.properties.has(property) || !this.fromClear(property)) {
+      if (spec !== undefined) {
+        this.stopProperty(property);
+      }
+      return false;
+    }
+    if (this.cells.has(property) && this.targets.has(property) && this.targets.get(property) === undefined) {
+      return true;
+    }
+    const cell = this.cellFor(property, flags);
+    if (!this.startAnimation(cell, undefined, spec, property)) {
+      this.stopProperty(property);
+      return false;
+    }
+    this.targets.set(property, undefined);
+    return true;
+  }
+
+  /** Whether a colour property's absence is a colour to move from or to: transparent, on a node in the tree. */
+  private fromClear(property: NodeProperty): boolean {
+    return this.node.parent !== null && isColorProperty(property);
   }
 
   /** Cancels everything, for a node leaving the tree or dropping the prop. */
@@ -145,7 +179,12 @@ export class NodeTransitions implements UiNodeTransitions {
         return node.properties.get(property);
       },
       set value(next: unknown) {
-        graph.applyAnimatedValue(node, property, next, flags);
+        // Nothing, at either end of a colour's fade to or from transparent: the node goes without it.
+        if (next === undefined) {
+          graph.removeAnimatedValue(node, property, flags);
+        } else {
+          graph.applyAnimatedValue(node, property, next, flags);
+        }
       }
     };
     this.cells.set(property, cell);
@@ -227,21 +266,30 @@ function namedColorInterpolator(
   from: unknown,
   to: unknown
 ): UiInterpolator<unknown> | undefined {
-  if (typeof from !== 'string' && typeof to !== 'string') {
+  const absent = (value: unknown) => value === undefined || value === null;
+  if (absent(from) && absent(to)) {
+    return undefined;
+  }
+  if (typeof from !== 'string' && typeof to !== 'string' && !absent(from) && !absent(to)) {
     return undefined;
   }
   if (!isColorProperty(property)) {
     return undefined;
   }
-  if (lookUpColorValue(node, from) === undefined || lookUpColorValue(node, to) === undefined) {
+  // No colour is transparent: the other end's colour at no alpha, so the fade does not pass through grey or black.
+  const look = (value: unknown): UiColor | null | undefined => (absent(value) ? null : lookUpColorValue(node, value));
+  if (look(from) === undefined || look(to) === undefined) {
     return undefined;
   }
   return (start, end, t) => {
-    const a = lookUpColorValue(node, start);
-    const b = lookUpColorValue(node, end);
+    const a = look(start);
+    const b = look(end);
     // A theme that dropped the name since: what is drawn goes to where
     // it is going, and the painter says what it cannot find.
-    return a === undefined || b === undefined ? end : interpolateColor(a, b, t);
+    if (a === undefined || b === undefined || (a === null && b === null)) {
+      return end;
+    }
+    return interpolateColor(a ?? { ...b!, a: 0 }, b ?? { ...a!, a: 0 }, t);
   };
 }
 

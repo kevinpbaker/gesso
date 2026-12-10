@@ -776,9 +776,11 @@ export class UiGraph {
       if (!node.properties.has(property)) {
         return false;
       }
-      node.removeProperty(property);
-      this.markDirty(node, this.withProvidedFlags(property, dirtyFlags));
-      return true;
+      // A colour taken off a node in the tree fades to transparent first, where a transition is declared.
+      if (!snap && node.transitions !== null && node.transitions.remove(property, dirtyFlags)) {
+        return true;
+      }
+      return this.removeAnimatedValue(node, property, dirtyFlags);
     }
     const previousValue = node.getProperty(property);
     if (Object.is(previousValue, value)) {
@@ -815,6 +817,16 @@ export class UiGraph {
     const narrow = propertyNarrowers.get(property);
     const flags = narrow === undefined ? dirtyFlags : narrow(previousValue, value, dirtyFlags);
     this.markDirty(node, this.withProvidedFlags(property, flags));
+    return true;
+  }
+
+  /** Takes a value off, as a transition's last frame does when it ends on none: without consulting the transition again. */
+  public removeAnimatedValue(node: UiNode, property: NodeProperty, dirtyFlags: DirtyFlags): boolean {
+    if (!node.properties.has(property)) {
+      return false;
+    }
+    node.removeProperty(property);
+    this.markDirty(node, this.withProvidedFlags(property, dirtyFlags));
     return true;
   }
 

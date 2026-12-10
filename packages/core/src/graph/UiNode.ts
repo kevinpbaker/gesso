@@ -44,6 +44,8 @@ export interface UiPropertyOverrides {
 export interface UiNodeTransitions {
   /** Takes over a write by animating towards it, or declines it. */
   write(property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
+  /** Takes over a property's removal by animating to none (a colour to transparent), or declines it. */
+  remove(property: NodeProperty, flags: DirtyFlags): boolean;
   /** Stops animating one property, leaving it where it stands, for a write that is drawn at once. */
   cancel(property: NodeProperty): void;
   /** What the element declares, by property, as written: a name stays a name. For a tool that reads it. */
