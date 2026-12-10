@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { map } from 'rxjs';
 
-import { Button, Column, percent, Row, Text, type UiChild, type UiNode } from 'gesso-core';
+import { Button, Column, defineMotion, linear, percent, provided, Row, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
 import { createComponent, internalState, StartingInputs } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
@@ -637,6 +637,40 @@ describe('Tour’s card', () => {
     expect(ui.getLayout(ui.getByRole('dialog', { name: 'Care' })).x).toBe(card.x);
     // Within the half point the arrow is left alone for, so a hole still settling does not move it every frame.
     expect(ui.getLayout(arrowOf(ui.allNodes())!).x + 6).toBeCloseTo(middle('Care'), 0);
+  });
+
+  it('glides in the motion where it is drawn, and brings each step’s card in again', () => {
+    const first = tourTarget();
+    const second = tourTarget();
+    // A design's own motion, provided below the runtime's root as a project's theme is: slow is a second, and
+    // standard is even.
+    const designed = defineMotion({ durations: { slow: 1000 }, easings: { standard: linear } });
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20, gap: 140, provide: [provided(UiEnvironmentKeys.motion, designed)] },
+        Button({ ref: first.ref, width: 100, height: 40, text: 'Compose' }),
+        Button({ ref: second.ref, width: 100, height: 40, text: 'Archive' }),
+        createComponent(Tour, {
+          motion: { glide: { duration: 'slow', easing: 'standard' }, card: { duration: 'slow', easing: 'standard' } },
+          steps: [
+            { target: first, title: 'Write a message' },
+            { target: second, title: 'Clear it away' }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    let time = 1000;
+    for (let i = 0; i < 100; i++) ui.frame((time += 16));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    ui.frame((time += 16));
+    const cardIn = ui.getByRole('dialog', { name: 'Clear it away' }).firstChild!;
+    expect(cardIn.properties.get('opacity')).toBeLessThan(0.2);
+    for (let i = 0; i < 31; i++) ui.frame((time += 16));
+    // Half a second into a second's even glide from 12 to 192: about halfway.
+    const y = ui.getLayout(holeOf(ui.allNodes())).y;
+    expect(y).toBeGreaterThan(80);
+    expect(y).toBeLessThan(125);
   });
 
   it('sizes a card given a least and a most to its words, between the two, and never past the screen', () => {

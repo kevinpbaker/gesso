@@ -15,6 +15,8 @@ import {
   Box,
   Column,
   defineModifier,
+  durationIn,
+  easingIn,
   fade,
   motion,
   type MotionState,
@@ -460,8 +462,14 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     cardFrom: designed?.cardFrom ?? fade
   };
   const moves = () => tourMoves;
-  // The glide as the AnimationService takes it: a tween, by its time and curve.
-  const glideTiming = () => ({ duration: tourMoves.glide.duration, easing: tourMoves.glide.easing });
+  // The glide as the AnimationService takes it: a tween, by its time and curve, in the words of the motion where the
+  // tour is drawn. The service knows only its root's, and a design's own names (`walkthroughMove`, `easeInOut`)
+  // provided below it fell back to the defaults: a 300 ms ease-in-out glide was nearly there by 100 ms.
+  const motionHere = ctx.environment(UiEnvironmentKeys.motion);
+  const glideTiming = () => ({
+    duration: durationIn(motionHere, tourMoves.glide.duration),
+    easing: easingIn(motionHere, tourMoves.glide.easing)
+  });
   const say = wordsFor(ctx);
   const doneLabel = orWord(inputs.doneLabel, say('gesso.tour.done'));
   const modal = input(inputs.modal, true);
@@ -636,11 +644,21 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           },
           ArrowLeft: content.back
         }),
-        modifiers: [motion({ initial: moves().cardFrom, ...moves().card }), laidOut(placed)]
+        modifiers: [laidOut(placed)]
       },
-      // Under the card, so the card covers the half of it inside the card and its two edges there.
-      arrowNow.pipe(map(place => (place === null || !arrows() ? [] : [arrowFor(place)]))),
-      inputs.card.value?.(content) ?? defaultCard(content)
+      // Each step's card comes in on its own, as a design's walkthrough does: the dialog stays, so the keyboard and
+      // its place stay with it, and what is drawn in it is made again for the step and moves in.
+      Box(
+        {
+          key: `step-${at}`,
+          position: 'relative',
+          width: percent(100),
+          modifiers: [motion({ initial: moves().cardFrom, ...moves().card })]
+        },
+        // Under the card, so the card covers the half of it inside the card and its two edges there.
+        arrowNow.pipe(map(place => (place === null || !arrows() ? [] : [arrowFor(place)]))),
+        inputs.card.value?.(content) ?? defaultCard(content)
+      )
     );
   };
 
