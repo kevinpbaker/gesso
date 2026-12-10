@@ -112,6 +112,11 @@ export class UiFocusManager {
   private readonly listeners = new Set<(node: UiNode | null, source: FocusSource, options: FocusOptions) => void>();
   private readonly scopeListeners = new Set<() => void>();
   private readonly scopes: FocusScope[] = [];
+  /**
+   * The scope whose root took focus as its fallback, because nothing in it could yet (`settleScope`), until the next
+   * settle or until anything else takes focus.
+   */
+  private fellBackIn: FocusScope | null = null;
   private isBound: ((node: UiNode) => boolean) | null = null;
   /** The field of each editing group that last had focus, where Tab back into the group lands. */
   private readonly groupEntries = new WeakMap<UiNode, UiNode>();
@@ -211,6 +216,7 @@ export class UiFocusManager {
     if (!isNodeFocusable(node) || !this.withinScope(node) || this.insideHidden(node)) {
       return false;
     }
+    this.fellBackIn = null;
     if (node === this.focused) {
       return true;
     }
@@ -369,13 +375,29 @@ export class UiFocusManager {
    * Blurring is still what happens when the root cannot hold focus
    * either, because a scope that has genuinely nothing to focus is
    * better admitted than faked.
+   *
+   * The root taken as the fallback at the `ref`, when the scope was
+   * still empty, is given up once on the next settle for the first tab
+   * stop its children brought, as a browser's modal `<dialog>` opens on
+   * its first field: the body stays focused only when it is the one
+   * thing to focus. Focus anything else in between and that is kept.
    */
   settleScope(): void {
     const scope = this.scopeFor(this.focused);
+    if (scope !== null && this.fellBackIn === scope && this.focused === scope.root) {
+      this.fellBackIn = null;
+      this.focusNext();
+      return;
+    }
     if (scope === null || (this.focused !== null && this.isWithin(this.focused, scope.root))) {
       return;
     }
-    if (!this.focusNext() && !this.focus(scope.root)) {
+    if (this.focusNext()) {
+      return;
+    }
+    if (this.focus(scope.root)) {
+      this.fellBackIn = scope;
+    } else {
       this.blur();
     }
   }

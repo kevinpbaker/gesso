@@ -157,6 +157,55 @@ describe('a scope with nothing to focus', () => {
     expect(focusManager.focusedNode).toBe(close);
   });
 
+  it('gives up the root it fell back to at the ref for the first stop the children bring', () => {
+    // A trap taken in a `ref` meets an empty box: the root is all there is, so it takes focus. Once the frame's tree
+    // is built, its first stop is what a browser's modal dialog opens on.
+    const h = new InputTestHarness();
+    const body = h.node('body', UiNodeType.Box, { width: 200, height: 80, focusable: true, tabStop: false });
+    h.add(h.root, body);
+    h.layoutTree();
+    const focusManager = h.createFocusManager();
+    focusManager.pushScope(body);
+    expect(focusManager.focusedNode).toBe(body);
+
+    const first = h.node('first', UiNodeType.Button, { width: 200, height: 40 });
+    h.add(body, first);
+    h.layoutTree();
+    focusManager.settleScope();
+    expect(focusManager.focusedNode).toBe(first);
+  });
+
+  it('keeps the root when it is focused on purpose, or when a stop comes only later', () => {
+    const h = new InputTestHarness();
+    const body = h.node('body', UiNodeType.Box, { width: 200, height: 80, focusable: true, tabStop: false });
+    h.add(h.root, body);
+    h.layoutTree();
+    const focusManager = h.createFocusManager();
+    focusManager.pushScope(body);
+    // A frame with nothing in it yet: the root stays, and the one chance is spent.
+    focusManager.settleScope();
+    const late = h.node('late', UiNodeType.Button, { width: 200, height: 40 });
+    h.add(body, late);
+    h.layoutTree();
+    focusManager.settleScope();
+    expect(focusManager.focusedNode).toBe(body);
+
+    // Focused on purpose after a fallback: kept.
+    const other = new InputTestHarness();
+    const card = other.node('card', UiNodeType.Box, { width: 200, height: 80, focusable: true, tabStop: false });
+    other.add(other.root, card);
+    other.layoutTree();
+    const manager = other.createFocusManager();
+    manager.pushScope(card);
+    const next = other.node('next', UiNodeType.Button, { width: 200, height: 40 });
+    other.add(card, next);
+    other.layoutTree();
+    manager.focus(next);
+    manager.focus(card);
+    manager.settleScope();
+    expect(manager.focusedNode).toBe(card);
+  });
+
   it('still blurs when the root cannot hold focus either', () => {
     // A scope that genuinely has nothing to focus is better admitted
     // than faked, so the old behaviour survives where it was right.
