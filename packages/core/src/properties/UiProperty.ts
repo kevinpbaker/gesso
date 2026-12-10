@@ -2352,11 +2352,13 @@ export const UiProperties = {
   }),
 
   /**
-   * Blurs the node's painted content, by a radius in logical pixels.
+   * Blurs the picture of a `paint` element, or of a node drawing a
+   * `path`, by a radius in logical pixels.
    *
-   * The painted content only: blurring a subtree needs an offscreen
-   * pass the WebGPU backend does not have. What lies behind a node is
-   * `backdropBlur`.
+   * Those only: on a box, text or an image, or on a group with
+   * children, it does nothing, since blurring a subtree needs an
+   * offscreen pass the WebGPU backend does not have. What lies behind a
+   * node is `backdropBlur`.
    */
   blur: defineProperty<number | undefined>({
     name: 'blur',

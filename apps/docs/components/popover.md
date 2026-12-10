@@ -81,6 +81,14 @@ would be no use, and it is why the trigger in the example has no
 `onClick`. A trigger that also wrote `open` from its own `onClick` would
 toggle the popover twice in one press, which is to say not at all.
 
+It hears that click at the root, since it cannot listen on a node it did
+not render, and a root listener hears every click whatever handled it on
+the way: `stopPropagation` in the trigger, or in something inside it,
+does not keep the popover from toggling. A control inside the anchor
+that must not toggle it, a clear button in a chip, belongs beside the
+anchor node rather than in it; or keep `open` yourself and refuse the
+request in `onOpenChange`.
+
 The node and not a wrapper around a child, as `Tooltip` takes, because
 the trigger's half of the semantics belongs on the button a screen
 reader is on. A popover cannot write properties onto a node it did not
