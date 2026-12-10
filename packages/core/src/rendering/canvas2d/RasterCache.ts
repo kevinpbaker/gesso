@@ -1,9 +1,11 @@
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import type { UiNode } from '../../graph/UiNode';
+import type { LayoutMoves, MovedFrom } from '../../layout/LayoutMoves';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { RenderChanges } from '../RenderContext';
 import type { Canvas2DContext } from './Canvas2DContext';
 import type { CanvasHost } from './CanvasSurface';
+import { boundingRect, damageGroups } from '../FrameDamage';
 import { PreciseContext } from './PreciseContext';
 import type { LayerCanvasFactory } from './ScrollLayers';
 
@@ -64,6 +66,39 @@ export type BandPainter = (
 /** What `prepareInBands` did: the subtree is kept now, it has more bands to draw, or it will not be kept ahead. */
 export type BandResult = 'drawn' | 'more' | 'refused';
 
+/** A rectangle in layout pixels, by its edges. */
+export interface KeptBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Where a node under a kept subtree paints, in the layout pixels the
+ * subtree is drawn in (`paint`'s): its extent, a spill wider, carried
+ * through its own placement and the scrolls, clips and transforms between
+ * it and the kept node, the kept node's own scroll and clip included;
+ * through `from` (`LayoutMoves`) for where it was. Undefined where it
+ * paints nothing there, null where that cannot be said.
+ */
+export type KeptPlacer = (node: UiNode, kept: UiNode, from?: MovedFrom) => KeptBox | null | undefined;
+
+/**
+ * Draws a kept subtree into the context it is handed, already placed;
+ * with `part`, only what may reach that box (layout pixels), the context
+ * clipped to it. True when what it drew may be kept.
+ */
+export type KeptPainter = (target: Canvas2DContext, width: number, height: number, part?: KeptBox) => boolean;
+
+/** A rectangle of a kept canvas's pixels. */
+export interface KeptPart {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export class RasterCache {
   private readonly entries = new Map<UiNode, Raster>();
   /** Subtrees part drawn ahead, each in a canvas of its own until it is whole; see `prepareInBands`. */
@@ -88,6 +123,10 @@ export class RasterCache {
   private readonly lost = new Set<UiNode>();
   /** Copies, draws into the cache, and draws left to the frame, since the last reset. For budget specs. */
   readonly stats = { copied: 0, drawn: 0, direct: 0 };
+  /** The layout's geometry as of the last frame begun with changes; NaN after one without. */
+  private geometry = Number.NaN;
+  /** Repairs drawn (see \`repair\`) and the canvas pixels they drew, since the last reset. For specs and benchmarks. */
+  readonly repairs = { count: 0, pixels: 0 };
 
   constructor(
     private readonly createCanvas: LayerCanvasFactory,
@@ -99,8 +138,14 @@ export class RasterCache {
    * Marks what the frame's changes leave out of date, before anything is
    * drawn. A frame the caller could not vouch for, or one after a frame
    * that never finished, leaves everything out of date.
+   *
+   * With \`place\`, a change inside a kept subtree marks only where it
+   * was and where it is (\`KeptRaster\` damage), and \`draw\` repairs
+   * that part alone: a character typed into a frame draws its line again,
+   * not the frame. What \`place\` cannot say, the kept node's own paint,
+   * and moves the layout could not list leave the whole out of date.
    */
-  beginFrame(changes: RenderChanges | undefined, surfacePixels = Infinity): void {
+  beginFrame(changes: RenderChanges | undefined, surfacePixels = Infinity, place?: KeptPlacer): void {
     this.surfacePixels = surfacePixels;
     const interrupted = this.open;
     this.open = true;
@@ -111,6 +156,8 @@ export class RasterCache {
     if (this.pending.size > 0) {
       this.restartChanged(changes, interrupted);
     }
+    const geometryMoved = changes === undefined || changes.geometryVersion !== this.geometry;
+    this.geometry = interrupted || changes === undefined ? Number.NaN : changes.geometryVersion;
     if (this.entries.size === 0) {
       return;
     }
@@ -123,16 +170,20 @@ export class RasterCache {
       return;
     }
     const frame = changes.frame;
+    const marker = new KeptDamage(this.entries, changes.moved, geometryMoved, place);
     // Anything dirtied inside a kept subtree, the node itself included,
-    // may show in it: a scroll inside it, a colour, a child added.
-    for (const [node] of frame.entries()) {
+    // may show in it: a scroll inside it, a colour, a child added. Where
+    // it paints is out of date; the node's own paint, all of it.
+    for (const [node, flags] of frame.entries()) {
       for (let at: UiNode | null = node; at !== null; at = at.parent) {
         const entry = this.entries.get(at);
         if (entry !== undefined && !keepsPicture(at)) {
-          entry.stale = true;
+          marker.changed(entry, at, node, flags);
         }
       }
     }
+    // Moved, added or taken away inside one: where it was and where it is.
+    marker.moved();
     // What an ancestor passes down reaches the subtree without dirtying
     // it. An ancestor that only moved or scaled (a camera) changes
     // nothing kept: that is what the cache is for.
@@ -399,6 +450,8 @@ export class RasterCache {
     this.stats.copied = 0;
     this.stats.drawn = 0;
     this.stats.direct = 0;
+    this.repairs.count = 0;
+    this.repairs.pixels = 0;
   }
 
   /**
@@ -422,7 +475,7 @@ export class RasterCache {
     node: UiNode,
     rec: LayoutRecord,
     now: number,
-    paint: (target: Canvas2DContext, width: number, height: number) => boolean,
+    paint: KeptPainter,
     /**
      * False when what is kept goes to the page rather than onto this frame
      * (a surface's layer): kept, sharpened and budgeted the same, and not
@@ -480,6 +533,15 @@ export class RasterCache {
     // Where the area's corner lands on the frame, in device pixels.
     const x = m.a * (rec.x + left) + m.e;
     const y = m.d * (rec.y + top) + m.f;
+    // Out of date in part only: those parts are drawn again, if they are
+    // few and the rest still holds (same area, same scale).
+    let parts: KeptPart[] | null = null;
+    if (entry !== undefined && entry.damage !== null && !entry.stale) {
+      parts = this.partsOf(entry, m.a, m.d, rec.x + left, rec.y + top, left, top, width, height);
+      if (parts === null) {
+        entry.stale = true;
+      }
+    }
     const changed =
       entry === undefined ||
       entry.stale ||
@@ -538,6 +600,13 @@ export class RasterCache {
       }
       drawn.changedAt = this.frame;
       entry = drawn;
+    } else if (parts !== null) {
+      const started = this.clock();
+      this.repair(entry!, parts, rec.x + left, rec.y + top, paint);
+      for (const part of parts) {
+        this.spent += part.width * part.height;
+      }
+      this.spentMs += this.clock() - started;
     } else if (!sameScale(entry!.scaleX, m.a) || !sameScale(entry!.scaleY, m.d)) {
       entry = this.resharpen(node, entry!, m.a, m.d, x, y, rec.x + left, rec.y + top, now, paint);
     }
@@ -847,6 +916,7 @@ export class RasterCache {
     entry.width = width;
     entry.height = height;
     entry.stale = false;
+    entry.damage = null;
     entry.version++;
     markKept(entry);
     this.stats.drawn++;
@@ -857,6 +927,123 @@ export class RasterCache {
       entry.stale = true;
     }
     return entry;
+  }
+
+  /**
+   * The parts of a kept canvas its damage (\`beginFrame\`) puts out of
+   * date, in its pixels, grouped so that no two overlap: none when none
+   * of it shows. Null when it is to be drawn whole: the area or the scale
+   * it is to be kept at moved, or the parts would cover most of it.
+   */
+  private partsOf(
+    entry: Raster,
+    scaleX: number,
+    scaleY: number,
+    cornerX: number,
+    cornerY: number,
+    left: number,
+    top: number,
+    width: number,
+    height: number
+  ): KeptPart[] | null {
+    if (
+      !sameScale(entry.scaleX, scaleX) ||
+      !sameScale(entry.scaleY, scaleY) ||
+      entry.left !== left ||
+      entry.top !== top ||
+      entry.width !== width ||
+      entry.height !== height
+    ) {
+      return null;
+    }
+    const rects: KeptPart[] = [];
+    for (const box of entry.damage!) {
+      // Out to whole pixels, and one more each side for what antialiasing reaches.
+      const x0 = Math.max(0, Math.floor(entry.fractionX + entry.scaleX * (box.left - cornerX)) - 1);
+      const y0 = Math.max(0, Math.floor(entry.fractionY + entry.scaleY * (box.top - cornerY)) - 1);
+      const x1 = Math.min(entry.canvasWidth, Math.ceil(entry.fractionX + entry.scaleX * (box.right - cornerX)) + 1);
+      const y1 = Math.min(entry.canvasHeight, Math.ceil(entry.fractionY + entry.scaleY * (box.bottom - cornerY)) + 1);
+      if (x1 > x0 && y1 > y0) {
+        rects.push({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+      }
+    }
+    if (rects.length === 0) {
+      return rects;
+    }
+    // Each group is one walk and one part sent; their boxes never overlap.
+    const parts = damageGroups(rects, REPAIR_REACH).map(group => boundingRect(group));
+    let area = 0;
+    for (const part of parts) {
+      area += part.width * part.height;
+    }
+    return area > entry.canvasWidth * entry.canvasHeight * REPAIR_MOST ? null : parts;
+  }
+
+  /**
+   * Draws again the parts of a kept subtree its changes put out of date,
+   * each cleared and walked culled to it at the scale and fraction the
+   * rest was drawn at, so its pixels are the ones a whole draw makes. A
+   * character typed into a Mockz frame drew the frame again, every pixel,
+   * and the page took the whole of it again; now its line. What it drew
+   * is \`partsSince\` the version before, for a surface's layer to send alone.
+   */
+  private repair(
+    entry: Raster,
+    parts: readonly KeptPart[],
+    cornerX: number,
+    cornerY: number,
+    paint: KeptPainter
+  ): void {
+    entry.damage = null;
+    entry.used = this.frame;
+    if (parts.length === 0) {
+      return;
+    }
+    const target = entry.ctx.reset(entry.raw);
+    let kept = true;
+    for (const part of parts) {
+      entry.raw.setTransform(1, 0, 0, 1, 0, 0);
+      entry.raw.clearRect(part.x, part.y, part.width, part.height);
+      target.save();
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      target.beginPath();
+      target.rect(part.x, part.y, part.width, part.height);
+      target.clip();
+      target.setTransform(
+        entry.scaleX,
+        0,
+        0,
+        entry.scaleY,
+        entry.fractionX - entry.scaleX * cornerX,
+        entry.fractionY - entry.scaleY * cornerY
+      );
+      target.globalAlpha = 1;
+      try {
+        // In layout pixels, one spare each side, as a band drawn ahead.
+        const box = {
+          left: cornerX + (part.x - entry.fractionX) / entry.scaleX - 1,
+          top: cornerY + (part.y - entry.fractionY) / entry.scaleY - 1,
+          right: cornerX + (part.x + part.width - entry.fractionX) / entry.scaleX + 1,
+          bottom: cornerY + (part.y + part.height - entry.fractionY) / entry.scaleY + 1
+        };
+        kept = paint(target, entry.canvasWidth, entry.canvasHeight, box) && kept;
+      } finally {
+        target.restore();
+      }
+      this.repairs.pixels += part.width * part.height;
+    }
+    this.repairs.count++;
+    entry.version++;
+    entry.partsOf = entry.version;
+    entry.parts = parts;
+    markKept(entry);
+    if (!kept) {
+      // Something in it now follows the clock or lifts out of it: as \`redraw\` does.
+      entry.directUntil = this.frame + DIRECT_FRAMES;
+      entry.directUntilMs = this.clock() + DIRECT_MS;
+      this.want(entry.directUntilMs);
+      entry.stale = true;
+    }
   }
 
   /** Makes room for `needed` more pixels, letting go of what was drawn least recently; false when it cannot. */
@@ -959,6 +1146,12 @@ export interface KeptRaster {
   readonly top: number;
   /** Counts the times it was drawn: a layer sends its pixels again when this moves. */
   readonly version: number;
+  /**
+   * The parts that changed from \`version\` − 1 to \`version\` when only
+   * they were drawn again (\`RasterCache.repair\`), for a layer that holds
+   * \`version\` − 1 to send alone; null when it was drawn whole, or since.
+   */
+  partsSince(version: number): readonly KeptPart[] | null;
 }
 
 /** One subtree as pixels, and what they were drawn for. */
@@ -990,12 +1183,21 @@ class Raster implements KeptRaster {
   /** How long its subtree's walk took the last time it was drawn, in milliseconds. */
   cost = 0;
   version = 0;
+  /** Where the frames since it was last drawn changed it, in layout pixels (\`RasterCache.beginFrame\`); null for nowhere. */
+  damage: KeptBox[] | null = null;
+  /** What its last repair drew, and the version it made; see \`KeptRaster.partsSince\`. */
+  parts: readonly KeptPart[] | null = null;
+  partsOf = -1;
 
   constructor(
     readonly host: CanvasHost,
     readonly raw: Canvas2DContext
   ) {
     this.ctx = new PreciseContext(raw);
+  }
+
+  partsSince(version: number): readonly KeptPart[] | null {
+    return this.partsOf === this.version && version === this.version - 1 ? this.parts : null;
   }
 }
 
@@ -1076,6 +1278,127 @@ function areaOf(rec: LayoutRecord): { left: number; top: number; width: number; 
 function sameScale(kept: number, drawn: number): boolean {
   return Math.abs(kept - drawn) <= drawn * 1e-9;
 }
+
+/**
+ * Marks where a frame's changes put kept subtrees out of date, for
+ * \`RasterCache.beginFrame\`: a box for each change inside one, where it
+ * paints, and where each moved node was and is; the whole of one when
+ * that cannot be said. Moves are read from the scope the layout keeps
+ * for the surface's content a subtree lies in (\`LayoutMoves.scopes\`),
+ * when it keeps one: a frame that laid out a side panel leaves the whole
+ * frame's moves incomplete and a board's own complete.
+ */
+class KeptDamage {
+  private readonly scopeOf = new Map<UiNode, LayoutMoves | undefined>();
+
+  constructor(
+    private readonly entries: ReadonlyMap<UiNode, Raster>,
+    private readonly moves: LayoutMoves | undefined,
+    private readonly geometryMoved: boolean,
+    private readonly place: KeptPlacer | undefined
+  ) {}
+
+  /** \`node\`, at or under the kept \`kept\`, was dirtied with \`flags\`. */
+  changed(entry: Raster, kept: UiNode, node: UiNode, flags: number): void {
+    if (entry.stale || (flags & ~DirtyFlags.Semantics) === 0) {
+      return;
+    }
+    const moves = this.movesFor(kept);
+    if (this.place === undefined || (this.geometryMoved && moves?.complete !== true)) {
+      entry.stale = true;
+      return;
+    }
+    if (node === kept) {
+      // Only its children changed, and each one added, taken away or
+      // moved is in the moves. Anything else is its own paint, under all.
+      if (moves?.complete !== true || (flags & ~(DirtyFlags.Semantics | DirtyFlags.Children)) !== 0) {
+        entry.stale = true;
+      }
+      return;
+    }
+    this.add(entry, this.place(node, kept));
+  }
+
+  /** Each node moved, added or taken away inside a kept subtree: where it was, and where it is. */
+  moved(): void {
+    const moves = this.moves;
+    if (this.place === undefined || moves === undefined) {
+      return;
+    }
+    const lists = moves.complete ? [moves] : [...(moves.scopes?.values() ?? [])].filter(scope => scope.complete);
+    for (const list of lists) {
+      for (const [node, from] of list.nodes) {
+        this.movedIn(node, from, node.parent);
+        if (from.parent !== undefined && from.parent !== node.parent) {
+          this.movedIn(node, from, from.parent);
+        }
+      }
+    }
+  }
+
+  /** A move inside each kept subtree above \`start\`; the kept node's own is its area's, which \`draw\` compares. */
+  private movedIn(node: UiNode, from: MovedFrom, start: UiNode | null): void {
+    for (let at = start; at !== null; at = at.parent) {
+      const entry = this.entries.get(at);
+      if (entry === undefined || entry.stale || keepsPicture(at)) {
+        continue;
+      }
+      if (this.movesFor(at)?.complete !== true) {
+        entry.stale = true;
+        continue;
+      }
+      if (from.added !== true) {
+        this.add(entry, this.place!(node, at, from));
+      }
+      if (!entry.stale) {
+        this.add(entry, this.place!(node, at));
+      }
+    }
+  }
+
+  private add(entry: Raster, box: KeptBox | null | undefined): void {
+    if (box === null) {
+      entry.stale = true;
+    } else if (box !== undefined && box.right > box.left && box.bottom > box.top) {
+      const damage = (entry.damage ??= []);
+      if (damage.length >= MAX_DAMAGE) {
+        entry.stale = true;
+      } else {
+        damage.push(box);
+      }
+    }
+  }
+
+  /** The moves that hold what happens under a kept node: its surface content's scope, else the whole frame's. */
+  private movesFor(kept: UiNode): LayoutMoves | undefined {
+    const scopes = this.moves?.scopes;
+    if (scopes === undefined || scopes.size === 0) {
+      return this.moves;
+    }
+    if (this.scopeOf.has(kept)) {
+      return this.scopeOf.get(kept);
+    }
+    let found: LayoutMoves | undefined = this.moves;
+    for (let at = kept.parent; at !== null; at = at.parent) {
+      const scope = scopes.get(at);
+      if (scope !== undefined) {
+        found = scope;
+        break;
+      }
+    }
+    this.scopeOf.set(kept, found);
+    return found;
+  }
+}
+
+/** Boxes of damage a kept subtree collects before it is taken to be out of date whole. */
+const MAX_DAMAGE = 64;
+
+/** The share of a kept canvas past which its parts are drawn as a whole: one walk, and one picture sent. */
+const REPAIR_MOST = 0.5;
+
+/** Canvas pixels apart under which two parts are drawn and sent as one. */
+const REPAIR_REACH = 16;
 
 /** What an ancestor's dirt can say about how its descendants look. */
 const INHERITED = DirtyFlags.Properties | DirtyFlags.Environment;

@@ -174,6 +174,44 @@ describe('surface layers moved out of view', () => {
     expect(draw()?.layers.some(layer => layer.id === first.id) ?? false).toBe(false);
   });
 
+  /*
+    A change inside a layer draws again only its part of the layer's
+    canvas (\`RasterCache.repair\`), and the page is sent that part alone,
+    to write into the texture it holds: a character typed into a Mockz
+    frame sent the whole frame on every key.
+  */
+  it('sends only the part of a layer a change inside it drew again, where it goes in the layer', () => {
+    const swatch = graph.createNode('swatch', UiNodeType.Box);
+    swatch.setProperty('position', 'absolute');
+    swatch.setProperty('left', 50);
+    swatch.setProperty('top', 40);
+    swatch.setProperty('width', 20);
+    swatch.setProperty('height', 10);
+    swatch.setProperty('backgroundColor', '#00ff00');
+    graph.appendChild(frame, swatch);
+    engine.layout(root, constraints);
+    const first = placed();
+    set(swatch, 'backgroundColor', '#0000ff');
+    const sent = draw()?.layers.filter(layer => layer.id === first.id) ?? [];
+    expect(sent).toHaveLength(1);
+    const part = sent[0]!;
+    expect(part.bitmap).toBeDefined();
+    expect(part.band).toBeUndefined();
+    // The swatch with a spill of 8 around it, a pixel out for antialiasing: from 50 − 8 + 2 (the kept
+    // area starts 2 before the frame) − 1.
+    expect(part.region).toEqual({ x: 43, y: 33 });
+    // Placed already, where it is.
+    expect(part.x).toBeUndefined();
+    // Nothing changed since: nothing sent.
+    expect(draw()?.layers.some(layer => layer.id === first.id) ?? false).toBe(false);
+    // Its own paint changed: sent whole.
+    set(frame, 'backgroundColor', '#00ffff');
+    const whole = draw()?.layers.filter(layer => layer.id === first.id) ?? [];
+    expect(whole).toHaveLength(1);
+    expect(whole[0]!.region).toBeUndefined();
+    expect(whole[0]!.x).toBeCloseTo(first.x);
+  });
+
   it('drops the layer from the page when its node is resized out of view', () => {
     const first = placed();
     set(frame, 'top', 2000);

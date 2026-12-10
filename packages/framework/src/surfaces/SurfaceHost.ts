@@ -216,6 +216,9 @@ export class SurfaceHost {
         hidden: false,
         opacity: 1,
         texture: null,
+        textureWidth: 0,
+        textureHeight: 0,
+        mipmapped: false,
         placed: false,
         tier: change.live === true ? LIVE : change.floor === true ? FLOOR : change.overlay === true ? TILE : LAYER,
         pending: null
@@ -229,7 +232,7 @@ export class SurfaceHost {
       this.band(layer, change);
       return;
     }
-    if (layer.pending !== null) {
+    if (layer.pending !== null && change.region === undefined) {
       // Whole pixels, or none, replace a picture still coming in bands.
       this.gl?.deleteTexture(layer.pending.texture);
       layer.pending = null;
@@ -273,8 +276,11 @@ export class SurfaceHost {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, band.width, band.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      sampleOwnPixels(gl);
       layer.pending = {
         texture,
+        width: band.width,
+        height: band.height,
         place:
           change.x === undefined ? null : { x: change.x, y: change.y!, width: change.width!, height: change.height! }
       };
@@ -290,15 +296,13 @@ export class SurfaceHost {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, band.y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
     bitmap.close();
     if (band.last) {
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       if (layer.texture !== null) {
         gl.deleteTexture(layer.texture);
       }
       layer.texture = pending.texture;
+      layer.textureWidth = pending.width;
+      layer.textureHeight = pending.height;
+      layer.mipmapped = false;
       layer.pending = null;
       if (pending.place !== null) {
         Object.assign(layer, pending.place);
@@ -313,6 +317,9 @@ export class SurfaceHost {
     this.program = null;
     for (const layer of this.layers.values()) {
       layer.texture = null;
+      layer.textureWidth = 0;
+      layer.textureHeight = 0;
+      layer.mipmapped = false;
       layer.pending = null;
     }
   }
@@ -583,40 +590,88 @@ export class SurfaceHost {
     }
   }
 
+  /**
+   * A layer's pixels, whole: written into the texture it has when they are
+   * its size, so the storage is kept, else into new storage. Its mipmaps
+   * are made when it is drawn shrunk (\`mipmapFor\`), not here: a
+   * character typed into a frame made them for the whole frame again, on
+   * every key, though the frame showed at about its own size.
+   *
+   * The bitmap's alpha is premultiplied already, and so is what is asked
+   * for (\`UNPACK_PREMULTIPLY_ALPHA_WEBGL\`): no engine converts it. Measured
+   * on 1280×800 from a worker, WebKitGTK 2.54 took 3.5 ms with it or
+   * without; Chromium took 0.05 ms with it and 0.16 to 0.34 without.
+   */
   private upload(layer: HostLayer, bitmap: ImageBitmap): void {
     const gl = this.gl;
     if (gl === null) {
       bitmap.close();
       return;
     }
-    layer.texture ??= gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+    const kept = layer.texture !== null && layer.textureWidth === bitmap.width && layer.textureHeight === bitmap.height;
+    if (layer.texture === null) {
+      layer.texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+      sampleOwnPixels(gl);
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+    }
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (kept) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+      layer.textureWidth = bitmap.width;
+      layer.textureHeight = bitmap.height;
+    }
+    this.unmipmap(gl, layer);
     bitmap.close();
   }
 
   /**
-   * Writes a part of a layer's pixels into the texture it has. With no
-   * texture (none yet, or the context was lost) there is nothing to write
-   * into, and the worker sends the whole layer again when it needs to.
+   * Writes a part of a layer's pixels into the texture it has: a tile's
+   * strip, or a frame's parts drawn again (\`RasterCache.repair\` in
+   * gesso-core), into the picture still coming in bands when there is one.
+   * With no texture (none yet, or the context was lost) there is nothing to
+   * write into, and the worker sends the whole layer again when it needs to.
    */
   private uploadPart(layer: HostLayer, bitmap: ImageBitmap, x: number, y: number): void {
     const gl = this.gl;
-    if (gl === null || layer.texture === null) {
+    const texture = layer.pending?.texture ?? layer.texture;
+    if (gl === null || texture === null) {
       bitmap.close();
       return;
     }
-    gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    if (texture === layer.texture) {
+      this.unmipmap(gl, layer);
+    }
     bitmap.close();
+  }
+
+  /** Its mipmaps are out of date: until they are made again it is sampled from its own pixels, the texture bound. */
+  private unmipmap(gl: WebGL2RenderingContext, layer: HostLayer): void {
+    if (layer.mipmapped) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      layer.mipmapped = false;
+    }
+  }
+
+  /**
+   * Makes a layer's mipmaps when it is drawn shrunk past \`MIPMAP_FROM\`
+   * (\`scale\` is device pixels to its surface's unit), the first time it
+   * is after its pixels changed. Nearer its own size it is sampled from
+   * its own pixels alone, which is sharper, and costs no mipmaps at all.
+   */
+  private mipmapFor(gl: WebGL2RenderingContext, layer: HostLayer, scale: number): void {
+    if (layer.mipmapped || !(layer.width > 0) || layer.textureWidth <= MIPMAP_FROM * layer.width * scale) {
+      return;
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    layer.mipmapped = true;
   }
 
   /** Tells the worker every camera that moved since it was last told. */
@@ -712,10 +767,12 @@ export class SurfaceHost {
         layer.y <= maxY &&
         layer.x + layer.width >= minX &&
         layer.y + layer.height >= minY;
+      const scale = camera.scale * dpr;
       const drawTier = (tier: number): void => {
         for (const layer of this.layers.values()) {
           if (shows(layer, tier)) {
             gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+            this.mipmapFor(gl, layer, scale);
             gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
             gl.uniform1f(programs.layers.opacity, layer.opacity);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -742,7 +799,7 @@ export class SurfaceHost {
         gl.disable(gl.STENCIL_TEST);
       }
       drawTier(LAYER);
-      this.drawTilesNewestFirst(gl, programs, shows);
+      this.drawTilesNewestFirst(gl, programs, shows, scale);
       drawTier(LIVE);
     }
     gl.disable(gl.SCISSOR_TEST);
@@ -762,7 +819,8 @@ export class SurfaceHost {
   private drawTilesNewestFirst(
     gl: WebGL2RenderingContext,
     programs: Programs,
-    shows: (layer: HostLayer, tier: number) => boolean
+    shows: (layer: HostLayer, tier: number) => boolean,
+    scale: number
   ): void {
     const tiles: [number, HostLayer][] = [];
     for (const [id, layer] of this.layers) {
@@ -782,6 +840,7 @@ export class SurfaceHost {
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     for (const [, layer] of tiles) {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+      this.mipmapFor(gl, layer, scale);
       gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
       gl.uniform1f(programs.layers.opacity, layer.opacity);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -878,6 +937,11 @@ interface HostLayer {
   opacity: number;
   placed: boolean;
   texture: WebGLTexture | null;
+  /** The size of \`texture\`'s storage, kept while pixels of that size come. */
+  textureWidth: number;
+  textureHeight: number;
+  /** Whether \`texture\`'s mipmaps hold its pixels as they are; see \`mipmapFor\`. */
+  mipmapped: boolean;
   /**
    * Drawn in this order: a tile of the content's floor where no tile
    * shows, a layer, a tile of the content besides its layers, a tile of
@@ -885,7 +949,12 @@ interface HostLayer {
    */
   readonly tier: Tier;
   /** New pixels coming in bands, and the place they take, shown once the last band is in. */
-  pending: { texture: WebGLTexture; place: { x: number; y: number; width: number; height: number } | null } | null;
+  pending: {
+    texture: WebGLTexture;
+    width: number;
+    height: number;
+    place: { x: number; y: number; width: number; height: number } | null;
+  } | null;
 }
 
 interface GestureLike extends Event {
@@ -923,6 +992,23 @@ const WHEEL_ZOOM_STEP = Math.LN2 / 2;
 
 /** Milliseconds of texture uploads a frame takes on, past the first. */
 const UPLOAD_BUDGET_MS = 3;
+
+/**
+ * How far a layer is shrunk, its texture's pixels over the device pixels
+ * it covers, before it is drawn from mipmaps: a quarter of an octave.
+ * Under it, sampled from its own pixels, it is sharp and does not
+ * shimmer; the worker keeps layers at a step of the zoom at most an
+ * eighth of an octave larger than they show.
+ */
+const MIPMAP_FROM = 2 ** 0.25;
+
+/** A new texture's sampling, the texture bound: from its own pixels until it has mipmaps, clamped at its edges. */
+function sampleOwnPixels(gl: WebGL2RenderingContext): void {
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
 
 /** The order layers are drawn in; see `HostLayer.tier`. */
 const FLOOR = 0;

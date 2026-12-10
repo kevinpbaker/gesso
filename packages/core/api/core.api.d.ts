@@ -20,6 +20,7 @@ import {
   LayoutRecord,
   LayoutResult,
   LayoutStats,
+  MovedFrom,
   NodeId,
   NodeProperty,
   OverlayShape,
@@ -3892,6 +3893,20 @@ declare class TextRasterCache {
 }
 type BandPainter = (target: Canvas2DContext, width: number, height: number, top: number, bottom: number) => boolean;
 type BandResult = 'drawn' | 'more' | 'refused';
+interface KeptBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+type KeptPlacer = (node: UiNode, kept: UiNode, from?: MovedFrom) => KeptBox | null | undefined;
+type KeptPainter = (target: Canvas2DContext, width: number, height: number, part?: KeptBox) => boolean;
+interface KeptPart {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 declare class RasterCache {
   private readonly createCanvas;
   private readonly settleMs;
@@ -3913,8 +3928,13 @@ declare class RasterCache {
     drawn: number;
     direct: number;
   };
+  private geometry;
+  readonly repairs: {
+    count: number;
+    pixels: number;
+  };
   constructor(createCanvas: LayerCanvasFactory, settleMs?: number, clock?: () => number);
-  beginFrame(changes: RenderChanges | undefined, surfacePixels?: number): void;
+  beginFrame(changes: RenderChanges | undefined, surfacePixels?: number, place?: KeptPlacer): void;
   endFrame(): void;
   dropTakenBack(): void;
   dropAll(): void;
@@ -3926,7 +3946,7 @@ declare class RasterCache {
   private dropPending;
   resetStats(): void;
   get nextRepaint(): number | undefined;
-  draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean,
+  draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: KeptPainter,
   copy?: boolean,
   budget?: LayerBudget): boolean;
   private copy;
@@ -3940,6 +3960,8 @@ declare class RasterCache {
   private mayDraw;
   private want;
   private redraw;
+  private partsOf;
+  private repair;
   private make;
   private drop;
 }
@@ -3955,6 +3977,7 @@ interface KeptRaster {
   readonly left: number;
   readonly top: number;
   readonly version: number;
+  partsSince(version: number): readonly KeptPart[] | null;
 }
 interface Canvas2DRendererOptions {
   surface: CanvasSurface;

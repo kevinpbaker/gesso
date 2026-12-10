@@ -235,12 +235,55 @@ describe('kept subtrees (rasterize)', () => {
     expect(keptFills()).toBe(4);
   });
 
+  it('draws again only the part of a frame a change inside it covers, at the scale the rest was drawn at', () => {
+    camera(1);
+    frame();
+    const kept = canvases[0]!;
+    set(swatches[0]!, 'backgroundColor', '#00ff00');
+    frame();
+    // The swatch's 40 × 20 and a spill around it, cleared and drawn again, clipped to that part.
+    const [cleared] = callArgs(kept.context, 'clearRect');
+    const [x, y, width, height] = cleared as number[];
+    expect(width).toBeLessThan(kept.width);
+    expect(height).toBeLessThan(kept.height);
+    expect(width * height).toBeLessThan((kept.width * kept.height) / 2);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(callsOf(kept.context, 'clip')).toHaveLength(1);
+    // The swatch, and what of the frame's background lies under it.
+    expect(callsOf(kept.context, 'fillRect').filter(call => !isMarker(call.args))).toHaveLength(2);
+    // The other frame's canvas is untouched.
+    expect(callsOf(canvases[1]!.context, 'fillRect').filter(call => !isMarker(call.args))).toHaveLength(0);
+  });
+
+  it('draws a frame whole when its own paint changes', () => {
+    camera(1);
+    frame();
+    const kept = canvases[0]!;
+    set(frames[0]!, 'backgroundColor', '#eeeeee');
+    frame();
+    expect(callArgs(kept.context, 'clearRect')[0]).toEqual([0, 0, kept.width, kept.height]);
+    expect(callsOf(kept.context, 'clip')).toHaveLength(0);
+  });
+
+  it('keeps a frame a small part of which changes on every frame, drawing only that part', () => {
+    camera(1);
+    frame();
+    const before = renderer.pictureVersion(frames[0]!)!;
+    for (let k = 0; k < 10; k++) {
+      set(swatches[0]!, 'backgroundColor', `#0000${(k + 16).toString(16)}`);
+      frame();
+      expect(frameFills()).toBe(0);
+    }
+    expect(renderer.pictureVersion(frames[0]!)).toBe(before + 10);
+  });
+
   it('leaves a frame that changes on every frame to be drawn directly', () => {
     camera(1);
     frame();
     let direct = 0;
     for (let k = 0; k < 10; k++) {
-      set(swatches[0]!, 'backgroundColor', `#0000${(k + 16).toString(16)}`);
+      set(frames[0]!, 'backgroundColor', `#0000${(k + 16).toString(16)}`);
       frame();
       direct += frameFills() > 0 ? 1 : 0;
     }
@@ -253,7 +296,7 @@ describe('kept subtrees (rasterize)', () => {
       camera(1);
       frame();
       for (let k = 0; k < 10; k++) {
-        set(swatches[0]!, 'backgroundColor', `#0000${(k + 16).toString(16)}`);
+        set(frames[0]!, 'backgroundColor', `#0000${(k + 16).toString(16)}`);
         frame();
       }
       expect(renderer.pictureVersion(frames[0]!)).toBeUndefined();

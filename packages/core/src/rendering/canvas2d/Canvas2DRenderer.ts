@@ -55,7 +55,14 @@ import {
   type SurfaceTile,
   type TileOrigin
 } from './SurfaceTiles';
-import { RasterCache, type BandPainter, type KeptRaster } from './RasterCache';
+import {
+  RasterCache,
+  type BandPainter,
+  type KeptBox,
+  type KeptPainter,
+  type KeptPart,
+  type KeptRaster
+} from './RasterCache';
 import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
 import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
 import { collectHoverBoxes, HoverMatrix, type SurfaceHoverRoot } from './SurfaceHover';
@@ -1111,7 +1118,10 @@ export class Canvas2DRenderer implements UiRenderer {
     this.boundaryLiftedDrawn = false;
     this.boundsWidth = width;
     this.boundsHeight = height;
-    this.rasters?.beginFrame(frameContext.changes, width * height);
+    const layout = frameContext.layout;
+    this.rasters?.beginFrame(frameContext.changes, width * height, (node, kept, from) =>
+      keptRect(node, kept, layout, from)
+    );
     paintPictures.beginFrame(width * height);
     this.layers.beginFrame(this.scrollLayersOn ? frameContext.changes : undefined, dpr, width, height);
     if (damage === null) {
@@ -1770,6 +1780,29 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     const pending = this.pendingSurfaces();
+    // Drawn again in part since the page took it (\`RasterCache.repair\`): those parts alone, written into the
+    // texture the page holds. A character typed sent the whole frame, and the page took every pixel again.
+    const parts = fresh && !moved && !layer.hidden ? kept.partsSince(layer.version) : null;
+    if (parts !== null) {
+      const copies = copyKeptParts(kept, parts);
+      if (copies !== null) {
+        layer.version = kept.version;
+        for (const copy of copies) {
+          pending.transfer.push(copy.bitmap);
+          pending.layers.push({
+            id: layer.id,
+            surface,
+            bitmap: copy.bitmap,
+            region: { x: copy.x, y: copy.y },
+            ...(faded ? { opacity } : {})
+          });
+        }
+        if (copies.length === 0 && faded) {
+          pending.layers.push({ id: layer.id, surface, opacity });
+        }
+        return;
+      }
+    }
     let bitmap: ImageBitmap | null = null;
     let bands: { y: number; bitmap: ImageBitmap }[] | null = null;
     if (fresh) {
@@ -3199,28 +3232,37 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /** What draws a kept subtree into its canvas; true when what it drew may be kept. See `RasterCache.draw`. */
-  private keptPainter(
-    node: UiNode,
-    context: RenderContext
-  ): (target: Canvas2DContext, width: number, height: number) => boolean {
-    return (target, width, height) => {
+  private keptPainter(node: UiNode, context: RenderContext): KeptPainter {
+    return (target, width, height, part) => {
       const volatile = this.volatileDraws;
       const lifted = this.liftedPass.length;
       const boundsWidth = this.boundsWidth;
       const boundsHeight = this.boundsHeight;
+      const cull = [this.cullX, this.cullY, this.cullWidth, this.cullHeight] as const;
+      const cullDepth = this.cullStack.length;
       this.boundsWidth = width;
       this.boundsHeight = height;
+      if (part !== undefined) {
+        // A part drawn again (\`RasterCache.repair\`): the walk passes over
+        // what misses it, as a frame's passes over what is off screen.
+        this.cullX = part.left;
+        this.cullY = part.top;
+        this.cullWidth = part.right - part.left;
+        this.cullHeight = part.bottom - part.top;
+      }
       this.rasterDepth++;
       // Not through a scroll layer, which is placed on the frame, not here.
       this.layerDepth++;
       try {
-        // The whole subtree, culled by nothing: a pan shows the rest.
-        this.renderNode(node, context, target, false, false);
+        // The whole subtree, culled by nothing unless a part: a pan shows the rest.
+        this.renderNode(node, context, target, part !== undefined, false);
       } finally {
         this.layerDepth--;
         this.rasterDepth--;
         this.boundsWidth = boundsWidth;
         this.boundsHeight = boundsHeight;
+        [this.cullX, this.cullY, this.cullWidth, this.cullHeight] = cull;
+        this.cullStack.length = cullDepth;
       }
       // Pixels that change unannounced, or a node lifted out of it to
       // the top layer, which a copy would leave out: drawn this once.
@@ -5199,6 +5241,78 @@ function copyKeptBands(kept: KeptRaster): { y: number; bitmap: ImageBitmap }[] {
     bands.push({ y, bitmap: canvas.transferToImageBitmap() });
   }
   return bands;
+}
+
+/** Parts of kept pixels as bitmaps to transfer, each with where it goes. Null where there is no OffscreenCanvas. */
+function copyKeptParts(
+  kept: KeptRaster,
+  parts: readonly KeptPart[]
+): { x: number; y: number; bitmap: ImageBitmap }[] | null {
+  if (typeof OffscreenCanvas === 'undefined') {
+    return null;
+  }
+  const copies: { x: number; y: number; bitmap: ImageBitmap }[] = [];
+  for (const part of parts) {
+    const canvas = new OffscreenCanvas(part.width, part.height);
+    const context = canvas.getContext('2d');
+    if (context === null) {
+      for (const copy of copies) {
+        copy.bitmap.close();
+      }
+      return null;
+    }
+    context.drawImage(
+      kept.host as unknown as OffscreenCanvas,
+      part.x,
+      part.y,
+      part.width,
+      part.height,
+      0,
+      0,
+      part.width,
+      part.height
+    );
+    copies.push({ x: part.x, y: part.y, bitmap: canvas.transferToImageBitmap() });
+  }
+  return copies;
+}
+
+/**
+ * Where a node under a kept subtree paints, in the layout pixels it is
+ * kept in (see \`KeptPlacer\`): \`contentRect\` up to the kept node, then
+ * through the kept node's own scroll and clip, which its children are
+ * drawn under.
+ */
+function keptRect(
+  node: UiNode,
+  kept: UiNode,
+  layout: RenderContext['layout'],
+  from?: MovedFrom
+): KeptBox | null | undefined {
+  const rect = contentRect(node, kept, layout, from);
+  if (rect === null || rect === undefined) {
+    return rect;
+  }
+  const own = layout.recordFor(kept);
+  if (own === undefined) {
+    return null;
+  }
+  if (own.scrollable) {
+    rect.left -= own.scrollX;
+    rect.right -= own.scrollX;
+    rect.top -= own.scrollY;
+    rect.bottom -= own.scrollY;
+  }
+  if (own.clips) {
+    rect.left = Math.max(rect.left, own.x - 1);
+    rect.top = Math.max(rect.top, own.y - 1);
+    rect.right = Math.min(rect.right, own.x + own.width + 1);
+    rect.bottom = Math.min(rect.bottom, own.y + own.height + 1);
+    if (rect.right <= rect.left || rect.bottom <= rect.top) {
+      return undefined;
+    }
+  }
+  return rect;
 }
 
 /** A copy of kept pixels as a bitmap to transfer; the cache keeps its own. Null where there is no OffscreenCanvas. */
