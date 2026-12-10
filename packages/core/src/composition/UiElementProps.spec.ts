@@ -29,9 +29,10 @@ describe('element prop types', () => {
         overflow: 'hidden',
         backgroundColor: 'primary',
         borderColor: '#333',
+        borderStyle: 'dashed',
         color: { r: 1, g: 1, b: 1, a: 1 },
         fontWeight: '500',
-        transform: { rotation: 0.2 },
+        transform: { rotation: 0.2, rotateY: 0.5, perspective: 224 },
         onClick: event => {
           expectTypeOf(event).toEqualTypeOf<UiPointerEvent>();
         },
@@ -61,6 +62,8 @@ describe('element prop types', () => {
     Text({ columns: [1] });
     // @ts-expect-error 'colour' is not a prop
     Box({ colour: 'red' });
+    // @ts-expect-error a border is solid or dashed; Gesso draws no dotted one
+    Box({ borderStyle: 'dotted' });
   });
 
   it('rejects a value outside a property vocabulary', () => {

@@ -345,7 +345,7 @@ export interface TourProps {
    * How the tour moves, as a design's walkthrough does: the glide from
    * step to step, the dim fading in, the card coming in, and where the
    * card comes in from (`cardFrom`, a fade by default;
-   * `{ opacity: 0, transform: { translateY: 4 } }` rises 4 as it
+   * `{ opacity: 0, y: 4 }` rises 4 as it
    * fades). Each part left out is Gesso's: glide `normal`/`standard`,
    * dim `slow`/`decelerate`, card `fast`/`decelerate`. Read when the
    * tour mounts; `toursUnder` reports what it moves by.
