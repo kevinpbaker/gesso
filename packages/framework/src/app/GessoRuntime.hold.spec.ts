@@ -109,21 +109,30 @@ describe('holdUnseen', () => {
 });
 
 describe('holdUnseen onChange', () => {
-  it('is told each time where it stands changes, and not for where it starts', () => {
+  it('is told where it starts, then each time where it stands changes', () => {
     const told: UiHoldState[] = [];
     const { camera, clock } = mounted({ x: 0, scale: 1 }, state => told.push(state));
-    expect(told).toEqual([]);
+    expect(told).toEqual(['seen']);
     camera.next({ x: 0, scale: 0.1 });
     mountedFrame(clock);
     camera.next({ x: 0, scale: 0.12 });
     mountedFrame(clock);
-    expect(told).toEqual(['small']);
+    expect(told).toEqual(['seen', 'small']);
     camera.next({ x: 5000, scale: 0.12 });
     mountedFrame(clock);
-    expect(told).toEqual(['small', 'away']);
+    expect(told).toEqual(['seen', 'small', 'away']);
     camera.next({ x: 0, scale: 1 });
     mountedFrame(clock);
-    expect(told).toEqual(['small', 'away', 'seen']);
+    expect(told).toEqual(['seen', 'small', 'away', 'seen']);
+  });
+
+  it('is told where it starts out of view or drawn small, once', () => {
+    const away: UiHoldState[] = [];
+    mounted({ x: 5000, scale: 1 }, state => away.push(state));
+    expect(away).toEqual(['away']);
+    const small: UiHoldState[] = [];
+    mounted({ x: 0, scale: 0.1 }, state => small.push(state));
+    expect(small).toEqual(['small']);
   });
 
   it('with hold false, is told where it stands and is not held', () => {
@@ -131,7 +140,7 @@ describe('holdUnseen onChange', () => {
     const { frame, ticks, camera, clock } = mounted({ x: 0, scale: 1 }, state => told.push(state), false);
     camera.next({ x: 0, scale: 0.1 });
     mountedFrame(clock);
-    expect(told).toEqual(['small']);
+    expect(told).toEqual(['seen', 'small']);
     expect(frame.hold).toBeNull();
     ticks.next('tick 1');
     expect(clock.isPending).toBe(true);

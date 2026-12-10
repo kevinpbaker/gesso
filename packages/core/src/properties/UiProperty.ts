@@ -80,10 +80,10 @@ export type UiInputMode = 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'ur
  * `margin` is how far outside the view, in screen pixels, still counts
  * as in it, so a pan reaches it already caught up; 0 by default.
  *
- * `onChange` is told each time its state (`UiHoldState`) changes, after
- * the frame that decided it is drawn: for an app that frees what it
- * holds no one can see and builds it again once someone can (see
- * `keepPicture`). Not called for the state it starts in, `seen`.
+ * `onChange` is told where it stands (`UiHoldState`) once it is first
+ * laid out, `seen` included, and each time that changes, after the frame
+ * that decided it is drawn: for an app that frees what it holds no one
+ * can see and builds it again once someone can (see `keepPicture`).
  */
 export type UiHoldUnseen =
   | true

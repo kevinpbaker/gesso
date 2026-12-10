@@ -671,8 +671,8 @@ export class GessoRuntime {
   private laidOutOnce = false;
   /** Frames in a row that threw; see `reportFrameError`. */
   private framesFailed = 0;
-  /** Nodes that declare `holdUnseen`, as frames have found them; see `updateHolds`. */
-  private readonly holdable = new Map<UiNode, UiHoldState>();
+  /** Nodes that declare `holdUnseen`, as frames have found them, and where each was last told it stands (null: not yet); see `updateHolds`. */
+  private readonly holdable = new Map<UiNode, UiHoldState | null>();
   /** Nodes that declare `pictureListener`, and the picture each was last told of; see `updatePictures`. */
   private readonly pictured = new Map<UiNode, number | undefined | 'gone'>();
 
@@ -4776,7 +4776,7 @@ export class GessoRuntime {
         node.properties.get('holdUnseen') !== undefined &&
         !this.holdable.has(node)
       ) {
-        this.holdable.set(node, 'seen');
+        this.holdable.set(node, null);
         found = true;
       }
     }
@@ -4813,6 +4813,9 @@ export class GessoRuntime {
       } else {
         this.graph.hold(node);
       }
+      // Told where it first stands too, `seen` included: an app that waits to hear before it builds (a
+      // design tool mounting a frame's screen once it can be read) otherwise waited for a word that never
+      // came for a frame readable from the start, and a board opened with its frames blank for 1.5 s.
       if (state !== was) {
         this.holdable.set(node, state);
         const tell = how === true ? undefined : how.onChange;
