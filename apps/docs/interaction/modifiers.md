@@ -214,6 +214,13 @@ with. `flowBox()` is the other question, where the node sits in the
 layout, and it is what an animation asks: a node whose page scrolled has
 not moved.
 
+`measureFlow(subject)` reports that one. Scroll by it: a scroll target
+worked out from `measure` moves as the page scrolls toward it, since
+each step of the scroll moves the box it was worked out from, and a
+reveal that scrolled to "the tab bar's top" overshot by the scroll
+already made. `measureFlow` gives the node's place in its content, which
+the scroll does not change.
+
 `onLayout` fires after any frame that moved the node's box, which
 includes a scroll, because a scroll moves everything under the
 scroller. It fires after the frame's layout and before it paints, and a
@@ -232,6 +239,7 @@ listeners walked per scrolled frame.
 | `focusRing(options?)`                         | `gesso-core`       | A ring around the node while it holds focus                              |
 | `autoFocus(options?)`                         | `gesso-core`       | Takes focus on the node's first layout, once                             |
 | `measure(subject)`                            | `gesso-core`       | Reports the node's box whenever it moves                                 |
+| `measureFlow(subject)`                        | `gesso-core`       | Reports the node's place in the layout, which a scroll does not move     |
 | `scrollPosition(args)`                        | `gesso-core`       | Reports a scroll container's offset when it changes, and when it settles |
 | `draggable(options)`                          | `gesso-core`       | Moves the node with the pointer, as a transform                          |
 | `clickOutside(options)`                       | `gesso-core`       | Calls back when a press lands outside the node                           |
