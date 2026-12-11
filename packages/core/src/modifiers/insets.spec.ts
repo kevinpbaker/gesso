@@ -8,7 +8,7 @@ import { UiGraph } from '../graph/UiGraph';
 import type { UiNode } from '../graph/UiNode';
 import type { LayoutBox } from '../layout/LayoutTypes';
 import type { UiModifierEnvironment, UiModifierLayout } from './UiModifierSet';
-import { insetPadding, publishInset } from './insets';
+import { insetMargin, insetOffset, insetPadding, publishInset } from './insets';
 
 /**
  * Insets: a floating bar publishes the room it takes and
@@ -119,6 +119,33 @@ describe('publishInset', () => {
     );
     layout.place(node.firstChild!, { x: 0, y: 0, width: 1, height: 1 });
     expect(insets.current.left).toBe(240);
+  });
+});
+
+describe('insetMargin and insetOffset', () => {
+  it('lift a floating sheet by its gap plus what is published at the bottom, the safe area under it', () => {
+    const layout = new Boxes();
+    const insets = new UiInsetRegistry();
+    const { node } = build(
+      Column(
+        { insets },
+        Column({ modifiers: [insetMargin({ bottom: 24 })] }),
+        Column({ position: 'absolute', modifiers: [insetOffset({ bottom: 24 })] })
+      ),
+      layout
+    );
+    const [inFlow, pinned] = [node.firstChild!, node.firstChild!.nextSibling!];
+    expect(inFlow.properties.get('marginBottom')).toBe(24);
+    expect(pinned.properties.get('bottom')).toBe(24);
+
+    const homeIndicator = insets.publish({ bottom: 34 });
+    expect(inFlow.properties.get('marginBottom')).toBe(58);
+    expect(pinned.properties.get('bottom')).toBe(58);
+    expect(inFlow.properties.get('paddingBottom')).toBeUndefined();
+
+    homeIndicator();
+    expect(inFlow.properties.get('marginBottom')).toBe(24);
+    expect(pinned.properties.get('bottom')).toBe(24);
   });
 });
 

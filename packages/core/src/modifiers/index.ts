@@ -39,7 +39,14 @@ export { swipeToDismiss, type SwipeDirection, type SwipeToDismissOptions } from 
 export { videoSource, type VideoSourceArgs, type VideoTransport, type VideoClock, type VideoState } from './video';
 export { scrollPosition, type ScrollOffset, type ScrollPositionArgs } from './scroll';
 export { breakpoint, sizeContainer, type BreakpointArgs, type SizeContainerArgs } from './breakpoints';
-export { insetPadding, publishInset, type InsetPaddingArgs, type PublishInsetArgs } from './insets';
+export {
+  insetMargin,
+  insetOffset,
+  insetPadding,
+  publishInset,
+  type InsetPaddingArgs,
+  type PublishInsetArgs
+} from './insets';
 export type { UiModifierEnvironment, UiModifierFocus, UiModifierLayout } from './UiModifierSet';
 export { sameArgs } from './sameArgs';
 export { themeTokens, type ThemeTokenTarget } from './themeTokens';

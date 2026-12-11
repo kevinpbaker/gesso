@@ -102,34 +102,64 @@ export interface InsetPaddingArgs {
  * facts. A soft keyboard is at the bottom of the screen in every
  * language, and a notch does not move when the reading does.
  */
-export const insetPadding = defineModifier<InsetPaddingArgs>({
-  name: 'insetPadding',
-  attach(host, args) {
-    const edges = (['top', 'right', 'bottom', 'left'] as const).filter(edge => args[edge] !== undefined);
-    if (edges.length === 0) {
-      return;
-    }
-    const properties: Record<UiInsetEdge, string> = {
-      top: 'paddingTop',
-      right: 'paddingRight',
-      bottom: 'paddingBottom',
-      left: 'paddingLeft'
-    };
-    const apply = (insets: UiInsets): void => {
-      for (const edge of edges) {
-        host.set(properties[edge], (args[edge] ?? 0) + insets[edge]);
-      }
-    };
-    const source = host.environment(UiEnvironmentKeys.insets);
-    let subscription = source.changes.subscribe(apply);
-    // The registry is an environment value, so a subtree moved under a
-    // different provider reads a different one. Rare, and cheap to be
-    // right about: `onEnvironment` is exactly the notification a
-    // modifier holding a value out of the environment needs.
-    host.onEnvironment(() => {
-      subscription.unsubscribe();
-      subscription = host.environment(UiEnvironmentKeys.insets).changes.subscribe(apply);
-    });
-    host.own(() => subscription.unsubscribe());
-  }
+export const insetPadding = insetModifier('insetPadding', {
+  top: 'paddingTop',
+  right: 'paddingRight',
+  bottom: 'paddingBottom',
+  left: 'paddingLeft'
 });
+
+/**
+ * `insetPadding` as margin: room outside the element. A sheet that
+ * floats a little above the bottom of the screen, as a dialog does on a
+ * phone, keeps that gap above the home indicator and the keyboard:
+ * CSS's `margin-bottom: calc(1.5rem + env(safe-area-inset-bottom))`.
+ */
+export const insetMargin = insetModifier('insetMargin', {
+  top: 'marginTop',
+  right: 'marginRight',
+  bottom: 'marginBottom',
+  left: 'marginLeft'
+});
+
+/**
+ * `insetPadding` as the offset of a positioned element from its edge:
+ * a sheet pinned to the bottom of the screen with `position: 'absolute'`
+ * stands `bottom` pixels plus the insets up, as CSS's
+ * `bottom: calc(1.5rem + env(safe-area-inset-bottom))` does.
+ */
+export const insetOffset = insetModifier('insetOffset', {
+  top: 'top',
+  right: 'right',
+  bottom: 'bottom',
+  left: 'left'
+});
+
+/** A modifier that writes each edge it is given, plus the insets on that edge, to the property named for it. */
+function insetModifier(name: string, properties: Readonly<Record<UiInsetEdge, string>>) {
+  return defineModifier<InsetPaddingArgs>({
+    name,
+    attach(host, args) {
+      const edges = (['top', 'right', 'bottom', 'left'] as const).filter(edge => args[edge] !== undefined);
+      if (edges.length === 0) {
+        return;
+      }
+      const apply = (insets: UiInsets): void => {
+        for (const edge of edges) {
+          host.set(properties[edge], (args[edge] ?? 0) + insets[edge]);
+        }
+      };
+      const source = host.environment(UiEnvironmentKeys.insets);
+      let subscription = source.changes.subscribe(apply);
+      // The registry is an environment value, so a subtree moved under a
+      // different provider reads a different one. Rare, and cheap to be
+      // right about: `onEnvironment` is exactly the notification a
+      // modifier holding a value out of the environment needs.
+      host.onEnvironment(() => {
+        subscription.unsubscribe();
+        subscription = host.environment(UiEnvironmentKeys.insets).changes.subscribe(apply);
+      });
+      host.own(() => subscription.unsubscribe());
+    }
+  });
+}

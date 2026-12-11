@@ -68,6 +68,16 @@ The edges are physical rather than logical, because these are physical
 facts: a soft keyboard is at the bottom of the screen in every language,
 and a notch does not move when the reading does.
 
+A sheet that floats a little above the bottom of the screen keeps that
+gap above the home indicator and the keyboard with `insetMargin`, or,
+when it is positioned, `insetOffset`. They take the same edges and write
+`marginBottom` or `bottom` in place of `paddingBottom`: CSS's
+`calc(1.5rem + env(safe-area-inset-bottom))`.
+
+```tsx
+<column position="absolute" modifiers={[insetOffset({ bottom: 24 })]}>
+```
+
 ## Contributions compose by maximum, not by sum
 
 Two things over the same edge overlap far more often than they stack. A
