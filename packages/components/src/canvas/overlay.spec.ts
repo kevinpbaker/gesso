@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PaintRecorder, measurePaintText, type PaintOp } from 'gesso-core';
-import { EMPTY_OVERLAY, paintCanvasOverlay, paintReadout } from './overlay';
+import { EMPTY_OVERLAY, overlayExtent, paintCanvasOverlay, paintReadout } from './overlay';
 
 function record(draw: (surface: PaintRecorder) => void): readonly PaintOp[] {
   const recorder = new PaintRecorder();
@@ -101,5 +101,48 @@ describe('the canvas overlay', () => {
       expect(own.x + own.width).toBeLessThanOrEqual(400);
       expect(own.y + own.height).toBeLessThanOrEqual(300);
     }
+  });
+});
+
+describe('overlayExtent', () => {
+  const size = { width: 1000, height: 800 };
+
+  it('is nothing when the overlay draws nothing', () => {
+    expect(overlayExtent(EMPTY_OVERLAY, size)).toBeNull();
+  });
+
+  it('holds a selection and its handles, and no more', () => {
+    const box = { x: 100, y: 100, width: 50, height: 40 };
+    const extent = overlayExtent({ ...EMPTY_OVERLAY, selected: [box], box }, size)!;
+    expect(extent.x).toBeLessThanOrEqual(100 - 7);
+    expect(extent.y).toBeLessThanOrEqual(100 - 7);
+    expect(extent.x + extent.width).toBeGreaterThanOrEqual(150 + 7);
+    expect(extent.y + extent.height).toBeGreaterThanOrEqual(140 + 7);
+    expect(extent.width).toBeLessThan(80);
+  });
+
+  it('keeps handles the same size on screen as the scale changes', () => {
+    const box = { x: 100, y: 100, width: 50, height: 40 };
+    const near = overlayExtent({ ...EMPTY_OVERLAY, box }, size, 4)!;
+    const far = overlayExtent({ ...EMPTY_OVERLAY, box }, size, 0.5)!;
+    expect(near.width).toBeLessThan(far.width);
+  });
+
+  it('takes in the readout beside the pointer', () => {
+    const extent = overlayExtent({ ...EMPTY_OVERLAY, readout: { text: '120 × 80', at: { x: 300, y: 300 } } }, size)!;
+    expect(extent.x).toBeLessThanOrEqual(314);
+    expect(extent.x + extent.width).toBeGreaterThan(340);
+  });
+
+  it('is the whole canvas while a guide runs across it', () => {
+    const guide = { axis: 'x' as const, at: 200, from: 0, to: 0 };
+    expect(overlayExtent({ ...EMPTY_OVERLAY, guides: [guide as never] }, size)).toEqual({ x: 0, y: 0, width: 1000, height: 800 });
+  });
+
+  it('stays within the canvas', () => {
+    const box = { x: -40, y: -40, width: 60, height: 60 };
+    const extent = overlayExtent({ ...EMPTY_OVERLAY, selected: [box], box }, size)!;
+    expect(extent.x).toBe(0);
+    expect(extent.y).toBe(0);
   });
 });

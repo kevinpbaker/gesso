@@ -1,4 +1,4 @@
-import { BehaviorSubject, combineLatest, distinctUntilChanged, map, type Observable } from 'rxjs';
+import { BehaviorSubject, combineLatest, distinctUntilChanged, map, shareReplay, type Observable } from 'rxjs';
 
 import { internalState, type ComponentContext, type InternalState } from 'gesso-framework';
 import {
@@ -42,6 +42,7 @@ import {
 import {
   EMPTY_OVERLAY,
   HANDLE_SIZE,
+  overlayExtent,
   paintCanvasOverlay,
   type CanvasOverlayColors,
   type CanvasOverlayState
@@ -468,7 +469,15 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     const s = scale();
     return { x: (event.x - screen.value.x) / s, y: (event.y - screen.value.y) / s };
   };
-  const byId = (id: string): CanvasShape | undefined => shapes.value.find(shape => shape.id === id);
+  // The shapes by id, made again only when the list changes: a selection of hundreds looks each up at once.
+  let indexed: { readonly list: readonly CanvasShape[]; readonly map: ReadonlyMap<string, CanvasShape> } | null = null;
+  const shapeMap = (list: readonly CanvasShape[]): ReadonlyMap<string, CanvasShape> => {
+    if (indexed === null || indexed.list !== list) {
+      indexed = { list, map: new Map(list.map(shape => [shape.id, shape])) };
+    }
+    return indexed.map;
+  };
+  const byId = (id: string): CanvasShape | undefined => shapeMap(shapes.value).get(id);
   const chosen = (): CanvasShape[] => selection.value.map(byId).filter((s): s is CanvasShape => s !== undefined);
   const select = (ids: readonly string[]): void => {
     const current = selection.value;
@@ -1229,11 +1238,12 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
 
   const state: Observable<CanvasOverlayState> = combineLatest([shapes, selection, hovered, feedback, editing]).pipe(
     map(([all, ids, over, fb, busy]): CanvasOverlayState => {
-      const picked = ids.map(id => all.find(shape => shape.id === id)).filter((s): s is CanvasShape => s !== undefined);
+      const map = shapeMap(all);
+      const picked = ids.map(id => map.get(id)).filter((s): s is CanvasShape => s !== undefined);
       const box = busy && gesture?.kind !== 'marquee' ? null : handleBox();
       const own = busy ? [] : ownHandles().flatMap(handle => (handle.look === 'none' ? [] : [handle.at]));
       const hover =
-        over === null || ids.includes(over) || busy ? null : (all.find(shape => shape.id === over)?.bounds ?? null);
+        over === null || ids.includes(over) || busy ? null : (map.get(over)?.bounds ?? null);
       return {
         ...EMPTY_OVERLAY,
         hovered: hover,
@@ -1250,24 +1260,36 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     distinctUntilChanged((a, b) => a.width === b.width && a.height === b.height)
   );
 
+  // Only as big as what it draws (overlayExtent): a painter whose picture changes on every frame of a
+  // drag costs what it covers, and one the size of a large canvas has every tile drawn again each frame.
+  // The scale, not the screen box: a scroll moves the box on every frame and changes nothing drawn here.
+  // Never nothing: a painter is kept with a picture from the start, so the first thing it draws is a
+  // change of picture, replayed, and not a new one rasterised for a single frame.
+  const EMPTY_EXTENT = { x: 0, y: 0, width: 1, height: 1 };
+  const drawn = combineLatest([state, size, screen.pipe(map(scale), distinctUntilChanged())]).pipe(
+    map(([now, area]) => {
+      const s = scale();
+      return { now, area, s, extent: overlayExtent(now, area, s, options.colors?.readoutFont) ?? EMPTY_EXTENT };
+    }),
+    // Read by the painter and its four edges: worked out once a change, not five times.
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
   const overlay = Paint({
     position: 'absolute',
-    left: 0,
-    top: 0,
-    right: 0,
-    bottom: 0,
+    left: drawn.pipe(map(d => d.extent.x)),
+    top: drawn.pipe(map(d => d.extent.y)),
+    width: drawn.pipe(map(d => d.extent.width)),
+    height: drawn.pipe(map(d => d.extent.height)),
     pointerEvents: 'none',
     hitTestable: false,
-    // The scale, not the screen box: a scroll moves the box on every
-    // frame and changes nothing drawn here.
-    paint: combineLatest([state, size, screen.pipe(map(scale), distinctUntilChanged())]).pipe(
-      map(([now, area]) => {
-        const s = scale();
-        return {
-          inputs: [now, area.width, area.height, s],
-          draw: surface => paintCanvasOverlay(surface, now, area, s, options.colors)
-        };
-      })
+    paint: drawn.pipe(
+      map(({ now, area, s, extent }) => ({
+        inputs: [now, area.width, area.height, s, extent.x, extent.y],
+        draw: surface => {
+          surface.translate(-extent.x, -extent.y);
+          paintCanvasOverlay(surface, now, area, s, options.colors);
+        }
+      }))
     )
   });
 
@@ -1281,7 +1303,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
       map(() =>
         shapes.value.map(initial => {
           const live = shapes.pipe(
-            map(all => all.find(shape => shape.id === initial.id) ?? initial),
+            map(all => shapeMap(all).get(initial.id) ?? initial),
             distinctUntilChanged()
           );
           return Box({

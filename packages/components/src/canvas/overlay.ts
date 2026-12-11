@@ -169,6 +169,54 @@ export function paintCanvasOverlay(
   surface.restore();
 }
 
+/**
+ * The part of the canvas the overlay draws in, in the canvas's own
+ * units: every box, handle, mark and plate it paints, with room for
+ * strokes; the whole canvas while a guide runs across it; null when it
+ * paints nothing. The overlay is a painter only this big, so a drag of
+ * a few shapes on a large canvas repaints what is round them, not all of
+ * it on every frame.
+ */
+export function overlayExtent(
+  state: CanvasOverlayState,
+  size: { readonly width: number; readonly height: number },
+  scale = 1,
+  font?: string
+): CanvasRect | null {
+  if (state.guides.length > 0) {
+    return { x: 0, y: 0, width: size.width, height: size.height };
+  }
+  const px = 1 / (scale > 0 ? scale : 1);
+  const boxes: CanvasRect[] = [];
+  const pad = (r: CanvasRect, by: number): CanvasRect => ({ x: r.x - by, y: r.y - by, width: r.width + 2 * by, height: r.height + 2 * by });
+  const around = (p: CanvasPoint, by: number): CanvasRect => ({ x: p.x - by, y: p.y - by, width: 2 * by, height: 2 * by });
+  if (state.hovered !== null) boxes.push(pad(state.hovered, 4 * px));
+  for (const r of state.selected) boxes.push(pad(r, 2 * px));
+  if (state.box !== null) boxes.push(pad(state.box, HANDLE_SIZE * px));
+  for (const p of state.points) boxes.push(around(p, HANDLE_SIZE * px));
+  if (state.marquee !== null) boxes.push(pad(state.marquee, 2 * px));
+  if (state.snap !== null) boxes.push(around(state.snap, 8 * px));
+  if (state.readout !== null) {
+    const plate = readoutPlate(state.readout.text, state.readout.at, size, scale, font);
+    // A field being typed in is wider than its text by its caret.
+    if (plate !== null) boxes.push(pad(plate, 8 * px));
+  }
+  if (state.snapLabel !== undefined && state.snapLabel !== null) {
+    // Its plate goes on one of the point's diagonals, within reach of it.
+    boxes.push(around(state.snapLabel.at, 120 * px));
+  }
+  const all = unionRect(boxes);
+  if (all === null) {
+    return null;
+  }
+  // Whole units, a little over, so a stroke on the edge is not cut; within the canvas, where all of it is drawn.
+  const x = Math.max(0, Math.floor(all.x - px));
+  const y = Math.max(0, Math.floor(all.y - px));
+  const right = Math.min(size.width, Math.ceil(all.x + all.width + px));
+  const bottom = Math.min(size.height, Math.ceil(all.y + all.height + px));
+  return right <= x || bottom <= y ? null : { x, y, width: right - x, height: bottom - y };
+}
+
 interface Plate {
   readonly x: number;
   readonly y: number;
