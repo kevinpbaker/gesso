@@ -497,6 +497,40 @@ describe('surfaceLive', () => {
     expect(named.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('paints a filled box that grows again only along its edges, once it has been seen filling the same', () => {
+    // A status colour behind a section, its margins following the names' scale through the ease after a zoom.
+    const wash = box('wash', '#00ffff');
+    wash.setProperty('left', 20);
+    wash.setProperty('top', 20);
+    wash.setProperty('width', 400);
+    wash.setProperty('height', 400);
+    wash.setProperty('borderRadius', 6);
+    graph.appendChild(graph.getNode('content')!, wash);
+    graph.markDirty(graph.getNode('content')!, DirtyFlags.Children | DirtyFlags.Layout);
+    frame();
+    sent();
+    frame();
+    sent();
+    const grow = (by: number): number => {
+      graph.updateProperty('wash', 'left', 20 - by, DirtyFlags.Layout | DirtyFlags.Paint);
+      graph.updateProperty('wash', 'top', 20 - by, DirtyFlags.Layout | DirtyFlags.Paint);
+      graph.updateProperty('wash', 'width', 400 + 2 * by, DirtyFlags.Layout | DirtyFlags.Paint);
+      graph.updateProperty('wash', 'borderRadius', 6 + by, DirtyFlags.Paint);
+      frame();
+      return sent().filter(tile => !tile.live && filled(tile.calls, '#0ff')).length;
+    };
+    // Four tiles of the view are under it: the first change is all of them, as nothing was seen of it yet.
+    expect(grow(1)).toBe(4);
+    // Then those its left and top edges cross, and not the one wholly inside it, whichever way it grows.
+    expect(grow(2)).toBe(3);
+    expect(grow(1)).toBe(3);
+    // Another colour is all of it again.
+    graph.updateProperty('wash', 'backgroundColor', '#008080', DirtyFlags.Paint);
+    graph.updateProperty('wash', 'left', 10, DirtyFlags.Layout | DirtyFlags.Paint);
+    frame();
+    expect(sent().filter(tile => !tile.live && filled(tile.calls, '#008080')).length).toBe(4);
+  });
+
   it('paints the tiles within an eighth of an octave of the screen while the camera holds still', () => {
     // Between half octaves: rounded up to the next, the page shrank every tile and blurred small text.
     graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.3, scaleY: 1.3 }, DirtyFlags.Transform);

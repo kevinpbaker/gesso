@@ -561,6 +561,13 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private readonly layersOnly = new WeakSet<UiNode>();
   /**
+   * What a plain box filled with one colour fills itself with, and the
+   * edge it paints, as last seen on a tile (see \`plainFill\`): a box that
+   * fills the same and only moves or resizes changes the pixels along its
+   * edges, old and new, and between them, not the whole of its inside.
+   */
+  private fills = new WeakMap<UiNode, PlainFill>();
+  /**
    * Such nodes moving, by where they were before they began, in content
    * units: their tiles are painted again, once, on the first frame they
    * hold still (see \`contentChanges\`).
@@ -2170,6 +2177,10 @@ export class Canvas2DRenderer implements UiRenderer {
         bottom: top + content.box.height / camera.d
       };
       const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
+      if (changed === 'all') {
+        // Painted whole from what they are now, whatever was seen of them before.
+        this.fills = new WeakMap();
+      }
       const cuts = this.cutsDue.get(id);
       this.cutsDue.delete(id);
       this.renderTileSet(
@@ -2281,6 +2292,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, true);
     if (changed === 'all') {
+      this.fills = new WeakMap();
       this.dropTiles(set);
     }
     this.relevel(id, set, camera);
@@ -3155,29 +3167,40 @@ export class Canvas2DRenderer implements UiRenderer {
     const layout = context.layout;
     const rects: ContentRect[] = [];
     const deferred = new Set<UiNode>();
+    /** Plain fills whose move or resize is pushed as their edges; their paint change on this frame is in that. */
+    const edged = new Set<UiNode>();
     if (movedHere !== undefined) {
       for (const [node, from] of movedHere.nodes) {
         if (node === content || inLive(node, content, from.parent) !== live) {
           continue;
         }
+        let was: ContentRect | undefined;
         if (from.added !== true) {
-          const was = contentRect(node, content, layout, from);
-          if (was === null) {
+          const before = contentRect(node, content, layout, from);
+          if (before === null) {
             this.layerMovesDue.clear();
             return 'all';
           }
           if (!live && this.movesOnlyLayers(node, context)) {
-            this.deferLayerMove(node, was ?? null, deferred);
+            this.deferLayerMove(node, before ?? null, deferred);
             continue;
           }
-          if (was !== undefined) {
-            this.pushChange(rects, node, was, from);
-          }
+          was = before;
         }
         const is = contentRect(node, content, layout);
         if (is === null) {
           this.layerMovesDue.clear();
           return 'all';
+        }
+        const fill = this.fillChange(node);
+        if (fill !== null && was !== undefined && is !== undefined) {
+          // Its inside is the same colour where it was and where it is: its edges, and what lies between them.
+          edged.add(node);
+          pushFillMove(rects, was, is, fill, from, layout.recordFor(node));
+          continue;
+        }
+        if (was !== undefined) {
+          this.pushChange(rects, node, was, from);
         }
         if (is !== undefined) {
           this.pushChange(rects, node, is, layout.recordFor(node));
@@ -3197,9 +3220,11 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         continue;
       }
-      if (inLive(node, content) !== live) {
+      if (inLive(node, content) !== live || edged.has(node)) {
         continue;
       }
+      // Kept up to date on every change, so a later move compares with what it filled last.
+      this.fillChange(node);
       if (!live && (deferred.has(node) || this.movesOnlyLayers(node, context))) {
         this.deferLayerMove(node, null, deferred);
         continue;
@@ -3332,6 +3357,27 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const strip of ringRects(rect, border, scale, SPILL)) {
       rects.push(strip);
     }
+  }
+
+  /**
+   * A plain fill's edges before and now, when it fills the same as when
+   * it was last seen (\`fills\`), or null: the first time, another fill,
+   * or no plain fill. Remembers what it fills now either way.
+   *
+   * A Mockz board's status colours are such boxes behind each section, and
+   * their margins and corners follow the names' scale through the ease
+   * after a zoom: each of its frames painted every tile under them again,
+   * all the tiles in view, and sent them to the page (2026-12-12).
+   */
+  private fillChange(node: UiNode): { readonly was: number; readonly is: number } | null {
+    const now = plainFill(node);
+    const before = this.fills.get(node);
+    if (now === null) {
+      this.fills.delete(node);
+      return null;
+    }
+    this.fills.set(node, now);
+    return before === undefined || before.inside !== now.inside ? null : { was: before.edge, is: now.edge };
   }
 
   /** A node's layer let go of: the page drops its copy, and it is sent again when it is kept again. */
@@ -5848,6 +5894,88 @@ function borderOnly(node: UiNode): number | null {
     return null;
   }
   return paint.borderWidth > 0 ? paint.borderWidth : null;
+}
+
+/** What a plain fill paints inside its edges, as a key, and how far in from its box its edge reaches, in its units. */
+interface PlainFill {
+  readonly inside: string;
+  readonly edge: number;
+}
+
+/**
+ * A box with nothing in it that fills itself with one colour, its border
+ * and its corners aside, and draws nothing past its box: what it paints
+ * inside and how deep its edge is; null for anything else.
+ */
+function plainFill(node: UiNode): PlainFill | null {
+  if (
+    node.firstChild !== null ||
+    node.decorations !== null ||
+    node.type === UiNodeType.Paint ||
+    node.type === UiNodeType.Text ||
+    node.type === UiNodeType.EditableText
+  ) {
+    return null;
+  }
+  const paint = paintStateOf(node);
+  if (
+    paint.backgroundColor === undefined ||
+    paint.backgroundGradient !== undefined ||
+    paint.image !== undefined ||
+    paint.video !== undefined ||
+    paint.boxShadows.length > 0 ||
+    paint.backdropBlur > 0 ||
+    paint.subtreeBlur > 0 ||
+    paint.hasTransform ||
+    paint.text !== undefined ||
+    paint.editor !== undefined
+  ) {
+    return null;
+  }
+  const radius = paint.borderRadius;
+  const edge = Math.max(paint.borderWidth, radius.topLeft, radius.topRight, radius.bottomRight, radius.bottomLeft);
+  return {
+    inside: `${colorToCss(paint.backgroundColor)} ${paint.opacity} ${paint.grayscale} ${paint.visible}`,
+    edge
+  };
+}
+
+/**
+ * The tiles' changes for a plain fill that moved or resized from \`was\`
+ * to \`is\` (content units, their spill included): each box's edge, as
+ * deep as \`fill\` says in the node's own units, and the strips between
+ * the two boxes; inside both, it is the same colour as before.
+ */
+function pushFillMove(
+  rects: ContentRect[],
+  was: ContentRect,
+  is: ContentRect,
+  fill: { readonly was: number; readonly is: number },
+  from: { extentMinX: number; extentMaxX: number },
+  own: { extentMinX: number; extentMaxX: number } | undefined
+): void {
+  if (
+    own === undefined ||
+    was.right <= is.left ||
+    is.right <= was.left ||
+    was.bottom <= is.top ||
+    is.bottom <= was.top
+  ) {
+    rects.push(was, is);
+    return;
+  }
+  rects.push(
+    ...ringRects(was, fill.was, (was.right - was.left) / (from.extentMaxX - from.extentMinX + 2 * SPILL), SPILL)
+  );
+  rects.push(...ringRects(is, fill.is, (is.right - is.left) / (own.extentMaxX - own.extentMinX + 2 * SPILL), SPILL));
+  const left = Math.min(was.left, is.left);
+  const right = Math.max(was.right, is.right);
+  const top = Math.min(was.top, is.top);
+  const bottom = Math.max(was.bottom, is.bottom);
+  if (was.top !== is.top) rects.push({ left, right, top, bottom: Math.max(was.top, is.top) });
+  if (was.bottom !== is.bottom) rects.push({ left, right, top: Math.min(was.bottom, is.bottom), bottom });
+  if (was.left !== is.left) rects.push({ left, right: Math.max(was.left, is.left), top, bottom });
+  if (was.right !== is.right) rects.push({ left: Math.min(was.right, is.right), right, top, bottom });
 }
 
 /** Whether two maps hold the same keys in the same order: one walk of each, not one of `a` per key of `b`. */
