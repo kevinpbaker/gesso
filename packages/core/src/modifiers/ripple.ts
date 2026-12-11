@@ -10,6 +10,12 @@ export interface RippleOptions {
   readonly color?: string;
   /** How long one ripple takes to grow and fade, in milliseconds. Default 750. */
   readonly duration?: number;
+  /**
+   * Draw it over the node's children rather than under them: a button
+   * whose art fills it, opaque, would hide a ripple drawn beneath. Still
+   * cut to the node's own box and corners. Default `false`.
+   */
+  readonly over?: boolean;
   /** Draw nothing; a node that is `disabled` draws nothing either. */
   readonly disabled?: boolean;
 }
@@ -43,7 +49,8 @@ const kind = defineModifier<RippleOptions>({
         width: radius * 2,
         height: radius * 2,
         radius,
-        clip: 'node'
+        clip: 'node',
+        ...(args.over === true ? { after: 'children' as const } : {})
       };
       host.decorate([shape]);
     };
@@ -90,7 +97,7 @@ const DEFAULT_RIPPLE: UiModifier<RippleOptions> = kind(Object.freeze({}));
  * `appRipple` draw one.
  *
  * Drawn as a decoration over the node's background and under its
- * children, and cut to the node's own box and corners (`clip: 'node'`),
+ * children (over them with `over`, for a node its art fills), and cut to the node's own box and corners (`clip: 'node'`),
  * so a ripple on a rounded button stays inside it without the button
  * having to clip its children. A click while one runs starts another
  * from the new place, which takes its stead. Under reduced motion the

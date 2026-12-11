@@ -295,8 +295,9 @@ click, grows to four times that and fades out over `duration` (750 ms),
 in `color` (`rgba(150, 150, 150, 0.7)`). It is a decoration with
 `clip: 'node'`, painted over the node's background and under its
 children and cut to the node's own box and corners, so a rounded button
-need not clip its children to keep it in. A disabled node, or
-`disabled: true`, draws none.
+need not clip its children to keep it in. `over: true` paints it over
+the children instead, still cut to the node, for a button whose opaque
+art fills it. A disabled node, or `disabled: true`, draws none.
 
 **`clickOutside()` takes an `except`.** Without it, pressing the button
 that opened a popover closes it and reopens it in one press, because the

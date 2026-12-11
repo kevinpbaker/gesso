@@ -36,6 +36,20 @@ function mount(props: Record<string, unknown> = {}) {
 }
 
 describe('ripple', () => {
+  it('is drawn under the children by default, and over them with `over`, for a button its opaque art fills', () => {
+    const under = mount();
+    under.click(50, 30);
+    under.ui.frame(0);
+    under.ui.frame(100);
+    expect(under.shapes()[0]!.after).toBeUndefined();
+
+    const over = mount({ modifiers: [ripple({ over: true })] });
+    over.click(50, 30);
+    over.ui.frame(0);
+    over.ui.frame(100);
+    expect(over.shapes()[0]).toMatchObject({ after: 'children', clip: 'node' });
+  });
+
   it('starts from the click, as wide as the longer side, cut to the node, and grows and fades', () => {
     const { ui, click, shapes } = mount();
     // 30 in and 10 down from the button's top left, at 20, 20.
