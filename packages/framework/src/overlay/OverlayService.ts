@@ -113,6 +113,12 @@ export interface OverlayEntry {
   readonly anchorRect?: Reactive<OverlayRect | undefined>;
   /** Default 'bottom'. `start` and `end` follow the reading direction; see `OverlayPlacement`. */
   readonly placement?: OverlayPlacement;
+  /**
+   * Where else to open, tried in order, when the entry does not fit whole
+   * on `placement`'s side: below, then above, then beside, as a
+   * walkthrough's card goes. See the `placementFallbacks` property.
+   */
+  readonly fallbackPlacements?: readonly OverlayPlacement[];
   /** Gap between content and anchor. */
   readonly offset?: number;
   /** Lay the entry out as wide as its anchor, as a field's dropdown is; see the `anchorWidth` property. */

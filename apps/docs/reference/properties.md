@@ -120,6 +120,7 @@ Taking a box out of flow, and putting it somewhere specific instead.
 | `anchorRect` | `unset` | no | Layout | A rectangle in the anchor's own coordinates to sit beside instead of the whole anchor, such as one character in a field. Flips, shifts and follows the anchor as `anchor` does. |
 | `anchorOffset` | `unset` | no | Layout | Gap between the anchor and the anchored box. |
 | `anchorWidth` | `unset` | no | Layout | Lays the anchored box out as wide as its anchor, as a field's dropdown is. |
+| `placementFallbacks` | `unset` | no | Layout | Placements to try in order when the anchored box does not fit whole on `placement`'s side; the first it fits on is taken. |
 | `inset` | `unset` | no | Layout | Shorthand for top, right, bottom and left at once. |
 
 ## Overflow and scrolling

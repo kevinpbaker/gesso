@@ -2,12 +2,34 @@ import { describe, expect, it } from 'vitest';
 
 import { BehaviorSubject, map } from 'rxjs';
 
-import { Button, Column, defineMotion, linear, percent, provided, Row, ScrollView, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
+import {
+  Button,
+  Column,
+  defineMotion,
+  linear,
+  percent,
+  provided,
+  Row,
+  ScrollView,
+  Text,
+  UiEnvironmentKeys,
+  type UiChild,
+  type UiNode
+} from 'gesso-core';
 import { createComponent, internalState, StartingInputs } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Tour, tourAnchor, tourTarget, toursChanged, toursUnder, type TourCardWidth, type TourProps } from './Tour';
+import {
+  Tour,
+  tourAnchor,
+  tourTarget,
+  toursChanged,
+  toursUnder,
+  type TourCardWidth,
+  type TourProps,
+  type TourSide
+} from './Tour';
 
 /**
  * A 400 by 300 screen with two buttons to point at, the first at 20, 20
@@ -50,6 +72,29 @@ describe('Tour', () => {
     const card = ui.getLayout(ui.getByRole('dialog', { name: 'Write a message' }));
     expect(card.y).toBe(20 + 40 + 8 + 8);
     expect(ui.getByText('1 of 3')).toBeDefined();
+  });
+
+  it('opens its card on the first of a step’s sides it fits on whole', () => {
+    // A 240-high target in a 300-high screen: no room for the card below or above it, and plenty after it.
+    const draw = (side: TourSide | readonly TourSide[]) => {
+      const tall = tourTarget();
+      const ui = renderTest(
+        Column(
+          { width: 640, height: 300, padding: 30 },
+          Button({ ref: tall.ref, width: 100, height: 240, text: 'Filters' }),
+          createComponent(Tour, {
+            steps: [{ target: tall, title: 'Narrow it down', body: 'Pick what you want to see.', side }]
+          })
+        ),
+        { width: 640, height: 300 }
+      );
+      ui.frame();
+      return ui.getLayout(ui.getByRole('dialog', { name: 'Narrow it down' }));
+    };
+    // Below, then above, then after: after it, past its right edge and its room.
+    expect(draw(['bottom', 'top', 'end', 'start']).x).toBeGreaterThanOrEqual(30 + 100 + 8);
+    // One side, as before: below it, cut to the room there.
+    expect(draw('bottom').y).toBeGreaterThanOrEqual(30 + 240);
   });
 
   it('takes a step’s own room around its target in place of the tour’s', () => {
@@ -308,7 +353,11 @@ describe('Tour with named anchors', () => {
         { width: 400, height: 300, padding: 20 },
         Button({ width: 100, height: 40, text: 'Compose', modifiers: [tourAnchor('compose')] }),
         createComponent(Tour, {
-          motion: { glide: { duration: 300, easing: 'emphasized' }, card: { duration: 160 }, cardFrom: { opacity: 0, y: 4 } },
+          motion: {
+            glide: { duration: 300, easing: 'emphasized' },
+            card: { duration: 160 },
+            cardFrom: { opacity: 0, y: 4 }
+          },
           steps: [
             { target: 'compose', title: 'Write a message' },
             { target: 'later', title: 'Opened by the step', onEnter: () => undefined }

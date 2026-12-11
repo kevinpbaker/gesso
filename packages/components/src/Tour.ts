@@ -192,13 +192,23 @@ export interface TourReport {
   readonly motion: TourMotionReport;
 }
 
+/** A side of its target a tour's card opens on; `start` and `end` follow the reading direction. */
+export type TourSide = 'bottom' | 'top' | 'start' | 'end';
+
+/** The sides a step's card is tried on, in order: its `side`, or the list it gives. */
+function sidesOf(step: TourStep): readonly TourSide[] {
+  const given = step.side ?? 'bottom';
+  return typeof given === 'string' ? [given] : given.length === 0 ? ['bottom'] : given;
+}
+
 /** One step of a `TourReport`. */
 export interface TourStepReport {
   readonly title: string;
   readonly body?: string;
   /** The anchor name it points at; null for a `tourTarget()`, and absent for a step with no target. */
   readonly anchor?: string | null;
-  readonly side: 'bottom' | 'top' | 'start' | 'end';
+  /** The first side its card is tried on (see `TourStep.side`). */
+  readonly side: TourSide;
   /** The room around its target, its own or the tour's. */
   readonly padding: number;
   readonly blocks: TourBlocks;
@@ -244,8 +254,13 @@ export interface TourStep {
   readonly target?: TourTarget | string;
   readonly title: string;
   readonly body?: string;
-  /** The side of the target the card opens on. Default `bottom`; `start` and `end` follow the reading direction. */
-  readonly side?: 'bottom' | 'top' | 'start' | 'end';
+  /**
+   * The side of the target the card opens on. Default `bottom`; `start` and `end` follow the reading direction.
+   * A list is tried in order, and the card opens on the first side it fits on whole: `['bottom', 'top', 'end',
+   * 'start']` is below, then above, then after, then before, as a walkthrough library places its card. On none,
+   * the first, flipped to the opposite side when that has more room, as a single side is.
+   */
+  readonly side?: TourSide | readonly TourSide[];
   /** Room around this step's target, in place of the tour's `padding`: 0 for a bar at a window's edge, whose room would light what is beside it. */
   readonly padding?: number;
   /** The corner radius of this step's hole, in place of the tour's `radius`: 999 for a round chip. */
@@ -960,7 +975,8 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     card.show(inset(cardFor(next.at)), {
       anchor: next.node,
       anchorRect: moving,
-      placement: (current.side ?? 'bottom') as OverlayPlacement,
+      placement: sidesOf(current)[0] as OverlayPlacement,
+      fallbackPlacements: sidesOf(current).slice(1) as readonly OverlayPlacement[],
       // The inset's room is part of the gap to the target.
       offset: Math.max(0, gap + 8 - Math.max(0, cardInset.value)),
       environment: placeholder
@@ -1023,11 +1039,13 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         title: each.title,
         ...(each.body === undefined ? {} : { body: each.body }),
         ...(each.target === undefined ? {} : { anchor: typeof each.target === 'string' ? each.target : null }),
-        side: each.side ?? 'bottom',
+        side: sidesOf(each)[0]!,
         padding: each.padding ?? padding.value,
         blocks: each.blocks ?? blocks.value,
         advance: advanceOf(each),
-        ...((each.radius ?? inputs.radius.value) === undefined ? {} : { radius: (each.radius ?? inputs.radius.value)! }),
+        ...((each.radius ?? inputs.radius.value) === undefined
+          ? {}
+          : { radius: (each.radius ?? inputs.radius.value)! }),
         ...(each.onEnter === undefined ? {} : { enters: true as const })
       })),
       target: at => {

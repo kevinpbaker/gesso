@@ -4563,6 +4563,27 @@ export class LayoutEngine {
       side = ay - block.y > block.y + block.height - (ay + ah) ? 'top' : 'bottom';
       align = 'center';
     }
+    // Sides to try in turn when the named one has too little room
+    // (`placementFallbacks`): the first the node fits on whole.
+    const fallbacks = child.properties.get('placementFallbacks') as readonly string[] | undefined;
+    if (fallbacks !== undefined && fallbacks.length > 0) {
+      const roomOn = (each: 'top' | 'bottom' | 'left' | 'right'): number =>
+        each === 'bottom'
+          ? block.y + block.height - (ay + ah + gap)
+          : each === 'top'
+            ? ay - gap - block.y
+            : each === 'right'
+              ? block.x + block.width - (ax + aw + gap)
+              : ax - gap - block.x;
+      const fits = (each: 'top' | 'bottom' | 'left' | 'right'): boolean =>
+        (each === 'top' || each === 'bottom' ? height : width) <= roomOn(each);
+      if (!fits(side)) {
+        const next = fallbacks.map(each => this.parsePlacement(each)).find(each => fits(each.side));
+        if (next !== undefined) {
+          ({ side, align } = next);
+        }
+      }
+    }
 
     const vertical = side === 'top' || side === 'bottom';
     let resolvedSide = side;

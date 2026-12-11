@@ -207,6 +207,7 @@ export {
   type TourMotionReport,
   type TourProps,
   type TourReport,
+  type TourSide,
   type TourStep,
   type TourStepControls,
   type TourStepReport,

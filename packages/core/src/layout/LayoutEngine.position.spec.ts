@@ -536,6 +536,22 @@ describe('LayoutEngine positioning', () => {
       expect(wider.h.box(wider.popup).width).toBe(140);
     });
 
+    it('tries placementFallbacks in order when the named side has no room, and keeps the named side when it has', () => {
+      // A 160-high anchor at y 20..180 in a 200-high block: 20 of room above and below a 50-high popup, 220 to the
+      // right of it, 20 to the left. Below, then above, then left, then right: the first it fits on is the right.
+      const { h, popup } = scene(
+        { height: 160 },
+        { placement: 'bottom', placementFallbacks: ['top', 'left', 'right'] }
+      );
+      expect(h.box(popup)).toEqual({ x: 80, y: 75, width: 100, height: 50 });
+      // Without them, it stays below and is cut to the room there, as before.
+      const plain = scene({ height: 160 }, { placement: 'bottom' });
+      expect(plain.h.box(plain.popup).y).toBe(180);
+      // With room on the named side, the fallbacks are not looked at.
+      const roomy = scene({}, { placement: 'bottom', placementFallbacks: ['right'] });
+      expect(roomy.h.box(roomy.popup)).toEqual({ x: 0, y: 40, width: 100, height: 50 });
+    });
+
     it('lays a node over its anchor, grown by the offset, whatever size it asks for', () => {
       // A spotlight's hole: the anchor at 20, 20, 60 by 20, and 4 of room around it.
       const { h, popup } = scene({}, { placement: 'over', anchorOffset: 4 });

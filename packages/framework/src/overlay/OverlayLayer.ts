@@ -212,7 +212,12 @@ function readsRightToLeft(node: UiNode | null): boolean {
 function physicalEdges(
   entry: OverlayEntry,
   rtl: boolean
-): { placement: OverlayPhysicalPlacement | undefined; left: number | undefined; right: number | undefined } {
+): {
+  placement: OverlayPhysicalPlacement | undefined;
+  placementFallbacks: readonly OverlayPhysicalPlacement[] | undefined;
+  left: number | undefined;
+  right: number | undefined;
+} {
   let left = (rtl ? entry.end : entry.start) ?? entry.left;
   let right = (rtl ? entry.start : entry.end) ?? entry.right;
   if ((entry.center === 'x' || entry.center === 'both') && (entry.anchor ?? null) === null) {
@@ -221,6 +226,7 @@ function physicalEdges(
   }
   return {
     placement: entry.placement === undefined ? undefined : physicalPlacement(entry.placement, rtl),
+    placementFallbacks: entry.fallbackPlacements?.map(each => physicalPlacement(each, rtl)),
     left,
     right
   };

@@ -835,6 +835,22 @@ export const UiProperties = {
     affects: L
   }),
 
+  /**
+   * Where else an anchored node may go when it does not fit on the side
+   * `placement` names, tried in order: the first side it fits on whole
+   * is taken, as a walkthrough's card tries below, then above, then
+   * beside its target. Each is a placement as `placement` takes it.
+   * When it fits on none, it is placed as without them (on the named
+   * side, flipped to the opposite one when that has more room).
+   * Ignored without `anchor` or `anchorPoint`.
+   */
+  placementFallbacks: defineProperty<readonly string[] | undefined>({
+    name: 'placementFallbacks',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L
+  }),
+
   /** Gap between an anchored node and its anchor. */
   anchorOffset: defineProperty<number | undefined>({
     name: 'anchorOffset',

@@ -33,6 +33,8 @@ export interface OverlayOptions {
   readonly anchorRect?: Reactive<OverlayRect | undefined>;
   /** `start` and `end` follow the reading direction of `environment`, or of the anchor; see `OverlayPlacement`. */
   readonly placement?: OverlayPlacement;
+  /** Where else to open, in order, when it does not fit on `placement`'s side; see `OverlayEntry.fallbackPlacements`. */
+  readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
   /** As wide as the anchor; see `OverlayEntry.anchorWidth`. */
   readonly anchorWidth?: boolean;

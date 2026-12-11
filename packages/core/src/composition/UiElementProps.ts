@@ -164,6 +164,7 @@ export type PositionProps = PropsOf<
   | 'anchorPoint'
   | 'anchorRect'
   | 'placement'
+  | 'placementFallbacks'
   | 'anchorOffset'
   | 'anchorWidth'
 >;

@@ -1763,6 +1763,7 @@ interface OverlayEntry {
   readonly anchor?: UiNode | null;
   readonly anchorRect?: Reactive<OverlayRect | undefined>;
   readonly placement?: OverlayPlacement;
+  readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
   readonly anchorWidth?: boolean;
   readonly top?: number;

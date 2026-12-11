@@ -1089,6 +1089,7 @@ interface OverlayOptions {
   readonly anchor?: UiNode | null;
   readonly anchorRect?: Reactive<OverlayRect | undefined>;
   readonly placement?: OverlayPlacement;
+  readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
   readonly anchorWidth?: boolean;
   readonly top?: number;
@@ -1887,11 +1888,12 @@ interface TourReport {
   card(): UiNode | null;
   readonly motion: TourMotionReport;
 }
+type TourSide = 'bottom' | 'top' | 'start' | 'end';
 interface TourStepReport {
   readonly title: string;
   readonly body?: string;
   readonly anchor?: string | null;
-  readonly side: 'bottom' | 'top' | 'start' | 'end';
+  readonly side: TourSide;
   readonly padding: number;
   readonly blocks: TourBlocks;
   readonly advance: TourAdvance;
@@ -1904,7 +1906,7 @@ interface TourStep {
   readonly target?: TourTarget | string;
   readonly title: string;
   readonly body?: string;
-  readonly side?: 'bottom' | 'top' | 'start' | 'end';
+  readonly side?: TourSide | readonly TourSide[];
   readonly padding?: number;
   readonly radius?: number;
   readonly blocks?: TourBlocks;
@@ -2560,6 +2562,7 @@ export {
   type TourMotionReport,
   type TourProps,
   type TourReport,
+  type TourSide,
   type TourStep,
   type TourStepControls,
   type TourStepReport,
