@@ -194,6 +194,11 @@ const HOVER_BUDGET_MS = 3;
 
 /** How many layers built ahead a container may have dropped unused; see `buildLayerAhead`. */
 const MAX_UNUSED_AHEAD = 3;
+/**
+ * How long, in milliseconds, a layer whose node left stays on the page
+ * for a layer due where it lay (\`settleLeftLayers\`).
+ */
+const LEFT_LAYER_MS = 2000;
 
 /** How far past the visible surface, in screens, `prepareAhead` makes pictures. */
 const AHEAD_SCREENS = 1;
@@ -439,6 +444,11 @@ export class Canvas2DRenderer implements UiRenderer {
   private walkingPart = false;
   /** The layers sent to the page, by the node kept. */
   private readonly surfaceLayers = new Map<UiNode, SentLayer>();
+  /**
+   * Layers whose node left the layout where a layer not drawn yet lies,
+   * by id: kept on the page until it comes (\`settleLeftLayers\`).
+   */
+  private readonly leftLayers = new Map<number, LeftLayer>();
   private readonly surfaceBoxes = new Map<string, string>();
   private surfacePending: SurfaceFrameUpdate | null = null;
   private nextLayerId = 1;
@@ -530,6 +540,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private drawingLive = false;
   /** Surfaces whose camera the page is moving. */
   private readonly surfacesMoving = new Set<string>();
+  /** The content whose tile \`drawTile\` is painting. */
+  private tileContent: UiNode | null = null;
   /** Layers this frame's budget held back: nothing of them is shown yet, on a layer or a tile. */
   private readonly deferredLayers = new Set<UiNode>();
   /**
@@ -641,7 +653,12 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.tilesWanted || this.layerMovesDue.size > 0) {
       return performance.now();
     }
-    const floor = this.floorDue;
+    // A left layer is dropped at the latest by a frame after its time (\`settleLeftLayers\`).
+    let left: number | undefined;
+    for (const { since } of this.leftLayers.values()) {
+      left = Math.min(left ?? Infinity, since + LEFT_LAYER_MS);
+    }
+    const floor = left === undefined ? this.floorDue : Math.min(left, this.floorDue ?? Infinity);
     return floor === undefined ? soonest : soonest === undefined ? floor : Math.min(floor, soonest);
   }
 
@@ -1468,6 +1485,11 @@ export class Canvas2DRenderer implements UiRenderer {
       // when it is, and painting it here would cost what the budget saved.
       if (this.deferredLayers.has(node) || layer === undefined) {
         this.uncutLayers.add(node);
+        if (this.leftCovers(node, context.layout)) {
+          // The layer of what stood here stays on the page until this one's comes (\`settleLeftLayers\`): the tile
+          // does not paint over it.
+          this.cutOutLayer(ctx, node, rec);
+        }
         return;
       }
       if (!layer.hidden) {
@@ -3012,6 +3034,7 @@ export class Canvas2DRenderer implements UiRenderer {
     this.surfaceCamera = null;
     this.tileMode = true;
     this.tileInk = false;
+    this.tileContent = content;
     try {
       if (live === null) {
         this.renderChildren(content, context, ctx, true);
@@ -3031,6 +3054,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.liftedPass.length = lifted;
       this.surfaceId = surfaceId;
       this.surfaceCamera = camera;
+      this.tileContent = null;
     }
     return part !== undefined || this.tileInk ? target.host.transferToImageBitmap() : null;
   }
@@ -3328,6 +3352,7 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const layer of this.surfaceLayers.values()) {
       layer.version = -1;
     }
+    this.leftLayers.clear();
     for (const set of [...this.surfaceTiles.values(), ...this.surfaceLiveTiles.values()]) {
       this.dropTiles(set);
     }
@@ -3353,7 +3378,7 @@ export class Canvas2DRenderer implements UiRenderer {
         for (const [node, layer] of this.surfaceLayers) {
           if (!live.has(node)) {
             this.surfaceLayers.delete(node);
-            this.pendingSurfaces().drops.push(layer.id);
+            this.leaveLayer(node, layer);
           }
         }
         for (const node of this.uncutLayers) {
@@ -3364,9 +3389,104 @@ export class Canvas2DRenderer implements UiRenderer {
       }
     }
     this.followUnwalkedLayers(layout);
+    this.settleLeftLayers(layout);
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
+  }
+
+  /**
+   * A layer whose node left the layout: dropped from the page, or kept
+   * there a while when it showed (\`settleLeftLayers\`).
+   */
+  private leaveLayer(node: UiNode, layer: SentLayer): void {
+    const content = this.surfaceContents.get(layer.surface)?.node;
+    if (layer.version === -1 || layer.hidden || layer.at === null || content == null) {
+      this.pendingSurfaces().drops.push(layer.id);
+      return;
+    }
+    this.leftLayers.set(layer.id, {
+      node,
+      surface: layer.surface,
+      content,
+      at: layer.at,
+      since: performance.now(),
+      cut: false
+    });
+  }
+
+  /** Paints a surface's tiles again where a rect lies, on the next frame. */
+  private repaintTilesAt(surface: string, at: ContentRect): void {
+    const due = this.cutsDue.get(surface);
+    if (due === undefined) {
+      this.cutsDue.set(surface, [at]);
+    } else {
+      due.push(at);
+    }
+    this.tilesWanted = true;
+  }
+
+  /** Whether a layer whose node left still lies on the page where a node of the tile being painted lies. */
+  private leftCovers(node: UiNode, layout: LayoutReader): boolean {
+    const content = this.tileContent;
+    if (content === null || this.leftLayers.size === 0) {
+      return false;
+    }
+    const at = contentRect(node, content, layout);
+    if (at == null) {
+      return false;
+    }
+    for (const left of this.leftLayers.values()) {
+      if (left.cut && left.content === content && overlaps(at, left.at)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Drops the layers whose node left, but for those where a layer due
+   * lies (held back by the frame's budget, or not drawn by a frame yet),
+   * for at most \`LEFT_LAYER_MS\`: what is built in a node's place, a
+   * board's frame rebuilt for a save, is drawn a frame or more after the
+   * node goes, and until then the page showed neither, a hole in the
+   * board. Dropped on the frame the layer due comes, the page applies the
+   * drop after it (\`SurfaceUploads\`).
+   */
+  private settleLeftLayers(layout: LayoutReader): void {
+    if (this.leftLayers.size === 0) {
+      return;
+    }
+    const now = performance.now();
+    const due = new Set<UiNode>([...this.deferredLayers, ...this.uncutLayers]);
+    for (const [id, left] of this.leftLayers) {
+      const content = this.surfaceContents.get(left.surface)?.node;
+      let waits = false;
+      if (content != null && now - left.since < LEFT_LAYER_MS) {
+        for (const node of due) {
+          if (node === left.node) {
+            continue;
+          }
+          const at = contentRect(node, content, layout);
+          if (at != null && overlaps(at, left.at)) {
+            waits = true;
+            break;
+          }
+        }
+      }
+      if (waits && !left.cut) {
+        // Its tiles were painted without it, over what is due there: painted again, they cut it out.
+        left.cut = true;
+        this.repaintTilesAt(left.surface, left.at);
+      } else if (!waits) {
+        this.leftLayers.delete(id);
+        this.pendingSurfaces().drops.push(id);
+        if (left.cut) {
+          // Painted again, its tiles show what is there now.
+          this.repaintTilesAt(left.surface, left.at);
+        }
+      }
+    }
   }
 
   /**
@@ -5446,6 +5566,11 @@ function paintsInk(node: UiNode, paint: PaintState): boolean {
   return fills(node, paint) || (paint.borderWidth > 0 && paint.borderColor !== undefined);
 }
 
+/** Whether two rects in content units share any area. */
+function overlaps(a: ContentRect, b: ContentRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
 function contentRect(
   node: UiNode,
   content: UiNode,
@@ -5501,6 +5626,20 @@ function contentRect(
 }
 
 /** What the page was last sent of a layer. */
+/** A layer whose node left, kept on the page a while (\`settleLeftLayers\`). */
+interface LeftLayer {
+  /** The node it was the layer of, which it never waits for. */
+  readonly node: UiNode;
+  readonly surface: string;
+  /** Its surface's content node, whose tiles cut it out (\`leftCovers\`). */
+  readonly content: UiNode;
+  /** Where it lay, in its surface's content units. */
+  readonly at: ContentRect;
+  readonly since: number;
+  /** Kept past the frame it left on, and cut out of its tiles, which are painted again once it goes. */
+  cut: boolean;
+}
+
 interface SentLayer {
   readonly id: number;
   readonly surface: string;

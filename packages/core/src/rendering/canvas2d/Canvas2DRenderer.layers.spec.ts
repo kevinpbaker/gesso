@@ -220,6 +220,57 @@ describe('surface layers moved out of view', () => {
   });
 
   /*
+    A board's frame rebuilt for a save is a new node in the old one's
+    place. The old one's layer went from the page on the frame its node
+    left, and the new one's, held back by the frame's budget, came a
+    frame or more later: the board showed a hole there in between.
+  */
+  it('keeps the layer of a node that left on the page until the layer held back in its place comes', () => {
+    const first = placed();
+    const content = frame.parent!;
+    // Built for a save: another frame, drawn first, spends the frame's budget, and the one in its place waits.
+    const other = frameAt('other', 20);
+    other.setProperty('left', 200);
+    const rebuilt = frameAt('rebuilt', 20);
+    graph.removeNode(frame);
+    graph.appendChild(content, other);
+    graph.appendChild(content, rebuilt);
+    engine.layout(root, constraints);
+    // Each draw into the cache takes 20 ms: past the first, a frame's budget holds the rest back.
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 20));
+    const isFrame = (layer: { overlay?: boolean; floor?: boolean; y?: number }) =>
+      layer.overlay !== true && layer.floor !== true && layer.y !== undefined;
+    let heldBack = false;
+    for (let tries = 0; tries < 10; tries++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      const update = draw();
+      const frames = update?.layers.filter(isFrame) ?? [];
+      const inPlace = frames.find(
+        layer => layer.id !== first.id && Math.abs(layer.x! - first.x) < 1 && Math.abs(layer.y! - first.y) < 1
+      );
+      if (inPlace === undefined) {
+        heldBack = true;
+        expect(update?.drops ?? []).not.toContain(first.id);
+        continue;
+      }
+      expect(heldBack).toBe(true);
+      // The new layer, and the old one's drop after it, in one update.
+      expect(update!.drops).toContain(first.id);
+      return;
+    }
+    throw new Error('The layer held back never came.');
+  });
+
+  it('drops the layer of a node that left at once when no layer is due where it lay', () => {
+    const first = placed();
+    graph.removeNode(frame);
+    engine.layout(root, constraints);
+    graph.markDirty(root, DirtyFlags.Paint);
+    expect(draw()?.drops).toContain(first.id);
+  });
+
+  /*
     The tiles are drawn over the layers, so a tile clears where each
     layer lies (\`cutOutLayer\`). A layer held back by the frame's budget,
     or not drawn by any frame yet, has nothing to clear: the tile shows
