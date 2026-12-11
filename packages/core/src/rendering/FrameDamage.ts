@@ -119,6 +119,14 @@ export class FrameDamage {
   private frameContext: RenderContext | null = null;
   /** The last frame drew a lifted node at a lift boundary, so the next is drawn whole. */
   private boundaryLifted = false;
+  /**
+   * Whether the page draws a node's subtree, and this surface nothing of
+   * it: a surface's content that paints nothing itself (see
+   * `surfaceContent`). Its subtree is walked under a clip that lets
+   * nothing through, so where it lies is not drawn again when it moves.
+   * Set by the renderer that hands surfaces to the page.
+   */
+  drawnElsewhere: ((node: UiNode) => boolean) | null = null;
   /** Where the last frame drew something that follows the clock, in device pixels. */
   private volatile: LayerRect[] = [];
   private readonly nextVolatile: LayerRect[] = [];
@@ -257,7 +265,12 @@ export class FrameDamage {
     // its own extent then holds the child's.
     if (changes.moved !== undefined) {
       for (const [node, from] of changes.moved.nodes) {
-        const was = from.added === true ? undefined : this.surfaceRect(node, root, context, from);
+        // The camera moved a surface's content: the page moves what it
+        // shows, and nothing here was drawn where it lay. Measured on a
+        // board in Chromium (2026-12-11), its box drew a whole window
+        // over again on every frame of a pan.
+        const elsewhere = this.drawnElsewhere?.(node) === true;
+        const was = from.added === true || elsewhere ? undefined : this.surfaceRect(node, root, context, from);
         const is = this.surfaceRect(node, root, context);
         if (was === null || is === null) {
           return null;
@@ -266,7 +279,7 @@ export class FrameDamage {
           add(was);
         }
         if (is !== undefined) {
-          add(is);
+          add(elsewhere ? walkedThrough(is) : is);
         }
         // A lifted node under it moved with it, outside the clips that
         // cut the rectangles above.
@@ -306,12 +319,13 @@ export class FrameDamage {
       if (node === root) {
         return null;
       }
+      const elsewhere = this.drawnElsewhere?.(node) === true;
       const rect = this.surfaceRect(node, root, context);
       if (rect === null) {
         return null;
       }
       if (rect !== undefined) {
-        add(rect);
+        add(elsewhere ? walkedThrough(rect) : rect);
       }
       // What an ancestor changes (an opacity, a colour passed down)
       // shows on a lifted node inside it, which is drawn elsewhere; a
@@ -599,4 +613,13 @@ function covers(outer: LayerRect, inner: LayerRect): boolean {
     outer.x + outer.width >= inner.x + inner.width &&
     outer.y + outer.height >= inner.y + inner.height
   );
+}
+
+/**
+ * A pixel of a node the page draws (`drawnElsewhere`), for the walk to
+ * pass through it: the camera its surface's tiles are painted for is
+ * read there, where nothing is drawn.
+ */
+function walkedThrough(rect: LayerRect): LayerRect {
+  return { x: Math.floor(rect.x), y: Math.floor(rect.y), width: 1, height: 1 };
 }

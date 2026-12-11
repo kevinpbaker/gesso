@@ -349,7 +349,7 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private volatileDraws = 0;
   /** What each frame draws again; see `FrameDamage.ts`. */
-  private readonly damage = new FrameDamage();
+  private readonly damage = this.withSurfaceContents(new FrameDamage());
   /**
    * The lifted nodes the last whole walk met, in the order it met them:
    * what a partial walk draws over the rest, since it may not reach them
@@ -444,6 +444,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private nextLayerId = 1;
   /** Each surface's content node, camera and box (device pixels) as the last walk that reached it found them. */
   private readonly surfaceContents = new Map<string, SurfaceContent>();
+  /** Each surface content's transform less its translation, as the walk last passed it; see \`withSurfaceContents\`. */
+  private readonly contentShapes = new WeakMap<UiNode, string>();
   /** The tiles each surface's content is painted in, besides its layers. */
   private readonly surfaceTiles = new Map<string, SurfaceTileSet>();
   /**
@@ -1301,6 +1303,31 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
+   * Tells the damage which nodes the page draws: a surface's content
+   * whose own box paints nothing. One that paints a background, a border
+   * or a shadow paints them here, over the surface, and is damaged as
+   * any node is.
+   */
+  private withSurfaceContents(damage: FrameDamage): FrameDamage {
+    damage.drawnElsewhere = node => {
+      if (node.properties.get('surfaceContent') !== true) {
+        return false;
+      }
+      let current = false;
+      for (const content of this.surfaceContents.values()) {
+        current ||= content.node === node;
+      }
+      // Panned only: a zoom draws its layers again at the new scale, all of them, which the walk has to reach.
+      if (!current || this.contentShapes.get(node) !== transformShape(node)) {
+        return false;
+      }
+      const paint = paintStateOf(node);
+      return !paintsInk(node, paint) && paint.backdropBlur === 0;
+    };
+    return damage;
+  }
+
+  /**
    * Folds a node's style into the shared scratch and records that it
    * is now that node's. The one writer; see `paintOwner`.
    */
@@ -1556,6 +1583,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         content.node = node;
         content.camera = this.surfaceCamera;
+        this.contentShapes.set(node, transformShape(node));
       }
       // The content is the page's to show, as tiles and layers, on its own frame: walked here for its
       // layers alone, under a clip that lets nothing through.
@@ -1784,8 +1812,11 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.rests(surface)) {
       return scale;
     }
-    if (content !== undefined) {
+    if (content !== undefined && !this.surfacesMoving.has(surface)) {
       // The frame that draws it at rest, which nothing else would ask for.
+      // While the page moves the camera, its stop asks (`surfaceMoving`):
+      // asked for here, a pan's every frame came due at once, and the
+      // frame it was asked for in drew the whole canvas again.
       this.restDue = Math.min(this.restDue ?? Infinity, content.scaleSince + REST_MS);
     }
     return settledStep(scale, content?.unit ?? this.surface.dpr);
@@ -5333,6 +5364,18 @@ function fills(node: UiNode, paint: PaintState): boolean {
     node.type === UiNodeType.Paint ||
     node.decorations !== null
   );
+}
+
+/** A node's transform less its translation: what a pan leaves as it was. */
+function transformShape(node: UiNode): string {
+  const {
+    x: _x,
+    y: _y,
+    translateX: _tx,
+    translateY: _ty,
+    ...rest
+  } = (parseTransform(node.properties.get('transform')) ?? {}) as Record<string, unknown>;
+  return JSON.stringify(rest);
 }
 
 /** Whether a node paints anything of its own: what \`fills\` says, or a border. */

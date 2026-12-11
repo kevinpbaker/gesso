@@ -4084,6 +4084,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private surfacePending;
   private nextLayerId;
   private readonly surfaceContents;
+  private readonly contentShapes;
   private readonly surfaceTiles;
   private readonly surfaceLiveTiles;
   private readonly surfaceFloors;
@@ -4152,6 +4153,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private walk;
   private walkDamage;
   private noteVolatile;
+  private withSurfaceContents;
   private resolvePaint;
   private beginFrame;
   private renderNode;

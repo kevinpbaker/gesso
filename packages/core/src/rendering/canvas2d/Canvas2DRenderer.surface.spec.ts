@@ -682,4 +682,78 @@ describe('surfaceLive', () => {
     expect(tilesPerFrame.slice(0, -1).every(n => n > 0)).toBe(true);
     expect(tilesPerFrame.length).toBeGreaterThan(3);
   });
+
+  describe('while the page moves the camera', () => {
+    /** Draws until no tile of the view is still to come, so a frame after it paints only what it changed. */
+    function settle(): void {
+      for (let count = 0; count < 20 && (count === 0 || renderer.nextRepaint() !== undefined); count++) {
+        graph.markDirty(root, DirtyFlags.Paint);
+        frame();
+        sent();
+      }
+    }
+
+    it('draws none of the canvas again when the camera pans the content', () => {
+      settle();
+      renderer.surfaceMoving('board', true);
+      renderer.resetDamageStats();
+      graph.updateProperty('content', 'transform', { x: 70, y: 30, scaleX: 2, scaleY: 2 }, DirtyFlags.Transform);
+      frame();
+      // Its box covered the canvas: drawn again where it was and where it is, the whole canvas was drawn again. Now a
+      // pixel of it, for the walk to read the camera there.
+      expect(renderer.damageStats).toEqual({ whole: 0, partial: 1, rects: 1, pixels: 1 });
+    });
+
+    it('draws a content that paints a background of its own again where the camera moves it', () => {
+      graph.updateProperty('content', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+      settle();
+      renderer.surfaceMoving('board', true);
+      renderer.resetDamageStats();
+      graph.updateProperty('content', 'transform', { x: 70, y: 30, scaleX: 2, scaleY: 2 }, DirtyFlags.Transform);
+      frame();
+      expect(renderer.damageStats.whole + renderer.damageStats.pixels).toBeGreaterThan(0);
+    });
+
+    it('asks for no frame for the rest, which its stop asks for', () => {
+      let clock = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      // A layer, walked on a frame that changes something in the content, as a board's frames are as it pans.
+      graph.updateProperty('frame', 'rasterize', true, DirtyFlags.Paint);
+      for (let count = 0; count < 30; count++) {
+        clock += 1000;
+        graph.markDirty(root, DirtyFlags.Paint);
+        frame();
+        sent();
+        if (renderer.nextRepaint() === undefined) {
+          break;
+        }
+      }
+      expect(renderer.nextRepaint()).toBeUndefined();
+      // A pan, long after the zoom rested: the rest, asked for on its every frame, came due at once, and the whole
+      // canvas was drawn again for it.
+      renderer.surfaceMoving('board', true);
+      clock += 1000;
+      graph.updateProperty('content', 'transform', { x: 21, y: 30, scaleX: 2, scaleY: 2 }, DirtyFlags.Transform);
+      graph.updateProperty('outline', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+      frame();
+      sent();
+      expect(renderer.nextRepaint()).toBeUndefined();
+    });
+
+    it('asks for the rest once the page stops moving the camera before the zoom has rested', () => {
+      let clock = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      renderer.surfaceMoving('board', true);
+      graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.3, scaleY: 1.3 }, DirtyFlags.Transform);
+      frame();
+      sent();
+      clock = 100;
+      renderer.surfaceMoving('board', false);
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+      // Within REST_MS of when the frame first drew the zoom.
+      expect(renderer.nextRepaint()).toBeGreaterThanOrEqual(REST_MS);
+      expect(renderer.nextRepaint()).toBeLessThanOrEqual(100 + REST_MS);
+    });
+  });
 });
