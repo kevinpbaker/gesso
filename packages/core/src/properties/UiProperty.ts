@@ -109,8 +109,10 @@ export type UiHoldState = 'seen' | 'small' | 'away';
 /**
  * What the renderer keeps of a `rasterize`
  * subtree (see `pictureListener`). `current`: pixels drawn since the subtree
- * last changed, so they show it as it is now. `outdated`: pixels kept,
- * but the subtree changed since they were drawn, or none drawn yet.
+ * last changed, so they show it as it is now, with every picture in it
+ * landed (\`mediaLoadingNodes\`). `outdated`: pixels kept, but the subtree
+ * changed since they were drawn, a picture in it is still on its way, or
+ * none were drawn yet.
  * `gone`: no pixels kept at all, as before the first draw, or after the
  * renderer let them go (fonts changed, the surface was lost, or it was
  * not drawn for long). A `keepPicture` subtree that is told `gone` shows

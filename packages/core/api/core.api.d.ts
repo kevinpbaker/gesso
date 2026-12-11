@@ -3721,6 +3721,7 @@ declare class IconRasterizer {
   private draw;
 }
 declare function mediaLoadsInFlight(): number;
+declare function mediaLoadingNodes(): ReadonlySet<UiNode>;
 declare function nextMediaLoad(): Promise<void>;
 type ImageSources = string | readonly string[];
 interface ImageSourceArgs {
@@ -4102,6 +4103,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private layerTransformsChanged;
   private walkingPart;
   private readonly surfaceLayers;
+  private readonly leftLayers;
   private readonly surfaceBoxes;
   private surfacePending;
   private nextLayerId;
@@ -4132,6 +4134,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private tileGeometry;
   private drawingLive;
   private readonly surfacesMoving;
+  private tileContent;
   private readonly deferredLayers;
   private readonly uncutLayers;
   private readonly cutsDue;
@@ -4228,6 +4231,10 @@ declare class Canvas2DRenderer implements UiRenderer {
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
+  private leaveLayer;
+  private repaintTilesAt;
+  private leftCovers;
+  private settleLeftLayers;
   private followUnwalkedLayers;
   private keptPainter;
   private keptBandPainter;
@@ -5420,6 +5427,7 @@ export {
   measureFlow,
   measurePaintText,
   measureSpan,
+  mediaLoadingNodes,
   mediaLoadsInFlight,
   motion,
   MOTION_CHANNELS,
@@ -6503,6 +6511,7 @@ import {
   measureFlow,
   measurePaintText,
   measureSpan,
+  mediaLoadingNodes,
   mediaLoadsInFlight,
   motion,
   MOTION_CHANNELS,
@@ -7291,6 +7300,7 @@ export {
   measureFlow,
   measurePaintText,
   measureSpan,
+  mediaLoadingNodes,
   mediaLoadsInFlight,
   minmax,
   motion,

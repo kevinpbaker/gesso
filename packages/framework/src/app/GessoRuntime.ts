@@ -142,7 +142,8 @@ import {
   type UiPointer,
   type ScrollAnchor,
   writeOverrideProperty,
-  clearOverrideProperty
+  clearOverrideProperty,
+  mediaLoadingNodes
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { createComponent } from '../createComponent';
@@ -4929,6 +4930,14 @@ export class GessoRuntime {
       return;
     }
     let told: { tell: (state: UiPictureState) => void; state: UiPictureState }[] | undefined;
+    // What holds a picture still on its way: a picture of it is not the subtree as it will be (see \`UiPictureState\`).
+    let loading: Set<UiNode> | undefined;
+    for (const waits of mediaLoadingNodes()) {
+      loading ??= new Set();
+      for (let at: UiNode | null = waits; at !== null && !loading.has(at); at = at.parent) {
+        loading.add(at);
+      }
+    }
     for (let [node, was] of this.pictured) {
       const tell = node.properties.get('pictureListener') as ((state: UiPictureState) => void) | undefined;
       if (tell === undefined || this.graph.getNode(node.id) !== node) {
@@ -4942,7 +4951,7 @@ export class GessoRuntime {
         (told ??= []).push({ tell, state: 'gone' });
       }
       // Held with changes waiting, what is drawn is not the subtree as it now is, however fresh the pixels.
-      const waiting = node.hold !== null && node.hold.pending.size > 0;
+      const waiting = (node.hold !== null && node.hold.pending.size > 0) || loading?.has(node) === true;
       const kept = this.renderer.pictureKept?.(node) ?? true;
       const version = !kept ? 'gone' : waiting ? undefined : read.call(this.renderer, node);
       if (version !== was) {

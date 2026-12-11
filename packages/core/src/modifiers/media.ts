@@ -10,6 +10,7 @@ import { svgPaint, type SvgFit } from '../rendering/svg/SvgDraw';
 import type { SvgDocument } from '../rendering/svg/SvgDocument';
 import { isSvgSource, type SvgResolver } from '../rendering/svg/SvgResolver';
 import type { IconRasterizer, IconSpec } from '../rendering/IconRasterizer';
+import type { UiNode } from '../graph/UiNode';
 import { defineModifier } from './UiModifier';
 import type { UiModifierHost } from './UiModifierHost';
 
@@ -36,6 +37,19 @@ let inFlight = 0;
  */
 export function mediaLoadsInFlight(): number {
   return inFlight;
+}
+
+/** The nodes whose picture this thread's media modifiers are fetching or decoding now. */
+const loadingNodes = new Set<UiNode>();
+
+/**
+ * The nodes whose picture the media modifiers in this thread are still
+ * fetching or decoding: an \`Image\`'s bitmap or its SVG. A kept picture
+ * of a subtree holding one is not the subtree as it will be once it
+ * lands (see \`UiPictureState\`).
+ */
+export function mediaLoadingNodes(): ReadonlySet<UiNode> {
+  return loadingNodes;
 }
 
 /** Who waits for the next load in this thread to settle. */
@@ -123,6 +137,10 @@ export const imageSource = defineModifier<ImageSourceArgs>({
 function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly string[]): () => void {
   let live = true;
   let held: string | null = null;
+  const node = host.node;
+  // Before the property writes that land it, so a picture is never told current on the frame it lands in.
+  const landed = () => loadingNodes.delete(node);
+  loadingNodes.add(node);
   args.onState?.('loading');
   host.clear('image');
   host.clear('paint');
@@ -138,6 +156,7 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
     }
     const source = sources[index];
     if (source === undefined) {
+      landed();
       if (failures.length > 0) {
         host.set('srcFailed', failures.join('; '));
       }
@@ -151,7 +170,8 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
         args.vectors,
         source,
         () => live,
-        error => attempt(index + 1, error)
+        error => attempt(index + 1, error),
+        landed
       );
       return;
     }
@@ -162,6 +182,7 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
     // blank tile where the same picture stood a frame ago.
     const ready = args.resolver.peek?.(source) ?? null;
     if (ready !== null) {
+      landed();
       host.set('image', ready);
       host.set('src', source);
       args.onState?.('loaded');
@@ -172,6 +193,7 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
         if (!live) {
           return;
         }
+        landed();
         host.set('image', bitmap);
         host.set('src', source);
         args.onState?.('loaded');
@@ -186,6 +208,7 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
   attempt(0, undefined);
   return () => {
     live = false;
+    landed();
     if (held !== null) {
       args.resolver.release(held);
       held = null;
@@ -208,9 +231,11 @@ function drawVector(
   vectors: SvgResolver,
   source: string,
   live: () => boolean,
-  fail: (error: unknown) => void
+  fail: (error: unknown) => void,
+  landed: () => void
 ): void {
   const show = (document: SvgDocument): void => {
+    landed();
     const fit = (host.node.getProperty('objectFit') as SvgFit | undefined) ?? 'contain';
     host.set('paint', svgPaint(document, { fit }));
     host.set('src', source);

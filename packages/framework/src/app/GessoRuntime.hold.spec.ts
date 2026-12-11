@@ -1,7 +1,16 @@
 import { BehaviorSubject, map } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Text, type UiHoldState, type UiNode, UiNodeType } from 'gesso-core';
+import {
+  Box,
+  imageSource,
+  Text,
+  type ImageResolver,
+  type UiHoldState,
+  type UiImage,
+  type UiNode,
+  UiNodeType
+} from 'gesso-core';
 
 import { mockCanvas, mountRuntime } from './RuntimeTestUtils';
 
@@ -332,6 +341,49 @@ describe('pictureListener', () => {
     // Drawn again in the next frame, it is told it went first, so it is not read as only out of date.
     mountedFrame(mount.clock);
     expect(told).toEqual(['current', 'gone', 'current']);
+    vi.unstubAllGlobals();
+  });
+
+  /*
+    A picture of a subtree drawn before its images land is not the
+    subtree as it will be: a design tool that shows a picture drawn off
+    screen until the live frame has drawn showed the live one without its
+    photo, which then popped in.
+  */
+  it('is told outdated while a picture in the frame is still on its way, and current once it is drawn', async () => {
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        constructor(width: number, height: number) {
+          return mockCanvas(width, height);
+        }
+      }
+    );
+    const told: string[] = [];
+    let land: (image: UiImage) => void = () => {};
+    const resolver: ImageResolver = {
+      resolve: () => new Promise(resolve => (land = resolve)),
+      release: () => {},
+      dispose: () => {}
+    };
+    const mount = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        Box(
+          { width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) },
+          Box({ width: 390, height: 200, modifiers: [imageSource({ resolver, source: 'hero.png' })] })
+        )
+      )
+    );
+    mount.frame();
+    mount.frame();
+    expect(told).not.toContain('current');
+    land({ width: 390, height: 200, close() {} } as unknown as UiImage);
+    await Promise.resolve();
+    await Promise.resolve();
+    mountedFrame(mount.clock);
+    mountedFrame(mount.clock);
+    expect(told.at(-1)).toBe('current');
     vi.unstubAllGlobals();
   });
 });

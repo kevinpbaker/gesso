@@ -28,6 +28,7 @@ export { animateLayout, type AnimateLayoutOptions } from './animation';
 export {
   imageSource,
   iconSource,
+  mediaLoadingNodes,
   mediaLoadsInFlight,
   nextMediaLoad,
   type ImageSourceArgs,
