@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EditableText, transform, type UiChild, type UiNode } from 'gesso-core';
+import { draggable, EditableText, transform, type DragOffset, type UiChild, type UiNode } from 'gesso-core';
 import { BehaviorSubject, map } from 'rxjs';
 
 import { Component } from '../Component';
@@ -412,5 +412,41 @@ describe('InspectionService', () => {
     // A row is no field: nothing is typed, and none other than the one named takes the text.
     expect(inspection.act(row, 'setValue', 'grace')).toBe(false);
     expect(typed.at(-1)).toBe('ada@example.com');
+  });
+
+  it('drags with a pointer pressed, moved and released, as a person drags', () => {
+    let inspection!: InspectionService;
+    const ended: DragOffset[] = [];
+    function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
+      inspection = ctx.inject(InspectionService);
+      return (
+        <column padding={20}>
+          <box
+            width={40}
+            height={40}
+            backgroundColor="surface"
+            modifiers={[draggable({ onEnd: offset => ended.push(offset) })]}
+          />
+        </column>
+      );
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Canvas />
+      </column>
+    );
+    mounted.frame();
+
+    expect(inspection.pointer('down', 40, 40)).toBe(true);
+    for (let step = 1; step <= 5; step++) {
+      inspection.pointer('move', 40 + step * 12, 40);
+      mounted.frame();
+    }
+    inspection.pointer('up', 100, 40);
+    mounted.frame();
+
+    expect(ended).toHaveLength(1);
+    expect(ended[0]!.x).toBeCloseTo(60);
+    expect(ended[0]!.y).toBeCloseTo(0);
   });
 });

@@ -172,6 +172,26 @@ export class InspectionService {
   }
 
   /**
+   * A pointer's press, move or release at a point in the window, as the
+   * shell's pointer events arrive: through the same controller, so a
+   * press that moves past the slop is a pan, a slider's thumb follows
+   * it, and a release ends it. In window pixels, where `screenBox` and
+   * `nodesAt` are. A move reports the button held from the last press
+   * until its release.
+   *
+   * What a design editor's agent drags with, where `act` only clicks: a
+   * range slider's thumb, a card in a carousel, a sheet's handle. False
+   * before the runtime has built its tree.
+   */
+  pointer(phase: 'down' | 'move' | 'up', x: number, y: number): boolean {
+    if (this.host?.pointer === undefined) {
+      return false;
+    }
+    this.host.pointer(phase, x, y);
+    return true;
+  }
+
+  /**
    * The node as the window last drew it, as a PNG: its box as drawn,
    * through its own transform and those above it, cut to the window, at `scale` (default 1, at most
    * the screen's density). The pixels of the last frame, so a caller that
@@ -206,6 +226,8 @@ export interface InspectionHost {
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   /** Null hands every started input back to the parent. */
   startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
+  /** A pointer event at a point in the window, as the shell sends one. */
+  pointer?(phase: 'down' | 'move' | 'up', x: number, y: number): void;
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
 }

@@ -433,6 +433,8 @@ export class GessoRuntime {
 
   private readonly resolver: ComponentHostResolver;
   private readonly graph = new UiGraph();
+  /** Whether `InspectionService.pointer` last pressed and has not released. */
+  private pointerHeld = false;
   /** The properties `InspectionService.preview` is drawing over, by node; gone with the node. */
   private readonly previewed = new WeakMap<UiNode, Set<string>>();
   private readonly engine: LayoutEngine;
@@ -1157,6 +1159,18 @@ export class GessoRuntime {
       // A node this frame removed is a stale press, as a stale id is the mirror's.
       act: (node, action, value) =>
         this.graph.getNode(node.id) === node && this.actOn(node, value === undefined ? { action } : { action, value }),
+      pointer: (phase, x, y) => {
+        const pointer = this.input.pointer;
+        if (phase === 'down') {
+          this.pointerHeld = true;
+          pointer.pointerDown(x, y, 1);
+        } else if (phase === 'move') {
+          pointer.pointerMove(x, y, this.pointerHeld ? 1 : 0);
+        } else {
+          this.pointerHeld = false;
+          pointer.pointerUp(x, y, 0);
+        }
+      },
       capture: (node, scale) => {
         if (this.graph.getNode(node.id) !== node) {
           return Promise.resolve('That node is no longer on the screen.');

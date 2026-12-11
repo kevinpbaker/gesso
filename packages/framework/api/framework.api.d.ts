@@ -2594,6 +2594,7 @@ declare class InspectionService {
   endInputPreview(anchorId: string): void;
   startInputs(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   act(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
+  pointer(phase: 'down' | 'move' | 'up', x: number, y: number): boolean;
   capture(node: UiNode, scale?: number): Promise<UiNodeCapture | string>;
 }
 interface InspectionHost {
@@ -2619,6 +2620,7 @@ interface InspectionHost {
   endPreview?(node: UiNode, property?: string): void;
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
+  pointer?(phase: 'down' | 'move' | 'up', x: number, y: number): void;
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
 }
@@ -3742,6 +3744,7 @@ declare class GessoRuntime {
   readonly inspector: LayoutInspector;
   private readonly resolver;
   private readonly graph;
+  private pointerHeld;
   private readonly previewed;
   private readonly engine;
   private readonly builder;
