@@ -3066,6 +3066,21 @@ export class GessoRuntime {
     this.rendererErrorListener = null;
     this.frameErrorListener = null;
     this.scheduler.stop();
+    // The tree is taken down as an unmount takes it down: each modifier
+    // detached and each `own` teardown run, each ref told null. Without
+    // it, what a modifier put in a registry of its module stayed there:
+    // `tourAnchor` kept every node it named, and through the node the
+    // graph and this whole runtime. Mockz's picture workers draw frame
+    // after frame, and kept ~10 MB of each until they were stopped. One
+    // that throws does not stop the rest of the disposal.
+    let teardownError: unknown = null;
+    if (this.root !== undefined) {
+      try {
+        this.builder.reconcileChildren(this.root, []);
+      } catch (error) {
+        teardownError = error;
+      }
+    }
     // An animation holds its cell, and a cell holds whatever the
     // component that made it captured. A disposed runtime must not.
     this.animations.stopAll();
@@ -3096,6 +3111,9 @@ export class GessoRuntime {
     this.detachContextRestored?.();
     this.detachContextRestored = null;
     this.renderer.dispose();
+    if (teardownError !== null) {
+      throw teardownError;
+    }
   }
 
   /**

@@ -9,6 +9,7 @@ import {
   LayoutEngine,
   Text,
   darkTheme,
+  defineModifier,
   fade,
   imageSource,
   motion,
@@ -224,6 +225,31 @@ describe('renderFrame', () => {
     expect(shared.observed).toBe(false);
   });
 
+  it('takes its tree down once it is drawn, so a registry a modifier added to lets go', async () => {
+    // As `tourAnchor` does: a module-level registry of the nodes that hold
+    // a name, given back in `own`. Left mounted, every frame a worker drew
+    // stayed in it, tree and all.
+    const registry = new Set<UiNode>();
+    const named = defineModifier<string>({
+      name: 'named',
+      attach(host) {
+        registry.add(host.node);
+        host.own(() => registry.delete(host.node));
+      }
+    });
+    const { createCanvas } = canvases();
+    await renderFrame(
+      Column({}, Box({ width: 40, height: 40, modifiers: [named('a')] }), Box({ height: 10, modifiers: [named('b')] })),
+      {
+        width: 100,
+        height: 100,
+        createCanvas,
+        settleMs: 200
+      }
+    );
+    expect(registry.size).toBe(0);
+  });
+
   it('keeps the height it is given', async () => {
     const { createCanvas } = canvases();
     const frame = await renderFrame(Column({ flex: 1 }, Box({ height: 40 })), {
@@ -252,7 +278,8 @@ describe('renderFrame', () => {
     const { createCanvas } = canvases();
     let seen: unknown;
     function Probe(): UiChild {
-      return Box({ height: 40, ref: node => (seen = node?.environment) });
+      // The first call: the frame is unmounted once drawn, and its refs are then told null.
+      return Box({ height: 40, ref: node => (seen ??= node?.environment) });
     }
     const frame = await renderFrame(createComponent(Probe), {
       width: 200,

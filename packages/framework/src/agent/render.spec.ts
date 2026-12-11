@@ -194,7 +194,11 @@ describe('renderModule', () => {
     const probe = async (theme: 'light' | 'dark') => {
       seen = undefined;
       function Probe(): UiChild {
-        return Box({ height: 10, ref: node => (seen = node?.environment?.get(UiEnvironmentKeys.theme)) });
+        // Told null once the frame is drawn and taken down: only a node says the theme.
+        return Box({
+          height: 10,
+          ref: node => node !== null && (seen = node.environment?.get(UiEnvironmentKeys.theme))
+        });
       }
       withThemes.load = async () => ({ Probe });
       await renderModule({ module: 'src/Probe', width: 100, theme }, withThemes);
@@ -209,7 +213,8 @@ describe('renderModule', () => {
     const app = { ...darkTheme, density: 'spacious' as const };
     let seen: unknown;
     function Probe(): UiChild {
-      return Box({ height: 10, ref: node => (seen = node?.environment?.get(UiEnvironmentKeys.theme)) });
+      // Told null once the frame is drawn and taken down: only a node says the theme.
+      return Box({ height: 10, ref: node => node !== null && (seen = node.environment?.get(UiEnvironmentKeys.theme)) });
     }
     const { deps } = project({});
     const designing: RenderDependencies = {
