@@ -36,6 +36,7 @@ export {
 } from './geometry';
 export {
   paintCanvasOverlay,
+  overlayExtent,
   paintReadout,
   EMPTY_OVERLAY,
   HANDLE_SIZE,

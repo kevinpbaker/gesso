@@ -239,6 +239,72 @@ export function snapPoint(
   return { point: p, hit: null };
 }
 
+/** One number for a cell, for cells within a million of the origin each way. */
+const cellKey = (x: number, y: number): number => (x + 1_048_576) * 2_097_152 + (y + 1_048_576);
+
+/** Each list of targets in cells, kept while the list is: a drag snaps to the same list on every move. */
+const cellCache = new WeakMap<readonly SnapTarget[], { readonly reach: number; readonly cells: Map<number, number[]> }>();
+
+function cellsOf(targets: readonly SnapTarget[], reach: number): Map<number, number[]> {
+  const kept = cellCache.get(targets);
+  if (kept !== undefined && kept.reach === reach) return kept.cells;
+  const cells = new Map<number, number[]>();
+  targets.forEach((t, ti) => {
+    const key = cellKey(Math.floor(t.x / reach), Math.floor(t.y / reach));
+    const cell = cells.get(key);
+    if (cell === undefined) cells.set(key, [ti]);
+    else cell.push(ti);
+  });
+  cellCache.set(targets, { reach, cells });
+  return cells;
+}
+
+/**
+ * The closest pair of a moving point and a target within `reach`, and the
+ * shift that lays one on the other; the first such pair in the lists'
+ * order when two are as close. Every pair is tried while there are few;
+ * past that the targets go in square cells `reach` wide and each point
+ * looks in the nine cells round its own, since a target any further is
+ * out of reach. A drag of hundreds of shapes has thousands of points over
+ * thousands of targets, and trying each against each took a frame's
+ * budget many times over on every move.
+ */
+function nearestPair(
+  points: readonly CanvasPoint[],
+  targets: readonly SnapTarget[],
+  reach: number
+): { dx: number; dy: number; at: SnapTarget; d: number } | null {
+  let best: { dx: number; dy: number; at: SnapTarget; d: number; p: number; t: number } | null = null;
+  const consider = (pi: number, ti: number): void => {
+    const p = points[pi]!;
+    const t = targets[ti]!;
+    const d = Math.hypot(t.x - p.x, t.y - p.y);
+    if (d > reach) return;
+    if (best === null || d < best.d || (d === best.d && (pi < best.p || (pi === best.p && ti < best.t)))) {
+      best = { dx: t.x - p.x, dy: t.y - p.y, at: t, d, p: pi, t: ti };
+    }
+  };
+  if (points.length * targets.length <= 4096 || !(reach > 0)) {
+    for (let pi = 0; pi < points.length; pi++) {
+      for (let ti = 0; ti < targets.length; ti++) consider(pi, ti);
+    }
+  } else {
+    const cells = cellsOf(targets, reach);
+    for (let pi = 0; pi < points.length; pi++) {
+      const cx = Math.floor(points[pi]!.x / reach);
+      const cy = Math.floor(points[pi]!.y / reach);
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        for (let y = cy - 1; y <= cy + 1; y++) {
+          const cell = cells.get(cellKey(x, y));
+          if (cell !== undefined) for (const ti of cell) consider(pi, ti);
+        }
+      }
+    }
+  }
+  const found = best as { dx: number; dy: number; at: SnapTarget; d: number } | null;
+  return found === null ? null : { dx: found.dx, dy: found.dy, at: found.at, d: found.d };
+}
+
 /**
  * How far to shift a moving box so it lines up with others: its left,
  * centre and right against theirs, and its top, middle and bottom. Each
@@ -270,15 +336,7 @@ export function snapMove(
   const ay = options.anchor?.y ?? box.y;
   const points = options.points ?? [];
   const targets = options.targets ?? [];
-  let pointBest: { dx: number; dy: number; at: SnapTarget; d: number } | null = null;
-  for (const p of points) {
-    for (const t of targets) {
-      const d = Math.hypot(t.x - p.x, t.y - p.y);
-      if (d <= options.reach && (pointBest === null || d < pointBest.d)) {
-        pointBest = { dx: t.x - p.x, dy: t.y - p.y, at: t, d };
-      }
-    }
-  }
+  const pointBest = nearestPair(points, targets, options.reach);
   if (pointBest !== null) {
     return { dx: pointBest.dx, dy: pointBest.dy, hit: targetHit(pointBest.at) };
   }

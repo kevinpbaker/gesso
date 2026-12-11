@@ -744,6 +744,10 @@ declare function paintCanvasOverlay(surface: PaintSurface, state: CanvasOverlayS
   readonly width: number;
   readonly height: number;
 }, scale?: number, colors?: CanvasOverlayColors): void;
+declare function overlayExtent(state: CanvasOverlayState, size: {
+  readonly width: number;
+  readonly height: number;
+}, scale?: number, font?: string): CanvasRect | null;
 declare function paintReadout(surface: PaintSurface, text: string, at: CanvasPoint, size: {
   readonly width: number;
   readonly height: number;
@@ -2298,6 +2302,7 @@ export {
   NavigationRail,
   normalizeHex,
   NumberInput,
+  overlayExtent,
   Pagination,
   paintCanvasOverlay,
   paintReadout,

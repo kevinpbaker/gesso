@@ -61,6 +61,30 @@ describe('snapping', () => {
     expect(moved.hit?.kind).toBe('end');
   });
 
+  it('drops the closest of many points on its target, as trying every pair would', () => {
+    // 100 by 100 of each: past what is tried pair by pair.
+    const points = Array.from({ length: 100 }, (_, i) => ({ x: (i % 10) * 97.3, y: Math.floor(i / 10) * 61.1 }));
+    const targets = Array.from({ length: 100 }, (_, i) => ({ x: (i % 10) * 101.7 + 2, y: Math.floor(i / 10) * 59.9 - 3, kind: `t${i}` }));
+    const moved = snapMove({ x: 0, y: 0, width: 10, height: 10 }, [], { reach: 6, points, targets });
+    let best = { d: Infinity, dx: 0, dy: 0, kind: '' };
+    for (const p of points) {
+      for (const t of targets) {
+        const d = Math.hypot(t.x - p.x, t.y - p.y);
+        if (d <= 6 && d < best.d) best = { d, dx: t.x - p.x, dy: t.y - p.y, kind: t.kind };
+      }
+    }
+    expect(best.kind).not.toBe('');
+    expect([moved.dx, moved.dy, moved.hit?.kind]).toEqual([best.dx, best.dy, best.kind]);
+    // Across a cell's edge too: the target is in the next cell over.
+    const far = Array.from({ length: 80 }, (_, i) => ({ x: -10000 - i * 50, y: -10000 }));
+    const across = snapMove({ x: 0, y: 0, width: 1, height: 1 }, [], {
+      reach: 6,
+      points: [...far, { x: 5999, y: 5999 }],
+      targets: [...far.map(p => ({ x: p.x, y: p.y + 500 })), { x: 6001, y: 6001, kind: 'over' }]
+    });
+    expect([across.dx, across.dy, across.hit?.kind]).toEqual([2, 2, 'over']);
+  });
+
   it('snaps a move to the grid by its anchor, from the grid’s own origin', () => {
     // A grid of 10 crossing at 3, 7: the anchor at 21, 30 goes to 23, 27.
     const moved = snapMove({ x: 0, y: 0, width: 50, height: 50 }, [], {
