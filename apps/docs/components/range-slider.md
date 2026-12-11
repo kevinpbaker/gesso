@@ -37,6 +37,7 @@ thumb and try End, then Tab to the other and try Home.
 | `format`       | `(value: number) => string`                  | none         | How each value is drawn beside the label and how it is spoken: `"$40"`. Without it the numbers are shown as they are.                                |
 | `labelHidden`  | `boolean`                                    | `false`      | Draws the track alone. The label still names the group and the thumbs, and the space it would have taken is gone rather than blank.                  |
 | `ref`          | `UiNodeRef`                                  | none         | Receives the minimum thumb's node, the first tab stop, which is what a form focuses.                                                                 |
+| `look`         | `RangeSliderLook`                            | Gesso's      | How the track and thumbs are drawn, for a design system whose slider is not Gesso's. See [A look of its own](#a-look-of-its-own).                    |
 
 A derived name lower-cases the label's first letter so the two words
 read as one phrase, unless the label starts with an abbreviation:
@@ -49,8 +50,51 @@ With no label at all the thumbs are still told apart, as "Minimum" and
 The [shared layout props](/components/#layout-is-yours) land on the
 slider's root, which is the group, and so does `rootModifiers`. The
 focus ring is drawn on each thumb instead, because that is where the
-keyboard is. There are no colour props: the track, the span and the
-thumbs are theme tokens.
+keyboard is. The track, the span and the thumbs are theme tokens,
+unless `look` says otherwise.
+
+### A look of its own
+
+`look` draws the same control as another design system's slider. Every
+part not given keeps Gesso's look, and the keys, the press and drag and
+the names are the same whatever it looks like.
+
+| Part               | Default                                      | What it is                                                              |
+| ------------------ | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `height`           | `20`                                         | The strip that takes presses and drags; track and thumbs are centred.   |
+| `thumbSize`        | `16`                                         | The thumbs' diameter. Each hangs half of it past the track's ends.      |
+| `thumbColor`       | the span's colour                            | The thumbs' fill.                                                       |
+| `thumbBorderColor` | `controlBackground`                          | The ring that tells two thumbs together apart.                          |
+| `thumbBorderWidth` | `2`                                          |                                                                         |
+| `thumbModifiers`   | none                                         | Besides the focus ring: a ring under the pointer, say. Read when built. |
+| `thumbOpacity`     | `1`                                          |                                                                         |
+| `trackHeight`      | `6`                                          | The track's thickness, its edge included.                               |
+| `trackColor`       | `controlBackground`                          |                                                                         |
+| `trackBorderColor` | `controlBorder`                              | A 1 px edge; `null` for none.                                           |
+| `trackRadius`      | `3`                                          |                                                                         |
+| `trackOpacity`     | `1`                                          | The track's, the span between the thumbs included.                      |
+| `fillColor`        | `controlAccent`, `controlForegroundDisabled` | The span between the thumbs.                                            |
+
+```ts
+RangeSlider({
+  label: 'Price',
+  labelHidden: true,
+  look: {
+    height: 40,
+    thumbSize: 28,
+    thumbColor: 'surface',
+    thumbBorderColor: 'secondaryDarkGrey',
+    thumbModifiers: [
+      interactive({ hover: true, press: false, hovered: { boxShadows: [boxShadow(0, 0, 0, 4, rgba(0, 0, 0, 0.08))] } })
+    ],
+    trackHeight: 3,
+    trackColor: 'surface',
+    trackBorderColor: null,
+    trackRadius: 2,
+    fillColor: '#444'
+  }
+});
+```
 
 ## Controlled and uncontrolled
 
@@ -120,7 +164,10 @@ the wrong thumb to move it.
 The thumbs themselves do not take presses: the track under them does,
 and picks the nearer thumb, which is the one under the pointer. Letting
 the thumbs take presses would make two thumbs overlapping at an end a
-question of which was painted last.
+question of which was painted last. A `look` with `thumbModifiers` lets
+the pointer reach the thumbs, so a hover can; a press on one still goes
+on to the track, which moves and focuses the nearer thumb, not the one
+painted last. A press never focuses anything round the slider either.
 
 ## Semantics
 

@@ -1,4 +1,4 @@
-import { combineLatest, map, type Observable } from 'rxjs';
+import { combineLatest, map, of, type Observable } from 'rxjs';
 import {
   Box,
   Paint,
@@ -114,17 +114,22 @@ export function pageStep(min: number, max: number, step: number): number {
  * `props` is everything else the thumb is: its colour, and for a thumb
  * that is a control of its own, its ref, role and keys.
  */
-export function thumbLayer(fraction: Observable<number>, diameter: number, props: BoxProps): UiChild {
+export function thumbLayer(
+  fraction: Observable<number>,
+  diameter: number | Observable<number>,
+  props: BoxProps
+): UiChild {
+  const size = typeof diameter === 'number' ? of(diameter) : diameter;
   return Row(
     { width: percent(100), height: 6, y: 'center', hitTestable: false },
     Box({ width: fraction.pipe(map(part => percent(part * 100))), height: 0, flexShrink: 0 }),
     Box({
       ...props,
-      width: diameter,
-      height: diameter,
+      width: size,
+      height: size,
       flexShrink: 0,
-      borderRadius: diameter / 2,
-      marginStart: -diameter / 2
+      borderRadius: size.pipe(map(each => each / 2)),
+      marginStart: size.pipe(map(each => -each / 2))
     })
   );
 }

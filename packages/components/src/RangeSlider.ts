@@ -9,6 +9,7 @@ import {
   type UiKeyboardEvent,
   type UiPointerEvent,
   type LayoutBox,
+  type UiModifier,
   percent,
   measure
 } from 'gesso-core';
@@ -83,7 +84,60 @@ export interface RangeSliderProps extends ControlLayoutProps {
    * technology.
    */
   labelHidden?: boolean;
+  /**
+   * How the track and thumbs are drawn, for a design system whose
+   * slider is not Gesso's: what is not given keeps Gesso's look. The
+   * slider's behaviour (the keys, the press and drag, the names an
+   * assistive technology hears) is the same whatever it looks like.
+   */
+  look?: RangeSliderLook;
 }
+
+/**
+ * The parts of a range slider's look that a design system may change.
+ *
+ * Colours are theme tokens or CSS colours, as anywhere in Gesso.
+ */
+export interface RangeSliderLook {
+  /**
+   * The height of the strip that takes presses and drags, with the
+   * track and thumbs centred in it. Default 20.
+   */
+  height?: number;
+  /** The thumbs' diameter. Each is centred on its value, so it hangs half its width past the track's ends. Default 16. */
+  thumbSize?: number;
+  /** The thumbs' fill. Default the track's fill colour, disabled or not. */
+  thumbColor?: string;
+  /** Default `controlBackground`, a ring that tells two thumbs together apart. */
+  thumbBorderColor?: string;
+  /** Default 2. */
+  thumbBorderWidth?: number;
+  /**
+   * Modifiers on each thumb, besides its focus ring: a ring under the
+   * pointer, say. Given any, the thumbs take the pointer, so a hover
+   * reaches them; a press on one still moves the nearer thumb. Read
+   * when the slider is built.
+   */
+  thumbModifiers?: readonly UiModifier[];
+  /** Default 1. */
+  thumbOpacity?: number;
+  /** The track's thickness, its edge included. Default 6. */
+  trackHeight?: number;
+  /** Default `controlBackground`. */
+  trackColor?: string;
+  /** The track's 1 px edge; null for none. Default `controlBorder`. */
+  trackBorderColor?: string | null;
+  /** Default half the default thickness, 3. */
+  trackRadius?: number;
+  /** The track's opacity, the fill between the thumbs included. Default 1. */
+  trackOpacity?: number;
+  /** The span between the thumbs. Default `controlAccent`, or `controlForegroundDisabled` while disabled. */
+  fillColor?: string;
+}
+
+/** A look with every part given: Gesso's own, under what the caller gave. */
+type FullLook = Required<Omit<RangeSliderLook, 'thumbColor' | 'fillColor'>> &
+  Pick<RangeSliderLook, 'thumbColor' | 'fillColor'>;
 
 /**
  * The handles' diameter.
@@ -94,6 +148,21 @@ export interface RangeSliderProps extends ControlLayoutProps {
  * stay visible round the other.
  */
 const THUMB = 16;
+
+/** Gesso's own range slider. */
+const GESSO_LOOK: FullLook = {
+  height: 20,
+  thumbSize: THUMB,
+  thumbBorderColor: 'controlBackground',
+  thumbBorderWidth: 2,
+  thumbModifiers: [],
+  thumbOpacity: 1,
+  trackHeight: 6,
+  trackColor: 'controlBackground',
+  trackBorderColor: 'controlBorder',
+  trackRadius: 3,
+  trackOpacity: 1
+};
 
 /** Which end of the span a key or a drag is moving. */
 type End = 'low' | 'high';
@@ -116,6 +185,11 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
   const step = input(inputs.step, 1);
   const minDistance = input(inputs.minDistance, 0);
   const labelHidden = input(inputs.labelHidden, false);
+  const look = input(inputs.look, {}).pipe(map((given): FullLook => ({ ...GESSO_LOOK, ...defined(given) })));
+  const lookOf = <K extends keyof FullLook>(key: K) => look.pipe(map(each => each[key]));
+  // Read once: modifiers are fixed when a node is built.
+  const thumbModifiers = inputs.look?.value?.thumbModifiers ?? [];
+  const fill = combineLatest([lookOf('fillColor'), trackFill(disabled)]).pipe(map(([given, own]) => given ?? own));
   // The forwarded ref goes to the minimum thumb, the first tab stop.
   const lowFocus = trackFocus(ctx, inputs.ref);
   const highFocus = trackFocus(ctx);
@@ -290,6 +364,10 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
     if (at === null) {
       return;
     }
+    // The slider focuses the thumb it chose itself: a press that lands
+    // on a thumb (one that takes the pointer for a hover) must not
+    // focus that thumb instead, nor anything focusable round the slider.
+    event.preventDefault();
     const held = gripAt(at);
     grip = held;
     // A pending grip focuses the low thumb for now, so the keyboard is
@@ -321,21 +399,24 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
     const focus = focusOf(end);
     const bounds = combineLatest([shown, minDistance, min, max]).pipe(map(([now, gap]) => boundsOf(end, now, gap)));
     // A layer of its own over the track, as `Slider` lays its thumb.
-    return thumbLayer(fractions.pipe(map(parts => parts[index])), THUMB, {
+    return thumbLayer(fractions.pipe(map(parts => parts[index])), lookOf('thumbSize'), {
       ref: focus.ref,
       // The track under it takes the press and decides which thumb
       // it meant, which is the nearer one and so almost always this
       // one; letting the thumb take it too would make the two thumbs
       // overlapping at one end a question of paint order.
-      hitTestable: false,
+      // Unless it has modifiers of its own, which a hover has to reach:
+      // then the press still goes on up to the track.
+      hitTestable: thumbModifiers.length > 0,
       focusable: true,
       disabled,
-      modifiers: [CONTROL_FOCUS_RING],
+      modifiers: [CONTROL_FOCUS_RING, ...thumbModifiers],
       // A ring in the track's own colour, so two thumbs sitting
       // together still read as two.
-      borderWidth: 2,
-      borderColor: 'controlBackground',
-      backgroundColor: trackFill(disabled),
+      borderWidth: lookOf('thumbBorderWidth'),
+      borderColor: lookOf('thumbBorderColor'),
+      backgroundColor: combineLatest([lookOf('thumbColor'), fill]).pipe(map(([given, own]) => given ?? own)),
+      opacity: lookOf('thumbOpacity'),
       role: 'slider',
       label: names.pipe(map(both => both[index])),
       valueNow: shown.pipe(map(now => now[index])),
@@ -345,6 +426,10 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
       onKeyDown: keysFor(end)
     });
   };
+
+  /** The track's edge, and the room inside it, which the fill fills across. */
+  const edge = (each: FullLook): number => (each.trackBorderColor === null ? 0 : 1);
+  const inner = look.pipe(map(each => Math.max(0, each.trackHeight - 2 * edge(each))));
 
   return Column(
     {
@@ -373,7 +458,7 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
         // The strip measures itself, so a pointer position is a
         // fraction of the range; it is the full width of the track.
         modifiers: [CONTROL_INTERACTION, measure(track)],
-        height: 20,
+        height: lookOf('height'),
         y: 'center',
         borderRadius: 4,
         // Pan rather than Drag, as in `Slider`: a thumb has to follow
@@ -387,12 +472,13 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
       },
       Box(
         {
-          height: 6,
+          height: lookOf('trackHeight'),
           width: percent(100),
-          borderRadius: 3,
-          borderWidth: 1,
-          borderColor: 'controlBorder',
-          backgroundColor: 'controlBackground',
+          borderRadius: lookOf('trackRadius'),
+          borderWidth: look.pipe(map(each => (each.trackBorderColor === null ? 0 : 1))),
+          borderColor: look.pipe(map(each => each.trackBorderColor ?? 'transparent')),
+          backgroundColor: lookOf('trackColor'),
+          opacity: lookOf('trackOpacity'),
           x: 'start',
           y: 'center'
         },
@@ -401,13 +487,13 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
         // span is laid out rather than computed per frame, and mirrors
         // with the row right to left.
         Row(
-          { width: percent(100), height: 4, hitTestable: false },
+          { width: percent(100), height: inner, hitTestable: false },
           Box({ width: fractions.pipe(map(([low]) => percent(low * 100))), height: 0 }),
           Box({
-            height: 4,
+            height: inner,
             width: fractions.pipe(map(([low, high]) => percent((high - low) * 100))),
-            borderRadius: 2,
-            backgroundColor: trackFill(disabled)
+            borderRadius: look.pipe(map(each => Math.max(0, each.trackRadius - edge(each)))),
+            backgroundColor: fill
           })
         )
       ),
@@ -418,6 +504,11 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
       thumb('high')
     )
   );
+}
+
+/** The parts of a look that were given, so an `undefined` one keeps Gesso's. */
+function defined(look: RangeSliderLook): RangeSliderLook {
+  return Object.fromEntries(Object.entries(look).filter(([, value]) => value !== undefined)) as RangeSliderLook;
 }
 
 /**

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import { Box, type LayoutBox, type UiNode } from 'gesso-core';
+import { Box, interactive, type LayoutBox, type UiNode } from 'gesso-core';
 
 import { RangeSlider, type RangeSliderProps } from './RangeSlider';
 
@@ -283,6 +283,44 @@ describe('RangeSlider, pointer', () => {
     expect(values()).toEqual([60, 100]);
     ui.fireEvent.pointerUp(xOf(60), yMid());
     expect(high()).not.toHaveFocus();
+  });
+});
+
+describe('RangeSlider, a look of its own', () => {
+  /** HighGuide's slider: a 3 high track with no edge, 28 thumbs that ring under the pointer, in a 40 high strip. */
+  const look = {
+    height: 40,
+    thumbSize: 28,
+    trackHeight: 3,
+    trackBorderColor: null,
+    trackRadius: 2,
+    thumbModifiers: [interactive({ hover: true, press: false, hovered: { opacity: 0.5 } })]
+  };
+
+  it('draws the track and thumbs at the sizes given, each thumb still centred on its value', () => {
+    const { ui, low, high, strip, xOf } = mount('ltr', { look });
+    expect(strip().height).toBe(40);
+    expect(ui.getLayout(low())).toMatchObject({ width: 28, height: 28 });
+    expect(centreOf(ui, low())).toBeCloseTo(xOf(20));
+    expect(centreOf(ui, high())).toBeCloseTo(xOf(80));
+    const track = ui.getLayout(stripOf(ui).firstChild!)!;
+    expect(track.height).toBe(3);
+    expect(ui.getLayout(stripOf(ui).firstChild!.firstChild!.lastChild!)!.height).toBe(3);
+  });
+
+  it('lets a pointer reach its thumbs, and still moves and focuses the nearer one on a press', () => {
+    // 28 thumbs across 400 are 7 apart in value: at 20 and 24 they overlap, the high one on top.
+    const { ui, low, xOf, yMid, values } = mount('ltr', { look, defaultValue: [20, 24] as Pair });
+    const high = ui.getByRole('slider', { name: 'Maximum price' });
+    ui.fireEvent.pointerMove(xOf(21.5), yMid());
+    ui.frame();
+    expect(high.properties.get('opacity')).toBe(0.5);
+    ui.fireEvent.pointerDown(xOf(21.5), yMid());
+    ui.fireEvent.pointerMove(xOf(10), yMid());
+    ui.frame();
+    expect(values()).toEqual([10, 24]);
+    expect(low()).toHaveFocus();
+    ui.fireEvent.pointerUp(xOf(10), yMid());
   });
 });
 

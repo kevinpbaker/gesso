@@ -35,7 +35,7 @@ export { RadioGroup, type RadioGroupProps, type RadioOption } from './Radio';
 export { TextInput, TextArea, type TextInputProps, type TextAreaProps } from './TextInput';
 export { NativeInput, type NativeInputProps } from './NativeInput';
 export { Slider, type SliderProps } from './Slider';
-export { RangeSlider, type RangeSliderProps } from './RangeSlider';
+export { RangeSlider, type RangeSliderLook, type RangeSliderProps } from './RangeSlider';
 export { NumberInput, type NumberInputProps } from './NumberInput';
 export { RichTextEditor, richTextShortcuts, type RichTextEditorProps } from './richText/RichTextEditor';
 export { RichTextView, type RichTextViewProps } from './richText/RichTextView';

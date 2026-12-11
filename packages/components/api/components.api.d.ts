@@ -362,6 +362,22 @@ interface RangeSliderProps extends ControlLayoutProps {
   disabled?: boolean;
   format?: (value: number) => string;
   labelHidden?: boolean;
+  look?: RangeSliderLook;
+}
+interface RangeSliderLook {
+  height?: number;
+  thumbSize?: number;
+  thumbColor?: string;
+  thumbBorderColor?: string;
+  thumbBorderWidth?: number;
+  thumbModifiers?: readonly UiModifier[];
+  thumbOpacity?: number;
+  trackHeight?: number;
+  trackColor?: string;
+  trackBorderColor?: string | null;
+  trackRadius?: number;
+  trackOpacity?: number;
+  fillColor?: string;
 }
 declare function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentContext): UiChild;
 interface NumberInputProps extends ControlLayoutProps {
@@ -2483,6 +2499,7 @@ export {
   type ProgressBarProps,
   type RadioGroupProps,
   type RadioOption,
+  type RangeSliderLook,
   type RangeSliderProps,
   type RichTextBlockKind,
   type RichTextCompletionSource,
