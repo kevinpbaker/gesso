@@ -341,8 +341,10 @@ declare class UiPointerEvent extends UiInputEvent {
   readonly buttons: number;
   readonly modifiers: UiKeyModifiers;
   readonly pointer: UiPointerDevice;
+  readonly pressure?: number | undefined;
   constructor(type: UiEventType, x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers,
-  pointer?: UiPointerDevice);
+  pointer?: UiPointerDevice,
+  pressure?: number | undefined);
 }
 declare class UiGestureEvent extends UiPointerEvent {
   readonly velocityX: number;
@@ -2564,10 +2566,13 @@ declare class UiPointerController {
   private captured;
   get draggingScrollbarOf(): UiNode | null;
   get overScrollbar(): boolean;
-  pointerDown(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice): UiPointerEvent;
-  pointerMove(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice): UiPointerEvent | null;
+  pointerDown(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice,
+  pressure?: number): UiPointerEvent;
+  pointerMove(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice,
+  pressure?: number): UiPointerEvent | null;
   refreshHover(): void;
-  pointerUp(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice): UiPointerEvent | null;
+  pointerUp(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice,
+  pressure?: number): UiPointerEvent | null;
   private countClick;
   pointerCancel(device?: UiPointerDevice): void;
   private ownsPress;
@@ -2932,6 +2937,9 @@ declare class UiPlatformAdapter {
   detach(): void;
 }
 declare function pointerDeviceOf(event: PointerEvent): UiPointerDevice;
+declare function pressureOf(event: {
+  readonly pressure?: number;
+}): number | undefined;
 declare function capturePointer(target: EventTarget | null, pointerId: number): void;
 declare function isImeKey(event: {
   readonly isComposing?: boolean;
@@ -5476,6 +5484,7 @@ export {
   PositionProps,
   prepareInputSurface,
   pressable,
+  pressureOf,
   previousGraphemeStart,
   previousWordStart,
   PrimitiveCommand,
@@ -6555,6 +6564,7 @@ import {
   PositionProps,
   prepareInputSurface,
   pressable,
+  pressureOf,
   previousGraphemeStart,
   previousWordStart,
   PrimitiveCommand,
@@ -7318,6 +7328,7 @@ export {
   pop,
   prepareInputSurface,
   pressable,
+  pressureOf,
   previousGraphemeStart,
   previousWordStart,
   PrimitiveKind,

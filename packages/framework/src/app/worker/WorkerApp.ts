@@ -19,6 +19,7 @@ import {
   isScrollingKey,
   observeViewportInsets,
   pointerDeviceOf,
+  pressureOf,
   prepareInputSurface,
   touchActionFor,
   wheelDeltaYOf,
@@ -1865,6 +1866,7 @@ export class WorkerApp {
         buttons: event.buttons,
         modifiers: modifiersFrom(event),
         pointer: pointerDeviceOf(event),
+        pressure: pressureOf(event),
         at: epochFromEvent(event)
       });
     };
@@ -1925,6 +1927,7 @@ export class WorkerApp {
         buttons: event.buttons,
         modifiers: modifiersFrom(event),
         pointer: pointerDeviceOf(event),
+        pressure: pressureOf(event),
         at: epochFromEvent(event)
       };
       if (event.buttons !== 0) {
@@ -1960,6 +1963,7 @@ export class WorkerApp {
         buttons: event.buttons,
         modifiers: modifiersFrom(event),
         pointer: pointerDeviceOf(event),
+        pressure: pressureOf(event),
         at: epochFromEvent(event)
       });
       // The worker's answer to the press has arrived by now — a round

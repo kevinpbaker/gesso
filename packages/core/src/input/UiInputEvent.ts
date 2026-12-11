@@ -251,7 +251,16 @@ export class UiPointerEvent extends UiInputEvent {
      * treat a finger differently — sizing its own hit target, or
      * skipping a hover affordance nothing will ever hover.
      */
-    readonly pointer: UiPointerDevice = MOUSE_POINTER
+    readonly pointer: UiPointerDevice = MOUSE_POINTER,
+    /**
+     * How hard the contact presses, 0 to 1, as the DOM reports it: a
+     * pen tablet's stylus varies it; a mouse reports 0.5 while a button
+     * is down and 0 when none is; a finger usually 0.5 or 1. Undefined
+     * when the platform gave none (an event made by code, a shell that
+     * predates the field), so a reader can tell "no pressure" from a
+     * light touch.
+     */
+    readonly pressure?: number
   ) {
     super(type);
   }

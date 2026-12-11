@@ -666,14 +666,35 @@ export class RenderWorkerApp {
     }
     switch (message.type) {
       case 'pointerDown':
-        runtime.input.pointer.pointerDown(message.x, message.y, message.buttons, message.modifiers, message.pointer);
+        runtime.input.pointer.pointerDown(
+          message.x,
+          message.y,
+          message.buttons,
+          message.modifiers,
+          message.pointer,
+          message.pressure
+        );
         break;
       case 'pointerMove':
         this.inputSeq = message.seq ?? this.inputSeq;
-        runtime.input.pointer.pointerMove(message.x, message.y, message.buttons, message.modifiers, message.pointer);
+        runtime.input.pointer.pointerMove(
+          message.x,
+          message.y,
+          message.buttons,
+          message.modifiers,
+          message.pointer,
+          message.pressure
+        );
         break;
       case 'pointerUp':
-        runtime.input.pointer.pointerUp(message.x, message.y, message.buttons, message.modifiers, message.pointer);
+        runtime.input.pointer.pointerUp(
+          message.x,
+          message.y,
+          message.buttons,
+          message.modifiers,
+          message.pointer,
+          message.pressure
+        );
         break;
       case 'pointerCancel':
         runtime.input.pointer.pointerCancel(message.pointer);

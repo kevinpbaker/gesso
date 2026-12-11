@@ -113,7 +113,14 @@ export class UiPlatformAdapter {
       // mouse does not, so without this a drag that runs off the
       // canvas stops being delivered on one device and not the other.
       capturePointer(e.target, p.pointerId);
-      const event = this.pointer.pointerDown(local.x, local.y, p.buttons, modifiersFromEvent(p), pointerDeviceOf(p));
+      const event = this.pointer.pointerDown(
+        local.x,
+        local.y,
+        p.buttons,
+        modifiersFromEvent(p),
+        pointerDeviceOf(p),
+        pressureOf(p)
+      );
       if (event.defaultPrevented) {
         p.preventDefault();
       }
@@ -121,13 +128,13 @@ export class UiPlatformAdapter {
     this.pointerMoveHandler = e => {
       const p = e as PointerEvent;
       const local = surface.clientToLocal(p.clientX, p.clientY);
-      this.pointer.pointerMove(local.x, local.y, p.buttons, modifiersFromEvent(p), pointerDeviceOf(p));
+      this.pointer.pointerMove(local.x, local.y, p.buttons, modifiersFromEvent(p), pointerDeviceOf(p), pressureOf(p));
       this.syncTouchAction();
     };
     this.pointerUpHandler = e => {
       const p = e as PointerEvent;
       const local = surface.clientToLocal(p.clientX, p.clientY);
-      this.pointer.pointerUp(local.x, local.y, p.buttons, modifiersFromEvent(p), pointerDeviceOf(p));
+      this.pointer.pointerUp(local.x, local.y, p.buttons, modifiersFromEvent(p), pointerDeviceOf(p), pressureOf(p));
     };
     this.pointerCancelHandler = e => {
       this.pointer.pointerCancel(pointerDeviceOf(e as PointerEvent));
@@ -265,6 +272,20 @@ export function pointerDeviceOf(event: PointerEvent): UiPointerDevice {
     return MOUSE_POINTER;
   }
   return { id: event.pointerId, kind: kind as UiPointerKind };
+}
+
+/**
+ * A DOM pointer event's pressure, 0 to 1; undefined when it has none
+ * that is a number in that range (an older browser, a synthetic event).
+ *
+ * Exported for the same reason as `pointerDeviceOf`: the worker shell
+ * reads it on its way to the protocol.
+ */
+export function pressureOf(event: { readonly pressure?: number }): number | undefined {
+  const pressure = event.pressure;
+  return typeof pressure === 'number' && Number.isFinite(pressure) && pressure >= 0 && pressure <= 1
+    ? pressure
+    : undefined;
 }
 
 /**

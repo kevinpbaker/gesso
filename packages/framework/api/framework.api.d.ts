@@ -3019,6 +3019,7 @@ type ShellToRuntimeMessage = {
   buttons: number;
   modifiers: UiKeyModifiers;
   pointer?: UiPointerDevice;
+  pressure?: number;
   at?: number;
 } | {
   type: 'pointerMove';
@@ -3027,6 +3028,7 @@ type ShellToRuntimeMessage = {
   buttons: number;
   modifiers: UiKeyModifiers;
   pointer?: UiPointerDevice;
+  pressure?: number;
   at?: number;
   seq?: number;
 } | {
@@ -3036,6 +3038,7 @@ type ShellToRuntimeMessage = {
   buttons: number;
   modifiers: UiKeyModifiers;
   pointer?: UiPointerDevice;
+  pressure?: number;
   at?: number;
 } | {
   type: 'pointerCancel';
