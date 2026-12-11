@@ -55,6 +55,14 @@ export interface RangeSliderProps extends ControlLayoutProps {
   defaultValue?: readonly [number, number];
   /** Called with the new pair, already clamped, snapped and in order, whenever either end moves. */
   onChange?: (value: readonly [number, number]) => void;
+  /**
+   * Called with the pair once a person lets go: at the release of a
+   * press or a drag that moved either end, and after each key that
+   * moved one. What `onChange` gives at every step of a drag, this
+   * gives once, for a list that filters on the range it was left at
+   * rather than on every value it passed through.
+   */
+  onChangeEnd?: (value: readonly [number, number]) => void;
   min?: number;
   max?: number;
   step?: number;
@@ -251,6 +259,16 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
     const result: readonly [number, number] = end === 'low' ? [placed, now[1]] : [now[0], placed];
     if (result[0] !== now[0] || result[1] !== now[1]) {
       pair.change(result);
+      moved = true;
+    }
+  };
+  /** Whether an end has moved since the last `onChangeEnd`. */
+  let moved = false;
+  /** Gives `onChangeEnd` the pair, if an end moved since it was last given one. */
+  const settle = (): void => {
+    if (moved) {
+      moved = false;
+      inputs.onChangeEnd?.value?.(current());
     }
   };
   const valueOf = (end: End): number => current()[end === 'low' ? 0 : 1];
@@ -266,20 +284,28 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
 
   /** The keymap for one thumb. Every binding clamps through `set`, so none can cross the other thumb. */
   const keysFor = (end: End): ((event: UiKeyboardEvent) => void) => {
-    const by = (delta: number) => () => set(end, valueOf(end) + delta);
+    // A step is read when the key is pressed, not when the keymap is
+    // built: a step given as an observable can change after that, and
+    // one that had not arrived yet was read as nothing to move by.
+    const by = (sign: 1 | -1) => () => set(end, valueOf(end) + sign * step.value);
     /** Right is more left to right, and less right to left. Up and Down never flip. */
-    const across = (delta: number) => () => set(end, valueOf(end) + (rtl() ? -delta : delta));
+    const across = (sign: 1 | -1) => () => set(end, valueOf(end) + (rtl() ? -sign : sign) * step.value);
+    // Each key is a whole change, so it settles at once.
+    const settled = (move: () => void) => () => {
+      move();
+      settle();
+    };
     return keymap({
-      ArrowRight: across(step.value),
-      ArrowUp: by(step.value),
-      ArrowLeft: across(-step.value),
-      ArrowDown: by(-step.value),
-      PageUp: () => set(end, valueOf(end) + page()),
-      PageDown: () => set(end, valueOf(end) - page()),
+      ArrowRight: settled(across(1)),
+      ArrowUp: settled(by(1)),
+      ArrowLeft: settled(across(-1)),
+      ArrowDown: settled(by(-1)),
+      PageUp: settled(() => set(end, valueOf(end) + page())),
+      PageDown: settled(() => set(end, valueOf(end) - page())),
       // As far as this thumb may go, which for the low thumb's End and
       // the high thumb's Home is the other thumb, less the gap.
-      Home: () => set(end, boundsOf(end, current(), minDistance.value)[0]),
-      End: () => set(end, boundsOf(end, current(), minDistance.value)[1])
+      Home: settled(() => set(end, boundsOf(end, current(), minDistance.value)[0])),
+      End: settled(() => set(end, boundsOf(end, current(), minDistance.value)[1]))
     });
   };
 
@@ -468,7 +494,12 @@ export function RangeSlider(inputs: Inputs<RangeSliderProps>, ctx: ComponentCont
         onPanMove: follow,
         onDragStart: follow,
         onDragMove: follow,
-        onPointerDown: press
+        onPointerDown: press,
+        // Let go: whichever of these the release arrives as, the pair is
+        // given once, since `settle` gives it only if an end moved.
+        onPointerUp: settle,
+        onPanEnd: settle,
+        onDragEnd: settle
       },
       Box(
         {

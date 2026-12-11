@@ -203,9 +203,10 @@ export function Slider(inputs: Inputs<SliderProps>, ctx: ComponentContext): UiCh
       valueMax: max,
       valueText: spoken,
       onKeyDown: keymap({
-        ArrowRight: across(step.value),
+        // The step as it is when the key is pressed, as `RangeSlider` reads it.
+        ArrowRight: () => across(step.value)(),
         ArrowUp: () => move(step.value),
-        ArrowLeft: across(-step.value),
+        ArrowLeft: () => across(-step.value)(),
         ArrowDown: () => move(-step.value),
         PageUp: () => move(page()),
         PageDown: () => move(-page()),

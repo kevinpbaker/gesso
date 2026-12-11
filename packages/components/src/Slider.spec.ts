@@ -1,3 +1,4 @@
+import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import { createComponent } from 'gesso-framework';
@@ -238,5 +239,19 @@ describe('Slider, painted fill', () => {
         direction
       ).toBe(true);
     }
+  });
+});
+
+describe('Slider, a step that changes', () => {
+  it('moves across by the step as it is when the key is pressed', () => {
+    const step = new BehaviorSubject(1);
+    const { ui, changes } = mount('ltr', { step: step as never });
+    step.next(5);
+    ui.frame();
+    ui.fireEvent.focus(ui.getByRole('slider'));
+    ui.fireEvent.keyDown('ArrowRight');
+    ui.fireEvent.keyDown('ArrowLeft');
+    ui.fireEvent.keyDown('ArrowLeft');
+    expect(changes).toEqual([25, 20, 15]);
   });
 });

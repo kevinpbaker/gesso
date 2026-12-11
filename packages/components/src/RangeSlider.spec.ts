@@ -418,3 +418,52 @@ describe('RangeSlider, disabled', () => {
     expect(ui.getSemantics(high()).disabled).toBe(true);
   });
 });
+
+describe('RangeSlider, a step that changes', () => {
+  it('moves by the step as it is when the key is pressed, not as it was when the slider was built', () => {
+    // HighGuide's step follows the bounds (0.1 under a span of 10, else span / 200), so a mock hands it in as a stream.
+    const step = new BehaviorSubject(1);
+    const { ui, low, values } = mount('ltr', { step: step as never });
+    step.next(5);
+    ui.frame();
+    ui.fireEvent.focus(low());
+    ui.fireEvent.keyDown('ArrowRight');
+    expect(values()).toEqual([25, 80]);
+    ui.fireEvent.keyDown('ArrowDown');
+    expect(values()).toEqual([20, 80]);
+  });
+});
+
+describe('RangeSlider, onChangeEnd', () => {
+  it('gives the pair once, when a drag is let go, where onChange gave every step of it', () => {
+    const ends: Pair[] = [];
+    const { ui, changes, xOf, yMid } = mount('ltr', { onChangeEnd: (v: Pair) => ends.push(v) });
+    ui.fireEvent.pointerDown(xOf(20), yMid());
+    ui.fireEvent.pointerMove(xOf(40), yMid());
+    ui.frame();
+    ui.fireEvent.pointerMove(xOf(60), yMid());
+    ui.frame();
+    expect(changes.length).toBeGreaterThan(1);
+    expect(ends).toEqual([]);
+    ui.fireEvent.pointerUp(xOf(60), yMid());
+    ui.frame();
+    expect(ends).toEqual([[60, 80]]);
+  });
+
+  it('gives it after each key that moves an end, and not for a press that moved nothing', () => {
+    const ends: Pair[] = [];
+    const { ui, low, xOf, yMid } = mount('ltr', { onChangeEnd: (v: Pair) => ends.push(v) });
+    ui.fireEvent.focus(low());
+    ui.fireEvent.keyDown('ArrowRight');
+    ui.fireEvent.keyDown('Home');
+    ui.fireEvent.keyDown('Home');
+    expect(ends).toEqual([
+      [21, 80],
+      [0, 80]
+    ]);
+    ui.fireEvent.pointerDown(xOf(80), yMid());
+    ui.fireEvent.pointerUp(xOf(80), yMid());
+    ui.frame();
+    expect(ends).toHaveLength(2);
+  });
+});

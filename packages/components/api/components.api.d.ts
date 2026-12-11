@@ -353,6 +353,7 @@ interface RangeSliderProps extends ControlLayoutProps {
   value?: readonly [number, number];
   defaultValue?: readonly [number, number];
   onChange?: (value: readonly [number, number]) => void;
+  onChangeEnd?: (value: readonly [number, number]) => void;
   min?: number;
   max?: number;
   step?: number;
