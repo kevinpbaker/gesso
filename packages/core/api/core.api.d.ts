@@ -1440,6 +1440,7 @@ declare const UiProperties: {
   readonly focusable: UiPropertyDefinition<boolean | undefined>;
   readonly tabStop: UiPropertyDefinition<boolean | undefined>;
   readonly disabled: UiPropertyDefinition<boolean | undefined>;
+  readonly inert: UiPropertyDefinition<boolean | undefined>;
   readonly role: UiPropertyDefinition<UiRole | undefined>;
   readonly label: UiPropertyDefinition<string | undefined>;
   readonly description: UiPropertyDefinition<string | undefined>;
@@ -1557,7 +1558,7 @@ type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'placementFallbacks' | 'anchorOffset' | 'anchorWidth'>;
 type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
-type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
+type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'inert' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
 type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide'>;
 type ModifierProps = {
@@ -3469,6 +3470,7 @@ declare function borderShapes(options: BordersOptions): readonly DecorationShape
 interface RippleOptions {
   readonly color?: string;
   readonly duration?: number;
+  readonly over?: boolean;
   readonly disabled?: boolean;
 }
 declare function ripple(options?: RippleOptions): UiModifier<RippleOptions>;
@@ -3858,6 +3860,12 @@ interface InsetPaddingArgs {
   readonly left?: number;
 }
 declare const insetPadding: ((args: InsetPaddingArgs, key?: string | number) => UiModifier<InsetPaddingArgs>) & {
+  readonly kind: UiModifierKind<InsetPaddingArgs>;
+};
+declare const insetMargin: ((args: InsetPaddingArgs, key?: string | number) => UiModifier<InsetPaddingArgs>) & {
+  readonly kind: UiModifierKind<InsetPaddingArgs>;
+};
+declare const insetOffset: ((args: InsetPaddingArgs, key?: string | number) => UiModifier<InsetPaddingArgs>) & {
   readonly kind: UiModifierKind<InsetPaddingArgs>;
 };
 declare function sameArgs(a: unknown, b: unknown, depth?: number): boolean;
@@ -5303,6 +5311,8 @@ export {
   inheritedPropertyFlags,
   inheritedPropertyNames,
   initializeWebGPU,
+  insetMargin,
+  insetOffset,
   insetPadding,
   InsetPaddingArgs,
   insetsEqual,
@@ -6383,6 +6393,8 @@ import {
   inheritedPropertyFlags,
   inheritedPropertyNames,
   initializeWebGPU,
+  insetMargin,
+  insetOffset,
   insetPadding,
   InsetPaddingArgs,
   insetsEqual,
@@ -7167,6 +7179,8 @@ export {
   inheritedPropertyNames,
   initializeWebGPU,
   inputsEqual,
+  insetMargin,
+  insetOffset,
   insetPadding,
   insetsEqual,
   INSPECTOR_HEAT_MS,
