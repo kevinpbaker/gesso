@@ -426,6 +426,15 @@ function load(host: UiModifierHost, args: VideoSourceArgs): void {
       finish();
       return;
     }
+    // Whether the tween is still being started. One that ends before
+    // `subscribe` returns was landed rather than run: its clock is
+    // settled, a picture on a design tool's board or a screen check,
+    // where every animation is put where it is going at once. Going
+    // round again from there would land that lap at once too, and the
+    // next, until the stack ran out, so a picture of a looping clip
+    // holds where its lap landed. One that does not loop stops there as
+    // it would anyway.
+    let starting = true;
     host
       .animate(position, durationMs, {
         duration: remaining / rate,
@@ -453,11 +462,12 @@ function load(host: UiModifierHost, args: VideoSourceArgs): void {
           // cancelled — by a pause, a seek, or the node leaving — and
           // the observable cannot tell those apart. The cell can: only
           // a tween that arrived left the position at the end.
-          if (live && !paused && durationMs - positionMs <= END_TOLERANCE_MS) {
+          if (live && !paused && !(starting && args.loop !== false) && durationMs - positionMs <= END_TOLERANCE_MS) {
             finish();
           }
         }
       });
+    starting = false;
   };
 
   /** The clip reached its end: back to the start, or stop on the last frame. */

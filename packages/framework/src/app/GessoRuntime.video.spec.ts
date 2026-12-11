@@ -4,6 +4,9 @@ import { map } from 'rxjs';
 import {
   Box,
   Column,
+  UiClock,
+  UiEnvironmentKeys,
+  provided,
   videoSource,
   type UiVideoSurface,
   type VideoClock,
@@ -155,6 +158,24 @@ describe('videoSource', () => {
     drain(mounted);
     expect(resolver.playback.seeks).toBe(0);
     expect(resolver.playback.positionMs).toBe(2000);
+  });
+
+  it('holds a looping clip still on a settled clock, rather than going round without end', async () => {
+    // A settled clock is a picture (a design tool's board, a screen
+    // check): every animation on it lands where it is going at once.
+    // Each lap of a loop then ended in the call that started it, the end
+    // started the next lap, and the stack ran out (hg-details: a muted
+    // looping clip on a brand carousel threw "Maximum call stack size
+    // exceeded" in screen_check).
+    const resolver = new FakeResolver();
+    mountRuntime(
+      Column(
+        { width: 100, height: 100, provide: [provided(UiEnvironmentKeys.clock, new UiClock({ settled: true }))] },
+        Box({ width: 10, height: 10, modifiers: [videoSource({ resolver, source: 'clip.mp4', loop: true })] })
+      )
+    );
+    await flush();
+    expect(resolver.playback.shown.length).toBeLessThan(4);
   });
 
   it('does nothing when asked for a position it is already showing', async () => {
