@@ -1212,6 +1212,8 @@ export class Canvas2DRenderer implements UiRenderer {
     this.restDue = undefined;
     this.layerCandidates.clear();
     this.deferredLayers.clear();
+    // Before the tiles are painted: where a layer that stays a while lay, they cut it out on this frame.
+    this.leaveGoneLayers(context.layout, true);
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
     if (!this.layerTransformsChanged && this.surfaceLayers.size > 0) {
       const changes = frameContext.changes;
@@ -3372,22 +3374,7 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
-    if (this.surfaceLayers.size > 0) {
-      const live = layout.allRasterizedNodes?.();
-      if (live !== undefined) {
-        for (const [node, layer] of this.surfaceLayers) {
-          if (!live.has(node)) {
-            this.surfaceLayers.delete(node);
-            this.leaveLayer(node, layer);
-          }
-        }
-        for (const node of this.uncutLayers) {
-          if (!live.has(node)) {
-            this.uncutLayers.delete(node);
-          }
-        }
-      }
-    }
+    this.leaveGoneLayers(layout, false);
     this.followUnwalkedLayers(layout);
     this.settleLeftLayers(layout);
     const update = this.surfacePending;
@@ -3396,10 +3383,36 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
+   * Lets go of the layers whose node left the layout (\`leaveLayer\`), and
+   * of the nodes held back that left with them. \`beforeTiles\`: on a
+   * frame, before its tiles are painted.
+   */
+  private leaveGoneLayers(layout: LayoutReader, beforeTiles: boolean): void {
+    if (this.surfaceLayers.size === 0 && this.uncutLayers.size === 0) {
+      return;
+    }
+    const live = layout.allRasterizedNodes?.();
+    if (live === undefined) {
+      return;
+    }
+    for (const [node, layer] of this.surfaceLayers) {
+      if (!live.has(node)) {
+        this.surfaceLayers.delete(node);
+        this.leaveLayer(node, layer, beforeTiles);
+      }
+    }
+    for (const node of this.uncutLayers) {
+      if (!live.has(node)) {
+        this.uncutLayers.delete(node);
+      }
+    }
+  }
+
+  /**
    * A layer whose node left the layout: dropped from the page, or kept
    * there a while when it showed (\`settleLeftLayers\`).
    */
-  private leaveLayer(node: UiNode, layer: SentLayer): void {
+  private leaveLayer(node: UiNode, layer: SentLayer, beforeTiles: boolean): void {
     const content = this.surfaceContents.get(layer.surface)?.node;
     if (layer.version === -1 || layer.hidden || layer.at === null || content == null) {
       this.pendingSurfaces().drops.push(layer.id);
@@ -3411,7 +3424,8 @@ export class Canvas2DRenderer implements UiRenderer {
       content,
       at: layer.at,
       since: performance.now(),
-      cut: false
+      cut: false,
+      beforeTiles
     });
   }
 
@@ -3437,7 +3451,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return false;
     }
     for (const left of this.leftLayers.values()) {
-      if (left.cut && left.content === content && overlaps(at, left.at)) {
+      if (left.node !== node && left.content === content && overlaps(at, left.at)) {
         return true;
       }
     }
@@ -3475,9 +3489,11 @@ export class Canvas2DRenderer implements UiRenderer {
         }
       }
       if (waits && !left.cut) {
-        // Its tiles were painted without it, over what is due there: painted again, they cut it out.
         left.cut = true;
-        this.repaintTilesAt(left.surface, left.at);
+        if (!left.beforeTiles) {
+          // Its tiles were painted without it, over what is due there: painted again, they cut it out.
+          this.repaintTilesAt(left.surface, left.at);
+        }
       } else if (!waits) {
         this.leftLayers.delete(id);
         this.pendingSurfaces().drops.push(id);
@@ -5638,6 +5654,8 @@ interface LeftLayer {
   readonly since: number;
   /** Kept past the frame it left on, and cut out of its tiles, which are painted again once it goes. */
   cut: boolean;
+  /** Left before its frame's tiles were painted, which cut it out then. */
+  readonly beforeTiles: boolean;
 }
 
 interface SentLayer {

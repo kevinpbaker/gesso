@@ -262,6 +262,65 @@ describe('surface layers moved out of view', () => {
     throw new Error('The layer held back never came.');
   });
 
+  /*
+    While the layer of what left stays, the tiles over it cut it out: the
+    section's colour painted over it tinted the frames a save rebuilt, on
+    the frame they left, until the tiles were painted again.
+  */
+  it('cuts the layer of a node that left out of the tiles painted on the frame it leaves', () => {
+    const contexts: RecordingCanvasContext[] = [];
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        private readonly context = new RecordingCanvasContext({ transform: true });
+        constructor(
+          public width: number,
+          public height: number
+        ) {
+          contexts.push(this.context);
+        }
+        getContext(): RecordingCanvasContext {
+          return this.context;
+        }
+        transferToImageBitmap(): object {
+          return { close() {} };
+        }
+      }
+    );
+    const content = frame.parent!;
+    const backdrop = graph.createNode('backdrop', UiNodeType.Box);
+    backdrop.setProperty('position', 'absolute');
+    backdrop.setProperty('left', 0);
+    backdrop.setProperty('top', 0);
+    backdrop.setProperty('width', 400);
+    backdrop.setProperty('height', 300);
+    backdrop.setProperty('zIndex', -1);
+    backdrop.setProperty('backgroundColor', '#8000ff40');
+    graph.insertBefore(content, backdrop, frame);
+    engine.layout(root, constraints);
+    placed();
+    const other = frameAt('other', 20);
+    other.setProperty('left', 200);
+    const rebuilt = frameAt('rebuilt', 20);
+    graph.removeNode(frame);
+    graph.appendChild(content, other);
+    graph.appendChild(content, rebuilt);
+    engine.layout(root, constraints);
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 20));
+    const before = contexts.map(context => context.calls.length);
+    graph.markDirty(root, DirtyFlags.Paint);
+    const update = draw();
+    expect(update?.layers.some(layer => layer.overlay === true)).toBe(true);
+    const cuts = contexts.flatMap((context, i) =>
+      context.calls
+        .slice(before[i] ?? 0)
+        .filter(call => call.name === 'clearRect' && call.args[0] === 10 && call.args[1] === 20)
+    );
+    // Where the frame stood, and the one built in its place waits.
+    expect(cuts.length).toBeGreaterThan(0);
+  });
+
   it('drops the layer of a node that left at once when no layer is due where it lay', () => {
     const first = placed();
     graph.removeNode(frame);
