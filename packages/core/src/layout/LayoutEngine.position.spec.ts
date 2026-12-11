@@ -527,6 +527,15 @@ describe('LayoutEngine positioning', () => {
       expect(h.box(popup).x).toBe(0);
     });
 
+    it('lays a node out as wide as its anchor with anchorWidth, as a field’s dropdown is', () => {
+      // The anchor is 60 wide; the popup asks for 100, and is given the anchor's 60.
+      const { h, popup } = scene({}, { placement: 'bottom-start', anchorWidth: true });
+      expect(h.box(popup)).toEqual({ x: 20, y: 40, width: 60, height: 50 });
+      // A wider anchor, a wider popup.
+      const wider = scene({ width: 140 }, { placement: 'bottom-start', anchorWidth: true });
+      expect(wider.h.box(wider.popup).width).toBe(140);
+    });
+
     it('lays a node over its anchor, grown by the offset, whatever size it asks for', () => {
       // A spotlight's hole: the anchor at 20, 20, 60 by 20, and 4 of room around it.
       const { h, popup } = scene({}, { placement: 'over', anchorOffset: 4 });

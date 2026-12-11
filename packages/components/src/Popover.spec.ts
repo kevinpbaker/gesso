@@ -179,6 +179,42 @@ describe('Popover, rendering', () => {
   });
 });
 
+describe('Popover, as wide as its anchor', () => {
+  it('lays its content out at its anchor’s width, and follows the anchor when that changes', () => {
+    const anchor = new BehaviorSubject<UiNode | null>(null);
+    const wide = new BehaviorSubject(220);
+    const ui = renderTest(
+      Box(
+        { width: percent(100), height: percent(100), x: 'start', y: 'start' },
+        Column(
+          { padding: 20 },
+          Box({ ref: (node: UiNode | null) => anchor.next(node), label: 'Field', width: wide, height: 32 }),
+          createComponent(Popover, {
+            anchor,
+            label: 'Filter results',
+            defaultOpen: true,
+            width: 'anchor',
+            framed: false,
+            content: Column(
+              {},
+              Text({ text: 'One' }),
+              Text({ text: 'An option that says a great deal more than its field is wide. '.repeat(3) })
+            )
+          })
+        )
+      ),
+      { width: 600, height: 400 }
+    );
+    ui.frame();
+    const field = ui.getLayout(ui.getByLabel('Field'));
+    expect(ui.getLayout(panel(ui))).toMatchObject({ x: field.x, width: 220 });
+
+    wide.next(300);
+    ui.frame();
+    expect(ui.getLayout(panel(ui)).width).toBe(300);
+  });
+});
+
 describe('Popover, controlled and uncontrolled', () => {
   it('owns its own state with defaultOpen, and reports each change', () => {
     const ui = mount({ defaultOpen: true });

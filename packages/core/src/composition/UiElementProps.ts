@@ -165,6 +165,7 @@ export type PositionProps = PropsOf<
   | 'anchorRect'
   | 'placement'
   | 'anchorOffset'
+  | 'anchorWidth'
 >;
 
 export type PaintProps = PropsOf<

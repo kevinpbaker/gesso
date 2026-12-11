@@ -114,12 +114,13 @@ and hit testing therefore cannot disagree about who is on top.
 An absolute node given an `anchor`, which is a `UiNode`, is placed
 beside that node instead of by its edges. These props say how:
 
-| Prop           | Type                      | What it does                                                      |
-| -------------- | ------------------------- | ----------------------------------------------------------------- |
-| `anchor`       | `UiNode`                  | The node to sit beside. Edge offsets are ignored while it is set. |
-| `placement`    | see below                 | The side, and the alignment along it. Default `bottom`.           |
-| `anchorOffset` | `number`                  | The gap between the two boxes. Default 0.                         |
-| `anchorRect`   | `{ x, y, width, height }` | A part of the anchor to sit beside instead of all of it.          |
+| Prop           | Type                      | What it does                                                                                                                      |
+| -------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `anchor`       | `UiNode`                  | The node to sit beside. Edge offsets are ignored while it is set.                                                                 |
+| `placement`    | see below                 | The side, and the alignment along it. Default `bottom`.                                                                           |
+| `anchorOffset` | `number`                  | The gap between the two boxes. Default 0.                                                                                         |
+| `anchorRect`   | `{ x, y, width, height }` | A part of the anchor to sit beside instead of all of it.                                                                          |
+| `anchorWidth`  | `boolean`                 | Lay the node out as wide as its anchor, whatever width it asks for, as a field's dropdown is. No wider than the containing block. |
 
 `anchorRect` is in the anchor's own coordinates, from the top left of
 its border box. The node is placed against that rectangle exactly as

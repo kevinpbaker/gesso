@@ -1089,6 +1089,7 @@ interface OverlayOptions {
   readonly anchorRect?: Reactive<OverlayRect | undefined>;
   readonly placement?: OverlayPlacement;
   readonly offset?: number;
+  readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;
   readonly bottom?: number;
@@ -1701,7 +1702,7 @@ interface PopoverProps {
   align?: PopoverAlign;
   offset?: number;
   initialFocus?: UiNode | null;
-  width?: number;
+  width?: number | 'anchor';
   framed?: boolean;
   disabled?: boolean;
   panelRef?: UiNodeRef;

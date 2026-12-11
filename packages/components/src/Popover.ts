@@ -15,6 +15,7 @@ import {
   clickOutside,
   defineModifier,
   isNodeTabStop,
+  percent,
   type MotionStateInput,
   type UiChild,
   type UiInputEvent,
@@ -125,8 +126,12 @@ export interface PopoverProps {
    * itself is focused.
    */
   initialFocus?: UiNode | null;
-  /** Its width. Without one it is as wide as its content, up to 360 pixels, then wraps. */
-  width?: number;
+  /**
+   * Its width. Without one it is as wide as its content, up to 360
+   * pixels, then wraps. `'anchor'` makes it as wide as its anchor, and
+   * keeps it so as the anchor changes width: a field's dropdown.
+   */
+  width?: number | 'anchor';
   /**
    * Whether it draws its own frame: padding, fill, edge and corners.
    * Default `true`. `false` draws the content alone, for content that
@@ -423,7 +428,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
           clickOutside({ onOutside: outside, except: insideToo, wheel: false }),
           settleFocus({ settle })
         ],
-        ...(width === undefined ? { maxWidth: MAX_WIDTH } : { width }),
+        ...(width === undefined ? { maxWidth: MAX_WIDTH } : { width: width === 'anchor' ? percent(100) : width }),
         ...(framed
           ? {
               padding: 8,
@@ -466,6 +471,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
       environment: trigger ?? placeholder,
       placement: placementOf(side.value, align.value),
       offset: offset.value,
+      anchorWidth: inputs.width.value === 'anchor',
       // No backdrop: a press outside reaches the page, and
       // `clickOutside` on the panel hears it on the way and closes.
       dismissOnOutsidePress: false,

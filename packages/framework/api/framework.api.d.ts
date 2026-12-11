@@ -1763,6 +1763,7 @@ interface OverlayEntry {
   readonly anchorRect?: Reactive<OverlayRect | undefined>;
   readonly placement?: OverlayPlacement;
   readonly offset?: number;
+  readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;
   readonly bottom?: number;

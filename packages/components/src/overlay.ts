@@ -34,6 +34,8 @@ export interface OverlayOptions {
   /** `start` and `end` follow the reading direction of `environment`, or of the anchor; see `OverlayPlacement`. */
   readonly placement?: OverlayPlacement;
   readonly offset?: number;
+  /** As wide as the anchor; see `OverlayEntry.anchorWidth`. */
+  readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;
   readonly bottom?: number;

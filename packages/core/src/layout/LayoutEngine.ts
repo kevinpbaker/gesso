@@ -4402,7 +4402,20 @@ export class LayoutEngine {
     anchor: UiNode,
     block: LayoutBox
   ): void {
-    this.measure(child, new Constraints(0, Math.max(0, block.width), 0, Math.max(0, block.height)));
+    const over = child.properties.get('placement') === 'over';
+    // As wide as the anchor, laid out at that width rather than
+    // stretched to it, so what is inside wraps and fills to it. The
+    // anchor's own width: under a zoom the node is zoomed with it.
+    const wide =
+      !over && child.properties.get('anchorWidth') === true
+        ? Math.min(anchorRec.width, Math.max(0, block.width))
+        : null;
+    this.measure(
+      child,
+      wide === null
+        ? new Constraints(0, Math.max(0, block.width), 0, Math.max(0, block.height))
+        : new Constraints(wide, wide, 0, Math.max(0, block.height))
+    );
 
     const given = child.properties.get('anchorRect') as
       | { x: number; y: number; width: number; height: number }
@@ -4415,7 +4428,6 @@ export class LayoutEngine {
     // the transforms, a zero-size part with a negative size was carried
     // as a positive one, and a hole meant to be a point was a rounded
     // square twice the offset across in a scaled frame.
-    const over = child.properties.get('placement') === 'over';
     const gap = over ? (this.numberProp(child, 'anchorOffset') ?? 0) : 0;
     const part = over
       ? {

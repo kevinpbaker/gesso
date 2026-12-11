@@ -115,6 +115,8 @@ export interface OverlayEntry {
   readonly placement?: OverlayPlacement;
   /** Gap between content and anchor. */
   readonly offset?: number;
+  /** Lay the entry out as wide as its anchor, as a field's dropdown is; see the `anchorWidth` property. */
+  readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;
   readonly bottom?: number;

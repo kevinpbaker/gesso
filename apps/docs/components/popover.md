@@ -29,22 +29,23 @@ in one press.
 
 ## Props
 
-| Prop           | Type                             | Default     | What it does                                                                                     |
-| -------------- | -------------------------------- | ----------- | ------------------------------------------------------------------------------------------------ |
-| `open`         | `boolean`                        | none        | Whether it is open, when the application owns that. Supplying it makes the popover controlled.   |
-| `defaultOpen`  | `boolean`                        | none        | Whether it starts open, for a popover that owns its own state. Supplying both throws.            |
-| `onOpenChange` | `(open: boolean) => void`        | none        | Called with what the popover asks to become: `true` on an anchor press, `false` on every close.  |
-| `anchor`       | `UiNode \| null`                 | `null`      | The trigger it opens beside, and whose presses toggle it. Pass a cell, as for `Menu`.            |
-| `content`      | `UiChild`                        | empty row   | What the panel holds. Read when it opens.                                                        |
-| `label`        | `string`                         | `'Popover'` | The panel's accessible name. Not drawn.                                                          |
-| `description`  | `string`                         | `''`        | Read after the name. Not drawn.                                                                  |
-| `side`         | `PopoverSide`                    | `'bottom'`  | `bottom`, `top`, `start` or `end`. Read when it opens.                                           |
-| `align`        | `PopoverAlign`                   | `'start'`   | `start`, `center` or `end`: which edge of the anchor it lines up with. Read when it opens.       |
-| `offset`       | `number`                         | `6`         | The gap between the anchor and the panel, in pixels.                                             |
-| `initialFocus` | `UiNode \| null`                 | none        | The node inside the content to focus as it opens, as a cell its `ref` writes.                    |
-| `width`        | `number`                         | none        | Its width. Without one it is as wide as its content, up to 360 pixels, and wraps past that.      |
-| `disabled`     | `boolean`                        | `false`     | Nothing opens it, and an open one closes. Disable the trigger as well, so it says so.            |
-| `panelRef`     | `(node: UiNode \| null) => void` | none        | Receives the panel's node while it is open, and `null` when it closes: the trigger's `controls`. |
+| Prop           | Type                             | Default     | What it does                                                                                                                                                                                                                |
+| -------------- | -------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`         | `boolean`                        | none        | Whether it is open, when the application owns that. Supplying it makes the popover controlled.                                                                                                                              |
+| `defaultOpen`  | `boolean`                        | none        | Whether it starts open, for a popover that owns its own state. Supplying both throws.                                                                                                                                       |
+| `onOpenChange` | `(open: boolean) => void`        | none        | Called with what the popover asks to become: `true` on an anchor press, `false` on every close.                                                                                                                             |
+| `anchor`       | `UiNode \| null`                 | `null`      | The trigger it opens beside, and whose presses toggle it. Pass a cell, as for `Menu`.                                                                                                                                       |
+| `content`      | `UiChild`                        | empty row   | What the panel holds. Read when it opens.                                                                                                                                                                                   |
+| `label`        | `string`                         | `'Popover'` | The panel's accessible name. Not drawn.                                                                                                                                                                                     |
+| `description`  | `string`                         | `''`        | Read after the name. Not drawn.                                                                                                                                                                                             |
+| `side`         | `PopoverSide`                    | `'bottom'`  | `bottom`, `top`, `start` or `end`. Read when it opens.                                                                                                                                                                      |
+| `align`        | `PopoverAlign`                   | `'start'`   | `start`, `center` or `end`: which edge of the anchor it lines up with. Read when it opens.                                                                                                                                  |
+| `offset`       | `number`                         | `6`         | The gap between the anchor and the panel, in pixels.                                                                                                                                                                        |
+| `initialFocus` | `UiNode \| null`                 | none        | The node inside the content to focus as it opens, as a cell its `ref` writes.                                                                                                                                               |
+| `width`        | `number \| 'anchor'`             | none        | Its width. Without one it is as wide as its content, up to 360 pixels, and wraps past that. `'anchor'` makes it as wide as its anchor, and keeps it so as the anchor changes width: a field's dropdown. Read when it opens. |
+| `framed`       | `boolean`                        | `true`      | Whether it draws its own frame: padding, fill, edge and corners. `false` draws the content alone, for content that brings its own frame, such as a copy of another app's popper. Read when it opens.                        |
+| `disabled`     | `boolean`                        | `false`     | Nothing opens it, and an open one closes. Disable the trigger as well, so it says so.                                                                                                                                       |
+| `panelRef`     | `(node: UiNode \| null) => void` | none        | Receives the panel's node while it is open, and `null` when it closes: the trigger's `controls`.                                                                                                                            |
 
 `Popover` does not take the shared layout props, and has no
 `rootModifiers`. Nothing is drawn where it is declared: it leaves an

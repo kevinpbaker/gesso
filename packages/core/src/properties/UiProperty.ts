@@ -844,6 +844,20 @@ export const UiProperties = {
   }),
 
   /**
+   * Lays an anchored node out exactly as wide as its anchor, as a
+   * field's dropdown is as wide as its field (CSS's `anchor-size()`),
+   * and again whenever the anchor's width changes. No wider than the
+   * containing block. Ignored without `anchor`, and with `placement`
+   * 'over', which takes the anchor's size already.
+   */
+  anchorWidth: defineProperty<boolean | undefined>({
+    name: 'anchorWidth',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L
+  }),
+
+  /**
    * Layout direction for flex and scroll containers.
    */
   direction: defineProperty<UiDirection | undefined>({
