@@ -242,6 +242,84 @@ describe('SurfaceHost wheel', () => {
     expect(wheel(400, 300).taken).toBe(false);
   });
 
+  /** A host made again with the frames it asks for kept, to run by hand. */
+  function withFrames(): ((time: number) => void)[] {
+    const frames: ((time: number) => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: (time: number) => void) => frames.push(callback));
+    host.dispose();
+    host = new SurfaceHost(
+      new FakeTarget() as unknown as HTMLElement,
+      canvas as unknown as HTMLCanvasElement,
+      message => posted.push(message)
+    );
+    host.command({ kind: 'configure', id: 'board', gestures: 'camera', minScale: 0.1, maxScale: 8, dots: null });
+    host.apply({
+      surfaces: [{ id: 'board', x: 0, y: 0, width: 800, height: 600, background: null }],
+      layers: [],
+      drops: []
+    });
+    return frames;
+  }
+
+  it('zooms a pinch on the frames by even steps, though its events come at their own rate', () => {
+    const frames = withFrames();
+    const gesture = (type: string, scale: number, timeStamp: number): void =>
+      canvas.fire(type, {
+        clientX: 400,
+        clientY: 300,
+        scale,
+        timeStamp,
+        preventDefault: () => {},
+        stopImmediatePropagation: () => {}
+      });
+    // A trackpad's pinch at 125 Hz, doubling the scale every 0.6 s, its events reaching the page 3 ms after their
+    // time; frames at 120 Hz, a ProMotion display's.
+    const rate = Math.LN2 / 600;
+    const frame = 1000 / 120;
+    gesture('gesturestart', 1, 0);
+    const logs: number[] = [];
+    let next = 8;
+    for (let time = frame; time < 700; time += frame) {
+      while (next + 3 <= time && next < 500) {
+        gesture('gesturechange', Math.exp(rate * next), next);
+        next += 8;
+      }
+      posted = [];
+      for (const run of frames.splice(0)) {
+        run(time);
+      }
+      const report = posted.find(message => message.type === 'surfaceCamera');
+      logs.push(report === undefined ? (logs[logs.length - 1] ?? 0) : Math.log(report.camera.scale));
+    }
+    const steps = logs.slice(1).map((log, index) => log - logs[index]!);
+    // As they came, one frame in sixteen zoomed by none of them or two; now each by the time it covers.
+    for (const step of steps.slice(20, 50)) {
+      expect(step / (rate * frame)).toBeGreaterThan(0.95);
+      expect(step / (rate * frame)).toBeLessThan(1.05);
+    }
+    // All of it, once the pinch stops, about the point it was about: the board's middle stays put.
+    expect(logs[logs.length - 1]).toBeCloseTo(rate * (next - 8), 6);
+  });
+
+  it('lands a zoom still coming in on a press', () => {
+    canvas.fire('wheel', {
+      clientX: 0,
+      clientY: 0,
+      deltaX: 0,
+      deltaY: -10,
+      deltaMode: 0,
+      ctrlKey: true,
+      metaKey: false,
+      timeStamp: 5,
+      preventDefault: () => {},
+      stopImmediatePropagation: () => {}
+    });
+    posted = [];
+    canvas.fire('pointerdown', pointer(0, 0, 1));
+    const report = posted.find(message => message.type === 'surfaceCamera');
+    expect(report?.camera.scale).toBeCloseTo(Math.exp(0.1), 9);
+  });
+
   it('leaves a pinch begun over a dialog to the worker', () => {
     host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
     let taken = false;

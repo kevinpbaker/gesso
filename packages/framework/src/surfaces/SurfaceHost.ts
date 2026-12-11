@@ -119,9 +119,10 @@ export class SurfaceHost {
     const onDown = (event: PointerEvent): void => {
       this.lastDown = { x: event.clientX, y: event.clientY };
       this.pressed = true;
-      // A press stops a pan still coming in (see `PanResampler`): it lands where the pan was going.
+      // A press stops a pan or a zoom still coming in (see `PanResampler`): it lands where it was going.
       for (const surface of this.surfaces.values()) {
         this.flushPan(surface);
+        this.flushZoom(surface);
       }
       // Before the press reaches the worker, on the same channel: it is hit against the camera shown, not the last one reported.
       this.report();
@@ -342,6 +343,7 @@ export class SurfaceHost {
       this.requestDraw();
     } else if (command.kind === 'set') {
       surface.pan.reset();
+      surface.zoom.reset();
       surface.camera = command.camera;
       this.moved(surface);
     } else if (command.kind === 'drag' && this.lastDown !== null && this.pressed) {
@@ -404,7 +406,7 @@ export class SurfaceHost {
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? at.surface.box!.height : 1;
     if (event.ctrlKey || event.metaKey) {
       const step = Math.min(WHEEL_ZOOM_STEP, Math.max(-WHEEL_ZOOM_STEP, -event.deltaY * unit * WHEEL_ZOOM_RATE));
-      this.zoomAt(at.surface, at.x, at.y, Math.exp(step));
+      this.pushZoom(at.surface, event.timeStamp, at.x, at.y, step);
     } else {
       // Moved on the frames, at the input's speed: applied as it comes, a frame moves by none, one or two events.
       at.surface.pan.push(event.timeStamp, -event.deltaX * unit, -event.deltaY * unit);
@@ -425,11 +427,12 @@ export class SurfaceHost {
     if (phase === 'change' && event.scale > 0) {
       const origin = this.canvas.getBoundingClientRect();
       const box = this.pinch.surface.box!;
-      this.zoomAt(
+      this.pushZoom(
         this.pinch.surface,
+        event.timeStamp,
         event.clientX - origin.left - box.x,
         event.clientY - origin.top - box.y,
-        event.scale / this.pinch.scale
+        Math.log(event.scale / this.pinch.scale)
       );
       this.pinch.scale = event.scale;
     }
@@ -497,7 +500,7 @@ export class SurfaceHost {
     this.moved(surface);
   }
 
-  /** What a pan has not shown yet, now: before a zoom moves the camera from where it is, or on a press. */
+  /** What a pan has not shown yet, now: on a press. */
   private flushPan(surface: HostSurface): void {
     const { dx, dy } = surface.pan.flush();
     if (dx !== 0 || dy !== 0) {
@@ -505,21 +508,46 @@ export class SurfaceHost {
     }
   }
 
-  /** Each surface's pan, moved along its input's path to this frame's point (see `PanResampler`). */
-  private stepPans(frameTime: number): void {
+  /**
+   * A zoom by \`step\` (natural-log units) about a point in the surface's
+   * box, from an input at \`time\`: moved on the frames at the input's
+   * speed, as a pan is, rather than by whatever steps reached each frame.
+   * A pinch's events come at the trackpad's rate, not the display's; at 120
+   * Hz both, a frame zoomed by none, one or two of them, and the zoom
+   * shook, though no frame was dropped.
+   */
+  private pushZoom(surface: HostSurface, time: number, x: number, y: number, step: number): void {
+    surface.zoomAbout = { x, y };
+    surface.zoom.push(Number.isFinite(time) ? time : performance.now(), step, 0);
+    this.requestDraw();
+  }
+
+  /** What a zoom has not shown yet, now: on a press. */
+  private flushZoom(surface: HostSurface): void {
+    const { dx } = surface.zoom.flush();
+    if (dx !== 0) {
+      this.zoomAt(surface, surface.zoomAbout.x, surface.zoomAbout.y, Math.exp(dx));
+    }
+  }
+
+  /** Each surface's pan and zoom, moved along their input's path to this frame's point (see \`PanResampler\`). */
+  private stepCameras(frameTime: number): void {
     for (const surface of this.surfaces.values()) {
       const { dx, dy } = surface.pan.take(frameTime);
       if (dx !== 0 || dy !== 0) {
         this.panBy(surface, dx, dy);
       }
-      if (surface.pan.pending) {
+      const zoom = surface.zoom.take(frameTime).dx;
+      if (zoom !== 0) {
+        this.zoomAt(surface, surface.zoomAbout.x, surface.zoomAbout.y, Math.exp(zoom));
+      }
+      if (surface.pan.pending || surface.zoom.pending) {
         this.requestDraw();
       }
     }
   }
 
   private zoomAt(surface: HostSurface, x: number, y: number, factor: number): void {
-    this.flushPan(surface);
     const camera = surface.camera;
     const scale = Math.min(surface.options.maxScale, Math.max(surface.options.minScale, camera.scale * factor));
     const ratio = scale / camera.scale;
@@ -573,7 +601,9 @@ export class SurfaceHost {
         },
         unreported: false,
         stillTimer: undefined,
-        pan: new PanResampler()
+        pan: new PanResampler(),
+        zoom: new PanResampler(),
+        zoomAbout: { x: 0, y: 0 }
       };
       this.surfaces.set(id, surface);
     }
@@ -584,7 +614,7 @@ export class SurfaceHost {
     if (this.frame === 0) {
       this.frame = requestAnimationFrame(time => {
         this.frame = 0;
-        this.stepPans(time);
+        this.stepCameras(time);
         this.draw();
       });
     }
@@ -924,6 +954,10 @@ interface HostSurface extends ReportedSurface {
   options: SurfaceOptions;
   /** Its wheel and drag pans, moved on the frames at the input's speed (see `PanResampler`). */
   readonly pan: PanResampler;
+  /** Its pinches and ctrl-wheels, in natural-log units of its scale, moved on the frames the same way. */
+  readonly zoom: PanResampler;
+  /** The point in its box the zoom is about: the newest zoom input's. */
+  zoomAbout: { x: number; y: number };
 }
 
 interface HostLayer {
