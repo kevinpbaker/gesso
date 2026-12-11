@@ -3462,6 +3462,12 @@ interface BordersOptions {
 }
 declare function borders(options: BordersOptions): UiModifier<Decorations>;
 declare function borderShapes(options: BordersOptions): readonly DecorationShape[];
+interface RippleOptions {
+  readonly color?: string;
+  readonly duration?: number;
+  readonly disabled?: boolean;
+}
+declare function ripple(options?: RippleOptions): UiModifier<RippleOptions>;
 declare function autoFocus(options?: FocusOptions): UiModifier<FocusOptions>;
 interface ClickOutsideOptions {
   readonly onOutside: (event: UiInputEvent) => void;
@@ -4203,6 +4209,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private scaledFor;
   private paintBorder;
   private paintDecorations;
+  private paintDecoration;
   private paintContent;
   private paintHighlightedText;
   private paintEditable;
@@ -5506,6 +5513,8 @@ export {
   Responsive,
   ResponsiveProps,
   rewalkSemantics,
+  ripple,
+  RippleOptions,
   rotateFrom,
   Row,
   RowProps,
@@ -6582,6 +6591,8 @@ import {
   Responsive,
   ResponsiveProps,
   rewalkSemantics,
+  ripple,
+  RippleOptions,
   rotateFrom,
   Row,
   RowProps,
@@ -7339,6 +7350,7 @@ export {
   rewalkSemantics,
   rgb8,
   rgba,
+  ripple,
   rotateFrom,
   Row,
   runCanvasStyleInto,
@@ -7635,6 +7647,7 @@ export {
   type ReorderableOptions,
   type ResolvedMotionState,
   type ResponsiveProps,
+  type RippleOptions,
   type RowProps,
   type RunMeasure,
   type ScissorRect,
@@ -9245,6 +9258,7 @@ interface DecorationBox {
   readonly outset?: number;
   readonly radius?: number;
   readonly after?: 'children';
+  readonly clip?: 'node';
 }
 interface DecorationFill extends DecorationBox {
   readonly kind: 'fill';

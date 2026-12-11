@@ -1330,7 +1330,28 @@ export function buildRenderList(
         }
         const lineWidth =
           shape.kind !== 'stroke' ? 0 : snapped ? snapBorderWidth(shape.lineWidth, dpr) : shape.lineWidth;
-        beginPrimitives(ownScissor);
+        // Cut to the node's own box and corners when it asks: its box as a
+        // scissor, and its corners as a rounded clip, as an image is cut.
+        let scissor = ownScissor;
+        let rounded = ownRounded;
+        if (shape.clip === 'node') {
+          const boxScissor = logicalClipToScissor(rec, nodeCtm, logicalWidth, logicalHeight, dpr);
+          scissor =
+            boxScissor === null
+              ? emptyScissor()
+              : ownScissor === null
+                ? boxScissor
+                : intersectScissors(ownScissor, boxScissor);
+          const inverse = borderRadiusIsZero(paint.borderRadius) ? null : invertTransform(nodeCtm);
+          if (inverse !== null) {
+            const own = snapped
+              ? snapBox(rec, dpr, nodeCtm[4] * dpr, nodeCtm[5] * dpr, { x: 0, y: 0, width: 0, height: 0 })
+              : rec;
+            rounded = clipData.length / CLIP_STRIDE_FLOATS;
+            pushClip(clipData, own, paint.borderRadius, ownRounded, inverse);
+          }
+        }
+        beginPrimitives(scissor);
         pushInstance(
           instanceData,
           rect.x,
@@ -1343,7 +1364,7 @@ export function buildRenderList(
           lineWidth,
           shape.kind === 'stroke' ? PrimitiveKind.Border : PrimitiveKind.Fill,
           nodeCtm,
-          ownRounded
+          rounded
         );
       }
     };

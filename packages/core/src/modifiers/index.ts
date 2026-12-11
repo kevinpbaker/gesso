@@ -14,6 +14,7 @@ export {
   type UiShownAs
 } from './interaction';
 export { borders, borderShapes, decorated, focusRing } from './decoration';
+export { ripple, type RippleOptions } from './ripple';
 export type { BorderEdge, BordersOptions, Decorations, FocusRingOptions } from './decoration';
 export { autoFocus } from './focus';
 export { clickOutside, type ClickOutsideOptions } from './clickOutside';

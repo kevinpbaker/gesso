@@ -83,6 +83,13 @@ interface DecorationBox {
    * chooses which side of the content the decoration lands on.
    */
   readonly after?: 'children';
+  /**
+   * Cuts the shape to the node's own box and corners, as `overflow:
+   * 'hidden'` cuts a child: a ripple that grows from a press past the
+   * button it is on. Without it a decoration is under its ancestors'
+   * clips only, which is what lets a ring lie outside its node.
+   */
+  readonly clip?: 'node';
 }
 
 export interface DecorationFill extends DecorationBox {
@@ -113,6 +120,9 @@ export interface DecorationRect {
   /** Each corner: the node's own, moved out by the outset, unless the shape names one radius for all four. */
   corners: UiBorderRadius;
 }
+
+/** The node's own box, placed as a decoration: what a shape with `clip: 'node'` is cut to. */
+export const NODE_BOX: DecorationShape = { kind: 'fill', color: 'transparent' };
 
 /**
  * Places a decoration against the node's record.

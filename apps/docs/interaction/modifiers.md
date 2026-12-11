@@ -245,6 +245,7 @@ listeners walked per scrolled frame.
 | `clickOutside(options)`                       | `gesso-core`       | Calls back when a press lands outside the node                           |
 | `decorated(shapes)`                           | `gesso-core`       | Draws shapes on the node for as long as it is attached                   |
 | `borders(options)`                            | `gesso-core`       | A border per edge, as paint, with no extra nodes                         |
+| `ripple(options?)`                            | `gesso-core`       | A ripple from where the node is clicked, cut to the node                 |
 | `animateLayout(options?)`                     | `gesso-core`       | Animates a node from where it was to where layout has put it             |
 | `motion(args)`, `sharedElement(args)`         | `gesso-core`       | Entrances and exits, and an element that continues across a change       |
 | `imageSource`, `iconSource`, `videoSource`    | `gesso-core`       | Resolve media for a node that paints it                                  |
@@ -287,6 +288,15 @@ Pan; a Drag is a long press followed by a move.
 [Touch and gestures](/interaction/touch-and-gestures) has the whole
 table. `start: 'longPress'` selects the other, and it is fixed at
 attach.
+
+**`ripple()` draws what Material's ripple draws, with no child.** On a
+click, a circle as wide as the node's longer side, centred on the
+click, grows to four times that and fades out over `duration` (750 ms),
+in `color` (`rgba(150, 150, 150, 0.7)`). It is a decoration with
+`clip: 'node'`, painted over the node's background and under its
+children and cut to the node's own box and corners, so a rounded button
+need not clip its children to keep it in. A disabled node, or
+`disabled: true`, draws none.
 
 **`clickOutside()` takes an `except`.** Without it, pressing the button
 that opened a popover closes it and reopens it in one press, because the

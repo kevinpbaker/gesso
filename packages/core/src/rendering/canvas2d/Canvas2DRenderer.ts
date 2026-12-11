@@ -6,6 +6,7 @@ import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
 import type { CanvasHost, CanvasSurface } from './CanvasSurface';
 import type { DeviceRect } from '../GroupOpacity';
+import type { UiColor } from '../../properties/UiColor';
 import type { ResolvedGradient } from '../../properties/UiGradient';
 import { gradientPaint } from '../../properties/UiGradient';
 import { colorToCss, computeObjectFitRect, createPaintState, isPaintVisible, paintStateOf } from '../PaintState';
@@ -38,7 +39,14 @@ import { SCROLLBAR_THICKNESS, scrollbarThumbs } from '../../layout/Scrollbars';
 import type { LayoutBox } from '../../layout/LayoutTypes';
 import type { RendererBackend, UiRenderer } from '../UiRenderer';
 import { drawOverlayShapes } from '../OverlayShapes';
-import { decorationColor, decorationRect, hasDecorationPhase, type DecorationShape } from '../Decorations';
+import {
+  NODE_BOX,
+  decorationColor,
+  decorationRect,
+  hasDecorationPhase,
+  type DecorationRect,
+  type DecorationShape
+} from '../Decorations';
 import { ScaledImageCache } from '../ScaledImageCache';
 import { paintPictures, pictureScale } from '../PaintPicture';
 import type { PaintContext2D } from '../PaintTarget';
@@ -3948,45 +3956,67 @@ export class Canvas2DRenderer implements UiRenderer {
       if (box.width <= 0 || box.height <= 0) {
         continue;
       }
-      if (shape.kind === 'fill') {
-        ctx.fillStyle = colorToCss(color);
-        if (box.radius > 0) {
-          traceRoundedRect(ctx, box.x, box.y, box.width, box.height, box.corners);
-          ctx.fill();
-        } else {
-          ctx.fillRect(box.x, box.y, box.width, box.height);
-        }
+      if (shape.clip === 'node') {
+        // Cut to the node's own box and corners, then drawn as any other.
+        const own = decorationRect(NODE_BOX, rec, nodeRadius);
+        const cut = scale > 0 ? snapBox(own, scale, m!.e, m!.f, { ...own }) : own;
+        ctx.save();
+        traceRoundedRect(ctx, cut.x, cut.y, cut.width, cut.height, cut.corners);
+        ctx.clip();
+        this.paintDecoration(ctx, shape, box, color, scale);
+        ctx.restore();
         continue;
       }
-      if (shape.lineWidth <= 0) {
-        continue;
-      }
-      // The band lies inside the shape's box, as a border does: the
-      // stroke is centred on a path inset by half its width, which is
-      // whole device pixels when the box is.
-      const lineWidth = scale > 0 ? snapBorderWidth(shape.lineWidth, scale) : shape.lineWidth;
-      const inset = lineWidth / 2;
-      ctx.strokeStyle = colorToCss(color);
-      ctx.lineWidth = lineWidth;
-      // Square corners on a square box, as a border's (see `paintBorder`).
-      ctx.lineJoin = box.radius > 0 ? 'round' : 'miter';
-      const x = box.x + inset;
-      const y = box.y + inset;
-      const width = Math.max(0, box.width - lineWidth);
-      const height = Math.max(0, box.height - lineWidth);
+      this.paintDecoration(ctx, shape, box, color, scale);
+    }
+  }
+
+  /** One decoration, placed and coloured. */
+  private paintDecoration(
+    ctx: Canvas2DContext,
+    shape: DecorationShape,
+    box: DecorationRect,
+    color: UiColor,
+    scale: number
+  ): void {
+    if (shape.kind === 'fill') {
+      ctx.fillStyle = colorToCss(color);
       if (box.radius > 0) {
-        traceRoundedRect(
-          ctx,
-          x,
-          y,
-          width,
-          height,
-          offsetBorderRadius(fitBorderRadius(box.corners, box.width, box.height), -inset)
-        );
-        ctx.stroke();
+        traceRoundedRect(ctx, box.x, box.y, box.width, box.height, box.corners);
+        ctx.fill();
       } else {
-        ctx.strokeRect(x, y, width, height);
+        ctx.fillRect(box.x, box.y, box.width, box.height);
       }
+      return;
+    }
+    if (shape.lineWidth <= 0) {
+      return;
+    }
+    // The band lies inside the shape's box, as a border does: the
+    // stroke is centred on a path inset by half its width, which is
+    // whole device pixels when the box is.
+    const lineWidth = scale > 0 ? snapBorderWidth(shape.lineWidth, scale) : shape.lineWidth;
+    const inset = lineWidth / 2;
+    ctx.strokeStyle = colorToCss(color);
+    ctx.lineWidth = lineWidth;
+    // Square corners on a square box, as a border's (see `paintBorder`).
+    ctx.lineJoin = box.radius > 0 ? 'round' : 'miter';
+    const x = box.x + inset;
+    const y = box.y + inset;
+    const width = Math.max(0, box.width - lineWidth);
+    const height = Math.max(0, box.height - lineWidth);
+    if (box.radius > 0) {
+      traceRoundedRect(
+        ctx,
+        x,
+        y,
+        width,
+        height,
+        offsetBorderRadius(fitBorderRadius(box.corners, box.width, box.height), -inset)
+      );
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(x, y, width, height);
     }
   }
 
