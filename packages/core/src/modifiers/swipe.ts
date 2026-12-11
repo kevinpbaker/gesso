@@ -1,7 +1,7 @@
 import { MOTION_REST, type MotionTiming, type ResolvedMotionState } from '../animation/UiMotionState';
 import type { UiEasing } from '../animation/UiEasing';
 import type { UiDurationToken, UiEasingToken, UiSpringSpec, UiSpringToken } from '../environment/UiMotion';
-import { Draggable, type DragOffset } from './drag';
+import { Draggable, type DragOffset, type DraggableOptions } from './drag';
 import { MotionLayer } from './motion';
 import { defineModifier } from './UiModifier';
 import type { UiModifierHost } from './UiModifierHost';
@@ -28,6 +28,11 @@ export interface SwipeToDismissOptions {
   readonly duration?: number | UiDurationToken;
   /** The curve of its way out. `accelerate` by default: it is leaving. */
   readonly easing?: UiEasing | UiEasingToken;
+  /**
+   * Begin a swipe only from the part of it marked `dragHandle(handle)`: a bottom sheet dragged down by the band at its
+   * top, whose content scrolls. The whole element still goes. Default: from anywhere on it.
+   */
+  readonly handle?: string;
   /** Fade it as it goes, to nothing at its own size away: a toast, which has screen left to cross. */
   readonly fade?: boolean;
   /**
@@ -80,6 +85,7 @@ const swipes = new WeakMap<UiModifierHost, SwipeToDismiss>();
 
 class SwipeToDismiss {
   private readonly layer: MotionLayer;
+  private readonly drag: Draggable;
   /** Set once a release has sent it off, so a second release cannot. */
   private leaving = false;
 
@@ -89,17 +95,25 @@ class SwipeToDismiss {
   ) {
     this.layer = new MotionLayer(host, state => this.options.onSwipe?.(Math.max(0, this.along(state))));
     // The gesture is `draggable`'s; where it puts the element is this layer.
-    new Draggable(
-      host,
-      { axis: this.axis(), onEnd: dropped => this.release(dropped) },
-      { at: () => ({ x: this.layer.state.x, y: this.layer.state.y }), place: (x, y) => this.place(x, y) }
-    ).attach();
+    this.drag = new Draggable(host, this.dragOptions(), {
+      at: () => ({ x: this.layer.state.x, y: this.layer.state.y }),
+      place: (x, y) => this.place(x, y)
+    }).attach();
     this.layer.measure(host.flowBox());
     host.onFlowLayout(() => this.layer.measure(host.flowBox()));
   }
 
   setOptions(options: SwipeToDismissOptions): void {
     this.options = options;
+    this.drag.setOptions(this.dragOptions());
+  }
+
+  private dragOptions(): DraggableOptions {
+    return {
+      axis: this.axis(),
+      ...(this.options.handle === undefined ? {} : { handle: this.options.handle }),
+      onEnd: dropped => this.release(dropped)
+    };
   }
 
   detach(): void {

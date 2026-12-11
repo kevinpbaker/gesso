@@ -3,6 +3,7 @@ import type { Subject } from 'rxjs';
 import { UiEventType, type UiGestureEvent, type UiPointerEvent } from '../input/UiInputEvent';
 import { defineModifier, type UiModifier } from './UiModifier';
 import type { UiModifierHost } from './UiModifierHost';
+import type { UiNode } from '../graph/UiNode';
 
 /** How far the node has been moved from where the drag picked it up. */
 export interface DragOffset {
@@ -42,6 +43,14 @@ export interface DraggableOptions {
    * than the only behaviour.
    */
   readonly start?: 'press' | 'longPress';
+  /**
+   * Begin only from a part of the node marked `dragHandle(handle)`: a
+   * sheet dragged by the band at its top, whose content scrolls. The
+   * whole node still moves. A gesture that starts elsewhere in it is
+   * left to what else takes it, a scroller under the content. Default:
+   * from anywhere in the node.
+   */
+  readonly handle?: string;
   /** Every position while the drag runs, as an offset from the start. */
   readonly offset?: Subject<DragOffset>;
   readonly onStart?: () => void;
@@ -131,6 +140,42 @@ export function draggable(options: DraggableOptions = EMPTY_OPTIONS): UiModifier
 
 const EMPTY_OPTIONS: DraggableOptions = Object.freeze({});
 
+/** The nodes `dragHandle` marks, by the name each was given. */
+const handles = new WeakMap<UiNode, string>();
+
+const handleKind = defineModifier<string>({
+  name: 'dragHandle',
+  attach(host, name) {
+    handles.set(host.node, name);
+    host.own(() => handles.delete(host.node));
+  },
+  update(host, name) {
+    handles.set(host.node, name);
+  }
+});
+
+/**
+ * Marks the part of a dragged node a drag may begin from: the band at a
+ * sheet's top, for `draggable({ handle })` or `swipeToDismiss({ handle })`
+ * on the sheet, given the same name.
+ */
+export function dragHandle(name: string): UiModifier<string> {
+  return handleKind(name);
+}
+
+/** Whether a gesture that reached `target` began on a part of `within` marked as the handle `name`. */
+function onHandle(target: UiNode | null, within: UiNode, name: string): boolean {
+  for (let at = target; at !== null; at = at.parent) {
+    if (handles.get(at) === name) {
+      return true;
+    }
+    if (at === within) {
+      return false;
+    }
+  }
+  return false;
+}
+
 export class Draggable {
   /** Where the pointer was when the gesture started. */
   private originX = 0;
@@ -196,6 +241,10 @@ export class Draggable {
   }
 
   private begin(event: UiPointerEvent): void {
+    const handle = this.options.handle;
+    if (handle !== undefined && !onHandle(event.target, this.host.node, handle)) {
+      return;
+    }
     event.stopPropagation();
     this.dragging = true;
     this.originX = event.x;

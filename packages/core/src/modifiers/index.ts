@@ -18,7 +18,7 @@ export { ripple, type RippleOptions } from './ripple';
 export type { BorderEdge, BordersOptions, Decorations, FocusRingOptions } from './decoration';
 export { autoFocus } from './focus';
 export { clickOutside, type ClickOutsideOptions } from './clickOutside';
-export { draggable, type DragOffset, type DraggableOptions } from './drag';
+export { draggable, dragHandle, type DragOffset, type DraggableOptions } from './drag';
 export { dragSource, dropTarget, reorderable } from './drop';
 export type { AutoScrollOptions, DragSourceOptions, DropTargetOptions, ReorderableOptions } from './drop';
 export { pinchable, type PinchableOptions, type ZoomState } from './pinch';

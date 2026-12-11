@@ -9,6 +9,7 @@ import {
   UiGestureEvent,
   UiPointerEvent,
   provided,
+  dragHandle,
   swipeToDismiss,
   type SwipeToDismissOptions,
   type UiNode
@@ -129,5 +130,56 @@ describe('swipeToDismiss', () => {
     dispatch(new UiPointerEvent(UiEventType.PanStart, 0, 0));
     dispatch(new UiPointerEvent(UiEventType.PanMove, 50, 0));
     expect(node.properties.get('opacity')).toBeCloseTo(0.75, 5);
+  });
+});
+
+describe('swipeToDismiss with a handle', () => {
+  it('begins only on the part marked as its handle, and moves the whole of it from there', () => {
+    const onDismiss = vi.fn();
+    const mounted = mountRuntime(
+      Column(
+        { width: 400, height: 300 },
+        Column(
+          {
+            label: 'sheet',
+            width: 400,
+            height: 200,
+            modifiers: [swipeToDismiss({ direction: 'down', handle: 'band', onDismiss })]
+          },
+          Box({ label: 'band', width: 400, height: 12, modifiers: [dragHandle('band')] }),
+          Box({ label: 'body', width: 400, height: 188 })
+        )
+      )
+    );
+    mounted.frame(1000);
+    const byLabel = (at: UiNode, label: string): UiNode | undefined => {
+      if (at.properties.get('label') === label) return at;
+      for (let child = at.firstChild; child !== null; child = child.nextSibling) {
+        const found = byLabel(child, label);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    };
+    const root = (mounted.runtime as unknown as { graph: { root: UiNode } }).graph.root;
+    const [sheet, band, body] = ['sheet', 'band', 'body'].map(label => byLabel(root, label)!);
+    const y = (): number =>
+      (sheet!.properties.get('transform') as { translateY?: number } | undefined)?.translateY ?? 0;
+    const pan = (on: UiNode, to: number): UiPointerEvent => {
+      const start = new UiPointerEvent(UiEventType.PanStart, 0, 0);
+      mounted.runtime.input.dispatcher.dispatch(start, on);
+      mounted.runtime.input.dispatcher.dispatch(new UiPointerEvent(UiEventType.PanMove, 0, to), on);
+      return start;
+    };
+    // On the content: not a swipe, and left to go on up, to a scroller there.
+    const started = pan(body!, 40);
+    expect(y()).toBe(0);
+    expect(started.propagationStopped).toBe(false);
+    mounted.runtime.input.dispatcher.dispatch(
+      new UiGestureEvent(UiEventType.PanEnd, 0, 40, 0, undefined, undefined, 0, 0),
+      body!
+    );
+    // On the band: the whole sheet follows.
+    pan(band!, 40);
+    expect(y()).toBe(40);
   });
 });

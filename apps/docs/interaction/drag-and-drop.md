@@ -128,6 +128,20 @@ It moves the element through a motion layer of its own, so it adds to
 an entrance or an exit the element also has. `Drawer` and `Toast` take
 it as a `swipeToDismiss` prop.
 
+A bottom sheet whose content scrolls is dragged by the band at its top
+only. Give the swipe a `handle` name and mark that band with
+`dragHandle` and the same name: a swipe begins only there, and still
+moves and dismisses the whole sheet. One that starts on the content is
+left to the scroller under it. `draggable` takes `handle` too.
+
+```ts
+Column(
+  { modifiers: [swipeToDismiss({ direction: 'down', handle: 'grip', onDismiss: close })] },
+  Box({ height: 12, modifiers: [dragHandle('grip')] }),
+  ScrollView({ flex: 1 }, content)
+);
+```
+
 ## A list that reorders
 
 ```ts

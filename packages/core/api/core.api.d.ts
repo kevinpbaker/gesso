@@ -3487,6 +3487,7 @@ interface DragOffset {
 interface DraggableOptions {
   readonly axis?: 'x' | 'y' | 'both';
   readonly start?: 'press' | 'longPress';
+  readonly handle?: string;
   readonly offset?: Subject<DragOffset>;
   readonly onStart?: () => void;
   readonly onEnd?: (offset: DragOffset) => void;
@@ -3494,6 +3495,7 @@ interface DraggableOptions {
   readonly keepOffset?: boolean;
 }
 declare function draggable(options?: DraggableOptions): UiModifier<DraggableOptions>;
+declare function dragHandle(name: string): UiModifier<string>;
 interface AutoScrollOptions {
   readonly edge?: number;
   readonly speed?: number;
@@ -3762,6 +3764,7 @@ interface SwipeToDismissOptions {
   readonly spring?: UiSpringToken | UiSpringSpec;
   readonly duration?: number | UiDurationToken;
   readonly easing?: UiEasing | UiEasingToken;
+  readonly handle?: string;
   readonly fade?: boolean;
   readonly onDismiss: () => boolean | void;
   readonly onSwipe?: (distance: number) => void;
@@ -5195,6 +5198,7 @@ export {
   DirtyNodeSet,
   draggable,
   DraggableOptions,
+  dragHandle,
   DragOffset,
   dragSessionFor,
   dragSource,
@@ -6273,6 +6277,7 @@ import {
   DirtyNodeSet,
   draggable,
   DraggableOptions,
+  dragHandle,
   DragOffset,
   dragSessionFor,
   dragSource,
@@ -7085,6 +7090,7 @@ export {
   displayListDraws,
   DisplayListRecorder,
   draggable,
+  dragHandle,
   dragSessionFor,
   dragSource,
   drawOverlayShapes,
