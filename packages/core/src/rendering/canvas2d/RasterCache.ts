@@ -1,3 +1,4 @@
+import type { UiKeptPicture } from '../UiKeptPicture';
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutMoves, MovedFrom } from '../../layout/LayoutMoves';
@@ -729,6 +730,35 @@ export class RasterCache {
   /** What is kept for a node, for a surface's layer to show; undefined when nothing is. */
   keptFor(node: UiNode): KeptRaster | undefined {
     return this.entries.get(node);
+  }
+
+  /**
+   * A copy of the pixels kept for a node, when they show its subtree as
+   * it is now: a bitmap of its own, which the cache's later draws do not
+   * touch, and where it lies in the node's layout coordinates. Null when
+   * nothing current is kept, or where a canvas cannot be turned into a
+   * bitmap.
+   */
+  pictureOf(node: UiNode): UiKeptPicture | null {
+    const entry = this.entries.get(node);
+    if (entry === undefined || entry.version === 0 || entry.stale) {
+      return null;
+    }
+    const copy = this.createCanvas(entry.canvasWidth, entry.canvasHeight) as
+      | (CanvasHost & { transferToImageBitmap?: () => ImageBitmap })
+      | null;
+    const ctx = copy?.getContext('2d');
+    if (copy === null || ctx === null || ctx === undefined || typeof copy.transferToImageBitmap !== 'function') {
+      return null;
+    }
+    ctx.drawImage(entry.host as unknown as CanvasImageSource, 0, 0);
+    return {
+      bitmap: copy.transferToImageBitmap(),
+      x: entry.left - entry.fractionX / entry.scaleX,
+      y: entry.top - entry.fractionY / entry.scaleY,
+      width: entry.canvasWidth / entry.scaleX,
+      height: entry.canvasHeight / entry.scaleY
+    };
   }
 
   /** How many times the node's pixels were drawn, when they show its subtree as it is now. */

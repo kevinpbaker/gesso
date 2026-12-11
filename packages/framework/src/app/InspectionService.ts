@@ -1,4 +1,4 @@
-import type { LayoutExplanation, UiNode } from 'gesso-core';
+import type { LayoutExplanation, UiKeptPicture, UiNode } from 'gesso-core';
 
 import type { UiNodeReport } from './NodeReport';
 
@@ -202,6 +202,18 @@ export class InspectionService {
    * a held clock. Only a Canvas2D window is read back; on WebGPU, or with
    * nothing to read, it answers why not, as text.
    */
+  /**
+   * A copy of the pixels the renderer keeps of a `rasterize` node, when
+   * they show it as it is now, placed in the node's layout coordinates:
+   * the caller's bitmap, which outlives the node. At once, unlike
+   * `capture`, so it can be taken as the node is about to go, for what
+   * replaces it to show until it has drawn. Null when none current are
+   * kept, or the renderer keeps none (WebGPU).
+   */
+  picture(node: UiNode): UiKeptPicture | null {
+    return this.host?.picture?.(node) ?? null;
+  }
+
   capture(node: UiNode, scale = 1): Promise<UiNodeCapture | string> {
     if (this.host?.capture === undefined) {
       return Promise.resolve('Nothing can be captured before the runtime has built its tree.');
@@ -230,6 +242,7 @@ export interface InspectionHost {
   pointer?(phase: 'down' | 'move' | 'up', x: number, y: number): void;
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
+  picture?(node: UiNode): UiKeptPicture | null;
 }
 
 /** A node as last drawn, as a PNG, and where in the window, in logical pixels. */

@@ -64,8 +64,10 @@ describe('kept subtrees (rasterize)', () => {
           width,
           height,
           context: canvasContext,
-          getContext: () => canvasContext as unknown as OffscreenCanvasRenderingContext2D
-        };
+          getContext: () => canvasContext as unknown as OffscreenCanvasRenderingContext2D,
+          // As an OffscreenCanvas's: what it holds, as a bitmap of its own (`pictureOf`).
+          transferToImageBitmap: () => ({ width, height, drawnFrom: canvasContext }) as unknown as ImageBitmap
+        } as FakeCanvas;
         canvases.push(canvas);
         return canvas;
       }
@@ -159,6 +161,21 @@ describe('kept subtrees (rasterize)', () => {
       expect(frameFills()).toBe(0);
       expect(copies()).toBe(2);
     }
+  });
+
+  it('gives a copy of what it keeps of a frame, as it is now, placed in the frame', () => {
+    expect(renderer.pictureOf(frames[0]!)).toBeNull();
+    camera(2);
+    frame();
+    const kept = canvases.length;
+    const picture = renderer.pictureOf(frames[0]!);
+    // A canvas of its own, with the kept one copied into it: the cache's later draws leave it alone.
+    expect(canvases).toHaveLength(kept + 1);
+    const copy = canvases.at(-1)!;
+    expect(callsOf(copy.context, 'drawImage')).toHaveLength(1);
+    // The frame's 100 × 80 and what antialiasing reaches around it, two points each side, at twice the size.
+    expect(picture).toMatchObject({ x: -2, y: -2, width: 209 / 2, height: 169 / 2 });
+    expect(picture!.bitmap).toMatchObject({ width: 209, height: 169, drawnFrom: copy.context });
   });
 
   it('places a copy where the frame now is, on whole device pixels', () => {

@@ -71,6 +71,7 @@ import {
   UiGridAutoFlow,
   UiHitSlop,
   UiImage,
+  UiKeptPicture,
   UiKeyframesOptions,
   UiKeyframeStop,
   UiLength,
@@ -3994,6 +3995,7 @@ declare class RasterCache {
   private copy;
   prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
   keptFor(node: UiNode): KeptRaster | undefined;
+  pictureOf(node: UiNode): UiKeptPicture | null;
   currentVersion(node: UiNode): number | undefined;
   takeLost(): ReadonlySet<UiNode>;
   has(node: UiNode): boolean;
@@ -4066,6 +4068,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly overscan;
   constructor(options: Canvas2DRendererOptions);
   pictureVersion(node: UiNode): number | undefined;
+  pictureOf(node: UiNode): UiKeptPicture | null;
   pictureKept(node: UiNode): boolean;
   takeLostPictures(): ReadonlySet<UiNode> | undefined;
   private readonly rasters;
@@ -6081,6 +6084,7 @@ import {
   UiHostFrameClockOptions,
   UiImage,
   UiInterpolator,
+  UiKeptPicture,
   UiKeyframes,
   UiKeyframesOptions,
   UiKeyframeStop,
@@ -7754,6 +7758,7 @@ export {
   type UiHostFrameClockOptions,
   type UiImage,
   type UiInterpolator,
+  type UiKeptPicture,
   type UiKeyframesOptions,
   type UiKeyframeStop,
   type UiKeyModifiers,
@@ -9758,6 +9763,13 @@ interface RenderChanges {
   readonly geometryVersion: number;
   readonly moved?: LayoutMoves;
 }
+interface UiKeptPicture {
+  readonly bitmap: ImageBitmap;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 interface PaintContext2D {
   save(): void;
   restore(): void;
@@ -10063,6 +10075,7 @@ interface UiRenderer {
   nextRepaint?(): number | undefined;
   prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
   pictureVersion?(node: UiNode): number | undefined;
+  pictureOf?(node: UiNode): UiKeptPicture | null;
   pictureKept?(node: UiNode): boolean;
   takeLostPictures?(): ReadonlySet<UiNode> | undefined;
   surfaceMoving?(id: string, moving: boolean): void;
@@ -10415,6 +10428,7 @@ export {
   UiHostFrameClockOptions,
   UiImage,
   UiInterpolator,
+  UiKeptPicture,
   UiKeyframes,
   UiKeyframesOptions,
   UiKeyframeStop,

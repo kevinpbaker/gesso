@@ -1,3 +1,4 @@
+import type { UiKeptPicture } from './UiKeptPicture';
 import type { SurfaceFrameUpdate } from './SurfaceLayers';
 import type { UiNode } from '../graph/UiNode';
 import type { LayoutReader, RenderContext } from './RenderContext';
@@ -78,6 +79,14 @@ export interface UiRenderer {
    * implement it.
    */
   pictureVersion?(node: UiNode): number | undefined;
+
+  /**
+   * A copy of the pixels kept of a `rasterize` node, when they show it as
+   * it is now: a bitmap of the caller's, to show after the node is gone
+   * (a frame built again for a save keeps showing the last one until it
+   * has drawn). Null when none current are kept.
+   */
+  pictureOf?(node: UiNode): UiKeptPicture | null;
 
   /** Whether any pixels of a `rasterize` node are kept, up to date or not. */
   pictureKept?(node: UiNode): boolean;

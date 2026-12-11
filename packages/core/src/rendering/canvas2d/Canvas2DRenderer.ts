@@ -73,6 +73,7 @@ import {
   type KeptPart,
   type KeptRaster
 } from './RasterCache';
+import type { UiKeptPicture } from '../UiKeptPicture';
 import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
 import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
 import { collectHoverBoxes, HoverMatrix, type SurfaceHoverRoot } from './SurfaceHover';
@@ -400,6 +401,11 @@ export class Canvas2DRenderer implements UiRenderer {
   /** See `UiRenderer.pictureVersion`. */
   pictureVersion(node: UiNode): number | undefined {
     return this.rasters?.currentVersion(node);
+  }
+
+  /** See `UiRenderer.pictureOf`. */
+  pictureOf(node: UiNode): UiKeptPicture | null {
+    return this.rasters?.pictureOf(node) ?? null;
   }
 
   /** See `UiRenderer.pictureKept`. */
