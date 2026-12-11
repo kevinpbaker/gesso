@@ -4108,7 +4108,6 @@ declare class Canvas2DRenderer implements UiRenderer {
   private surfacePending;
   private nextLayerId;
   private readonly surfaceContents;
-  private readonly contentShapes;
   private repaintAsked;
   private readonly contentsWalked;
   private readonly surfaceTiles;
@@ -4140,6 +4139,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly cutsDue;
   private tilesStale;
   private readonly layersOnly;
+  private fills;
   private readonly layerMovesDue;
   private boundsWidth;
   private boundsHeight;
@@ -4227,6 +4227,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private deferLayerMove;
   private settleLayerMoves;
   private pushChange;
+  private fillChange;
   private dropLayer;
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
