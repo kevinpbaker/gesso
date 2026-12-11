@@ -4581,7 +4581,7 @@ declare function initializeWebGPU(): Promise<WebGPUDeviceInit>;
 interface ScaledImageSurface {
   width: number;
   height: number;
-  getContext(contextId: '2d'): {
+  getContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): {
     imageSmoothingQuality?: ImageSmoothingQuality;
     drawImage(image: ImageBitmap, dx: number, dy: number, dw: number, dh: number): void;
   } | null;

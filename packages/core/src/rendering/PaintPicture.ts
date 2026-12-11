@@ -15,6 +15,7 @@ import {
   type PaintResolver
 } from './PaintTarget';
 import { paintValuesEqual, pathValuesEqual, type PaintBox, type UiPaint, type UiPath } from './PaintSurface';
+import { OFFSCREEN_RASTER } from './canvas2d/CanvasSurface';
 
 export type { PaintCanvas, PaintCanvasFactory } from './PaintTarget';
 
@@ -841,7 +842,7 @@ function offscreenPaintCanvas(width: number, height: number): PaintCanvas | null
   }
   const canvas = new OffscreenCanvas(width, height);
   return {
-    context: () => canvas.getContext('2d') as unknown as PaintContext2D | null,
+    context: () => canvas.getContext('2d', OFFSCREEN_RASTER) as unknown as PaintContext2D | null,
     // Transferring rather than copying: it hands back the bitmap the
     // canvas already holds and leaves the canvas blank, so a picture
     // costs one allocation instead of two, and costs nothing at all

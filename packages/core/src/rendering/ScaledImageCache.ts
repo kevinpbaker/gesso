@@ -36,6 +36,8 @@
  * node transform that scales.
  */
 
+import { OFFSCREEN_RASTER } from './canvas2d/CanvasSurface';
+
 /** What a cached copy is worth having for. */
 interface ScaledImageEntry {
   /** The source these pixels came from, for eviction to identify. */
@@ -85,7 +87,7 @@ const MAX_ENTRIES = 48;
 export interface ScaledImageSurface {
   width: number;
   height: number;
-  getContext(contextId: '2d'): {
+  getContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): {
     imageSmoothingQuality?: ImageSmoothingQuality;
     drawImage(image: ImageBitmap, dx: number, dy: number, dw: number, dh: number): void;
   } | null;
@@ -248,7 +250,7 @@ export class ScaledImageCache {
   private copy(source: ImageBitmap, width: number, height: number): ImageBitmap | null {
     try {
       const surface = this.createSurface(width, height);
-      const context = surface.getContext('2d');
+      const context = surface.getContext('2d', OFFSCREEN_RASTER);
       if (context === null) {
         return null;
       }

@@ -6,7 +6,7 @@ import type { LayoutReader, RenderChanges } from '../RenderContext';
 import { snapScroll } from '../ScrollSnap';
 import { SPILL } from '../FrameDamage';
 import type { Canvas2DContext } from './Canvas2DContext';
-import type { CanvasHost } from './CanvasSurface';
+import { OFFSCREEN_RASTER, type CanvasHost } from './CanvasSurface';
 
 /**
  * Scroll layers: a scroll container's content kept as pixels, so that
@@ -507,8 +507,8 @@ export class ScrollLayerCache {
     const height = placement.height + 2 * band;
     const front = this.createCanvas(placement.width, height);
     const back = front === null ? null : this.createCanvas(placement.width, height);
-    const frontContext = front?.getContext('2d') as Canvas2DContext | null | undefined;
-    const backContext = back?.getContext('2d') as Canvas2DContext | null | undefined;
+    const frontContext = front?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
+    const backContext = back?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
     if (front === null || back === null || !frontContext || !backContext) {
       return null;
     }

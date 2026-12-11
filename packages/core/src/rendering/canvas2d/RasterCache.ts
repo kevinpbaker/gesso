@@ -5,7 +5,7 @@ import type { LayoutMoves, MovedFrom } from '../../layout/LayoutMoves';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { RenderChanges } from '../RenderContext';
 import type { Canvas2DContext } from './Canvas2DContext';
-import type { CanvasHost } from './CanvasSurface';
+import { OFFSCREEN_RASTER, type CanvasHost } from './CanvasSurface';
 import { boundingRect, damageGroups } from '../FrameDamage';
 import { PreciseContext } from './PreciseContext';
 import type { LayerCanvasFactory } from './ScrollLayers';
@@ -332,7 +332,7 @@ export class RasterCache {
         return 'refused';
       }
       const host = this.createCanvas(canvasWidth, canvasHeight);
-      const raw = host?.getContext('2d') as Canvas2DContext | null | undefined;
+      const raw = host?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
       if (host === null || raw === null || raw === undefined) {
         return 'refused';
       }
@@ -761,7 +761,7 @@ export class RasterCache {
     const copy = this.createCanvas(entry.canvasWidth, entry.canvasHeight) as
       | (CanvasHost & { transferToImageBitmap?: () => ImageBitmap })
       | null;
-    const ctx = copy?.getContext('2d');
+    const ctx = copy?.getContext('2d', OFFSCREEN_RASTER);
     if (copy === null || ctx === null || ctx === undefined || typeof copy.transferToImageBitmap !== 'function') {
       return null;
     }
@@ -954,7 +954,7 @@ export class RasterCache {
     const canvasWidth = Math.ceil(entry.width * scaleX) + 1;
     const canvasHeight = Math.ceil(entry.height * scaleY) + 1;
     const host = this.createCanvas(canvasWidth, canvasHeight);
-    const raw = host?.getContext('2d') as
+    const raw = host?.getContext('2d', OFFSCREEN_RASTER) as
       | (Canvas2DContext & {
           imageSmoothingEnabled?: boolean;
           imageSmoothingQuality?: string;
@@ -1051,7 +1051,7 @@ export class RasterCache {
       }
       if (entry === undefined) {
         const host = this.createCanvas(canvasWidth, canvasHeight);
-        const raw = host?.getContext('2d') as Canvas2DContext | null | undefined;
+        const raw = host?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
         if (host === null || raw === null || raw === undefined) {
           return null;
         }

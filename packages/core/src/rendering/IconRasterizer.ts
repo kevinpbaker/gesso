@@ -1,6 +1,7 @@
 import type { UiColor } from '../properties/UiColor';
 import type { UiImage } from '../properties/UiImage';
 import { colorToCss } from './PaintState';
+import { OFFSCREEN_RASTER } from './canvas2d/CanvasSurface';
 
 /** What an icon is: a path in a square viewBox, at a size, in a colour. */
 export interface IconSpec {
@@ -243,7 +244,7 @@ function offscreenCanvas(width: number, height: number): IconCanvas {
   }
   const canvas = new OffscreenCanvas(width, height);
   return {
-    getContext2D: () => canvas.getContext('2d') as unknown as IconContext | null,
+    getContext2D: () => canvas.getContext('2d', OFFSCREEN_RASTER) as unknown as IconContext | null,
     toBitmap: () => createImageBitmap(canvas)
   };
 }

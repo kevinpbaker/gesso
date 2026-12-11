@@ -16,6 +16,19 @@ export interface CanvasHost {
   ): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
 }
 
+/**
+ * How a canvas the renderer draws into on its own (a tile, a kept raster,
+ * a cache of text or pictures) asks for its context: drawn by the CPU, in
+ * the thread that draws it. Asked for on the GPU, every path, shadow and
+ * glyph of it is decoded and run one by one on the GPU process's main
+ * thread, which also puts the page's frames on screen: a board of
+ * hundreds of stickies drawn again at a new zoom held that thread busy
+ * for whole seconds, and the page showed no frame until it let go, while
+ * the GPU itself sat almost idle. The canvas the page shows keeps its own
+ * context, asked for in `CanvasSurface`.
+ */
+export const OFFSCREEN_RASTER: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 export interface CanvasSurfaceOptions {
   /**
    * An opaque canvas: its context is asked for with `alpha: false`, so

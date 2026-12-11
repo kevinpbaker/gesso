@@ -4,7 +4,7 @@ import { snapScroll } from '../ScrollSnap';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
-import type { CanvasHost, CanvasSurface } from './CanvasSurface';
+import { OFFSCREEN_RASTER, type CanvasHost, type CanvasSurface } from './CanvasSurface';
 import type { DeviceRect } from '../GroupOpacity';
 import type { UiColor } from '../../properties/UiColor';
 import type { ResolvedGradient } from '../../properties/UiGradient';
@@ -3065,7 +3065,7 @@ export class Canvas2DRenderer implements UiRenderer {
   private tileCanvas(): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
     if (this.tileTarget === null) {
       const host = new OffscreenCanvas(TILE, TILE);
-      const raw = host.getContext('2d') as unknown as Canvas2DContext | null;
+      const raw = host.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
       if (raw === null) {
         return null;
       }
@@ -3081,7 +3081,7 @@ export class Canvas2DRenderer implements UiRenderer {
   ): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
     if (this.tilePartTarget === null) {
       const host = new OffscreenCanvas(width, height);
-      const raw = host.getContext('2d') as unknown as Canvas2DContext | null;
+      const raw = host.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
       if (raw === null) {
         return null;
       }
@@ -3649,7 +3649,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return existing;
     }
     const host = (this.options.createLayerCanvas ?? offscreenLayerCanvas)(1, 1);
-    const raw = host?.getContext('2d') as Canvas2DContext | null | undefined;
+    const raw = host?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
     if (host === null || raw === null || raw === undefined) {
       return null;
     }
@@ -3879,7 +3879,7 @@ export class Canvas2DRenderer implements UiRenderer {
   private backdropScratch(): { host: CanvasHost; ctx: Canvas2DContext } | null {
     if (this.backdrop === undefined) {
       const host = (this.options.createLayerCanvas ?? offscreenLayerCanvas)(1, 1);
-      const raw = host?.getContext('2d') as Canvas2DContext | null | undefined;
+      const raw = host?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
       this.backdrop = host === null || raw === null || raw === undefined ? null : { host, ctx: raw };
     }
     return this.backdrop;
@@ -5692,7 +5692,7 @@ function copyKeptBands(kept: KeptRaster): { y: number; bitmap: ImageBitmap }[] {
   const rows = Math.max(16, Math.floor(BAND_PIXELS / kept.canvasWidth));
   const bands: { y: number; bitmap: ImageBitmap }[] = [];
   const canvas = new OffscreenCanvas(kept.canvasWidth, Math.min(rows, kept.canvasHeight));
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', OFFSCREEN_RASTER);
   if (context === null) {
     return [];
   }
@@ -5729,7 +5729,7 @@ function copyKeptParts(
   const copies: { x: number; y: number; bitmap: ImageBitmap }[] = [];
   for (const part of parts) {
     const canvas = new OffscreenCanvas(part.width, part.height);
-    const context = canvas.getContext('2d');
+    const context = canvas.getContext('2d', OFFSCREEN_RASTER);
     if (context === null) {
       for (const copy of copies) {
         copy.bitmap.close();
@@ -5796,7 +5796,7 @@ function copyKept(kept: KeptRaster): ImageBitmap | null {
     return null;
   }
   const canvas = new OffscreenCanvas(kept.canvasWidth, kept.canvasHeight);
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', OFFSCREEN_RASTER);
   if (context === null) {
     return null;
   }

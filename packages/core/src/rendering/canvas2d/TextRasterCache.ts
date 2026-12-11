@@ -6,6 +6,7 @@ import { colorToCss, type PaintState } from '../PaintState';
 import { drawText, layoutTextLines } from '../TextRenderer';
 import type { Canvas2DContext } from './Canvas2DContext';
 import type { LayerCanvasFactory } from './ScrollLayers';
+import { OFFSCREEN_RASTER } from './CanvasSurface';
 
 /**
  * Text kept as pixels, so a frame that only moved it copies it rather
@@ -217,7 +218,7 @@ export class TextRasterCache {
       const canvasWidth = Math.max(width, entry?.canvasWidth ?? 0);
       const canvasHeight = Math.max(height, entry?.canvasHeight ?? 0);
       const canvas = this.createCanvas(canvasWidth, canvasHeight);
-      const context = canvas?.getContext('2d') as Canvas2DContext | null | undefined;
+      const context = canvas?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
       if (canvas === null || !context) {
         return null;
       }
