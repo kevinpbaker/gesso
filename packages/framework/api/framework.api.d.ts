@@ -4036,6 +4036,7 @@ declare class GessoRuntime {
   private sendEditingState;
   private scheduleInspectorRepaint;
   private sendCursor;
+  private cursorUnderPointer;
   private sendScrollability;
   private sendInspection;
   private hoveredReport;

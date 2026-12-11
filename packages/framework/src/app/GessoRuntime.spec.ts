@@ -261,6 +261,37 @@ describe('GessoRuntime cursor', () => {
     expect(cursors).toEqual(['pointer', null]);
   });
 
+  it('shows a disabled control’s own cursor, as CSS does, though a press passes over it', () => {
+    let clock!: UiManualFrameClock;
+    // HighGuide's dead-end filter chip (not-allowed) and busy heart (wait), in a card that sets none,
+    // and a disabled Button, whose `pointer` promises a press that cannot happen.
+    const runtime = new GessoRuntime({
+      root: Row(
+        { padding: 10, gap: 10 },
+        Box({ width: 100, height: 50, disabled: true, cursor: 'not-allowed' }, Text({ text: 'Sativa' })),
+        Box({ width: 100, height: 50, disabled: true, cursor: 'wait' }),
+        Button({ width: 100, height: 50, disabled: true, cursor: 'pointer' }, Text({ text: 'Save' }))
+      ),
+      canvas: mockCanvas(800, 600),
+      width: 800,
+      height: 600,
+      clock: cb => (clock = new UiManualFrameClock(cb))
+    });
+    const cursors: (string | null)[] = [];
+    runtime.onCursor(cursor => cursors.push(cursor));
+    runtime.start();
+    if (clock.isPending) clock.tick(0);
+
+    // On the chip's words, which inherit its cursor.
+    runtime.input.pointer.pointerMove(20, 20);
+    expect(runtime.cursor).toBe('not-allowed');
+    runtime.input.pointer.pointerMove(150, 30);
+    expect(runtime.cursor).toBe('wait');
+    runtime.input.pointer.pointerMove(260, 30);
+    expect(runtime.cursor).toBeNull();
+    expect(cursors).toEqual(['not-allowed', 'wait', null]);
+  });
+
   it('reports a cursor that changes under a still pointer on the next frame', () => {
     const { runtime, clock, cursors, cursorProp } = mountWithCursor();
     runtime.input.pointer.pointerMove(170, 30);

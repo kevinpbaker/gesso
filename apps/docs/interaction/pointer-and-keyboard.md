@@ -198,6 +198,13 @@ The cursor is resolved the way CSS inherits it: the node's own
 `cursor="pointer"` once and its label inherits it. An editable shows
 the I-beam without being asked.
 
+A disabled control keeps its cursor, as in CSS, though a press passes
+over it: `cursor="not-allowed"` on a dead-end chip or `cursor="wait"` on
+a busy button shows over it. `pointer` is the exception, since it
+promises a press that cannot happen, and every Gesso control sets it
+whether or not it is enabled; over a disabled control it gives way to
+whatever holds the control.
+
 A finger's hover is dropped when it lifts, since the finger is no
 longer anywhere. A mouse keeps its hover, which is what a mouse user
 expects. Without that rule a tap leaves the tapped node lit for good.

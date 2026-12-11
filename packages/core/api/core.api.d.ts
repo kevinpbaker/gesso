@@ -2500,6 +2500,7 @@ interface PointerControllerOptions {
   onPress?: (node: UiNode) => void;
   scrollSink?: ScrollSink;
   onHoverChange?: (node: UiNode | null) => void;
+  onHoverMove?: () => void;
   now?: () => number;
   editing?: {
     isEditable(node: UiNode): boolean;
@@ -2528,6 +2529,7 @@ declare class UiPointerController {
   private readonly onPress;
   private readonly scrollSink;
   private readonly onHoverChange;
+  private readonly onHoverMove;
   private readonly editing;
   private readonly selection;
   private readonly now;

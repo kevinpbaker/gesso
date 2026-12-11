@@ -3273,6 +3273,7 @@ export class GessoRuntime {
         },
         scrollSink,
         onHoverChange: node => this.handleHoverChange(node),
+        onHoverMove: () => this.sendCursor(),
         editing,
         selection
       }),
@@ -5331,12 +5332,40 @@ export class GessoRuntime {
 
   /** Hands the listener the hovered node's cursor, when it changed: the arrow over a scrollbar, as a native one shows. */
   private sendCursor(): void {
-    const cursor = this.input.pointer.overScrollbar ? null : resolveCursor(this.input.pointer.hoveredNode);
+    const cursor = this.input.pointer.overScrollbar ? null : this.cursorUnderPointer();
     if (cursor === this.lastCursor) {
       return;
     }
     this.lastCursor = cursor;
     this.cursorListener?.(cursor);
+  }
+
+  /**
+   * The cursor under the pointer, a disabled control's included.
+   *
+   * A press passes over a disabled control, so the hovered node is what
+   * holds it, and its own `cursor` was never read: a chip set to
+   * `not-allowed` showed the arrow. A disabled control keeps its cursor
+   * in CSS, and here: what is drawn under the pointer is asked, in the
+   * hovered node only, and its cursor is shown. Except `pointer`, which
+   * promises a press that cannot happen; every Gesso control sets it
+   * while enabled and disabled alike, and over a disabled one it reads
+   * as the hovered node's, which is what it read as before.
+   */
+  private cursorUnderPointer(): string | null {
+    const pointer = this.input.pointer;
+    const hovered = pointer.hoveredNode;
+    const at = pointer.position;
+    if (hovered !== null && at !== null) {
+      const drawn = this.hitTester.hitStack(at.x, at.y, { drawn: true, within: hovered })[0];
+      if (drawn !== undefined && drawn !== hovered) {
+        const own = resolveCursor(drawn);
+        if (own !== 'pointer') {
+          return own;
+        }
+      }
+    }
+    return resolveCursor(hovered);
   }
 
   /**

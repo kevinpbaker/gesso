@@ -55,6 +55,13 @@ export interface PointerControllerOptions {
    */
   onHoverChange?: (node: UiNode | null) => void;
   /**
+   * Invoked on every move with nothing pressed, after hover has
+   * followed it: what is under the pointer inside one hovered node can
+   * change without the node changing, as when it passes from one
+   * disabled chip to the next in a row a press would reach instead.
+   */
+  onHoverMove?: () => void;
+  /**
    * The clock a double click is timed against, in milliseconds.
    * `performance.now` by default; a spec hands in its own.
    */
@@ -180,6 +187,7 @@ export class UiPointerController {
   private readonly onPress: ((node: UiNode) => void) | null;
   private readonly scrollSink: ScrollSink | null;
   private readonly onHoverChange: ((node: UiNode | null) => void) | null;
+  private readonly onHoverMove: (() => void) | null;
   private readonly editing: PointerControllerOptions['editing'];
   private readonly selection: PointerControllerOptions['selection'];
   private readonly now: () => number;
@@ -221,6 +229,7 @@ export class UiPointerController {
     this.onPress = options.onPress ?? null;
     this.scrollSink = options.scrollSink ?? null;
     this.onHoverChange = options.onHoverChange ?? null;
+    this.onHoverMove = options.onHoverMove ?? null;
     this.editing = options.editing;
     this.selection = options.selection;
     this.now = options.now ?? defaultClock;
@@ -469,6 +478,7 @@ export class UiPointerController {
     }
     this.updateHover(target, x, y, buttons, modifiers, pointer);
     this.selection?.pointerHover?.(target, x, y);
+    this.onHoverMove?.();
     if (target === null) {
       return null;
     }
