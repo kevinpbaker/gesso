@@ -235,6 +235,7 @@ Whether a node can be hit, focused, selected, or used at all.
 | `focusable` | `unset` | no | Properties | Whether focus can land here at all, by tab, by click or by `focus()`. |
 | `tabStop` | `unset` | no | Properties | Whether Tab stops here. `false` keeps a focusable container out of the cycle, as `tabindex="-1"` does. |
 | `disabled` | `unset` | no | Properties, Semantics | Blocks input and publishes the disabled state to the mirror. |
+| `inert` | `unset` | no | Properties, Semantics | As HTML `inert`: the subtree takes no presses or focus and is left out of the mirror, drawn as it is. The page under a layer over it. |
 | `surfaceHover` | `unset` | no | Paint | In a `surfaceContent`: the page outlines the box under the pointer itself, on the frame the pointer moves. |
 | `surfaceHoverOverlay` | `false` | no | Paint | On a `surfaceLive` subtree that follows the hover: left out while the page's own outline is newer. |
 | `hitTestable` | `unset` | no | Properties | Whether hit testing considers this node at all. |

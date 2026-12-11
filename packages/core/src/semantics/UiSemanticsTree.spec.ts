@@ -341,6 +341,17 @@ describe('buildSemanticsTree', () => {
     expect(records.map(record => record.disabled)).toEqual([true, true]);
   });
 
+  it('leaves an inert subtree out, as a reader skips HTML inert, rather than calling it disabled', () => {
+    const t = new Tree();
+    const page = t.node(UiNodeType.Box, { inert: true });
+    t.add(page, t.node(UiNodeType.Button, { text: 'Under' }));
+    t.add(t.root, page, t.node(UiNodeType.Button, { text: 'Search' }));
+
+    const records = t.build();
+
+    expect(records.map(record => [record.label, record.disabled])).toEqual([['Search', undefined]]);
+  });
+
   it('leaves an invisible subtree out entirely', () => {
     const t = new Tree();
     const hidden = t.node(UiNodeType.Box, { visible: false });

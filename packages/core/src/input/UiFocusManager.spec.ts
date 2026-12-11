@@ -145,6 +145,29 @@ describe('UiFocusManager', () => {
     expect(manager.focusedNode).toBe(inHidden);
   });
 
+  it('has no stops under an inert node, refuses to focus there, and lets go of focus held there, as HTML inert', () => {
+    const h = new InputTestHarness();
+    const page = h.node('page', UiNodeType.Column, {});
+    const onPage = h.node('onPage', UiNodeType.Button, { width: 100, height: 20 });
+    const layer = h.node('layer', UiNodeType.Column, {});
+    const search = h.node('search', UiNodeType.Button, { width: 100, height: 20 });
+    h.add(page, onPage);
+    h.add(layer, search);
+    h.add(h.root, page, layer);
+    h.layoutTree();
+    const manager = h.createFocusManager();
+    manager.focus(onPage);
+    page.setProperty('inert', true);
+    manager.releaseHidden();
+    expect(manager.focusedNode).toBeNull();
+    expect(manager.focus(onPage)).toBe(false);
+    manager.focus(search);
+    manager.focusNext();
+    expect(manager.focusedNode).toBe(search);
+    page.setProperty('inert', false);
+    expect(manager.focus(onPage)).toBe(true);
+  });
+
   it('lets go of focus when what holds the focused node hides or is disabled, as a browser blurs it', () => {
     const h = new InputTestHarness();
     const panel = h.node('panel', UiNodeType.Column, {});

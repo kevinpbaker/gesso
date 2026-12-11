@@ -228,6 +228,7 @@ export type InteractionProps = PropsOf<
   | 'focusable'
   | 'tabStop'
   | 'disabled'
+  | 'inert'
   | 'hitTestable'
   | 'hitSlop'
   | 'visualState'

@@ -718,7 +718,10 @@ export class UiHitTester implements HitTester {
     const raw = node.properties.get('transform');
     if (typeof raw === 'object' && raw !== null) {
       const transform = raw as Partial<
-        Record<'x' | 'y' | 'translateX' | 'translateY' | 'scaleX' | 'scaleY' | 'rotation' | 'rotateY' | 'perspective', unknown>
+        Record<
+          'x' | 'y' | 'translateX' | 'translateY' | 'scaleX' | 'scaleY' | 'rotation' | 'rotateY' | 'perspective',
+          unknown
+        >
       >;
       rotateY = toFinite(transform.rotateY) ?? 0;
       perspective = toFinite(transform.perspective) ?? 0;
@@ -755,7 +758,14 @@ export class UiHitTester implements HitTester {
     }
     // The depth turn is the innermost factor, so undoing it is the last thing: where on the node, if anywhere,
     // the point was drawn from.
-    if (!unturnPoint({ ...UiTransforms.identity, rotateY, perspective: Math.max(0, perspective) }, rotatedX / scaleX, rotatedY / scaleY, this.point)) {
+    if (
+      !unturnPoint(
+        { ...UiTransforms.identity, rotateY, perspective: Math.max(0, perspective) },
+        rotatedX / scaleX,
+        rotatedY / scaleY,
+        this.point
+      )
+    ) {
       return false;
     }
     this.point.x += originX;

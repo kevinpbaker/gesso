@@ -16,6 +16,9 @@ import type { UiNode } from '../graph/UiNode';
  *                    testing. This is the same shape as the CSS
  *                    `inert` attribute: a disabled Button stays
  *                    inert even when it wraps Text children.
+ *   inert          — the same for input, without the disabled look or
+ *                    announcement: HTML's `inert`. A reader skips the
+ *                    subtree, as it does a hidden one.
  *   pointerEvents  — inherited, as in CSS: 'none' makes the node and
  *                    its subtree skipped by hit testing, except where
  *                    a descendant sets 'auto', which takes presses
@@ -48,7 +51,7 @@ export function isNodeInert(node: UiNode): boolean {
  * descendant can set 'auto'; the hit tester follows that itself.
  */
 export function isSubtreeInert(node: UiNode): boolean {
-  if (node.properties.get('disabled') === true) {
+  if (node.properties.get('disabled') === true || node.properties.get('inert') === true) {
     return true;
   }
   if (node.properties.get('visible') === false) {

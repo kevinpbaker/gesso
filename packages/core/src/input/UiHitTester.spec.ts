@@ -443,6 +443,29 @@ describe('UiHitTester', () => {
       expect(tester.hitTest(50, 25)).toBeNull();
     });
 
+    it('skips an inert subtree, so a press goes to what is under it', () => {
+      const h = new InputTestHarness();
+      const under = h.node('under', UiNodeType.Box, { width: 100, height: 50, position: 'absolute', left: 0, top: 0 });
+      const page = h.node('page', UiNodeType.Box, {
+        width: 100,
+        height: 50,
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        inert: true
+      });
+      const button = h.node('button', UiNodeType.Button, { width: 100, height: 50 });
+      h.add(page, button);
+      h.add(h.root, under, page);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      const tester = h.createHitTester();
+
+      expect(tester.hitTest(50, 25)?.node).toBe(under);
+      page.setProperty('inert', false);
+      expect(tester.hitTest(50, 25)?.node).toBe(button);
+    });
+
     it('skips the node itself but still hits children when hitTestable:false', () => {
       const h = new InputTestHarness();
       const wrapper = h.node('wrapper', UiNodeType.Box, { width: 200, height: 200, hitTestable: false });

@@ -295,7 +295,7 @@ export class UiFocusManager {
     if (node === null) {
       return;
     }
-    if (node.properties.get('visible') === false || node.properties.get('disabled') === true || this.insideHidden(node)) {
+    if (node.properties.get('visible') === false || withheld(node) || this.insideHidden(node)) {
       this.blur();
     }
   }
@@ -539,7 +539,7 @@ export class UiFocusManager {
       // A hidden or disabled subtree has no stops, as `display: none` and
       // a disabled fieldset have none in a page: a toolbar hidden until
       // something is selected was a run of stops nothing could see.
-      if (node.properties.get('visible') === false || node.properties.get('disabled') === true) {
+      if (node.properties.get('visible') === false || withheld(node)) {
         return;
       }
       if (isNodeTabStop(node)) {
@@ -562,7 +562,7 @@ export class UiFocusManager {
   /** Whether an ancestor is hidden or disabled, which takes the node's focus away with it. */
   private insideHidden(node: UiNode): boolean {
     for (let current = node.parent; current !== null; current = current.parent) {
-      if (current.properties.get('visible') === false || current.properties.get('disabled') === true) {
+      if (current.properties.get('visible') === false || withheld(current)) {
         return true;
       }
     }
@@ -633,4 +633,9 @@ export class UiFocusManager {
     }
     return false;
   }
+}
+
+/** Disabled or inert: nothing in it may hold focus. */
+function withheld(node: UiNode): boolean {
+  return node.properties.get('disabled') === true || node.properties.get('inert') === true;
 }

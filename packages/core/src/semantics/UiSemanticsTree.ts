@@ -346,7 +346,7 @@ function walk(
   };
 
   const visit = (node: UiNode, parent: string | null, inert: boolean): void => {
-    if (node.properties.get('visible') === false) {
+    if (node.properties.get('visible') === false || node.properties.get('inert') === true) {
       return;
     }
     const disabled = inert || node.properties.get('disabled') === true;
@@ -423,7 +423,7 @@ function walk(
    * of that parent. The text itself is the parent's name already.
    */
   const visitWithin = (node: UiNode, parent: string, inert: boolean): void => {
-    if (node.properties.get('visible') === false) {
+    if (node.properties.get('visible') === false || node.properties.get('inert') === true) {
       return;
     }
     const disabled = inert || node.properties.get('disabled') === true;
@@ -582,7 +582,7 @@ function accessibleText(node: UiNode): string | undefined {
  * a record of its own: it must be visible and say nothing itself.
  */
 function namesItsParent(child: UiNode): boolean {
-  if (child.properties.get('visible') === false) {
+  if (child.properties.get('visible') === false || child.properties.get('inert') === true) {
     return false;
   }
   if (child.properties.get('role') !== undefined || child.properties.get('label') !== undefined) {
