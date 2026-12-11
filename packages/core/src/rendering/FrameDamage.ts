@@ -127,6 +127,8 @@ export class FrameDamage {
    * Set by the renderer that hands surfaces to the page.
    */
   drawnElsewhere: ((node: UiNode) => boolean) | null = null;
+  /** Nodes the next frame draws again though nothing in them changed (see `alsoDraw`). */
+  private extra: readonly UiNode[] = [];
   /** Where the last frame drew something that follows the clock, in device pixels. */
   private volatile: LayerRect[] = [];
   private readonly nextVolatile: LayerRect[] = [];
@@ -134,6 +136,16 @@ export class FrameDamage {
   private unplaced = false;
   private nextUnplaced = false;
   readonly stats: FrameDamageStats = { whole: 0, partial: 0, rects: 0, pixels: 0 };
+
+  /**
+   * The next frame also draws these nodes again, where they lie, though
+   * nothing in them changed: a renderer's own frame, for what it keeps of
+   * them to be drawn sharp. A node that cannot be placed draws the frame
+   * whole.
+   */
+  alsoDraw(nodes: readonly UiNode[]): void {
+    this.extra = nodes;
+  }
 
   /** The next frame is drawn whole: the surface was cleared or resized, or what it holds was drawn wrong. */
   invalidate(): void {
@@ -182,7 +194,9 @@ export class FrameDamage {
     this.height = height;
     this.geometry = changes?.geometryVersion ?? Number.NaN;
     this.overlaid = overlaid;
-    const rects = whole ? null : this.collect(root, context, changes!);
+    const extra = this.extra;
+    this.extra = [];
+    const rects = whole ? null : this.collect(root, context, changes!, extra);
     if (rects === null) {
       this.stats.whole++;
       return null;
@@ -233,7 +247,8 @@ export class FrameDamage {
   private collect(
     root: UiNode,
     context: RenderContext,
-    changes: NonNullable<RenderContext['changes']>
+    changes: NonNullable<RenderContext['changes']>,
+    extra: readonly UiNode[]
   ): LayerRect[] | null {
     const rects: LayerRect[] = [];
     let area = 0;
@@ -258,6 +273,18 @@ export class FrameDamage {
     };
     for (const rect of this.volatile) {
       add(rect);
+    }
+    for (const node of extra) {
+      if (node === root) {
+        return null;
+      }
+      const rect = this.surfaceRect(node, root, context);
+      if (rect === null) {
+        return null;
+      }
+      if (rect !== undefined) {
+        add(rect);
+      }
     }
     // A moved node is drawn again where it is, and drawn over where it
     // was: its extent then, through its placement then and its

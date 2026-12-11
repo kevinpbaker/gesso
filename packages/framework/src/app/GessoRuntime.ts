@@ -5242,7 +5242,10 @@ export class GessoRuntime {
     this.rendererTimer = setTimeout(
       () => {
         this.rendererTimer = null;
-        if (this.root !== undefined) {
+        if (this.renderer.repaintComing?.() === true) {
+          // It says what the frame draws: a frame with nothing changed.
+          this.scheduler.repaint();
+        } else if (this.root !== undefined) {
           this.graph.markDirty(this.root, DirtyFlags.Paint);
         }
       },

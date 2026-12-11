@@ -113,6 +113,9 @@ export class RasterCache {
   /** The frame's own size in device pixels; nothing larger is kept. */
   private surfacePixels = Infinity;
   private wanted: number | undefined = undefined;
+  /** The nodes the frame \`wanted\` is for, and whether one of them is not known (see \`wanting\`). */
+  private readonly wantedNodes = new Set<UiNode>();
+  private wantedUnplaced = false;
   /**
    * Whether the last `draw` held a surface's layer back for the frame's
    * budget: nothing kept to show yet, and the frame after draws it.
@@ -156,6 +159,8 @@ export class RasterCache {
     this.spent = 0;
     this.spentMs = 0;
     this.wanted = undefined;
+    this.wantedNodes.clear();
+    this.wantedUnplaced = false;
     if (this.pending.size > 0) {
       this.restartChanged(changes, interrupted);
     }
@@ -468,6 +473,15 @@ export class RasterCache {
   }
 
   /**
+   * The kept subtrees \`nextRepaint\`'s frame is for, so it draws them
+   * and not the whole surface; \`unplaced\` when one of them is not known,
+   * and the frame has to draw everything.
+   */
+  get wanting(): { readonly nodes: ReadonlySet<UiNode>; readonly unplaced: boolean } {
+    return { nodes: this.wantedNodes, unplaced: this.wantedUnplaced };
+  }
+
+  /**
    * Draws a node and its subtree from the cache, drawing them into it
    * first when what it holds is out of date. `paint` draws them into the
    * context it is handed, already placed, and answers whether what it
@@ -534,7 +548,7 @@ export class RasterCache {
     if (entry !== undefined && entry.directUntil > this.frame && this.clock() < entry.directUntilMs) {
       entry.used = this.frame;
       this.stats.direct++;
-      this.want(entry.directUntilMs);
+      this.want(entry.directUntilMs, node);
       return false;
     }
     const { left, top, width, height } = areaOf(rec);
@@ -576,7 +590,7 @@ export class RasterCache {
           entry.churn = 0;
           entry.directUntil = this.frame + DIRECT_FRAMES;
           entry.directUntilMs = this.clock() + DIRECT_MS;
-          this.want(entry.directUntilMs);
+          this.want(entry.directUntilMs, node);
           entry.used = this.frame;
           this.stats.direct++;
           return false;
@@ -584,7 +598,7 @@ export class RasterCache {
       }
       const pixels = (Math.ceil(width * keepX) + 1) * (Math.ceil(height * keepY) + 1);
       if (budget !== 'none' && !this.mayDraw(budget, pixels, entry?.cost ?? 0)) {
-        this.want(now + 1);
+        this.want(now + 1, node);
         if (entry !== undefined) {
           entry.used = this.frame;
           return true;
@@ -894,7 +908,7 @@ export class RasterCache {
       return this.entries.get(node) ?? entry;
     }
     // Not yet, or not this frame: asked for when it will be.
-    this.want(settled ? now + 1 : entry.seenAt + this.settleMs);
+    this.want(settled ? now + 1 : entry.seenAt + this.settleMs, node);
     return entry;
   }
 
@@ -989,8 +1003,13 @@ export class RasterCache {
     return true;
   }
 
-  private want(at: number): void {
+  private want(at: number, node?: UiNode): void {
     this.wanted = this.wanted === undefined ? at : Math.min(this.wanted, at);
+    if (node === undefined) {
+      this.wantedUnplaced = true;
+    } else {
+      this.wantedNodes.add(node);
+    }
   }
 
   /**
@@ -1079,7 +1098,7 @@ export class RasterCache {
     if (!kept) {
       entry.directUntil = this.frame + DIRECT_FRAMES;
       entry.directUntilMs = this.clock() + DIRECT_MS;
-      this.want(entry.directUntilMs);
+      this.want(entry.directUntilMs, node);
       entry.stale = true;
     }
     return entry;

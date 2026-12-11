@@ -208,6 +208,22 @@ describe('kept subtrees (rasterize)', () => {
     expect(canvases[0]!.width).toBe(Math.ceil((100 + 4) * 1.5) + 1);
   });
 
+  it('draws them sharp on a frame it asks for itself, and nothing else of the canvas', () => {
+    camera(1);
+    frame({ now: 0 });
+    camera(1.5);
+    frame({ now: 16 });
+    expect(renderer.nextRepaint()).toBe(16 + SETTLE_MS);
+    // The runtime's frame with nothing changed (\`UiScheduler.repaint\`): marked on the root, it drew the canvas whole.
+    expect(renderer.repaintComing()).toBe(true);
+    renderer.resetDamageStats();
+    frame({ now: 16 + SETTLE_MS });
+    expect(keptFills()).toBe(4);
+    expect(renderer.nextRepaint()).toBeUndefined();
+    expect(renderer.damageStats.whole).toBe(0);
+    expect(renderer.damageStats.rects).toBeGreaterThan(0);
+  });
+
   it('draws again at once when stretched past what still reads, if it is small enough to while the zoom moves', () => {
     camera(1);
     frame({ now: 0 });

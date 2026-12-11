@@ -740,6 +740,26 @@ describe('surfaceLive', () => {
       expect(renderer.nextRepaint()).toBeUndefined();
     });
 
+    it('draws the layers sharp once the zoom has rested, on a frame it asks for itself, and not the whole canvas', () => {
+      let clock = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      graph.updateProperty('frame', 'rasterize', true, DirtyFlags.Paint);
+      graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 1.3, scaleY: 1.3 }, DirtyFlags.Transform);
+      frame();
+      sent();
+      expect(renderer.nextRepaint()).toBe(REST_MS);
+      clock = REST_MS;
+      // The runtime's frame with nothing changed (\`UiScheduler.repaint\`), where it had marked the root.
+      expect(renderer.repaintComing()).toBe(true);
+      renderer.resetDamageStats();
+      frame();
+      const layers = (renderer.takeSurfaceUpdate(engine)?.layers ?? []).filter(
+        layer => layer.overlay !== true && layer.bitmap !== undefined
+      );
+      expect(layers.length).toBeGreaterThan(0);
+      expect(renderer.damageStats.whole).toBe(0);
+    });
+
     it('asks for the rest once the page stops moving the camera before the zoom has rested', () => {
       let clock = 0;
       vi.spyOn(performance, 'now').mockImplementation(() => clock);

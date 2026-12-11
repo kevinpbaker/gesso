@@ -3968,6 +3968,8 @@ declare class RasterCache {
   private spentMs;
   private surfacePixels;
   private wanted;
+  private readonly wantedNodes;
+  private wantedUnplaced;
   deferred: boolean;
   onDrop: ((node: UiNode) => void) | null;
   private readonly lost;
@@ -3996,6 +3998,10 @@ declare class RasterCache {
   private dropPending;
   resetStats(): void;
   get nextRepaint(): number | undefined;
+  get wanting(): {
+    readonly nodes: ReadonlySet<UiNode>;
+    readonly unplaced: boolean;
+  };
   draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: KeptPainter,
   copy?: boolean,
   budget?: LayerBudget,
@@ -4093,6 +4099,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private nextLayerId;
   private readonly surfaceContents;
   private readonly contentShapes;
+  private repaintAsked;
+  private readonly contentsWalked;
   private readonly surfaceTiles;
   private readonly surfaceLiveTiles;
   private readonly surfaceFloors;
@@ -4127,6 +4135,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   get rasterCacheStats(): RasterCache['stats'] | null;
   get damageStats(): FrameDamageStats;
   resetDamageStats(): void;
+  repaintComing(): boolean;
+  private placeRepaint;
   nextRepaint(): number | undefined;
   prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean | number;
   private picturesAhead;
@@ -10089,6 +10099,7 @@ interface UiRenderer {
   surfaceRestored?(): void;
   surfaceShown?(): void;
   nextRepaint?(): number | undefined;
+  repaintComing?(): boolean;
   prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
   pictureVersion?(node: UiNode): number | undefined;
   pictureOf?(node: UiNode): UiKeptPicture | null;

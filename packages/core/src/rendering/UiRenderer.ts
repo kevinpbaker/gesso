@@ -58,6 +58,13 @@ export interface UiRenderer {
    */
   nextRepaint?(): number | undefined;
   /**
+   * The frame \`nextRepaint\` wanted is coming: true when the renderer
+   * says itself what it draws on it, so the runtime asks for a frame with
+   * nothing changed (\`UiScheduler.repaint\`); false, or none, for the
+   * runtime to have the whole tree drawn again.
+   */
+  repaintComing?(): boolean;
+  /**
    * Between frames: makes what the next frames will need and nothing
    * has drawn yet, until \`deadline\` on the \`performance.now\` clock.
    * Canvas2D builds the layer of a scroll container the last frame drew

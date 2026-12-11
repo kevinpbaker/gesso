@@ -446,6 +446,10 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceContents = new Map<string, SurfaceContent>();
   /** Each surface content's transform less its translation, as the walk last passed it; see \`withSurfaceContents\`. */
   private readonly contentShapes = new WeakMap<UiNode, string>();
+  /** The frame \`nextRepaint\` asked for is the next one; see \`repaintComing\`. */
+  private repaintAsked = false;
+  /** Surface contents this frame walks though they only panned or held still: what they keep is drawn sharp. */
+  private readonly contentsWalked = new Set<UiNode>();
   /** The tiles each surface's content is painted in, besides its layers. */
   private readonly surfaceTiles = new Map<string, SurfaceTileSet>();
   /**
@@ -570,6 +574,59 @@ export class Canvas2DRenderer implements UiRenderer {
 
   resetDamageStats(): void {
     this.damage.resetStats();
+  }
+
+  repaintComing(): boolean {
+    this.repaintAsked = true;
+    return true;
+  }
+
+  /**
+   * What the frame \`nextRepaint\` asked for draws: the kept subtrees the
+   * raster cache waits to draw sharp, where they lie, and the content of
+   * a surface whose zoom has rested, for its layers to be drawn at its
+   * scale; a surface's tiles and floor need the frame alone. Asked for by
+   * marking the root, the frame drew the whole canvas again: during a
+   * board's pinch, ten times a second in a Mockz editor (2026-12-11).
+   * Anything else that waits, or a subtree not known, draws it whole.
+   */
+  private placeRepaint(now: number): void {
+    const drawn: UiNode[] = [];
+    // A surface's content holding one walks, as a pan or a stop would not (\`contentStill\`).
+    const walk = (node: UiNode): void => {
+      for (let at: UiNode | null = node; at !== null; at = at.parent) {
+        if (at.properties.get('surfaceContent') === true) {
+          this.contentsWalked.add(at);
+        }
+      }
+    };
+    if (this.restDue !== undefined && this.restDue <= now) {
+      for (const content of this.surfaceContents.values()) {
+        if (content.node !== null) {
+          drawn.push(content.node);
+          walk(content.node);
+        }
+      }
+    }
+    const kept = this.rasters?.nextRepaint;
+    let whole = false;
+    if (kept !== undefined && kept <= now) {
+      const wanting = this.rasters!.wanting;
+      whole = wanting.unplaced;
+      for (const node of wanting.nodes) {
+        drawn.push(node);
+        walk(node);
+      }
+    }
+    const pictures = paintPictures.nextRepaint;
+    if ((pictures !== undefined && pictures <= now) || this.layerMovesDue.size > 0) {
+      whole = true;
+    }
+    if (whole) {
+      this.damage.invalidate();
+    } else {
+      this.damage.alsoDraw(drawn);
+    }
   }
 
   /**
@@ -1130,6 +1187,11 @@ export class Canvas2DRenderer implements UiRenderer {
     this.lastContext = frameContext;
     this.lastRenderAt = performance.now();
     this.renderCount++;
+    this.contentsWalked.clear();
+    if (this.repaintAsked) {
+      this.repaintAsked = false;
+      this.placeRepaint(performance.now());
+    }
     this.restDue = undefined;
     this.layerCandidates.clear();
     this.deferredLayers.clear();
@@ -1318,7 +1380,7 @@ export class Canvas2DRenderer implements UiRenderer {
         current ||= content.node === node;
       }
       // Panned only: a zoom draws its layers again at the new scale, all of them, which the walk has to reach.
-      if (!current || this.contentShapes.get(node) !== transformShape(node)) {
+      if (!current || this.contentShapes.get(node) !== transformShape(node) || this.contentsWalked.has(node)) {
         return false;
       }
       const paint = paintStateOf(node);
@@ -1572,6 +1634,7 @@ export class Canvas2DRenderer implements UiRenderer {
         before.originY === rec.y &&
         this.deferredLayers.size === 0 &&
         this.uncutLayers.size === 0 &&
+        !this.contentsWalked.has(node) &&
         nothingChangedIn(node, context);
       if (content !== undefined) {
         if (content.node !== node) {
