@@ -42,7 +42,13 @@ import { BOX_SHADOW_BLUR_REACH } from '../../properties/UiBoxShadow';
 import type { PaintState } from '../PaintState';
 import { normalizeColor } from '../../properties/UiColor';
 import { borderDashes } from '../../properties/UiBorderStyle';
-import { flatTurn, turnStrips, turnsWithPerspective, type TurnStrip, type UiTransform } from '../../properties/UiTransform';
+import {
+  flatTurn,
+  turnStrips,
+  turnsWithPerspective,
+  type TurnStrip,
+  type UiTransform
+} from '../../properties/UiTransform';
 import { LABEL_PADDING_X, labelOrigin, type OverlayShape } from '../OverlayShapes';
 import { decorationColor, decorationRect, hasDecorationPhase, type DecorationShape } from '../Decorations';
 import { paintPictures } from '../PaintPicture';
@@ -246,6 +252,8 @@ export interface EndLayerCommand {
   scissor: ScissorRect | null;
   /** A subtree blurred (`blur`): the layer is blurred by this deviation, in device pixels, before it is blended. 0 for none. */
   blur: number;
+  /** A subtree turned grey (`grayscale`), from 0 to 1, as it is blended. */
+  grayscale: number;
   /** The group's region, in device pixels: what the blur reads and writes. */
   region: ScissorRect;
 }
@@ -622,12 +630,22 @@ export function buildRenderList(
     const clip = clipData.length / CLIP_STRIDE_FLOATS;
     pushClip(clipData, box, paint.borderRadius, rounded, inverse);
     closePrimitives();
-    const instance = pushTextured(texturedData, x0 / dpr, y0 / dpr, (x1 - x0) / dpr, (y1 - y0) / dpr, opacity, IDENTITY, clip, {
-      u: x0 / physicalWidth,
-      v: y0 / physicalHeight,
-      uw: (x1 - x0) / physicalWidth,
-      vh: (y1 - y0) / physicalHeight
-    });
+    const instance = pushTextured(
+      texturedData,
+      x0 / dpr,
+      y0 / dpr,
+      (x1 - x0) / dpr,
+      (y1 - y0) / dpr,
+      opacity,
+      IDENTITY,
+      clip,
+      {
+        u: x0 / physicalWidth,
+        v: y0 / physicalHeight,
+        uw: (x1 - x0) / physicalWidth,
+        vh: (y1 - y0) / physicalHeight
+      }
+    );
     blurs++;
     commands.push({
       kind: CommandKind.Backdrop,
@@ -882,7 +900,13 @@ export function buildRenderList(
    * An instance's transform is affine and a perspective is not; within a
    * strip it nearly is.
    */
-  function visitTurned(node: UiNode, rec: LayoutRecord, transform: UiTransform, sticky: boolean, lifted: boolean): void {
+  function visitTurned(
+    node: UiNode,
+    rec: LayoutRecord,
+    transform: UiTransform,
+    sticky: boolean,
+    lifted: boolean
+  ): void {
     const baseCtm = sticky ? translateTransform(state.ctm, rec.stickyOffsetX, rec.stickyOffsetY) : state.ctm;
     // The node's transform with no turn: the space its strips are cut in, about the pivot.
     const flat = multiplyTransform(baseCtm, buildOwnTransform(rec, { ...transform, rotateY: 0 }));
@@ -898,7 +922,12 @@ export function buildRenderList(
     try {
       for (const strip of turnStrips(transform, rec.extentMinX - originX, rec.extentMaxX - originX, pixelsPerUnit)) {
         state.rounded = clipData.length / CLIP_STRIDE_FLOATS;
-        const band = { x: originX + strip.x0, y: originY - TURN_REACH, width: strip.x1 - strip.x0, height: 2 * TURN_REACH };
+        const band = {
+          x: originX + strip.x0,
+          y: originY - TURN_REACH,
+          width: strip.x1 - strip.x0,
+          height: 2 * TURN_REACH
+        };
         pushClip(clipData, band, SQUARE, outerRounded, inverse);
         turning = { node, strip };
         visit(node, lifted);
@@ -962,7 +991,11 @@ export function buildRenderList(
     // clips, as Canvas2D draws it into an offscreen canvas: those clips,
     // and the opacity, apply when the layer is blended.
     // A subtree blurred is drawn into a layer too, blurred as it is blended.
-    const layered = (paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, layout)) || paint.subtreeBlur > 0;
+    // And one turned grey, as it is blended.
+    const layered =
+      (paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, layout)) ||
+      paint.subtreeBlur > 0 ||
+      paint.grayscale > 0;
     const opacity = paint.opacity;
     const outerOpacity = state.opacity;
     const outerClip = state.clip;
@@ -972,7 +1005,12 @@ export function buildRenderList(
     // container's edge; the record keeps the flow position.
     const baseCtm = sticky ? translateTransform(state.ctm, rec.stickyOffsetX, rec.stickyOffsetY) : state.ctm;
     const nodeCtm = paint.hasTransform
-      ? multiplyTransform(baseCtm, turning?.node === node ? stripTransform(rec, paint.transform, turning.strip) : buildOwnTransform(rec, paint.transform))
+      ? multiplyTransform(
+          baseCtm,
+          turning?.node === node
+            ? stripTransform(rec, paint.transform, turning.strip)
+            : buildOwnTransform(rec, paint.transform)
+        )
       : baseCtm;
     // The node's box on device pixels, as Canvas2D snaps it; see
     // `PixelSnap.ts`. Read by the clip, background and border below,
@@ -1233,7 +1271,9 @@ export function buildRenderList(
       const color = parseColor(paint.borderColor);
       const borderWidth = snapped ? snapBorderWidth(paint.borderWidth, dpr) : paint.borderWidth;
       const dashes =
-        paint.borderStyle === 'dashed' ? borderDashes(box.width, box.height, fitBorderRadius(paint.borderRadius, box.width, box.height), borderWidth) : null;
+        paint.borderStyle === 'dashed'
+          ? borderDashes(box.width, box.height, fitBorderRadius(paint.borderRadius, box.width, box.height), borderWidth)
+          : null;
       if (color !== undefined) {
         beginPrimitives(ownScissor);
         pushInstance(
@@ -1567,7 +1607,10 @@ export function buildRenderList(
               }
             )
           : null;
-      const blur = paint.subtreeBlur > 0 ? paint.subtreeBlur * Math.sqrt(Math.abs(nodeCtm[0] * nodeCtm[3] - nodeCtm[1] * nodeCtm[2])) * dpr : 0;
+      const blur =
+        paint.subtreeBlur > 0
+          ? paint.subtreeBlur * Math.sqrt(Math.abs(nodeCtm[0] * nodeCtm[3] - nodeCtm[1] * nodeCtm[2])) * dpr
+          : 0;
       if (blur > 0) {
         blurs++;
       }
@@ -1576,6 +1619,7 @@ export function buildRenderList(
         instance,
         scissor: outerClip,
         blur,
+        grayscale: paint.grayscale,
         region: { x: region.x, y: region.y, width: region.width, height: region.height }
       });
     }

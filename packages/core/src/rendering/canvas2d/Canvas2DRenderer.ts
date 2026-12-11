@@ -1400,7 +1400,7 @@ export class Canvas2DRenderer implements UiRenderer {
     /** A subtree blurred, in device pixels, drawn back from its group through a filter; 0 for none. */
     let blurred = 0;
     let saves = 0;
-    if (paint.opacity < 1 || paint.subtreeBlur > 0 || paint.hasTransform || sticky) {
+    if (paint.opacity < 1 || paint.subtreeBlur > 0 || paint.grayscale > 0 || paint.hasTransform || sticky) {
       ctx.save();
       saves++;
       if (sticky) {
@@ -1410,7 +1410,9 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       // A blurred subtree is drawn whole into a layer and drawn back through the blur, as an opacity group is faded.
       group =
-        (paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, context.layout)) || paint.subtreeBlur > 0
+        (paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, context.layout)) ||
+        paint.subtreeBlur > 0 ||
+        paint.grayscale > 0
           ? this.groupLayer(ctx)
           : null;
       if (paint.opacity < 1 && group === null) {
@@ -1436,15 +1438,7 @@ export class Canvas2DRenderer implements UiRenderer {
         // everything else a group does.
         const m = ctx.getTransform!();
         blurred = paint.subtreeBlur * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
-        region = layerRegion(
-          node,
-          rec,
-          m,
-          context.layout,
-          this.boundsWidth,
-          this.boundsHeight,
-          this.surface.dpr
-        );
+        region = layerRegion(node, rec, m, context.layout, this.boundsWidth, this.boundsHeight, this.surface.dpr);
         group.host.width = Math.max(1, region.width);
         group.host.height = Math.max(1, region.height);
         draw = group.ctx.reset(group.raw);
@@ -1632,8 +1626,13 @@ export class Canvas2DRenderer implements UiRenderer {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha *= opacity;
-        if (blurred > 0 && ctx.filter !== undefined) {
-          ctx.filter = `blur(${blurred}px)`;
+        if ((blurred > 0 || paint.grayscale > 0) && ctx.filter !== undefined) {
+          ctx.filter = [
+            blurred > 0 ? `blur(${blurred}px)` : '',
+            paint.grayscale > 0 ? `grayscale(${paint.grayscale})` : ''
+          ]
+            .filter(Boolean)
+            .join(' ');
         }
         ctx.drawImage(group.host as unknown as OffscreenCanvas, region!.x, region!.y, region!.width, region!.height);
         ctx.restore();
@@ -3569,7 +3568,8 @@ export class Canvas2DRenderer implements UiRenderer {
    * again whole on the next frame, as a video's is.
    */
   private paintBackdrop(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
-    const source = this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 ? canvasDrawnInto(ctx) : this.surface.host;
+    const source =
+      this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 ? canvasDrawnInto(ctx) : this.surface.host;
     const m = source === null ? undefined : ctx.getTransform?.();
     if (source === null || m === undefined || ctx.filter === undefined) {
       return;
@@ -3895,7 +3895,9 @@ export class Canvas2DRenderer implements UiRenderer {
     // Dashed: along the centre line from where the top edge leaves the top-left corner, clockwise, which is where
     // both paths below start, a whole number of dashes round (`borderDashes`), as WebGPU's band draws them.
     const dashes =
-      paint.borderStyle === 'dashed' ? borderDashes(rec.width, rec.height, fitBorderRadius(paint.borderRadius, rec.width, rec.height), borderWidth) : null;
+      paint.borderStyle === 'dashed'
+        ? borderDashes(rec.width, rec.height, fitBorderRadius(paint.borderRadius, rec.width, rec.height), borderWidth)
+        : null;
     if (dashes !== null) {
       ctx.setLineDash?.([dashes.dash, dashes.gap]);
     }
@@ -4396,7 +4398,15 @@ export class Canvas2DRenderer implements UiRenderer {
    * turn draws them. A canvas's transforms are affine and a perspective
    * is not; within a strip it nearly is.
    */
-  private renderTurned(node: UiNode, rec: LayoutRecord, transform: UiTransform, context: RenderContext, ctx: Canvas2DContext, cull: boolean, lifted: boolean): void {
+  private renderTurned(
+    node: UiNode,
+    rec: LayoutRecord,
+    transform: UiTransform,
+    context: RenderContext,
+    ctx: Canvas2DContext,
+    cull: boolean,
+    lifted: boolean
+  ): void {
     const originX = rec.x + transform.x;
     const m = ctx.getTransform?.();
     const pixelsPerUnit = Math.hypot(m?.a ?? this.surface.dpr, m?.b ?? 0) * Math.abs(transform.scaleX);
@@ -5611,5 +5621,7 @@ function isUnder(ancestor: UiNode, node: UiNode): boolean {
 function canvasDrawnInto(ctx: Canvas2DContext): CanvasHost | null {
   const raw = ctx instanceof PreciseContext ? ctx.drawingInto : ctx;
   const canvas = (raw as { canvas?: unknown }).canvas as CanvasHost | undefined;
-  return canvas !== undefined && canvas !== null && typeof canvas.width === 'number' && canvas.width > 0 ? canvas : null;
+  return canvas !== undefined && canvas !== null && typeof canvas.width === 'number' && canvas.width > 0
+    ? canvas
+    : null;
 }

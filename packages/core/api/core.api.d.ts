@@ -1503,6 +1503,7 @@ declare const UiProperties: {
   readonly path: UiPropertyDefinition<UiPath | undefined>;
   readonly clipPath: UiPropertyDefinition<string | undefined>;
   readonly blur: UiPropertyDefinition<number | undefined>;
+  readonly grayscale: UiPropertyDefinition<number | undefined>;
   readonly backdropBlur: UiPropertyDefinition<number | undefined>;
 };
 type UiPropertyName = keyof typeof UiProperties;
@@ -1552,7 +1553,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'anchorOffset' | 'anchorWidth'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
@@ -1851,6 +1852,7 @@ interface PaintState {
   opacity: number;
   backdropBlur: number;
   subtreeBlur: number;
+  grayscale: number;
   backgroundColor: UiColor | undefined;
   backgroundGradient: ResolvedGradient | undefined;
   image: UiImage | undefined;
@@ -4697,6 +4699,7 @@ interface EndLayerCommand {
   instance: number | null;
   scissor: ScissorRect | null;
   blur: number;
+  grayscale: number;
   region: ScissorRect;
 }
 interface BackdropCommand {

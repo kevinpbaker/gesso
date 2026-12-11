@@ -454,7 +454,9 @@ describe('WebGPURenderer blurs', () => {
     const adapter = createMockAdapter(device);
     const originalNavigator = globalThis.navigator;
     Object.defineProperty(globalThis, 'navigator', {
-      value: { gpu: { requestAdapter: vi.fn(async () => adapter), getPreferredCanvasFormat: vi.fn(() => 'bgra8unorm') } },
+      value: {
+        gpu: { requestAdapter: vi.fn(async () => adapter), getPreferredCanvasFormat: vi.fn(() => 'bgra8unorm') }
+      },
       configurable: true
     });
     try {
@@ -494,8 +496,57 @@ describe('WebGPURenderer blurs', () => {
       const copy = copies.find(call => (call[0] as GPUImageCopyTexture).origin !== undefined)!;
       expect(copy[0].origin).toEqual({ x: 8, y: 38 });
       expect(copy[2]).toEqual([124, 62]);
-      const passes = frame.flatMap(encoder => vi.mocked(encoder.beginRenderPass).mock.results.map(r => r.value as GPURenderPassEncoder));
+      const passes = frame.flatMap(encoder =>
+        vi.mocked(encoder.beginRenderPass).mock.results.map(r => r.value as GPURenderPassEncoder)
+      );
       expect(passes.filter(pass => vi.mocked(pass.draw).mock.calls.some(call => call[0] === 3)).length).toBe(2);
+
+      renderer.dispose();
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { value: originalNavigator, configurable: true });
+    }
+  });
+  it('turns a grey subtree grey in one pass that blurs nothing, as its layer is blended', async () => {
+    const device = createMockDevice();
+    const adapter = createMockAdapter(device);
+    const originalNavigator = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: {
+        gpu: { requestAdapter: vi.fn(async () => adapter), getPreferredCanvasFormat: vi.fn(() => 'bgra8unorm') }
+      },
+      configurable: true
+    });
+    try {
+      const { host } = createMockHost(createMockContext());
+      const renderer = new WebGPURenderer({ surface: new WebGPUSurface(host) });
+      await renderer.initialize();
+      renderer.resize(200, 100, 1);
+      const h = new RenderHarness(200, 100, 1);
+      const root = h.createNode('page', UiNodeType.Box);
+      const logo = h.createNode('logo', UiNodeType.Box);
+      for (const [key, value] of Object.entries({ width: 100, height: 40, backgroundColor: '#ff0000', grayscale: 1 })) {
+        logo.setProperty(key, value);
+      }
+      h.graph.appendChild(root, logo);
+      h.layout(root, Constraints.tight(200, 100));
+
+      const encoders = vi.mocked(device.createCommandEncoder);
+      encoders.mockClear();
+      const writeBuffer = vi.mocked(device.queue.writeBuffer);
+      writeBuffer.mockClear();
+      renderer.render(root, { layout: h.engine, text: h.measurer, now: 0 });
+      const frame = encoders.mock.results.map(result => result.value as ReturnType<GPUDevice['createCommandEncoder']>);
+      const passes = frame.flatMap(encoder =>
+        vi.mocked(encoder.beginRenderPass).mock.results.map(r => r.value as GPURenderPassEncoder)
+      );
+      expect(passes.filter(pass => vi.mocked(pass.draw).mock.calls.some(call => call[0] === 3)).length).toBe(1);
+      // Its uniform: no direction, no deviation, and wholly grey.
+      const uniforms = writeBuffer.mock.calls
+        .map(call => call[2])
+        .filter(data => data instanceof Float32Array && data.length === 10);
+      expect(uniforms.map(data => [...(data as Float32Array)].slice(0, 3).concat((data as Float32Array)[8]!))).toEqual([
+        [0, 0, 0, 1]
+      ]);
 
       renderer.dispose();
     } finally {

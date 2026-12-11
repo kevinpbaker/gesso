@@ -93,6 +93,7 @@ struct Blur {
   step: f32,
   low: vec2f,
   high: vec2f,
+  grayscale: f32,
 }
 
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -108,22 +109,33 @@ fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
 @fragment
 fn fs(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let size = vec2f(textureDimensions(source));
-  let reach = ceil(3.0 * blur.deviation);
-  let twoVariance = 2.0 * blur.deviation * blur.deviation;
-  var sum = vec4f(0.0);
-  var weight = 0.0;
-  for (var offset = -reach; offset <= reach; offset = offset + blur.step) {
-    let w = exp(-(offset * offset) / twoVariance);
-    let at = clamp(position.xy + blur.direction * offset, blur.low, blur.high);
-    sum = sum + w * textureSampleLevel(source, sourceSampler, at / size, 0.0);
-    weight = weight + w;
+  var color = textureSampleLevel(source, sourceSampler, position.xy / size, 0.0);
+  if (blur.deviation > 0.0) {
+    let reach = ceil(3.0 * blur.deviation);
+    let twoVariance = 2.0 * blur.deviation * blur.deviation;
+    var sum = vec4f(0.0);
+    var weight = 0.0;
+    for (var offset = -reach; offset <= reach; offset = offset + blur.step) {
+      let w = exp(-(offset * offset) / twoVariance);
+      let at = clamp(position.xy + blur.direction * offset, blur.low, blur.high);
+      sum = sum + w * textureSampleLevel(source, sourceSampler, at / size, 0.0);
+      weight = weight + w;
+    }
+    color = sum / weight;
   }
-  return sum / weight;
+  // CSS's grayscale(): toward the colour's luminance, which premultiplied
+  // is the premultiplied luminance, so alpha needs no undoing.
+  let luminance = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
+  return vec4f(mix(color.rgb, vec3f(luminance), blur.grayscale), color.a);
 }
 `;
 
-/** Floats in one blur pass's uniform: direction, deviation, step, then the region's low and high pixel centres. */
-export const BLUR_UNIFORM_FLOATS = 8;
+/**
+ * Floats in one blur pass's uniform: direction, deviation, step, the region's low and high pixel centres, then how far
+ * to turn it grey (0 to 1) and one of padding, the struct's size rounded to its eight-byte alignment. A deviation of 0
+ * copies the texture, turned grey as asked: a `grayscale` subtree with no `blur`.
+ */
+export const BLUR_UNIFORM_FLOATS = 10;
 
 /** The pipeline that blurs a texture one way into another, replacing what is there; three vertices, no buffers. */
 export function createBlurPipeline(device: GPUDevice, format: GPUTextureFormat): GPURenderPipeline {

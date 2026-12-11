@@ -64,6 +64,8 @@ export interface PaintState {
    * whose `blur` blurs its picture alone. 0 for not at all.
    */
   subtreeBlur: number;
+  /** How far the node and everything in it is turned grey, from 0 (not at all) to 1 (wholly): `grayscale`. */
+  grayscale: number;
   backgroundColor: UiColor | undefined;
   /**
    * A gradient filling the box, painted over `backgroundColor` and
@@ -278,6 +280,8 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   const backdropBlur = resolveNumber(node, 'backdropBlur');
   out.backdropBlur = backdropBlur !== undefined && Number.isFinite(backdropBlur) && backdropBlur > 0 ? backdropBlur : 0;
   out.subtreeBlur = node.type === UiNodeType.Paint ? 0 : subtreeBlurOf(node);
+  const grayscale = resolveNumber(node, 'grayscale');
+  out.grayscale = grayscale !== undefined && Number.isFinite(grayscale) ? Math.min(Math.max(grayscale, 0), 1) : 0;
 
   out.backgroundColor = resolveColor(node, UiProperties.backgroundColor);
   out.backgroundGradient = resolveGradient(node, resolveProperty(node, UiProperties.backgroundGradient));
@@ -656,6 +660,7 @@ export function createPaintState(): PaintState {
     opacity: 1,
     backdropBlur: 0,
     subtreeBlur: 0,
+    grayscale: 0,
     backgroundColor: undefined,
     backgroundGradient: undefined,
     image: undefined,

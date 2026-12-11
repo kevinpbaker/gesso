@@ -181,6 +181,7 @@ export type PaintProps = PropsOf<
   | 'backdropBlur'
   // On any element but `paint`, the element and everything in it; on `paint`, its picture (`PaintElementProps`).
   | 'blur'
+  | 'grayscale'
   | 'visible'
   | 'transform'
   | 'rasterize'

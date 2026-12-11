@@ -581,12 +581,50 @@ export class WebGPURenderer implements UiRenderer {
           targets.pop();
           targetTextures.pop();
           if (command.blur > 0 && command.instance !== null) {
-            // A subtree blurred: across into one scratch, down into the other, which is blended in the layer's stead.
+            // A subtree blurred: across into one scratch, down into the other, which is blended in the layer's stead,
+            // turned grey on the way down when it is that too.
             const across = this.blurLayer(device, 0, kept.texture.width, kept.texture.height);
             const down = this.blurLayer(device, 1, kept.texture.width, kept.texture.height);
-            this.blurPass(device, commandEncoder, layer.texture, across, 1, 0, command.blur, command.region, blurPasses++);
-            this.blurPass(device, commandEncoder, across.texture, down, 0, 1, command.blur, command.region, blurPasses++);
+            this.blurPass(
+              device,
+              commandEncoder,
+              layer.texture,
+              across,
+              1,
+              0,
+              command.blur,
+              command.region,
+              blurPasses++
+            );
+            this.blurPass(
+              device,
+              commandEncoder,
+              across.texture,
+              down,
+              0,
+              1,
+              command.blur,
+              command.region,
+              blurPasses++,
+              command.grayscale
+            );
             layer = down;
+          } else if (command.grayscale > 0 && command.instance !== null) {
+            // Turned grey alone: one pass that blurs nothing.
+            const grey = this.blurLayer(device, 0, kept.texture.width, kept.texture.height);
+            this.blurPass(
+              device,
+              commandEncoder,
+              layer.texture,
+              grey,
+              0,
+              0,
+              0,
+              command.region,
+              blurPasses++,
+              command.grayscale
+            );
+            layer = grey;
           }
         }
         // A layer starts transparent; the target a layer is blended
@@ -777,7 +815,8 @@ export class WebGPURenderer implements UiRenderer {
     dy: number,
     deviation: number,
     region: ScissorRect,
-    slot: number
+    slot: number,
+    grayscale = 0
   ): void {
     let uniform = this.blurUniforms[slot];
     if (uniform === undefined) {
@@ -796,7 +835,9 @@ export class WebGPURenderer implements UiRenderer {
         region.x + 0.5,
         region.y + 0.5,
         region.x + region.width - 0.5,
-        region.y + region.height - 0.5
+        region.y + region.height - 0.5,
+        grayscale,
+        0
       ])
     );
     const pipeline = this.blurPipeline!;
@@ -809,7 +850,9 @@ export class WebGPURenderer implements UiRenderer {
       ]
     });
     const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: target.view, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }]
+      colorAttachments: [
+        { view: target.view, clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }
+      ]
     });
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, bindGroup);

@@ -167,6 +167,7 @@ Fills, borders, shadows and everything else that changes pixels without changing
 | `path` | `unset` | no | Paint | A static vector shape, with its own fill rule, stroke, dash, caps and joins. |
 | `clipPath` | `unset` | no | Paint | Clips this node to a path, in the same vocabulary `path` takes. |
 | `blur` | `unset` | no | Paint | Blurs, in pixels. On a `paint` element (or a node drawing a `path`), its picture. On anything else, the node and everything in it, as CSS's `filter: blur()`: drawn into a layer and back through the blur, which spreads three times the radius past it. Not a backdrop blur. |
+| `grayscale` | `unset` | no | Paint | Takes the colour out of the node and everything in it, as CSS's `filter: grayscale()`: 1 wholly grey, 0 as it is, part way between. Drawn into a layer and back through the filter, with `blur` when both are set. |
 | `backdropBlur` | `unset` | no | Paint | Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Also inside a scroll layer, an opacity group or a kept subtree, where it blurs what of that layer is drawn under the node. WebGPU draws a frame with a blur in it whole, as one drawn in part would not redraw what the blur reads. |
 
 ## Text

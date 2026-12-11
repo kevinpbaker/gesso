@@ -2418,6 +2418,20 @@ export const UiProperties = {
   }),
 
   /**
+   * Takes the colour out of the node and everything in it, as CSS's
+   * `filter: grayscale()`: 1 is wholly grey, 0 leaves it as it is, and
+   * between them it is part way. Both backends draw the subtree into a
+   * layer and draw the layer back through the filter, as `blur` does,
+   * and the two go together.
+   */
+  grayscale: defineProperty<number | undefined>({
+    name: 'grayscale',
+    defaultValue: undefined,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
    * Blurs what is drawn behind the node, inside its box and its corner
    * radius, by a radius in logical pixels: CSS's
    * `backdrop-filter: blur()`.
