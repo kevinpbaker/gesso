@@ -110,6 +110,8 @@ export type ShellToRuntimeMessage =
       buttons: number;
       modifiers: UiKeyModifiers;
       pointer?: UiPointerDevice;
+      /** How hard the contact presses, 0 to 1, when the browser says (`UiPointerEvent.pressure`). */
+      pressure?: number;
       at?: number;
     }
   | {
@@ -119,6 +121,8 @@ export type ShellToRuntimeMessage =
       buttons: number;
       modifiers: UiKeyModifiers;
       pointer?: UiPointerDevice;
+      /** How hard the contact presses, 0 to 1, when the browser says (`UiPointerEvent.pressure`). */
+      pressure?: number;
       at?: number;
       /** Counts the moves posted, so the worker's surfaces can say which they were drawn after. */
       seq?: number;
@@ -130,6 +134,8 @@ export type ShellToRuntimeMessage =
       buttons: number;
       modifiers: UiKeyModifiers;
       pointer?: UiPointerDevice;
+      /** How hard the contact presses, 0 to 1, when the browser says (`UiPointerEvent.pressure`). */
+      pressure?: number;
       at?: number;
     }
   | { type: 'pointerCancel'; pointer?: UiPointerDevice; at?: number }

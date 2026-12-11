@@ -345,11 +345,13 @@ export class UiPointerController {
     y: number,
     buttons = 1,
     modifiers: UiKeyModifiers = noKeyModifiers(),
-    device: UiPointerDevice = MOUSE_POINTER
+    device: UiPointerDevice = MOUSE_POINTER,
+    /** How hard the contact presses, 0 to 1, when the platform says (`UiPointerEvent.pressure`). */
+    pressure?: number
   ): UiPointerEvent {
     this.lastPosition = { x, y };
     let pointer = device;
-    let event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer);
+    let event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer, pressure);
     if (this.downTarget !== null || this.scrollbarDrag !== null) {
       // The press stays with the contact that started it. The contact
       // is still reported, because "a second finger landed" is exactly
@@ -369,7 +371,7 @@ export class UiPointerController {
     if (pointer.kind === 'mouse' && emulatesTouch(target)) {
       // A finger, from here to its release.
       pointer = { id: pointer.id, kind: 'touch' };
-      event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer);
+      event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer, pressure);
     }
     this.updateHover(target, x, y, buttons, modifiers, pointer);
     if (target !== null && isSecondaryButton(buttons)) {
@@ -436,7 +438,9 @@ export class UiPointerController {
     y: number,
     buttons = 0,
     modifiers: UiKeyModifiers = noKeyModifiers(),
-    device: UiPointerDevice = MOUSE_POINTER
+    device: UiPointerDevice = MOUSE_POINTER,
+    /** How hard the contact presses, 0 to 1, when the platform says (`UiPointerEvent.pressure`). */
+    pressure?: number
   ): UiPointerEvent | null {
     this.lastPosition = { x, y };
     const pointer = this.contactOf(device);
@@ -449,7 +453,7 @@ export class UiPointerController {
       return null;
     }
     if (this.downTarget !== null) {
-      const event = new UiPointerEvent(UiEventType.PointerMove, x, y, buttons, modifiers, pointer);
+      const event = new UiPointerEvent(UiEventType.PointerMove, x, y, buttons, modifiers, pointer, pressure);
       const captured = this.captured();
       this.dispatcher.dispatch(event, captured);
       this.gestures?.pointerMove(event, captured);
@@ -482,7 +486,7 @@ export class UiPointerController {
     if (target === null) {
       return null;
     }
-    const event = new UiPointerEvent(UiEventType.PointerMove, x, y, buttons, modifiers, pointer);
+    const event = new UiPointerEvent(UiEventType.PointerMove, x, y, buttons, modifiers, pointer, pressure);
     this.dispatcher.dispatch(event, target);
     return event;
   }
@@ -529,7 +533,9 @@ export class UiPointerController {
     y: number,
     buttons = 0,
     modifiers: UiKeyModifiers = noKeyModifiers(),
-    device: UiPointerDevice = MOUSE_POINTER
+    device: UiPointerDevice = MOUSE_POINTER,
+    /** How hard the contact presses, 0 to 1, when the platform says (`UiPointerEvent.pressure`). */
+    pressure?: number
   ): UiPointerEvent | null {
     const pointer = this.contactOf(device);
     this.gestures?.contactUp?.(pointer);
@@ -553,7 +559,7 @@ export class UiPointerController {
     this.editing?.pointerUp();
     this.selection?.pointerUp();
 
-    const event = new UiPointerEvent(UiEventType.PointerUp, x, y, buttons, modifiers, pointer);
+    const event = new UiPointerEvent(UiEventType.PointerUp, x, y, buttons, modifiers, pointer, pressure);
     this.dispatcher.dispatch(event, target);
     this.gestures?.pointerUp(event, target);
 

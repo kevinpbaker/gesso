@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UiNodeType } from '../graph/UiNodeType';
 import { UiEventType, type UiKeyboardEvent, type UiPointerEvent } from './UiInputEvent';
-import { CanvasPlatformSurface, prepareInputSurface } from './UiPlatformAdapter';
+import { CanvasPlatformSurface, prepareInputSurface, pressureOf } from './UiPlatformAdapter';
 import { InputTestHarness, FakePlatformSurface } from './UiInputTestUtils';
 
 function pointerEvent(props: {
@@ -16,10 +16,12 @@ function pointerEvent(props: {
   metaKey?: boolean;
   pointerType?: string;
   pointerId?: number;
+  pressure?: number;
   target?: unknown;
   preventDefault?: () => void;
 }): Event {
   return {
+    ...(props.pressure === undefined ? {} : { pressure: props.pressure }),
     type: props.type ?? 'pointerdown',
     clientX: props.clientX ?? 0,
     clientY: props.clientY ?? 0,
@@ -334,6 +336,39 @@ describe('UiPlatformAdapter', () => {
     surface.pointerTarget.emit('pointerdown', pointerEvent({ pointerType: 'gamepad' }));
 
     expect(kinds).toEqual(['mouse']);
+  });
+
+  it('carries a pen’s pressure through a press, its moves and its release', () => {
+    const h = new InputTestHarness();
+    const box = h.node('box', UiNodeType.Box, { width: 100, height: 100 });
+    h.add(h.root, box);
+    h.layoutTree();
+    const surface = new FakePlatformSurface();
+    const adapter = h.createPlatformAdapter();
+    adapter.attach(surface);
+    const seen: (number | undefined)[] = [];
+    for (const type of [UiEventType.PointerDown, UiEventType.PointerMove, UiEventType.PointerUp]) {
+      h.dispatcher.addEventListener(box, type, event => seen.push((event as UiPointerEvent).pressure));
+    }
+
+    surface.localX = 50;
+    surface.localY = 50;
+    surface.pointerTarget.emit('pointerdown', pointerEvent({ pointerType: 'pen', pressure: 0.2 }));
+    surface.pointerTarget.emit('pointermove', pointerEvent({ type: 'pointermove', pointerType: 'pen', pressure: 0.8 }));
+    surface.pointerTarget.emit(
+      'pointerup',
+      pointerEvent({ type: 'pointerup', pointerType: 'pen', buttons: 0, pressure: 0 })
+    );
+
+    expect(seen).toEqual([0.2, 0.8, 0]);
+  });
+
+  it('gives no pressure where the event has none that is 0 to 1', () => {
+    expect(pressureOf({})).toBeUndefined();
+    expect(pressureOf({ pressure: Number.NaN })).toBeUndefined();
+    expect(pressureOf({ pressure: 1.5 })).toBeUndefined();
+    // A mouse with a button down, as the DOM reports it.
+    expect(pressureOf({ pressure: 0.5 })).toBe(0.5);
   });
 
   it('captures the contact on the element the press landed on', () => {

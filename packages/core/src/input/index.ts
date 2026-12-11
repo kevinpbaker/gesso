@@ -58,6 +58,7 @@ export {
   capturePointer,
   isImeKey,
   pointerDeviceOf,
+  pressureOf,
   prepareInputSurface,
   touchActionFor,
   UiPlatformAdapter
