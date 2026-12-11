@@ -22,6 +22,7 @@ export { mutate, type Mutation, type MutateOptions } from './mutate';
 export { debounced, throttled } from './debounce';
 export { Each, each, type EachKey, type EachProps } from './each';
 export { Show, show, type ShowProps } from './show';
+export { createElement } from './jsx/jsx-runtime';
 export { bind } from './bind';
 export { bounds, BoundsCell } from './bounds';
 export { themeTokenCell, ThemeTokenCell } from './themeTokenCell';

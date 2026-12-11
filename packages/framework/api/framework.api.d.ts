@@ -1008,6 +1008,7 @@ import {
   UiHost,
   WorkerHandle
 } from "./app.js";
+import "./jsx-runtime-DWIkKrqP.js";
 import {
   BehaviorSubject,
   Observable,
@@ -5332,6 +5333,9 @@ import {
   writeClipboard,
   writeClipboardImage
 } from "./createApp.js";
+import {
+  createElement
+} from "./jsx-runtime.js";
 export {
   AgentActivityService,
   AnimatedList,
@@ -5365,6 +5369,7 @@ export {
   createApp,
   createChannelRegistry,
   createComponent,
+  createElement,
   createI18n,
   createShellHistory,
   createSyncApp,
@@ -5739,30 +5744,13 @@ export {
   writeClipboard,
   writeClipboardImage
 };
-// ==== jsx/jsx-dev-runtime.d.ts ====
-import {
-  Fragment,
-  jsx,
-  JSX,
-  jsxDEV,
-  jsxs
-} from "./jsx-runtime.js";
-export {
-  Fragment,
-  jsx,
-  jsxDEV,
-  jsxs,
-  type JSX
-};
-// ==== jsx/jsx-runtime.d.ts ====
+// ==== jsx-runtime.d.ts ====
 import {
   ClassComponent,
-  Component,
-  ComponentContext,
   ComponentProps,
   ComponentType,
   InputCell
-} from "../FunctionComponent.js";
+} from "./FunctionComponent.js";
 import {
   Observable
 } from "rxjs";
@@ -5836,10 +5824,58 @@ type JsxProps = Record<string, unknown> & {
 declare function jsx(type: JSX.ElementType, props: JsxProps | null, key?: string | number): JSX.Element;
 declare const jsxs: typeof jsx;
 declare function jsxDEV(type: JSX.ElementType, props: JsxProps | null, key?: string | number, _isStaticChildren?: boolean, source?: UiSourceLocation): JSX.Element;
+declare function createElement(type: JSX.ElementType, props: (JsxProps & {
+  key?: string | number;
+  __source?: UiSourceLocation;
+  __self?: unknown;
+}) | null, ...children: JsxChildren[]): JSX.Element;
 declare function Fragment(_props: {
   children?: JsxChildren;
 }): never;
 export {
+  createElement,
+  Fragment,
+  IntrinsicTag,
+  jsx,
+  JSX,
+  JsxChild,
+  JsxChildren,
+  jsxDEV,
+  jsxs
+};
+// ==== jsx/jsx-dev-runtime.d.ts ====
+import {
+  Fragment,
+  jsx,
+  JSX,
+  jsxDEV,
+  jsxs
+} from "../jsx-runtime.js";
+export {
+  Fragment,
+  jsx,
+  jsxDEV,
+  jsxs,
+  type JSX
+};
+// ==== jsx/jsx-runtime.d.ts ====
+import {
+  Component,
+  ComponentContext
+} from "../FunctionComponent.js";
+import {
+  createElement,
+  Fragment,
+  IntrinsicTag,
+  jsx,
+  JSX,
+  JsxChild,
+  JsxChildren,
+  jsxDEV,
+  jsxs
+} from "../jsx-runtime.js";
+export {
+  createElement,
   Fragment,
   IntrinsicTag,
   jsx,

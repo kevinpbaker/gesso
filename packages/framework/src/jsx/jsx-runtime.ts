@@ -252,6 +252,30 @@ export function jsxDEV(
 }
 
 /**
+ * What a compiler calls for a tag whose `key` comes after a spread,
+ * `<Card {...card} key={card.id} />`: the classic form, with the key and
+ * (in development) `__source` among the props and the children after
+ * them. The automatic runtime cannot tell such a key from one the spread
+ * held, so oxc, Babel and TypeScript alike fall back to it and import
+ * it from the package itself (`gesso-framework`), not from
+ * `/jsx-runtime`. Without it the module failed to load, naming nothing
+ * but a missing export.
+ *
+ * The same element `jsx` makes: the key taken out, the children folded
+ * in, and the source kept as `jsxDEV` keeps it. Not `gesso-core`'s
+ * `createElement`, which builds a node of a type from props and a list.
+ */
+export function createElement(
+  type: JSX.ElementType,
+  props: (JsxProps & { key?: string | number; __source?: UiSourceLocation; __self?: unknown }) | null,
+  ...children: JsxChildren[]
+): JSX.Element {
+  const { key, __source: source, __self: _self, ...rest } = props ?? {};
+  const given = children.length === 0 ? {} : { children: children.length === 1 ? children[0] : children };
+  return jsxDEV(type, { ...rest, ...given } as JsxProps, key, children.length > 1, source);
+}
+
+/**
  * `<>…</>` has no node to become. Children of a fragment are spliced
  * into the parent, so it can only be used where a list of children is
  * accepted — which is every container tag.
