@@ -42,40 +42,45 @@ because a component runs before the refs of what it draws are called.
 
 Either way, the step learns where its element is once it is drawn, and
 a step whose element is not drawn yet waits for it rather than
-pointing at nothing.
+pointing at nothing. Given `anchorTimeout`, it waits that long at
+most: its card waits in the middle of the dim, saying so, and the step
+is skipped if the element is not drawn by then, on to the next step,
+or back to the one before when the person was going back.
 
-| Step field | What it does                                                                                                                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `target`   | The element it shows: a `tourAnchor` name or a `tourTarget()`. Without one, the card is centred                                                                                                              |
-| `title`    | The card's heading, and its name for a screen reader                                                                                                                                                         |
-| `body`     | A sentence or two under the title                                                                                                                                                                            |
-| `side`     | `'bottom'` (default), `'top'`, `'start'` or `'end'`: the side of the target the card is on. Or a list, tried in order: `['bottom', 'top', 'end', 'start']` opens the card on the first side it fits on whole |
-| `padding`  | Room around this step's target, in place of the tour's `padding`: `0` for a bar at the window's edge                                                                                                         |
-| `radius`   | The corner radius of this step's hole, in place of the tour's `radius`: `999` for a round chip                                                                                                               |
-| `blocks`   | What this step's dim takes presses from, in place of the tour's `blocks`                                                                                                                                     |
-| `advance`  | `'next'` (default), `'action'` or `'both'`: how the person moves on; see below                                                                                                                               |
-| `onEnter`  | Called as the step opens, before its target is looked for: open the sheet it is in                                                                                                                           |
-| `onLeave`  | Called as the step closes: close what `onEnter` opened                                                                                                                                                       |
+| Step field      | What it does                                                                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `target`        | The element it shows: a `tourAnchor` name or a `tourTarget()`. Without one, the card is centred                                                                                                              |
+| `title`         | The card's heading, and its name for a screen reader                                                                                                                                                         |
+| `body`          | A sentence or two under the title                                                                                                                                                                            |
+| `side`          | `'bottom'` (default), `'top'`, `'start'` or `'end'`: the side of the target the card is on. Or a list, tried in order: `['bottom', 'top', 'end', 'start']` opens the card on the first side it fits on whole |
+| `anchorTimeout` | How long to wait for this step's target, in ms, in place of the tour's `anchorTimeout`                                                                                                                       |
+| `padding`       | Room around this step's target, in place of the tour's `padding`: `0` for a bar at the window's edge                                                                                                         |
+| `radius`        | The corner radius of this step's hole, in place of the tour's `radius`: `999` for a round chip                                                                                                               |
+| `blocks`        | What this step's dim takes presses from, in place of the tour's `blocks`                                                                                                                                     |
+| `advance`       | `'next'` (default), `'action'` or `'both'`: how the person moves on; see below                                                                                                                               |
+| `onEnter`       | Called as the step opens, before its target is looked for: open the sheet it is in                                                                                                                           |
+| `onLeave`       | Called as the step closes: close what `onEnter` opened                                                                                                                                                       |
 
 ## Props
 
-| Prop           | Default   | What it does                                                                                                                                                                   |
-| -------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `steps`        | none      | The steps, in order                                                                                                                                                            |
-| `step`         | none      | The step shown, from 0, for an application that owns it; `null` hides it                                                                                                       |
-| `defaultStep`  | `0`       | The step it starts at, for a tour that owns its own                                                                                                                            |
-| `onStepChange` | none      | Called with the step it asks for, and `null` when it ends                                                                                                                      |
-| `padding`      | `8`       | Room between the target and the edge of the lit hole, in pixels                                                                                                                |
-| `radius`       | theme     | The corner radius of the hole; the theme's sheet radius when not given                                                                                                         |
-| `blocks`       | `outside` | What the dim takes presses from: `outside`, `all` or `none`                                                                                                                    |
-| `dim`          | `scrim`   | The colour of the dim                                                                                                                                                          |
-| `advance`      | `'next'`  | How the person moves on from each step, unless a step says otherwise                                                                                                           |
-| `arrow`        | none      | An arrow on the card's edge facing the target: `true`, or a colour                                                                                                             |
-| `cardWidth`    | `280`     | The card's width, or `{ min, max }` to fit its words between the two; never more than the tour is drawn in ; it may be a stream, as a phone's width is once the screen has one |
-| `cardInset`    | `0`       | Room kept between the card and the screen's edges: the card is never wider than the screen less this each side, and is moved in from an edge it would touch                    |
-| `counter`      | `2 of 6`  | The count's words from the step (from 1) and the number of steps                                                                                                               |
-| `card`         | Gesso's   | Draws the inside of the card from a `TourCard`; see below                                                                                                                      |
-| `doneLabel`    | `'Done'`  | The last step's button                                                                                                                                                         |
+| Prop            | Default   | What it does                                                                                                                                                                   |
+| --------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `steps`         | none      | The steps, in order                                                                                                                                                            |
+| `step`          | none      | The step shown, from 0, for an application that owns it; `null` hides it                                                                                                       |
+| `defaultStep`   | `0`       | The step it starts at, for a tour that owns its own                                                                                                                            |
+| `onStepChange`  | none      | Called with the step it asks for, and `null` when it ends                                                                                                                      |
+| `anchorTimeout` | none      | How long a step waits for a target not drawn yet, in ms, before it is skipped; without it, as long as it takes                                                                 |
+| `padding`       | `8`       | Room between the target and the edge of the lit hole, in pixels                                                                                                                |
+| `radius`        | theme     | The corner radius of the hole; the theme's sheet radius when not given                                                                                                         |
+| `blocks`        | `outside` | What the dim takes presses from: `outside`, `all` or `none`                                                                                                                    |
+| `dim`           | `scrim`   | The colour of the dim                                                                                                                                                          |
+| `advance`       | `'next'`  | How the person moves on from each step, unless a step says otherwise                                                                                                           |
+| `arrow`         | none      | An arrow on the card's edge facing the target: `true`, or a colour                                                                                                             |
+| `cardWidth`     | `280`     | The card's width, or `{ min, max }` to fit its words between the two; never more than the tour is drawn in ; it may be a stream, as a phone's width is once the screen has one |
+| `cardInset`     | `0`       | Room kept between the card and the screen's edges: the card is never wider than the screen less this each side, and is moved in from an edge it would touch                    |
+| `counter`       | `2 of 6`  | The count's words from the step (from 1) and the number of steps                                                                                                               |
+| `card`          | Gesso's   | Draws the inside of the card from a `TourCard`; see below                                                                                                                      |
+| `doneLabel`     | `'Done'`  | The last step's button                                                                                                                                                         |
 
 Like every stateful control, it is controlled by `step` and
 `onStepChange` together, and owns its own step otherwise: a `<Tour
@@ -178,7 +183,9 @@ A design whose card is not Gesso's draws its own with `card`. It is
 given a `TourCard`: the step's `title` and `body`, `at` and `count`,
 `counter` (worded by the tour's `counter`, such as `(step, count) =>
 `${step} / ${count}``), `first`, `last`, `canNext` (false on a step
-done by doing it), `nextLabel`, and `next`, `back` and `end`. The tour
+done by doing it), `nextLabel`, `waiting` (true while the step's
+target is waited for, for the card's loader), and `next`, `back` and
+`end`. The tour
 keeps the card's width (`cardWidth`), its place and glide, the arrow,
 the keyboard and the card's name for a screen reader; `card` draws
 everything inside, its background and corners included, and `arrow`

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { BehaviorSubject, map } from 'rxjs';
 
@@ -346,6 +346,70 @@ describe('Tour with named anchors', () => {
     expect(ui.queryByRole('dialog', { name: 'Write a message' })).not.toBeNull();
     expect(ui.getLayout(holeOf(ui.allNodes()))).toEqual({ x: 12, y: 12, width: 116, height: 56 });
   });
+
+  it('waits for a slow target as long as anchorTimeout, saying so, then skips its step the way the tour went', () => {
+    vi.useFakeTimers();
+    try {
+      waitsForASlowTarget();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  function waitsForASlowTarget() {
+    const shown = internalState(false);
+    const step = new BehaviorSubject<number | null>(0);
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20 },
+        shown.pipe(
+          map(on =>
+            on ? [Button({ width: 100, height: 40, text: 'Compose', modifiers: [tourAnchor('compose')] })] : []
+          )
+        ),
+        createComponent(Tour, {
+          anchorTimeout: 2000,
+          step,
+          onStepChange: (to: number | null) => step.next(to),
+          steps: [
+            { title: 'Start here' },
+            { target: 'compose', title: 'Write a message', body: 'Start one here.' },
+            { title: 'That is all' }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    let time = 1000;
+    const wait = (ms: number) => {
+      for (const end = time + ms; time < end;) {
+        vi.advanceTimersByTime(16);
+        ui.frame((time += 16));
+      }
+    };
+    ui.frame(time);
+    step.next(1);
+    wait(100);
+    // Waiting: the step's card in the middle, saying so, in place of its body.
+    expect(ui.queryByRole('dialog', { name: 'Write a message' })).not.toBeNull();
+    expect(ui.queryByText('Loading…')).not.toBeNull();
+    expect(ui.queryByText('Start one here.')).toBeNull();
+    // Not drawn in time: on to the next step.
+    wait(2000);
+    expect(step.value).toBe(2);
+    // Back from there, it is skipped back, the way the tour went.
+    step.next(1);
+    wait(2100);
+    expect(step.value).toBe(0);
+    // Drawn while it waits: the step shows its target, and is not skipped.
+    step.next(1);
+    wait(500);
+    shown.value = true;
+    wait(2000);
+    expect(step.value).toBe(1);
+    expect(ui.queryByText('Start one here.')).not.toBeNull();
+    expect(ui.getLayout(holeOf(ui.allNodes()))).toEqual({ x: 12, y: 12, width: 116, height: 56 });
+  }
 
   it('reports a step with an onEnter, and moves as the design says when given a motion', () => {
     const ui = renderTest(

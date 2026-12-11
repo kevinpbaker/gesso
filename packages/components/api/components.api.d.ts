@@ -1249,6 +1249,7 @@ declare const componentMessages: {
   readonly 'gesso.tour.end': "End tour";
   readonly 'gesso.tour.back': "Back";
   readonly 'gesso.tour.next': "Next";
+  readonly 'gesso.tour.waiting': "Loading…";
   readonly 'gesso.video.controls': "Video controls";
   readonly 'gesso.video.play': "Play";
   readonly 'gesso.video.pause': "Pause";
@@ -1904,6 +1905,7 @@ declare const toursChanged: Observable<void>;
 declare function toursUnder(root: UiNode): readonly TourReport[];
 interface TourStep {
   readonly target?: TourTarget | string;
+  readonly anchorTimeout?: number;
   readonly title: string;
   readonly body?: string;
   readonly side?: TourSide | readonly TourSide[];
@@ -1917,6 +1919,7 @@ interface TourStep {
 interface TourCard {
   readonly title: string;
   readonly body?: string;
+  readonly waiting: boolean;
   readonly at: number;
   readonly count: number;
   readonly counter: Reactive<string>;
@@ -1943,6 +1946,7 @@ interface TourProps {
   defaultStep?: number | null;
   onStepChange?: (step: number | null) => void;
   padding?: number;
+  anchorTimeout?: number;
   radius?: number;
   blocks?: TourBlocks;
   dim?: UiColorValue;

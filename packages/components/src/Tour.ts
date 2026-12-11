@@ -252,6 +252,12 @@ export interface TourStep {
    * target is.
    */
   readonly target?: TourTarget | string;
+  /**
+   * How long to wait for a target that is not drawn yet, in ms, in place of the tour's `anchorTimeout`: the card
+   * waits in the middle of the screen, saying so (`TourCard.waiting`), and the step is skipped if the target is not
+   * drawn by then, on in the way the tour was going.
+   */
+  readonly anchorTimeout?: number;
   readonly title: string;
   readonly body?: string;
   /**
@@ -288,6 +294,8 @@ export interface TourStep {
 export interface TourCard {
   readonly title: string;
   readonly body?: string;
+  /** Whether the step's target is still being waited for (`anchorTimeout`): a card of the design's own shows its loader. */
+  readonly waiting: boolean;
   /** The step, from 0, and the number of steps. */
   readonly at: number;
   readonly count: number;
@@ -339,6 +347,11 @@ export interface TourProps {
   onStepChange?: (step: number | null) => void;
   /** Room between the target and the edge of the lit hole around it, in pixels. Default 8. */
   padding?: number;
+  /**
+   * How long a step waits for a target that is not drawn yet, in ms, before it is skipped; see
+   * `TourStep.anchorTimeout`. Default: it waits as long as it takes, with nothing shown until the target is drawn.
+   */
+  anchorTimeout?: number;
   /** The corner radius of the hole. Default the theme's sheet radius. */
   radius?: number;
   /** What the dim takes presses from; see `TourBlocks`. Default `outside`. */
@@ -612,7 +625,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     })
   );
 
-  const cardFor = (at: number): UiChild => {
+  const cardFor = (at: number, waiting = false): UiChild => {
     const all = steps();
     const current = all[at]!;
     const last = at === all.length - 1;
@@ -652,6 +665,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     const content: TourCard = {
       title: current.title,
       ...(current.body === undefined ? {} : { body: current.body }),
+      waiting,
       at,
       count: all.length,
       counter: inputs.counter.value?.(at + 1, all.length) ?? say('gesso.stepOf', { step: at + 1, count: all.length }),
@@ -692,7 +706,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       // its place stay with it, and what is drawn in it is made again for the step and moves in.
       Box(
         {
-          key: `step-${at}`,
+          key: `step-${at}${waiting ? '-waiting' : ''}`,
           position: 'relative',
           width: percent(100),
           modifiers: [motion({ initial: moves().cardFrom, ...moves().card })]
@@ -729,7 +743,11 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
           children: Text({ text: '✕', color: 'textMuted', fontSize: 14 })
         })
       ),
-      ...(content.body === undefined ? [] : [Text({ text: content.body, textStyle: 'body', color: 'textMuted' })]),
+      ...(content.waiting
+        ? [Text({ text: say('gesso.tour.waiting'), textStyle: 'body', color: 'textMuted' })]
+        : content.body === undefined
+          ? []
+          : [Text({ text: content.body, textStyle: 'body', color: 'textMuted' })]),
       Row(
         { y: 'center', gap: 8, paddingTop: 4 },
         Text({ text: content.counter, textStyle: 'bodySmall', color: 'textMuted', flex: 1 }),
@@ -912,8 +930,61 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
     );
   };
 
+  /** The step whose target is being waited for, and how to stop the wait; see `TourStep.anchorTimeout`. */
+  let waitingFor: { readonly at: number; readonly cancel: () => void } | null = null;
+  /** The step shown before this one, so a step skipped for want of its target is skipped the way the tour went. */
+  let lastAt: number | null = null;
+  let cameBack = false;
+  const stopWaiting = (): void => {
+    waitingFor?.cancel();
+    waitingFor = null;
+  };
+  ctx.onUnmount(stopWaiting);
+
   const show = (next: { at: number; node: UiNode | null | undefined } | null): void => {
+    if (next?.at !== lastAt) {
+      cameBack = next !== null && lastAt !== null && next.at < lastAt;
+      lastAt = next?.at ?? null;
+    }
+    if (next === null || next.node !== null || waitingFor?.at !== next.at) {
+      stopWaiting();
+    }
     shownNode = next?.node ?? null;
+    const timeout =
+      next === null || next.node !== null ? undefined : (steps()[next.at]?.anchorTimeout ?? inputs.anchorTimeout.value);
+    if (next !== null && next.node === null && timeout !== undefined) {
+      // Its target not drawn yet, and a time to wait for it: the card in the middle, saying it waits, over the dim.
+      if (waitingFor === null) {
+        const at = next.at;
+        waitingFor = {
+          at,
+          cancel: animations.after(
+            timeout,
+            () => {
+              if (waitingFor?.at !== at) return;
+              waitingFor = null;
+              const way = cameBack ? at - 1 : at + 1;
+              go(way < 0 ? at + 1 : way >= steps().length ? null : way);
+            },
+            { clock }
+          )
+        };
+      }
+      const was = shownDim === null ? null : holeNow();
+      shownDim ??= dim();
+      const gap = steps()[next.at]!.padding ?? padding.value;
+      gapNow = gap;
+      holeIs = { point: was === null ? null : pointAt(was) };
+      hole.show(shownDim, {
+        anchor: placeholder,
+        anchorRect: { x: gap, y: gap, width: -2 * gap, height: -2 * gap },
+        placement: 'over',
+        offset: gap,
+        environment: placeholder
+      });
+      card.show(inset(cardFor(next.at, true)), { center: 'both', environment: placeholder });
+      return;
+    }
     if (next === null || next.node === null) {
       // Closed, or its target not drawn yet: nothing over the page until it is.
       card.hide();

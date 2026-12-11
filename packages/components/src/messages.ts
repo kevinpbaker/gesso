@@ -115,6 +115,7 @@ export const componentMessages = defineMessages({
   'gesso.tour.end': 'End tour',
   'gesso.tour.back': 'Back',
   'gesso.tour.next': 'Next',
+  'gesso.tour.waiting': 'Loading…',
 
   'gesso.video.controls': 'Video controls',
   'gesso.video.play': 'Play',
