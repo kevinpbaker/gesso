@@ -1947,6 +1947,7 @@ interface TourProps {
   onStepChange?: (step: number | null) => void;
   padding?: number;
   anchorTimeout?: number;
+  paused?: boolean;
   radius?: number;
   blocks?: TourBlocks;
   dim?: UiColorValue;

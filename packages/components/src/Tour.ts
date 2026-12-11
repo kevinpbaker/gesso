@@ -352,6 +352,12 @@ export interface TourProps {
    * `TourStep.anchorTimeout`. Default: it waits as long as it takes, with nothing shown until the target is drawn.
    */
   anchorTimeout?: number;
+  /**
+   * Holds the tour where it is, drawn nothing, while true: for an app's own modal or sheet that opens over the
+   * screen mid-tour, which a walkthrough library lets draw above it and waits for. The step stays, its hooks do not
+   * run again, and a wait for its target (`anchorTimeout`) starts over once it shows again. Default false.
+   */
+  paused?: boolean;
   /** The corner radius of the hole. Default the theme's sheet radius. */
   radius?: number;
   /** What the dim takes presses from; see `TourBlocks`. Default `outside`. */
@@ -487,6 +493,7 @@ export type TourCardWidth = number | { readonly min: number; readonly max: numbe
 
 export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild {
   const padding = input(inputs.padding, 8);
+  const paused = input(inputs.paused, false);
   const blocks = input<TourBlocks>(inputs.blocks, 'outside');
   const dimColor = input<UiColorValue>(inputs.dim, 'scrim');
   // How it moves, read when it mounts: each part the design leaves out is Gesso's.
@@ -611,11 +618,12 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   /** The step shown, with its target's node: null for none shown, undefined for a step that has no target. */
   const shown: Observable<{ at: number; node: UiNode | null | undefined } | null> = combineLatest([
     inputs.steps,
-    step.value
+    step.value,
+    paused.pipe(distinctUntilChanged())
   ]).pipe(
-    switchMap(([all, at]) => {
+    switchMap(([all, at, held]) => {
       const current = at === null ? undefined : all?.[at];
-      if (at === null || current === undefined) {
+      if (at === null || current === undefined || held) {
         return of(null);
       }
       if (current.target === undefined) {

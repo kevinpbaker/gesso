@@ -70,6 +70,7 @@ or back to the one before when the person was going back.
 | `defaultStep`   | `0`       | The step it starts at, for a tour that owns its own                                                                                                                            |
 | `onStepChange`  | none      | Called with the step it asks for, and `null` when it ends                                                                                                                      |
 | `anchorTimeout` | none      | How long a step waits for a target not drawn yet, in ms, before it is skipped; without it, as long as it takes                                                                 |
+| `paused`        | `false`   | Draws nothing while true, keeping its step: for an app's own modal that opens mid-tour and must not be under the dim. The tour shows the same step again when it is false      |
 | `padding`       | `8`       | Room between the target and the edge of the lit hole, in pixels                                                                                                                |
 | `radius`        | theme     | The corner radius of the hole; the theme's sheet radius when not given                                                                                                         |
 | `blocks`        | `outside` | What the dim takes presses from: `outside`, `all` or `none`                                                                                                                    |

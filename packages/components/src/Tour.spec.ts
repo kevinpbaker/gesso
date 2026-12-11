@@ -252,6 +252,39 @@ describe('Tour', () => {
     expect(compose).toHaveFocus();
   });
 
+  it('draws nothing while paused, for an app’s own modal over it, and shows the same step again after', () => {
+    const paused = new BehaviorSubject(false);
+    const entered: number[] = [];
+    const first = tourTarget();
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20 },
+        Button({ ref: first.ref, width: 100, height: 40, text: 'Compose' }),
+        createComponent(Tour, {
+          paused,
+          steps: [
+            { target: first, title: 'Write a message', onEnter: ({ at }) => entered.push(at) },
+            { title: 'That is all' }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    expect(ui.queryByRole('dialog', { name: 'Write a message' })).not.toBeNull();
+    paused.next(true);
+    ui.frame();
+    // No card and no dim: what the app opens is not under them.
+    expect(ui.queryByRole('dialog')).toBeNull();
+    expect(holeOf(ui.allNodes())).toBeUndefined();
+    paused.next(false);
+    ui.frame();
+    expect(ui.queryByRole('dialog', { name: 'Write a message' })).not.toBeNull();
+    expect(ui.getLayout(holeOf(ui.allNodes()))).toEqual({ x: 12, y: 12, width: 116, height: 56 });
+    // The same step, entered once.
+    expect(entered).toEqual([0]);
+  });
+
   it('closes on Escape', () => {
     const { ui } = mount();
     // The card has the keyboard while it is open.
