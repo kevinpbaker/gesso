@@ -162,6 +162,35 @@ describe('surface layers moved out of view', () => {
     expect(walked).toHaveBeenCalled();
   });
 
+  it('draws none of the canvas again for a zoom or a change inside the content, and still walks its layers', () => {
+    const content = frame.parent!;
+    // As big as the board, as a board's content is: damaged whole, every frame of a pinch drew the whole canvas.
+    set(content, 'width', 400);
+    set(content, 'height', 300);
+    const backdrop = graph.createNode('backdrop', UiNodeType.Box);
+    backdrop.setProperty('position', 'absolute');
+    backdrop.setProperty('left', 0);
+    backdrop.setProperty('top', 0);
+    backdrop.setProperty('width', 380);
+    backdrop.setProperty('height', 280);
+    backdrop.setProperty('backgroundColor', '#0000ff');
+    graph.insertBefore(content, backdrop, frame);
+    placed();
+    draw();
+    const walked = vi.spyOn(renderer as unknown as { drawLayer: () => boolean }, 'drawLayer');
+    const { whole, pixels } = renderer.damageStats;
+    set(content, 'transform', { x: 0, y: 0, scaleX: 1.5, scaleY: 1.5 });
+    draw();
+    expect(walked).toHaveBeenCalled();
+    expect(renderer.damageStats.whole).toBe(whole);
+    expect(renderer.damageStats.pixels - pixels).toBe(1);
+    // A box under the frames grows, as a board's status backdrops do while its names ease after a zoom.
+    set(backdrop, 'width', 390);
+    draw();
+    expect(renderer.damageStats.whole).toBe(whole);
+    expect(renderer.damageStats.pixels - pixels).toBe(2);
+  });
+
   it('moves the layer on the page by as much as the layout moved its node', () => {
     const first = placed();
     set(frame, 'top', 2000);

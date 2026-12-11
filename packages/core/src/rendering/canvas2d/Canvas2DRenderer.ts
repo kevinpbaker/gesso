@@ -454,8 +454,6 @@ export class Canvas2DRenderer implements UiRenderer {
   private nextLayerId = 1;
   /** Each surface's content node, camera and box (device pixels) as the last walk that reached it found them. */
   private readonly surfaceContents = new Map<string, SurfaceContent>();
-  /** Each surface content's transform less its translation, as the walk last passed it; see \`withSurfaceContents\`. */
-  private readonly contentShapes = new WeakMap<UiNode, string>();
   /** The frame \`nextRepaint\` asked for is the next one; see \`repaintComing\`. */
   private repaintAsked = false;
   /** Surface contents this frame walks though they only panned or held still: what they keep is drawn sharp. */
@@ -1392,23 +1390,32 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /**
    * Tells the damage which nodes the page draws: a surface's content
-   * whose own box paints nothing. One that paints a background, a border
-   * or a shadow paints them here, over the surface, and is damaged as
-   * any node is.
+   * whose own box paints nothing, and everything inside one, walked
+   * under a clip that lets nothing through. A content that paints a
+   * background, a border or a shadow paints them here, over the surface,
+   * and is damaged as any node is.
    */
   private withSurfaceContents(damage: FrameDamage): FrameDamage {
     damage.drawnElsewhere = node => {
-      if (node.properties.get('surfaceContent') !== true) {
+      let content: UiNode | null = node;
+      while (content !== null && content.properties.get('surfaceContent') !== true) {
+        content = content.parent;
+      }
+      if (content === null) {
         return false;
       }
       let current = false;
-      for (const content of this.surfaceContents.values()) {
-        current ||= content.node === node;
+      for (const surface of this.surfaceContents.values()) {
+        current ||= surface.node === content;
       }
-      // Panned only: a zoom draws its layers again at the new scale, all of them, which the walk has to reach.
-      if (!current || this.contentShapes.get(node) !== transformShape(node) || this.contentsWalked.has(node)) {
+      if (!current) {
         return false;
       }
+      if (content !== node) {
+        return true;
+      }
+      // A zoom, or a rest, draws its layers again at the scale, all of them: the walk reaches them through
+      // this pixel and takes in the surface's whole view there (`contentCull`).
       const paint = paintStateOf(node);
       return !paintsInk(node, paint) && paint.backdropBlur === 0;
     };
@@ -1635,6 +1642,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const liftedBefore = this.liftedPass.length;
     let emptyClip = false;
     let contentStill = false;
+    let contentCull: readonly [number, number, number, number] | null = null;
     const outerSurface = this.surfaceId;
     const outerCamera = this.surfaceCamera;
     const surface = node.properties.get('surface') as string | undefined;
@@ -1677,7 +1685,28 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         content.node = node;
         content.camera = this.surfaceCamera;
-        this.contentShapes.set(node, transformShape(node));
+      }
+      // A frame drawn in part reaches the content through one pixel of it, or of what changed in it
+      // (`withSurfaceContents`). It walks, for the layers, all the surface shows of a content that zoomed or
+      // rests, at the scale, and otherwise where what changed lies (`FrameDamage.reached`). Damaged whole
+      // instead, the content's box, over half a board's window, drew the window again on every frame of a
+      // pinch in WebKit (2026-12-12), and the boxes a board's names ease after one, on the frames after.
+      const reach =
+        !this.walkingPart || contentStill || content === undefined || m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)
+          ? null
+          : before === undefined || before.a !== m.a || before.d !== m.d || this.contentsWalked.has(node)
+            ? content.box
+            : boundsOf(this.damage.reached);
+      if (reach !== null) {
+        contentCull = [this.cullX, this.cullY, this.cullWidth, this.cullHeight];
+        const left = Math.min(this.cullX, (reach.x - m.e) / m.a - SPILL);
+        const top = Math.min(this.cullY, (reach.y - m.f) / m.d - SPILL);
+        const right = Math.max(this.cullX + this.cullWidth, (reach.x + reach.width - m.e) / m.a + SPILL);
+        const bottom = Math.max(this.cullY + this.cullHeight, (reach.y + reach.height - m.f) / m.d + SPILL);
+        this.cullX = left;
+        this.cullY = top;
+        this.cullWidth = right - left;
+        this.cullHeight = bottom - top;
       }
       // The content is the page's to show, as tiles and layers, on its own frame: walked here for its
       // layers alone, under a clip that lets nothing through.
@@ -1698,6 +1727,9 @@ export class Canvas2DRenderer implements UiRenderer {
       if (rec.scrollable) {
         draw.restore();
       }
+    }
+    if (contentCull !== null) {
+      [this.cullX, this.cullY, this.cullWidth, this.cullHeight] = contentCull;
     }
     if (emptyClip) {
       draw.restore();
@@ -5611,16 +5643,22 @@ function fills(node: UiNode, paint: PaintState): boolean {
   );
 }
 
-/** A node's transform less its translation: what a pan leaves as it was. */
-function transformShape(node: UiNode): string {
-  const {
-    x: _x,
-    y: _y,
-    translateX: _tx,
-    translateY: _ty,
-    ...rest
-  } = (parseTransform(node.properties.get('transform')) ?? {}) as Record<string, unknown>;
-  return JSON.stringify(rest);
+/** The box around rectangles; null of none. */
+function boundsOf(rects: readonly LayerRect[]): LayerRect | null {
+  if (rects.length === 0) {
+    return null;
+  }
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const rect of rects) {
+    left = Math.min(left, rect.x);
+    top = Math.min(top, rect.y);
+    right = Math.max(right, rect.x + rect.width);
+    bottom = Math.max(bottom, rect.y + rect.height);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
 /** Whether a node paints anything of its own: what \`fills\` says, or a border. */

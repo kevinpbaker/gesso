@@ -122,11 +122,20 @@ export class FrameDamage {
   /**
    * Whether the page draws a node's subtree, and this surface nothing of
    * it: a surface's content that paints nothing itself (see
-   * `surfaceContent`). Its subtree is walked under a clip that lets
-   * nothing through, so where it lies is not drawn again when it moves.
-   * Set by the renderer that hands surfaces to the page.
+   * `surfaceContent`), or any node inside one. That subtree is walked
+   * under a clip that lets nothing through, so where it lies is not
+   * drawn again when it changes or moves: the walk passes through one
+   * pixel of it, and is told where to reach under the content
+   * (`reached`). Set by the renderer that hands surfaces to the page.
    */
   drawnElsewhere: ((node: UiNode) => boolean) | null = null;
+  /**
+   * Where the frame's walk has to reach under a surface's content,
+   * though it draws nothing there: what changed or moved inside one, in
+   * device pixels. The content's own box is not here: whether its
+   * layers are all walked is the renderer's (its zoom, its rest).
+   */
+  readonly reached: LayerRect[] = [];
   /** Nodes the next frame draws again though nothing in them changed (see `alsoDraw`). */
   private extra: readonly UiNode[] = [];
   /** Where the last frame drew something that follows the clock, in device pixels. */
@@ -166,6 +175,7 @@ export class FrameDamage {
   begin(root: UiNode, context: RenderContext, dpr: number, width: number, height: number): LayerRect[] | null {
     const interrupted = this.open;
     this.open = true;
+    this.reached.length = 0;
     this.nextVolatile.length = 0;
     this.nextUnplaced = false;
     const changes = context.changes;
@@ -274,6 +284,14 @@ export class FrameDamage {
     for (const rect of this.volatile) {
       add(rect);
     }
+    // Drawn by the page: one pixel for the walk to pass through, and
+    // where it lies for the walk to reach.
+    const through = (node: UiNode, rect: LayerRect): LayerRect => {
+      if (node.properties.get('surfaceContent') !== true) {
+        this.reached.push(rect);
+      }
+      return walkedThrough(rect);
+    };
     for (const node of extra) {
       if (node === root) {
         return null;
@@ -283,7 +301,7 @@ export class FrameDamage {
         return null;
       }
       if (rect !== undefined) {
-        add(rect);
+        add(this.elsewhere(node) ? through(node, rect) : rect);
       }
     }
     // A moved node is drawn again where it is, and drawn over where it
@@ -295,8 +313,9 @@ export class FrameDamage {
         // The camera moved a surface's content: the page moves what it
         // shows, and nothing here was drawn where it lay. Measured on a
         // board in Chromium (2026-12-11), its box drew a whole window
-        // over again on every frame of a pan.
-        const elsewhere = this.drawnElsewhere?.(node) === true;
+        // over again on every frame of a pan; a zoom's box, over half
+        // the window, did on every frame of a pinch (WebKit, 2026-12-12).
+        const elsewhere = this.elsewhere(node);
         const was = from.added === true || elsewhere ? undefined : this.surfaceRect(node, root, context, from);
         const is = this.surfaceRect(node, root, context);
         if (was === null || is === null) {
@@ -306,7 +325,7 @@ export class FrameDamage {
           add(was);
         }
         if (is !== undefined) {
-          add(elsewhere ? walkedThrough(is) : is);
+          add(elsewhere ? through(node, is) : is);
         }
         // A lifted node under it moved with it, outside the clips that
         // cut the rectangles above.
@@ -346,13 +365,13 @@ export class FrameDamage {
       if (node === root) {
         return null;
       }
-      const elsewhere = this.drawnElsewhere?.(node) === true;
+      const elsewhere = this.elsewhere(node);
       const rect = this.surfaceRect(node, root, context);
       if (rect === null) {
         return null;
       }
       if (rect !== undefined) {
-        add(elsewhere ? walkedThrough(rect) : rect);
+        add(elsewhere ? through(node, rect) : rect);
       }
       // What an ancestor changes (an opacity, a colour passed down)
       // shows on a lifted node inside it, which is drawn elsewhere; a
@@ -374,6 +393,11 @@ export class FrameDamage {
       }
     }
     return area > this.width * this.height * MOSTLY ? null : rects;
+  }
+
+  /** Drawn by the page (`drawnElsewhere`), and not lifted out of it over the rest. */
+  private elsewhere(node: UiNode): boolean {
+    return this.drawnElsewhere?.(node) === true && !this.lifted.includes(node);
   }
 
   /**
@@ -645,8 +669,10 @@ function covers(outer: LayerRect, inner: LayerRect): boolean {
 /**
  * A pixel of a node the page draws (`drawnElsewhere`), for the walk to
  * pass through it: the camera its surface's tiles are painted for is
- * read there, where nothing is drawn.
+ * read there, where nothing is drawn, and a zoom's or a rest's layers
+ * are walked from there over the surface's whole view.
  */
 function walkedThrough(rect: LayerRect): LayerRect {
-  return { x: Math.floor(rect.x), y: Math.floor(rect.y), width: 1, height: 1 };
+  // Its middle: a corner, the extent's spill away from the box, is culled once a zoom scales the box.
+  return { x: Math.floor(rect.x + rect.width / 2), y: Math.floor(rect.y + rect.height / 2), width: 1, height: 1 };
 }
