@@ -220,6 +220,7 @@ export type TypographyProps = PropsOf<
 
 export type InteractionProps = PropsOf<
   | 'cursor'
+  | 'scrollSnapAlign'
   | 'pointerEvents'
   | 'touchEmulation'
   | 'focusable'
@@ -324,6 +325,7 @@ export type ContainerProps = CommonProps &
     | 'scrollWithAxis'
     | 'scrollBehavior'
     | 'overscrollBehavior'
+    | 'scrollSnapType'
     | 'layout'
   >;
 

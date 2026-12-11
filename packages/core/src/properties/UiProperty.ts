@@ -2101,6 +2101,43 @@ export const UiProperties = {
   }),
 
   /**
+   * Makes a scroll container come to rest on its snap points: the
+   * nodes inside it that set `scrollSnapAlign`, as CSS's
+   * `scroll-snap-type` does for a carousel.
+   *
+   * When a scroll a person made is over (the wheel stops, a finger lifts
+   * and its fling runs out, a scrollbar is let go, a key's scroll
+   * lands), the container glides to the nearest snap point on each axis
+   * it scrolls. `'mandatory'` always does; `'proximity'` only when the
+   * nearest is within a third of the container's size, so a long list
+   * read in the middle of a run stays where it was left. A scroll the
+   * application makes, by writing `scrollX` or `scrollY`, is left where
+   * it was written.
+   *
+   * Read by the runtime's scrolling, like `scrollBehavior`; it affects
+   * nothing laid out or painted.
+   */
+  scrollSnapType: defineProperty<'mandatory' | 'proximity' | undefined>({
+    name: 'scrollSnapType',
+    defaultValue: undefined,
+    inherited: false,
+    affects: DirtyFlags.None
+  }),
+
+  /**
+   * Makes the node a snap point of the scroll container above it that
+   * has a `scrollSnapType`, aligned at its start, centre or end with the
+   * container's: CSS's `scroll-snap-align`. Start and end follow the
+   * reading direction across, and are top and bottom down.
+   */
+  scrollSnapAlign: defineProperty<'start' | 'center' | 'end' | undefined>({
+    name: 'scrollSnapAlign',
+    defaultValue: undefined,
+    inherited: false,
+    affects: DirtyFlags.None
+  }),
+
+  /**
    * `'none'` opts out of the focus anchor: a layout that moves the
    * focused node within its scroll container leaves the container's
    * offset alone, so the node moves on screen as its box moved.

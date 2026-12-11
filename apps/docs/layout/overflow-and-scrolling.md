@@ -413,6 +413,36 @@ ctx.effect(active, index => {
 });
 ```
 
+## Snapping to cards
+
+A carousel comes to rest on a card rather than between two, as CSS's
+`scroll-snap-type` makes it. Give the scroll container
+`scrollSnapType`, and each card `scrollSnapAlign`:
+
+```ts
+Row(
+  { overflow: 'scroll', scrollSnapType: 'mandatory', gap: 16 },
+  ...cards.map(card => Box({ width: 280, flexShrink: 0, scrollSnapAlign: 'start' }, card))
+);
+```
+
+When a scroll a person made is over (the wheel stops, a finger lifts
+and its fling runs out, a scrollbar is let go, a key's scroll lands)
+and nothing holds the container still, it glides to the nearest snap
+point on each axis it scrolls, as a notched wheel glides. A card lines
+up its `start`, `center` or `end` with the container's; start and end
+follow the reading direction across. A card that cannot reach its
+place because the range runs out rests the container at that end, as
+CSS does.
+
+`'mandatory'` always snaps. `'proximity'` snaps only when the nearest
+snap point is within a third of the container's size, so a long run
+read in its middle stays where it was left. A scroll the application
+makes, by writing `scrollX` or `scrollY`, is not snapped: it is left
+where it was written. The snap points are the nodes under the
+container that set `scrollSnapAlign`, down to the next scroll
+container, whose snap points are its own.
+
 ## What the main thread is left doing
 
 In a browser, scrolling a page is the compositor's job and the main

@@ -136,6 +136,8 @@ Clipping, scroll containers, and what a wheel does when it reaches the end.
 | `scrollWith` | `unset` | no | Layout, Transform | Another node whose scroll offset this container takes, in the same frame. A gutter beside a field. |
 | `scrollWithAxis` | `unset` | no | Transform | Which axes `scrollWith` follows: `both` (the default), `x` or `y`. |
 | `overscrollBehavior` | `unset` | no | None | What happens to a wheel delta this node cannot use: chain it to an ancestor, or keep it. |
+| `scrollSnapType` | `unset` | no | None | `'mandatory'` or `'proximity'`: the container comes to rest on a snap point once a person's scroll is over. Read by input, not by layout. |
+| `scrollSnapAlign` | `unset` | no | None | `'start'`, `'center'` or `'end'`: makes the node a snap point of the snapping container above it. |
 | `overflowAnchor` | `unset` | no | None | `none` on the focused node, a node above it or its scroll container: a layout that moves it does not scroll to hold it still. |
 
 ## Paint

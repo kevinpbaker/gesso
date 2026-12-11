@@ -41,6 +41,7 @@ import {
   type UiElement,
   Stack,
   scrollbarThumb,
+  resolveString,
   scrollBounds,
   scrollRange,
   scrollsFromRight,
@@ -173,6 +174,7 @@ import {
   type BackgroundJob,
   type BackgroundWorkHost
 } from './BackgroundWork';
+import { ScrollSnapper } from './ScrollSnapper';
 import { SmoothScroller } from './SmoothScroller';
 import { ChannelRegistry } from '../channel/ChannelRegistry';
 import { ServiceRegistry } from '../service/ServiceRegistry';
@@ -558,6 +560,8 @@ export class GessoRuntime {
   private readonly layoutNotifier: LayoutNotifier;
   /** Animates a wheel scroll; see `SmoothScroller`. */
   private readonly smoothScroller: SmoothScroller;
+  /** Brings a container with a `scrollSnapType` to rest on a snap point; see `ScrollSnapper`. */
+  private readonly scrollSnapper: ScrollSnapper;
   /** What `ScrollService.keepInPlace` holds where it is on screen (see `settleLayout`). */
   private readonly holds = new Set<HeldInPlace>();
   /**
@@ -992,6 +996,32 @@ export class GessoRuntime {
         return scrollBounds(record, axis === 'scrollY' ? 'y' : 'x');
       }
     );
+    this.scrollSnapper = new ScrollSnapper(this.smoothScroller, this.services.get(AnimationService), {
+      box: node => this.engine.recordFor(node),
+      scroll: (node, axis) => {
+        const record = this.engine.recordFor(node);
+        if (record === undefined) {
+          return undefined;
+        }
+        const written = node.getProperty(axis === 'x' ? 'scrollX' : 'scrollY');
+        const { min, max } = scrollBounds(record, axis);
+        const offset = typeof written === 'number' ? written : axis === 'x' ? record.scrollX : record.scrollY;
+        return { offset: Math.min(Math.max(offset, min), max), min, max };
+      },
+      readsRightToLeft: node => resolveString(node, 'textDirection') === 'rtl',
+      held: node => {
+        const { pointer, touchScroll } = this.input;
+        if (touchScroll.scrollingNode === node || pointer.draggingScrollbarOf === node) {
+          return true;
+        }
+        for (let at = pointer.pressedNode; at !== null; at = at.parent) {
+          if (at === node) {
+            return true;
+          }
+        }
+        return false;
+      }
+    });
     // And the router, whose matches hold route definitions, which hold
     // component classes: it could not cross a worker boundary if it
     // wanted to. The one thing it needs from the shell is the address
@@ -1101,6 +1131,7 @@ export class GessoRuntime {
       this.focusManager.handleNodeRemoved(node);
       this.layoutNotifier.handleNodeRemoved(node);
       this.smoothScroller.handleNodeRemoved(node);
+      this.scrollSnapper.handleNodeRemoved(node);
       this.focusNotifier.handleNodeRemoved(node);
       this.environmentNotifier.handleNodeRemoved(node);
     });
@@ -4271,6 +4302,9 @@ export class GessoRuntime {
         if (record === undefined) {
           return;
         }
+        // Every scroll a person makes comes through here, and none the
+        // application makes: a container that snaps waits to settle.
+        this.scrollSnapper.scrolled(node);
         if (behavior === 'smooth') {
           // The smooth path adds to where the container is *going*, so
           // it needs the effective offset only as a starting point.
