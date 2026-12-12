@@ -2,6 +2,7 @@ import {
   combineLatest,
   distinctUntilChanged,
   filter,
+  first,
   map,
   of,
   shareReplay,
@@ -875,13 +876,15 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
    * which time the tree has been laid out.
    */
   let holeIs: { readonly over: UiNode } | { readonly point: OverlayRect | null } | null = null;
-  let glide: { readonly from: OverlayRect; readonly to: OverlayRect; readonly progress: InternalState<number> } | null =
-    null;
+  let glide: {
+    readonly from: OverlayRect;
+    readonly to: () => OverlayRect;
+    readonly progress: InternalState<number>;
+  } | null = null;
   /** The room around the hole for the step shown: its own, or the tour's. */
   let gapNow = padding.value;
-  const grownBox = (node: UiNode): OverlayRect => {
+  const grownBox = (node: UiNode, gap = gapNow): OverlayRect => {
     const box = inspection.box(node);
-    const gap = gapNow;
     return { x: box.x - gap, y: box.y - gap, width: box.width + 2 * gap, height: box.height + 2 * gap };
   };
   const pointAt = (rect: OverlayRect): OverlayRect => ({
@@ -893,7 +896,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
   /** The hole as it is drawn now, in the tree's coordinates and grown by the padding. */
   const holeNow = (): OverlayRect | null => {
     if (glide !== null) {
-      return between(glide.from, glide.to, glide.progress.getValue());
+      return between(glide.from, glide.to(), glide.progress.getValue());
     }
     if (holeIs === null) {
       return null;
@@ -904,38 +907,44 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       : (holeIs.point ?? pointAt(inspection.box(placeholder!.parent ?? placeholder!)));
   };
 
-  /**
-   * The hole's part of its anchor while it glides from `from` to `to`:
-   * the hole stays anchored, and so follows its anchor through a scroll,
-   * while it moves. Undefined once there for a target, which is then the
-   * whole of it, as it changes size.
-   */
-  const gliding = (
-    anchor: UiNode,
-    from: OverlayRect,
-    to: OverlayRect,
-    whole: boolean
-  ): Observable<OverlayRect | undefined> => {
-    const gap = gapNow;
-    const base = inspection.box(anchor);
-    const part = (hole: OverlayRect): OverlayRect => ({
+  /** A hole in the tree's coordinates as the part of the placeholder it covers, less the room the overlay adds. */
+  const partOfPlaceholder = (hole: OverlayRect, gap: number): OverlayRect => {
+    const base = inspection.box(placeholder!);
+    return {
       x: hole.x + gap - base.x,
       y: hole.y + gap - base.y,
       width: hole.width - 2 * gap,
       height: hole.height - 2 * gap
-    });
+    };
+  };
+
+  /**
+   * The hole's place while it glides from `from` to `to`, as the part of
+   * the tour's placeholder it covers. Anchored to the placeholder, which
+   * stays put, and not to the next target: a target that moves as its
+   * step opens (a row that reflows once a filter is applied) carried the
+   * start of the glide with it, as far as it moved. `to` is read again
+   * each frame, so the glide ends where the target is by then, through a
+   * scroll too. `arrived` is called once it is there, unless another glide
+   * has started since. Null when there is no glide to draw: on a settled
+   * clock it is there at once.
+   */
+  const gliding = (from: OverlayRect, to: () => OverlayRect, arrived?: () => void): Observable<OverlayRect> | null => {
+    const gap = gapNow;
     const progress = internalState(0);
     const mine = { from, to, progress };
     glide = mine;
     animations.animate(progress as unknown as { value: number }, 1, { ...glideTiming(), clock });
-    return progress.pipe(
-      map(t => {
-        if (t >= 1 && glide === mine) {
-          glide = null;
-        }
-        return t >= 1 && whole ? undefined : part(between(from, to, t));
-      })
-    );
+    if (progress.getValue() >= 1) {
+      glide = null;
+      return null;
+    }
+    progress.pipe(first(t => t >= 1)).subscribe(() => {
+      if (glide !== mine) return;
+      glide = null;
+      arrived?.();
+    });
+    return progress.pipe(map(t => partOfPlaceholder(between(from, to(), t), gap)));
   };
 
   /** The step whose target is being waited for, and how to stop the wait; see `TourStep.anchorTimeout`. */
@@ -1026,7 +1035,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
         anchorRect:
           was === null || point === null
             ? { x: gap, y: gap, width: -2 * gap, height: -2 * gap }
-            : gliding(placeholder!, was, point, false),
+            : (gliding(was, () => point) ?? partOfPlaceholder(point, gap)),
         placement: 'over',
         offset: gap,
         environment: placeholder
@@ -1041,25 +1050,35 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
       scrolledTo = { at: next.at, node: next.node };
       toReveal = { node: next.node, gap };
     }
+    const target = next.node;
+    const dimmed = shownDim;
+    const content = inset(cardFor(next.at));
+    /** The hole over `anchor`'s `anchorRect`, or the whole of it, and the card beside it. */
+    const place = (anchor: UiNode, anchorRect: Observable<OverlayRect> | undefined): void => {
+      hole.show(dimmed, { anchor, anchorRect, placement: 'over', offset: gap, environment: placeholder });
+      card.show(content, {
+        anchor,
+        anchorRect,
+        placement: sidesOf(current)[0] as OverlayPlacement,
+        fallbackPlacements: sidesOf(current).slice(1) as readonly OverlayPlacement[],
+        // The inset's room is part of the gap to the target.
+        offset: Math.max(0, gap + 8 - Math.max(0, cardInset.value)),
+        environment: placeholder
+      });
+    };
     // One glide for the hole and the card: the card is placed beside where the hole is as it moves, so it travels
-    // with it rather than jumping to the next target ahead of it.
-    const moving = was === null ? undefined : gliding(next.node, was, grownBox(next.node), true);
-    hole.show(shownDim, {
-      anchor: next.node,
-      anchorRect: moving,
-      placement: 'over',
-      offset: gap,
-      environment: placeholder
-    });
-    card.show(inset(cardFor(next.at)), {
-      anchor: next.node,
-      anchorRect: moving,
-      placement: sidesOf(current)[0] as OverlayPlacement,
-      fallbackPlacements: sidesOf(current).slice(1) as readonly OverlayPlacement[],
-      // The inset's room is part of the gap to the target.
-      offset: Math.max(0, gap + 8 - Math.max(0, cardInset.value)),
-      environment: placeholder
-    });
+    // with it rather than jumping to the next target ahead of it. Once there, both are anchored to the target, and
+    // follow it through scrolling and layout.
+    const moving =
+      was === null
+        ? null
+        : gliding(
+            was,
+            () => grownBox(target, gap),
+            () => place(target, undefined)
+          );
+    if (moving === null) place(target, undefined);
+    else place(placeholder!, moving);
   };
 
   // Opened once mounted, as a dialog is, so the overlay inherits the

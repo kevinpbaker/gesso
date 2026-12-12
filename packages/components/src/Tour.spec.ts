@@ -735,6 +735,48 @@ describe('Tour’s card', () => {
     expect(card.y).not.toBe(before);
   });
 
+  it('glides from where the hole was to where the next target is, when that target moves as its step opens', () => {
+    // As HighGuide's brand row reflows once a filter is applied: the next step's chip is drawn, then moves.
+    const first = tourTarget();
+    const second = tourTarget();
+    const above = new BehaviorSubject(140);
+    const designed = defineMotion({ durations: { slow: 1000 }, easings: { standard: linear } });
+    const ui = renderTest(
+      Column(
+        { width: 400, height: 300, padding: 20, provide: [provided(UiEnvironmentKeys.motion, designed)] },
+        Button({ ref: first.ref, width: 100, height: 40, text: 'Compose' }),
+        Column({ height: above }),
+        Button({ ref: second.ref, width: 100, height: 40, text: 'Archive' }),
+        createComponent(Tour, {
+          motion: { glide: { duration: 'slow', easing: 'standard' } },
+          steps: [
+            { target: first, title: 'Write a message' },
+            { target: second, title: 'Clear it away', onEnter: () => above.next(40) }
+          ]
+        })
+      ),
+      { width: 400, height: 300 }
+    );
+    let time = 1000;
+    for (let i = 0; i < 100; i++) ui.frame((time += 16));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Next' }));
+    ui.frame((time += 16));
+    // Archive moved from 200 to 100 as the step opened; the hole starts where it was, around Compose.
+    expect(ui.getLayout(ui.getByRole('button', { name: 'Archive' })).y).toBe(100);
+    expect(ui.getLayout(holeOf(ui.allNodes())).y).toBeCloseTo(12, -1);
+    for (let i = 0; i < 31; i++) ui.frame((time += 16));
+    // Half a second into a second's even glide from 12 to 92: about halfway.
+    const y = ui.getLayout(holeOf(ui.allNodes())).y;
+    expect(y).toBeGreaterThan(40);
+    expect(y).toBeLessThan(65);
+    for (let i = 0; i < 60; i++) ui.frame((time += 16));
+    expect(ui.getLayout(holeOf(ui.allNodes())).y).toBe(92);
+    // Anchored to the target once there, so it follows it.
+    above.next(90);
+    ui.frame((time += 16));
+    expect(ui.getLayout(holeOf(ui.allNodes())).y).toBe(142);
+  });
+
   it('points an arrow at the target from the edge that faces it', () => {
     const { ui } = mount({ arrow: true });
     ui.frame();
