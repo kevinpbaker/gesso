@@ -193,8 +193,11 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
   // The layout root stretches the app root over the canvas. The frame
   // inside it fills that when a height was asked for, so a screen fills
   // it too, and otherwise keeps its content's height, which is then
-  // read off it.
-  const frame = Column(options.height === undefined ? {} : { flex: 1 }, root as UiChild);
+  // read off it. Filling, it is that height and no taller: with its
+  // content as its minimum, a screen taller than the frame was laid out
+  // at its content's height, so nothing in it shrank or clipped to the
+  // frame as it does in the application.
+  const frame = Column(options.height === undefined ? {} : { flex: 1, minHeight: 0 }, root as UiChild);
   let clock!: UiManualFrameClock;
   // The frame's own shell, registered before the runtime would make one, so the tree, which mounts as the
   // runtime is made, reads the scheme asked for from its first frame.

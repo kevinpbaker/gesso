@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   Box,
   Column,
+  Row,
+  percent,
   DefaultImageResolver,
   DefaultSvgResolver,
   LayoutEngine,
@@ -260,6 +262,34 @@ describe('renderFrame', () => {
     });
     expect(frame.height).toBe(800);
     expect(frame.clipped).toBe(false);
+  });
+
+  it('lays a screen taller than the height it is given out at that height, as the application does', async () => {
+    const { createCanvas } = canvases();
+    const boxes = new Map<string, { y: number; height: number }>();
+    const seen = defineModifier<string>({
+      name: 'seen',
+      attach(host, key) {
+        host.own(() => {
+          const box = host.layoutBox();
+          if (box !== null) {
+            boxes.set(key, { y: box.y, height: box.height });
+          }
+        });
+      }
+    });
+    // A screen filling its frame, whose middle takes what room is left and clips what it holds.
+    const screen = Column(
+      { height: percent(100), modifiers: [seen('screen')] },
+      Box({ height: 100 }),
+      Row({ flex: 1, overflow: 'hidden', modifiers: [seen('middle')] }, Column({ flexShrink: 0, width: 100, height: 2000 })),
+      Box({ height: 100, modifiers: [seen('foot')] })
+    );
+    const frame = await renderFrame(screen, { width: 400, height: 800, createCanvas, settleMs: 200 });
+    expect(frame.height).toBe(800);
+    expect(boxes.get('screen')?.height).toBe(800);
+    expect(boxes.get('middle')?.height).toBe(600);
+    expect(boxes.get('foot')?.y).toBe(700);
   });
 
   it('cuts off content taller than the most it grows to, and says so', async () => {
