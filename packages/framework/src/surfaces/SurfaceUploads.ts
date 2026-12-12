@@ -22,6 +22,13 @@ export type SurfaceChange = SurfaceShellUpdate['layers'][number];
  * changed across several tiles shows half old and half new when they
  * are spread over frames. One update's tiles are bounded by the worker,
  * a few new ones a frame (see \`Canvas2DRenderer.paintTiles\`).
+ *
+ * The queues drain on the page's animation frames, which a hidden page
+ * never has, while the worker still draws what changes (an agent's edit,
+ * a mock's own timer). So a queue that grows well past what one frame
+ * takes is compacted (`compact`): pixels a later change replaces are
+ * let go of, and so are changes left with nothing to do. What the
+ * layers show once the queue is drained is the same either way.
  */
 export class SurfaceUploads {
   private readonly tiles: (SurfaceChange | number)[] = [];
@@ -33,6 +40,13 @@ export class SurfaceUploads {
   private layersAt = 0;
   /** The tiles queued or shown, whose drop goes with their changes. */
   private readonly tileIds = new Set<number>();
+  /** How many changes may wait before the queues are compacted again: twice what was left the last time. */
+  private compactAt: number;
+
+  /** \`compactAtLeast\`: fewer changes than this waiting are never compacted (Infinity: never). */
+  constructor(private readonly compactAtLeast = COMPACT_AT_LEAST) {
+    this.compactAt = compactAtLeast;
+  }
 
   /** Something waits. */
   get pending(): boolean {
@@ -61,6 +75,26 @@ export class SurfaceUploads {
   /** What came since is a new update: its tiles go up apart from those before. */
   endUpdate(): void {
     this.update++;
+    if (this.waiting() > this.compactAt) {
+      this.compact();
+    }
+  }
+
+  /** How many changes and drops wait. */
+  private waiting(): number {
+    return this.tiles.length - this.tilesAt + this.layers.length - this.layersAt;
+  }
+
+  /**
+   * Lets go of what waits only to be replaced (see `compacted`), in both
+   * queues, closing the pixels let go of.
+   */
+  private compact(): void {
+    const tiles = compacted(this.tiles, this.tilesAt);
+    keepOnly(this.tileUpdates, this.tilesAt, tiles);
+    keepOnly(this.tiles, this.tilesAt, tiles);
+    keepOnly(this.layers, this.layersAt, compacted(this.layers, this.layersAt));
+    this.compactAt = Math.max(this.compactAtLeast, 2 * this.waiting());
   }
 
   /**
@@ -73,6 +107,10 @@ export class SurfaceUploads {
     budgetMs: number,
     clock: () => number = () => performance.now()
   ): void {
+    // Shown again after a while hidden: what waits is compacted first, so only what shows now goes up.
+    if (this.waiting() > this.compactAtLeast) {
+      this.compact();
+    }
     const start = clock();
     const over = (): boolean => clock() - start > budgetMs;
     const updates = this.tileUpdates;
@@ -87,7 +125,231 @@ export class SurfaceUploads {
       this.layers.length = 0;
       this.layersAt = 0;
     }
+    if (!this.pending) {
+      this.compactAt = this.compactAtLeast;
+    }
   }
+}
+
+/** Fewer changes than this waiting are never compacted: what a frame or two takes as it is. */
+const COMPACT_AT_LEAST = 256;
+
+/** What a later change in a queue does to a layer, as \`compacted\` walks it from the end. */
+interface Later {
+  /** A drop of the layer: everything before it is for a layer about to go. */
+  dropped: boolean;
+  /** Pixels that replace the layer's whole: whole pixels, or a run of bands from the first to the last. */
+  whole: boolean;
+  /** A band's \`last\` seen, its run's first not yet: a run is whole only once both are. */
+  bandsEnd: boolean;
+  /** The parts of its pixels that later regions write: an earlier region inside one is replaced. */
+  regions: { x: number; y: number; width: number; height: number }[];
+  opacity: boolean;
+  /** A later change that places the layer: its place before is replaced. */
+  placed: boolean;
+  /** A later change that hides or places it: whether it was hidden before is replaced. */
+  shown: boolean;
+  /**
+   * What the next later change does to a run of bands still coming in:
+   * ends it (any change with no band and no region, a run's first band, a
+   * drop), writes into it (a region, a band after the first), or nothing
+   * comes. A change that ends a run is let go of only when the next one
+   * ends it too.
+   */
+  run: 'ends' | 'writes' | 'none';
+}
+
+/**
+ * The indexes, from \`at\` on, of the queue's entries still worth
+ * applying, in order: the pixels of a change that a later change replaces
+ * are closed and taken out of it (whole pixels, or a run of bands, replace
+ * every earlier pixel; a region replaces an earlier region inside it), and
+ * a change left with nothing a later one does not set again is dropped.
+ * Drops are always kept. A band's place is taken only with its run's last
+ * band, so a band taken out keeps nothing but its opacity. A change that
+ * would make a layer keeps its tier: one dropped passes its tier on to the
+ * next change of the layer.
+ */
+function compacted(queue: (SurfaceChange | number)[], at: number): number[] {
+  const later = new Map<number, Later>();
+  const laterOf = (id: number): Later => {
+    let found = later.get(id);
+    if (found === undefined) {
+      found = {
+        dropped: false,
+        whole: false,
+        bandsEnd: false,
+        regions: [],
+        opacity: false,
+        placed: false,
+        shown: false,
+        run: 'none'
+      };
+      later.set(id, found);
+    }
+    return found;
+  };
+  /** The tier a dropped change carried, for the next change of its layer: by id. */
+  const tiers = new Map<number, SurfaceChange>();
+  const kept: number[] = [];
+  for (let index = queue.length - 1; index >= at; index--) {
+    const entry = queue[index]!;
+    if (typeof entry === 'number') {
+      later.set(entry, {
+        dropped: true,
+        whole: true,
+        bandsEnd: false,
+        regions: [],
+        opacity: true,
+        placed: true,
+        shown: true,
+        run: 'ends'
+      });
+      kept.push(index);
+      continue;
+    }
+    const state = laterOf(entry.id);
+    const pixels = entry.bitmap;
+    let change = entry;
+    if (
+      pixels !== undefined &&
+      (state.whole || (entry.region !== undefined && inside(regionOf(entry, pixels), state.regions)))
+    ) {
+      pixels.close();
+      // The first band of a run that ends: its place is taken then, so it is kept, as a place alone.
+      change =
+        entry.band === undefined
+          ? withoutPixels(entry)
+          : bandWithoutPixels(entry, entry.band.y === 0 && state.bandsEnd);
+    }
+    // What this change does, for those before it.
+    if (entry.band !== undefined) {
+      state.regions = [];
+      if (entry.band.last) {
+        state.bandsEnd = true;
+      }
+      if (entry.band.y === 0) {
+        state.whole ||= state.bandsEnd;
+        state.bandsEnd = false;
+      }
+    } else if (entry.bitmap !== undefined && entry.region === undefined) {
+      state.whole = true;
+    } else if (entry.bitmap !== undefined && entry.region !== undefined) {
+      state.regions.push(regionOf(entry, entry.bitmap));
+    }
+    const doesNothing =
+      change.bitmap === undefined &&
+      (state.dropped ||
+        ((change.opacity === undefined || state.opacity) &&
+          (change.x === undefined || state.placed) &&
+          (!placesOrHides(change) || state.shown) &&
+          (runOf(change) !== 'ends' || state.run === 'ends')));
+    if (!doesNothing) {
+      state.run = runOf(change);
+    }
+    if (change.opacity !== undefined) {
+      state.opacity = true;
+    }
+    if (change.band === undefined && change.x !== undefined) {
+      state.placed = true;
+    }
+    if (change.band === undefined && placesOrHides(change)) {
+      state.shown = true;
+    }
+    if (doesNothing && !state.dropped) {
+      // The next change of this layer makes it, if this one did.
+      tiers.set(entry.id, entry);
+      continue;
+    }
+    if (doesNothing) {
+      continue;
+    }
+    const passed = tiers.get(entry.id);
+    if (passed !== undefined) {
+      tiers.delete(entry.id);
+    }
+    queue[index] = change;
+    kept.push(index);
+  }
+  kept.reverse();
+  // A tier passed on: to the first change of the layer kept after the one dropped.
+  for (const index of kept) {
+    const entry = queue[index]!;
+    if (typeof entry !== 'number' && tiers.has(entry.id)) {
+      const from = tiers.get(entry.id)!;
+      tiers.delete(entry.id);
+      queue[index] = {
+        ...entry,
+        overlay: from.overlay ?? entry.overlay,
+        floor: from.floor ?? entry.floor,
+        live: from.live ?? entry.live
+      };
+    }
+  }
+  return kept;
+}
+
+/** Keeps of \`list\` what is before \`at\` and the entries at \`kept\`, ascending and from \`at\` on, in order. */
+function keepOnly<T>(list: T[], at: number, kept: readonly number[]): void {
+  let to = at;
+  for (const index of kept) {
+    list[to++] = list[index]!;
+  }
+  list.length = to;
+}
+
+function regionOf(change: SurfaceChange, pixels: ImageBitmap): { x: number; y: number; width: number; height: number } {
+  return { x: change.region!.x, y: change.region!.y, width: pixels.width, height: pixels.height };
+}
+
+function inside(
+  part: { x: number; y: number; width: number; height: number },
+  wholes: readonly { x: number; y: number; width: number; height: number }[]
+): boolean {
+  return wholes.some(
+    whole =>
+      part.x >= whole.x &&
+      part.y >= whole.y &&
+      part.x + part.width <= whole.x + whole.width &&
+      part.y + part.height <= whole.y + whole.height
+  );
+}
+
+/** What a change does to a run of bands still coming in (see \`Later.run\`). */
+function runOf(change: SurfaceChange): 'ends' | 'writes' {
+  if (change.band !== undefined) {
+    return change.band.y === 0 ? 'ends' : 'writes';
+  }
+  return change.region === undefined ? 'ends' : 'writes';
+}
+
+function placesOrHides(change: SurfaceChange): boolean {
+  return change.hidden === true || change.x !== undefined;
+}
+
+/** A change without its pixels: its place, opacity and whether it is hidden still apply. A region stays, so it lets a run of bands be. */
+function withoutPixels(change: SurfaceChange): SurfaceChange {
+  const { bitmap: _bitmap, ...rest } = change;
+  return rest as SurfaceChange;
+}
+
+/**
+ * A band without its pixels: its opacity is left, and the place of the
+ * first band of a run that ends (\`placed\`), which it takes with its last
+ * band. Of a run that never ends, the place is never taken.
+ */
+function bandWithoutPixels(change: SurfaceChange, placed: boolean): SurfaceChange {
+  return {
+    id: change.id,
+    surface: change.surface,
+    ...(placed && change.x !== undefined
+      ? { x: change.x, y: change.y, width: change.width, height: change.height }
+      : {}),
+    ...(change.opacity === undefined ? {} : { opacity: change.opacity }),
+    ...(change.overlay === undefined ? {} : { overlay: change.overlay }),
+    ...(change.floor === undefined ? {} : { floor: change.floor }),
+    ...(change.live === undefined ? {} : { live: change.live })
+  } as SurfaceChange;
 }
 
 /**
