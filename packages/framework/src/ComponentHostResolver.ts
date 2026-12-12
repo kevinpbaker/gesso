@@ -48,17 +48,23 @@ export class ComponentHostResolver implements ComponentResolver {
   }
 
   release(anchorId: string): void {
+    this.retire(anchorId)?.();
+  }
+
+  retire(anchorId: string): (() => void) | null {
     const host = this.hosts.get(anchorId);
     if (host === undefined) {
       // Not every Fragment is a component anchor; observable children
       // use them too.
-      return;
+      return null;
     }
     this.hosts.delete(anchorId);
     // A host queued for mounting but removed within the same pass must
     // never receive onMount().
-    this.pendingMounts = this.pendingMounts.filter(pending => pending !== host);
-    host.dispose();
+    if (this.pendingMounts.length > 0) {
+      this.pendingMounts = this.pendingMounts.filter(pending => pending !== host);
+    }
+    return () => host.dispose();
   }
 
   flushMounts(): void {

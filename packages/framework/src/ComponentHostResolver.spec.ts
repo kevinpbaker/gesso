@@ -1,7 +1,7 @@
 import { BehaviorSubject, Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   UiGraph,
@@ -417,6 +417,81 @@ describe('ComponentHostResolver', () => {
   });
 
   describe('components inside observable children', () => {
+    describe('a list of hundreds taken away at once', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      const labels = Array.from({ length: 1000 }, (_, at) => `item ${at}`);
+      const items = () => labels.map(label => item(label) as unknown as UiElement);
+
+      it('leaves the tree at once and is let go a slice at a time', () => {
+        vi.useFakeTimers();
+        const { builder, resolver, graph } = createHarness();
+        const items$ = new BehaviorSubject<UiElement[]>(items());
+        const column = builder.build(Column(items$ as unknown as UiChild));
+
+        items$.next([]);
+
+        expect(textsInOrder(column)).toEqual([]);
+        expect(resolver.size).toBe(0);
+        // The first of them as they go, as a small removal is; the rest wait.
+        expect(unmountedLabels.length).toBeGreaterThan(0);
+        expect(unmountedLabels.length).toBeLessThan(labels.length);
+        expect(graph.teardown.pending).toBeGreaterThan(0);
+
+        vi.runAllTimers();
+
+        expect(graph.teardown.pending).toBe(0);
+        expect([...unmountedLabels].sort()).toEqual([...labels].sort());
+      });
+
+      it('lets the same ids anchor new components before the old ones are let go', () => {
+        vi.useFakeTimers();
+        const { builder, resolver } = createHarness();
+        const items$ = new BehaviorSubject<UiElement[]>(items());
+        const column = builder.build(Column(items$ as unknown as UiChild));
+
+        items$.next([]);
+        items$.next(items());
+        vi.runAllTimers();
+
+        expect(resolver.size).toBe(labels.length);
+        expect(textsInOrder(column)).toEqual(labels);
+        expect(mountedLabels).toHaveLength(labels.length * 2);
+      });
+
+      it('lets go of everything left when the graph is disposed', () => {
+        vi.useFakeTimers();
+        const { builder, graph } = createHarness();
+        const items$ = new BehaviorSubject<UiElement[]>(items());
+        builder.build(Column(items$ as unknown as UiChild));
+
+        items$.next([]);
+        graph.disconnectAll();
+
+        expect(graph.teardown.pending).toBe(0);
+        expect(unmountedLabels).toHaveLength(labels.length);
+      });
+
+      it('drops what a removed node’s binding emits until it is unsubscribed', () => {
+        vi.useFakeTimers();
+        const { builder } = createHarness();
+        const word$ = new BehaviorSubject('first');
+        const texts$ = new BehaviorSubject<UiElement[]>(labels.map(label => Text({ key: label, text: word$ }) as UiElement));
+        const column = builder.build(Column(texts$ as unknown as UiChild));
+        const kept = getLayoutChildren(column).at(-1)!;
+
+        texts$.next([]);
+        word$.next('second');
+
+        expect(kept.getProperty('text')).toBe('first');
+        expect(word$.observed).toBe(true);
+        vi.runAllTimers();
+        expect(word$.observed).toBe(false);
+      });
+    });
+
     it('mounts a component emitted by an observable child', () => {
       const { builder } = createHarness();
       const items$ = new BehaviorSubject<UiElement[]>([]);

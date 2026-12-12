@@ -270,6 +270,15 @@ declare class DirtyNodeSet {
   drainInto(buffer: UiNode[]): number;
   clear(): void;
 }
+declare class UiTeardown {
+  private queue;
+  private next;
+  private timer;
+  add(release: () => void): void;
+  get pending(): number;
+  flush(): void;
+  private readonly slice;
+}
 declare enum UiEventType {
   PointerDown = "pointerdown",
   PointerUp = "pointerup",
@@ -474,6 +483,7 @@ declare function isUiElement(value: unknown): value is UiElement;
 interface ComponentResolver {
   resolve(element: ComponentLikeElement, anchorId: string, anchor?: UiNode): UiChild;
   release(anchorId: string): void;
+  retire?(anchorId: string): (() => void) | null;
   flushMounts(): void;
 }
 type FocusSource = 'pointer' | 'keyboard' | 'program';
@@ -1599,6 +1609,7 @@ declare class UiGraphBuilder {
   private readonly modifiers;
   private nextChildrenBindingId;
   private reconcileDepth;
+  private removedInPass;
   private readonly reconciling;
   private readonly deferredChildren;
   private readonly components;
@@ -1654,9 +1665,11 @@ declare class UiChildrenBinding {
   private readonly graph;
   private readonly builder;
   private subscription;
+  private retired;
   constructor(id: ChildrenBindingId, parentId: NodeId, fragmentId: NodeId, observable: Observable<UiChild | readonly UiChild[]>, graph: UiGraph, builder: UiGraphBuilder);
   connect(): void;
   disconnect(): void;
+  retire(): void;
   private failure;
   private handleValue;
 }
@@ -1672,6 +1685,7 @@ declare class UiEventBinding {
 declare class UiGraph {
   constructor();
   private readonly nodes;
+  readonly teardown: UiTeardown;
   private readonly dirtyNodes;
   private dirtyListener;
   private nodeRemovedListener;
@@ -1691,13 +1705,15 @@ declare class UiGraph {
   createNode(id: NodeId, type: UiNodeType): UiNode;
   appendChild(parent: UiNode, child: UiNode): void;
   insertBefore(parent: UiNode, child: UiNode, reference: UiNode | null): void;
-  removeNode(node: UiNode): void;
+  removeNode(node: UiNode, later?: boolean): void;
   moveWithin(child: UiNode, reference: UiNode | null): void;
   detachNode(node: UiNode): void;
   getBindingForProperty(node: UiNode, property: NodeProperty): UiBinding<unknown> | undefined;
   bind(node: UiNode, property: NodeProperty, observable: Observable<unknown>, dirtyFlags: DirtyFlags): UiBinding<unknown>;
   unbind(binding: UiBinding<unknown>): void;
   unbindNode(node: UiNode): void;
+  private retireNode;
+  private retireChildren;
   handleBindingError(binding: UiBinding<unknown>, error: unknown): void;
   handleModifierError(name: string, node: UiNode, phase: 'attach' | 'update' | 'detach', error: unknown): void;
   getBindingsForNode(node: UiNode): UiBinding<unknown>[];
@@ -1755,11 +1771,13 @@ declare class UiBinding<T> {
   constructor(id: BindingId, node: UiNode, property: NodeProperty, observable: Observable<T>, graph: UiGraph, dirtyFlags: DirtyFlags);
   get nodeId(): NodeId;
   private subscription;
+  private retired;
   private currentValue;
   private emissions;
   private lastEmittedAt;
   connect(): void;
   disconnect(): void;
+  retire(): void;
   connected(): boolean;
   value(): T;
   emissionCount(): number;
@@ -5836,6 +5854,7 @@ export {
   UiSpacing,
   UiSpannedText,
   UiSurfaceHover,
+  UiTeardown,
   UiTextBackgroundPadding,
   UiTextChangeEvent,
   UiTextDecoration,
@@ -6920,6 +6939,7 @@ import {
   UiSpacing,
   UiSpannedText,
   UiSurfaceHover,
+  UiTeardown,
   UiTextBackgroundPadding,
   UiTextChangeEvent,
   UiTextDecoration,
@@ -8018,6 +8038,7 @@ export {
   UiSpringToken,
   UiSubgridAxis,
   UiSurfaceHover,
+  UiTeardown,
   UiTextAlign,
   UiTextBackgroundPadding,
   UiTextChangeEvent,

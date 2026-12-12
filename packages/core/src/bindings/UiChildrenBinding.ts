@@ -19,6 +19,9 @@ export type ChildrenBindingId = number;
 export class UiChildrenBinding {
   private subscription: Subscription | null = null;
 
+  /** Its fragment was removed: a list it is sent until it is disconnected (`UiTeardown`) is dropped. */
+  private retired = false;
+
   constructor(
     public readonly id: ChildrenBindingId,
     public readonly parentId: NodeId,
@@ -53,6 +56,15 @@ export class UiChildrenBinding {
   }
 
   /**
+   * Stops it building under its fragment, which was removed; it is
+   * disconnected later, a slice at a time. Its fragment's id may already
+   * be another node's.
+   */
+  retire(): void {
+    this.retired = true;
+  }
+
+  /**
    * What went wrong first, then where it is written, then the node ids.
    * The ids are paths from the root and run long in a deep tree; a log
    * line cut to its first few hundred characters must still say what
@@ -71,6 +83,9 @@ export class UiChildrenBinding {
   }
 
   private handleValue(value: UiChild | readonly UiChild[]): void {
+    if (this.retired) {
+      return;
+    }
     const definitions = Array.isArray(value) ? (value as readonly UiChild[]) : [value as UiChild];
     const fragment = this.graph.requireNode(this.fragmentId);
     // The same list again (an empty one, or one keyed as before) leaves

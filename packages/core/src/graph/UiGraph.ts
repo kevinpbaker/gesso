@@ -3,6 +3,7 @@ import { removeDeclaredProperty, writeDeclaredProperty } from './UiPropertyOverr
 import { DirtyNodeSet } from './DirtyNodeSet';
 import { type NodeId, type NodeProperty, UiNode } from './UiNode';
 import { UiNodeType } from './UiNodeType';
+import { UiTeardown } from './UiTeardown';
 import { type BindingId, UiBinding } from '../bindings/UiBinding';
 import type { UiChildrenBinding } from '../bindings/UiChildrenBinding';
 import type { UiEventBinding } from '../bindings/UiEventBinding';
@@ -32,6 +33,9 @@ export class UiGraph {
   }
 
   private readonly nodes = new Map<NodeId, UiNode>();
+
+  /** What removed subtrees still have to let go of, let go a slice at a time. */
+  public readonly teardown = new UiTeardown();
 
   /**
    * Nodes that are roots of invalidated regions.
@@ -196,7 +200,12 @@ export class UiGraph {
     this.inheritEnvironment(child);
   }
 
-  public removeNode(node: UiNode): void {
+  /**
+   * Removes a node and everything under it. With `later`, the bindings
+   * are retired at once, so nothing they emit reaches the graph, and
+   * unsubscribed in a later slice (`teardown`).
+   */
+  public removeNode(node: UiNode, later = false): void {
     const parent = node.parent;
     // Remove the whole subtree, not just the node itself: a
     // detached child would otherwise stay indexed with stale
@@ -206,9 +215,15 @@ export class UiGraph {
     while (stack.length > 0) {
       const current = stack.pop()!;
       removed.push(current);
-      // First stop all reactive subscriptions.
-      this.unbindNode(current);
-      this.unbindChildren(current);
+      // First stop all reactive subscriptions reaching the graph: at
+      // once, or, `later`, retired now and unsubscribed in a slice.
+      if (later) {
+        this.retireNode(current);
+        this.retireChildren(current);
+      } else {
+        this.unbindNode(current);
+        this.unbindChildren(current);
+      }
       this.unbindEvents(current);
       // Remove it from the node index.
       this.nodes.delete(current.id);
@@ -381,6 +396,35 @@ export class UiGraph {
     }
   }
 
+  /** As `unbindNode`, but what unsubscribing costs is paid later, in `teardown`. */
+  private retireNode(node: UiNode): void {
+    const byProperty = this.nodeBindings.get(node);
+    if (byProperty === undefined) {
+      return;
+    }
+    this.nodeBindings.delete(node);
+    for (const binding of byProperty.values()) {
+      binding.retire();
+      this.bindings.delete(binding.id);
+    }
+    this.teardown.add(() => {
+      for (const binding of byProperty.values()) {
+        binding.disconnect();
+      }
+    });
+  }
+
+  /** As `unbindChildren`, but what unsubscribing costs is paid later, in `teardown`. */
+  private retireChildren(node: UiNode): void {
+    const binding = this.childrenBindings.get(node);
+    if (binding === undefined) {
+      return;
+    }
+    binding.retire();
+    this.childrenBindings.delete(node);
+    this.teardown.add(() => binding.disconnect());
+  }
+
   public handleBindingError(binding: UiBinding<unknown>, error: unknown): void {
     console.error(`UI binding ${binding.id} failed ` + `(${binding.nodeId}.${binding.property})`, error);
     this.unbind(binding);
@@ -467,6 +511,7 @@ export class UiGraph {
    * stream subscribed, and through it the graph and every node in it.
    */
   public disconnectAll(): void {
+    this.teardown.flush();
     for (const binding of this.bindings.values()) {
       binding.disconnect();
     }

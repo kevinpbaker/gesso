@@ -195,6 +195,13 @@ interface UnkeyedMatchState {
 }
 
 /**
+ * How many nodes one reconcile pass removes as it goes before the rest
+ * are let go in slices (`UiTeardown`). A dialog or a menu is far fewer;
+ * a group of frames switched away on a board is thousands.
+ */
+const SLICE_AFTER_NODES = 500;
+
+/**
  * Converts declarative UiElements into runtime UiNodes.
  *
  * The builder is intentionally separated from UiGraph.
@@ -236,6 +243,8 @@ export class UiGraphBuilder {
    * subtree rather than a half-reconciled one.
    */
   private reconcileDepth = 0;
+  /** Nodes the outermost pass on the stack has removed so far: past `SLICE_AFTER_NODES`, the rest are let go in slices. */
+  private removedInPass = 0;
   /** Fragments whose pass is on the stack, and the emissions they must run afterwards. */
   private readonly reconciling = new Set<UiNode>();
   private readonly deferredChildren = new Map<UiNode, readonly UiChild[]>();
@@ -320,6 +329,9 @@ export class UiGraphBuilder {
       return { nodes: this.collectChildren(parent), changed: false };
     }
     this.reconciling.add(parent);
+    if (this.reconcileDepth === 0) {
+      this.removedInPass = 0;
+    }
     this.reconcileDepth++;
     let result: { nodes: UiNode[]; changed: boolean };
     try {
@@ -583,14 +595,30 @@ export class UiGraphBuilder {
    * can never outlive the nodes it produced. Hosts are released from
    * the outside in: a parent component's onUnmount runs before its
    * children's, matching the order in which the subtree is leaving.
+   *
+   * Past the first `SLICE_AFTER_NODES` nodes a pass removes, each host
+   * still leaves at once, but its disposal, `onUnmount` included, runs
+   * in a later slice (UiTeardown), as does unsubscribing the bindings: a
+   * small removal (a dialog closing) is taken down as it goes, a large
+   * one (a board of hundreds of frames) does not stop a frame for it.
    */
   private removeSubtree(node: UiNode): void {
     const resolver = this.components;
     const stack: UiNode[] = [node];
     while (stack.length > 0) {
       const current = stack.pop()!;
+      this.removedInPass++;
       if (resolver !== undefined && current.type === UiNodeType.Fragment) {
-        resolver.release(current.id);
+        // Its host leaves now; disposing it, which is most of what taking
+        // a large tree down costs, waits for a slice (UiTeardown).
+        if (resolver.retire === undefined || this.removedInPass <= SLICE_AFTER_NODES) {
+          resolver.release(current.id);
+        } else {
+          const dispose = resolver.retire(current.id);
+          if (dispose !== null) {
+            this.graph.teardown.add(dispose);
+          }
+        }
       }
       const ref = this.refs.get(current);
       if (ref !== undefined) {
@@ -614,7 +642,7 @@ export class UiGraphBuilder {
         stack.push(child);
       }
     }
-    this.graph.removeNode(node);
+    this.graph.removeNode(node, this.removedInPass > SLICE_AFTER_NODES);
   }
 
   /**

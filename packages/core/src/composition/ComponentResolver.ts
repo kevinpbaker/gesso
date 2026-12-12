@@ -40,6 +40,16 @@ export interface ComponentResolver {
   release(anchorId: string): void;
 
   /**
+   * As `release`, in two halves: the host owning `anchorId` leaves at
+   * once, so the id can anchor another, and what disposing it costs
+   * (its `onUnmount`, and what it owns) is returned to run later. Null
+   * for an id no host owns.
+   *
+   * Optional: without it, the builder calls `release`.
+   */
+  retire?(anchorId: string): (() => void) | null;
+
+  /**
    * Invokes onMount() for every host mounted during the reconcile
    * pass that just completed.
    *

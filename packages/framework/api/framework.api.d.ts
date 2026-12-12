@@ -1970,6 +1970,7 @@ declare class ComponentHostResolver implements ComponentResolver {
   constructor(services?: ServiceRegistry, channels?: ChannelRegistry);
   resolve(element: ComponentLikeElement, anchorId: string, anchor?: UiNode): UiChild;
   release(anchorId: string): void;
+  retire(anchorId: string): (() => void) | null;
   flushMounts(): void;
   dispose(): void;
   get size(): number;

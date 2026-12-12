@@ -29,6 +29,9 @@ export class UiBinding<T> {
 
   private subscription: Subscription | null = null;
 
+  /** Its node was removed: what it emits until it is disconnected (`UiTeardown`) is dropped. */
+  private retired = false;
+
   private currentValue!: T;
 
   /**
@@ -59,6 +62,9 @@ export class UiBinding<T> {
     }
     this.subscription = this.observable.subscribe({
       next: value => {
+        if (this.retired) {
+          return;
+        }
         this.currentValue = value;
         this.emissions++;
         this.lastEmittedAt = turnNow();
@@ -77,6 +83,11 @@ export class UiBinding<T> {
   disconnect(): void {
     this.subscription?.unsubscribe();
     this.subscription = null;
+  }
+
+  /** Stops it reaching its node, which was removed; it is disconnected later, a slice at a time. */
+  retire(): void {
+    this.retired = true;
   }
 
   /**
