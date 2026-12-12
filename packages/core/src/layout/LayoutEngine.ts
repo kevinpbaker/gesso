@@ -3213,10 +3213,17 @@ export class LayoutEngine {
         // not have visible overflow, so CSS gives them no automatic
         // minimum; everything else keeps its min-content size.
         // An editable is a field, not a label: it shrinks to what the
-        // row gives it and its text scrolls or wraps inside.
+        // row gives it and its text scrolls or wraps inside. A box whose
+        // `overflow` is hidden, scroll or auto clips what it holds, so it
+        // takes the room its line gives it and cuts its content there,
+        // as a flex item with `overflow: hidden` does in CSS.
+        const overflow = child.properties.get('overflow');
         const clips =
           child.type === UiNodeType.ScrollView ||
           child.type === UiNodeType.EditableText ||
+          overflow === 'hidden' ||
+          overflow === 'scroll' ||
+          overflow === 'auto' ||
           child.properties.get('textOverflow') === 'ellipsis' ||
           this.numberProp(child, 'maxLines') !== undefined;
         const contentSuggestion = clips ? 0 : row ? cRec.minContentWidth : cRec.minContentHeight;
