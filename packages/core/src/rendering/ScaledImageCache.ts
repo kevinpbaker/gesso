@@ -260,7 +260,14 @@ export class ScaledImageCache {
       // source pixel. That is dearer, but this draw runs once per size
       // and is then reused for every frame, which is the trade the
       // cache exists to make.
-      context.imageSmoothingQuality = 'high';
+      //
+      // A copy that shrinks on neither axis skips no source pixel, so
+      // it is made at 'low': a little softer than 'high', and a third
+      // of its cost. In a worker, 576x324 enlarged to 1312x738 took
+      // 16.1ms at 'high' and 4.7ms at 'low' in Chrome, 26ms and 9ms in
+      // WebKitGTK; in a Mockz editor, enlarged copies were 303ms of
+      // the 875ms spent on copies (2026-12-12).
+      context.imageSmoothingQuality = width >= source.width && height >= source.height ? 'low' : 'high';
       context.drawImage(source, 0, 0, width, height);
       return surface.transferToImageBitmap();
     } catch {

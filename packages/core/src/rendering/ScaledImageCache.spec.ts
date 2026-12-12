@@ -75,6 +75,32 @@ describe('ScaledImageCache', () => {
     expect(qualities).toEqual(['high']);
   });
 
+  it('enlarges at low quality, which skips no source pixel, and shrinks at high', () => {
+    const qualities: (ImageSmoothingQuality | undefined)[] = [];
+    const cache = new ScaledImageCache((width, height) => {
+      const context: { imageSmoothingQuality?: ImageSmoothingQuality; drawImage(): void } = {
+        drawImage() {
+          qualities.push(context.imageSmoothingQuality);
+        }
+      };
+      return { width, height, getContext: () => context, transferToImageBitmap: () => bitmap(width, height) };
+    });
+    const source = bitmap(576, 324);
+
+    for (const [width, height] of [
+      [1312, 738],
+      [576, 738],
+      [1312, 200],
+      [288, 162]
+    ] as const) {
+      cache.resolve(source, width, height);
+      cache.resolve(source, width, height);
+    }
+
+    // Larger both ways, taller only, wider but shorter, smaller.
+    expect(qualities).toEqual(['low', 'low', 'high', 'high']);
+  });
+
   it('reuses the copy for as long as the size holds', () => {
     const { create, copies } = factory();
     const cache = new ScaledImageCache(create);
