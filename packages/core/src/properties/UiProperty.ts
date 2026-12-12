@@ -1895,7 +1895,9 @@ export const UiProperties = {
    * whatever its clocks and streams write; it is shown as it last was,
    * which with `rasterize` is one copy of its pixels. It catches up on
    * the frame it can be read again. `true` holds it only out of view.
-   * See `UiGraph.hold`.
+   * Under an invisible node (`visible` false: a board under a player)
+   * it keeps where it stood, held or not, until that node is shown, and
+   * is judged again then. See `UiGraph.hold`.
    */
   holdUnseen: defineProperty<UiHoldUnseen | undefined>({
     name: 'holdUnseen',

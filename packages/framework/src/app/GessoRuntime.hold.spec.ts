@@ -20,7 +20,12 @@ import { mockCanvas, mountRuntime } from './RuntimeTestUtils';
  * over one frame, a live screen whose text a clock writes. A board holds
  * hundreds of them; most are out of view, or drawn too small to read.
  */
-function mounted(view: { x: number; scale: number }, onChange?: (state: UiHoldState) => void, hold?: boolean) {
+function mounted(
+  view: { x: number; scale: number },
+  onChange?: (state: UiHoldState) => void,
+  hold?: boolean,
+  shown?: BehaviorSubject<boolean>
+) {
   const camera = new BehaviorSubject(view);
   const ticks = new BehaviorSubject('tick 0');
   const transform = new BehaviorSubject({ translateX: view.x, translateY: 0, scaleX: view.scale, scaleY: view.scale });
@@ -31,7 +36,7 @@ function mounted(view: { x: number; scale: number }, onChange?: (state: UiHoldSt
     Box(
       { width: 800, height: 600, overflow: 'hidden', position: 'relative' },
       Box(
-        { position: 'absolute', left: 0, top: 0, transform },
+        { position: 'absolute', left: 0, top: 0, transform, visible: shown ?? true },
         Box(
           { label: 'frame', width: 390, height: 844, holdUnseen: { belowScale: 0.25, onChange, hold } },
           Text({ text: ticks })
@@ -193,6 +198,31 @@ describe('holdUnseen onChange', () => {
     mountedFrame(mount.clock);
     expect(frame.hold).toBeNull();
     expect(texts()).toBe(1);
+  });
+
+  it('keeps where it stood while under a hidden node, and is judged again once that is shown', () => {
+    // A design tool's board under its player: laid out and moved, as the player's own layout goes on over it, and
+    // nothing of it drawn, so nothing about it can be read until the player closes.
+    const told: UiHoldState[] = [];
+    const shown = new BehaviorSubject(true);
+    const { frame, camera, clock } = mounted({ x: 0, scale: 1 }, state => told.push(state), undefined, shown);
+    shown.next(false);
+    mountedFrame(clock);
+    camera.next({ x: 5000, scale: 0.1 });
+    mountedFrame(clock);
+    expect(told).toEqual(['seen']);
+    expect(frame.hold).toBeNull();
+    // Shown again on a frame that lays nothing out.
+    shown.next(true);
+    mountedFrame(clock);
+    expect(told).toEqual(['seen', 'away']);
+    expect(frame.hold).not.toBeNull();
+  });
+
+  it('is told where it starts under a hidden node, once', () => {
+    const told: UiHoldState[] = [];
+    mounted({ x: 5000, scale: 1 }, state => told.push(state), undefined, new BehaviorSubject(false));
+    expect(told).toEqual(['away']);
   });
 
   it('reports a throw and goes on', () => {

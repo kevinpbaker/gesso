@@ -680,6 +680,14 @@ export class GessoRuntime {
   private framesFailed = 0;
   /** Nodes that declare `holdUnseen`, as frames have found them, and where each was last told it stands (null: not yet); see `updateHolds`. */
   private readonly holdable = new Map<UiNode, UiHoldState | null>();
+  /**
+   * Nodes that declare `holdUnseen` found under an invisible node, by that node: they keep where they stood until it
+   * is shown, and are not walked meanwhile. A node keeps its parent for life (`UiGraph.insertBefore` takes only one
+   * without), so it stays under it until then. See `updateHolds`.
+   */
+  private readonly hiddenHolds = new Map<UiNode, UiNode>();
+  /** The invisible nodes in `hiddenHolds`: showing one, or taking it away, asks for a pass of its own. */
+  private readonly holdHiders = new Set<UiNode>();
   /** Nodes that declare `pictureListener`, and the picture each was last told of; see `updatePictures`. */
   private readonly pictured = new Map<UiNode, number | undefined | 'gone'>();
 
@@ -4826,6 +4834,18 @@ export class GessoRuntime {
     );
   }
 
+  /** `node` or its nearest ancestor that is invisible, or null for none, remembered in `known` for the pass. */
+  private hiddenBy(node: UiNode, known: Map<UiNode, UiNode | null>): UiNode | null {
+    const seen = known.get(node);
+    if (seen !== undefined) {
+      return seen;
+    }
+    const hider =
+      node.properties.get('visible') === false ? node : node.parent === null ? null : this.hiddenBy(node.parent, known);
+    known.set(node, hider);
+    return hider;
+  }
+
   /**
    * Holds each subtree that declares `holdUnseen` while it cannot be
    * read, and lets it go on the frame it can (see `UiGraph.hold`).
@@ -4834,7 +4854,8 @@ export class GessoRuntime {
    * is only ever held once it has been laid out and painted, so what is
    * kept of it is what it showed, and one let go catches up on the next
    * frame, which its own marks arm. Only frames that moved or laid
-   * something out can change the answer, so the rest pay nothing.
+   * something out can change the answer, so the rest pay nothing; a
+   * subtree under an invisible node keeps its answer until that is shown.
    */
   private updateHolds(frame: UiFrame, laidOut: boolean): void {
     let found = false;
@@ -4849,9 +4870,24 @@ export class GessoRuntime {
         found = true;
       }
     }
-    if (this.holdable.size === 0 || (!laidOut && !found)) {
+    // A node that hid held ones shown again, or gone: what was under it is judged again, on a frame that may lay
+    // nothing out, as showing it does not.
+    let shownAgain = false;
+    for (const hider of this.holdHiders) {
+      if (hider.properties.get('visible') !== false || this.graph.getNode(hider.id) !== hider) {
+        shownAgain = true;
+        break;
+      }
+    }
+    if (this.holdable.size === 0 || (!laidOut && !found && !shownAgain)) {
       return;
     }
+    if (shownAgain) {
+      this.hiddenHolds.clear();
+      this.holdHiders.clear();
+    }
+    /** Each node's nearest invisible node, itself or above it, or null; worked out once a pass for all of them. */
+    const hiders = new Map<UiNode, UiNode | null>();
     // Told after the walk, which the app's answer (unmounting what is held) would otherwise change under it.
     let told: { tell: (state: UiHoldState) => void; state: UiHoldState }[] | undefined;
     // Every held node's ancestors' way to the screen, worked out once for all of them: a board's frames share
@@ -4862,6 +4898,20 @@ export class GessoRuntime {
       if (how === undefined || this.graph.getNode(node.id) !== node) {
         this.graph.release(node);
         this.holdable.delete(node);
+        this.hiddenHolds.delete(node);
+        continue;
+      }
+      if (this.hiddenHolds.has(node)) {
+        continue;
+      }
+      // Under an invisible node it is not drawn, so nothing about where it stands can be read: it keeps what it was
+      // told until that is shown. A design tool's board under its player is thousands of frames, laid out on every
+      // frame of the player's, and walked to the screen on each it cost the player most of every frame. Found once,
+      // it is passed over until then (`hiddenHolds`). One not told yet is told where it starts, as anywhere.
+      const hider = was === null ? null : this.hiddenBy(node, hiders);
+      if (hider !== null) {
+        this.hiddenHolds.set(node, hider);
+        this.holdHiders.add(hider);
         continue;
       }
       const rec = this.engine.recordFor(node);
