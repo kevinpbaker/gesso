@@ -108,8 +108,18 @@ export class TextRasterCache {
     this.entries.forEach(this.dropIdle);
   }
 
+  /**
+   * Text that left the tree goes at the next sweep, whenever it was last
+   * drawn: its node is out of every frame from now on, and its entry, a
+   * canvas and a 2D context of its own, kept the node and what hangs from
+   * it. A group switch on a board takes thousands of labels out at once,
+   * and a frame is counted only when one is drawn, so an editor at rest
+   * after it kept them all (4,300 kept, 2,900 of them gone, after three
+   * switches). A removed node has no parent; the root, which has none
+   * either, draws no text.
+   */
   private readonly dropIdle = (entry: TextRaster, node: UiNode): void => {
-    if (this.frame - entry.used > IDLE_FRAMES) {
+    if (node.parent === null || this.frame - entry.used > IDLE_FRAMES) {
       this.drop(node, entry);
     }
   };
@@ -130,8 +140,8 @@ export class TextRasterCache {
    * Draws a node's text from the cache, drawing it into the cache first
    * when what it holds is out of date. False when the text should be
    * drawn directly: a context that cannot say where it draws, one that
-   * rotates or skews, text too large to keep, or text that changes too
-   * often to be worth keeping.
+   * rotates or skews, text too large to keep or too small to be worth a
+   * canvas, or text that changes too often to be worth keeping.
    */
   draw(ctx: Canvas2DContext, node: UiNode, box: LayoutBox, paint: PaintState, measurer: TextMeasurer): boolean {
     const m = ctx.getTransform?.();
@@ -139,6 +149,16 @@ export class TextRasterCache {
       return false;
     }
     let entry = this.entries.get(node);
+    // Text a few device pixels high (a board's labels zoomed far out) is
+    // drawn directly: its glyphs cost next to nothing, and a canvas and a
+    // 2D context of its own cost about 30 KB each in Chrome, whatever its
+    // size. A zoomed-out board kept thousands of them, 4 by 4 pixels.
+    if (paint.fontSize * m.d < MIN_FONT_PIXELS) {
+      if (entry !== undefined) {
+        this.drop(node, entry);
+      }
+      return false;
+    }
     if (entry !== undefined && entry.directUntil > this.frame) {
       entry.used = this.frame;
       this.stats.direct++;
@@ -472,6 +492,8 @@ const INK_MARGIN = 0.5;
 const SAME_PLACE = 1 / 256;
 /** The largest single piece of text kept: a few screens of a long paragraph. */
 const MAX_ENTRY_PIXELS = 4_000_000;
+/** Text with a font smaller than this many device pixels is drawn directly, never kept. */
+const MIN_FONT_PIXELS = 6;
 /** Everything kept, at most: about 128 MB. */
 const MAX_PIXELS = 32_000_000;
 /** Frames text is kept for without being drawn: about two seconds at 60 Hz. */

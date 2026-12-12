@@ -220,4 +220,50 @@ describe('TextRasterCache', () => {
     }
     expect(canvases[0]!.width).toBe(0);
   });
+
+  it('lets go of text whose node left the tree at the next sweep, long before it would idle out', () => {
+    const parent = {} as UiNode;
+    const placed = { parent } as unknown as UiNode;
+    cache.beginFrame();
+    frame.setTransform(2, 0, 0, 2, 0, 0);
+    expect(cache.draw(frame, placed, box, paint, measurer)).toBe(true);
+    cache.endFrame();
+    (placed as { parent: UiNode | null }).parent = null;
+    for (let k = 0; k < 30; k++) {
+      cache.beginFrame();
+      cache.endFrame();
+    }
+    expect(canvases[0]!.width).toBe(0);
+  });
+
+  it('keeps text in the tree that was drawn lately', () => {
+    const placed = { parent: {} as UiNode } as unknown as UiNode;
+    cache.beginFrame();
+    frame.setTransform(2, 0, 0, 2, 0, 0);
+    cache.draw(frame, placed, box, paint, measurer);
+    cache.endFrame();
+    for (let k = 0; k < 30; k++) {
+      cache.beginFrame();
+      cache.endFrame();
+    }
+    expect(canvases[0]!.width).toBeGreaterThan(0);
+  });
+
+  it('draws text a few device pixels high directly, with no canvas of its own', () => {
+    cache.beginFrame();
+    // 14 px text on a board zoomed out to 20%, at device scale 2: 5.6 device pixels.
+    frame.setTransform(0.4, 0, 0, 0.4, 0, 0);
+    expect(cache.draw(frame, node, box, paint, measurer)).toBe(false);
+    cache.endFrame();
+    expect(canvases).toHaveLength(0);
+  });
+
+  it('lets go of text it kept once the text is zoomed out too small to keep', () => {
+    expect(drawFrame()).toBe(true);
+    cache.beginFrame();
+    frame.setTransform(0.4, 0, 0, 0.4, 0, 0);
+    expect(cache.draw(frame, node, box, paint, measurer)).toBe(false);
+    cache.endFrame();
+    expect(canvases[0]!.width).toBe(0);
+  });
 });
