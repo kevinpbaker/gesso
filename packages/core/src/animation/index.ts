@@ -35,6 +35,7 @@ export {
 } from './UiTransition';
 export { AnimationDriver } from './AnimationDriver';
 export { UiClock, clockOf, motionOf } from './UiClock';
+export { cycleAt, smoothScroll, type UiCycle, type UiSmoothScroll } from './UiTimeline';
 export { UiSharedElements, type SharedClaim } from './UiSharedElements';
 export {
   MOTION_CHANNELS,

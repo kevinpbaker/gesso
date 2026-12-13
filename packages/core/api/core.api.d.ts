@@ -170,6 +170,22 @@ declare class AnimationDriver {
   private dueTimers;
   private advanceEach;
 }
+interface UiSmoothScroll {
+  readonly duration: number;
+  at(ms: number): number;
+}
+declare function smoothScroll(distance: number): UiSmoothScroll;
+interface UiCycle {
+  readonly index: number;
+  readonly previous: number;
+  readonly progress: number;
+}
+declare function cycleAt(ms: number, options: {
+  readonly count: number;
+  readonly each: number;
+  readonly change?: number;
+  readonly start?: number;
+}): UiCycle;
 interface SharedClaim {
   readonly box: LayoutBox | null;
   yieldPrevious(): void;
@@ -5289,6 +5305,7 @@ export {
   CrossAxisAlignment,
   cueAt,
   CustomLayoutExplanation,
+  cycleAt,
   darkTheme,
   DeclaredFace,
   declaredFontMetrics,
@@ -5739,6 +5756,7 @@ export {
   slideDown,
   slideFrom,
   slideUp,
+  smoothScroll,
   spacingEqual,
   spacingSteps,
   spanAtOffset,
@@ -5812,6 +5830,7 @@ export {
   UiContainerSize,
   UiContainerSizeSource,
   UiContrast,
+  UiCycle,
   UiDefinition,
   UiDensity,
   UiDevice,
@@ -5924,6 +5943,7 @@ export {
   UiShortcutRegistry,
   UiShortcutStep,
   UiShownAs,
+  UiSmoothScroll,
   UiSourceLocation,
   UiSpacing,
   UiSpannedText,
@@ -6381,6 +6401,7 @@ import {
   CrossAxisAlignment,
   cueAt,
   CustomLayoutExplanation,
+  cycleAt,
   darkTheme,
   DeclaredFace,
   declaredFontMetrics,
@@ -6831,6 +6852,7 @@ import {
   slideDown,
   slideFrom,
   slideUp,
+  smoothScroll,
   spacingEqual,
   spacingSteps,
   spanAtOffset,
@@ -6904,6 +6926,7 @@ import {
   UiContainerSize,
   UiContainerSizeSource,
   UiContrast,
+  UiCycle,
   UiDefinition,
   UiDensity,
   UiDevice,
@@ -7016,6 +7039,7 @@ import {
   UiShortcutRegistry,
   UiShortcutStep,
   UiShownAs,
+  UiSmoothScroll,
   UiSourceLocation,
   UiSpacing,
   UiSpannedText,
@@ -7198,6 +7222,7 @@ export {
   CrossAxisAlignment,
   cubicBezier,
   cueAt,
+  cycleAt,
   darkColors,
   darkTheme,
   declaredFontMetrics,
@@ -7566,6 +7591,7 @@ export {
   slideDown,
   slideFrom,
   slideUp,
+  smoothScroll,
   spacingEqual,
   spacingSteps,
   spanAtOffset,
@@ -7892,6 +7918,7 @@ export {
   type TypographyProps,
   type UiAnimationOptions,
   type UiChild,
+  type UiCycle,
   type UiDefinition,
   type UiDragPayload,
   type UiDragState,
@@ -7958,6 +7985,7 @@ export {
   type UiShortcutBinding,
   type UiShortcutStep,
   type UiShownAs,
+  type UiSmoothScroll,
   type UiSourceLocation,
   type UiSpringCurve,
   type UiSpringOptions,
