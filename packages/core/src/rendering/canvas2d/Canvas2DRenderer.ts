@@ -1058,7 +1058,8 @@ export class Canvas2DRenderer implements UiRenderer {
           return true;
         }
         const front = layer.frontContext;
-        front.setTransform(1, 0, 0, 1, 0, 0);
+        // Rows are drawn where their drift puts them on the canvas.
+        front.setTransform(1, 0, 0, 1, 0, layer.drift);
         front.clearRect(band.x, band.y, band.width, band.height);
         const volatileBefore = this.volatileDraws;
         const liftedBefore = this.liftedPass.length;
@@ -4609,7 +4610,7 @@ export class Canvas2DRenderer implements UiRenderer {
       const paint = [...strips, ...wrong];
       if (paint.length > 0) {
         const front = layer.frontContext;
-        front.setTransform(1, 0, 0, 1, 0, 0);
+        front.setTransform(1, 0, 0, 1, 0, layer.drift);
         for (const rect of paint) {
           front.clearRect(rect.x, rect.y, rect.width, rect.height);
         }
@@ -4623,11 +4624,12 @@ export class Canvas2DRenderer implements UiRenderer {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // The bands land above and below the viewport, outside the
-    // container's clip, so only the viewport reaches the frame.
+    // container's clip, so only the viewport reaches the frame. Its rows
+    // are \`drift\` further down the canvas than they are numbered.
     ctx.drawImage(
       layer.front as unknown as OffscreenCanvas,
       placement.x,
-      placement.y - layer.top,
+      placement.y - layer.top - layer.drift,
       layer.width,
       layer.height
     );
@@ -4698,7 +4700,7 @@ export class Canvas2DRenderer implements UiRenderer {
     if (strips !== null) {
       // The strip a scroll exposed, the items something changed (see
       // \`ScrollLayerCache.damage\`), or both where they lie together.
-      lctx.setTransform(1, 0, 0, 1, 0, 0);
+      lctx.setTransform(1, 0, 0, 1, 0, layer.drift);
       lctx.beginPath();
       for (const strip of strips) {
         lctx.rect(strip.x, strip.y, strip.width, strip.height);
@@ -4706,7 +4708,7 @@ export class Canvas2DRenderer implements UiRenderer {
       lctx.clip();
     }
     const dpr = layer.dpr;
-    const originY = layer.offsetY + layer.top;
+    const originY = layer.offsetY + layer.top + layer.drift;
     lctx.setTransform(dpr, 0, 0, dpr, layer.offsetX, originY);
     lctx.translate(-layer.scrollX, -layer.scrollY);
 
@@ -4740,13 +4742,16 @@ export class Canvas2DRenderer implements UiRenderer {
         bottom = Math.max(bottom, strip.y + strip.height);
       }
       // Down to the layer's edges rather than the viewport's: a band's
-      // rows lie past the viewport.
-      const layerTop = this.cullY - layer.top / dpr;
-      const layerBottom = this.cullY + this.cullHeight + (layer.height - layer.top - layer.viewHeight) / dpr;
+      // rows lie past the viewport. The strips and the edges are rows, as
+      // numbered, so the drift that places them on the canvas is left out.
+      const rowsY = originY - layer.drift;
+      const layerTop = this.cullY - (layer.top + layer.drift) / dpr;
+      const layerBottom =
+        this.cullY + this.cullHeight + (layer.height - layer.top - layer.viewHeight - layer.drift) / dpr;
       const x0 = Math.max(this.cullX, (left - layer.offsetX) / dpr + layer.scrollX - SPILL);
-      const y0 = Math.max(layerTop, (top - originY) / dpr + layer.scrollY - SPILL);
+      const y0 = Math.max(layerTop, (top - rowsY) / dpr + layer.scrollY - SPILL);
       const x1 = Math.min(this.cullX + this.cullWidth, (right - layer.offsetX) / dpr + layer.scrollX + SPILL);
-      const y1 = Math.min(layerBottom, (bottom - originY) / dpr + layer.scrollY + SPILL);
+      const y1 = Math.min(layerBottom, (bottom - rowsY) / dpr + layer.scrollY + SPILL);
       this.cullX = x0;
       this.cullY = y0;
       this.cullWidth = Math.max(0, x1 - x0);

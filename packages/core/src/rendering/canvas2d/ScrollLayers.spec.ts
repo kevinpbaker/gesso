@@ -323,21 +323,61 @@ describe('scroll layers', () => {
       frame();
       scrollTo(10);
       expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
+      forgetLayerCalls();
 
       scrollTo(25);
       expect(renderer.scrollLayerStats.shifted).toBe(1);
       expect(directRowFills()).toEqual([]);
-      expect(callArgs(layers[1]!.context, 'drawImage')).toEqual([[layers[0], 0, -15, 200, 200]]);
-      expect(callArgs(layers[1]!.context, 'rect')).toEqual([]);
-      expect(callsOf(layers[1]!.context, 'fillRect')).toEqual([]);
-      expect(composites()).toEqual([[layers[1], 0, -50, 200, 200]]);
+      // Nothing copied: the rows are numbered 15 lower and the pixels
+      // stay, so the viewport is read from 15 further down the canvas.
+      expect(renderer.scrollLayerStats.copied).toBe(0);
+      expect(layers.flatMap(layer => callArgs(layer.context, 'drawImage'))).toEqual([]);
+      expect(layers.flatMap(layer => callArgs(layer.context, 'rect'))).toEqual([]);
+      expect(layers.flatMap(layer => callsOf(layer.context, 'fillRect'))).toEqual([]);
+      expect(composites()).toEqual([[layers[0], 0, -65, 200, 200]]);
     });
 
     it('paints in the frame the strip of a scroll no band covered yet', () => {
       frame();
       scrollTo(10);
+      forgetLayerCalls();
       scrollTo(25);
-      expect(callArgs(layers[1]!.context, 'rect')).toEqual([[0, 135, 200, 15]]);
+      // Rows 135..150, drawn 15 lower on the canvas, where the drift puts them.
+      expect(callArgs(layers[0]!.context, 'rect')).toEqual([[0, 135, 200, 15]]);
+      expect(callArgs(layers[0]!.context, 'setTransform')[0]).toEqual([1, 0, 0, 1, 0, 15]);
+      expect(layers.flatMap(layer => callArgs(layer.context, 'drawImage'))).toEqual([]);
+    });
+
+    it('copies the pixels once a scroll would drift the viewport off the canvas, and the rows start again from no drift', () => {
+      frame();
+      scrollTo(10);
+      renderer.prepareAhead(engine, Infinity);
+      // 40 down drifts 40 of the band's 50.
+      scrollTo(50);
+      expect(renderer.scrollLayerStats.copied).toBe(0);
+      expect(composites()).toEqual([[layers[0], 0, -90, 200, 200]]);
+      forgetLayerCalls();
+      // 20 more would be 60: the pixels are copied 60 up instead, and
+      // the frame reads the viewport from where its rows are numbered.
+      scrollTo(70);
+      expect(renderer.scrollLayerStats.copied).toBe(1);
+      expect(callArgs(layers[1]!.context, 'drawImage')).toEqual([[layers[0], 0, -60, 200, 200]]);
+      expect(composites()).toEqual([[layers[1], 0, -50, 200, 200]]);
+      // The band below had 40 rows on the canvas; the last 20 of them
+      // came into view, and the rows under them are no longer there.
+      expect(callArgs(layers[1]!.context, 'rect')).toEqual([[0, 140, 200, 10]]);
+    });
+
+    it('reads a drifted layer back the way it scrolled, and paints nothing a band holds', () => {
+      frame();
+      scrollTo(10);
+      renderer.prepareAhead(engine, Infinity);
+      scrollTo(40);
+      forgetLayerCalls();
+      scrollTo(20);
+      expect(renderer.scrollLayerStats.copied).toBe(0);
+      expect(layers.flatMap(layer => callArgs(layer.context, 'rect'))).toEqual([]);
+      expect(composites()).toEqual([[layers[0], 0, -60, 200, 200]]);
     });
 
     it('paints the band the last scroll was heading for first, a few rows a walk until the deadline', () => {
@@ -348,7 +388,7 @@ describe('scroll layers', () => {
       let now = 0;
       // Room for one walk: an eighth of the viewport, rounded up.
       expect(renderer.prepareAhead(engine, 1, () => now++)).toBe(true);
-      expect(callArgs(layers[1]!.context, 'rect')).toEqual([[0, 37, 200, 13]]);
+      expect(layers.flatMap(layer => callArgs(layer.context, 'rect'))).toEqual([[0, 37, 200, 13]]);
       expect(renderer.prepareAhead(engine, Infinity)).toBe(false);
     });
 
@@ -390,10 +430,11 @@ describe('scroll layers', () => {
       expect(layers.flatMap(layer => callArgs(layer.context, 'rect'))).toEqual([]);
 
       // Scrolled 15 down, into the band: the row is repainted where the
-      // copy carried it, though no strip reaches it.
+      // scroll carried it, though no strip reaches it.
+      forgetLayerCalls();
       scrollTo(25);
       expect(renderer.scrollLayerStats.built).toBe(0);
-      expect(callArgs(layers[1]!.context, 'rect')).toEqual([[0, 137, 200, 46]]);
+      expect(layers.flatMap(layer => callArgs(layer.context, 'rect'))).toEqual([[0, 137, 200, 46]]);
     });
 
     it('drops the layer of a container whose own look changed off the walk', () => {

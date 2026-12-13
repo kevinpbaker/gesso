@@ -3944,6 +3944,7 @@ interface ScrollLayerStats {
   built: number;
   composited: number;
   shifted: number;
+  copied: number;
   dropped: number;
 }
 declare class TextRasterCache {
