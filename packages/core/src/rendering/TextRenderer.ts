@@ -840,6 +840,13 @@ export function spanOf(state: Pick<PaintState, 'spans'>, index: number): PaintTe
 
 /** `start` and `end` follow the paragraph's direction; `left` and `right` do not. */
 function horizontalOffset(align: string, rtl: boolean, x: number, width: number, lineWidth: number): number {
+  if (lineWidth > width) {
+    // CSS Text: a line too long for its box is start-aligned whatever
+    // `text-align` asks, and overflows at its end edge. A long brand in a
+    // narrow centered box that clips shows its first letters, as in a
+    // browser, not its middle.
+    return rtl ? x + width - lineWidth : x;
+  }
   switch (align) {
     case 'center':
       return x + (width - lineWidth) / 2;

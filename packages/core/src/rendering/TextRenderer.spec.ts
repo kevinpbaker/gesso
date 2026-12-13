@@ -42,6 +42,24 @@ describe('layoutTextLines', () => {
     expect(line.x).toBe(10 + 100 - 30);
   });
 
+  it('starts a line too long for its box at the start edge, whatever the alignment, as CSS does', () => {
+    // "Wheatland" is 54 wide in a 20-wide box: CSS start-aligns it and it overflows at the end.
+    for (const textAlign of ['center', 'right', 'end'] as const) {
+      const [line] = layoutTextLines(
+        { x: 10, y: 20, width: 20, height: 40 },
+        state({ text: 'Wheatland', fontSize: 10, textWrap: 'none', textAlign }),
+        measurer
+      );
+      expect(line.x).toBe(10);
+    }
+    const [rtl] = layoutTextLines(
+      { x: 10, y: 20, width: 20, height: 40 },
+      state({ text: 'Wheatland', fontSize: 10, textWrap: 'none', textAlign: 'center', rtl: true }),
+      measurer
+    );
+    expect(rtl.x).toBe(10 + 20 - 54);
+  });
+
   it('centers vertically', () => {
     const [line] = layoutTextLines(
       { x: 10, y: 20, width: 100, height: 40 },
