@@ -102,7 +102,11 @@ export class CanvasTextMeasurer extends ParagraphTextMeasurer {
     const metrics =
       declared === undefined
         ? own
-        : { ascent: declared.ascent ?? own.ascent, descent: declared.descent ?? own.descent };
+        : {
+            ascent: declared.ascent ?? own.ascent,
+            descent: declared.descent ?? own.descent,
+            ...(declared.lineGap === undefined ? {} : { lineGap: declared.lineGap })
+          };
     this.metrics.set(font, metrics);
     return metrics;
   }

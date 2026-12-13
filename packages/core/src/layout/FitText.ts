@@ -1,5 +1,5 @@
 import type { UiFitTextResolved, UiFittedFont } from '../properties/UiFitText';
-import { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
+import { DEFAULT_LINE_HEIGHT_FACTOR, LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
 import type { ParagraphLayout, TextMeasureRequest, TextWrap } from './TextMeasurer';
 
 /**
@@ -9,7 +9,8 @@ import type { ParagraphLayout, TextMeasureRequest, TextWrap } from './TextMeasur
  * `request` is the text at its own size, wrapping at the box's width
  * (undefined when the question has none); `padding` is the box's, which
  * the limits include. `ownLineHeight` says the node set its line height,
- * which then stays as it is unless the fit scales it.
+ * which then stays as it is unless the fit scales it; a `normal` line
+ * (`LINE_HEIGHT_NORMAL`) stays normal, the font's at each size tried.
  */
 export function fitFont(
   request: TextMeasureRequest,
@@ -95,7 +96,7 @@ export function fittedLineHeight(
 ): number {
   return fit.lineHeightScale !== undefined
     ? Math.round(size * fit.lineHeightScale * 100) / 100
-    : ownLineHeight && request.lineHeight !== undefined
+    : (ownLineHeight || request.lineHeight === LINE_HEIGHT_NORMAL) && request.lineHeight !== undefined
       ? request.lineHeight
       : size * DEFAULT_LINE_HEIGHT_FACTOR;
 }

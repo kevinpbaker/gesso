@@ -47,6 +47,8 @@ export interface DeclaredFace {
   readonly style: 'normal' | 'italic' | 'oblique';
   readonly ascent?: number;
   readonly descent?: number;
+  /** As CSS `line-gap-override`, a fraction of the size: what a `normal` line adds between lines. */
+  readonly lineGap?: number;
 }
 
 /** What a declaration can do beyond naming its fallback. */
@@ -155,7 +157,7 @@ export function declaredFontMetrics(
   weight: string | number | undefined,
   style: string | undefined,
   fontSize: number
-): { ascent?: number; descent?: number } | undefined {
+): { ascent?: number; descent?: number; lineGap?: number } | undefined {
   const faces = family === undefined ? undefined : stacks.get(family)?.faces;
   if (faces === undefined || faces.length === 0) {
     return undefined;
@@ -171,12 +173,13 @@ export function declaredFontMetrics(
       break;
     }
   }
-  if (face === undefined || (face.ascent === undefined && face.descent === undefined)) {
+  if (face === undefined || (face.ascent === undefined && face.descent === undefined && face.lineGap === undefined)) {
     return undefined;
   }
   return {
     ...(face.ascent === undefined ? {} : { ascent: Math.round(face.ascent * fontSize) }),
-    ...(face.descent === undefined ? {} : { descent: Math.round(face.descent * fontSize) })
+    ...(face.descent === undefined ? {} : { descent: Math.round(face.descent * fontSize) }),
+    ...(face.lineGap === undefined ? {} : { lineGap: Math.round(face.lineGap * fontSize) })
   };
 }
 

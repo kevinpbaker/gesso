@@ -8,6 +8,7 @@ import type { UiTextBackgroundPadding, UiTextDecorationStyle } from '../properti
 import { SPILL } from './FrameDamage';
 import { colorToCss } from './PaintState';
 import { fontStackFor } from './FontStacks';
+import { LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
 
 /**
  * A positioned line ready to draw.
@@ -145,7 +146,7 @@ export function textMeasureRequest(
     fontSize: state.fontSize,
     fontFamily: state.fontFamily,
     fontWeight: state.fontWeight,
-    lineHeight: state.lineHeight > 0 ? state.lineHeight : undefined,
+    lineHeight: state.lineHeight > 0 || state.lineHeight === LINE_HEIGHT_NORMAL ? state.lineHeight : undefined,
     // Tracking belongs in the request because it changes every width
     // in the paragraph. Paint left it out until spans arrived, so a
     // tracked label wrapped one way in layout and was re-laid-out

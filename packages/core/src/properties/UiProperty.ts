@@ -1090,7 +1090,8 @@ export const UiProperties = {
     resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).fontWeight
   }),
 
-  lineHeight: defineProperty<number>({
+  /** Px, or `'normal'`: the font's own line (`LINE_HEIGHT_NORMAL`). Unset, a line is `fontSize × 1.2`. */
+  lineHeight: defineProperty<number | 'normal'>({
     name: 'lineHeight',
     defaultValue: defaultTextStyle.lineHeight,
     inherited: true,

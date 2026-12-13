@@ -1445,7 +1445,7 @@ declare const UiProperties: {
   readonly fontFamily: UiPropertyDefinition<string>;
   readonly fontSize: UiPropertyDefinition<number>;
   readonly fontWeight: UiPropertyDefinition<UiFontWeight>;
-  readonly lineHeight: UiPropertyDefinition<number>;
+  readonly lineHeight: UiPropertyDefinition<number | "normal">;
   readonly letterSpacing: UiPropertyDefinition<number>;
   readonly textAlign: UiPropertyDefinition<UiTextAlign>;
   readonly textDirection: UiPropertyDefinition<UiTextDirection>;
@@ -1905,6 +1905,8 @@ declare function clearSelectionRange(node: UiNode): boolean;
 declare function selectableTextOf(node: UiNode): string | undefined;
 declare function selectableTextNodes(root: UiNode): UiNode[];
 declare const DEFAULT_LINE_HEIGHT_FACTOR = 1.2;
+declare const LINE_HEIGHT_NORMAL = -1;
+declare function isNormalLineHeight(value: unknown): boolean;
 type TextAlign = 'start' | 'end' | 'left' | 'center' | 'right';
 type VerticalAlign = 'top' | 'middle' | 'bottom';
 type ObjectFit = 'fill' | 'cover' | 'contain' | 'none';
@@ -3395,6 +3397,7 @@ declare class LayoutNotifier {
 declare const ELLIPSIS = "…";
 declare function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasurer): ParagraphLayout;
 declare function proportionalFontMetrics(fontSize: number, ascentFactor?: number, descentFactor?: number): FontMetrics;
+declare function normalLineHeight(metrics: FontMetrics): number;
 declare enum FlexDirection {
   Row = 0,
   Column = 1
@@ -4630,6 +4633,7 @@ interface DeclaredFace {
   readonly style: 'normal' | 'italic' | 'oblique';
   readonly ascent?: number;
   readonly descent?: number;
+  readonly lineGap?: number;
 }
 interface FontStackOptions {
   readonly requestTabular?: () => void;
@@ -4640,6 +4644,7 @@ declare function registerFontStack(family: string, fallback: readonly string[], 
 declare function declaredFontMetrics(family: string | undefined, weight: string | number | undefined, style: string | undefined, fontSize: number): {
   ascent?: number;
   descent?: number;
+  lineGap?: number;
 } | undefined;
 declare function tabularFamilyName(family: string): string;
 declare function fontStackFor(family: string, tabular?: boolean): string;
@@ -5479,6 +5484,7 @@ export {
   isNodeInert,
   isNodeSelectable,
   isNodeTabStop,
+  isNormalLineHeight,
   isObservable$1,
   isPaintVisible,
   isPrintable,
@@ -5526,6 +5532,7 @@ export {
   LazySourceArgs,
   lengths,
   lightTheme,
+  LINE_HEIGHT_NORMAL,
   lineEndAt,
   lineIndexAtY,
   lineIndexForOffset,
@@ -5581,6 +5588,7 @@ export {
   normalizeStates,
   normalizeTextAlign,
   normalizeVerticalAlign,
+  normalLineHeight,
   noThemeExtensions,
   ObjectFit,
   observeViewportInsets,
@@ -6575,6 +6583,7 @@ import {
   isNodeInert,
   isNodeSelectable,
   isNodeTabStop,
+  isNormalLineHeight,
   isObservable,
   isPaintVisible,
   isPrintable,
@@ -6622,6 +6631,7 @@ import {
   LazySourceArgs,
   lengths,
   lightTheme,
+  LINE_HEIGHT_NORMAL,
   lineEndAt,
   lineIndexAtY,
   lineIndexForOffset,
@@ -6677,6 +6687,7 @@ import {
   normalizeStates,
   normalizeTextAlign,
   normalizeVerticalAlign,
+  normalLineHeight,
   noThemeExtensions,
   ObjectFit,
   observeViewportInsets,
@@ -7377,6 +7388,7 @@ export {
   isNodeInert,
   isNodeSelectable,
   isNodeTabStop,
+  isNormalLineHeight,
   isObservable,
   isPaintVisible,
   isPercentLength,
@@ -7418,6 +7430,7 @@ export {
   lengths,
   lightColors,
   lightTheme,
+  LINE_HEIGHT_NORMAL,
   linear,
   linearGradient,
   lineEndAt,
@@ -7465,6 +7478,7 @@ export {
   normalizeTextAlign,
   normalizeTransition,
   normalizeVerticalAlign,
+  normalLineHeight,
   noThemeExtensions,
   observeViewportInsets,
   offsetAtPoint,
@@ -9165,6 +9179,7 @@ interface TextLine {
 interface FontMetrics {
   ascent: number;
   descent: number;
+  lineGap?: number;
 }
 interface ParagraphLayout {
   lines: TextLine[];

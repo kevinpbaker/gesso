@@ -137,6 +137,12 @@ export interface FontMetrics {
   ascent: number;
   /** Distance from the alphabetic baseline to the bottom of the glyph box. */
   descent: number;
+  /**
+   * The space the font puts between lines, which only a `normal` line
+   * height adds (`normalLineHeight`). A canvas cannot read it, so it is
+   * the face's declared `line-gap-override`, and 0 where none is.
+   */
+  lineGap?: number;
 }
 
 /**

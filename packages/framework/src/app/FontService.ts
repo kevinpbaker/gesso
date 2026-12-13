@@ -24,6 +24,13 @@ export interface FontFaceDeclaration {
   ascentOverride?: string;
   /** How far the face reaches below the baseline, as CSS `descent-override` gives it (`'32.6%'`). Default: the font's own. */
   descentOverride?: string;
+  /**
+   * The space the face puts between lines, as CSS `line-gap-override`
+   * gives it (`'10%'`): only text with `lineHeight: 'normal'` adds it.
+   * A canvas cannot read a font's own gap, so a face with one declares
+   * it (Google's Poppins has 10%). Default: 0.
+   */
+  lineGapOverride?: string;
 }
 
 /**
@@ -322,6 +329,9 @@ function descriptorsOf(declaration: FontFaceDeclaration): FontFaceDescriptors {
   if (declaration.descentOverride !== undefined) {
     descriptors.descentOverride = declaration.descentOverride;
   }
+  if (declaration.lineGapOverride !== undefined) {
+    descriptors.lineGapOverride = declaration.lineGapOverride;
+  }
   return descriptors;
 }
 
@@ -348,11 +358,13 @@ function weightRange(weight: string | number | undefined): [number, number] {
 function declaredFace(declaration: FontFaceDeclaration): DeclaredFace {
   const ascent = percentOf(declaration.ascentOverride);
   const descent = percentOf(declaration.descentOverride);
+  const lineGap = percentOf(declaration.lineGapOverride);
   return {
     weight: weightRange(declaration.weight),
     style: declaration.style ?? 'normal',
     ...(ascent === undefined ? {} : { ascent }),
-    ...(descent === undefined ? {} : { descent })
+    ...(descent === undefined ? {} : { descent }),
+    ...(lineGap === undefined ? {} : { lineGap })
   };
 }
 

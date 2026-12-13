@@ -63,7 +63,14 @@ export type {
   SpannedRuns
 } from './TextMeasurer';
 export { spannedRunsFor } from './TextMeasurer';
-export { layoutParagraph, proportionalFontMetrics, DEFAULT_LINE_HEIGHT_FACTOR, ELLIPSIS } from './ParagraphLayout';
+export {
+  layoutParagraph,
+  normalLineHeight,
+  proportionalFontMetrics,
+  DEFAULT_LINE_HEIGHT_FACTOR,
+  ELLIPSIS
+} from './ParagraphLayout';
+export { LINE_HEIGHT_NORMAL, isNormalLineHeight } from '../properties/UiTextFont';
 export { Constraints, clampSize, constraintsEqual, tightenConstraints } from './LayoutTypes';
 export type { LayoutBox, LayoutResult, LayoutStats, Size, TightenOptions } from './LayoutTypes';
 export { FlexDirection, parseFlexDirection } from './FlexDirection';

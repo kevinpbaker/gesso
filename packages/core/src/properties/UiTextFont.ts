@@ -12,6 +12,23 @@ import type { UiFontKerning, UiFontStretch, UiFontStyle, UiFontVariant, UiFontVa
  */
 export const DEFAULT_LINE_HEIGHT_FACTOR = 1.2;
 
+/**
+ * A resolved line height that says `lineHeight: 'normal'`: the line is
+ * as tall as the font says, `round(ascent) + round(descent) +
+ * round(lineGap)` at its size, as CSS `line-height: normal` lays it
+ * out, with the baseline under the ascent and half the gap. Layout
+ * reads it from the font when it lays the paragraph out
+ * (`layoutParagraph`), because only the measurer knows the metrics.
+ * Negative, so nothing that reads a positive line height takes it for
+ * one; opt-in, so text that does not ask keeps `fontSize × 1.2`.
+ */
+export const LINE_HEIGHT_NORMAL = -1;
+
+/** Whether a line height is `'normal'`, as set (`'normal'`) or resolved (`LINE_HEIGHT_NORMAL`). */
+export function isNormalLineHeight(value: unknown): boolean {
+  return value === 'normal' || value === LINE_HEIGHT_NORMAL;
+}
+
 /** The font a text node is measured and painted with. */
 export interface UiResolvedFont {
   readonly fontSize: number;
@@ -111,14 +128,22 @@ export function resolveOwnFontInto(node: UiNode, out: UiFontFields): void {
   const fontSize =
     (positive(resolveProperty(node, UiProperties.fontSize)) ?? UiProperties.fontSize.defaultValue) * scale;
   const ownFontSize = node.properties.get('fontSize');
-  const ownLineHeight = positive(node.properties.get('lineHeight'));
-  if (ownLineHeight !== undefined) {
+  const ownRaw = node.properties.get('lineHeight');
+  const ownLineHeight = positive(ownRaw);
+  if (isNormalLineHeight(ownRaw)) {
+    out.lineHeight = LINE_HEIGHT_NORMAL;
+  } else if (ownLineHeight !== undefined) {
     out.lineHeight = ownLineHeight * scale;
-  } else if (ownFontSize !== undefined) {
-    out.lineHeight = fontSize * DEFAULT_LINE_HEIGHT_FACTOR;
   } else {
-    const inherited = positive(resolveProperty(node, UiProperties.lineHeight));
-    out.lineHeight = inherited !== undefined ? inherited * scale : fontSize * DEFAULT_LINE_HEIGHT_FACTOR;
+    // A size of its own takes a line for that size, not the pixel height inherited with another; a `normal`
+    // line is the font's at whatever size, so it is inherited as it is, as CSS inherits the keyword.
+    const inheritedRaw = resolveProperty(node, UiProperties.lineHeight);
+    const inherited = ownFontSize !== undefined ? undefined : positive(inheritedRaw);
+    out.lineHeight = isNormalLineHeight(inheritedRaw)
+      ? LINE_HEIGHT_NORMAL
+      : inherited !== undefined
+        ? inherited * scale
+        : fontSize * DEFAULT_LINE_HEIGHT_FACTOR;
   }
   out.fontSize = fontSize;
   out.fontFamily = nonEmpty(resolveProperty(node, UiProperties.fontFamily)) ?? UiProperties.fontFamily.defaultValue;

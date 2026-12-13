@@ -13,7 +13,7 @@ import { clusterBoundaries, IDEOGRAPHIC_SPACE, segmentParagraph } from './LineBr
 import type { TextSegment } from './LineBreaks';
 
 export { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
-import { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
+import { DEFAULT_LINE_HEIGHT_FACTOR, LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
 export const ELLIPSIS = '…';
 
 /**
@@ -106,7 +106,9 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
   const requestedLineHeight =
     request.lineHeight !== undefined && request.lineHeight > 0
       ? request.lineHeight
-      : fontSize * DEFAULT_LINE_HEIGHT_FACTOR;
+      : request.lineHeight === LINE_HEIGHT_NORMAL && fontSize > 0
+        ? normalLineHeight(runs.fontMetrics(request))
+        : fontSize * DEFAULT_LINE_HEIGHT_FACTOR;
   const spanned = fontSize > 0 ? spannedRunsFor(request, runs) : undefined;
   const box = lineBox(request, runs, spanned, requestedLineHeight, fontSize > 0);
   const lineHeight = box.height;
@@ -539,6 +541,17 @@ function lineBox(
     below = Math.max(below, lineHeight - runMetrics.ascent - top);
   }
   return { ascent, descent, baseline: above, height: above + below };
+}
+
+/**
+ * `line-height: normal`: the font's ascent, descent and line gap, each
+ * rounded as Chrome and WebKit round them (measured in WebKit: Adobe's
+ * Poppins at 16px is 17 + 9 = 26; Google's 17 + 6 + a 2px gap = 25).
+ * The baseline then sits under the ascent and half the gap, floored,
+ * as `halfLeading` gives it.
+ */
+export function normalLineHeight(metrics: FontMetrics): number {
+  return Math.round(metrics.ascent) + Math.round(metrics.descent) + Math.round(metrics.lineGap ?? 0);
 }
 
 /** The space above the ascent, floored as Chrome's line layout floors it. */

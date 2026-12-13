@@ -14,7 +14,7 @@ import { withPointer } from '../environment/UiPointer';
 import { isTypographyRole } from '../environment/UiTypography';
 import { inheritedPropertyFlags, propertyNarrowers } from '../properties/UiPropertyRegistry';
 import type { UiTextStyle } from '../properties/UiTextStyle';
-import { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
+import { DEFAULT_LINE_HEIGHT_FACTOR, isNormalLineHeight, LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
 import type { Observable } from 'rxjs';
 
 /**
@@ -1081,7 +1081,10 @@ export class UiGraph {
       // that sets a size and no line height gets a normal line for
       // that size, and so does the text under it, rather than the
       // inherited pixel height that belonged to another size.
-      if (
+      // A `normal` line is the font's at any size, and carried down as it is.
+      if (isNormalLineHeight(own.lineHeight)) {
+        own.lineHeight = LINE_HEIGHT_NORMAL;
+      } else if (
         positive(node.getProperty<unknown>('lineHeight')) === undefined &&
         node.getProperty<unknown>('fontSize') !== undefined
       ) {

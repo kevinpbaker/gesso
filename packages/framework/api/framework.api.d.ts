@@ -2141,6 +2141,7 @@ interface FontFaceDeclaration {
   display?: 'auto' | 'block' | 'swap' | 'fallback' | 'optional';
   ascentOverride?: string;
   descentOverride?: string;
+  lineGapOverride?: string;
 }
 interface FontFamilyDeclaration {
   family: string;
