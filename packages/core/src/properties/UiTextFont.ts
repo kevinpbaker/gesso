@@ -2,6 +2,7 @@ import type { UiNode } from '../graph/UiNode';
 import { UiProperties } from './UiProperty';
 import { resolveProperty } from './UiPropertyResolver';
 import { textScaleOf } from '../environment/UiTextScale';
+import { fittedFontOf } from './UiFitText';
 import type { UiFontWeight } from './UiPropertyValues';
 import type { UiFontKerning, UiFontStretch, UiFontStyle, UiFontVariant, UiFontVariantNumeric } from './UiTextStyle';
 
@@ -87,8 +88,21 @@ export interface UiFontFields {
   lang: string;
 }
 
-/** `resolveFont`, writing into a target the caller owns. */
+/**
+ * `resolveFont`, writing into a target the caller owns: the size and
+ * line height layout fitted the text to (`fitText`), when it did.
+ */
 export function resolveFontInto(node: UiNode, out: UiFontFields): void {
+  resolveOwnFontInto(node, out);
+  const fitted = fittedFontOf(node);
+  if (fitted !== undefined) {
+    out.fontSize = fitted.fontSize;
+    out.lineHeight = fitted.lineHeight;
+  }
+}
+
+/** A node's font from its own properties and environment, before any fitting: what layout fits from. */
+export function resolveOwnFontInto(node: UiNode, out: UiFontFields): void {
   const scale = textScaleOf(node);
   const fontSize =
     (positive(resolveProperty(node, UiProperties.fontSize)) ?? UiProperties.fontSize.defaultValue) * scale;

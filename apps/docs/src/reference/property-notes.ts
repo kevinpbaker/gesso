@@ -346,9 +346,16 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   textAlign: { group: 'Text', note: 'How lines sit within the text box.' },
   textDirection: { group: 'Text', note: 'Base direction for bidirectional text.' },
   verticalAlign: { group: 'Text', note: 'How a text run sits against the baseline of its line.' },
-  textWrap: { group: 'Text', note: 'How text breaks into lines: `word`, `char`, or `none`.' },
+  textWrap: {
+    group: 'Text',
+    note: 'How text breaks into lines: `word`, `char`, `none`, or `break-word` and `anywhere`, which break a word too wide for its line.'
+  },
   maxLines: { group: 'Text', note: 'Lines kept before the rest is dropped. Pairs with `textOverflow`.' },
   textOverflow: { group: 'Text', note: 'What happens to a line that does not fit: `clip` or `ellipsis`.' },
+  fitText: {
+    group: 'Text',
+    note: 'Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`.'
+  },
   text: { group: 'Text', note: 'The string a text node draws. Changing it remeasures and relayouts.' },
   fontStyle: { group: 'Text', note: 'Upright or sloped: `normal`, `italic` or `oblique`.' },
   fontStretch: { group: 'Text', note: "The width axis, as CSS keywords. Reaches a variable font's `wdth`." },

@@ -965,6 +965,18 @@ declare function borderDashes(width: number, height: number, radii: UiBorderRadi
   readonly gap: number;
   readonly perimeter: number;
 } | null;
+interface UiFitText {
+  readonly maxWidth?: number;
+  readonly maxHeight?: number;
+  readonly step?: number;
+  readonly minFontSize?: number;
+  readonly lineHeightScale?: number;
+}
+interface UiFittedFont {
+  readonly fontSize: number;
+  readonly lineHeight: number;
+}
+declare function fittedFontOf(node: UiNode): UiFittedFont | undefined;
 declare enum UiVisualState {
   Normal = "normal",
   Hovered = "hovered",
@@ -1430,6 +1442,7 @@ declare const UiProperties: {
   readonly verticalAlign: UiPropertyDefinition<UiVerticalAlign | undefined>;
   readonly textWrap: UiPropertyDefinition<UiTextWrapValue | undefined>;
   readonly maxLines: UiPropertyDefinition<number | undefined>;
+  readonly fitText: UiPropertyDefinition<UiFitText | undefined>;
   readonly textOverflow: UiPropertyDefinition<UiTextOverflowValue | undefined>;
   readonly value: UiPropertyDefinition<string | undefined>;
   readonly placeholder: UiPropertyDefinition<string | undefined>;
@@ -1582,7 +1595,7 @@ type TransitionProps = {
 type CommonProps = IdentityProps & UiEventProps & BoxModelProps & FlexItemProps & GridItemProps & PositionProps & PaintProps & TypographyProps & InteractionProps & SemanticsProps & ModifierProps & TransitionProps & EnvironmentProps;
 type ContainerProps = CommonProps & PropsOf<'overflow' | 'scrollbars' | 'scrollX' | 'scrollY' | 'scrollWith' | 'scrollWithAxis' | 'scrollBehavior' | 'overscrollBehavior' | 'scrollSnapType' | 'layout'>;
 type FlexContainerProps = ContainerProps & PropsOf<'gap' | 'rowGap' | 'columnGap' | 'x' | 'y' | 'flexWrap' | 'alignContent' | 'direction'>;
-type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
+type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'fitText' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
 type TextProps = CommonProps & TextContentProps;
 type EditableTextProps = CommonProps & PropsOf<'value' | 'spans' | 'placeholder' | 'multiline' | 'readOnly' | 'secret' | 'inputMode' | 'spellCheck' | 'textWrap' | 'verticalAlign' | 'caretColor' | 'selectionColor' | 'placeholderColor'>;
 type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit'>;
@@ -5349,6 +5362,7 @@ export {
   findMatchesIn,
   FindOptions,
   findPropertyDefinition,
+  fittedFontOf,
   fittedShadowRadius,
   flattenTextSpans,
   FlexContainerProps,
@@ -5815,6 +5829,8 @@ export {
   UiEventType,
   UiFileDropMessage,
   UiFindController,
+  UiFittedFont,
+  UiFitText,
   UiFocusEvent,
   UiFocusManager,
   UiFontKerning,
@@ -6438,6 +6454,7 @@ import {
   findMatchesIn,
   FindOptions,
   findPropertyDefinition,
+  fittedFontOf,
   fittedShadowRadius,
   flattenTextSpans,
   FlexContainerProps,
@@ -6904,6 +6921,8 @@ import {
   UiEventType,
   UiFileDropMessage,
   UiFindController,
+  UiFittedFont,
+  UiFitText,
   UiFocusEvent,
   UiFocusManager,
   UiFontKerning,
@@ -7250,6 +7269,7 @@ export {
   findMatchesIn,
   findPropertyDefinition,
   fitBorderRadius,
+  fittedFontOf,
   fittedShadowRadius,
   flattenTextSpans,
   flatTurn,
@@ -7881,6 +7901,8 @@ export {
   type UiEventListenerOptions,
   type UiEventProps,
   type UiFileDropMessage,
+  type UiFittedFont,
+  type UiFitText,
   type UiFrameCallback,
   type UiFrameClock,
   type UiFrameClockFactory,

@@ -4,6 +4,9 @@ import { UiNodeType } from '../graph/UiNodeType';
 import type { UiNode } from '../graph/UiNode';
 import { LayoutHarness } from './LayoutTestUtils';
 import { Constraints } from './LayoutTypes';
+import { fittedFontOf } from '../properties/UiFitText';
+import { resolveFont } from '../properties/UiTextFont';
+import { paintStateOf } from '../rendering/PaintState';
 
 /**
  * Text as a layout citizen: wrapping decides heights, flex measures
@@ -38,6 +41,62 @@ describe('LayoutEngine text', () => {
     }
     return node;
   }
+
+  describe('fitText', () => {
+    // A glyph is 0.6 of the size wide and a line 1.2 of it tall: 'abcdefghij' at 10 is 60 wide and 12 tall.
+    it('steps the size down until the text is within maxWidth, and paint draws the size it fit at', () => {
+      const harness = new LayoutHarness();
+      const column = harness.createNode('column', UiNodeType.Column);
+      column.setProperty('x', 'start');
+      const fitted = text(harness, 'fitted', 'abcdefghij', { fitText: { maxWidth: 30 } });
+      const fits = text(harness, 'fits', 'abcdefghij', { fitText: { maxWidth: 100 } });
+      harness.append(column, fitted);
+      harness.append(column, fits);
+      harness.layout(column, Constraints.unbounded());
+      expect(harness.box(fitted)).toEqual({ x: 0, y: 0, width: 30, height: 6 });
+      expect(resolveFont(fitted).fontSize).toBe(5);
+      expect(paintStateOf(fitted).fontSize).toBe(5);
+      expect(fittedFontOf(fits)).toBeUndefined();
+      expect(resolveFont(fits).fontSize).toBe(10);
+    });
+
+    it('wraps at the box and shrinks until the lines are within maxHeight', () => {
+      const harness = new LayoutHarness();
+      const column = harness.createNode('column', UiNodeType.Column);
+      column.setProperty('x', 'start');
+      // At 6, 'ab cd ef' (28.8) is a line and 'gh' another, 14.4 tall; at 5 the same two lines are 12.
+      const paragraph = text(harness, 'p', 'ab cd ef gh', { width: 30, fitText: { maxHeight: 12 } });
+      harness.append(column, paragraph);
+      harness.layout(column, Constraints.unbounded());
+      expect(fittedFontOf(paragraph)).toEqual({ fontSize: 5, lineHeight: 6 });
+      expect(harness.box(paragraph)).toEqual({ x: 0, y: 0, width: 30, height: 12 });
+    });
+
+    it('fits a box whose width is set from outside without a maxWidth, and scales the line height', () => {
+      const harness = new LayoutHarness();
+      const column = harness.createNode('column', UiNodeType.Column);
+      column.setProperty('x', 'start');
+      const paragraph = text(harness, 'p', 'abcdefghij', { width: 30, fitText: { lineHeightScale: 1.25, step: 2 } });
+      harness.append(column, paragraph);
+      harness.layout(column, Constraints.unbounded());
+      // 10, then 8 and 6 are too wide; 4 is 24.
+      expect(fittedFontOf(paragraph)).toEqual({ fontSize: 4, lineHeight: 5 });
+    });
+
+    it('stops at minFontSize, and forgets the fit once the prop is gone', () => {
+      const harness = new LayoutHarness();
+      const column = harness.createNode('column', UiNodeType.Column);
+      column.setProperty('x', 'start');
+      const paragraph = text(harness, 'p', 'abcdefghij', { fitText: { maxWidth: 30, minFontSize: 8 } });
+      harness.append(column, paragraph);
+      harness.layout(column, Constraints.unbounded());
+      expect(resolveFont(paragraph).fontSize).toBe(8);
+      paragraph.setProperty('fitText', undefined);
+      harness.layout(column, Constraints.unbounded());
+      expect(resolveFont(paragraph).fontSize).toBe(10);
+      expect(paintStateOf(paragraph).fontSize).toBe(10);
+    });
+  });
 
   describe('wrapping in a column', () => {
     it('wraps at the column width and grows in height', () => {

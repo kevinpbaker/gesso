@@ -1,5 +1,6 @@
 export * from './UiBorderRadius';
 export * from './UiBorderStyle';
+export { fittedFontOf, type UiFitText, type UiFittedFont } from './UiFitText';
 export * from './UiBoxShadow';
 export * from './UiColor';
 export * from './UiGradient';

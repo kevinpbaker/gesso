@@ -22,6 +22,7 @@ import { defaultEditableTextWrap, editorFor, isEditableNode, shownTextOf } from 
 import { selectionRangeOf, type TextRange } from '../selection/UiSelectable';
 import { matchRangesOf } from '../find/UiTextMatches';
 import { resolveFontInto } from '../properties/UiTextFont';
+import { fittedFontOf, type UiFittedFont } from '../properties/UiFitText';
 import type {
   UiFontKerning,
   UiFontStretch,
@@ -391,6 +392,8 @@ interface CachedPaint {
   readonly state: PaintState;
   version: number;
   environment: unknown;
+  /** The size layout fitted the text to (`fitText`), which changes with the box and not with a property. */
+  fitted: UiFittedFont | undefined;
 }
 
 const cachedPaint = new WeakMap<UiNode, CachedPaint>();
@@ -418,11 +421,12 @@ const cachedPaint = new WeakMap<UiNode, CachedPaint>();
 export function paintStateOf(node: UiNode): PaintState {
   let entry = cachedPaint.get(node);
   if (entry === undefined) {
-    entry = { state: createPaintState(), version: -1, environment: undefined };
+    entry = { state: createPaintState(), version: -1, environment: undefined, fitted: undefined };
     cachedPaint.set(node, entry);
   } else if (
     entry.version === node.propertyVersion &&
     entry.environment === node.environment &&
+    entry.fitted === fittedFontOf(node) &&
     entry.state.editor === undefined
   ) {
     readTextRanges(node, entry.state);
@@ -431,6 +435,7 @@ export function paintStateOf(node: UiNode): PaintState {
   resolvePaintState(node, entry.state);
   entry.version = node.propertyVersion;
   entry.environment = node.environment;
+  entry.fitted = fittedFontOf(node);
   return entry.state;
 }
 

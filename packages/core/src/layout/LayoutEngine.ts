@@ -2,7 +2,9 @@ import { DirtyFlags } from '../graph/DirtyFlags';
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
 import { subtreeBlurOf } from '../properties/UiBlur';
-import { resolveFontInto } from '../properties/UiTextFont';
+import { resolveOwnFontInto } from '../properties/UiTextFont';
+import { resolveFitText, setFittedFont } from '../properties/UiFitText';
+import { fitFont } from './FitText';
 import type { UiFontFields } from '../properties/UiTextFont';
 import { editableSpansOf, resolvedSpansOf, textContentOf } from '../properties/UiTextStyle';
 import { defaultEditableTextWrap, editorFor, shownTextOf } from '../editing/UiEditable';
@@ -3921,7 +3923,7 @@ export class LayoutEngine {
       // The same resolution paint uses, so the line box measured here is
       // the one the glyphs are drawn in.
       const font = this.fontScratch;
-      resolveFontInto(node, font);
+      resolveOwnFontInto(node, font);
       const maxLines = editable ? undefined : this.numberProp(node, 'maxLines');
       const maxWidth = isFinite(effective.maxWidth) ? Math.max(0, effective.maxWidth - paddingH) : undefined;
       // A width set from outside (tight) is the box's: its lines wrap against it, and a wider word overflows rather than widening them.
@@ -3930,6 +3932,42 @@ export class LayoutEngine {
       const lines = maxLines !== undefined && maxLines >= 1 ? Math.floor(maxLines) : undefined;
       const overflow = editable ? ('clip' as const) : this.textOverflowProp(node);
       const runs = spans.length > 0 ? spans : undefined;
+      // Text that shrinks to fit (`fitText`): the size it fits at is the one measured here, and the one paint
+      // draws (resolveFontInto reads it back).
+      const fit = node.type === UiNodeType.Text ? resolveFitText(node.properties.get('fitText')) : undefined;
+      if (fit === undefined) {
+        setFittedFont(node, undefined);
+      } else {
+        const fitted = fitFont(
+          {
+            text,
+            fontSize: font.fontSize,
+            fontFamily: font.fontFamily,
+            fontWeight: font.fontWeight,
+            lineHeight: font.lineHeight,
+            letterSpacing: font.letterSpacing,
+            fontStyle: font.fontStyle,
+            fontStretch: font.fontStretch,
+            fontVariant: font.fontVariant,
+            fontVariantNumeric: font.fontVariantNumeric,
+            fontKerning: font.fontKerning,
+            lang: font.lang,
+            maxWidth,
+            exactWidth,
+            wrap,
+            spans: runs
+          },
+          fit,
+          { width: paddingH, height: paddingV },
+          typeof node.properties.get('lineHeight') === 'number',
+          request => this.textMeasurer.layout(request)
+        );
+        setFittedFont(node, fitted);
+        if (fitted !== undefined) {
+          font.fontSize = fitted.fontSize;
+          font.lineHeight = fitted.lineHeight;
+        }
+      }
       /**
        * The node's own last paragraph, when nothing it was laid out
        * from has changed.

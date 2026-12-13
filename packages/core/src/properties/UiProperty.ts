@@ -16,6 +16,7 @@ import type { UiGradient } from './UiGradient';
 import { gradientsEqual, validateGradient } from './UiGradient';
 import type { UiTransform } from './UiTransform';
 import { transform, transformsEqual } from './UiTransform';
+import { fitTextEqual, type UiFitText } from './UiFitText';
 import type { UiPaint, UiPath } from '../rendering/PaintSurface';
 import { paintValuesEqual, pathValuesEqual } from '../rendering/PaintSurface';
 import type {
@@ -1293,6 +1294,19 @@ export const UiProperties = {
     defaultValue: undefined,
     inherited: false,
     affects: L | P
+  }),
+
+  /**
+   * Text that shrinks to fit: a smaller font size, a step at a time,
+   * until the text's box is within `maxWidth` and `maxHeight`; see
+   * `UiFitText`.
+   */
+  fitText: defineProperty<UiFitText | undefined>({
+    name: 'fitText',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L | P,
+    compare: fitTextEqual
   }),
 
   /**

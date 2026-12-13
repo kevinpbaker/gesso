@@ -344,7 +344,15 @@ export type FlexContainerProps = ContainerProps &
  * a paragraph by offset reads either the same way.
  */
 export type TextContentProps = PropsOf<
-  'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'verticalAlign' | 'selectionColor' | 'matchColor'
+  | 'text'
+  | 'spans'
+  | 'textWrap'
+  | 'maxLines'
+  | 'textOverflow'
+  | 'fitText'
+  | 'verticalAlign'
+  | 'selectionColor'
+  | 'matchColor'
 >;
 
 export type TextProps = CommonProps & TextContentProps;
