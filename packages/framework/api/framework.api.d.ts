@@ -2139,6 +2139,8 @@ interface FontFaceDeclaration {
   stretch?: string;
   unicodeRange?: string;
   display?: 'auto' | 'block' | 'swap' | 'fallback' | 'optional';
+  ascentOverride?: string;
+  descentOverride?: string;
 }
 interface FontFamilyDeclaration {
   family: string;

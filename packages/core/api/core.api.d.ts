@@ -4584,10 +4584,21 @@ declare class PaintPictureCache {
   private rasterize;
 }
 declare const paintPictures: PaintPictureCache;
+interface DeclaredFace {
+  readonly weight: readonly [number, number];
+  readonly style: 'normal' | 'italic' | 'oblique';
+  readonly ascent?: number;
+  readonly descent?: number;
+}
 interface FontStackOptions {
   readonly requestTabular?: () => void;
+  readonly faces?: readonly DeclaredFace[];
 }
 declare function registerFontStack(family: string, fallback: readonly string[], options?: FontStackOptions): void;
+declare function declaredFontMetrics(family: string | undefined, weight: string | number | undefined, style: string | undefined, fontSize: number): {
+  ascent?: number;
+  descent?: number;
+} | undefined;
 declare function tabularFamilyName(family: string): string;
 declare function fontStackFor(family: string, tabular?: boolean): string;
 declare function bumpFontStack(family: string): void;
@@ -5261,6 +5272,8 @@ export {
   cueAt,
   CustomLayoutExplanation,
   darkTheme,
+  DeclaredFace,
+  declaredFontMetrics,
   decorated,
   Decorations,
   DEFAULT_BLOCK_SIZE,
@@ -6348,6 +6361,8 @@ import {
   cueAt,
   CustomLayoutExplanation,
   darkTheme,
+  DeclaredFace,
+  declaredFontMetrics,
   decorated,
   Decorations,
   DEFAULT_BLOCK_SIZE,
@@ -7161,6 +7176,7 @@ export {
   cueAt,
   darkColors,
   darkTheme,
+  declaredFontMetrics,
   decorated,
   decorationColor,
   decorationRect,
@@ -7610,6 +7626,7 @@ export {
   type ContainerProps,
   type ContextMenuOptions,
   type CustomLayoutExplanation,
+  type DeclaredFace,
   type DecorationFill,
   type DecorationRect,
   type Decorations,

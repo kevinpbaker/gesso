@@ -28,6 +28,23 @@ interface FontStack {
   tabularList: string | undefined;
   /** Makes the twin's faces; cleared once called, so it runs once per declaration. */
   requestTabular: (() => void) | undefined;
+  /** The family's faces, for the line metrics a face declares (`declaredFontMetrics`). */
+  readonly faces: readonly DeclaredFace[];
+}
+
+/**
+ * A declared face as line metrics are looked up: the weights and style
+ * it covers, and the ascent and descent it declares, each a fraction of
+ * the font size, as CSS `ascent-override` and `descent-override` give
+ * them (`1.404` for `140.4%`). A metric it does not declare is the
+ * font's own, as the platform measures it.
+ */
+export interface DeclaredFace {
+  /** `[400, 400]` for a static face, `[100, 900]` for a variable one. */
+  readonly weight: readonly [number, number];
+  readonly style: 'normal' | 'italic' | 'oblique';
+  readonly ascent?: number;
+  readonly descent?: number;
 }
 
 /** What a declaration can do beyond naming its fallback. */
@@ -40,6 +57,12 @@ export interface FontStackOptions {
    * has no twin, and its tabular text is drawn in its own faces.
    */
   readonly requestTabular?: () => void;
+  /**
+   * The family's faces, each with the line metrics it declares, if any
+   * (`declaredFontMetrics`). Default: none, and every line is laid out
+   * in the metrics the platform measures.
+   */
+  readonly faces?: readonly DeclaredFace[];
 }
 
 const stacks = new Map<string, FontStack>();
@@ -53,8 +76,96 @@ export function registerFontStack(family: string, fallback: readonly string[], o
     generation: 0,
     list: families.join(', '),
     tabularList: twin === undefined ? undefined : [twin, ...families].join(', '),
-    requestTabular: options.requestTabular
+    requestTabular: options.requestTabular,
+    faces: options.faces ?? []
   });
+}
+
+/** A CSS font weight as a number: `bold` is 700, anything unread 400. */
+function weightNumber(weight: string | number | undefined): number {
+  if (typeof weight === 'number') {
+    return weight;
+  }
+  if (weight === 'bold' || weight === 'bolder') {
+    return 700;
+  }
+  if (weight === 'lighter') {
+    return 100;
+  }
+  const read = Number(weight);
+  return Number.isFinite(read) && weight !== undefined && weight !== '' ? read : 400;
+}
+
+/**
+ * The face of these that CSS picks for a weight (CSS Fonts 4, font
+ * matching): one that covers it; else, for 400 to 500, the nearest
+ * heavier up to 500, then the nearest lighter, then the nearest heavier;
+ * below 400 the nearest lighter, then heavier; above 500 the nearest
+ * heavier, then lighter.
+ */
+function faceForWeight(faces: readonly DeclaredFace[], weight: number): DeclaredFace | undefined {
+  const covering = faces.find(face => face.weight[0] <= weight && weight <= face.weight[1]);
+  if (covering !== undefined) {
+    return covering;
+  }
+  const lighter = faces.filter(face => face.weight[1] < weight).sort((a, b) => b.weight[1] - a.weight[1]);
+  const heavier = faces.filter(face => face.weight[0] > weight).sort((a, b) => a.weight[0] - b.weight[0]);
+  if (weight >= 400 && weight <= 500) {
+    return heavier.find(face => face.weight[0] <= 500) ?? lighter[0] ?? heavier[0];
+  }
+  return weight < 400 ? (lighter[0] ?? heavier[0]) : (heavier[0] ?? lighter[0]);
+}
+
+/** The styles CSS tries for a style, in order. */
+const STYLE_ORDER: Readonly<Record<DeclaredFace['style'], readonly DeclaredFace['style'][]>> = {
+  normal: ['normal', 'oblique', 'italic'],
+  italic: ['italic', 'oblique', 'normal'],
+  oblique: ['oblique', 'italic', 'normal']
+};
+
+/**
+ * The line metrics a declared family's face gives for text of this
+ * weight, style and size, in px, rounded as Chrome rounds a font's
+ * ascent and descent: the face CSS would pick for it, and what it
+ * declares (`DeclaredFace`). Undefined for a family not declared, or a
+ * face that declares neither; a metric it leaves out is undefined, for
+ * the platform's.
+ *
+ * Why a face declares them: two builds of one font can carry different
+ * vertical metrics (an Adobe Fonts kit's Anton reaches 1.404 em above
+ * the baseline, Google's 1.1765), so the same text in the same box sits
+ * lower in one than the other. CSS says which with `ascent-override` and
+ * `descent-override`; WebKit's canvas honors neither, so the runtime
+ * reads them here, in every engine alike.
+ */
+export function declaredFontMetrics(
+  family: string | undefined,
+  weight: string | number | undefined,
+  style: string | undefined,
+  fontSize: number
+): { ascent?: number; descent?: number } | undefined {
+  const faces = family === undefined ? undefined : stacks.get(family)?.faces;
+  if (faces === undefined || faces.length === 0) {
+    return undefined;
+  }
+  const wanted = style === 'italic' || style === 'oblique' ? style : 'normal';
+  let face: DeclaredFace | undefined;
+  for (const each of STYLE_ORDER[wanted]) {
+    face = faceForWeight(
+      faces.filter(candidate => candidate.style === each),
+      weightNumber(weight)
+    );
+    if (face !== undefined) {
+      break;
+    }
+  }
+  if (face === undefined || (face.ascent === undefined && face.descent === undefined)) {
+    return undefined;
+  }
+  return {
+    ...(face.ascent === undefined ? {} : { ascent: Math.round(face.ascent * fontSize) }),
+    ...(face.descent === undefined ? {} : { descent: Math.round(face.descent * fontSize) })
+  };
 }
 
 /**

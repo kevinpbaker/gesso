@@ -1,4 +1,4 @@
-import { bumpFontStack, registerFontStack, tabularFamilyName } from 'gesso-core';
+import { bumpFontStack, registerFontStack, tabularFamilyName, type DeclaredFace } from 'gesso-core';
 
 /**
  * One face of a family: where its bytes come from and what it covers.
@@ -13,6 +13,17 @@ export interface FontFaceDeclaration {
   stretch?: string;
   unicodeRange?: string;
   display?: 'auto' | 'block' | 'swap' | 'fallback' | 'optional';
+  /**
+   * How far the face reaches above the baseline, as CSS
+   * `ascent-override` gives it (`'140.4%'` of the font size): the line
+   * is laid out and the text placed in it as if the font said so. For a
+   * build of a font whose vertical metrics differ from the file the
+   * application has: an Adobe Fonts kit's Anton reaches 140.4% above,
+   * Google's 117.65%. Default: the font's own.
+   */
+  ascentOverride?: string;
+  /** How far the face reaches below the baseline, as CSS `descent-override` gives it (`'32.6%'`). Default: the font's own. */
+  descentOverride?: string;
 }
 
 /**
@@ -87,7 +98,8 @@ export class FontService {
     for (const declaration of families) {
       const { family, faces } = declaration;
       registerFontStack(family, declaration.fallback ?? ['sans-serif'], {
-        requestTabular: host.fonts === undefined ? undefined : () => this.loadTabular(family, faces, host)
+        requestTabular: host.fonts === undefined ? undefined : () => this.loadTabular(family, faces, host),
+        faces: faces.map(declaredFace)
       });
       if (host.fonts === undefined) {
         this.statuses.set(declaration.family, 'unavailable');
@@ -285,7 +297,46 @@ function descriptorsOf(declaration: FontFaceDeclaration): FontFaceDescriptors {
   if (declaration.display !== undefined) {
     descriptors.display = declaration.display;
   }
+  // Chrome lays out in these too, so its canvas measures what the runtime lays out in; WebKit's does not, and the
+  // runtime reads them itself (`declaredFontMetrics` in gesso-core).
+  if (declaration.ascentOverride !== undefined) {
+    descriptors.ascentOverride = declaration.ascentOverride;
+  }
+  if (declaration.descentOverride !== undefined) {
+    descriptors.descentOverride = declaration.descentOverride;
+  }
   return descriptors;
+}
+
+/** A CSS percentage as a fraction, `'140.4%'` as 1.404; undefined for `normal` or anything else. */
+function percentOf(value: string | undefined): number | undefined {
+  const match = value === undefined ? null : /^\s*(\d+(?:\.\d+)?)%\s*$/.exec(value);
+  return match === null ? undefined : Number(match[1]) / 100;
+}
+
+/** A CSS font weight descriptor as a range: `400` as [400, 400], `'100 900'` as [100, 900], `bold` as [700, 700]. */
+function weightRange(weight: string | number | undefined): [number, number] {
+  if (typeof weight === 'number') {
+    return [weight, weight];
+  }
+  const parts = (weight ?? 'normal')
+    .trim()
+    .split(/\s+/)
+    .map(part => (part === 'bold' ? 700 : part === 'normal' ? 400 : Number(part)));
+  const [low = 400, high = low] = parts.every(Number.isFinite) ? parts : [400];
+  return [Math.min(low, high), Math.max(low, high)];
+}
+
+/** A declared face as gesso-core looks its line metrics up. */
+function declaredFace(declaration: FontFaceDeclaration): DeclaredFace {
+  const ascent = percentOf(declaration.ascentOverride);
+  const descent = percentOf(declaration.descentOverride);
+  return {
+    weight: weightRange(declaration.weight),
+    style: declaration.style ?? 'normal',
+    ...(ascent === undefined ? {} : { ascent }),
+    ...(descent === undefined ? {} : { descent })
+  };
 }
 
 /** The thread's own font set and `FontFace`, where it has them. */

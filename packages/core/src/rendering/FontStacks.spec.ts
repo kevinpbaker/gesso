@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { bumpFontStack, clearFontStacks, fontStackFor, registerFontStack, tabularFamilyName } from './FontStacks';
+import {
+  bumpFontStack,
+  clearFontStacks,
+  declaredFontMetrics,
+  fontStackFor,
+  registerFontStack,
+  tabularFamilyName
+} from './FontStacks';
 import { buildFontString } from './TextRenderer';
 
 describe('font stacks', () => {
@@ -79,6 +86,43 @@ describe('font stacks', () => {
       registerFontStack('Inter', ['sans-serif']);
       expect(fontStackFor('Inter', true)).toBe('Inter, sans-serif');
       expect(fontStackFor('system-ui, sans-serif', true)).toBe('system-ui, sans-serif');
+    });
+  });
+
+  describe('declared line metrics', () => {
+    // An Adobe Fonts kit's Montserrat, as Chrome measures it: each weight reaches a little further than the last.
+    const montserrat = [
+      { weight: [400, 400] as const, style: 'normal' as const, ascent: 1.042, descent: 0.262 },
+      { weight: [700, 700] as const, style: 'normal' as const, ascent: 1.076, descent: 0.266 },
+      { weight: [400, 400] as const, style: 'italic' as const, ascent: 1.042 },
+      { weight: [100, 100] as const, style: 'normal' as const }
+    ];
+
+    it('gives the face CSS picks for the weight and style, in px rounded as Chrome rounds them', () => {
+      registerFontStack('montserrat', ['sans-serif'], { faces: montserrat });
+      expect(declaredFontMetrics('montserrat', 400, 'normal', 40)).toEqual({ ascent: 42, descent: 10 });
+      expect(declaredFontMetrics('montserrat', 'bold', undefined, 40)).toEqual({ ascent: 43, descent: 11 });
+      // 500 takes the nearest heavier face up to 500, else the nearest lighter: 400. 600 takes the nearest heavier.
+      expect(declaredFontMetrics('montserrat', 500, 'normal', 40)).toEqual({ ascent: 42, descent: 10 });
+      expect(declaredFontMetrics('montserrat', '600', 'normal', 40)).toEqual({ ascent: 43, descent: 11 });
+      // An italic that declares only its ascent: the descent is the font's own.
+      expect(declaredFontMetrics('montserrat', 400, 'italic', 40)).toEqual({ ascent: 42 });
+      // 700 italic: no italic covers it or is heavier, so the 400 italic.
+      expect(declaredFontMetrics('montserrat', 700, 'italic', 40)).toEqual({ ascent: 42 });
+    });
+
+    it('gives none for a face that declares none, a family without faces, or one never declared', () => {
+      registerFontStack('montserrat', ['sans-serif'], { faces: montserrat });
+      registerFontStack('Inter', ['sans-serif']);
+      expect(declaredFontMetrics('montserrat', 100, 'normal', 40)).toBeUndefined();
+      expect(declaredFontMetrics('Inter', 400, 'normal', 40)).toBeUndefined();
+      expect(declaredFontMetrics('Georgia, serif', 400, 'normal', 40)).toBeUndefined();
+      expect(declaredFontMetrics(undefined, 400, 'normal', 40)).toBeUndefined();
+    });
+
+    it("picks within a variable face's range", () => {
+      registerFontStack('Flex', [], { faces: [{ weight: [100, 900], style: 'normal', ascent: 1, descent: 0.25 }] });
+      expect(declaredFontMetrics('Flex', 350, 'normal', 20)).toEqual({ ascent: 20, descent: 5 });
     });
   });
 });

@@ -1,6 +1,7 @@
 import type { FontMetrics, TextMeasureRequest } from '../../layout/TextMeasurer';
 import { ParagraphTextMeasurer } from '../../layout/TextMeasurer';
 import { proportionalFontMetrics } from '../../layout/ParagraphLayout';
+import { declaredFontMetrics } from '../FontStacks';
 import type { Canvas2DContext } from './Canvas2DContext';
 import { applyCanvasTextStyle, createCanvasTextStyle, runCanvasStyleInto } from '../TextRenderer';
 
@@ -91,10 +92,16 @@ export class CanvasTextMeasurer extends ParagraphTextMeasurer {
     // fontBoundingBox* is the em box the browser lays lines out with.
     // Test doubles and very old engines lack it; fall back to the
     // proportions the deterministic measurer uses.
-    const metrics =
+    const own =
       typeof measured.fontBoundingBoxAscent === 'number' && typeof measured.fontBoundingBoxDescent === 'number'
         ? { ascent: measured.fontBoundingBoxAscent, descent: measured.fontBoundingBoxDescent }
         : proportionalFontMetrics(request.fontSize);
+    // A face that declares its line metrics is laid out in them, as CSS's ascent-override does (`declaredFontMetrics`).
+    const declared = declaredFontMetrics(request.fontFamily, request.fontWeight, request.fontStyle, request.fontSize);
+    const metrics =
+      declared === undefined
+        ? own
+        : { ascent: declared.ascent ?? own.ascent, descent: declared.descent ?? own.descent };
     this.metrics.set(font, metrics);
     return metrics;
   }

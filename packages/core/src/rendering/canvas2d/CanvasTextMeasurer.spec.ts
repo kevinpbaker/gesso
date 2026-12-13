@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CanvasTextMeasurer } from './CanvasTextMeasurer';
+import { clearFontStacks, registerFontStack } from '../FontStacks';
 import { callArgs, RecordingCanvasContext } from '../RenderTestUtils';
 
 /** The recording context reports 8px per character and no font metrics. */
@@ -49,6 +50,23 @@ describe('CanvasTextMeasurer', () => {
     const paragraph = measurer.layout({ text: 'x', fontSize: 10 });
     expect(paragraph.ascent).toBe(8);
     expect(paragraph.descent).toBe(2);
+  });
+
+  it('lays a line out in the metrics a face declares, and places its baseline where Chrome does', () => {
+    // An Adobe Fonts kit's Anton (140.4% and 32.6%). Chrome puts a 40px line's baseline 45px down a 48px line in it,
+    // and 41px down in Google's Anton, which reaches less far (117.65%): the text the app draws is 4px lower.
+    registerFontStack('anton', ['sans-serif'], {
+      faces: [{ weight: [400, 400], style: 'normal', ascent: 1.404, descent: 0.326 }]
+    });
+    try {
+      const measurer = new CanvasTextMeasurer(new RecordingCanvasContext());
+      const paragraph = measurer.layout({ text: 'Hg', fontSize: 40, fontFamily: 'anton', lineHeight: 48 });
+      expect([paragraph.ascent, paragraph.descent, paragraph.firstBaseline]).toEqual([56, 13, 45]);
+      // A family with no metrics declared keeps the context's own (here the proportional fallback).
+      expect(measurer.layout({ text: 'Hg', fontSize: 40, fontFamily: 'Inter', lineHeight: 48 }).ascent).toBe(32);
+    } finally {
+      clearFontStacks();
+    }
   });
 
   it("measures a run and a font's metrics once each", () => {

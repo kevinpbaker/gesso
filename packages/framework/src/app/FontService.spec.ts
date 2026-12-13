@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearFontStacks, fontStackFor } from 'gesso-core';
+import { clearFontStacks, declaredFontMetrics, fontStackFor } from 'gesso-core';
 
 import { FontService, type FontFaceLike, type FontHost } from './FontService';
 
@@ -49,6 +49,35 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 describe('FontService', () => {
   afterEach(() => {
     clearFontStacks();
+  });
+
+  it("gives each face's declared ascent and descent to the face and to the layout", () => {
+    const host = fakeHost();
+    new FontService().declare(
+      [
+        {
+          family: 'anton',
+          faces: [
+            {
+              source: 'https://example.test/anton.woff2',
+              weight: 400,
+              ascentOverride: '140.4%',
+              descentOverride: '32.6%'
+            },
+            { source: 'https://example.test/anton-bold.woff2', weight: 'bold' }
+          ]
+        }
+      ],
+      host
+    );
+    expect(host.created[0]!.descriptors).toMatchObject({
+      weight: '400',
+      ascentOverride: '140.4%',
+      descentOverride: '32.6%'
+    });
+    expect(host.created[1]!.descriptors).not.toHaveProperty('ascentOverride');
+    expect(declaredFontMetrics('anton', 400, 'normal', 40)).toEqual({ ascent: 56, descent: 13 });
+    expect(declaredFontMetrics('anton', 700, 'normal', 40)).toBeUndefined();
   });
 
   it('registers the fallback stack at declaration, before anything loads', () => {

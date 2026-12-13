@@ -1,4 +1,4 @@
-import { fontStackFor } from './FontStacks';
+import { declaredFontMetrics, fontStackFor } from './FontStacks';
 import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, DEFAULT_FONT_WEIGHT } from './PaintState';
 import type { PaintTextStyle } from './PaintSurface';
 
@@ -68,8 +68,16 @@ export function paintTextMetrics(value: string, style?: PaintTextStyle): PaintTe
   const measured = context.measureText(value);
   // `fontBoundingBox` is newer than `actualBoundingBox`; either is
   // better than a guess, and the guess is what is left.
-  const ascent = measured.fontBoundingBoxAscent ?? measured.actualBoundingBoxAscent ?? size * 0.8;
-  const descent = measured.fontBoundingBoxDescent ?? measured.actualBoundingBoxDescent ?? size * 0.2;
+  // A face that declares its line metrics reaches as far as it says (`declaredFontMetrics`).
+  const declared = declaredFontMetrics(
+    style?.fontFamily ?? DEFAULT_FONT_FAMILY,
+    style?.fontWeight ?? DEFAULT_FONT_WEIGHT,
+    style?.fontStyle,
+    size
+  );
+  const ascent = declared?.ascent ?? measured.fontBoundingBoxAscent ?? measured.actualBoundingBoxAscent ?? size * 0.8;
+  const descent =
+    declared?.descent ?? measured.fontBoundingBoxDescent ?? measured.actualBoundingBoxDescent ?? size * 0.2;
   return { width: measured.width, ascent, descent };
 }
 
