@@ -1,4 +1,4 @@
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, from, map, NEVER } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -187,6 +187,51 @@ describe('renderFrame', () => {
       timers.mockRestore();
     }
     expect(drawnAfterArrival).toBe(true);
+  });
+
+  it('with awaitFirstValues, draws a component whose Observable waits on a fetch once it lands', async () => {
+    /** A card that fetches its brush before its first view, made as a design tool makes a screen's element. */
+    const card = (fetched: Promise<string>) => createComponent((() => from(fetched).pipe(map(brush => Text({ text: `card ${brush}` })))) as never);
+    const drawnWords = async (awaitFirstValues: boolean) => {
+      const { createCanvas } = canvases();
+      let words: string[] = [];
+      const fetched = new Promise<string>(resolve => setTimeout(() => resolve('brush'), 150));
+      await renderFrame(Column({}, Text({ text: 'title' }), card(fetched) as UiChild), {
+        width: 200,
+        height: 100,
+        pace: 'fast',
+        awaitFirstValues,
+        settleMs: 2000,
+        createCanvas: (width, height) => {
+          const canvas = createCanvas(width, height);
+          return Object.assign(canvas, {
+            convertToBlob: async () => {
+              words = (canvas as unknown as { ctx: { fillText: { mock: { calls: unknown[][] } } } }).ctx.fillText.mock.calls.map(call => String(call[0]));
+              return new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+            }
+          });
+        }
+      });
+      return words;
+    };
+    // Judged finished by its quiet, it was drawn before the fetch landed.
+    expect(await drawnWords(false)).not.toContain('card brush');
+    expect(await drawnWords(true)).toContain('card brush');
+  });
+
+  it('with awaitFirstValues, draws what it has once settleMs pass when a part never sends', async () => {
+    const { createCanvas } = canvases();
+    const started = Date.now();
+    await renderFrame(Column({}, Text({ text: 'title' }), createComponent((() => NEVER) as never) as UiChild), {
+      width: 200,
+      height: 100,
+      pace: 'fast',
+      awaitFirstValues: true,
+      settleMs: 300,
+      createCanvas
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(280);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it('hands back the pixels as a bitmap, without encoding a PNG', async () => {

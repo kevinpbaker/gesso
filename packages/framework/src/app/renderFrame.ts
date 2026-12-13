@@ -106,6 +106,16 @@ export interface RenderFrameOptions {
   /** The longest to wait for the tree to stop asking for frames, in milliseconds (default 2000). */
   readonly settleMs?: number;
   /**
+   * Whether it also waits, up to `settleMs`, until every Observable in
+   * the tree has sent its first view (`GessoRuntime.childrenAwaitingFirstValue`):
+   * a component whose Observable waits on a fetch before it draws
+   * anything is drawn once the fetch lands, not empty. A tree waiting
+   * on a fetch asks for no frames meanwhile, so without this it is
+   * judged finished by its quiet. One that never sends is waited for
+   * until `settleMs`. Off by default.
+   */
+  readonly awaitFirstValues?: boolean;
+  /**
    * Whether an error thrown while the frame is drawn is the frame's own,
    * to keep it from the application's error handling: a draft an agent
    * got wrong should not put an error over the person's screen (see
@@ -258,6 +268,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
   }
   try {
     runtime.start();
+    const awaitingValues = () => options.awaitFirstValues === true && runtime.childrenAwaitingFirstValue() > 0;
     let now = 0;
     const settle = async () => {
       const deadline = Date.now() + (options.settleMs ?? 2000);
@@ -273,9 +284,10 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
           // the clock goes there now rather than calling it quiet.
           clock.tick((now = Math.max(now + 16, waiting)));
           quiet = 0;
-        } else if (mediaLoadsInFlight() > 0) {
+        } else if (mediaLoadsInFlight() > 0 || awaitingValues()) {
           // Quiet only because a picture is still being fetched or
-          // decoded: it asks for a frame when it lands.
+          // decoded, or a part of the tree is waiting for its data:
+          // each asks for a frame when it lands.
           quiet = 0;
         } else {
           quiet++;
@@ -285,6 +297,9 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
         } else if (!clock.isPending && mediaLoadsInFlight() > 0) {
           // Nothing to do but wait for pictures: sleep until they land, not spin.
           await picturesLanded(deadline);
+        } else if (!clock.isPending && awaitingValues()) {
+          // Nothing to do but wait for data on its way: a short sleep, not a spin.
+          await sleep(4);
         } else {
           await yieldTask();
         }

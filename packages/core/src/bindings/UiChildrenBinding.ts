@@ -22,6 +22,9 @@ export class UiChildrenBinding {
   /** Its fragment was removed: a list it is sent until it is disconnected (`UiTeardown`) is dropped. */
   private retired = false;
 
+  /** Whether its stream has sent a list yet, or ended. */
+  private answered = false;
+
   constructor(
     public readonly id: ChildrenBindingId,
     public readonly parentId: NodeId,
@@ -39,12 +42,29 @@ export class UiChildrenBinding {
       throw new Error(`Children binding ${this.id} is already connected.`);
     }
     this.subscription = this.observable.subscribe({
-      next: value => this.handleValue(value),
+      next: value => {
+        this.answered = true;
+        this.handleValue(value);
+      },
       error: error => {
+        this.answered = true;
         console.error(this.failure(error), error);
         this.disconnect();
+      },
+      complete: () => {
+        this.answered = true;
       }
     });
+  }
+
+  /**
+   * Whether it is connected and its stream has sent nothing yet: a
+   * component whose Observable waits on a fetch before its first view.
+   * Its fragment is empty until then, and a tree drawn once
+   * (`renderFrame`) would draw it empty.
+   */
+  get awaitingFirstValue(): boolean {
+    return this.subscription !== null && !this.answered && !this.retired;
   }
 
   /**

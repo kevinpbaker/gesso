@@ -491,6 +491,22 @@ export class UiGraph {
   // Children bindings
   // ---------------------------------------------------------------------------
 
+  /**
+   * How many children bindings are connected and have had nothing from
+   * their stream yet (`UiChildrenBinding.awaitingFirstValue`): parts of
+   * the tree still waiting for data, a fetch say, before they draw
+   * anything. Counted on demand, as `subscriptionCount` is.
+   */
+  public childrenAwaitingFirstValue(): number {
+    let count = 0;
+    for (const binding of this.childrenBindings.values()) {
+      if (binding.awaitingFirstValue) {
+        count++;
+      }
+    }
+    return count;
+  }
+
   public getChildrenBindingForNode(node: UiNode): UiChildrenBinding | undefined {
     return this.childrenBindings.get(node);
   }

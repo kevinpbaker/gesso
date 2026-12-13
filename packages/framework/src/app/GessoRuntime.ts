@@ -2895,6 +2895,16 @@ export class GessoRuntime {
   }
 
   /**
+   * How many parts of the tree are still waiting for their first view:
+   * an Observable child, or a component's Observable, that has sent
+   * nothing yet (a fetch on its way, say). `renderFrame` with
+   * `awaitFirstValues` waits for none to be left.
+   */
+  childrenAwaitingFirstValue(): number {
+    return this.graph.childrenAwaitingFirstValue();
+  }
+
+  /**
    * The node layout, hit testing and painting start from: a stack that
    * stretches the app root over the viewport with the overlay layer on
    * top of it.

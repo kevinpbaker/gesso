@@ -1666,8 +1666,10 @@ declare class UiChildrenBinding {
   private readonly builder;
   private subscription;
   private retired;
+  private answered;
   constructor(id: ChildrenBindingId, parentId: NodeId, fragmentId: NodeId, observable: Observable<UiChild | readonly UiChild[]>, graph: UiGraph, builder: UiGraphBuilder);
   connect(): void;
+  get awaitingFirstValue(): boolean;
   disconnect(): void;
   retire(): void;
   private failure;
@@ -1719,6 +1721,7 @@ declare class UiGraph {
   getBindingsForNode(node: UiNode): UiBinding<unknown>[];
   subscriptionsForNode(node: UiNode): number;
   get subscriptionCount(): number;
+  childrenAwaitingFirstValue(): number;
   getChildrenBindingForNode(node: UiNode): UiChildrenBinding | undefined;
   bindChildren(fragmentNode: UiNode, binding: UiChildrenBinding): void;
   disconnectAll(): void;

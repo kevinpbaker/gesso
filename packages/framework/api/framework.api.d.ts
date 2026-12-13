@@ -713,6 +713,7 @@ interface RenderFrameOptions {
   readonly services?: ServiceRegistry;
   readonly colorScheme?: ColorScheme;
   readonly settleMs?: number;
+  readonly awaitFirstValues?: boolean;
   readonly claims?: (error: unknown) => boolean;
   readonly media?: MediaOptions;
   readonly pace?: 'frame' | 'fast';
@@ -3860,6 +3861,8 @@ declare class GessoRuntime {
   private laidOutOnce;
   private framesFailed;
   private readonly holdable;
+  private readonly hiddenHolds;
+  private readonly holdHiders;
   private readonly pictured;
   constructor(options: GessoRuntimeOptions);
   deferPatchesFrom(sources: readonly PatchSource[]): void;
@@ -3987,6 +3990,7 @@ declare class GessoRuntime {
     width: number;
     height: number;
   };
+  childrenAwaitingFirstValue(): number;
   layoutRoot(): UiNode;
   scrollIntoView(node: UiNode, padding?: number): void;
   reload(rootDefinition: FrameworkChild, services?: readonly (new () => object)[]): void;
@@ -4033,6 +4037,7 @@ declare class GessoRuntime {
   private layoutPending;
   private finishSettling;
   private warnLayoutPasses;
+  private hiddenBy;
   private updateHolds;
   private updatePictures;
   private heldPoints;
