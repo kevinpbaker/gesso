@@ -192,6 +192,14 @@ export interface ScrollLayer {
   /** The viewport's height in rows; it starts at \`top\`. */
   viewHeight: number;
   /**
+   * How far the pixels lie below where the rows say, in device pixels:
+   * row \`y\` of the layer is at \`y + drift\` on its canvas. A vertical
+   * scroll moves this rather than the pixels (see \`shift\`), so only the
+   * rows between \`-drift\` and \`height - drift\` are on the canvas.
+   * Every reader and writer of the canvas goes through it.
+   */
+  drift: number;
+  /**
    * The rows that hold what the content shows at the layer's offset,
    * \`validTop\` up to \`validBottom\`: one run, which takes in the
    * viewport after every frame and grows into the bands between frames.
@@ -257,6 +265,8 @@ export interface ScrollLayerStats {
   composited: number;
   /** Frames a layer was moved by a scroll and had its exposed strips painted. */
   shifted: number;
+  /** Of those, the ones that copied the layer's pixels; the rest moved only its \`drift\`. */
+  copied: number;
   /** Layers dropped because something they held changed or could not be trusted. */
   dropped: number;
 }
@@ -283,7 +293,7 @@ export class ScrollLayerCache {
    * inside a layer's walk, and whatever the layers hold is suspect.
    */
   private open = false;
-  readonly stats: ScrollLayerStats = { built: 0, composited: 0, shifted: 0, dropped: 0 };
+  readonly stats: ScrollLayerStats = { built: 0, composited: 0, shifted: 0, copied: 0, dropped: 0 };
 
   constructor(
     private readonly createCanvas: LayerCanvasFactory,
@@ -299,6 +309,7 @@ export class ScrollLayerCache {
     this.stats.built = 0;
     this.stats.composited = 0;
     this.stats.shifted = 0;
+    this.stats.copied = 0;
     this.stats.dropped = 0;
   }
 
@@ -417,7 +428,9 @@ export class ScrollLayerCache {
 
   /** The layers with band rows not painted yet. */
   unfilled(): [UiNode, ScrollLayer][] {
-    return [...this.layers].filter(([, layer]) => layer.validTop > 0 || layer.validBottom < layer.height);
+    return [...this.layers].filter(
+      ([, layer]) => layer.validTop > -layer.drift || layer.validBottom < layer.height - layer.drift
+    );
   }
 
   /**
@@ -426,14 +439,17 @@ export class ScrollLayerCache {
    * first; null when both bands are painted.
    */
   nextBand(layer: ScrollLayer, rows: number): LayerRect | null {
-    const below = layer.validBottom < layer.height;
-    const above = layer.validTop > 0;
+    // The rows on the canvas, which a drift moves; see \`drift\`.
+    const first = -layer.drift;
+    const last = layer.height - layer.drift;
+    const below = layer.validBottom < last;
+    const above = layer.validTop > first;
     if (below && (layer.heading >= 0 || !above)) {
       const y = layer.validBottom;
-      return { x: 0, y, width: layer.width, height: Math.min(rows, layer.height - y) };
+      return { x: 0, y, width: layer.width, height: Math.min(rows, last - y) };
     }
     if (above) {
-      const y = Math.max(0, layer.validTop - rows);
+      const y = Math.max(first, layer.validTop - rows);
       return { x: 0, y, width: layer.width, height: layer.validTop - y };
     }
     return null;
@@ -447,6 +463,9 @@ export class ScrollLayerCache {
 
   /** The viewport's rows, alone the ones right from now: what a frame paints when damage covers most of the layer. */
   narrow(layer: ScrollLayer): LayerRect {
+    // Nothing kept is right any more, so the rows go back where the
+    // canvas has the most room on both sides.
+    layer.drift = 0;
     layer.validTop = layer.top;
     layer.validBottom = layer.top + layer.viewHeight;
     return { x: 0, y: layer.top, width: layer.width, height: layer.viewHeight };
@@ -521,6 +540,7 @@ export class ScrollLayerCache {
       height,
       top: band,
       viewHeight: placement.height,
+      drift: 0,
       validTop: band,
       validBottom: band + placement.height,
       heading: 0,
@@ -556,7 +576,7 @@ export class ScrollLayerCache {
   }
 
   /**
-   * Moves the layer's pixels to follow the record's scroll offset, and
+   * Moves the layer's rows to follow the record's scroll offset, and
    * returns the strips of the viewport that are not right and need
    * painting now — none when it did not scroll or a band held what came
    * into view, the whole viewport when it scrolled further than the
@@ -564,6 +584,19 @@ export class ScrollLayerCache {
    * pixels, which a copy cannot follow without resampling. Every row of
    * the viewport counts as right afterwards, since the caller clears and
    * paints the strips.
+   *
+   * **A vertical scroll copies nothing while it can.** Copying the
+   * pixels down or up the canvas was the dearest thing a scrolled frame
+   * did where the browser draws a canvas on the processor: on a
+   * Calcwright sheet in WebKitGTK at a device pixel ratio of 2 (a layer
+   * of 2584 by 2508), a frame took 12.9 ms with the copy and 7.6 ms
+   * with it left out. So the rows move instead (\`drift\`): the pixels
+   * stay where they were painted, and the frame reads the viewport from
+   * further up or down the canvas. The canvas is a band taller than the
+   * viewport above and below, so a scroll can drift a band's height
+   * either way before the viewport would run off it; the one that would
+   * copies, once, putting the rows back where they started. A sideways
+   * scroll copies as before: the layer has no bands across.
    */
   shift(layer: ScrollLayer, rec: LayoutRecord): LayerRect[] | null {
     // The offset as the frame draws it, on a whole device pixel (see
@@ -591,21 +624,34 @@ export class ScrollLayerCache {
     const bottom = top + viewHeight;
     if (Math.abs(dx) >= width || Math.abs(dy) >= height) {
       // Nothing kept is right; the caller clears the viewport it paints.
+      layer.drift = 0;
       layer.validTop = top;
       layer.validBottom = bottom;
       return [{ x: 0, y: top, width, height: viewHeight }];
     }
-    // Into the back canvas and swapped, rather than drawn onto itself:
-    // a canvas drawn onto itself is snapshotted first by every engine,
-    // which is the same copy with less said about it.
-    const back = layer.backContext;
-    clearLayer(back, width, height);
-    back.drawImage(layer.front as unknown as OffscreenCanvas, dx, dy, width, height);
-    [layer.front, layer.back] = [layer.back, layer.front];
-    [layer.frontContext, layer.backContext] = [layer.backContext, layer.frontContext];
+    // Row y was at y + drift on the canvas and is now row y + dy, so the
+    // pixels stay put if the drift takes up the difference. It may, while
+    // the viewport's rows stay on the canvas: a band's height either way.
+    const drift = layer.drift - dy;
+    if (dx === 0 && Math.abs(drift) <= top) {
+      layer.drift = drift;
+    } else {
+      // Into the back canvas and swapped, rather than drawn onto itself:
+      // a canvas drawn onto itself is snapshotted first by every engine,
+      // which is the same copy with less said about it. The rows go back
+      // to no drift, which leaves the most room to drift again.
+      const back = layer.backContext;
+      clearLayer(back, width, height);
+      back.drawImage(layer.front as unknown as OffscreenCanvas, dx, dy - layer.drift, width, height);
+      [layer.front, layer.back] = [layer.back, layer.front];
+      [layer.frontContext, layer.backContext] = [layer.backContext, layer.frontContext];
+      layer.drift = 0;
+      this.stats.copied++;
+    }
     this.stats.shifted++;
-    let validTop = Math.max(0, layer.validTop + dy);
-    let validBottom = Math.min(height, layer.validBottom + dy);
+    // Only the rows on the canvas can be right.
+    let validTop = Math.max(-layer.drift, layer.validTop + dy);
+    let validBottom = Math.min(height - layer.drift, layer.validBottom + dy);
     const strips: LayerRect[] = [];
     let left = 0;
     let across = width;

@@ -1088,6 +1088,55 @@ describe('UiHostFrameClock on the display beat', () => {
     expect(clock.isDisplayLocked).toBe(false);
   });
 
+  it("gives up a worker's refreshes a little faster than the display's, which are a timer's", () => {
+    // WebKitGTK on a 165 Hz screen: the page refreshes near 60 times a second, the worker 65.
+    vi.useFakeTimers();
+    const callbacks: ((time: number) => void)[] = [];
+    const clock = new UiHostFrameClock(
+      () => {},
+      () => {},
+      {
+        now: () => Date.now(),
+        timeOrigin: 0,
+        requestAnimationFrame: callback => {
+          callbacks.push(callback);
+          return callbacks.length;
+        }
+      }
+    );
+    clock.displayInterval(1000 / 60, 0);
+    for (let k = 0; k < 12; k++) {
+      clock.requestFrame();
+      callbacks.shift()?.(100 + k * 15.4);
+    }
+    expect(clock.isLocal).toBe(false);
+    expect(clock.isDisplayLocked).toBe(true);
+  });
+
+  it('keeps its own refreshes moved from a 144 Hz screen to a 165 Hz one', () => {
+    vi.useFakeTimers();
+    const callbacks: ((time: number) => void)[] = [];
+    const clock = new UiHostFrameClock(
+      () => {},
+      () => {},
+      {
+        now: () => Date.now(),
+        timeOrigin: 0,
+        requestAnimationFrame: callback => {
+          callbacks.push(callback);
+          return callbacks.length;
+        }
+      }
+    );
+    clock.displayInterval(1000 / 144, 0);
+    for (let k = 0; k < 12; k++) {
+      clock.requestFrame();
+      callbacks.shift()?.(100 + k * (1000 / 165));
+    }
+    expect(clock.isLocal).toBe(true);
+    expect(clock.isDisplayLocked).toBe(false);
+  });
+
   it('gives frames too costly for one refresh an even two', () => {
     const { clock, frames, scroll } = lockedClock();
     vi.setSystemTime(1000);
