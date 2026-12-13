@@ -80,6 +80,27 @@ describe('FontService', () => {
     expect(declaredFontMetrics('anton', 700, 'normal', 40)).toBeUndefined();
   });
 
+  it('adds the faces under their face family, and text names the family', async () => {
+    const host = fakeHost();
+    const service = new FontService();
+    service.declare(
+      [
+        {
+          family: 'poppins',
+          faceFamily: 'poppins kit',
+          fallback: ['Poppins', 'sans-serif'],
+          faces: [{ source: 'https://example.test/p.woff2', weight: 400 }]
+        }
+      ],
+      host
+    );
+    expect(host.created.map(each => each.family)).toEqual(['poppins kit']);
+    expect(fontStackFor('poppins')).toBe('"poppins kit", Poppins, sans-serif');
+    host.settle('poppins kit');
+    await service.ready;
+    expect(service.statusOf('poppins')).toBe('loaded');
+  });
+
   it('registers the fallback stack at declaration, before anything loads', () => {
     const service = new FontService();
     service.declare(

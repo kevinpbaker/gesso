@@ -30,6 +30,8 @@ interface FontStack {
   requestTabular: (() => void) | undefined;
   /** The family's faces, for the line metrics a face declares (`declaredFontMetrics`). */
   readonly faces: readonly DeclaredFace[];
+  /** The tabular twin's name in a font list; undefined where no twin can be made. */
+  readonly twin: string | undefined;
 }
 
 /**
@@ -63,21 +65,31 @@ export interface FontStackOptions {
    * in the metrics the platform measures.
    */
   readonly faces?: readonly DeclaredFace[];
+  /**
+   * The name the family's faces are in the font set under, where it is
+   * not the family's own: first in its list, in place of the family, and
+   * its tabular twin's named from it. For a family whose name another
+   * family has in another case (`poppins` beside `Poppins`), which CSS
+   * would match to either's faces. Default: the family.
+   */
+  readonly faceFamily?: string;
 }
 
 const stacks = new Map<string, FontStack>();
 
 /** Declares the families tried after `family`, in order. */
 export function registerFontStack(family: string, fallback: readonly string[], options: FontStackOptions = {}): void {
-  const families = [family, ...fallback].map(cssFamilyName);
-  const twin = options.requestTabular === undefined ? undefined : cssFamilyName(tabularFamilyName(family));
+  const faceFamily = options.faceFamily ?? family;
+  const families = [faceFamily, ...fallback].map(cssFamilyName);
+  const twin = options.requestTabular === undefined ? undefined : cssFamilyName(tabularFamilyName(faceFamily));
   stacks.set(family, {
     families,
     generation: 0,
     list: families.join(', '),
     tabularList: twin === undefined ? undefined : [twin, ...families].join(', '),
     requestTabular: options.requestTabular,
-    faces: options.faces ?? []
+    faces: options.faces ?? [],
+    twin
   });
 }
 
@@ -234,8 +246,8 @@ export function bumpFontStack(family: string): void {
   stack.generation++;
   const reload = `gesso-reload-${stack.generation}`;
   stack.list = [...stack.families, reload].join(', ');
-  if (stack.tabularList !== undefined) {
-    stack.tabularList = [cssFamilyName(tabularFamilyName(family)), ...stack.families, reload].join(', ');
+  if (stack.twin !== undefined) {
+    stack.tabularList = [stack.twin, ...stack.families, reload].join(', ');
   }
 }
 

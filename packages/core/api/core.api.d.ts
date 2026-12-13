@@ -4593,6 +4593,7 @@ interface DeclaredFace {
 interface FontStackOptions {
   readonly requestTabular?: () => void;
   readonly faces?: readonly DeclaredFace[];
+  readonly faceFamily?: string;
 }
 declare function registerFontStack(family: string, fallback: readonly string[], options?: FontStackOptions): void;
 declare function declaredFontMetrics(family: string | undefined, weight: string | number | undefined, style: string | undefined, fontSize: number): {

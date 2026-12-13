@@ -2144,6 +2144,7 @@ interface FontFaceDeclaration {
 }
 interface FontFamilyDeclaration {
   family: string;
+  faceFamily?: string;
   faces: readonly FontFaceDeclaration[];
   fallback?: readonly string[];
 }

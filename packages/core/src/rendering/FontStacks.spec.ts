@@ -125,4 +125,20 @@ describe('font stacks', () => {
       expect(declaredFontMetrics('Flex', 350, 'normal', 20)).toEqual({ ascent: 20, descent: 5 });
     });
   });
+
+  it("lists a family's faces under their own name, in place of the family, and names its twin from it", () => {
+    let asked = 0;
+    registerFontStack('poppins', ['Poppins', 'sans-serif'], {
+      faceFamily: 'poppins kit',
+      requestTabular: () => asked++
+    });
+    // CSS would match `poppins` to Poppins's faces too: the list names the kit's faces, then the stand-in.
+    expect(fontStackFor('poppins')).toBe('"poppins kit", Poppins, sans-serif');
+    expect(fontStackFor('poppins', true)).toBe('"poppins kit gesso-tnum", "poppins kit", Poppins, sans-serif');
+    bumpFontStack('poppins');
+    expect(fontStackFor('poppins', true)).toBe(
+      '"poppins kit gesso-tnum", "poppins kit", Poppins, sans-serif, gesso-reload-1'
+    );
+    expect(asked).toBe(1);
+  });
 });

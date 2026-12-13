@@ -31,7 +31,17 @@ export interface FontFaceDeclaration {
  * for glyphs it lacks and drawn with until its files arrive.
  */
 export interface FontFamilyDeclaration {
+  /** The name text sets it by: `fontFamily: 'Inter'`. */
   family: string;
+  /**
+   * The name its faces are added to the thread's font set under, where
+   * it is not `family`. CSS matches family names whatever their case, so
+   * a family `poppins` (an Adobe Fonts kit's) declared beside a
+   * `Poppins` of other files would draw in either's faces; under a name
+   * of their own (`'poppins kit'`), `poppins` draws in its faces and
+   * `Poppins` in its. Text still names `family`. Default: `family`.
+   */
+  faceFamily?: string;
   faces: readonly FontFaceDeclaration[];
   /** Default `['sans-serif']`. */
   fallback?: readonly string[];
@@ -97,9 +107,11 @@ export class FontService {
     const loads: Promise<void>[] = [];
     for (const declaration of families) {
       const { family, faces } = declaration;
+      const faceFamily = declaration.faceFamily ?? family;
       registerFontStack(family, declaration.fallback ?? ['sans-serif'], {
-        requestTabular: host.fonts === undefined ? undefined : () => this.loadTabular(family, faces, host),
-        faces: faces.map(declaredFace)
+        requestTabular: host.fonts === undefined ? undefined : () => this.loadTabular(family, faceFamily, faces, host),
+        faces: faces.map(declaredFace),
+        faceFamily
       });
       if (host.fonts === undefined) {
         this.statuses.set(declaration.family, 'unavailable');
@@ -111,7 +123,7 @@ export class FontService {
         this.settle(declaration.family);
       }
       for (const face of declaration.faces) {
-        loads.push(this.loadFace(declaration.family, face, host));
+        loads.push(this.loadFace(declaration.family, faceFamily, face, host));
       }
     }
     this.batches.push(Promise.all(loads).then(() => undefined));
@@ -149,9 +161,14 @@ export class FontService {
     this.waiting.clear();
   }
 
-  private async loadFace(family: string, declaration: FontFaceDeclaration, host: FontHost): Promise<void> {
+  private async loadFace(
+    family: string,
+    faceFamily: string,
+    declaration: FontFaceDeclaration,
+    host: FontHost
+  ): Promise<void> {
     try {
-      const face = faceFor(family, declaration, host);
+      const face = faceFor(faceFamily, declaration, host);
       host.fonts!.add(face);
       await face.load();
       // The family's font strings must change now, or a worker that
@@ -165,7 +182,7 @@ export class FontService {
 
   /**
    * Makes a family's tabular twin: each declared face again, under
-   * `tabularFamilyName(family)`, with `featureSettings: '"tnum"'`. Asked
+   * `tabularFamilyName` of its face family, with `featureSettings: '"tnum"'`. Asked
    * for by `gesso-core` the first time text sets the family with
    * `fontVariantNumeric: 'tabular-nums'`, so an application that never
    * does loads nothing more. A URL is fetched once by the browser for
@@ -176,8 +193,8 @@ export class FontService {
    * a font without `tnum` would in CSS. Once every twin face settled,
    * the stack is bumped and the runtime told, as for a face of its own.
    */
-  private loadTabular(family: string, faces: readonly FontFaceDeclaration[], host: FontHost): void {
-    const twin = tabularFamilyName(family);
+  private loadTabular(family: string, faceFamily: string, faces: readonly FontFaceDeclaration[], host: FontHost): void {
+    const twin = tabularFamilyName(faceFamily);
     const loads = faces.map(async declaration => {
       try {
         const face = faceFor(twin, declaration, host, TABULAR_FEATURES);
