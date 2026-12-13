@@ -175,6 +175,7 @@ value does. Three things that page does not say:
 | `width: 50%`                               | `percent(50)`; a string where a length belongs throws at layout          |
 | Items flex inside an overflowing container | Items in a `<scrollview>` never flex                                     |
 | `align-items: baseline` down a column      | A column treats `'baseline'` as `'start'`                                |
+| Centered items that overflow a scroller    | A scroll container keeps the overflow past its end, as `safe center`     |
 
 ## What the numbers were checked against
 

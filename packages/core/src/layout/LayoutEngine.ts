@@ -328,7 +328,10 @@ interface FlexLine {
   items: FlexItem[];
   cross: number;
   crossStart: number;
-  /** Main-axis space left after flexing and auto margins. */
+  /**
+   * Main-axis space left after flexing and auto margins: below zero when
+   * the items are longer than the line and cannot shrink to it.
+   */
   free?: number;
   /** Cross-axis spacing from alignContent. */
   leading?: number;
@@ -3527,7 +3530,9 @@ export class LayoutEngine {
     for (const item of items) {
       used += item.finalMain;
     }
-    return Math.max(0, availableMain - used);
+    // Signed: items that cannot shrink to the line leave less than none,
+    // which centered and end-aligned lines overflow by (see `placeFlex`).
+    return availableMain - used;
   }
 
   /**
@@ -5073,6 +5078,23 @@ export class LayoutEngine {
             between = config.gapMain + slot;
             break;
           }
+          default:
+            break;
+        }
+      } else if (free < 0 && !rec.scrollable) {
+        // Items longer than their line overflow it as CSS's unsafe
+        // alignment does: a centered line by half on each side, an
+        // end-aligned one at its start (a long word in a narrow centered
+        // cell shows its middle, as in a browser). The spread values keep
+        // their start, as CSS's `space-between` does. A scroll container
+        // keeps the overflow past its end, where it can be scrolled to.
+        switch (config.mainAlign) {
+          case MainAxisAlignment.Center:
+            leading = free / 2;
+            break;
+          case MainAxisAlignment.End:
+            leading = free;
+            break;
           default:
             break;
         }

@@ -273,6 +273,55 @@ describe('LayoutEngine flex (Row/Column)', () => {
       harness.layout(root, Constraints.loose(300, 200));
       expect(harness.box(a).y).toBeCloseTo(90);
     });
+
+    describe('items longer than their line', () => {
+      /** A 40-wide row holding one 100-wide item that cannot shrink, aligned by `x`. */
+      function overflowing(x: string, props: Record<string, unknown> = {}) {
+        const harness = new LayoutHarness();
+        const root = harness.createNode('app', UiNodeType.Column);
+        const row = harness.createNode('row', UiNodeType.Row);
+        row.setProperty('width', 40);
+        row.setProperty('x', x);
+        for (const [name, value] of Object.entries(props)) {
+          row.setProperty(name, value);
+        }
+        const a = harness.createNode('a', UiNodeType.Box);
+        a.setProperty('width', 100);
+        a.setProperty('height', 10);
+        a.setProperty('flexShrink', 0);
+        harness.append(row, a);
+        harness.append(root, row);
+        harness.layout(root, Constraints.loose(300, 200));
+        return harness.box(a);
+      }
+
+      it('overflows a centered line by half on each side, as CSS does', () => {
+        // CSS: `justify-content: center` with negative free space overflows equally both ways.
+        expect(overflowing('center').x).toBe(-30);
+      });
+
+      it('overflows an end-aligned line at its start', () => {
+        expect(overflowing('end').x).toBe(-60);
+      });
+
+      it('keeps a start-aligned or spread line at its start', () => {
+        expect(overflowing('start').x).toBe(0);
+        expect(overflowing('space-between').x).toBe(0);
+      });
+
+      it('keeps a centered line at the start of a scroll container, where all of it can be scrolled to', () => {
+        expect(overflowing('center', { overflow: 'scroll' }).x).toBe(0);
+      });
+
+      it('overflows a centered line that hides its overflow, so the middle shows', () => {
+        expect(overflowing('center', { overflow: 'hidden' }).x).toBe(-30);
+      });
+
+      it('mirrors an end-aligned overflow in a reversed row', () => {
+        // `row-reverse` with `justify-content: flex-end`: the overflow is at the main start, which is the right.
+        expect(overflowing('end', { direction: 'row-reverse' }).x).toBe(0);
+      });
+    });
   });
 
   describe('cross axis alignment', () => {
