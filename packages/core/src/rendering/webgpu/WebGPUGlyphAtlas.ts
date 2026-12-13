@@ -60,7 +60,8 @@ const DEFAULT_PAGE_SIZE = 1024;
 
 /**
  * Pages kept before the least recently used is cleared. Eight pages of
- * 1024² RGBA is 32 MB, half what the run-texture cache budgeted.
+ * 1024² RGBA is 32 MB, half what the run-texture cache budgeted. A
+ * frame that draws from more than this goes past it; see `place`.
  */
 const DEFAULT_MAX_PAGES = 8;
 
@@ -147,7 +148,10 @@ interface Page {
 export interface GlyphAtlasOptions {
   /** Physical-pixel edge of a page. Default 1024. */
   pageSize?: number;
-  /** Pages kept before the least recently used is cleared. Default 8. */
+  /**
+   * Pages kept before the least recently used is cleared. Default 8.
+   * Exceeded while one frame draws from more; see `WebGPUGlyphAtlas`.
+   */
   maxPages?: number;
 }
 
@@ -161,6 +165,19 @@ export interface GlyphAtlasOptions {
  * full the least recently used is cleared wholesale and re-filled on
  * demand, which is cheap because the glyphs still on screen are
  * re-rasterised within a frame or two and everything else was cold.
+ *
+ * A page the current frame has drawn from is never cleared: the frame
+ * has already emitted instances that sample its cells, and clearing it
+ * would have them sample whatever is packed there next, or nothing.
+ * When every page is in use this frame, the atlas opens one past
+ * `maxPages` instead, and gives it back at the start of the first
+ * frame after one that did not draw from it. The limit is therefore
+ * on what a frame does not need: a frame whose own glyphs fill more
+ * than `maxPages` keeps that many, and nothing it draws is wrong.
+ *
+ * "Frame" is what `beginFrame` marks, not one build: a frame drawn in
+ * part builds once per group of its damage, and a later build must not
+ * clear what an earlier one drew from either.
  */
 export class WebGPUGlyphAtlas {
   private readonly styles = new Map<string, GlyphStyle>();
@@ -187,9 +204,25 @@ export class WebGPUGlyphAtlas {
     return this.cells;
   }
 
-  /** Marks the start of a frame, for page use tracking. */
+  /**
+   * Marks the start of a frame, for page use tracking, and gives back
+   * pages past `maxPages` that the frame just ended did not draw from.
+   */
   beginFrame(): void {
     this.frame++;
+    while (this.livePageCount() > this.maxPages) {
+      const victim = this.leastRecentlyUsedPage(this.frame - 1);
+      if (victim === -1) {
+        break;
+      }
+      this.clearPage(victim);
+    }
+    // An empty page at the end is dropped so that the page count, and
+    // the textures the GPU side keeps, shrink back; one in the middle
+    // stays, empty, since later pages' slots name their indices.
+    while (this.pages.length > 0 && this.pages[this.pages.length - 1].shelfHeight === 0) {
+      this.pages.pop();
+    }
   }
 
   /** The style handle a run looks its clusters up in; created on first sight. */
@@ -297,24 +330,53 @@ export class WebGPUGlyphAtlas {
   }
 
   /**
-   * Finds room for a cell: on the current shelf of an existing page,
-   * on a new shelf, on a new page, or — when every page is full — on
-   * the least recently used page after clearing it.
+   * Finds room for a cell: on the current shelf of a page in use, on a
+   * new shelf, on a new page, or — when every page is full — on the
+   * least recently used page after clearing it. When every page is
+   * full and this frame has drawn from all of them, on a page past
+   * `maxPages`, which `beginFrame` gives back once it goes cold.
    */
   private place(width: number, height: number): { page: number; x: number; y: number } | null {
     for (let index = 0; index < this.pages.length; index++) {
+      // An empty page counts against the limit only once opened, below.
+      if (this.pages[index].shelfHeight === 0) {
+        continue;
+      }
       const spot = this.tryPlace(index, width, height);
       if (spot !== null) {
         return spot;
       }
     }
-    if (this.pages.length < this.maxPages) {
-      this.pages.push({ penX: 0, shelfY: 0, shelfHeight: 0, lastUsed: this.frame });
-      return this.tryPlace(this.pages.length - 1, width, height);
+    if (this.livePageCount() < this.maxPages) {
+      return this.tryPlace(this.openPage(), width, height);
     }
-    const victim = this.leastRecentlyUsedPage();
+    const victim = this.leastRecentlyUsedPage(this.frame);
+    if (victim === -1) {
+      return this.tryPlace(this.openPage(), width, height);
+    }
     this.clearPage(victim);
     return this.tryPlace(victim, width, height);
+  }
+
+  /** An empty page to place on: one cleared earlier, or a new one. */
+  private openPage(): number {
+    const empty = this.pages.findIndex(page => page.shelfHeight === 0);
+    if (empty !== -1) {
+      return empty;
+    }
+    this.pages.push({ penX: 0, shelfY: 0, shelfHeight: 0, lastUsed: this.frame });
+    return this.pages.length - 1;
+  }
+
+  /** Pages holding at least one cell. */
+  private livePageCount(): number {
+    let live = 0;
+    for (const page of this.pages) {
+      if (page.shelfHeight > 0) {
+        live++;
+      }
+    }
+    return live;
   }
 
   private tryPlace(index: number, width: number, height: number): { page: number; x: number; y: number } | null {
@@ -338,10 +400,18 @@ export class WebGPUGlyphAtlas {
     return { page: index, x: 0, y: shelfY };
   }
 
-  private leastRecentlyUsedPage(): number {
-    let victim = 0;
-    for (let index = 1; index < this.pages.length; index++) {
-      if (this.pages[index].lastUsed < this.pages[victim].lastUsed) {
+  /**
+   * The least recently used page holding cells and last drawn from
+   * before frame `before`; -1 when there is none.
+   */
+  private leastRecentlyUsedPage(before: number): number {
+    let victim = -1;
+    for (let index = 0; index < this.pages.length; index++) {
+      const page = this.pages[index];
+      if (page.shelfHeight === 0 || page.lastUsed >= before) {
+        continue;
+      }
+      if (victim === -1 || page.lastUsed < this.pages[victim].lastUsed) {
         victim = index;
       }
     }
