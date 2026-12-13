@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WebGPUGlyphAtlas, phaseFor, GLYPH_SUBPIXEL_PHASES } from './WebGPUGlyphAtlas';
+import { WebGPUGlyphAtlas, phaseFor, GLYPH_SUBPIXEL_PHASES, type GlyphSlot, type GlyphStyle } from './WebGPUGlyphAtlas';
 import { GlyphShaper } from './WebGPUGlyphShaper';
 
 /**
@@ -87,19 +87,102 @@ describe('WebGPUGlyphAtlas', () => {
     expect(pages.has(1)).toBe(true);
   });
 
+  /** Letters `from` up to `to`, drawn in one frame; the slots each was given. */
+  function draw(a: WebGPUGlyphAtlas, style: GlyphStyle, from: number, to: number): Map<string, GlyphSlot> {
+    const slots = new Map<string, GlyphSlot>();
+    for (let i = from; i < to; i++) {
+      const cluster = String.fromCodePoint(0x41 + i);
+      const slot = a.slotFor(style, cluster, 6, 0);
+      if (slot !== null) {
+        slots.set(cluster, slot);
+      }
+    }
+    return slots;
+  }
+
+  // A 64 px page holds 24 of these cells: six to a shelf, four shelves.
   it('clears the least recently used page when every page is full', () => {
     const a = atlas(64, 1);
     const style = a.styleFor(FONT, '#000', 10, 1);
-    for (let i = 0; i < 40; i++) {
-      a.slotFor(style, String.fromCharCode(0x41 + i), 6, 0);
-    }
+    a.beginFrame();
+    draw(a, style, 0, 24);
+    a.beginFrame();
+    draw(a, style, 24, 40);
     a.takePending();
-    const held = a.glyphCount;
     expect(a.pageCount).toBe(1);
     // The page filled and was recycled, so the cells on it went with it.
-    expect(held).toBeLessThan(40);
+    expect(a.glyphCount).toBe(16);
     expect(a.takeCleared()).toContain(0);
     expect(a.takeCleared()).toEqual([]);
+  });
+
+  it('never clears a page the current frame has drawn from', () => {
+    const a = atlas(64, 1);
+    const style = a.styleFor(FONT, '#000', 10, 1);
+    a.beginFrame();
+    const slots = draw(a, style, 0, 40);
+    // Every glyph the frame was given still owns its cell: had a page
+    // been cleared under it, the instances already emitted would sample
+    // whatever was packed there next.
+    expect(slots.size).toBe(40);
+    expect(a.takeCleared()).toEqual([]);
+    for (const [cluster, slot] of slots) {
+      expect(a.slotFor(style, cluster, 6, 0)).toBe(slot);
+    }
+    expect(a.glyphCount).toBe(40);
+    expect(a.pageCount).toBe(2);
+    expect(a.takePending()).toHaveLength(40);
+  });
+
+  it('never clears a page an earlier build of the same frame drew from', () => {
+    const a = atlas(64, 1);
+    const style = a.styleFor(FONT, '#000', 10, 1);
+    a.beginFrame();
+    // A frame drawn in part builds once per group of its damage, and
+    // each build's draws sample the pages the earlier ones filled.
+    const first = draw(a, style, 0, 24);
+    a.takePending();
+    draw(a, style, 24, 40);
+    expect(a.takeCleared()).toEqual([]);
+    for (const [cluster, slot] of first) {
+      expect(a.slotFor(style, cluster, 6, 0)).toBe(slot);
+    }
+  });
+
+  it('gives back the pages it grew past its limit once a frame no longer draws from them', () => {
+    const a = atlas(64, 1);
+    const style = a.styleFor(FONT, '#000', 10, 1);
+    a.beginFrame();
+    draw(a, style, 0, 40);
+    a.takePending();
+    expect(a.pageCount).toBe(2);
+    // The next frame still draws all of it: the page it grew stays.
+    a.beginFrame();
+    draw(a, style, 0, 40);
+    a.beginFrame();
+    expect(a.takeCleared()).toEqual([]);
+    expect(a.pageCount).toBe(2);
+    // Then only the first page's letters, for a whole frame.
+    draw(a, style, 0, 24);
+    a.beginFrame();
+    expect(a.takeCleared()).toEqual([1]);
+    expect(a.pageCount).toBe(1);
+    expect(a.glyphCount).toBe(24);
+    expect(draw(a, style, 0, 1).get('A')!.page).toBe(0);
+  });
+
+  it('keeps to its limit while the frame leaves a page undrawn', () => {
+    const a = atlas(64, 2);
+    const style = a.styleFor(FONT, '#000', 10, 1);
+    a.beginFrame();
+    draw(a, style, 0, 48);
+    a.beginFrame();
+    // Only the second page's letters, then new ones: the first page is
+    // the cold one, and it is cleared rather than a third page opened.
+    draw(a, style, 24, 48);
+    draw(a, style, 48, 60);
+    expect(a.pageCount).toBe(2);
+    expect(a.takeCleared()).toEqual([0]);
   });
 
   it('refuses a cluster that cannot fit a page', () => {
