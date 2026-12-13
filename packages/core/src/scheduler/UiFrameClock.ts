@@ -242,8 +242,26 @@ export class UiTimerFrameClock implements UiFrameClock {
  */
 /** This thread's refreshes seen before they are compared with the display's. */
 const LOCAL_SAMPLES = 8;
-/** How much slower than the display's this thread's refreshes may be and still be kept, as a fraction. */
+/** How much slower or faster than the display's this thread's refreshes may be and still be kept, as a fraction. */
 const OFF_BEAT = 0.06;
+/**
+ * How much faster than the display's this thread's refreshes must be to
+ * be another display's, as a fraction: refreshes between \`OFF_BEAT\` and
+ * this much faster are a timer's (WebKitGTK's worker, 65 a second for a
+ * page at 60, is 8% faster). The nearest two common rates, 144 and 165
+ * Hz, are 13% apart, so a window moved from one to the other still keeps
+ * its own refreshes.
+ */
+const NEAR_DISPLAY = 0.1;
+
+/**
+ * Whether refreshes coming \`ratio\` times the display's interval apart
+ * keep a display's time: the display's own, give or take \`OFF_BEAT\`, or
+ * a faster display's that the measurement has not caught up with.
+ */
+function keepsDisplayTime(ratio: number): boolean {
+  return ratio <= 1 + OFF_BEAT && (ratio >= 1 - OFF_BEAT || ratio <= 1 - NEAR_DISPLAY);
+}
 /** The host's refreshes the beat's phase is read from: about a sixth of a second at 120 Hz. */
 const BEAT_SAMPLES = 20;
 
@@ -521,9 +539,17 @@ export class UiHostFrameClock implements UiFrameClock {
   /**
    * Gives this thread's refreshes up when they come well slower than the
    * display's: they cost frames, and in WebKit keep no display's beat
-   * either. Faster than the display is left alone, because that is the
-   * display the measurement was taken on going stale (a window dragged to
-   * a faster screen), not a worker failing to keep up with it.
+   * either. Much faster than the display is left alone, because that is
+   * the display the measurement was taken on going stale (a window dragged
+   * to a faster screen), not a worker failing to keep up with it.
+   *
+   * A little faster is given up too: no display is that near another's
+   * rate, so it is a timer's. WebKitGTK refreshes a page near 60 times a
+   * second on any display (on a 165 Hz one too, measured with WebKitGTK
+   * 2.54 on Hyprland) and a worker 65 times, every 15.4 ms. A worker kept
+   * on its own drew 65 frames a second for a page that showed 60: one
+   * frame in thirteen was never seen, and the scroll jumped twice its
+   * step where it fell, five times a second.
    */
   private compareLocal(): void {
     if (this.local === null || this.display === null || this.localIntervals.length < LOCAL_SAMPLES) {
@@ -531,7 +557,7 @@ export class UiHostFrameClock implements UiFrameClock {
     }
     const sorted = [...this.localIntervals].sort((a, b) => a - b);
     const ratio = sorted[Math.floor(sorted.length / 2)]! / this.display.interval;
-    if (ratio <= 1 + OFF_BEAT) {
+    if (keepsDisplayTime(ratio)) {
       return;
     }
     this.givenUp = this.local;
@@ -589,7 +615,7 @@ export class UiHostFrameClock implements UiFrameClock {
       if (
         this.givenUp === null ||
         this.display === null ||
-        gaps[Math.floor(gaps.length / 2)]! / this.display.interval > 1 + OFF_BEAT
+        !keepsDisplayTime(gaps[Math.floor(gaps.length / 2)]! / this.display.interval)
       ) {
         return;
       }
