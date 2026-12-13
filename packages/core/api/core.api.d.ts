@@ -4726,6 +4726,8 @@ declare class WebGPUGlyphAtlas {
   takeCleared(): number[];
   reset(): void;
   private place;
+  private openPage;
+  private livePageCount;
   private tryPlace;
   private leastRecentlyUsedPage;
   private clearPage;
@@ -4875,6 +4877,7 @@ declare class WebGPUGlyphPages {
   private scratch;
   private scratchContext;
   uploads: number;
+  copies: number;
   constructor(device: GPUDevice, pipeline: TexturedPipeline, atlas: WebGPUGlyphAtlas);
   flush(): void;
   bindGroup(page: number, smooth?: boolean): GPUBindGroup | null;
