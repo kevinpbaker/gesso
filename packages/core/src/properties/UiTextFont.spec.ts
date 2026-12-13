@@ -58,6 +58,13 @@ describe('resolveFont', () => {
     expect(resolveFont(tree({ textStyle: defaultTypography.headline }, { lineHeight: 40 }).text).lineHeight).toBe(40);
   });
 
+  it('takes word spacing from the text itself, not from the text style around it', () => {
+    const { text } = tree({}, { wordSpacing: 2 });
+    expect(resolveFont(text).wordSpacing).toBe(2);
+    const { text: plain } = tree({ wordSpacing: 2 }, {});
+    expect(resolveFont(plain).wordSpacing).toBe(0);
+  });
+
   it('uses the default style when nothing is set', () => {
     const font = resolveFont(tree({}, {}).text);
     expect(font.fontSize).toBe(14);
@@ -94,7 +101,8 @@ describe('resolveFont', () => {
       fontVariant: '',
       fontVariantNumeric: '',
       fontKerning: '',
-      lang: ''
+      lang: '',
+      wordSpacing: 0
     };
     resolveFontInto(text, target);
     expect(target).toEqual({ ...resolveFont(text) });

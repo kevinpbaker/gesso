@@ -117,6 +117,8 @@ export interface PaintState {
   lineHeight: number;
   /** Extra space after each character, as CSS `letter-spacing`. */
   letterSpacing: number;
+  /** Extra space after each space, as CSS `word-spacing`. */
+  wordSpacing: number;
   fontStyle: UiFontStyle;
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
@@ -462,6 +464,7 @@ function resetTextStyle(out: PaintState): void {
   out.fontWeight = DEFAULT_FONT_WEIGHT;
   out.lineHeight = 0;
   out.letterSpacing = 0;
+  out.wordSpacing = 0;
   out.textColor = DEFAULT_TEXT_COLOR;
   out.textAlign = 'start';
   out.verticalAlign = 'top';
@@ -686,6 +689,7 @@ export function createPaintState(): PaintState {
     fontWeight: DEFAULT_FONT_WEIGHT,
     lineHeight: 0,
     letterSpacing: 0,
+    wordSpacing: 0,
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',

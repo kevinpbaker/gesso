@@ -321,6 +321,7 @@ class TextRaster {
   private fontFamily = '';
   private textColor: PaintState['textColor'] | undefined;
   private letterSpacing = 0;
+  private wordSpacing = 0;
   private fontKerning: PaintState['fontKerning'] | undefined;
   private lang = '';
   private textDecoration: PaintState['textDecoration'] | undefined;
@@ -381,6 +382,7 @@ class TextRaster {
       this.lineHeight === paint.lineHeight &&
       sameColor(this.textColor, paint.textColor) &&
       this.letterSpacing === paint.letterSpacing &&
+      this.wordSpacing === paint.wordSpacing &&
       this.fontKerning === paint.fontKerning &&
       this.lang === paint.lang &&
       this.textDecoration === paint.textDecoration &&
@@ -426,6 +428,7 @@ class TextRaster {
     this.fontFamily = paint.fontFamily;
     this.textColor = paint.textColor;
     this.letterSpacing = paint.letterSpacing;
+    this.wordSpacing = paint.wordSpacing;
     this.fontKerning = paint.fontKerning;
     this.lang = paint.lang;
     this.textDecoration = paint.textDecoration;

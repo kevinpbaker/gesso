@@ -183,6 +183,15 @@ describe('drawText', () => {
     expect(ctx.letterSpacing).toBe('0px');
   });
 
+  it('applies the word spacing the text asked for, and clears it otherwise', () => {
+    const ctx = new RecordingCanvasContext();
+    drawText(ctx, { x: 0, y: 0, width: 100, height: 40 }, state({ text: 'Hi there', wordSpacing: 2 }), measurer);
+    expect(ctx.wordSpacing).toBe('2px');
+
+    drawText(ctx, { x: 0, y: 0, width: 100, height: 40 }, state({ text: 'Hi there' }), measurer);
+    expect(ctx.wordSpacing).toBe('0px');
+  });
+
   it('draws nothing for empty text', () => {
     const ctx = new RecordingCanvasContext();
     drawText(ctx, { x: 0, y: 0, width: 100, height: 20 }, state({ text: undefined }), measurer);

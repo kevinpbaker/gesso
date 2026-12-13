@@ -109,6 +109,8 @@ export class RecordingCanvasContext implements Canvas2DContext {
    * as that it was set.
    */
   letterSpacing = '0px';
+  /** Word spacing, sticky as tracking is. */
+  wordSpacing = '0px';
 
   private _direction: CanvasDirection = 'inherit';
 
@@ -246,6 +248,7 @@ export class RecordingCanvasContext implements Canvas2DContext {
     textAlign: CanvasTextAlign;
     textBaseline: CanvasTextBaseline;
     letterSpacing: string;
+    wordSpacing: string;
     shadowColor: string;
     shadowBlur: number;
     shadowOffsetX: number;
@@ -263,6 +266,7 @@ export class RecordingCanvasContext implements Canvas2DContext {
       textAlign: this._textAlign,
       textBaseline: this._textBaseline,
       letterSpacing: this.letterSpacing,
+      wordSpacing: this.wordSpacing,
       shadowColor: this._shadowColor,
       shadowBlur: this._shadowBlur,
       shadowOffsetX: this._shadowOffsetX,
@@ -284,6 +288,7 @@ export class RecordingCanvasContext implements Canvas2DContext {
       this._textAlign = state.textAlign;
       this._textBaseline = state.textBaseline;
       this.letterSpacing = state.letterSpacing;
+      this.wordSpacing = state.wordSpacing;
       this._shadowColor = state.shadowColor;
       this._shadowBlur = state.shadowBlur;
       this._shadowOffsetX = state.shadowOffsetX;

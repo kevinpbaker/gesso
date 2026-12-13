@@ -19,6 +19,8 @@ export interface UiResolvedFont {
   readonly fontWeight: UiFontWeight;
   readonly lineHeight: number;
   readonly letterSpacing: number;
+  /** Extra space after each space, as CSS `word-spacing`; the text's own, never inherited. */
+  readonly wordSpacing: number;
   readonly fontStyle: UiFontStyle;
   readonly fontStretch: UiFontStretch;
   readonly fontVariant: UiFontVariant;
@@ -53,6 +55,7 @@ export function resolveFont(node: UiNode): UiResolvedFont {
     fontWeight: 'normal',
     lineHeight: 0,
     letterSpacing: 0,
+    wordSpacing: 0,
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
@@ -80,6 +83,7 @@ export interface UiFontFields {
   fontWeight: string | number;
   lineHeight: number;
   letterSpacing: number;
+  wordSpacing: number;
   fontStyle: string;
   fontStretch: string;
   fontVariant: string;
@@ -120,6 +124,7 @@ export function resolveOwnFontInto(node: UiNode, out: UiFontFields): void {
   out.fontFamily = nonEmpty(resolveProperty(node, UiProperties.fontFamily)) ?? UiProperties.fontFamily.defaultValue;
   out.fontWeight = weight(resolveProperty(node, UiProperties.fontWeight)) ?? UiProperties.fontWeight.defaultValue;
   out.letterSpacing = (finite(resolveProperty(node, UiProperties.letterSpacing)) ?? 0) * scale;
+  out.wordSpacing = (finite(node.properties.get('wordSpacing')) ?? 0) * scale;
   out.fontStyle = nonEmpty(resolveProperty(node, UiProperties.fontStyle)) ?? 'normal';
   out.fontStretch = nonEmpty(resolveProperty(node, UiProperties.fontStretch)) ?? 'normal';
   out.fontVariant = nonEmpty(resolveProperty(node, UiProperties.fontVariant)) ?? 'normal';

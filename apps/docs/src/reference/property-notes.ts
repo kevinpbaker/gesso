@@ -352,6 +352,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   maxLines: { group: 'Text', note: 'Lines kept before the rest is dropped. Pairs with `textOverflow`.' },
   textOverflow: { group: 'Text', note: 'What happens to a line that does not fit: `clip` or `ellipsis`.' },
+  wordSpacing: { group: 'Text', note: 'Extra space after each space, as CSS `word-spacing`. Set on the text itself.' },
   fitText: {
     group: 'Text',
     note: 'Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`.'

@@ -124,6 +124,7 @@ export function requestFor(textCase: TextCase): TextMeasureRequest {
     fontFamily: cssFamilyList(textCaseFonts(textCase)),
     lineHeight: textCaseLineHeight(textCase),
     letterSpacing: textCase.letterSpacing,
+    wordSpacing: textCase.wordSpacing,
     maxWidth: textCase.maxWidth,
     // A fixed box is a width set from outside, which the engine sends as exactWidth: its lines wrap against it.
     exactWidth: textCase.box === 'fixed' ? true : undefined,
@@ -340,6 +341,9 @@ function paragraphStyles(textCase: TextCase): string[] {
   }
   if (textCase.letterSpacing !== undefined) {
     styles.push(`letter-spacing:${px(textCase.letterSpacing)}`);
+  }
+  if (textCase.wordSpacing !== undefined) {
+    styles.push(`word-spacing:${px(textCase.wordSpacing)}`);
   }
   if (textCase.align !== undefined) {
     styles.push(`text-align:${textCase.align}`);

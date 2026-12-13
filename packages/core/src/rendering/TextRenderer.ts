@@ -126,6 +126,7 @@ export function textMeasureRequest(
     | 'fontWeight'
     | 'lineHeight'
     | 'letterSpacing'
+    | 'wordSpacing'
     | 'fontStyle'
     | 'fontStretch'
     | 'fontVariant'
@@ -150,6 +151,7 @@ export function textMeasureRequest(
     // tracked label wrapped one way in layout and was re-laid-out
     // another way to be drawn, and cost two cache entries doing it.
     letterSpacing: state.letterSpacing,
+    wordSpacing: state.wordSpacing,
     fontStyle: state.fontStyle,
     fontStretch: state.fontStretch,
     fontVariant: state.fontVariant,
@@ -306,6 +308,8 @@ export function runFontString(request: TextRunStyle, style: TextRunStyle | undef
 export interface CanvasTextStyle {
   font: string;
   letterSpacing: number;
+  /** CSS `word-spacing`, the paragraph's: a run has none of its own. */
+  wordSpacing: number;
   fontStretch: string;
   fontKerning: string;
   /** A BCP 47 tag, or empty for the page's language. */
@@ -314,7 +318,7 @@ export interface CanvasTextStyle {
 
 /** A style object to fill, so the hot path allocates none. */
 export function createCanvasTextStyle(): CanvasTextStyle {
-  return { font: '', letterSpacing: 0, fontStretch: 'normal', fontKerning: 'auto', lang: '' };
+  return { font: '', letterSpacing: 0, wordSpacing: 0, fontStretch: 'normal', fontKerning: 'auto', lang: '' };
 }
 
 /**
@@ -331,7 +335,7 @@ export function createCanvasTextStyle(): CanvasTextStyle {
  * can be trusted to describe the glyphs that get drawn.
  */
 export function runCanvasStyleInto(
-  request: TextRunStyle & { lang?: string },
+  request: TextRunStyle & { lang?: string; wordSpacing?: number },
   style: TextRunStyle | undefined,
   out: CanvasTextStyle
 ): string {
@@ -340,7 +344,8 @@ export function runCanvasStyleInto(
   out.fontStretch = style?.fontStretch ?? request.fontStretch ?? 'normal';
   out.fontKerning = style?.fontKerning ?? request.fontKerning ?? 'auto';
   out.lang = request.lang ?? '';
-  return `${out.font}\0${out.letterSpacing}\0${out.fontStretch}\0${out.fontKerning}\0${out.lang}`;
+  out.wordSpacing = request.wordSpacing ?? 0;
+  return `${out.font}\0${out.letterSpacing}\0${out.wordSpacing}\0${out.fontStretch}\0${out.fontKerning}\0${out.lang}`;
 }
 
 /**
@@ -360,8 +365,15 @@ export function runCanvasStyleInto(
  */
 export function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void {
   context.font = style.font;
-  const mutable = context as { letterSpacing?: string; fontStretch?: string; fontKerning?: string; lang?: string };
+  const mutable = context as {
+    letterSpacing?: string;
+    wordSpacing?: string;
+    fontStretch?: string;
+    fontKerning?: string;
+    lang?: string;
+  };
   mutable.letterSpacing = `${style.letterSpacing}px`;
+  mutable.wordSpacing = `${style.wordSpacing}px`;
   mutable.fontStretch = style.fontStretch;
   mutable.fontKerning = style.fontKerning;
   mutable.lang = style.lang === '' ? 'inherit' : style.lang;
@@ -426,6 +438,7 @@ export function drawTextLines(
   ctx.textBaseline = 'alphabetic';
   drawStyle.font = font;
   drawStyle.letterSpacing = letterSpacing;
+  drawStyle.wordSpacing = state?.wordSpacing ?? 0;
   drawStyle.fontStretch = state?.fontStretch ?? 'normal';
   drawStyle.fontKerning = state?.fontKerning ?? 'auto';
   drawStyle.lang = state?.lang ?? '';
@@ -527,6 +540,7 @@ export type SpanPaint = Pick<
   | 'fontFamily'
   | 'fontWeight'
   | 'letterSpacing'
+  | 'wordSpacing'
   | 'fontStyle'
   | 'fontStretch'
   | 'fontVariant'

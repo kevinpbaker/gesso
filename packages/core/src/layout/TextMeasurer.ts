@@ -64,6 +64,8 @@ export interface TextMeasureRequest {
   fontWeight?: string | number;
   lineHeight?: number;
   letterSpacing?: number;
+  /** Extra space after each space, as CSS `word-spacing`; the whole paragraph's, runs included. */
+  wordSpacing?: number;
   fontStyle?: string;
   fontStretch?: string;
   fontVariant?: string;
@@ -638,7 +640,7 @@ function hasMoreHardLines(text: string, count: number): boolean {
 function paragraphStyleKey(request: TextMeasureRequest): string {
   return `${request.fontSize}\0${request.fontFamily ?? ''}\0${request.fontWeight ?? ''}\0${
     request.lineHeight ?? ''
-  }\0${request.letterSpacing ?? ''}\0${request.wrap ?? ''}\0${request.maxLines ?? ''}\0${request.overflow ?? ''}\0${
+  }\0${request.letterSpacing ?? ''}\0${request.wordSpacing ?? ''}\0${request.wrap ?? ''}\0${request.maxLines ?? ''}\0${request.overflow ?? ''}\0${
     request.fontStyle ?? ''
   }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontVariantNumeric ?? ''}\0${
     request.fontKerning ?? ''

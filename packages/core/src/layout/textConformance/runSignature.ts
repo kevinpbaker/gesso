@@ -22,7 +22,9 @@ export function runSignature(request: TextMeasureRequest): string {
     request.fontStretch ?? '',
     request.fontVariant ?? '',
     request.fontKerning ?? '',
-    request.letterSpacing ?? ''
+    request.letterSpacing ?? '',
+    // Only where a case sets it, so the signatures recorded before it existed still match.
+    ...(request.wordSpacing === undefined ? [] : [`ws${request.wordSpacing}`])
   ].join('|');
 }
 

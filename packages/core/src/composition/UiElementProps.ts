@@ -350,6 +350,7 @@ export type TextContentProps = PropsOf<
   | 'maxLines'
   | 'textOverflow'
   | 'fitText'
+  | 'wordSpacing'
   | 'verticalAlign'
   | 'selectionColor'
   | 'matchColor'

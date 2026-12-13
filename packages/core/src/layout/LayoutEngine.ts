@@ -723,6 +723,7 @@ export class LayoutEngine {
     fontWeight: 'normal',
     lineHeight: 0,
     letterSpacing: 0,
+    wordSpacing: 0,
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
@@ -3946,6 +3947,7 @@ export class LayoutEngine {
             fontWeight: font.fontWeight,
             lineHeight: font.lineHeight,
             letterSpacing: font.letterSpacing,
+            wordSpacing: font.wordSpacing,
             fontStyle: font.fontStyle,
             fontStretch: font.fontStretch,
             fontVariant: font.fontVariant,
@@ -3999,6 +4001,7 @@ export class LayoutEngine {
         last.fontWeight === font.fontWeight &&
         last.lineHeight === font.lineHeight &&
         last.letterSpacing === font.letterSpacing &&
+        last.wordSpacing === font.wordSpacing &&
         last.fontStyle === font.fontStyle &&
         last.fontStretch === font.fontStretch &&
         last.fontVariant === font.fontVariant &&
@@ -4022,6 +4025,7 @@ export class LayoutEngine {
           fontWeight: font.fontWeight,
           lineHeight: font.lineHeight,
           letterSpacing: font.letterSpacing,
+          wordSpacing: font.wordSpacing,
           fontStyle: font.fontStyle,
           fontStretch: font.fontStretch,
           fontVariant: font.fontVariant,

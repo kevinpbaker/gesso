@@ -1310,6 +1310,17 @@ export const UiProperties = {
   }),
 
   /**
+   * Extra space after each space in a text, in px, as CSS
+   * `word-spacing`. Set on the text itself; it does not cascade.
+   */
+  wordSpacing: defineProperty<number | undefined>({
+    name: 'wordSpacing',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L | P
+  }),
+
+  /**
    * What happens to a line that does not fit: 'clip' (default) or
    * 'ellipsis'.
    */

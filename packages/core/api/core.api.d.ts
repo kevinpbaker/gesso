@@ -1443,6 +1443,7 @@ declare const UiProperties: {
   readonly textWrap: UiPropertyDefinition<UiTextWrapValue | undefined>;
   readonly maxLines: UiPropertyDefinition<number | undefined>;
   readonly fitText: UiPropertyDefinition<UiFitText | undefined>;
+  readonly wordSpacing: UiPropertyDefinition<number | undefined>;
   readonly textOverflow: UiPropertyDefinition<UiTextOverflowValue | undefined>;
   readonly value: UiPropertyDefinition<string | undefined>;
   readonly placeholder: UiPropertyDefinition<string | undefined>;
@@ -1595,7 +1596,7 @@ type TransitionProps = {
 type CommonProps = IdentityProps & UiEventProps & BoxModelProps & FlexItemProps & GridItemProps & PositionProps & PaintProps & TypographyProps & InteractionProps & SemanticsProps & ModifierProps & TransitionProps & EnvironmentProps;
 type ContainerProps = CommonProps & PropsOf<'overflow' | 'scrollbars' | 'scrollX' | 'scrollY' | 'scrollWith' | 'scrollWithAxis' | 'scrollBehavior' | 'overscrollBehavior' | 'scrollSnapType' | 'layout'>;
 type FlexContainerProps = ContainerProps & PropsOf<'gap' | 'rowGap' | 'columnGap' | 'x' | 'y' | 'flexWrap' | 'alignContent' | 'direction'>;
-type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'fitText' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
+type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'fitText' | 'wordSpacing' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
 type TextProps = CommonProps & TextContentProps;
 type EditableTextProps = CommonProps & PropsOf<'value' | 'spans' | 'placeholder' | 'multiline' | 'readOnly' | 'secret' | 'inputMode' | 'spellCheck' | 'textWrap' | 'verticalAlign' | 'caretColor' | 'selectionColor' | 'placeholderColor'>;
 type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit'>;
@@ -1912,6 +1913,7 @@ interface PaintState {
   fontWeight: string | number;
   lineHeight: number;
   letterSpacing: number;
+  wordSpacing: number;
   fontStyle: UiFontStyle;
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
@@ -2008,6 +2010,7 @@ declare function runFontString(request: TextRunStyle, style: TextRunStyle | unde
 interface CanvasTextStyle {
   font: string;
   letterSpacing: number;
+  wordSpacing: number;
   fontStretch: string;
   fontKerning: string;
   lang: string;
@@ -2015,11 +2018,12 @@ interface CanvasTextStyle {
 declare function createCanvasTextStyle(): CanvasTextStyle;
 declare function runCanvasStyleInto(request: TextRunStyle & {
   lang?: string;
+  wordSpacing?: number;
 }, style: TextRunStyle | undefined, out: CanvasTextStyle): string;
 declare function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void;
 declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void;
 declare function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void;
-type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
+type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'wordSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
 declare function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare function textRunDecorations(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
 declare class EditableLayout {
@@ -8352,6 +8356,7 @@ declare class RecordingCanvasContext implements Canvas2DContext {
   private _shadowOffsetX;
   private _shadowOffsetY;
   letterSpacing: string;
+  wordSpacing: string;
   private _direction;
   get direction(): CanvasDirection;
   set direction(value: CanvasDirection);
@@ -9093,6 +9098,7 @@ interface TextMeasureRequest {
   fontWeight?: string | number;
   lineHeight?: number;
   letterSpacing?: number;
+  wordSpacing?: number;
   fontStyle?: string;
   fontStretch?: string;
   fontVariant?: string;
@@ -9674,6 +9680,7 @@ interface Canvas2DContext {
   rotate(angle: number): void;
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
   letterSpacing?: string;
+  wordSpacing?: string;
   fontStretch?: string;
   fontKerning?: string;
   lang?: string;
@@ -10137,6 +10144,8 @@ declare class DisplayListRecorder implements Canvas2DContext {
   set shadowOffsetY(value: number);
   get letterSpacing(): string;
   set letterSpacing(value: string);
+  get wordSpacing(): string;
+  set wordSpacing(value: string);
   get fontStretch(): string;
   set fontStretch(value: string);
   get fontKerning(): string;

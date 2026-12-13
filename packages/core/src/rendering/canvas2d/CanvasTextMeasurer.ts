@@ -83,6 +83,7 @@ export class CanvasTextMeasurer extends ParagraphTextMeasurer {
     // not change how tall they are.
     const font = runCanvasStyleInto(request, undefined, this.style);
     this.style.letterSpacing = 0;
+    this.style.wordSpacing = 0;
     const cached = this.metrics.get(font);
     if (cached !== undefined) {
       return cached;

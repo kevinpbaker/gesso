@@ -486,6 +486,12 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
   set letterSpacing(value) {
     this.inner.letterSpacing = value;
   }
+  get wordSpacing() {
+    return this.inner.wordSpacing;
+  }
+  set wordSpacing(value) {
+    this.inner.wordSpacing = value;
+  }
   get fontStretch() {
     return this.inner.fontStretch;
   }

@@ -67,6 +67,7 @@ interface DrawState {
   shadowOffsetX: number;
   shadowOffsetY: number;
   letterSpacing: string;
+  wordSpacing: string;
   fontStretch: string;
   fontKerning: string;
   lang: string;
@@ -91,6 +92,7 @@ function initialState(): DrawState {
     shadowOffsetX: 0,
     shadowOffsetY: 0,
     letterSpacing: '0px',
+    wordSpacing: '0px',
     fontStretch: 'normal',
     fontKerning: 'auto',
     lang: 'inherit',
@@ -221,6 +223,7 @@ export class DisplayListRecorder implements Canvas2DContext {
     }
     ctx.font = this.state.font;
     ctx.letterSpacing = this.state.letterSpacing;
+    ctx.wordSpacing = this.state.wordSpacing;
     ctx.fontStretch = this.state.fontStretch as CanvasFontStretch;
     ctx.fontKerning = this.state.fontKerning as CanvasFontKerning;
     ctx.direction = this.state.direction;
@@ -349,6 +352,12 @@ export class DisplayListRecorder implements Canvas2DContext {
   }
   set letterSpacing(value: string) {
     this.set('letterSpacing', value);
+  }
+  get wordSpacing(): string {
+    return this.state.wordSpacing;
+  }
+  set wordSpacing(value: string) {
+    this.set('wordSpacing', value);
   }
   get fontStretch(): string {
     return this.state.fontStretch;

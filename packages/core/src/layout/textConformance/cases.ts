@@ -58,6 +58,8 @@ export interface TextCase {
   /** Default `fontSize × TEXT_CASE_LINE_HEIGHT_FACTOR`, a normal line height. */
   readonly lineHeight?: number;
   readonly letterSpacing?: number;
+  /** CSS `word-spacing`, in px. */
+  readonly wordSpacing?: number;
   /** Available width. Unbounded when absent. */
   readonly maxWidth?: number;
   /** Default 'word'. */
@@ -560,6 +562,14 @@ export const textCases: readonly TextCase[] = [
     box: 'fixed',
     wrap: 'break-word'
   },
+
+  // -------------------------------------------------------------------------
+  // word-spacing: extra space after each space
+  // -------------------------------------------------------------------------
+  { name: 'word-spacing/widens-each-space', text: 'SATIVA FLOWER PRE ROLL', wordSpacing: 2 },
+  { name: 'word-spacing/wraps-sooner', text: 'SATIVA FLOWER PRE ROLL', wordSpacing: 6, maxWidth: 150 },
+  { name: 'word-spacing/with-letter-spacing', text: 'Blue Dream 3.5g', wordSpacing: 2, letterSpacing: 1 },
+  { name: 'word-spacing/negative', text: 'one two three four', wordSpacing: -2, maxWidth: 100 },
 
   // -------------------------------------------------------------------------
   // No wrapping

@@ -34,6 +34,8 @@ export interface Canvas2DContext {
    * still agree with each other.
    */
   letterSpacing?: string;
+  /** CSS `word-spacing`: extra space after each space. Sticky and optional, as `letterSpacing` is. */
+  wordSpacing?: string;
   /**
    * The width axis, as CSS `font-stretch` keywords. Reaches a variable
    * font's `wdth`, and is the same kind of property `letterSpacing`
