@@ -9,6 +9,7 @@ import type { ComponentType } from '../FunctionComponent';
 import { renderFrame, type RenderFrameOptions } from '../app/renderFrame';
 import type { AgentToolResult } from './AgentSurface';
 import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
+import { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT } from './renderLimits';
 
 /**
  * `render_frame`: a module of the project, drawn to a PNG an agent can
@@ -56,16 +57,7 @@ export interface RenderRequest {
   readonly device?: UiDevice;
 }
 
-/**
- * The most device pixels `render_frame` draws unless asked for more: a
- * phone screen (390 by 844) at 1x is about a third of it. Its picture
- * was over a megabyte at 2x, which is more than some clients take in
- * one answer, so a scale above 1 is lowered to fit this.
- */
-export const RENDER_MAX_PIXELS = 1_000_000;
-
-/** The most `maxPixels` an agent can ask for. */
-export const RENDER_MAX_PIXELS_LIMIT = 8_000_000;
+export { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT } from './renderLimits';
 
 export interface RenderDependencies {
   /** Loads a module by its URL path, `/src/mocks/Settings.tsx`: `import()` where it is served. */

@@ -25,7 +25,8 @@ import {
   type AgentToolResult
 } from './AgentSurface';
 import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
-import { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT, type RenderRequest } from './render';
+import type { RenderRequest } from './render';
+import { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT } from './renderLimits';
 import { findTokens, formatThemeTokens, motionTokens, themeTokens, type TokenQuery } from './tokens';
 import {
   changedOutline,
