@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { resolveFitText } from '../properties/UiFitText';
 import { LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
 import { textMeasureRequest } from '../rendering/TextRenderer';
 import { fitFont } from './FitText';
@@ -64,7 +65,7 @@ describe("a line height of 'normal'", () => {
   it("stays normal at each size fitText tries, the font's line at that size", () => {
     const fitted = fitFont(
       { ...request(LINE_HEIGHT_NORMAL, 20), maxWidth: 200 },
-      { maxWidth: undefined, maxHeight: 24, minFontSize: 8, step: 1, lineHeightScale: undefined },
+      resolveFitText({ maxHeight: 24, minFontSize: 8, step: 1 })!,
       { width: 0, height: 0 },
       false,
       each => layoutParagraph(each, adobe)
