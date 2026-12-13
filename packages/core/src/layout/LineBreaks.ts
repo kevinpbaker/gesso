@@ -60,7 +60,9 @@ import type { TextWrap } from './TextMeasurer';
  * the text, which is hyphenation, and the fixture that pins it says so.
  *
  * `wrap: 'char'` allows a break between any two clusters; `wrap: 'none'`
- * makes the whole paragraph one segment.
+ * makes the whole paragraph one segment. 'break-word' and 'anywhere'
+ * segment as 'word' does: they break inside a segment only when it
+ * does not fit a line alone, which is `ParagraphLayout`'s to decide.
  */
 export interface TextSegment {
   start: number;
@@ -419,7 +421,7 @@ function hasComplexContext(paragraph: string): boolean {
  * Grapheme cluster boundaries, with a fast path for ASCII, where every
  * code unit is a cluster and the segmenter would only cost time.
  */
-function clusterBoundaries(paragraph: string): number[] {
+export function clusterBoundaries(paragraph: string): number[] {
   if (isAscii(paragraph)) {
     // A counted loop rather than `Array.from` with a mapper: the
     // mapper form goes through the generic iteration protocol and was

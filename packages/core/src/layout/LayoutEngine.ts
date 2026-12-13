@@ -6641,7 +6641,7 @@ export class LayoutEngine {
     if (value === 'none' || value === 'nowrap') {
       return 'none';
     }
-    if (value === 'char' || value === 'word') {
+    if (value === 'char' || value === 'word' || value === 'break-word' || value === 'anywhere') {
       return value;
     }
     return defaultEditableTextWrap(node);

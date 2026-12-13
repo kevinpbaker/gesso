@@ -9,7 +9,7 @@ import type {
   TextWrap
 } from './TextMeasurer';
 import { spannedRunsFor } from './TextMeasurer';
-import { IDEOGRAPHIC_SPACE, segmentParagraph } from './LineBreaks';
+import { clusterBoundaries, IDEOGRAPHIC_SPACE, segmentParagraph } from './LineBreaks';
 import type { TextSegment } from './LineBreaks';
 
 export { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
@@ -56,6 +56,15 @@ const FIT_EPSILON = 1 / 64;
  *   wrap 'char'  — `word-break: break-all`: break between any two
  *                  grapheme clusters.
  *   wrap 'none'  — `white-space: nowrap`: only '\n' breaks.
+ *   wrap 'break-word', 'anywhere' — 'word' with CSS `overflow-wrap`
+ *                  of that name: a segment wider than the available
+ *                  width on a line of its own is broken between its
+ *                  grapheme clusters, as many on each line as fit, and
+ *                  what is left goes on as the start of the next line.
+ *                  'anywhere' also makes the min-content width the
+ *                  widest cluster rather than the widest segment, so a
+ *                  box that sizes to its text shrinks rather than
+ *                  grows (Chrome's `word-break: break-word` is this).
  *
  * Blanks at a break hang: they neither count toward the line width nor
  * start the next line. Blanks at the start of a paragraph are kept, as
@@ -147,16 +156,7 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
       const whole = measure(paragraph, paragraphStart, paragraphEnd);
       paragraphs.push({ start: paragraphStart, text: paragraph, segments, whole });
       maxContentWidth = Math.max(maxContentWidth, whole);
-      for (const segment of segments) {
-        minContentWidth = Math.max(
-          minContentWidth,
-          measure(
-            paragraph.slice(segment.start, segment.end),
-            paragraphStart + segment.start,
-            paragraphStart + segment.end
-          )
-        );
-      }
+      minContentWidth = Math.max(minContentWidth, widestUnit(paragraph, paragraphStart, segments, wrap, measure));
     }
     if (paragraphEnd >= text.length) {
       break;
@@ -181,7 +181,14 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
       const key = unwrapped ? -1 : available;
       let relative = paragraph.cached.lines.get(key);
       if (relative === undefined) {
-        relative = breakHardLine(paragraph.cached.text, paragraph.segments, width, unwrapped, measure);
+        relative = breakHardLine(
+          paragraph.cached.text,
+          paragraph.segments,
+          width,
+          unwrapped,
+          splitsWide(wrap),
+          measure
+        );
         if (paragraph.cached.lines.size >= WIDTHS_PER_LINE) {
           paragraph.cached.lines.clear();
         }
@@ -201,7 +208,17 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
     if (unwrapped) {
       pushLine(text, paragraph.text, paragraph.start, 0, paragraph.text.length, measure, spanned, lines);
     } else {
-      breakGreedy(text, paragraph.text, paragraph.start, paragraph.segments, width, measure, spanned, lines);
+      breakGreedy(
+        text,
+        paragraph.text,
+        paragraph.start,
+        paragraph.segments,
+        width,
+        splitsWide(wrap),
+        measure,
+        spanned,
+        lines
+      );
     }
     if (lines.length === before) {
       // A blank or all-space paragraph still occupies a line.
@@ -363,18 +380,11 @@ function hardLine(memo: HardLineMemo, style: string, text: string, wrap: TextWra
   }
   const own = ownCopy(text);
   const segments = segmentParagraph(own, wrap);
-  let minContentWidth = 0;
-  for (const segment of segments) {
-    minContentWidth = Math.max(
-      minContentWidth,
-      measure(own.slice(segment.start, segment.end), segment.start, segment.end)
-    );
-  }
   const entry: HardLine = {
     text: own,
     segments,
     maxContentWidth: measure(own, 0, own.length),
-    minContentWidth,
+    minContentWidth: widestUnit(own, 0, segments, wrap, measure),
     lines: new Map()
   };
   memo.set(key, entry);
@@ -399,19 +409,56 @@ function ownCopy(text: string): string {
   return text.length < 16 ? text : (' ' + text).slice(1);
 }
 
+/** Whether a wrap mode breaks a segment too wide for a line alone (CSS `overflow-wrap`). */
+function splitsWide(wrap: TextWrap): boolean {
+  return wrap === 'break-word' || wrap === 'anywhere';
+}
+
+/**
+ * The min-content width of a hard line: its widest segment, or under
+ * 'anywhere' its widest grapheme cluster, as `overflow-wrap: anywhere`
+ * counts the breaks it may make inside a word.
+ */
+function widestUnit(
+  paragraph: string,
+  offset: number,
+  segments: readonly TextSegment[],
+  wrap: TextWrap,
+  measure: Measure
+): number {
+  let widest = 0;
+  for (const segment of segments) {
+    if (wrap !== 'anywhere') {
+      widest = Math.max(
+        widest,
+        measure(paragraph.slice(segment.start, segment.end), offset + segment.start, offset + segment.end)
+      );
+      continue;
+    }
+    const clusters = clusterBoundaries(paragraph.slice(segment.start, segment.end));
+    for (let i = 0; i < clusters.length - 1; i++) {
+      const from = segment.start + clusters[i];
+      const to = segment.start + clusters[i + 1];
+      widest = Math.max(widest, measure(paragraph.slice(from, to), offset + from, offset + to));
+    }
+  }
+  return widest;
+}
+
 /** Breaks one hard line on its own, as if it were the whole text. */
 function breakHardLine(
   text: string,
   segments: readonly TextSegment[],
   available: number,
   unwrapped: boolean,
+  splitWide: boolean,
   measure: Measure
 ): TextLine[] {
   const lines: TextLine[] = [];
   if (unwrapped) {
     pushLine(text, text, 0, 0, text.length, measure, undefined, lines);
   } else {
-    breakGreedy(text, text, 0, segments, available, measure, undefined, lines);
+    breakGreedy(text, text, 0, segments, available, splitWide, measure, undefined, lines);
   }
   if (lines.length === 0) {
     // A blank or all-space paragraph still occupies a line.
@@ -514,6 +561,14 @@ function halfLeading(lineHeight: number, metrics: FontMetrics): number {
  * ideographic space as itself. Blanks before the first segment of the
  * paragraph are part of its first line; blanks before the first segment
  * of any later line hang off the line before, as pre-wrap hangs them.
+ *
+ * With `splitWide` (CSS `overflow-wrap: break-word` or `anywhere`), a
+ * segment that starts a line and is wider than the line is broken
+ * there: each line takes as many of its grapheme clusters as fit, at
+ * least one, and the rest is the start of the next line, where the
+ * segments after it may join it as usual. Chrome breaks so (the
+ * `overflow-wrap/` text fixtures: "<1 mg/ml / 25 mg/ml" in a box 42 px
+ * wide is "<1", "mg/", "ml /", "25", "mg/", "ml").
  */
 function breakGreedy(
   source: string,
@@ -521,6 +576,7 @@ function breakGreedy(
   offset: number,
   segments: readonly TextSegment[],
   available: number,
+  splitWide: boolean,
   measure: Measure,
   spanned: SpannedRuns | undefined,
   out: TextLine[]
@@ -562,13 +618,51 @@ function breakGreedy(
       if (candidate <= available + FIT_EPSILON) {
         lineEnd = segment.end;
         lineWidth = candidate;
-      } else {
-        pushLine(source, paragraph, offset, lineStart, lineEnd, measure, spanned, out);
-        firstLine = false;
-        lineStart = segment.start;
-        lineEnd = segment.end;
-        lineWidth = segmentWidth;
+        continue;
       }
+      pushLine(source, paragraph, offset, lineStart, lineEnd, measure, spanned, out);
+      firstLine = false;
+      lineStart = segment.start;
+      lineEnd = segment.end;
+      lineWidth = segmentWidth;
+    }
+    if (!splitWide || lineWidth <= available + FIT_EPSILON) {
+      continue;
+    }
+    // The segment starts this line and does not fit it: break it between its clusters.
+    const lead = lineWidth - segmentWidth;
+    const clusters = clusterBoundaries(paragraph.slice(segment.start, segment.end)).map(at => segment.start + at);
+    let from = 0;
+    let room = available - lead;
+    while (from < clusters.length - 1) {
+      let to = from + 1;
+      let width = measure(
+        paragraph.slice(clusters[from], clusters[to]),
+        offset + clusters[from],
+        offset + clusters[to]
+      );
+      while (to < clusters.length - 1) {
+        const wider = measure(
+          paragraph.slice(clusters[from], clusters[to + 1]),
+          offset + clusters[from],
+          offset + clusters[to + 1]
+        );
+        if (wider > room + FIT_EPSILON) {
+          break;
+        }
+        to++;
+        width = wider;
+      }
+      if (to === clusters.length - 1) {
+        // The rest of the segment: the line goes on with it. Only the first piece has the blanks before it.
+        lineWidth = (from === 0 ? lead : 0) + width;
+        break;
+      }
+      pushLine(source, paragraph, offset, lineStart, clusters[to], measure, spanned, out);
+      firstLine = false;
+      lineStart = clusters[to];
+      from = to;
+      room = available;
     }
   }
 

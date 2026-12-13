@@ -20,6 +20,7 @@ import { conformanceFonts, cssFamilyList } from './fonts.ts';
  *
  *   wrap 'word'  → white-space: pre-wrap    (runs of spaces preserved, `\n` breaks, spaces at a break hang)
  *   wrap 'char'  → pre-wrap + word-break: break-all
+ *   wrap 'break-word', 'anywhere' → pre-wrap + overflow-wrap of that name
  *   wrap 'none'  → white-space: pre
  *   maxLines     → -webkit-line-clamp
  *   overflow     → text-overflow: ellipsis
@@ -124,6 +125,8 @@ export function requestFor(textCase: TextCase): TextMeasureRequest {
     lineHeight: textCaseLineHeight(textCase),
     letterSpacing: textCase.letterSpacing,
     maxWidth: textCase.maxWidth,
+    // A fixed box is a width set from outside, which the engine sends as exactWidth: its lines wrap against it.
+    exactWidth: textCase.box === 'fixed' ? true : undefined,
     wrap: textCase.wrap,
     maxLines: textCase.maxLines,
     overflow: textCase.overflow,
@@ -326,6 +329,10 @@ function paragraphStyles(textCase: TextCase): string[] {
       break;
     case 'char':
       styles.push('white-space:pre-wrap', 'word-break:break-all');
+      break;
+    case 'break-word':
+    case 'anywhere':
+      styles.push('white-space:pre-wrap', `overflow-wrap:${textCase.wrap}`);
       break;
     default:
       styles.push('white-space:pre-wrap');

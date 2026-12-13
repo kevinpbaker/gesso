@@ -204,8 +204,8 @@ export function normalizeTextWrap(value: unknown): TextWrap {
   if (value === 'none' || value === 'nowrap') {
     return 'none';
   }
-  if (value === 'char') {
-    return 'char';
+  if (value === 'char' || value === 'break-word' || value === 'anywhere') {
+    return value;
   }
   return 'word';
 }

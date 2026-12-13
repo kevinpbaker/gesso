@@ -429,6 +429,10 @@ function ahemTextStyles(node: CaseNode): string[] {
     case 'char':
       styles.push('white-space:normal', 'word-break:break-all');
       break;
+    case 'break-word':
+    case 'anywhere':
+      styles.push('white-space:normal', `overflow-wrap:${props.textWrap}`);
+      break;
     default:
       styles.push('white-space:normal');
       break;

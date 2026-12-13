@@ -32,7 +32,7 @@ export type Alignment =
   | 'space-evenly'
   | 'space-around';
 
-export type TextWrap = 'word' | 'char' | 'none';
+export type TextWrap = 'word' | 'char' | 'none' | 'break-word' | 'anywhere';
 
 /** Same shape as the runtime's UiLength; this file cannot import it. */
 export type CaseLength = number | { readonly unit: 'percent'; readonly value: number } | { readonly unit: 'auto' };

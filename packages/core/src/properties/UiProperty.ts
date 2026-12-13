@@ -1270,7 +1270,13 @@ export const UiProperties = {
   }),
 
   /**
-   * How text breaks into lines: 'word' (default), 'char', or 'none'.
+   * How text breaks into lines: 'word' (default), 'char', 'none',
+   * 'break-word' or 'anywhere'. The last two are 'word' with CSS
+   * `overflow-wrap: break-word` or `anywhere` (and `word-break:
+   * break-word`, which is `anywhere`): a word too wide for a line alone
+   * is broken between its characters. 'anywhere' also lets a box that
+   * sizes to its text shrink to its widest character; 'break-word'
+   * keeps it at its widest word.
    */
   textWrap: defineProperty<UiTextWrapValue | undefined>({
     name: 'textWrap',

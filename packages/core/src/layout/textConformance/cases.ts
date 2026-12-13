@@ -511,6 +511,57 @@ export const textCases: readonly TextCase[] = [
   },
 
   // -------------------------------------------------------------------------
+  // overflow-wrap: a word too wide for a line alone is broken inside
+  // -------------------------------------------------------------------------
+  {
+    name: 'overflow-wrap/break-word-splits-in-a-fixed-box',
+    text: 'Supercalifragilistic is long',
+    maxWidth: 60,
+    box: 'fixed',
+    wrap: 'break-word'
+  },
+  {
+    name: 'overflow-wrap/break-word-box-grows-to-the-word',
+    text: 'Supercalifragilistic is long',
+    maxWidth: 60,
+    wrap: 'break-word'
+  },
+  {
+    name: 'overflow-wrap/anywhere-box-stays-narrow',
+    text: 'Supercalifragilistic is long',
+    maxWidth: 60,
+    wrap: 'anywhere'
+  },
+  {
+    name: 'overflow-wrap/rest-of-a-word-joins-the-next',
+    text: '<1 mg/ml / 25 mg/ml',
+    maxWidth: 42,
+    box: 'fixed',
+    wrap: 'break-word'
+  },
+  {
+    name: 'overflow-wrap/slash-falls-where-the-width-does',
+    text: '<1mg/ml',
+    maxWidth: 46,
+    box: 'fixed',
+    wrap: 'break-word'
+  },
+  {
+    name: 'overflow-wrap/word-moves-down-before-it-breaks',
+    text: 'ab Supercalifragilistic',
+    maxWidth: 70,
+    box: 'fixed',
+    wrap: 'anywhere'
+  },
+  {
+    name: 'overflow-wrap/only-the-word-too-wide-breaks',
+    text: 'alpha beta gamma',
+    maxWidth: 50,
+    box: 'fixed',
+    wrap: 'break-word'
+  },
+
+  // -------------------------------------------------------------------------
   // No wrapping
   // -------------------------------------------------------------------------
   { name: 'none/overflows-available-width', text: FOX, maxWidth: 50, wrap: 'none' },

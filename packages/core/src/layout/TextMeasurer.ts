@@ -1,7 +1,12 @@
 import type { Size } from './LayoutTypes';
 import { forgetHardLines, layoutParagraph, proportionalFontMetrics } from './ParagraphLayout';
 
-export type TextWrap = 'word' | 'char' | 'none';
+/**
+ * How a paragraph breaks into lines; see `layoutParagraph`. 'break-word'
+ * and 'anywhere' are 'word' with CSS `overflow-wrap` of that name: a
+ * word that does not fit a line alone is broken between its clusters.
+ */
+export type TextWrap = 'word' | 'char' | 'none' | 'break-word' | 'anywhere';
 export type TextOverflow = 'clip' | 'ellipsis';
 
 /**

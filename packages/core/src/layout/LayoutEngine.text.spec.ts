@@ -79,6 +79,27 @@ describe('LayoutEngine text', () => {
       expect(harness.box(fixed)).toEqual({ x: 0, y: 24, width: 24, height: 36 });
     });
 
+    it('breaks a word too wide for its box between characters, with textWrap break-word or anywhere', () => {
+      const harness = new LayoutHarness();
+      const column = harness.createNode('column', UiNodeType.Column);
+      column.setProperty('width', 24);
+      column.setProperty('x', 'start');
+      // 'abcdefgh' is 48 wide. In a box 24 wide, break-word breaks it after four characters: 'abcd', 'efgh'
+      // (24, full), then 'ij' and 'kl' (30 together) on a line each.
+      const fixed = text(harness, 'fixed', 'abcdefgh ij kl', { width: 24, textWrap: 'break-word' });
+      // Fit-content, break-word grows the box to its widest word as 'word' does: nothing breaks inside.
+      const fit = text(harness, 'fit', 'abcdefgh ij kl', { textWrap: 'break-word' });
+      // anywhere's narrowest is one character, so the column's 24 holds it and the word breaks.
+      const anywhere = text(harness, 'anywhere', 'abcdefgh ij kl', { textWrap: 'anywhere' });
+      harness.append(column, fixed);
+      harness.append(column, fit);
+      harness.append(column, anywhere);
+      harness.layout(column, Constraints.unbounded());
+      expect(harness.box(fixed)).toEqual({ x: 0, y: 0, width: 24, height: 48 });
+      expect(harness.box(fit)).toEqual({ x: 0, y: 48, width: 48, height: 24 });
+      expect(harness.box(anywhere)).toEqual({ x: 0, y: 72, width: 24, height: 48 });
+    });
+
     it('wraps a stretched child at the full column width', () => {
       const harness = new LayoutHarness();
       const column = harness.createNode('column', UiNodeType.Column);

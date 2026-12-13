@@ -96,7 +96,7 @@ export type UiPlacement =
   | 'right-start'
   | 'right-end';
 
-export type UiTextWrapValue = 'word' | 'char' | 'none';
+export type UiTextWrapValue = 'word' | 'char' | 'none' | 'break-word' | 'anywhere';
 
 export type UiTextOverflowValue = 'clip' | 'ellipsis';
 
