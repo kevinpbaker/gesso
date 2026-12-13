@@ -1,4 +1,5 @@
 import type { UiNode } from '../graph/UiNode';
+import type { TextWrap } from '../layout/TextMeasurer';
 
 /**
  * Text that shrinks to fit a box: a text node's `fitText`.
@@ -16,7 +17,15 @@ import type { UiNode } from '../graph/UiNode';
  * `scrollWidth` or `scrollHeight` is over a limit: the display app's
  * `appPrintCardScaleDownText` (a 1 px step, line height 1.2 of the
  * size, `maxWidthInPx` and `maxHeightInPx`), and its `appScaleDownText`
- * (a 2 px step, the box's own width) with `maxWidth` left out.
+ * (a 2 px step, the box's own width, 2 px of `slack`) with `maxWidth`
+ * left out.
+ *
+ * Texts given the same `group` shrink together, as the app's
+ * `scaleDownLinkedKey` links them: each takes the smallest size any of
+ * them had to shrink to, so a sheet's card names are all one size. A
+ * group is the texts with its name under the nearest node above them
+ * with `fitTextScope`, or in the whole tree without one; a text that
+ * fits at its own size adds nothing to it.
  */
 export interface UiFitText {
   /** The widest the text's box may be, in px, padding included. Default: the box's width when it is set from outside. */
@@ -34,6 +43,20 @@ export interface UiFitText {
    * set is the normal 1.2 of the size.
    */
   readonly lineHeightScale?: number;
+  /** A name the texts that shrink together share (the app's `scaleDownLinkedKey`): one size for all of them. */
+  readonly group?: string;
+  /**
+   * How many px the box may be over `maxWidth` and still fit, as the
+   * app's `appScaleDownText` lets `scrollWidth` be 2 px over. Default 0.
+   */
+  readonly slack?: number;
+  /**
+   * Shrink on one line, and wrap once the size is at `minFontSize` and
+   * still does not fit, as the app's `appScaleDownTextAndAdjustLines`
+   * sets `white-space: pre` with each step and `pre-line` at its
+   * smallest (70% of its largest).
+   */
+  readonly wrapAtMinimum?: boolean;
 }
 
 /** `fitText` with its defaults filled in and its numbers checked; undefined for anything that is not a fit. */
@@ -43,6 +66,9 @@ export interface UiFitTextResolved {
   readonly step: number;
   readonly minFontSize: number;
   readonly lineHeightScale: number | undefined;
+  readonly group: string | undefined;
+  readonly slack: number;
+  readonly wrapAtMinimum: boolean;
 }
 
 export function resolveFitText(value: unknown): UiFitTextResolved | undefined {
@@ -58,7 +84,10 @@ export function resolveFitText(value: unknown): UiFitTextResolved | undefined {
     maxHeight: positive(fit.maxHeight),
     step,
     minFontSize: positive(fit.minFontSize) ?? step,
-    lineHeightScale: positive(fit.lineHeightScale)
+    lineHeightScale: positive(fit.lineHeightScale),
+    group: typeof fit.group === 'string' && fit.group !== '' ? fit.group : undefined,
+    slack: positive(fit.slack) ?? 0,
+    wrapAtMinimum: fit.wrapAtMinimum === true
   };
 }
 
@@ -77,7 +106,10 @@ export function fitTextEqual(a: unknown, b: unknown): boolean {
     one.maxHeight === two.maxHeight &&
     one.step === two.step &&
     one.minFontSize === two.minFontSize &&
-    one.lineHeightScale === two.lineHeightScale
+    one.lineHeightScale === two.lineHeightScale &&
+    one.group === two.group &&
+    one.slack === two.slack &&
+    one.wrapAtMinimum === two.wrapAtMinimum
   );
 }
 
@@ -85,6 +117,8 @@ export function fitTextEqual(a: unknown, b: unknown): boolean {
 export interface UiFittedFont {
   readonly fontSize: number;
   readonly lineHeight: number;
+  /** How its lines wrap at that size, when the fit says (`wrapAtMinimum`): on one line while it shrinks, then wrapping. */
+  readonly textWrap?: TextWrap;
 }
 
 /**
@@ -102,7 +136,12 @@ export function setFittedFont(node: UiNode, font: UiFittedFont | undefined): voi
   }
   const known = fitted.get(node);
   // The same fit kept as the same object: paint keys a node's state on it (paintStateOf).
-  if (known === undefined || known.fontSize !== font.fontSize || known.lineHeight !== font.lineHeight) {
+  if (
+    known === undefined ||
+    known.fontSize !== font.fontSize ||
+    known.lineHeight !== font.lineHeight ||
+    known.textWrap !== font.textWrap
+  ) {
     fitted.set(node, font);
   }
 }

@@ -269,7 +269,15 @@ export type SemanticsProps = PropsOf<
 
 /** Environment values an element provides to its subtree. */
 export type EnvironmentProps = PropsOf<
-  'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide'
+  | 'theme'
+  | 'pointer'
+  | 'textScale'
+  | 'textStyle'
+  | 'contentColor'
+  | 'containerSize'
+  | 'insets'
+  | 'provide'
+  | 'fitTextScope'
 >;
 
 /**

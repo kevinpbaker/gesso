@@ -364,7 +364,9 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   out.textColor = resolveColor(node, UiProperties.color) ?? UiBasicColors.black;
   out.textAlign = normalizeTextAlign(resolveProperty(node, UiProperties.textAlign));
   out.verticalAlign = normalizeVerticalAlign(resolveString(node, 'verticalAlign'));
-  out.textWrap = normalizeTextWrap(resolveString(node, 'textWrap') ?? defaultEditableTextWrap(node));
+  // How layout fitted it (`fitText.wrapAtMinimum`): on one line while it shrinks, wrapping at its smallest.
+  out.textWrap =
+    fittedFontOf(node)?.textWrap ?? normalizeTextWrap(resolveString(node, 'textWrap') ?? defaultEditableTextWrap(node));
   const maxLines = resolveNumber(node, 'maxLines');
   out.maxLines = maxLines !== undefined && maxLines >= 1 ? Math.floor(maxLines) : undefined;
   out.textOverflow = normalizeTextOverflow(resolveString(node, 'textOverflow'));

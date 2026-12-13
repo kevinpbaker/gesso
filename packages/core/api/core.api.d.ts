@@ -987,10 +987,14 @@ interface UiFitText {
   readonly step?: number;
   readonly minFontSize?: number;
   readonly lineHeightScale?: number;
+  readonly group?: string;
+  readonly slack?: number;
+  readonly wrapAtMinimum?: boolean;
 }
 interface UiFittedFont {
   readonly fontSize: number;
   readonly lineHeight: number;
+  readonly textWrap?: TextWrap;
 }
 declare function fittedFontOf(node: UiNode): UiFittedFont | undefined;
 declare enum UiVisualState {
@@ -1459,6 +1463,7 @@ declare const UiProperties: {
   readonly textWrap: UiPropertyDefinition<UiTextWrapValue | undefined>;
   readonly maxLines: UiPropertyDefinition<number | undefined>;
   readonly fitText: UiPropertyDefinition<UiFitText | undefined>;
+  readonly fitTextScope: UiPropertyDefinition<boolean>;
   readonly wordSpacing: UiPropertyDefinition<number | undefined>;
   readonly textOverflow: UiPropertyDefinition<UiTextOverflowValue | undefined>;
   readonly value: UiPropertyDefinition<string | undefined>;
@@ -1602,7 +1607,7 @@ type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColo
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'inert' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
-type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide'>;
+type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide' | 'fitTextScope'>;
 type ModifierProps = {
   modifiers?: readonly UiModifier[];
 };
@@ -3152,7 +3157,9 @@ declare class LayoutEngine {
   private moves;
   private movesComplete;
   private scopedMoves;
+  private readonly fitGroups;
   constructor(textMeasurer?: TextMeasurer);
+  takeRefits(): UiNode[];
   recordFor(node: UiNode): LayoutRecord | undefined;
   allStickyNodes(): ReadonlySet<UiNode>;
   allPaintNodes(): ReadonlySet<UiNode>;
@@ -3353,6 +3360,7 @@ declare class LayoutEngine {
   private lengthPropOrAuto;
   private lengthOrNothing;
   private marginProp;
+  private fitScopeOf;
   private textWrapProp;
   private textOverflowProp;
   private spacingProp;

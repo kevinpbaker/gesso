@@ -358,7 +358,11 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   wordSpacing: { group: 'Text', note: 'Extra space after each space, as CSS `word-spacing`. Set on the text itself.' },
   fitText: {
     group: 'Text',
-    note: 'Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`.'
+    note: 'Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`. Texts with one `group` take the smallest size any of them shrank to.'
+  },
+  fitTextScope: {
+    group: 'Text',
+    note: 'The texts below share their `fitText` groups only with each other: one card, one frame.'
   },
   text: { group: 'Text', note: 'The string a text node draws. Changing it remeasures and relayouts.' },
   fontStyle: { group: 'Text', note: 'Upright or sloped: `normal`, `italic` or `oblique`.' },

@@ -96,6 +96,111 @@ describe('LayoutEngine text', () => {
       expect(resolveFont(paragraph).fontSize).toBe(10);
       expect(paintStateOf(paragraph).fontSize).toBe(10);
     });
+
+    it('lets the box be slack px over maxWidth, as the app lets scrollWidth be 2 px over', () => {
+      const harness = new LayoutHarness();
+      const column = harness.createNode('column', UiNodeType.Column);
+      column.setProperty('x', 'start');
+      const strict = text(harness, 'strict', 'abcdefghij', { fitText: { maxWidth: 34 } });
+      const slack = text(harness, 'slack', 'abcdefghij', { fitText: { maxWidth: 34, slack: 2 } });
+      harness.append(column, strict, slack);
+      harness.layout(column, Constraints.unbounded());
+      // At 6 the text is 36 wide: 2 over.
+      expect(resolveFont(strict).fontSize).toBe(5);
+      expect(resolveFont(slack).fontSize).toBe(6);
+    });
+
+    describe('group', () => {
+      it('gives every text of a group the smallest size any of them shrank to, measured before or after it', () => {
+        const harness = new LayoutHarness();
+        const column = harness.createNode('column', UiNodeType.Column);
+        column.setProperty('x', 'start');
+        // 'abc' fits at its own size and is measured first; 'abcdefghij' shrinks to 5 after it.
+        const short = text(harness, 'short', 'abc', { fitText: { maxWidth: 30, group: 'name' } });
+        const long = text(harness, 'long', 'abcdefghij', { fitText: { maxWidth: 30, group: 'name' } });
+        const other = text(harness, 'other', 'abc', { fitText: { maxWidth: 30, group: 'brand' } });
+        harness.append(column, short, long, other);
+        harness.layout(column, Constraints.unbounded());
+        expect(fittedFontOf(short)).toEqual({ fontSize: 5, lineHeight: 6 });
+        expect(harness.box(short)).toEqual({ x: 0, y: 0, width: 9, height: 6 });
+        expect(paintStateOf(short).fontSize).toBe(5);
+        expect(resolveFont(long).fontSize).toBe(5);
+        expect(fittedFontOf(other)).toBeUndefined();
+      });
+
+      it('shares a group only inside the nearest fitTextScope', () => {
+        const harness = new LayoutHarness();
+        const column = harness.createNode('column', UiNodeType.Column);
+        column.setProperty('x', 'start');
+        const cardA = harness.createNode('cardA', UiNodeType.Column);
+        cardA.setProperty('fitTextScope', true);
+        const cardB = harness.createNode('cardB', UiNodeType.Column);
+        cardB.setProperty('fitTextScope', true);
+        const fit = { maxWidth: 30, group: 'name' };
+        const a1 = text(harness, 'a1', 'abc', { fitText: fit });
+        const a2 = text(harness, 'a2', 'abcdefghij', { fitText: fit });
+        const b1 = text(harness, 'b1', 'abc', { fitText: fit });
+        const b2 = text(harness, 'b2', 'abcdefgh', { fitText: fit });
+        harness.append(cardA, a1, a2);
+        harness.append(cardB, b1, b2);
+        harness.append(column, cardA, cardB);
+        harness.layout(column, Constraints.unbounded());
+        expect(resolveFont(a1).fontSize).toBe(5);
+        // 'abcdefgh' is 28.8 wide at 6.
+        expect(resolveFont(b1).fontSize).toBe(6);
+        expect(resolveFont(b2).fontSize).toBe(6);
+      });
+
+      it('grows back when the text that shrank it leaves the group', () => {
+        const harness = new LayoutHarness();
+        const column = harness.createNode('column', UiNodeType.Column);
+        column.setProperty('x', 'start');
+        const short = text(harness, 'short', 'abc', { fitText: { maxWidth: 30, group: 'name' } });
+        const long = text(harness, 'long', 'abcdefghij', { fitText: { maxWidth: 30, group: 'name' } });
+        harness.append(column, short, long);
+        harness.layout(column, Constraints.unbounded());
+        expect(resolveFont(short).fontSize).toBe(5);
+        long.setProperty('fitText', { maxWidth: 30 });
+        harness.layout(column, Constraints.unbounded());
+        expect(fittedFontOf(short)).toBeUndefined();
+        expect(resolveFont(long).fontSize).toBe(5);
+      });
+    });
+
+    describe('wrapAtMinimum', () => {
+      it('shrinks on one line until it fits', () => {
+        const harness = new LayoutHarness();
+        const column = harness.createNode('column', UiNodeType.Column);
+        column.setProperty('x', 'start');
+        // On one line, 'ab cd ef' is 8 glyphs: 28.8 at 6.
+        const label = text(harness, 'label', 'ab cd ef', {
+          width: 30,
+          fitText: { wrapAtMinimum: true, minFontSize: 5 }
+        });
+        harness.append(column, label);
+        harness.layout(column, Constraints.unbounded());
+        expect(fittedFontOf(label)).toEqual({ fontSize: 6, lineHeight: 7.199999999999999, textWrap: 'none' });
+        expect(harness.box(label).height).toBeCloseTo(7.2);
+        expect(paintStateOf(label).textWrap).toBe('none');
+      });
+
+      it('wraps at minFontSize when one line is still too wide, as pre-line does', () => {
+        const harness = new LayoutHarness();
+        const column = harness.createNode('column', UiNodeType.Column);
+        column.setProperty('x', 'start');
+        // At 7 one line is 46.2 wide; wrapped, 'ab cd' and 'ef gh' are two lines of 8.4.
+        const label = text(harness, 'label', 'ab cd ef gh', {
+          width: 30,
+          fitText: { wrapAtMinimum: true, minFontSize: 7 }
+        });
+        harness.append(column, label);
+        harness.layout(column, Constraints.unbounded());
+        expect(fittedFontOf(label)?.fontSize).toBe(7);
+        expect(fittedFontOf(label)?.textWrap).toBe('word');
+        expect(harness.box(label).height).toBeCloseTo(16.8);
+        expect(paintStateOf(label).textWrap).toBe('word');
+      });
+    });
   });
 
   describe('wrapping in a column', () => {

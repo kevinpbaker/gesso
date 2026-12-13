@@ -4,7 +4,8 @@ import { UiNodeType } from '../graph/UiNodeType';
 import { subtreeBlurOf } from '../properties/UiBlur';
 import { resolveOwnFontInto } from '../properties/UiTextFont';
 import { resolveFitText, setFittedFont } from '../properties/UiFitText';
-import { fitFont } from './FitText';
+import { FitGroups } from './FitGroups';
+import { fitFont, fittedLineHeight } from './FitText';
 import type { UiFontFields } from '../properties/UiTextFont';
 import { editableSpansOf, resolvedSpansOf, textContentOf } from '../properties/UiTextStyle';
 import { defaultEditableTextWrap, editorFor, shownTextOf } from '../editing/UiEditable';
@@ -813,8 +814,21 @@ export class LayoutEngine {
    */
   private scopedMoves = new Map<UiNode, { nodes: Map<UiNode, MovedFrom>; complete: boolean }>();
 
+  /** The texts that shrink together (`fitText.group`), by scope and name. */
+  private readonly fitGroups = new FitGroups();
+
   constructor(textMeasurer: TextMeasurer = new CharacterCountTextMeasurer()) {
     this.textMeasurer = textMeasurer;
+  }
+
+  /**
+   * The texts to lay out again because the size their `fitText.group`
+   * takes changed after they were measured, once each. The runtime marks
+   * them for layout and lays the frame out again before it paints, as
+   * it does for a layout listener's writes.
+   */
+  takeRefits(): UiNode[] {
+    return this.fitGroups.takeStale();
   }
 
   // ---------------------------------------------------------------------------
@@ -1331,6 +1345,18 @@ export class LayoutEngine {
     this.resizedBlocks.clear();
     this.resetStats();
     this.fullLayout(constraints);
+    // A `fitText.group` whose size changed part way through the pass: its members measured before the change are
+    // measured again at the size it came to. It settles in a pass or two; four at most.
+    for (let again = 0; again < 4; again++) {
+      const stale = this.fitGroups.takeStale();
+      if (stale.length === 0) {
+        break;
+      }
+      for (const refit of stale) {
+        this.markLayoutDirty(refit);
+      }
+      this.fullLayout(constraints);
+    }
     const rec = this.record(node);
     this.replaceStaleAbsolute();
     this.applyScroll();
@@ -2392,6 +2418,7 @@ export class LayoutEngine {
     const stack: UiNode[] = [node];
     while (stack.length > 0) {
       const current = stack.pop()!;
+      this.fitGroups.leave(current);
       this.records.delete(current);
       // A node removed part way through a full pass must not be handed
       // back the record it had when the pass reaches it.
@@ -3935,46 +3962,66 @@ export class LayoutEngine {
       const maxWidth = isFinite(effective.maxWidth) ? Math.max(0, effective.maxWidth - paddingH) : undefined;
       // A width set from outside (tight) is the box's: its lines wrap against it, and a wider word overflows rather than widening them.
       const exactWidth = isFinite(effective.maxWidth) && effective.minWidth === effective.maxWidth;
-      const wrap = this.textWrapProp(node);
+      let wrap = this.textWrapProp(node);
       const lines = maxLines !== undefined && maxLines >= 1 ? Math.floor(maxLines) : undefined;
       const overflow = editable ? ('clip' as const) : this.textOverflowProp(node);
       const runs = spans.length > 0 ? spans : undefined;
       // Text that shrinks to fit (`fitText`): the size it fits at is the one measured here, and the one paint
       // draws (resolveFontInto reads it back).
       const fit = node.type === UiNodeType.Text ? resolveFitText(node.properties.get('fitText')) : undefined;
+      let fittedWrap: TextWrap | undefined;
       if (fit === undefined) {
         setFittedFont(node, undefined);
+        this.fitGroups.leave(node);
       } else {
-        const fitted = fitFont(
-          {
-            text,
-            fontSize: font.fontSize,
-            fontFamily: font.fontFamily,
-            fontWeight: font.fontWeight,
-            lineHeight: font.lineHeight,
-            letterSpacing: font.letterSpacing,
-            wordSpacing: font.wordSpacing,
-            fontStyle: font.fontStyle,
-            fontStretch: font.fontStretch,
-            fontVariant: font.fontVariant,
-            fontVariantNumeric: font.fontVariantNumeric,
-            fontKerning: font.fontKerning,
-            lang: font.lang,
-            maxWidth,
-            exactWidth,
-            wrap,
-            spans: runs
-          },
-          fit,
-          { width: paddingH, height: paddingV },
-          typeof node.properties.get('lineHeight') === 'number',
-          request => this.textMeasurer.layout(request)
+        const own: TextMeasureRequest = {
+          text,
+          fontSize: font.fontSize,
+          fontFamily: font.fontFamily,
+          fontWeight: font.fontWeight,
+          lineHeight: font.lineHeight,
+          letterSpacing: font.letterSpacing,
+          wordSpacing: font.wordSpacing,
+          fontStyle: font.fontStyle,
+          fontStretch: font.fontStretch,
+          fontVariant: font.fontVariant,
+          fontVariantNumeric: font.fontVariantNumeric,
+          fontKerning: font.fontKerning,
+          lang: font.lang,
+          maxWidth,
+          exactWidth,
+          wrap,
+          spans: runs
+        };
+        const ownLineHeight = typeof node.properties.get('lineHeight') === 'number';
+        let fitted = fitFont(own, fit, { width: paddingH, height: paddingV }, ownLineHeight, request =>
+          this.textMeasurer.layout(request)
         );
+        if (fit.group === undefined) {
+          this.fitGroups.leave(node);
+        } else {
+          // What it shrank to on its own goes into its group; a text that did not shrink adds nothing, as the app
+          // sets a linked key's size only from a step.
+          const shrunk = fitted !== undefined && fitted.fontSize < font.fontSize ? fitted.fontSize : undefined;
+          const shared = this.fitGroups.join(node, this.fitScopeOf(node), fit.group, shrunk);
+          if (shared !== undefined && shared < (fitted?.fontSize ?? font.fontSize)) {
+            // Smaller than its own: the group's size, on one line when it shrinks on one.
+            fitted = {
+              fontSize: shared,
+              lineHeight: fittedLineHeight(shared, own, fit, ownLineHeight),
+              ...(fit.wrapAtMinimum ? { textWrap: fitted?.textWrap ?? 'none' } : {})
+            };
+          }
+        }
         setFittedFont(node, fitted);
         if (fitted !== undefined) {
           font.fontSize = fitted.fontSize;
           font.lineHeight = fitted.lineHeight;
+          fittedWrap = fitted.textWrap;
         }
+      }
+      if (fittedWrap !== undefined) {
+        wrap = fittedWrap;
       }
       /**
        * The node's own last paragraph, when nothing it was laid out
@@ -6706,6 +6753,16 @@ export class LayoutEngine {
       console.error(`[gesso] ${(error as Error).message} Laid out as 0.`);
       return 0;
     }
+  }
+
+  /** Where a text's `fitText.group` is shared: the nearest node above it with `fitTextScope`, or the whole tree. */
+  private fitScopeOf(node: UiNode): UiNode | null {
+    for (let at = node.parent; at !== null; at = at.parent) {
+      if (at.properties.get('fitTextScope') === true) {
+        return at;
+      }
+    }
+    return null;
   }
 
   private textWrapProp(node: UiNode): TextWrap | undefined {

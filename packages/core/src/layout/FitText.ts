@@ -1,6 +1,6 @@
 import type { UiFitTextResolved, UiFittedFont } from '../properties/UiFitText';
 import { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
-import type { ParagraphLayout, TextMeasureRequest } from './TextMeasurer';
+import type { ParagraphLayout, TextMeasureRequest, TextWrap } from './TextMeasurer';
 
 /**
  * The size a text's `fitText` takes it to (see `UiFitText`), or
@@ -31,8 +31,8 @@ export function fitFont(
     maxLines: undefined,
     overflow: undefined
   };
-  const fits = (size: number, lineHeight: number) => {
-    const paragraph = layout({ ...base, fontSize: size, lineHeight });
+  const fits = (size: number, lineHeight: number, wrap?: TextWrap) => {
+    const paragraph = layout({ ...base, fontSize: size, lineHeight, ...(wrap === undefined ? {} : { wrap }) });
     let widest = 0;
     for (const line of paragraph.lines) {
       widest = Math.max(widest, line.width);
@@ -40,29 +40,62 @@ export function fitFont(
     // Whole pixels, as scrollWidth and scrollHeight answer.
     const width = Math.round(widest + padding.width);
     const height = Math.round(paragraph.height + padding.height);
-    return (maxWidth === undefined || width <= maxWidth) && (fit.maxHeight === undefined || height <= fit.maxHeight);
+    return (
+      (maxWidth === undefined || width <= maxWidth + fit.slack) &&
+      (fit.maxHeight === undefined || height <= fit.maxHeight)
+    );
   };
   const own = request.fontSize;
-  const lineHeightAt = (size: number) =>
-    fit.lineHeightScale !== undefined
-      ? Math.round(size * fit.lineHeightScale * 100) / 100
-      : ownLineHeight && request.lineHeight !== undefined
-        ? request.lineHeight
-        : size * DEFAULT_LINE_HEIGHT_FACTOR;
+  const lineHeightAt = (size: number) => fittedLineHeight(size, request, fit, ownLineHeight);
   if (maxWidth === undefined && fit.maxHeight === undefined) {
     return undefined;
   }
-  if (fits(own, request.lineHeight ?? own * DEFAULT_LINE_HEIGHT_FACTOR)) {
+  // Shrinking on one line (`white-space: pre`), and wrapping (`pre-line`) once at the smallest size.
+  const oneLine: TextWrap | undefined = fit.wrapAtMinimum ? 'none' : undefined;
+  if (fits(own, request.lineHeight ?? own * DEFAULT_LINE_HEIGHT_FACTOR, oneLine)) {
     return undefined;
   }
+  const stepFits = (size: number) => fits(size, lineHeightAt(size), oneLine);
   // The app reads the size as a whole number before its first step, and steps a float only when told to.
-  let size = (Number.isInteger(fit.step) ? Math.floor(own) : own) - fit.step;
+  const start = Number.isInteger(fit.step) ? Math.floor(own) : own;
+  let size = start - fit.step;
+  let last: number | undefined;
   while (size >= fit.minFontSize) {
-    if (fits(size, lineHeightAt(size))) {
-      return { fontSize: size, lineHeight: lineHeightAt(size) };
+    if (stepFits(size)) {
+      return {
+        fontSize: size,
+        lineHeight: lineHeightAt(size),
+        ...(oneLine === undefined ? {} : { textWrap: oneLine })
+      };
     }
+    last = size;
     size -= fit.step;
+  }
+  if (fit.wrapAtMinimum) {
+    // The last size it stepped to, or its own when the first step was already below the smallest: wrapped there.
+    const wrapped: TextWrap = request.wrap === undefined || request.wrap === 'none' ? 'word' : request.wrap;
+    return last === undefined
+      ? { fontSize: own, lineHeight: request.lineHeight ?? own * DEFAULT_LINE_HEIGHT_FACTOR, textWrap: wrapped }
+      : { fontSize: last, lineHeight: lineHeightAt(last), textWrap: wrapped };
   }
   const smallest = Math.min(own, fit.minFontSize);
   return { fontSize: smallest, lineHeight: lineHeightAt(smallest) };
+}
+
+/**
+ * The line height a fit gives the text at `size`: `lineHeightScale` of
+ * it, rounded to two decimals; else the node's own `lineHeight`, kept;
+ * else the normal 1.2 of the size.
+ */
+export function fittedLineHeight(
+  size: number,
+  request: TextMeasureRequest,
+  fit: UiFitTextResolved,
+  ownLineHeight: boolean
+): number {
+  return fit.lineHeightScale !== undefined
+    ? Math.round(size * fit.lineHeightScale * 100) / 100
+    : ownLineHeight && request.lineHeight !== undefined
+      ? request.lineHeight
+      : size * DEFAULT_LINE_HEIGHT_FACTOR;
 }

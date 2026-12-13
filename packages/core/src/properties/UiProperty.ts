@@ -1310,6 +1310,18 @@ export const UiProperties = {
   }),
 
   /**
+   * The texts below that share a `fitText.group` name shrink together,
+   * apart from texts of the same name elsewhere: one card, one frame of
+   * a design tool. Without one above them, a group is the whole tree's.
+   */
+  fitTextScope: defineProperty<boolean>({
+    name: 'fitTextScope',
+    defaultValue: false,
+    inherited: false,
+    affects: L
+  }),
+
+  /**
    * Extra space after each space in a text, in px, as CSS
    * `word-spacing`. Set on the text itself; it does not cascade.
    */

@@ -4713,6 +4713,11 @@ export class GessoRuntime {
     this.deferredReveals = [];
     try {
       for (;;) {
+        // Texts whose `fitText.group` took another size after they were measured: laid out again at it, in this
+        // frame, as the app's linked texts step to the size the service's map hands them.
+        for (const refit of this.engine.takeRefits()) {
+          this.graph.markDirty(refit, DirtyFlags.Layout | DirtyFlags.Paint);
+        }
         // Nothing listening means nothing walked.
         if (!this.layoutNotifier.isEmpty()) {
           this.services.get(FrameService).tellLayoutListeners(() =>
