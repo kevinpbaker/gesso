@@ -4124,6 +4124,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private layerTransformsChanged;
   private walkingPart;
   private readonly surfaceLayers;
+  private readonly childIndex;
+  private indexing;
   private readonly leftLayers;
   private readonly surfaceBoxes;
   private surfacePending;
@@ -4200,6 +4202,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   fontsChanged(): void;
   dispose(): void;
   render(root: UiNode, context: RenderContext): void;
+  private renderFrame;
   private walk;
   private walkDamage;
   private noteVolatile;
@@ -4589,6 +4592,34 @@ declare function tabularFamilyName(family: string): string;
 declare function fontStackFor(family: string, tabular?: boolean): string;
 declare function bumpFontStack(family: string): void;
 declare function clearFontStacks(): void;
+interface ChildLayout {
+  recordFor(node: UiNode): LayoutRecord | undefined;
+  readonly flowVersion?: number;
+}
+interface IndexedChildren {
+  readonly children: readonly UiNode[];
+  readonly positions: ReadonlyMap<UiNode, number>;
+  readonly top: Float64Array;
+  readonly bottom: Float64Array;
+  readonly maxBottom: Float64Array;
+  readonly minTop: Float64Array;
+  readonly order: readonly UiNode[] | null;
+}
+interface ChildIndexOptions {
+  readonly unindexTransformed?: boolean;
+}
+declare class ChildIndex {
+  skipped: number;
+  private indexes;
+  private layout;
+  private flow;
+  private known;
+  private readonly unindexTransformed;
+  constructor(options?: ChildIndexOptions);
+  observe(changes: RenderChanges | undefined, layout: ChildLayout): void;
+  beginBuild(layout: ChildLayout): boolean;
+  indexFor(node: UiNode, order: readonly UiNode[] | null, layout: ChildLayout): IndexedChildren | null;
+}
 declare class WebGPUError extends Error {
   readonly phase: 'unavailable' | 'adapter' | 'device' | 'context' | 'configure' | 'shader' | 'pipeline' | 'render' | 'lost' | 'disposed';
   readonly cause?: unknown;
@@ -4714,29 +4745,6 @@ declare class GlyphShaper {
   private shapeClusters;
   clear(): void;
 }
-interface ChildLayout {
-  recordFor(node: UiNode): LayoutRecord | undefined;
-  readonly flowVersion?: number;
-}
-interface ChildIndex {
-  readonly children: readonly UiNode[];
-  readonly positions: ReadonlyMap<UiNode, number>;
-  readonly top: Float64Array;
-  readonly bottom: Float64Array;
-  readonly maxBottom: Float64Array;
-  readonly minTop: Float64Array;
-  readonly order: readonly UiNode[] | null;
-}
-declare class WebGPUChildIndex {
-  skipped: number;
-  private indexes;
-  private layout;
-  private flow;
-  private known;
-  observe(changes: RenderChanges | undefined, layout: ChildLayout): void;
-  beginBuild(layout: ChildLayout): boolean;
-  indexFor(node: UiNode, order: readonly UiNode[] | null, layout: ChildLayout): ChildIndex | null;
-}
 declare const INSTANCE_STRIDE_FLOATS = 32;
 declare const INSTANCE_STRIDE_BYTES: number;
 declare const TEXTURED_STRIDE_FLOATS = 16;
@@ -4854,7 +4862,7 @@ declare function createTextCache(): RenderTextCache;
 declare function buildRenderList(root: UiNode, layout: {
   recordFor(node: UiNode): LayoutRecord | undefined;
   readonly flowVersion?: number;
-}, measurer: TextMeasurer, logicalWidth: number, logicalHeight: number, dpr: number, now?: number, overlay?: readonly OverlayShape[], textCache?: RenderTextCache, partial?: PartialBuild | null, childIndex?: WebGPUChildIndex | null): RenderList;
+}, measurer: TextMeasurer, logicalWidth: number, logicalHeight: number, dpr: number, now?: number, overlay?: readonly OverlayShape[], textCache?: RenderTextCache, partial?: PartialBuild | null, childIndex?: ChildIndex | null): RenderList;
 declare function textRuns(list: RenderList): readonly TextRunDraw[];
 declare function glyphCount(list: RenderList): number;
 declare class WebGPUGlyphPages {
@@ -5208,6 +5216,8 @@ export {
   CaretRect,
   caretRectFor,
   caretVisibleAt,
+  ChildIndex,
+  ChildIndexOptions,
   ChildrenBindingId,
   claimedKeysOf,
   claimKeys,
@@ -5936,7 +5946,6 @@ export {
   visualStatesEqual,
   VttCue,
   VttTrack,
-  WebGPUChildIndex,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,
@@ -6294,6 +6303,8 @@ import {
   CaretRect,
   caretRectFor,
   caretVisibleAt,
+  ChildIndex,
+  ChildIndexOptions,
   ChildrenBindingId,
   claimedKeysOf,
   claimKeys,
@@ -7022,7 +7033,6 @@ import {
   visualStatesEqual,
   VttCue,
   VttTrack,
-  WebGPUChildIndex,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,
@@ -7103,6 +7113,7 @@ export {
   caretRectFor,
   caretVisibleAt,
   CharacterCountTextMeasurer,
+  ChildIndex,
   claimedKeysOf,
   claimKeys,
   clampSize,
@@ -7585,6 +7596,7 @@ export {
   type CanvasTextStyle,
   type CapturedFrame,
   type CaretRect,
+  type ChildIndexOptions,
   type ChildrenBindingId,
   type ClickOutsideOptions,
   type ColumnProps,
@@ -8125,7 +8137,6 @@ export {
   VIRTUAL_WINDOW_PROP,
   visualState,
   visualStatesEqual,
-  WebGPUChildIndex,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,

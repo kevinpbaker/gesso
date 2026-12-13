@@ -53,6 +53,7 @@ import type { PaintContext2D } from '../PaintTarget';
 import { PreciseContext } from './PreciseContext';
 import { offscreenLayerCanvas, placeLayer, SCROLL_LAYER_OVERSCAN, ScrollLayerCache } from './ScrollLayers';
 import { TextRasterCache } from './TextRasterCache';
+import { ChildIndex, indexRange } from '../ChildIndex';
 import {
   floorLevel,
   markTile,
@@ -444,6 +445,18 @@ export class Canvas2DRenderer implements UiRenderer {
   private walkingPart = false;
   /** The layers sent to the page, by the node kept. */
   private readonly surfaceLayers = new Map<UiNode, SentLayer>();
+  /**
+   * Which children of a long list a culled walk visits (`ChildIndex`).
+   * A child is culled where its transform draws it, so one with a
+   * transform leaves its parent unindexed.
+   */
+  private readonly childIndex = new ChildIndex({ unindexTransformed: true });
+  /**
+   * Whether the walk under way may use `childIndex`: only inside
+   * `render`, after the index has seen the frame's changes. A walk
+   * between frames (`prepareAhead`) may follow changes it has not seen.
+   */
+  private indexing = false;
   /**
    * Layers whose node left the layout where a layer not drawn yet lies,
    * by id: kept on the page until it comes (\`settleLeftLayers\`).
@@ -1183,6 +1196,16 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   render(root: UiNode, context: RenderContext): void {
+    this.childIndex.observe(context.changes, context.layout);
+    this.indexing = this.childIndex.beginBuild(context.layout);
+    try {
+      this.renderFrame(root, context);
+    } finally {
+      this.indexing = false;
+    }
+  }
+
+  private renderFrame(root: UiNode, context: RenderContext): void {
     // Through a context that holds a scroll offset of millions of pixels
     // in doubles, so a row at the bottom of a five-million-row grid lands
     // on its pixel; see `PreciseContext`.
@@ -3740,6 +3763,25 @@ export class Canvas2DRenderer implements UiRenderer {
     // zIndex reordered these children: layout recorded the order (with
     // fragments already expanded) so paint and hit testing agree.
     const order = context.layout.recordFor(node)?.paintOrder;
+    if (
+      cull &&
+      this.indexing &&
+      // A hidden child fades out its surface layers before the cull test (`fadeOutLayers`).
+      !(this.surfaceCamera !== null && this.rasterDepth === 0 && this.surfaceLayers.size > 0)
+    ) {
+      const index = this.childIndex.indexFor(node, order ?? null, context.layout);
+      if (index !== null) {
+        // Only the children that can reach the cull; the rest `renderNode` would cull unseen.
+        const children = index.children;
+        const [first, end] =
+          this.cullWidth <= 0 || this.cullHeight <= 0 ? [0, 0] : indexRange(index, this.cullY, this.cullHeight);
+        this.childIndex.skipped += children.length - (end - first);
+        for (let i = first; i < end; i++) {
+          this.renderNode(children[i]!, context, ctx, true, false);
+        }
+        return;
+      }
+    }
     if (order !== null && order !== undefined) {
       for (const child of order) {
         this.renderNode(child, context, ctx, cull, false);

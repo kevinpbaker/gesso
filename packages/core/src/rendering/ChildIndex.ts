@@ -1,7 +1,7 @@
-import { UiNodeType } from '../../graph/UiNodeType';
-import type { UiNode } from '../../graph/UiNode';
-import type { LayoutRecord } from '../../layout/LayoutRecord';
-import type { RenderChanges } from '../RenderContext';
+import { UiNodeType } from '../graph/UiNodeType';
+import type { UiNode } from '../graph/UiNode';
+import type { LayoutRecord } from '../layout/LayoutRecord';
+import type { RenderChanges } from './RenderContext';
 
 /** Fewer children than this are walked as before: the index costs more than it saves. */
 const INDEX_MIN_CHILDREN = 32;
@@ -11,7 +11,7 @@ interface ChildLayout {
   readonly flowVersion?: number;
 }
 
-export interface ChildIndex {
+export interface IndexedChildren {
   /** Children in paint order, fragments expanded, those with a record only. */
   readonly children: readonly UiNode[];
   /** Position of each child in `children`. */
@@ -27,19 +27,30 @@ export interface ChildIndex {
   readonly order: readonly UiNode[] | null;
 }
 
+export interface ChildIndexOptions {
+  /**
+   * Leaves a parent unindexed when a child has a `transform`, for a
+   * renderer that culls a child where its transform draws it rather than
+   * by its extent. A transform moves no box, so a child dirtied with one
+   * drops its parent's index too.
+   */
+  readonly unindexTransformed?: boolean;
+}
+
 /**
- * Lets a culled WebGPU build visit only the children of a long list
- * that can reach the cull rectangle, instead of testing every one.
+ * Lets a culled walk, WebGPU's or Canvas2D's, visit only the children of
+ * a long list that can reach the cull rectangle, instead of testing
+ * every one.
  *
  * A node with many children keeps them in an array with a running
  * maximum of where each one's extent ends and a running minimum, from
  * the end, of where each one's starts, on the vertical axis. Two binary
  * searches find the first child that can reach the cull and the first
  * after it that cannot. Every child outside that range ends above the
- * cull or starts below it, so `visit` would have culled it before doing
+ * cull or starts below it, so the walk would have culled it before doing
  * anything else. The range is exact for any order and tight for a list,
  * whose children are sorted. A parent with a lifted or sticky child (the
- * ones `visit` acts on before its cull test, or culls somewhere other
+ * ones a walk acts on before its cull test, or culls somewhere other
  * than their extent) gets no index and is walked as before.
  *
  * An index is kept until it can be wrong: the layout writes a box
@@ -49,15 +60,20 @@ export interface ChildIndex {
  * layout without `flowVersion`, gets no index at all: nothing says when
  * one would go stale. See `docs/perf/subtree-reuse.md` for the proof.
  */
-export class WebGPUChildIndex {
+export class ChildIndex {
   /** Children the index let builds skip since the renderer was made. For specs and benches. */
   skipped = 0;
 
-  private indexes = new Map<UiNode, ChildIndex | null>();
+  private indexes = new Map<UiNode, IndexedChildren | null>();
   private layout: ChildLayout | null = null;
   private flow = Number.NaN;
   /** Whether the frame being drawn reported its changes, so a stale index is caught. */
   private known = false;
+  private readonly unindexTransformed: boolean;
+
+  constructor(options: ChildIndexOptions = {}) {
+    this.unindexTransformed = options.unindexTransformed ?? false;
+  }
 
   /**
    * Called once per frame, before its builds, with what the frame
@@ -90,6 +106,7 @@ export class WebGPUChildIndex {
           if (
             position === undefined ||
             rec === undefined ||
+            (this.unindexTransformed && at.properties.get('transform') !== undefined) ||
             index.top[position] !== rec.extentMinY ||
             index.bottom[position] !== extentBottom(rec)
           ) {
@@ -120,7 +137,11 @@ export class WebGPUChildIndex {
    * one the index cannot skip. Built on first use and kept until the
    * layout writes a box or a child's extent moves.
    */
-  indexFor(node: UiNode, order: readonly UiNode[] | null, layout: ChildLayout): ChildIndex | null {
+  indexFor(node: UiNode, order: readonly UiNode[] | null, layout: ChildLayout): IndexedChildren | null {
+    if (node.type === UiNodeType.Fragment) {
+      // Its parent's index holds its children; one of its own `observe` would not check.
+      return null;
+    }
     const kept = this.indexes.get(node);
     if (kept !== undefined && (kept === null || kept.order === order)) {
       return kept;
@@ -131,14 +152,14 @@ export class WebGPUChildIndex {
     } else {
       expandChildren(node, all);
     }
-    const index = all.length >= INDEX_MIN_CHILDREN ? buildIndex(all, order, layout) : null;
+    const index = all.length >= INDEX_MIN_CHILDREN ? buildIndex(all, order, layout, this.unindexTransformed) : null;
     this.indexes.set(node, index);
     return index;
   }
 }
 
 /**
- * Where a record's extent ends, summed as `visit`'s cull test sums it
+ * Where a record's extent ends, summed as the cull tests sum it
  * (top plus height), so the index skips exactly what the test rejects.
  */
 function extentBottom(rec: LayoutRecord): number {
@@ -155,16 +176,27 @@ function expandChildren(parent: UiNode, into: UiNode[]): void {
   }
 }
 
-function buildIndex(all: readonly UiNode[], order: readonly UiNode[] | null, layout: ChildLayout): ChildIndex | null {
+function buildIndex(
+  all: readonly UiNode[],
+  order: readonly UiNode[] | null,
+  layout: ChildLayout,
+  unindexTransformed: boolean
+): IndexedChildren | null {
   const children: UiNode[] = [];
   const records: LayoutRecord[] = [];
   for (const child of all) {
     const rec = layout.recordFor(child);
     if (rec === undefined) {
-      // Never drawn; `visit` returns before anything else.
+      // Never drawn; the walk returns before anything else.
       continue;
     }
-    if (rec.lifted || rec.sticky || rec.stickyOffsetX !== 0 || rec.stickyOffsetY !== 0) {
+    if (
+      rec.lifted ||
+      rec.sticky ||
+      rec.stickyOffsetX !== 0 ||
+      rec.stickyOffsetY !== 0 ||
+      (unindexTransformed && child.properties.get('transform') !== undefined)
+    ) {
       // Acted on before the cull test, or culled where its record is not.
       return null;
     }
@@ -200,7 +232,7 @@ function buildIndex(all: readonly UiNode[], order: readonly UiNode[] | null, lay
  * outside it ends at or above the top or starts at or below the bottom,
  * so the cull test rejects it.
  */
-export function indexRange(index: ChildIndex, y: number, height: number): [number, number] {
+export function indexRange(index: IndexedChildren, y: number, height: number): [number, number] {
   const n = index.children.length;
   let lo = 0;
   let hi = n;

@@ -58,7 +58,7 @@ import { EditableLayout } from '../../editing/EditableLayout';
 import { lineIndexForOffset } from '../../editing/TextGeometry';
 import { CARET_WIDTH, caretVisibleAt } from '../../editing/UiEditable';
 import { paragraphGeometryFrom, selectionRectsIn } from '../../selection/TextSelectionGeometry';
-import { indexRange, type WebGPUChildIndex } from './WebGPUChildIndex';
+import { indexRange, type ChildIndex } from '../ChildIndex';
 
 /**
  * Primitive instance layout, in floats:
@@ -493,7 +493,7 @@ export function createTextCache(): RenderTextCache {
  *
  * Given a `childIndex` that has observed this frame's changes, a culled
  * build visits only the children of a long list that can reach the cull
- * rectangle (`WebGPUChildIndex`); without one every child is tested.
+ * rectangle (`ChildIndex`); without one every child is tested.
  */
 export function buildRenderList(
   root: UiNode,
@@ -506,7 +506,7 @@ export function buildRenderList(
   overlay: readonly OverlayShape[] = [],
   textCache: RenderTextCache = createTextCache(),
   partial: PartialBuild | null = null,
-  childIndex: WebGPUChildIndex | null = null
+  childIndex: ChildIndex | null = null
 ): RenderList {
   const indexed = childIndex !== null && childIndex.beginBuild(layout) ? childIndex : null;
   const instanceData = instanceScratch;

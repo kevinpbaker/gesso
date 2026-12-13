@@ -107,6 +107,8 @@ export {
   type SurfaceHoverRoot,
   type SurfaceHoverUpdate
 } from './canvas2d/SurfaceHover';
+export { ChildIndex } from './ChildIndex';
+export type { ChildIndexOptions } from './ChildIndex';
 export { WebGPURenderer } from './webgpu/WebGPURenderer';
 export type { WebGPURendererOptions, RenderHooks, DrawStats, CapturedFrame } from './webgpu/WebGPURenderer';
 export { createWebGPUSurface, WebGPUSurface } from './webgpu/WebGPUSurface';
@@ -139,7 +141,6 @@ export type {
   ScissorRect,
   Affine
 } from './webgpu/WebGPURenderData';
-export { WebGPUChildIndex } from './webgpu/WebGPUChildIndex';
 export { WebGPUTextureCache } from './webgpu/WebGPUTextureCache';
 export { WebGPUGlyphAtlas, GLYPH_SUBPIXEL_PHASES } from './webgpu/WebGPUGlyphAtlas';
 export type { GlyphSlot, GlyphUpload } from './webgpu/WebGPUGlyphAtlas';

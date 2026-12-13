@@ -33,7 +33,7 @@ import {
 import { VIEW_UNIFORM_FLOATS } from './WebGPUShader';
 import { createTexturedBindGroup, WebGPUTextureCache } from './WebGPUTextureCache';
 import { WebGPUGlyphPages } from './WebGPUGlyphPages';
-import { WebGPUChildIndex } from './WebGPUChildIndex';
+import { ChildIndex } from '../ChildIndex';
 
 export interface WebGPURendererOptions {
   /** The WebGPU surface this renderer draws into. */
@@ -163,7 +163,7 @@ export class WebGPURenderer implements UiRenderer {
   /** The glyph atlas and line shaper, kept across frames. */
   private readonly textCache: RenderTextCache = createTextCache();
   /** Which children of a long list a culled build visits, kept across frames. */
-  private readonly childIndex = new WebGPUChildIndex();
+  private readonly childIndex = new ChildIndex();
   private instanceBuffer: GPUBuffer | null = null;
   private texturedBuffer: GPUBuffer | null = null;
   private clipBuffer: GPUBuffer | null = null;
