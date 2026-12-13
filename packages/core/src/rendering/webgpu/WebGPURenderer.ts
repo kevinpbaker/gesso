@@ -33,6 +33,7 @@ import {
 import { VIEW_UNIFORM_FLOATS } from './WebGPUShader';
 import { createTexturedBindGroup, WebGPUTextureCache } from './WebGPUTextureCache';
 import { WebGPUGlyphPages } from './WebGPUGlyphPages';
+import { WebGPUChildIndex } from './WebGPUChildIndex';
 
 export interface WebGPURendererOptions {
   /** The WebGPU surface this renderer draws into. */
@@ -161,6 +162,8 @@ export class WebGPURenderer implements UiRenderer {
   private glyphPages: WebGPUGlyphPages | null = null;
   /** The glyph atlas and line shaper, kept across frames. */
   private readonly textCache: RenderTextCache = createTextCache();
+  /** Which children of a long list a culled build visits, kept across frames. */
+  private readonly childIndex = new WebGPUChildIndex();
   private instanceBuffer: GPUBuffer | null = null;
   private texturedBuffer: GPUBuffer | null = null;
   private clipBuffer: GPUBuffer | null = null;
@@ -326,6 +329,8 @@ export class WebGPURenderer implements UiRenderer {
    * primitives under a scissor, one draw per text run or image.
    */
   render(root: UiNode, context: RenderContext): void {
+    // Before anything can return: changes not seen here would leave an index stale.
+    this.childIndex.observe(context.changes, context.layout);
     if (!this.isReady) {
       return;
     }
@@ -456,7 +461,8 @@ export class WebGPURenderer implements UiRenderer {
       context.now,
       partial === null ? (context.overlay ?? []) : [],
       this.textCache,
-      partial
+      partial,
+      this.childIndex
     );
     // The build allocated atlas cells; fill the new ones before the
     // pass that samples them.

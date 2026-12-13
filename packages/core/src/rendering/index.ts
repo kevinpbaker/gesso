@@ -139,6 +139,7 @@ export type {
   ScissorRect,
   Affine
 } from './webgpu/WebGPURenderData';
+export { WebGPUChildIndex } from './webgpu/WebGPUChildIndex';
 export { WebGPUTextureCache } from './webgpu/WebGPUTextureCache';
 export { WebGPUGlyphAtlas, GLYPH_SUBPIXEL_PHASES } from './webgpu/WebGPUGlyphAtlas';
 export type { GlyphSlot, GlyphUpload } from './webgpu/WebGPUGlyphAtlas';

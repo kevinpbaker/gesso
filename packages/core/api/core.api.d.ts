@@ -4714,6 +4714,29 @@ declare class GlyphShaper {
   private shapeClusters;
   clear(): void;
 }
+interface ChildLayout {
+  recordFor(node: UiNode): LayoutRecord | undefined;
+  readonly flowVersion?: number;
+}
+interface ChildIndex {
+  readonly children: readonly UiNode[];
+  readonly positions: ReadonlyMap<UiNode, number>;
+  readonly top: Float64Array;
+  readonly bottom: Float64Array;
+  readonly maxBottom: Float64Array;
+  readonly minTop: Float64Array;
+  readonly order: readonly UiNode[] | null;
+}
+declare class WebGPUChildIndex {
+  skipped: number;
+  private indexes;
+  private layout;
+  private flow;
+  private known;
+  observe(changes: RenderChanges | undefined, layout: ChildLayout): void;
+  beginBuild(layout: ChildLayout): boolean;
+  indexFor(node: UiNode, order: readonly UiNode[] | null, layout: ChildLayout): ChildIndex | null;
+}
 declare const INSTANCE_STRIDE_FLOATS = 32;
 declare const INSTANCE_STRIDE_BYTES: number;
 declare const TEXTURED_STRIDE_FLOATS = 16;
@@ -4830,7 +4853,8 @@ interface RenderTextCache {
 declare function createTextCache(): RenderTextCache;
 declare function buildRenderList(root: UiNode, layout: {
   recordFor(node: UiNode): LayoutRecord | undefined;
-}, measurer: TextMeasurer, logicalWidth: number, logicalHeight: number, dpr: number, now?: number, overlay?: readonly OverlayShape[], textCache?: RenderTextCache, partial?: PartialBuild | null): RenderList;
+  readonly flowVersion?: number;
+}, measurer: TextMeasurer, logicalWidth: number, logicalHeight: number, dpr: number, now?: number, overlay?: readonly OverlayShape[], textCache?: RenderTextCache, partial?: PartialBuild | null, childIndex?: WebGPUChildIndex | null): RenderList;
 declare function textRuns(list: RenderList): readonly TextRunDraw[];
 declare function glyphCount(list: RenderList): number;
 declare class WebGPUGlyphPages {
@@ -5912,6 +5936,7 @@ export {
   visualStatesEqual,
   VttCue,
   VttTrack,
+  WebGPUChildIndex,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,
@@ -6997,6 +7022,7 @@ import {
   visualStatesEqual,
   VttCue,
   VttTrack,
+  WebGPUChildIndex,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,
@@ -8099,6 +8125,7 @@ export {
   VIRTUAL_WINDOW_PROP,
   visualState,
   visualStatesEqual,
+  WebGPUChildIndex,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,
@@ -10232,6 +10259,7 @@ declare class WebGPURenderer implements UiRenderer {
   private textures;
   private glyphPages;
   private readonly textCache;
+  private readonly childIndex;
   private instanceBuffer;
   private texturedBuffer;
   private clipBuffer;

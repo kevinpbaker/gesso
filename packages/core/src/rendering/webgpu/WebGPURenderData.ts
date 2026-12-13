@@ -58,6 +58,7 @@ import { EditableLayout } from '../../editing/EditableLayout';
 import { lineIndexForOffset } from '../../editing/TextGeometry';
 import { CARET_WIDTH, caretVisibleAt } from '../../editing/UiEditable';
 import { paragraphGeometryFrom, selectionRectsIn } from '../../selection/TextSelectionGeometry';
+import { indexRange, type WebGPUChildIndex } from './WebGPUChildIndex';
 
 /**
  * Primitive instance layout, in floats:
@@ -489,10 +490,14 @@ export function createTextCache(): RenderTextCache {
  * changes, and glyph instances likewise until the scissor or the atlas
  * page changes; an image is one command, because it binds its own
  * texture.
+ *
+ * Given a `childIndex` that has observed this frame's changes, a culled
+ * build visits only the children of a long list that can reach the cull
+ * rectangle (`WebGPUChildIndex`); without one every child is tested.
  */
 export function buildRenderList(
   root: UiNode,
-  layout: { recordFor(node: UiNode): LayoutRecord | undefined },
+  layout: { recordFor(node: UiNode): LayoutRecord | undefined; readonly flowVersion?: number },
   measurer: TextMeasurer,
   logicalWidth: number,
   logicalHeight: number,
@@ -500,8 +505,10 @@ export function buildRenderList(
   now: number = typeof performance !== 'undefined' ? performance.now() : Date.now(),
   overlay: readonly OverlayShape[] = [],
   textCache: RenderTextCache = createTextCache(),
-  partial: PartialBuild | null = null
+  partial: PartialBuild | null = null,
+  childIndex: WebGPUChildIndex | null = null
 ): RenderList {
+  const indexed = childIndex !== null && childIndex.beginBuild(layout) ? childIndex : null;
   const instanceData = instanceScratch;
   const texturedData = texturedScratch;
   const clipData = clipScratch;
@@ -871,6 +878,20 @@ export function buildRenderList(
   }
 
   function visitChildren(node: UiNode, order: readonly UiNode[] | null): void {
+    const cull = state.cull;
+    if (indexed !== null && cull !== null) {
+      const index = indexed.indexFor(node, order, layout);
+      if (index !== null) {
+        // Only the children that can reach the cull; the rest `visit` would cull unseen.
+        const children = index.children;
+        const [first, end] = cull.width <= 0 || cull.height <= 0 ? [0, 0] : indexRange(index, cull.y, cull.height);
+        indexed.skipped += children.length - (end - first);
+        for (let i = first; i < end; i++) {
+          visit(children[i]!);
+        }
+        return;
+      }
+    }
     if (order !== null) {
       // zIndex reordered these children; fragments are already expanded.
       for (const child of order) {
