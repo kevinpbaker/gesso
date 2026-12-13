@@ -243,7 +243,10 @@ export function snapPoint(
 const cellKey = (x: number, y: number): number => (x + 1_048_576) * 2_097_152 + (y + 1_048_576);
 
 /** Each list of targets in cells, kept while the list is: a drag snaps to the same list on every move. */
-const cellCache = new WeakMap<readonly SnapTarget[], { readonly reach: number; readonly cells: Map<number, number[]> }>();
+const cellCache = new WeakMap<
+  readonly SnapTarget[],
+  { readonly reach: number; readonly cells: Map<number, number[]> }
+>();
 
 function cellsOf(targets: readonly SnapTarget[], reach: number): Map<number, number[]> {
   const kept = cellCache.get(targets);

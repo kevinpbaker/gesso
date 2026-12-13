@@ -188,8 +188,18 @@ export function overlayExtent(
   }
   const px = 1 / (scale > 0 ? scale : 1);
   const boxes: CanvasRect[] = [];
-  const pad = (r: CanvasRect, by: number): CanvasRect => ({ x: r.x - by, y: r.y - by, width: r.width + 2 * by, height: r.height + 2 * by });
-  const around = (p: CanvasPoint, by: number): CanvasRect => ({ x: p.x - by, y: p.y - by, width: 2 * by, height: 2 * by });
+  const pad = (r: CanvasRect, by: number): CanvasRect => ({
+    x: r.x - by,
+    y: r.y - by,
+    width: r.width + 2 * by,
+    height: r.height + 2 * by
+  });
+  const around = (p: CanvasPoint, by: number): CanvasRect => ({
+    x: p.x - by,
+    y: p.y - by,
+    width: 2 * by,
+    height: 2 * by
+  });
   if (state.hovered !== null) boxes.push(pad(state.hovered, 4 * px));
   for (const r of state.selected) boxes.push(pad(r, 2 * px));
   if (state.box !== null) boxes.push(pad(state.box, HANDLE_SIZE * px));

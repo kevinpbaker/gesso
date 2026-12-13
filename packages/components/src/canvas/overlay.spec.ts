@@ -136,7 +136,12 @@ describe('overlayExtent', () => {
 
   it('is the whole canvas while a guide runs across it', () => {
     const guide = { axis: 'x' as const, at: 200, from: 0, to: 0 };
-    expect(overlayExtent({ ...EMPTY_OVERLAY, guides: [guide as never] }, size)).toEqual({ x: 0, y: 0, width: 1000, height: 800 });
+    expect(overlayExtent({ ...EMPTY_OVERLAY, guides: [guide as never] }, size)).toEqual({
+      x: 0,
+      y: 0,
+      width: 1000,
+      height: 800
+    });
   });
 
   it('stays within the canvas', () => {

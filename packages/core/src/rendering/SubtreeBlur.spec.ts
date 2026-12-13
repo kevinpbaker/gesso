@@ -21,7 +21,15 @@ function box(h: RenderHarness, id: string, props: Record<string, unknown>): UiNo
 
 function scene(h: RenderHarness, heroProps: Record<string, unknown>) {
   const root = h.createNode('page', UiNodeType.Box);
-  const hero = box(h, 'hero', { position: 'absolute', left: 50, top: 50, width: 100, height: 60, backgroundColor: '#ffffff', ...heroProps });
+  const hero = box(h, 'hero', {
+    position: 'absolute',
+    left: 50,
+    top: 50,
+    width: 100,
+    height: 60,
+    backgroundColor: '#ffffff',
+    ...heroProps
+  });
   const title = box(h, 'title', { width: 80, height: 20, backgroundColor: '#222222' });
   h.append(root, hero);
   h.append(hero, title);
@@ -49,7 +57,9 @@ describe('a blurred subtree in Canvas2D', () => {
     const layer = h.groupLayers.get('group0')!;
     // The hero and its title in the layer, and the layer drawn back onto the frame through a blur in device pixels.
     expect(calls.filter(call => call.name === 'fillRect' && call.target === 'group0').length).toBeGreaterThanOrEqual(2);
-    expect(calls.some(call => call.name === 'drawImage' && call.args[0] === layer && call.target === undefined)).toBe(true);
+    expect(calls.some(call => call.name === 'drawImage' && call.args[0] === layer && call.target === undefined)).toBe(
+      true
+    );
     expect(filters).toContain('blur(20px)');
   });
 
@@ -57,7 +67,9 @@ describe('a blurred subtree in Canvas2D', () => {
     const h = new RenderHarness(300, 200, 1, { groups: true });
     const { hero } = scene(h, { blur: 10 });
     const rec = h.engine.recordFor(hero)!;
-    expect([rec.paintReachLeft, rec.paintReachTop, rec.paintReachRight, rec.paintReachBottom]).toEqual([31, 31, 31, 31]);
+    expect([rec.paintReachLeft, rec.paintReachTop, rec.paintReachRight, rec.paintReachBottom]).toEqual([
+      31, 31, 31, 31
+    ]);
   });
 
   it('draws straight onto the frame without it', () => {

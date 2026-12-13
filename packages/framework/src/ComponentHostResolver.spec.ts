@@ -478,7 +478,9 @@ describe('ComponentHostResolver', () => {
         vi.useFakeTimers();
         const { builder } = createHarness();
         const word$ = new BehaviorSubject('first');
-        const texts$ = new BehaviorSubject<UiElement[]>(labels.map(label => Text({ key: label, text: word$ }) as UiElement));
+        const texts$ = new BehaviorSubject<UiElement[]>(
+          labels.map(label => Text({ key: label, text: word$ }) as UiElement)
+        );
         const column = builder.build(Column(texts$ as unknown as UiChild));
         const kept = getLayoutChildren(column).at(-1)!;
 

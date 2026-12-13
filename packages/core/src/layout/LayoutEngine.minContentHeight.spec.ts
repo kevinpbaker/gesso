@@ -52,30 +52,33 @@ describe('LayoutEngine min-content height', () => {
     expect(harness.box(content).height).toBe(500);
   });
 
-  it.each(['hidden', 'scroll', 'auto'] as const)('gives a row with overflow %s its flex share and clips the rest, as CSS does', overflow => {
-    const harness = new LayoutHarness();
-    const root = harness.createNode('outer', UiNodeType.Column);
-    const header = harness.createNode('header', UiNodeType.Box);
-    header.setProperty('height', 50);
-    const band = harness.createNode('band', UiNodeType.Row);
-    band.setProperty('flexGrow', 1);
-    band.setProperty('flexBasis', 0);
-    band.setProperty('overflow', overflow);
-    const tall = harness.createNode('tall', UiNodeType.Column);
-    tall.setProperty('flexShrink', 0);
-    tall.setProperty('width', 100);
-    tall.setProperty('height', 600);
-    const footer = harness.createNode('footer', UiNodeType.Box);
-    footer.setProperty('height', 40);
-    harness.append(band, tall);
-    harness.append(root, header, band, footer);
-    harness.layout(root, Constraints.tight(200, 300));
-    expect(harness.box(band).height).toBe(210);
-    expect(harness.box(footer).height).toBe(40);
-    expect(harness.box(footer).y).toBe(260);
-    expect(harness.box(tall).height).toBe(600);
-    expect(harness.record(band).clips).toBe(true);
-  });
+  it.each(['hidden', 'scroll', 'auto'] as const)(
+    'gives a row with overflow %s its flex share and clips the rest, as CSS does',
+    overflow => {
+      const harness = new LayoutHarness();
+      const root = harness.createNode('outer', UiNodeType.Column);
+      const header = harness.createNode('header', UiNodeType.Box);
+      header.setProperty('height', 50);
+      const band = harness.createNode('band', UiNodeType.Row);
+      band.setProperty('flexGrow', 1);
+      band.setProperty('flexBasis', 0);
+      band.setProperty('overflow', overflow);
+      const tall = harness.createNode('tall', UiNodeType.Column);
+      tall.setProperty('flexShrink', 0);
+      tall.setProperty('width', 100);
+      tall.setProperty('height', 600);
+      const footer = harness.createNode('footer', UiNodeType.Box);
+      footer.setProperty('height', 40);
+      harness.append(band, tall);
+      harness.append(root, header, band, footer);
+      harness.layout(root, Constraints.tight(200, 300));
+      expect(harness.box(band).height).toBe(210);
+      expect(harness.box(footer).height).toBe(40);
+      expect(harness.box(footer).y).toBe(260);
+      expect(harness.box(tall).height).toBe(600);
+      expect(harness.record(band).clips).toBe(true);
+    }
+  );
 
   it('keeps a row with overflow visible at least as tall as what it holds', () => {
     const harness = new LayoutHarness();

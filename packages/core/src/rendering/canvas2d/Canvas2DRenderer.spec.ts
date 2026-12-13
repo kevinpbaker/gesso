@@ -534,7 +534,10 @@ describe('Canvas2DRenderer transforms', () => {
   it('draws a depth turn seen straight on as a squeeze across, and one with a perspective a strip at a time', () => {
     const flat = new RenderHarness();
     const root = flat.createNode('app', UiNodeType.Column);
-    flat.append(root, box(flat, 'box', { width: 50, height: 50, backgroundColor: '#f00', transform: { rotateY: Math.PI / 3 } }));
+    flat.append(
+      root,
+      box(flat, 'box', { width: 50, height: 50, backgroundColor: '#f00', transform: { rotateY: Math.PI / 3 } })
+    );
     flat.layout(root);
     flat.render(root);
     expect(callArgs(flat.context, 'scale')).toEqual([[expect.closeTo(0.5, 9), 1]]);
@@ -542,7 +545,15 @@ describe('Canvas2DRenderer transforms', () => {
 
     const h = new RenderHarness();
     const app = h.createNode('app', UiNodeType.Column);
-    h.append(app, box(h, 'box', { width: 112, height: 112, backgroundColor: '#f00', transform: { x: 56, y: 56, rotateY: (-65 * Math.PI) / 180, perspective: 224 } }));
+    h.append(
+      app,
+      box(h, 'box', {
+        width: 112,
+        height: 112,
+        backgroundColor: '#f00',
+        transform: { x: 56, y: 56, rotateY: (-65 * Math.PI) / 180, perspective: 224 }
+      })
+    );
     h.layout(app);
     h.render(app);
     const strips = callArgs(h.context, 'clip').length;
@@ -557,7 +568,17 @@ describe('Canvas2DRenderer transforms', () => {
   it('strokes a dashed border in dashes that fit it, and goes back to a solid line after', () => {
     const h = new RenderHarness();
     const root = h.createNode('app', UiNodeType.Column);
-    h.append(root, box(h, 'zone', { width: 300, height: 120, borderWidth: 1, borderColor: '#999', borderRadius: 10, borderStyle: 'dashed' }));
+    h.append(
+      root,
+      box(h, 'zone', {
+        width: 300,
+        height: 120,
+        borderWidth: 1,
+        borderColor: '#999',
+        borderRadius: 10,
+        borderStyle: 'dashed'
+      })
+    );
     h.layout(root);
     h.render(root);
     const dashes = callArgs(h.context, 'setLineDash');

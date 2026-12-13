@@ -243,7 +243,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Position',
     note: 'Other placements to try, in order, when the box does not fit whole on the side `placement` names.'
   },
-  anchorWidth: { group: 'Position', note: 'Lays the anchored box out exactly as wide as its anchor, as a dropdown under its field.' },
+  anchorWidth: {
+    group: 'Position',
+    note: 'Lays the anchored box out exactly as wide as its anchor, as a dropdown under its field.'
+  },
   inset: { group: 'Position', note: 'Shorthand for top, right, bottom and left at once.' },
 
   // Overflow and scrolling
@@ -279,7 +282,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   scrollSnapAlign: {
     group: 'Overflow and scrolling',
-    note: "Makes the node a snap point of the snapping container above it, at its start, centre or end."
+    note: 'Makes the node a snap point of the snapping container above it, at its start, centre or end.'
   },
   overflowAnchor: {
     group: 'Overflow and scrolling',
@@ -338,7 +341,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   path: { group: 'Paint', note: 'A static vector shape, with its own fill rule, stroke, dash, caps and joins.' },
   clipPath: { group: 'Paint', note: 'Clips this node to a path, in the same vocabulary `path` takes.' },
   blur: { group: 'Paint', note: "Blurs a painted node's own picture, in pixels. Not a backdrop blur." },
-  grayscale: { group: 'Paint', note: 'Takes the colour out of the node and its subtree: 1 is wholly grey, 0 leaves it as it is.' },
+  grayscale: {
+    group: 'Paint',
+    note: 'Takes the colour out of the node and its subtree: 1 is wholly grey, 0 leaves it as it is.'
+  },
   backdropBlur: {
     group: 'Paint',
     note: 'Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Canvas2D only; WebGPU draws it unblurred.'

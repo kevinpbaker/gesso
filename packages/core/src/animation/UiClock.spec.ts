@@ -162,10 +162,14 @@ describe('UiClock', () => {
       const driver = new AnimationDriver();
       const clock = new UiClock();
       const fired: string[] = [];
-      driver.after(6000, () => {
-        fired.push('stay');
-        driver.after(700, () => fired.push('drop'), clock);
-      }, clock);
+      driver.after(
+        6000,
+        () => {
+          fired.push('stay');
+          driver.after(700, () => fired.push('drop'), clock);
+        },
+        clock
+      );
       driver.advance(1000);
       clock.speed = 0;
       driver.advance(2000);

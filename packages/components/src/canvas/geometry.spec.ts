@@ -64,7 +64,11 @@ describe('snapping', () => {
   it('drops the closest of many points on its target, as trying every pair would', () => {
     // 100 by 100 of each: past what is tried pair by pair.
     const points = Array.from({ length: 100 }, (_, i) => ({ x: (i % 10) * 97.3, y: Math.floor(i / 10) * 61.1 }));
-    const targets = Array.from({ length: 100 }, (_, i) => ({ x: (i % 10) * 101.7 + 2, y: Math.floor(i / 10) * 59.9 - 3, kind: `t${i}` }));
+    const targets = Array.from({ length: 100 }, (_, i) => ({
+      x: (i % 10) * 101.7 + 2,
+      y: Math.floor(i / 10) * 59.9 - 3,
+      kind: `t${i}`
+    }));
     const moved = snapMove({ x: 0, y: 0, width: 10, height: 10 }, [], { reach: 6, points, targets });
     let best = { d: Infinity, dx: 0, dy: 0, kind: '' };
     for (const p of points) {

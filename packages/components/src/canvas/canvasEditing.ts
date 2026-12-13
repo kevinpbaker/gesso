@@ -1242,8 +1242,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
       const picked = ids.map(id => map.get(id)).filter((s): s is CanvasShape => s !== undefined);
       const box = busy && gesture?.kind !== 'marquee' ? null : handleBox();
       const own = busy ? [] : ownHandles().flatMap(handle => (handle.look === 'none' ? [] : [handle.at]));
-      const hover =
-        over === null || ids.includes(over) || busy ? null : (map.get(over)?.bounds ?? null);
+      const hover = over === null || ids.includes(over) || busy ? null : (map.get(over)?.bounds ?? null);
       return {
         ...EMPTY_OVERLAY,
         hovered: hover,

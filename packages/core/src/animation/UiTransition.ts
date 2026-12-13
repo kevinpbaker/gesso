@@ -64,7 +64,11 @@ export function toward(choose: (to: unknown, from: unknown) => UiTransitionValue
 }
 
 /** The transition for one change: a choice made for where it goes, or the spec as declared; null draws it at once. */
-export function transitionFor(declared: UiTransitionSpec | UiTransitionChoice, to: unknown, from: unknown): UiTransitionSpec | null {
+export function transitionFor(
+  declared: UiTransitionSpec | UiTransitionChoice,
+  to: unknown,
+  from: unknown
+): UiTransitionSpec | null {
   if (declared.kind !== 'toward') {
     return declared;
   }
@@ -72,13 +76,20 @@ export function transitionFor(declared: UiTransitionSpec | UiTransitionChoice, t
   if (chosen === null || chosen === undefined) {
     return null;
   }
-  return typeof chosen === 'object' && chosen.kind === 'toward' ? transitionFor(chosen, to, from) : normalizeTransition(chosen);
+  return typeof chosen === 'object' && chosen.kind === 'toward'
+    ? transitionFor(chosen, to, from)
+    : normalizeTransition(chosen);
 }
 
 /** A tween of `duration` milliseconds along `easing`. */
 export function tween(
   duration: number | UiDurationToken,
-  options: { easing?: UiEasing | UiEasingToken; stepMs?: number; reducedMotion?: UiReducedMotionPolicy; delay?: number | UiDurationToken } = {}
+  options: {
+    easing?: UiEasing | UiEasingToken;
+    stepMs?: number;
+    reducedMotion?: UiReducedMotionPolicy;
+    delay?: number | UiDurationToken;
+  } = {}
 ): UiTransitionSpec {
   return { kind: 'tween', duration, ...options };
 }
@@ -147,7 +158,12 @@ export function assertTransitionMap(
       specs.set(property, entry as UiTransitionSpec);
       continue;
     }
-    if (typeof entry === 'object' && entry !== null && (entry as UiTransitionChoice).kind === 'toward' && typeof (entry as UiTransitionChoice).choose === 'function') {
+    if (
+      typeof entry === 'object' &&
+      entry !== null &&
+      (entry as UiTransitionChoice).kind === 'toward' &&
+      typeof (entry as UiTransitionChoice).choose === 'function'
+    ) {
       specs.set(property, entry as UiTransitionChoice);
       continue;
     }

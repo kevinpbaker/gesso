@@ -87,7 +87,10 @@ const MAX_ENTRIES = 48;
 export interface ScaledImageSurface {
   width: number;
   height: number;
-  getContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): {
+  getContext(
+    contextId: '2d',
+    options?: CanvasRenderingContext2DSettings
+  ): {
     imageSmoothingQuality?: ImageSmoothingQuality;
     drawImage(image: ImageBitmap, dx: number, dy: number, dw: number, dh: number): void;
   } | null;

@@ -1,5 +1,14 @@
 import type { AnimatedCell, UiInterpolator, UiTransitionChoice, UiTransitionSpec, UiTweenOptions } from '../animation';
-import { AnimationDriver, UiSpring, UiTween, clockOf, createTween, interpolateColor, motionOf, transitionFor } from '../animation';
+import {
+  AnimationDriver,
+  UiSpring,
+  UiTween,
+  clockOf,
+  createTween,
+  interpolateColor,
+  motionOf,
+  transitionFor
+} from '../animation';
 import { durationIn, easingIn, springIn } from '../environment/UiMotion';
 import { colorValuesEqual, type UiColor } from '../properties/UiColor';
 import { findPropertyDefinition } from '../properties/UiPropertyRegistry';
@@ -114,7 +123,12 @@ export class NodeTransitions implements UiNodeTransitions {
    */
   remove(property: NodeProperty, flags: DirtyFlags): boolean {
     const spec = this.specs.get(property);
-    if (spec === undefined || this.driver.isAdvancing || !this.node.properties.has(property) || !this.fromClear(property)) {
+    if (
+      spec === undefined ||
+      this.driver.isAdvancing ||
+      !this.node.properties.has(property) ||
+      !this.fromClear(property)
+    ) {
       if (spec !== undefined) {
         this.stopProperty(property);
       }

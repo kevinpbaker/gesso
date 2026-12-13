@@ -32,7 +32,13 @@ import {
   type UiModifierFocus,
   type UiModifierLayout
 } from '../modifiers/UiModifierSet';
-import { assertTransitionMap, type AnimationDriver, type UiSharedElements, type UiTransitionChoice, type UiTransitionSpec } from '../animation';
+import {
+  assertTransitionMap,
+  type AnimationDriver,
+  type UiSharedElements,
+  type UiTransitionChoice,
+  type UiTransitionSpec
+} from '../animation';
 import { NodeTransitions } from '../graph/UiPropertyTransitions';
 
 /**

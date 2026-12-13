@@ -260,7 +260,9 @@ describe('a declared transition', () => {
             height: 20,
             backgroundColor: on.pipe(map(value => (value ? red : undefined))),
             // In after a delay when voted; out at once when undone.
-            transition: { backgroundColor: toward(to => (to === undefined ? null : tween(100, { easing: linear, delay: 100 }))) }
+            transition: {
+              backgroundColor: toward(to => (to === undefined ? null : tween(100, { easing: linear, delay: 100 })))
+            }
           })
         )
       );

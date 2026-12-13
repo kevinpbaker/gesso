@@ -150,7 +150,10 @@ class MotionComposer {
       rotate += state.rotate;
       rotateY += state.rotateY;
       // The nearest eye any layer asks for.
-      perspective = state.perspective > 0 && (perspective === 0 || state.perspective < perspective) ? state.perspective : perspective;
+      perspective =
+        state.perspective > 0 && (perspective === 0 || state.perspective < perspective)
+          ? state.perspective
+          : perspective;
     }
     const rest = isMotionRest({ opacity, x, y, scaleX, scaleY, rotate, rotateY, perspective });
     for (const { host } of this.layers.values()) {

@@ -133,7 +133,9 @@ describe('backdropBlur in Canvas2D', () => {
     // not hold it yet.
     const copy = calls.find(call => call.name === 'drawImage' && call.args[0] === group && call.target === 'group1');
     expect(copy).toBeDefined();
-    expect(calls.some(call => call.name === 'drawImage' && call.args[0] === h.host && call.target === 'group1')).toBe(false);
+    expect(calls.some(call => call.name === 'drawImage' && call.args[0] === h.host && call.target === 'group1')).toBe(
+      false
+    );
     expect(calls.some(call => call.name === 'set:filter' && call.args[0] === 'blur(4px)')).toBe(true);
   });
 

@@ -191,7 +191,8 @@ describe('renderFrame', () => {
 
   it('with awaitFirstValues, draws a component whose Observable waits on a fetch once it lands', async () => {
     /** A card that fetches its brush before its first view, made as a design tool makes a screen's element. */
-    const card = (fetched: Promise<string>) => createComponent((() => from(fetched).pipe(map(brush => Text({ text: `card ${brush}` })))) as never);
+    const card = (fetched: Promise<string>) =>
+      createComponent((() => from(fetched).pipe(map(brush => Text({ text: `card ${brush}` })))) as never);
     const drawnWords = async (awaitFirstValues: boolean) => {
       const { createCanvas } = canvases();
       let words: string[] = [];
@@ -206,7 +207,9 @@ describe('renderFrame', () => {
           const canvas = createCanvas(width, height);
           return Object.assign(canvas, {
             convertToBlob: async () => {
-              words = (canvas as unknown as { ctx: { fillText: { mock: { calls: unknown[][] } } } }).ctx.fillText.mock.calls.map(call => String(call[0]));
+              words = (
+                canvas as unknown as { ctx: { fillText: { mock: { calls: unknown[][] } } } }
+              ).ctx.fillText.mock.calls.map(call => String(call[0]));
               return new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
             }
           });
@@ -327,7 +330,10 @@ describe('renderFrame', () => {
     const screen = Column(
       { height: percent(100), modifiers: [seen('screen')] },
       Box({ height: 100 }),
-      Row({ flex: 1, overflow: 'hidden', modifiers: [seen('middle')] }, Column({ flexShrink: 0, width: 100, height: 2000 })),
+      Row(
+        { flex: 1, overflow: 'hidden', modifiers: [seen('middle')] },
+        Column({ flexShrink: 0, width: 100, height: 2000 })
+      ),
       Box({ height: 100, modifiers: [seen('foot')] })
     );
     const frame = await renderFrame(screen, { width: 400, height: 800, createCanvas, settleMs: 200 });

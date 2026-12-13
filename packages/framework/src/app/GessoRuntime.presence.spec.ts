@@ -96,7 +96,9 @@ describe('Presence', () => {
           exit: fade,
           timing: { duration: 400, easing: linear },
           exitTiming: { duration: 100, easing: linear },
-          children: showFirst.pipe(map(first => [first ? Text({ key: 'a', text: 'first' }) : Text({ key: 'b', text: 'second' })]))
+          children: showFirst.pipe(
+            map(first => [first ? Text({ key: 'a', text: 'first' }) : Text({ key: 'b', text: 'second' })])
+          )
         })
       )
     );

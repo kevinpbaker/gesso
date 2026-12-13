@@ -176,7 +176,13 @@ export class AnimationDriver {
     // Asked for by a wait as it fires, it follows on from when that one was due, not from the frame that fired it: a
     // toast's drop 700 ms after its 6 s stay, fired by a seek to 8 s, is due at 6.7 s, and the same seek passes it.
     const from = this.firing !== null && this.firing.clock === clock ? this.firing.due : null;
-    const timer: ClockTimer = { clock, ms: Math.max(0, ms), fire, due: from === null ? null : from + Math.max(0, ms), fallback };
+    const timer: ClockTimer = {
+      clock,
+      ms: Math.max(0, ms),
+      fire,
+      due: from === null ? null : from + Math.max(0, ms),
+      fallback
+    };
     const wasIdle = !this.isRunning;
     this.timers.add(timer);
     if (wasIdle) {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseTransform, transform, transformsEqual, turnPoint, turnStrips, UiTransforms, unturnPoint } from './UiTransform';
+import {
+  parseTransform,
+  transform,
+  transformsEqual,
+  turnPoint,
+  turnStrips,
+  UiTransforms,
+  unturnPoint
+} from './UiTransform';
 
 describe('UiTransform', () => {
   it('exposes an identity transform', () => {
@@ -115,7 +123,9 @@ describe('a turn in depth (rotateY)', () => {
     // Every column of the node lands in its strip.
     for (let u = -56; u <= 56; u += 7) {
       turnPoint(spinner, u, 0, out);
-      expect(strips.some(strip => out.x >= strip.x0 && out.x <= strip.x1 && Math.abs(strip.tx + strip.sx * u - out.x) < 0.25)).toBe(true);
+      expect(
+        strips.some(strip => out.x >= strip.x0 && out.x <= strip.x1 && Math.abs(strip.tx + strip.sx * u - out.x) < 0.25)
+      ).toBe(true);
     }
     // Wider on screen, more strips; never past the most. What reaches the eye is not drawn.
     expect(turnStrips({ ...spinner, perspective: 100_000 }, -2000, 2000, 2).length).toBe(96);
