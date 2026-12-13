@@ -239,6 +239,11 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   placement: { group: 'Position', note: 'Which side of the anchor to sit on, and how to align along it.' },
   anchorOffset: { group: 'Position', note: 'Gap between the anchor and the anchored box.' },
+  placementFallbacks: {
+    group: 'Position',
+    note: 'Other placements to try, in order, when the box does not fit whole on the side `placement` names.'
+  },
+  anchorWidth: { group: 'Position', note: 'Lays the anchored box out exactly as wide as its anchor, as a dropdown under its field.' },
   inset: { group: 'Position', note: 'Shorthand for top, right, bottom and left at once.' },
 
   // Overflow and scrolling
@@ -268,6 +273,14 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Overflow and scrolling',
     note: 'What happens to a wheel delta this node cannot use: chain it to an ancestor, or keep it.'
   },
+  scrollSnapType: {
+    group: 'Overflow and scrolling',
+    note: "Makes a scroll container glide to the nearest snap point when a scroll ends: always (`'mandatory'`) or only when one is near (`'proximity'`)."
+  },
+  scrollSnapAlign: {
+    group: 'Overflow and scrolling',
+    note: "Makes the node a snap point of the snapping container above it, at its start, centre or end."
+  },
   overflowAnchor: {
     group: 'Overflow and scrolling',
     note: '`none` on the focused node, a node above it or its scroll container: a layout that moves it does not scroll to hold it still.'
@@ -280,6 +293,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     note: 'A gradient over the background colour and under the image. Built with `linearGradient` or `radialGradient`. A numeric stop offset is a pixel length along the ramp, not a fraction of it; a fraction is `percent(45)`, and a gradient whose numeric offsets all lie within 0 to 1 is refused.'
   },
   borderColor: { group: 'Paint', note: 'Colour of the border, drawn inside the box.', defaultValue: 'black' },
+  borderStyle: { group: 'Paint', note: 'How the border is drawn: `solid`, or `dashed` as CSS `border-style`.' },
   borderWidth: {
     group: 'Paint',
     note: 'Thickness of that border, in pixels. Paint alone: children are laid out over it, unless `reserveBorder` is set.'
@@ -324,6 +338,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   path: { group: 'Paint', note: 'A static vector shape, with its own fill rule, stroke, dash, caps and joins.' },
   clipPath: { group: 'Paint', note: 'Clips this node to a path, in the same vocabulary `path` takes.' },
   blur: { group: 'Paint', note: "Blurs a painted node's own picture, in pixels. Not a backdrop blur." },
+  grayscale: { group: 'Paint', note: 'Takes the colour out of the node and its subtree: 1 is wholly grey, 0 leaves it as it is.' },
   backdropBlur: {
     group: 'Paint',
     note: 'Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Canvas2D only; WebGPU draws it unblurred.'
@@ -474,6 +489,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     note: 'Whether Tab stops here. `false` keeps a focusable container out of the cycle, as `tabindex="-1"` does.'
   },
   disabled: { group: 'Interaction', note: 'Blocks input and publishes the disabled state to the mirror.' },
+  inert: {
+    group: 'Interaction',
+    note: 'Puts the node and its subtree out of reach, as HTML `inert`: no presses, no focus, nothing for a screen reader. Drawn as before.'
+  },
   hitTestable: { group: 'Interaction', note: 'Whether hit testing considers this node at all.' },
   hitSlop: {
     group: 'Interaction',
@@ -542,6 +561,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   src: {
     group: 'Media',
     note: 'The URL an `Image` loaded its picture from, for tools that read the tree; nothing draws it.'
+  },
+  srcFailed: {
+    group: 'Media',
+    note: 'Each URL an `Image` tried and what it failed with, when none loaded. For tools; nothing draws it.'
   },
 
   // Virtualization
