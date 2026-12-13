@@ -324,6 +324,29 @@ describe('LayoutEngine text', () => {
     });
   });
 
+  describe("textOverflow: 'clip'", () => {
+    /** "Wheatland" (54 wide) on one line in a 30-wide row. */
+    function inNarrowRow(props: Record<string, unknown>) {
+      const harness = new LayoutHarness();
+      const root = harness.createNode('app', UiNodeType.Column);
+      const row = harness.createNode('row', UiNodeType.Row);
+      row.setProperty('width', 30);
+      const brand = text(harness, 'brand', 'Wheatland', { textWrap: 'none', ...props });
+      harness.append(row, brand);
+      harness.append(root, row);
+      harness.layout(root, Constraints.loose(300, 200));
+      return harness.record(brand);
+    }
+
+    it('cuts the text at its box, which shrinks to its line, as a CSS item that hides its overflow', () => {
+      expect(inNarrowRow({ textOverflow: 'clip' })).toMatchObject({ width: 30, clips: true });
+    });
+
+    it('lets text without it run on past its box at its longest word', () => {
+      expect(inNarrowRow({})).toMatchObject({ width: 54, clips: false });
+    });
+  });
+
   describe('baseline alignment', () => {
     it('aligns first baselines of different font sizes', () => {
       const harness = new LayoutHarness();

@@ -109,7 +109,7 @@ Three ways out, in the order worth trying:
 
 - **Wrap.** `flexWrap="wrap"` turns the overflow into a second line.
 - **Let something clip.** A `<scrollview>`, or text with `maxLines` or
-  `textOverflow="ellipsis"`, has no automatic minimum by design, so it
+  `textOverflow` (`"clip"` or `"ellipsis"`), has no automatic minimum by design, so it
   is free to shrink and its own content scrolls or truncates inside it.
 - **Overrule it.** An explicit `minWidth` or `minHeight` wins over the
   automatic one.

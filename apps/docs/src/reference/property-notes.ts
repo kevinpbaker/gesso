@@ -351,7 +351,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     note: 'How text breaks into lines: `word`, `char`, `none`, or `break-word` and `anywhere`, which break a word too wide for its line.'
   },
   maxLines: { group: 'Text', note: 'Lines kept before the rest is dropped. Pairs with `textOverflow`.' },
-  textOverflow: { group: 'Text', note: 'What happens to a line that does not fit: `clip` or `ellipsis`.' },
+  textOverflow: {
+    group: 'Text',
+    note: 'What happens to a line that does not fit its box: `clip` cuts it at the edge, `ellipsis` ends it in "…". Left out, it runs on past the box.'
+  },
   wordSpacing: { group: 'Text', note: 'Extra space after each space, as CSS `word-spacing`. Set on the text itself.' },
   fitText: {
     group: 'Text',

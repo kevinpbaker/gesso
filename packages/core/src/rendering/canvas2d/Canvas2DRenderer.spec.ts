@@ -694,6 +694,30 @@ describe('Canvas2DRenderer text', () => {
     expect(callArgs(h.context, 'fillText')).toEqual([['Hello', 39, expect.closeTo(22.2, 6)]]);
   });
 
+  it("cuts text asked for textOverflow: 'clip' at its box, and lets other text run on", () => {
+    const draw = (props: Record<string, unknown>) => {
+      const h = new RenderHarness();
+      const root = h.createNode('app', UiNodeType.Column);
+      const text = h.createNode('text', UiNodeType.Text);
+      text.setProperty('text', 'Wheatland Growers');
+      text.setProperty('fontSize', 14);
+      text.setProperty('textWrap', 'none');
+      text.setProperty('width', 40);
+      for (const [name, value] of Object.entries(props)) {
+        text.setProperty(name, value);
+      }
+      h.append(root, text);
+      h.layout(root);
+      h.render(root);
+      const names = callNames(h.context);
+      return { clip: names.indexOf('clip'), text: names.indexOf('fillText') };
+    };
+    const clipped = draw({ textOverflow: 'clip' });
+    expect(clipped.clip).toBeGreaterThan(-1);
+    expect(clipped.clip).toBeLessThan(clipped.text);
+    expect(draw({}).clip).toBe(-1);
+  });
+
   it('aligns text vertically within the box', () => {
     const h = new RenderHarness();
     const root = h.createNode('app', UiNodeType.Column);

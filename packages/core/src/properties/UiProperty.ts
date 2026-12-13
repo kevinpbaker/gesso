@@ -1321,8 +1321,11 @@ export const UiProperties = {
   }),
 
   /**
-   * What happens to a line that does not fit: 'clip' (default) or
-   * 'ellipsis'.
+   * What happens to a line that does not fit its box. Left out, it runs
+   * on past the box. 'clip' cuts it at the box's edge, as CSS's
+   * `overflow: hidden; text-overflow: clip` does; 'ellipsis' ends it in
+   * "…" inside the box. Either lets the text shrink below its longest
+   * word in a row or column, as a CSS flex item that hides its overflow.
    */
   textOverflow: defineProperty<UiTextOverflowValue | undefined>({
     name: 'textOverflow',

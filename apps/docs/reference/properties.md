@@ -198,7 +198,7 @@ The text style properties are the inherited ones. Set them on a container and ev
 | `verticalAlign` | `unset` | no | Paint | How a text run sits against the baseline of its line. |
 | `textWrap` | `unset` | no | Paint, Layout | How text breaks into lines: `word`, `char`, or `none`. |
 | `maxLines` | `unset` | no | Paint, Layout | Lines kept before the rest is dropped. Pairs with `textOverflow`. |
-| `textOverflow` | `unset` | no | Paint, Layout | What happens to a line that does not fit: `clip` or `ellipsis`. |
+| `textOverflow` | `unset` | no | Paint, Layout | What happens to a line that does not fit its box: `clip` cuts it at the edge, `ellipsis` ends it in "…". Left out, it runs on past the box. |
 | `text` | `unset` | no | Content, Layout, Semantics | The string a text node draws. Changing it remeasures and relayouts. |
 
 ## Editing

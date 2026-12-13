@@ -3231,6 +3231,7 @@ export class LayoutEngine {
           overflow === 'scroll' ||
           overflow === 'auto' ||
           child.properties.get('textOverflow') === 'ellipsis' ||
+          child.properties.get('textOverflow') === 'clip' ||
           this.numberProp(child, 'maxLines') !== undefined;
         const contentSuggestion = clips ? 0 : row ? cRec.minContentWidth : cRec.minContentHeight;
         minMain = Math.min(contentSuggestion, explicitMain ?? Infinity, maxMain);
@@ -6108,7 +6109,14 @@ export class LayoutEngine {
     // text, which scrolls behind it (see `measureLeaf`). Without this a
     // field narrower than its line would paint the overflow across
     // whatever sits beside it.
-    rec.clips = rec.scrollable || overflow === 'hidden' || node.type === UiNodeType.EditableText;
+    // A text asked for `textOverflow: 'clip'` is cut at its box, as CSS
+    // cuts a line under `overflow: hidden; text-overflow: clip`. Left
+    // out, text runs on past its box, as CSS's visible overflow does.
+    rec.clips =
+      rec.scrollable ||
+      overflow === 'hidden' ||
+      node.type === UiNodeType.EditableText ||
+      props.get('textOverflow') === 'clip';
     const insetH = this.lengthProp(node, 'inset', base.width);
     const insetV = this.lengthProp(node, 'inset', base.height);
     rec.top = this.lengthProp(node, 'top', base.height) ?? insetV;

@@ -41,15 +41,17 @@ colour inherits both from the type scale in the environment. See
 
 ## Wrapping, clamping, ellipsis
 
-| Prop           | What it does                                                          |
-| -------------- | --------------------------------------------------------------------- |
-| `textWrap`     | `word` (the default), `char`, or `none`                               |
-| `maxLines`     | Stop after _n_ lines                                                  |
-| `textOverflow` | `clip` (the default) or `ellipsis`, for what a clamped line ends with |
+| Prop           | What it does                                                                     |
+| -------------- | -------------------------------------------------------------------------------- |
+| `textWrap`     | `word` (the default), `char`, or `none`                                          |
+| `maxLines`     | Stop after _n_ lines                                                             |
+| `textOverflow` | `clip` or `ellipsis`: a line that does not fit is cut at the box, or ends in "…" |
 
 A clamped title is the common case and worth spelling out: `maxLines`
 alone truncates, and `textOverflow: 'ellipsis'` is what makes the
-truncation legible.
+truncation legible. Without `textOverflow`, a line wider than its box
+runs on past it, as in a browser; `textOverflow: 'clip'` cuts it at the
+box's edge, as CSS's `overflow: hidden` with `text-overflow: clip` does.
 
 ## How a paragraph sizes its box
 
