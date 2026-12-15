@@ -557,4 +557,129 @@ describe('surface layers moved out of view', () => {
     set(name, 'opacity', 1);
     expect(sentFor(draw()).map(layer => layer.opacity)).toEqual([1]);
   });
+  /*
+    A layer's pixels are its whole subtree's; a box above it that clips
+    it (overflow hidden) is the page's to apply, as its opacity is. A
+    picture wiped across another, its box narrowed over it, showed whole
+    on the page, past the box that cut it.
+  */
+  it('sends the box that clips a layer, in its units, and sends it again alone when the box changes', () => {
+    const content = frame.parent!;
+    const wipe = graph.createNode('wipe', UiNodeType.Box);
+    wipe.setProperty('position', 'absolute');
+    wipe.setProperty('left', 10);
+    wipe.setProperty('top', 20);
+    wipe.setProperty('width', 40);
+    wipe.setProperty('height', 80);
+    wipe.setProperty('overflow', 'hidden');
+    graph.detachNode(frame);
+    frame.setProperty('left', 0);
+    frame.setProperty('top', 0);
+    graph.appendChild(wipe, frame);
+    graph.appendChild(content, wipe);
+    engine.layout(root, constraints);
+    let first: SurfaceFrameUpdate['layers'][number] | undefined;
+    for (let tries = 0; tries < 10 && first === undefined; tries++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      first = draw()?.layers.find(layer => layer.overlay !== true && layer.floor !== true && layer.x !== undefined);
+    }
+    expect(first).toBeDefined();
+    // Cut to the wipe's box, in the units it is placed in.
+    expect(first!.clip).toEqual({ x: 10, y: 20, width: 40, height: 80 });
+    const sentFor = (update: SurfaceFrameUpdate | null) => update?.layers.filter(layer => layer.id === first!.id) ?? [];
+    set(wipe, 'width', 70);
+    const sent = sentFor(draw());
+    expect(sent.map(layer => layer.clip)).toEqual([{ x: 10, y: 20, width: 70, height: 80 }]);
+    expect(sent[0]!.bitmap).toBeUndefined();
+    // Nothing changed: nothing sent. Nothing clips it any more: null, once.
+    expect(sentFor(draw())).toEqual([]);
+    set(wipe, 'overflow', 'visible');
+    expect(sentFor(draw()).map(layer => layer.clip)).toEqual([null]);
+    expect(sentFor(draw())).toEqual([]);
+  });
+
+  /*
+    The page draws layers one over another in the order they are painted,
+    which is not the order they were made in: a frame put in before
+    another, under it, was made after it, and drawn over it.
+  */
+  it('sends the order layers are painted in, which a layer put in under another changes', () => {
+    const content = frame.parent!;
+    const orders = new Map<number, number>();
+    const idOf = new Map<string, number>();
+    /** Draws until a layer other than those named is placed, and names it; notes every rank sent. */
+    const drawUntilPlaced = (name: string): void => {
+      for (let tries = 0; tries < 10 && !idOf.has(name); tries++) {
+        graph.markDirty(root, DirtyFlags.Paint);
+        const update = draw();
+        for (const layer of update?.layers ?? []) {
+          if (layer.order !== undefined) {
+            orders.set(layer.id, layer.order);
+          }
+        }
+        const known = new Set(idOf.values());
+        const sent = update?.layers.find(
+          layer => layer.overlay !== true && layer.floor !== true && layer.x !== undefined && !known.has(layer.id)
+        );
+        if (sent !== undefined) {
+          idOf.set(name, sent.id);
+        }
+      }
+    };
+    drawUntilPlaced('frame');
+    // Made after the frame, but before it among the content's children: painted first, under it.
+    graph.insertBefore(content, frameAt('under', 30), frame);
+    engine.layout(root, constraints);
+    drawUntilPlaced('under');
+    expect(idOf.get('under')).toBeGreaterThan(idOf.get('frame')!);
+    expect(orders.get(idOf.get('under')!)).toBeLessThan(orders.get(idOf.get('frame')!)!);
+  });
+
+  /*
+    A box that fades more than one child, overlapping, is drawn as a group,
+    into a canvas of its own: its layers are still the page's, placed where
+    they lie on the surface, not where they lie in the group's canvas.
+  */
+  it('places a layer under a box drawn as an opacity group where it lies, and sends the opacity', () => {
+    const content = frame.parent!;
+    const fade = graph.createNode('fade', UiNodeType.Box);
+    fade.setProperty('position', 'absolute');
+    fade.setProperty('left', 150);
+    fade.setProperty('top', 120);
+    fade.setProperty('width', 100);
+    fade.setProperty('height', 80);
+    graph.detachNode(frame);
+    frame.setProperty('left', 0);
+    frame.setProperty('top', 0);
+    graph.appendChild(fade, frame);
+    const chip = graph.createNode('chip', UiNodeType.Box);
+    chip.setProperty('position', 'absolute');
+    chip.setProperty('left', 60);
+    chip.setProperty('top', 40);
+    chip.setProperty('width', 60);
+    chip.setProperty('height', 60);
+    chip.setProperty('backgroundColor', '#000000');
+    graph.appendChild(fade, chip);
+    graph.appendChild(content, fade);
+    engine.layout(root, constraints);
+    let plain: SurfaceFrameUpdate['layers'][number] | undefined;
+    for (let tries = 0; tries < 10; tries++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      plain =
+        draw()?.layers.find(layer => layer.overlay !== true && layer.floor !== true && layer.x !== undefined) ?? plain;
+    }
+    expect(plain).toBeDefined();
+    const grouped = vi.spyOn(renderer as unknown as { groupLayer: () => unknown }, 'groupLayer');
+    set(fade, 'opacity', 0.5);
+    graph.markDirty(frame, DirtyFlags.Paint);
+    const sent = draw()?.layers.filter(layer => layer.id === plain!.id) ?? [];
+    expect(grouped).toHaveBeenCalled();
+    expect(sent.map(layer => layer.opacity)).toContain(0.5);
+    // Its pixels drawn again inside the group: placed where it lies, not moved by the group's canvas.
+    set(frame, 'backgroundColor', '#00ff00');
+    const again = draw()?.layers.filter(layer => layer.id === plain!.id && layer.x !== undefined) ?? [];
+    expect(again).toHaveLength(1);
+    expect(again[0]!.x).toBeCloseTo(plain!.x!);
+    expect(again[0]!.y).toBeCloseTo(plain!.y!);
+  });
 });

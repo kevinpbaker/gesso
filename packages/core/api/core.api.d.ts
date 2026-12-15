@@ -4176,6 +4176,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private layerTransformsChanged;
   private walkingPart;
   private readonly surfaceLayers;
+  private layersAdded;
+  private orderedFlow;
   private readonly childIndex;
   private indexing;
   private readonly leftLayers;
@@ -4314,6 +4316,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private leftCovers;
   private settleLeftLayers;
   private followUnwalkedLayers;
+  private orderLayers;
   private keptPainter;
   private keptBandPainter;
   private groupLayer;
@@ -10276,6 +10279,13 @@ interface SurfaceLayerUpdate {
   };
   readonly hidden?: boolean;
   readonly opacity?: number;
+  readonly clip?: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+  readonly order?: number;
   readonly overlay?: boolean;
   readonly live?: boolean;
   readonly floor?: boolean;

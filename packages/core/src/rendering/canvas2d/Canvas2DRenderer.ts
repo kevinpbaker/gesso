@@ -462,6 +462,10 @@ export class Canvas2DRenderer implements UiRenderer {
   private walkingPart = false;
   /** The layers sent to the page, by the node kept. */
   private readonly surfaceLayers = new Map<UiNode, SentLayer>();
+  /** Whether a layer was made since \`orderLayers\` last ranked them. */
+  private layersAdded = false;
+  /** The layout's \`flowVersion\` when \`orderLayers\` last ranked the layers. */
+  private orderedFlow: number | undefined = undefined;
   /**
    * Which children of a long list a culled walk visits (`ChildIndex`).
    * A child is culled where its transform draws it, so one with a
@@ -2051,9 +2055,12 @@ export class Canvas2DRenderer implements UiRenderer {
         hidden: false,
         opacity: 1,
         at: null,
-        cut: undefined
+        cut: undefined,
+        clip: null,
+        order: -1
       };
       this.surfaceLayers.set(node, layer);
+      this.layersAdded = true;
     }
     const content = this.surfaceContents.get(surface)?.node;
     const at = content == null ? null : contentRect(node, content, layout);
@@ -2082,9 +2089,17 @@ export class Canvas2DRenderer implements UiRenderer {
     const opacity = opacityAbove(node, content ?? null);
     const faded = opacity !== layer.opacity;
     layer.opacity = opacity;
+    const clip = content == null ? null : clipAbove(node, content, layout, camera);
+    const reclipped = !sameClip(clip, layer.clip);
+    layer.clip = clip;
+    // What the boxes above it changed, sent with whatever else is: the page applies them to its pixels as they are.
+    const above: Pick<SurfaceLayerUpdate, 'opacity' | 'clip'> = {
+      ...(faded ? { opacity } : {}),
+      ...(reclipped ? { clip } : {})
+    };
     if (!fresh && !moved && !layer.hidden) {
-      if (faded) {
-        this.pendingSurfaces().layers.push({ id: layer.id, surface, opacity });
+      if (faded || reclipped) {
+        this.pendingSurfaces().layers.push({ id: layer.id, surface, ...above });
       }
       return;
     }
@@ -2103,11 +2118,11 @@ export class Canvas2DRenderer implements UiRenderer {
             surface,
             bitmap: copy.bitmap,
             region: { x: copy.x, y: copy.y },
-            ...(faded ? { opacity } : {})
+            ...above
           });
         }
-        if (copies.length === 0 && faded) {
-          pending.layers.push({ id: layer.id, surface, opacity });
+        if (copies.length === 0 && (faded || reclipped)) {
+          pending.layers.push({ id: layer.id, surface, ...above });
         }
         return;
       }
@@ -2149,7 +2164,7 @@ export class Canvas2DRenderer implements UiRenderer {
                 ...(cut === undefined ? {} : { cut }),
                 bitmap: band.bitmap,
                 band: of,
-                ...(faded ? { opacity } : {})
+                ...above
               }
             : { id: layer.id, surface, bitmap: band.bitmap, band: of }
         );
@@ -2166,7 +2181,7 @@ export class Canvas2DRenderer implements UiRenderer {
             width,
             height,
             ...(cut === undefined ? {} : { cut }),
-            ...(faded ? { opacity } : {})
+            ...above
           }
         : {
             id: layer.id,
@@ -2177,7 +2192,7 @@ export class Canvas2DRenderer implements UiRenderer {
             height,
             ...(cut === undefined ? {} : { cut }),
             bitmap,
-            ...(faded ? { opacity } : {})
+            ...above
           };
     pending.layers.push(update);
   }
@@ -2225,8 +2240,11 @@ export class Canvas2DRenderer implements UiRenderer {
         hidden: true,
         opacity: 1,
         at: null,
-        cut: undefined
+        cut: undefined,
+        clip: null,
+        order: -1
       });
+      this.layersAdded = true;
       this.tilesStale = true;
     } else if (!layer.hidden) {
       layer.hidden = true;
@@ -3537,6 +3555,7 @@ export class Canvas2DRenderer implements UiRenderer {
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
     this.leaveGoneLayers(layout, false);
     this.followUnwalkedLayers(layout);
+    this.orderLayers(layout);
     this.settleLeftLayers(layout);
     const update = this.surfacePending;
     this.surfacePending = null;
@@ -3689,6 +3708,16 @@ export class Canvas2DRenderer implements UiRenderer {
       if (layer.version === -1 || layer.hidden || was === null || content == null) {
         continue;
       }
+      // A box above it that clips it changed, and no frame drew it: one wiped out of view is culled, and the
+      // page went on cutting it where the box last was.
+      const origin = this.surfaceCameras.get(layer.surface);
+      if (origin !== undefined) {
+        const clip = clipAbove(node, content, layout, origin);
+        if (!sameClip(clip, layer.clip)) {
+          layer.clip = clip;
+          this.pendingSurfaces().layers.push({ id: layer.id, surface: layer.surface, clip });
+        }
+      }
       const now = contentRect(node, content, layout);
       if (now == null) {
         continue;
@@ -3714,6 +3743,48 @@ export class Canvas2DRenderer implements UiRenderer {
         width: layer.width,
         height: layer.height
       });
+    }
+  }
+
+  /**
+   * Ranks each surface's layers in the order they are painted, and sends
+   * the ranks that changed: the page draws layers from the lowest. They
+   * are ranked again only when one was made or the layout may have moved
+   * a node, which a child put in, taken out or raised by \`zIndex\` does.
+   */
+  private orderLayers(layout: LayoutReader): void {
+    const flow = layout.flowVersion;
+    if (!this.layersAdded && flow !== undefined && flow === this.orderedFlow) {
+      return;
+    }
+    this.layersAdded = false;
+    this.orderedFlow = flow;
+    const bySurface = new Map<string, { node: UiNode; layer: SentLayer; key: number[] }[]>();
+    const indexes = new Map<UiNode, Map<UiNode, number>>();
+    for (const [node, layer] of this.surfaceLayers) {
+      const content = this.surfaceContents.get(layer.surface)?.node;
+      if (layer.version === -1 || content == null) {
+        continue;
+      }
+      const key = paintKey(node, content, layout, indexes);
+      if (key === null) {
+        continue;
+      }
+      const list = bySurface.get(layer.surface);
+      if (list === undefined) {
+        bySurface.set(layer.surface, [{ node, layer, key }]);
+      } else {
+        list.push({ node, layer, key });
+      }
+    }
+    for (const list of bySurface.values()) {
+      list.sort((a, b) => compareKeys(a.key, b.key));
+      for (const [order, { layer }] of list.entries()) {
+        if (layer.order !== order) {
+          layer.order = order;
+          this.pendingSurfaces().layers.push({ id: layer.id, surface: layer.surface, order });
+        }
+      }
     }
   }
 
@@ -5739,6 +5810,119 @@ function opacityAbove(node: UiNode, content: UiNode | null): number {
   return opacity;
 }
 
+/**
+ * The boxes above a layer's node that clip it (\`clips\` in layout: an
+ * \`overflow: 'hidden'\`, a scroll container), under the surface's
+ * content, as one rectangle in the surface's units, the units the layer
+ * is placed in; null when none does. Carried out through the transforms
+ * and scrolls above as \`contentRect\` carries a node's box: a clip under
+ * a turn becomes the box that holds it.
+ */
+function clipAbove(
+  node: UiNode,
+  content: UiNode,
+  layout: RenderContext['layout'],
+  origin: { readonly originX: number; readonly originY: number }
+): LayerClip | null {
+  let rect: { left: number; top: number; right: number; bottom: number } | null = null;
+  for (let at = node.parent; at !== null && at !== content; at = at.parent) {
+    const above = layout.recordFor(at);
+    if (above === undefined) {
+      continue;
+    }
+    if (rect !== null && above.scrollable) {
+      rect.left -= above.scrollX;
+      rect.right -= above.scrollX;
+      rect.top -= above.scrollY;
+      rect.bottom -= above.scrollY;
+    }
+    if (above.clips) {
+      const right = above.x + above.width;
+      const bottom = above.y + above.height;
+      rect =
+        rect === null
+          ? { left: above.x, top: above.y, right, bottom }
+          : {
+              left: Math.max(rect.left, above.x),
+              top: Math.max(rect.top, above.y),
+              right: Math.min(rect.right, right),
+              bottom: Math.min(rect.bottom, bottom)
+            };
+    }
+    if (rect !== null) {
+      placeThrough(at.properties.get('transform'), above, rect);
+    }
+  }
+  if (rect === null) {
+    return null;
+  }
+  return {
+    x: rect.left - origin.originX,
+    y: rect.top - origin.originY,
+    width: Math.max(0, rect.right - rect.left),
+    height: Math.max(0, rect.bottom - rect.top)
+  };
+}
+
+/**
+ * Where a node is painted under the content, as the place of each box
+ * on the way down among the children its parent paints (\`paintOrder\`
+ * where \`zIndex\` reordered them, fragments opened): compared in turn,
+ * the lower key is painted first. Null when the node is not under it.
+ * \`indexes\` keeps each parent's children's places for the next node.
+ */
+function paintKey(
+  node: UiNode,
+  content: UiNode,
+  layout: RenderContext['layout'],
+  indexes: Map<UiNode, Map<UiNode, number>>
+): number[] | null {
+  const key: number[] = [];
+  let child = node;
+  for (let at = node.parent; at !== null; at = at.parent) {
+    if (at.type === UiNodeType.Fragment && at !== content) {
+      continue;
+    }
+    let index = indexes.get(at);
+    if (index === undefined) {
+      index = new Map();
+      const order = layout.recordFor(at)?.paintOrder;
+      if (order != null) {
+        for (const [place, painted] of order.entries()) {
+          index.set(painted, place);
+        }
+      } else {
+        const open = (parent: UiNode): void => {
+          for (let next = parent.firstChild; next !== null; next = next.nextSibling) {
+            if (next.type === UiNodeType.Fragment) {
+              open(next);
+            } else {
+              index!.set(next, index!.size);
+            }
+          }
+        };
+        open(at);
+      }
+      indexes.set(at, index);
+    }
+    key.push(index.get(child) ?? 0);
+    if (at === content) {
+      return key.reverse();
+    }
+    child = at;
+  }
+  return null;
+}
+
+function compareKeys(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < a.length && i < b.length; i++) {
+    if (a[i] !== b[i]) {
+      return a[i]! - b[i]!;
+    }
+  }
+  return a.length - b.length;
+}
+
 /** Whether a node fills its box: a background, an image, a shadow, text, drawing of its own. */
 function fills(node: UiNode, paint: PaintState): boolean {
   return (
@@ -5883,6 +6067,24 @@ interface SentLayer {
   at: ContentRect | null;
   /** What of it shows, as last sent (\`SurfaceLayerUpdate.cut\`); undefined for all of it. */
   cut: { readonly width: number; readonly height: number } | undefined;
+  /** The boxes above it that clip it, as last sent (\`SurfaceLayerUpdate.clip\`); null for none. */
+  clip: LayerClip | null;
+  /** Where it is painted among its surface's layers, as last sent (\`SurfaceLayerUpdate.order\`); -1 before it is first ranked. */
+  order: number;
+}
+
+/** A layer's clip, in its surface's units; see \`SurfaceLayerUpdate.clip\`. */
+interface LayerClip {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+function sameClip(a: LayerClip | null, b: LayerClip | null): boolean {
+  return a === null || b === null
+    ? a === b
+    : near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height);
 }
 
 function near(a: number, b: number): boolean {

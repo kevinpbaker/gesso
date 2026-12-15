@@ -40,6 +40,8 @@ function drainAll(uploads: SurfaceUploads): (SurfaceChange | number)[] {
 interface Held {
   tier: string;
   opacity: number;
+  clip: string | null;
+  order: number;
   hidden: boolean;
   place: string | null;
   pixels: Map<string, string>;
@@ -65,6 +67,8 @@ function apply(layers: Map<number, Held>, next: SurfaceChange | number): void {
     layer = {
       tier: next.live === true ? 'live' : next.floor === true ? 'floor' : next.overlay === true ? 'tile' : 'layer',
       opacity: 1,
+      clip: null,
+      order: 0,
       hidden: false,
       place: null,
       pixels: new Map(),
@@ -74,6 +78,12 @@ function apply(layers: Map<number, Held>, next: SurfaceChange | number): void {
   }
   if (next.opacity !== undefined) {
     layer.opacity = next.opacity;
+  }
+  if (next.clip !== undefined) {
+    layer.clip = next.clip === null ? null : `${next.clip.x},${next.clip.y},${next.clip.width},${next.clip.height}`;
+  }
+  if (next.order !== undefined) {
+    layer.order = next.order;
   }
   const bitmap = next.bitmap as unknown as Pixels | undefined;
   if (bitmap?.closed === true) {
@@ -132,6 +142,8 @@ function held(applied: readonly (SurfaceChange | number)[]): string {
         id,
         layer.tier,
         layer.opacity,
+        layer.clip,
+        layer.order,
         layer.hidden,
         layer.place,
         [...layer.pixels.entries()].sort(),
@@ -175,6 +187,8 @@ function changesFrom(
       'region',
       'place',
       'opacity',
+      'clip',
+      'order',
       'hide',
       'bands',
       'bandsCut',
@@ -189,6 +203,10 @@ function changesFrom(
     const at = { x: pick([0, 2, 4]), y: pick([0, 2, 4]) };
     const place = { x: pick([0, 10]), y: pick([0, 10]), width: 8, height: 8 };
     const opacity = pick([0.5, 1]);
+    const clip = pick([null, { x: 0, y: 0, width: 4, height: 8 }, { x: 2, y: 2, width: 4, height: 4 }]);
+    const order = pick([0, 1, 2]);
+    // A run's second band carries a clip and a rank, sometimes: a band let go of keeps them.
+    const bandAbove = next() < 0.5;
     const bandPlace = pick([{}, { x: 20, y: 20, width: 8, height: 8 }]);
     const bands = kind === 'bands' ? 3 : pick([1, 2]);
     steps.push((uploads, sent) => {
@@ -202,6 +220,10 @@ function changesFrom(
         send(uploads, sent, change(id, { ...tier, ...place }));
       } else if (kind === 'opacity') {
         send(uploads, sent, change(id, { ...tier, opacity }));
+      } else if (kind === 'clip') {
+        send(uploads, sent, change(id, { ...tier, clip }));
+      } else if (kind === 'order') {
+        send(uploads, sent, change(id, { ...tier, order }));
       } else if (kind === 'hide') {
         send(uploads, sent, change(id, { ...tier, hidden: true }));
       } else if (kind === 'bands' || kind === 'bandsCut') {
@@ -213,6 +235,7 @@ function changesFrom(
             change(id, {
               ...tier,
               ...(band === 0 ? bandPlace : {}),
+              ...(band === 1 && bandAbove ? { clip, order } : {}),
               bitmap: pixels(name(), 8, 2),
               band: { y: band * 2, width: 8, height: 6, last }
             })

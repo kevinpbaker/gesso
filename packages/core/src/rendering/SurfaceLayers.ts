@@ -62,6 +62,23 @@ export interface SurfaceLayerUpdate {
    */
   readonly opacity?: number;
   /**
+   * The boxes above its node that clip it (\`overflow: 'hidden'\`, a
+   * scroll container), as one rectangle in the same units as its place,
+   * when it changed: the page draws none of the layer outside it, since
+   * a layer's pixels hold all its own subtree paints. Null for none;
+   * absent, it stays as it was. A rounded corner of the box is not kept:
+   * the layer is cut at the box's rectangle.
+   */
+  readonly clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+  /**
+   * Where it is painted among its surface's layers, when that changed:
+   * the page draws them one over another from the lowest. A layer is made
+   * when it is first drawn, which is not where it is painted: one put in
+   * under another was made after it. Absent, it stays as it was; a layer
+   * starts at 0.
+   */
+  readonly order?: number;
+  /**
    * A tile of what the surface's content paints besides its layers
    * (names, outlines, chips): drawn over every layer, in the same units.
    */

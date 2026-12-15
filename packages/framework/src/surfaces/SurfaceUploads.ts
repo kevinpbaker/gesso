@@ -145,6 +145,9 @@ interface Later {
   /** The parts of its pixels that later regions write: an earlier region inside one is replaced. */
   regions: { x: number; y: number; width: number; height: number }[];
   opacity: boolean;
+  /** A later change that sets its clip, or its rank (\`SurfaceLayerUpdate.clip\`, \`order\`). */
+  clip: boolean;
+  order: boolean;
   /** A later change that places the layer: its place before is replaced. */
   placed: boolean;
   /** A later change that hides or places it: whether it was hidden before is replaced. */
@@ -181,6 +184,8 @@ function compacted(queue: (SurfaceChange | number)[], at: number): number[] {
         bandsEnd: false,
         regions: [],
         opacity: false,
+        clip: false,
+        order: false,
         placed: false,
         shown: false,
         run: 'none'
@@ -201,6 +206,8 @@ function compacted(queue: (SurfaceChange | number)[], at: number): number[] {
         bandsEnd: false,
         regions: [],
         opacity: true,
+        clip: true,
+        order: true,
         placed: true,
         shown: true,
         run: 'ends'
@@ -241,6 +248,8 @@ function compacted(queue: (SurfaceChange | number)[], at: number): number[] {
       change.bitmap === undefined &&
       (state.dropped ||
         ((change.opacity === undefined || state.opacity) &&
+          (change.clip === undefined || state.clip) &&
+          (change.order === undefined || state.order) &&
           (change.x === undefined || state.placed) &&
           (!placesOrHides(change) || state.shown) &&
           (runOf(change) !== 'ends' || state.run === 'ends')));
@@ -249,6 +258,12 @@ function compacted(queue: (SurfaceChange | number)[], at: number): number[] {
     }
     if (change.opacity !== undefined) {
       state.opacity = true;
+    }
+    if (change.clip !== undefined) {
+      state.clip = true;
+    }
+    if (change.order !== undefined) {
+      state.order = true;
     }
     if (change.band === undefined && change.x !== undefined) {
       state.placed = true;
@@ -327,14 +342,14 @@ function placesOrHides(change: SurfaceChange): boolean {
   return change.hidden === true || change.x !== undefined;
 }
 
-/** A change without its pixels: its place, opacity and whether it is hidden still apply. A region stays, so it lets a run of bands be. */
+/** A change without its pixels: its place, opacity, clip, rank and whether it is hidden still apply. A region stays, so it lets a run of bands be. */
 function withoutPixels(change: SurfaceChange): SurfaceChange {
   const { bitmap: _bitmap, ...rest } = change;
   return rest as SurfaceChange;
 }
 
 /**
- * A band without its pixels: its opacity is left, and the place of the
+ * A band without its pixels: its opacity, clip and rank are left, and the place of the
  * first band of a run that ends (\`placed\`), which it takes with its last
  * band. Of a run that never ends, the place is never taken.
  */
@@ -352,6 +367,8 @@ function bandWithoutPixels(change: SurfaceChange, placed: boolean): SurfaceChang
         }
       : {}),
     ...(change.opacity === undefined ? {} : { opacity: change.opacity }),
+    ...(change.clip === undefined ? {} : { clip: change.clip }),
+    ...(change.order === undefined ? {} : { order: change.order }),
     ...(change.overlay === undefined ? {} : { overlay: change.overlay }),
     ...(change.floor === undefined ? {} : { floor: change.floor }),
     ...(change.live === undefined ? {} : { live: change.live })

@@ -320,7 +320,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   transform: { group: 'Paint', note: 'Translation, scale and rotation applied at paint time. Layout does not see it.' },
   rasterize: {
     group: 'Paint',
-    note: 'Keeps the subtree as pixels and copies them while only what is above it moves or scales, as a camera does. Canvas2D only; drawn again when anything in it changes.'
+    note: 'Keeps the subtree as pixels and copies them while only what is above it moves or scales, as a camera does. Canvas2D only; drawn again when anything in it changes. In a `surfaceContent` the page shows it as a layer of its own, under the opacity and clip of the boxes above it; a rounded corner above it clips it as a rectangle.'
   },
   holdUnseen: {
     group: 'Paint',

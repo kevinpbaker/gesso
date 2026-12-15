@@ -55,6 +55,8 @@ export class SurfaceHost {
   /** What the overlay layers draw over the canvas, where no surface takes the wheel (see `SurfaceShellUpdate.covers`). */
   private covers: readonly SurfaceCover[] = [];
   private readonly layers = new Map<number, HostLayer>();
+  /** The \`LAYER\` tier's layers in the order they are painted; null until asked again (\`layersInOrder\`). */
+  private layerOrder: HostLayer[] | null = null;
   /** What the worker sent that is not applied yet: a layer's change, or the id of one to drop. */
   private readonly uploads = new SurfaceUploads();
   private program: Programs | null = null;
@@ -217,6 +219,8 @@ export class SurfaceHost {
         hidden: false,
         opacity: 1,
         cut: null,
+        clip: null,
+        order: 0,
         texture: null,
         textureWidth: 0,
         textureHeight: 0,
@@ -226,9 +230,17 @@ export class SurfaceHost {
         pending: null
       };
       this.layers.set(change.id, layer);
+      this.layerOrder = null;
     }
     if (change.opacity !== undefined) {
       layer.opacity = change.opacity;
+    }
+    if (change.clip !== undefined) {
+      layer.clip = change.clip;
+    }
+    if (change.order !== undefined && change.order !== layer.order) {
+      layer.order = change.order;
+      this.layerOrder = null;
     }
     if (change.band !== undefined) {
       this.band(layer, change);
@@ -338,6 +350,7 @@ export class SurfaceHost {
       this.gl?.deleteTexture(layer.pending.texture);
     }
     this.layers.delete(id);
+    this.layerOrder = null;
   }
 
   command(command: SurfaceCommand): void {
@@ -803,11 +816,10 @@ export class SurfaceHost {
         layer.y + layer.height >= minY;
       const scale = camera.scale * dpr;
       const drawTier = (tier: number): void => {
-        for (const layer of this.layers.values()) {
-          if (shows(layer, tier)) {
+        for (const layer of tier === LAYER ? this.layersInOrder() : this.layers.values()) {
+          if (shows(layer, tier) && this.placeQuad(gl, programs, layer)) {
             gl.bindTexture(gl.TEXTURE_2D, layer.texture);
             this.mipmapFor(gl, layer, scale);
-            this.placeQuad(gl, programs, layer);
             gl.uniform1f(programs.layers.opacity, layer.opacity);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           }
@@ -873,22 +885,67 @@ export class SurfaceHost {
     gl.stencilFunc(gl.GREATER, 1, 0xff);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     for (const [, layer] of tiles) {
+      if (!this.placeQuad(gl, programs, layer)) {
+        continue;
+      }
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
       this.mipmapFor(gl, layer, scale);
-      this.placeQuad(gl, programs, layer);
       gl.uniform1f(programs.layers.opacity, layer.opacity);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.STENCIL_TEST);
   }
 
-  /** Where a layer's quad goes, and what of its texture it shows: all of it, or what its cut leaves (\`SurfaceLayerUpdate.cut\`). */
-  private placeQuad(gl: WebGL2RenderingContext, programs: Programs, layer: HostLayer): void {
+  /**
+   * The layers of the \`LAYER\` tier in the order they are painted
+   * (\`SurfaceLayerUpdate.order\`), those of a rank in the order they
+   * came; kept until a layer comes, goes or is ranked again.
+   */
+  private layersInOrder(): readonly HostLayer[] {
+    if (this.layerOrder === null) {
+      const layers = [...this.layers.values()].filter(layer => layer.tier === LAYER);
+      // Sorted stably: the map holds them in the order they came.
+      layers.sort((a, b) => a.order - b.order);
+      this.layerOrder = layers;
+    }
+    return this.layerOrder;
+  }
+
+  /**
+   * Where a layer's quad goes, and what of its texture it shows: all of
+   * it, or what its cut (\`SurfaceLayerUpdate.cut\`) and its clip
+   * (\`SurfaceLayerUpdate.clip\`) leave. False when they leave nothing.
+   */
+  private placeQuad(gl: WebGL2RenderingContext, programs: Programs, layer: HostLayer): boolean {
     const cut = layer.cut;
     const partX = cut === null || !(layer.width > 0) ? 1 : Math.min(1, Math.max(0, cut.width / layer.width));
     const partY = cut === null || !(layer.height > 0) ? 1 : Math.min(1, Math.max(0, cut.height / layer.height));
-    gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width * partX, layer.height * partY);
-    gl.uniform2f(programs.layers.part, partX, partY);
+    let left = layer.x;
+    let top = layer.y;
+    let right = layer.x + layer.width * partX;
+    let bottom = layer.y + layer.height * partY;
+    const clip = layer.clip;
+    if (clip !== null) {
+      left = Math.max(left, clip.x);
+      top = Math.max(top, clip.y);
+      right = Math.min(right, clip.x + clip.width);
+      bottom = Math.min(bottom, clip.y + clip.height);
+      if (!(right > left) || !(bottom > top)) {
+        return false;
+      }
+    }
+    // The texture spans the layer's whole width and height, whatever of it shows.
+    const u = layer.width > 0 ? 1 / layer.width : 0;
+    const v = layer.height > 0 ? 1 / layer.height : 0;
+    gl.uniform4f(programs.layers.rect, left, top, right - left, bottom - top);
+    gl.uniform4f(
+      programs.layers.part,
+      (left - layer.x) * u,
+      (top - layer.y) * v,
+      (right - left) * u,
+      (bottom - top) * v
+    );
+    return true;
   }
 
   /** Draws each surface's display list over its tiles, under its camera and inside its box. */
@@ -984,6 +1041,10 @@ interface HostLayer {
   opacity: number;
   /** What of it shows, from its top left corner; null for all of it (\`SurfaceLayerUpdate.cut\`). */
   cut: { readonly width: number; readonly height: number } | null;
+  /** The boxes above its node that clip it, in its surface's units; null for none (\`SurfaceLayerUpdate.clip\`). */
+  clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+  /** Where it is painted among its surface's layers (\`SurfaceLayerUpdate.order\`). */
+  order: number;
   placed: boolean;
   texture: WebGLTexture | null;
   /** The size of \`texture\`'s storage, kept while pixels of that size come. */
@@ -1025,7 +1086,7 @@ interface Programs {
     readonly view: WebGLUniformLocation | null;
     readonly camera: WebGLUniformLocation | null;
     readonly rect: WebGLUniformLocation | null;
-    /** The share of the texture shown across and down: 1 and 1 but for a layer that is cut. */
+    /** Where in the texture the quad starts, and the share of it shown across and down: all of it but for a layer cut or clipped. */
     readonly part: WebGLUniformLocation | null;
     readonly straight: WebGLUniformLocation | null;
     readonly opacity: WebGLUniformLocation | null;
@@ -1079,10 +1140,10 @@ in vec2 corner;
 uniform vec2 view;
 uniform vec3 camera;
 uniform vec4 rect;
-uniform vec2 part;
+uniform vec4 part;
 out vec2 uv;
 void main() {
-  uv = corner * part;
+  uv = part.xy + corner * part.zw;
   vec2 device = (rect.xy + corner * rect.zw) * camera.z + camera.xy;
   gl_Position = vec4(device / view * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;

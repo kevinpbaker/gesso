@@ -43,7 +43,8 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
         textureTags.set(bound, bitmap.tag);
       }
     },
-    uniform4f: (_at: object, x: number, y: number, width: number, height: number) => (rect = [x, y, width, height]),
+    uniform4f: (at: { name: string }, x: number, y: number, width: number, height: number) =>
+      at.name === 'rect' && (rect = [x, y, width, height]),
     uniform1f: (at: { name: string }, value: number) => at.name === 'opacity' && (opacity = value),
     enable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = true),
     disable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = false),
@@ -227,5 +228,60 @@ describe('SurfaceHost tiles', () => {
     host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', opacity: 0 }], drops: [] });
     cells = draw();
     expect(cells[5 * 64 + 5]).toEqual([]);
+  });
+  /*
+    A layer's pixels are its whole subtree's: a box above it that clips it
+    is the page's to apply. A picture wiped across another showed whole,
+    past the box narrowed over it.
+  */
+  it('draws none of a layer outside the clip sent with it, and all of it again once the clip is null', () => {
+    const clip = (x: number, width: number) => ({ x, y: 0, width, height: 64 });
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [{ id: 1, surface: 's', x: 0, y: 0, width: 32, height: 32, bitmap: bitmap('frame'), clip: clip(4, 8) }],
+      drops: []
+    });
+    let cells = draw();
+    expect(cells[5 * 64 + 6]).toEqual(['frame']);
+    expect(cells[5 * 64 + 2]).toEqual([]);
+    expect(cells[5 * 64 + 20]).toEqual([]);
+    // Wiped wider: a clip alone, no pixels.
+    host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', clip: clip(4, 20) }], drops: [] });
+    cells = draw();
+    expect(cells[5 * 64 + 20]).toEqual(['frame']);
+    expect(cells[5 * 64 + 28]).toEqual([]);
+    // Wiped shut: nothing of it.
+    host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', clip: clip(4, 0) }], drops: [] });
+    expect(draw().every(cell => cell.length === 0)).toBe(true);
+    host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', clip: null }], drops: [] });
+    cells = draw();
+    expect(cells[5 * 64 + 2]).toEqual(['frame']);
+    expect(cells[5 * 64 + 28]).toEqual(['frame']);
+  });
+
+  it('draws layers one over another in the order sent, not the order they came in', () => {
+    const at = (id: number, tag: string, order: number): SurfaceLayerUpdate => ({
+      id,
+      surface: 's',
+      x: 0,
+      y: 0,
+      width: 16,
+      height: 16,
+      bitmap: bitmap(tag),
+      order
+    });
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [at(1, 'first', 0), at(2, 'second', 1)],
+      drops: []
+    });
+    expect(draw()[5 * 64 + 5]).toEqual(['first', 'second']);
+    // One put in under the first: made last, painted first.
+    host.apply({
+      surfaces: [],
+      layers: [at(3, 'under', 0), { id: 1, surface: 's', order: 1 }, { id: 2, surface: 's', order: 2 }],
+      drops: []
+    });
+    expect(draw()[5 * 64 + 5]).toEqual(['under', 'first', 'second']);
   });
 });
