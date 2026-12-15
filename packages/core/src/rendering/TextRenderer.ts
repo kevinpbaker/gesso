@@ -9,6 +9,7 @@ import { SPILL } from './FrameDamage';
 import { colorToCss } from './PaintState';
 import { fontStackFor } from './FontStacks';
 import { LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
+import { advancesRounded, fillTextByCluster } from './LinearAdvances';
 
 /**
  * A positioned line ready to draw.
@@ -463,14 +464,28 @@ export function drawTextLines(
         // the canvas orders its characters, and mirrors its brackets,
         // as the algorithm does.
         ctx.direction = run.rtl ? 'rtl' : 'ltr';
-        ctx.fillText(run.text, run.x, placement.baselineY);
+        fillRun(ctx, run.text, run.x, placement.baselineY, run.rtl, drawStyle);
       }
       ctx.direction = rtl ? 'rtl' : 'ltr';
       continue;
     }
     if (placement.text.length > 0) {
-      ctx.fillText(placement.text, placement.x, placement.baselineY);
+      fillRun(ctx, placement.text, placement.x, placement.baselineY, rtl, drawStyle);
     }
+  }
+}
+
+/**
+ * One run's `fillText`; on an engine that rounds each glyph's advance to
+ * a whole pixel, a left-to-right run is drawn a cluster at a time at the
+ * widths layout measured it at instead, so no rounding moves the glyphs
+ * after it (`LinearAdvances.ts`). `style` is what the context was set from.
+ */
+function fillRun(ctx: Canvas2DContext, text: string, x: number, y: number, rtl: boolean, style: CanvasTextStyle): void {
+  if (!rtl && advancesRounded()) {
+    fillTextByCluster(ctx, text, x, y, style);
+  } else {
+    ctx.fillText(text, x, y);
   }
 }
 

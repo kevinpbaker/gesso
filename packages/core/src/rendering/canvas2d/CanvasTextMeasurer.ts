@@ -4,6 +4,7 @@ import { proportionalFontMetrics } from '../../layout/ParagraphLayout';
 import { declaredFontMetrics } from '../FontStacks';
 import type { Canvas2DContext } from './Canvas2DContext';
 import { applyCanvasTextStyle, createCanvasTextStyle, runCanvasStyleInto } from '../TextRenderer';
+import { advancesRounded, linearWidth } from '../LinearAdvances';
 
 /** Widths held in each of the cache's two generations; at most twice this in all. */
 const GENERATION_ENTRIES = 4096;
@@ -55,8 +56,16 @@ export class CanvasTextMeasurer extends ParagraphTextMeasurer {
       this.remember(key, older);
       return older;
     }
-    applyCanvasTextStyle(this.context, this.style);
-    const width = this.context.measureText(text).width;
+    // An engine that rounds each glyph's advance to a whole pixel is
+    // measured at the font's own widths, which `drawTextLines` then
+    // places its glyphs at (`LinearAdvances.ts`).
+    let width: number;
+    if (advancesRounded()) {
+      width = linearWidth(text, this.style);
+    } else {
+      applyCanvasTextStyle(this.context, this.style);
+      width = this.context.measureText(text).width;
+    }
     this.remember(key, width);
     return width;
   }
