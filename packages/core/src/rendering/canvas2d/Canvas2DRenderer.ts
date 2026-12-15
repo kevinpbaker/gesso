@@ -451,7 +451,7 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceCameras = new Map<string, SurfaceMatrix>();
   /** The layout's `flowVersion` when `followUnwalkedLayers` last asked where every layer is. */
   private followedFlow: number | undefined = undefined;
-  /** Whether a transform changed since then, other than a surface content's own (its camera). */
+  /** Whether a transform changed inside a surface content since then (\`insideSurfaceContent\`). */
   private layerTransformsChanged = true;
   /** Whether the walk under way draws the frame in part (`walkDamage`), not whole. */
   private walkingPart = false;
@@ -1263,7 +1263,7 @@ export class Canvas2DRenderer implements UiRenderer {
         this.layerTransformsChanged = true;
       } else {
         for (const [node, flags] of changes.frame.entries()) {
-          if ((flags & DirtyFlags.Transform) !== 0 && node.properties.get('surfaceContent') !== true) {
+          if ((flags & DirtyFlags.Transform) !== 0 && insideSurfaceContent(node)) {
             this.layerTransformsChanged = true;
             break;
           }
@@ -5774,6 +5774,22 @@ function paintsInk(node: UiNode, paint: PaintState): boolean {
 /** Whether two rects in content units share any area. */
 function overlaps(a: ContentRect, b: ContentRect): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * Whether a node lies inside a surface's content (below its \`surfaceContent\`
+ * node, not that node itself). A layer is placed by the transforms between
+ * its node and the content alone (\`contentRect\`): one changed anywhere
+ * else, the content's own (its camera) or a spinner's over the board, moves
+ * none, and followed every layer of a board on each frame it turned.
+ */
+function insideSurfaceContent(node: UiNode): boolean {
+  for (let up = node.parent; up !== null; up = up.parent) {
+    if (up.properties.get('surfaceContent') === true) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function contentRect(
