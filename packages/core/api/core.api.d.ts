@@ -4155,6 +4155,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private boundaryLiftedDrawn;
   private readonly groups;
   private groupDepth;
+  private unseenDepth;
   private readonly scrollLayersOn;
   private readonly overscan;
   constructor(options: Canvas2DRendererOptions);

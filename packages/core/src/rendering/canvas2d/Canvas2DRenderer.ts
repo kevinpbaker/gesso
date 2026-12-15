@@ -375,6 +375,17 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly groups: GroupLayer[] = [];
   /** How many groups the walk is inside. */
   private groupDepth = 0;
+  /**
+   * How many surface contents the walk is inside, walked for their
+   * layers alone under a clip that lets nothing through (see
+   * `renderNode`). Nothing drawn there shows, so a node in one that
+   * fades is drawn with its alpha rather than in a group: a group sized
+   * a canvas, drew the subtree into it and blended it back onto the
+   * frame, all for nothing. On a board, a toast fading over the frames'
+   * names (faded to 0.55) did that for each name under it, on each
+   * frame of the fade.
+   */
+  private unseenDepth = 0;
 
   /** Whether scroll containers are kept as layers; see `Canvas2DRendererOptions.scrollLayers`. */
   private readonly scrollLayersOn: boolean;
@@ -1323,6 +1334,7 @@ export class Canvas2DRenderer implements UiRenderer {
     this.paintOwner = null;
     this.layerDepth = 0;
     this.groupDepth = 0;
+    this.unseenDepth = 0;
     this.rasterDepth = 0;
     this.walkingPart = partial;
     this.renderNode(root, context, ctx, true, false);
@@ -1576,10 +1588,12 @@ export class Canvas2DRenderer implements UiRenderer {
         ctx.translate(rec.stickyOffsetX, rec.stickyOffsetY);
       }
       // A blurred subtree is drawn whole into a layer and drawn back through the blur, as an opacity group is faded.
+      // Not where nothing shows (`unseenDepth`): there the alpha alone does.
       group =
-        (paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, context.layout)) ||
-        paint.subtreeBlur > 0 ||
-        paint.grayscale > 0
+        this.unseenDepth === 0 &&
+        ((paint.opacity < 1 && opacityNeedsLayer(node, rec, paint, context.layout)) ||
+          paint.subtreeBlur > 0 ||
+          paint.grayscale > 0)
           ? this.groupLayer(ctx)
           : null;
       if (paint.opacity < 1 && group === null) {
@@ -1741,6 +1755,7 @@ export class Canvas2DRenderer implements UiRenderer {
       draw.rect(0, 0, 0, 0);
       draw.clip();
       emptyClip = true;
+      this.unseenDepth++;
     }
     if (contentStill) {
       // Nothing to walk; see above.
@@ -1759,6 +1774,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     if (emptyClip) {
       draw.restore();
+      this.unseenDepth--;
     }
     this.surfaceId = outerSurface;
     this.surfaceCamera = outerCamera;
@@ -2842,6 +2858,7 @@ export class Canvas2DRenderer implements UiRenderer {
     this.paintOwner = null;
     this.layerDepth = 0;
     this.groupDepth = 0;
+    this.unseenDepth = 0;
     this.rasterDepth = 0;
     const lifted = this.liftedPass.length;
     const surfaceId = this.surfaceId;
@@ -3132,6 +3149,7 @@ export class Canvas2DRenderer implements UiRenderer {
     this.paintOwner = null;
     this.layerDepth = 0;
     this.groupDepth = 0;
+    this.unseenDepth = 0;
     this.rasterDepth = 0;
     const lifted = this.liftedPass.length;
     const surfaceId = this.surfaceId;
