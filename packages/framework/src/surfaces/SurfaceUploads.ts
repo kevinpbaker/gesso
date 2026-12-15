@@ -343,7 +343,13 @@ function bandWithoutPixels(change: SurfaceChange, placed: boolean): SurfaceChang
     id: change.id,
     surface: change.surface,
     ...(placed && change.x !== undefined
-      ? { x: change.x, y: change.y, width: change.width, height: change.height }
+      ? {
+          x: change.x,
+          y: change.y,
+          width: change.width,
+          height: change.height,
+          ...(change.cut === undefined ? {} : { cut: change.cut })
+        }
       : {}),
     ...(change.opacity === undefined ? {} : { opacity: change.opacity }),
     ...(change.overlay === undefined ? {} : { overlay: change.overlay }),

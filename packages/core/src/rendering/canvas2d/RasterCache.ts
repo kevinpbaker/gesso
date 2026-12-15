@@ -539,7 +539,14 @@ export class RasterCache {
       // drawn, at any scale, whatever its size or its churn would decide.
       entry.used = this.frame;
       if (copy) {
-        this.copy(ctx, entry, m, m.a * (rec.x + entry.left) + m.e, m.d * (rec.y + entry.top) + m.f);
+        this.copy(
+          ctx,
+          entry,
+          m,
+          m.a * (rec.x + entry.left) + m.e,
+          m.d * (rec.y + entry.top) + m.f,
+          keptCut(entry, rec)
+        );
       }
       return true;
     }
@@ -661,10 +668,22 @@ export class RasterCache {
     raster: Raster,
     m: { readonly a: number; readonly d: number },
     x: number,
-    y: number
+    y: number,
+    /** What of it shows, from its pixels' corner (\`keptCut\`); null for all of it. */
+    cut: { readonly width: number; readonly height: number } | null = null
   ): void {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (cut !== null) {
+      ctx.beginPath();
+      ctx.rect(
+        x - raster.fractionX * (m.a / raster.scaleX),
+        y - raster.fractionY * (m.d / raster.scaleY),
+        cut.width * m.a,
+        cut.height * m.d
+      );
+      ctx.clip();
+    }
     if (sameScale(raster.scaleX, m.a) && sameScale(raster.scaleY, m.d)) {
       // One pixel to one, on whole device pixels: the pixels a direct
       // draw at the fraction they were kept at would have made, moved by
@@ -1319,6 +1338,9 @@ export interface KeptRaster {
   readonly fractionY: number;
   readonly left: number;
   readonly top: number;
+  /** The area drawn, in layout pixels, from (\`left\`, \`top\`) off the node's corner. */
+  readonly width: number;
+  readonly height: number;
   /** Counts the times it was drawn: a layer sends its pixels again when this moves. */
   readonly version: number;
   /**
@@ -1444,6 +1466,33 @@ function stillKept(entry: Raster): boolean {
 }
 
 /** The area a subtree may paint, from the node's corner, with a pixel spare for antialiasing past it. */
+/**
+ * How much of what is kept of a node shows now that its area is
+ * smaller than the one it was drawn for, in layout pixels from the kept
+ * pixels' top left corner; null when its area is no smaller, and all of
+ * it shows. Pixels kept on purpose (\`keepPicture\`) are kept whatever
+ * the node's size, and an out-of-date layer that waits to be drawn again
+ * shows what it kept meanwhile: drawn whole, a tall picture kept of a box
+ * made short again lay over what was laid out below it.
+ */
+export function keptCut(kept: KeptRaster, rec: LayoutRecord): { width: number; height: number } | null {
+  const area = areaOf(rec);
+  const right = area.left + area.width;
+  const bottom = area.top + area.height;
+  if (right >= kept.left + kept.width - CUT_SLACK && bottom >= kept.top + kept.height - CUT_SLACK) {
+    return null;
+  }
+  const fromX = kept.left - kept.fractionX / kept.scaleX;
+  const fromY = kept.top - kept.fractionY / kept.scaleY;
+  return {
+    width: Math.max(0, Math.min(right - fromX, kept.canvasWidth / kept.scaleX)),
+    height: Math.max(0, Math.min(bottom - fromY, kept.canvasHeight / kept.scaleY))
+  };
+}
+
+/** Layout pixels an area may lose to rounding before what is kept of it is cut (\`keptCut\`). */
+const CUT_SLACK = 0.5;
+
 function areaOf(rec: LayoutRecord): { left: number; top: number; width: number; height: number } {
   return {
     left: rec.extentMinX - rec.x - SPARE,

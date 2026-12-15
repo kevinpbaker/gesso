@@ -216,6 +216,7 @@ export class SurfaceHost {
         height: 0,
         hidden: false,
         opacity: 1,
+        cut: null,
         texture: null,
         textureWidth: 0,
         textureHeight: 0,
@@ -245,6 +246,7 @@ export class SurfaceHost {
       layer.y = change.y!;
       layer.width = change.width!;
       layer.height = change.height!;
+      layer.cut = change.cut ?? null;
       layer.hidden = false;
       layer.placed = true;
     }
@@ -283,7 +285,9 @@ export class SurfaceHost {
         width: band.width,
         height: band.height,
         place:
-          change.x === undefined ? null : { x: change.x, y: change.y!, width: change.width!, height: change.height! }
+          change.x === undefined
+            ? null
+            : { x: change.x, y: change.y!, width: change.width!, height: change.height!, cut: change.cut ?? null }
       };
     }
     const pending = layer.pending;
@@ -803,7 +807,7 @@ export class SurfaceHost {
           if (shows(layer, tier)) {
             gl.bindTexture(gl.TEXTURE_2D, layer.texture);
             this.mipmapFor(gl, layer, scale);
-            gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
+            this.placeQuad(gl, programs, layer);
             gl.uniform1f(programs.layers.opacity, layer.opacity);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           }
@@ -871,11 +875,20 @@ export class SurfaceHost {
     for (const [, layer] of tiles) {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
       this.mipmapFor(gl, layer, scale);
-      gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width, layer.height);
+      this.placeQuad(gl, programs, layer);
       gl.uniform1f(programs.layers.opacity, layer.opacity);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.STENCIL_TEST);
+  }
+
+  /** Where a layer's quad goes, and what of its texture it shows: all of it, or what its cut leaves (\`SurfaceLayerUpdate.cut\`). */
+  private placeQuad(gl: WebGL2RenderingContext, programs: Programs, layer: HostLayer): void {
+    const cut = layer.cut;
+    const partX = cut === null || !(layer.width > 0) ? 1 : Math.min(1, Math.max(0, cut.width / layer.width));
+    const partY = cut === null || !(layer.height > 0) ? 1 : Math.min(1, Math.max(0, cut.height / layer.height));
+    gl.uniform4f(programs.layers.rect, layer.x, layer.y, layer.width * partX, layer.height * partY);
+    gl.uniform2f(programs.layers.part, partX, partY);
   }
 
   /** Draws each surface's display list over its tiles, under its camera and inside its box. */
@@ -969,6 +982,8 @@ interface HostLayer {
   hidden: boolean;
   /** How opaque it is drawn, from the boxes above its node; see \`SurfaceLayerUpdate.opacity\`. */
   opacity: number;
+  /** What of it shows, from its top left corner; null for all of it (\`SurfaceLayerUpdate.cut\`). */
+  cut: { readonly width: number; readonly height: number } | null;
   placed: boolean;
   texture: WebGLTexture | null;
   /** The size of \`texture\`'s storage, kept while pixels of that size come. */
@@ -987,7 +1002,13 @@ interface HostLayer {
     texture: WebGLTexture;
     width: number;
     height: number;
-    place: { x: number; y: number; width: number; height: number } | null;
+    place: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      cut: { readonly width: number; readonly height: number } | null;
+    } | null;
   } | null;
 }
 
@@ -1004,6 +1025,8 @@ interface Programs {
     readonly view: WebGLUniformLocation | null;
     readonly camera: WebGLUniformLocation | null;
     readonly rect: WebGLUniformLocation | null;
+    /** The share of the texture shown across and down: 1 and 1 but for a layer that is cut. */
+    readonly part: WebGLUniformLocation | null;
     readonly straight: WebGLUniformLocation | null;
     readonly opacity: WebGLUniformLocation | null;
   };
@@ -1056,9 +1079,10 @@ in vec2 corner;
 uniform vec2 view;
 uniform vec3 camera;
 uniform vec4 rect;
+uniform vec2 part;
 out vec2 uv;
 void main() {
-  uv = corner;
+  uv = corner * part;
   vec2 device = (rect.xy + corner * rect.zw) * camera.z + camera.xy;
   gl_Position = vec4(device / view * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
@@ -1146,6 +1170,7 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
       view: gl.getUniformLocation(layers, 'view'),
       camera: gl.getUniformLocation(layers, 'camera'),
       rect: gl.getUniformLocation(layers, 'rect'),
+      part: gl.getUniformLocation(layers, 'part'),
       straight: gl.getUniformLocation(layers, 'straight'),
       opacity: gl.getUniformLocation(layers, 'opacity')
     },

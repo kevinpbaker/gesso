@@ -4111,6 +4111,8 @@ interface KeptRaster {
   readonly fractionY: number;
   readonly left: number;
   readonly top: number;
+  readonly width: number;
+  readonly height: number;
   readonly version: number;
   partsSince(version: number): readonly KeptPart[] | null;
 }
@@ -10252,6 +10254,10 @@ interface SurfaceLayerUpdate {
   readonly y?: number;
   readonly width?: number;
   readonly height?: number;
+  readonly cut?: {
+    readonly width: number;
+    readonly height: number;
+  };
   readonly bitmap?: ImageBitmap;
   readonly region?: {
     readonly x: number;

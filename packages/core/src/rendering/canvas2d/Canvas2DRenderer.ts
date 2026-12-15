@@ -65,6 +65,7 @@ import {
   type TileOrigin
 } from './SurfaceTiles';
 import {
+  keptCut,
   RasterCache,
   REST_MS,
   settledStep,
@@ -931,6 +932,7 @@ export class Canvas2DRenderer implements UiRenderer {
       if (camera !== undefined) {
         this.noteLayer(
           node,
+          rec,
           surface!,
           camera,
           layout,
@@ -1925,7 +1927,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return false;
     }
     const m = ctx.getTransform!();
-    this.noteLayer(node, surface, camera, context.layout, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
+    this.noteLayer(node, rec, surface, camera, context.layout, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
     return true;
   }
 
@@ -1993,6 +1995,7 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private noteLayer(
     node: UiNode,
+    rec: LayoutRecord,
     surface: string,
     camera: SurfaceMatrix,
     layout: LayoutReader,
@@ -2011,6 +2014,9 @@ export class Canvas2DRenderer implements UiRenderer {
     const y = (cornerY - camera.f) / camera.d - camera.originY + (kept.top - kept.fractionY / kept.scaleY) * ky;
     const width = (kept.canvasWidth / kept.scaleX) * kx;
     const height = (kept.canvasHeight / kept.scaleY) * ky;
+    // A box smaller now than what is kept of it shows only what lies in it (\`keptCut\`).
+    const cutOf = keptCut(kept, rec);
+    const cut = cutOf === null ? undefined : { width: cutOf.width * kx, height: cutOf.height * ky };
     let layer = this.surfaceLayers.get(node);
     if (layer === undefined) {
       layer = {
@@ -2023,7 +2029,8 @@ export class Canvas2DRenderer implements UiRenderer {
         height: NaN,
         hidden: false,
         opacity: 1,
-        at: null
+        at: null,
+        cut: undefined
       };
       this.surfaceLayers.set(node, layer);
     }
@@ -2043,7 +2050,14 @@ export class Canvas2DRenderer implements UiRenderer {
       }
     }
     const fresh = layer.version !== kept.version;
-    const moved = !near(layer.x, x) || !near(layer.y, y) || !near(layer.width, width) || !near(layer.height, height);
+    const moved =
+      !near(layer.x, x) ||
+      !near(layer.y, y) ||
+      !near(layer.width, width) ||
+      !near(layer.height, height) ||
+      (cut === undefined
+        ? layer.cut !== undefined
+        : layer.cut === undefined || !near(layer.cut.width, cut.width) || !near(layer.cut.height, cut.height));
     const opacity = opacityAbove(node, content ?? null);
     const faded = opacity !== layer.opacity;
     layer.opacity = opacity;
@@ -2094,6 +2108,7 @@ export class Canvas2DRenderer implements UiRenderer {
     layer.y = y;
     layer.width = width;
     layer.height = height;
+    layer.cut = cut;
     layer.hidden = false;
     if (bands !== null && bands.length > 0) {
       // The place goes with the first band, and the page applies it with the last.
@@ -2110,6 +2125,7 @@ export class Canvas2DRenderer implements UiRenderer {
                 y,
                 width,
                 height,
+                ...(cut === undefined ? {} : { cut }),
                 bitmap: band.bitmap,
                 band: of,
                 ...(faded ? { opacity } : {})
@@ -2121,8 +2137,27 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const update: SurfaceLayerUpdate =
       bitmap === null
-        ? { id: layer.id, surface, x, y, width, height, ...(faded ? { opacity } : {}) }
-        : { id: layer.id, surface, x, y, width, height, bitmap, ...(faded ? { opacity } : {}) };
+        ? {
+            id: layer.id,
+            surface,
+            x,
+            y,
+            width,
+            height,
+            ...(cut === undefined ? {} : { cut }),
+            ...(faded ? { opacity } : {})
+          }
+        : {
+            id: layer.id,
+            surface,
+            x,
+            y,
+            width,
+            height,
+            ...(cut === undefined ? {} : { cut }),
+            bitmap,
+            ...(faded ? { opacity } : {})
+          };
     pending.layers.push(update);
   }
 
@@ -2168,7 +2203,8 @@ export class Canvas2DRenderer implements UiRenderer {
         height: NaN,
         hidden: true,
         opacity: 1,
-        at: null
+        at: null,
+        cut: undefined
       });
       this.tilesStale = true;
     } else if (!layer.hidden) {
@@ -5802,6 +5838,8 @@ interface SentLayer {
   opacity: number;
   /** Where its node was, in its surface's content units, when it was last placed; null when it could not be said. */
   at: ContentRect | null;
+  /** What of it shows, as last sent (\`SurfaceLayerUpdate.cut\`); undefined for all of it. */
+  cut: { readonly width: number; readonly height: number } | undefined;
 }
 
 function near(a: number, b: number): boolean {

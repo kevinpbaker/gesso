@@ -179,6 +179,33 @@ describe('SurfaceHost tiles', () => {
     expect(cells.every(cell => cell.filter(tag => tag !== 'frame').length <= 1)).toBe(true);
   });
 
+  it('draws only what a layer’s cut leaves of it, and all of it again once a place comes without one', () => {
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      // A tall picture kept of a frame made short again: 48 units of it kept, 16 of them its box now.
+      layers: [
+        {
+          id: 1,
+          surface: 's',
+          x: 0,
+          y: 0,
+          width: 16,
+          height: 48,
+          cut: { width: 16, height: 16 },
+          bitmap: bitmap('frame')
+        }
+      ],
+      drops: []
+    });
+    let cells = draw();
+    expect(cells[5 * 64 + 5]).toEqual(['frame']);
+    // Below its box, where the frames under it are laid out now, nothing of it.
+    expect(cells[30 * 64 + 5]).toEqual([]);
+    host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', x: 0, y: 0, width: 16, height: 48 }], drops: [] });
+    cells = draw();
+    expect(cells[30 * 64 + 5]).toEqual(['frame']);
+  });
+
   it('draws a layer at the opacity sent with it, and none at none', () => {
     host.apply({
       surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],

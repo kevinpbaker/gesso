@@ -204,6 +204,30 @@ describe('surface layers moved out of view', () => {
   });
 
   /*
+    A picture kept on purpose (\`keepPicture\`) is kept whatever its
+    box's size. A Mockz frame made short again (Expand off) kept the tall
+    picture of it, and the page showed all of it, over the frames laid
+    out below, until the frame was drawn again.
+  */
+  it('cuts a kept layer to its box once the box is made smaller, and shows it whole once the box is back', () => {
+    const first = placed();
+    set(frame, 'keepPicture', true);
+    draw();
+    set(frame, 'height', 30);
+    const cut = draw()?.layers.find(layer => layer.id === first.id);
+    expect(cut?.bitmap).toBeUndefined();
+    expect(cut?.height).toBeGreaterThan(80);
+    expect(cut?.cut?.height).toBeGreaterThan(30);
+    expect(cut?.cut?.height).toBeLessThan(36);
+    // As wide as its box: only its foot is cut.
+    expect(cut!.width! - cut!.cut!.width).toBeLessThan(2);
+    set(frame, 'height', 80);
+    const whole = draw()?.layers.find(layer => layer.id === first.id);
+    expect(whole?.y).toBeCloseTo(first.y);
+    expect(whole?.cut).toBeUndefined();
+  });
+
+  /*
     A change inside a layer draws again only its part of the layer's
     canvas (\`RasterCache.repair\`), and the page is sent that part alone,
     to write into the texture it holds: a character typed into a Mockz

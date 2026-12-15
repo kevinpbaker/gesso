@@ -482,6 +482,26 @@ describe('kept subtrees (rasterize)', () => {
       expect(renderer.pictureVersion(frames[0]!)).toBeGreaterThan(second);
     });
 
+    it('shows only what lies in its box once the box is made smaller, and all of it again once the box is back', () => {
+      camera(1);
+      frame();
+      set(frames[0]!, 'keepPicture', true);
+      unmountSwatch();
+      // Made short: what it kept is 80 tall, and is cut at the box's 30.
+      set(frames[0]!, 'height', 30);
+      frame();
+      const cuts = callArgs(context, 'rect').map(([, , width, height]) => [width as number, height as number]);
+      expect(cuts.some(([width, height]) => width > 100 && width < 110 && height > 30 && height < 36)).toBe(true);
+      expect(copies()).toBeGreaterThan(0);
+      context.calls.length = 0;
+      set(frames[0]!, 'height', 80);
+      frame();
+      // As tall as what it kept: copied whole, cut nowhere.
+      expect(
+        callArgs(context, 'rect').filter(([, , width]) => (width as number) > 100 && (width as number) < 110)
+      ).toHaveLength(0);
+    });
+
     it('stays kept on a frame no one vouched for', () => {
       camera(1);
       frame();

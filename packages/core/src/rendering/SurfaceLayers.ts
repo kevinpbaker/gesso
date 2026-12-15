@@ -31,6 +31,15 @@ export interface SurfaceLayerUpdate {
   readonly y?: number;
   readonly width?: number;
   readonly height?: number;
+  /**
+   * Sent with a place: how much of the layer shows, from its top left
+   * corner, in the same units, when its node's box is now smaller than
+   * the pixels kept of it (a \`keepPicture\` subtree whose box shrank, or
+   * pixels not yet drawn again at the new size). The rest is not drawn:
+   * a tall picture kept of a box made short again stayed over what was
+   * laid out below it. A place sent without it shows the whole layer.
+   */
+  readonly cut?: { readonly width: number; readonly height: number };
   readonly bitmap?: ImageBitmap;
   /**
    * Where `bitmap` goes in the pixels the page holds for the layer, when
