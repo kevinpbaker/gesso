@@ -108,11 +108,14 @@ export const tourAnchor = defineModifier<string>({
     holders.add(node);
     anchorsMoved.next(name);
     // Said again once it is laid out: an element takes its modifiers before it is placed in its parent, when no tour
-    // can tell whether it is the nearest holder.
+    // can tell whether it is the nearest holder. Then the listener goes: kept, every frame that laid anything out
+    // worked out where each anchor was drawn, through all its ancestors, to tell nobody. A design tool's board of
+    // mounted screens held about 900 of them, 3 ms of every frame of a toast fading in over it.
     let placed = false;
     const stop = host.onLayout(() => {
       if (placed) return;
       placed = true;
+      stop();
       anchorsMoved.next(name);
     });
     host.own(() => {
