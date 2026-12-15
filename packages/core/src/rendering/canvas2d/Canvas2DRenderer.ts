@@ -607,8 +607,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly layerMovesDue = new Map<UiNode, ContentRect | null>();
   /**
    * The device pixels the walk draws within: the surface's, or a kept
-   * subtree's canvas while it is drawn into. An opacity group's region is
-   * cut to them.
+   * subtree's or a scroll layer's canvas while it is drawn into. An
+   * opacity group's region is cut to them.
    */
   private boundsWidth = 0;
   private boundsHeight = 0;
@@ -4850,6 +4850,15 @@ export class Canvas2DRenderer implements UiRenderer {
     const savedCullY = this.cullY;
     const savedCullWidth = this.cullWidth;
     const savedCullHeight = this.cullHeight;
+    const savedBoundsWidth = this.boundsWidth;
+    const savedBoundsHeight = this.boundsHeight;
+    // The layer's canvas is what the walk draws within, as a kept
+    // subtree's is (\`keptPainter\`): an opacity group's region is cut
+    // to it. Cut to the frame's size instead, a faded row lower on the
+    // canvas than the frame is tall, which a band and a drift put there,
+    // was blended cut short or not at all.
+    this.boundsWidth = layer.width;
+    this.boundsHeight = layer.height;
     // The viewport in the children's coordinates, which is what the
     // direct path's `pushCull` produces for a container nothing above
     // clips. The layer covers the whole viewport even where the frame
@@ -4900,6 +4909,8 @@ export class Canvas2DRenderer implements UiRenderer {
       this.cullY = savedCullY;
       this.cullWidth = savedCullWidth;
       this.cullHeight = savedCullHeight;
+      this.boundsWidth = savedBoundsWidth;
+      this.boundsHeight = savedBoundsHeight;
       lctx.restore();
     }
   }

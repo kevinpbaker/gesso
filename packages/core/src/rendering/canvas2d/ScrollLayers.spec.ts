@@ -62,6 +62,7 @@ describe('scroll layers', () => {
       settle?: number;
       wrap?: boolean;
       overscan?: number;
+      faded?: boolean;
     } = {}
   ): void {
     graph = new UiGraph();
@@ -118,6 +119,15 @@ describe('scroll layers', () => {
       row.setProperty('height', ROW);
       row.setProperty('flexShrink', 0);
       row.setProperty('backgroundColor', `#${(i + 1).toString(16).padStart(6, '0')}`);
+      if (options.faded === true) {
+        // Two draws, its fill and its child's: an opacity group.
+        row.setProperty('opacity', 0.5);
+        const mark = graph.createNode(`mark${i}`, UiNodeType.Box);
+        mark.setProperty('width', 20);
+        mark.setProperty('height', 10);
+        mark.setProperty('backgroundColor', '#ff0000');
+        graph.appendChild(row, mark);
+      }
       graph.appendChild(wrapper ?? scroll, row);
       rows.push(row);
     }
@@ -469,6 +479,90 @@ describe('scroll layers', () => {
       renderer.prepareAhead(engine, Infinity);
       expect(renderer.scrollLayerStats.dropped).toBe(1);
       expect(layers[0]!.width).toBe(0);
+    });
+  });
+
+  /**
+   * A faded row that paints more than once is drawn into a group canvas
+   * and blended onto the layer, at a region worked out in the layer's
+   * device pixels. Those are the layer canvas's, a band above the
+   * viewport and drifted by the scroll, not the frame's: cut to the
+   * frame's size, a row lower on the layer than the frame is tall lost
+   * its pixels, and the faded rows of a long inspector came out empty
+   * or cut short once it scrolled.
+   */
+  describe('with faded rows drawn through groups', () => {
+    // Bands twice the viewport's 100 pixels: the layer is 500 tall, past
+    // the frame's 300, and its viewport rows are 200 to 300.
+    beforeEach(() => setup({ overscan: 2, faded: true }));
+
+    function forgetLayerCalls(): void {
+      for (const layer of layers) {
+        layer.context.calls.length = 0;
+      }
+    }
+
+    /** The group canvases, made 1 by 1 and sized to each group's region. */
+    function groupCanvases(): FakeLayer[] {
+      return layers.filter(layer => layer.height !== 500 && layer.height !== 0);
+    }
+
+    /** Where each group was blended onto the scroll layer, as [y, height] on its canvas. */
+    function groupCopies(): number[][] {
+      const groups = groupCanvases();
+      return callArgs(layers.find(layer => layer.height === 500)!.context, 'drawImage')
+        .filter(args => groups.some(group => group === args[0]))
+        .map(args => [args[2] as number, args[4] as number]);
+    }
+
+    it('blends each row whole where the layer holds it, below the height of the frame too', () => {
+      frame();
+      scrollTo(10);
+      // Rows 0..3 at 10..110 of the content: canvas rows 190 down, each
+      // 30 tall and its region 2 more each way.
+      expect(groupCopies()).toEqual([
+        [188, 34],
+        [218, 34],
+        [248, 34],
+        [278, 34]
+      ]);
+      forgetLayerCalls();
+      // The bands, a few rows a walk: the one below, 110..310 of the
+      // content, all past the frame's 300, with the last row cut at the
+      // canvas's foot; and above, row 0's top.
+      renderer.prepareAhead(engine, Infinity);
+      const blended = [...new Set(groupCopies().map(copy => copy.join()))].sort();
+      expect(blended).toEqual([
+        '188,34',
+        '278,34',
+        '308,34',
+        '338,34',
+        '368,34',
+        '398,34',
+        '428,34',
+        '458,34',
+        '488,12'
+      ]);
+    });
+
+    it('blends a changed row that a scroll drifted past the height of the frame', () => {
+      frame();
+      scrollTo(10);
+      renderer.prepareAhead(engine, Infinity);
+      forgetLayerCalls();
+      // 150 down drifts the rows 140 further down the canvas: no repaint.
+      set(rows[5]!, 'backgroundColor', '#abcdef');
+      scrollTo(150);
+      expect(renderer.scrollLayerStats.copied).toBe(0);
+      // Row 5, 150..180 of the content, is at the viewport's top: canvas
+      // row 200, drifted 140 down to 340. Rows 4 and 6 beside it are
+      // walked too, under the clip of its damage, which is widened by
+      // what a row may paint past its box.
+      expect(groupCopies()).toEqual([
+        [308, 34],
+        [338, 34],
+        [368, 34]
+      ]);
     });
   });
 
