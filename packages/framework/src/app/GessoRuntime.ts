@@ -4897,6 +4897,12 @@ export class GessoRuntime {
     if (this.holdable.size === 0 || (!laidOut && !found && !shownAgain)) {
       return;
     }
+    // Every one under an invisible node (a design tool's board under its player): each keeps its answer until that
+    // is shown, so the walk would pass over each, and on each frame of a spinner in the player it passed over all.
+    // One taken away meanwhile is let go once that is shown, or gone.
+    if (!found && !shownAgain && this.hiddenHolds.size === this.holdable.size) {
+      return;
+    }
     if (shownAgain) {
       this.hiddenHolds.clear();
       this.holdHiders.clear();
