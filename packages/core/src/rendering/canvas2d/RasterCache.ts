@@ -1465,7 +1465,6 @@ function stillKept(entry: Raster): boolean {
   }
 }
 
-/** The area a subtree may paint, from the node's corner, with a pixel spare for antialiasing past it. */
 /**
  * How much of what is kept of a node shows now that its area is
  * smaller than the one it was drawn for, in layout pixels from the kept
@@ -1493,6 +1492,7 @@ export function keptCut(kept: KeptRaster, rec: LayoutRecord): { width: number; h
 /** Layout pixels an area may lose to rounding before what is kept of it is cut (\`keptCut\`). */
 const CUT_SLACK = 0.5;
 
+/** The area a subtree may paint, from the node's corner, with a pixel spare for antialiasing past it. */
 function areaOf(rec: LayoutRecord): { left: number; top: number; width: number; height: number } {
   return {
     left: rec.extentMinX - rec.x - SPARE,
