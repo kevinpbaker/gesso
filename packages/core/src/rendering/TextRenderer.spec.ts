@@ -125,6 +125,19 @@ describe('layoutTextLines', () => {
     expect(clamped.map(line => line.text)).toEqual(['ab cd…']);
   });
 
+  it('draws every clamped line, a long word above the last one included', () => {
+    const clamped = layoutTextLines(
+      { x: 0, y: 0, width: 30, height: 24 },
+      state({ text: 'abcdefgh ij kl mn', fontSize: 10, maxLines: 2, textOverflow: 'ellipsis' }),
+      measurer
+    );
+    // The first line was wider than its box, so it was not drawn at all.
+    expect(clamped.map(line => [line.text, line.y])).toEqual([
+      ['abcd…', 0],
+      ['ij k…', 12]
+    ]);
+  });
+
   it('draws nothing of an ellipsised text with no room for even the ellipsis, as a hidden overflow clips it', () => {
     const squeezed = (width: number) =>
       layoutTextLines(

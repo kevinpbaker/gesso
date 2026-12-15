@@ -228,18 +228,25 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
     }
   }
 
-  if (request.maxLines !== undefined && request.maxLines >= 1 && lines.length > request.maxLines) {
-    lines.length = request.maxLines;
-    if (request.overflow === 'ellipsis') {
-      lines[lines.length - 1] = ellipsize(text, lines[lines.length - 1], maxWidth, measure, spanned);
-    }
-  } else if (request.overflow === 'ellipsis' && isFinite(maxWidth)) {
+  const maxLines = request.maxLines;
+  const clamped = maxLines !== undefined && maxLines >= 1 && lines.length > maxLines;
+  if (clamped) {
+    lines.length = maxLines;
+  }
+  if (request.overflow === 'ellipsis' && isFinite(maxWidth)) {
     // A line that does not fit — no wrapping, or a segment wider than
-    // the box — is ellipsised in place.
-    for (let i = 0; i < lines.length; i++) {
+    // the box — is ellipsised in place, above a clamp as well as
+    // without one: CSS's text-overflow ends every line box that
+    // overflows, and paint draws no line wider than its box, so a long
+    // word on the first of two clamped lines left that line blank.
+    const last = clamped ? lines.length - 1 : lines.length;
+    for (let i = 0; i < last; i++) {
       if (lines[i].width > maxWidth) {
         lines[i] = ellipsize(text, lines[i], maxWidth, measure, spanned);
       }
+    }
+    if (clamped) {
+      lines[last] = ellipsize(text, lines[last], maxWidth, measure, spanned);
     }
   }
 

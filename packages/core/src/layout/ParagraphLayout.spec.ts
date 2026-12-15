@@ -115,6 +115,19 @@ describe('layoutParagraph', () => {
       expect(lines('abcdefgh', { maxWidth: 30, wrap: 'none', overflow: 'ellipsis' })).toEqual(['abcd…']);
     });
 
+    it('ellipsises an unbreakable word above a clamp, as well as the last kept line', () => {
+      // The first line was left 48 wide in a 30 box, and paint drops a
+      // line wider than its box, so the first of two lines drew blank.
+      expect(lines('abcdefgh ij kl mn op qr', { maxWidth: 30, maxLines: 2, overflow: 'ellipsis' })).toEqual([
+        'abcd…',
+        'ij k…'
+      ]);
+      // The word on the last kept line is ellipsised once, not twice.
+      expect(lines('ab cdefghij kl', { maxWidth: 30, maxLines: 2, overflow: 'ellipsis' })).toEqual(['ab', 'cdef…']);
+      // Without an ellipsis, the box grows to its longest word and the lines break there.
+      expect(lines('abcdefgh ij kl mn op', { maxWidth: 30, maxLines: 2 })).toEqual(['abcdefgh', 'ij kl mn']);
+    });
+
     it('ellipsises an unbreakable word that overflows', () => {
       expect(lines('abcdefgh ij', { maxWidth: 30, overflow: 'ellipsis' })).toEqual(['abcd…', 'ij']);
     });
