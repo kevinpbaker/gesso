@@ -99,6 +99,14 @@ export interface UiRenderer {
   pictureKept?(node: UiNode): boolean;
 
   /**
+   * A number that moves whenever what `pictureVersion` or `pictureKept`
+   * answers for any node may have, so a caller that asks of many nodes
+   * after each frame can skip a frame that left it. Undefined when it
+   * cannot be said; a renderer need not implement it.
+   */
+  pictureRevision?(): number | undefined;
+
+  /**
    * The `pictureListener` nodes whose kept pixels were let go since the last
    * call, though they may be kept again now.
    */

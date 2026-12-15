@@ -100,6 +100,13 @@ export interface KeptPart {
   readonly height: number;
 }
 
+/**
+ * Bumped each time a kept picture is made, let go, drawn again or put out
+ * of date, in any cache of this thread: unchanged, what \`currentVersion\`
+ * and \`has\` answer for every node is what they answered. See \`revision\`.
+ */
+let keptRevision = 0;
+
 export class RasterCache {
   private readonly entries = new Map<UiNode, Raster>();
   /** Subtrees part drawn ahead, each in a canvas of its own until it is whole; see `prepareInBands`. */
@@ -440,6 +447,7 @@ export class RasterCache {
     entry.version++;
     markKept(entry);
     this.entries.set(node, entry);
+    keptRevision++;
     this.stats.drawn++;
   }
 
@@ -813,6 +821,18 @@ export class RasterCache {
     return lost;
   }
 
+  /**
+   * A number that moves whenever what \`currentVersion\` or \`has\` answers
+   * for any node may have: a reader that asks each of many nodes after
+   * each frame (\`pictureListener\`) asks none on a frame that left it,
+   * and a board of hundreds of frames under an animating overlay was asked
+   * of each on every frame of it. Shared by the caches of a thread, so it
+   * may move for another's.
+   */
+  get revision(): number {
+    return keptRevision;
+  }
+
   /** Whether the node has pixels kept, up to date or not. */
   has(node: UiNode): boolean {
     return this.entries.has(node);
@@ -1076,6 +1096,7 @@ export class RasterCache {
         }
         entry = new Raster(host, raw);
         this.entries.set(node, entry);
+        keptRevision++;
       }
       // Sizing a canvas clears it, and frees what it held beyond the new size.
       entry.host.width = canvasWidth;
@@ -1257,6 +1278,7 @@ export class RasterCache {
 
   private drop(node: UiNode, entry: Raster): void {
     this.entries.delete(node);
+    keptRevision++;
     this.onDrop?.(node);
     if (node.properties.get('pictureListener') !== undefined) {
       this.lost.add(node);
@@ -1370,7 +1392,7 @@ class Raster implements KeptRaster {
   seenX = 0;
   seenY = 0;
   seenAt = 0;
-  stale = false;
+  private isStale = false;
   used = 0;
   changedAt = 0;
   churn = 0;
@@ -1379,7 +1401,7 @@ class Raster implements KeptRaster {
   directUntilMs = 0;
   /** How long its subtree's walk took the last time it was drawn, in milliseconds. */
   cost = 0;
-  version = 0;
+  private drawnVersion = 0;
   /** Where the frames since it was last drawn changed it, in layout pixels (\`RasterCache.beginFrame\`); null for nowhere. */
   damage: KeptBox[] | null = null;
   /** What its last repair drew, and the version it made; see \`KeptRaster.partsSince\`. */
@@ -1393,6 +1415,28 @@ class Raster implements KeptRaster {
     public raw: Canvas2DContext
   ) {
     this.ctx = new PreciseContext(raw);
+  }
+
+  /** Whether its pixels no longer show its subtree as it is. Set, it moves \`keptRevision\`. */
+  get stale(): boolean {
+    return this.isStale;
+  }
+
+  set stale(stale: boolean) {
+    if (stale !== this.isStale) {
+      this.isStale = stale;
+      keptRevision++;
+    }
+  }
+
+  /** Moved each time it is drawn; see \`RasterCache.currentVersion\`. Set, it moves \`keptRevision\`. */
+  get version(): number {
+    return this.drawnVersion;
+  }
+
+  set version(version: number) {
+    this.drawnVersion = version;
+    keptRevision++;
   }
 
   partsSince(version: number): readonly KeptPart[] | null {

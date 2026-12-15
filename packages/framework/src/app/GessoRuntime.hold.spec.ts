@@ -300,6 +300,47 @@ describe('pictureListener', () => {
     vi.unstubAllGlobals();
   });
 
+  it('is not asked of on a frame that changed no kept picture, nor held or let go anything', () => {
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        constructor(width: number, height: number) {
+          return mockCanvas(width, height);
+        }
+      }
+    );
+    const told: string[] = [];
+    const inside = new BehaviorSubject('tick 0');
+    const outside = new BehaviorSubject('spin 0');
+    const mount = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        Box(
+          { width: 390, height: 300, rasterize: true, pictureListener: state => told.push(state) },
+          Text({ text: inside })
+        ),
+        Text({ text: outside })
+      )
+    );
+    mount.frame();
+    mount.frame();
+    expect(told).toEqual(['current']);
+    // A spinner over a board: its frames ask nothing of the board's hundreds of pictures.
+    const renderer = (mount.runtime as unknown as { renderer: { pictureVersion(node: UiNode): number | undefined } })
+      .renderer;
+    const asked = vi.spyOn(renderer, 'pictureVersion');
+    outside.next('spin 1');
+    mountedFrame(mount.clock);
+    outside.next('spin 2');
+    mountedFrame(mount.clock);
+    expect(asked).not.toHaveBeenCalled();
+    inside.next('tick 1');
+    mountedFrame(mount.clock);
+    expect(asked).toHaveBeenCalled();
+    expect(told).toEqual(['current', 'current']);
+    vi.unstubAllGlobals();
+  });
+
   it('is told outdated while the frame is held with changes waiting, however fresh its pixels', () => {
     vi.stubGlobal(
       'OffscreenCanvas',

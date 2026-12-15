@@ -53,6 +53,8 @@ export class UiGraph {
    * a frame without the graph knowing about timing.
    */
   private dirtyListener: (() => void) | null = null;
+  /** See `holdRevision`. */
+  private holdsWaiting = 0;
 
   /**
    * Notified whenever a node is removed from the graph.
@@ -614,6 +616,9 @@ export class UiGraph {
     if (holder !== null) {
       // Inside a held subtree: the mark waits for it to be let go.
       const pending = holder.hold!.pending;
+      if (pending.size === 0) {
+        this.holdsWaiting++;
+      }
       pending.set(node, (pending.get(node) ?? DirtyFlags.None) | flags);
       return;
     }
@@ -661,10 +666,21 @@ export class UiGraph {
     if (node.hold !== null) {
       return;
     }
+    this.holdsWaiting++;
     node.hold = { pending: new Map(), environment: DirtyFlags.None };
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
       setHeldBy(child, node.heldBy ?? node);
     }
+  }
+
+  /**
+   * A number that moves whenever a node is held or let go, and whenever a
+   * held subtree keeps its first mark: unchanged, each node is held, and
+   * holds marks waiting (`hold.pending`), as it was. A reader that asks
+   * that of many nodes after each frame skips a frame that left it.
+   */
+  public get holdRevision(): number {
+    return this.holdsWaiting;
   }
 
   /** Lets a held subtree go, and marks again what was marked while it was held. */
@@ -674,6 +690,7 @@ export class UiGraph {
       return;
     }
     node.hold = null;
+    this.holdsWaiting++;
     // Back to the node that holds this one, if any, else to none.
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
       setHeldBy(child, node.heldBy, true);

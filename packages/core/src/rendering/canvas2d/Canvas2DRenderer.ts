@@ -426,6 +426,11 @@ export class Canvas2DRenderer implements UiRenderer {
     return this.rasters?.pictureOf(node) ?? null;
   }
 
+  /** See `UiRenderer.pictureRevision`. */
+  pictureRevision(): number | undefined {
+    return this.rasters?.revision;
+  }
+
   /** See `UiRenderer.pictureKept`. */
   pictureKept(node: UiNode): boolean {
     return this.rasters?.has(node) ?? false;

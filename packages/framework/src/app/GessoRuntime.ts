@@ -690,6 +690,10 @@ export class GessoRuntime {
   private readonly holdHiders = new Set<UiNode>();
   /** Nodes that declare `pictureListener`, and the picture each was last told of; see `updatePictures`. */
   private readonly pictured = new Map<UiNode, number | undefined | 'gone'>();
+  /** What \`pictured\` was last read against: the renderer's \`pictureRevision\`, the graph's \`holdRevision\`, and whether a picture was loading. */
+  private picturedRevision: number | undefined = undefined;
+  private picturedHolds = -1;
+  private picturedLoading = false;
 
   constructor(options: GessoRuntimeOptions) {
     this.services = options.services ?? new ServiceRegistry();
@@ -4985,6 +4989,7 @@ export class GessoRuntime {
     if (read === undefined) {
       return;
     }
+    let found = false;
     // `pictureListener` is written with `Properties`, so only a node marked so can have just declared it.
     for (const [node, flags] of frame?.entries() ?? []) {
       if (
@@ -4993,11 +4998,33 @@ export class GessoRuntime {
         !this.pictured.has(node)
       ) {
         this.pictured.set(node, 'gone');
+        found = true;
       }
     }
     // Taken every time, so that it does not grow with nobody listening.
     const lost = this.renderer.takeLostPictures?.();
     if (this.pictured.size === 0) {
+      return;
+    }
+    // Nothing each answer below is read from moved since the last look: no picture made, let go, drawn or put out
+    // of date, nothing held or let go, nothing loading then or now. Each would be told what it was told, and a
+    // board's hundreds of frames were each asked on every frame of a spinner over it. One taken away meanwhile is
+    // forgotten on the next look.
+    const revision = this.renderer.pictureRevision?.();
+    const holds = this.graph.holdRevision;
+    const loadingNow = mediaLoadingNodes().size > 0;
+    const unchanged =
+      !found &&
+      (lost === undefined || lost.size === 0) &&
+      revision !== undefined &&
+      revision === this.picturedRevision &&
+      holds === this.picturedHolds &&
+      !loadingNow &&
+      !this.picturedLoading;
+    this.picturedRevision = revision;
+    this.picturedHolds = holds;
+    this.picturedLoading = loadingNow;
+    if (unchanged) {
       return;
     }
     let told: { tell: (state: UiPictureState) => void; state: UiPictureState }[] | undefined;

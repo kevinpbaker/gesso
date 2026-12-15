@@ -3868,6 +3868,9 @@ declare class GessoRuntime {
   private readonly hiddenHolds;
   private readonly holdHiders;
   private readonly pictured;
+  private picturedRevision;
+  private picturedHolds;
+  private picturedLoading;
   constructor(options: GessoRuntimeOptions);
   deferPatchesFrom(sources: readonly PatchSource[]): void;
   start(): void;

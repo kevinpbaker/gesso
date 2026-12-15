@@ -1725,6 +1725,7 @@ declare class UiGraph {
   readonly teardown: UiTeardown;
   private readonly dirtyNodes;
   private dirtyListener;
+  private holdsWaiting;
   private nodeRemovedListener;
   private environmentChangedListener;
   readonly root: UiNode;
@@ -1769,6 +1770,7 @@ declare class UiGraph {
   markDirty(node: UiNode, flags: DirtyFlags): void;
   hasEnvironmentDirty(): boolean;
   hold(node: UiNode): void;
+  get holdRevision(): number;
   release(node: UiNode): void;
   markDirtyById(id: NodeId, flags: DirtyFlags): void;
   clearDirty(node: UiNode): void;
@@ -4087,6 +4089,7 @@ declare class RasterCache {
   pictureOf(node: UiNode): UiKeptPicture | null;
   currentVersion(node: UiNode): number | undefined;
   takeLost(): ReadonlySet<UiNode>;
+  get revision(): number;
   has(node: UiNode): boolean;
   private fits;
   private resharpen;
@@ -4161,6 +4164,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   constructor(options: Canvas2DRendererOptions);
   pictureVersion(node: UiNode): number | undefined;
   pictureOf(node: UiNode): UiKeptPicture | null;
+  pictureRevision(): number | undefined;
   pictureKept(node: UiNode): boolean;
   takeLostPictures(): ReadonlySet<UiNode> | undefined;
   private readonly rasters;
@@ -10300,6 +10304,7 @@ interface UiRenderer {
   pictureVersion?(node: UiNode): number | undefined;
   pictureOf?(node: UiNode): UiKeptPicture | null;
   pictureKept?(node: UiNode): boolean;
+  pictureRevision?(): number | undefined;
   takeLostPictures?(): ReadonlySet<UiNode> | undefined;
   surfaceMoving?(id: string, moving: boolean): void;
   surfaceReset?(): void;
