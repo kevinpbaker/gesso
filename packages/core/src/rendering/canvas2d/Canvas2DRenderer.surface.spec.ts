@@ -28,6 +28,9 @@ describe('surfaceLive', () => {
   let surface: CanvasSurface;
   let root: UiNode;
   let frameId: number;
+  let host: FakeCanvasHost;
+  /** Every OffscreenCanvas made, in order: tiles, and what a backdrop blur copies into. */
+  let canvases: { width: number; height: number; tile: boolean; getContext(): RecordingCanvasContext }[];
   const constraints = Constraints.tight(400, 300);
 
   function box(id: string, color: string | null): UiNode {
@@ -50,18 +53,26 @@ describe('surfaceLive', () => {
 
   beforeEach(() => {
     // Tiles are painted on OffscreenCanvases, each bitmap remembering what painted it.
+    canvases = [];
     vi.stubGlobal(
       'OffscreenCanvas',
       class {
         private readonly context = new RecordingCanvasContext({ transform: true });
+        /** Whether a tile was painted on it: it sent the page a bitmap. */
+        tile = false;
         constructor(
           public width: number,
           public height: number
-        ) {}
+        ) {
+          // A context knows its canvas and has filters, as a browser's does.
+          Object.assign(this.context, { canvas: this, filter: 'none' });
+          canvases.push(this);
+        }
         getContext(): RecordingCanvasContext {
           return this.context;
         }
         transferToImageBitmap(): object {
+          this.tile = true;
           const bitmap = {};
           painted.set(bitmap, this.context.calls.splice(0));
           return bitmap;
@@ -73,7 +84,8 @@ describe('surfaceLive', () => {
     // As the runtime wires it: a node taken out is a move from where it was.
     graph.setNodeRemovedListener((node, parent) => engine.detachNode(node, parent));
     context = new RecordingCanvasContext({ transform: true });
-    surface = new CanvasSurface(new FakeCanvasHost(context));
+    host = new FakeCanvasHost(context);
+    surface = new CanvasSurface(host);
     surface.setLogicalSize(400, 300, 1);
     // The live tiles' own specs; the display lists that replace them have theirs below.
     renderer = new Canvas2DRenderer({ surface, textCache: false, scrollLayers: false, liveDisplayLists: false });
@@ -300,6 +312,31 @@ describe('surfaceLive', () => {
       .find(call => call.name === 'setTransform');
     expect(transform?.args).toEqual([2, 0, 0, 2, 0, 0]);
     expect(tile.calls[fill]).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
+  });
+
+  it('blurs what the tile holds behind a frosted box, not what the canvas shows', () => {
+    // A scrim over the frame, inside the content: what lies behind it is
+    // the frame, painted into the same tile before it. The canvas under
+    // the board holds the app around it (its panels), which the content
+    // never shows through.
+    const scrim = box('scrim', 'rgba(0, 0, 0, 0.6)');
+    scrim.setProperty('backdropBlur', 2);
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, scrim);
+    // As the builder marks a parent it put a child in.
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    const tiles = sent().filter(tile => !tile.live);
+    expect(tiles.some(tile => filled(tile.calls, 'rgba(0, 0, 0, 0.6)'))).toBe(true);
+    // The blur drawn into the tile is read back from it, not from the canvas.
+    const tile = canvases.find(canvas => canvas.tile)!;
+    const scratches = canvases.filter(canvas => !canvas.tile).map(canvas => canvas.getContext());
+    const reads = scratches
+      .flatMap(each => each.calls.filter(call => call.name === 'drawImage'))
+      .map(call => call.args[0]);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter(from => from === host)).toEqual([]);
+    expect(reads).toContain(tile);
   });
 
   it('paints only the live tiles again when the live subtree changes', () => {

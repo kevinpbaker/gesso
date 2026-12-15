@@ -3955,14 +3955,16 @@ export class Canvas2DRenderer implements UiRenderer {
    * pixel of it; the copy is only the part the blur reads.
    *
    * Read from the canvas being drawn into: the surface, or inside an
-   * opacity group, a scroll layer or a kept subtree that one's own
-   * canvas, which holds what of it was drawn before the node (a scrim
-   * over a scrolled page blurs the page under it). What lies under such
-   * a canvas, outside its subtree, is not in it and is not blurred. A
-   * context that only records, to be drawn later, has no pixels to
-   * read, and one without filters cannot blur: in either case the node
-   * is drawn as it would be without the property, over a backdrop left
-   * sharp.
+   * opacity group, a scroll layer, a kept subtree or a surface's tile
+   * that one's own canvas, which holds what of it was drawn before the
+   * node (a scrim over a scrolled page blurs the page under it; one over
+   * a frame on a board blurs the frame, not the app around the board).
+   * What lies under such a canvas, outside its subtree, is not in it and
+   * is not blurred: a tile holds its own square, so a blur at its edge
+   * reads no further than the edge. A context that only records, to be
+   * drawn later, has no pixels to read, and one without filters cannot
+   * blur: in either case the node is drawn as it would be without the
+   * property, over a backdrop left sharp.
    *
    * What it drew depends on pixels other nodes drew, which a partial
    * frame may not redraw before it, so the area is noted to be drawn
@@ -3970,7 +3972,9 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private paintBackdrop(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
     const source =
-      this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 ? canvasDrawnInto(ctx) : this.surface.host;
+      this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 || this.tileMode
+        ? canvasDrawnInto(ctx)
+        : this.surface.host;
     const m = source === null ? undefined : ctx.getTransform?.();
     if (source === null || m === undefined || ctx.filter === undefined) {
       return;
