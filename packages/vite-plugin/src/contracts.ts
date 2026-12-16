@@ -250,6 +250,16 @@ function importPath(fromDir: string, file: string): string {
  */
 export class ContractReader {
   private api: TsApi.API | null = null;
+  /**
+   * The snapshot the last read was answered from, the only one kept.
+   * Each holds its programs open in the checker, and on this side every
+   * symbol and type it handed out, until it is disposed: a catalog read
+   * takes one for each file it reads. Kept, a run of saves, each read
+   * again, took the checker's process from 1.6 to 2.9 GB in 4 saves, and
+   * the dev server's heap from 125 to 625 MB in 8, until the idle close
+   * (`idleMs`) gave it all back.
+   */
+  private current: TsApi.Snapshot | null = null;
   private readonly changed = new Set<string>();
   private readonly created = new Set<string>();
   private readonly deleted = new Set<string>();
@@ -306,18 +316,36 @@ export class ContractReader {
       // changed while none ran is already in what it reads.
       this.takeChanges();
       this.api = new this.ts.API({ cwd: this.cwd, ...(this.fs === undefined ? {} : { fs: this.fs }) });
-      return this.api.updateSnapshot(request);
+      return this.keep(this.api.updateSnapshot(request));
     }
     const api = this.api;
     try {
-      return api.updateSnapshot({ ...request, fileChanges: this.takeChanges() });
+      return this.keep(api.updateSnapshot({ ...request, fileChanges: this.takeChanges() }));
     } catch {
+      // Closing the checker disposes every snapshot it gave.
+      this.current = null;
       api.close();
       this.configs.clear();
       const fresh = (this.api = new this.ts.API({ cwd: this.cwd, ...(this.fs === undefined ? {} : { fs: this.fs }) }));
       const { fileChanges: _changes, ...rest } = request;
-      return fresh.updateSnapshot(rest);
+      return this.keep(fresh.updateSnapshot(rest));
     }
+  }
+
+  /**
+   * Keeps `next` as the snapshot reads are answered from, and disposes
+   * the one before it. Disposed after the new one is taken, so the
+   * checker carries what did not change from one to the other. Nothing
+   * from a snapshot outlives the read that took it: every reading is
+   * described into plain data before the next snapshot is asked for.
+   */
+  private keep(next: TsApi.Snapshot): TsApi.Snapshot {
+    const was = this.current;
+    this.current = next;
+    if (was !== null && was !== next) {
+      was.dispose();
+    }
+    return next;
   }
 
   /** What changed since the last snapshot, emptied for the next. */
@@ -502,6 +530,7 @@ export class ContractReader {
     }
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
+      this.current = null;
       this.api?.close();
       this.api = null;
       // A new checker has no project open: each is found again.
@@ -516,6 +545,7 @@ export class ContractReader {
       clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
+    this.current = null;
     this.api?.close();
     this.api = null;
   }

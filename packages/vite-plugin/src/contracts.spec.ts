@@ -458,6 +458,32 @@ describe('a contract, read by the checker', () => {
     }
   });
 
+  it('keeps only the snapshot of the last read: the ones before are disposed', () => {
+    const taken: ts.Snapshot[] = [];
+    class Counted extends ts.API {
+      override updateSnapshot(params?: Parameters<ts.API['updateSnapshot']>[0]): ts.Snapshot {
+        const snapshot = super.updateSnapshot(params);
+        taken.push(snapshot);
+        return snapshot;
+      }
+    }
+    const counted = new ContractReader({ ...ts, API: Counted } as typeof ts, dir, memory);
+    try {
+      const file = `${dir}/counter.ts`;
+      files.set(file, LEGACY);
+      for (let read = 0; read < 3; read++) {
+        counted.invalidate(file);
+        expect(counted.read(file).channels.has('Counter')).toBe(true);
+        expect(counted.readComponents(`${dir}/library.ts`).components.has('Pill')).toBe(true);
+      }
+      expect(taken.length).toBeGreaterThan(3);
+      expect(taken.filter(snapshot => !snapshot.isDisposed())).toEqual([taken.at(-1)]);
+    } finally {
+      counted.close();
+    }
+    expect(taken.every(snapshot => snapshot.isDisposed())).toBe(true);
+  });
+
   it('sees an edit once it is told the file changed', () => {
     const file = `${dir}/counter.ts`;
     files.set(file, LEGACY.replace('dark: boolean;', 'dark: boolean;\n  label: string;'));
