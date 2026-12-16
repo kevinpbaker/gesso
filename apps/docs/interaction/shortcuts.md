@@ -109,6 +109,10 @@ Command still means something else, so `Mod+/` stays its own shortcut.
 
 Letters keep their Shift, which is what tells `Shift+L` from `l`.
 
+So do `[`, `]` and `\`, when both shortcuts are registered: `Mod+]` and
+`Mod+Shift+]` are two shortcuts. The second also matches the `}` that
+Shift types on that key.
+
 ## Scope
 
 ```ts

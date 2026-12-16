@@ -110,6 +110,74 @@ describe('UiShortcutRegistry', () => {
     expect(fit).toHaveBeenCalledTimes(2);
   });
 
+  describe('a symbol written with Shift', () => {
+    /** Bring forward and bring to front, as a design tool binds them, in either order. */
+    const layerOrder = (front: 'first' | 'last' = 'last') => {
+      const registry = new UiShortcutRegistry();
+      const ran: string[] = [];
+      const add = (keys: string, name: string) =>
+        registry.register({ keys, label: name, run: () => void ran.push(name) });
+      if (front === 'first') add('Mod+Shift+]', 'front');
+      add('Mod+]', 'forward');
+      add('Mod+[', 'backward');
+      if (front === 'last') add('Mod+Shift+]', 'front');
+      add('Mod+Shift+[', 'back');
+      return { registry, ran };
+    };
+
+    it('matches what Shift types on its key', () => {
+      const { registry, ran } = layerOrder();
+      const held = mods({ ctrl: true, shift: true });
+
+      expect(registry.handleKey('}', held, null, 'BracketRight')).toBe(true);
+      expect(registry.handleKey('{', held, null, 'BracketLeft')).toBe(true);
+      // A Japanese keyboard has `]` and `}` on another key.
+      expect(registry.handleKey('}', held, null, 'Backslash')).toBe(true);
+      expect(ran).toEqual(['front', 'back', 'front']);
+    });
+
+    it('leaves the same key without Shift to its own shortcut', () => {
+      const { registry, ran } = layerOrder('first');
+
+      registry.handleKey(']', mods({ meta: true }), null, 'BracketRight');
+      registry.handleKey('[', mods({ ctrl: true }), null, 'BracketLeft');
+      expect(ran).toEqual(['forward', 'backward']);
+    });
+
+    it('is the one to run where the press reports the symbol without its Shift, as a Mac can with Command', () => {
+      for (const front of ['first', 'last'] as const) {
+        const { registry, ran } = layerOrder(front);
+        registry.handleKey(']', mods({ meta: true, shift: true }), null, 'BracketRight');
+        expect(ran).toEqual(['front']);
+      }
+    });
+
+    it('does not take a symbol its layout types with Shift, or with no Shift', () => {
+      // A Latin American keyboard: `}` with nothing held, `]` with Shift, both on the Backslash key.
+      const { registry, ran } = layerOrder();
+
+      registry.handleKey(']', mods({ ctrl: true, shift: true }), null, 'Backslash');
+      expect(ran).toEqual(['forward']);
+      expect(registry.handleKey('}', mods({ ctrl: true }), null, 'Backslash')).toBe(false);
+    });
+
+    it('does not run over a shortcut of a higher priority', () => {
+      const { registry, ran } = layerOrder();
+      registry.register({ keys: 'Mod+]', label: 'Drawing', priority: 6, run: () => void ran.push('drawing') });
+
+      registry.handleKey(']', mods({ meta: true, shift: true }), null, 'BracketRight');
+      expect(ran).toEqual(['drawing']);
+    });
+
+    it('does not guess at other punctuation, which layouts pair differently', () => {
+      const registry = new UiShortcutRegistry();
+      registry.register({ keys: 'Mod+Shift+;', label: 'Semicolon', run: vi.fn() });
+
+      // Shift and the full stop on a German keyboard.
+      expect(registry.handleKey(':', mods({ ctrl: true, shift: true }), null, 'Period')).toBe(false);
+    });
+  });
+
   it('unregisters when the returned function is called', () => {
     const registry = new UiShortcutRegistry();
     const run = vi.fn();

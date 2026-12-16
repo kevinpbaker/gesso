@@ -220,7 +220,7 @@ export class UiShortcutRegistry {
       }
       if (binding.steps.length === sequence.length) {
         this.pending = [];
-        binding.run();
+        this.agreeingOnShift(binding, sequence, focused).run();
         return true;
       }
       prefixed = true;
@@ -235,6 +235,34 @@ export class UiShortcutRegistry {
     }
     this.pending = [];
     return false;
+  }
+
+  /**
+   * The binding to run for a press `first` took: itself, or one of the
+   * same rank that agrees with the press on Shift, where `first` does not.
+   *
+   * Shift is not asked about for a symbol, so `Mod+]` and `Mod+Shift+]`
+   * both match a `]`. A browser can report Command+Shift+] as `]`, as
+   * on a Mac, and the one registered first ran for either press.
+   */
+  private agreeingOnShift(
+    first: UiShortcutBinding,
+    sequence: readonly UiShortcutStep[],
+    focused: UiNode | null
+  ): UiShortcutBinding {
+    const last = sequence.length - 1;
+    const press = sequence[last]!;
+    if (first.steps[last]!.shift === press.shift || (press.shift && !isShiftedUsKey(press))) {
+      return first;
+    }
+    const agreeing = this.active(focused).find(
+      binding =>
+        binding.steps.length === sequence.length &&
+        binding.steps[last]!.shift === press.shift &&
+        rank(binding, focused) === rank(first, focused) &&
+        matchesPrefix(binding.steps, sequence)
+    );
+    return agreeing ?? first;
   }
 
   private platform: EditingPlatform | null = null;
@@ -449,7 +477,7 @@ function matchesPrefix(steps: readonly UiShortcutStep[], sequence: readonly UiSh
 }
 
 function sameStep(want: UiShortcutStep, got: UiShortcutStep): boolean {
-  if (want.key !== got.key && !shiftedDigit(want, got)) {
+  if (want.key !== got.key && !shiftedDigit(want, got) && !shiftedSymbol(want, got)) {
     return false;
   }
   if (isSymbol(want.key)) {
@@ -481,6 +509,35 @@ function sameStep(want: UiShortcutStep, got: UiShortcutStep): boolean {
  */
 function shiftedDigit(want: UiShortcutStep, got: UiShortcutStep): boolean {
   return want.shift && got.shift && /^[0-9]$/.test(want.key) && got.code === `Digit${want.key}`;
+}
+
+/**
+ * What Shift types on the keys whose two characters are a pair on every
+ * layout that types the second with Shift. Other punctuation is not here:
+ * `:` is Shift+; on a US keyboard and Shift+. on a German one, so there
+ * the character does not say which key was pressed.
+ */
+const SHIFTED_SYMBOLS: Readonly<Record<string, string>> = { '[': '{', ']': '}', '\\': '|' };
+
+/**
+ * A symbol written with Shift, pressed: `Mod+Shift+]`, as a design tool's
+ * "bring to front" is written, types `}`. On a layout where `}` takes no
+ * Shift, or takes AltGr, it is not that press.
+ */
+function shiftedSymbol(want: UiShortcutStep, got: UiShortcutStep): boolean {
+  return want.shift && got.shift && SHIFTED_SYMBOLS[want.key] === got.key;
+}
+
+/** Where a US keyboard has the keys of `SHIFTED_SYMBOLS`, in the DOM's `code` vocabulary. */
+const US_KEYS: Readonly<Record<string, string>> = { '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash' };
+
+/**
+ * Whether a press is Shift and a US keyboard's own key for the symbol it
+ * reports, so Shift was held on purpose. A Latin American keyboard types
+ * `]` with Shift, on another key: there Shift is how the symbol is typed.
+ */
+function isShiftedUsKey(got: UiShortcutStep): boolean {
+  return got.shift && got.code !== undefined && US_KEYS[got.key] === got.code;
 }
 
 /**
