@@ -1136,10 +1136,9 @@ export class RasterCache {
     markKept(entry);
     this.stats.drawn++;
     if (!kept) {
-      entry.directUntil = this.frame + DIRECT_FRAMES;
-      entry.directUntilMs = this.clock() + DIRECT_MS;
-      this.want(entry.directUntilMs, node);
-      entry.stale = true;
+      this.declined(entry, node);
+    } else {
+      entry.declines = 0;
     }
     return entry;
   }
@@ -1254,11 +1253,25 @@ export class RasterCache {
     markKept(entry);
     if (!kept) {
       // Something in it now follows the clock or lifts out of it: as \`redraw\` does.
-      entry.directUntil = this.frame + DIRECT_FRAMES;
-      entry.directUntilMs = this.clock() + DIRECT_MS;
-      this.want(entry.directUntilMs);
-      entry.stale = true;
+      this.declined(entry);
     }
+  }
+
+  /**
+   * What it drew cannot be kept (something in it follows the clock, a
+   * playing video say, or lifts out of it): drawn directly for a while,
+   * then kept again if it can be. Each time running it cannot, the while
+   * is twice as long, up to 8 s (\`DECLINE_DOUBLINGS\`): a frame with a video
+   * playing was drawn whole and sent to the page every second, for
+   * nothing, and its layer taken off the page again.
+   */
+  private declined(entry: Raster, node?: UiNode): void {
+    const times = Math.pow(2, Math.min(entry.declines, DECLINE_DOUBLINGS));
+    entry.declines++;
+    entry.directUntil = this.frame + DIRECT_FRAMES * times;
+    entry.directUntilMs = this.clock() + DIRECT_MS * times;
+    this.want(entry.directUntilMs, node);
+    entry.stale = true;
   }
 
   /** Makes room for `needed` more pixels, letting go of what was drawn least recently; false when it cannot. */
@@ -1396,6 +1409,8 @@ class Raster implements KeptRaster {
   used = 0;
   changedAt = 0;
   churn = 0;
+  /** How many times running what it drew could not be kept (\`RasterCache.declined\`). */
+  declines = 0;
   directUntil = 0;
   /** When, on the cache's clock, it is drawn directly no longer, whatever the frames. */
   directUntilMs = 0;
@@ -1785,3 +1800,5 @@ const CHURN_LIMIT = 3;
 const DIRECT_FRAMES = 60;
 /** At most this long, in milliseconds, so a board that goes still draws it kept again. */
 const DIRECT_MS = 1000;
+/** How many times running a subtree that cannot be kept waits twice as long to be tried again: at most 8 s. */
+const DECLINE_DOUBLINGS = 3;

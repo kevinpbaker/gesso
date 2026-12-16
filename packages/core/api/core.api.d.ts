@@ -4100,6 +4100,7 @@ declare class RasterCache {
   private redraw;
   private partsOf;
   private repair;
+  private declined;
   private make;
   private drop;
 }
@@ -4215,6 +4216,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly uncutLayers;
   private readonly cutsDue;
   private tilesStale;
+  private readonly layersHiding;
+  private readonly layersHeldInTiles;
   private readonly layersOnly;
   private fills;
   private readonly layerMovesDue;
@@ -4274,6 +4277,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private noteLayer;
   private fadeOutLayers;
   private hideLayer;
+  private handOffHidden;
+  private releaseTileHolds;
   private pendingSurfaces;
   private surfaceOf;
   private renderSurfaceTiles;

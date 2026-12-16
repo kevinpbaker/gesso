@@ -344,6 +344,40 @@ describe('kept subtrees (rasterize)', () => {
     }
   });
 
+  it('tries a frame that cannot be kept again after twice as long each time running, up to 8 s, and a second once kept', () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      camera(1);
+      frame();
+      /** Draws a tenth of a second at a time for so long; the seconds at which it tried to keep the frame. */
+      const tries = (seconds: number): number[] => {
+        const at: number[] = [];
+        for (let k = 0; k < seconds * 10; k++) {
+          vi.advanceTimersByTime(100);
+          graph.markDirty(root, DirtyFlags.Paint);
+          frame();
+          if (keptFills() > 0) {
+            at.push(k / 10);
+          }
+        }
+        return at;
+      };
+      const gaps = (at: number[]) => at.slice(1).map((time, i) => Math.round(time - at[i]!));
+      // A video plays in it: what it draws follows the clock.
+      set(swatches[0]!, 'video', { frame: { width: 16, height: 9, close() {} }, version: 1, width: 16, height: 9 });
+      expect(gaps(tries(30))).toEqual([1, 2, 4, 8, 8]);
+      // It stops, and the frame is kept once it is next tried.
+      set(swatches[0]!, 'video', undefined);
+      tries(9);
+      expect(renderer.pictureVersion(frames[0]!)).toBeGreaterThan(0);
+      // It plays again: tried again after a second.
+      set(swatches[0]!, 'video', { frame: { width: 16, height: 9, close() {} }, version: 2, width: 16, height: 9 });
+      expect(gaps(tries(4))).toEqual([1, 2]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('draws directly a frame too large to keep at the scale it is drawn at', () => {
     camera(100);
     frame();

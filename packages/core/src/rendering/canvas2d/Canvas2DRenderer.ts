@@ -588,6 +588,14 @@ export class Canvas2DRenderer implements UiRenderer {
   /** A layer turned to drawing directly: every tile is painted again, with it. */
   private tilesStale = false;
   /**
+   * Layers turned to drawing directly that the page still shows, until
+   * their tiles are in (\`handOffHidden\`): where the page shows each, and
+   * where it lies now.
+   */
+  private readonly layersHiding = new Map<UiNode, { readonly layer: SentLayer; readonly under: readonly ContentRect[] }>();
+  /** Layers kept again that the tiles still draw, until \`tilesHoldUntil\` (\`releaseTileHolds\`). */
+  private readonly layersHeldInTiles = new Set<UiNode>();
+  /**
    * Nodes that held only layers when last changed (see \`movesOnlyLayers\`):
    * a change to one moves pictures the page holds, and nothing on a tile.
    */
@@ -1555,7 +1563,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         return;
       }
-      if (!layer.hidden) {
+      if (!layer.hidden && !((layer.tilesHoldUntil ?? 0) > 0)) {
         this.cutOutLayer(ctx, node, rec);
         return;
       }
@@ -1948,7 +1956,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return true;
     }
     if (!kept) {
-      this.hideLayer(node, surface);
+      this.hideLayer(node, surface, context.layout);
       return false;
     }
     const m = ctx.getTransform!();
@@ -2145,6 +2153,12 @@ export class Canvas2DRenderer implements UiRenderer {
     layer.width = width;
     layer.height = height;
     layer.cut = cut;
+    if (layer.hidden && layer.version !== -1 && layer.at !== null) {
+      // Drawn on the tiles until now: they go on drawing it while its pixels reach the page, which puts tiles up before
+      // layers. Cut out of them at once, it showed nothing there until its bands were up.
+      layer.tilesHoldUntil = performance.now() + SHOWN_HANDOFF_MS;
+      this.layersHeldInTiles.add(node);
+    }
     layer.hidden = false;
     if (bands !== null && bands.length > 0) {
       // The place goes with the first band, and the page applies it with the last.
@@ -2225,8 +2239,16 @@ export class Canvas2DRenderer implements UiRenderer {
     }
   }
 
-  /** A layer drawn directly instead, on the tiles; those already painted without it are painted again. */
-  private hideLayer(node: UiNode, surface: string): void {
+  /**
+   * A layer drawn directly instead, on the tiles: those under it are
+   * painted again, with it. The page shows the layer until they are all
+   * in (\`handOffHidden\`), so the frame is never blank while they come.
+   *
+   * Hidden at once, a frame with a playing video in it (kept, sent, then
+   * drawn directly again, each second) showed nothing where it lay for
+   * the frame or two its tiles took: in WebKit, 300 ms, over and over.
+   */
+  private hideLayer(node: UiNode, surface: string, layout: LayoutReader): void {
     const layer = this.surfaceLayers.get(node);
     if (layer === undefined) {
       this.surfaceLayers.set(node, {
@@ -2248,12 +2270,82 @@ export class Canvas2DRenderer implements UiRenderer {
       this.tilesStale = true;
     } else if (!layer.hidden) {
       layer.hidden = true;
-      this.tilesStale = true;
-      this.pendingSurfaces().layers.push({
-        id: layer.id,
-        surface,
-        hidden: true
-      });
+      layer.tilesHoldUntil = 0;
+      this.layersHeldInTiles.delete(node);
+      const content = this.surfaceContents.get(surface)?.node;
+      const now = content == null ? null : contentRect(node, content, layout);
+      if (layer.version === -1 || layer.at === null || now == null) {
+        // Never on the page, or where it lies cannot be said: every tile, and hidden now.
+        this.tilesStale = true;
+        this.pendingSurfaces().layers.push({ id: layer.id, surface, hidden: true });
+        return;
+      }
+      // Where the page shows it, and where it lies now, should it have moved since.
+      this.repaintTilesAt(surface, layer.at);
+      if (!sameRect(now, layer.at)) {
+        this.repaintTilesAt(surface, now);
+      }
+      this.layersHiding.set(node, { layer, under: [layer.at, now] });
+    }
+  }
+
+  /**
+   * Hides on the page the layers drawn directly whose tiles are all in
+   * where they lie (\`hideLayer\`). The tiles are drawn over the layers, so
+   * each one painted with the content takes the layer's place there, and
+   * one not painted yet still shows the layer under it.
+   */
+  private handOffHidden(surface: string, camera: SurfaceMatrix): void {
+    if (this.layersHiding.size === 0) {
+      return;
+    }
+    const set = this.surfaceTiles.get(surface);
+    for (const [node, hiding] of this.layersHiding) {
+      const { layer } = hiding;
+      if (layer.surface !== surface) {
+        continue;
+      }
+      if (this.surfaceLayers.get(node) !== layer || !layer.hidden) {
+        // Kept again, and shown as it is now, or let go of: the page has what it should.
+        this.layersHiding.delete(node);
+        continue;
+      }
+      if (set !== undefined && hiding.under.some(rect => tilesDue(set, rect, camera))) {
+        continue;
+      }
+      this.layersHiding.delete(node);
+      this.pendingSurfaces().layers.push({ id: layer.id, surface, hidden: true });
+    }
+  }
+
+  /**
+   * Cuts out of a surface's tiles the layers kept again whose hold has
+   * ended (\`tilesHoldUntil\`): by then the page has their pixels. A frame
+   * is asked for while one is held.
+   */
+  private releaseTileHolds(surface: string): void {
+    if (this.layersHeldInTiles.size === 0) {
+      return;
+    }
+    const now = performance.now();
+    for (const node of this.layersHeldInTiles) {
+      const layer = this.surfaceLayers.get(node);
+      if (layer === undefined || layer.hidden || !((layer.tilesHoldUntil ?? 0) > 0)) {
+        this.layersHeldInTiles.delete(node);
+        continue;
+      }
+      if (layer.surface !== surface) {
+        continue;
+      }
+      if (layer.tilesHoldUntil! > now) {
+        this.tilesWanted = true;
+        continue;
+      }
+      layer.tilesHoldUntil = 0;
+      this.layersHeldInTiles.delete(node);
+      if (layer.at !== null) {
+        this.repaintTilesAt(surface, layer.at);
+      }
     }
   }
 
@@ -2312,6 +2404,7 @@ export class Canvas2DRenderer implements UiRenderer {
         // Painted whole from what they are now, whatever was seen of them before.
         this.fills = new WeakMap();
       }
+      this.releaseTileHolds(id);
       const cuts = this.cutsDue.get(id);
       this.cutsDue.delete(id);
       this.renderTileSet(
@@ -2321,6 +2414,7 @@ export class Canvas2DRenderer implements UiRenderer {
         view,
         changed === 'all' || cuts === undefined ? changed : [...changed, ...cuts]
       );
+      this.handOffHidden(id, camera);
       const roots = this.liveRoots(id, node, context);
       if (!this.renderLiveList(id, node, context, roots)) {
         const ink = this.liveInk(id, node, context, roots);
@@ -3577,6 +3671,8 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const layer of this.surfaceLayers.values()) {
       layer.version = -1;
     }
+    this.layersHiding.clear();
+    this.layersHeldInTiles.clear();
     this.leftLayers.clear();
     for (const set of [...this.surfaceTiles.values(), ...this.surfaceLiveTiles.values()]) {
       this.dropTiles(set);
@@ -5390,6 +5486,26 @@ const FLOOR_QUIET_MS = 300;
 /** Past this many old tiles kept, the oldest level's go first. */
 const OUTGOING_LIMIT = 512;
 
+/** Whether a tile of the set, in view, where \`rect\` lies is still to be painted (\`handOffHidden\`). */
+function tilesDue(set: SurfaceTileSet, rect: ContentRect, origin: TileOrigin): boolean {
+  const span = TILE / set.level;
+  for (const tile of set.tiles.values()) {
+    if (!tile.stale && tile.dirty === null) {
+      continue;
+    }
+    const left = tile.ix * span + origin.originX;
+    const top = tile.iy * span + origin.originY;
+    if (left < rect.right && rect.left < left + span && top < rect.bottom && rect.top < top + span) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sameRect(a: ContentRect, b: ContentRect): boolean {
+  return near(a.left, b.left) && near(a.top, b.top) && near(a.right, b.right) && near(a.bottom, b.bottom);
+}
+
 /** Whether a tile of an old level still shows somewhere on a tile of the set's level. */
 function oldTileUnder(set: SurfaceTileSet, tile: SurfaceTile): boolean {
   const span = TILE / set.level;
@@ -5411,6 +5527,13 @@ function oldTileUnder(set: SurfaceTileSet, tile: SurfaceTile): boolean {
   }
   return false;
 }
+
+/**
+ * How long the tiles go on drawing a layer kept again after it was drawn
+ * directly (\`SentLayer.tilesHoldUntil\`): long enough for the page to put
+ * its bands up, a few of its frames.
+ */
+const SHOWN_HANDOFF_MS = 250;
 
 /**
  * How many tiles a frame paints while the camera moves or tiles of an old level still show, and for how long
@@ -6132,6 +6255,12 @@ interface SentLayer {
   clip: LayerClip | null;
   /** Where it is painted among its surface's layers, as last sent (\`SurfaceLayerUpdate.order\`); -1 before it is first ranked. */
   order: number;
+  /**
+   * Kept again after it was drawn directly: until when, on
+   * \`performance.now\`'s clock, the tiles still draw it, over the layer
+   * on its way to the page (\`releaseTileHolds\`); 0 when they do not.
+   */
+  tilesHoldUntil?: number;
 }
 
 /** A layer's clip, in its surface's units; see \`SurfaceLayerUpdate.clip\`. */
