@@ -97,3 +97,16 @@ export function edgeDashes(
   }
   return { pieces, round };
 }
+
+/**
+ * A width per side, in pixels, for the sides that have one: the edges
+ * `borders()` draws, written by it to `borderEdges`. `reserveBorder`
+ * lays the content in by each one; a side without one takes
+ * `borderWidth`.
+ */
+export interface UiBorderEdges {
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
+  readonly left?: number;
+}

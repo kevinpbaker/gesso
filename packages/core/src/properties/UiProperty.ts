@@ -9,7 +9,7 @@ import { defineProperty, type UiPropertyDefinition } from './UiPropertyDefinitio
 import type { UiEnvironmentKey, UiProvision } from '../environment/UiEnvironmentKey';
 import { UiBasicColors, colorValuesEqual } from './UiColor';
 import { UiBorderRadiuses, borderRadiusValuesEqual } from './UiBorderRadius';
-import type { UiBorderStyle } from './UiBorderStyle';
+import type { UiBorderEdges, UiBorderStyle } from './UiBorderStyle';
 import type { UiBoxShadows } from './UiBoxShadow';
 import { boxShadowValuesEqual } from './UiBoxShadow';
 import type { UiGradient } from './UiGradient';
@@ -1020,10 +1020,24 @@ export const UiProperties = {
    * laid out inside it, `borderWidth` in from each side on top of the
    * padding, so a child's background or a picture no longer paints
    * over the border. Off by default, where a border is paint alone and
-   * a card that wants its edge visible needs `padding={1}` for it.
+   * a card that wants its edge visible needs `padding={1}` for it. The
+   * edges `borders()` draws take room too, each on its own side
+   * (`borderEdges`), as CSS's `border-bottom` does.
    */
   reserveBorder: defineProperty<boolean | undefined>({
     name: 'reserveBorder',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L
+  }),
+
+  /**
+   * The width of each edge `borders()` draws, written by it: what
+   * `reserveBorder` lays the content in from, side by side. A side
+   * without one takes `borderWidth`. Not set by hand.
+   */
+  borderEdges: defineProperty<UiBorderEdges | undefined>({
+    name: 'borderEdges',
     defaultValue: undefined,
     inherited: false,
     affects: L

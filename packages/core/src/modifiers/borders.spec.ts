@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { Box } from '../composition/UiComponents';
+import { Box, Column, Row } from '../composition/UiComponents';
+import { percent } from '../layout/UiLength';
+import { Constraints } from '../layout/LayoutTypes';
+import { RenderHarness } from '../rendering/RenderTestUtils';
 import { UiGraph } from '../graph/UiGraph';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
 import { decorationRect, type DecorationShape } from '../rendering/Decorations';
@@ -104,5 +107,59 @@ describe('borders', () => {
     expect(left).toMatchObject({ dashes: { style: 'dashed', along: 'y' } });
     const [solid] = shapesOf(borders({ bottom: 1 }));
     expect(solid).not.toHaveProperty('dashes');
+  });
+
+  it('takes room with reserveBorder, as a CSS border-bottom does: the content sits above it', () => {
+    const harness = new RenderHarness();
+    new UiGraphBuilder(harness.graph).reconcileChildren(harness.graph.root, [
+      Row(
+        { key: 'row', width: 200, height: 39, reserveBorder: true, modifiers: [borders({ bottom: 2, left: 1 })] },
+        Box({ key: 'cell', width: 50, height: percent(100) })
+      ) as UiChild
+    ]);
+    harness.layout(harness.graph.root, Constraints.loose(800, 600));
+    const cell = harness.graph.root.firstChild!.firstChild!;
+    expect(harness.box(cell)).toMatchObject({ x: 1, y: 0, height: 37 });
+  });
+
+  it('is not covered by a child that fills the box: the edge shows on a render', () => {
+    // A table's title row: CSS `border-bottom: 2px` under header cells with their own background.
+    const harness = new RenderHarness();
+    new UiGraphBuilder(harness.graph).reconcileChildren(harness.graph.root, [
+      Column(
+        { key: 'table', width: 200 },
+        Row(
+          {
+            key: 'titles',
+            width: percent(100),
+            height: 39,
+            reserveBorder: true,
+            backgroundColor: '#ffffff',
+            modifiers: [borders({ bottom: 2, color: '#ff0000' })]
+          },
+          Box({ key: 'name', width: 100, height: percent(100), backgroundColor: '#0000ff' }),
+          Box({ key: 'brand', width: 100, height: percent(100), backgroundColor: '#0000ff' })
+        )
+      ) as UiChild
+    ]);
+    harness.layout(harness.graph.root, Constraints.tight(800, 600));
+    harness.render(harness.graph.root);
+    // Each fill with the colour it was drawn in, in paint order.
+    const fills: { color: unknown; rect: number[] }[] = [];
+    let color: unknown;
+    for (const call of harness.context.calls) {
+      if (call.name === 'set:fillStyle') {
+        color = call.args[0];
+      } else if (call.name === 'fillRect') {
+        fills.push({ color, rect: call.args as number[] });
+      }
+    }
+    const edge = fills.findIndex(fill => fill.color === '#f00');
+    expect(fills[edge]?.rect).toEqual([0, 37, 200, 2]);
+    // Nothing painted after the edge covers any of it.
+    const covers = fills
+      .slice(edge + 1)
+      .filter(({ rect: [x, y, width, height] }) => x! < 200 && x! + width! > 0 && y! < 39 && y! + height! > 37);
+    expect(covers).toEqual([]);
   });
 });

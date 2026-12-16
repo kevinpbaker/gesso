@@ -310,7 +310,11 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   reserveBorder: {
     group: 'Spacing',
-    note: 'The border takes room, as a CSS border does: content is laid out `borderWidth` in from each side, on top of the padding.'
+    note: 'The border takes room, as a CSS border does: content is laid out `borderWidth` in from each side, on top of the padding. The edges the `borders()` modifier draws take room too, each on its own side, as CSS `border-bottom` does: a header cell with its own background then stands above the rule instead of painting over it.'
+  },
+  borderEdges: {
+    group: 'Spacing',
+    note: 'The width of each edge `borders()` draws, written by the modifier, not by hand: what `reserveBorder` lays the content in from. A side without one takes `borderWidth`.'
   },
   borderRadius: {
     group: 'Paint',

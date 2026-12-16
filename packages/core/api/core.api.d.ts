@@ -990,6 +990,12 @@ declare function edgeDashes(length: number, thickness: number, style: 'dashed' |
   readonly pieces: readonly EdgeDash[];
   readonly round: boolean;
 };
+interface UiBorderEdges {
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
+  readonly left?: number;
+}
 interface UiFitText {
   readonly maxWidth?: number;
   readonly maxHeight?: number;
@@ -1447,6 +1453,7 @@ declare const UiProperties: {
   readonly borderWidth: UiPropertyDefinition<number | undefined>;
   readonly borderStyle: UiPropertyDefinition<UiBorderStyle | undefined>;
   readonly reserveBorder: UiPropertyDefinition<boolean | undefined>;
+  readonly borderEdges: UiPropertyDefinition<UiBorderEdges | undefined>;
   readonly borderRadius: UiPropertyDefinition<UiBorderRadiusValue>;
   readonly opacity: UiPropertyDefinition<number>;
   readonly boxShadows: UiPropertyDefinition<UiBoxShadows>;
@@ -3553,7 +3560,7 @@ interface BordersOptions {
   readonly color?: UiColorValue;
   readonly style?: UiEdgeStyle;
 }
-declare function borders(options: BordersOptions): UiModifier<Decorations>;
+declare function borders(options: BordersOptions): UiModifier<BordersOptions>;
 declare function borderShapes(options: BordersOptions): readonly DecorationShape[];
 interface RippleOptions {
   readonly color?: string;
@@ -5867,6 +5874,7 @@ export {
   UiAutocomplete,
   UiBeforeInputEvent,
   UiBinding,
+  UiBorderEdges,
   UiBorderStyle,
   UiBoxShadow,
   UiBoxShadows,
@@ -6970,6 +6978,7 @@ import {
   UiAutocomplete,
   UiBeforeInputEvent,
   UiBinding,
+  UiBorderEdges,
   UiBorderStyle,
   UiBoxShadow,
   UiBoxShadows,
@@ -8089,6 +8098,7 @@ export {
   UiBasicColors,
   UiBeforeInputEvent,
   UiBinding,
+  UiBorderEdges,
   UiBorderRadius,
   UiBorderRadiuses,
   UiBorderRadiusValue,

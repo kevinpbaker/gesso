@@ -7,6 +7,7 @@ import { resolveFitText, setFittedFont } from '../properties/UiFitText';
 import { FitGroups } from './FitGroups';
 import { fitFont, fittedLineHeight } from './FitText';
 import type { UiFontFields } from '../properties/UiTextFont';
+import type { UiBorderEdges } from '../properties/UiBorderStyle';
 import { editableSpansOf, resolvedSpansOf, textContentOf } from '../properties/UiTextStyle';
 import { defaultEditableTextWrap, editorFor, shownTextOf } from '../editing/UiEditable';
 import type { UiFrame } from '../scheduler/UiFrame';
@@ -6114,13 +6115,16 @@ export class LayoutEngine {
     rec.paddingTop = this.spacingProp(props, 'paddingTop', undefined, 'paddingY');
     rec.paddingBottom = this.spacingProp(props, 'paddingBottom', undefined, 'paddingY');
     if (props.get('reserveBorder') === true) {
+      // `borderWidth` on every side, or the edge `borders()` draws on that side instead.
       const border = props.get('borderWidth');
-      if (typeof border === 'number' && border > 0) {
-        rec.paddingLeft += border;
-        rec.paddingRight += border;
-        rec.paddingTop += border;
-        rec.paddingBottom += border;
-      }
+      const all = typeof border === 'number' && border > 0 ? border : 0;
+      const edges = props.get('borderEdges') as UiBorderEdges | undefined;
+      const side = (width: number | undefined) =>
+        width !== undefined && width > 0 ? width : width === undefined ? all : 0;
+      rec.paddingLeft += side(edges?.left);
+      rec.paddingRight += side(edges?.right);
+      rec.paddingTop += side(edges?.top);
+      rec.paddingBottom += side(edges?.bottom);
     }
     const marginLeft = this.marginProp(props, 'marginLeft', leftIsStart ? 'marginStart' : 'marginEnd', 'marginX');
     const marginRight = this.marginProp(props, 'marginRight', leftIsStart ? 'marginEnd' : 'marginStart', 'marginX');

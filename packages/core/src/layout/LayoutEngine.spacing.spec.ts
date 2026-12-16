@@ -114,6 +114,20 @@ describe('reserveBorder', () => {
     expect(card(true)).toEqual({ x: 6, y: 6, width: 88, height: 48 });
   });
 
+  it('reserves a borders() edge on its own side, and borderWidth on the sides it does not draw', () => {
+    const harness = new LayoutHarness();
+    const root = harness.createNode('card', UiNodeType.Box);
+    root.setProperty('borderWidth', 1);
+    root.setProperty('borderEdges', { bottom: 3, left: 0 });
+    root.setProperty('reserveBorder', true);
+    const child = harness.createNode('child', UiNodeType.Box);
+    child.setProperty('width', percent(100));
+    child.setProperty('height', percent(100));
+    harness.append(root, child);
+    harness.layout(root, Constraints.tight(100, 60));
+    expect(harness.box(child)).toEqual({ x: 0, y: 1, width: 99, height: 56 });
+  });
+
   it('leaves a border paint alone when off', () => {
     expect(card(undefined)).toEqual({ x: 4, y: 4, width: 92, height: 52 });
     expect(card(false)).toEqual({ x: 4, y: 4, width: 92, height: 52 });

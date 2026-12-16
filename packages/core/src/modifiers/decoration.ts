@@ -1,7 +1,7 @@
 import { isObservable, type Observable, type Subscription } from 'rxjs';
 
 import type { DecorationShape } from '../rendering/Decorations';
-import type { UiEdgeStyle } from '../properties/UiBorderStyle';
+import type { UiBorderEdges, UiEdgeStyle } from '../properties/UiBorderStyle';
 import type { UiColorValue } from '../properties/UiPropertyValues';
 import { ShownAsKey } from './interaction';
 import { defineModifier, type UiModifier } from './UiModifier';
@@ -226,7 +226,14 @@ export interface BordersOptions {
  * one dashed edge.
  *
  * They lie *inside* the box, where `borderWidth` puts them, so a border
- * never changes where anything sits and never overlaps a neighbour.
+ * never changes where anything sits and never overlaps a neighbour. A
+ * child that fills the box paints over them, as it paints over
+ * `borderWidth`. **`reserveBorder` makes each edge take room**, as a
+ * CSS border does: the content is laid out that edge's width in from
+ * its side, so a header cell with its own background stands above the
+ * rule under it instead of on it.
+ *
+ *   Row({ height: 39, reserveBorder: true, modifiers: [borders({ bottom: 2 })] }, ...cells)
  *
  * **Why this is a modifier and not four props, and why that is the
  * answer rather than a stopgap.** First-class `borderTopWidth` is a
@@ -253,8 +260,36 @@ export interface BordersOptions {
  * what per-edge borders are for; a rounded box wants the single
  * `borderWidth`, which the renderers draw as one band and get right.
  */
-export function borders(options: BordersOptions): UiModifier<Decorations> {
-  return decorated(borderShapes(options));
+export function borders(options: BordersOptions): UiModifier<BordersOptions> {
+  return bordered(options);
+}
+
+const bordered = defineModifier<BordersOptions>({
+  name: 'borders',
+  attach(host, options) {
+    border(host, options);
+  },
+  update(host, options) {
+    border(host, options);
+  }
+});
+
+function border(host: UiModifierHost, options: BordersOptions): void {
+  host.decorate(borderShapes(options));
+  // What `reserveBorder` lays the content in from, side by side.
+  host.set('borderEdges', borderEdgesOf(options));
+}
+
+/** Each edge's width, for the sides `borders()` draws: what `reserveBorder` reserves. */
+export function borderEdgesOf(options: BordersOptions): UiBorderEdges {
+  const width = (side: number | BorderEdge | undefined) =>
+    side === undefined ? undefined : typeof side === 'number' ? side : side.width;
+  return {
+    top: width(options.top),
+    right: width(options.right),
+    bottom: width(options.bottom),
+    left: width(options.left)
+  };
 }
 
 /**
