@@ -120,7 +120,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   maxHeight: { group: 'Size', note: 'Ceiling on the height.' },
   aspectRatio: {
     group: 'Size',
-    note: 'Width divided by height. Fills in whichever of the two is not otherwise decided.'
+    note: 'Width divided by height, as CSS `aspect-ratio`. Fills in whichever of the two is not otherwise decided, before the children are laid out: a box `width={160} aspectRatio={16 / 9}` is 90 high, and a child at `percent(100)` height or with `flex` fills those 90. `Image` and the other controls take it too.'
   },
 
   // Spacing
@@ -299,7 +299,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   borderStyle: { group: 'Paint', note: 'How the border is drawn: `solid`, or `dashed` as CSS `border-style`.' },
   borderWidth: {
     group: 'Paint',
-    note: 'Thickness of that border, in pixels. Paint alone: children are laid out over it, unless `reserveBorder` is set.'
+    note: 'Thickness of that border, in pixels, on all four sides. Paint alone: children are laid out over it, unless `reserveBorder` is set. A border on one side, or of another width or colour per side (CSS `border-bottom`, a table rule), is the `borders()` modifier.'
   },
   reserveBorder: {
     group: 'Spacing',
@@ -369,7 +369,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   verticalAlign: { group: 'Text', note: 'How a text run sits against the baseline of its line.' },
   textWrap: {
     group: 'Text',
-    note: 'How text breaks into lines: `word`, `char`, `none`, or `break-word` and `anywhere`, which break a word too wide for its line.'
+    note: 'How text breaks into lines. `word` (the default) breaks where Chrome does by default; `none` never breaks (`white-space: nowrap`); `char` breaks between any two characters (`word-break: break-all`); `break-word` and `anywhere` break a word only when it is too wide for its line alone (`overflow-wrap: break-word` or `anywhere`; `word-wrap: break-word` is `break-word`, `word-break: break-word` is `anywhere`).'
   },
   maxLines: { group: 'Text', note: 'Lines kept before the rest is dropped. Pairs with `textOverflow`.' },
   textOverflow: {

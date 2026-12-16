@@ -297,6 +297,26 @@ describe('Image', () => {
     expect(semanticsOf(node!)).toMatchObject({ role: 'image', label: 'A photograph' });
   });
 
+  it('takes its height from its width by aspectRatio, as a card picture at 16:9 does', async () => {
+    let node: UiNode | null = null;
+    const mounted = mountMedia(
+      Column(
+        {},
+        Row(
+          {},
+          createComponent(Image, {
+            src: 'photo.png',
+            ref: (n: UiNode | null) => (node = n),
+            width: 160,
+            aspectRatio: 16 / 9
+          })
+        )
+      )
+    );
+    await mounted.settle();
+    expect(mounted.getLayout(node!)).toMatchObject({ width: 160, height: 90 });
+  });
+
   it("draws an SVG source as vectors, through its paint, at the file's own size", async () => {
     let node: UiNode | null = null;
     const mounted = renderTest(

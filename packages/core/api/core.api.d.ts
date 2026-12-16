@@ -3341,6 +3341,7 @@ declare class LayoutEngine {
   private record;
   private computeRootBox;
   private resolveLayoutProps;
+  private transferredByRatio;
   private applyAspectRatio;
   private rootPercentBase;
   private definiteAxis;

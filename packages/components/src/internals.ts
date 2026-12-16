@@ -196,6 +196,12 @@ export interface ControlLayoutProps {
   selfX?: UiSelfAlignment;
   selfY?: UiSelfAlignment;
   /**
+   * Width over height, as CSS's `aspect-ratio`: a control given one
+   * axis (its width, or a stretch) takes the other from it. An `Image`
+   * at `width={160} aspectRatio={16 / 9}` is 90 high.
+   */
+  aspectRatio?: number;
+  /**
    * Modifiers to attach to the component's own root element, beside
    * whatever the component attaches itself.
    *
@@ -249,7 +255,8 @@ const LAYOUT_PROPS: readonly (keyof ControlLayoutProps)[] = [
   'flexShrink',
   'flexBasis',
   'selfX',
-  'selfY'
+  'selfY',
+  'aspectRatio'
 ];
 
 /**

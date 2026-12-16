@@ -1,7 +1,7 @@
 {
   "generator": {
-    "chrome": "Google Chrome 153.0.8010.47",
-    "generatedAt": "2026-09-25T19:05:00.921Z"
+    "chrome": "Google Chrome 159.0.8154.59",
+    "generatedAt": "2026-12-16T21:52:50.232Z"
   },
   "cases": {
     "root/column-fills-viewport": {
@@ -5646,6 +5646,124 @@
         {
           "path": "root/1",
           "x": 100,
+          "y": 0,
+          "width": 10,
+          "height": 10
+        }
+      ]
+    },
+    "aspect/percent-child-of-ratio-box": {
+      "fingerprint": "550c283a",
+      "boxes": [
+        {
+          "path": "root",
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 200
+        },
+        {
+          "path": "root/0",
+          "x": 0,
+          "y": 0,
+          "width": 160,
+          "height": 90
+        },
+        {
+          "path": "root/0/0",
+          "x": 0,
+          "y": 0,
+          "width": 160,
+          "height": 90
+        }
+      ]
+    },
+    "aspect/flex-child-of-ratio-column": {
+      "fingerprint": "eddc6648",
+      "boxes": [
+        {
+          "path": "root",
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 200
+        },
+        {
+          "path": "root/0",
+          "x": 0,
+          "y": 0,
+          "width": 120,
+          "height": 60
+        },
+        {
+          "path": "root/0/0",
+          "x": 0,
+          "y": 0,
+          "width": 120,
+          "height": 50
+        },
+        {
+          "path": "root/0/1",
+          "x": 0,
+          "y": 50,
+          "width": 10,
+          "height": 10
+        }
+      ]
+    },
+    "aspect/percent-child-of-stretched-ratio-box": {
+      "fingerprint": "1f3cd0de",
+      "boxes": [
+        {
+          "path": "root",
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 200
+        },
+        {
+          "path": "root/0",
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 50
+        },
+        {
+          "path": "root/0/0",
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 50
+        }
+      ]
+    },
+    "aspect/ratio-box-in-a-row-takes-its-height-from-its-width": {
+      "fingerprint": "9985c2a0",
+      "boxes": [
+        {
+          "path": "root",
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 200
+        },
+        {
+          "path": "root/0",
+          "x": 0,
+          "y": 0,
+          "width": 90,
+          "height": 60
+        },
+        {
+          "path": "root/0/0",
+          "x": 0,
+          "y": 0,
+          "width": 90,
+          "height": 30
+        },
+        {
+          "path": "root/1",
+          "x": 90,
           "y": 0,
           "width": 10,
           "height": 10

@@ -78,6 +78,7 @@ interface ControlLayoutProps {
   flexBasis?: UiLength;
   selfX?: UiSelfAlignment;
   selfY?: UiSelfAlignment;
+  aspectRatio?: number;
   rootModifiers?: readonly UiModifier[];
 }
 type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'plain';

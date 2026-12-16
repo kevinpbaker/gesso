@@ -30,7 +30,7 @@ What a box asks for. Nothing here is a promise: a min or a max, a parent, or the
 | `maxWidth` | `unset` | no | Layout | Ceiling on the width. Beats `width`, loses to `minWidth`. |
 | `minHeight` | `unset` | no | Layout | Floor on the height. |
 | `maxHeight` | `unset` | no | Layout | Ceiling on the height. |
-| `aspectRatio` | `unset` | no | Layout | Width divided by height. Fills in whichever of the two is not otherwise decided. |
+| `aspectRatio` | `unset` | no | Layout | Width divided by height, as CSS `aspect-ratio`. Fills in whichever of the two is not otherwise decided, before the children are laid out: a box `width={160} aspectRatio={16 / 9}` is 90 high, and a child at `percent(100)` height or with `flex` fills those 90. `Image` and the other controls take it too. |
 
 ## Spacing
 
@@ -150,7 +150,7 @@ Fills, borders, shadows and everything else that changes pixels without changing
 | `backgroundColor` | `unset` | no | Paint | Fill behind the content. Takes a theme token as well as a colour. |
 | `backgroundGradient` | `unset` | no | Paint | A gradient over the background colour and under the image. Built with `linearGradient` or `radialGradient`. A numeric stop offset is a pixel length along the ramp, not a fraction of it; a fraction is `percent(45)`, and a gradient whose numeric offsets all lie within 0 to 1 is refused. |
 | `borderColor` | black | no | Paint | Colour of the border, drawn inside the box. |
-| `borderWidth` | `unset` | no | Paint, Layout | Thickness of that border, in pixels. Paint alone: children are laid out over it, unless `reserveBorder` is set. |
+| `borderWidth` | `unset` | no | Paint, Layout | Thickness of that border, in pixels, on all four sides. Paint alone: children are laid out over it, unless `reserveBorder` is set. A border on one side, or of another width or colour per side (CSS `border-bottom`, a table rule), is the `borders()` modifier. |
 | `borderStyle` | `unset` | no | Paint | How the border is drawn: `solid`, or `dashed` as CSS `border-style`. |
 | `borderRadius` | no rounding | no | Paint | Corner rounding: one number, four, or a name in the theme's shape scale (`borderRadius="medium"`), resolved at paint against the theme the element is under. Clips the background, the image and `overflow: hidden`. |
 | `opacity` | `1` | no | Paint | Applies to the whole subtree, not just this node. |
@@ -196,7 +196,7 @@ The text style properties are the inherited ones. Set them on a container and ev
 | `lang` | `unset` | yes | Paint, Layout, Semantics | The text's language, a BCP 47 tag; unset is the page's. Picks per-language glyph forms where the canvas can, and reaches the editing field and the semantics mirror. |
 | `spans` | `unset` | no | Content, Layout, Semantics | The paragraph as runs of `{ text, style }` instead of one string. Set instead of `text`: the runs concatenated are the text, so offsets mean the same thing either way. |
 | `verticalAlign` | `unset` | no | Paint | How a text run sits against the baseline of its line. |
-| `textWrap` | `unset` | no | Paint, Layout | How text breaks into lines: `word`, `char`, `none`, or `break-word` and `anywhere`, which break a word too wide for its line. |
+| `textWrap` | `unset` | no | Paint, Layout | How text breaks into lines. `word` (the default) breaks where Chrome does by default; `none` never breaks (`white-space: nowrap`); `char` breaks between any two characters (`word-break: break-all`); `break-word` and `anywhere` break a word only when it is too wide for its line alone (`overflow-wrap: break-word` or `anywhere`; `word-wrap: break-word` is `break-word`, `word-break: break-word` is `anywhere`). |
 | `maxLines` | `unset` | no | Paint, Layout | Lines kept before the rest is dropped. Pairs with `textOverflow`. |
 | `fitText` | `unset` | no | Paint, Layout | Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`. Texts with one `group` take the smallest size any of them shrank to. |
 | `fitTextScope` | `false` | no | Layout | The texts below share their `fitText` groups only with each other: one card, one frame. |

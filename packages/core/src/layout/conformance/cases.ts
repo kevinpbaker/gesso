@@ -926,6 +926,24 @@ export const layoutCases: readonly LayoutCase[] = [
   testCase('aspect/height-drives-width', row({ y: 'start' }, box({ height: 50, aspectRatio: 2 }))),
   testCase('aspect/stretched-width-drives-height', column({ width: 200 }, box({ aspectRatio: 4 }))),
   testCase('aspect/stretched-height-drives-width', row({ height: 50 }, box({ aspectRatio: 2 }), leaf(10, 10))),
+  // A box sized by its ratio gives its children a definite height: a percent of it, and the room a flex child shares
+  // (a card's picture area, 16:9, with the picture at 100%).
+  testCase(
+    'aspect/percent-child-of-ratio-box',
+    column({ x: 'start' }, box({ width: 160, aspectRatio: 16 / 9 }, box({ width: pct(100), height: pct(100) })))
+  ),
+  testCase(
+    'aspect/flex-child-of-ratio-column',
+    column({ x: 'start' }, column({ width: 120, aspectRatio: 2 }, box({ flex: 1 }), leaf(10, 10)))
+  ),
+  testCase(
+    'aspect/percent-child-of-stretched-ratio-box',
+    column({ width: 200 }, box({ aspectRatio: 4 }, box({ width: pct(50), height: pct(100) })))
+  ),
+  testCase(
+    'aspect/ratio-box-in-a-row-takes-its-height-from-its-width',
+    row({ width: 300, y: 'start' }, column({ width: 90, aspectRatio: 1.5 }, box({ height: pct(50) })), leaf(10, 10))
+  ),
 
   // ---------------------------------------------------------------------------
   // Overflow, scrolling and sticky (Chrome scrolls the elements before measuring)

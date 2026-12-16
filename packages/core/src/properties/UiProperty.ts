@@ -557,7 +557,11 @@ export const UiProperties = {
     affects: L
   }),
 
-  /** Width divided by height; the decided axis drives the other. */
+  /**
+   * Width divided by height, as CSS `aspect-ratio`; the decided axis
+   * drives the other, before the children are laid out, so a child at
+   * a percent of the height, or a flex child, has a height to fill.
+   */
   aspectRatio: defineProperty<number | undefined>({
     name: 'aspectRatio',
     defaultValue: undefined,
@@ -976,9 +980,11 @@ export const UiProperties = {
   }),
 
   /**
-   * Thickness of the border, in pixels. Painted inside the box, and by
-   * default over the box's content edge: children are laid out as if
-   * there were no border. `reserveBorder` makes it take room.
+   * Thickness of the border, in pixels, on all four sides. Painted
+   * inside the box, and by default over the box's content edge:
+   * children are laid out as if there were no border. `reserveBorder`
+   * makes it take room. A border on one side, or a width or colour per
+   * side (CSS `border-bottom`), is the `borders()` modifier.
    */
   borderWidth: defineProperty<number | undefined>({
     name: 'borderWidth',
@@ -1273,12 +1279,13 @@ export const UiProperties = {
 
   /**
    * How text breaks into lines: 'word' (default), 'char', 'none',
-   * 'break-word' or 'anywhere'. The last two are 'word' with CSS
+   * 'break-word' or 'anywhere'. 'none' is CSS `white-space: nowrap`;
+   * 'char' is `word-break: break-all`. The last two are 'word' with CSS
    * `overflow-wrap: break-word` or `anywhere` (and `word-break:
-   * break-word`, which is `anywhere`): a word too wide for a line alone
-   * is broken between its characters. 'anywhere' also lets a box that
-   * sizes to its text shrink to its widest character; 'break-word'
-   * keeps it at its widest word.
+   * break-word`, which is `anywhere`; `word-wrap` is `overflow-wrap`): a
+   * word too wide for a line alone is broken between its characters.
+   * 'anywhere' also lets a box that sizes to its text shrink to its
+   * widest character; 'break-word' keeps it at its widest word.
    */
   textWrap: defineProperty<UiTextWrapValue | undefined>({
     name: 'textWrap',

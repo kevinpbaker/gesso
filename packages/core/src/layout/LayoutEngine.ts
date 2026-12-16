@@ -6189,6 +6189,30 @@ export class LayoutEngine {
    * axis the parent or an explicit size decided drives the other; when
    * neither is decided the content's width does.
    */
+  /**
+   * A definite axis handed across the ratio before the children are
+   * measured, as CSS's `aspect-ratio` does: a box 160 wide at 16/9 is
+   * 90 high for its children too, so one at 100% height fills it and
+   * a flex child shares 90, where they saw no definite height and were
+   * 0 high. The handed axis stays within what the node allows on it
+   * (its own minimum and maximum, folded in already). An axis already
+   * definite on both sides is left alone. Part of the node's effective
+   * constraints, so measuring, placing and `explain` agree.
+   */
+  private transferredByRatio(effective: Constraints, ratio: number): Constraints {
+    const tightWidth = effective.minWidth === effective.maxWidth && Number.isFinite(effective.maxWidth);
+    const tightHeight = effective.minHeight === effective.maxHeight && Number.isFinite(effective.maxHeight);
+    if (tightWidth && !tightHeight) {
+      const height = this.clamp(effective.minWidth / ratio, effective.minHeight, effective.maxHeight);
+      return new Constraints(effective.minWidth, effective.maxWidth, height, height);
+    }
+    if (tightHeight && !tightWidth) {
+      const width = this.clamp(effective.minHeight * ratio, effective.minWidth, effective.maxWidth);
+      return new Constraints(width, width, effective.minHeight, effective.maxHeight);
+    }
+    return effective;
+  }
+
   private applyAspectRatio(size: Size, ratio: number, effective: Constraints): Size {
     const tightWidth = effective.minWidth === effective.maxWidth;
     const tightHeight = effective.minHeight === effective.maxHeight;
@@ -6271,7 +6295,9 @@ export class LayoutEngine {
       rec !== undefined ? rec.minHeight : (this.lengthProp(node, 'minHeight', base.height) ?? 0),
       rec !== undefined ? rec.maxHeight : (this.lengthProp(node, 'maxHeight', base.height) ?? Infinity)
     );
-    return new Constraints(minWidth, maxWidth, this.axisMin, this.axisMax);
+    const own = new Constraints(minWidth, maxWidth, this.axisMin, this.axisMax);
+    const ratio = rec !== undefined ? rec.aspectRatio : this.numberProp(node, 'aspectRatio');
+    return ratio !== undefined && ratio > 0 ? this.transferredByRatio(own, ratio) : own;
   }
 
   /**
