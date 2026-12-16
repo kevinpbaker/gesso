@@ -129,7 +129,7 @@ export function watchCatalog(
     }
     const file = `${root}/${filename}`;
     reader.invalidate(file, event !== 'rename' ? 'update' : fs.existsSync(file) ? 'create' : 'delete');
-    catalog.invalidate();
+    catalog.invalidate(file);
   });
   return () => watcher.close();
 }

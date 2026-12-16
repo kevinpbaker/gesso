@@ -432,7 +432,7 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
 
     watchChange(id, change) {
       void contracts?.then(reader => reader?.invalidate(id, change.event));
-      catalog?.invalidate();
+      catalog?.invalidate(id);
     },
 
     /**

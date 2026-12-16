@@ -1,4 +1,5 @@
 import type { ComponentSchemaOut, ContractReader } from './contracts.ts';
+import { StaleSources, type ProjectSource } from './stale.ts';
 
 /**
  * The project's components, as tools an AI agent designs with.
@@ -133,6 +134,15 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
 
 export class ComponentCatalog {
   private cached: Promise<readonly CatalogEntry[]> | null = null;
+  /** Counts changes, so a read that one overtook starts again. */
+  private changes = 0;
+  /** What changed since the last read. */
+  private readonly touched = new Set<string>();
+  private readonly sources: StaleSources;
+  /** What each file declares, by file, until a change reaches it. */
+  private readonly declared = new Map<string, ReadonlyMap<string, ComponentSchemaOut>>();
+  /** The tags each file writes, with the text they were read from. */
+  private readonly tags = new Map<string, { readonly text: string; readonly tags: ReadonlySet<string> }>();
   private readonly reader: () => Promise<ContractReader | null>;
   private readonly root: string;
   private readonly options: ComponentCatalogOptions;
@@ -141,16 +151,25 @@ export class ComponentCatalog {
     this.reader = reader;
     this.root = root.replace(/\/+$/, '');
     this.options = options;
+    this.sources = new StaleSources(this.root);
   }
 
   /**
-   * Something in the project changed. The whole catalog is read again
-   * on the next call: a project's components read in a tenth of a
-   * second, and a save can move a component between files, rename it,
-   * or start using it somewhere else.
+   * Something in the project changed: `file`, or anything when none is
+   * said. The next call reads again what the change reaches (`stale.ts`)
+   * and keeps the rest. A save can move a component between files,
+   * rename it, or start using it somewhere else, so which files there are
+   * and what each writes is looked at every time; describing one takes
+   * the checker some 12 ms, and a project can have hundreds.
    */
-  invalidate(): void {
+  invalidate(file?: string): void {
     this.cached = null;
+    this.changes++;
+    if (file === undefined) {
+      this.sources.forget();
+    } else {
+      this.touched.add(file.replace(/\\/g, '/'));
+    }
   }
 
   /**
@@ -269,45 +288,110 @@ export class ComponentCatalog {
     if (reader === null) {
       return [];
     }
+    const { tsconfig } = this.options;
+    const all = reader.sources(tsconfig);
+    this.forgetStale(reader, all);
     const excluded = (this.options.exclude ?? []).map(folder => `${this.root}/${folder.replace(/^\.?\/+|\/+$/g, '')}/`);
-    const sources = reader
-      .sources(this.options.tsconfig)
-      .filter(
-        source =>
-          source.file.startsWith(`${this.root}/`) &&
-          !/\.(?:spec|test)\.[cm]?[jt]sx?$/.test(source.file) &&
-          !excluded.some(folder => source.file.startsWith(folder))
-      );
+    const sources = all.filter(
+      source =>
+        source.file.startsWith(`${this.root}/`) &&
+        !/\.(?:spec|test)\.[cm]?[jt]sx?$/.test(source.file) &&
+        !excluded.some(folder => source.file.startsWith(folder))
+    );
+    const libraries = (await this.options.libraries?.()) ?? [];
+    const started = this.changes;
+    let rested = performance.now();
     const found: { name: string; from: string; library?: string; file?: string; schema: ComponentSchemaOut }[] = [];
-    for (const source of sources) {
-      if (!mayDeclareComponent(source.text)) {
-        continue;
-      }
-      const from = source.file.slice(this.root.length + 1).replace(/\.[cm]?[jt]sx?$/, '');
-      for (const [name, schema] of reader.readComponents(source.file, this.options.tsconfig).components) {
-        found.push({ name, from, file: source.file, schema });
-      }
-    }
-    for (const library of (await this.options.libraries?.()) ?? []) {
+    const modules = [
+      ...sources
+        .filter(source => mayDeclareComponent(source.text))
+        .map(({ file }) => ({
+          file,
+          from: file.slice(this.root.length + 1).replace(/\.[cm]?[jt]sx?$/, ''),
+          library: false
+        })),
       // Through the project's own tsconfig: an installed package's declarations belong to no project of
       // their own, only to the one that imports them, so read alone they gave no components at all.
-      for (const [name, schema] of reader.readComponents(library.file, this.options.tsconfig).components) {
-        found.push({ name, from: library.name, library: library.name, schema });
+      ...libraries.map(({ file, name }) => ({ file, from: name, library: true }))
+    ];
+    for (const { file, from, library } of modules) {
+      let components = this.declared.get(file);
+      if (components === undefined) {
+        // The checker is asked while the dev server waits. Between files the server answers what came meanwhile:
+        // a project of hundreds of components took it seconds, and every module a page asked for waited them out.
+        if (performance.now() - rested > 10) {
+          await new Promise(resolve => setImmediate(resolve));
+          rested = performance.now();
+          if (this.changes !== started) {
+            return this.entries();
+          }
+        }
+        ({ components } = reader.readComponents(file, tsconfig));
+        this.declared.set(file, components);
+      }
+      for (const [name, schema] of components) {
+        found.push(library ? { name, from, library: from, schema } : { name, from, file, schema });
       }
     }
-    return found.map(component => {
-      const tag = new RegExp(`<${component.name}[\\s/>]`);
-      const usedIn = sources
-        .filter(source => source.file !== component.file && tag.test(source.text))
-        .map(source => source.file.slice(this.root.length + 1));
-      return {
-        name: component.name,
-        from: component.from,
-        ...(component.library === undefined ? {} : { library: component.library }),
-        schema: component.schema,
-        usedIn
-      };
-    });
+    const users = this.filesByTag(sources, new Set(found.map(component => component.name)));
+    return found.map(component => ({
+      name: component.name,
+      from: component.from,
+      ...(component.library === undefined ? {} : { library: component.library }),
+      schema: component.schema,
+      usedIn: (users.get(component.name) ?? [])
+        .filter(file => file !== component.file)
+        .map(file => file.slice(this.root.length + 1))
+    }));
+  }
+
+  /** Lets go of what was read from each file a change since the last read reaches. */
+  private forgetStale(reader: ContractReader, sources: readonly ProjectSource[]): void {
+    const { tsconfig } = this.options;
+    const touched = new Set(this.touched);
+    this.touched.clear();
+    const stale = this.sources.next(sources, reader.compilerOptions(tsconfig), touched, asked =>
+      reader.resolved(tsconfig, asked)
+    );
+    const here = new Set(sources.map(source => source.file));
+    for (const file of this.declared.keys()) {
+      // A library's entry is no source: read again when something outside the project's folder changed, as a
+      // library being worked on beside it does.
+      const reached = here.has(file)
+        ? stale?.has(file)
+        : [...(stale ?? [])].some(path => path.includes('/') && !path.startsWith(`${this.root}/`));
+      if (stale === null || reached === true) {
+        this.declared.delete(file);
+      }
+    }
+    for (const file of this.tags.keys()) {
+      if (!here.has(file)) {
+        this.tags.delete(file);
+      }
+    }
+  }
+
+  /** The files that write each of `names` as a tag, in the order of `sources`. */
+  private filesByTag(sources: readonly ProjectSource[], names: ReadonlySet<string>): Map<string, string[]> {
+    const users = new Map<string, string[]>();
+    for (const { file, text } of sources) {
+      let written = this.tags.get(file);
+      if (written?.text !== text) {
+        written = { text, tags: new Set(Array.from(text.matchAll(/<([^\s/<>]+)(?=[\s/>])/g), match => match[1]!)) };
+        this.tags.set(file, written);
+      }
+      for (const tag of written.tags) {
+        if (names.has(tag)) {
+          const files = users.get(tag);
+          if (files === undefined) {
+            users.set(tag, [file]);
+          } else {
+            files.push(file);
+          }
+        }
+      }
+    }
+    return users;
   }
 }
 

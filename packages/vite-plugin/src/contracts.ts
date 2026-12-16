@@ -117,6 +117,11 @@ export interface ComponentReading {
   readonly warnings: readonly string[];
 }
 
+/** What an import or an export names its module by, in the checker's tree. */
+type Specifier = NonNullable<ReturnType<TsApi.Program['getSourceFile']>>['statements'][number] & {
+  readonly text?: string;
+};
+
 /** Every channel a module exports, and what could not be described. */
 export interface ContractReading {
   /** Export name to schema, in declaration order. */
@@ -423,6 +428,56 @@ export class ContractReader {
       if (text !== undefined) {
         out.push({ file, text });
       }
+    }
+    return out;
+  }
+
+  /**
+   * What the project `config` describes is compiled with, as text to
+   * compare: its options with every tsconfig it extends applied.
+   */
+  compilerOptions(config: string): string {
+    return JSON.stringify(this.snapshot({ openProjects: [config] }).getProject(config)?.compilerOptions ?? null);
+  }
+
+  /**
+   * The file each specifier leads to, by specifier, as the checker
+   * resolved it in the project `config` describes: an alias to a file of
+   * the project, a package to its declarations. `asked` gives the files
+   * that may import each. One with no file, or not written in an import
+   * or an export of any of them, is left out.
+   */
+  resolved(config: string, asked: ReadonlyMap<string, readonly string[]>): Map<string, string> {
+    const project = this.snapshot({ openProjects: [config] }).getProject(config);
+    const specifiers: string[] = [];
+    const nodes: Specifier[] = [];
+    const importOf = (specifier: string, file: string): Specifier | undefined => {
+      for (const statement of project?.program.getSourceFile(file)?.statements ?? []) {
+        const node = (statement as { moduleSpecifier?: Specifier }).moduleSpecifier;
+        if (node?.text === specifier) {
+          return node;
+        }
+      }
+      return undefined;
+    };
+    for (const [specifier, files] of asked) {
+      for (const file of files) {
+        const node = importOf(specifier, file);
+        if (node !== undefined) {
+          specifiers.push(specifier);
+          nodes.push(node);
+          break;
+        }
+      }
+    }
+    const out = new Map<string, string>();
+    if (project !== undefined && nodes.length > 0) {
+      project.checker.getSymbolAtLocation(nodes).forEach((symbol, at) => {
+        const file = (symbol?.valueDeclaration ?? symbol?.declarations[0])?.path;
+        if (file !== undefined) {
+          out.set(specifiers[at]!, file);
+        }
+      });
     }
     return out;
   }
