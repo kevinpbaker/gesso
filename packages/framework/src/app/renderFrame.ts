@@ -9,6 +9,7 @@ import {
   type CanvasHost,
   type UiChild,
   type UiDevice,
+  type UiNode,
   type UiPointer,
   type UiTheme
 } from 'gesso-core';
@@ -45,6 +46,19 @@ import { ShellService } from './ShellService';
  * running a spinner's steps until the deadline.
  */
 const FAST_FORWARD_MS = 1500;
+
+/** The most times `lengthen` is asked for a frame: a frame its answers never settle is drawn at the last. */
+const LENGTHEN_ROUNDS = 16;
+
+/** A frame laid out and settled, as `RenderFrameOptions.lengthen` is shown it. */
+export interface SettledFrame {
+  /** The node of the tree given to `renderFrame`. */
+  readonly root: UiNode;
+  /** The height it is laid out at. */
+  readonly height: number;
+  /** Where a node in it is seen, in the frame's logical pixels: scroll offsets and sticky shifts applied. */
+  box(node: UiNode): { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}
 
 /** A canvas this can read a PNG back from: an `OffscreenCanvas`, in a worker or a page. */
 export interface PictureCanvas extends CanvasHost {
@@ -152,6 +166,20 @@ export interface RenderFrameOptions {
   readonly output?: 'png' | 'bitmap';
   /** Makes the canvas (default `new OffscreenCanvas`). */
   readonly createCanvas?: (width: number, height: number) => PictureCanvas;
+  /**
+   * The height to draw the frame at, asked once it has settled at
+   * `height`: a screen drawn at its full length, say, as tall as its
+   * page scrolls. Another height lays the frame out at it, settles it
+   * again and asks again, until it answers the height the frame has, or
+   * it has been asked 16 times. The answer is rounded; one under 1 is
+   * the height it has. Only with `height`, and up to `maxHeight`.
+   *
+   * The tree is measured where it is drawn, settled, its pictures
+   * landed. A frame grown from outside, by drawing it at heights guessed
+   * from another runtime's layout, was as tall as that layout said, and
+   * the two told apart whenever a picture landed in one first.
+   */
+  readonly lengthen?: (frame: SettledFrame) => number;
 }
 
 export interface RenderedFrame {
@@ -313,6 +341,21 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     let height = probe;
     let clipped = false;
     let empty = false;
+    const given = options.height === undefined ? null : (runtime.layoutRoot().firstChild?.firstChild?.firstChild ?? null);
+    if (options.lengthen !== undefined && given !== null) {
+      const box = (node: UiNode) => runtime.debugVisibleBox(node);
+      for (let round = 0; round < LENGTHEN_ROUNDS; round++) {
+        const answer = Math.round(options.lengthen({ root: given, height, box }));
+        const next = Math.min(answer >= 1 ? answer : height, maxHeight);
+        if (next === height) {
+          break;
+        }
+        height = next;
+        scale = fitScale(asked, width, height, options.maxPixels);
+        runtime.resize(width, height, scale);
+        await settle();
+      }
+    }
     if (options.height === undefined) {
       const node = runtime.layoutRoot().firstChild?.firstChild ?? null;
       const content = node === null ? probe : Math.ceil(runtime.debugLayoutBox(node).height);

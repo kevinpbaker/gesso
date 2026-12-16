@@ -694,6 +694,16 @@ declare class MediaService {
   setPixelRatio(ratio: number): void;
   dispose(): void;
 }
+interface SettledFrame {
+  readonly root: UiNode;
+  readonly height: number;
+  box(node: UiNode): {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+}
 interface PictureCanvas extends CanvasHost {
   convertToBlob(options?: {
     type?: string;
@@ -719,6 +729,7 @@ interface RenderFrameOptions {
   readonly pace?: 'frame' | 'fast';
   readonly output?: 'png' | 'bitmap';
   readonly createCanvas?: (width: number, height: number) => PictureCanvas;
+  readonly lengthen?: (frame: SettledFrame) => number;
 }
 interface RenderedFrame {
   readonly png: Uint8Array;
@@ -967,6 +978,7 @@ export {
   ServedChannel,
   servePorts,
   ServiceRegistry,
+  SettledFrame,
   toolSurface,
   UiHost,
   UiRefs,
@@ -5031,6 +5043,7 @@ import {
   ServedChannel,
   servePorts,
   ServiceRegistry,
+  SettledFrame,
   workerHandle,
   WorkerHandle
 } from "./app.js";
@@ -5688,6 +5701,7 @@ export {
   type SelectOptions,
   type SemanticsMirrorSink,
   type ServedChannel,
+  type SettledFrame,
   type ShellFile,
   type ShellFileRequest,
   type ShellFileResult,

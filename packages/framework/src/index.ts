@@ -111,7 +111,7 @@ export {
   type UiMotionKeyframeReport,
   type UiMotionReport
 } from './app/MotionReport';
-export { renderFrame, type PictureCanvas, type RenderFrameOptions, type RenderedFrame } from './app/renderFrame';
+export { renderFrame, type PictureCanvas, type RenderFrameOptions, type RenderedFrame, type SettledFrame } from './app/renderFrame';
 export { WorkerApp, type WorkerAppOptions, type AppLogicEndpoint } from './app/worker/WorkerApp';
 export {
   treeText,

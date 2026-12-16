@@ -5,6 +5,7 @@ import {
   Box,
   Column,
   Row,
+  ScrollView,
   percent,
   DefaultImageResolver,
   DefaultSvgResolver,
@@ -341,6 +342,73 @@ describe('renderFrame', () => {
     expect(boxes.get('screen')?.height).toBe(800);
     expect(boxes.get('middle')?.height).toBe(600);
     expect(boxes.get('foot')?.y).toBe(700);
+  });
+
+  it('lengthens a frame to the height it is asked for once settled, measured where it is drawn', async () => {
+    const { made, createCanvas } = canvases();
+    const asked: { root: UiNode; height: number; inner: number; view: number }[] = [];
+    // A screen whose scroller fills the frame, over a page of 1,700.
+    const screen = Column(
+      { height: percent(100) },
+      Box({ height: 100 }),
+      ScrollView({ flex: 1 }, Column(Box({ height: 1700 })))
+    );
+    const frame = await renderFrame(screen, {
+      width: 400,
+      height: 800,
+      scale: 2,
+      createCanvas,
+      settleMs: 200,
+      lengthen: settled => {
+        const scroller = settled.root.firstChild!.nextSibling!;
+        const view = settled.box(scroller).height;
+        const inner = settled.box(scroller.firstChild!).height;
+        asked.push({ root: settled.root, height: settled.height, inner, view });
+        // As far as the page runs past the fold.
+        return settled.height + Math.max(0, inner - view);
+      }
+    });
+    // Laid out at 800, the page ran 1,000 past it; at 1,800 it fits, and the frame stays.
+    expect(asked.map(each => each.height)).toEqual([800, 1800]);
+    expect(asked[0]!.view).toBe(700);
+    expect(asked[1]!.view).toBe(1700);
+    expect(asked[0]!.root.type).toBe('column');
+    expect(frame.height).toBe(1800);
+    expect(made[0]!.height).toBe(3600);
+  });
+
+  it('stops lengthening a frame whose answers never settle, and never past maxHeight', async () => {
+    const { createCanvas } = canvases();
+    const heights: number[] = [];
+    const frame = await renderFrame(Column({ height: percent(100) }), {
+      width: 200,
+      height: 300,
+      maxHeight: 100000,
+      createCanvas,
+      settleMs: 50,
+      lengthen: settled => {
+        heights.push(settled.height);
+        return settled.height + 10;
+      }
+    });
+    expect(heights).toHaveLength(16);
+    expect(frame.height).toBe(460);
+
+    const capped = await renderFrame(Column({ height: percent(100) }), {
+      width: 200,
+      height: 300,
+      maxHeight: 1000,
+      createCanvas,
+      settleMs: 50,
+      lengthen: () => 5000
+    });
+    expect(capped.height).toBe(1000);
+  });
+
+  it('keeps the height it is given when lengthen answers it, or nothing', async () => {
+    const { createCanvas } = canvases();
+    const kept = await renderFrame(Column({ height: percent(100) }), { width: 200, height: 300, createCanvas, settleMs: 50, lengthen: () => 0 });
+    expect(kept.height).toBe(300);
   });
 
   it('cuts off content taller than the most it grows to, and says so', async () => {
