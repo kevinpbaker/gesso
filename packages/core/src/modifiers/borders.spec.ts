@@ -95,4 +95,14 @@ describe('borders', () => {
     expect(node.firstChild).toBeNull();
     expect(node.decorations).toHaveLength(4);
   });
+
+  it('dashes or dots an edge that asks, and the rest take the shared style', () => {
+    const [top, bottom] = shapesOf(borders({ top: 1, bottom: { width: 2, style: 'dotted' }, style: 'dashed' }));
+    expect(top).toMatchObject({ kind: 'fill', dashes: { style: 'dashed', along: 'x' } });
+    expect(bottom).toMatchObject({ kind: 'fill', dashes: { style: 'dotted', along: 'x' } });
+    const [left] = shapesOf(borders({ left: { width: 1, style: 'dashed' } }));
+    expect(left).toMatchObject({ dashes: { style: 'dashed', along: 'y' } });
+    const [solid] = shapesOf(borders({ bottom: 1 }));
+    expect(solid).not.toHaveProperty('dashes');
+  });
 });

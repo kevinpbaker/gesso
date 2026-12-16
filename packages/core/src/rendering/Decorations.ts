@@ -1,5 +1,6 @@
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import { borderRadius, fitBorderRadius, uniformBorderRadius, type UiBorderRadius } from '../properties/UiBorderRadius';
+import { edgeDashes } from '../properties/UiBorderStyle';
 import type { UiNode } from '../graph/UiNode';
 import type { UiColor } from '../properties/UiColor';
 import type { UiColorValue } from '../properties/UiPropertyValues';
@@ -96,6 +97,15 @@ export interface DecorationFill extends DecorationBox {
   readonly kind: 'fill';
   /** A `UiColor`, a hex or named CSS colour, or a palette name. */
   readonly color: UiColorValue;
+  /**
+   * Draws the rectangle as dashes or dots along its length (`along`),
+   * each as thick as the rectangle is across, as Chrome dashes one
+   * side of a box (`edgeDashes`). What `borders()` gives a dashed or
+   * dotted edge. A rectangle placed by its size only knows its length
+   * at paint, so the dashes are fitted there, by both renderers alike
+   * (`decorationPieces`).
+   */
+  readonly dashes?: { readonly style: 'dashed' | 'dotted'; readonly along: 'x' | 'y' };
 }
 
 export interface DecorationStroke extends DecorationBox {
@@ -156,6 +166,36 @@ export function decorationRect(
     radius: uniformBorderRadius(corners),
     corners
   };
+}
+
+/**
+ * The rectangles a placed decoration is drawn as: itself, or its dashes
+ * or dots (`DecorationFill.dashes`), each a rectangle of its own with the
+ * corners of a round dot where Chrome rounds them.
+ *
+ * Shared by both backends, as `decorationRect` is, so they cannot fit
+ * the dashes differently.
+ */
+export function decorationPieces(shape: DecorationShape, rect: DecorationRect): readonly DecorationRect[] {
+  if (shape.kind !== 'fill' || shape.dashes === undefined) {
+    return [rect];
+  }
+  const alongX = shape.dashes.along === 'x';
+  const { pieces, round } = edgeDashes(
+    alongX ? rect.width : rect.height,
+    alongX ? rect.height : rect.width,
+    shape.dashes.style
+  );
+  const radius = round ? (alongX ? rect.height : rect.width) / 2 : rect.radius;
+  const corners = round ? borderRadius(radius) : rect.corners;
+  return pieces.map(piece => ({
+    x: alongX ? rect.x + piece.start : rect.x,
+    y: alongX ? rect.y : rect.y + piece.start,
+    width: alongX ? piece.length : rect.width,
+    height: alongX ? rect.height : piece.length,
+    radius,
+    corners
+  }));
 }
 
 /**

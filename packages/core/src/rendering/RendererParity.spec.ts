@@ -1026,6 +1026,28 @@ describe('renderer parity: Canvas2D and WebGPU paint the same draws', () => {
     expect(new Set([colours[0], colours[1], colours[3]]).size).toBe(1);
   });
 
+  it('borders() dashed and dotted: each dash a fill, where Chrome puts it', () => {
+    const h = harness(240, 120);
+    const root = h.createNode('app', UiNodeType.Column);
+    const node = box(h, 'ruled', { width: 200, height: 40 });
+    node.decorations = borderShapes({
+      top: { width: 4, style: 'dotted' },
+      bottom: { width: 1, style: 'dashed' },
+      color: '#000000'
+    });
+    h.append(root, node);
+
+    const draws = expectParity(h, root);
+    const dots = draws.filter(d => d.height === 4);
+    const dashes = draws.filter(d => d.height === 1);
+    // 26 round dots along the top, 40 dashes of 3 along the bottom.
+    expect(dots).toHaveLength(26);
+    expect(dots.every(d => d.width === 4 && d.radius === 2)).toBe(true);
+    expect(dashes).toHaveLength(40);
+    expect(dashes[0]).toMatchObject({ x: 0, y: 39, width: 3 });
+    expect(dashes[39]!.x + dashes[39]!.width).toBeCloseTo(200, 6);
+  });
+
   /**
    * Gradients. The two backends could not be further
    * apart in how they hold one: Canvas2D asks the platform for a

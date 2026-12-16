@@ -981,6 +981,15 @@ declare function borderDashes(width: number, height: number, radii: UiBorderRadi
   readonly gap: number;
   readonly perimeter: number;
 } | null;
+type UiEdgeStyle = 'solid' | 'dashed' | 'dotted';
+interface EdgeDash {
+  readonly start: number;
+  readonly length: number;
+}
+declare function edgeDashes(length: number, thickness: number, style: 'dashed' | 'dotted'): {
+  readonly pieces: readonly EdgeDash[];
+  readonly round: boolean;
+};
 interface UiFitText {
   readonly maxWidth?: number;
   readonly maxHeight?: number;
@@ -3534,6 +3543,7 @@ declare function focusRing(options?: FocusRingOptions): UiModifier<FocusRingOpti
 interface BorderEdge {
   readonly width: number;
   readonly color?: UiColorValue;
+  readonly style?: UiEdgeStyle;
 }
 interface BordersOptions {
   readonly top?: number | BorderEdge;
@@ -3541,6 +3551,7 @@ interface BordersOptions {
   readonly bottom?: number | BorderEdge;
   readonly left?: number | BorderEdge;
   readonly color?: UiColorValue;
+  readonly style?: UiEdgeStyle;
 }
 declare function borders(options: BordersOptions): UiModifier<Decorations>;
 declare function borderShapes(options: BordersOptions): readonly DecorationShape[];
@@ -5386,6 +5397,8 @@ export {
   dropIndexShifts,
   dropTarget,
   DropTargetOptions,
+  EdgeDash,
+  edgeDashes,
   edgeField,
   Edges,
   EditableLayout,
@@ -5875,6 +5888,7 @@ export {
   UiDropEffect,
   UiDroppedFile,
   UiDropZone,
+  UiEdgeStyle,
   UiEditingController,
   UiEditingGroup,
   UiElement,
@@ -6086,6 +6100,7 @@ import {
   darkColors,
   decorationColor,
   DecorationFill,
+  decorationPieces,
   decorationRect,
   DecorationRect,
   DecorationShape,
@@ -6485,6 +6500,8 @@ import {
   dropIndexShifts,
   dropTarget,
   DropTargetOptions,
+  EdgeDash,
+  edgeDashes,
   edgeField,
   Edges,
   EditableLayout,
@@ -6974,6 +6991,7 @@ import {
   UiDropEffect,
   UiDroppedFile,
   UiDropZone,
+  UiEdgeStyle,
   UiEditingController,
   UiEditingGroup,
   UiElement,
@@ -7266,6 +7284,7 @@ export {
   declaredFontMetrics,
   decorated,
   decorationColor,
+  decorationPieces,
   decorationRect,
   DEFAULT_BLOCK_SIZE,
   DEFAULT_FONT_FAMILY,
@@ -7317,6 +7336,8 @@ export {
   easingCss,
   easingIn,
   easings,
+  EdgeDash,
+  edgeDashes,
   edgeField,
   EditableLayout,
   editableSpansOf,
@@ -8096,6 +8117,7 @@ export {
   UiDurationToken,
   UiEasingExtensions,
   UiEasingToken,
+  UiEdgeStyle,
   UiEditingController,
   UiEnvironment,
   UiEnvironmentKey,
@@ -9507,6 +9529,10 @@ interface DecorationBox {
 interface DecorationFill extends DecorationBox {
   readonly kind: 'fill';
   readonly color: UiColorValue;
+  readonly dashes?: {
+    readonly style: 'dashed' | 'dotted';
+    readonly along: 'x' | 'y';
+  };
 }
 interface DecorationStroke extends DecorationBox {
   readonly kind: 'stroke';
@@ -9522,6 +9548,7 @@ interface DecorationRect {
   corners: UiBorderRadius;
 }
 declare function decorationRect(shape: DecorationShape, rec: LayoutRecord, nodeRadius: number | UiBorderRadius): DecorationRect;
+declare function decorationPieces(shape: DecorationShape, rect: DecorationRect): readonly DecorationRect[];
 declare function decorationColor(node: UiNode, shape: DecorationShape): UiColor | undefined;
 declare function paintsAfterChildren(shape: DecorationShape): boolean;
 declare function hasDecorationPhase(shapes: readonly DecorationShape[], after: boolean): boolean;
@@ -10489,6 +10516,7 @@ export {
   darkColors,
   decorationColor,
   DecorationFill,
+  decorationPieces,
   decorationRect,
   DecorationRect,
   DecorationShape,

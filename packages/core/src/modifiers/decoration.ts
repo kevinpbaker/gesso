@@ -1,6 +1,7 @@
 import { isObservable, type Observable, type Subscription } from 'rxjs';
 
 import type { DecorationShape } from '../rendering/Decorations';
+import type { UiEdgeStyle } from '../properties/UiBorderStyle';
 import type { UiColorValue } from '../properties/UiPropertyValues';
 import { ShownAsKey } from './interaction';
 import { defineModifier, type UiModifier } from './UiModifier';
@@ -181,10 +182,12 @@ export function focusRing(options?: FocusRingOptions): UiModifier<FocusRingOptio
   return options === undefined ? DEFAULT_RING : kind(options);
 }
 
-/** One edge's border: a thickness, and a colour if it is not the shared one. */
+/** One edge's border: a thickness, and a colour and style if they are not the shared ones. */
 export interface BorderEdge {
   readonly width: number;
   readonly color?: UiColorValue;
+  /** `solid`, `dashed` or `dotted`, as CSS's `border-bottom-style`. */
+  readonly style?: UiEdgeStyle;
 }
 
 /** What `borders()` takes. An omitted edge is not drawn. */
@@ -195,6 +198,12 @@ export interface BordersOptions {
   readonly left?: number | BorderEdge;
   /** The colour for any edge that does not name its own. Defaults to `border`. */
   readonly color?: UiColorValue;
+  /**
+   * The style for any edge that does not name its own: `solid` (the
+   * default), `dashed` or `dotted`. Dashes and dots are laid out as
+   * Chrome lays out one dashed side: each edge starts and ends on a dash.
+   */
+  readonly style?: UiEdgeStyle;
 }
 
 /**
@@ -209,6 +218,12 @@ export interface BordersOptions {
  * four draw instances and no extra nodes.
  *
  *   Box({ modifiers: [borders({ bottom: 2, right: 1, color: 'border' })] })
+ *   Box({ modifiers: [borders({ bottom: { width: 1, style: 'dashed' } })] })
+ *
+ * This is CSS's `border-top`, `border-right`, `border-bottom` and
+ * `border-left`, with their widths, colours and styles (`solid`,
+ * `dashed`, `dotted`): a rule under a heading, a divider between rows,
+ * one dashed edge.
  *
  * They lie *inside* the box, where `borderWidth` puts them, so a border
  * never changes where anything sits and never overlaps a neighbour.
@@ -274,18 +289,47 @@ export function borderShapes(options: BordersOptions): readonly DecorationShape[
   // translucent colour shows and an opaque one hides until somebody
   // uses a translucent one.
   const between = { y: top?.width ?? 0, bottom: bottom?.width ?? 0 };
+  const sharedStyle = options.style ?? 'solid';
+  // A dashed or dotted edge is the same rectangle, drawn in dashes along it.
+  const styled = (edge: BorderEdge, along: 'x' | 'y') => {
+    const style = edge.style ?? sharedStyle;
+    return style === 'solid' ? {} : { dashes: { style, along } };
+  };
   const shapes: DecorationShape[] = [];
   if (top !== undefined) {
-    shapes.push({ kind: 'fill', color: top.color ?? shared, y: 0, height: top.width, radius: 0 });
+    shapes.push({ kind: 'fill', color: top.color ?? shared, y: 0, height: top.width, radius: 0, ...styled(top, 'x') });
   }
   if (bottom !== undefined) {
-    shapes.push({ kind: 'fill', color: bottom.color ?? shared, bottom: 0, height: bottom.width, radius: 0 });
+    shapes.push({
+      kind: 'fill',
+      color: bottom.color ?? shared,
+      bottom: 0,
+      height: bottom.width,
+      radius: 0,
+      ...styled(bottom, 'x')
+    });
   }
   if (left !== undefined) {
-    shapes.push({ kind: 'fill', color: left.color ?? shared, x: 0, width: left.width, radius: 0, ...between });
+    shapes.push({
+      kind: 'fill',
+      color: left.color ?? shared,
+      x: 0,
+      width: left.width,
+      radius: 0,
+      ...between,
+      ...styled(left, 'y')
+    });
   }
   if (right !== undefined) {
-    shapes.push({ kind: 'fill', color: right.color ?? shared, right: 0, width: right.width, radius: 0, ...between });
+    shapes.push({
+      kind: 'fill',
+      color: right.color ?? shared,
+      right: 0,
+      width: right.width,
+      radius: 0,
+      ...between,
+      ...styled(right, 'y')
+    });
   }
   return shapes;
 }

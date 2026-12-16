@@ -42,6 +42,7 @@ import { drawOverlayShapes } from '../OverlayShapes';
 import {
   NODE_BOX,
   decorationColor,
+  decorationPieces,
   decorationRect,
   hasDecorationPhase,
   type DecorationRect,
@@ -4598,11 +4599,15 @@ export class Canvas2DRenderer implements UiRenderer {
         ctx.save();
         traceRoundedRect(ctx, cut.x, cut.y, cut.width, cut.height, cut.corners);
         ctx.clip();
-        this.paintDecoration(ctx, shape, box, color, scale);
+        for (const piece of decorationPieces(shape, box)) {
+          this.paintDecoration(ctx, shape, piece, color, scale);
+        }
         ctx.restore();
         continue;
       }
-      this.paintDecoration(ctx, shape, box, color, scale);
+      for (const piece of decorationPieces(shape, box)) {
+        this.paintDecoration(ctx, shape, piece, color, scale);
+      }
     }
   }
 

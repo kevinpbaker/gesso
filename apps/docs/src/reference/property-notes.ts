@@ -295,11 +295,18 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Paint',
     note: 'A gradient over the background colour and under the image. Built with `linearGradient` or `radialGradient`. A numeric stop offset is a pixel length along the ramp, not a fraction of it; a fraction is `percent(45)`, and a gradient whose numeric offsets all lie within 0 to 1 is refused.'
   },
-  borderColor: { group: 'Paint', note: 'Colour of the border, drawn inside the box.', defaultValue: 'black' },
-  borderStyle: { group: 'Paint', note: 'How the border is drawn: `solid`, or `dashed` as CSS `border-style`.' },
+  borderColor: {
+    group: 'Paint',
+    note: 'Colour of the border, drawn inside the box, on all four sides. A colour per side, or a border on one side only (CSS `border-bottom-color`), is the `borders()` modifier.',
+    defaultValue: 'black'
+  },
+  borderStyle: {
+    group: 'Paint',
+    note: 'How the border is drawn: `solid`, or `dashed` as CSS `border-style`. One edge dashed or dotted (CSS `border-bottom: 1px dotted`) is the `borders()` modifier with `style`.'
+  },
   borderWidth: {
     group: 'Paint',
-    note: 'Thickness of that border, in pixels, on all four sides. Paint alone: children are laid out over it, unless `reserveBorder` is set. A border on one side, or of another width or colour per side (CSS `border-bottom`, a table rule), is the `borders()` modifier.'
+    note: 'Thickness of that border, in pixels, on all four sides. Paint alone: children are laid out over it, unless `reserveBorder` is set. A border on one side, or of another width or colour per side (CSS `border-bottom`, a table rule), is the `borders()` modifier, which also dashes or dots an edge.'
   },
   reserveBorder: {
     group: 'Spacing',

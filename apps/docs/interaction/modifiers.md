@@ -244,7 +244,7 @@ listeners walked per scrolled frame.
 | `draggable(options)`                          | `gesso-core`       | Moves the node with the pointer, as a transform                          |
 | `clickOutside(options)`                       | `gesso-core`       | Calls back when a press lands outside the node                           |
 | `decorated(shapes)`                           | `gesso-core`       | Draws shapes on the node for as long as it is attached                   |
-| `borders(options)`                            | `gesso-core`       | A border per edge, as paint, with no extra nodes                         |
+| `borders(options)`                            | `gesso-core`       | A border per edge (solid, dashed, dotted), as paint, no extra nodes      |
 | `ripple(options?)`                            | `gesso-core`       | A ripple from where the node is clicked, cut to the node                 |
 | `animateLayout(options?)`                     | `gesso-core`       | Animates a node from where it was to where layout has put it             |
 | `motion(args)`, `sharedElement(args)`         | `gesso-core`       | Entrances and exits, and an element that continues across a change       |
@@ -259,7 +259,14 @@ cannot have a heavy bottom edge and a hairline top:
 
 ```ts
 Box({ modifiers: [borders({ bottom: 2, right: 1 })] });
+Box({ modifiers: [borders({ bottom: { width: 1, color: 'border', style: 'dashed' } })] });
 ```
+
+It is CSS's `border-top`, `border-right`, `border-bottom` and
+`border-left`: a width, colour and style (`solid`, `dashed` or
+`dotted`) per edge, or `color` and `style` shared by every edge that
+names none. Dashes and dots are fitted as Chrome fits one dashed side,
+starting and ending on a dash.
 
 It is a modifier rather than four properties because of where the cost
 actually is. A border in Gesso is paint-only, and a decoration is

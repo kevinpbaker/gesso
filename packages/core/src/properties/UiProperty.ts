@@ -971,6 +971,11 @@ export const UiProperties = {
     compare: colorValuesEqual
   }),
 
+  /**
+   * Colour of the border, on all four sides. A colour per side (CSS
+   * `border-bottom-color`), or a border on one side only, is the
+   * `borders()` modifier.
+   */
   borderColor: defineProperty<UiColorValue | undefined>({
     name: 'borderColor',
     defaultValue: undefined,
@@ -984,7 +989,8 @@ export const UiProperties = {
    * inside the box, and by default over the box's content edge:
    * children are laid out as if there were no border. `reserveBorder`
    * makes it take room. A border on one side, or a width or colour per
-   * side (CSS `border-bottom`), is the `borders()` modifier.
+   * side (CSS `border-bottom`), is the `borders()` modifier, which also
+   * dashes or dots an edge.
    */
   borderWidth: defineProperty<number | undefined>({
     name: 'borderWidth',
@@ -998,7 +1004,9 @@ export const UiProperties = {
    * How the border is drawn: `solid` (the default) or `dashed`, as CSS's
    * `border-style`. Dashes run along the border's middle, round its
    * corners too, each dash and gap three border widths, fitted so a
-   * whole number of them goes round. See `borderDashes`.
+   * whole number of them goes round. See `borderDashes`. One edge
+   * dashed or dotted (CSS `border-bottom: 1px dotted`) is the
+   * `borders()` modifier's `style`.
    */
   borderStyle: defineProperty<UiBorderStyle | undefined>({
     name: 'borderStyle',

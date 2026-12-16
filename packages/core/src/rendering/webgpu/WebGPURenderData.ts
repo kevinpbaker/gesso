@@ -50,7 +50,13 @@ import {
   type UiTransform
 } from '../../properties/UiTransform';
 import { LABEL_PADDING_X, labelOrigin, type OverlayShape } from '../OverlayShapes';
-import { decorationColor, decorationRect, hasDecorationPhase, type DecorationShape } from '../Decorations';
+import {
+  decorationColor,
+  decorationPieces,
+  decorationRect,
+  hasDecorationPhase,
+  type DecorationShape
+} from '../Decorations';
 import { paintPictures } from '../PaintPicture';
 import { layerRegion, opacityNeedsLayer } from '../GroupOpacity';
 import { toPhysicalPixels } from './WebGPUSurface';
@@ -1373,20 +1379,22 @@ export function buildRenderList(
           }
         }
         beginPrimitives(scissor);
-        pushInstance(
-          instanceData,
-          rect.x,
-          rect.y,
-          rect.width,
-          rect.height,
-          color,
-          fitBorderRadius(rect.corners, rect.width, rect.height),
-          effectiveOpacity,
-          lineWidth,
-          shape.kind === 'stroke' ? PrimitiveKind.Border : PrimitiveKind.Fill,
-          nodeCtm,
-          rounded
-        );
+        for (const piece of decorationPieces(shape, rect)) {
+          pushInstance(
+            instanceData,
+            piece.x,
+            piece.y,
+            piece.width,
+            piece.height,
+            color,
+            fitBorderRadius(piece.corners, piece.width, piece.height),
+            effectiveOpacity,
+            lineWidth,
+            shape.kind === 'stroke' ? PrimitiveKind.Border : PrimitiveKind.Fill,
+            nodeCtm,
+            rounded
+          );
+        }
       }
     };
 
