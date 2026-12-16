@@ -53,6 +53,17 @@ truncation legible. Without `textOverflow`, a line wider than its box
 runs on past it, as in a browser; `textOverflow: 'clip'` cuts it at the
 box's edge, as CSS's `overflow: hidden` with `text-overflow: clip` does.
 
+One line cut with an ellipsis can be written two ways, and they size
+their holders differently. `textWrap: 'none'` with `textOverflow:
+'ellipsis'` is CSS's `white-space: nowrap` with `text-overflow:
+ellipsis`: the text itself shrinks to what its row gives it, but its
+min-content is the whole line, so a flex item holding it keeps the line's
+width and a row of them overflows. `maxLines: 1` is CSS's line clamp
+(`-webkit-line-clamp: 1`): its min-content is its longest word, so the
+same row shares its width. The layout conformance cases
+`automin/nowrap-ellipsis-*` and `automin/clamped-line-keeps-longest-word`
+pin both against Chrome.
+
 ## How a paragraph sizes its box
 
 Width is CSS `fit-content`: given room to choose, a paragraph takes what

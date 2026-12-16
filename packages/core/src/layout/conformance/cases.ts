@@ -608,6 +608,67 @@ export const layoutCases: readonly LayoutCase[] = [
     'automin/nested-row-min-content',
     column({ width: 50, x: 'start' }, row({}, paragraph('abcdef'), paragraph('gh')))
   ),
+  // A picker row: equal columns, each a field whose words are one line
+  // cut with an ellipsis. The words clip, so they have no automatic
+  // minimum of their own, but a line that does not wrap still asks for
+  // its whole width as its min-content, and each column (whose minimum
+  // is automatic) keeps its words: the row overflows rather than
+  // sharing its width. A clamped line (`maxLines`, CSS line-clamp) asks
+  // only for its longest word.
+  ahem(
+    'automin/nowrap-ellipsis-keeps-its-column',
+    row(
+      { width: 100, gap: 10 },
+      column(
+        { flex: 1 },
+        row({}, paragraph('abcde fgh', { flex: 1, minWidth: 0, textWrap: 'none', textOverflow: 'ellipsis' }))
+      ),
+      column(
+        { flex: 1 },
+        row({}, paragraph('ab', { flex: 1, minWidth: 0, textWrap: 'none', textOverflow: 'ellipsis' }))
+      ),
+      column(
+        { flex: 1 },
+        row({}, paragraph('abcdef', { flex: 1, minWidth: 0, textWrap: 'none', textOverflow: 'ellipsis' }))
+      )
+    )
+  ),
+  ahem(
+    'automin/nowrap-ellipsis-column-min-zero-shares',
+    row(
+      { width: 100, gap: 10 },
+      column(
+        { flex: 1, minWidth: 0 },
+        row({}, paragraph('abcde fgh', { flex: 1, minWidth: 0, textWrap: 'none', textOverflow: 'ellipsis' }))
+      ),
+      column(
+        { flex: 1, minWidth: 0 },
+        row({}, paragraph('ab', { flex: 1, minWidth: 0, textWrap: 'none', textOverflow: 'ellipsis' }))
+      )
+    )
+  ),
+  ahem(
+    'automin/clamped-line-keeps-longest-word',
+    row(
+      { width: 100, gap: 10 },
+      column(
+        { flex: 1 },
+        row({}, paragraph('abcde fgh', { flex: 1, minWidth: 0, maxLines: 1, textOverflow: 'ellipsis' }))
+      ),
+      column(
+        { flex: 1 },
+        row({}, paragraph('abcdefghi', { flex: 1, minWidth: 0, maxLines: 1, textOverflow: 'ellipsis' }))
+      )
+    )
+  ),
+  ahem(
+    'automin/nowrap-ellipsis-item-itself-shrinks',
+    row(
+      { width: 60 },
+      paragraph('abcdefghij', { flex: 1, textWrap: 'none', textOverflow: 'ellipsis' }),
+      leaf(30, 10, { flexShrink: 0 })
+    )
+  ),
   testCase('automin/empty-boxes-still-shrink', row({ width: 100 }, leaf(80, 20), leaf(80, 20))),
 
   // ---------------------------------------------------------------------------
