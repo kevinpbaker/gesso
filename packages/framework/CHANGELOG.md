@@ -1,5 +1,12 @@
 # gesso-framework
 
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [998f7eb]
+  - gesso-core@0.11.1
+
 ## 0.11.0
 
 ### Patch Changes
