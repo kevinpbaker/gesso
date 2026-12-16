@@ -233,6 +233,12 @@ the ones already there.
 `oxfmt` and `oxlint` decide formatting and lint, and `pnpm check` runs
 both, so there is nothing to argue about.
 
+A pre-commit hook in `.githooks` refuses a commit whose staged files
+oxfmt would change, and prints the command that formats them.
+`pnpm install` turns it on by pointing `core.hooksPath` at that folder.
+Formatting is CI's first gate, and one unformatted file pushed to main
+fails the whole run, which held up both 0.11.0 and 0.11.1.
+
 Comments explain **why**, not what. The code says what it does. A
 comment earns its place by recording the alternative that was rejected,
 the measurement that settled a question, or the defect that a line

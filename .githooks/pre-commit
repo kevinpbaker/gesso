@@ -1,0 +1,50 @@
+#!/bin/sh
+# Refuses a commit whose staged files oxfmt would change.
+#
+# CI's first gate is `pnpm format:check`, and it fails the whole run:
+# 0.11.0 and 0.11.1 were each held up by a commit pushed to main with
+# one unformatted file. This runs the same check on only the files
+# being committed, so it takes a moment rather than the whole tree.
+#
+# It checks the files as they are in the working tree. A file staged in
+# part is checked whole, so formatting the unstaged half can be what it
+# asks for.
+#
+# Installed by `pnpm install` (the root `prepare` script sets
+# core.hooksPath to .githooks). Skip it once with `git commit --no-verify`.
+
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+oxfmt="$root/node_modules/.bin/oxfmt"
+
+if [ ! -x "$oxfmt" ]; then
+  echo "pre-commit: oxfmt is not installed; run pnpm install. Not checking formatting." >&2
+  exit 0
+fi
+
+# Added, copied, modified or renamed: a deletion has nothing to format.
+files=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n')
+[ -z "$files" ] && exit 0
+
+cd "$root"
+
+# One path per line into the arguments, keeping spaces in a name intact.
+old_ifs=$IFS
+IFS='
+'
+# shellcheck disable=SC2086
+if ! "$oxfmt" --check --no-error-on-unmatched-pattern $files >/dev/null 2>&1; then
+  # Rerun to show which files, now that we know some are off.
+  # shellcheck disable=SC2086
+  unformatted=$("$oxfmt" --list-different --no-error-on-unmatched-pattern $files 2>/dev/null || true)
+  IFS=$old_ifs
+  echo "pre-commit: oxfmt would change these staged files:" >&2
+  echo "$unformatted" | sed 's/^/  /' >&2
+  echo >&2
+  quoted=$(echo "$unformatted" | sed "s/'/'\\\\''/g; s/.*/'&'/" | tr '\n' ' ')
+  echo "Format them and stage them again:" >&2
+  echo "  pnpm oxfmt ${quoted}&& git add ${quoted}" >&2
+  exit 1
+fi
+IFS=$old_ifs
