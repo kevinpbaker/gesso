@@ -407,7 +407,13 @@ describe('renderFrame', () => {
 
   it('keeps the height it is given when lengthen answers it, or nothing', async () => {
     const { createCanvas } = canvases();
-    const kept = await renderFrame(Column({ height: percent(100) }), { width: 200, height: 300, createCanvas, settleMs: 50, lengthen: () => 0 });
+    const kept = await renderFrame(Column({ height: percent(100) }), {
+      width: 200,
+      height: 300,
+      createCanvas,
+      settleMs: 50,
+      lengthen: () => 0
+    });
     expect(kept.height).toBe(300);
   });
 

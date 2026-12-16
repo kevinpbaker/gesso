@@ -341,7 +341,8 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     let height = probe;
     let clipped = false;
     let empty = false;
-    const given = options.height === undefined ? null : (runtime.layoutRoot().firstChild?.firstChild?.firstChild ?? null);
+    const given =
+      options.height === undefined ? null : (runtime.layoutRoot().firstChild?.firstChild?.firstChild ?? null);
     if (options.lengthen !== undefined && given !== null) {
       const box = (node: UiNode) => runtime.debugVisibleBox(node);
       for (let round = 0; round < LENGTHEN_ROUNDS; round++) {
