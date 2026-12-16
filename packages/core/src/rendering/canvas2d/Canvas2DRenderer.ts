@@ -592,7 +592,10 @@ export class Canvas2DRenderer implements UiRenderer {
    * their tiles are in (\`handOffHidden\`): where the page shows each, and
    * where it lies now.
    */
-  private readonly layersHiding = new Map<UiNode, { readonly layer: SentLayer; readonly under: readonly ContentRect[] }>();
+  private readonly layersHiding = new Map<
+    UiNode,
+    { readonly layer: SentLayer; readonly under: readonly ContentRect[] }
+  >();
   /** Layers kept again that the tiles still draw, until \`tilesHoldUntil\` (\`releaseTileHolds\`). */
   private readonly layersHeldInTiles = new Set<UiNode>();
   /**
