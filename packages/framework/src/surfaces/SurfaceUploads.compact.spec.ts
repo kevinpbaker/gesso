@@ -119,6 +119,9 @@ function apply(layers: Map<number, Held>, next: SurfaceChange | number): void {
     layer.place = `${next.x},${next.y},${next.width},${next.height}`;
     layer.hidden = false;
   }
+  if (next.empty === true) {
+    layer.pixels = new Map();
+  }
   if (bitmap !== undefined) {
     if (next.region === undefined) {
       layer.pixels = new Map();
@@ -192,6 +195,8 @@ function changesFrom(
       'hide',
       'bands',
       'bandsCut',
+      // A tile painted clear: a place and no pixels.
+      ...(id === 4 ? ['clear', 'clear'] : []),
       ...(alive.has(id) ? ['drop'] : [])
     ]);
     if (kind === 'drop') {
@@ -224,6 +229,8 @@ function changesFrom(
         send(uploads, sent, change(id, { ...tier, clip }));
       } else if (kind === 'order') {
         send(uploads, sent, change(id, { ...tier, order }));
+      } else if (kind === 'clear') {
+        send(uploads, sent, change(id, { ...tier, ...place, empty: true }));
       } else if (kind === 'hide') {
         send(uploads, sent, change(id, { ...tier, hidden: true }));
       } else if (kind === 'bands' || kind === 'bandsCut') {
@@ -277,6 +284,36 @@ describe('SurfaceUploads, compacted while nothing drains (a hidden page)', () =>
     }
     expect(drainAll(uploads)).toHaveLength(100);
     expect(sent.some(made => made.closed)).toBe(false);
+  });
+
+  it('keeps a tile painted clear clear, and the pixels that fill it again', () => {
+    const uploads = new SurfaceUploads();
+    const first = pixels('first');
+    const again = pixels('again');
+    const place = { x: 0, y: 0, width: 8, height: 8, overlay: true };
+    const sent = [
+      change(4, { ...place, bitmap: first }),
+      change(4, { ...place, empty: true }),
+      change(4, { ...place, bitmap: again }),
+      change(5, { ...place, bitmap: pixels('other') }),
+      change(5, { ...place, empty: true })
+    ];
+    const expected = held(sent);
+    for (const made of sent) {
+      uploads.change(made);
+      uploads.endUpdate();
+    }
+    // Pushed past what is never compacted, by changes of a layer of its own.
+    for (let at = 0; at < 300; at++) {
+      uploads.change(change(9, { bitmap: pixels(`p${at}`) }));
+      uploads.endUpdate();
+    }
+    const applied = drainAll(uploads).filter(next => typeof next === 'number' || next.id !== 9);
+    expect(held(applied)).toBe(expected);
+    // The pixels cleared before they were shown are let go of; the clear that came after the newest is kept.
+    expect(first.closed).toBe(true);
+    expect(again.closed).toBe(false);
+    expect(applied.some(next => typeof next !== 'number' && next.id === 5 && next.empty === true)).toBe(true);
   });
 
   it('keeps the place a replaced change gave its layer', () => {

@@ -225,6 +225,7 @@ export class SurfaceHost {
         textureWidth: 0,
         textureHeight: 0,
         mipmapped: false,
+        empty: false,
         placed: false,
         tier: change.live === true ? LIVE : change.floor === true ? FLOOR : change.overlay === true ? TILE : LAYER,
         pending: null
@@ -262,8 +263,20 @@ export class SurfaceHost {
       layer.hidden = false;
       layer.placed = true;
     }
+    if (change.empty === true) {
+      // Painted clear: no pixels to hold, but its square is drawn (see \`SurfaceLayerUpdate.empty\`).
+      if (layer.texture !== null) {
+        this.gl?.deleteTexture(layer.texture);
+      }
+      layer.texture = null;
+      layer.textureWidth = 0;
+      layer.textureHeight = 0;
+      layer.mipmapped = false;
+      layer.empty = true;
+    }
     if (change.bitmap !== undefined) {
       if (change.region === undefined) {
+        layer.empty = false;
         this.upload(layer, change.bitmap);
       } else {
         this.uploadPart(layer, change.bitmap, change.region.x, change.region.y);
@@ -809,7 +822,7 @@ export class SurfaceHost {
         !layer.hidden &&
         layer.opacity > 0 &&
         layer.placed &&
-        layer.texture !== null &&
+        (layer.texture !== null || layer.empty) &&
         layer.x <= maxX &&
         layer.y <= maxY &&
         layer.x + layer.width >= minX &&
@@ -818,10 +831,7 @@ export class SurfaceHost {
       const drawTier = (tier: number): void => {
         for (const layer of tier === LAYER ? this.layersInOrder() : this.layers.values()) {
           if (shows(layer, tier) && this.placeQuad(gl, programs, layer)) {
-            gl.bindTexture(gl.TEXTURE_2D, layer.texture);
-            this.mipmapFor(gl, layer, scale);
-            gl.uniform1f(programs.layers.opacity, layer.opacity);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            this.drawLayer(gl, programs, layer, scale);
           }
         }
       };
@@ -829,8 +839,8 @@ export class SurfaceHost {
       // subtree it drew directly is far coarser. Then the frames, then what the content paints besides them
       // (names, outlines) over them, then what follows the pointer over all.
       if ([...this.layers.values()].some(layer => shows(layer, FLOOR))) {
-        // The tiles' squares, whole, into the stencil alone: a tile clear in a place still covers the floor
-        // there, which is older and coarser than it.
+        // The tiles' squares, whole, into the stencil alone: a tile clear in a place, or painted clear
+        // (\`empty\`), still covers the floor there, which is older and coarser than it.
         gl.enable(gl.STENCIL_TEST);
         gl.clearStencil(0);
         gl.clear(gl.STENCIL_BUFFER_BIT);
@@ -839,9 +849,10 @@ export class SurfaceHost {
         gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
         drawTier(TILE);
         gl.colorMask(true, true, true, true);
+        // Where no tile is, the newest floor level: the one before stays under it while it comes in.
         gl.stencilFunc(gl.EQUAL, 0, 0xff);
-        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-        drawTier(FLOOR);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+        this.drawNewestFirst(gl, programs, layer => shows(layer, FLOOR), scale);
         gl.disable(gl.STENCIL_TEST);
       }
       drawTier(LAYER);
@@ -868,32 +879,59 @@ export class SurfaceHost {
     shows: (layer: HostLayer, tier: number) => boolean,
     scale: number
   ): void {
-    const tiles: [number, HostLayer][] = [];
-    for (const [id, layer] of this.layers) {
-      if (shows(layer, TILE)) {
-        tiles.push([id, layer]);
-      }
-    }
-    if (tiles.length === 0) {
+    if (![...this.layers.values()].some(layer => shows(layer, TILE))) {
       return;
     }
-    tiles.sort((a, b) => b[0] - a[0]);
     gl.enable(gl.STENCIL_TEST);
     gl.clearStencil(0);
     gl.clear(gl.STENCIL_BUFFER_BIT);
     // Passes where nothing is drawn yet (1 > 0), and marks it drawn.
     gl.stencilFunc(gl.GREATER, 1, 0xff);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-    for (const [, layer] of tiles) {
-      if (!this.placeQuad(gl, programs, layer)) {
-        continue;
+    this.drawNewestFirst(gl, programs, layer => shows(layer, TILE), scale);
+    gl.disable(gl.STENCIL_TEST);
+  }
+
+  /**
+   * The layers \`which\` picks, the newest first, under the stencil test the
+   * caller set: tiles' ids are handed out in order, so a newer level's
+   * tiles have the higher ids.
+   */
+  private drawNewestFirst(
+    gl: WebGL2RenderingContext,
+    programs: Programs,
+    which: (layer: HostLayer) => boolean,
+    scale: number
+  ): void {
+    const tiles: [number, HostLayer][] = [];
+    for (const [id, layer] of this.layers) {
+      if (which(layer)) {
+        tiles.push([id, layer]);
       }
+    }
+    tiles.sort((a, b) => b[0] - a[0]);
+    for (const [, layer] of tiles) {
+      if (this.placeQuad(gl, programs, layer)) {
+        this.drawLayer(gl, programs, layer, scale);
+      }
+    }
+  }
+
+  /** Draws a layer at the quad placed for it; one painted clear (\`empty\`) marks the stencil alone. */
+  private drawLayer(gl: WebGL2RenderingContext, programs: Programs, layer: HostLayer, scale: number): void {
+    if (layer.texture !== null) {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
       this.mipmapFor(gl, layer, scale);
-      gl.uniform1f(programs.layers.opacity, layer.opacity);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } else if (programs.clear === null) {
+      programs.clear = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, programs.clear);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      sampleOwnPixels(gl);
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, programs.clear);
     }
-    gl.disable(gl.STENCIL_TEST);
+    gl.uniform1f(programs.layers.opacity, layer.empty ? 0 : layer.opacity);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   /**
@@ -1052,6 +1090,8 @@ interface HostLayer {
   textureHeight: number;
   /** Whether \`texture\`'s mipmaps hold its pixels as they are; see \`mipmapFor\`. */
   mipmapped: boolean;
+  /** Painted clear: it has no texture, and draws only into the stencil (\`SurfaceLayerUpdate.empty\`). */
+  empty: boolean;
   /**
    * Drawn in this order: a tile of the content's floor where no tile
    * shows, a layer, a tile of the content besides its layers, a tile of
@@ -1081,6 +1121,11 @@ interface GestureLike extends Event {
 
 interface Programs {
   readonly quad: WebGLVertexArrayObject | null;
+  /**
+   * One clear pixel, bound for a layer painted clear (\`HostLayer.empty\`),
+   * made the first time one is drawn: a draw with no texture bound warns.
+   */
+  clear: WebGLTexture | null;
   readonly layers: {
     readonly program: WebGLProgram;
     readonly view: WebGLUniformLocation | null;
@@ -1226,6 +1271,7 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
   const dots = link(DOTS_VERTEX, DOTS_FRAGMENT);
   return {
     quad,
+    clear: null,
     layers: {
       program: layers,
       view: gl.getUniformLocation(layers, 'view'),

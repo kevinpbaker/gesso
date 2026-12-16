@@ -2531,8 +2531,13 @@ export class Canvas2DRenderer implements UiRenderer {
     view: ContentRect
   ): void {
     for (const old of set.outgoing) {
-      for (const tile of old.tiles.values()) {
-        if (tile.stale) {
+      for (const [key, tile] of old.tiles) {
+        if (tile.empty === true && (tile.stale || tile.dirty !== null)) {
+          // An old level's clear tile something now paints on is let go rather than painted again: what shows
+          // there meanwhile is older (the floor), and the new level's tile comes over it.
+          this.pendingSurfaces().drops.push(tile.layerId!);
+          old.tiles.delete(key);
+        } else if (tile.stale) {
           this.paintTile(id, node, context, old.level, tile, null);
         } else if (tile.dirty !== null) {
           this.paintTilePart(id, node, context, old.level, tile, null);
@@ -2543,7 +2548,7 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const each of todo) {
       if (each.tile.layerId === null) {
         whole.push(each);
-      } else if (each.tile.stale) {
+      } else if (each.tile.stale || each.tile.empty === true) {
         this.paintTile(id, node, context, set.level, each.tile, each.roots);
       } else {
         this.paintTilePart(id, node, context, set.level, each.tile, each.roots);
@@ -2592,11 +2597,17 @@ export class Canvas2DRenderer implements UiRenderer {
    * Painted only while nothing else is, the camera still and the view's
    * tiles all in, for at most `FLOOR_PAINT_MS` a frame, and once the
    * content has rested `FLOOR_QUIET_MS` since it last changed: a frame
-   * dragged on a board changes it on every step. A floor tile
-   * something changed on goes from the page at once while the camera is
-   * still: under a tile that now paints nothing, it would show what was
-   * there. While the camera moves it stays until it can be painted again,
-   * since a hole is worse than a stale blur.
+   * dragged on a board changes it on every step.
+   *
+   * A floor tile something changed on stays on the page until it is
+   * painted again, as does the floor of the level before while a new
+   * level's comes in: a hole is worse than a stale blur. The page draws
+   * the floor only where no tile is drawn, a clear one included
+   * (`SurfaceLayerUpdate.empty`), so what is gone shows from it only where
+   * the view's tiles have not come in yet. A board whose names and status
+   * colours follow the zoom changes the floor under all of them at the end
+   * of every zoom; when that took the floor from the page, the next zoom
+   * out showed holes until the new tiles came in.
    */
   private renderFloor(
     id: string,
@@ -2617,10 +2628,12 @@ export class Canvas2DRenderer implements UiRenderer {
     const level = floorLevel(right - left, bottom - top);
     let floor = this.surfaceFloors.get(id);
     if (floor === undefined || floor.level !== level) {
-      if (floor !== undefined) {
-        this.dropTileMap(floor.tiles);
+      // The old level's floor stays under the new one, which the page draws over it, until the new one is all in.
+      const outgoing = floor === undefined ? [] : [...floor.outgoing, floor.tiles];
+      while (outgoing.length > FLOOR_OUTGOING) {
+        this.dropTileMap(outgoing.shift()!);
       }
-      floor = { level, tiles: new Map() };
+      floor = { level, tiles: new Map(), outgoing };
       this.surfaceFloors.set(id, floor);
     }
     const span = TILE / level;
@@ -2651,10 +2664,6 @@ export class Canvas2DRenderer implements UiRenderer {
         tile.stale = true;
         tile.dirty = null;
       }
-      if (tile.stale && !moving && tile.layerId !== null) {
-        this.pendingSurfaces().drops.push(tile.layerId);
-        tile.layerId = null;
-      }
     }
     const todo: SurfaceTile[] = [];
     for (let iy = y0; iy <= y1; iy++) {
@@ -2674,7 +2683,11 @@ export class Canvas2DRenderer implements UiRenderer {
     if (touched) {
       this.floorQuietUntil.set(id, now + FLOOR_QUIET_MS);
     }
-    if (todo.length === 0 || moving || this.tilesWanted) {
+    if (todo.length === 0) {
+      this.dropFloorOutgoing(floor);
+      return;
+    }
+    if (moving || this.tilesWanted) {
       return;
     }
     // Content that keeps changing (a frame dragged, resized, typed into) is painted again once it rests: under
@@ -2695,6 +2708,15 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       this.paintTile(id, node, context, level, tile, null, true);
     }
+    this.dropFloorOutgoing(floor);
+  }
+
+  /** Lets go of the floor levels kept under a floor now all painted. */
+  private dropFloorOutgoing(floor: SurfaceFloor): void {
+    for (const old of floor.outgoing) {
+      this.dropTileMap(old);
+    }
+    floor.outgoing.length = 0;
   }
 
   /** Lets go of a set's tiles outside these tile indices. */
@@ -3043,15 +3065,37 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, live);
-    if (bitmap === null) {
+    const span = TILE / level;
+    if (bitmap === null && (floor || live !== null)) {
       if (tile.layerId !== null) {
         this.pendingSurfaces().drops.push(tile.layerId);
         tile.layerId = null;
       }
       return;
     }
+    if (bitmap === null) {
+      // Painted, and clear: sent as a square with no pixels, so the page shows nothing older there (the floor,
+      // another level's tile) and knows the square is drawn. Once it is, a floor still to be painted again may
+      // stay on the page wherever no tile is yet, rather than leave a hole (see `renderFloor`).
+      if (tile.layerId !== null && tile.empty === true) {
+        return;
+      }
+      tile.layerId ??= this.nextLayerId++;
+      tile.empty = true;
+      this.pendingSurfaces().layers.push({
+        id: tile.layerId,
+        surface,
+        x: tile.ix * span,
+        y: tile.iy * span,
+        width: span,
+        height: span,
+        empty: true,
+        overlay: true
+      });
+      return;
+    }
     tile.layerId ??= this.nextLayerId++;
-    const span = TILE / level;
+    tile.empty = false;
     const pending = this.pendingSurfaces();
     pending.transfer.push(bitmap);
     pending.layers.push({
@@ -3539,6 +3583,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     for (const floor of this.surfaceFloors.values()) {
       this.dropTileMap(floor.tiles);
+      this.dropFloorOutgoing(floor);
     }
     this.surfaceLiveLists.clear();
     this.surfaceHovers.clear();
@@ -5329,7 +5374,12 @@ interface OutgoingTiles {
 interface SurfaceFloor {
   readonly level: number;
   readonly tiles: Map<string, SurfaceTile>;
+  /** The tiles of the levels before, oldest first, kept on the page under this one until it is all painted. */
+  readonly outgoing: Map<string, SurfaceTile>[];
 }
+
+/** How many floor levels before the newest are kept on the page while it comes in. */
+const FLOOR_OUTGOING = 2;
 
 /** How long a frame paints floor tiles for, past the first. */
 const FLOOR_PAINT_MS = 4;

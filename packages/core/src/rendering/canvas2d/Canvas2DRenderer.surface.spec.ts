@@ -676,7 +676,7 @@ describe('surfaceLive', () => {
     expect(tiles.some(tile => filled(tile.calls, '#00f'))).toBe(false);
   });
 
-  it('takes a floor tile off the page when something on it changes, and paints it again once the content rests', () => {
+  it('keeps a floor tile something changed on, and paints it again in place once the content rests', () => {
     let clock = 1000;
     vi.spyOn(performance, 'now').mockImplementation(() => clock);
     frame();
@@ -685,7 +685,8 @@ describe('surfaceLive', () => {
     graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
     frame();
     const changed = floorSent();
-    expect(shown.every(id => changed.drops.includes(id))).toBe(true);
+    // A stale blur where the view's tiles are not in yet, rather than a hole: where they are, the page draws them over it.
+    expect(shown.filter(id => changed.drops.includes(id))).toEqual([]);
     // Not on every step of a change that goes on (a drag): the view's tiles show it, over the floor.
     expect(changed.tiles).toEqual([]);
     clock += 200;
@@ -697,8 +698,89 @@ describe('surfaceLive', () => {
     clock = 1500;
     graph.markDirty(root, DirtyFlags.Paint);
     frame();
-    expect(floorSent().tiles.some(tile => filled(tile.calls, '#00f'))).toBe(true);
+    const again = floorSent();
+    expect(again.tiles.some(tile => filled(tile.calls, '#00f'))).toBe(true);
+    // Into the layers it had: nothing was let go of.
+    expect(again.tiles.every(tile => shown.includes(tile.id))).toBe(true);
+    expect(again.drops).toEqual([]);
     expect(renderer.nextRepaint()).toBeUndefined();
+  });
+
+  it('keeps the floor of the level before until the new level is all painted', () => {
+    frame();
+    const before = floorSent().tiles;
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.every(tile => tile.width === 512)).toBe(true);
+    // A clock that runs: a frame paints a floor tile or two, past `FLOOR_PAINT_MS`.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 3));
+    // The content grows past what that level paints in `FLOOR_TILES`: its floor is coarser.
+    graph.updateProperty('frame', 'width', 40000, DirtyFlags.Layout | DirtyFlags.Paint);
+    const widths: number[][] = [];
+    let gone = -1;
+    for (let i = 0; i < 60 && gone < 0; i++) {
+      frame();
+      const { tiles, drops } = floorSent();
+      widths.push(tiles.map(tile => tile.width));
+      if (before.some(tile => drops.includes(tile.id))) {
+        expect(before.every(tile => drops.includes(tile.id))).toBe(true);
+        gone = i;
+      }
+      graph.markDirty(root, DirtyFlags.Paint);
+    }
+    // The new level came over several frames, the old one under it until the frame that sent its last tile.
+    expect(gone).toBeGreaterThan(0);
+    expect(widths.slice(0, gone).some(sent => sent.length > 0)).toBe(true);
+    expect(widths[gone]!.length).toBeGreaterThan(0);
+    expect(widths.flat().every(width => width > 512)).toBe(true);
+  });
+
+  it('sends a tile that paints nothing as a clear square, once, and its pixels into it when something comes', () => {
+    frame();
+    const first = renderer.takeSurfaceUpdate(engine)?.layers ?? [];
+    const clear = first.filter(layer => layer.empty === true);
+    // At scale 2 the view is three tiles by two, and the frame is on one of them.
+    expect(clear.length).toBeGreaterThan(0);
+    for (const layer of clear) {
+      expect(layer.bitmap).toBeUndefined();
+      expect(layer.overlay).toBe(true);
+      expect(layer.live).toBeUndefined();
+      expect(layer.width).toBe(128);
+    }
+    // Painted again, still with nothing on them: nothing to send.
+    renderer.fontsChanged();
+    frame();
+    expect((renderer.takeSurfaceUpdate(engine)?.layers ?? []).filter(layer => layer.empty === true)).toEqual([]);
+    // The frame moved onto a clear tile: that tile is painted whole, into the same layer.
+    const onto = clear.find(layer => layer.x === 128 && layer.y === 0)!;
+    expect(onto).toBeDefined();
+    graph.updateProperty('frame', 'left', 140, DirtyFlags.Layout | DirtyFlags.Paint);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine)?.layers ?? [];
+    const filledIn = update.filter(layer => layer.id === onto.id);
+    expect(filledIn).toHaveLength(1);
+    expect(filledIn[0]!.region).toBeUndefined();
+    expect(filled(painted.get(filledIn[0]!.bitmap!) ?? [], '#f00')).toBe(true);
+  });
+
+  it('lets go of an old level’s clear tile something comes onto, rather than paint it again', () => {
+    frame();
+    const clear = (renderer.takeSurfaceUpdate(engine)?.layers ?? []).filter(layer => layer.empty === true);
+    const onto = clear.find(layer => layer.x === 128 && layer.y === 0)!;
+    expect(onto).toBeDefined();
+    // Zoomed in: the old level stays on the page while the new one comes in, a tile a frame.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    frame();
+    expect(renderer.takeSurfaceUpdate(engine)?.drops ?? []).not.toContain(onto.id);
+    expect(renderer.nextRepaint()).toBeDefined();
+    // The frame moves onto the old clear tile, out of the new level's view.
+    graph.updateProperty('frame', 'left', 140, DirtyFlags.Layout | DirtyFlags.Paint);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine);
+    expect(update?.drops ?? []).toContain(onto.id);
+    expect((update?.layers ?? []).filter(layer => layer.id === onto.id)).toEqual([]);
   });
 
   it('keeps a floor tile something changed on while the camera moves, and paints it once it holds still', () => {
@@ -718,7 +800,7 @@ describe('surfaceLive', () => {
     graph.markDirty(root, DirtyFlags.Paint);
     frame();
     const still = floorSent();
-    expect(shown.every(id => still.drops.includes(id))).toBe(true);
+    expect(still.drops).toEqual([]);
     expect(still.tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
   });
 

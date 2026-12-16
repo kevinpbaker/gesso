@@ -62,7 +62,8 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
       }
     },
     drawArrays: () => {
-      const tag = bound === null ? undefined : textureTags.get(bound);
+      // A texture given no tagged pixels is the clear one a tile painted clear is drawn with.
+      const tag = bound === null ? undefined : (textureTags.get(bound) ?? 'clear');
       if (tag === undefined) {
         return;
       }
@@ -75,8 +76,10 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
           }
           if (stencilOn && pass === 'REPLACE') {
             stencil[at] = func[1];
+          } else if (stencilOn && pass === 'INCR') {
+            stencil[at]!++;
           }
-          if (colorOn) {
+          if (colorOn && opacity > 0) {
             cells[at]!.push(opacity === 1 ? tag : `${tag}@${opacity}`);
           }
         }
@@ -178,6 +181,55 @@ describe('SurfaceHost tiles', () => {
     // Beyond every tile, the frame alone.
     expect(at(40, 40)).toEqual(['frame']);
     expect(cells.every(cell => cell.filter(tag => tag !== 'frame').length <= 1)).toBe(true);
+  });
+
+  it('shows nothing older where a tile is painted clear: no old level, no floor', () => {
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [
+        // The floor, coarse, under everything.
+        { id: 1, surface: 's', x: 0, y: 0, width: 64, height: 64, bitmap: bitmap('floor'), floor: true },
+        // The level the zoom left, a name on it, still on the page.
+        tile(2, 0, 0, 32, 'old'),
+        // The new level: one tile with pixels, one painted clear where the name was.
+        tile(7, 0, 0, 16, 'new'),
+        { id: 8, surface: 's', x: 16, y: 0, width: 16, height: 16, overlay: true, empty: true }
+      ],
+      drops: []
+    });
+    const cells = draw();
+    const at = (x: number, y: number): string[] => cells[y * 64 + x]!;
+    expect(at(5, 5)).toEqual(['new']);
+    // Painted clear: nothing, neither the old level's name nor the floor under it.
+    expect(at(20, 5)).toEqual([]);
+    // No new tile yet: the old level.
+    expect(at(5, 20)).toEqual(['old']);
+    // No tile at all: the floor, rather than a hole.
+    expect(at(40, 40)).toEqual(['floor']);
+    // Pixels come for the clear tile: it shows them.
+    host.apply({ surfaces: [], layers: [{ id: 8, surface: 's', bitmap: bitmap('filled') }], drops: [] });
+    expect(draw()[5 * 64 + 20]).toEqual(['filled']);
+    // Painted clear again.
+    host.apply({ surfaces: [], layers: [{ id: 8, surface: 's', empty: true }], drops: [] });
+    expect(draw()[5 * 64 + 20]).toEqual([]);
+  });
+
+  it('shows the newest floor level where it is painted, and the level before only where it is not yet', () => {
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [
+        { id: 1, surface: 's', x: 0, y: 0, width: 64, height: 64, bitmap: bitmap('before'), floor: true },
+        { id: 5, surface: 's', x: 0, y: 0, width: 32, height: 32, bitmap: bitmap('newer'), floor: true },
+        tile(9, 48, 48, 16, 'tile')
+      ],
+      drops: []
+    });
+    const cells = draw();
+    const at = (x: number, y: number): string[] => cells[y * 64 + x]!;
+    // One floor a place, never both: a tint on each showed twice as dark.
+    expect(at(5, 5)).toEqual(['newer']);
+    expect(at(40, 5)).toEqual(['before']);
+    expect(at(50, 50)).toEqual(['tile']);
   });
 
   it('draws only what a layer’s cut leaves of it, and all of it again once a place comes without one', () => {

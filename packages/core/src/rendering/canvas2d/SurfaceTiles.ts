@@ -52,8 +52,14 @@ export interface TileRect {
 export interface SurfaceTile {
   readonly ix: number;
   readonly iy: number;
-  /** The layer it is sent as; null while it paints nothing. */
+  /**
+   * The layer it is sent as; null until it is painted. A content tile
+   * that paints nothing is sent too, with no pixels (`empty`), and a
+   * floor or live tile that paints nothing is not sent at all.
+   */
   layerId: number | null;
+  /** Painted, and clear: sent with no pixels, a part of it is painted whole. */
+  empty?: boolean;
   /** The whole tile is to be painted again. */
   stale: boolean;
   /**

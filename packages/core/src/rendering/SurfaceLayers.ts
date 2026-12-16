@@ -94,6 +94,13 @@ export interface SurfaceLayerUpdate {
    * other tile shows.
    */
   readonly floor?: boolean;
+  /**
+   * An overlay tile painted and clear: the page drops any pixels it
+   * held for it and draws nothing there, but counts its square as drawn,
+   * so nothing older (the floor, another level's tile) shows through it.
+   * Sent with a place and no \`bitmap\`; pixels sent later fill it again.
+   */
+  readonly empty?: boolean;
 }
 
 /** One frame's change to the surfaces, with the bitmaps to transfer. */

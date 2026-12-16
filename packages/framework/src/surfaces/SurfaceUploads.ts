@@ -218,6 +218,11 @@ function compacted(queue: (SurfaceChange | number)[], at: number): number[] {
     const state = laterOf(entry.id);
     const pixels = entry.bitmap;
     let change = entry;
+    if (entry.empty === true && state.whole) {
+      // Painted clear, then given pixels or cleared again: only its place is left of it.
+      const { empty: _empty, ...rest } = entry;
+      change = rest as SurfaceChange;
+    }
     if (
       pixels !== undefined &&
       (state.whole || (entry.region !== undefined && inside(regionOf(entry, pixels), state.regions)))
@@ -239,13 +244,15 @@ function compacted(queue: (SurfaceChange | number)[], at: number): number[] {
         state.whole ||= state.bandsEnd;
         state.bandsEnd = false;
       }
-    } else if (entry.bitmap !== undefined && entry.region === undefined) {
+    } else if ((entry.bitmap !== undefined && entry.region === undefined) || entry.empty === true) {
+      // Whole pixels, or none at all (\`empty\`): every earlier pixel is replaced.
       state.whole = true;
     } else if (entry.bitmap !== undefined && entry.region !== undefined) {
       state.regions.push(regionOf(entry, entry.bitmap));
     }
     const doesNothing =
       change.bitmap === undefined &&
+      change.empty !== true &&
       (state.dropped ||
         ((change.opacity === undefined || state.opacity) &&
           (change.clip === undefined || state.clip) &&

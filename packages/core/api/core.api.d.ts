@@ -4282,6 +4282,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private relevel;
   private paintTiles;
   private renderFloor;
+  private dropFloorOutgoing;
   private dropOutside;
   private liveInk;
   private inkOf;
@@ -10289,6 +10290,7 @@ interface SurfaceLayerUpdate {
   readonly overlay?: boolean;
   readonly live?: boolean;
   readonly floor?: boolean;
+  readonly empty?: boolean;
 }
 interface SurfaceFrameUpdate {
   readonly surfaces: SurfaceBoxUpdate[];
