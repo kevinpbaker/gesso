@@ -2761,6 +2761,7 @@ declare class UiShortcutRegistry {
   get all(): readonly UiShortcutBinding[];
   active(focused: UiNode | null): readonly UiShortcutBinding[];
   handleKey(key: string, modifiers: UiKeyModifiers, focused: UiNode | null, code?: string): boolean;
+  private agreeingOnShift;
   private platform;
   private isEditingKey;
   reset(): void;
