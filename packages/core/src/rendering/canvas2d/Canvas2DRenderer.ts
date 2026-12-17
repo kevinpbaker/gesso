@@ -36,7 +36,7 @@ import { EditableLayout } from '../../editing/EditableLayout';
 import { lineIndexForOffset } from '../../editing/TextGeometry';
 import { CARET_WIDTH, caretVisibleAt } from '../../editing/UiEditable';
 import { paragraphGeometryFrom, selectionRectsIn } from '../../selection/TextSelectionGeometry';
-import { SCROLLBAR_FADE_MS } from '../../layout/LayoutEngine';
+import { SCROLLBAR_FADE_MS, type ScreenWays } from '../../layout/LayoutEngine';
 import { SCROLLBAR_THICKNESS, scrollbarThumbs } from '../../layout/Scrollbars';
 import type { LayoutBox } from '../../layout/LayoutTypes';
 import type { RendererBackend, UiRenderer } from '../UiRenderer';
@@ -869,7 +869,12 @@ export class Canvas2DRenderer implements UiRenderer {
    *
    * **When.** One walk is longer than a frame, so only after a quiet
    * spell, and one a turn: an input that arrives meanwhile waits for one
-   * walk at most. Within `RASTER_AHEAD_SCREENS` of the surface, at the
+   * walk at most. Until then it asks only whether some subtree has no
+   * pixels, not where any of them is: a pan asks after every frame, and
+   * finding each of 1,500 on screen, to draw none, took 2 to 3 ms of the
+   * time between two in Chrome. So where every one is out of reach it is asked once
+   * more than it need be, when the quiet comes. Within
+   * `RASTER_AHEAD_SCREENS` of the surface, at the
    * scale a frame would draw it at now or at `RASTER_AHEAD_SHARE` of the
    * surface's pixels, whichever is less, so a zoom out copies it and a pan
    * stretches a large one until it settles. Only while the cache holds
@@ -898,6 +903,9 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const dpr = this.surface.dpr;
     const reach = RASTER_AHEAD_SCREENS * Math.max(width, height);
+    const quiet = this.lastRenderAt + RASTER_AHEAD_QUIET_MS;
+    const waiting = clock() < quiet;
+    const ways: ScreenWays = new Map();
     let ahead: { node: UiNode; rec: LayoutRecord; box: LayoutBox; distance: number }[] | undefined;
     for (const node of nodes) {
       if (
@@ -914,7 +922,10 @@ export class Canvas2DRenderer implements UiRenderer {
       if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
         continue;
       }
-      const box = layout.screenBox(node);
+      if (waiting) {
+        return quiet;
+      }
+      const box = layout.screenBoxVia?.(node, ways) ?? layout.screenBox(node);
       const distance = Math.max(0, -(box.x + box.width), box.x - width, -(box.y + box.height), box.y - height);
       // On screen it is the next frame's to draw.
       if (distance > 0 && distance <= reach) {
@@ -923,10 +934,6 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     if (ahead === undefined) {
       return false;
-    }
-    const quiet = this.lastRenderAt + RASTER_AHEAD_QUIET_MS;
-    if (clock() < quiet) {
-      return quiet;
     }
     // The one part drawn first, so a subtree is finished before another is begun; then the nearest.
     ahead.sort(

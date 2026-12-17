@@ -1,4 +1,5 @@
 import type { UiNode } from '../graph/UiNode';
+import type { ScreenWays } from '../layout/LayoutEngine';
 import type { LayoutMoves } from '../layout/LayoutMoves';
 import type { LayoutBox } from '../layout/LayoutTypes';
 import type { LayoutRecord } from '../layout/LayoutRecord';
@@ -51,6 +52,8 @@ export interface LayoutReader {
   trackMoves?(node: UiNode): void;
   untrackMoves?(node: UiNode): void;
   screenBox?(node: UiNode): LayoutBox;
+  /** `screenBox` for many nodes in one pass; see `LayoutEngine.screenBoxVia`. */
+  screenBoxVia?(node: UiNode, ways: ScreenWays): LayoutBox;
 }
 
 /**

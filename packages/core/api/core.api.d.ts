@@ -15,11 +15,10 @@ import {
   FontMetrics,
   FrameDamageStats,
   LayoutBox,
-  LayoutMoves,
+  LayoutEngine,
+  LayoutExplanation,
   LayoutReader,
   LayoutRecord,
-  LayoutResult,
-  LayoutStats,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -40,6 +39,7 @@ import {
   RendererBackend,
   ResolvedGradient,
   Size,
+  SubtreeBounds,
   SurfaceFrameUpdate,
   TextMeasurer,
   TextMeasureRequest,
@@ -2192,13 +2192,6 @@ declare const TEXT_MATCHES_PROP = "textMatches";
 declare function matchRangesOf(node: UiNode): readonly TextRange[] | undefined;
 declare function setMatchRanges(node: UiNode, ranges: readonly TextRange[]): boolean;
 declare function clearMatchRanges(node: UiNode): boolean;
-interface SubtreeBounds {
-  readonly boundsMinX: number;
-  readonly boundsMinY: number;
-  readonly boundsMaxX: number;
-  readonly boundsMaxY: number;
-  readonly boundsUnbounded: boolean;
-}
 declare const SCROLLBAR_THICKNESS = 6;
 declare const SCROLLBAR_INSET = 2;
 declare const SCROLLBAR_MIN_THUMB = 24;
@@ -3063,344 +3056,6 @@ declare function isNodeFocusable(node: UiNode): boolean;
 declare function isNodeTabStop(node: UiNode): boolean;
 declare function isNodeSelectable(node: UiNode): boolean;
 declare function resolveCursor(node: UiNode | null): string | null;
-interface LayoutExplanation {
-  readonly node: UiNode;
-  readonly laidOut: boolean;
-  readonly notLaidOutReason?: string;
-  readonly parent: UiNode | null;
-  readonly box: LayoutBox;
-  readonly content: Size;
-  readonly measured: Size;
-  readonly constraints: Constraints;
-  readonly effective: Constraints;
-  readonly padding: Edges;
-  readonly margin: Edges;
-  readonly width: AxisExplanation;
-  readonly height: AxisExplanation;
-  readonly relayout: RelayoutExplanation;
-  readonly state: LayoutStateExplanation;
-  readonly scroll?: {
-    scrollX: number;
-    scrollY: number;
-    contentWidth: number;
-    contentHeight: number;
-  };
-  readonly sources?: OverrideSources;
-  readonly custom?: CustomLayoutExplanation;
-}
-interface CustomLayoutExplanation {
-  readonly name: string;
-  readonly children: number;
-  readonly notes: readonly string[];
-}
-type OverrideSources = Readonly<Record<string, string>>;
-interface Edges {
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly left: number;
-}
-type SizeDecision = 'viewport' | 'explicit' | 'flex' | 'stretch' | 'inset' | 'parent' | 'content' | 'min' | 'max' | 'aspect-ratio' |
-'custom';
-interface AxisExplanation {
-  readonly axis: 'width' | 'height';
-  readonly content: number;
-  readonly measured: number;
-  readonly final: number;
-  readonly decidedBy: SizeDecision;
-  readonly reasons: readonly string[];
-}
-interface RelayoutExplanation {
-  readonly boundary: boolean;
-  readonly contentMatters: boolean;
-  readonly root: UiNode;
-  readonly rootIsLayoutRoot: boolean;
-  readonly depth: number;
-}
-interface LayoutStateExplanation {
-  readonly measureDirty: boolean;
-  readonly placeDirty: boolean;
-  readonly measuredLastPass: boolean | undefined;
-  readonly position: 'static' | 'relative' | 'absolute' | 'sticky';
-  readonly clips: boolean;
-}
-declare function describeLength(raw: unknown): string;
-declare function formatConstraints(constraints: Constraints): string;
-declare function describeOverrides(node: UiNode): OverrideSources | undefined;
-declare function withOverrideSource(axis: AxisExplanation, source: string | undefined): AxisExplanation;
-declare function labelNode(node: UiNode): string;
-declare function formatExplanation(explanation: LayoutExplanation): string;
-declare const SCROLLBAR_LINGER_MS = 1200;
-declare const SCROLLBAR_FADE_MS = 350;
-interface ScrollAdjustment {
-  container: UiNode;
-  scrollX: number;
-  scrollY: number;
-}
-interface ScrollAnchor {
-  readonly node: UiNode;
-  readonly container: UiNode;
-  readonly offsetY: number;
-}
-type Affine$1 = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
-interface ScreenWay {
-  readonly map: Affine$1;
-  readonly transformed: boolean;
-}
-type ScreenWays = Map<UiNode, ScreenWay>;
-declare class LayoutEngine {
-  private records;
-  private readonly cornerScratch;
-  private retiredRecords;
-  private readonly scrollNodes;
-  private readonly textScrollNodes;
-  private readonly litScrollbars;
-  private readonly textScrollPending;
-  private readonly anchoredNodes;
-  private readonly anchorOf;
-  private readonly anchorDependents;
-  private readonly movedAnchored;
-  private readonly absoluteBlocks;
-  private blockResized;
-  private readonly resizedBlocks;
-  private readonly liftedNodes;
-  private readonly stickyNodes;
-  private readonly paintNodes;
-  private readonly rasterizedNodes;
-  private readonly keptContent;
-  private readonly stickyShifted;
-  private readonly textMeasurer;
-  private readonly fontScratch;
-  private percentBase;
-  private layoutPass;
-  private layoutRoot;
-  private rootConstraints;
-  private layoutVersion;
-  private boundsWhole;
-  private readonly boundsMoved;
-  private readonly boundsShifted;
-  private transformMoves;
-  private flowWrites;
-  private readonly offsetChanged;
-  private readonly scrolledThisFrame;
-  private moves;
-  private movesComplete;
-  private scopedMoves;
-  private readonly fitGroups;
-  constructor(textMeasurer?: TextMeasurer);
-  takeRefits(): UiNode[];
-  recordFor(node: UiNode): LayoutRecord | undefined;
-  allStickyNodes(): ReadonlySet<UiNode>;
-  allPaintNodes(): ReadonlySet<UiNode>;
-  allRasterizedNodes(): ReadonlySet<UiNode>;
-  trackMoves(node: UiNode): void;
-  untrackMoves(node: UiNode): void;
-  subtreeBoundsFor(node: UiNode): SubtreeBounds | undefined;
-  get geometryVersion(): number;
-  get flowVersion(): number;
-  takeScrolled(): readonly UiNode[];
-  get root(): UiNode | null;
-  explain(node: UiNode): LayoutExplanation;
-  private explainCustom;
-  private unexplained;
-  private explainRelayout;
-  private isUnderRoot;
-  private hiddenAncestor;
-  readonly stats: LayoutStats;
-  trace: boolean;
-  private readonly relayoutRoots;
-  invalidateMeasurements(): void;
-  layout(node: UiNode, constraints: Constraints): LayoutResult;
-  repaintForFrame(frame: UiFrame): void;
-  layoutForFrame(frame: UiFrame, constraints: Constraints, root?: UiNode): void;
-  private layoutFrame;
-  private relayout;
-  private fullLayout;
-  private relayoutAt;
-  private outermostRelayoutRoot;
-  private depthOf;
-  private rootMeasureConstraints;
-  private resetStats;
-  private clearBoundaries;
-  worldBoxTo(node: UiNode, out: LayoutBox): LayoutBox;
-  worldBox(node: UiNode): LayoutBox;
-  visibleBox(node: UiNode): LayoutBox;
-  screenBox(node: UiNode, part?: LayoutBox): LayoutBox;
-  screenBoxVia(node: UiNode, ways: ScreenWays): LayoutBox;
-  private wayOut;
-  private stepOut;
-  drawnBox(node: UiNode): LayoutBox;
-  screenBounds(node: UiNode): LayoutBox | null;
-  scrollAnchor(node: UiNode): ScrollAnchor | null;
-  anchorAdjustment(anchor: ScrollAnchor): ScrollAdjustment | null;
-  screenPoint(node: UiNode, at?: {
-    readonly x: number;
-    readonly y: number;
-  }): {
-    x: number;
-    y: number;
-  } | null;
-  unscrolledPoint(node: UiNode, at?: {
-    readonly x: number;
-    readonly y: number;
-  }): {
-    x: number;
-    y: number;
-  } | null;
-  holdAdjustments(node: UiNode, before: {
-    readonly x: number;
-    readonly y: number;
-  }, at?: {
-    readonly x: number;
-    readonly y: number;
-  }): ScrollAdjustment[];
-  revealAdjustments(node: UiNode, padding?: number, inner?: LayoutBox): ScrollAdjustment[];
-  private revealThroughTransforms;
-  private spanIn;
-  private textScrollAdjustment;
-  revealScrollbars(node: UiNode): boolean;
-  scrollContainers(): Iterable<UiNode>;
-  private litRecord;
-  nextScrollbarChange(now: number): number | undefined;
-  scrollbarsShowing(now: number): UiNode[];
-  contentWindow(node: UiNode): LayoutBox;
-  detachNode(node: UiNode, parent?: UiNode | null): void;
-  private measure;
-  private wrapping;
-  private keepContent;
-  private measureContainer;
-  private measureGrid;
-  private placeGrid;
-  private layoutGrid;
-  private gridRequests;
-  private isSubgrid;
-  private subgridColumns;
-  private collectSubgridColumns;
-  private publishSubgridTracks;
-  private gridArea;
-  private spanExtent;
-  private fillTracks;
-  private trackList;
-  private trackSize;
-  private lineProp;
-  private contentConstraints;
-  private takeArrangement;
-  private measureFlex;
-  private wrapsAround;
-  private flexConfig;
-  private collectFlexItems;
-  private markFlexBoundaries;
-  private flexBasis;
-  private flexChildConstraints;
-  private breakLines;
-  private lineMaxContentMain;
-  private lineOuterMain;
-  private resolveLine;
-  private measureFlexedItems;
-  private flexLineCross;
-  private itemBaseline;
-  private setFlexBaseline;
-  private flexMinContentWidth;
-  private flexMinContentHeight;
-  private minContentContribution;
-  private minContentHeightContribution;
-  private measureStack;
-  private stackQuestion;
-  private scrollContentMatters;
-  private measureScroll;
-  private measureLeaf;
-  private measureCustom;
-  private placeCustom;
-  private customRun;
-  private place;
-  private updateContentExtent;
-  private placeAbsoluteChildren;
-  private placeAbsolute;
-  private replaceStaleAbsolute;
-  private placeAnchored;
-  private placeOver;
-  private placeBeside;
-  private trackAnchor;
-  private forgetAnchoring;
-  private replaceMovedAnchored;
-  private replaceAnchored;
-  private parsePlacement;
-  private stickyOffsetOf;
-  private scrollOffsetOf;
-  private wholeBoundsRefill;
-  private projectBox;
-  private unprojectBox;
-  private cornersOf;
-  private boundsOfCorners;
-  private containingBlockOf;
-  private containingBlockNodeOf;
-  private updatePaintOrder;
-  private placeFlex;
-  private distributeAutoMargins;
-  private alignLines;
-  private stretchItems;
-  private crossPlacement;
-  private placeStack;
-  private stackAlignment;
-  private stackOffset;
-  takeMoves(): LayoutMoves;
-  private snapshot;
-  private recordMove;
-  private recordChildren;
-  private keepMove;
-  private scopeOf;
-  private scopeWants;
-  private movesIncomplete;
-  private heldByScroll;
-  private leafLaidOutAlone;
-  private markLayoutDirty;
-  private applyScroll;
-  private applyFollowedScroll;
-  private clampScroll;
-  private applyScrollOffset;
-  private applySticky;
-  private resolveStickyOffset;
-  private followStickyShifts;
-  private carriedBySticky;
-  private scrollAncestorOf;
-  private flowParentOf;
-  private now;
-  private record;
-  private computeRootBox;
-  private resolveLayoutProps;
-  private transferredByRatio;
-  private applyAspectRatio;
-  private rootPercentBase;
-  private definiteAxis;
-  private effectiveConstraints;
-  private axisMin;
-  private axisMax;
-  private axisConstraints;
-  private assignBox;
-  private refreshPaintReach;
-  private updateExtent;
-  private growExtentUp;
-  private shiftSubtree;
-  private scrollDirection;
-  private forEachLayoutChild;
-  private forEachAbsoluteChild;
-  private forEachChild;
-  private isFragment;
-  private setLifted;
-  get lifted(): ReadonlySet<UiNode>;
-  private numberProp;
-  private lengthProp;
-  private lengthPropOrAuto;
-  private lengthOrNothing;
-  private marginProp;
-  private fitScopeOf;
-  private textWrapProp;
-  private textOverflowProp;
-  private spacingProp;
-  private startEdge;
-  private toNumber;
-  private clamp;
-}
 interface NotifiedLayout {
   readonly box: LayoutBox;
   readonly scrollX: number;
@@ -5280,7 +4935,6 @@ export {
   atomicRangesOf,
   autoFocus,
   AutoScrollOptions,
-  AxisExplanation,
   bandOf,
   BindingId,
   borderDashes,
@@ -5366,7 +5020,6 @@ export {
   createTextCache,
   CrossAxisAlignment,
   cueAt,
-  CustomLayoutExplanation,
   cycleAt,
   darkTheme,
   DeclaredFace,
@@ -5396,8 +5049,6 @@ export {
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
-  describeLength,
-  describeOverrides,
   describeShortcut,
   detectEditingPlatform,
   deviceFromUserAgent,
@@ -5419,7 +5070,6 @@ export {
   EdgeDash,
   edgeDashes,
   edgeField,
-  Edges,
   EditableLayout,
   editableSpansOf,
   EditableText,
@@ -5461,8 +5111,6 @@ export {
   FocusSource,
   fontStackFor,
   FontStackOptions,
-  formatConstraints,
-  formatExplanation,
   formatShortcut,
   GestureInput,
   GestureRecognizerOptions,
@@ -5558,15 +5206,11 @@ export {
   keyframesEnd,
   keyframeTracks,
   keysClaimedOnPath,
-  labelNode,
   LayerCanvasFactory,
-  LayoutEngine,
-  LayoutExplanation,
   LayoutInspector,
   LayoutInspectorOptions,
   LayoutNotifier,
   layoutParagraph,
-  LayoutStateExplanation,
   layoutTextLines,
   LazyAxis,
   LazyColumn,
@@ -5649,7 +5293,6 @@ export {
   offsetAtX,
   offsetForVerticalMove,
   overrideSources,
-  OverrideSources,
   Paint,
   PaintBoxShadow,
   PaintElementProps,
@@ -5717,7 +5360,6 @@ export {
   recordsEqual,
   registerFontStack,
   relativeLuminance,
-  RelayoutExplanation,
   RenderCommand,
   RenderList,
   RenderTextCache,
@@ -5751,13 +5393,8 @@ export {
   scaleFrom,
   scaleSpacing,
   ScissorRect,
-  ScreenWays,
-  ScrollAdjustment,
-  ScrollAnchor,
-  SCROLLBAR_FADE_MS,
   SCROLLBAR_HOVER_ZONE,
   SCROLLBAR_INSET,
-  SCROLLBAR_LINGER_MS,
   SCROLLBAR_MIN_THUMB,
   SCROLLBAR_THICKNESS,
   ScrollbarAxis,
@@ -5819,7 +5456,6 @@ export {
   ShownAsKey,
   sizeContainer,
   SizeContainerArgs,
-  SizeDecision,
   sizeGridTracks,
   slideDown,
   slideFrom,
@@ -5836,7 +5472,6 @@ export {
   StackProps,
   stagger,
   statesEqual,
-  SubtreeBounds,
   SvgDocument,
   SvgDrawOptions,
   SvgFit,
@@ -6080,7 +5715,6 @@ export {
   wheelDeltaYOf,
   withContrast,
   withDensity,
-  withOverrideSource,
   withPointer,
   withThemeExtension,
   wordRangeAt,
@@ -6096,6 +5730,7 @@ import {
   assertTransitionMap,
   auto,
   AutoLength,
+  AxisExplanation,
   borderRadius,
   borderRadiusCorners,
   borderRadiusEqual,
@@ -6118,6 +5753,7 @@ import {
   createTween,
   createWebGPUSurface,
   cubicBezier,
+  CustomLayoutExplanation,
   darkColors,
   decorationColor,
   DecorationFill,
@@ -6130,6 +5766,8 @@ import {
   defaultShapes,
   defineMotion,
   depthDivisor,
+  describeLength,
+  describeOverrides,
   DirtyFlags,
   DisplayGradient,
   displayListDraws,
@@ -6141,11 +5779,14 @@ import {
   easingCss,
   easingIn,
   easings,
+  Edges,
   findEnvironmentKey,
   fitBorderRadius,
   FixedMetricsOptions,
   flatTurn,
   FontMetrics,
+  formatConstraints,
+  formatExplanation,
   fr,
   FrameDamageStats,
   FrLength,
@@ -6169,12 +5810,16 @@ import {
   isPercentLength,
   isShapeName,
   LABEL_PADDING_X,
+  labelNode,
   labelOrigin,
   LayoutBox,
+  LayoutEngine,
+  LayoutExplanation,
   LayoutMoves,
   LayoutReader,
   LayoutRecord,
   LayoutResult,
+  LayoutStateExplanation,
   LayoutStats,
   lightColors,
   linear,
@@ -6191,6 +5836,7 @@ import {
   normalizeTransition,
   offsetBorderRadius,
   OverlayShape,
+  OverrideSources,
   PaintBox,
   PaintCanvas,
   PaintCanvasFactory,
@@ -6221,6 +5867,7 @@ import {
   pickHoverBox,
   provided,
   radialGradient,
+  RelayoutExplanation,
   RenderChanges,
   RenderContext,
   RendererBackend,
@@ -6232,14 +5879,21 @@ import {
   resolveLength,
   rgb8,
   rgba,
+  ScreenWays,
+  ScrollAdjustment,
+  ScrollAnchor,
+  SCROLLBAR_FADE_MS,
+  SCROLLBAR_LINGER_MS,
   shapesEqual,
   Size,
+  SizeDecision,
   SpannedRuns,
   spannedRunsFor,
   spring,
   springCurve,
   springIn,
   steps,
+  SubtreeBounds,
   SurfaceBoxUpdate,
   SurfaceFrameUpdate,
   SurfaceHoverRoot,
@@ -6370,7 +6024,8 @@ import {
   WebGPUCanvasHost,
   WebGPURenderer,
   WebGPURendererOptions,
-  WebGPUSurface
+  WebGPUSurface,
+  withOverrideSource
 } from "./WebGPURenderer.js";
 import {
   accumulatedOffsetTo,
@@ -6385,7 +6040,6 @@ import {
   atomicRangesOf,
   autoFocus,
   AutoScrollOptions,
-  AxisExplanation,
   bandOf,
   BindingId,
   borderDashes,
@@ -6471,7 +6125,6 @@ import {
   createTextCache,
   CrossAxisAlignment,
   cueAt,
-  CustomLayoutExplanation,
   cycleAt,
   darkTheme,
   DeclaredFace,
@@ -6501,8 +6154,6 @@ import {
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
-  describeLength,
-  describeOverrides,
   describeShortcut,
   detectEditingPlatform,
   deviceFromUserAgent,
@@ -6524,7 +6175,6 @@ import {
   EdgeDash,
   edgeDashes,
   edgeField,
-  Edges,
   EditableLayout,
   editableSpansOf,
   EditableText,
@@ -6566,8 +6216,6 @@ import {
   FocusSource,
   fontStackFor,
   FontStackOptions,
-  formatConstraints,
-  formatExplanation,
   formatShortcut,
   GestureInput,
   GestureRecognizerOptions,
@@ -6663,15 +6311,11 @@ import {
   keyframesEnd,
   keyframeTracks,
   keysClaimedOnPath,
-  labelNode,
   LayerCanvasFactory,
-  LayoutEngine,
-  LayoutExplanation,
   LayoutInspector,
   LayoutInspectorOptions,
   LayoutNotifier,
   layoutParagraph,
-  LayoutStateExplanation,
   layoutTextLines,
   LazyAxis,
   LazyColumn,
@@ -6754,7 +6398,6 @@ import {
   offsetAtX,
   offsetForVerticalMove,
   overrideSources,
-  OverrideSources,
   Paint,
   PaintBoxShadow,
   PaintElementProps,
@@ -6822,7 +6465,6 @@ import {
   recordsEqual,
   registerFontStack,
   relativeLuminance,
-  RelayoutExplanation,
   RenderCommand,
   RenderList,
   RenderTextCache,
@@ -6856,13 +6498,8 @@ import {
   scaleFrom,
   scaleSpacing,
   ScissorRect,
-  ScreenWays,
-  ScrollAdjustment,
-  ScrollAnchor,
-  SCROLLBAR_FADE_MS,
   SCROLLBAR_HOVER_ZONE,
   SCROLLBAR_INSET,
-  SCROLLBAR_LINGER_MS,
   SCROLLBAR_MIN_THUMB,
   SCROLLBAR_THICKNESS,
   ScrollbarAxis,
@@ -6924,7 +6561,6 @@ import {
   ShownAsKey,
   sizeContainer,
   SizeContainerArgs,
-  SizeDecision,
   sizeGridTracks,
   slideDown,
   slideFrom,
@@ -6941,7 +6577,6 @@ import {
   StackProps,
   stagger,
   statesEqual,
-  SubtreeBounds,
   SvgDocument,
   SvgDrawOptions,
   SvgFit,
@@ -7185,7 +6820,6 @@ import {
   wheelDeltaYOf,
   withContrast,
   withDensity,
-  withOverrideSource,
   withPointer,
   withThemeExtension,
   wordRangeAt,
@@ -8323,6 +7957,7 @@ import {
   Canvas2DGradient,
   Constraints,
   LayoutBox,
+  LayoutEngine,
   LayoutRecord,
   LayoutResult,
   TextMeasurer,
@@ -8333,7 +7968,6 @@ import {
   Canvas2DRenderer,
   CanvasHost,
   CanvasSurface,
-  LayoutEngine,
   PlatformEventTarget,
   PlatformSurface,
   PointerControllerOptions,
@@ -9861,6 +9495,13 @@ interface Canvas2DContext {
   shadowOffsetX: number;
   shadowOffsetY: number;
 }
+interface SubtreeBounds {
+  readonly boundsMinX: number;
+  readonly boundsMinY: number;
+  readonly boundsMaxX: number;
+  readonly boundsMaxY: number;
+  readonly boundsUnbounded: boolean;
+}
 type UiFrameTime = number;
 interface UiFrameClock {
   requestFrame(): void;
@@ -10004,6 +9645,344 @@ interface LayoutMoves {
   readonly complete: boolean;
   readonly scopes?: ReadonlyMap<UiNode, LayoutMoves>;
 }
+interface LayoutExplanation {
+  readonly node: UiNode;
+  readonly laidOut: boolean;
+  readonly notLaidOutReason?: string;
+  readonly parent: UiNode | null;
+  readonly box: LayoutBox;
+  readonly content: Size;
+  readonly measured: Size;
+  readonly constraints: Constraints;
+  readonly effective: Constraints;
+  readonly padding: Edges;
+  readonly margin: Edges;
+  readonly width: AxisExplanation;
+  readonly height: AxisExplanation;
+  readonly relayout: RelayoutExplanation;
+  readonly state: LayoutStateExplanation;
+  readonly scroll?: {
+    scrollX: number;
+    scrollY: number;
+    contentWidth: number;
+    contentHeight: number;
+  };
+  readonly sources?: OverrideSources;
+  readonly custom?: CustomLayoutExplanation;
+}
+interface CustomLayoutExplanation {
+  readonly name: string;
+  readonly children: number;
+  readonly notes: readonly string[];
+}
+type OverrideSources = Readonly<Record<string, string>>;
+interface Edges {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+type SizeDecision = 'viewport' | 'explicit' | 'flex' | 'stretch' | 'inset' | 'parent' | 'content' | 'min' | 'max' | 'aspect-ratio' |
+'custom';
+interface AxisExplanation {
+  readonly axis: 'width' | 'height';
+  readonly content: number;
+  readonly measured: number;
+  readonly final: number;
+  readonly decidedBy: SizeDecision;
+  readonly reasons: readonly string[];
+}
+interface RelayoutExplanation {
+  readonly boundary: boolean;
+  readonly contentMatters: boolean;
+  readonly root: UiNode;
+  readonly rootIsLayoutRoot: boolean;
+  readonly depth: number;
+}
+interface LayoutStateExplanation {
+  readonly measureDirty: boolean;
+  readonly placeDirty: boolean;
+  readonly measuredLastPass: boolean | undefined;
+  readonly position: 'static' | 'relative' | 'absolute' | 'sticky';
+  readonly clips: boolean;
+}
+declare function describeLength(raw: unknown): string;
+declare function formatConstraints(constraints: Constraints): string;
+declare function describeOverrides(node: UiNode): OverrideSources | undefined;
+declare function withOverrideSource(axis: AxisExplanation, source: string | undefined): AxisExplanation;
+declare function labelNode(node: UiNode): string;
+declare function formatExplanation(explanation: LayoutExplanation): string;
+declare const SCROLLBAR_LINGER_MS = 1200;
+declare const SCROLLBAR_FADE_MS = 350;
+interface ScrollAdjustment {
+  container: UiNode;
+  scrollX: number;
+  scrollY: number;
+}
+interface ScrollAnchor {
+  readonly node: UiNode;
+  readonly container: UiNode;
+  readonly offsetY: number;
+}
+type Affine = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
+interface ScreenWay {
+  readonly map: Affine;
+  readonly transformed: boolean;
+}
+type ScreenWays = Map<UiNode, ScreenWay>;
+declare class LayoutEngine {
+  private records;
+  private readonly cornerScratch;
+  private retiredRecords;
+  private readonly scrollNodes;
+  private readonly textScrollNodes;
+  private readonly litScrollbars;
+  private readonly textScrollPending;
+  private readonly anchoredNodes;
+  private readonly anchorOf;
+  private readonly anchorDependents;
+  private readonly movedAnchored;
+  private readonly absoluteBlocks;
+  private blockResized;
+  private readonly resizedBlocks;
+  private readonly liftedNodes;
+  private readonly stickyNodes;
+  private readonly paintNodes;
+  private readonly rasterizedNodes;
+  private readonly keptContent;
+  private readonly stickyShifted;
+  private readonly textMeasurer;
+  private readonly fontScratch;
+  private percentBase;
+  private layoutPass;
+  private layoutRoot;
+  private rootConstraints;
+  private layoutVersion;
+  private boundsWhole;
+  private readonly boundsMoved;
+  private readonly boundsShifted;
+  private transformMoves;
+  private flowWrites;
+  private readonly offsetChanged;
+  private readonly scrolledThisFrame;
+  private moves;
+  private movesComplete;
+  private scopedMoves;
+  private readonly fitGroups;
+  constructor(textMeasurer?: TextMeasurer);
+  takeRefits(): UiNode[];
+  recordFor(node: UiNode): LayoutRecord | undefined;
+  allStickyNodes(): ReadonlySet<UiNode>;
+  allPaintNodes(): ReadonlySet<UiNode>;
+  allRasterizedNodes(): ReadonlySet<UiNode>;
+  trackMoves(node: UiNode): void;
+  untrackMoves(node: UiNode): void;
+  subtreeBoundsFor(node: UiNode): SubtreeBounds | undefined;
+  get geometryVersion(): number;
+  get flowVersion(): number;
+  takeScrolled(): readonly UiNode[];
+  get root(): UiNode | null;
+  explain(node: UiNode): LayoutExplanation;
+  private explainCustom;
+  private unexplained;
+  private explainRelayout;
+  private isUnderRoot;
+  private hiddenAncestor;
+  readonly stats: LayoutStats;
+  trace: boolean;
+  private readonly relayoutRoots;
+  invalidateMeasurements(): void;
+  layout(node: UiNode, constraints: Constraints): LayoutResult;
+  repaintForFrame(frame: UiFrame): void;
+  layoutForFrame(frame: UiFrame, constraints: Constraints, root?: UiNode): void;
+  private layoutFrame;
+  private relayout;
+  private fullLayout;
+  private relayoutAt;
+  private outermostRelayoutRoot;
+  private depthOf;
+  private rootMeasureConstraints;
+  private resetStats;
+  private clearBoundaries;
+  worldBoxTo(node: UiNode, out: LayoutBox): LayoutBox;
+  worldBox(node: UiNode): LayoutBox;
+  visibleBox(node: UiNode): LayoutBox;
+  screenBox(node: UiNode, part?: LayoutBox): LayoutBox;
+  screenBoxVia(node: UiNode, ways: ScreenWays): LayoutBox;
+  private wayOut;
+  private stepOut;
+  drawnBox(node: UiNode): LayoutBox;
+  screenBounds(node: UiNode): LayoutBox | null;
+  scrollAnchor(node: UiNode): ScrollAnchor | null;
+  anchorAdjustment(anchor: ScrollAnchor): ScrollAdjustment | null;
+  screenPoint(node: UiNode, at?: {
+    readonly x: number;
+    readonly y: number;
+  }): {
+    x: number;
+    y: number;
+  } | null;
+  unscrolledPoint(node: UiNode, at?: {
+    readonly x: number;
+    readonly y: number;
+  }): {
+    x: number;
+    y: number;
+  } | null;
+  holdAdjustments(node: UiNode, before: {
+    readonly x: number;
+    readonly y: number;
+  }, at?: {
+    readonly x: number;
+    readonly y: number;
+  }): ScrollAdjustment[];
+  revealAdjustments(node: UiNode, padding?: number, inner?: LayoutBox): ScrollAdjustment[];
+  private revealThroughTransforms;
+  private spanIn;
+  private textScrollAdjustment;
+  revealScrollbars(node: UiNode): boolean;
+  scrollContainers(): Iterable<UiNode>;
+  private litRecord;
+  nextScrollbarChange(now: number): number | undefined;
+  scrollbarsShowing(now: number): UiNode[];
+  contentWindow(node: UiNode): LayoutBox;
+  detachNode(node: UiNode, parent?: UiNode | null): void;
+  private measure;
+  private wrapping;
+  private keepContent;
+  private measureContainer;
+  private measureGrid;
+  private placeGrid;
+  private layoutGrid;
+  private gridRequests;
+  private isSubgrid;
+  private subgridColumns;
+  private collectSubgridColumns;
+  private publishSubgridTracks;
+  private gridArea;
+  private spanExtent;
+  private fillTracks;
+  private trackList;
+  private trackSize;
+  private lineProp;
+  private contentConstraints;
+  private takeArrangement;
+  private measureFlex;
+  private wrapsAround;
+  private flexConfig;
+  private collectFlexItems;
+  private markFlexBoundaries;
+  private flexBasis;
+  private flexChildConstraints;
+  private breakLines;
+  private lineMaxContentMain;
+  private lineOuterMain;
+  private resolveLine;
+  private measureFlexedItems;
+  private flexLineCross;
+  private itemBaseline;
+  private setFlexBaseline;
+  private flexMinContentWidth;
+  private flexMinContentHeight;
+  private minContentContribution;
+  private minContentHeightContribution;
+  private measureStack;
+  private stackQuestion;
+  private scrollContentMatters;
+  private measureScroll;
+  private measureLeaf;
+  private measureCustom;
+  private placeCustom;
+  private customRun;
+  private place;
+  private updateContentExtent;
+  private placeAbsoluteChildren;
+  private placeAbsolute;
+  private replaceStaleAbsolute;
+  private placeAnchored;
+  private placeOver;
+  private placeBeside;
+  private trackAnchor;
+  private forgetAnchoring;
+  private replaceMovedAnchored;
+  private replaceAnchored;
+  private parsePlacement;
+  private stickyOffsetOf;
+  private scrollOffsetOf;
+  private wholeBoundsRefill;
+  private projectBox;
+  private unprojectBox;
+  private cornersOf;
+  private boundsOfCorners;
+  private containingBlockOf;
+  private containingBlockNodeOf;
+  private updatePaintOrder;
+  private placeFlex;
+  private distributeAutoMargins;
+  private alignLines;
+  private stretchItems;
+  private crossPlacement;
+  private placeStack;
+  private stackAlignment;
+  private stackOffset;
+  takeMoves(): LayoutMoves;
+  private snapshot;
+  private recordMove;
+  private recordChildren;
+  private keepMove;
+  private scopeOf;
+  private scopeWants;
+  private movesIncomplete;
+  private heldByScroll;
+  private leafLaidOutAlone;
+  private markLayoutDirty;
+  private applyScroll;
+  private applyFollowedScroll;
+  private clampScroll;
+  private applyScrollOffset;
+  private applySticky;
+  private resolveStickyOffset;
+  private followStickyShifts;
+  private carriedBySticky;
+  private scrollAncestorOf;
+  private flowParentOf;
+  private now;
+  private record;
+  private computeRootBox;
+  private resolveLayoutProps;
+  private transferredByRatio;
+  private applyAspectRatio;
+  private rootPercentBase;
+  private definiteAxis;
+  private effectiveConstraints;
+  private axisMin;
+  private axisMax;
+  private axisConstraints;
+  private assignBox;
+  private refreshPaintReach;
+  private updateExtent;
+  private growExtentUp;
+  private shiftSubtree;
+  private scrollDirection;
+  private forEachLayoutChild;
+  private forEachAbsoluteChild;
+  private forEachChild;
+  private isFragment;
+  private setLifted;
+  get lifted(): ReadonlySet<UiNode>;
+  private numberProp;
+  private lengthProp;
+  private lengthPropOrAuto;
+  private lengthOrNothing;
+  private marginProp;
+  private fitScopeOf;
+  private textWrapProp;
+  private textOverflowProp;
+  private spacingProp;
+  private startEdge;
+  private toNumber;
+  private clamp;
+}
 type OverlayShape = {
   kind: 'fill';
   x: number;
@@ -10047,6 +10026,7 @@ interface LayoutReader {
   trackMoves?(node: UiNode): void;
   untrackMoves?(node: UiNode): void;
   screenBox?(node: UiNode): LayoutBox;
+  screenBoxVia?(node: UiNode, ways: ScreenWays): LayoutBox;
 }
 interface RenderContext {
   readonly layout: LayoutReader;
@@ -10528,6 +10508,7 @@ export {
   assertTransitionMap,
   auto,
   AutoLength,
+  AxisExplanation,
   borderRadius,
   borderRadiusCorners,
   borderRadiusEqual,
@@ -10551,6 +10532,7 @@ export {
   createTween,
   createWebGPUSurface,
   cubicBezier,
+  CustomLayoutExplanation,
   DamageRect,
   darkColors,
   decorationColor,
@@ -10564,6 +10546,8 @@ export {
   defaultShapes,
   defineMotion,
   depthDivisor,
+  describeLength,
+  describeOverrides,
   DirtyFlags,
   DisplayGradient,
   displayListDraws,
@@ -10575,11 +10559,14 @@ export {
   easingCss,
   easingIn,
   easings,
+  Edges,
   findEnvironmentKey,
   fitBorderRadius,
   FixedMetricsOptions,
   flatTurn,
   FontMetrics,
+  formatConstraints,
+  formatExplanation,
   fr,
   FrameDamageStats,
   FrLength,
@@ -10603,12 +10590,16 @@ export {
   isPercentLength,
   isShapeName,
   LABEL_PADDING_X,
+  labelNode,
   labelOrigin,
   LayoutBox,
+  LayoutEngine,
+  LayoutExplanation,
   LayoutMoves,
   LayoutReader,
   LayoutRecord,
   LayoutResult,
+  LayoutStateExplanation,
   LayoutStats,
   lightColors,
   linear,
@@ -10625,6 +10616,7 @@ export {
   normalizeTransition,
   offsetBorderRadius,
   OverlayShape,
+  OverrideSources,
   PaintBox,
   PaintCanvas,
   PaintCanvasFactory,
@@ -10655,6 +10647,7 @@ export {
   pickHoverBox,
   provided,
   radialGradient,
+  RelayoutExplanation,
   RenderChanges,
   RenderContext,
   RendererBackend,
@@ -10666,14 +10659,21 @@ export {
   resolveLength,
   rgb8,
   rgba,
+  ScreenWays,
+  ScrollAdjustment,
+  ScrollAnchor,
+  SCROLLBAR_FADE_MS,
+  SCROLLBAR_LINGER_MS,
   shapesEqual,
   Size,
+  SizeDecision,
   SpannedRuns,
   spannedRunsFor,
   spring,
   springCurve,
   springIn,
   steps,
+  SubtreeBounds,
   SurfaceBoxUpdate,
   SurfaceFrameUpdate,
   SurfaceHoverRoot,
@@ -10804,5 +10804,6 @@ export {
   WebGPUCanvasHost,
   WebGPURenderer,
   WebGPURendererOptions,
-  WebGPUSurface
+  WebGPUSurface,
+  withOverrideSource
 };
