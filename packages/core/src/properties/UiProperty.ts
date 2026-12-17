@@ -892,7 +892,8 @@ export const UiProperties = {
 
   /**
    * 'visible' (default): children may paint outside the box. 'hidden'
-   * clips them to it (following borderRadius in Canvas2D). 'scroll' and
+   * clips them inside its border, as CSS clips to the padding box, the
+   * corners following borderRadius less the border. 'scroll' and
    * 'auto' clip and make the box a scroll container: scrollX/scrollY
    * apply, overlay scrollbars show while scrolling, and sticky
    * descendants stick to its edges.

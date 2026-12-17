@@ -1,4 +1,5 @@
 import type { UiNode } from '../../graph/UiNode';
+import { clipBorder, overflowClip } from '../OverflowClip';
 import { snapBorderWidth, snapBox, snapsUnder, type SnapBox } from '../PixelSnap';
 import { snapScroll } from '../ScrollSnap';
 import { SPILL, type DamageRect } from '../FrameDamage';
@@ -1092,20 +1093,27 @@ export function buildRenderList(
       // The clip lives in the container's own (pre-scroll) space, so it
       // is transformed by the container's CTM, not the scrolled one its
       // children inherit.
-      const viewportScissor = logicalClipToScissor(rec, nodeCtm, logicalWidth, logicalHeight, dpr);
+      // Inside the border, as CSS clips to the padding box, so the
+      // border painted under the children shows (`overflowClip`).
+      const clip = overflowClip(
+        box,
+        paint.borderRadius,
+        clipBorder(node, paint, snapped ? snapBorderWidth(paint.borderWidth, dpr) : paint.borderWidth)
+      );
+      const viewportScissor = logicalClipToScissor(clip, nodeCtm, logicalWidth, logicalHeight, dpr);
       nextClip =
         viewportScissor === null
           ? emptyScissor()
           : state.clip === null
             ? viewportScissor
             : intersectScissors(state.clip, viewportScissor);
-      if (!borderRadiusIsZero(paint.borderRadius)) {
+      if (!borderRadiusIsZero(clip.radius)) {
         const inverse = invertTransform(nodeCtm);
         if (inverse !== null) {
           // A new node in the chain whose parent is the enclosing rounded
           // clip, so descendants are tested against both.
           nextRounded = clipData.length / CLIP_STRIDE_FLOATS;
-          pushClip(clipData, box, paint.borderRadius, state.rounded, inverse);
+          pushClip(clipData, clip, clip.radius, state.rounded, inverse);
         }
       }
     }

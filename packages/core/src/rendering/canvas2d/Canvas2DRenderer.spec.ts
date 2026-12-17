@@ -642,6 +642,54 @@ describe('Canvas2DRenderer overflow', () => {
     expect(callArgs(h.context, 'fillRect')).toEqual([[0, 0, 300, 300]]);
   });
 
+  /** The path the first clip cuts to: the calls from the `beginPath` before it. */
+  function clipPath(h: RenderHarness) {
+    const calls = h.context.calls;
+    const clip = calls.findIndex(call => call.name === 'clip');
+    let start = clip;
+    while (start > 0 && calls[start]!.name !== 'beginPath') start--;
+    return calls.slice(start + 1, clip).map(call => [call.name, ...call.args]);
+  }
+
+  it('clips inside its border, as CSS clips to the padding box, the inner corners its own less the border', () => {
+    const h = new RenderHarness();
+    const root = h.createNode('app', UiNodeType.Column);
+    root.setProperty('x', 'start');
+    const card = box(h, 'card', {
+      width: 100,
+      height: 60,
+      overflow: 'hidden',
+      borderRadius: 12,
+      borderWidth: 4,
+      borderColor: '#00f'
+    });
+    h.append(card, box(h, 'spill', { width: 300, height: 300, backgroundColor: '#f00' }));
+    h.append(root, card);
+    h.layout(root);
+    h.render(root);
+    expect(clipPath(h)).toEqual([
+      ['moveTo', 12, 4],
+      ['arcTo', 96, 4, 96, 56, 8],
+      ['arcTo', 96, 56, 4, 56, 8],
+      ['arcTo', 4, 56, 4, 4, 8],
+      ['arcTo', 4, 4, 96, 4, 8],
+      ['closePath']
+    ]);
+  });
+
+  it('clips inside each edge borders() draws, and square where the radius is under the border', () => {
+    const h = new RenderHarness();
+    const root = h.createNode('app', UiNodeType.Column);
+    root.setProperty('x', 'start');
+    const row = box(h, 'row', { width: 100, height: 60, overflow: 'hidden', borderRadius: 2 });
+    row.setProperty('borderEdges', { top: 2, right: 8, bottom: 4, left: 10 });
+    h.append(row, box(h, 'spill', { width: 300, height: 300, backgroundColor: '#f00' }));
+    h.append(root, row);
+    h.layout(root);
+    h.render(root);
+    expect(clipPath(h)).toEqual([['rect', 10, 2, 82, 54]]);
+  });
+
   it('draws an overlay scrollbar while a scroll container is freshly scrolled, and none once faded', () => {
     const h = new RenderHarness();
     const root = h.createNode('app', UiNodeType.Column);

@@ -1,6 +1,7 @@
 import { UiNodeType } from '../../graph/UiNodeType';
 import { snapBorderWidth, snapBox, snapsUnder, type SnapBox } from '../PixelSnap';
 import { snapScroll } from '../ScrollSnap';
+import { clipBorder, overflowClip } from '../OverflowClip';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
@@ -1689,13 +1690,16 @@ export class Canvas2DRenderer implements UiRenderer {
       draw.save();
       // The same pixels the background and border were snapped to, so
       // a child flush with its parent's edge is cut where the parent's
-      // own edge is drawn.
+      // own edge is drawn: inside the border, as CSS clips to the
+      // padding box, so the border painted under the children shows.
       const box = this.snappedBox(draw, rec);
-      if (!borderRadiusIsZero(paint.borderRadius)) {
-        traceRoundedRect(draw, box.x, box.y, box.width, box.height, paint.borderRadius);
+      const width = box === this.snapped ? snapBorderWidth(paint.borderWidth, this.snapScale) : paint.borderWidth;
+      const clip = overflowClip(box, paint.borderRadius, clipBorder(node, paint, width));
+      if (!borderRadiusIsZero(clip.radius)) {
+        traceRoundedRect(draw, clip.x, clip.y, clip.width, clip.height, clip.radius);
       } else {
         draw.beginPath();
-        draw.rect(box.x, box.y, box.width, box.height);
+        draw.rect(clip.x, clip.y, clip.width, clip.height);
       }
       draw.clip();
       this.pushCull(rec);
@@ -6029,14 +6033,17 @@ function clipAbove(
       rect.bottom -= above.scrollY;
     }
     if (above.clips) {
-      const right = above.x + above.width;
-      const bottom = above.y + above.height;
+      // Inside its border, as CSS clips to the padding box (`overflowClip`).
+      const paint = paintStateOf(at);
+      const clip = overflowClip(above, paint.borderRadius, clipBorder(at, paint));
+      const right = clip.x + clip.width;
+      const bottom = clip.y + clip.height;
       rect =
         rect === null
-          ? { left: above.x, top: above.y, right, bottom }
+          ? { left: clip.x, top: clip.y, right, bottom }
           : {
-              left: Math.max(rect.left, above.x),
-              top: Math.max(rect.top, above.y),
+              left: Math.max(rect.left, clip.x),
+              top: Math.max(rect.top, clip.y),
               right: Math.min(rect.right, right),
               bottom: Math.min(rect.bottom, bottom)
             };

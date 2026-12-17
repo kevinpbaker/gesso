@@ -285,6 +285,26 @@ describe('buildRenderList opacity', () => {
 });
 
 describe('buildRenderList clipping', () => {
+  it('clips inside a border, as CSS clips to the padding box: the scissor and the rounded clip both', () => {
+    const h = new RenderHarness();
+    const root = h.createNode('frame', UiNodeType.Column);
+    root.setProperty('x', 'start');
+    const card = box(h, 'card', {
+      width: 100,
+      height: 60,
+      overflow: 'hidden',
+      borderRadius: 12,
+      borderWidth: 4,
+      borderColor: '#00f'
+    });
+    h.graph.appendChild(card, box(h, 'spill', { width: 300, height: 300, backgroundColor: '#f00' }));
+    h.graph.appendChild(root, card);
+    const list = layoutAndBuild(h, root);
+    expect(readClip(list, 0)).toMatchObject({ x: 4, y: 4, width: 92, height: 52, radius: 8 });
+    const spill = list.commands.at(-1)!;
+    expect(spill.scissor).toEqual({ x: 4, y: 4, width: 92, height: 52 });
+  });
+
   it('creates a scissor command for a scroll view', () => {
     const h = new RenderHarness();
     const scroll = h.createNode('scroll', UiNodeType.ScrollView);

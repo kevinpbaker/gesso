@@ -593,6 +593,10 @@ describe('surface layers moved out of view', () => {
     expect(sent[0]!.bitmap).toBeUndefined();
     // Nothing changed: nothing sent. Nothing clips it any more: null, once.
     expect(sentFor(draw())).toEqual([]);
+    // A border: cut inside it, as CSS clips to the padding box.
+    set(wipe, 'borderWidth', 2);
+    set(wipe, 'borderColor', '#00f');
+    expect(sentFor(draw()).map(layer => layer.clip)).toEqual([{ x: 12, y: 22, width: 66, height: 76 }]);
     set(wipe, 'overflow', 'visible');
     expect(sentFor(draw()).map(layer => layer.clip)).toEqual([null]);
     expect(sentFor(draw())).toEqual([]);
