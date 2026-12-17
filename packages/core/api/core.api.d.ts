@@ -3818,6 +3818,7 @@ interface Canvas2DRendererOptions {
   createLayerCanvas?: LayerCanvasFactory;
   textCache?: boolean;
   scrollLayerSettleFrames?: number;
+  stillFrames?: boolean;
   scrollLayerOverscan?: number;
   rasterCache?: boolean;
   rasterSettleMs?: number;

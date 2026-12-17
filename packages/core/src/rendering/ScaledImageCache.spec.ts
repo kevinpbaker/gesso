@@ -57,6 +57,18 @@ describe('ScaledImageCache', () => {
     expect(copies).toHaveLength(1);
   });
 
+  it('copies at the first frame for a still, which draws each size once', () => {
+    const { create, copies } = factory();
+    const cache = new ScaledImageCache(create, 1);
+    const source = bitmap(834, 834);
+
+    const copy = cache.resolve(source, 259, 259);
+    expect(copy).not.toBe(source);
+    expect(copies).toHaveLength(1);
+    expect(cache.resolve(source, 259, 259)).toBe(copy);
+    expect(copies).toHaveLength(1);
+  });
+
   it('resamples its copy at high quality, since it pays for that once', () => {
     const qualities: (ImageSmoothingQuality | undefined)[] = [];
     const cache = new ScaledImageCache((width, height) => {

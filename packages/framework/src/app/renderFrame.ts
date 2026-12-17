@@ -297,6 +297,8 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     renderer: 'canvas2d',
     // The first frame runs straight after start(), so the tree is laid out there, once.
     layoutOnFirstFrame: true,
+    // A still to look at: a picture drawn smaller than its file is smoothed at once, as a browser draws it.
+    stillFrames: true,
     width,
     height: probe,
     dpr: scale,

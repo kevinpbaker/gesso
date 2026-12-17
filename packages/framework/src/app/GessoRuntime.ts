@@ -303,6 +303,12 @@ export interface GessoRuntimeOptions {
    */
   layoutOnFirstFrame?: boolean;
   /**
+   * Each frame is a still, drawn once to be looked at, as `renderFrame`
+   * draws: a picture shown smaller than its file is smoothed at its
+   * first frame (see `Canvas2DRendererOptions.stillFrames`). Off by default.
+   */
+  stillFrames?: boolean;
+  /**
    * Draw on an opaque Canvas2D context, so text may get subpixel (LCD)
    * antialiasing; see `createApp`'s `opaqueCanvas`. Off by default.
    */
@@ -723,7 +729,7 @@ export class GessoRuntime {
     if (!drawWithWebGPU) {
       this.canvasSurface = createCanvasSurface(options.canvas, { opaque: this.opaqueCanvas });
       this.textMeasurer = options.textMeasurer ?? new CanvasTextMeasurer(this.canvasSurface.getContext2D());
-      this.renderer = new Canvas2DRenderer({ surface: this.canvasSurface });
+      this.renderer = new Canvas2DRenderer({ surface: this.canvasSurface, stillFrames: options.stillFrames === true });
       this.rendererState = 'canvas2d';
       this.rendererReady = Promise.resolve('canvas2d');
     } else {

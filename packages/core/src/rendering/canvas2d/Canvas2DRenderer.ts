@@ -145,6 +145,13 @@ export interface Canvas2DRendererOptions {
    */
   scrollLayerSettleFrames?: number;
   /**
+   * Each frame is a still, drawn once to be looked at (`renderFrame`):
+   * a picture drawn smaller than its file is drawn from a smooth copy
+   * at its first frame, not after its size has held for two. Off by
+   * default, so an animated size costs no copies.
+   */
+  stillFrames?: boolean;
+  /**
    * How tall each band painted ahead above and below a scroll layer's
    * viewport is, as a share of the viewport's height. Defaults to
    * \`SCROLL_LAYER_OVERSCAN\`; 0 gives a layer no bands, which most specs
@@ -332,7 +339,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * renderer makes on an engine that resamples on the CPU, and it
    * makes one per picture per frame. See `ScaledImageCache`.
    */
-  private readonly scaledImages = new ScaledImageCache();
+  private readonly scaledImages: ScaledImageCache;
   /**
    * The lifted nodes met on this frame's walk, with the state they
    * were met in: the matrix and the alpha their ancestors had built
@@ -396,6 +403,7 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly overscan: number;
 
   constructor(private readonly options: Canvas2DRendererOptions) {
+    this.scaledImages = new ScaledImageCache(undefined, options.stillFrames === true ? 1 : undefined);
     this.layers = new ScrollLayerCache(
       options.createLayerCanvas ?? offscreenLayerCanvas,
       options.scrollLayerSettleFrames

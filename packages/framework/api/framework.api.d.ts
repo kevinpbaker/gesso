@@ -3754,6 +3754,7 @@ interface GessoRuntimeOptions {
   canvas: CanvasHost;
   renderer?: RendererChoice;
   layoutOnFirstFrame?: boolean;
+  stillFrames?: boolean;
   opaqueCanvas?: boolean;
   measureCanvas?: CanvasHost;
   textMeasurer?: TextMeasurer;

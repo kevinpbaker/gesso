@@ -73,6 +73,53 @@ describe('renderFrame', () => {
     expect(made[0]!.height).toBe(frame.height * 2);
   });
 
+  it('draws a picture shown smaller than its file from a smooth copy, at its first frame', async () => {
+    // A still drawn once never asked for the same size twice, so a picture shrunk to its box was the raw low-quality
+    // tap, with stepped edges where Chrome smooths (budsense-mockz D17: an 834 px PNG in a 259 px media card, 1.4%).
+    const copies: { width: number; height: number; quality: unknown }[] = [];
+    const copy = { width: 50, height: 50, close() {} };
+    class FakeOffscreen {
+      readonly width: number;
+      readonly height: number;
+      constructor(width: number, height: number) {
+        this.width = width;
+        this.height = height;
+      }
+      getContext() {
+        const made = { width: this.width, height: this.height, quality: undefined as unknown };
+        copies.push(made);
+        return {
+          set imageSmoothingQuality(value: unknown) {
+            made.quality = value;
+          },
+          drawImage() {}
+        };
+      }
+      transferToImageBitmap() {
+        return copy;
+      }
+    }
+    vi.stubGlobal('OffscreenCanvas', FakeOffscreen);
+    try {
+      const { createCanvas, made } = canvases();
+      const bitmap = { width: 834, height: 834, close() {} } as unknown as UiImage;
+      const resolver: ImageResolver = { resolve: async () => bitmap, release: () => {}, dispose: () => {} };
+      await renderFrame(Box({ width: 50, height: 50, modifiers: [imageSource({ resolver, source: 'media.png' })] }), {
+        width: 100,
+        scale: 1,
+        createCanvas
+      });
+      const drawn = (
+        (made.at(-1) as unknown as { ctx: { drawImage: unknown } }).ctx.drawImage as ReturnType<typeof vi.fn>
+      ).mock.calls.map(call => call[0]);
+      expect(copies.some(each => each.width === 50 && each.height === 50 && each.quality === 'high')).toBe(true);
+      expect(drawn).toContain(copy);
+      expect(drawn).not.toContain(bitmap);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('waits for a picture still on its way, which asks for no frames while it is', async () => {
     const { createCanvas } = canvases();
     const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;

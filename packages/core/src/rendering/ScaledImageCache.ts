@@ -146,10 +146,19 @@ export class ScaledImageCache {
   private nextSourceId = 1;
   private readonly createSurface: ScaledImageSurfaceFactory;
   private readonly enabled: boolean;
+  private readonly framesBeforeCopy: number;
 
-  constructor(createSurface?: ScaledImageSurfaceFactory) {
+  /**
+   * `framesBeforeCopy` is how many frames a size must be asked for
+   * before it gets a copy (default 2, see `FRAMES_BEFORE_COPY`). A still
+   * drawn once (`renderFrame`) passes 1: it has no animation to spare,
+   * and a size asked for once was drawn as the raw low-quality tap, a
+   * shrunk picture's edges stair-stepped where a browser smooths them.
+   */
+  constructor(createSurface?: ScaledImageSurfaceFactory, framesBeforeCopy = FRAMES_BEFORE_COPY) {
     this.enabled = createSurface !== undefined || canScaleImages();
     this.createSurface = createSurface ?? defaultSurfaceFactory;
+    this.framesBeforeCopy = Math.max(1, framesBeforeCopy);
   }
 
   /**
@@ -177,21 +186,25 @@ export class ScaledImageCache {
       return source;
     }
     const key = this.keyFor(source, w, h);
-    const entry = this.entries.get(key);
+    let entry = this.entries.get(key);
     if (entry === undefined) {
-      this.insert(key, { source, bitmap: null, width: w, height: h, stable: 1 });
-      return source;
+      entry = { source, bitmap: null, width: w, height: h, stable: 1 };
+      this.insert(key, entry);
+      if (this.framesBeforeCopy > 1) {
+        return source;
+      }
+    } else {
+      // Refresh recency whether or not a copy comes of it: an image
+      // drawn every frame at a size that keeps changing is still an
+      // image this cache should not evict ahead of an idle one.
+      this.entries.delete(key);
+      this.entries.set(key, entry);
+      if (entry.bitmap !== null) {
+        return entry.bitmap;
+      }
+      entry.stable++;
     }
-    // Refresh recency whether or not a copy comes of it: an image
-    // drawn every frame at a size that keeps changing is still an
-    // image this cache should not evict ahead of an idle one.
-    this.entries.delete(key);
-    this.entries.set(key, entry);
-    if (entry.bitmap !== null) {
-      return entry.bitmap;
-    }
-    entry.stable++;
-    if (entry.stable < FRAMES_BEFORE_COPY) {
+    if (entry.stable < this.framesBeforeCopy) {
       return source;
     }
     const copy = this.copy(source, w, h);
