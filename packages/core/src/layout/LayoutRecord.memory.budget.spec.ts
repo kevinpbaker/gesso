@@ -19,8 +19,14 @@ import { Constraints } from './LayoutTypes';
  * The limit is a little over what was measured. Over it, see whether what
  * was added belongs in one of the groups in `LayoutRecord.ts` that a
  * record gets only when it needs them.
+ *
+ * V8 lays the same objects out differently from one Node to the next, so
+ * each has its own limit: Node 24, which CI runs, measured 2,665 bytes
+ * (3,072 before the groups), Node 26 2,418 (2,765). Each limit still fails
+ * on the size before the groups. A Node not listed gets the loosest.
  */
-const LIMIT = 2500;
+const LIMITS: Readonly<Record<number, number>> = { 24: 2750, 26: 2500 };
+const LIMIT = LIMITS[Number(process.versions.node.split('.')[0])] ?? 2900;
 
 /** The collector, which a process is not given unless it asks. */
 function collector(): () => void {
