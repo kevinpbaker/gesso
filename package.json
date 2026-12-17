@@ -29,6 +29,7 @@
     "fixtures:layout": "node scripts/gen-layout-fixtures.ts",
     "fixtures:picture": "node scripts/gen-picture-fixtures.ts",
     "fixtures:clip": "node scripts/gen-clip-fixtures.ts",
+    "fixtures:baseline": "node scripts/gen-baseline-fixtures.ts",
     "fixtures:text": "vite-node scripts/gen-text-fixtures.ts",
     "fixtures:text:check": "vite-node scripts/gen-text-fixtures.ts --check",
     "parity:webgpu": "node scripts/check-webgpu-parity.ts",

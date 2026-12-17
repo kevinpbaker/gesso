@@ -1,6 +1,6 @@
 /**
  * Where Chrome draws a line of text placed at a fraction of a pixel: the
- * cases `scripts/gen-text-fixtures.ts` draws in headless Chrome, and the
+ * cases `scripts/gen-baseline-fixtures.ts` draws in headless Chrome, and the
  * shape of what it records for each (`textExpected.json`).
  *
  * Chrome lays a line out at a fraction of a pixel and draws its glyphs

@@ -14,7 +14,7 @@ const BASELINE_BELOW_TOP = 9;
 
 /**
  * Text placed at a fraction of a pixel, against where Chrome draws it
- * (`scripts/gen-text-fixtures.ts`, `textExpected.json`): its glyphs on
+ * (`scripts/gen-baseline-fixtures.ts`, `textExpected.json`): its glyphs on
  * the device pixel row nearest the baseline layout gave the line. Each
  * case's line is placed so its baseline is the one Chrome's layout
  * gave, and drawn at the ratio's scale, as is and under a scroll of a
