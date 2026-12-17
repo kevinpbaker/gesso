@@ -261,7 +261,14 @@ export class LayoutRecord {
   stickyOffsetX = 0;
   stickyOffsetY = 0;
 
-  /** Time (ms) until which this scroll container's scrollbars are shown. */
+  /**
+   * Time (ms) until which this scroll container's scrollbars are shown.
+   *
+   * **Not reset,** with `scrollX` and `scrollY`: they are where the
+   * person left the container, not something a pass works out. Reset, a
+   * full pass (a resize, a mount) took the offset it applies again for a
+   * scroll, and showed every scrolled container's bars again from then.
+   */
   scrollbarVisibleUntil = 0;
 
   /**
@@ -294,7 +301,7 @@ export class LayoutRecord {
   boundsMaxY = 0;
   boundsUnbounded = true;
 
-  /** Effective scroll offset of a scroll container. */
+  /** Effective scroll offset of a scroll container. Not reset: see `scrollbarVisibleUntil`. */
   scrollX = 0;
   scrollY = 0;
 
@@ -529,9 +536,9 @@ export class LayoutRecord {
    * never reused across.
    *
    * **Every field above has to appear here, with the value it is
-   * declared with,** but the two text memos and the resolved layout
-   * properties, which check themselves and are kept across passes on
-   * purpose. A field that is added and not reset would carry
+   * declared with,** but the two text memos, the resolved layout
+   * properties, which check themselves, and the scroll offset and its
+   * bars' time, which are the person's: kept across passes on purpose. A field that is added and not reset would carry
    * one pass's answer into the next, which is the kind of fault that
    * shows as a stale box on a screen and as nothing at all in a test
    * that lays out once. `LayoutRecord.spec.ts` compares a reset record
@@ -569,7 +576,6 @@ export class LayoutRecord {
     this.paintReachBottom = 0;
     this.stickyOffsetX = 0;
     this.stickyOffsetY = 0;
-    this.scrollbarVisibleUntil = 0;
     this.subgridColumns = undefined;
     this.subgridColumnGap = 0;
     this.paintOrder = null;
@@ -578,8 +584,6 @@ export class LayoutRecord {
     this.boundsMaxX = 0;
     this.boundsMaxY = 0;
     this.boundsUnbounded = true;
-    this.scrollX = 0;
-    this.scrollY = 0;
     this.contentWidth = 0;
     this.contentHeight = 0;
     this.lastConstraints = NEVER_MEASURED;

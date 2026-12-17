@@ -79,16 +79,22 @@ describe('LayoutEngine overflow', () => {
       const h = new LayoutHarness();
       const root = column(h, 'top', { height: 40, overflow: 'scroll', scrollY: 10, x: 'start' });
       h.append(root, box(h, 'a', { width: 20, height: 100, flexShrink: 0 }));
-      h.layout(root, Constraints.loose(300, 300));
-      const until = h.record(root).scrollbarVisibleUntil;
-      // A full pass lays everything out again; the bars are still up.
-      h.layout(root, Constraints.loose(300, 300));
-      expect(h.engine.scrollbarsShowing(until - 10)).toEqual([root]);
-      expect(h.engine.nextScrollbarChange(until - 10)).toBe(until - 10 + 16);
-      // Gone, and then shown again.
-      expect(h.engine.scrollbarsShowing(until + 1)).toEqual([]);
       const clock = vi.spyOn(performance, 'now');
       try {
+        clock.mockReturnValue(10_000);
+        h.layout(root, Constraints.loose(300, 300));
+        const until = h.record(root).scrollbarVisibleUntil;
+        h.engine.takeScrolled();
+        // A full pass lays everything out again, later, nothing scrolled: the bars are still up, and go when
+        // they would have. Before, the pass took the offset for a new one and showed them again from its time;
+        // with both passes in one millisecond, as a quiet machine runs them, nothing told the two apart.
+        clock.mockReturnValue(10_500);
+        h.layout(root, Constraints.loose(300, 300));
+        expect(h.engine.takeScrolled()).toEqual([]);
+        expect(h.engine.scrollbarsShowing(until - 10)).toEqual([root]);
+        expect(h.engine.nextScrollbarChange(until - 10)).toBe(until - 10 + 16);
+        // Gone, and then shown again.
+        expect(h.engine.scrollbarsShowing(until + 1)).toEqual([]);
         clock.mockReturnValue(until + 100);
         expect(h.engine.revealScrollbars(root)).toBe(true);
         expect(h.engine.scrollbarsShowing(until + 100)).toEqual([root]);

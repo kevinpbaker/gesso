@@ -16,9 +16,14 @@ import { UiNodeType } from '../graph/UiNodeType';
  * Kept across a reset on purpose: each is checked before it is used.
  * The text memos check their own requests (`LayoutRecord.textBounded`);
  * the resolved layout properties are vouched for by `propsVersion`
- * (`LayoutEngine.resolveLayoutProps`).
+ * (`LayoutEngine.resolveLayoutProps`). The scroll offset and its bars'
+ * time are where the person left the container, applied again and
+ * clamped every pass (`LayoutEngine.applyScrollOffset`).
  */
 const CARRIED = new Set([
+  'scrollX',
+  'scrollY',
+  'scrollbarVisibleUntil',
   'textBounded',
   'textUnbounded',
   'propsVersion',

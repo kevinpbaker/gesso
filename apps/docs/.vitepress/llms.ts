@@ -142,7 +142,8 @@ export async function pageMarkdown(
   srcDir: string,
   read: (path: string) => Promise<string>
 ): Promise<string> {
-  const out: string[] = [];
+  // Each line, or the include it stands for, read at once with the others.
+  const out: (string | Promise<string>)[] = [];
   let fence: string | null = null;
   for (const line of body.split('\n')) {
     const opener = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
@@ -161,12 +162,15 @@ export async function pageMarkdown(
     const include = /^<<<\s+@\/(\S+?)(?:#([\w-]+))?(?:\{[^}]*\})?(?:\s+\[[^\]]*\])?\s*$/.exec(line);
     if (include !== null) {
       const [, path, region] = include;
-      const code = await read(resolvePath(srcDir, path));
-      const quoted = region === undefined ? code.trimEnd() : extractRegion(code, region);
-      if (quoted === null) {
-        throw new Error(`${path} has no region named ${region}.`);
-      }
-      out.push('```' + (/\.(\w+)$/.exec(path)?.[1] ?? ''), quoted, '```');
+      out.push(
+        read(resolvePath(srcDir, path)).then(code => {
+          const quoted = region === undefined ? code.trimEnd() : extractRegion(code, region);
+          if (quoted === null) {
+            throw new Error(`${path} has no region named ${region}.`);
+          }
+          return ['```' + (/\.(\w+)$/.exec(path)?.[1] ?? ''), quoted, '```'].join('\n');
+        })
+      );
       continue;
     }
     if (/^\s*<[A-Z][\w-]*(?:\s[^>]*)?\/>\s*$/.test(line)) {
@@ -176,7 +180,7 @@ export async function pageMarkdown(
   }
   return (
     absoluteLinks(
-      out
+      (await Promise.all(out))
         .join('\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
@@ -198,28 +202,28 @@ export async function collectPages(
   srcDir: string,
   read: (path: string) => Promise<string>
 ): Promise<LlmsPage[]> {
-  const pages: LlmsPage[] = [];
+  // The sidebar's pages in order first, then every one read at once: one after another, each
+  // waited on through the bundler's transform, they added up past a spec's limit on a busy machine.
+  const listed: { section: string; title: string; link: string }[] = [];
   const seen = new Set<string>();
-  const walk = async (items: readonly SidebarItem[], section: string) => {
+  const walk = (items: readonly SidebarItem[], section: string) => {
     for (const item of items) {
       if (item.link !== undefined && !seen.has(item.link)) {
         seen.add(item.link);
-        const { description, body } = splitFrontMatter(await read(resolvePath(srcDir, sourceOf(item.link))));
-        pages.push({
-          section,
-          title: item.text ?? item.link,
-          link: item.link,
-          description,
-          markdown: await pageMarkdown(body, srcDir, read)
-        });
+        listed.push({ section, title: item.text ?? item.link, link: item.link });
       }
       if (item.items !== undefined) {
-        await walk(item.items, item.link === undefined ? (item.text ?? section) : section);
+        walk(item.items, item.link === undefined ? (item.text ?? section) : section);
       }
     }
   };
-  await walk(sidebar, 'Gesso');
-  return pages;
+  walk(sidebar, 'Gesso');
+  return Promise.all(
+    listed.map(async page => {
+      const { description, body } = splitFrontMatter(await read(resolvePath(srcDir, sourceOf(page.link))));
+      return { ...page, description, markdown: await pageMarkdown(body, srcDir, read) };
+    })
+  );
 }
 
 const INTRO = [

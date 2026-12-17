@@ -121,7 +121,11 @@ beforeEach(async () => {
 
 afterAll(() => opened.forEach(each => each.close()));
 
-describe('the catalog after a change', () => {
+// Every change here is checked against the catalog read again by a checker started afresh (`after`), on the real
+// gesso-core and gesso-framework sources, as a project reads them: a program of some 600 files each time, about
+// 250 ms alone and several times that with every core busy with the rest of the suite. That is the work these
+// specs do, not a fault in what they check (a change itself updates the program in 25 to 40 ms).
+describe('the catalog after a change', { timeout: 30_000 }, () => {
   it('describes nothing again for a screen, and counts its uses', async () => {
     expect(
       await after({ 'Screen.tsx': `import { Header } from './Header';\nexport const s = <Header title="a" />;\n` })
@@ -171,9 +175,8 @@ describe('the catalog after a change', () => {
     expect(await after({ 'tsconfig.json': tsconfig({ strict: false }) })).toEqual(all);
     catalog.invalidate();
     expect(await after({})).toEqual(all);
-    // Each of the four reads the project again whole, and checks it against a checker started afresh
-    // (`open`): eight programs, about 1.5 s alone, more with every core busy with the rest of the suite.
-  }, 30_000);
+    // Each of the four reads the project again whole, as well as against a checker started afresh: eight programs.
+  });
 
   it('starts again when a change comes while it reads', async () => {
     catalog.invalidate();

@@ -107,6 +107,25 @@ describe('the llms.txt pages', () => {
     expect(index).toContain(`## Whole sections\n\n- [Guide](${SITE}/llms-guide.txt): about `);
   });
 
+  it('reads every page, and every file a page includes, at once, and keeps the sidebar order', async () => {
+    // Read one after another, each through the bundler, the real sidebar's ~80 pages and their
+    // code waited on each other: the spec above ran past 5 s with every core busy.
+    let reading = 0;
+    let most = 0;
+    const read = async (path: string) => {
+      reading++;
+      most = Math.max(most, reading);
+      await new Promise(resolve => setTimeout(resolve, 1));
+      reading--;
+      return path.endsWith('.md') ? `# ${path}\n\n<<< @/code/${path.split('/').at(-1)}.ts\n` : `// ${path}\n`;
+    };
+    const sidebar = [{ text: 'Guide', items: [1, 2, 3, 4].map(n => ({ text: `P${n}`, link: `/guide/p${n}` })) }];
+    const pages = await collectPages(sidebar, '/docs', read);
+    expect(pages.map(page => page.title)).toEqual(['P1', 'P2', 'P3', 'P4']);
+    expect(pages[2]!.markdown).toContain('// /docs/code/p3.md.ts');
+    expect(most).toBe(4);
+  });
+
   it('splits a section larger than the limit between pages, into numbered parts', () => {
     const page = (n: number, section: string) => ({
       section,
