@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { gesso, localAgentPart } from './index.ts';
+import { gesso, localAgentPart, pageMemory } from './index.ts';
 
 /** The plugin's `config` hook, called the way Vite calls it. */
 function configOf(plugin: ReturnType<typeof gesso>): unknown {
@@ -47,5 +47,30 @@ describe('what the dev server tells an agent itself', () => {
     const both = localAgentPart({ call: async () => ({}) }, 'Use the sheet_ tools.');
     expect(both?.instructions).toMatch(/components[\s\S]*\n\nUse the sheet_ tools\.$/);
     expect(both?.tools.length).toBeGreaterThan(0);
+  });
+});
+
+describe("what a project's page last listed", () => {
+  it('is read by a server in a new process, from the file it was kept in', async () => {
+    // An agent host renews its servers in new processes: a renewed server listed only its own tools until the page
+    // answered, and an agent whose list was asked as the page reloaded kept library_* alone (budsense-mockz D21).
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const folder = mkdtempSync(join(tmpdir(), 'gesso-page-memory-'));
+    try {
+      const file = join(folder, 'cache', 'gesso-agent-page.json');
+      const page = {
+        tools: [{ name: 'screen_check' }, { name: 'build_compare' }],
+        instructions: 'Read the board first.'
+      };
+      pageMemory('/projects/design', file).write(page);
+      // Another process has nothing in the module: a root this one never saw stands for it.
+      expect(pageMemory('/projects/design-in-a-new-process', file).read()).toEqual(page);
+      expect(pageMemory('/projects/never-listed', join(folder, 'none.json')).read()).toBeUndefined();
+      expect(pageMemory('/projects/no-file').read()).toBeUndefined();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

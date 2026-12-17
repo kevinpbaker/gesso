@@ -1,3 +1,6 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
 import {
   defaultClientConditions,
   type EnvironmentModuleGraph,
@@ -410,7 +413,7 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
       }
       const bridge = createAgentBridge(server.ws as unknown as BridgeSocket, {
         name: options.agentName ?? agentName(server.config.root),
-        memory: pageMemory(root),
+        memory: pageMemory(root, join(server.config.cacheDir, 'gesso-agent-page.json')),
         paths: [...new Set([options.agentPath ?? AGENT_PATH, AGENT_PATH])],
         ...(options.agentGate === undefined ? {} : { gate: options.agentGate }),
         ...(() => {
@@ -762,8 +765,45 @@ async function firstResolved(context: Resolver, importer: string, names: readonl
  */
 const pagesListed = new Map<string, RememberedPage>();
 
-function pageMemory(root: string): PageMemory {
-  return { read: () => pagesListed.get(root), write: page => pagesListed.set(root, page) };
+/**
+ * What a project's page last listed, kept in the module and in `file`
+ * (in the server's cache folder): a server started in a new process, as
+ * a host that renews its servers starts them, lists the page's tools
+ * before the page answers. It listed only its own: an agent whose list
+ * was asked while the page reloaded kept the dev server's tools alone
+ * (budsense-mockz D21, after a merge and an agent host renewal).
+ */
+export function pageMemory(root: string, file?: string): PageMemory {
+  return {
+    read: () => {
+      const kept = pagesListed.get(root);
+      if (kept !== undefined || file === undefined) {
+        return kept;
+      }
+      try {
+        const read = JSON.parse(readFileSync(file, 'utf8')) as RememberedPage;
+        if (!Array.isArray(read.tools)) {
+          return undefined;
+        }
+        pagesListed.set(root, read);
+        return read;
+      } catch {
+        return undefined;
+      }
+    },
+    write: page => {
+      pagesListed.set(root, page);
+      if (file === undefined) {
+        return;
+      }
+      try {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, JSON.stringify(page));
+      } catch {
+        // Kept in the module still: only a new process forgets it.
+      }
+    }
+  };
 }
 
 /**
