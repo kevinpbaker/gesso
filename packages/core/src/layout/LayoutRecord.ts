@@ -1,4 +1,4 @@
-import { Constraints, constraintsEqual } from './LayoutTypes';
+import { asks, Constraints, constraintsEqual } from './LayoutTypes';
 import type { UiNode } from '../graph/UiNode';
 import type { ParagraphLayout, TextMeasureRequest } from './TextMeasurer';
 
@@ -404,21 +404,21 @@ export class LayoutRecord {
    * nodes for a 1,000-paragraph document, where a hit costs nothing.
    *
    * The slots are allocated the first time a record needs one, so a
-   * node only ever measured one way carries none.
+   * node only ever measured one way carries none. Two fields rather than
+   * an array: nearly every node of a resized page recalls one, and
+   * keeping an array in order was a third of what that cost.
    */
-  private alternates: MeasureSlot[] | null = null;
+  private recent: MeasureSlot | null = null;
+  private older: MeasureSlot | null = null;
 
   /** Keeps the current measurement as the most recent alternate before a fresh one overwrites it. */
   saveAlt(): void {
-    let slots = this.alternates;
-    if (slots === null) {
-      slots = this.alternates = [];
-    }
     // Reuse the least recently used slot rather than allocating: it is
     // the one about to be dropped anyway.
-    const slot = slots.length < ALTERNATES ? new MeasureSlot() : slots.pop()!;
+    const slot = this.recent !== null && this.older !== null ? this.older : new MeasureSlot();
     slot.capture(this);
-    slots.unshift(slot);
+    this.older = this.recent;
+    this.recent = slot;
   }
 
   /**
@@ -427,36 +427,79 @@ export class LayoutRecord {
    * nothing remembered matches.
    */
   recallAlt(constraints: Constraints, baseWidth?: number, baseHeight?: number): boolean {
-    const slots = this.alternates;
-    if (slots === null) {
+    const recent = this.recent;
+    if (recent === null) {
       return false;
     }
-    for (let index = 0; index < slots.length; index++) {
-      const slot = slots[index]!;
-      if (
-        slot.valid &&
-        constraintsEqual(slot.constraints, constraints) &&
-        (!this.percentWidth || slot.baseWidth === baseWidth) &&
-        (!this.percentHeight || slot.baseHeight === baseHeight)
-      ) {
-        slot.swap(this);
-        // Most recently used first: the measurement just set aside is
-        // the likeliest to be asked for next.
-        if (index > 0) {
-          slots.splice(index, 1);
-          slots.unshift(slot);
-        }
-        return true;
-      }
+    if (constraintsEqual(recent.constraints, constraints) && this.answers(recent, baseWidth, baseHeight)) {
+      recent.swap(this);
+      return true;
+    }
+    const older = this.older;
+    if (
+      older !== null &&
+      constraintsEqual(older.constraints, constraints) &&
+      this.answers(older, baseWidth, baseHeight)
+    ) {
+      older.swap(this);
+      // Most recently used first: the measurement just set aside is
+      // the likeliest to be asked for next.
+      this.recent = older;
+      this.older = recent;
+      return true;
     }
     return false;
   }
 
+  /** Whether a remembered measurement still stands, and was made against the same percentage base. */
+  private answers(slot: MeasureSlot, baseWidth: number | undefined, baseHeight: number | undefined): boolean {
+    return (
+      slot.valid &&
+      (!this.percentWidth || slot.baseWidth === baseWidth) &&
+      (!this.percentHeight || slot.baseHeight === baseHeight)
+    );
+  }
+
+  /**
+   * The constraints this record already holds for a question, if it has
+   * been asked it: the current ones or a remembered measurement's, with
+   * the same base for a node a percentage sizes. Null when it has not.
+   */
+  heldQuestion(
+    minWidth: number,
+    maxWidth: number,
+    minHeight: number,
+    maxHeight: number,
+    baseWidth: number | undefined,
+    baseHeight: number | undefined
+  ): Constraints | null {
+    if (asks(this.lastConstraints, minWidth, maxWidth, minHeight, maxHeight) && this.sameBase(baseWidth, baseHeight)) {
+      return this.lastConstraints;
+    }
+    const recent = this.recent;
+    if (recent === null) {
+      return null;
+    }
+    if (
+      asks(recent.constraints, minWidth, maxWidth, minHeight, maxHeight) &&
+      this.answers(recent, baseWidth, baseHeight)
+    ) {
+      return recent.constraints;
+    }
+    const older = this.older;
+    return older !== null &&
+      asks(older.constraints, minWidth, maxWidth, minHeight, maxHeight) &&
+      this.answers(older, baseWidth, baseHeight)
+      ? older.constraints
+      : null;
+  }
+
   /** Forgets every remembered measurement: the node's content changed. */
   forgetAlts(): void {
-    if (this.alternates !== null) {
-      for (const slot of this.alternates) {
-        slot.valid = false;
+    if (this.recent !== null) {
+      this.recent.valid = false;
+      if (this.older !== null) {
+        this.older.valid = false;
       }
     }
   }
@@ -599,7 +642,8 @@ export class LayoutRecord {
     this.arrangement = null;
     this.lastBaseWidth = undefined;
     this.lastBaseHeight = undefined;
-    this.alternates = null;
+    this.recent = null;
+    this.older = null;
     this.contentMatters = true;
     this.relayoutBoundary = false;
     this.placedOnce = false;
@@ -614,9 +658,6 @@ export class LayoutRecord {
     this.propsPass = 0;
   }
 }
-
-/** How many earlier measurements a record remembers besides the current one. */
-const ALTERNATES = 2;
 
 /**
  * One remembered measurement: the constraints it answered and the

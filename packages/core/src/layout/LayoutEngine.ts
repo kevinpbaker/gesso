@@ -39,7 +39,7 @@ import { CharacterCountTextMeasurer, fitsWidth, layoutFitsAnyWidth } from './Tex
 import type { ParagraphLayout, TextMeasureRequest, TextMeasurer, TextOverflow, TextWrap } from './TextMeasurer';
 import type { LayoutMoves, MovedFrom } from './LayoutMoves';
 import { accumulatedOffsetTo, hasTransformedChain, transformPointsIn, transformPointsOut } from './LayoutTransform';
-import { Constraints, constraintsEqual } from './LayoutTypes';
+import { asks, Constraints, constraintsEqual } from './LayoutTypes';
 import type { LayoutBox, LayoutResult, LayoutStats, Size } from './LayoutTypes';
 import { buildAxisExplanation, describeOverrides, labelNode, withOverrideSource } from './LayoutExplanation';
 import type { AxisFacts, CustomLayoutExplanation, FlexFacts, LayoutExplanation } from './LayoutExplanation';
@@ -2625,6 +2625,44 @@ export class LayoutEngine {
     rec.measureDirty = false;
   }
 
+  /** The constraints `ask` last made, which the next sibling is usually asked too. */
+  private lastAsked: Constraints = Constraints.unbounded();
+
+  /**
+   * The question a node is about to be asked, as an object that exists
+   * already wherever there is one: the record's own, if it holds an
+   * answer to it, or else the one the node before was asked. `measure`
+   * then finds the answer by identity, and nothing is allocated; a
+   * resize asks every node of a page again, and made 1.2 of these each.
+   *
+   * Nothing writes to constraints once they are made, so any number of
+   * records may hold one. What a record must not do is hold one object
+   * for two questions, as `measure` tells by identity whether the answer
+   * that wrapped is still the current one (`wrappedUnder`): under a
+   * percentage the base is part of the question, so such a node is
+   * handed only constraints it was asked against this base, or new ones.
+   */
+  private ask(
+    rec: LayoutRecord,
+    minWidth: number,
+    maxWidth: number,
+    minHeight: number,
+    maxHeight: number
+  ): Constraints {
+    const base = this.percentBase;
+    const held = rec.heldQuestion(minWidth, maxWidth, minHeight, maxHeight, base.width, base.height);
+    if (held !== null) {
+      return held;
+    }
+    if (rec.percentWidth || rec.percentHeight) {
+      return new Constraints(minWidth, maxWidth, minHeight, maxHeight);
+    }
+    if (!asks(this.lastAsked, minWidth, maxWidth, minHeight, maxHeight)) {
+      this.lastAsked = new Constraints(minWidth, maxWidth, minHeight, maxHeight);
+    }
+    return this.lastAsked;
+  }
+
   /** The lines the flex container just measured wrapped around, for `measure` to keep by the size it settles on. */
   private wrapping: FlexLine[] | null = null;
 
@@ -2663,7 +2701,9 @@ export class LayoutEngine {
     // algorithms disagreeing about the same children.
     const protocol = node.properties.get('layout');
     if (isLayoutProtocol(protocol)) {
-      return this.measureCustom(node, rec, protocol, content);
+      // The protocol is given constraints of its own: these may be the ones other records hold.
+      const own = new Constraints(content.minWidth, content.maxWidth, content.minHeight, content.maxHeight);
+      return this.measureCustom(node, rec, protocol, own);
     }
     if (node.type === UiNodeType.ScrollView) {
       return this.measureScroll(node, rec, content);
@@ -2757,7 +2797,8 @@ export class LayoutEngine {
       const availableHeight = Math.max(0, area.height - cRec.marginTop - cRec.marginBottom);
       this.measure(
         child,
-        new Constraints(
+        this.ask(
+          cRec,
           alignX === CrossAxisAlignment.Stretch ? availableWidth : 0,
           availableWidth,
           alignY === CrossAxisAlignment.Stretch ? availableHeight : 0,
@@ -2838,7 +2879,7 @@ export class LayoutEngine {
         this.lengthProp(placement.item, 'width', undefined) !== undefined &&
         this.lengthProp(placement.item, 'height', undefined) !== undefined;
       cRec.contentMatters = gridRec.contentMatters || !explicitBoth;
-      this.measure(placement.item, new Constraints(0, Infinity, 0, Infinity));
+      this.measure(placement.item, this.ask(cRec, 0, Infinity, 0, Infinity));
       cRec.relayoutBoundary = explicitBoth && !cRec.contentMatters && cRec.aspectRatio === undefined && !cRec.displaced;
       const marginH = cRec.marginLeft + cRec.marginRight;
       const contribution: GridContribution = {
@@ -2873,7 +2914,7 @@ export class LayoutEngine {
       this.percentBase = { width: areaWidth, height: availableHeight };
       this.measure(
         placement.item,
-        new Constraints(alignX === CrossAxisAlignment.Stretch ? width : 0, width, 0, Infinity)
+        this.ask(cRec, alignX === CrossAxisAlignment.Stretch ? width : 0, width, 0, Infinity)
       );
       const height = cRec.measuredHeight + cRec.marginTop + cRec.marginBottom;
       return { start: placement.rowStart, end: placement.rowEnd, contribution: { min: height, max: height } };
@@ -2962,7 +3003,7 @@ export class LayoutEngine {
       const cellRec = this.record(cell.item);
       this.resolveLayoutProps(cell.item, cellRec);
       cellRec.contentMatters = true;
-      this.measure(cell.item, new Constraints(0, Infinity, 0, Infinity));
+      this.measure(cell.item, this.ask(cellRec, 0, Infinity, 0, Infinity));
       cellRec.relayoutBoundary = false;
       const marginH = cellRec.marginLeft + cellRec.marginRight;
       out.push({
@@ -3067,6 +3108,9 @@ export class LayoutEngine {
   private contentConstraints(rec: LayoutRecord, effective: Constraints): Constraints {
     const paddingH = rec.paddingLeft + rec.paddingRight;
     const paddingV = rec.paddingTop + rec.paddingBottom;
+    if (paddingH === 0 && paddingV === 0) {
+      return effective;
+    }
     return new Constraints(
       Math.max(0, effective.minWidth - paddingH),
       Math.max(0, effective.maxWidth - paddingH),
@@ -3548,8 +3592,15 @@ export class LayoutEngine {
     const mainMin = mainTight ?? 0;
     const mainMax = mainTight ?? Infinity;
     return row
-      ? new Constraints(mainMin, mainMax, crossTight ? crossMax : 0, crossMax)
-      : new Constraints(crossTight ? crossMax : 0, crossMax, mainMin, mainMax);
+      ? this.ask(cRec, mainMin, mainMax, crossTight ? crossMax : 0, crossMax)
+      : this.ask(cRec, crossTight ? crossMax : 0, crossMax, mainMin, mainMax);
+  }
+
+  /** What a stretched item is asked: its final main size, and its line's cross size less its margins. */
+  private stretchedQuestion(item: FlexItem, row: boolean, lineCross: number): Constraints {
+    const main = item.finalMain;
+    const cross = Math.max(0, lineCross - item.marginCrossStart - item.marginCrossEnd);
+    return row ? this.ask(item.rec, main, main, cross, cross) : this.ask(item.rec, cross, cross, main, main);
   }
 
   /**
@@ -3770,14 +3821,12 @@ export class LayoutEngine {
       if (item.finalMain === measuredMain && !stretched) {
         continue;
       }
-      let constraints = this.flexChildConstraints(item.rec, content, direction, item.align, item.finalMain, false);
-      if (stretched) {
-        const cross = Math.max(0, crossAvailable - item.marginCrossStart - item.marginCrossEnd);
-        constraints = row
-          ? new Constraints(constraints.minWidth, constraints.maxWidth, cross, cross)
-          : new Constraints(cross, cross, constraints.minHeight, constraints.maxHeight);
-      }
-      this.measure(item.child, constraints);
+      this.measure(
+        item.child,
+        stretched
+          ? this.stretchedQuestion(item, row, crossAvailable)
+          : this.flexChildConstraints(item.rec, content, direction, item.align, item.finalMain, false)
+      );
       item.cross = row ? item.rec.measuredHeight : item.rec.measuredWidth;
     }
     this.percentBase = savedBase;
@@ -3990,7 +4039,8 @@ export class LayoutEngine {
   private stackQuestion(cRec: LayoutRecord, content: Constraints, stretchX: boolean, stretchY: boolean): Constraints {
     const availableWidth = Math.max(0, content.maxWidth - cRec.marginLeft - cRec.marginRight);
     const availableHeight = Math.max(0, content.maxHeight - cRec.marginTop - cRec.marginBottom);
-    return new Constraints(
+    return this.ask(
+      cRec,
       stretchX ? availableWidth : 0,
       stretchX ? availableWidth : content.maxWidth,
       stretchY ? availableHeight : 0,
@@ -4048,8 +4098,8 @@ export class LayoutEngine {
       const childMarginCross = vertical ? cRec.marginLeft + cRec.marginRight : cRec.marginTop + cRec.marginBottom;
       const crossLimit = Math.max(0, (vertical ? content.maxWidth : content.maxHeight) - childMarginCross);
       const childBase = vertical
-        ? new Constraints(crossTight ? crossLimit : 0, crossLimit, 0, Infinity)
-        : new Constraints(0, Infinity, crossTight ? crossLimit : 0, crossLimit);
+        ? this.ask(cRec, crossTight ? crossLimit : 0, crossLimit, 0, Infinity)
+        : this.ask(cRec, 0, Infinity, crossTight ? crossLimit : 0, crossLimit);
       cRec.contentMatters = contentMatters;
       this.measure(child, childBase);
       cRec.relayoutBoundary =
@@ -4426,7 +4476,9 @@ export class LayoutEngine {
       },
       (child, constraints) => {
         const cRec = this.record(child);
-        this.measure(child, constraints);
+        // Asked with the engine's own: the protocol may write to the object it passed, and pass it again.
+        const { minWidth, maxWidth, minHeight, maxHeight } = constraints;
+        this.measure(child, this.ask(cRec, minWidth, maxWidth, minHeight, maxHeight));
         return { width: cRec.measuredWidth, height: cRec.measuredHeight };
       },
       (child, x, y, size) => this.assignBox(child, x, y, size.width, size.height)
@@ -5462,12 +5514,7 @@ export class LayoutEngine {
       if (item.align !== CrossAxisAlignment.Stretch || item.marginCrossStartAuto || item.marginCrossEndAuto) {
         continue;
       }
-      const cross = Math.max(0, lineCross - item.marginCrossStart - item.marginCrossEnd);
-      const base = this.flexChildConstraints(item.rec, content, direction, item.align, item.finalMain, false);
-      const constraints = row
-        ? new Constraints(base.minWidth, base.maxWidth, cross, cross)
-        : new Constraints(cross, cross, base.minHeight, base.maxHeight);
-      this.measure(item.child, constraints);
+      this.measure(item.child, this.stretchedQuestion(item, row, lineCross));
       // The child clamps a stretched size by its own min/max.
       item.cross = row ? item.rec.measuredHeight : item.rec.measuredWidth;
     }
@@ -5569,7 +5616,8 @@ export class LayoutEngine {
         const last = cRec.lastConstraints;
         this.measure(
           child,
-          new Constraints(
+          this.ask(
+            cRec,
             stretchX ? availableWidth : last.minWidth,
             stretchX ? availableWidth : last.maxWidth,
             stretchY ? availableHeight : last.minHeight,
@@ -6481,7 +6529,9 @@ export class LayoutEngine {
       rec !== undefined ? rec.minHeight : (this.lengthProp(node, 'minHeight', base.height) ?? 0),
       rec !== undefined ? rec.maxHeight : (this.lengthProp(node, 'maxHeight', base.height) ?? Infinity)
     );
-    const own = new Constraints(minWidth, maxWidth, this.axisMin, this.axisMax);
+    const own = asks(constraints, minWidth, maxWidth, this.axisMin, this.axisMax)
+      ? constraints
+      : new Constraints(minWidth, maxWidth, this.axisMin, this.axisMax);
     const ratio = rec !== undefined ? rec.aspectRatio : this.numberProp(node, 'aspectRatio');
     return ratio !== undefined && ratio > 0 ? this.transferredByRatio(own, ratio) : own;
   }

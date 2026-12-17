@@ -131,6 +131,27 @@ describe('LayoutRecord.reset', () => {
     expect(rec.lastConstraints.maxWidth).toBe(30);
   });
 
+  it('drops the measurement that was used longest ago for a fourth question', () => {
+    const rec = new LayoutRecord(node);
+    const ask = (width: number) => {
+      rec.measuredWidth = width;
+      rec.lastConstraints = Constraints.tight(width, 1);
+    };
+    ask(1);
+    rec.saveAlt();
+    ask(2);
+    rec.saveAlt();
+    ask(3);
+    // The first is used again, which leaves the second the oldest.
+    expect(rec.recallAlt(Constraints.tight(1, 1))).toBe(true);
+    rec.saveAlt();
+    ask(4);
+    expect(rec.recallAlt(Constraints.tight(2, 1))).toBe(false);
+    expect(rec.recallAlt(Constraints.tight(3, 1))).toBe(true);
+    expect(rec.recallAlt(Constraints.tight(1, 1))).toBe(true);
+    expect(rec.recallAlt(Constraints.tight(4, 1))).toBe(true);
+  });
+
   it('remembers three measurements, so a third question does not evict the other two', () => {
     const rec = new LayoutRecord(node);
     const ask = (width: number) => {

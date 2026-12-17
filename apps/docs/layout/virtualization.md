@@ -116,6 +116,19 @@ application without one pays nothing and the profiler says so.
 What is left over is a per-row wrapper node, which is the price of
 measuring and keying a row without touching its own props.
 
+## What it spares a resize
+
+A new window width asks every mounted node for its size again, because
+any of them may wrap differently, whether or not it is in view. A
+`<scrollview>` of 2,500 nodes answers in under 3 milliseconds on a
+desktop computer. One of 24,600 takes more than a whole frame for each
+step of the drag, so the window's edge lags behind the pointer.
+
+So content that can grow long belongs in a `LazyList`, or in a
+`LazyColumn` with your own chrome. The rows out of view are not there to
+be asked, and a resize costs the same however long the list is. The same
+goes for a row added at the top, which moves every mounted node below it.
+
 ## What does not survive
 
 **A row that scrolls out of view is gone.** Its nodes are disposed and

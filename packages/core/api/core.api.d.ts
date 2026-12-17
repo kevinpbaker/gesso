@@ -9061,9 +9061,12 @@ declare class LayoutRecord {
   steady: boolean;
   textBaseline: boolean;
   sameBase(baseWidth: number | undefined, baseHeight: number | undefined): boolean;
-  private alternates;
+  private recent;
+  private older;
   saveAlt(): void;
   recallAlt(constraints: Constraints, baseWidth?: number, baseHeight?: number): boolean;
+  private answers;
+  heldQuestion(minWidth: number, maxWidth: number, minHeight: number, maxHeight: number, baseWidth: number | undefined, baseHeight: number | undefined): Constraints | null;
   forgetAlts(): void;
   contentMatters: boolean;
   relayoutBoundary: boolean;
@@ -9857,6 +9860,8 @@ declare class LayoutEngine {
   contentWindow(node: UiNode): LayoutBox;
   detachNode(node: UiNode, parent?: UiNode | null): void;
   private measure;
+  private lastAsked;
+  private ask;
   private wrapping;
   private keepContent;
   private measureContainer;
@@ -9883,6 +9888,7 @@ declare class LayoutEngine {
   private markFlexBoundaries;
   private flexBasis;
   private flexChildConstraints;
+  private stretchedQuestion;
   private breakLines;
   private lineMaxContentMain;
   private lineOuterMain;

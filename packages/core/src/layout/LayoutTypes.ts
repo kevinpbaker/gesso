@@ -100,8 +100,29 @@ export function clampSize(constraints: Constraints, width: number, height: numbe
 }
 
 export function constraintsEqual(a: Constraints, b: Constraints): boolean {
+  // A question is often the very object a record already holds; see `LayoutEngine.ask`.
   return (
-    a.minWidth === b.minWidth && a.maxWidth === b.maxWidth && a.minHeight === b.minHeight && a.maxHeight === b.maxHeight
+    a === b ||
+    (a.minWidth === b.minWidth &&
+      a.maxWidth === b.maxWidth &&
+      a.minHeight === b.minHeight &&
+      a.maxHeight === b.maxHeight)
+  );
+}
+
+/** `constraintsEqual` for constraints that have not been made. */
+export function asks(
+  held: Constraints,
+  minWidth: number,
+  maxWidth: number,
+  minHeight: number,
+  maxHeight: number
+): boolean {
+  return (
+    held.minWidth === minWidth &&
+    held.maxWidth === maxWidth &&
+    held.minHeight === minHeight &&
+    held.maxHeight === maxHeight
   );
 }
 
