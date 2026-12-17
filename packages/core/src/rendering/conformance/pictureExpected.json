@@ -1,0 +1,201 @@
+{
+  "chrome": "Google Chrome 159.0.8154.59",
+  "ratios": {
+    "1": {
+      "svg-half": {
+        "x": {
+          "start": 20,
+          "end": 40,
+          "blended": 0
+        },
+        "y": {
+          "start": 41,
+          "end": 61,
+          "blended": 0
+        }
+      },
+      "svg-fifth": {
+        "x": {
+          "start": 60,
+          "end": 80,
+          "blended": 0
+        },
+        "y": {
+          "start": 40,
+          "end": 60,
+          "blended": 0
+        }
+      },
+      "svg-seven-tenths": {
+        "x": {
+          "start": 101,
+          "end": 117,
+          "blended": 0
+        },
+        "y": {
+          "start": 41,
+          "end": 57,
+          "blended": 0
+        }
+      },
+      "svg-size-fraction": {
+        "x": {
+          "start": 140,
+          "end": 161,
+          "blended": 0
+        },
+        "y": {
+          "start": 41,
+          "end": 61,
+          "blended": 0
+        }
+      },
+      "inline-half": {
+        "x": {
+          "start": 20,
+          "end": 40,
+          "blended": 0
+        },
+        "y": {
+          "start": 81,
+          "end": 101,
+          "blended": 0
+        }
+      },
+      "inline-fifth": {
+        "x": {
+          "start": 60,
+          "end": 80,
+          "blended": 0
+        },
+        "y": {
+          "start": 80,
+          "end": 100,
+          "blended": 0
+        }
+      },
+      "png-half": {
+        "x": {
+          "start": 20,
+          "end": 40,
+          "blended": 0
+        },
+        "y": {
+          "start": 121,
+          "end": 141,
+          "blended": 0
+        }
+      },
+      "png-seven-tenths": {
+        "x": {
+          "start": 61,
+          "end": 77,
+          "blended": 0
+        },
+        "y": {
+          "start": 121,
+          "end": 137,
+          "blended": 0
+        }
+      }
+    },
+    "2": {
+      "svg-half": {
+        "x": {
+          "start": 40,
+          "end": 80,
+          "blended": 0
+        },
+        "y": {
+          "start": 81,
+          "end": 121,
+          "blended": 0
+        }
+      },
+      "svg-fifth": {
+        "x": {
+          "start": 120,
+          "end": 160,
+          "blended": 0
+        },
+        "y": {
+          "start": 80,
+          "end": 120,
+          "blended": 0
+        }
+      },
+      "svg-seven-tenths": {
+        "x": {
+          "start": 201,
+          "end": 233,
+          "blended": 0
+        },
+        "y": {
+          "start": 81,
+          "end": 113,
+          "blended": 0
+        }
+      },
+      "svg-size-fraction": {
+        "x": {
+          "start": 281,
+          "end": 321,
+          "blended": 0
+        },
+        "y": {
+          "start": 82,
+          "end": 122,
+          "blended": 0
+        }
+      },
+      "inline-half": {
+        "x": {
+          "start": 40,
+          "end": 80,
+          "blended": 0
+        },
+        "y": {
+          "start": 161,
+          "end": 201,
+          "blended": 0
+        }
+      },
+      "inline-fifth": {
+        "x": {
+          "start": 120,
+          "end": 160,
+          "blended": 0
+        },
+        "y": {
+          "start": 160,
+          "end": 200,
+          "blended": 0
+        }
+      },
+      "png-half": {
+        "x": {
+          "start": 40,
+          "end": 80,
+          "blended": 0
+        },
+        "y": {
+          "start": 241,
+          "end": 281,
+          "blended": 0
+        }
+      },
+      "png-seven-tenths": {
+        "x": {
+          "start": 121,
+          "end": 153,
+          "blended": 0
+        },
+        "y": {
+          "start": 241,
+          "end": 273,
+          "blended": 0
+        }
+      }
+    }
+  }
+}

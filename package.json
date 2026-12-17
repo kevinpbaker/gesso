@@ -27,6 +27,7 @@
     "proof:update": "node scripts/proof-figures.ts",
     "proof:check": "node scripts/proof-figures.ts --check",
     "fixtures:layout": "node scripts/gen-layout-fixtures.ts",
+    "fixtures:picture": "node scripts/gen-picture-fixtures.ts",
     "fixtures:clip": "node scripts/gen-clip-fixtures.ts",
     "fixtures:text": "vite-node scripts/gen-text-fixtures.ts",
     "fixtures:text:check": "vite-node scripts/gen-text-fixtures.ts --check",

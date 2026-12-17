@@ -115,8 +115,9 @@ describe('painted pictures under a zoom', () => {
     frame();
     expect(canvases.bitmaps).toHaveLength(1);
     expect(lastBitmap()).toMatchObject({ width: 240, height: 48 });
+    // Its box on whole device pixels (120 x 24 at 2x), as a zoomed one is drawn.
     const [draw] = callsOf(context, 'drawImage');
-    expect(draw!.args.slice(1)).toEqual([0, 0, 120, 24]);
+    expect(draw!.args.slice(1)).toEqual([0, 0, 240, 48]);
   });
 
   it('makes a zoomed picture at the zoom times the device scale, and copies it one pixel to one', () => {

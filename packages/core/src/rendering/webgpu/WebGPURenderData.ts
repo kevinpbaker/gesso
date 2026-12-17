@@ -1277,12 +1277,14 @@ export function buildRenderList(
       const picture = paintPictures.pictureFor(node, rec, dpr);
       if (picture !== undefined) {
         closePrimitives();
+        // On whole device pixels, as the box and an image are, and as
+        // Canvas2D draws the same picture (`PaintPicture.ts` place).
         const instance = pushTextured(
           texturedData,
-          rec.x,
-          rec.y,
-          rec.width,
-          rec.height,
+          box.x,
+          box.y,
+          box.width,
+          box.height,
           effectiveOpacity,
           nodeCtm,
           ownRounded,
@@ -1293,10 +1295,10 @@ export function buildRenderList(
           instance,
           scissor: ownScissor,
           source: picture,
-          // The picture was rasterised at exactly this size, so the
+          // The picture was rasterised at about this size, so the
           // texture cache has nothing to gain by copying it smaller.
-          drawWidth: rec.width * dpr,
-          drawHeight: rec.height * dpr
+          drawWidth: box.width * dpr,
+          drawHeight: box.height * dpr
         });
       }
     }

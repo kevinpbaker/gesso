@@ -1490,6 +1490,20 @@ describe('renderer parity: Canvas2D and WebGPU paint the same draws', () => {
     expect(draws[1]).toMatchObject({ x: 0, y: 0, width: 200, height: 48 });
   });
 
+  it('a painted node at a fraction of a pixel, on whole device pixels in both', () => {
+    // DigitalMenus' calendar icon: an SVG drawn as a picture, its row at y 575.5 (here 40.5), drawn on the
+    // device pixels Chrome draws an img on (PixelSnap.picture.conformance.spec.ts).
+    const h = harness();
+    const root = h.createNode('app', UiNodeType.Column);
+    h.append(
+      root,
+      box(h, 'above', { width: 20, height: 40.5 }),
+      painted(h, 'icon', { width: 20, height: 20, paint: SPARKLINE })
+    );
+    const draws = expectParity(h, root);
+    expect(draws.find(d => d.kind === 'image')).toMatchObject({ x: 0, y: 41, width: 20, height: 20 });
+  });
+
   it('a static path node beside a painted one', () => {
     const h = harness();
     const root = h.createNode('app', UiNodeType.Row);

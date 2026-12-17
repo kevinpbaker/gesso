@@ -88,6 +88,74 @@ describe('PaintPictureCache', () => {
     expect(pictures.prepare(node, h.record(node), 2, 2)).toBe(false);
   });
 
+  /**
+   * A frame's context at `scale` device pixels to the logical one, moved by `e`, `f` device pixels: what it was
+   * asked to do, and in which transform.
+   */
+  function deviceFrame(scale: number, e = 0, f = 0) {
+    const calls: { name: string; args: unknown[] }[] = [];
+    let transform = { a: scale, b: 0, c: 0, d: scale, e, f };
+    const record =
+      (name: string) =>
+      (...args: unknown[]) => {
+        calls.push({ name, args: name === 'drawImage' ? args.slice(1) : args });
+      };
+    const frame = {
+      calls,
+      getTransform: () => transform,
+      setTransform: (a: number, b: number, c: number, d: number, e2: number, f2: number) => {
+        calls.push({ name: 'setTransform', args: [a, b, c, d, e2, f2] });
+        transform = { a, b, c, d, e: e2, f: f2 };
+      },
+      save: record('save'),
+      restore: record('restore'),
+      drawImage: record('drawImage'),
+      translate: record('translate'),
+      beginPath: record('beginPath'),
+      rect: record('rect'),
+      clip: record('clip'),
+      moveTo: record('moveTo'),
+      lineTo: record('lineTo'),
+      stroke: record('stroke'),
+      setLineDash: () => {},
+      set strokeStyle(_: unknown) {},
+      set lineWidth(_: unknown) {},
+      set lineCap(_: unknown) {},
+      set lineJoin(_: unknown) {},
+      set miterLimit(_: unknown) {},
+      set globalAlpha(_: unknown) {}
+    };
+    return frame;
+  }
+
+  // Chrome draws a picture at a fraction of a pixel on whole device pixels, each edge on its nearest
+  // (PixelSnap.picture.conformance.spec.ts). Drawn where layout put it, DigitalMenus' calendar icon at
+  // y 575.5 was blended across two rows.
+  it('draws its picture on whole device pixels, each edge on its nearest, as Chrome draws an img', () => {
+    const node = paintNode({ width: 20, height: 20, paint: stroke, position: 'absolute', left: 20, top: 40.5 });
+    const one = deviceFrame(1);
+    pictures.draw(node, h.record(node), 1, one as unknown as Parameters<PaintPictureCache['draw']>[3]);
+    expect(one.calls.filter(call => call.name === 'drawImage').map(call => call.args)).toEqual([[20, 41, 20, 20]]);
+
+    const sixteen = paintNode({ width: 16, height: 16, paint: stroke, position: 'absolute', left: 100.7, top: 40.7 });
+    const two = deviceFrame(2, 0, 0);
+    pictures.draw(sixteen, h.record(sixteen), 2, two as unknown as Parameters<PaintPictureCache['draw']>[3]);
+    const drawn = two.calls.filter(call => call.name === 'drawImage').map(call => call.args);
+    expect(drawn).toEqual([[201, 81, 32, 32]]);
+  });
+
+  it('replays a picture that is changing on whole device pixels too', () => {
+    const node = paintNode({ width: 20, height: 20, paint: stroke, position: 'absolute', left: 20.2, top: 40.5 });
+    const rec = h.record(node);
+    const at = (frame: ReturnType<typeof deviceFrame>) => frame as unknown as Parameters<PaintPictureCache['draw']>[3];
+    pictures.draw(node, rec, 1, at(deviceFrame(1)));
+    node.setProperty('paint', { ...stroke, inputs: [2] });
+    const frame = deviceFrame(1);
+    pictures.draw(node, rec, 1, at(frame));
+    expect(frame.calls.find(call => call.name === 'translate')?.args).toEqual([20, 41]);
+    expect(frame.calls.find(call => call.name === 'rect')?.args).toEqual([0, 0, 20, 20]);
+  });
+
   it('makes a picture ahead at one scale, and again in the frame that wants another', () => {
     const node = paintNode({ width: 120, height: 40, paint: stroke });
     pictures.prepare(node, h.record(node), 2, 3);

@@ -16,6 +16,7 @@ import {
 } from './PaintTarget';
 import { paintValuesEqual, pathValuesEqual, type PaintBox, type UiPaint, type UiPath } from './PaintSurface';
 import { OFFSCREEN_RASTER } from './canvas2d/CanvasSurface';
+import { snapBox, snapsUnder } from './PixelSnap';
 
 export type { PaintCanvas, PaintCanvasFactory } from './PaintTarget';
 
@@ -387,14 +388,14 @@ export class PaintPictureCache {
       slot.used = this.frame;
       if (slot.direct) {
         this.stats.replayed++;
-        this.replay(node, slot.recording, rec, ctx);
+        this.replay(node, slot.recording, rec, ctx, deviceScale);
         return stretched;
       }
       if (!slot.rasterized && slot.settling > 0) {
         // Unchanged, but it was changing a moment ago; it has to hold
         // still a little longer before a bitmap is worth making.
         slot.settling--;
-        this.replay(node, slot.recording, rec, ctx);
+        this.replay(node, slot.recording, rec, ctx, deviceScale);
         return stretched;
       }
       const picture = this.pictureOf(node, slot, key.box);
@@ -410,7 +411,7 @@ export class PaintPictureCache {
     }
     if (next.direct) {
       this.stats.replayed++;
-      this.replay(node, recording, rec, ctx);
+      this.replay(node, recording, rec, ctx, deviceScale);
       return false;
     }
     // Only a change of what the painter draws is taken as a sign the
@@ -427,7 +428,7 @@ export class PaintPictureCache {
       return false;
     }
     next.settling = SETTLE_FRAMES - 1;
-    this.replay(node, recording, rec, ctx);
+    this.replay(node, recording, rec, ctx, deviceScale);
     return false;
   }
 
@@ -512,16 +513,27 @@ export class PaintPictureCache {
   }
 
   /** A recording drawn straight onto the frame, clipped to the box its bitmap would fill. */
-  private replay(node: UiNode, recording: PaintRecording, rec: LayoutRecord, ctx: PaintContext2D): void {
+  private replay(
+    node: UiNode,
+    recording: PaintRecording,
+    rec: LayoutRecord,
+    ctx: PaintContext2D,
+    deviceScale: number
+  ): void {
     this.stats.direct++;
     ctx.save();
-    ctx.translate(rec.x, rec.y);
+    // On whole device pixels, as its bitmap is drawn (`place`).
+    const m = ctx.getTransform?.();
+    const at =
+      m === undefined || !snapsUnder(m.a, m.b, m.c, m.d, deviceScale)
+        ? rec
+        : snapBox(rec, m.a, m.e, m.f, { x: 0, y: 0, width: 0, height: 0 });
+    ctx.translate(at.x, at.y);
     ctx.beginPath();
-    ctx.rect(0, 0, rec.width, rec.height);
+    ctx.rect(0, 0, at.width, at.height);
     ctx.clip();
     freshStroke(ctx);
     // A masked layer is cut to the box on the frame, as the bitmap would be.
-    const m = ctx.getTransform?.();
     const layers =
       m === undefined ? undefined : { create: this.createCanvas, bounds: deviceBox(m, rec.width, rec.height) };
     replayPaint(recording, new PaintTarget(ctx, resolverFor(node), layers));
@@ -881,6 +893,30 @@ function place(
   scale: number | undefined,
   deviceScale: number
 ): void {
+  if (
+    scale !== undefined &&
+    m !== undefined &&
+    ctx.setTransform !== undefined &&
+    snapsUnder(m.a, m.b, m.c, m.d, deviceScale)
+  ) {
+    // At the device scale: on whole device pixels, each edge on its
+    // nearest, as Chrome draws an img or an inline svg and as a box's
+    // background is drawn (`PixelSnap.ts`). Drawn where layout put it, an
+    // icon at y 575.5 was blended across two rows.
+    const left = Math.round(m.a * rec.x + m.e);
+    const top = Math.round(m.d * rec.y + m.f);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(
+      picture,
+      left,
+      top,
+      Math.round(m.a * (rec.x + rec.width) + m.e) - left,
+      Math.round(m.d * (rec.y + rec.height) + m.f) - top
+    );
+    ctx.restore();
+    return;
+  }
   if (
     scale === undefined ||
     scale === deviceScale ||
