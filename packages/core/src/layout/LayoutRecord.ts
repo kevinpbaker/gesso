@@ -373,6 +373,12 @@ export class LayoutRecord {
   percentHeight = false;
   /** Whether the node is a leaf that, asked again with the height it just took, answers the same; see `LayoutEngine.measure`. */
   leafRepeatable = false;
+  /** The question whose answer kept its lines for the very box it came out as, while that answer is the current one; see `LayoutEngine.wrapsAround`. */
+  wrappedUnder: Constraints | null = null;
+  /** Nothing in the subtree is sized by a height it is given, or changes when given the size it took; see `LayoutEngine.wrapsAround`. */
+  steady = false;
+  /** Its baseline is a line of text's, wherever its edges are. */
+  textBaseline = false;
 
   /** Whether a measurement under `baseWidth` by `baseHeight` would resolve the same percentages as the current one. */
   sameBase(baseWidth: number | undefined, baseHeight: number | undefined): boolean {
@@ -570,6 +576,9 @@ export class LayoutRecord {
     this.extentMaxX = 0;
     this.extentMaxY = 0;
     this.leafRepeatable = false;
+    this.wrappedUnder = null;
+    this.steady = false;
+    this.textBaseline = false;
     this.paintReachLeft = 0;
     this.paintReachTop = 0;
     this.paintReachRight = 0;
@@ -632,6 +641,8 @@ class MeasureSlot {
   private hasBaseline = false;
   private baseline = 0;
   private contentWidth = 0;
+  private steady = false;
+  private textBaseline = false;
   private contentHeight = 0;
 
   /** Copies the record's current measurement in. */
@@ -652,6 +663,8 @@ class MeasureSlot {
     this.hasBaseline = rec.hasBaseline;
     this.baseline = rec.baseline;
     this.contentWidth = rec.contentWidth;
+    this.steady = rec.steady;
+    this.textBaseline = rec.textBaseline;
     this.contentHeight = rec.contentHeight;
   }
 
@@ -702,6 +715,12 @@ class MeasureSlot {
     n = rec.contentWidth;
     rec.contentWidth = this.contentWidth;
     this.contentWidth = n;
+    const steady = rec.steady;
+    rec.steady = this.steady;
+    this.steady = steady;
+    const textBaseline = rec.textBaseline;
+    rec.textBaseline = this.textBaseline;
+    this.textBaseline = textBaseline;
     n = rec.contentHeight;
     rec.contentHeight = this.contentHeight;
     this.contentHeight = n;

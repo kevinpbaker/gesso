@@ -2508,9 +2508,31 @@ export class LayoutEngine {
         rec.lastBaseHeight = base.height;
         return;
       }
+      // A row or column asked again at the very size it wrapped to: its
+      // lines are kept for that box, so placement has them already (see
+      // `wrapsAround`). Only while that answer is the current one: one
+      // recalled since was asked another question.
+      if (
+        rec.wrappedUnder === before &&
+        constraints.minHeight === rec.measuredHeight &&
+        constraints.maxHeight === rec.measuredHeight &&
+        ((before.minWidth === constraints.minWidth && before.maxWidth === constraints.maxWidth) ||
+          (constraints.minWidth === rec.measuredWidth && constraints.maxWidth === rec.measuredWidth)) &&
+        rec.sameBase(base.width, base.height)
+      ) {
+        rec.wrappedUnder = constraints;
+        rec.lastConstraints = constraints;
+        rec.lastBaseWidth = base.width;
+        rec.lastBaseHeight = base.height;
+        return;
+      }
     } else {
       rec.forgetAlts();
     }
+    rec.wrappedUnder = null;
+    rec.steady = false;
+    rec.textBaseline = false;
+    this.wrapping = null;
     this.stats.measured++;
     if (this.trace) {
       this.stats.measuredNodes.push(node);
@@ -2569,11 +2591,42 @@ export class LayoutEngine {
         : this.clamp(Math.max(size.height, effective.minHeight), rec.minHeight, rec.maxHeight);
     rec.outerWidth = rec.measuredWidth + rec.marginLeft + rec.marginRight;
     rec.outerHeight = rec.measuredHeight + rec.marginTop + rec.marginBottom;
+    const wrapping = this.wrapping as FlexLine[] | null;
+    this.wrapping = null;
+    if (
+      wrapping !== null &&
+      // Its own width, not its content's: a limit its padding used up reads as a definite zero.
+      effective.minWidth === effective.maxWidth &&
+      rec.measuredHeight === size.height &&
+      // Past the height it was held to, an item may have been cut to a bound the box does not have.
+      rec.measuredHeight <= effective.maxHeight
+    ) {
+      const width = Math.max(0, rec.measuredWidth - rec.paddingLeft - rec.paddingRight);
+      const height = Math.max(0, rec.measuredHeight - rec.paddingTop - rec.paddingBottom);
+      const arrangement: FlexArrangement = {
+        kind: 'flex',
+        pass: this.layoutPass,
+        content: new Constraints(width, width, height, height),
+        contentMatters: rec.contentMatters,
+        lines: wrapping
+      };
+      rec.arrangement = arrangement;
+      rec.wrappedUnder = constraints;
+    }
     // A ratio sizes one axis from the other, and fitted text picks its size by the height it is given.
     rec.leafRepeatable =
       rec.aspectRatio === undefined && !node.hasChildren() && node.properties.get('fitText') === undefined;
+    if (node.hasChildren()) {
+      rec.steady &&= !rec.clips;
+    } else {
+      rec.steady = rec.leafRepeatable;
+      rec.textBaseline = node.type === UiNodeType.Text;
+    }
     rec.measureDirty = false;
   }
+
+  /** The lines the flex container just measured wrapped around, for `measure` to keep by the size it settles on. */
+  private wrapping: FlexLine[] | null = null;
 
   /**
    * A `rasterize` node's content size: what its children measure, noted
@@ -3152,6 +3205,7 @@ export class LayoutEngine {
       };
       rec.arrangement = arrangement;
     }
+    const wrapping = this.wrapsAround(rec, content, lines, config) ? lines : null;
 
     this.setFlexBaseline(rec, lines[0].items, row);
     rec.minContentWidth = this.flexMinContentWidth(rec, items, row, config);
@@ -3161,10 +3215,60 @@ export class LayoutEngine {
     // the rest spill out over whatever comes next.
     rec.minContentHeight =
       row && config.wrap ? paddingCross + contentCross : this.flexMinContentHeight(rec, items, row, config);
+    this.wrapping = wrapping;
     return {
       width: row ? paddingMain + contentMain : paddingCross + contentCross,
       height: row ? paddingCross + contentCross : paddingMain + contentMain
     };
+  }
+
+  /**
+   * Whether the lines just measured under a definite width and a loose
+   * height are the ones placement would work out again in the box they
+   * add up to: nothing grows into it, nothing is sized by its height.
+   *
+   * A container is asked how tall it is, and then asked again at that
+   * height: 1,561 of the 3,606 measures of a page as it opened. Keeping
+   * the first answer's lines for that box spares the second question and
+   * the same one again in everything it stretches. `measure` adds what
+   * depends on the size it settles on. Each condition here and there has
+   * a small tree that goes wrong without it in
+   * `LayoutEngine.wrapped.spec.ts`, beside the search that found them.
+   */
+  private wrapsAround(rec: LayoutRecord, content: Constraints, lines: FlexLine[], config: FlexConfig): boolean {
+    if (config.isScroll || config.wrap) {
+      return false;
+    }
+    const items = lines[0]!.items;
+    const definite = content.minWidth === content.maxWidth;
+    let free = true;
+    for (const item of items) {
+      const child = item.rec;
+      if (!child.steady || child.percentHeight || child.aspectRatio !== undefined) {
+        return false;
+      }
+      // Wrapped around its items, a container gives them the sizes they
+      // start from without measuring them there, and has no width to share
+      // out or to take a share of. Asked again it does all of it, and a
+      // text may take more lines, or fewer.
+      if (
+        item.finalMain !== (config.row ? child.measuredWidth : child.measuredHeight) ||
+        (!definite && (child.percentWidth || (config.row && item.grow > 0)))
+      ) {
+        return false;
+      }
+      free &&=
+        // A column with a height shares it out from where its items start, not from what they hold.
+        (config.row || item.grow === 0) &&
+        (item.align !== CrossAxisAlignment.Baseline || child.textBaseline) &&
+        // Measured stretched in a definite box, for all that its margins keep it from stretching.
+        (item.align !== CrossAxisAlignment.Stretch || (!item.marginCrossStartAuto && !item.marginCrossEndAuto));
+    }
+    rec.steady = true;
+    rec.textBaseline = items[0]!.rec.textBaseline;
+    // Its baseline is its first item's: a line of text, which stays, or
+    // a bottom edge, which stretching moves.
+    return free && rec.textBaseline;
   }
 
   /**
@@ -3827,6 +3931,7 @@ export class LayoutEngine {
     this.percentBase = { width: definiteWidth, height: definiteHeight };
     const stackX = parseCrossAxisAlignment(node.properties.get('x')) ?? stackDefault(node);
     const stackY = parseCrossAxisAlignment(node.properties.get('y')) ?? stackDefault(node);
+    let steady = true;
     this.forEachLayoutChild(node, child => {
       const cRec = this.record(child);
       this.resolveLayoutProps(child, cRec);
@@ -3851,6 +3956,12 @@ export class LayoutEngine {
         cRec.aspectRatio === undefined &&
         !cRec.displaced &&
         !cRec.contentMatters;
+      // The ratio is a precaution: no tree has been found that needs it here.
+      steady &&=
+        cRec.steady &&
+        !cRec.percentHeight &&
+        !(cRec.percentWidth && definiteWidth === undefined) &&
+        cRec.aspectRatio === undefined;
       maxWidth = Math.max(maxWidth, cRec.outerWidth);
       maxHeight = Math.max(maxHeight, cRec.outerHeight);
       minContent = Math.max(minContent, this.minContentContribution(child, cRec) + cRec.marginLeft + cRec.marginRight);
@@ -3860,11 +3971,13 @@ export class LayoutEngine {
       );
       if (first) {
         first = false;
+        rec.textBaseline = cRec.textBaseline;
         rec.hasBaseline = true;
         rec.baseline = rec.paddingTop + cRec.marginTop + (cRec.hasBaseline ? cRec.baseline : cRec.measuredHeight);
       }
     });
     this.percentBase = savedBase;
+    rec.steady = steady;
     rec.minContentWidth = rec.paddingLeft + rec.paddingRight + minContent;
     rec.minContentHeight = rec.paddingTop + rec.paddingBottom + minContentHeight;
     return {

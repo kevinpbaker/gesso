@@ -2069,7 +2069,12 @@ declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintStat
 declare function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void;
 type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'wordSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
 declare function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
-declare function textRunDecorations(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
+declare function textRunDecorations(placements: readonly TextLinePlacement[], state: SpanPaint, device?: DecorationDevice | (() => DecorationDevice)): readonly TextRunRect[];
+interface DecorationDevice {
+  readonly scale: number;
+  readonly offset: number;
+  readonly ascent: number;
+}
 declare class EditableLayout {
   readonly model: EditableTextModel;
   readonly box: LayoutBox;
@@ -3261,6 +3266,7 @@ declare class LayoutEngine {
   contentWindow(node: UiNode): LayoutBox;
   detachNode(node: UiNode, parent?: UiNode | null): void;
   private measure;
+  private wrapping;
   private keepContent;
   private measureContainer;
   private measureGrid;
@@ -3280,6 +3286,7 @@ declare class LayoutEngine {
   private contentConstraints;
   private takeArrangement;
   private measureFlex;
+  private wrapsAround;
   private flexConfig;
   private collectFlexItems;
   private markFlexBoundaries;
@@ -9255,6 +9262,7 @@ interface TextMeasurer {
   measure(request: TextMeasureRequest): Size;
   layout(request: TextMeasureRequest): ParagraphLayout;
   measureRunWidth(text: string, request: TextMeasureRequest): number;
+  fontMetrics?(request: TextMeasureRequest): FontMetrics;
   invalidate?(): void;
   readonly generation?: number;
 }
@@ -9406,6 +9414,9 @@ declare class LayoutRecord {
   percentWidth: boolean;
   percentHeight: boolean;
   leafRepeatable: boolean;
+  wrappedUnder: Constraints | null;
+  steady: boolean;
+  textBaseline: boolean;
   sameBase(baseWidth: number | undefined, baseHeight: number | undefined): boolean;
   private alternates;
   saveAlt(): void;
@@ -9645,10 +9656,15 @@ interface MinMaxTrack {
   readonly min: number | PercentLength | AutoLength;
   readonly max: number | PercentLength | AutoLength | FrLength;
 }
-type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack;
+interface AutoRepeat {
+  readonly unit: 'repeat';
+  readonly mode: 'fit' | 'fill';
+  readonly sizes: readonly (number | PercentLength | AutoLength | FrLength | MinMaxTrack)[];
+}
+type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack | AutoRepeat;
 declare function fr(value: number): FrLength;
 declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMaxTrack;
-declare function repeat(count: number, ...sizes: UiTrackSize[]): UiTrackSize[];
+declare function repeat(count: number | 'auto-fit' | 'auto-fill', ...sizes: UiTrackSize[]): UiTrackSize[];
 declare function isFrLength(value: unknown): value is FrLength;
 declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
 declare function percent(value: number, offset?: number): PercentLength;
