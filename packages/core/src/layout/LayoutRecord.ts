@@ -36,6 +36,142 @@ export interface ArrangementMemo {
   readonly contentMatters: boolean;
 }
 
+/** Margins, resolved to physical sides, and which of them are `auto`. */
+class Margins {
+  left = 0;
+  right = 0;
+  top = 0;
+  bottom = 0;
+  leftAuto = false;
+  rightAuto = false;
+  topAuto = false;
+  bottomAuto = false;
+}
+const NO_MARGINS = new Margins();
+
+/** Own min/max resolved from properties (grow/shrink clamps). */
+class Limits {
+  minWidth = 0;
+  maxWidth = Infinity;
+  minHeight = 0;
+  maxHeight = Infinity;
+  /**
+   * True when the minimum on that axis is `auto` (unset): as a flex item
+   * the node then has CSS's automatic minimum, its min-content size.
+   */
+  minWidthAuto = true;
+  minHeightAuto = true;
+}
+const NO_LIMITS = new Limits();
+
+/** What a scroll container, and an editable, which scrolls its own text, have besides a box. */
+class Scrolling {
+  /** Effective scroll offset of a scroll container. Not reset: see `scrollbarVisibleUntil`. */
+  scrollX = 0;
+  scrollY = 0;
+
+  /** Content extent of a scroll container, pre-scroll. */
+  contentWidth = 0;
+  contentHeight = 0;
+
+  /**
+   * Time (ms) until which this scroll container's scrollbars are shown.
+   *
+   * **Not reset,** with `scrollX` and `scrollY`: they are where the
+   * person left the container, not something a pass works out. Reset, a
+   * full pass (a resize, a mount) took the offset it applies again for a
+   * scroll, and showed every scrolled container's bars again from then.
+   */
+  scrollbarVisibleUntil = 0;
+
+  /** A scroll container set to show no scrollbars (`scrollbars: 'none'`). */
+  hidesScrollbars = false;
+
+  /**
+   * A multiline editable, which shows the overlay scrollbars a scroll
+   * container does over its own text. A single-line field scrolls
+   * sideways too, but a bar under one line of text reads as part of
+   * the control rather than a hint that there is more of it.
+   */
+  textScrollbars = false;
+
+  /**
+   * A scroll container that reads right to left, so its overlay
+   * scrollbar hangs on the left edge and the band that reveals it is
+   * on the left too.
+   *
+   * Kept on the record because `Scrollbars.ts` is handed a record and
+   * nothing else: the thumb rectangle a renderer draws and the one the
+   * hit tester grabs come from the same function, which is what makes
+   * what is seen the thing that is dragged.
+   */
+  mirrored = false;
+
+  /** See `LayoutRecord.reset`. */
+  reset(): void {
+    this.contentWidth = 0;
+    this.contentHeight = 0;
+  }
+}
+const NO_SCROLLING = new Scrolling();
+
+/** What a node is drawn or placed by that most have none of. */
+class Unusual {
+  /** The insets of a positioned node. */
+  top: number | undefined = undefined;
+  right: number | undefined = undefined;
+  bottom: number | undefined = undefined;
+  left: number | undefined = undefined;
+
+  zIndex = 0;
+
+  aspectRatio: number | undefined = undefined;
+
+  /**
+   * How far a sticky node is shifted from its flow position to stay at
+   * its scroll container's edge; recomputed whenever anything scrolls,
+   * and part of the node's visible position, not its record box.
+   */
+  stickyOffsetX = 0;
+  stickyOffsetY = 0;
+
+  /**
+   * How far past each side of its box the node itself paints: its
+   * outer `boxShadows`, which no clip of its own holds in. Zero for
+   * nearly every node. Part of the extent, and of a clipping node's
+   * contribution to its parent's, since its clip is for its children.
+   * Read from the node when its box is written and when a frame
+   * repaints it; see `LayoutEngine.refreshPaintReach`.
+   */
+  paintReachLeft = 0;
+  paintReachTop = 0;
+  paintReachRight = 0;
+  paintReachBottom = 0;
+
+  /**
+   * `subgrid: 'columns'`: the parent grid's resolved track widths for
+   * the span this node occupies, and the parent's column gap, written
+   * by the parent before it measures the node. A subgrid lays itself
+   * out against these instead of its own `columns` prop, which is what
+   * makes a table row line up with its header.
+   */
+  subgridColumns: number[] | undefined = undefined;
+  subgridColumnGap = 0;
+
+  /** See `LayoutRecord.reset`. */
+  reset(): void {
+    this.stickyOffsetX = 0;
+    this.stickyOffsetY = 0;
+    this.paintReachLeft = 0;
+    this.paintReachTop = 0;
+    this.paintReachRight = 0;
+    this.paintReachBottom = 0;
+    this.subgridColumns = undefined;
+    this.subgridColumnGap = 0;
+  }
+}
+const NOTHING_UNUSUAL = new Unusual();
+
 /**
  * Mutable per-node layout projection owned by LayoutEngine.
  *
@@ -57,44 +193,15 @@ export class LayoutRecord {
   measuredWidth = 0;
   measuredHeight = 0;
 
-  /** Measured size plus margins: contribution to the parent. */
-  outerWidth = 0;
-  outerHeight = 0;
-
   paddingLeft = 0;
   paddingRight = 0;
   paddingTop = 0;
   paddingBottom = 0;
 
-  marginLeft = 0;
-  marginRight = 0;
-  marginTop = 0;
-  marginBottom = 0;
-
-  /** Own min/max resolved from properties (grow/shrink clamps). */
-  minWidth = 0;
-  maxWidth = Infinity;
-  minHeight = 0;
-  maxHeight = Infinity;
-
   flexGrow = 0;
   flexShrink = 1;
   /** `flex: n` shorthand without an explicit flexBasis: basis is 0. */
   flexBasisZero = false;
-
-  /**
-   * True when the minimum on that axis is `auto` (unset): as a flex item
-   * the node then has CSS's automatic minimum, its min-content size.
-   */
-  minWidthAuto = true;
-  minHeightAuto = true;
-
-  marginLeftAuto = false;
-  marginRightAuto = false;
-  marginTopAuto = false;
-  marginBottomAuto = false;
-
-  aspectRatio: number | undefined = undefined;
 
   /**
    * Distance from the box top to the first alphabetic baseline, when
@@ -158,12 +265,6 @@ export class LayoutRecord {
   get displaced(): boolean {
     return this.absolute || this.sticky;
   }
-  top: number | undefined = undefined;
-  right: number | undefined = undefined;
-  bottom: number | undefined = undefined;
-  left: number | undefined = undefined;
-
-  zIndex = 0;
 
   /**
    * `lift`: this node and its subtree are painted in a top layer,
@@ -203,18 +304,6 @@ export class LayoutRecord {
   extentMaxX = 0;
   extentMaxY = 0;
 
-  /**
-   * How far past each side of its box the node itself paints: its
-   * outer `boxShadows`, which no clip of its own holds in. Zero for
-   * nearly every node. Part of the extent, and of a clipping node's
-   * contribution to its parent's, since its clip is for its children.
-   * Read from the node when its box is written and when a frame
-   * repaints it; see `LayoutEngine.refreshPaintReach`.
-   */
-  paintReachLeft = 0;
-  paintReachTop = 0;
-  paintReachRight = 0;
-  paintReachBottom = 0;
   scrollable = false;
 
   /**
@@ -228,58 +317,11 @@ export class LayoutRecord {
    */
   scrollsText = false;
 
-  /** A scroll container set to show no scrollbars (`scrollbars: 'none'`). */
-  hidesScrollbars = false;
-
   /**
-   * A multiline editable, which shows the overlay scrollbars a scroll
-   * container does over its own text. A single-line field scrolls
-   * sideways too, but a bar under one line of text reads as part of
-   * the control rather than a hint that there is more of it.
-   */
-  textScrollbars = false;
-
-  /**
-   * A scroll container that reads right to left, so its overlay
-   * scrollbar hangs on the left edge and the band that reveals it is
-   * on the left too.
-   *
-   * Kept on the record because `Scrollbars.ts` is handed a record and
-   * nothing else: the thumb rectangle a renderer draws and the one the
-   * hit tester grabs come from the same function, which is what makes
-   * what is seen the thing that is dragged.
-   */
-  mirrored = false;
-
-  /**
-   * position: 'sticky'. The offsets are how far the node is shifted from
-   * its flow position to stay at its scroll container's edge; they are
-   * recomputed whenever anything scrolls and are part of the node's
-   * visible position, not its record box.
+   * position: 'sticky'; how far it is shifted from its flow position is
+   * `stickyOffsetX` and `stickyOffsetY`.
    */
   sticky = false;
-  stickyOffsetX = 0;
-  stickyOffsetY = 0;
-
-  /**
-   * Time (ms) until which this scroll container's scrollbars are shown.
-   *
-   * **Not reset,** with `scrollX` and `scrollY`: they are where the
-   * person left the container, not something a pass works out. Reset, a
-   * full pass (a resize, a mount) took the offset it applies again for a
-   * scroll, and showed every scrolled container's bars again from then.
-   */
-  scrollbarVisibleUntil = 0;
-
-  /**
-   * `subgrid: 'columns'`: the parent grid's resolved track widths for
-   * the span this node occupies, and the parent's column gap, written
-   * by the parent before it measures the node. A subgrid lays itself
-   * out against these instead of its own `columns` prop, which is what
-   * makes a table row line up with its header.
-   */
-  subgridColumns: number[] | undefined = undefined;
-  subgridColumnGap = 0;
 
   /**
    * Children (fragments expanded) in paint order when any of them has
@@ -301,13 +343,273 @@ export class LayoutRecord {
   boundsMaxY = 0;
   boundsUnbounded = true;
 
-  /** Effective scroll offset of a scroll container. Not reset: see `scrollbarVisibleUntil`. */
-  scrollX = 0;
-  scrollY = 0;
+  /**
+   * What few nodes have: margins, sizes they are held to, a scroll
+   * offset, a place of their own. Each group is an object a record gets
+   * when one of its fields is first written something other than the value
+   * it has for every other node; until then it reads that from the one
+   * object all records share. A field here costs a record nothing, where
+   * one above costs 8 bytes, and 24 once any node has a fraction in it.
+   *
+   * Read and written by the accessors below, as if they were the record's
+   * own, so nothing can write to a shared one by mistake.
+   */
+  private margins: Margins = NO_MARGINS;
+  private limits: Limits = NO_LIMITS;
+  private scrolling: Scrolling = NO_SCROLLING;
+  private unusual: Unusual = NOTHING_UNUSUAL;
 
-  /** Content extent of a scroll container, pre-scroll. */
-  contentWidth = 0;
-  contentHeight = 0;
+  private ownMargins(): Margins {
+    if (this.margins === NO_MARGINS) {
+      this.margins = new Margins();
+    }
+    return this.margins;
+  }
+  get marginLeft(): number {
+    return this.margins.left;
+  }
+  set marginLeft(value: number) {
+    if (value !== 0 || this.margins !== NO_MARGINS) this.ownMargins().left = value;
+  }
+  get marginRight(): number {
+    return this.margins.right;
+  }
+  set marginRight(value: number) {
+    if (value !== 0 || this.margins !== NO_MARGINS) this.ownMargins().right = value;
+  }
+  get marginTop(): number {
+    return this.margins.top;
+  }
+  set marginTop(value: number) {
+    if (value !== 0 || this.margins !== NO_MARGINS) this.ownMargins().top = value;
+  }
+  get marginBottom(): number {
+    return this.margins.bottom;
+  }
+  set marginBottom(value: number) {
+    if (value !== 0 || this.margins !== NO_MARGINS) this.ownMargins().bottom = value;
+  }
+  get marginLeftAuto(): boolean {
+    return this.margins.leftAuto;
+  }
+  set marginLeftAuto(value: boolean) {
+    if (value !== false || this.margins !== NO_MARGINS) this.ownMargins().leftAuto = value;
+  }
+  get marginRightAuto(): boolean {
+    return this.margins.rightAuto;
+  }
+  set marginRightAuto(value: boolean) {
+    if (value !== false || this.margins !== NO_MARGINS) this.ownMargins().rightAuto = value;
+  }
+  get marginTopAuto(): boolean {
+    return this.margins.topAuto;
+  }
+  set marginTopAuto(value: boolean) {
+    if (value !== false || this.margins !== NO_MARGINS) this.ownMargins().topAuto = value;
+  }
+  get marginBottomAuto(): boolean {
+    return this.margins.bottomAuto;
+  }
+  set marginBottomAuto(value: boolean) {
+    if (value !== false || this.margins !== NO_MARGINS) this.ownMargins().bottomAuto = value;
+  }
+
+  private ownLimits(): Limits {
+    if (this.limits === NO_LIMITS) {
+      this.limits = new Limits();
+    }
+    return this.limits;
+  }
+  get minWidth(): number {
+    return this.limits.minWidth;
+  }
+  set minWidth(value: number) {
+    if (value !== 0 || this.limits !== NO_LIMITS) this.ownLimits().minWidth = value;
+  }
+  get maxWidth(): number {
+    return this.limits.maxWidth;
+  }
+  set maxWidth(value: number) {
+    if (value !== Infinity || this.limits !== NO_LIMITS) this.ownLimits().maxWidth = value;
+  }
+  get minHeight(): number {
+    return this.limits.minHeight;
+  }
+  set minHeight(value: number) {
+    if (value !== 0 || this.limits !== NO_LIMITS) this.ownLimits().minHeight = value;
+  }
+  get maxHeight(): number {
+    return this.limits.maxHeight;
+  }
+  set maxHeight(value: number) {
+    if (value !== Infinity || this.limits !== NO_LIMITS) this.ownLimits().maxHeight = value;
+  }
+  get minWidthAuto(): boolean {
+    return this.limits.minWidthAuto;
+  }
+  set minWidthAuto(value: boolean) {
+    if (value !== true || this.limits !== NO_LIMITS) this.ownLimits().minWidthAuto = value;
+  }
+  get minHeightAuto(): boolean {
+    return this.limits.minHeightAuto;
+  }
+  set minHeightAuto(value: boolean) {
+    if (value !== true || this.limits !== NO_LIMITS) this.ownLimits().minHeightAuto = value;
+  }
+
+  private ownScrolling(): Scrolling {
+    if (this.scrolling === NO_SCROLLING) {
+      this.scrolling = new Scrolling();
+    }
+    return this.scrolling;
+  }
+  get scrollX(): number {
+    return this.scrolling.scrollX;
+  }
+  set scrollX(value: number) {
+    if (value !== 0 || this.scrolling !== NO_SCROLLING) this.ownScrolling().scrollX = value;
+  }
+  get scrollY(): number {
+    return this.scrolling.scrollY;
+  }
+  set scrollY(value: number) {
+    if (value !== 0 || this.scrolling !== NO_SCROLLING) this.ownScrolling().scrollY = value;
+  }
+  get contentWidth(): number {
+    return this.scrolling.contentWidth;
+  }
+  set contentWidth(value: number) {
+    if (value !== 0 || this.scrolling !== NO_SCROLLING) this.ownScrolling().contentWidth = value;
+  }
+  get contentHeight(): number {
+    return this.scrolling.contentHeight;
+  }
+  set contentHeight(value: number) {
+    if (value !== 0 || this.scrolling !== NO_SCROLLING) this.ownScrolling().contentHeight = value;
+  }
+  get scrollbarVisibleUntil(): number {
+    return this.scrolling.scrollbarVisibleUntil;
+  }
+  set scrollbarVisibleUntil(value: number) {
+    if (value !== 0 || this.scrolling !== NO_SCROLLING) this.ownScrolling().scrollbarVisibleUntil = value;
+  }
+  get hidesScrollbars(): boolean {
+    return this.scrolling.hidesScrollbars;
+  }
+  set hidesScrollbars(value: boolean) {
+    if (value !== false || this.scrolling !== NO_SCROLLING) this.ownScrolling().hidesScrollbars = value;
+  }
+  get textScrollbars(): boolean {
+    return this.scrolling.textScrollbars;
+  }
+  set textScrollbars(value: boolean) {
+    if (value !== false || this.scrolling !== NO_SCROLLING) this.ownScrolling().textScrollbars = value;
+  }
+  get mirrored(): boolean {
+    return this.scrolling.mirrored;
+  }
+  set mirrored(value: boolean) {
+    if (value !== false || this.scrolling !== NO_SCROLLING) this.ownScrolling().mirrored = value;
+  }
+
+  private ownUnusual(): Unusual {
+    if (this.unusual === NOTHING_UNUSUAL) {
+      this.unusual = new Unusual();
+    }
+    return this.unusual;
+  }
+  get top(): number | undefined {
+    return this.unusual.top;
+  }
+  set top(value: number | undefined) {
+    if (value !== undefined || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().top = value;
+  }
+  get right(): number | undefined {
+    return this.unusual.right;
+  }
+  set right(value: number | undefined) {
+    if (value !== undefined || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().right = value;
+  }
+  get bottom(): number | undefined {
+    return this.unusual.bottom;
+  }
+  set bottom(value: number | undefined) {
+    if (value !== undefined || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().bottom = value;
+  }
+  get left(): number | undefined {
+    return this.unusual.left;
+  }
+  set left(value: number | undefined) {
+    if (value !== undefined || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().left = value;
+  }
+  get zIndex(): number {
+    return this.unusual.zIndex;
+  }
+  set zIndex(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().zIndex = value;
+  }
+  get aspectRatio(): number | undefined {
+    return this.unusual.aspectRatio;
+  }
+  set aspectRatio(value: number | undefined) {
+    if (value !== undefined || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().aspectRatio = value;
+  }
+  get stickyOffsetX(): number {
+    return this.unusual.stickyOffsetX;
+  }
+  set stickyOffsetX(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().stickyOffsetX = value;
+  }
+  get stickyOffsetY(): number {
+    return this.unusual.stickyOffsetY;
+  }
+  set stickyOffsetY(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().stickyOffsetY = value;
+  }
+  get paintReachLeft(): number {
+    return this.unusual.paintReachLeft;
+  }
+  set paintReachLeft(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().paintReachLeft = value;
+  }
+  get paintReachTop(): number {
+    return this.unusual.paintReachTop;
+  }
+  set paintReachTop(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().paintReachTop = value;
+  }
+  get paintReachRight(): number {
+    return this.unusual.paintReachRight;
+  }
+  set paintReachRight(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().paintReachRight = value;
+  }
+  get paintReachBottom(): number {
+    return this.unusual.paintReachBottom;
+  }
+  set paintReachBottom(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().paintReachBottom = value;
+  }
+  get subgridColumns(): number[] | undefined {
+    return this.unusual.subgridColumns;
+  }
+  set subgridColumns(value: number[] | undefined) {
+    if (value !== undefined || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().subgridColumns = value;
+  }
+  get subgridColumnGap(): number {
+    return this.unusual.subgridColumnGap;
+  }
+  set subgridColumnGap(value: number) {
+    if (value !== 0 || this.unusual !== NOTHING_UNUSUAL) this.ownUnusual().subgridColumnGap = value;
+  }
+
+  /** Measured size plus margins: contribution to the parent. */
+  get outerWidth(): number {
+    return this.measuredWidth + this.margins.left + this.margins.right;
+  }
+  get outerHeight(): number {
+    return this.measuredHeight + this.margins.top + this.margins.bottom;
+  }
 
   /** Constraints this record was last measured under. */
   lastConstraints: Constraints = NEVER_MEASURED;
@@ -585,9 +887,10 @@ export class LayoutRecord {
    * never reused across.
    *
    * **Every field above has to appear here, with the value it is
-   * declared with,** but the two text memos, the resolved layout
-   * properties, which check themselves, and the scroll offset and its
-   * bars' time, which are the person's: kept across passes on purpose. A field that is added and not reset would carry
+   * declared with,** or in the `reset` of the group that holds it, but
+   * the two text memos, the resolved layout properties, which check
+   * themselves, and the scroll offset and its bars' time, which are the
+   * person's: kept across passes on purpose. A field that is added and not reset would carry
    * one pass's answer into the next, which is the kind of fault that
    * shows as a stale box on a screen and as nothing at all in a test
    * that lays out once. `LayoutRecord.spec.ts` compares a reset record
@@ -600,8 +903,6 @@ export class LayoutRecord {
     this.height = 0;
     this.measuredWidth = 0;
     this.measuredHeight = 0;
-    this.outerWidth = 0;
-    this.outerHeight = 0;
     this.hasBaseline = false;
     this.baseline = 0;
     this.minContentWidth = 0;
@@ -622,22 +923,18 @@ export class LayoutRecord {
     this.wrappedUnder = null;
     this.steady = false;
     this.textBaseline = false;
-    this.paintReachLeft = 0;
-    this.paintReachTop = 0;
-    this.paintReachRight = 0;
-    this.paintReachBottom = 0;
-    this.stickyOffsetX = 0;
-    this.stickyOffsetY = 0;
-    this.subgridColumns = undefined;
-    this.subgridColumnGap = 0;
     this.paintOrder = null;
     this.boundsMinX = 0;
     this.boundsMinY = 0;
     this.boundsMaxX = 0;
     this.boundsMaxY = 0;
     this.boundsUnbounded = true;
-    this.contentWidth = 0;
-    this.contentHeight = 0;
+    if (this.scrolling !== NO_SCROLLING) {
+      this.scrolling.reset();
+    }
+    if (this.unusual !== NOTHING_UNUSUAL) {
+      this.unusual.reset();
+    }
     this.lastConstraints = NEVER_MEASURED;
     this.arrangement = null;
     this.lastBaseWidth = undefined;
@@ -672,8 +969,6 @@ class MeasureSlot {
   baseHeight: number | undefined = undefined;
   private measuredWidth = 0;
   private measuredHeight = 0;
-  private outerWidth = 0;
-  private outerHeight = 0;
   private minContentWidth = 0;
   private minContentHeight = 0;
   private maxContentWidth = 0;
@@ -694,8 +989,6 @@ class MeasureSlot {
     this.baseHeight = rec.lastBaseHeight;
     this.measuredWidth = rec.measuredWidth;
     this.measuredHeight = rec.measuredHeight;
-    this.outerWidth = rec.outerWidth;
-    this.outerHeight = rec.outerHeight;
     this.minContentWidth = rec.minContentWidth;
     this.minContentHeight = rec.minContentHeight;
     this.maxContentWidth = rec.maxContentWidth;
@@ -726,12 +1019,6 @@ class MeasureSlot {
     n = rec.measuredHeight;
     rec.measuredHeight = this.measuredHeight;
     this.measuredHeight = n;
-    n = rec.outerWidth;
-    rec.outerWidth = this.outerWidth;
-    this.outerWidth = n;
-    n = rec.outerHeight;
-    rec.outerHeight = this.outerHeight;
-    this.outerHeight = n;
     n = rec.minContentWidth;
     rec.minContentWidth = this.minContentWidth;
     this.minContentWidth = n;

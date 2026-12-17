@@ -2472,8 +2472,6 @@ export class LayoutEngine {
       this.forEachLayoutChild(node, child => this.measure(child, constraints));
       rec.measuredWidth = 0;
       rec.measuredHeight = 0;
-      rec.outerWidth = 0;
-      rec.outerHeight = 0;
       rec.measureDirty = false;
       return;
     }
@@ -2589,8 +2587,6 @@ export class LayoutEngine {
       effective.minHeight === effective.maxHeight
         ? effective.minHeight
         : this.clamp(Math.max(size.height, effective.minHeight), rec.minHeight, rec.maxHeight);
-    rec.outerWidth = rec.measuredWidth + rec.marginLeft + rec.marginRight;
-    rec.outerHeight = rec.measuredHeight + rec.marginTop + rec.marginBottom;
     const wrapping = this.wrapping as FlexLine[] | null;
     this.wrapping = null;
     if (
