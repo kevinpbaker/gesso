@@ -138,7 +138,7 @@ describe('layoutTextLines', () => {
     ]);
   });
 
-  it('draws nothing of an ellipsised text with no room for even the ellipsis, as a hidden overflow clips it', () => {
+  it('draws nothing of an ellipsised text with no width, and its first character in a box too narrow for more', () => {
     const squeezed = (width: number) =>
       layoutTextLines(
         { x: 0, y: 0, width, height: 12 },
@@ -147,8 +147,8 @@ describe('layoutTextLines', () => {
       );
     // A zero width is measured as no limit: it drew the whole text over what followed.
     expect(squeezed(0)).toEqual([]);
-    // Narrower than the ellipsis: it drew the ellipsis, wider than its box.
-    expect(squeezed(3)).toEqual([]);
+    // Narrower than the ellipsis: the first character stays, and `ellipsisClip` cuts it at the box.
+    expect(squeezed(3).map(line => line.text)).toEqual(['g…']);
     expect(squeezed(40).map(line => line.text)).toEqual(['gesso…']);
     // Without an ellipsis, a text overflows as before.
     expect(

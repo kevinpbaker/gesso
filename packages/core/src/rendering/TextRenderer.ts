@@ -103,20 +103,48 @@ export function layoutTextLines(box: LayoutBox, state: PaintState, measurer: Tex
   // An ellipsis is CSS's for a box whose overflow is hidden: what does not
   // fit in it, the ellipsis itself included, is not seen. A text squeezed
   // to nothing beside others (a folder's name after a long file name) drew
-  // whole, since a zero width is measured as no limit, or as a lone
-  // ellipsis wider than its box, over whatever came after it.
+  // whole, since a zero width is measured as no limit. A box with some
+  // width shows what fits of the first character and the ellipsis, and
+  // `ellipsisClip` cuts the rest.
   if (state.textOverflow === 'ellipsis' && box.width <= 0) {
     return [];
   }
   const request = textMeasureRequest(text, state, box);
-  const placements = placeLines(box, state, measurer.layout(request), { request, measurer });
-  return state.textOverflow === 'ellipsis'
-    ? placements.filter(placement => placement.width <= box.width + FIT_TOLERANCE)
-    : placements;
+  return placeLines(box, state, measurer.layout(request), { request, measurer });
 }
 
-/** How far past its box a line may measure and still be drawn: rounding, not overflow. */
+/** How far past its box a line may measure and still be drawn whole: rounding, not overflow. */
 const FIT_TOLERANCE = 0.5;
+
+/**
+ * Where an ellipsised text is cut, or undefined when all of its lines
+ * fit, which is nearly always. A line keeps its first character in a box
+ * with no room for that and the ellipsis, and the box's hidden overflow
+ * cuts it, as in a browser: "S." with the rest of the dots past the edge.
+ *
+ * Cut at the sides only. A glyph may reach past its line box above and
+ * below, and the text was never cut there. `box` is the content box, so
+ * nothing shows in the text's own padding, where a browser still draws.
+ */
+export function ellipsisClip(
+  lines: readonly TextLinePlacement[],
+  box: LayoutBox,
+  state: Pick<PaintState, 'textOverflow' | 'fontSize'>
+): LayoutBox | undefined {
+  if (state.textOverflow !== 'ellipsis' || !lines.some(line => line.width > box.width + FIT_TOLERANCE)) {
+    return undefined;
+  }
+  const last = lines[lines.length - 1];
+  const top = lines[0].y - state.fontSize;
+  return { x: box.x, y: top, width: box.width, height: last.y + last.height + state.fontSize - top };
+}
+
+/** Clips `ctx` to a box. The caller saves before and restores after. */
+export function clipToBox(ctx: Canvas2DContext, box: LayoutBox): void {
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.width, box.height);
+  ctx.clip();
+}
 
 /** The measure request paint makes for a node's text: the one layout made too. */
 export function textMeasureRequest(
@@ -385,7 +413,8 @@ export function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasText
  * Draws a node's text into a 2D context.
  *
  * All style fields used are assigned before the first fillText, so
- * no state leaks between nodes and no save/restore is needed. Lines
+ * no state leaks between nodes and no save/restore is needed, except
+ * around an ellipsised line its box cuts (`ellipsisClip`). Lines
  * are drawn at their measured width — never squeezed with fillText's
  * maxWidth — because the paragraph layout already decided how the
  * text fits: it wrapped, was ellipsised, or overflows exactly as CSS
@@ -393,6 +422,11 @@ export function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasText
  */
 export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void {
   const placements = layoutTextLines(box, state, measurer);
+  const cut = ellipsisClip(placements, box, state);
+  if (cut !== undefined) {
+    ctx.save();
+    clipToBox(ctx, cut);
+  }
   fillTextRects(ctx, textRunBackgrounds(placements, state));
   drawTextLines(
     ctx,
@@ -407,6 +441,9 @@ export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState
     ctx,
     textRunDecorations(placements, state, () => canvasDecorationDevice(ctx, state, buildFontString(state)))
   );
+  if (cut !== undefined) {
+    ctx.restore();
+  }
 }
 
 /**

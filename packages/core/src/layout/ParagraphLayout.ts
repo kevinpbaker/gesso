@@ -11,6 +11,7 @@ import type {
 import { spannedRunsFor } from './TextMeasurer';
 import { clusterBoundaries, IDEOGRAPHIC_SPACE, segmentParagraph } from './LineBreaks';
 import type { TextSegment } from './LineBreaks';
+import { nextGraphemeEnd } from '../editing/TextBoundaries';
 
 export { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
 import { DEFAULT_LINE_HEIGHT_FACTOR, LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
@@ -722,6 +723,11 @@ function pushLine(
  * Shortens a line until it and an ellipsis fit the available width.
  * Trailing spaces are dropped before the ellipsis is appended.
  *
+ * The line's first character stays however narrow the box is, as in a
+ * browser: "S…" there, cut at the box's edge, and never "…" alone. So a
+ * line may come out wider than `maxWidth`, and paint cuts it
+ * (`ellipsisClip`).
+ *
  * The ellipsis belongs to the run the text it follows ends in, so a
  * clamped line of bold text ends in a bold ellipsis.
  */
@@ -736,6 +742,7 @@ function ellipsize(
     return line;
   }
   let text = line.text;
+  let first = -1;
   for (;;) {
     const trimmed = text.replace(/\s+$/, '');
     const candidate = trimmed + ELLIPSIS;
@@ -744,7 +751,10 @@ function ellipsize(
       spanned === undefined
         ? measure(candidate, line.start, end)
         : measure(trimmed, line.start, end) + spanned.widthOf(ELLIPSIS, Math.max(line.start, end - 1));
-    if (width <= maxWidth || trimmed.length === 0) {
+    if (width > maxWidth && first < 0) {
+      first = nextGraphemeEnd(line.text, 0);
+    }
+    if (width <= maxWidth || trimmed.length <= first) {
       return {
         start: line.start,
         end,

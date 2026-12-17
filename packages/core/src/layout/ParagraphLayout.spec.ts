@@ -132,6 +132,19 @@ describe('layoutParagraph', () => {
       expect(lines('abcdefgh ij', { maxWidth: 30, overflow: 'ellipsis' })).toEqual(['abcd…', 'ij']);
     });
 
+    it('keeps the first character in a box too narrow for it and the ellipsis, as a browser does', () => {
+      const narrow = (text: string, maxWidth: number) => lines(text, { maxWidth, wrap: 'none', overflow: 'ellipsis' });
+      // Each character is 6 wide: 12 holds "S…", and below that it is cut at the box.
+      for (const width of [12, 9, 6, 1]) {
+        expect(narrow('Spinach', width)).toEqual(['S…']);
+      }
+      expect(lines('Spinach leaf', { maxWidth: 9, maxLines: 1, overflow: 'ellipsis' })).toEqual(['S…']);
+      expect(lines('Spinach leaf', { maxWidth: 9, overflow: 'ellipsis' })).toEqual(['S…', 'l…']);
+      // A character of several code points is kept whole.
+      expect(narrow('e\u0301\u0323bc', 1)).toEqual(['e\u0301\u0323…']);
+      expect(narrow('👩‍👩‍👧abc', 1)).toEqual(['👩‍👩‍👧…']);
+    });
+
     it('keeps the source offsets of the retained text', () => {
       const [line] = layout('abcd efgh ijkl', { maxWidth: 30, maxLines: 1, overflow: 'ellipsis' }).lines;
       expect(line.start).toBe(0);

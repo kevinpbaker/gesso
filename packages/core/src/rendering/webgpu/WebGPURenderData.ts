@@ -16,6 +16,7 @@ import { colorToCss } from '../PaintState';
 import {
   layoutTextLines,
   buildFontString,
+  ellipsisClip,
   runFontString,
   spanOf,
   textMeasureRequest,
@@ -1485,6 +1486,9 @@ export function buildRenderList(
       };
       const measureRun: MeasureRun = run => (run.length === 0 ? 0 : measurer.measureRunWidth(run, measureRequest));
 
+      /** What cuts the text: the node's clip, and an ellipsised line's own box when it does not fit. */
+      let textScissor = contentScissor;
+
       /** One run of placed lines, in content-box coordinates. */
       const pushTextRun = (lines: readonly TextLinePlacement[], color: string): void => {
         pushGlyphs({
@@ -1499,7 +1503,7 @@ export function buildRenderList(
           ctm: nodeCtm,
           opacity: effectiveOpacity,
           rounded: contentRounded,
-          scissor: contentScissor,
+          scissor: textScissor,
           paint: text.spans === undefined ? undefined : text,
           request: measureRequest
         });
@@ -1540,7 +1544,7 @@ export function buildRenderList(
 
       /** A rectangle in the content box, clipped like the text. */
       const pushContentRect = (box: LayoutBox, color: RgbaColor, radius = 0, transform: Affine = nodeCtm): void => {
-        beginPrimitives(contentScissor);
+        beginPrimitives(textScissor);
         pushInstance(
           instanceData,
           offsetX + box.x,
@@ -1606,6 +1610,22 @@ export function buildRenderList(
         }
       } else {
         const lines = layoutTextLines(contentBox, text, measurer);
+        const cut = ellipsisClip(lines, contentBox, text);
+        if (cut !== undefined) {
+          const scissor = logicalClipToScissor(
+            { x: offsetX + cut.x, y: offsetY + cut.y, width: cut.width, height: cut.height },
+            nodeCtm,
+            logicalWidth,
+            logicalHeight,
+            dpr
+          );
+          textScissor =
+            scissor === null
+              ? emptyScissor()
+              : contentScissor === null
+                ? scissor
+                : intersectScissors(contentScissor, scissor);
+        }
         // A run's own background is under the highlights, as a CSS
         // inline background is under a selection.
         pushTextRects(textRunBackgrounds(lines, text));

@@ -485,6 +485,21 @@ describe('buildRenderList text', () => {
     expect(list.commands[0]).toMatchObject({ kind: CommandKind.Glyphs, start: 0, end: 5, page: 0 });
   });
 
+  it('cuts an ellipsised line at its box when its first character and the ellipsis do not fit', () => {
+    const build = (width: number) => {
+      const h = new RenderHarness();
+      const root = h.graph.root;
+      const props = { width, height: 30, text: 'Spinach', fontSize: 10, textWrap: 'none', textOverflow: 'ellipsis' };
+      h.graph.appendChild(root, box(h, 'label', props));
+      const list = layoutAndBuild(h, root);
+      return { text: textRuns(list)[0].text, scissor: list.commands[0].scissor };
+    };
+    const cut = build(9);
+    expect(cut.text).toBe('S…');
+    expect(cut.scissor).toMatchObject({ x: 0, width: 9 });
+    expect(build(30)).toEqual({ text: 'Spin…', scissor: null });
+  });
+
   it('emits no instance for a blank cluster, but still records the run', () => {
     const h = new RenderHarness();
     const root = h.graph.root;

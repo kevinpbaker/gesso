@@ -53,6 +53,10 @@ truncation legible. Without `textOverflow`, a line wider than its box
 runs on past it, as in a browser; `textOverflow: 'clip'` cuts it at the
 box's edge, as CSS's `overflow: hidden` with `text-overflow: clip` does.
 
+A line that ends in an ellipsis always keeps its first character. In a
+box too narrow for that character and the "…", the box's edge cuts what
+does not fit, as in a browser. A box with no width shows nothing.
+
 One line cut with an ellipsis can be written two ways, and they size
 their holders differently. `textWrap: 'none'` with `textOverflow:
 'ellipsis'` is CSS's `white-space: nowrap` with `text-overflow:

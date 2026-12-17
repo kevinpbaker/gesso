@@ -787,6 +787,35 @@ describe('Canvas2DRenderer text', () => {
     expect(draw({}).clip).toBe(-1);
   });
 
+  it('cuts an ellipsised line at its box only when the first character and the ellipsis do not fit', () => {
+    const draw = (width: number, props: Record<string, unknown> = {}) => {
+      const h = new RenderHarness();
+      const root = h.createNode('app', UiNodeType.Column);
+      const text = h.createNode('text', UiNodeType.Text);
+      text.setProperty('text', 'Spinach');
+      text.setProperty('fontSize', 10);
+      text.setProperty('textWrap', 'none');
+      text.setProperty('textOverflow', 'ellipsis');
+      text.setProperty('width', width);
+      for (const [name, value] of Object.entries(props)) {
+        text.setProperty(name, value);
+      }
+      h.append(root, text);
+      h.layout(root);
+      h.render(root);
+      const names = callNames(h.context);
+      return {
+        texts: callArgs(h.context, 'fillText').map(args => args[0]),
+        rects: callArgs(h.context, 'rect').map(args => [args[0], args[2]]),
+        cut: names.indexOf('clip') > -1 && names.indexOf('clip') < names.indexOf('fillText')
+      };
+    };
+    expect(draw(9)).toEqual({ texts: ['S…'], rects: [[0, 9]], cut: true });
+    expect(draw(9, { textSelection: { start: 0, end: 7 } })).toEqual({ texts: ['S…'], rects: [[0, 9]], cut: true });
+    expect(draw(30)).toEqual({ texts: ['Spin…'], rects: [], cut: false });
+    expect(draw(0)).toEqual({ texts: [], rects: [], cut: false });
+  });
+
   it('aligns text vertically within the box', () => {
     const h = new RenderHarness();
     const root = h.createNode('app', UiNodeType.Column);

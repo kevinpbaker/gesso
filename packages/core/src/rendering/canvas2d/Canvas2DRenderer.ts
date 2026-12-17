@@ -24,8 +24,10 @@ import { videoFrameSize } from '../../properties/UiVideo';
 import type { LayoutReader, RenderContext } from '../RenderContext';
 import {
   buildFontString,
+  clipToBox,
   drawText,
   drawTextLines,
+  ellipsisClip,
   fillTextRects,
   layoutTextLines,
   textRunBackgrounds,
@@ -4723,6 +4725,11 @@ export class Canvas2DRenderer implements UiRenderer {
   private paintHighlightedText(ctx: Canvas2DContext, paint: PaintState, context: RenderContext): void {
     const lines = layoutTextLines(this.contentBox, paint, context.text);
     const geometry = paragraphGeometryFrom(lines, paint.text!, this.contentBox, paint, context.text);
+    const cut = ellipsisClip(lines, this.contentBox, paint);
+    if (cut !== undefined) {
+      ctx.save();
+      clipToBox(ctx, cut);
+    }
     // A run's own background is under the highlights, as a CSS inline
     // background is under a selection.
     fillTextRects(ctx, textRunBackgrounds(lines, paint));
@@ -4753,6 +4760,9 @@ export class Canvas2DRenderer implements UiRenderer {
       ctx,
       textRunDecorations(lines, paint, () => canvasDecorationDevice(ctx, paint, buildFontString(paint)))
     );
+    if (cut !== undefined) {
+      ctx.restore();
+    }
   }
 
   /**
