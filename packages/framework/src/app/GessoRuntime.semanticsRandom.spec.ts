@@ -1,5 +1,5 @@
 import { BehaviorSubject, map } from 'rxjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   Box,
@@ -13,6 +13,7 @@ import {
   type UiSemanticsRecord,
   type UiSemanticsUpdate
 } from 'gesso-core';
+import type { FrameworkChild } from '../ComponentElement';
 import { mountRuntime } from './RuntimeTestUtils';
 import { SemanticsMirror } from './SemanticsMirror';
 
@@ -28,39 +29,55 @@ import { SemanticsMirror } from './SemanticsMirror';
  * nothing hands its children to whatever is above it, or to nothing.
  * So the trees here are mostly boxes that mean nothing, few words are
  * used so that labels and texts often agree, and edits come at the top
- * as often as deeper, several to a frame.
+ * as often as deeper, several to a frame. Lists are put in other orders
+ * in every way: one row moved, two swapped, turned round in whole or in
+ * part, rotated, or a row taken to another list; and a container's words
+ * often come and go while it holds others.
+ *
+ * Each tree is run twice: as the runtime chooses to walk it, and with
+ * every frame walking the whole tree and diffing it with the last
+ * (`dropIndexShifts`), as it does when it cannot tell where to start.
  */
 
-/** A page with just what the mirror uses of one. */
+/** A text node of the page: the words an element says before what it holds. */
+class PageText {
+  readonly nodeType = 3;
+  parent: PageElement | null = null;
+  constructor(public nodeValue: string) {}
+}
+
+/**
+ * A page with just what the mirror uses of one, text nodes included: an
+ * element's words and the elements it holds are one list of nodes, in the
+ * order a screen reader reads them, and assigning `textContent` replaces
+ * all of them, as in a browser.
+ */
 class PageElement {
+  readonly nodeType = 1;
   readonly style = {};
   readonly attributes = new Map<string, string>();
+  /** Every node it holds, text and elements, in order. */
+  readonly nodes: (PageElement | PageText)[] = [];
+  /** Only the elements, as `children` is in a browser. */
   readonly children: PageElement[] = [];
   parent: PageElement | null = null;
   tabIndex = 0;
   id = '';
-  private text = '';
   constructor(readonly ownerDocument: unknown) {}
   get textContent(): string {
-    return this.text;
+    return this.nodes.map(node => (node instanceof PageText ? node.nodeValue : node.textContent)).join('');
   }
   set textContent(value: string) {
-    this.text = value;
-    for (const child of this.children.splice(0)) child.parent = null;
+    for (const node of this.nodes.splice(0)) node.parent = null;
+    this.children.splice(0);
+    if (value !== '') {
+      const text = new PageText(value);
+      text.parent = this;
+      this.nodes.push(text);
+    }
   }
-  get firstChild(): unknown {
-    if (this.text === '') return this.children[0] ?? null;
-    const write = (value: string): void => void (this.text = value);
-    const read = (): string => this.text;
-    return {
-      nodeType: 3,
-      get nodeValue() {
-        return read();
-      },
-      set nodeValue(value: string) {
-        write(value);
-      }
-    };
+  get firstChild(): PageElement | PageText | null {
+    return this.nodes[0] ?? null;
   }
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
@@ -74,13 +91,24 @@ class PageElement {
   appendChild(child: PageElement): void {
     this.insertBefore(child, null);
   }
-  insertBefore(child: PageElement, before: PageElement | null): void {
-    child.remove();
+  insertBefore(child: PageElement | PageText, before: PageElement | PageText | null): void {
+    if (child instanceof PageElement) {
+      child.remove();
+    } else if (child.parent !== null) {
+      child.parent.nodes.splice(child.parent.nodes.indexOf(child), 1);
+    }
     child.parent = this;
-    this.children.splice(before === null ? this.children.length : this.children.indexOf(before), 0, child);
+    this.nodes.splice(before === null ? this.nodes.length : this.nodes.indexOf(before), 0, child);
+    if (child instanceof PageElement) {
+      this.children.splice(0, this.children.length, ...this.nodes.filter(node => node instanceof PageElement));
+    }
   }
   remove(): void {
-    this.parent?.children.splice(this.parent.children.indexOf(this), 1);
+    const parent = this.parent;
+    if (parent !== null) {
+      parent.nodes.splice(parent.nodes.indexOf(this), 1);
+      parent.children.splice(parent.children.indexOf(this), 1);
+    }
     this.parent = null;
   }
   contains(): boolean {
@@ -94,26 +122,31 @@ class PageElement {
   }
 }
 
+/**
+ * A page with a mirror on it, and what the mirror shows: each element's
+ * id and attributes, and its words and elements in the order they are read.
+ */
 function page() {
   const doc: Record<string, unknown> = { defaultView: { addEventListener() {}, removeEventListener() {} } };
   doc['createElement'] = () => new PageElement(doc);
+  doc['createTextNode'] = (value: string) => new PageText(value);
   doc['body'] = new PageElement(doc);
   const mirror = new SemanticsMirror(new PageElement(doc) as unknown as HTMLCanvasElement, { action() {} });
   const prefix = /^gesso-\d+-/;
   const shown = (element: PageElement): unknown => ({
     id: element.id.replace(prefix, ''),
     says: Object.fromEntries([...element.attributes].map(([name, value]) => [name, value.replace(prefix, '')]).sort()),
-    // An element that already holds others isn't given words of its own it
-    // didn't start with (`setText`), so there the two may differ.
-    text: element.children.length > 0 ? undefined : element.textContent,
-    children: element.children.map(shown)
+    // An empty text node reads as nothing.
+    holds: element.nodes.flatMap(node =>
+      node instanceof PageText ? (node.nodeValue === '' ? [] : [node.nodeValue]) : [shown(node)]
+    )
   });
   return { mirror, shows: () => shown(mirror.element as unknown as PageElement) };
 }
 
 const KINDS = ['box', 'box', 'box', 'column', 'text', 'text', 'text', 'button', 'field', 'links'] as const;
 const VALUES = {
-  role: [undefined, undefined, undefined, undefined, 'group', 'listitem', 'list', 'option', 'heading'],
+  role: [undefined, undefined, undefined, undefined, 'group', 'listitem', 'list', 'option', 'heading', 'status'],
   label: [undefined, undefined, undefined, 'one', 'two'],
   text: ['', 'one', 'two', 'three'],
   visible: [true, true, true, false],
@@ -135,7 +168,7 @@ interface Part {
   node: UiNode | null;
 }
 
-function run(seed: number, steps: number): void {
+function run(seed: number, steps: number, everything: boolean): void {
   let state = seed * 7919 + 17;
   const random = (n: number): number => {
     state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
@@ -191,6 +224,9 @@ function run(seed: number, steps: number): void {
   const mounted = mountRuntime(Column({ role } as never, top.pipe(map(parts => parts.map(build)))), {
     onCreate: runtime => runtime.onSemantics(update => updates.push(update))
   });
+  if (everything) {
+    vi.spyOn(mounted.runtime as unknown as { rescopeSemantics(): null }, 'rescopeSemantics').mockReturnValue(null);
+  }
   const told = page();
   const graph = (mounted.runtime as unknown as { graph: UiGraph }).graph;
   let held: UiNode | null = null;
@@ -214,7 +250,7 @@ function run(seed: number, steps: number): void {
         const holders = parts.filter(one => one.kind === 'box' || one.kind === 'column' || one.kind === 'button');
         const list = random(2) === 0 || holders.length === 0 ? top : pick(holders).children;
         const now = [...list.value];
-        const what = random(12);
+        const what = random(17);
         if (what < 2) {
           now.splice(random(now.length + 1), 0, make(random(3)));
           list.next(now);
@@ -226,6 +262,45 @@ function run(seed: number, steps: number): void {
           list.next(now);
         } else if (what === 5) {
           list.next(now.reverse());
+        } else if (what === 12 && now.length > 1) {
+          const [i, j] = [random(now.length), random(now.length)];
+          [now[i], now[j]] = [now[j]!, now[i]!];
+          list.next(now);
+        } else if (what === 13 && now.length > 1) {
+          const by = 1 + random(now.length - 1);
+          list.next([...now.slice(by), ...now.slice(0, by)]);
+        } else if (what === 14 && now.length > 1) {
+          const from = random(now.length);
+          const to = from + 1 + random(now.length - from);
+          list.next([...now.slice(0, from), ...now.slice(from, to).reverse(), ...now.slice(to)]);
+        } else if (what === 15 && now.length > 0) {
+          // To another list, never one inside what moves.
+          const [moving] = now.splice(random(now.length), 1) as [Part];
+          const inside = new Set<Part>();
+          const visit = (one: Part): void => {
+            inside.add(one);
+            one.children.value.forEach(visit);
+          };
+          visit(moving);
+          const targets = [top, ...holders.filter(one => !inside.has(one)).map(one => one.children)].filter(
+            one => one !== list
+          );
+          if (targets.length > 0) {
+            list.next(now);
+            const target = pick(targets);
+            const there = [...target.value];
+            there.splice(random(there.length + 1), 0, moving);
+            target.next(there);
+          }
+        } else if (what === 16 && holders.length > 0) {
+          // The words of something that holds others, or the role that
+          // has it read them.
+          const holder = pick(holders);
+          if (random(2) === 0) {
+            holder.props.label.next(pick([undefined, 'one', 'two']));
+          } else {
+            holder.props.role.next(pick([undefined, 'heading', 'status']));
+          }
         } else if (what === 6 && random(6) === 0) {
           role.next(role.value === undefined ? 'main' : undefined);
         } else if (what === 7) {
@@ -263,9 +338,16 @@ function run(seed: number, steps: number): void {
 }
 
 describe('what a frame changed, against everything described again', () => {
+  // GESSO_SEMANTICS_SEEDS runs more of them.
+  const seeds = Number(import.meta.env.GESSO_SEMANTICS_SEEDS ?? 60);
   it('agrees over random trees and edits', () => {
-    for (let seed = 0; seed < 60; seed++) {
-      run(seed, 25);
+    for (let seed = 0; seed < seeds; seed++) {
+      run(seed, 25, false);
+    }
+  });
+  it('agrees over random trees and edits when every frame describes the whole tree', () => {
+    for (let seed = 0; seed < seeds; seed++) {
+      run(seed, 25, true);
     }
   });
 });
@@ -275,7 +357,10 @@ describe('what a frame changed, against everything described again', () => {
  * at its index, one after the other, so a row that kept its place among
  * the others goes unsaid, and what is said has to be enough.
  */
-describe('what the page is told when records change places', () => {
+describe.each([
+  ['as the runtime chooses to walk', false],
+  ['when every frame describes the whole tree', true]
+])('what the page is told when records change places, %s', (_, everything) => {
   interface Row {
     readonly key: string;
     /** Without one the row means nothing, and its lines are its parent's. */
@@ -299,6 +384,9 @@ describe('what the page is told when records change places', () => {
       ),
       { onCreate: runtime => runtime.onSemantics(update => updates.push(update)) }
     );
+    if (everything) {
+      vi.spyOn(mounted.runtime as unknown as { rescopeSemantics(): null }, 'rescopeSemantics').mockReturnValue(null);
+    }
     const told = page();
     /** What each record is called, for the ones that have gone too. */
     const names = new Map<string, string>();
@@ -340,6 +428,17 @@ describe('what the page is told when records change places', () => {
     expect(frame()).toEqual(['update e', 'update d', 'update c', 'update a']);
   });
 
+  it('says where the rows are that changed their order when they changed in other ways too', () => {
+    const rows = ['a', 'b', 'c', 'd', 'e'].map(key => row(`${key}2`, key)) as [Row, Row, Row, Row, Row];
+    for (const one of rows) one.label.next(one.key);
+    const { rows: shown, frame } = list(...rows);
+    const [a2, b2, c2, d2, e2] = rows;
+    for (const one of [a2, b2, d2, e2]) one.label.next(`${one.key}!`);
+    shown.next([e2, d2, c2, b2, a2]);
+    // The one in the middle, the same in every way, is sent as well.
+    expect(frame()).toEqual(['update e2!', 'update d2!', 'update c2', 'update b2!', 'update a2!']);
+  });
+
   it('puts what a row holds under it when it gets a name, and back when it loses it', () => {
     const named = row('named', 'one', 'two');
     const { frame } = list(a, named, b, c);
@@ -370,5 +469,59 @@ describe('what the page is told when records change places', () => {
       expect(said).not.toContain('update d');
       expect(said).toContain('add Group');
     }
+  });
+});
+
+/**
+ * A runtime with the page's mirror told only what each frame changed, and
+ * a check after every frame that it shows what a mirror told everything
+ * shows. With `everything`, each frame walks the whole tree, as one does
+ * when the runtime cannot tell where to start.
+ */
+function watched(root: FrameworkChild, everything = false) {
+  const updates: UiSemanticsUpdate[] = [];
+  const mounted = mountRuntime(root, { onCreate: runtime => runtime.onSemantics(update => updates.push(update)) });
+  if (everything) {
+    vi.spyOn(mounted.runtime as unknown as { rescopeSemantics(): null }, 'rescopeSemantics').mockReturnValue(null);
+  }
+  const told = page();
+  const frame = (): ReturnType<ReturnType<typeof page>['shows']> => {
+    mounted.frame();
+    for (const update of updates.splice(0)) told.mirror.apply(update);
+    const fresh = page();
+    fresh.mirror.apply({
+      patches: [...buildSemanticsTree(mounted.runtime.layoutRoot()).values()].map(
+        node => ({ op: 'add', node }) as const
+      ),
+      boxes: []
+    });
+    const shows = told.shows();
+    expect(shows).toEqual(fresh.shows());
+    return shows;
+  };
+  frame();
+  return { frame, runtime: mounted.runtime };
+}
+
+describe('what the page shows', () => {
+  it('shows the words a container is given after what it holds', () => {
+    const text = new BehaviorSubject('');
+    const { frame } = watched(Column({ role: 'heading' }, Text({ text }), Button({ label: 'Edit' })));
+    text.next('Settings');
+    frame();
+  });
+
+  it('announces the words a status is given after what it holds', () => {
+    const label = new BehaviorSubject<string | undefined>(undefined);
+    const { frame } = watched(Column({ role: 'status', label }, Button({ label: 'Undo' })));
+    label.next('Saved');
+    frame();
+  });
+
+  it('puts a list turned round in its new order when every record is described again', () => {
+    const keys = new BehaviorSubject(['a', 'b', 'c', 'd', 'e']);
+    const { frame } = watched(Column(keys.pipe(map(all => all.map(key => Button({ key, label: key }))))), true);
+    keys.next(['e', 'd', 'c', 'b', 'a']);
+    frame();
   });
 });

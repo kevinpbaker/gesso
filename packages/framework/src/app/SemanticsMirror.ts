@@ -908,9 +908,19 @@ function setText(element: HTMLElement, text: string): void {
     // text node: kept in step, or a label that changed went on being read
     // as the first one. A list's header, a row with no role, said
     // "Changes, 0 files" over eighteen while drawing 18.
+    //
+    // And words that came only after the children did go in front of them.
+    // A heading holding a button, named by a text that was still empty when
+    // the button arrived, was read as the button alone once the text said
+    // something; a status holding one announced nothing of its words.
     const own = element.firstChild;
-    if (own !== null && own.nodeType === TEXT_NODE && own.nodeValue !== text) {
-      own.nodeValue = text;
+    if (own !== null && own.nodeType === TEXT_NODE) {
+      if (own.nodeValue !== text) {
+        own.nodeValue = text;
+      }
+    } else if (text !== '') {
+      // Nothing to say needs no node: a precaution, as an empty one reads as nothing.
+      element.insertBefore(element.ownerDocument.createTextNode(text), own);
     }
     return;
   }

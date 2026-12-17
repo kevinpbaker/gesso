@@ -4917,6 +4917,7 @@ type UiSemanticsPatch = {
 };
 declare function diffSemantics(previous: UiSemanticsMap, next: UiSemanticsMap): UiSemanticsPatch[];
 declare function dropIndexShifts(previous: UiSemanticsMap, next: UiSemanticsMap, patches: readonly UiSemanticsPatch[]): UiSemanticsPatch[];
+declare function childrenOutOfPlace(before: readonly string[], after: readonly string[], out: Set<string>): void;
 declare function recordsEqual(a: UiSemanticsRecord, b: UiSemanticsRecord): boolean;
 interface UiSemanticsBox {
   readonly id: string;
@@ -4993,6 +4994,7 @@ export {
   ChildIndex,
   ChildIndexOptions,
   ChildrenBindingId,
+  childrenOutOfPlace,
   claimedKeysOf,
   claimKeys,
   clearFontStacks,
@@ -6101,6 +6103,7 @@ import {
   ChildIndex,
   ChildIndexOptions,
   ChildrenBindingId,
+  childrenOutOfPlace,
   claimedKeysOf,
   claimKeys,
   clearFontStacks,
@@ -6909,6 +6912,7 @@ export {
   caretVisibleAt,
   CharacterCountTextMeasurer,
   ChildIndex,
+  childrenOutOfPlace,
   claimedKeysOf,
   claimKeys,
   clampSize,

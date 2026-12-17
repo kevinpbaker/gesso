@@ -99,6 +99,8 @@ as its text too. What is announced is therefore the name, which is the
 same in a different way: for `textbox` and `searchbox` the mirror
 writes the value as the element's text, because that is where the
 platform reads a field's value from. `aria-valuetext` is for a slider.
+An element that holds others keeps its own text in front of them,
+whether the text came before they did or after.
 
 ## Elements are generic, and never take the pointer
 

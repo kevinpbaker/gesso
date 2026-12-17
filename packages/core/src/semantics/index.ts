@@ -16,5 +16,11 @@ export {
   type UiSemanticsMap,
   type UiSemanticsRecord
 } from './UiSemanticsTree';
-export { diffSemantics, dropIndexShifts, recordsEqual, type UiSemanticsPatch } from './UiSemanticsDiff';
+export {
+  childrenOutOfPlace,
+  diffSemantics,
+  dropIndexShifts,
+  recordsEqual,
+  type UiSemanticsPatch
+} from './UiSemanticsDiff';
 export type { UiSemanticsAction, UiSemanticsBox, UiSemanticsUpdate } from './UiSemanticsUpdate';

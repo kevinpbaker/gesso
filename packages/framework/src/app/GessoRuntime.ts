@@ -97,6 +97,7 @@ import {
   semanticsMemory,
   recordsEqual,
   TEXT_RUN_ID_SEPARATOR,
+  childrenOutOfPlace,
   diffSemantics,
   dropIndexShifts,
   LayoutNotifier,
@@ -3826,7 +3827,7 @@ export class GessoRuntime {
     for (const walked of walks) {
       for (const [parent, list] of walked.children) {
         const held = formerly.get(parent)!.filter(id => this.semantics.has(id));
-        outOfPlace(held, list, resent);
+        childrenOutOfPlace(held, list, resent);
       }
     }
 
@@ -5739,53 +5740,6 @@ function semanticIndices(list: readonly string[]): number[] {
     out.push(id.includes(TEXT_RUN_ID_SEPARATOR) ? runs++ : others++);
   }
   return out;
-}
-
-/**
- * Adds to `out` the children of one parent that a mirror has to be told
- * the place of, though they were there before. `before` is what it holds
- * once the removals are done, `after` what it has to end up with.
- *
- * It places what it is sent in order, each at its index. Those that kept
- * their order need no telling, whatever came and went between them. Where
- * some changed it, every child from the first out of place to the last is
- * sent: one left out between them would stay where it was. And a child on
- * its way to another parent is still in the list, and still counted,
- * until its own turn comes, so then everything between the first change
- * and the last is.
- */
-function outOfPlace(before: readonly string[], after: readonly string[], out: Set<string>): void {
-  let start = 0;
-  while (start < before.length && before[start] === after[start]) {
-    start++;
-  }
-  let end = 0;
-  while (end < Math.min(before.length, after.length) - start && before.at(-1 - end) === after.at(-1 - end)) {
-    end++;
-  }
-  const old = before.slice(start, before.length - end);
-  const next = after.slice(start, after.length - end);
-  if (old.length === 0 || next.length === 0) {
-    return;
-  }
-  const was = new Set(old);
-  const is = new Set(next);
-  const stayed = next.filter(id => was.has(id));
-  const inOrder = old.filter(id => is.has(id));
-  if (inOrder.length < old.length) {
-    for (const id of next) {
-      out.add(id);
-    }
-    return;
-  }
-  const first = stayed.findIndex((id, i) => id !== inOrder[i]);
-  if (first < 0) {
-    return;
-  }
-  const last = stayed.findLastIndex((id, i) => id !== inOrder[i]);
-  for (const id of next.slice(next.indexOf(stayed[first]!), next.indexOf(stayed[last]!) + 1)) {
-    out.add(id);
-  }
 }
 
 /**

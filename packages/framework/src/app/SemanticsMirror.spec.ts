@@ -111,10 +111,15 @@ class FakeElement {
     this.children.push(child);
   }
 
-  insertBefore(child: FakeElement, before: FakeElement | null): void {
+  insertBefore(child: FakeElement | FakeText, before: FakeElement | FakeText | null): void {
+    if (child instanceof FakeText) {
+      // Only ever in front of everything, and only where no text was.
+      this.text = child.nodeValue;
+      return;
+    }
     child.remove();
     child.parent = this;
-    const index = before === null ? -1 : this.children.indexOf(before);
+    const index = before === null || before instanceof FakeText ? -1 : this.children.indexOf(before);
     if (index < 0) {
       this.children.push(child);
     } else {
@@ -204,6 +209,12 @@ class FakeEvent {
   }
 }
 
+/** A text node, which the mirror makes only to put in front of an element's children. */
+class FakeText {
+  readonly nodeType = 3;
+  constructor(readonly nodeValue: string) {}
+}
+
 class FakeDocument {
   readonly body: FakeElement;
   activeElement: FakeElement | null;
@@ -216,6 +227,10 @@ class FakeDocument {
 
   createElement(tag: string): FakeElement {
     return new FakeElement(this, tag);
+  }
+
+  createTextNode(value: string): FakeText {
+    return new FakeText(value);
   }
 }
 
@@ -652,6 +667,23 @@ describe('SemanticsMirror', () => {
     apply({ patches: [{ op: 'update', node: record('row', { label: 'Changes, 18 files' }) }] });
     expect(elementFor('row').textContent).toBe('Changes, 18 files');
     expect(elementFor('count').parent).toBe(elementFor('row'));
+  });
+
+  it('puts words a container is given after its children in front of them', () => {
+    const { elementFor, apply } = setup(fakeEditing(false));
+    apply({
+      patches: [
+        { op: 'add', node: record('title', { role: 'heading' }) },
+        { op: 'add', node: record('edit', { parent: 'title', index: 0, role: 'button', label: 'Edit' }) }
+      ]
+    });
+    apply({ patches: [{ op: 'update', node: record('title', { role: 'heading', label: 'Settings' }) }] });
+    expect(elementFor('title').textContent).toBe('Settings');
+    expect(elementFor('edit').parent).toBe(elementFor('title'));
+    // And taken back out of what is read when they go.
+    apply({ patches: [{ op: 'update', node: record('title', { role: 'heading' }) }] });
+    expect(elementFor('title').textContent).toBe('');
+    expect(elementFor('edit').parent).toBe(elementFor('title'));
   });
 
   it('says which way a tablist runs when it is not the way its role assumes, and stops saying it', () => {
