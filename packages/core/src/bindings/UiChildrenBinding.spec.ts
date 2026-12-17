@@ -34,4 +34,38 @@ describe('UiChildrenBinding', () => {
     ).toBe(true);
     expect(said).toContain(`(${deep} → ${deep}:fragment:0)`);
   });
+
+  it('says what failed when what it was sent cannot be built, and builds what it is sent next', () => {
+    // A throw while building went to RxJS as an unhandled error: the children were not drawn, and nothing said so.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const parent = new UiNode('root:1', UiNodeType.Box);
+    const fragment = new UiNode('root:1:fragment:0', UiNodeType.Fragment);
+    const graph = {
+      getNode: (id: string) => (id === 'root:1' ? parent : undefined),
+      requireNode: (id: string) => (id === 'root:1' ? parent : fragment),
+      markDirty: () => undefined
+    };
+    const built: unknown[] = [];
+    const builder = {
+      sourceOf: (node: UiNode) =>
+        node === parent ? { fileName: 'src/Card.tsx', lineNumber: 3, columnNumber: 1 } : undefined,
+      reconcileChildren: (_node: UiNode, definitions: readonly UiChild[]) => {
+        if ((definitions[0] as unknown) === 'bad') {
+          throw new Error("Event prop 'onClick' on node 'root:1:0' must be a function, got string.");
+        }
+        built.push(...definitions);
+        return { changed: true };
+      }
+    };
+    const children = new Subject<UiChild>();
+    const binding = new UiChildrenBinding(9, 'root:1', 'root:1:fragment:0', children, graph as never, builder as never);
+    binding.connect();
+
+    expect(() => children.next('bad' as never)).not.toThrow();
+    expect(String(error.mock.calls[0][0])).toMatch(
+      /^Children binding 9 failed: Error: Event prop 'onClick' on node 'root:1:0' must be a function, got string\.\. The element is written at src\/Card\.tsx:3:1\./
+    );
+    children.next('good' as never);
+    expect(built).toEqual(['good']);
+  });
 });

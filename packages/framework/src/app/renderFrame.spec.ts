@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   Box,
   Column,
+  createElement,
+  UiNodeType,
   Row,
   ScrollView,
   percent,
@@ -26,6 +28,8 @@ import {
 import { Component } from '../Component';
 import { createComponent } from '../createComponent';
 import { Inject } from '../decorators';
+import { internalState } from '../InternalState';
+import { show } from '../show';
 import { MediaService } from './MediaService';
 import { mockCanvas } from './RuntimeTestUtils';
 import { renderFrame, type PictureCanvas } from './renderFrame';
@@ -519,6 +523,28 @@ describe('renderFrame', () => {
     });
     expect(frame.height).toBe(40);
     expect(seen).toBeDefined();
+  });
+
+  it("draws an element written with a prop no element has, with all it holds, under a component's Observable children", async () => {
+    // D15: a column given borders={…} (the modifier's name) inside a show() was not drawn with its whole card, and
+    // nothing said why: the builder's throw went to RxJS as an unhandled error.
+    const { createCanvas } = canvases();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const card = () =>
+        createElement(UiNodeType.Column, { borders: { bottom: { width: 1, color: 'hoverGray' } } } as never, [
+          Box({ height: 20 })
+        ]);
+      const frame = await renderFrame(Column(Box({ height: 10 }), show(internalState(true), card)), {
+        width: 200,
+        createCanvas,
+        settleMs: 200
+      });
+      expect(frame.height).toBe(30);
+      expect(warn.mock.calls.some(call => String(call[0]).includes("'borders' is not a prop of column"))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('says so when the tree throws as it is drawn', async () => {

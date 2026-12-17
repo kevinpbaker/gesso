@@ -75,6 +75,40 @@ const MODIFIERS_PROP = 'modifiers';
  */
 const TRANSITION_PROP = 'transition';
 
+/** The props an element takes that are no property: never an unknown prop. */
+const RESERVED_PROPS: ReadonlySet<string> = new Set([KEY_PROP, REF_PROP, MODIFIERS_PROP, TRANSITION_PROP]);
+
+/** A prop an element was written with that no element reads, and the registered name closest to it. */
+export interface UiUnknownProp {
+  readonly name: string;
+  readonly suggestion?: string;
+}
+
+const warnedProps = new Set<string>();
+
+/**
+ * Says once a name and kind of element that a prop is left off, as a
+ * radius no step has is said (UiThemeShape): with the name it is likely
+ * meant to be and the line that wrote it the first time.
+ */
+function warnUnknownProp(type: string, property: string, source: UiSourceLocation | undefined): void {
+  const key = `${type} ${property}`;
+  if (warnedProps.has(key)) {
+    return;
+  }
+  warnedProps.add(key);
+  const suggestion = closestPropertyName(property, [...knownPropertyNames(), ...knownEventPropNames()]);
+  console.warn(
+    `Gesso: '${property}' is not a prop of ${type}, so it is drawn without it.` +
+      (suggestion !== undefined ? ` Did you mean '${suggestion}'?` : '') +
+      ` Props are registered UI properties (width, padding, backgroundColor, …), 'key', 'ref', 'modifiers',` +
+      ` 'transition', or on* event handlers; a modifier goes in modifiers={[…]}.` +
+      (source === undefined
+        ? ''
+        : ` The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`)
+  );
+}
+
 export type { UiNodeRef } from './UiElementProps';
 
 function knownPropertyNames(): string[] {
@@ -882,9 +916,12 @@ export class UiGraphBuilder {
         this.reconcileEventProp(node, property, value as UiEventListener, presentEvents);
         continue;
       }
+      let known: boolean;
       try {
-        this.assertKnownProp(node, property, value);
-        this.assertValidValue(node, property, value);
+        known = this.knownProp(node, property, value, source);
+        if (known) {
+          this.assertValidValue(node, property, value);
+        }
       } catch (error) {
         // The node id says where in the tree; the element's own line says where to fix it.
         throw source === undefined || !(error instanceof Error)
@@ -892,6 +929,9 @@ export class UiGraphBuilder {
           : new Error(
               `${error.message} The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`
             );
+      }
+      if (!known) {
+        continue;
       }
       present.add(property);
       // The graph indexes bindings by node and property, so this asks
@@ -1061,30 +1101,57 @@ export class UiGraphBuilder {
   }
 
   /**
-   * Rejects a prop nothing will ever read.
+   * Whether a prop is one something reads; an unknown one is left off the
+   * node, said once a name, and kept for the inspector (`unknownPropsOf`).
    *
    * Every property layout, paint, input or the environment consults is
    * registered in UiProperties, so a name outside the registry is a
    * typo (`widht`) or a prop meant for a component rather than an
-   * element. Either would otherwise be stored on the node and silently
-   * ignored; `on*` typos have always thrown, and so does this now.
+   * element (`borders`, the modifier's name). It threw: under a
+   * component's Observable children (`show`, a list) the throw went to
+   * RxJS as an unhandled error, and the element was not drawn with all it
+   * held while the rest of the screen was, with nothing on the screen to
+   * say why. The element is drawn as written without it now, as a radius
+   * no step has is drawn square. An event prop that is not a function
+   * still throws: it is a handler written wrong, not a name.
    */
-  private assertKnownProp(node: UiNode, property: string, value: unknown): void {
+  private knownProp(node: UiNode, property: string, value: unknown, source: UiSourceLocation | undefined): boolean {
     if (findPropertyDefinition(property) !== undefined) {
-      return;
+      return true;
     }
     if (eventTypeForProp(property) !== undefined) {
       throw new Error(
         `Event prop '${property}' on node '${node.id}' must be a function, got ${describeValueType(value)}.`
       );
     }
-    const suggestion = closestPropertyName(property, [...knownPropertyNames(), ...knownEventPropNames()]);
-    throw new Error(
-      `Unknown prop '${property}' on node '${node.id}'.` +
-        (suggestion !== undefined ? ` Did you mean '${suggestion}'?` : '') +
-        ` Props must be registered UI properties (width, padding, backgroundColor, …), 'key', 'ref',` +
-        ` 'modifiers', 'transition', or on* event handlers.`
-    );
+    warnUnknownProp(node.type, property, source);
+    return false;
+  }
+
+  /**
+   * The props an element was written with that no element reads, each with
+   * the registered name it is closest to: left off its node as it was
+   * built (`knownProp`). Empty for a component's anchor, whose props are
+   * the component's inputs.
+   */
+  unknownPropsOf(node: UiNode): readonly UiUnknownProp[] {
+    const definition = this.reconciledFrom.get(node);
+    if (definition === undefined || ('kind' in definition && definition.kind === 'component')) {
+      return [];
+    }
+    const unknown: UiUnknownProp[] = [];
+    for (const property of Object.keys(definition.props ?? {})) {
+      if (
+        RESERVED_PROPS.has(property) ||
+        findPropertyDefinition(property) !== undefined ||
+        eventTypeForProp(property) !== undefined
+      ) {
+        continue;
+      }
+      const suggestion = closestPropertyName(property, [...knownPropertyNames(), ...knownEventPropNames()]);
+      unknown.push(suggestion === undefined ? { name: property } : { name: property, suggestion });
+    }
+    return unknown;
   }
 
   /**

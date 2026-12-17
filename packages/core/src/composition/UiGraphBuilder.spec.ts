@@ -1,6 +1,6 @@
 import { BehaviorSubject, Subject } from 'rxjs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { darkTheme } from '../environment/UiTheme';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
@@ -223,26 +223,43 @@ describe('UiGraphBuilder', () => {
       expect(root.getProperty('y')).toBe('center');
     });
 
-    it('rejects a prop no property definition declares, naming the closest one', () => {
-      // The typed factories reject these at compile time; createElement
-      // is the untyped path, which is where the runtime check matters.
-      expect(() => createBuilder().builder.build(createElement(UiNodeType.Row, { widht: 100 }))).toThrow(
-        /Unknown prop 'widht' on node 'root:0'. Did you mean 'width'\?/
-      );
-      // CSS names that Gesso spells differently are the common case.
-      expect(() => createBuilder().builder.build(createElement(UiNodeType.Row, { alignItems: 'center' }))).toThrow(
-        /Unknown prop 'alignItems'/
-      );
-      // A misspelled event handler with a non-function value is still an event prop.
-      expect(() => createBuilder().builder.build(createElement(UiNodeType.Row, { onClik: 'x' }))).toThrow(
-        /Unknown prop 'onClik'.*Did you mean 'onClick'/
-      );
+    it('draws an element without a prop no property definition declares, says so once, and names the closest one', () => {
+      // It threw, and under a component's Observable children the throw went to RxJS as an unhandled error: the
+      // element was not drawn with all it held, and nothing on the screen said why (a column given borders={…}).
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const { builder } = createBuilder();
+        const root = builder.build(createElement(UiNodeType.Row, { widht: 100, padding: 4 }, [Text({ text: 'A' })]));
+        expect(root.getProperty('padding')).toBeDefined();
+        expect(root.getProperty('widht' as never)).toBeUndefined();
+        expect(builder.unknownPropsOf(root)).toEqual([{ name: 'widht', suggestion: 'width' }]);
+        expect(warn.mock.calls.map(call => String(call[0]))).toEqual([
+          expect.stringMatching(
+            /^Gesso: 'widht' is not a prop of row, so it is drawn without it\. Did you mean 'width'\?/
+          )
+        ]);
+        // Once a name and kind of element.
+        builder.build(createElement(UiNodeType.Row, { widht: 200 }));
+        expect(warn).toHaveBeenCalledTimes(1);
+        // CSS names that Gesso spells differently are the common case; a misspelt handler is named as one.
+        expect(builder.unknownPropsOf(builder.build(createElement(UiNodeType.Row, { alignItems: 'center' })))).toEqual([
+          expect.objectContaining({ name: 'alignItems' })
+        ]);
+        expect(builder.unknownPropsOf(builder.build(createElement(UiNodeType.Row, { onClik: 'x' })))).toEqual([
+          { name: 'onClik', suggestion: 'onClick' }
+        ]);
+        // Bound to an Observable as well: nothing is bound.
+        const bound = builder.build(createElement(UiNodeType.Row, { colour: new BehaviorSubject('#fff') }));
+        expect(builder.unknownPropsOf(bound)).toEqual([{ name: 'colour', suggestion: 'color' }]);
+        expect(bound.getProperty('colour' as never)).toBeUndefined();
+      } finally {
+        warn.mockRestore();
+      }
     });
 
-    it('rejects an unknown prop bound to an Observable as well', () => {
-      const { builder } = createBuilder();
-      expect(() => builder.build(createElement(UiNodeType.Row, { colour: new BehaviorSubject('#fff') }))).toThrow(
-        /Unknown prop 'colour' on node 'root:0'. Did you mean 'color'\?/
+    it('still rejects an event prop that is not a function', () => {
+      expect(() => createBuilder().builder.build(createElement(UiNodeType.Row, { onClick: 'x' }))).toThrow(
+        /Event prop 'onClick' on node 'root:0' must be a function/
       );
     });
 

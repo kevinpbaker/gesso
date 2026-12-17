@@ -1116,6 +1116,7 @@ import {
   UiTheme,
   UiThemeExtension,
   UiTouchScroller,
+  UiUnknownProp,
   UiWheelController,
   VideoClock
 } from "gesso-core";
@@ -1177,6 +1178,7 @@ interface UiNodeReport {
   readonly motion?: readonly UiMotionReport[];
   readonly explanation: string;
   readonly source?: UiSourceLocation;
+  readonly unknownProps?: readonly UiUnknownProp[];
 }
 interface UiBeneathReport {
   readonly id: string;

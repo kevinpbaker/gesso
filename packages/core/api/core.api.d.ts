@@ -1646,6 +1646,10 @@ type RowProps = FlexContainerProps;
 type ColumnProps = FlexContainerProps;
 type ScrollViewProps = FlexContainerProps;
 type GridProps = ContainerProps & PropsOf<'columns' | 'subgrid' | 'rows' | 'autoColumns' | 'autoRows' | 'autoFlow' | 'gap' | 'rowGap' | 'columnGap' | 'x' | 'y' | 'justifyContent' | 'alignContent'>;
+interface UiUnknownProp {
+  readonly name: string;
+  readonly suggestion?: string;
+}
 interface UiGraphBuilderOptions {
   components?: ComponentResolver;
   dispatcher?: UiInputDispatcher;
@@ -1697,7 +1701,8 @@ declare class UiGraphBuilder {
   private warnMissingAnimations;
   modifiersFor(node: UiNode): UiModifierSet | undefined;
   sourceOf(node: UiNode): UiSourceLocation | undefined;
-  private assertKnownProp;
+  private knownProp;
+  unknownPropsOf(node: UiNode): readonly UiUnknownProp[];
   private assertValidValue;
   private reconcileEventProp;
   private warnMissingDispatcher;
@@ -5678,6 +5683,7 @@ export {
   UiTypographyRole,
   UiUnits,
   UiUnknownModifierPropertyError,
+  UiUnknownProp,
   UiUserAgentHints,
   UiVirtualSheet,
   UiVirtualSheetOptions,
@@ -6783,6 +6789,7 @@ import {
   UiTypographyRole,
   UiUnits,
   UiUnknownModifierPropertyError,
+  UiUnknownProp,
   UiUserAgentHints,
   UiVirtualSheet,
   UiVirtualSheetOptions,
@@ -7718,6 +7725,7 @@ export {
   type UiTransitionSpec,
   type UiTransitionValue,
   type UiTweenOptions,
+  type UiUnknownProp,
   type UiVideoSurface,
   type UiVirtualSheetOptions,
   type VerticalAlign,

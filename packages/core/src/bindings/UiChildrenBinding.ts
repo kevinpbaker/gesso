@@ -44,7 +44,13 @@ export class UiChildrenBinding {
     this.subscription = this.observable.subscribe({
       next: value => {
         this.answered = true;
-        this.handleValue(value);
+        // A throw here went to RxJS as an unhandled error: the children were not drawn while the rest of the
+        // screen was, and nothing on it said why. Said as a stream's error is, and the next value built.
+        try {
+          this.handleValue(value);
+        } catch (error) {
+          console.error(this.failure(error), error);
+        }
       },
       error: error => {
         this.answered = true;

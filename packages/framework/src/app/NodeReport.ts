@@ -1,4 +1,4 @@
-import type { UiSourceLocation } from 'gesso-core';
+import type { UiSourceLocation, UiUnknownProp } from 'gesso-core';
 
 import type { UiMotionReport } from './MotionReport';
 
@@ -73,6 +73,14 @@ export interface UiNodeReport {
    * names the line that used the component around it.
    */
   readonly source?: UiSourceLocation;
+  /**
+   * The props the element was written with that no element reads, each
+   * with the registered name it is closest to: left off the node, which
+   * is drawn without them (`UiGraphBuilder.unknownPropsOf`). For a
+   * checker, which names them: `borders={…}` where `modifiers={[borders(…)]}`
+   * was meant. Absent when there are none.
+   */
+  readonly unknownProps?: readonly UiUnknownProp[];
 }
 
 /** A node under the inspected one at the pointer. */

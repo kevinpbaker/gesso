@@ -5,7 +5,9 @@ import {
   Box,
   Button,
   Column,
+  createElement,
   Text,
+  UiNodeType,
   darkTheme,
   defineModifier,
   hoverable,
@@ -67,6 +69,24 @@ describe('inspectNode', () => {
     expect(report.type).toBe('box');
     expect(report.box).toEqual({ x: 10, y: 10, width: 120, height: 40 });
     expect(report.explanation).toContain('width  120');
+  });
+
+  it('names a prop the element was written with that no element has, which it is drawn without', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const mounted = mountRuntime(
+        Column(
+          { padding: 10 },
+          createElement(UiNodeType.Column, { borders: { bottom: { width: 1 } }, padding: 4 } as never)
+        )
+      );
+      mounted.frame();
+      const node = mounted.runtime.debugRoot().firstChild!;
+      expect(mounted.runtime.inspectNode(node).unknownProps).toEqual([{ name: 'borders' }]);
+      expect(mounted.runtime.inspectNode(mounted.runtime.debugRoot()).unknownProps).toBeUndefined();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('names the component that rendered the node, and the one above it', () => {

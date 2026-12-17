@@ -101,6 +101,7 @@ import {
   LayoutNotifier,
   type UiSemanticsAction,
   type UiSourceLocation,
+  type UiUnknownProp,
   type UiTheme,
   type UiMotion,
   type UiFileDropMessage,
@@ -2699,9 +2700,10 @@ export class GessoRuntime {
   }
 
   /** The components that rendered a node, nearest first. */
-  private sourceReport(node: UiNode): { source?: UiSourceLocation } {
+  private sourceReport(node: UiNode): { source?: UiSourceLocation; unknownProps?: readonly UiUnknownProp[] } {
     const source = this.builder.sourceOf(node);
-    return source === undefined ? {} : { source };
+    const unknownProps = this.builder.unknownPropsOf(node);
+    return { ...(source === undefined ? {} : { source }), ...(unknownProps.length === 0 ? {} : { unknownProps }) };
   }
 
   /** How the node's motion modifiers move it; see `UiMotionReport`. */
