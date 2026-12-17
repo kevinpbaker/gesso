@@ -144,8 +144,8 @@ Gesso is young. This is what that means where it would touch you.
   there. Firefox and Safari have one of their own,
   `pnpm check:browsers`: every playground route mounts and paints, the
   browser's accessibility engine names the controls, and real clicks and
-  keys arrive. Firefox runs it on every push. Safari runs it by hand, on
-  a Mac, so it can fall behind. Neither is compared with Chrome pixel by
+  keys arrive. Both are run by hand rather than on every push, so they
+  can fall behind. Neither is compared with Chrome pixel by
   pixel, and no script runs on a real phone.
 - **WebGPU draws where the browser offers it**, and Canvas2D draws
   everywhere else, so nothing depends on having a GPU path.
