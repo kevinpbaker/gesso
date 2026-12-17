@@ -1,7 +1,46 @@
 import { describe, expect, it } from 'vitest';
 
 import { Column, Paint, ScrollView, paintPictures, type PaintSurface, type UiNode } from 'gesso-core';
+import type { BackgroundWorkHost } from './BackgroundWork';
 import { mountRuntime } from './RuntimeTestUtils';
+
+/**
+ * The background queue's thread, run by hand: its tasks and timers wait
+ * until `drain` runs them, on the real clock, which the renderer's
+ * deadlines are on. Waited for with a real 40 ms timer instead, a slice
+ * a busy machine had not yet run left the pictures unmade.
+ */
+function heldHost() {
+  const waiting: (() => void)[] = [];
+  const timers = new Map<number, () => void>();
+  let ids = 0;
+  const host: BackgroundWorkHost = {
+    now: () => performance.now(),
+    framePending: () => false,
+    yieldTo: run => void waiting.push(run),
+    setTimer: run => {
+      const id = ++ids;
+      timers.set(id, run);
+      return id;
+    },
+    clearTimer: id => void timers.delete(id as number)
+  };
+  /** Runs every slice the queue asks for, timers included, until it asks for none. */
+  const drain = () => {
+    for (let turns = 0; turns < 1000; turns++) {
+      const next = waiting.shift() ?? timers.values().next().value;
+      if (next === undefined) {
+        return;
+      }
+      for (const [id, run] of timers) {
+        if (run === next) timers.delete(id);
+      }
+      next();
+    }
+    throw new Error('The background queue never ran dry.');
+  };
+  return { host, drain };
+}
 
 /**
  * After a frame, in the gap before the next, the runtime has the
@@ -10,7 +49,7 @@ import { mountRuntime } from './RuntimeTestUtils';
  * painter.
  */
 describe('pictures made ahead of a scroll', () => {
-  it('makes the picture of a painted node just below the view between frames', async () => {
+  it('makes the picture of a painted node just below the view between frames', () => {
     const painted: string[] = [];
     const nodes: UiNode[] = [];
     const row = (name: string) =>
@@ -29,19 +68,19 @@ describe('pictures made ahead of a scroll', () => {
           inputs: [name]
         }
       });
+    const background = heldHost();
     const { frame } = mountRuntime(
       ScrollView(
         { width: 400, height: 300 },
         Column({}, row('top'), row('next'), row('below'), row('far'), row('farther'))
       ),
-      { width: 400, height: 300 }
+      { width: 400, height: 300, backgroundHost: background.host }
     );
     frame(0);
     expect(painted).toEqual(['top', 'next']);
 
-    // A slice of the background queue after the frame: at once when the
-    // frame left time before the next would be due, else after that time.
-    await new Promise(resolve => setTimeout(resolve, 40));
+    // The background queue's slices after the frame, run to the end.
+    background.drain();
     expect(painted).toEqual(['top', 'next', 'below', 'far']);
     expect(nodes.map(node => paintPictures.hasPicture(node))).toEqual([true, true, true, true, false]);
   });

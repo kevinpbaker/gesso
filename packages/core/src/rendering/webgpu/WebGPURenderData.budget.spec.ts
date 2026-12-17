@@ -103,18 +103,21 @@ describe('buildRenderList budgets', () => {
       const glyphs = glyphCount(result);
       expect(glyphs, `glyphs at ${scrollY}`).toBeGreaterThan(0);
       expect(glyphs, `glyphs at ${scrollY}`).toBeLessThanOrEqual(texts * LONGEST_ROW_TEXT);
-      // Measured around 12 ms cold on a loaded machine; the cap is well
-      // clear of it, because the cost here is shaping twenty rows of
-      // text no frame has seen before.
-      expect(ms, `cold build time at ${scrollY}`).toBeLessThan(120);
+      // The cost of a cold build is shaping the rows' text no frame has
+      // seen before: counted, not timed, so it holds on a loaded machine
+      // (a 120 ms cap failed there). Only what is in the window is shaped.
+      expect(cache.shaper.size, `runs shaped at ${scrollY}`).toBeGreaterThan(0);
+      expect(cache.shaper.size, `runs shaped at ${scrollY}`).toBeLessThanOrEqual(texts);
+      void ms;
 
+      const shaped = cache.shaper.size;
       const warm = timed(`warm build at scrollY ${scrollY}`, () =>
         buildRenderList(root, h.engine, h.measurer, 1200, 800, 1, Number.MAX_SAFE_INTEGER, [], cache)
       );
       expect(glyphCount(warm.result), `warm glyphs at ${scrollY}`).toBe(glyphs);
-      // Measured around 2.4 ms for 4,950 glyph instances: no shaping,
-      // no cell allocation, just the walk and the instance writes.
-      expect(warm.ms, `warm build time at ${scrollY}`).toBeLessThan(40);
+      // Warm: no shaping, just the walk and the instance writes (around
+      // 2.4 ms for 4,950 glyph instances). Counted: nothing new shaped.
+      expect(cache.shaper.size, `runs shaped again at ${scrollY}`).toBe(shaped);
     }
   });
 
