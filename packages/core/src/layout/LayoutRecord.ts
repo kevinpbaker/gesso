@@ -358,6 +358,10 @@ export class LayoutRecord {
    */
   lastBaseWidth: number | undefined = undefined;
   lastBaseHeight: number | undefined = undefined;
+  /** What a stack's children were last placed under: its own question and base then; null for any other container. */
+  placedUnder: Constraints | null = null;
+  placedBaseWidth: number | undefined = undefined;
+  placedBaseHeight: number | undefined = undefined;
   percentWidth = false;
   percentHeight = false;
   /** Whether the node is a leaf that, asked again with the height it just took, answers the same; see `LayoutEngine.measure`. */
@@ -586,6 +590,9 @@ export class LayoutRecord {
     this.contentMatters = true;
     this.relayoutBoundary = false;
     this.placedOnce = false;
+    this.placedUnder = null;
+    this.placedBaseWidth = undefined;
+    this.placedBaseHeight = undefined;
     this.placedTransform = undefined;
     this.placedTransformKnown = false;
     this.measureDirty = true;

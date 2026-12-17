@@ -723,6 +723,7 @@ interface RenderFrameOptions {
   readonly services?: ServiceRegistry;
   readonly colorScheme?: ColorScheme;
   readonly settleMs?: number;
+  readonly pictureWaitMs?: number;
   readonly awaitFirstValues?: boolean;
   readonly claims?: (error: unknown) => boolean;
   readonly media?: MediaOptions;
@@ -741,6 +742,7 @@ interface RenderedFrame {
   readonly empty: boolean;
   readonly blank: boolean;
   readonly errors: readonly string[];
+  readonly unloaded: readonly string[];
 }
 declare function renderFrame(root: FrameworkChild, options: RenderFrameOptions): Promise<RenderedFrame>;
 interface RenderRequest {

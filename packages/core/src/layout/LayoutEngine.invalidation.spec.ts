@@ -2,7 +2,8 @@ import { BehaviorSubject, map } from 'rxjs';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Column, EditableText, Row, ScrollView, Text } from '../composition/UiComponents';
+import { Box, Column, EditableText, Grid, Row, ScrollView, Text } from '../composition/UiComponents';
+import type { UiElement } from '../composition/UiElement';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
 import { DirtyFlags } from '../graph/DirtyFlags';
 import { UiGraph } from '../graph/UiGraph';
@@ -13,11 +14,12 @@ import { UiManualFrameClock } from '../scheduler/UiFrameClock';
 import { UiScheduler } from '../scheduler/UiScheduler';
 import { LayoutEngine } from './LayoutEngine';
 import { Constraints } from './LayoutTypes';
-import { percent } from './UiLength';
+import { fr, percent } from './UiLength';
 import { boxShadow, type UiBoxShadow } from '../properties/UiBoxShadow';
 
 describe('LayoutEngine invalidation', () => {
-  function createHarness(constraints: Constraints = Constraints.loose(400, 400)) {
+  function createHarness(initial: Constraints = Constraints.loose(400, 400)) {
+    let constraints = initial;
     const graph = new UiGraph();
     const engine = new LayoutEngine();
     const clock = new UiManualFrameClock(() => {});
@@ -37,6 +39,8 @@ describe('LayoutEngine invalidation', () => {
     graph.setDirtyListener(() => scheduler.notifyDirty());
     graph.setNodeRemovedListener((node, parent) => engine.detachNode(node, parent));
     return {
+      /** The size the next frame lays out in; the caller marks the root, as a runtime does. */
+      resize: (size: Constraints): void => void (constraints = size),
       graph,
       engine,
       clock,
@@ -163,6 +167,141 @@ describe('LayoutEngine invalidation', () => {
       expect(box(half).height).toBe(200);
       expect(box(ratio).height).toBe(20);
       expect(box(grows).height).toBe(400 - 200 - 20 - box(row).height);
+    });
+  });
+
+  /**
+   * An edit lays out what it can reach, and the result has to be the one
+   * the same tree gets laid out fresh. Each tree here is the smallest a
+   * random search found where it was not.
+   */
+  describe('an edit ends where a fresh layout does', () => {
+    const boxes = (h: ReturnType<typeof createHarness>) => {
+      const out: string[] = [];
+      const visit = (node: UiNode, path: string): void => {
+        const { x, y, width, height } = h.engine.recordFor(node)!;
+        out.push(`${path} ${node.type} ${[x, y, width, height].map(n => Math.round(n * 100) / 100).join(' ')}`);
+        let index = 0;
+        for (const child of childrenOf(node)) visit(child, `${path}.${index++}`);
+      };
+      visit(h.root!, 'root');
+      return out;
+    };
+    const page = (...children: UiElement[]) => Column({ width: percent(100), height: percent(100) }, ...children);
+    const words = (count: number) =>
+      'some words of several lengths that wrap onto more than one line'.split(' ').slice(0, count).join(' ');
+
+    function fresh(tree: UiElement, size: Constraints) {
+      const h = createHarness(size);
+      h.root = h.builder.build(tree);
+      firstFrame(h);
+      return h;
+    }
+
+    it.each<[string, () => UiElement]>([
+      [
+        'a text beside something wider than both windows',
+        () =>
+          page(
+            Box(
+              { position: 'absolute' },
+              Text({ text: words(7) }),
+              Grid({ columns: [fr(1), fr(1)] }, Column(Text({ text: 'some' }), Text({ text: words(4) })))
+            )
+          )
+      ],
+      [
+        'a row in a box its other child gives its width',
+        () =>
+          page(
+            Box(
+              {},
+              Box(
+                {},
+                Row(
+                  {},
+                  Text({ text: words(5), flexGrow: 0.5, flexBasis: 0 }),
+                  Text({ text: words(2) }),
+                  Box({ width: 20 })
+                ),
+                Text({ text: words(5) })
+              )
+            )
+          )
+      ]
+    ])('when the window widens: %s', (_, tree) => {
+      const narrow = Constraints.tight(300, 400);
+      const wide = Constraints.tight(340, 300);
+      const h = createHarness(narrow);
+      h.root = h.builder.build(tree());
+      firstFrame(h);
+      h.resize(wide);
+      h.graph.markDirty(h.root, DirtyFlags.Layout);
+      h.clock.tick(0);
+      expect(boxes(h)).toEqual(boxes(fresh(tree(), wide)));
+    });
+
+    it.each<[string, (count: number) => UiElement, number, number]>([
+      [
+        'a share of the height of a scroller its content sizes',
+        n => page(Box({ flex: 1 }, ScrollView({}, Box({ height: percent(33) }, Text({ text: words(n) }))))),
+        1,
+        12
+      ],
+      [
+        'a share of the width of a row its content sizes',
+        n => page(Box({ height: 20 }, Row({}, Column({ width: percent(50) }, Text({ text: words(n) }))))),
+        3,
+        2
+      ],
+      [
+        'a cell of a grid stretched across a column its content sizes',
+        n =>
+          page(
+            Box({ flexBasis: 20 }, Column({}, Grid({ height: 120, columns: [fr(1), fr(1)] }, Text({ text: words(n) }))))
+          ),
+        6,
+        5
+      ]
+    ])('when a text changes in %s', (_, tree, before, after) => {
+      const size = Constraints.tight(300, 400);
+      const h = createHarness(size);
+      h.root = h.builder.build(tree(before));
+      firstFrame(h);
+      h.graph.updateProperty(findText(h.root).id, 'text', words(after), DirtyFlags.Content | DirtyFlags.Layout);
+      h.clock.tick(0);
+      expect(boxes(h)).toEqual(boxes(fresh(tree(after), size)));
+    });
+
+    it('when the content grows in an item with a height and a smaller basis', () => {
+      // The basis is where it starts and the height only caps its
+      // automatic minimum, which is its content.
+      const size = Constraints.tight(300, 400);
+      const tree = (height: number | undefined) =>
+        page(Box({ height: percent(100), flexBasis: 40 }, Text({ text: 'some', height })));
+      const h = createHarness(size);
+      h.root = h.builder.build(tree(undefined));
+      firstFrame(h);
+      h.graph.updateProperty(findText(h.root).id, 'height', 90, DirtyFlags.Layout);
+      h.clock.tick(0);
+      expect(h.engine.recordFor(h.root.firstChild!)!.height).toBe(90);
+      expect(boxes(h)).toEqual(boxes(fresh(tree(90), size)));
+    });
+
+    it('and still lays out only the item when its size is its own', () => {
+      const h = createHarness(Constraints.tight(300, 400));
+      h.root = h.builder.build(
+        page(
+          ...Array.from({ length: 20 }, () =>
+            Box({ width: 200, height: 18 }, Text({ text: 'row', width: 50, height: 10 }))
+          )
+        )
+      );
+      firstFrame(h);
+      h.graph.updateProperty(findText(h.root).id, 'text', 'changed', DirtyFlags.Content | DirtyFlags.Layout);
+      h.clock.tick(0);
+      expect(h.engine.stats.relayoutRoots).toBe(1);
+      expect(h.engine.stats.measured).toBeLessThanOrEqual(2);
     });
   });
 
@@ -713,4 +852,17 @@ describe('LayoutEngine invalidation', () => {
 
 function* childrenOf(node: UiNode): Iterable<UiNode> {
   for (let child = node.firstChild; child !== null; child = child.nextSibling) yield child;
+}
+
+/** The first text under `node`, depth first. */
+function findText(node: UiNode): UiNode {
+  const search = (at: UiNode): UiNode | undefined => {
+    if (at.type === UiNodeType.Text) return at;
+    for (const child of childrenOf(at)) {
+      const found = search(child);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return search(node)!;
 }

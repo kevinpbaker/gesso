@@ -3219,6 +3219,13 @@ export class LayoutEngine {
     const crossBase = this.definiteAxis(content, row ? 'height' : 'width');
     const savedBase = this.percentBase;
     const scrollContentMatters = config.isScroll && this.scrollContentMatters(node, rec, savedBase);
+    // Whether this container's size on each axis is given to it, or is its
+    // content's: asked then with nothing definite, whatever its box later is.
+    const asked = rec.lastConstraints;
+    const ownWidth =
+      asked.minWidth === asked.maxWidth || this.lengthProp(node, 'width', rec.lastBaseWidth) !== undefined;
+    const ownHeight =
+      asked.minHeight === asked.maxHeight || this.lengthProp(node, 'height', rec.lastBaseHeight) !== undefined;
     let itemCount = 0;
     this.forEachLayoutChild(node, () => void itemCount++);
     this.percentBase = row ? { width: mainBase, height: crossBase } : { width: crossBase, height: mainBase };
@@ -3268,9 +3275,19 @@ export class LayoutEngine {
         !fills &&
         this.flexBasis(child, cRec, mainBase) === undefined &&
         this.lengthProp(child, row ? 'width' : 'height', mainBase) === undefined;
-      cRec.contentMatters = config.isScroll
-        ? scrollContentMatters
-        : rec.contentMatters || align === CrossAxisAlignment.Baseline || contentBase;
+      // A container sized by its content asked this item its size with
+      // nothing to take a share of or stretch to. The item's box is
+      // definite by now, but what arrives inside it still changes that
+      // first answer, and the container's size with it.
+      const stretched = align === CrossAxisAlignment.Stretch;
+      const readOpen =
+        (!ownWidth && (cRec.percentWidth || (!row && stretched))) ||
+        (!ownHeight && (cRec.percentHeight || (row && stretched)));
+      cRec.contentMatters =
+        readOpen ||
+        (config.isScroll
+          ? scrollContentMatters
+          : rec.contentMatters || align === CrossAxisAlignment.Baseline || contentBase);
       this.measure(child, this.flexChildConstraints(cRec, content, direction, align, undefined, crossTightForStretch));
       const measuredMain = row ? cRec.measuredWidth : cRec.measuredHeight;
       const explicitMain = this.lengthProp(child, row ? 'width' : 'height', mainBase);
@@ -3281,7 +3298,7 @@ export class LayoutEngine {
       // never crushes an item below its content. Explicit minimums win;
       // scroll containers have none.
       let minMain: number;
-      let minFromContent = false;
+      let minReadsContent = false;
       if (row ? cRec.minWidthAuto : cRec.minHeightAuto) {
         // Scroll containers and text that clips (ellipsis, maxLines) do
         // not have visible overflow, so CSS gives them no automatic
@@ -3303,17 +3320,18 @@ export class LayoutEngine {
           this.numberProp(child, 'maxLines') !== undefined;
         const contentSuggestion = clips ? 0 : row ? cRec.minContentWidth : cRec.minContentHeight;
         minMain = Math.min(contentSuggestion, explicitMain ?? Infinity, maxMain);
-        minFromContent = !clips && explicitMain === undefined;
+        minReadsContent = !clips;
       } else {
         minMain = row ? cRec.minWidth : cRec.minHeight;
       }
       const basis = this.flexBasis(child, cRec, mainBase);
       const baseMain = basis ?? measuredMain;
-      // The main size is content-free when it comes from a length or an
-      // explicit basis whose automatic minimum is not the content; the
-      // cross size when it is a length or tight for stretching.
+      // The main size is content-free when it comes from a length, or an
+      // explicit basis whose automatic minimum is not the content (a
+      // length beside the basis only caps that minimum); the cross size
+      // when it is a length or tight for stretching.
       const sizeFree =
-        (explicitMain !== undefined || (basis !== undefined && !minFromContent)) &&
+        (basis === undefined ? explicitMain !== undefined : !minReadsContent) &&
         (explicitCross || (align === CrossAxisAlignment.Stretch && crossTightForStretch)) &&
         cRec.aspectRatio === undefined &&
         !cRec.displaced;
@@ -5382,6 +5400,9 @@ export class LayoutEngine {
    * `selfX` / `selfY` on a child override. Margins are honoured.
    */
   private placeStack(node: UiNode, rec: LayoutRecord): void {
+    rec.placedUnder = rec.lastConstraints;
+    rec.placedBaseWidth = rec.lastBaseWidth;
+    rec.placedBaseHeight = rec.lastBaseHeight;
     const contentX = rec.x + rec.paddingLeft;
     const contentY = rec.y + rec.paddingTop;
     const contentWidth = Math.max(0, rec.width - rec.paddingLeft - rec.paddingRight);
@@ -6419,6 +6440,19 @@ export class LayoutEngine {
     // Reading the reach writes only the reach, so the extent is still
     // where the node was last drawn until the branches below write it.
     const reachChanged = readPaintReach(node, rec);
+    // A stack asks its children what it was itself asked, so in the same
+    // box under another question they may still have moved: a text that
+    // wrapped at the old width of the window.
+    if (
+      rec.placedUnder !== null &&
+      !(
+        constraintsEqual(rec.placedUnder, rec.lastConstraints) &&
+        rec.placedBaseWidth === rec.lastBaseWidth &&
+        rec.placedBaseHeight === rec.lastBaseHeight
+      )
+    ) {
+      rec.placeDirty = true;
+    }
     if (rec.x !== x || rec.y !== y || rec.width !== width || rec.height !== height) {
       // Before the early return below: a node moved whole is still a
       // node whose place in the layout changed.

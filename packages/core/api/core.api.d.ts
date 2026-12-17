@@ -3811,6 +3811,7 @@ declare class IconRasterizer {
 }
 declare function mediaLoadsInFlight(): number;
 declare function mediaLoadingNodes(): ReadonlySet<UiNode>;
+declare function mediaLoadingSource(node: UiNode): string | undefined;
 declare function nextMediaLoad(): Promise<void>;
 type ImageSources = string | readonly string[];
 interface ImageSourceArgs {
@@ -5593,6 +5594,7 @@ export {
   measurePaintText,
   measureSpan,
   mediaLoadingNodes,
+  mediaLoadingSource,
   mediaLoadsInFlight,
   motion,
   MOTION_CHANNELS,
@@ -6697,6 +6699,7 @@ import {
   measurePaintText,
   measureSpan,
   mediaLoadingNodes,
+  mediaLoadingSource,
   mediaLoadsInFlight,
   motion,
   MOTION_CHANNELS,
@@ -7504,6 +7507,7 @@ export {
   measurePaintText,
   measureSpan,
   mediaLoadingNodes,
+  mediaLoadingSource,
   mediaLoadsInFlight,
   minmax,
   motion,
@@ -9394,6 +9398,9 @@ declare class LayoutRecord {
   textUnbounded: TextMemo | null;
   lastBaseWidth: number | undefined;
   lastBaseHeight: number | undefined;
+  placedUnder: Constraints | null;
+  placedBaseWidth: number | undefined;
+  placedBaseHeight: number | undefined;
   percentWidth: boolean;
   percentHeight: boolean;
   leafRepeatable: boolean;
