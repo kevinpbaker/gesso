@@ -155,14 +155,35 @@ export function placeGridItems<T>(
     }
     const crossSpan = rowFlow ? request.columnSpan : request.rowSpan;
     const mainSpan = rowFlow ? request.rowSpan : request.columnSpan;
-    const lockedMain = rowFlow ? request.row : request.column;
-    if (lockedMain !== undefined) {
-      // Given on the flow axis only: start at that line, search across.
-      const main = lockedMain - 1;
-      if (main !== cursorMain) {
-        cursorMain = main;
-        cursorCross = 0;
+    const place = (c: number, r: number) => {
+      const p: GridPlacement<T> = rowFlow
+        ? { item: request.item, columnStart: c, columnEnd: c + crossSpan, rowStart: r, rowEnd: r + mainSpan }
+        : { item: request.item, columnStart: c, columnEnd: c + mainSpan, rowStart: r, rowEnd: r + crossSpan };
+      placements[index] = p;
+      occupy(p);
+    };
+    // Given only across the flow (a column, in row flow; CSS Grid 8.5, 4.1): the cursor moves to that line, onto
+    // the next row when that is behind it, then down until the item fits; auto-placement goes on after it.
+    const lockedCross = rowFlow ? request.column : request.row;
+    if (lockedCross !== undefined) {
+      const cross = lockedCross - 1;
+      if (cross < cursorCross) {
+        cursorMain++;
       }
+      cursorCross = cross;
+      while (
+        !fits(
+          rowFlow ? cross : cursorMain,
+          rowFlow ? cursorMain : cross,
+          rowFlow ? crossSpan : mainSpan,
+          rowFlow ? mainSpan : crossSpan
+        )
+      ) {
+        cursorMain++;
+      }
+      place(rowFlow ? cross : cursorMain, rowFlow ? cursorMain : cross);
+      cursorCross = cross + crossSpan;
+      return;
     }
     for (;;) {
       if (cursorCross + crossSpan > Math.max(crossLimit, crossSpan)) {
@@ -173,11 +194,7 @@ export function placeGridItems<T>(
       const c = rowFlow ? cursorCross : cursorMain;
       const r = rowFlow ? cursorMain : cursorCross;
       if (fits(c, r, rowFlow ? crossSpan : mainSpan, rowFlow ? mainSpan : crossSpan)) {
-        const p: GridPlacement<T> = rowFlow
-          ? { item: request.item, columnStart: c, columnEnd: c + crossSpan, rowStart: r, rowEnd: r + mainSpan }
-          : { item: request.item, columnStart: c, columnEnd: c + mainSpan, rowStart: r, rowEnd: r + crossSpan };
-        placements[index] = p;
-        occupy(p);
+        place(c, r);
         cursorCross += crossSpan;
         break;
       }

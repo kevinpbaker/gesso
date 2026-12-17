@@ -1353,6 +1353,43 @@ export const layoutCases: readonly LayoutCase[] = [
     )
   ),
   testCase(
+    'grid/column-without-row-moves-the-cursor',
+    column({}, grid({ columns: [50, 50, 50], autoRows: 20, justifyContent: 'start' }, box(), box({ column: 3 }), box()))
+  ),
+  testCase(
+    'grid/column-without-row-behind-the-cursor-starts-a-row',
+    column(
+      {},
+      grid({ columns: [50, 50, 50], autoRows: 20, justifyContent: 'start' }, box(), box(), box({ column: 1 }), box())
+    )
+  ),
+  testCase(
+    'grid/column-without-row-spanning',
+    column(
+      {},
+      grid(
+        { columns: [50, 50, 50], autoRows: 20, justifyContent: 'start' },
+        box(),
+        box(),
+        box({ column: 2, columnSpan: 2 }),
+        box()
+      )
+    )
+  ),
+  testCase(
+    'grid/row-without-column-in-column-flow',
+    column(
+      {},
+      grid(
+        { rows: [20, 20, 20], autoColumns: 40, autoFlow: 'column', justifyContent: 'start' },
+        box(),
+        box({ row: 3 }),
+        box(),
+        box({ row: 1 })
+      )
+    )
+  ),
+  testCase(
     'grid/auto-fit-shares-the-width-among-its-items',
     column(
       {},
