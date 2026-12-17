@@ -1,9 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { BehaviorSubject } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BehaviorSubject, combineLatest, map } from 'rxjs';
 
-import { Box, Text, defineThemeExtension, lightTheme, withThemeExtension, type UiChild } from 'gesso-core';
-import { renderTest } from 'gesso-testing';
-import { createComponent, themeTokenCell } from 'gesso-framework';
+import {
+  Box,
+  Text,
+  UiGraph,
+  defineThemeExtension,
+  lightTheme,
+  withThemeExtension,
+  type UiChild,
+  type UiNode,
+  type UiTheme
+} from 'gesso-core';
+import { renderTest, type Rendered } from 'gesso-testing';
+import { createComponent, internalState, ThemeTokenCell, themeTokenCell, type Inputs } from 'gesso-framework';
 
 import { Button } from './Button';
 import { NumberInput } from './NumberInput';
@@ -69,6 +79,178 @@ describe('themeTokenCell', () => {
 
     expect(box.properties.get('paddingX')).toBe(30);
     expect(ui.getByText('inside').properties.get('color')).toBe('controlAccent');
+  });
+});
+
+/** A theme whose `metrics` are these. */
+function measured(pad: number, ink = 'controlForeground') {
+  return withThemeExtension(lightTheme, metrics, { pad, ink });
+}
+
+describe('tokens across a theme switch', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** What is written to nodes from here on, in the order it is. */
+  function written(): string[] {
+    const log: string[] = [];
+    const apply = UiGraph.prototype.applyResolvedProperty;
+    vi.spyOn(UiGraph.prototype, 'applyResolvedProperty').mockImplementation(function (this: UiGraph, ...args) {
+      log.push(`${args[1]} ${String(args[3])}`);
+      return apply.apply(this, args);
+    });
+    return log;
+  }
+
+  /** The node drawn around the label. */
+  function around(ui: Rendered): UiNode {
+    return ui.getByText('inside').parent!;
+  }
+
+  it('writes what changed in the order it was bound, and nothing for a token that stayed', () => {
+    const theme = new BehaviorSubject(measured(2, 'danger'));
+    const ui = renderTest(Box({ theme }, createComponent(Padded), createComponent(Padded)), {
+      width: 200,
+      height: 200
+    });
+    const log = written();
+
+    theme.next(measured(30, 'controlAccent'));
+    ui.frame();
+    expect(log.filter(each => !each.startsWith('theme'))).toEqual([
+      'paddingX 30',
+      'color controlAccent',
+      'paddingX 30',
+      'color controlAccent'
+    ]);
+
+    log.length = 0;
+    theme.next(measured(30, 'danger'));
+    ui.frame();
+    expect(log.filter(each => !each.startsWith('theme'))).toEqual(['color danger', 'color danger']);
+
+    log.length = 0;
+    theme.next(measured(30, 'danger'));
+    ui.frame();
+    expect(log.filter(each => !each.startsWith('theme'))).toEqual([]);
+  });
+
+  it('moves a token in a transition of the property it is bound to', () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const Moving = (): UiChild => {
+        const tokens = themeTokenCell(metrics);
+        return Box(
+          { modifiers: [tokens.modifier], transition: { width: 100 }, width: tokens.select(t => t.pad) },
+          Text({ text: 'inside' })
+        );
+      };
+      const theme = new BehaviorSubject(measured(10));
+      const ui = renderTest(Box({ theme }, createComponent(Moving)), { width: 200, height: 200 });
+      const box = around(ui);
+      const widthsOver = (frames: number): unknown[] =>
+        Array.from({ length: frames }, () => {
+          vi.advanceTimersByTime(16);
+          ui.frame();
+          return box.properties.get('width');
+        });
+      expect(widthsOver(12).at(-1)).toBe(10);
+
+      theme.next(measured(110));
+      const widths = widthsOver(12);
+      expect(widths.some(width => (width as number) > 10 && (width as number) < 110)).toBe(true);
+      expect(widths.at(-1)).toBe(110);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a token combined with an input and with a state right, whichever of them changes', () => {
+    const open = internalState(false);
+    const Combined = (inputs: Inputs<{ times?: number }>): UiChild => {
+      const tokens = themeTokenCell(metrics);
+      const pad = tokens.select(t => t.pad);
+      return Box(
+        {
+          modifiers: [tokens.modifier],
+          width: combineLatest([pad, inputs.times]).pipe(map(([value, times]) => value * (times ?? 1))),
+          height: combineLatest([pad, open]).pipe(map(([value, isOpen]) => (isOpen ? value : 1)))
+        },
+        Text({ text: 'inside' })
+      );
+    };
+    const theme = new BehaviorSubject(measured(10));
+    const times = new BehaviorSubject(2);
+    const ui = renderTest(Box({ theme }, createComponent(Combined, { times })), {
+      width: 200,
+      height: 200
+    });
+    const size = (): unknown[] => {
+      ui.frame();
+      const { properties } = around(ui);
+      return [properties.get('width'), properties.get('height')];
+    };
+    expect(size()).toEqual([20, 1]);
+    open.value = true;
+    expect(size()).toEqual([20, 10]);
+    theme.next(measured(7));
+    expect(size()).toEqual([14, 7]);
+    times.next(3);
+    expect(size()).toEqual([21, 7]);
+  });
+
+  it('reads the nearest theme, and the one above again when that goes', () => {
+    const outer = new BehaviorSubject(measured(5));
+    const inner = new BehaviorSubject<UiTheme | undefined>(measured(9));
+    const ui = renderTest(
+      Box(
+        { theme: outer },
+        createComponent(Padded),
+        Box({ theme: inner as BehaviorSubject<UiTheme> }, createComponent(Padded))
+      ),
+      { width: 200, height: 200 }
+    );
+    const pads = (): unknown[] => {
+      ui.frame();
+      return ui.getAllByText('inside').map(node => node.parent!.properties.get('paddingX'));
+    };
+    expect(pads()).toEqual([5, 9]);
+    outer.next(measured(6));
+    expect(pads()).toEqual([6, 9]);
+    inner.next(undefined);
+    expect(pads()).toEqual([6, 6]);
+    outer.next(measured(7));
+    expect(pads()).toEqual([7, 7]);
+  });
+
+  it('gives a control mounted in the frame of a switch the new tokens, and lets one that left go', () => {
+    const followed = new Set<ThemeTokenCell<Metrics>>();
+    const select = ThemeTokenCell.prototype.select;
+    vi.spyOn(ThemeTokenCell.prototype, 'select').mockImplementation(function (
+      this: ThemeTokenCell<Metrics>,
+      pick: (tokens: Metrics) => unknown
+    ) {
+      followed.add(this);
+      return select.call(this, pick as never);
+    } as never);
+    const theme = new BehaviorSubject(measured(5));
+    const children = new BehaviorSubject<UiChild[]>([createComponent(Padded, {}, 'a')]);
+    const ui = renderTest(Box({ theme }, Box({}, children)), { width: 200, height: 200 });
+    const pads = (): unknown[] => ui.getAllByText('inside').map(node => node.parent!.properties.get('paddingX'));
+
+    theme.next(measured(8));
+    children.next([createComponent(Padded, {}, 'a'), createComponent(Padded, {}, 'b')]);
+    ui.frame();
+    expect(pads()).toEqual([8, 8]);
+
+    children.next([createComponent(Padded, {}, 'b')]);
+    theme.next(measured(9));
+    ui.frame();
+    expect(pads()).toEqual([9]);
+
+    ui.unmount();
+    expect([...followed].map(cell => cell.observed)).toEqual([false, false]);
   });
 });
 

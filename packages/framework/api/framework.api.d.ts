@@ -1028,6 +1028,7 @@ import "./jsx-runtime-DWIkKrqP.js";
 import {
   BehaviorSubject,
   Observable,
+  Observer,
   Subscription
 } from "rxjs";
 import {
@@ -1710,8 +1711,11 @@ declare function bind<T, V extends string>(cell: ReadableCell<T>, write: (next: 
 declare function bind<T, V extends string, E extends string>(cell: ReadableCell<T>, write: (next: T) => void, value: V, onChange: E): { [K in V]: ReadableCell<T>; } & { [K in E]: (next: T) => void; };
 declare class ThemeTokenCell<T extends object> extends InternalState<T> {
   readonly modifier: UiModifier;
+  private readonly feed;
   constructor(extension: UiThemeExtension<T>);
   select<R>(pick: (tokens: T) => R): Observable<R>;
+  next(value: T): void;
+  subscribe(observerOrNext?: Partial<Observer<T>> | ((value: T) => void) | null, error?: ((error: unknown) => void) | null, complete?: (() => void) | null): Subscription;
 }
 declare function themeTokenCell<T extends object>(extension: UiThemeExtension<T>, label?: string): ThemeTokenCell<T>;
 interface ControlledValue<T> {
