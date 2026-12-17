@@ -12,6 +12,14 @@ export const SCROLLBAR_MIN_THUMB = 24;
 /** Distance from the end edge within which the pointer reveals the bar. */
 export const SCROLLBAR_HOVER_ZONE = 16;
 
+/**
+ * How far content must pass its container before there is a bar for it,
+ * in pixels. Placing a box at a fraction of a pixel leaves its content a
+ * rounding error wider than it, which is nothing to scroll to: the wheel
+ * leaves the same half pixel alone.
+ */
+const SCROLLBAR_LEAST_OVERFLOW = 0.5;
+
 export type ScrollbarAxis = 'x' | 'y';
 
 /**
@@ -74,6 +82,12 @@ export function scrollBounds(rec: LayoutRecord, axis: ScrollbarAxis): ScrollBoun
   return axis === 'x' && scrollsFromRight(rec) ? { min: -range, max: 0 } : { min: 0, max: range };
 }
 
+/** Whether content passes its container along an axis by enough to show a scrollbar for. */
+export function overflowsForScrollbar(rec: LayoutRecord, axis: ScrollbarAxis): boolean {
+  const overflow = axis === 'y' ? rec.contentHeight - rec.height : rec.contentWidth - rec.width;
+  return overflow > SCROLLBAR_LEAST_OVERFLOW;
+}
+
 /**
  * One scrollbar's geometry, in the container's record coordinates
  * (pre-scroll, like the record box): the thumb rectangle and the
@@ -114,7 +128,7 @@ function thumbFor(rec: LayoutRecord, axis: ScrollbarAxis): ScrollbarThumb | null
   }
   const viewport = axis === 'y' ? rec.height : rec.width;
   const content = axis === 'y' ? rec.contentHeight : rec.contentWidth;
-  if (!(content > viewport) || viewport <= 0) {
+  if (!overflowsForScrollbar(rec, axis) || viewport <= 0) {
     return null;
   }
   const track = viewport - SCROLLBAR_INSET * 2;
@@ -160,10 +174,10 @@ export function scrollbarZoneAt(rec: LayoutRecord, x: number, y: number): Scroll
   const inVerticalZone = rec.mirrored
     ? x < rec.x + SCROLLBAR_HOVER_ZONE
     : x >= rec.x + rec.width - SCROLLBAR_HOVER_ZONE;
-  if (rec.contentHeight > rec.height && inVerticalZone) {
+  if (inVerticalZone && overflowsForScrollbar(rec, 'y')) {
     return 'y';
   }
-  if (rec.contentWidth > rec.width && y >= rec.y + rec.height - SCROLLBAR_HOVER_ZONE) {
+  if (y >= rec.y + rec.height - SCROLLBAR_HOVER_ZONE && overflowsForScrollbar(rec, 'x')) {
     return 'x';
   }
   return null;

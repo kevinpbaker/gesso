@@ -32,7 +32,7 @@ import { MAX_MEASURES_PER_CHILD, isLayoutProtocol } from './CustomLayout';
 import type { UiLayoutChild, UiLayoutContext, UiLayoutProtocol } from './CustomLayout';
 import { LayoutRecord } from './LayoutRecord';
 import type { ArrangementMemo, TextMemo } from './LayoutRecord';
-import { scrollBounds, scrollLeaderOf, scrollsFromRight } from './Scrollbars';
+import { overflowsForScrollbar, scrollBounds, scrollLeaderOf, scrollsFromRight } from './Scrollbars';
 import { fillSubtreeBounds, refreshSubtreeBounds } from './SubtreeBounds';
 import type { SubtreeBounds } from './SubtreeBounds';
 import { CharacterCountTextMeasurer, fitsWidth, layoutFitsAnyWidth } from './TextMeasurer';
@@ -2361,7 +2361,7 @@ export class LayoutEngine {
     if (!(rec.scrollable || rec.textScrollbars) || !(this.scrollNodes.has(node) || this.textScrollNodes.has(node))) {
       return undefined;
     }
-    if (rec.contentWidth <= rec.width && rec.contentHeight <= rec.height) {
+    if (!overflowsForScrollbar(rec, 'x') && !overflowsForScrollbar(rec, 'y')) {
       return undefined;
     }
     return rec;
