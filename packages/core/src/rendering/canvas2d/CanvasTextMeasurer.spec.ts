@@ -84,11 +84,11 @@ describe('CanvasTextMeasurer', () => {
     const measurer = new CanvasTextMeasurer(ctx);
     measurer.measure({ text: 'hello', fontSize: 14 });
     measurer.measure({ text: 'hello', fontSize: 20 });
-    // Same font as the first call: only the space separator (used by
-    // the line breaker) is new.
+    // Same font as the first call, and a text that fits is not broken:
+    // nothing is new.
     measurer.measure({ text: 'hello', fontSize: 14, maxWidth: 5 });
     const texts = ctx.calls.filter(call => call.name === 'measureText').map(call => call.args[0]);
-    expect(texts).toEqual(['Mg', 'hello', 'Mg', 'hello', ' ']);
+    expect(texts).toEqual(['Mg', 'hello', 'Mg', 'hello']);
   });
 
   it('evicts the cache when it grows too large', () => {

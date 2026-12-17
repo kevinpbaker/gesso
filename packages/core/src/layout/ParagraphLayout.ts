@@ -179,23 +179,21 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
     const fits = paragraph.whole <= available + FIT_EPSILON;
     const width = fits ? Infinity : available;
     if (paragraph.cached !== undefined) {
-      // Broken once per width, relative to the line's own start, and
-      // moved to where the line sits in this text.
-      const key = unwrapped ? -1 : available;
-      let relative = paragraph.cached.lines.get(key);
-      if (relative === undefined) {
-        relative = breakHardLine(
-          paragraph.cached.text,
-          paragraph.segments,
-          width,
-          unwrapped,
-          splitsWide(wrap),
-          measure
-        );
-        if (paragraph.cached.lines.size >= WIDTHS_PER_LINE) {
-          paragraph.cached.lines.clear();
+      // Broken once per run of widths that break it alike, relative to
+      // the line's own start, and moved to where the line sits in this
+      // text. At the start of it the lines are handed out as they are:
+      // a paragraph's lines are never written to.
+      const cached = paragraph.cached;
+      const relative = unwrapped
+        ? (cached.unwrapped ??= oneLine(cached.text, cached.text.length, measure))
+        : fits
+          ? (cached.fitting ??= oneLine(cached.text, cached.segments.at(-1)?.end ?? 0, measure))
+          : brokenLines(cached, available, splitsWide(wrap), measure);
+      if (paragraph.start === 0) {
+        for (const line of relative) {
+          lines.push(line);
         }
-        paragraph.cached.lines.set(key, relative);
+        continue;
       }
       for (const line of relative) {
         lines.push({
@@ -216,6 +214,7 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
         paragraph.text,
         paragraph.start,
         paragraph.segments,
+        advancesOf(paragraph.text, paragraph.start, paragraph.segments, measure, spanned),
         width,
         splitsWide(wrap),
         measure,
@@ -278,9 +277,27 @@ interface HardLine {
   readonly segments: TextSegment[];
   readonly maxContentWidth: number;
   readonly minContentWidth: number;
-  /** Lines with offsets relative to the hard line's start, by the width they were broken at (-1 when unwrapped). */
-  readonly lines: Map<number, readonly TextLine[]>;
+  /** Its one line where nothing wraps, blanks at the end and all; undefined until asked for. */
+  unwrapped: readonly TextLine[] | undefined;
+  /** Its one line where it fits whole, and the blanks at its end hang; undefined until asked for. */
+  fitting: readonly TextLine[] | undefined;
+  /** Its pieces' widths (`advancesOf`), from the second way it is broken; see `brokenLines`. */
+  advances: readonly number[] | undefined;
+  /** How it was broken where it did not fit, the latest last, at most `BREAKINGS_PER_LINE`. */
+  breakings: readonly Breaking[];
 }
+
+/** A hard line's lines, with offsets relative to its start, and the widths that break it so; see `breaksAlike`. */
+interface Breaking {
+  readonly lines: readonly TextLine[];
+  /** The width it was broken at. */
+  readonly width: number;
+  /** The widest line that was let grow, and the narrowest one that was refused. */
+  readonly widestTaken: number;
+  readonly narrowestRefused: number;
+}
+
+const NO_BREAKINGS: readonly Breaking[] = [];
 
 /**
  * How much a measurer's hard-line memo holds before the least recently
@@ -299,8 +316,8 @@ interface HardLine {
  */
 const HARD_LINE_ENTRIES = 20_000;
 const HARD_LINE_TEXT = 1 << 20;
-/** Widths a hard line keeps its breaking for: a resize sweeps through many, an edit asks for one. */
-const WIDTHS_PER_LINE = 4;
+/** Breakings a hard line keeps: a resize goes through many, an edit asks for one. */
+const BREAKINGS_PER_LINE = 4;
 
 /**
  * Per measurer, because a measurer is what a width is a width under:
@@ -395,7 +412,10 @@ function hardLine(memo: HardLineMemo, style: string, text: string, wrap: TextWra
     segments,
     maxContentWidth: measure(own, 0, own.length),
     minContentWidth: widestUnit(own, 0, segments, wrap, measure),
-    lines: new Map()
+    unwrapped: undefined,
+    fitting: undefined,
+    advances: undefined,
+    breakings: NO_BREAKINGS
   };
   memo.set(key, entry);
   return entry;
@@ -455,26 +475,66 @@ function widestUnit(
   return widest;
 }
 
-/** Breaks one hard line on its own, as if it were the whole text. */
-function breakHardLine(
-  text: string,
-  segments: readonly TextSegment[],
-  available: number,
-  unwrapped: boolean,
-  splitWide: boolean,
-  measure: Measure
-): TextLine[] {
+/** A hard line drawn as one line, up to `end`. */
+function oneLine(text: string, end: number, measure: Measure): TextLine[] {
   const lines: TextLine[] = [];
-  if (unwrapped) {
-    pushLine(text, text, 0, 0, text.length, measure, undefined, lines);
-  } else {
-    breakGreedy(text, text, 0, segments, available, splitWide, measure, undefined, lines);
+  pushLine(text, text, 0, 0, end, measure, undefined, lines);
+  return lines;
+}
+
+/**
+ * The lines of a hard line that does not fit, broken on its own as if
+ * it were the whole text, or remembered from a width that breaks it
+ * alike.
+ *
+ * Its pieces' widths are kept with it. They depend on its text and
+ * font alone, as its own width does, and asking the measurer for each
+ * at every step of a dragged window edge, under a key made of the font
+ * and the piece, was a quarter of what the step spent on long text. They
+ * are kept from the second way it is broken: text that is laid out at
+ * one width, which is most of it, does not hold 16 bytes a word for a
+ * resize that never comes.
+ */
+function brokenLines(line: HardLine, available: number, splitWide: boolean, measure: Measure): readonly TextLine[] {
+  for (const breaking of line.breakings) {
+    if (breaksAlike(breaking, available)) {
+      return breaking.lines;
+    }
   }
+  const { text, segments } = line;
+  const advances = line.advances ?? advancesOf(text, 0, segments, measure, undefined);
+  if (line.breakings.length > 0) {
+    line.advances = advances;
+  }
+  const lines: TextLine[] = [];
+  const taken = breakGreedy(text, text, 0, segments, advances, available, splitWide, measure, undefined, lines);
   if (lines.length === 0) {
-    // A blank or all-space paragraph still occupies a line.
+    // An all-space line wider than the box still occupies a line.
     lines.push({ start: 0, end: 0, text: '', width: 0 });
   }
+  // A new array each time, no longer than it has to be: most hard lines only ever have the one.
+  line.breakings = [
+    ...line.breakings.slice(1 - BREAKINGS_PER_LINE),
+    { lines, width: available, widestTaken: taken.widest, narrowestRefused: taken.refused }
+  ];
   return lines;
+}
+
+/**
+ * Whether a hard line broken before is broken the same at `width`.
+ *
+ * Breaking asks one thing of the width: whether a line that could grow
+ * by a piece still fits. The answers are the same at any width that
+ * the widest line let grow still fits and the narrowest one refused
+ * still does not, and the same answers are the same lines. They are
+ * asked again here exactly as `breakGreedy` asked them, so there is no
+ * rounding between the two at either end.
+ */
+function breaksAlike(breaking: Breaking, width: number): boolean {
+  return (
+    breaking.width === width ||
+    (breaking.widestTaken <= width + FIT_EPSILON && !(breaking.narrowestRefused <= width + FIT_EPSILON))
+  );
 }
 
 /** Metrics for measurers that cannot ask the platform for them. */
@@ -572,6 +632,56 @@ function halfLeading(lineHeight: number, metrics: FontMetrics): number {
 // ---------------------------------------------------------------------------
 
 /**
+ * What breaking a hard line adds up: for each segment, the width of the
+ * blanks before it (from the segment before, or from the start) and
+ * then its own, in one flat array.
+ */
+function advancesOf(
+  paragraph: string,
+  offset: number,
+  segments: readonly TextSegment[],
+  measure: Measure,
+  spanned: SpannedRuns | undefined
+): number[] {
+  // One space is one measurement for a paragraph in one font, and one
+  // per blank for a paragraph whose runs may space differently.
+  const spaceWidth = spanned === undefined ? measure(' ', offset, offset) : 0;
+  const blanks = (from: number, to: number): number => {
+    let width = 0;
+    for (let i = from; i < to; i++) {
+      const blank = paragraph.charCodeAt(i) === IDEOGRAPHIC_SPACE ? '　' : ' ';
+      if (spanned !== undefined) {
+        width += spanned.hiddenAt(offset + i) ? 0 : spanned.widthOf(blank, offset + i);
+      } else if (blank === ' ') {
+        width += spaceWidth;
+      } else {
+        width += measure(blank, offset + i, offset + i);
+      }
+    }
+    return width;
+  };
+  const advances = new Array<number>(segments.length * 2);
+  let end = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i];
+    advances[2 * i] = blanks(end, segment.start);
+    advances[2 * i + 1] = measure(
+      paragraph.slice(segment.start, segment.end),
+      offset + segment.start,
+      offset + segment.end
+    );
+    end = segment.end;
+  }
+  return advances;
+}
+
+/** The widest line `breakGreedy` let grow by a segment, and the narrowest it refused; see `breaksAlike`. */
+interface Taken {
+  readonly widest: number;
+  readonly refused: number;
+}
+
+/**
  * Greedy first-fit: append segments while they fit, otherwise start a
  * new line with the segment. The first segment on a line always goes
  * on it, so an oversized segment overflows rather than vanishing.
@@ -596,61 +706,51 @@ function breakGreedy(
   paragraph: string,
   offset: number,
   segments: readonly TextSegment[],
+  advances: readonly number[],
   available: number,
   splitWide: boolean,
   measure: Measure,
   spanned: SpannedRuns | undefined,
   out: TextLine[]
-): void {
-  // One space is one measurement for a paragraph in one font, and one
-  // per blank for a paragraph whose runs may space differently.
-  const spaceWidth = spanned === undefined ? measure(' ', offset, offset) : 0;
-  const blanks = (from: number, to: number): number => {
-    let width = 0;
-    for (let i = from; i < to; i++) {
-      const blank = paragraph.charCodeAt(i) === IDEOGRAPHIC_SPACE ? '　' : ' ';
-      if (spanned !== undefined) {
-        width += spanned.hiddenAt(offset + i) ? 0 : spanned.widthOf(blank, offset + i);
-      } else if (blank === ' ') {
-        width += spaceWidth;
-      } else {
-        width += measure(blank, offset + i, offset + i);
-      }
-    }
-    return width;
-  };
+): Taken {
   let lineStart = -1;
   let lineEnd = -1;
   let lineWidth = 0;
-  let firstLine = true;
+  let widest = 0;
+  let refused = Infinity;
 
-  for (const segment of segments) {
-    const segmentWidth = measure(
-      paragraph.slice(segment.start, segment.end),
-      offset + segment.start,
-      offset + segment.end
-    );
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i];
+    const segmentWidth = advances[2 * i + 1];
     if (lineStart < 0) {
-      lineStart = firstLine ? 0 : segment.start;
+      lineStart = 0;
       lineEnd = segment.end;
-      lineWidth = blanks(lineStart, segment.start) + segmentWidth;
+      lineWidth = advances[2 * i] + segmentWidth;
     } else {
-      const candidate = lineWidth + blanks(lineEnd, segment.start) + segmentWidth;
+      const candidate = lineWidth + advances[2 * i] + segmentWidth;
       if (candidate <= available + FIT_EPSILON) {
+        widest = Math.max(widest, candidate);
         lineEnd = segment.end;
         lineWidth = candidate;
         continue;
       }
+      refused = Math.min(refused, candidate);
       pushLine(source, paragraph, offset, lineStart, lineEnd, measure, spanned, out);
-      firstLine = false;
       lineStart = segment.start;
       lineEnd = segment.end;
       lineWidth = segmentWidth;
     }
-    if (!splitWide || lineWidth <= available + FIT_EPSILON) {
+    if (!splitWide) {
       continue;
     }
-    // The segment starts this line and does not fit it: break it between its clusters.
+    if (lineWidth <= available + FIT_EPSILON) {
+      widest = Math.max(widest, lineWidth);
+      continue;
+    }
+    // The segment starts this line and does not fit it: break it
+    // between its clusters. How many fit is asked of other sums than
+    // the ones kept track of here, so these lines are for this width.
+    widest = Infinity;
     const lead = lineWidth - segmentWidth;
     const clusters = clusterBoundaries(paragraph.slice(segment.start, segment.end)).map(at => segment.start + at);
     let from = 0;
@@ -680,7 +780,6 @@ function breakGreedy(
         break;
       }
       pushLine(source, paragraph, offset, lineStart, clusters[to], measure, spanned, out);
-      firstLine = false;
       lineStart = clusters[to];
       from = to;
       room = available;
@@ -690,6 +789,7 @@ function breakGreedy(
   if (lineStart >= 0) {
     pushLine(source, paragraph, offset, lineStart, lineEnd, measure, spanned, out);
   }
+  return { widest, refused };
 }
 
 function pushLine(
