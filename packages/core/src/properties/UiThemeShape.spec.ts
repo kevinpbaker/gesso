@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { defaultShapes, type UiShapeName } from '../environment/UiShapes';
 import { lightTheme, themesEqual } from '../environment/UiTheme';
@@ -62,11 +62,21 @@ describe('theme shape tokens', () => {
     });
   });
 
-  it('draws square for a name the scale does not carry', () => {
-    // The quiet failure `resolveColorValue` already chose for a colour
-    // name nothing matches: a theme missing a step must not take the
-    // frame down.
-    expect(resolveBorderRadiusValue(themedNode(), 'nonesuch' as UiShapeName)).toEqual(uniform(0));
+  it('draws square for a name the scale does not carry, and says so once a name', () => {
+    // What `resolveColorValue` does for a colour name nothing matches: a
+    // theme missing a step must not take the frame down, but it is said.
+    // Before, borderRadius="chip" (a text style's name) drew square with
+    // no word, and only the project's type check refused it.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(resolveBorderRadiusValue(themedNode(), 'nonesuch' as UiShapeName)).toEqual(uniform(0));
+      expect(resolveBorderRadiusValue(themedNode(), 'nonesuch' as UiShapeName)).toEqual(uniform(0));
+      expect(warn.mock.calls).toEqual([
+        ["Gesso: the radius 'nonesuch' is not a step of the theme's shape scale, so the corners are drawn square."]
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('reaches the paint state through resolvePaintState', () => {

@@ -37,17 +37,39 @@ function themeRadiusFor(node: UiNode, value: string): number | undefined {
  * this one is free and `padding` is a separate question.
  *
  * A name the scale does not carry resolves to no radius, and the
- * element draws square. That is the quiet failure `resolveColorValue`
- * already chose for a colour name nothing matches: a misspelling is a
- * compile error when the name was declared, and a theme that simply
- * lacks the step should not take the frame down.
+ * element draws square, with a warning once a name: what
+ * `resolveColorValue` does for a colour name nothing matches. A
+ * misspelling is a compile error when the name was declared, but a
+ * board draws code its type check has not seen, and a theme that
+ * simply lacks the step should not take the frame down.
  */
 export function resolveBorderRadiusValue(node: UiNode, value: UiBorderRadiusValue | undefined): UiBorderRadius {
   if (typeof value === 'string') {
     const named = themeRadiusFor(node, value);
-    return named === undefined ? normalizeBorderRadius(undefined) : borderRadius(Math.max(0, named));
+    if (named === undefined) {
+      warnUnknownRadius(value);
+      return normalizeBorderRadius(undefined);
+    }
+    return borderRadius(Math.max(0, named));
   }
   return normalizeBorderRadius(value);
+}
+
+const warned = new Set<string>();
+
+/**
+ * A radius that names no step draws square; this says so, once a name,
+ * as `resolveColorValue` does for a colour. It can only be known here,
+ * against the node's theme: a theme may add steps of its own.
+ */
+function warnUnknownRadius(name: string): void {
+  if (warned.has(name)) {
+    return;
+  }
+  warned.add(name);
+  console.warn(
+    `Gesso: the radius '${name}' is not a step of the theme's shape scale, so the corners are drawn square.`
+  );
 }
 
 /** A step of the shape scale the node inherits, for defaults that follow the theme. */

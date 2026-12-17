@@ -147,6 +147,38 @@ describe('renderFrame', () => {
     await new Promise(resolve => setTimeout(resolve, 500));
   });
 
+  it('names a picture that failed, with why, beside one that landed', async () => {
+    const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;
+    // A failed picture draws its placeholder, a grey box: before, the frame
+    // said nothing, and a compare against it reported the hole as a change.
+    const resolver: ImageResolver = {
+      resolve: source =>
+        source === 'nav.svg.png'
+          ? Promise.reject(new Error('Fetching nav.svg.png failed with 503 Service Unavailable.'))
+          : Promise.resolve(bitmap),
+      release: () => {},
+      dispose: () => {}
+    };
+    const { createCanvas } = canvases();
+    const frame = await renderFrame(
+      Box(
+        { width: 40, height: 10 },
+        Box({ width: 10, height: 10, modifiers: [imageSource({ resolver, source: 'nav.svg.png' })] }),
+        Box({ width: 10, height: 10, modifiers: [imageSource({ resolver, source: 'logo.png' })] })
+      ),
+      {
+        width: 100,
+        settleMs: 100,
+        createCanvas: (width, height) =>
+          Object.assign(createCanvas(width, height), {
+            convertToBlob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+          })
+      }
+    );
+    expect(frame.failed).toEqual(['Fetching nav.svg.png failed with 503 Service Unavailable.']);
+    expect(frame.unloaded).toEqual([]);
+  });
+
   it('lays the tree out on its first frame, not once more as the runtime is made', async () => {
     const { createCanvas } = canvases();
     // `layout` is the cold mount pass; a frame lays out through `layoutForFrame`.

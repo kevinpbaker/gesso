@@ -743,6 +743,7 @@ interface RenderedFrame {
   readonly blank: boolean;
   readonly errors: readonly string[];
   readonly unloaded: readonly string[];
+  readonly failed: readonly string[];
 }
 declare function renderFrame(root: FrameworkChild, options: RenderFrameOptions): Promise<RenderedFrame>;
 interface RenderRequest {

@@ -241,6 +241,13 @@ export interface RenderedFrame {
    * when every one landed or failed.
    */
   readonly unloaded: readonly string[];
+  /**
+   * Why each picture or SVG file of this frame that did not load failed,
+   * as its node's `srcFailed` says it: every source it was given, and
+   * why each did not load. Each is drawn as its placeholder, a box that
+   * looks like a picture still on its way. Empty when none failed.
+   */
+  readonly failed: readonly string[];
 }
 
 export async function renderFrame(root: FrameworkChild, options: RenderFrameOptions): Promise<RenderedFrame> {
@@ -336,6 +343,23 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       return [...mediaLoadingNodes()].filter(own).map(node => mediaLoadingSource(node) ?? node.id);
     };
     let unloaded: string[] = [];
+    /** Each of this frame's nodes whose every picture source failed: what its `srcFailed` says. */
+    const ownFailed = (): string[] => {
+      graphRoot ??= topOf(runtime.layoutRoot());
+      const found: string[] = [];
+      const walk = (node: UiNode): void => {
+        const failed = node.getProperty<string>('srcFailed');
+        if (typeof failed === 'string' && failed !== '') {
+          found.push(failed);
+        }
+        for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+          walk(child);
+        }
+      };
+      walk(graphRoot);
+      return found;
+    };
+    let failed: string[] = [];
     const settle = async () => {
       const started = Date.now();
       const settleMs = options.settleMs ?? 2000;
@@ -380,6 +404,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
         throw new Error(`The frame threw while it was drawn:\n${failure}`);
       }
       unloaded = ownLoading();
+      failed = ownFailed();
     };
     await settle();
 
@@ -424,7 +449,8 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
         empty,
         blank: false,
         errors,
-        unloaded
+        unloaded,
+        failed
       };
     }
     const blob = await canvas.convertToBlob({ type: 'image/png' });
@@ -437,7 +463,8 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       empty,
       blank: oneColour(canvas, width * scale, height * scale),
       errors,
-      unloaded
+      unloaded,
+      failed
     };
   } finally {
     runtime.dispose();
