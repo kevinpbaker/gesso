@@ -80,7 +80,7 @@ canvas while it scrolls, and islands are checked in Chrome only so far.
 Every claim on the [landing page](/) is produced by a script in the
 repository, and the table there links each figure to its script. The
 honest limits are on [What Gesso is](/guide/what-is-gesso#before-you-build-on-it):
-Chrome is the extent of the evidence, no screen reader has been run
-against it, and the three desktop webviews have not run this code. Read
+Firefox and Safari are checked less than Chrome, no screen reader has
+been run against it, and Windows desktop has not run this code. Read
 those before you decide, because they are the part a landing page would
 leave out.

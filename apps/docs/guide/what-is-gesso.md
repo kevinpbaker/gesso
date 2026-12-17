@@ -140,22 +140,30 @@ and a lot of frames.
 
 Gesso is young. This is what that means where it would touch you.
 
-- **It has run in Chrome.** Chrome and other Chromium browsers are the
-  extent of the evidence. Anywhere else is untested rather than
-  unsupported, which is a different thing but not a comfortable one.
-- **Canvas2D is the default**, and it works wherever a canvas does.
-  WebGPU is used where the browser offers it and skipped where it does
-  not, so nothing depends on having it.
+- **Chrome has the most evidence.** Nearly every browser check runs
+  there. Firefox and Safari have one of their own,
+  `pnpm check:browsers`: every playground route mounts and paints, the
+  browser's accessibility engine names the controls, and real clicks and
+  keys arrive. Firefox runs it on every push. Safari runs it by hand, on
+  a Mac, so it can fall behind. Neither is compared with Chrome pixel by
+  pixel, and no script runs on a real phone.
+- **WebGPU draws where the browser offers it**, and Canvas2D draws
+  everywhere else, so nothing depends on having a GPU path.
+  [Canvas2D and WebGPU](/rendering/canvas2d-and-webgpu) has how the
+  choice is made.
 - **No screen reader has been sat in front of it.** What your components
   emit does reach the platform's accessibility layer as real elements
-  with roles, states and actions, and `docs/accessibility/` holds a
-  report per example route of what it will find there. Whether VoiceOver
-  or NVDA announces a screen _well_ is a question only a person with one
-  can answer, and nobody has.
-- **Desktop webviews are untested.** Running this on macOS, Windows and
-  Linux means WKWebView, WebView2 and WebKitGTK: three IME
-  implementations, three font stacks, three ideas about device pixel
-  ratio. None of them has run this code.
+  with roles, states and actions, and `apps/playground/accessibility/`
+  holds reports, for three example routes, of what it will find there.
+  Whether VoiceOver or NVDA announces a screen _well_ is a question only
+  a person with one can answer, and nobody has.
+- **Desktop runs on macOS and Linux, not yet on Windows.** Gesso
+  applications have run in WKWebView on an Apple-silicon Mac and in
+  WebKitGTK on Linux. WebView2 has not run this code. Each webview has
+  its own IME, fonts and idea of device pixel ratio, and no desktop
+  webview is checked in CI. [Gesso on
+  Electrobun](/structure/gesso-on-electrobun) lists what has been seen
+  working in each.
 
 ## Next
 

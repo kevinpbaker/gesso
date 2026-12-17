@@ -483,8 +483,9 @@ ApplicationMenu.setApplicationMenu(standardMenu('My App'));
 An application's own menus go in its second argument, between Edit and
 Window.
 
-Only Linux and WebKitGTK have been run at all, which is the honest
-statement of the whole platform surface and is repeated under Limits.
+Linux and macOS have been run, and Windows has not. [What works on which
+engine](/structure/gesso-on-electrobun#what-works-on-which-engine) is the
+whole list, and Limits below repeats the gap.
 
 ## Routing without an address bar
 
