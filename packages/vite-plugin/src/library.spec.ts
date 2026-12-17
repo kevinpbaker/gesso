@@ -29,7 +29,10 @@ describe('openCatalog', () => {
     } finally {
       catalog!.dispose();
     }
-  });
+    // Real work, and CPU-bound: TypeScript's checker starts, builds a program of some 600 files (the
+    // components package reaches gesso-core's and gesso-framework's sources through its workspace links)
+    // and describes 70 components. Under 0.8 s alone; past 5 s with every core busy with the rest of the suite.
+  }, 30_000);
 });
 
 describe('a project whose own tsconfig goes while the catalog is open', () => {

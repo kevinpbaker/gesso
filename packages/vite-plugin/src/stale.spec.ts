@@ -171,7 +171,9 @@ describe('the catalog after a change', () => {
     expect(await after({ 'tsconfig.json': tsconfig({ strict: false }) })).toEqual(all);
     catalog.invalidate();
     expect(await after({})).toEqual(all);
-  });
+    // Each of the four reads the project again whole, and checks it against a checker started afresh
+    // (`open`): eight programs, about 1.5 s alone, more with every core busy with the rest of the suite.
+  }, 30_000);
 
   it('starts again when a change comes while it reads', async () => {
     catalog.invalidate();

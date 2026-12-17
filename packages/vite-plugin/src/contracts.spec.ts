@@ -484,6 +484,49 @@ describe('a contract, read by the checker', () => {
     expect(taken.every(snapshot => snapshot.isDisposed())).toBe(true);
   });
 
+  it('reads components file after file on one program: a file it was not told changed is not read again', () => {
+    // Told every file it opened had changed, the checker built its program again for each one: a catalog of
+    // a hundred components spent a second on it, and over five under a loaded machine.
+    const changes: unknown[] = [];
+    class Counted extends ts.API {
+      override updateSnapshot(params?: Parameters<ts.API['updateSnapshot']>[0]): ts.Snapshot {
+        const files = params?.fileChanges as { changed?: string[]; created?: string[]; deleted?: string[] } | undefined;
+        if (
+          files !== undefined &&
+          !Array.isArray(files) &&
+          [...(files.changed ?? []), ...(files.created ?? []), ...(files.deleted ?? [])].length > 0
+        ) {
+          changes.push(files);
+        }
+        return super.updateSnapshot(params);
+      }
+    }
+    const counted = new ContractReader({ ...ts, API: Counted } as typeof ts, dir, memory);
+    try {
+      for (const file of ['library.ts', 'controls.ts', 'counterView.ts', 'library.ts']) {
+        counted.readComponents(`${dir}/${file}`);
+      }
+      expect(changes).toEqual([]);
+      // Told, it reads the edit.
+      files.set(
+        `${dir}/controls.ts`,
+        CONTROLS.replace(
+          '  /** The word on it. */\n  label: string;',
+          '  /** The word on it. */\n  label: string;\n  hint?: string;'
+        )
+      );
+      counted.invalidate(`${dir}/controls.ts`);
+      const pill = counted.readComponents(`${dir}/library.ts`).components.get('Pill')!.inputs as {
+        properties: Record<string, unknown>;
+      };
+      expect(Object.keys(pill.properties)).toContain('hint');
+      expect(changes).toHaveLength(1);
+    } finally {
+      files.set(`${dir}/controls.ts`, CONTROLS);
+      counted.close();
+    }
+  });
+
   it('sees an edit once it is told the file changed', () => {
     const file = `${dir}/counter.ts`;
     files.set(file, LEGACY.replace('dark: boolean;', 'dark: boolean;\n  label: string;'));

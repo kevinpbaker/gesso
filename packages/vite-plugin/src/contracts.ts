@@ -364,6 +364,12 @@ export class ContractReader {
 
   /** Every channel `file` exports, described. */
   read(file: string): ContractReading {
+    // Read as Vite transforms the file: what is transformed may be what
+    // changed, before the watcher has said so. A component is read only
+    // through `invalidate`; told every file it opened had changed, the
+    // checker built its program again for each, and a catalog of a
+    // hundred components took seconds.
+    this.changed.add(file);
     const opened = this.open(file);
     if (typeof opened === 'string') {
       return { channels: new Map(), warnings: [opened] };
@@ -545,7 +551,6 @@ export class ContractReader {
     file: string,
     preferred?: string
   ): { checker: TsApi.Checker; exports: readonly TsApi.Symbol[] } | string {
-    this.changed.add(file);
     let snapshot = this.snapshot(preferred === undefined ? {} : { openProjects: [preferred] });
     let config =
       preferred !== undefined && snapshot.getProject(preferred)?.program.getSourceFile(file) !== undefined
