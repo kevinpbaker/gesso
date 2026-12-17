@@ -324,6 +324,43 @@ describe('what a change in meaning walks', () => {
     agreesWithAFullBuild(mounted);
   });
 
+  it('describes a grid and not its cells when another cell is active', () => {
+    const cells: UiNode[] = [];
+    const active = new BehaviorSubject<UiNode | null>(null);
+    const label = new BehaviorSubject('Sheet');
+    const disabled = new BehaviorSubject(false);
+    const mounted = mountRuntime(
+      Box(
+        { role: 'grid', label, activeDescendant: active, disabled },
+        ...Array.from({ length: 10 }, (_, row) =>
+          Box(
+            { role: 'row' },
+            ...Array.from({ length: 10 }, (_, column) =>
+              Box({
+                role: 'gridcell',
+                label: `${row}, ${column}`,
+                ref: (node: UiNode | null) => void (node !== null && cells.push(node))
+              })
+            )
+          )
+        )
+      ),
+      { onCreate: runtime => runtime.onSemantics(() => {}) }
+    );
+    mounted.frame(0);
+    const grid = [...mounted.runtime.semanticsTree().values()].find(record => record.role === 'grid')!;
+
+    expect(describedDuring(mounted, () => active.next(cells[42]!))).toEqual([grid.id]);
+    expect(mounted.runtime.semanticsTree().get(grid.id)!.activeDescendant).toBe(cells[42]!.id);
+    agreesWithAFullBuild(mounted);
+
+    expect(describedDuring(mounted, () => label.next('Ledger'))).toEqual([grid.id]);
+    agreesWithAFullBuild(mounted);
+    // Every cell in a disabled grid says that it is.
+    expect(describedDuring(mounted, () => disabled.next(true))).toHaveLength(111);
+    agreesWithAFullBuild(mounted);
+  });
+
   it('agrees with a full build across a run of unrelated changes', () => {
     const a = new BehaviorSubject('a1');
     const b = new BehaviorSubject('b1');

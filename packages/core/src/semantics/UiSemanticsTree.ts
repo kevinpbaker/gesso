@@ -429,7 +429,7 @@ function walk(
       }
       return;
     }
-    const below = afresh || reuse?.meaning.has(node) === true;
+    const below = afresh || (reuse?.meaning.has(node) === true && !saysTheSameBelow(node, record, reuse));
     memory?.described.add(node);
     if (node !== root) {
       note(parent, record.id, record.index);
@@ -501,6 +501,20 @@ function walk(
 
   visit(root, rootParent, rootInert, false);
   return records;
+}
+
+/**
+ * Whether a record that changed says the same about what is under it, so
+ * that the records there stand: a grid whose active cell moved, or a
+ * field whose value did. What reaches down is the role, which can have
+ * kept everything inside from being looked at, and being disabled, which
+ * every record inside repeats. So does the language, but a new one marks
+ * each node it reaches; and whose name a text is, which the label can
+ * change, is asked anew of every child of a node that is described.
+ */
+function saysTheSameBelow(node: UiNode, record: UiSemanticsRecord, reuse: SemanticsReuse): boolean {
+  const before = reuse.previous.get(node.id);
+  return before !== undefined && before.role === record.role && before.disabled === record.disabled;
 }
 
 /** A node's language for its record: inherited, and absent where it is the page's. */
