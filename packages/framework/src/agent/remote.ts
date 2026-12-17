@@ -27,8 +27,7 @@ import {
  * the end that faces the agent, so nothing in a worker parses JSON-RPC.
  */
 
-/** The port key a thread answers with its agent surface. */
-export const AGENT_PORT = 'gesso:agent';
+export { AGENT_PORT } from './port';
 
 /** What crosses an agent port, page to worker. */
 export type AgentPortRequest =
@@ -60,6 +59,18 @@ export type AgentPortConfirm =
  * application, shows its question to nobody.
  */
 export type AgentPortAsking = { asking: number; question: AgentConfirmation } | { asked: number };
+
+/**
+ * News going the other way: the thread took the port and is loading the
+ * code that answers it, and then that it has. What was asked meanwhile
+ * waits in the port, in order. Without this, a listing asked over a slow
+ * network would be given up on as a thread with nothing to offer, and
+ * WebMCP, which lists once, would offer no tools for as long as the page
+ * is open.
+ */
+export interface AgentPortStarting {
+  starting: boolean;
+}
 
 /** How a thread asks the person, wherever the person is. */
 export type AgentConfirm = (request: AgentConfirmation) => AgentConfirmResult;
@@ -166,7 +177,9 @@ function answer(surface: AgentSurfaceLike, request: AgentPortRequest): unknown {
  * as a thread with nothing to offer: a worker that serves no channels
  * never installs the answering side, and an agent asking the whole
  * application should hear about the threads that do rather than wait
- * on one that does not.
+ * on one that does not. A thread that says it is still loading
+ * (`AgentPortStarting`) has something to offer, so until it has loaded
+ * every request is given as long as a call, `callTimeoutMs`.
  *
  * `onAsking` is told when the thread at the other end puts a question
  * to the person on its own screen, and the function it returns is
@@ -186,8 +199,21 @@ export function remoteSurface(
   /** How long each tool listed says it may wait, for the calls of it. */
   const waits = new Map<string, number>();
   let next = 1;
-  const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+  const pending = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void; wait: () => void }
+  >();
+  /** Whether the far end is loading the code that answers; see `AgentPortStarting`. */
+  let starting = false;
   port.onmessage = event => {
+    const state = event.data as AgentPortStarting;
+    if (state !== null && typeof state === 'object' && 'starting' in state) {
+      starting = state.starting;
+      for (const waiting of pending.values()) {
+        waiting.wait();
+      }
+      return;
+    }
     const news = event.data as AgentPortAsking;
     if (news !== null && typeof news === 'object' && 'asking' in news) {
       onScreen.set(news.asking, options.onAsking?.(news.question));
@@ -230,11 +256,20 @@ export function remoteSurface(
   const ask = <T>(request: Unsent<AgentPortRequest>, fallback: T, timeout = timeoutMs): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const id = next++;
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        resolve(fallback);
-      }, timeout);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const wait = () => {
+        clearTimeout(timer);
+        timer = setTimeout(
+          () => {
+            pending.delete(id);
+            resolve(fallback);
+          },
+          starting ? Math.max(timeout, callTimeoutMs) : timeout
+        );
+      };
+      wait();
       pending.set(id, {
+        wait,
         resolve: value => {
           clearTimeout(timer);
           resolve(value as T);

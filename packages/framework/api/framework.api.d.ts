@@ -3421,7 +3421,8 @@ declare class RenderWorkerApp {
   private loadModule;
   private readonly agentTools;
   private agentConfirm;
-  private readonly errorsNote;
+  private errorsNote;
+  private loadAgentTools;
   private agentNote;
   private readonly recentErrors;
   private errorCount;
@@ -3453,6 +3454,7 @@ declare class RenderWorkerApp {
   useFonts(families: readonly FontFamilyDeclaration[]): this;
   receive(message: ShellToRuntimeMessage): void;
   private serveAgent;
+  private agentParts;
   private setConsoleForwarding;
   private postFrames;
   private dispatch;

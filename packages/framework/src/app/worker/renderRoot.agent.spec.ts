@@ -5,8 +5,11 @@ import { Box, Column, Text, type CanvasHost } from 'gesso-core';
 import { createComponent } from '../../createComponent';
 import { defineChannel } from '../../channel/ChannelToken';
 import { serveChannels, serve } from '../../channel/serveChannels';
-import { AGENT_PORT, remoteSurface } from '../../agent/remote';
+import { resultText } from '../../agent/AgentSurface';
+import { AGENT_PORT, remoteSurface, type AgentPortRequest } from '../../agent/remote';
 import { portHandle } from '../../worker/WorkerPorts';
+import { serveApplicationAgent } from '../../agent/app';
+import * as agentTools from './agentTools';
 import { RenderWorkerApp } from './renderRoot';
 import type { ShellToRuntimeMessage } from './RenderWorkerProtocol';
 
@@ -206,5 +209,182 @@ describe('an application whose code throws as it loads', () => {
 
     app.reload(() => Box({ width: 20, height: 10 }));
     expect(text(await agent.call('ui_snapshot', {}))).not.toContain('threw');
+  });
+});
+
+/** A small seeded random: the same runs every time. */
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1103515245 + 12345) & 0x7fffffff;
+    return state / 0x7fffffff;
+  };
+}
+
+/** How `RenderWorkerApp` gets its agent code, which a spec replaces to load slowly or not at all. */
+interface AgentLoading {
+  loadAgentTools: () => Promise<typeof import('./agentTools')>;
+  agentParts(tools: typeof import('./agentTools')): Parameters<typeof serveApplicationAgent>[1];
+}
+
+describe("the agent's code, loaded when one connects", () => {
+  function counting() {
+    const { host, send, open } = fakeGlobal();
+    const posted: { type: string; message?: string }[] = [];
+    host.postMessage = ((message: { type: string }) => posted.push(message)) as never;
+    const count = new BehaviorSubject(0);
+    /** What each command was sent with, in the order they ran. */
+    const ran: number[] = [];
+    const app = new RenderWorkerApp(
+      createComponent(() => Box({ width: 10, height: 10 })),
+      host as never
+    ).useChannel(Counter, {
+      source: {
+        view: { count },
+        commands: {
+          add: (by: number) => {
+            ran.push(by);
+            count.next(count.value + by);
+          }
+        }
+      }
+    });
+    const start = () =>
+      send({ type: 'init', canvas: mockCanvas() as unknown as OffscreenCanvas, width: 400, height: 300, dpr: 1 });
+    start();
+    return { app: app as unknown as AgentLoading, start, open, posted, ran };
+  }
+
+  /**
+   * Every answer a port gives to `requests`, by id, once all are
+   * answered. By id, because two commands in flight at once are each
+   * answered when the view goes quiet, and which of them sees that first
+   * is down to their timers, loaded or not.
+   */
+  function answersOf(port: MessagePort, requests: readonly AgentPortRequest[], at: (index: number) => Promise<void>) {
+    return new Promise<unknown[]>(resolve => {
+      const answers: { id: number }[] = [];
+      port.onmessage = event => {
+        if (typeof event.data.id !== 'number') return;
+        answers.push(event.data);
+        if (answers.length === requests.length) resolve(answers.sort((a, b) => a.id - b.id));
+      };
+      void (async () => {
+        for (const [index, request] of requests.entries()) {
+          await at(index);
+          port.postMessage(request);
+        }
+      })();
+    });
+  }
+
+  const turn = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  it('is not loaded until an agent connects, and then once for each port', () => {
+    const { app, start, open } = counting();
+    const load = vi.fn(app.loadAgentTools);
+    app.loadAgentTools = load;
+    start();
+    open('something else').close();
+    expect(load).not.toHaveBeenCalled();
+    open(AGENT_PORT);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs what arrives as it loads, in order, and answers it as a worker that had it from the start does', async () => {
+    const next = random(17);
+    for (let run = 0; run < 40; run++) {
+      const requests = Array.from({ length: 1 + Math.floor(next() * 8) }, (_, index): AgentPortRequest => {
+        const id = index + 1;
+        const pick = next();
+        if (pick < 0.2) return { id, op: 'tools' };
+        if (pick < 0.35) return { id, op: 'resources' };
+        if (pick < 0.5) return { id, op: 'read', uri: 'gesso://counter/view' };
+        if (pick < 0.6) return { id, op: 'call', name: 'counter_fly', args: {} };
+        return { id, op: 'call', name: 'counter_add', args: { arguments: [1 + Math.floor(next() * 9)] } };
+      });
+      // Some before the load ends, some after: the load lands between two of them, or before or after them all.
+      const loadsAt = Math.floor(next() * (requests.length + 1));
+
+      const late = counting();
+      let loaded = () => {};
+      late.app.loadAgentTools = () =>
+        new Promise(resolve => {
+          loaded = () => resolve(agentTools);
+        });
+      const lateAnswers = answersOf(late.open(AGENT_PORT), requests, async index => {
+        if (index === loadsAt) loaded();
+        if (index >= loadsAt) await turn();
+      });
+      if (loadsAt === requests.length) {
+        await turn();
+        loaded();
+      }
+
+      // As it was with the code in the worker: the port is answered from the moment it arrives.
+      const eager = counting();
+      const pair = new MessageChannel();
+      serveApplicationAgent(pair.port2, eager.app.agentParts(agentTools));
+      const eagerAnswers = answersOf(pair.port1, requests, async index => {
+        if (index >= loadsAt) await turn();
+      });
+
+      const [got, expected] = await Promise.all([lateAnswers, eagerAnswers]);
+      expect(got, `run ${run}`).toEqual(expected);
+      const sent = requests.flatMap(request =>
+        'args' in request ? ((request.args?.arguments as number[]) ?? []) : []
+      );
+      expect(late.ran).toEqual(sent);
+      expect(eager.ran).toEqual(sent);
+      pair.port1.close();
+    }
+  });
+
+  it('is waited for, however long it takes, rather than taken for a thread with nothing to offer', async () => {
+    const { app, open } = counting();
+    app.loadAgentTools = () => new Promise(resolve => setTimeout(() => resolve(agentTools), 60));
+    const agent = remoteSurface(open(AGENT_PORT), { timeoutMs: 20 });
+    expect((await agent.tools()).map(tool => tool.name)).toContain('counter_add');
+  });
+
+  it('says it is loading as it takes the port, and that it has loaded before it answers', async () => {
+    const { open } = counting();
+    const port = open(AGENT_PORT);
+    const heard: unknown[] = [];
+    await new Promise<void>(resolve => {
+      port.onmessage = event => {
+        heard.push(typeof event.data.id === 'number' ? 'answer' : event.data);
+        if (event.data.id === 1) resolve();
+      };
+      port.postMessage({ id: 1, op: 'resources' } satisfies AgentPortRequest);
+    });
+    expect(heard).toEqual([{ starting: true }, { starting: false }, 'answer']);
+  });
+
+  it('says what stopped it loading, to the shell and to everything the agent asks, and tries again for the next', async () => {
+    const { app, open, posted } = counting();
+    const load = app.loadAgentTools;
+    app.loadAgentTools = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: /a.js'));
+    const why = 'The tools for AI agents could not load: Failed to fetch dynamically imported module: /a.js';
+    const agent = remoteSurface(open(AGENT_PORT), { timeoutMs: 20 });
+    const asked = [agent.tools(), agent.call('counter_add', { arguments: [1] })];
+    await Promise.all(asked.map(answer => expect(answer).rejects.toThrow(why)));
+    await expect(agent.read('gesso://counter/view')).rejects.toThrow(why);
+    expect(posted.filter(message => message.type === 'error').map(message => message.message)).toEqual([why]);
+
+    app.loadAgentTools = load;
+    const again = remoteSurface(open(AGENT_PORT));
+    expect((await again.call('counter_add', { arguments: [2] })).structuredContent).toEqual({ count: 2 });
+  });
+
+  it('tells a session of each error once, whichever port it asks on', async () => {
+    const { app, open } = counting();
+    const report = app as unknown as { reportError(message: string, stack: undefined, source: string): void };
+    const context = { session: 'one' };
+    report.reportError('Broke.', undefined, 'uncaught');
+    const first = await remoteSurface(open(AGENT_PORT)).call('ui_snapshot', {}, context);
+    expect(resultText(first)).toContain('Broke.');
+    const second = await remoteSurface(open(AGENT_PORT)).call('ui_snapshot', {}, context);
+    expect(resultText(second)).not.toContain('Broke.');
   });
 });

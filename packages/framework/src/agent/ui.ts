@@ -26,7 +26,7 @@ import {
 } from './AgentSurface';
 import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
 import type { RenderRequest } from './render';
-import { RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT } from './renderLimits';
+import { grouped, RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT } from './renderLimits';
 import { findTokens, formatThemeTokens, motionTokens, themeTokens, type TokenQuery } from './tokens';
 import {
   changedOutline,
@@ -395,7 +395,7 @@ const TOOLS: readonly AgentTool[] = [
       'is drawn on unless you say otherwise: for a phone give device {"os": "ios", "formFactor": "phone"} (or ' +
       'android), which also draws for touch (pointer coarse), and add its browser ("safari", "chrome", ...) for ' +
       'a screen that differs by browser. It draws at 1x by default; a larger scale is lowered ' +
-      `to keep the picture under ${RENDER_MAX_PIXELS.toLocaleString('en-US')} device pixels unless you raise ` +
+      `to keep the picture under ${grouped(RENDER_MAX_PIXELS)} device pixels unless you raise ` +
       'maxPixels, and the answer says the scale it drew at. Example: {"module": "<module>", "width": 390, ' +
       '"height": 844, "device": {"os": "ios", "formFactor": "phone"}}, or {"module": "<module>", "export": ' +
       '"<Component>", "inputs": {"<input>": "<value>"}, "width": 200}.',
@@ -421,7 +421,7 @@ const TOOLS: readonly AgentTool[] = [
         },
         maxPixels: {
           type: 'number',
-          description: `The most device pixels the picture may have (default ${RENDER_MAX_PIXELS.toLocaleString('en-US')}, at most ${RENDER_MAX_PIXELS_LIMIT.toLocaleString('en-US')}). Raise it with scale when you need the detail; the picture's size grows with it.`
+          description: `The most device pixels the picture may have (default ${grouped(RENDER_MAX_PIXELS)}, at most ${grouped(RENDER_MAX_PIXELS_LIMIT)}). Raise it with scale when you need the detail; the picture's size grows with it.`
         },
         theme: THEME,
         device: {

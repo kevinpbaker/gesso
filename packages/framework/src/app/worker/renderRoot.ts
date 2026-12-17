@@ -4,11 +4,10 @@ import { AgentActivityService } from '../AgentActivityService';
 import { createComponent } from '../../createComponent';
 import type { ComponentType } from '../../FunctionComponent';
 import { APPLICATION_WORKER, portHandle, servePorts, type PortHost, type WorkerHandle } from '../../worker/WorkerPorts';
-import { AGENT_PORT } from '../../agent/remote';
-import { serveApplicationAgent } from '../../agent/app';
-import { renderModule } from '../../agent/render';
+import { AGENT_PORT, refuseAgentPort } from '../../agent/port';
+import type { AgentPortStarting } from '../../agent/remote';
 import type { AgentToolDefinition } from '../../agent/tools';
-import { errorNote, type AgentConfirmAsk, type AgentNote, type NotedError } from '../../agent/app';
+import type { AgentConfirmAsk, AgentNote, ApplicationAgentParts, NotedError } from '../../agent/app';
 import type { DesignThemes } from '../../agent/designedTheme';
 import { isClaimedError } from '../claimedErrors';
 import type { ServedChannel } from '../../channel/serveChannels';
@@ -119,8 +118,14 @@ export class RenderWorkerApp {
   private readonly agentTools: AgentToolDefinition[] = [];
   /** How the application asks the person itself (`useAgentConfirm`). */
   private agentConfirm: AgentConfirmAsk | undefined;
-  /** The default note: the errors since each session's last call. */
-  private readonly errorsNote: AgentNote = errorNote(() => this.recentErrors);
+  /**
+   * The default note: the errors since each session's last call. Made
+   * with the first agent port, and one for every port after it, since it
+   * remembers what each session has heard.
+   */
+  private errorsNote: AgentNote | undefined;
+  /** Loads what answers an agent; a spec puts a slow or a failing load here. */
+  private loadAgentTools: () => Promise<typeof import('./agentTools')> = () => import('./agentTools');
   /** What each answer to an agent ends with (`useAgentNote`): by default, the errors since its last call. */
   private agentNote: AgentNote | undefined;
   /** The errors this worker reported lately, newest last, for `errorNote`. */
@@ -513,13 +518,40 @@ export class RenderWorkerApp {
   /**
    * Answers an agent port with every channel this application can
    * reach: the ones fed from this thread, and whatever each worker
-   * behind them serves, asked over a port of its own. Imported rather
-   * than loaded on demand: a worker built as an IIFE, which is Vite's
-   * default, cannot split off a chunk, and a dynamic import here failed
-   * every such build. Nothing runs until an agent asks.
+   * behind them serves, asked over a port of its own.
+   *
+   * Loaded when the first agent connects, so a render worker no agent
+   * asks carries only the handshake check. What the agent sends
+   * meanwhile waits in the port itself, which delivers nothing until it
+   * has a listener and then everything in order. The far end is told of
+   * the wait, or it would give a listing up after two seconds
+   * (`AgentPortStarting`). A load that fails is reported as any error of
+   * this worker is, and every request is answered with it.
+   *
+   * A worker built as an IIFE cannot be split. Vite 8 then puts the
+   * module into it, where `import()` finds it at once; older bundlers
+   * refuse such a build, as they already do for the WebGPU renderer.
    */
   private serveAgent(port: MessagePort): void {
-    serveApplicationAgent(port, {
+    const tell = (starting: boolean) => port.postMessage({ starting } satisfies AgentPortStarting);
+    tell(true);
+    void this.loadAgentTools().then(
+      tools => {
+        tell(false);
+        tools.serveApplicationAgent(port, this.agentParts(tools));
+      },
+      (error: unknown) => {
+        const message = `The tools for AI agents could not load: ${error instanceof Error ? error.message : String(error)}`;
+        this.reportError(message, error instanceof Error ? error.stack : undefined, 'uncaught');
+        refuseAgentPort(port, message);
+      }
+    );
+  }
+
+  /** What an agent may reach of this application, each part read when it is asked for. */
+  private agentParts({ errorNote, renderModule }: typeof import('./agentTools')): ApplicationAgentParts {
+    const errorsNote = (this.errorsNote ??= errorNote(() => this.recentErrors));
+    return {
       channels: () =>
         this.channelRegistrations
           .filter(registration => registration.source !== undefined)
@@ -537,7 +569,7 @@ export class RenderWorkerApp {
       confirm: () => this.agentConfirm,
       activity: () => this.runtime?.services.get(AgentActivityService),
       problem: () => this.loadProblem,
-      note: () => this.agentNote ?? this.errorsNote,
+      note: () => this.agentNote ?? errorsNote,
       ui: () => {
         const runtime = this.runtime;
         if (runtime === undefined) {
@@ -574,7 +606,7 @@ export class RenderWorkerApp {
             })
         };
       }
-    });
+    };
   }
 
   private setConsoleForwarding(enabled: boolean): void {

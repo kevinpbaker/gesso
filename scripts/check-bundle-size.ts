@@ -25,11 +25,20 @@
  *     rasterizer can avoid them. This is the assertion that says what
  *     the budget means.
  *
+ * The render worker is held to the same two. It carries the engine, so it
+ * is large, and all of it is loaded and evaluated before the first frame:
+ * a budget on what it loads, and the absence of the code it fetches when
+ * it is first needed (the WebGPU renderer, the video decoder, the tools an
+ * AI agent calls), which one direct import would bring back. It is
+ * measured twice: from the sources, and from the packages as they are
+ * published, where an application's bundler cannot part what our own build
+ * put in one file. So run it after `pnpm build`.
+ *
  *   node scripts/check-bundle-size.ts
  *   node scripts/check-bundle-size.ts --report    # sizes, no verdict
  */
 import { gzipSync } from 'node:zlib';
-import { readFileSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 
@@ -51,6 +60,45 @@ const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url
  */
 const SHELL_BUDGET = 20_000;
 
+/**
+ * The ceiling for a render worker that draws one `Text`, gzipped.
+ *
+ * About 238 kilobytes today. The headroom is for the engine growing a
+ * feature, and is half of what the agent's tools or the WebGPU
+ * renderer weigh, so either coming back fails on this as well as by
+ * name (`ON_DEMAND_MARKERS`).
+ */
+const WORKER_BUDGET = 250_000;
+
+/**
+ * The same, for a worker built from the packages' `dist`, as an installed
+ * application's is. About 278 kilobytes today, and 290 with the agent's
+ * tools in it.
+ *
+ * It is larger because our own build puts the WebGPU renderer in one file
+ * with the engine, and an application's bundler places whole files.
+ * Keeping them apart (`codeSplitting` in the package's tsdown config) was
+ * tried and is slower: the worker came to 247 kilobytes, but in three
+ * files, the last two found only once the first had arrived, and on a
+ * connection with a 40 ms round trip it was ready 20 ms later.
+ */
+const INSTALLED_WORKER_BUDGET = 283_000;
+
+/**
+ * Code a render worker fetches when it first needs it, each by a string
+ * no minifier renames: a browser's own method, a class the platform
+ * defines, the name of a tool. One in what loads first is an `import`
+ * that should have been an `import()`.
+ */
+const ON_DEMAND_MARKERS: readonly (readonly [part: string, marker: string])[] = [
+  ['the WebGPU renderer', 'createRenderPipeline'],
+  ['the video decoder', 'EncodedVideoChunk'],
+  ["the agent's tools", 'ui_snapshot']
+];
+
+/** The same when installed, less the renderer (`INSTALLED_WORKER_BUDGET`). */
+const INSTALLED_ON_DEMAND_MARKERS = ON_DEMAND_MARKERS.filter(([, marker]) => marker !== 'createRenderPipeline');
+
 /** Canvas2D calls, which only a rasterizer makes and no minifier renames. */
 const ENGINE_MARKERS = ['fillText', 'measureText', 'roundRect', 'bezierCurveTo', 'createLinearGradient'] as const;
 
@@ -58,32 +106,62 @@ interface Measured {
   readonly raw: number;
   readonly gzip: number;
   readonly code: string;
+  /** Every chunk it loads only when asked. */
+  readonly onDemand: string;
 }
 
-async function measure(entry: string, outDir: string): Promise<Measured> {
+/**
+ * Builds an entry and measures what loads before it runs.
+ *
+ * The worker is built as an application builds one, since it is its size
+ * that is compared: Vite keeps the whitespace of a library it builds as ES
+ * modules, an eighth of the worker gzipped. The two pages stay libraries,
+ * which is what their budget was set on.
+ */
+async function measure(
+  entry: string,
+  outDir: string,
+  as: 'library' | 'application' = 'library',
+  from: 'src' | 'dist' = 'src'
+): Promise<Measured> {
+  const file = (pkg: string, name: string): string =>
+    at(`../packages/${pkg}/${from}/${name}${from === 'src' ? '.ts' : '.js'}`);
   await build({
     logLevel: 'silent',
     resolve: {
       // Exact names: a key matches as a prefix, so `gesso-core` alone
       // turned `gesso-core/webgpu` into `index.ts/webgpu`.
       alias: [
-        { find: /^gesso-framework$/, replacement: at('../packages/framework/src/index.ts') },
-        { find: /^gesso-core$/, replacement: at('../packages/core/src/index.ts') },
-        { find: /^gesso-core\/webgpu$/, replacement: at('../packages/core/src/webgpu.ts') },
-        { find: /^gesso-core\/video$/, replacement: at('../packages/core/src/video.ts') },
-        { find: /^gesso-components$/, replacement: at('../packages/components/src/index.ts') }
+        { find: /^gesso-framework$/, replacement: file('framework', 'index') },
+        { find: /^gesso-core$/, replacement: file('core', 'index') },
+        { find: /^gesso-core\/webgpu$/, replacement: file('core', 'webgpu') },
+        { find: /^gesso-core\/video$/, replacement: file('core', 'video') },
+        { find: /^gesso-components$/, replacement: file('components', 'index') }
       ]
     },
     build: {
-      lib: { entry: at(entry), formats: ['es'], fileName: 'out' },
+      ...(as === 'library'
+        ? { lib: { entry: at(entry), formats: ['es'], fileName: 'out' } }
+        : {
+            modulePreload: false,
+            rolldownOptions: {
+              input: at(entry),
+              output: { entryFileNames: 'out.js', chunkFileNames: '[name]-[hash].js' }
+            }
+          }),
       outDir: at(outDir),
       minify: true,
       emptyOutDir: true,
       reportCompressedSize: false
     }
   });
-  const code = eagerCode(at(outDir), 'out.js');
-  return { raw: Buffer.byteLength(code), gzip: gzipSync(code).byteLength, code };
+  const eager = new Set<string>();
+  const code = eagerCode(at(outDir), 'out.js', eager);
+  const onDemand = readdirSync(at(outDir), { recursive: true, encoding: 'utf8' })
+    .filter(file => file.endsWith('.js') && !eager.has(file))
+    .map(file => readFileSync(`${at(outDir)}/${file}`, 'utf8'))
+    .join('\n');
+  return { raw: Buffer.byteLength(code), gzip: gzipSync(code).byteLength, code, onDemand };
 }
 
 /**
@@ -114,14 +192,49 @@ function eagerCode(dir: string, entry: string, seen = new Set<string>()): string
 
 const kb = (bytes: number): string => `${(bytes / 1000).toFixed(1)} kB`;
 
+/** What is wrong with what a render worker loads before its first frame. */
+function workerFailures(what: string, worker: Measured, budget: number, onDemand: typeof ON_DEMAND_MARKERS): string[] {
+  const failures: string[] = [];
+  if (worker.gzip > budget) {
+    failures.push(
+      `${what} is ${kb(worker.gzip)} gzipped, over its ${kb(budget)} budget. All of it is evaluated before the first ` +
+        'frame, so load what that frame does not need with `import()`.'
+    );
+  }
+  for (const [part, marker] of onDemand) {
+    if (worker.code.includes(marker)) {
+      failures.push(
+        `${what} loads ${part} before its first frame (found ${marker}), which belongs behind an \`import()\`.`
+      );
+    } else if (!worker.onDemand.includes(marker)) {
+      failures.push(
+        `${what} has no chunk that carries ${marker}, so looking for it no longer says where ${part} went. ` +
+          'Choose another marker.'
+      );
+    }
+  }
+  return failures;
+}
+
 async function main(): Promise<void> {
   const report = process.argv.includes('--report');
   const shell = await measure('./bundle-probe/shell.ts', './bundle-probe/.out-shell');
+  const worker = await measure('./bundle-probe/render.worker.ts', './bundle-probe/.out-worker', 'application');
+  const installed = await measure(
+    './bundle-probe/render.worker.ts',
+    './bundle-probe/.out-installed',
+    'application',
+    'dist'
+  );
   const sync = await measure('./bundle-probe/sync.ts', './bundle-probe/.out-sync');
   rmSync(at('./bundle-probe/.out-shell'), { recursive: true, force: true });
+  rmSync(at('./bundle-probe/.out-worker'), { recursive: true, force: true });
+  rmSync(at('./bundle-probe/.out-installed'), { recursive: true, force: true });
   rmSync(at('./bundle-probe/.out-sync'), { recursive: true, force: true });
 
   console.log(`shell (createApp)      ${kb(shell.raw).padStart(9)} raw  ${kb(shell.gzip).padStart(9)} gzip`);
+  console.log(`worker (renderRoot)    ${kb(worker.raw).padStart(9)} raw  ${kb(worker.gzip).padStart(9)} gzip`);
+  console.log(`worker (installed)     ${kb(installed.raw).padStart(9)} raw  ${kb(installed.gzip).padStart(9)} gzip`);
   console.log(`single (createSyncApp) ${kb(sync.raw).padStart(9)} raw  ${kb(sync.gzip).padStart(9)} gzip`);
 
   if (report) {
@@ -150,6 +263,16 @@ async function main(): Promise<void> {
     );
   }
 
+  failures.push(...workerFailures('A render worker drawing one Text', worker, WORKER_BUDGET, ON_DEMAND_MARKERS));
+  failures.push(
+    ...workerFailures(
+      "An installed application's render worker",
+      installed,
+      INSTALLED_WORKER_BUDGET,
+      INSTALLED_ON_DEMAND_MARKERS
+    )
+  );
+
   if (failures.length > 0) {
     for (const failure of failures) {
       console.error(`\n✗ ${failure}`);
@@ -158,7 +281,9 @@ async function main(): Promise<void> {
     return;
   }
   console.log(
-    `\n✓ The main thread carries none of the engine, ${kb(shell.gzip)} against a ${kb(SHELL_BUDGET)} budget.`
+    `\n✓ The main thread carries none of the engine, ${kb(shell.gzip)} against a ${kb(SHELL_BUDGET)} budget, and the ` +
+      `render worker only what it draws with, ${kb(worker.gzip)} against ${kb(WORKER_BUDGET)} and ` +
+      `${kb(installed.gzip)} against ${kb(INSTALLED_WORKER_BUDGET)} when installed.`
   );
 }
 

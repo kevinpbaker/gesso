@@ -72,6 +72,44 @@ describe('a surface across a port', () => {
     expect(await silent.tools()).toEqual([]);
     expect(await silent.read('gesso://counter/view')).toBeUndefined();
   });
+
+  it('gives a thread that says it is loading as long as a call, and one that has loaded its usual limit', async () => {
+    const pair = new MessageChannel();
+    open.push(pair.port1, pair.port2);
+    const remote = remoteSurface(pair.port1, { timeoutMs: 20, callTimeoutMs: 400 });
+    const settled: string[] = [];
+    const before = Promise.resolve(remote.tools()).then(() => settled.push('asked before it said so'));
+    pair.port2.postMessage({ starting: true });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    const during = Promise.resolve(remote.tools()).then(() => settled.push('asked as it loads'));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(settled).toEqual([]);
+
+    // Loaded, and still silent: both are given up on after the usual limit, as is one asked now.
+    pair.port2.postMessage({ starting: false });
+    const started = performance.now();
+    await Promise.all([before, during]);
+    await remote.tools();
+    expect(performance.now() - started).toBeLessThan(300);
+  });
+
+  it('never gives a thread that is loading less than it gives one that is not', async () => {
+    const pair = new MessageChannel();
+    open.push(pair.port1, pair.port2);
+    const remote = remoteSurface(pair.port1, { timeoutMs: 200, callTimeoutMs: 10 });
+    pair.port2.postMessage({ starting: true });
+    const started = performance.now();
+    await remote.tools();
+    expect(performance.now() - started).toBeGreaterThan(150);
+  });
+
+  it('gives up at last on a thread that never finishes loading', async () => {
+    const pair = new MessageChannel();
+    open.push(pair.port1, pair.port2);
+    const remote = remoteSurface(pair.port1, { timeoutMs: 10, callTimeoutMs: 60 });
+    pair.port2.postMessage({ starting: true });
+    expect(await remote.tools()).toEqual([]);
+  });
 });
 
 describe('a command that needs a person, across a port', () => {

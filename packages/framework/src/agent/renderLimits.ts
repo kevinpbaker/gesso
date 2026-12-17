@@ -14,3 +14,15 @@ export const RENDER_MAX_PIXELS = 1_000_000;
 
 /** The most `maxPixels` an agent can ask for. */
 export const RENDER_MAX_PIXELS_LIMIT = 8_000_000;
+
+/**
+ * A whole number as the tools write one, `1,000,000`.
+ *
+ * By hand rather than with `toLocaleString`: the tool list is built as
+ * its module loads, and the first number an engine formats makes it
+ * start its locale data, which took longer than loading all the other
+ * agent code.
+ */
+export function grouped(value: number): string {
+  return String(value).replace(/\B(?=(\d{3})+$)/g, ',');
+}
