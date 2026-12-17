@@ -4881,7 +4881,8 @@ interface SemanticsReuse {
   readonly childrenOf: (parent: string | null) => readonly string[];
   readonly positionOf: (parent: string | null, id: string) => number;
   readonly memory: SemanticsMemory;
-  readonly unchanged: (node: UiNode) => boolean;
+  readonly changed: ReadonlySet<UiNode>;
+  readonly meaning: ReadonlySet<UiNode>;
 }
 interface SemanticsRewalk {
   readonly records: Map<string, UiSemanticsRecord>;
@@ -4895,6 +4896,8 @@ interface SemanticsPlacement {
   readonly index: number;
 }
 declare function rewalkSemantics(node: UiNode, parent: string | null, index: number, inert: boolean, reuse: SemanticsReuse): SemanticsRewalk | null;
+declare function rewalkSemanticsRoot(root: UiNode, reuse: SemanticsReuse): SemanticsRewalk;
+declare function semanticsOwnerOf(node: UiNode, previous: UiSemanticsMap): UiNode | null;
 declare function semanticsInertAbove(node: UiNode): boolean;
 declare const TEXT_RUN_ID_SEPARATOR = "#run";
 declare function textRunOfRecordId(id: string): {
@@ -5387,6 +5390,7 @@ export {
   Responsive,
   ResponsiveProps,
   rewalkSemantics,
+  rewalkSemanticsRoot,
   ripple,
   RippleOptions,
   rotateFrom,
@@ -5434,6 +5438,7 @@ export {
   semanticsInertAbove,
   semanticsMemory,
   SemanticsMemory,
+  semanticsOwnerOf,
   SemanticsPlacement,
   SemanticsReuse,
   SemanticsRewalk,
@@ -6493,6 +6498,7 @@ import {
   Responsive,
   ResponsiveProps,
   rewalkSemantics,
+  rewalkSemanticsRoot,
   ripple,
   RippleOptions,
   rotateFrom,
@@ -6540,6 +6546,7 @@ import {
   semanticsInertAbove,
   semanticsMemory,
   SemanticsMemory,
+  semanticsOwnerOf,
   SemanticsPlacement,
   SemanticsReuse,
   SemanticsRewalk,
@@ -7267,6 +7274,7 @@ export {
   resolveString,
   Responsive,
   rewalkSemantics,
+  rewalkSemanticsRoot,
   rgb8,
   rgba,
   ripple,
@@ -7301,6 +7309,7 @@ export {
   selectionRectsIn,
   semanticsInertAbove,
   semanticsMemory,
+  semanticsOwnerOf,
   setLinkHover,
   setMatchRanges,
   setPerformanceMarks,

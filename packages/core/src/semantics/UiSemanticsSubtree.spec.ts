@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { UiGraph } from '../graph/UiGraph';
 import { UiNodeType } from '../graph/UiNodeType';
 import type { UiNode } from '../graph/UiNode';
-import { buildSemanticsSubtree, buildSemanticsTree, semanticsInertAbove } from './UiSemanticsTree';
+import {
+  buildSemanticsSubtree,
+  buildSemanticsTree,
+  rewalkSemanticsRoot,
+  semanticsInertAbove,
+  semanticsMemory,
+  type SemanticsReuse
+} from './UiSemanticsTree';
 
 /**
  * A subtree walk has to give the answer the whole walk gives.
@@ -74,6 +81,25 @@ describe('a semantics subtree', () => {
       expect(subtree, `subtree of ${id}`).not.toBeNull();
       expect([...subtree!].sort()).toEqual([...sliceOf(root, node)].sort());
     }
+  });
+
+  it('gives the top level from the root, whether or not the root has a record', () => {
+    const { root } = tree();
+    const reuse: SemanticsReuse = {
+      previous: new Map(),
+      childrenOf: () => [],
+      positionOf: () => -1,
+      memory: semanticsMemory(),
+      changed: new Set([root]),
+      meaning: new Set([root])
+    };
+    const topOf = () => rewalkSemanticsRoot(root, reuse).children.get(null);
+    expect(topOf()).toEqual(['main']);
+    root.removeProperty('role');
+    root.removeProperty('label');
+    expect(topOf()).toEqual(['button-0', 'prose-0', 'button-1', 'prose-1', 'button-2', 'prose-2']);
+    root.setProperty('visible', false);
+    expect(topOf()).toEqual([]);
   });
 
   it('keeps the index a later sibling has, rather than numbering from zero', () => {

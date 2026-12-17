@@ -218,16 +218,21 @@ export function buildSemanticsSubtree(
  *
  * `previous` is the last tree's records by id; their indices may be out
  * of date, so a record's place is read from `childrenOf`, its parent's
- * children in order, and `positionOf`. `unchanged(node)` says that a
- * node and everything under it mean what they meant then: nothing in it
- * was described differently, and it took no children and lost none.
+ * children in order, and `positionOf`.
+ *
+ * `changed` is every node that changed and every node above one, so a
+ * subtree whose root isn't in it took no children, lost none, and holds
+ * nothing that was given another property. `meaning` is the nodes whose
+ * own meaning may have changed, which can reach everything under them:
+ * a disabled box says so on every record inside.
  */
 export interface SemanticsReuse {
   readonly previous: ReadonlyMap<string, UiSemanticsRecord>;
   readonly childrenOf: (parent: string | null) => readonly string[];
   readonly positionOf: (parent: string | null, id: string) => number;
   readonly memory: SemanticsMemory;
-  readonly unchanged: (node: UiNode) => boolean;
+  readonly changed: ReadonlySet<UiNode>;
+  readonly meaning: ReadonlySet<UiNode>;
 }
 
 /** What a walk after a structural change found. */
@@ -254,15 +259,16 @@ export interface SemanticsPlacement {
  *
  * A full walk asks every node what it means, and moves every record
  * whose siblings moved. After a block is inserted in a long document
- * nearly every node means what it did. So a record `reuse.unchanged`
- * vouches for is taken back as it was, and an untouched transparent
+ * nearly every node means what it did. So the record of a node that isn't
+ * in `reuse.changed` is taken back as it was, and an untouched transparent
  * subtree (one with no record of its own, like a block of the document)
  * is taken back as the run of its parent's children it contributed last
  * time, without being walked into. Nothing taken back is renumbered:
  * the caller learns where everything went from `children` and `placed`.
  *
  * `node` has to carry a record, as for `buildSemanticsSubtree`; null
- * otherwise.
+ * otherwise. `semanticsOwnerOf` finds one, and where there is none above
+ * a change, `rewalkSemanticsRoot` walks from the top.
  */
 export function rewalkSemantics(
   node: UiNode,
@@ -280,6 +286,57 @@ export function rewalkSemantics(
   result.records.set(node.id, { ...own, index });
   (result.placed as SemanticsPlacement[])[0] = { id: node.id, parent, index };
   return result;
+}
+
+/**
+ * `rewalkSemantics` from the root of the tree, which needs no record:
+ * nothing is above it, so the records it hands up are the top level, all
+ * of them, and are numbered as a full walk numbers them.
+ */
+export function rewalkSemanticsRoot(root: UiNode, reuse: SemanticsReuse): SemanticsRewalk {
+  const result: SemanticsRewalk = { records: new Map(), children: new Map(), kept: new Set(), placed: [] };
+  walk(root, null, false, reuse.memory, reuse, result);
+  if (result.records.has(root.id)) {
+    result.children.set(null, [root.id]);
+  } else if (!result.children.has(null)) {
+    result.children.set(null, []);
+  }
+  return result;
+}
+
+/**
+ * The nearest node at or above `node` that a walk can start from: it has
+ * a record in `previous`, and a walk of the whole tree would give it one
+ * now. Null when there is none, and the walk has to start at the root.
+ *
+ * Whether a node gets a record is its own doing, but for a plain text,
+ * which may have just become the name of the record above it, or only
+ * repeat its label.
+ */
+export function semanticsOwnerOf(node: UiNode, previous: UiSemanticsMap): UiNode | null {
+  for (let current: UiNode | null = node; current !== null; current = current.parent) {
+    if (
+      previous.has(current.id) &&
+      current.properties.get('visible') !== false &&
+      current.properties.get('inert') !== true &&
+      (!namesItsParent(current) || isProseOfItsOwn(current))
+    ) {
+      return current;
+    }
+  }
+  return null;
+}
+
+/** Whether a node with no role and no label is a text that nothing above it claims. */
+function isProseOfItsOwn(node: UiNode): boolean {
+  if (node.type !== UiNodeType.Text || accessibleText(node) === undefined) {
+    return false;
+  }
+  let above = node.parent;
+  while (above !== null && namesItsParent(above)) {
+    above = above.parent;
+  }
+  return above === null || !claimedByName(above, node);
 }
 
 function walk(
@@ -345,12 +402,13 @@ function walk(
     return true;
   };
 
-  const visit = (node: UiNode, parent: string | null, inert: boolean): void => {
+  /** `afresh`: something above this node changed what everything under it means. */
+  const visit = (node: UiNode, parent: string | null, inert: boolean, afresh: boolean): void => {
     if (node.properties.get('visible') === false || node.properties.get('inert') === true) {
       return;
     }
     const disabled = inert || node.properties.get('disabled') === true;
-    if (reuse !== undefined && node !== root && reuse.unchanged(node)) {
+    if (reuse !== undefined && !afresh && node !== root && !reuse.changed.has(node)) {
       if (memory!.described.has(node) && reuse.previous.has(node.id)) {
         keep(node.id, parent);
         return;
@@ -363,7 +421,7 @@ function walk(
     if (record === null) {
       const start = childCounts.get(parent) ?? 0;
       for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-        visit(child, parent, disabled);
+        visit(child, parent, disabled, afresh || reuse?.meaning.has(node) === true);
       }
       if (memory !== undefined) {
         const count = (childCounts.get(parent) ?? 0) - start;
@@ -371,6 +429,7 @@ function walk(
       }
       return;
     }
+    const below = afresh || reuse?.meaning.has(node) === true;
     memory?.described.add(node);
     if (node !== root) {
       note(parent, record.id, record.index);
@@ -410,11 +469,11 @@ function walk(
         // for, but a button beside that text is not: a row of a list
         // with its own Delete stays a row with a button in it.
         if (!presentational(node)) {
-          visitWithin(child, record.id, disabled);
+          visitWithin(child, record.id, disabled, below);
         }
         continue;
       }
-      visit(child, record.id, disabled);
+      visit(child, record.id, disabled, below);
     }
   };
   /**
@@ -422,21 +481,25 @@ function walk(
    * records of their own (a button, a link, a field), each as a child
    * of that parent. The text itself is the parent's name already.
    */
-  const visitWithin = (node: UiNode, parent: string, inert: boolean): void => {
+  const visitWithin = (node: UiNode, parent: string, inert: boolean, afresh: boolean): void => {
     if (node.properties.get('visible') === false || node.properties.get('inert') === true) {
       return;
     }
     const disabled = inert || node.properties.get('disabled') === true;
+    // What it contributed is no longer noted, so what was noted before
+    // must not be taken back once the text beside it has gone.
+    memory?.spans.delete(node);
+    const below = afresh || reuse?.meaning.has(node) === true;
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
       if (namesItsParent(child)) {
-        visitWithin(child, parent, disabled);
+        visitWithin(child, parent, disabled, below);
       } else {
-        visit(child, parent, disabled);
+        visit(child, parent, disabled, below);
       }
     }
   };
 
-  visit(root, rootParent, rootInert);
+  visit(root, rootParent, rootInert, false);
   return records;
 }
 
@@ -499,34 +562,58 @@ function describe(
   if (role === undefined && declaredLabel === undefined && name === undefined) {
     return null;
   }
-  const states = node.properties.get('states') as UiSemanticStates | undefined;
-  return prune({
+  // Only the fields that have a value, so records compare and serialise
+  // small, and always in this order. Written one by one: filling in every
+  // field and copying out the ones with a value was a quarter of a frame
+  // that described a large page.
+  const record: { -readonly [Field in keyof UiSemanticsRecord]: UiSemanticsRecord[Field] } = {
     id: node.id,
     parent,
-    index: nextIndex(parent),
-    role,
-    label: name,
-    description: node.properties.get('description') as string | undefined,
-    live: node.properties.get('live') as UiLiveRegion | undefined,
-    states: states === undefined || states.length === 0 ? undefined : normalizeStates(states),
-    disabled: disabled ? true : undefined,
-    valueNow: node.properties.get('valueNow') as number | undefined,
-    valueMin: node.properties.get('valueMin') as number | undefined,
-    valueMax: node.properties.get('valueMax') as number | undefined,
-    valueText: valueTextOf(node),
-    posInSet: node.properties.get('posInSet') as number | undefined,
-    setSize: node.properties.get('setSize') as number | undefined,
-    level: node.properties.get('level') as number | undefined,
-    rowIndex: node.properties.get('rowIndex') as number | undefined,
-    columnIndex: node.properties.get('columnIndex') as number | undefined,
-    rowCount: node.properties.get('rowCount') as number | undefined,
-    columnCount: node.properties.get('columnCount') as number | undefined,
-    activeDescendant: (node.properties.get('activeDescendant') as UiNode | null | undefined)?.id,
-    controls: (node.properties.get('controls') as UiNode | null | undefined)?.id,
-    autocomplete: node.properties.get('autocomplete') as UiAutocomplete | undefined,
-    orientation: node.properties.get('orientation') as UiOrientation | undefined,
-    lang: langOf(node)
-  });
+    index: nextIndex(parent)
+  };
+  if (role !== undefined) record.role = role;
+  if (name !== undefined) record.label = name;
+  const properties = node.properties;
+  const description = properties.get('description') as string | undefined;
+  if (description !== undefined) record.description = description;
+  const live = properties.get('live') as UiLiveRegion | undefined;
+  if (live !== undefined) record.live = live;
+  const states = properties.get('states') as UiSemanticStates | undefined;
+  if (states !== undefined && states.length > 0) record.states = normalizeStates(states);
+  if (disabled) record.disabled = true;
+  const valueNow = properties.get('valueNow') as number | undefined;
+  if (valueNow !== undefined) record.valueNow = valueNow;
+  const valueMin = properties.get('valueMin') as number | undefined;
+  if (valueMin !== undefined) record.valueMin = valueMin;
+  const valueMax = properties.get('valueMax') as number | undefined;
+  if (valueMax !== undefined) record.valueMax = valueMax;
+  const valueText = valueTextOf(node);
+  if (valueText !== undefined) record.valueText = valueText;
+  const posInSet = properties.get('posInSet') as number | undefined;
+  if (posInSet !== undefined) record.posInSet = posInSet;
+  const setSize = properties.get('setSize') as number | undefined;
+  if (setSize !== undefined) record.setSize = setSize;
+  const level = properties.get('level') as number | undefined;
+  if (level !== undefined) record.level = level;
+  const rowIndex = properties.get('rowIndex') as number | undefined;
+  if (rowIndex !== undefined) record.rowIndex = rowIndex;
+  const columnIndex = properties.get('columnIndex') as number | undefined;
+  if (columnIndex !== undefined) record.columnIndex = columnIndex;
+  const rowCount = properties.get('rowCount') as number | undefined;
+  if (rowCount !== undefined) record.rowCount = rowCount;
+  const columnCount = properties.get('columnCount') as number | undefined;
+  if (columnCount !== undefined) record.columnCount = columnCount;
+  const activeDescendant = (properties.get('activeDescendant') as UiNode | null | undefined)?.id;
+  if (activeDescendant !== undefined) record.activeDescendant = activeDescendant;
+  const controls = (properties.get('controls') as UiNode | null | undefined)?.id;
+  if (controls !== undefined) record.controls = controls;
+  const autocomplete = properties.get('autocomplete') as UiAutocomplete | undefined;
+  if (autocomplete !== undefined) record.autocomplete = autocomplete;
+  const orientation = properties.get('orientation') as UiOrientation | undefined;
+  if (orientation !== undefined) record.orientation = orientation;
+  const lang = langOf(node);
+  if (lang !== undefined) record.lang = lang;
+  return record;
 }
 
 /**
@@ -666,17 +753,6 @@ function warnIfFocusableInside(parent: UiNode, child: UiNode): void {
       stack.push(next);
     }
   }
-}
-
-/** Drops the undefined members, so records compare and serialise small. */
-function prune(record: UiSemanticsRecord): UiSemanticsRecord {
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (value !== undefined) {
-      result[key] = value;
-    }
-  }
-  return result as unknown as UiSemanticsRecord;
 }
 
 // ---------------------------------------------------------------------------

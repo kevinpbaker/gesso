@@ -90,8 +90,9 @@ import {
   AnimationDriver,
   UiSharedElements,
   buildSemanticsTree,
-  buildSemanticsSubtree,
   rewalkSemantics,
+  rewalkSemanticsRoot,
+  semanticsOwnerOf,
   semanticsInertAbove,
   semanticsMemory,
   recordsEqual,
@@ -3643,7 +3644,7 @@ export class GessoRuntime {
         // any bound label does this. The work moves to whoever asks.
         this.semanticsStale = true;
       } else {
-        patches = this.rescopeSemantics(frame) ?? this.restructureSemantics(frame) ?? this.rebuildSemantics();
+        patches = this.rescopeSemantics(frame) ?? this.rebuildSemantics();
       }
     }
     if (listener === null) {
@@ -3671,170 +3672,67 @@ export class GessoRuntime {
   }
 
   /**
-   * The patches for a frame that changed what some nodes *mean*
-   * without changing which nodes there are — or null when that cannot
-   * be established cheaply, and the whole tree has to be walked.
+   * The patches for a frame that changed what some nodes mean or which
+   * nodes there are, without walking the whole tree; null when there is
+   * no tree to start from, and it has to be walked in full.
    *
-   * This is the common case and it used to cost the uncommon one. A
-   * bound label is `text`, `text` marks semantics dirty, and the phase
-   * answered every one of them by rebuilding the tree from the root
-   * and diffing two maps: on the benchmark list, 2 ms on any frame a
-   * clock ticked, next to 0.03 ms for the layout of the same change.
+   * Describing every node again for one bound label was 2 ms of every
+   * frame a clock ticked, and for one paragraph 11 ms of every Enter in a
+   * 5,000-line editor. So a walk starts at the nearest record above each
+   * change, a `Button` rather than the `Text` that names it, and inside
+   * it a subtree nothing touched keeps its records, renumbered if its
+   * siblings moved (see `rewalkSemantics`). What is described is the path
+   * down to each change, whatever is new, and everything under a node
+   * that came to say something else about what is in it.
    *
-   * So the walk is rooted at what actually changed. For each dirty
-   * node the nearest ancestor *carrying a record* is found — a
-   * `Button`'s label lives on the button, not on the `Text` inside it
-   * that a parent claimed — and only that node's subtree is walked.
-   * `buildSemanticsSubtree` explains why the owner has to be a record
-   * holder for the indices to come out the same.
+   * Where no record is above a change the walk starts at the root: a page
+   * whose outer columns mean nothing has its records at the top level,
+   * and a row added there used to describe all of it again, 15 ms of a
+   * frame at 24,600 nodes.
    *
-   * It gives up, and says so with null, whenever the *shape* of the
-   * tree could have moved:
-   *
-   *   - a frame that changed the tree's children, which is a structural
-   *     change by definition;
-   *   - a dirty node with no record-holding ancestor, whose records sit
-   *     at the top level and are numbered among everything else there;
-   *   - an owner that is no longer describable, whose children would
-   *     reattach further up;
-   *   - a subtree that gained or lost a record, because `this.semantics`
-   *     is insertion-ordered and the diff promises adds in document
-   *     order — splicing one into the middle of a Map cannot preserve
-   *     that, and a mirror appending a child before its parent is a
-   *     worse bug than a slow frame.
-   *
-   * Each of those falls back to the full rebuild, which is correct by
-   * construction. Nothing here decides what a record says; it only
-   * decides how much of the tree has to be asked.
+   * Nothing is committed until every walk is done. Removals are sent
+   * first, then the rest in document order, so a record never arrives
+   * before its parent.
    */
   private rescopeSemantics(frame: UiFrame): readonly UiSemanticsPatch[] | null {
     if (this.semantics.size === 0 || this.semanticsStale) {
-      // No previous tree to scope against, or one already owed in full.
       return null;
     }
-    const owners = new Set<UiNode>();
-    for (const [node, flags] of frame.entries()) {
-      if ((flags & DirtyFlags.Children) !== 0) {
-        return null;
-      }
-      if ((flags & DirtyFlags.Semantics) === 0) {
-        continue;
-      }
-      const owner = this.semanticsOwnerOf(node);
-      if (owner === null) {
-        return null;
-      }
-      owners.add(owner);
-      if (owners.size > SCOPED_SEMANTICS_OWNERS) {
-        // Enough of the tree is moving that one walk of all of it beats
-        // this many walks of parts, and the parts may overlap besides.
-        return null;
-      }
-    }
-    if (owners.size === 0) {
-      return null;
-    }
-
-    // Built completely before anything is committed, so a give-up part
-    // way through leaves `this.semantics` as it was.
-    const updates: UiSemanticsRecord[] = [];
-    for (const owner of owners) {
-      const previous = this.semantics.get(owner.id)!;
-      const subtree = buildSemanticsSubtree(
-        owner,
-        previous.parent,
-        this.semanticsIndexOf(previous),
-        semanticsInertAbove(owner),
-        this.semanticsMemory
-      );
-      if (subtree === null) {
-        return null;
-      }
-      let covered = 0;
-      for (const id of this.semanticIdsUnder(owner)) {
-        const next = subtree.get(id);
-        if (next === undefined) {
-          return null;
-        }
-        covered++;
-        // A stored index can be out of date (see `semantics`), and
-        // nothing here moved, so only what the record says is compared.
-        const before = this.semantics.get(id)!;
-        if (!recordsEqual({ ...before, index: next.index }, next)) {
-          updates.push(next);
-        } else if (before.index !== next.index) {
-          this.semantics.set(id, next);
-        }
-      }
-      if (covered !== subtree.size) {
-        // The subtree gained a record; see the note about ordering.
-        return null;
-      }
-    }
-
-    const patches: UiSemanticsPatch[] = [];
-    for (const record of updates) {
-      // Same key, so a map keeps the position, and therefore the
-      // document order, it already had.
-      this.semantics.set(record.id, record);
-      this.semanticsOrdered?.set(record.id, record);
-      patches.push({ op: 'update', node: record });
-    }
-    return patches;
-  }
-
-  /**
-   * The patches for a frame that changed the shape of the tree, without
-   * walking all of it, or null when the whole tree has to be rebuilt.
-   *
-   * Any frame that added or removed a child used to rebuild the tree
-   * from the root, describing every node again. In a 5,000-line editor
-   * that was 11 ms of every Enter, for one new paragraph. Now the walk
-   * starts at the nearest record above each change, as
-   * `rescopeSemantics` does for a change of meaning, and inside it a
-   * subtree nothing touched keeps its records: renumbered if its
-   * siblings moved, never described again (see
-   * `rebuildSemanticsSubtree`). What is described is the path down to
-   * each change, whatever is new, and everything under a node whose
-   * own meaning changed.
-   *
-   * The result is spliced into `this.semantics` in place, since the map
-   * is in document order and a record's subtree is a contiguous run of
-   * it, so adds still arrive in document order. Removals come first.
-   */
-  private restructureSemantics(frame: UiFrame): readonly UiSemanticsPatch[] | null {
-    if (this.semantics.size === 0 || this.semanticsStale) {
-      return null;
-    }
+    const root = this.layoutRoot();
     const dirty: UiNode[] = [];
-    /** Nodes whose own meaning may have changed: everything under them is described afresh. */
+    /** Nodes whose own meaning may have changed. */
     const meaning = new Set<UiNode>();
-    let structural = false;
+    /** Every changed node and all that is above it, none of which is taken back as it was. */
+    const changed = new Set<UiNode>();
     for (const [node, flags] of frame.entries()) {
-      const children = (flags & DirtyFlags.Children) !== 0;
-      const semantics = (flags & DirtyFlags.Semantics) !== 0;
-      if (!children && !semantics) {
+      if ((flags & (DirtyFlags.Children | DirtyFlags.Semantics)) === 0) {
         continue;
       }
-      if (!this.attached(node)) {
-        // Removed this frame; its parent carries the change.
+      let top: UiNode | null = node;
+      while (top !== null && top !== root && !changed.has(top)) {
+        top = top.parent;
+      }
+      if (top === null) {
+        // Not in the tree any more; what it left carries the change. A
+        // node is unmarked as it is removed, so this is one marked since.
         continue;
       }
-      structural ||= children;
+      for (let current: UiNode | null = node; current !== null && !changed.has(current); current = current.parent) {
+        changed.add(current);
+      }
       dirty.push(node);
-      if (semantics) {
+      if ((flags & DirtyFlags.Semantics) !== 0) {
         meaning.add(node);
       }
     }
-    if (!structural) {
-      return null;
-    }
 
-    const owners = new Set<UiNode>();
+    let owners = new Set<UiNode>();
     for (const node of dirty) {
-      const owner = this.semanticsOwnerOf(node);
-      if (owner === null) {
-        return null;
+      const owner = semanticsOwnerOf(node, this.semantics);
+      if (owner === null || owners.size === SCOPED_SEMANTICS_OWNERS) {
+        // One walk from the top covers every change.
+        owners = new Set([root]);
+        break;
       }
       owners.add(owner);
     }
@@ -3848,36 +3746,7 @@ export class GessoRuntime {
         }
       }
     }
-    if (owners.size > SCOPED_SEMANTICS_OWNERS) {
-      return null;
-    }
 
-    // The path from each change up to its owner: the nodes that may now
-    // hold different children, so none of them is taken back as it was.
-    const path = new Set<UiNode>();
-    for (const node of dirty) {
-      for (let current: UiNode | null = node; current !== null && !path.has(current); current = current.parent) {
-        path.add(current);
-        if (owners.has(current)) {
-          break;
-        }
-      }
-    }
-    const fresh = new Map<UiNode, boolean>();
-    const underChangedMeaning = (node: UiNode): boolean => {
-      const known = fresh.get(node);
-      if (known !== undefined) {
-        return known;
-      }
-      const answer =
-        meaning.has(node) || (!owners.has(node) && node.parent !== null && underChangedMeaning(node.parent));
-      fresh.set(node, answer);
-      return answer;
-    };
-    const unchanged = (node: UiNode): boolean => !path.has(node) && (meaning.size === 0 || !underChangedMeaning(node));
-
-    // Walked completely before anything is committed, so a give-up part
-    // way through leaves the tree as it was.
     const positions = new Map<string | null, Map<string, number>>();
     const reuse = {
       previous: this.semantics,
@@ -3891,14 +3760,16 @@ export class GessoRuntime {
         return index.get(id) ?? -1;
       },
       memory: this.semanticsMemory,
-      unchanged
+      changed,
+      meaning
     };
     const walks: SemanticsRewalk[] = [];
     for (const owner of owners) {
-      const before = this.semantics.get(owner.id);
-      if (before === undefined) {
-        return null;
+      if (owner === root) {
+        walks.push(rewalkSemanticsRoot(root, reuse));
+        continue;
       }
+      const before = this.semantics.get(owner.id)!;
       const walked = rewalkSemantics(
         owner,
         before.parent,
@@ -3907,159 +3778,95 @@ export class GessoRuntime {
         reuse
       );
       if (walked === null) {
+        // A precaution: an owner is a node a walk gives a record.
         return null;
       }
       walks.push(walked);
     }
+    return this.commitSemantics(walks);
+  }
 
-    // What left: the children a walked record had and no longer has,
-    // anywhere in the walks, with everything under them.
+  /** Takes the walks of one frame into the tree, and says what changed. */
+  private commitSemantics(walks: readonly SemanticsRewalk[]): readonly UiSemanticsPatch[] {
     const present = new Set<string>();
+    const formerly = new Map<string | null, readonly string[]>();
     for (const walked of walks) {
-      for (const list of walked.children.values()) {
+      for (const [parent, list] of walked.children) {
+        formerly.set(parent, this.semanticsChildren.get(parent) ?? []);
         for (const id of list) {
           present.add(id);
         }
       }
     }
+    // What left: the children a walked record had and no longer has,
+    // anywhere in the walks, with everything under them. A container that
+    // stopped meaning anything leaves what was in it to the record above.
     const removals: UiSemanticsPatch[] = [];
     const remove = (id: string): void => {
       removals.push({ op: 'remove', id });
-      for (const child of this.semanticsChildren.get(id) ?? []) {
-        remove(child);
-      }
+      const children = this.semanticsChildren.get(id) ?? [];
       this.semanticsChildren.delete(id);
       this.semantics.delete(id);
-    };
-    const formerly = new Map<string | null, readonly string[]>();
-    for (const walked of walks) {
-      for (const parent of walked.children.keys()) {
-        formerly.set(parent, this.semanticsChildren.get(parent) ?? []);
+      for (const child of children) {
+        if (!present.has(child)) {
+          remove(child);
+        }
       }
-    }
+    };
     for (const list of formerly.values()) {
       for (const id of list) {
-        if (!present.has(id) && this.semantics.has(id)) {
+        if (!present.has(id)) {
           remove(id);
         }
       }
     }
 
-    // Parents whose remaining children changed order among themselves:
-    // there, every child's new index is sent. Anywhere else a removal
-    // or an addition leaves the others where a mirror already has them.
-    const reordered = new Set<string | null>();
+    /** Records that are where they were in the tree, and not where a mirror has them. */
+    const resent = new Set<string>();
     for (const walked of walks) {
       for (const [parent, list] of walked.children) {
-        const old = formerly.get(parent) ?? [];
-        if (old.length === 0) {
-          continue;
-        }
-        const was = new Map(old.map((id, i) => [id, i]));
-        let last = -1;
-        for (const id of list) {
-          const at = was.get(id);
-          if (at === undefined) {
-            continue;
-          }
-          if (at < last) {
-            reordered.add(parent);
-            break;
-          }
-          last = at;
-        }
+        const held = formerly.get(parent)!.filter(id => this.semantics.has(id));
+        outOfPlace(held, list, resent);
       }
     }
 
     const changes: UiSemanticsPatch[] = [];
+    /** Whether the same records are still in the same places. */
+    let sameShape = removals.length === 0;
     for (const walked of walks) {
       for (const { id, parent, index } of walked.placed) {
-        const record = walked.records.get(id);
         const before = this.semantics.get(id);
-        if (record !== undefined) {
-          if (before === undefined) {
-            changes.push({ op: 'add', node: record });
-          } else if (
-            before.parent !== record.parent ||
-            reordered.has(parent) ||
-            !recordsEqual({ ...before, index: record.index }, record)
-          ) {
-            changes.push({ op: 'update', node: record });
-          }
+        // Described afresh, or taken back as it was.
+        const record = walked.records.get(id) ?? before!;
+        if (before === undefined) {
+          sameShape = false;
+          changes.push({ op: 'add', node: record });
           this.semantics.set(id, record);
-        } else if (before === undefined) {
-          // Taken back from a record removed by another walk this frame.
-          return null;
-        } else if (before.parent !== parent || reordered.has(parent)) {
-          const moved = { ...before, parent, index };
+        } else if (before.parent !== parent || resent.has(id)) {
+          sameShape = false;
+          const moved = record === before ? { ...before, parent, index } : record;
           changes.push({ op: 'update', node: moved });
           this.semantics.set(id, moved);
+        } else if (record !== before && !recordsEqual({ ...before, index: record.index }, record)) {
+          changes.push({ op: 'update', node: record });
+          this.semantics.set(id, record);
         }
       }
       for (const [parent, list] of walked.children) {
         this.semanticsChildren.set(parent, list);
       }
     }
-    this.semanticsOrdered = null;
-    return [...removals, ...changes];
-  }
-
-  /** Whether a node is still in the tree being laid out. */
-  private attached(node: UiNode): boolean {
-    const root = this.layoutRoot();
-    for (let current: UiNode | null = node; current !== null; current = current.parent) {
-      if (current === root) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * The nearest node at or above `node` that holds a semantics record,
-   * or null when nothing above it does.
-   */
-  private semanticsOwnerOf(node: UiNode): UiNode | null {
-    for (let current: UiNode | null = node; current !== null; current = current.parent) {
-      if (this.semantics.has(current.id)) {
-        return current;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * The ids in the current tree that belong to `node`'s subtree.
-   *
-   * Read off the graph rather than remembered, which is sound here
-   * precisely because the caller has established that no node's
-   * children changed this frame.
-   *
-   * A text run is not a node and has no id of its own: it borrows its
-   * paragraph's and adds its position, numbered from zero without
-   * gaps. So the runs of a node are found by counting up until one is
-   * missing, rather than by scanning every key for the prefix.
-   */
-  private semanticIdsUnder(node: UiNode): string[] {
-    const ids: string[] = [];
-    const stack: UiNode[] = [node];
-    while (stack.length > 0) {
-      const current = stack.pop()!;
-      if (this.semantics.has(current.id)) {
-        ids.push(current.id);
-        for (let run = 0; ; run++) {
-          const id = `${current.id}${TEXT_RUN_ID_SEPARATOR}${run}`;
-          if (!this.semantics.has(id)) {
-            break;
-          }
-          ids.push(id);
+    if (sameShape && this.semanticsOrdered !== null) {
+      // Same key, so the map keeps the document order it already had.
+      for (const patch of changes) {
+        if (patch.op === 'update') {
+          this.semanticsOrdered.set(patch.node.id, patch.node);
         }
       }
-      for (let child = current.firstChild; child !== null; child = child.nextSibling) {
-        stack.push(child);
-      }
+    } else {
+      this.semanticsOrdered = null;
     }
-    return ids;
+    return [...removals, ...changes];
   }
 
   /**
@@ -5932,6 +5739,53 @@ function semanticIndices(list: readonly string[]): number[] {
     out.push(id.includes(TEXT_RUN_ID_SEPARATOR) ? runs++ : others++);
   }
   return out;
+}
+
+/**
+ * Adds to `out` the children of one parent that a mirror has to be told
+ * the place of, though they were there before. `before` is what it holds
+ * once the removals are done, `after` what it has to end up with.
+ *
+ * It places what it is sent in order, each at its index. Those that kept
+ * their order need no telling, whatever came and went between them. Where
+ * some changed it, every child from the first out of place to the last is
+ * sent: one left out between them would stay where it was. And a child on
+ * its way to another parent is still in the list, and still counted,
+ * until its own turn comes, so then everything between the first change
+ * and the last is.
+ */
+function outOfPlace(before: readonly string[], after: readonly string[], out: Set<string>): void {
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) {
+    start++;
+  }
+  let end = 0;
+  while (end < Math.min(before.length, after.length) - start && before.at(-1 - end) === after.at(-1 - end)) {
+    end++;
+  }
+  const old = before.slice(start, before.length - end);
+  const next = after.slice(start, after.length - end);
+  if (old.length === 0 || next.length === 0) {
+    return;
+  }
+  const was = new Set(old);
+  const is = new Set(next);
+  const stayed = next.filter(id => was.has(id));
+  const inOrder = old.filter(id => is.has(id));
+  if (inOrder.length < old.length) {
+    for (const id of next) {
+      out.add(id);
+    }
+    return;
+  }
+  const first = stayed.findIndex((id, i) => id !== inOrder[i]);
+  if (first < 0) {
+    return;
+  }
+  const last = stayed.findLastIndex((id, i) => id !== inOrder[i]);
+  for (const id of next.slice(next.indexOf(stayed[first]!), next.indexOf(stayed[last]!) + 1)) {
+    out.add(id);
+  }
 }
 
 /**

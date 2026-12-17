@@ -4040,10 +4040,7 @@ declare class GessoRuntime {
   private updateSemantics;
   private rebuildSemantics;
   private rescopeSemantics;
-  private restructureSemantics;
-  private attached;
-  private semanticsOwnerOf;
-  private semanticIdsUnder;
+  private commitSemantics;
   private movedSemanticsBoxes;
   private patchedSemanticsBoxes;
   private scheduleSemanticsSweep;

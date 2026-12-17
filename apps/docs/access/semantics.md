@@ -167,7 +167,7 @@ moved, and not otherwise. A frame that scrolled, animated or only
 repainted changes nothing about what the screen means, and the profiler
 shows `0.00` for it.
 
-Two more rules keep the cost where it belongs.
+Three more rules keep the cost where it belongs.
 
 - **Nothing listening means nothing walked.** With no mirror and no
   devtools panel attached, a dirty tree is marked stale rather than
@@ -175,6 +175,10 @@ Two more rules keep the cost where it belongs.
   rebuilds on demand for a test, and attaching a mirror rebuilds first
   so it is never handed a tree from before the frames that ran without
   one.
+- **A change is walked from where it is.** The walk starts at the
+  nearest record above what changed, or at the root where there is none,
+  and goes down only to the change: a row added to a page is described,
+  and the rows beside it are kept.
 - **The rebuild is bounded by the mounted nodes.** A 100,000-row lazy
   list walks the fifteen rows it has mounted, not the model behind
   them.

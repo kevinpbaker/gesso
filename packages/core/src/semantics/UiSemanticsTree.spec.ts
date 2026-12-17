@@ -47,6 +47,66 @@ describe('buildSemanticsTree', () => {
     expect(records).toEqual([{ id: button.id, parent: null, index: 0, role: 'button', label: 'Save' }]);
   });
 
+  it('writes the fields that have a value, in one order, and no others', () => {
+    const t = new Tree();
+    const option = t.node(UiNodeType.Box, { role: 'option', label: 'One' });
+    // Given back to front, and some with nothing to say.
+    const given = {
+      lang: 'fr',
+      orientation: 'vertical',
+      autocomplete: 'list',
+      controls: option,
+      activeDescendant: option,
+      columnCount: 0,
+      rowCount: -1,
+      columnIndex: 2,
+      rowIndex: 3,
+      level: 1,
+      setSize: 9,
+      posInSet: 4,
+      valueText: '',
+      valueMax: 10,
+      valueMin: 0,
+      valueNow: 5,
+      disabled: true,
+      states: ['selected', 'busy'],
+      live: 'polite',
+      description: '',
+      label: '',
+      role: 'group'
+    };
+    const full = t.node(UiNodeType.Box, given);
+    const bare = t.node(UiNodeType.Box, {
+      role: 'group',
+      states: [],
+      disabled: false,
+      description: undefined,
+      controls: null,
+      activeDescendant: null,
+      lang: ''
+    });
+    t.add(t.root, full, bare);
+
+    const [first, second] = t.build();
+    expect(Object.entries(first!)).toEqual([
+      ['id', full.id],
+      ['parent', null],
+      ['index', 0],
+      ...Object.entries({
+        ...given,
+        states: ['busy', 'selected'],
+        controls: option.id,
+        activeDescendant: option.id
+      }).reverse()
+    ]);
+    expect(Object.entries(second!)).toEqual([
+      ['id', bare.id],
+      ['parent', null],
+      ['index', 1],
+      ['role', 'group']
+    ]);
+  });
+
   it('warns once of a focusable node inside a button, which ARIA hides', () => {
     const t = new Tree();
     const outer = t.node(UiNodeType.Row, { role: 'button', label: 'SRC folder', focusable: true });
