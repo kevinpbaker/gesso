@@ -120,4 +120,20 @@ describe('watchCatalog', () => {
     expect(invalidated).toBe(3);
     expect(closed()).toBe(true);
   });
+
+  it('names a file on Windows with /, and leaves the same folders out', () => {
+    const { fs, fire } = fakeFs(['D:/app/src/New.tsx']);
+    const told: [string, string][] = [];
+    watchCatalog(
+      fs,
+      'D:/app',
+      { invalidate: (file, event = 'update') => told.push([file, event]) },
+      { invalidate: () => {} }
+    );
+
+    fire('rename', 'src\\New.tsx');
+    fire('change', 'node_modules\\pkg\\index.js');
+
+    expect(told).toEqual([['D:/app/src/New.tsx', 'create']]);
+  });
 });

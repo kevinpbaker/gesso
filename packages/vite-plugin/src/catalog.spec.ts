@@ -4,6 +4,7 @@ import * as ts from 'typescript/unstable/sync';
 
 import { ComponentCatalog, mayDeclareComponent } from './catalog.ts';
 import { ContractReader } from './contracts.ts';
+import { wholePath } from './paths.ts';
 
 /**
  * The catalog against a project held in memory, as `contracts.spec.ts`
@@ -109,6 +110,50 @@ beforeAll(() => {
 
 afterAll(() => {
   reader.close();
+});
+
+describe('a Windows project on another drive than its tsconfig', () => {
+  it('lists its components, each from the project', async () => {
+    const project = 'D:/Designs/Shop';
+    const settings = 'C:/Users/sam/.mockz/tsconfig.json';
+    const held = new Map([
+      [settings, files.get(`${dir}/tsconfig.json`)!.replace('["*.ts","*.tsx"]', JSON.stringify([`${project}/**/*`]))],
+      [`${project}/StatusPill.ts`, PILL],
+      [`${project}/Settings.tsx`, SCREEN]
+    ]);
+    const windows = /^[A-Za-z]:/;
+    const drives = new ContractReader(ts, project, {
+      directoryExists: path =>
+        windows.test(path) ? [...held.keys()].some(file => file.startsWith(`${path.replace(/\/$/, '')}/`)) : undefined,
+      fileExists: path => (windows.test(path) ? held.has(path) : undefined),
+      getAccessibleEntries: path =>
+        windows.test(path)
+          ? {
+              files: [...held.keys()].flatMap(file =>
+                file.slice(0, file.lastIndexOf('/')) === path ? [file.slice(path.length + 1)] : []
+              ),
+              directories: []
+            }
+          : undefined,
+      readFile: path => (windows.test(path) ? (held.get(path) ?? null) : undefined),
+      realpath: path => (windows.test(path) ? path : undefined)
+    });
+    try {
+      // As a person's own path on Windows is written, which the plugin and `openCatalog` are given.
+      const root = 'D:\\Designs\\Shop';
+      const shop = new ComponentCatalog(async () => drives, root, {
+        tsconfig: wholePath(root, settings.replaceAll('/', '\\'))
+      });
+      const overview = await shop.call('library_overview', {});
+      const pill = await shop.call('library_get', { name: 'StatusPill' });
+
+      expect(overview.content[0]!.text).toContain('1 component in this project');
+      expect(pill.content[0]!.text).toContain('StatusPill, from StatusPill');
+      expect((pill.structuredContent as { usedIn: string[] }).usedIn).toEqual(['Settings.tsx']);
+    } finally {
+      drives.close();
+    }
+  }, 30_000);
 });
 
 describe("the project's components, as tools", () => {

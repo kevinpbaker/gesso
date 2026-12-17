@@ -7,6 +7,7 @@ import {
   type CatalogTool
 } from './catalog.ts';
 import { ContractReader, type TypeScriptApi } from './contracts.ts';
+import { slashed, wholePath } from './paths.ts';
 
 /**
  * `gesso-vite-plugin/catalog`: the component catalog, for a host that
@@ -97,12 +98,12 @@ export async function openCatalog(options: OpenCatalogOptions): Promise<CatalogS
   } catch {
     return null;
   }
-  const root = options.root.replace(/\/+$/, '');
+  const root = slashed(options.root).replace(/\/+$/, '');
   const tsconfig = options.tsconfig ?? 'tsconfig.json';
   const reader = new ContractReader(ts, root);
   const libraries = options.libraries ?? [];
   const catalog = new ComponentCatalog(async () => reader, root, {
-    tsconfig: tsconfig.startsWith('/') ? tsconfig : `${root}/${tsconfig.replace(/^\.\//, '')}`,
+    tsconfig: wholePath(root, tsconfig),
     libraries: async () => libraries
   });
   const stopWatching = options.fs === undefined ? () => {} : watchCatalog(options.fs, root, reader, catalog);
@@ -124,10 +125,14 @@ export function watchCatalog(
   catalog: Pick<ComponentCatalog, 'invalidate'>
 ): () => void {
   const watcher = fs.watch(root, { recursive: true }, (event, filename) => {
-    if (filename === null || /(^|\/)(node_modules|\.git|dist)(\/|$)/.test(filename)) {
+    if (filename === null) {
       return;
     }
-    const file = `${root}/${filename}`;
+    // Windows names it with `\`.
+    const file = slashed(`${root}/${filename}`);
+    if (/\/(node_modules|\.git|dist)(\/|$)/.test(file.slice(root.length))) {
+      return;
+    }
     reader.invalidate(file, event !== 'rename' ? 'update' : fs.existsSync(file) ? 'create' : 'delete');
     catalog.invalidate(file);
   });

@@ -1,4 +1,5 @@
 import type { ComponentSchemaOut, ContractReader } from './contracts.ts';
+import { slashed } from './paths.ts';
 import { StaleSources, type ProjectSource } from './stale.ts';
 
 /**
@@ -149,7 +150,7 @@ export class ComponentCatalog {
 
   constructor(reader: () => Promise<ContractReader | null>, root: string, options: ComponentCatalogOptions) {
     this.reader = reader;
-    this.root = root.replace(/\/+$/, '');
+    this.root = slashed(root).replace(/\/+$/, '');
     this.options = options;
     this.sources = new StaleSources(this.root);
   }

@@ -23,6 +23,7 @@ import {
 } from './agent.ts';
 import { CATALOG_INSTRUCTIONS, CATALOG_TOOLS, ComponentCatalog, type CatalogLibrary } from './catalog.ts';
 import { ContractReader, declaresChannel, describeCalls, type TypeScriptApi } from './contracts.ts';
+import { wholePath } from './paths.ts';
 import { transformRenderWorker } from './render.ts';
 import { agentReadiness } from './readiness.ts';
 import { findShellCall, transformShell, transformSyncShell, type WorkerEntries } from './shell.ts';
@@ -397,7 +398,7 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
         options.catalog === false
           ? null
           : new ComponentCatalog(() => readerFor(message => server.config.logger.warn(message)), catalogRoot, {
-              tsconfig: absolute(catalogRoot, catalogOptions.tsconfig ?? 'tsconfig.json'),
+              tsconfig: wholePath(catalogRoot, catalogOptions.tsconfig ?? 'tsconfig.json'),
               // Gesso's own components by default: an agent told to use what the project has was otherwise
               // told there is no Button. A project without the package is not warned about one it never named.
               libraries: () =>
@@ -580,11 +581,6 @@ function scanShell(options: GessoPluginOptions) {
   };
 }
 
-/** A path from the root, made absolute; an absolute one is kept. */
-function absolute(root: string, path: string): string {
-  return path.startsWith('/') ? path : `${root.replace(/\/+$/, '')}/${path.replace(/^\.\//, '')}`;
-}
-
 /** The libraries whose components join a project's own when `catalog.libraries` names none. */
 const DEFAULT_LIBRARIES = ['gesso-components'];
 
@@ -615,7 +611,7 @@ async function resolveLibraries(
   const resolve = server.config.createResolver();
   const out: CatalogLibrary[] = [];
   for (const name of names) {
-    const resolved = await resolve(name, absolute(root, 'index.html'));
+    const resolved = await resolve(name, wholePath(root, 'index.html'));
     if (resolved === undefined) {
       if (quiet) continue;
       server.config.logger.warn(
