@@ -104,6 +104,44 @@ describe('UiGraph environment propagation', () => {
     expect(child.isDirty()).toBe(false);
   });
 
+  describe('a theme changed over a subtree', () => {
+    /** A provider over a plain label and one that names a type role, settled under the light theme. */
+    function themed() {
+      const graph = new UiGraph();
+      const provider = graph.createNode('provider', UiNodeType.Box);
+      provider.setProperty('theme', lightTheme);
+      graph.appendChild(graph.root, provider);
+      const plain = graph.createNode('plain', UiNodeType.Text);
+      const role = graph.createNode('role', UiNodeType.Text);
+      role.setProperty('textStyle', 'title');
+      graph.appendChild(provider, plain);
+      graph.appendChild(provider, role);
+      graph.propagateEnvironment(provider);
+      for (const node of [provider, plain, role]) node.dirtyFlags = DirtyFlags.None;
+      return { graph, provider, plain, role };
+    }
+
+    it('repaints it and lays nothing out when only colours, radii and shadows differ', () => {
+      const { graph, provider, plain, role } = themed();
+      provider.setProperty('theme', { ...darkTheme, typography: lightTheme.typography });
+      provider.dirtyFlags = DirtyFlags.None;
+      graph.propagateEnvironment(provider);
+      for (const node of [provider, plain, role]) {
+        expect(node.dirtyFlags, node.id).toBe(DirtyFlags.Paint);
+      }
+    });
+
+    it('still lays out the text whose role the new theme sets in another size', () => {
+      const { graph, provider, plain, role } = themed();
+      const title = { ...lightTheme.typography.title, fontSize: lightTheme.typography.title.fontSize + 8 };
+      provider.setProperty('theme', { ...lightTheme, typography: { ...lightTheme.typography, title } });
+      provider.dirtyFlags = DirtyFlags.None;
+      graph.propagateEnvironment(provider);
+      expect(role.dirtyFlags & DirtyFlags.Layout).toBe(DirtyFlags.Layout);
+      expect(plain.dirtyFlags).toBe(DirtyFlags.Paint);
+    });
+  });
+
   it('keeps the same environment instance when nothing changed', () => {
     const graph = new UiGraph();
     const parent = graph.createNode('parent', UiNodeType.Box);

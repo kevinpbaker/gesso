@@ -9,7 +9,11 @@ import {
   ScrollView,
   Text,
   type UiCursor,
+  type UiNode,
+  type UiTheme,
+  darkTheme,
   DirtyFlags,
+  lightTheme,
   UiEnvironmentKeys,
   UiManualFrameClock
 } from 'gesso-core';
@@ -47,6 +51,87 @@ describe('GessoRuntime frame pipeline', () => {
 
     expect(before).toBe('#ff0000');
     expect(child.environment?.get(UiEnvironmentKeys.contentColor)).toBe('#00ff00');
+  });
+
+  describe('a theme switched under a mounted page', () => {
+    const page = (theme: BehaviorSubject<UiTheme>) =>
+      Column(
+        { theme, backgroundColor: 'background', padding: 8, gap: 8 },
+        Text({ text: 'Plain words that wrap onto a second line', width: 120 }),
+        Text({ text: 'A heading', textStyle: 'title' }),
+        Box({ boxShadows: 'large', borderRadius: 'medium', width: 60, height: 40 }, Text({ text: 'Card' }))
+      );
+
+    /** Every node's box and how far it paints, which is what culling and damage go by. */
+    function laidOut(runtime: GessoRuntime): unknown[] {
+      const { engine } = runtime as unknown as {
+        engine: { recordFor(node: UiNode): Record<string, unknown> | undefined };
+      };
+      const out: unknown[] = [];
+      const visit = (node: UiNode): void => {
+        const rec = engine.recordFor(node);
+        if (rec !== undefined) {
+          const { x, y, width, height, paintReachLeft, paintReachTop, paintReachRight, paintReachBottom } = rec;
+          out.push({ x, y, width, height, paintReachLeft, paintReachTop, paintReachRight, paintReachBottom });
+        }
+        for (let child = node.firstChild; child !== null; child = child.nextSibling) visit(child);
+      };
+      visit(runtime.debugRoot());
+      return out;
+    }
+
+    const wide = [{ offsetX: 0, offsetY: 30, blurRadius: 60, spreadRadius: 10, color: '#000000' }];
+    const cases: readonly [string, UiTheme, boolean][] = [
+      ['dark', darkTheme, true],
+      ['one with longer shadows', { ...lightTheme, shadows: { ...lightTheme.shadows, large: wide } } as UiTheme, true],
+      [
+        'one with larger headings',
+        {
+          ...lightTheme,
+          typography: {
+            ...lightTheme.typography,
+            title: { ...lightTheme.typography.title, fontSize: 48, lineHeight: 56 }
+          }
+        },
+        false
+      ]
+    ];
+
+    it.each(cases)('leaves it as it would have mounted: %s', (_name, next, paintOnly) => {
+      const theme$ = new BehaviorSubject<UiTheme>(lightTheme);
+      const switched = mountRuntime(page(theme$));
+      switched.frame(0);
+      const before = laidOut(switched.runtime);
+      theme$.next(next);
+      switched.frame();
+
+      const fresh = mountRuntime(page(new BehaviorSubject(next)));
+      fresh.frame(0);
+      expect(laidOut(switched.runtime)).toEqual(laidOut(fresh.runtime));
+      // Only type can move a line break, so only type measures.
+      expect(switched.frames.at(-1)!.measured === 0).toBe(paintOnly);
+      if (next !== darkTheme) {
+        expect(laidOut(switched.runtime)).not.toEqual(before);
+      }
+    });
+  });
+
+  it('reads how far a shadow reaches again on a frame that only repaints', () => {
+    // The engine did, and the runtime never asked it on such a frame: a
+    // card whose shadow grew under the pointer was drawn, and culled, by
+    // the reach it had at rest.
+    const shadow$ = new BehaviorSubject<'none' | 'extraLarge'>('none');
+    const { runtime, frame, frames } = mountRuntime(Column(Box({ boxShadows: shadow$, width: 60, height: 40 })));
+    frame(0);
+    shadow$.next('extraLarge');
+    frame();
+
+    expect(frames.at(-1)!.layoutPasses).toBe(0);
+    const { engine } = runtime as unknown as {
+      engine: { recordFor(node: UiNode): { y: number; height: number; extentMaxY: number } };
+    };
+    const card = engine.recordFor(runtime.debugRoot().firstChild!);
+    expect(card.extentMaxY).toBeGreaterThan(card.y + card.height + 20);
   });
 
   describe('phase timings', () => {

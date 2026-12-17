@@ -5122,6 +5122,9 @@ export class GessoRuntime {
       () => firstPass,
       () => this.engine.layoutForFrame(collected, this.constraints, root)
     );
+    if (!firstPass) {
+      this.engine.repaintForFrame(collected);
+    }
     // A modifier that follows its node's box hears about it here, after
     // the boxes are final and before anything paints from them; and
     // when what it does in answer moves boxes, they are laid out again

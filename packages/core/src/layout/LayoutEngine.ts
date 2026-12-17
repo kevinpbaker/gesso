@@ -1390,6 +1390,21 @@ export class LayoutEngine {
   }
 
   /**
+   * What a frame that lays nothing out still changes here: how far past
+   * its box each repainted node paints. `layoutForFrame` reads it too;
+   * this is for a caller that has no layout to ask for. Without it a
+   * shadow that grew on its own, under the pointer or with the theme,
+   * was culled and redrawn by the reach it had before.
+   */
+  repaintForFrame(frame: UiFrame): void {
+    for (const [node, flags] of frame.entries()) {
+      if ((flags & DirtyFlags.Paint) !== 0) {
+        this.refreshPaintReach(node);
+      }
+    }
+  }
+
+  /**
    * Incremental layout driven by a scheduler frame. Only dirty
    * subtrees are re-measured and re-placed; transform-only
    * changes skip layout entirely.

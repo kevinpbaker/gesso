@@ -3203,6 +3203,7 @@ declare class LayoutEngine {
   private readonly relayoutRoots;
   invalidateMeasurements(): void;
   layout(node: UiNode, constraints: Constraints): LayoutResult;
+  repaintForFrame(frame: UiFrame): void;
   layoutForFrame(frame: UiFrame, constraints: Constraints, root?: UiNode): void;
   private layoutFrame;
   private relayout;

@@ -1317,9 +1317,16 @@ export class UiGraph {
    *
    * Paint is singled out because the provided values that change with
    * a hover or a selection are a colour or an underline, and
-   * everything else provided — a theme, a font size — can move a line
+   * everything else provided, such as a font size, can move a line
    * break, so a colour change counted as one of them re-laid out the
    * subtree of every box whose colour was animated.
+   *
+   * A theme is paint too. What layout takes from one is its typography,
+   * and that arrives through `textStyle`, where a role is resolved when
+   * the environment is built and compared as a key of its own. The rest
+   * is colours, radii and shadows, and how far a named shadow reaches is
+   * read again for a repaint. Counted as layout, switching a page of
+   * 3,000 nodes to dark measured all of it, 20 ms for a frame that is 6.
    */
   private environmentChangeFlags(a: UiEnvironment, b: UiEnvironment, inheritedFlags: DirtyFlags): DirtyFlags {
     // The common case by far: a node that provides nothing gets its
@@ -1370,7 +1377,7 @@ export class UiGraph {
         return DirtyFlags.None;
       }
     }
-    if (keyName === UiEnvironmentKeys.color.name) {
+    if (keyName === UiEnvironmentKeys.color.name || keyName === UiEnvironmentKeys.theme.name) {
       return DirtyFlags.Paint;
     }
     if (
