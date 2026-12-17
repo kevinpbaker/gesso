@@ -360,6 +360,8 @@ export class LayoutRecord {
   lastBaseHeight: number | undefined = undefined;
   percentWidth = false;
   percentHeight = false;
+  /** Whether the node is a leaf that, asked again with the height it just took, answers the same; see `LayoutEngine.measure`. */
+  leafRepeatable = false;
 
   /** Whether a measurement under `baseWidth` by `baseHeight` would resolve the same percentages as the current one. */
   sameBase(baseWidth: number | undefined, baseHeight: number | undefined): boolean {
@@ -556,6 +558,7 @@ export class LayoutRecord {
     this.extentMinY = 0;
     this.extentMaxX = 0;
     this.extentMaxY = 0;
+    this.leafRepeatable = false;
     this.paintReachLeft = 0;
     this.paintReachTop = 0;
     this.paintReachRight = 0;

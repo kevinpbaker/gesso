@@ -1783,6 +1783,7 @@ declare class UiGraph {
   bindEvent(node: UiNode, binding: UiEventBinding): void;
   unbindEvent(node: UiNode, binding: UiEventBinding): void;
   unbindEvents(node: UiNode): void;
+  layoutMarks: number;
   markDirty(node: UiNode, flags: DirtyFlags): void;
   hasEnvironmentDirty(): boolean;
   hold(node: UiNode): void;
@@ -9395,6 +9396,7 @@ declare class LayoutRecord {
   lastBaseHeight: number | undefined;
   percentWidth: boolean;
   percentHeight: boolean;
+  leafRepeatable: boolean;
   sameBase(baseWidth: number | undefined, baseHeight: number | undefined): boolean;
   private alternates;
   saveAlt(): void;
@@ -9605,6 +9607,7 @@ declare class UiNode {
   propertyVersion: number;
   overrides: Map<NodeProperty, UiPropertyOverrides> | null;
   environment: UiEnvironment | null;
+  environmentBase: UiEnvironment | null;
   decorations: readonly DecorationShape[] | null;
   transitions: UiNodeTransitions | null;
   hold: UiHold | null;

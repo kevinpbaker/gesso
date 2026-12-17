@@ -137,6 +137,8 @@ export class UiNode {
    * ancestor provides environment values.
    */
   public environment: UiEnvironment | null = null;
+  /** The parent's environment `environment` was last built from; null when it has not been. */
+  public environmentBase: UiEnvironment | null = null;
 
   /**
    * Shapes the node's modifiers put in its own paint pass, merged in

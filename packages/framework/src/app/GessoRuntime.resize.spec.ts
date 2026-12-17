@@ -1,7 +1,7 @@
 import { BehaviorSubject } from 'rxjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Column, percent, Row, Text, type UiNode } from 'gesso-core';
+import { Box, Column, type LayoutEngine, percent, Row, Text, type UiNode } from 'gesso-core';
 import { mountRuntime } from './RuntimeTestUtils';
 
 /**
@@ -143,6 +143,65 @@ describe('a resize and absolutely positioned content', () => {
     width.next(200);
     settle(mounted);
     expect(mounted.runtime.debugLayoutBox(pinned!).x).toBe(mounted.runtime.debugLayoutBox(block!).x + 200 - 5 - 20);
+  });
+});
+
+/**
+ * The constructor lays the tree out, so input that arrives before the
+ * first frame has boxes to be tested against. The build left every node
+ * marked, and the first frame used to lay all of it out again.
+ */
+describe('the first frame of a mounted tree', () => {
+  function mount(text: BehaviorSubject<string>) {
+    const mounted = mountRuntime(
+      Column({ width: percent(100) }, Text({ text }), Box({ height: 20 }), Text({ text: 'Below' }))
+    );
+    const { engine } = mounted.runtime as unknown as { engine: LayoutEngine };
+    const layout = vi.spyOn(engine, 'layoutForFrame');
+    const boxes = () => {
+      const out: unknown[] = [];
+      const visit = (node: UiNode): void => {
+        const box = engine.recordFor(node);
+        if (box !== undefined) out.push([box.x, box.y, box.width, box.height]);
+        for (let child = node.firstChild; child !== null; child = child.nextSibling) visit(child);
+      };
+      visit(mounted.runtime.debugRoot());
+      return out;
+    };
+    return { ...mounted, layout, boxes };
+  }
+
+  it('draws the layout the constructor made rather than making it again', () => {
+    const { frame, frames, layout, boxes } = mount(new BehaviorSubject('One line'));
+    const before = boxes();
+    frame(0);
+    expect(frames).toHaveLength(1);
+    expect(layout).not.toHaveBeenCalled();
+    expect(boxes()).toEqual(before);
+  });
+
+  it('lays out again when something changed in between', () => {
+    const text = new BehaviorSubject('One line');
+    const changed = mount(text);
+    text.next('Two\nlines');
+    changed.frame(0);
+    expect(changed.layout).toHaveBeenCalled();
+
+    const fresh = mount(new BehaviorSubject('Two\nlines'));
+    fresh.frame(0);
+    expect(changed.boxes()).toEqual(fresh.boxes());
+  });
+
+  it('lays out again when the size changed in between, and for the frame after', () => {
+    const text = new BehaviorSubject('One line');
+    const { runtime, frame, layout, boxes } = mount(text);
+    runtime.resize(300, 200);
+    frame(0);
+    expect(layout).toHaveBeenCalledTimes(1);
+    expect(boxes()[0]).toEqual([0, 0, 300, expect.any(Number)]);
+    text.next('Other words');
+    frame();
+    expect(layout).toHaveBeenCalledTimes(2);
   });
 });
 

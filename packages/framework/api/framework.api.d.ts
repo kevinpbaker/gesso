@@ -3876,6 +3876,7 @@ declare class GessoRuntime {
   private phaseTimings;
   private started;
   private laidOutOnce;
+  private mountLaidOutAt;
   private framesFailed;
   private readonly holdable;
   private readonly hiddenHolds;

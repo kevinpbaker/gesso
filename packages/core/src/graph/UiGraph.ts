@@ -611,7 +611,16 @@ export class UiGraph {
   // Dirty state
   // ---------------------------------------------------------------------------
 
+  /**
+   * How many marks so far could change a layout. A layout whose count is
+   * still the current one stands: nothing has asked for another since.
+   */
+  public layoutMarks = 0;
+
   public markDirty(node: UiNode, flags: DirtyFlags): void {
+    if ((flags & LAYOUT_MARKS) !== 0) {
+      this.layoutMarks++;
+    }
     const holder = node.heldBy;
     if (holder !== null) {
       // Inside a held subtree: the mark waits for it to be let go.
@@ -1002,6 +1011,9 @@ export class UiGraph {
    */
   public buildNodeEnvironment(node: UiNode, parent: UiNode | null = node.parent): UiEnvironment {
     const base = parent !== null ? parent.environment : null;
+    if (base !== null && !providesEnvironment(node)) {
+      return base;
+    }
     let env = base ?? new UiEnvironment(null);
 
     const pointer = node.getProperty<unknown>('pointer');
@@ -1181,6 +1193,15 @@ export class UiGraph {
     }
     const visit = (node: UiNode): void => {
       const previous = node.environment;
+      const base = node.parent?.environment ?? null;
+      // Built from this very environment already, and so was everything
+      // beneath it. The builder attaches a tree from its leaves up, so
+      // each subtree used to be walked again at every level above it: a
+      // page of 3,000 nodes built 28,000 environments as it mounted.
+      if (previous !== null && node.environmentBase === base && (node.dirtyFlags & DirtyFlags.Environment) === 0) {
+        return;
+      }
+      node.environmentBase = base;
       const next = this.buildNodeEnvironment(node);
       const flags =
         previous === null ? DirtyFlags.None : this.environmentChangeFlags(previous, next, inheritedPropertyFlags);
@@ -1274,6 +1295,7 @@ export class UiGraph {
 
   private rebuildEnvironment(node: UiNode, inheritedFlags: DirtyFlags, above?: EnvironmentChange): void {
     const previous = node.environment;
+    node.environmentBase = node.parent?.environment ?? null;
     const next = this.buildNodeEnvironment(node);
     // A node that provides nothing went from its parent's old environment
     // to its parent's new one, which the parent has already compared: a
@@ -1412,6 +1434,34 @@ const textStyleFieldNames: readonly string[] = [
   'textDecorationColor',
   'lang'
 ];
+
+/** The marks `layoutMarks` counts: those a frame lays out for, and a provider's, which may become one. */
+const LAYOUT_MARKS =
+  DirtyFlags.Layout | DirtyFlags.Children | DirtyFlags.SubtreeLayout | DirtyFlags.Transform | DirtyFlags.Environment;
+
+/** Every property `buildNodeEnvironment` reads: a node with none of them hands its parent's environment on. */
+const providerNames: ReadonlySet<string> = new Set([
+  'pointer',
+  'textScale',
+  'theme',
+  'textStyle',
+  'color',
+  'textDirection',
+  'contentColor',
+  'provide',
+  'containerSize',
+  'insets',
+  ...textStyleFieldNames
+]);
+
+function providesEnvironment(node: UiNode): boolean {
+  for (const name of node.properties.keys()) {
+    if (providerNames.has(name)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const textStyleFields: ReadonlySet<string> = new Set(textStyleFieldNames);
 

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { UiGraph } from './UiGraph';
+import { UiGraphBuilder } from '../composition/UiGraphBuilder';
+import { Box, Text } from '../composition/UiComponents';
+import { UiNode } from './UiNode';
 import { UiNodeType } from './UiNodeType';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import { darkTheme, lightTheme } from '../environment/UiTheme';
@@ -140,6 +143,58 @@ describe('UiGraph environment propagation', () => {
       expect(role.dirtyFlags & DirtyFlags.Layout).toBe(DirtyFlags.Layout);
       expect(plain.dirtyFlags).toBe(DirtyFlags.Paint);
     });
+  });
+
+  it('builds a mounted tree its environments about once each, however deep it is', () => {
+    const graph = new UiGraph();
+    const build = vi.spyOn(graph, 'buildNodeEnvironment');
+    const builder = new UiGraphBuilder(graph);
+    let tree = Text({ text: 'leaf' });
+    for (let depth = 0; depth < 60; depth++) {
+      tree = Box({ theme: depth === 30 ? darkTheme : undefined }, tree);
+    }
+    let leaf = builder.build(tree);
+    while (leaf.firstChild !== null) leaf = leaf.firstChild;
+    expect(leaf.environment!.get(UiEnvironmentKeys.theme)).toBe(darkTheme);
+    // Walked again at each level above, this was 1,900.
+    expect(build.mock.calls.length).toBeLessThan(61 * 4);
+  });
+
+  it('gives a subtree moved within the tree the environment of its new place, nested nodes too', () => {
+    const graph = new UiGraph();
+    const [light, dark, box, text] = (['light', 'dark', 'box', 'text'] as const).map(id =>
+      graph.createNode(id, id === 'text' ? UiNodeType.Text : UiNodeType.Box)
+    );
+    light.setProperty('theme', lightTheme);
+    dark.setProperty('theme', darkTheme);
+    graph.appendChild(graph.root, light);
+    graph.appendChild(graph.root, dark);
+    graph.appendChild(light, box);
+    graph.appendChild(box, text);
+    expect(text.environment!.get(UiEnvironmentKeys.theme)).toBe(lightTheme);
+    graph.detachNode(box);
+    graph.appendChild(dark, box);
+    expect(text.environment!.get(UiEnvironmentKeys.theme)).toBe(darkTheme);
+  });
+
+  it('looks for a provider under every property the environment is built from', () => {
+    // A node that provides nothing is handed its parent's environment on
+    // sight, by a list of names. A property read while building one and
+    // missing from that list would be ignored on a node that sets only it.
+    const graph = new UiGraph();
+    const reads = (name: string, value: unknown): Set<string> => {
+      const node = new UiNode(`reads-${name}`, UiNodeType.Box);
+      node.setProperty(name, value);
+      const get = vi.spyOn(node, 'getProperty');
+      graph.buildNodeEnvironment(node, graph.root);
+      return new Set(get.mock.calls.map(([property]) => property as string));
+    };
+    const all = reads('provide', []);
+    expect(all.size).toBeGreaterThan(20);
+    for (const name of all) {
+      expect(reads(name, undefined).size, name).toBeGreaterThan(0);
+    }
+    expect(reads('backgroundColor', '#000000').size).toBe(0);
   });
 
   it('keeps the same environment instance when nothing changed', () => {

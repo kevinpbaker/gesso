@@ -130,6 +130,42 @@ describe('LayoutEngine invalidation', () => {
     });
   });
 
+  describe('a text asked again with the height it just took', () => {
+    const page = (texts: ReturnType<typeof Text>[]) => Column({ width: 200, height: 2000 }, ...texts);
+    const long = 'several words that wrap onto more than one line here';
+
+    it('is not measured again', () => {
+      const h = createHarness(Constraints.loose(400, 4000));
+      h.root = h.builder.build(page(Array.from({ length: 20 }, () => Text({ text: long, fontSize: 10 }))));
+      firstFrame(h);
+      // The column and its twenty texts, once each; each text was twice.
+      expect(h.engine.stats.measured).toBe(21);
+    });
+
+    it('still takes the height it is given when that is another', () => {
+      // Stretched taller than its line, flexed, held to a share of a
+      // height only now definite, sized by a ratio, and shrunk to fit.
+      const h = createHarness(Constraints.loose(400, 4000));
+      h.root = h.builder.build(
+        Column(
+          { width: 200, height: 400 },
+          Row({ y: 'stretch' }, Text({ text: 'ab', fontSize: 10 }), Text({ text: long, fontSize: 10, width: 60 })),
+          Text({ text: 'grows', fontSize: 10, flex: 1 }),
+          Text({ text: 'half', fontSize: 10, height: percent(50) }),
+          Text({ text: 'ratio', fontSize: 10, width: 40, aspectRatio: 2 })
+        )
+      );
+      firstFrame(h);
+      const box = (node: UiNode) => h.engine.recordFor(node)!;
+      const [row, grows, half, ratio] = [...childrenOf(h.root)];
+      const [short, tall] = [...childrenOf(row)];
+      expect(box(short).height).toBe(box(tall).height);
+      expect(box(half).height).toBe(200);
+      expect(box(ratio).height).toBe(20);
+      expect(box(grows).height).toBe(400 - 200 - 20 - box(row).height);
+    });
+  });
+
   describe('structure invalidation', () => {
     it('drops layout records for removed nodes', () => {
       const h = createHarness();
@@ -674,3 +710,7 @@ describe('LayoutEngine invalidation', () => {
     });
   });
 });
+
+function* childrenOf(node: UiNode): Iterable<UiNode> {
+  for (let child = node.firstChild; child !== null; child = child.nextSibling) yield child;
+}

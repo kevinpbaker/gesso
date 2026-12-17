@@ -2486,6 +2486,28 @@ export class LayoutEngine {
         return;
       }
       rec.saveAlt();
+      // A flex container asks an item for its height, and then asks again
+      // with that height as its size. For a text at the same width that is
+      // the same paragraph in the same box, so only the question is noted;
+      // the first one stays among the alternates, for the next pass. It
+      // was 2,000 of the 7,000 measures a resize of 500 paragraphs ran.
+      const before = rec.lastConstraints;
+      if (
+        node.type === UiNodeType.Text &&
+        rec.leafRepeatable &&
+        before.minWidth === constraints.minWidth &&
+        before.maxWidth === constraints.maxWidth &&
+        before.minHeight === 0 &&
+        before.maxHeight === Infinity &&
+        constraints.minHeight <= rec.measuredHeight &&
+        constraints.maxHeight >= rec.measuredHeight &&
+        rec.sameBase(base.width, base.height)
+      ) {
+        rec.lastConstraints = constraints;
+        rec.lastBaseWidth = base.width;
+        rec.lastBaseHeight = base.height;
+        return;
+      }
     } else {
       rec.forgetAlts();
     }
@@ -2547,6 +2569,9 @@ export class LayoutEngine {
         : this.clamp(Math.max(size.height, effective.minHeight), rec.minHeight, rec.maxHeight);
     rec.outerWidth = rec.measuredWidth + rec.marginLeft + rec.marginRight;
     rec.outerHeight = rec.measuredHeight + rec.marginTop + rec.marginBottom;
+    // A ratio sizes one axis from the other, and fitted text picks its size by the height it is given.
+    rec.leafRepeatable =
+      rec.aspectRatio === undefined && !node.hasChildren() && node.properties.get('fitText') === undefined;
     rec.measureDirty = false;
   }
 

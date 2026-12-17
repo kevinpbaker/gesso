@@ -678,6 +678,8 @@ export class GessoRuntime {
    * lays out, whichever comes first; see `resize`.
    */
   private laidOutOnce = false;
+  /** `UiGraph.layoutMarks` as the tree was laid out before any frame, until the first frame takes it; -1 otherwise. */
+  private mountLaidOutAt = -1;
   /** Frames in a row that threw; see `reportFrameError`. */
   private framesFailed = 0;
   /** Nodes that declare `holdUnseen`, as frames have found them, and where each was last told it stands (null: not yet); see `updateHolds`. */
@@ -1462,6 +1464,7 @@ export class GessoRuntime {
       // out until the scheduler runs.
       this.laidOutOnce = true;
       this.engine.layout(this.root, this.constraints);
+      this.mountLaidOutAt = this.graph.layoutMarks;
       // Resizing the backing store clears whatever was drawn, and
       // layout marks nothing dirty on its own, so without this the
       // canvas stays blank until some unrelated change happens to
@@ -5170,6 +5173,13 @@ export class GessoRuntime {
     this.focusManager.releaseHidden();
 
     const firstPass = frameNeedsLayout(collected);
+    // The build left every node marked, so the first frame laid out again
+    // in full what the constructor had just laid out. That layout is taken
+    // as this frame's unless something has asked for another since: a
+    // font that arrived, a size, a write. It is still made early, because
+    // input can arrive before the first frame and is hit-tested by it.
+    const reuse = firstPass && this.mountLaidOutAt === this.graph.layoutMarks;
+    this.mountLaidOutAt = -1;
     // Where the focused node sits in its scroll container before this
     // frame's layout, to hold it there after (see `settleLayout`).
     const focused = firstPass ? this.focusManager.focusedNode : null;
@@ -5177,7 +5187,11 @@ export class GessoRuntime {
     const held = firstPass ? this.heldPoints() : [];
     this.phaseTimings.layout = this.timePhase(
       () => firstPass,
-      () => this.engine.layoutForFrame(collected, this.constraints, root)
+      () => {
+        if (!reuse) {
+          this.engine.layoutForFrame(collected, this.constraints, root);
+        }
+      }
     );
     if (!firstPass) {
       this.engine.repaintForFrame(collected);
