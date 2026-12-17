@@ -54,7 +54,8 @@ export class ScrollService {
   /**
    * Scrolls every container above `node` just enough that it's inside
    * the container's viewport, `padding` pixels from the nearest edge.
-   * Nothing moves when it's visible already. Before the node has been
+   * Nothing moves when it's visible already, and nothing outside an
+   * `inert` subtree moves for a node inside it. Before the node has been
    * laid out there is nowhere to scroll it to, and nothing happens.
    */
   scrollIntoView(node: UiNode, padding = 8): void {

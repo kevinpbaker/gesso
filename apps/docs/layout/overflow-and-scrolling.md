@@ -413,6 +413,10 @@ ctx.effect(active, index => {
 });
 ```
 
+Asked for inside an `inert` subtree, it scrolls what is in that subtree
+and nothing around it: a list of screens drawn small stays where the
+person has it when one of them has a tour that scrolls to its target.
+
 ## Snapping to cards
 
 A carousel comes to rest on a card rather than between two, as CSS's

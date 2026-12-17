@@ -2930,6 +2930,11 @@ export class GessoRuntime {
    * node is inside its viewport, `padding` pixels from the nearest edge.
    * Nothing moves when it is already visible.
    *
+   * From inside an `inert` subtree it goes no further than that subtree:
+   * a screen drawn small in a list, which nobody can reach, may scroll
+   * itself to what its tour points at, and leaves the list where the
+   * person has it. The inert node itself is the page's to show.
+   *
    * Asked for from a layout listener — `autoFocus` taking focus is the
    * usual one — it waits until the frame's layout has settled, so it
    * reveals where the node ends up rather than where the first pass
@@ -2940,7 +2945,11 @@ export class GessoRuntime {
       this.deferredReveals.push({ node, padding });
       return;
     }
+    const bound = inertAbove(node);
     for (const adjustment of this.engine.revealAdjustments(node, padding)) {
+      if (bound !== null && !isUnder(adjustment.container, bound)) {
+        continue;
+      }
       // A reveal knows exactly where the container has to be, and a
       // spring still running would overwrite that on its next tick.
       this.smoothScroller.stop(adjustment.container);
@@ -6038,4 +6047,24 @@ function pendingRenderer(): UiRenderer {
     resize: () => {},
     dispose: () => {}
   };
+}
+
+/** The nearest `inert` node above this one, or null. */
+function inertAbove(node: UiNode): UiNode | null {
+  for (let at = node.parent; at !== null; at = at.parent) {
+    if (at.properties.get('inert') === true) {
+      return at;
+    }
+  }
+  return null;
+}
+
+/** Whether `node` is `top` or below it. */
+function isUnder(node: UiNode, top: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (at === top) {
+      return true;
+    }
+  }
+  return false;
 }

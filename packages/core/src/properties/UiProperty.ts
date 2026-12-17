@@ -1618,7 +1618,8 @@ export const UiProperties = {
   /**
    * The node and its subtree are out of reach, as HTML's `inert`: no
    * presses, no focus, and nothing for a screen reader, while it is
-   * drawn as it is. The page under a layer that covers it, a search
+   * drawn as it is. Nor does what is in it scroll what is around it
+   * (`ScrollService.scrollIntoView`). The page under a layer that covers it, a search
    * open over a list. Not `disabled`, which a reader announces as
    * unavailable, and which a control draws.
    */
