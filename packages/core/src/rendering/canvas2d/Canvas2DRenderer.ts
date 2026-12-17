@@ -29,7 +29,8 @@ import {
   fillTextRects,
   layoutTextLines,
   textRunBackgrounds,
-  textRunDecorations
+  textRunDecorations,
+  canvasDecorationDevice
 } from '../TextRenderer';
 import { EditableLayout } from '../../editing/EditableLayout';
 import { lineIndexForOffset } from '../../editing/TextGeometry';
@@ -4733,7 +4734,10 @@ export class Canvas2DRenderer implements UiRenderer {
       paint.rtl,
       paint
     );
-    fillTextRects(ctx, textRunDecorations(lines, paint));
+    fillTextRects(
+      ctx,
+      textRunDecorations(lines, paint, () => canvasDecorationDevice(ctx, paint, buildFontString(paint)))
+    );
   }
 
   /**
@@ -4786,7 +4790,10 @@ export class Canvas2DRenderer implements UiRenderer {
         paint.rtl,
         paint
       );
-      fillTextRects(ctx, textRunDecorations(layout.lines, paint));
+      fillTextRects(
+        ctx,
+        textRunDecorations(layout.lines, paint, () => canvasDecorationDevice(ctx, paint, buildFontString(paint)))
+      );
     }
     if (model.composing) {
       ctx.fillStyle = colorToCss(paint.textColor);

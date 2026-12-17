@@ -20,7 +20,9 @@ import {
   spanOf,
   textMeasureRequest,
   textRunBackgrounds,
-  textRunDecorations
+  textRunDecorations,
+  CSS_PIXELS,
+  type DecorationDevice
 } from '../TextRenderer';
 import type { SpanPaint, TextLinePlacement, TextRunRect } from '../TextRenderer';
 import { spannedRunsFor } from '../../layout/TextMeasurer';
@@ -1473,6 +1475,14 @@ export function buildRenderList(
       // so cluster positions and the line width agree exactly. The
       // request's font is all `measureRunWidth` reads of it.
       const measureRequest = textMeasureRequest(text.text ?? '', text, contentBox);
+      // Its decorations on device rows, as Canvas2D draws them (TextRenderer.ts `push`), when the transform keeps rows rows.
+      const ctm = state.ctm;
+      const rows = ctm[1] === 0 && ctm[2] === 0 && ctm[3] !== 0;
+      const decorationDevice: DecorationDevice = {
+        scale: rows ? ctm[3] * dpr : 1,
+        offset: rows ? (offsetY * ctm[3] + ctm[5]) * dpr : 0,
+        ascent: (measurer.fontMetrics?.(measureRequest).ascent ?? 0) / text.fontSize || CSS_PIXELS.ascent
+      };
       const measureRun: MeasureRun = run => (run.length === 0 ? 0 : measurer.measureRunWidth(run, measureRequest));
 
       /** One run of placed lines, in content-box coordinates. */
@@ -1573,7 +1583,7 @@ export function buildRenderList(
           pushTextRun(editable.placeholderLines, colorToCss(text.placeholderColor));
         } else {
           pushTextRun(editable.lines, colorToCss(text.textColor));
-          pushTextRects(textRunDecorations(editable.lines, text));
+          pushTextRects(textRunDecorations(editable.lines, text, decorationDevice));
         }
         if (model.composing) {
           const underline = parseColor(text.textColor);
@@ -1620,7 +1630,7 @@ export function buildRenderList(
           }
         }
         pushTextRun(lines, colorToCss(text.textColor));
-        pushTextRects(textRunDecorations(lines, text));
+        pushTextRects(textRunDecorations(lines, text, decorationDevice));
       }
     }
 

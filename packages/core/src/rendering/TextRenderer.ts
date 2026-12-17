@@ -403,7 +403,10 @@ export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState
     state.rtl,
     state
   );
-  fillTextRects(ctx, textRunDecorations(placements, state));
+  fillTextRects(
+    ctx,
+    textRunDecorations(placements, state, () => canvasDecorationDevice(ctx, state, buildFontString(state)))
+  );
 }
 
 /**
@@ -683,12 +686,19 @@ export function textRunBackgrounds(placements: readonly TextLinePlacement[], sta
  * A link the pointer is on is underlined whether or not it asked to
  * be, which is the hover state a link owes the person using it.
  */
-export function textRunDecorations(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[] {
+export function textRunDecorations(
+  placements: readonly TextLinePlacement[],
+  state: SpanPaint,
+  device: DecorationDevice | (() => DecorationDevice) = CSS_PIXELS
+): readonly TextRunRect[] {
   const paragraphDecoration = state.textDecoration ?? 'none';
   if (paragraphDecoration === 'none' && state.spans === undefined) {
     return EMPTY_RECTS;
   }
   const rects: TextRunRect[] = [];
+  // Asked for only when a line is drawn: reading a canvas's font metrics is a call of its own.
+  let resolved: DecorationDevice | undefined;
+  const onDevice = () => (resolved ??= typeof device === 'function' ? device() : device);
   for (const placement of placements) {
     if (placement.runs === undefined) {
       if (paragraphDecoration !== 'none' && placement.text.length > 0) {
@@ -700,7 +710,8 @@ export function textRunDecorations(placements: readonly TextLinePlacement[], sta
           placement.width,
           placement.baselineY,
           state.fontSize,
-          state.textDecorationColor ?? state.textColor
+          state.textDecorationColor ?? state.textColor,
+          onDevice()
         );
       }
       continue;
@@ -726,7 +737,8 @@ export function textRunDecorations(placements: readonly TextLinePlacement[], sta
         run.width,
         placement.baselineY,
         span?.fontSize ?? state.fontSize,
-        span?.textDecorationColor ?? state.textDecorationColor ?? span?.color ?? state.textColor
+        span?.textDecorationColor ?? state.textDecorationColor ?? span?.color ?? state.textColor,
+        onDevice()
       );
     }
   }
@@ -759,25 +771,66 @@ function push(
   width: number,
   baselineY: number,
   fontSize: number,
-  color: UiColor
+  color: UiColor,
+  device: DecorationDevice
 ): void {
-  const thickness = Math.max(1, Math.round(fontSize / 14));
+  // On device pixels, as Chrome draws them (conformance/textExpected.json): from the row the glyphs stand on
+  // (the baseline's nearest), a thickness of a tenth of the font's device size, whole pixels; the underline
+  // half that below the row, rounded up; the line-through centred a third of the font's ascent above it.
+  const size = fontSize * device.scale;
+  const row = Math.round(baselineY * device.scale + device.offset);
+  const local = (deviceRow: number) => (deviceRow - device.offset) / device.scale;
+  const thickness = Math.max(1, Math.floor(size / 10)) / device.scale;
   if (decoration.includes('underline')) {
+    pushLine(rects, style, x, width, local(row + Math.ceil(size / 20)), true, thickness, fontSize, color);
+  }
+  if (decoration.includes('line-through')) {
+    const ascent = Math.round(device.ascent * size);
     pushLine(
       rects,
       style,
       x,
       width,
-      Math.round(baselineY + Math.max(1, fontSize * 0.08)),
-      true,
+      local(Math.round(row - ascent / 3 - size / 20)),
+      false,
       thickness,
       fontSize,
       color
     );
   }
-  if (decoration.includes('line-through')) {
-    pushLine(rects, style, x, width, Math.round(baselineY - fontSize * 0.28), false, thickness, fontSize, color);
-  }
+}
+
+/**
+ * Where a decoration lands in device pixels: a local y times `scale`
+ * plus `offset` is a device row, and `ascent` is the font's ascent per
+ * em, which places a line-through. Without a device, CSS pixels.
+ */
+export interface DecorationDevice {
+  readonly scale: number;
+  readonly offset: number;
+  readonly ascent: number;
+}
+
+/** CSS pixels, and an ascent of 0.8 em, the proportional measurer's. */
+export const CSS_PIXELS: DecorationDevice = { scale: 1, offset: 0, ascent: 0.8 };
+
+/**
+ * The device a canvas draws a paragraph's decorations on: its transform's
+ * rows, when it keeps rows rows (scale and translate, as `onDeviceRow`),
+ * and the ascent of the paragraph's font as the canvas measures it.
+ */
+export function canvasDecorationDevice(
+  ctx: Canvas2DContext,
+  state: Pick<SpanPaint, 'fontSize'>,
+  font: string
+): DecorationDevice {
+  const m = ctx.getTransform?.();
+  const rows = m !== undefined && m.b === 0 && m.c === 0 && m.d !== 0;
+  ctx.font = font;
+  const measured = ctx.measureText('H').fontBoundingBoxAscent;
+  const ascent =
+    Number.isFinite(measured) && measured > 0 && state.fontSize > 0 ? measured / state.fontSize : CSS_PIXELS.ascent;
+  return rows ? { scale: m.d, offset: m.f, ascent } : { scale: 1, offset: 0, ascent };
 }
 
 /**

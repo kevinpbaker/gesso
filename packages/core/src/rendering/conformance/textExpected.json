@@ -4,125 +4,509 @@
     "1": {
       "16-0": {
         "baseline": 25,
-        "row": 25
+        "row": 25,
+        "underline": {
+          "top": 26,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 20,
+          "thickness": 1
+        }
       },
       "16-1": {
         "baseline": 25.09375,
-        "row": 25
+        "row": 25,
+        "underline": {
+          "top": 26,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 20,
+          "thickness": 1
+        }
       },
       "16-2": {
         "baseline": 25.1875,
-        "row": 25
+        "row": 25,
+        "underline": {
+          "top": 26,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 20,
+          "thickness": 1
+        }
       },
       "16-3": {
         "baseline": 25.296875,
-        "row": 25
+        "row": 25,
+        "underline": {
+          "top": 26,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 20,
+          "thickness": 1
+        }
       },
       "16-4": {
         "baseline": 25.390625,
-        "row": 25
+        "row": 25,
+        "underline": {
+          "top": 26,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 20,
+          "thickness": 1
+        }
       },
       "16-5": {
         "baseline": 25.5,
-        "row": 26
+        "row": 26,
+        "underline": {
+          "top": 27,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 21,
+          "thickness": 1
+        }
       },
       "16-6": {
         "baseline": 25.59375,
-        "row": 26
+        "row": 26,
+        "underline": {
+          "top": 27,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 21,
+          "thickness": 1
+        }
       },
       "16-7": {
         "baseline": 25.6875,
-        "row": 26
+        "row": 26,
+        "underline": {
+          "top": 27,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 21,
+          "thickness": 1
+        }
       },
       "16-8": {
         "baseline": 25.796875,
-        "row": 26
+        "row": 26,
+        "underline": {
+          "top": 27,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 21,
+          "thickness": 1
+        }
       },
       "16-9": {
         "baseline": 25.890625,
-        "row": 26
+        "row": 26,
+        "underline": {
+          "top": 27,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 21,
+          "thickness": 1
+        }
       },
       "16-10": {
         "baseline": 26,
-        "row": 26
+        "row": 26,
+        "underline": {
+          "top": 27,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 21,
+          "thickness": 1
+        }
       },
       "13-0": {
         "baseline": 53.125,
-        "row": 53
+        "row": 53,
+        "underline": {
+          "top": 54,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 48,
+          "thickness": 1
+        }
       },
       "13-1": {
         "baseline": 53.359375,
-        "row": 53
+        "row": 53,
+        "underline": {
+          "top": 54,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 48,
+          "thickness": 1
+        }
       },
       "13-2": {
         "baseline": 53.609375,
-        "row": 54
+        "row": 54,
+        "underline": {
+          "top": 55,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 49,
+          "thickness": 1
+        }
       },
       "13-3": {
         "baseline": 53.875,
-        "row": 54
+        "row": 54,
+        "underline": {
+          "top": 55,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 49,
+          "thickness": 1
+        }
+      },
+      "10-x": {
+        "baseline": 80.046875,
+        "row": 80,
+        "underline": {
+          "top": 81,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 77,
+          "thickness": 1
+        }
+      },
+      "12-x": {
+        "baseline": 81.21875,
+        "row": 81,
+        "underline": {
+          "top": 82,
+          "thickness": 1
+        },
+        "lineThrough": {
+          "top": 77,
+          "thickness": 1
+        }
+      },
+      "20-x": {
+        "baseline": 89.375,
+        "row": 89,
+        "underline": {
+          "top": 90,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 82,
+          "thickness": 2
+        }
+      },
+      "24-x": {
+        "baseline": 93.546875,
+        "row": 94,
+        "underline": {
+          "top": 96,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 85,
+          "thickness": 2
+        }
+      },
+      "32-x": {
+        "baseline": 101.71875,
+        "row": 102,
+        "underline": {
+          "top": 104,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 91,
+          "thickness": 3
+        }
+      },
+      "48-x": {
+        "baseline": 116.890625,
+        "row": 117,
+        "underline": {
+          "top": 120,
+          "thickness": 4
+        },
+        "lineThrough": {
+          "top": 100,
+          "thickness": 4
+        }
       }
     },
     "2": {
       "16-0": {
         "baseline": 25.5,
-        "row": 51
+        "row": 51,
+        "underline": {
+          "top": 53,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 40,
+          "thickness": 3
+        }
       },
       "16-1": {
         "baseline": 25.59375,
-        "row": 51
+        "row": 51,
+        "underline": {
+          "top": 53,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 40,
+          "thickness": 3
+        }
       },
       "16-2": {
         "baseline": 25.6953125,
-        "row": 51
+        "row": 51,
+        "underline": {
+          "top": 53,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 40,
+          "thickness": 3
+        }
       },
       "16-3": {
         "baseline": 25.796875,
-        "row": 52
+        "row": 52,
+        "underline": {
+          "top": 54,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 41,
+          "thickness": 3
+        }
       },
       "16-4": {
         "baseline": 25.8984375,
-        "row": 52
+        "row": 52,
+        "underline": {
+          "top": 54,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 41,
+          "thickness": 3
+        }
       },
       "16-5": {
         "baseline": 26,
-        "row": 52
+        "row": 52,
+        "underline": {
+          "top": 54,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 41,
+          "thickness": 3
+        }
       },
       "16-6": {
         "baseline": 26.09375,
-        "row": 52
+        "row": 52,
+        "underline": {
+          "top": 54,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 41,
+          "thickness": 3
+        }
       },
       "16-7": {
         "baseline": 26.1953125,
-        "row": 52
+        "row": 52,
+        "underline": {
+          "top": 54,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 41,
+          "thickness": 3
+        }
       },
       "16-8": {
         "baseline": 26.296875,
-        "row": 53
+        "row": 53,
+        "underline": {
+          "top": 55,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 42,
+          "thickness": 3
+        }
       },
       "16-9": {
         "baseline": 26.3984375,
-        "row": 53
+        "row": 53,
+        "underline": {
+          "top": 55,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 42,
+          "thickness": 3
+        }
       },
       "16-10": {
         "baseline": 26.5,
-        "row": 53
+        "row": 53,
+        "underline": {
+          "top": 55,
+          "thickness": 3
+        },
+        "lineThrough": {
+          "top": 42,
+          "thickness": 3
+        }
       },
       "13-0": {
         "baseline": 53.625,
-        "row": 107
+        "row": 107,
+        "underline": {
+          "top": 109,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 98,
+          "thickness": 2
+        }
       },
       "13-1": {
         "baseline": 53.8671875,
-        "row": 108
+        "row": 108,
+        "underline": {
+          "top": 110,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 99,
+          "thickness": 2
+        }
       },
       "13-2": {
         "baseline": 54.1171875,
-        "row": 108
+        "row": 108,
+        "underline": {
+          "top": 110,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 99,
+          "thickness": 2
+        }
       },
       "13-3": {
         "baseline": 54.375,
-        "row": 109
+        "row": 109,
+        "underline": {
+          "top": 111,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 100,
+          "thickness": 2
+        }
+      },
+      "10-x": {
+        "baseline": 80.046875,
+        "row": 160,
+        "underline": {
+          "top": 161,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 153,
+          "thickness": 2
+        }
+      },
+      "12-x": {
+        "baseline": 81.71875,
+        "row": 163,
+        "underline": {
+          "top": 165,
+          "thickness": 2
+        },
+        "lineThrough": {
+          "top": 154,
+          "thickness": 2
+        }
+      },
+      "20-x": {
+        "baseline": 89.8828125,
+        "row": 180,
+        "underline": {
+          "top": 182,
+          "thickness": 4
+        },
+        "lineThrough": {
+          "top": 166,
+          "thickness": 4
+        }
+      },
+      "24-x": {
+        "baseline": 93.5546875,
+        "row": 187,
+        "underline": {
+          "top": 190,
+          "thickness": 4
+        },
+        "lineThrough": {
+          "top": 170,
+          "thickness": 4
+        }
+      },
+      "32-x": {
+        "baseline": 101.7265625,
+        "row": 203,
+        "underline": {
+          "top": 207,
+          "thickness": 6
+        },
+        "lineThrough": {
+          "top": 180,
+          "thickness": 6
+        }
+      },
+      "48-x": {
+        "baseline": 117.3984375,
+        "row": 235,
+        "underline": {
+          "top": 240,
+          "thickness": 9
+        },
+        "lineThrough": {
+          "top": 201,
+          "thickness": 9
+        }
       }
     }
   }

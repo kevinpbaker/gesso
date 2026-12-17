@@ -5,7 +5,7 @@ import { textCases, type TextFixtures } from './conformance/textCases';
 import expected from './conformance/textExpected.json';
 import { createPaintState } from './PaintState';
 import { RecordingCanvasContext } from './RenderTestUtils';
-import { drawText } from './TextRenderer';
+import { drawText, textRunDecorations, type TextLinePlacement } from './TextRenderer';
 
 const fixtures = expected as TextFixtures;
 const measurer = new CharacterCountTextMeasurer();
@@ -43,6 +43,47 @@ describe('a line of text at a fraction of a pixel, against Chrome', () => {
           expect(filled, 'a line filled').toBeDefined();
           const y = filled!.args[2] as number;
           expect((y + scrolled) * scale, `under a scroll of ${scrolled}`).toBeCloseTo(chrome.row, 6);
+        }
+      });
+    }
+  }
+
+  /** Arial's ascent per em (hhea 1854 / 2048), the font the cases are drawn in. */
+  const ARIAL_ASCENT = 1854 / 2048;
+  for (const [ratio, cases] of Object.entries(fixtures.ratios)) {
+    const scale = Number(ratio);
+    for (const textCase of textCases) {
+      const chrome = cases[textCase.name]!;
+      it(`${textCase.name} at ratio ${ratio}: its underline and line-through on Chrome's rows`, () => {
+        // Chrome's lines stand where they do from the row its glyphs stand on; a scroll moves that row and them with it.
+        for (const scrolled of [0, 0.3, -0.45]) {
+          const row = Math.round((chrome.baseline + scrolled) * scale);
+          const placement: TextLinePlacement = {
+            text: 'HH',
+            start: 0,
+            end: 2,
+            x: 0,
+            y: 0,
+            baselineY: chrome.baseline,
+            width: 20,
+            height: textCase.lineHeight
+          };
+          const device = { scale, offset: scrolled * scale, ascent: ARIAL_ASCENT };
+          for (const [decoration, line] of [
+            ['underline', chrome.underline],
+            ['line-through', chrome.lineThrough]
+          ] as const) {
+            const [rect] = textRunDecorations(
+              [placement],
+              { ...createPaintState(), fontSize: textCase.fontSize, textDecoration: decoration },
+              device
+            );
+            expect(rect!.y * scale + device.offset, `${decoration}'s top, under a scroll of ${scrolled}`).toBeCloseTo(
+              line.top - chrome.row + row,
+              6
+            );
+            expect(rect!.height * scale, `${decoration}'s thickness`).toBeCloseTo(line.thickness, 6);
+          }
         }
       });
     }

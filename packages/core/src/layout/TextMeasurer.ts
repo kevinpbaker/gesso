@@ -181,6 +181,8 @@ export interface TextMeasurer {
    * from the same source as the line widths.
    */
   measureRunWidth(text: string, request: TextMeasureRequest): number;
+  /** The font's own vertical metrics, unaffected by spans or line height: what places a line-through. */
+  fontMetrics?(request: TextMeasureRequest): FontMetrics;
   /**
    * Forgets every cached answer. Called when what a font string means
    * has changed under the measurer: a declared face finished loading,
