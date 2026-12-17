@@ -48,8 +48,21 @@ export interface MinMaxTrack {
   readonly max: number | PercentLength | AutoLength | FrLength;
 }
 
-/** What a grid's `columns` / `rows` arrays hold. */
-export type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack;
+/**
+ * Tracks repeated as many times as fit the grid, CSS's
+ * `repeat(auto-fit, …)` and `repeat(auto-fill, …)`: made by
+ * `repeat('auto-fit', …)`, counted when the grid is laid out (see
+ * `LayoutEngine` `autoRepeated`). `fit` drops the repeated tracks no item
+ * is in, and their gaps, so the items share the width; `fill` keeps them.
+ */
+export interface AutoRepeat {
+  readonly unit: 'repeat';
+  readonly mode: 'fit' | 'fill';
+  readonly sizes: readonly (number | PercentLength | AutoLength | FrLength | MinMaxTrack)[];
+}
+
+/** What a grid's `columns` / `rows` arrays hold: at most one `AutoRepeat` among them. */
+export type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack | AutoRepeat;
 
 export function fr(value: number): FrLength {
   if (!(value >= 0) || !Number.isFinite(value)) {
@@ -62,8 +75,31 @@ export function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMax
   return { unit: 'minmax', min, max };
 }
 
-/** `repeat(3, fr(1))` → three `fr(1)` tracks; several sizes repeat as a pattern. */
-export function repeat(count: number, ...sizes: UiTrackSize[]): UiTrackSize[] {
+/**
+ * `repeat(3, fr(1))` → three `fr(1)` tracks; several sizes repeat as a
+ * pattern. `repeat('auto-fit', minmax(200, fr(1)))` repeats them as many
+ * times as fit the grid's width, as CSS's `repeat(auto-fit, …)` does:
+ * each counted at its largest size that is a length, else its smallest
+ * (200 there), with the gaps, and at least once.
+ */
+export function repeat(count: number | 'auto-fit' | 'auto-fill', ...sizes: UiTrackSize[]): UiTrackSize[] {
+  if (count === 'auto-fit' || count === 'auto-fill') {
+    if (sizes.length === 0) {
+      throw new Error(`repeat('${count}'): expected at least one track size.`);
+    }
+    const fixed = sizes.map(size => {
+      if (isAutoRepeat(size)) {
+        throw new Error(`repeat('${count}'): an automatic repeat cannot hold another.`);
+      }
+      if (fixedTrackLength(size) === undefined) {
+        throw new Error(
+          `repeat('${count}'): each track needs a length to count by, its smallest or its largest (200, percent(), minmax(200, fr(1))), as in CSS.`
+        );
+      }
+      return size;
+    });
+    return [{ unit: 'repeat', mode: count === 'auto-fit' ? 'fit' : 'fill', sizes: fixed }];
+  }
   if (!Number.isInteger(count) || count < 0) {
     throw new Error(`repeat(): expected a non-negative integer count, got ${String(count)}.`);
   }
@@ -193,4 +229,28 @@ function describe(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+export function isAutoRepeat(value: unknown): value is AutoRepeat {
+  return typeof value === 'object' && value !== null && (value as { unit?: unknown }).unit === 'repeat';
+}
+
+/**
+ * The length an automatic repeat counts a track by (CSS Grid §7.2.3.2):
+ * its largest size when that is a length, else its smallest; a percent
+ * of `available`. Undefined for a track with neither (auto, fr()).
+ */
+export function fixedTrackLength(size: UiTrackSize, available?: number): number | undefined {
+  const length = (value: unknown): number | undefined =>
+    typeof value === 'number'
+      ? value
+      : isPercentLength(value)
+        ? available === undefined
+          ? 0
+          : percentOf(value, available)
+        : undefined;
+  if (isMinMaxTrack(size)) {
+    return length(size.max) ?? length(size.min);
+  }
+  return length(size);
 }

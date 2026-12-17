@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { AlignContent } from './Alignment';
-import { placeGridItems, sizeGridTracks } from './GridLayout';
-import { auto, fr, minmax, percent } from './UiLength';
+import { autoRepeated, collapseEmptyRepeated, placeGridItems, sizeGridTracks } from './GridLayout';
+import { auto, fr, minmax, percent, repeat } from './UiLength';
 
 describe('placeGridItems', () => {
   const item = (column?: number, row?: number, columnSpan = 1, rowSpan = 1) => ({
@@ -189,5 +189,79 @@ describe('sizeGridTracks', () => {
     });
     // 90 minus the 10 gap, split equally.
     expect(result.tracks.map(t => t.size)).toEqual([40, 40]);
+  });
+});
+
+describe('repeat, automatic', () => {
+  it('makes one automatic repeat, and refuses a track with no length to count by', () => {
+    expect(repeat('auto-fit', minmax(80, fr(1)))).toEqual([
+      { unit: 'repeat', mode: 'fit', sizes: [minmax(80, fr(1))] }
+    ]);
+    expect(repeat('auto-fill', 50, percent(10))).toEqual([{ unit: 'repeat', mode: 'fill', sizes: [50, percent(10)] }]);
+    expect(() => repeat('auto-fit', fr(1))).toThrow(/a length to count by/);
+    expect(() => repeat('auto-fill', auto)).toThrow(/a length to count by/);
+    expect(() => repeat('auto-fit', minmax(auto, fr(1)))).toThrow(/a length to count by/);
+    expect(() => repeat('auto-fit', ...repeat('auto-fill', 50))).toThrow(/cannot hold another/);
+  });
+});
+
+describe('autoRepeated', () => {
+  it('repeats as many times as fit without overflowing, with the gaps', () => {
+    // 3 × 80 + 2 × 10 = 260 fits 300; 4 × 80 + 3 × 10 = 350 does not.
+    const counted = autoRepeated(repeat('auto-fit', minmax(80, fr(1))), 300, 10);
+    expect(counted.sizes).toHaveLength(3);
+    expect(counted.repeated).toEqual({ from: 0, to: 3, fit: true });
+    // Exactly full still fits.
+    expect(autoRepeated(repeat('auto-fill', 100), 300, 0).sizes).toHaveLength(3);
+  });
+
+  it('counts the other tracks, a percent of the width, and a minmax by its largest length', () => {
+    expect(autoRepeated([40, ...repeat('auto-fit', 70)], 300, 0).sizes).toEqual([40, 70, 70, 70]);
+    expect(autoRepeated(repeat('auto-fill', percent(30)), 300, 5).sizes).toHaveLength(3);
+    expect(autoRepeated(repeat('auto-fill', minmax(auto, 120)), 300, 0).sizes).toHaveLength(2);
+  });
+
+  it('repeats once when none fits, or the axis has no definite size', () => {
+    expect(autoRepeated(repeat('auto-fit', minmax(200, fr(1))), 150, 0).sizes).toHaveLength(1);
+    expect(autoRepeated(repeat('auto-fit', 50), undefined, 0).sizes).toHaveLength(1);
+  });
+
+  it('leaves a list with no automatic repeat as it is, and refuses two, or a track beside one with no length', () => {
+    const plain = [fr(1), 50];
+    expect(autoRepeated(plain, 300, 0)).toEqual({ sizes: plain, repeated: null });
+    expect(() => autoRepeated([...repeat('auto-fit', 50), ...repeat('auto-fill', 50)], 300, 0)).toThrow(/at most one/);
+    expect(() => autoRepeated([fr(1), ...repeat('auto-fit', 50)], 300, 0)).toThrow(/a length to count/);
+  });
+});
+
+describe('collapseEmptyRepeated', () => {
+  const request = (item: number, column?: number) => ({
+    item,
+    column,
+    row: column === undefined ? undefined : 1,
+    columnSpan: 1,
+    rowSpan: 1
+  });
+  const requests = (count: number) => Array.from({ length: count }, (_, item) => request(item));
+
+  it('auto-fit drops the repeated tracks no item is in, and the placements keep their tracks', () => {
+    const counted = autoRepeated([40, ...repeat('auto-fit', 70), 30], 300, 0);
+    expect(counted.sizes).toEqual([40, 70, 70, 70, 30]);
+    const placed = placeGridItems([...requests(2), request(2, 5)], counted.sizes.length, 0, 'row');
+    const kept = collapseEmptyRepeated(placed, counted.sizes, counted.repeated, 'column');
+    expect(kept).toEqual([40, 70, 30]);
+    expect(placed.columnCount).toBe(3);
+    expect(placed.placements.map(p => [p.columnStart, p.columnEnd])).toEqual([
+      [0, 1],
+      [1, 2],
+      [2, 3]
+    ]);
+  });
+
+  it('auto-fill, and a list with no repeat, keep every track', () => {
+    const fill = autoRepeated(repeat('auto-fill', 70), 300, 0);
+    const placed = placeGridItems(requests(1), fill.sizes.length, 0, 'row');
+    expect(collapseEmptyRepeated(placed, fill.sizes, fill.repeated, 'column')).toHaveLength(4);
+    expect(collapseEmptyRepeated(placed, [50, 50], null, 'column')).toEqual([50, 50]);
   });
 });

@@ -51,10 +51,16 @@ export type CaseTrack =
       readonly unit: 'minmax';
       readonly min: CaseLength;
       readonly max: CaseLength | { readonly unit: 'fr'; readonly value: number };
-    };
+    }
+  | { readonly unit: 'repeat'; readonly mode: 'fit' | 'fill'; readonly sizes: readonly CaseTrack[] };
 
-export function frTrack(value: number): CaseTrack {
+export function frTrack(value: number): { readonly unit: 'fr'; readonly value: number } {
   return { unit: 'fr', value };
+}
+
+/** `repeat(auto-fit, …)` / `repeat(auto-fill, …)`: the runtime's AutoRepeat. */
+export function autoRepeatTrack(mode: 'fit' | 'fill', ...sizes: CaseTrack[]): CaseTrack {
+  return { unit: 'repeat', mode, sizes };
 }
 
 export function minmaxTrack(
@@ -1343,6 +1349,75 @@ export const layoutCases: readonly LayoutCase[] = [
         leaf(10, 24),
         paragraph('Notifications'),
         leaf(10, 40)
+      )
+    )
+  ),
+  testCase(
+    'grid/auto-fit-shares-the-width-among-its-items',
+    column(
+      {},
+      grid({ columns: [autoRepeatTrack('fit', minmaxTrack(80, frTrack(1)))], rows: [20], gap: 10 }, box(), box())
+    )
+  ),
+  testCase(
+    'grid/auto-fill-keeps-its-empty-tracks',
+    column(
+      {},
+      grid({ columns: [autoRepeatTrack('fill', minmaxTrack(80, frTrack(1)))], rows: [20], gap: 10 }, box(), box())
+    )
+  ),
+  testCase(
+    'grid/auto-fit-wraps-items-onto-rows',
+    column(
+      {},
+      grid(
+        { columns: [autoRepeatTrack('fit', minmaxTrack(80, frTrack(1)))], autoRows: 20, gap: 10 },
+        box(),
+        box(),
+        box(),
+        box(),
+        box()
+      )
+    )
+  ),
+  testCase(
+    'grid/auto-fit-beside-a-fixed-track',
+    column({}, grid({ columns: [40, autoRepeatTrack('fit', 70)], rows: [20] }, box(), box()))
+  ),
+  testCase(
+    'grid/auto-fill-counts-a-percent',
+    column(
+      {},
+      grid({ columns: [autoRepeatTrack('fill', pct(30))], rows: [20], columnGap: 5 }, box(), box(), box(), box())
+    )
+  ),
+  testCase(
+    'grid/auto-fill-repeats-a-pattern',
+    column(
+      {},
+      grid(
+        { columns: [autoRepeatTrack('fill', 50, minmaxTrack(30, frTrack(1)))], rows: [20], gap: 4 },
+        box(),
+        box(),
+        box()
+      )
+    )
+  ),
+  testCase(
+    'grid/auto-fit-keeps-one-track-when-none-fits',
+    column({}, grid({ width: 150, columns: [autoRepeatTrack('fit', minmaxTrack(200, frTrack(1)))], rows: [20] }, box()))
+  ),
+  testCase(
+    'grid/auto-fit-in-a-narrow-grid',
+    column(
+      {},
+      grid(
+        { width: 250, columns: [autoRepeatTrack('fit', minmaxTrack(60, frTrack(1)))], rows: [20], gap: 8 },
+        box(),
+        box(),
+        box(),
+        box(),
+        box()
       )
     )
   ),

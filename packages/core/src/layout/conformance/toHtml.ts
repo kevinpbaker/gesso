@@ -236,6 +236,9 @@ function track(value: CaseTrack): string {
   if (value.unit === 'fr') {
     return `${value.value}fr`;
   }
+  if (value.unit === 'repeat') {
+    return `repeat(auto-${value.mode}, ${value.sizes.map(track).join(' ')})`;
+  }
   return `minmax(${length(value.min)}, ${value.max !== null && typeof value.max === 'object' && value.max.unit === 'fr' ? `${value.max.value}fr` : length(value.max as CaseLength)})`;
 }
 

@@ -1,6 +1,15 @@
 import { AlignContent } from './Alignment';
 import type { UiTrackSize } from './UiLength';
-import { isAutoLength, isFrLength, isMinMaxTrack, isPercentLength, percentOf } from './UiLength';
+import type { AutoRepeat } from './UiLength';
+import {
+  fixedTrackLength,
+  isAutoLength,
+  isAutoRepeat,
+  isFrLength,
+  isMinMaxTrack,
+  isPercentLength,
+  percentOf
+} from './UiLength';
 
 /**
  * The grid algorithm, without nodes: placement into cells and track
@@ -530,4 +539,106 @@ function findFrSize(tracks: WorkTrack[], space: number): number {
       return hypothetical;
     }
   }
+}
+
+/** A track list with its automatic repeat counted out: the tracks, and which of them the repeat made. */
+export interface AutoRepeated {
+  readonly sizes: readonly UiTrackSize[];
+  /** The indexes of the repeat's tracks, and whether empty ones are dropped (`auto-fit`); null without a repeat. */
+  readonly repeated: { readonly from: number; readonly to: number; readonly fit: boolean } | null;
+}
+
+/**
+ * Counts out a track list's automatic repeat (CSS Grid §7.2.3.2): as
+ * many repetitions as fit `available` without overflowing it, each track
+ * counted at its largest size that is a length, else its smallest, with
+ * the gaps between every track, and the list's other tracks counted the
+ * same way. At least one; one when the axis has no definite size.
+ */
+export function autoRepeated(list: readonly UiTrackSize[], available: number | undefined, gap: number): AutoRepeated {
+  const at = list.findIndex(isAutoRepeat);
+  if (at < 0) {
+    return { sizes: list, repeated: null };
+  }
+  if (list.findIndex((size, index) => index > at && isAutoRepeat(size)) >= 0) {
+    throw new Error("A track list holds at most one automatic repeat (repeat('auto-fit') or repeat('auto-fill')).");
+  }
+  const repeat = list[at] as AutoRepeat;
+  const others = list.filter((_, index) => index !== at);
+  // CSS drops a track list whose automatic repeat holds, or stands beside, a track with no length to count by.
+  for (const size of [...repeat.sizes, ...others]) {
+    if (fixedTrackLength(size) === undefined) {
+      throw new Error(
+        `A track list with an automatic repeat needs a length to count each of its tracks by (200, percent(), minmax(200, fr(1)), minmax(auto, 200)), as in CSS: got ${JSON.stringify(size)}.`
+      );
+    }
+  }
+  const lengthOf = (size: UiTrackSize): number => fixedTrackLength(size, available) ?? 0;
+  let count = 1;
+  if (available !== undefined) {
+    const otherLength = others.reduce<number>((sum, size) => sum + lengthOf(size), 0);
+    const once = repeat.sizes.reduce<number>((sum, size) => sum + lengthOf(size), 0);
+    const total = (repetitions: number) => {
+      const tracks = others.length + repetitions * repeat.sizes.length;
+      return otherLength + repetitions * once + Math.max(0, tracks - 1) * gap;
+    };
+    // Each repetition costs at least its gaps, so this ends; past 10,000 a layout has other problems.
+    while (count < 10_000 && total(count + 1) <= available + 1e-6 && once + gap * repeat.sizes.length > 0) {
+      count++;
+    }
+  }
+  const made: UiTrackSize[] = [];
+  for (let repetition = 0; repetition < count; repetition++) {
+    made.push(...repeat.sizes);
+  }
+  return {
+    sizes: [...list.slice(0, at), ...made, ...list.slice(at + 1)],
+    repeated: { from: at, to: at + made.length, fit: repeat.mode === 'fit' }
+  };
+}
+
+/**
+ * `auto-fit`'s second half: the repeated tracks no item is in are
+ * dropped, with the gaps beside them, as CSS collapses them to nothing,
+ * and the placements after them renumbered. What is left is the axis's
+ * track sizes. `auto-fill`, and a list with no repeat, keep every track.
+ */
+export function collapseEmptyRepeated<T>(
+  placed: GridPlacementResult<T>,
+  sizes: readonly UiTrackSize[],
+  repeated: AutoRepeated['repeated'],
+  axis: 'column' | 'row'
+): readonly UiTrackSize[] {
+  if (repeated === null || !repeated.fit) {
+    return sizes;
+  }
+  const start = axis === 'column' ? 'columnStart' : 'rowStart';
+  const end = axis === 'column' ? 'columnEnd' : 'rowEnd';
+  const used = new Set<number>();
+  for (const placement of placed.placements) {
+    for (let track = placement[start]; track < placement[end]; track++) {
+      used.add(track);
+    }
+  }
+  const dropped: number[] = [];
+  for (let track = repeated.from; track < repeated.to; track++) {
+    if (!used.has(track)) {
+      dropped.push(track);
+    }
+  }
+  if (dropped.length === 0) {
+    return sizes;
+  }
+  // No item spans a dropped track, so each line moves back by the dropped tracks before it.
+  const moved = (line: number) => line - dropped.filter(track => track < line).length;
+  for (const placement of placed.placements) {
+    placement[start] = moved(placement[start]);
+    placement[end] = moved(placement[end]);
+  }
+  if (axis === 'column') {
+    placed.columnCount -= dropped.length;
+  } else {
+    placed.rowCount -= dropped.length;
+  }
+  return sizes.filter((_, track) => !dropped.includes(track));
 }

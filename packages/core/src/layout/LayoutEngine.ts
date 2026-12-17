@@ -25,7 +25,7 @@ import { parseTransform, turnBox, turnsInDepth } from '../properties/UiTransform
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import { isPercentLength, resolveLength } from './UiLength';
 import type { UiTrackSize } from './UiLength';
-import { placeGridItems, sizeGridTracks } from './GridLayout';
+import { autoRepeated, collapseEmptyRepeated, placeGridItems, sizeGridTracks } from './GridLayout';
 import type { GridContribution, GridItemRequest, GridPlacement, GridTrackSizingResult } from './GridLayout';
 import { FlexDirection, parseFlexDirection } from './FlexDirection';
 import { MAX_MEASURES_PER_CHILD, isLayoutProtocol } from './CustomLayout';
@@ -2732,14 +2732,17 @@ export class LayoutEngine {
     availableWidth: number | undefined,
     availableHeight: number | undefined
   ): GridResult {
-    const columnsProp = this.trackList(node, 'columns');
-    const rowsProp = this.trackList(node, 'rows');
     const autoColumns = this.trackSize(node, 'autoColumns');
     const autoRows = this.trackSize(node, 'autoRows');
     const flow = node.properties.get('autoFlow') === 'column' ? 'column' : 'row';
     const gap = this.numberProp(node, 'gap') ?? 0;
     const columnGap = this.numberProp(node, 'columnGap') ?? gap;
     const rowGap = this.numberProp(node, 'rowGap') ?? gap;
+    // An automatic repeat (repeat('auto-fit', …)) counted out at the axis's definite size: GridLayout.ts.
+    const columnList = autoRepeated(this.trackList(node, 'columns'), availableWidth, columnGap);
+    const rowList = autoRepeated(this.trackList(node, 'rows'), availableHeight, rowGap);
+    const columnsProp = columnList.sizes;
+    const rowsProp = rowList.sizes;
     const gridX = parseCrossAxisAlignment(node.properties.get('x')) ?? CrossAxisAlignment.Stretch;
 
     // A subgrid's own tracks come from its parent, so its own `columns`
@@ -2749,8 +2752,13 @@ export class LayoutEngine {
     const explicitColumns = subgridded?.tracks.length ?? columnsProp.length;
     const requests = this.gridRequests(node, explicitColumns);
     const placed = placeGridItems(requests, explicitColumns, rowsProp.length, flow);
-    const columnSizes = subgridded?.tracks ?? this.fillTracks(columnsProp, placed.columnCount, autoColumns);
-    const rowSizes = this.fillTracks(rowsProp, placed.rowCount, autoRows);
+    const keptColumns =
+      subgridded === undefined
+        ? collapseEmptyRepeated(placed, columnsProp, columnList.repeated, 'column')
+        : columnsProp;
+    const keptRows = collapseEmptyRepeated(placed, rowsProp, rowList.repeated, 'row');
+    const columnSizes = subgridded?.tracks ?? this.fillTracks(keptColumns, placed.columnCount, autoColumns);
+    const rowSizes = this.fillTracks(keptRows, placed.rowCount, autoRows);
     const effectiveColumnGap = subgridded?.gap ?? columnGap;
 
     const savedBase = this.percentBase;

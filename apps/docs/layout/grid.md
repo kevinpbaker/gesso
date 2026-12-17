@@ -49,6 +49,22 @@ its own: `repeat(3, fr(1))` is three equal tracks, and
 `repeat(2, 120, fr(1))` repeats the pair, giving four tracks. The count
 is an integer you supply.
 
+`repeat('auto-fit', ...sizes)` and `repeat('auto-fill', ...sizes)` let
+the grid count, as CSS's `repeat(auto-fit, ...)` does: as many
+repetitions as fit the grid's width, each track counted at its largest
+size that is a length, else its smallest, with the gaps, and at least
+one. `auto-fit` then drops the repeated columns no item is in, so the
+items share the width; `auto-fill` keeps them empty.
+
+```tsx
+// Cards at least 200 wide, as many to a row as fit.
+<grid columns={repeat('auto-fit', minmax(200, fr(1)))} gap={16}>
+```
+
+As in CSS, every track of a list with an automatic repeat needs a length
+to count by: `fr(1)` or `auto` alone throws, `minmax(200, fr(1))` does
+not. A list holds one automatic repeat.
+
 Two behaviours are worth knowing before you reach for `fr`:
 
 - **`fr` has a floor.** A flexible track is treated as
@@ -183,19 +199,18 @@ the tracks here are the ones you declare.
 The grid algorithm is a subset of CSS Grid, and the missing parts have
 answers rather than workarounds:
 
-| Not supported            | What to do instead                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| Dense packing            | Place the items that would have backfilled, with `column` and `row`                                                      |
-| Negative line numbers    | Count from the start: the track list is yours, so its length is known                                                    |
-| Named lines and areas    | Use line numbers, or name them yourself as constants beside the track array                                              |
-| `repeat(auto-fill, ...)` | Work out the count from the width you have and pass it to `repeat(count, ...)`, or use a wrapping row for a bag of items |
-| `subgrid` on rows        | Give the inner grid explicit `rows`                                                                                      |
+| Not supported         | What to do instead                                                          |
+| --------------------- | --------------------------------------------------------------------------- |
+| Dense packing         | Place the items that would have backfilled, with `column` and `row`         |
+| Negative line numbers | Count from the start: the track list is yours, so its length is known       |
+| Named lines and areas | Use line numbers, or name them yourself as constants beside the track array |
+| `subgrid` on rows     | Give the inner grid explicit `rows`                                         |
 
 ## What the numbers were checked against
 
 The grid cases in the layout conformance suite are compared box for box
 against headless Chrome: fixed, percentage, `auto`, `fr` and `minmax`
-tracks, implicit tracks in both flow directions, explicit placement,
+tracks, `repeat('auto-fit')` and `repeat('auto-fill')`, implicit tracks in both flow directions, explicit placement,
 spans that wrap onto the next row, alignment inside cells, track
 distribution, and margins and padding around it all. Chrome 152
 generated the current expectations, and it is the only browser they were
