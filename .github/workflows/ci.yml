@@ -86,7 +86,8 @@ jobs:
 
       # The README and the docs quote test, case and paragraph counts as
       # proof. Each is written between markers by `pnpm proof:update`,
-      # and this fails when one no longer matches the repository.
+      # and this fails when one claims more than the repository has. The
+      # test counts are floors, so adding a test does not fail it.
       - name: Proof figures match the repository
         run: pnpm proof:check --report ${{ runner.temp }}/vitest.json
 

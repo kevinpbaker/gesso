@@ -19,6 +19,14 @@
  * GitHub drops and VitePress keeps out of the page, so neither renders
  * them.
  *
+ * `tests` and `test-files` are floors, rounded down to the hundred, and
+ * the prose around them says "more than". Nearly every commit adds a
+ * test, so an exact count was stale on the next push, and it was what
+ * failed 15 of the 39 red runs before this changed, with nothing wrong.
+ * The check fails when the repository does not have more than a page
+ * claims. When it has over a hundred more, the check says so and passes, and
+ * `pnpm proof:update` raises the figure. Every other figure is exact.
+ *
  * Where each figure comes from:
  *
  *   - `tests`, `test-files`: vitest's JSON report of a full run, every
@@ -43,13 +51,14 @@
  * demo's worst tick, how long the suite takes.
  *
  *   pnpm proof:update                        # runs the suite, rewrites the figures
- *   pnpm proof:check                         # runs the suite, fails if a figure is stale
+ *   pnpm proof:check                         # runs the suite, fails if a figure is wrong
  *   pnpm proof:check --report vitest.json    # reads a run that already happened
+ *   pnpm proof:check --no-suite              # every figure but the two test counts, in a moment
  *
  * `--report` takes the file `vitest run --reporter=json
  * --outputFile.json=…` writes, which is how `pnpm check` and CI avoid
  * running the suite twice. It must be a run of the whole suite: a
- * filtered run reports fewer tests, and the check says so as a stale
+ * filtered run reports fewer tests, and the check says so as a wrong
  * figure.
  */
 import { execFileSync } from 'node:child_process';
@@ -140,14 +149,14 @@ function componentPages(): number {
   ).length;
 }
 
-function figures(report: VitestReport): Map<string, number> {
+function figures(report: VitestReport | undefined): Map<string, number> {
   const layoutPinned = layoutCases.filter(layoutCase => layoutCase.divergence !== undefined).length;
   const textPinned = textCases.filter(textCase => textCase.divergence !== undefined).length;
   const shellBudget = Number(constantIn('check-bundle-size.ts', /const SHELL_BUDGET = ([\d_]+);/).replaceAll('_', ''));
   const parityMax = Number(constantIn('check-webgpu-parity.ts', /PARITY_MAX_PERCENT \?\? '([\d.]+)'/));
   return new Map([
-    ['tests', report.numTotalTests],
-    ['test-files', report.testResults.length],
+    ['tests', report?.numTotalTests ?? NaN],
+    ['test-files', report?.testResults.length ?? NaN],
     ['layout-cases', layoutCases.length],
     ['layout-pinned', layoutPinned],
     ['layout-agreeing', layoutCases.length - layoutPinned],
@@ -158,6 +167,19 @@ function figures(report: VitestReport): Map<string, number> {
     ['parity-max-percent', parityMax],
     ['components', componentPages()]
   ]);
+}
+
+/** Figures that grow with nearly every commit, quoted as "more than" this many. */
+const FLOORS = new Set(['tests', 'test-files']);
+const FLOOR_STEP = 100;
+
+function quoted(key: string, value: number): number {
+  return FLOORS.has(key) ? Math.floor((value - 1) / FLOOR_STEP) * FLOOR_STEP : value;
+}
+
+/** Whether a floor still holds: the repository has more than the page claims. */
+function holds(key: string, written: string, value: number): boolean {
+  return FLOORS.has(key) && /^\d{1,3}(,\d{3})*$/.test(written) && Number(written.replaceAll(',', '')) < value;
 }
 
 const ONES = [
@@ -223,10 +245,17 @@ interface Stale {
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const reportAt = args.indexOf('--report');
-const report = reportAt === -1 ? runSuite() : readReport(args[reportAt + 1] ?? '');
+/** The pre-commit hook's way in: the suite is too slow there, and the floors seldom move. */
+const noSuite = args.includes('--no-suite');
+if (noSuite && !check) {
+  throw new Error('--no-suite goes with --check: writing the figures needs the test counts.');
+}
+const report = noSuite ? undefined : reportAt === -1 ? runSuite() : readReport(args[reportAt + 1] ?? '');
 const values = figures(report);
 
 const stale: Stale[] = [];
+/** Floors that hold and could be raised: reported, and not a failure. */
+const behind: Stale[] = [];
 const used = new Set<string>();
 let markers = 0;
 const changed: string[] = [];
@@ -248,12 +277,16 @@ for (const page of pages()) {
       if (value === undefined) {
         throw new Error(`${name} asks for a figure called '${key}'. Known: ${[...values.keys()].join(', ')}.`);
       }
+      if (Number.isNaN(value)) {
+        return whole;
+      }
       used.add(key);
       markers += 1;
-      const actual = format(value, style);
+      const actual = format(quoted(key, value), style);
       if (actual !== written) {
         const line = source.slice(0, offset).split('\n').length;
-        stale.push({ where: `${name}:${line}`, key, written, actual });
+        const figure = { where: `${name}:${line}`, key, written, actual };
+        (check && holds(key, written, value) ? behind : stale).push(figure);
       }
       return whole.replace(`-->${written}<!--`, `-->${actual}<!--`);
     }
@@ -267,6 +300,9 @@ for (const page of pages()) {
 }
 
 if (check) {
+  for (const { where, key, written, actual } of behind) {
+    console.log(`  ${where}  ${key}: more than ${written} holds, and \`pnpm proof:update\` would make it ${actual}`);
+  }
   if (stale.length > 0) {
     console.error(`\n✗ ${stale.length} proof figure${stale.length === 1 ? ' is' : 's are'} out of date:\n`);
     for (const { where, key, written, actual } of stale) {
@@ -275,7 +311,7 @@ if (check) {
     console.error('\n  Run `pnpm proof:update` and commit what it writes.');
     process.exitCode = 1;
   } else {
-    console.log(`✓ ${markers} proof figures of ${used.size} kinds, every one of them what the repository says.`);
+    console.log(`✓ ${markers} proof figures of ${used.size} kinds, every one of them true of the repository.`);
   }
 } else if (changed.length > 0) {
   // A figure that gets longer widens a table column, so the tables are

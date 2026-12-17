@@ -169,7 +169,13 @@ export async function openFirefox(options: OpenOptions): Promise<BrowserPage> {
   let version: string;
   try {
     bidi = await Bidi.connect(`${await endpoint}/session`);
-    const session = await bidi.send<{ capabilities: { browserVersion: string } }>('session.new', { capabilities: {} });
+    // Still start-up: Firefox announces its endpoint before it is ready to
+    // answer, and on a cold, busy runner that has taken over 15 s.
+    const session = await bidi.send<{ capabilities: { browserVersion: string } }>(
+      'session.new',
+      { capabilities: {} },
+      60_000
+    );
     version = session.capabilities.browserVersion;
     const tree = await bidi.send<{ contexts: { context: string }[] }>('browsingContext.getTree', { maxDepth: 0 });
     context = tree.contexts[0]!.context;

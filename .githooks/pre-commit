@@ -1,5 +1,6 @@
 #!/bin/sh
-# Refuses a commit whose staged files oxfmt would change.
+# Refuses a commit whose staged files oxfmt would change, or that leaves
+# a figure the README and docs quote out of date.
 #
 # CI's first gate is `pnpm format:check`, and it fails the whole run:
 # 0.11.0 and 0.11.1 were each held up by a commit pushed to main with
@@ -9,6 +10,10 @@
 # It checks the files as they are in the working tree. A file staged in
 # part is checked whole, so formatting the unstaged half can be what it
 # asks for.
+#
+# The figures are `proof:check` without its two test counts, which need
+# the whole suite: how many layout cases, text paragraphs and components
+# there are. A commit that added one and not the other turned CI red too.
 #
 # Installed by `pnpm install` (the root `prepare` script sets
 # core.hooksPath to .githooks). Skip it once with `git commit --no-verify`.
@@ -48,3 +53,8 @@ if ! "$oxfmt" --check --no-error-on-unmatched-pattern $files >/dev/null 2>&1; th
   exit 1
 fi
 IFS=$old_ifs
+
+if ! figures=$(node "$root/scripts/proof-figures.ts" --check --no-suite 2>&1); then
+  echo "pre-commit: $figures" >&2
+  exit 1
+fi
