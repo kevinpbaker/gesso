@@ -2580,6 +2580,7 @@ declare class BackgroundWork {
   frameStarted(at: number): void;
   frameEnded(at: number): void;
   deadline(now: number): number | null;
+  private nextBeat;
   dispose(): void;
   private ask;
   private slice;
