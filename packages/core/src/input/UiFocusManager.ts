@@ -64,7 +64,11 @@ export type FocusModality = 'pointer' | 'keyboard';
 interface FocusScope {
   readonly root: UiNode;
   readonly restore: UiNode | null;
-  /** The bound the scope is modal inside (`setFocusBounds`); null for the whole tree, undefined until found. */
+  /**
+   * The bound the scope is modal inside (`setFocusBounds`); null for the
+   * whole tree, undefined until found. Until then the scope confines
+   * nothing: it cannot be told whose focus it is for.
+   */
   within?: UiNode | null;
 }
 
@@ -117,6 +121,8 @@ export class UiFocusManager {
    * settle or until anything else takes focus.
    */
   private fellBackIn: FocusScope | null = null;
+  /** Whether a scope waits for its root to be in the tree, to say then that it confines (`onScopeChange`). */
+  private scopeWaits = false;
   private isBound: ((node: UiNode) => boolean) | null = null;
   /** The field of each editing group that last had focus, where Tab back into the group lands. */
   private readonly groupEntries = new WeakMap<UiNode, UiNode>();
@@ -141,6 +147,7 @@ export class UiFocusManager {
   setRoot(root: UiNode): void {
     this.root = root;
     this.scopes.length = 0;
+    this.scopeWaits = false;
   }
 
   /**
@@ -344,9 +351,17 @@ export class UiFocusManager {
    * Focus that is outside the new scope moves to its first focusable,
    * so the very next Tab stays inside; a scope with nothing focusable
    * in it drops focus rather than leaving it behind the dialog.
+   *
+   * Where scopes can be bounded, one whose root is not in the tree yet
+   * (a trap taken from the `ref` of a dialog that has just opened) moves
+   * nothing until it is, at the frame's `settleScope`: it may turn out
+   * to be in a bound that the focus is outside of, and focus taken and
+   * given back would be a blur to whatever held it.
    */
   pushScope(root: UiNode): void {
-    this.scopes.push({ root, restore: this.focused });
+    const scope: FocusScope = { root, restore: this.focused };
+    this.scopes.push(scope);
+    this.scopeWaits ||= this.boundOf(scope) === undefined;
     this.settleScope();
     this.notifyScope();
   }
@@ -383,6 +398,14 @@ export class UiFocusManager {
    * thing to focus. Focus anything else in between and that is kept.
    */
   settleScope(): void {
+    this.enterScope();
+    if (this.scopeWaits && this.scopes.every(scope => this.boundOf(scope) !== undefined)) {
+      this.scopeWaits = false;
+      this.notifyScope();
+    }
+  }
+
+  private enterScope(): void {
     const scope = this.scopeFor(this.focused);
     if (scope !== null && this.fellBackIn === scope && this.focused === scope.root) {
       this.fellBackIn = null;
@@ -427,7 +450,7 @@ export class UiFocusManager {
       return;
     }
     // A bounded scope gives back only focus it took: none to what held it outside its bound.
-    const within = this.boundOf(scope);
+    const within = this.boundOf(scope) ?? null;
     const restore =
       scope.restore !== null && (within === null || this.isWithin(scope.restore, within)) ? scope.restore : null;
     if (restore !== null && this.isAttached(restore) && this.focus(restore)) {
@@ -583,12 +606,15 @@ export class UiFocusManager {
   /**
    * The innermost scope that confines a node: a bounded one only inside
    * its bound, so a node, or no focus at all, outside it answers to the
-   * scope under it.
+   * scope under it. One whose root is not in the tree yet confines none.
    */
   private scopeFor(node: UiNode | null): FocusScope | null {
     for (let at = this.scopes.length - 1; at >= 0; at -= 1) {
       const scope = this.scopes[at]!;
       const within = this.boundOf(scope);
+      if (within === undefined) {
+        continue;
+      }
       if (within === null || (node !== null && this.isWithin(node, within))) {
         return scope;
       }
@@ -599,9 +625,10 @@ export class UiFocusManager {
   /**
    * The bound above a scope's root, found once the root is in the tree
    * (a trap is taken from a `ref`, which may fire before) and kept, so
-   * a scope whose subtree has gone still knows it.
+   * a scope whose subtree has gone still knows it. Null for a scope of
+   * the whole tree, undefined for one whose root is not in it yet.
    */
-  private boundOf(scope: FocusScope): UiNode | null {
+  private boundOf(scope: FocusScope): UiNode | null | undefined {
     if (scope.within !== undefined) {
       return scope.within;
     }
@@ -616,8 +643,7 @@ export class UiFocusManager {
         return (scope.within = null);
       }
     }
-    // Not in the tree yet: unbounded until it is.
-    return null;
+    return undefined;
   }
 
   /** Whether the node is still connected to the traversal root. */

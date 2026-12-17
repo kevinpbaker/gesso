@@ -517,6 +517,7 @@ declare class UiFocusManager {
   private readonly scopeListeners;
   private readonly scopes;
   private fellBackIn;
+  private scopeWaits;
   private isBound;
   private readonly groupEntries;
   edgeExit: ((direction: 1 | -1) => void) | null;
@@ -542,6 +543,7 @@ declare class UiFocusManager {
   focusPrevious(): boolean;
   pushScope(root: UiNode): void;
   settleScope(): void;
+  private enterScope;
   popScope(root?: UiNode): void;
   handleNodeRemoved(_node: UiNode): void;
   private moveFocus;
