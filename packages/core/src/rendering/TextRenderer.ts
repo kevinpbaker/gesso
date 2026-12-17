@@ -481,12 +481,38 @@ export function drawTextLines(
  * widths layout measured it at instead, so no rounding moves the glyphs
  * after it (`LinearAdvances.ts`). `style` is what the context was set from.
  */
-function fillRun(ctx: Canvas2DContext, text: string, x: number, y: number, rtl: boolean, style: CanvasTextStyle): void {
+function fillRun(
+  ctx: Canvas2DContext,
+  text: string,
+  x: number,
+  given: number,
+  rtl: boolean,
+  style: CanvasTextStyle
+): void {
+  const y = onDeviceRow(ctx, given);
   if (!rtl && advancesRounded()) {
     fillTextByCluster(ctx, text, x, y, style);
   } else {
     ctx.fillText(text, x, y);
   }
+}
+
+/**
+ * A baseline moved to the device pixel row nearest it, as Chrome draws a
+ * line's glyphs (`TextBaseline.conformance.spec.ts`): laid out at a
+ * fraction of a pixel, they are drawn on a whole row, and filled at the
+ * fraction they blended across two. Only along y, and only under a
+ * transform that keeps rows rows (no turn, no skew); a context that
+ * reports no transform (a display list, replayed under a camera of its
+ * own) is left as layout put it. The WebGPU renderer rounds its glyphs'
+ * rows the same way (`WebGPURenderData`).
+ */
+function onDeviceRow(ctx: Canvas2DContext, y: number): number {
+  const m = ctx.getTransform?.();
+  if (m === undefined || m.b !== 0 || m.c !== 0 || m.d === 0) {
+    return y;
+  }
+  return (Math.round(m.d * y + m.f) - m.f) / m.d;
 }
 
 /** Fills rectangles that came from `textRunBackgrounds` or `textRunDecorations`. */
