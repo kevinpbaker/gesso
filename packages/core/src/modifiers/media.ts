@@ -52,6 +52,18 @@ export function mediaLoadingNodes(): ReadonlySet<UiNode> {
   return loadingNodes;
 }
 
+/** The source each loading node is fetching or decoding now. */
+const loadingSources = new Map<UiNode, string>();
+
+/**
+ * The picture or SVG file a node's media modifier is fetching or
+ * decoding now, or undefined when it has none on its way: what a caller
+ * that drew without it (`renderFrame`) names.
+ */
+export function mediaLoadingSource(node: UiNode): string | undefined {
+  return loadingSources.get(node);
+}
+
 /** Who waits for the next load in this thread to settle. */
 let landWaiters: (() => void)[] = [];
 
@@ -139,7 +151,10 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
   let held: string | null = null;
   const node = host.node;
   // Before the property writes that land it, so a picture is never told current on the frame it lands in.
-  const landed = () => loadingNodes.delete(node);
+  const landed = () => {
+    loadingNodes.delete(node);
+    loadingSources.delete(node);
+  };
   loadingNodes.add(node);
   args.onState?.('loading');
   host.clear('image');
@@ -155,6 +170,9 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
       failures.push(failureOf(sources[index - 1]!, lastError));
     }
     const source = sources[index];
+    if (source !== undefined) {
+      loadingSources.set(node, source);
+    }
     if (source === undefined) {
       landed();
       if (failures.length > 0) {

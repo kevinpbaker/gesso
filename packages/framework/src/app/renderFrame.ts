@@ -3,6 +3,8 @@ import {
   UiEnvironmentKeys,
   UiManualFrameClock,
   lightTheme,
+  mediaLoadingNodes,
+  mediaLoadingSource,
   mediaLoadsInFlight,
   nextMediaLoad,
   provided,
@@ -46,6 +48,18 @@ import { ShellService } from './ShellService';
  * running a spinner's steps until the deadline.
  */
 const FAST_FORWARD_MS = 1500;
+
+/** The longest a frame waits for its pictures to land, by default: see `RenderFrameOptions.pictureWaitMs`. */
+const PICTURE_WAIT_MS = 15_000;
+
+/** The node at the top of a node's tree. */
+function topOf(node: UiNode): UiNode {
+  let top = node;
+  while (top.parent !== null) {
+    top = top.parent;
+  }
+  return top;
+}
 
 /** The most times `lengthen` is asked for a frame: a frame its answers never settle is drawn at the last. */
 const LENGTHEN_ROUNDS = 16;
@@ -119,6 +133,15 @@ export interface RenderFrameOptions {
   readonly colorScheme?: ColorScheme;
   /** The longest to wait for the tree to stop asking for frames, in milliseconds (default 2000). */
   readonly settleMs?: number;
+  /**
+   * The longest to wait for the frame's pictures and SVG files to land,
+   * in milliseconds, from when it starts to settle (default 15000, and
+   * never less than `settleMs`). Apart from `settleMs`, which ends a
+   * tree that never stops animating: a picture on its way lands or
+   * fails, and a busy thread or server only makes it later. One still
+   * on its way at this limit is drawn without, and named in `unloaded`.
+   */
+  readonly pictureWaitMs?: number;
   /**
    * Whether it also waits, up to `settleMs`, until every Observable in
    * the tree has sent its first view (`GessoRuntime.childrenAwaitingFirstValue`):
@@ -212,6 +235,12 @@ export interface RenderedFrame {
    * here is likely the frame's and not certainly.
    */
   readonly errors: readonly string[];
+  /**
+   * The pictures and SVG files of this frame still on their way when it
+   * was drawn, by source: drawn without them (`pictureWaitMs`). Empty
+   * when every one landed or failed.
+   */
+  readonly unloaded: readonly string[];
 }
 
 export async function renderFrame(root: FrameworkChild, options: RenderFrameOptions): Promise<RenderedFrame> {
@@ -298,10 +327,25 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     runtime.start();
     const awaitingValues = () => options.awaitFirstValues === true && runtime.childrenAwaitingFirstValue() > 0;
     let now = 0;
+    // The thread's loads are counted together, so a frame drawn beside
+    // another waits for both; it names only its own.
+    let graphRoot: UiNode | null = null;
+    const own = (node: UiNode) => topOf(node) === graphRoot;
+    const ownLoading = (): string[] => {
+      graphRoot ??= topOf(runtime.layoutRoot());
+      return [...mediaLoadingNodes()].filter(own).map(node => mediaLoadingSource(node) ?? node.id);
+    };
+    let unloaded: string[] = [];
     const settle = async () => {
-      const deadline = Date.now() + (options.settleMs ?? 2000);
+      const started = Date.now();
+      const settleMs = options.settleMs ?? 2000;
+      const quietDeadline = started + settleMs;
+      const pictureDeadline = started + Math.max(settleMs, options.pictureWaitMs ?? PICTURE_WAIT_MS);
+      // A picture on its way holds the frame past the quiet limit, to its own.
+      const deadlineNow = () =>
+        Date.now() >= quietDeadline && ownLoading().length > 0 ? pictureDeadline : quietDeadline;
       let quiet = 0;
-      while (quiet < 3 && Date.now() < deadline) {
+      while (quiet < 3 && Date.now() < deadlineNow()) {
         const waiting = clock.isPending || now >= FAST_FORWARD_MS ? undefined : runtime.wakeForNextAnimation(now);
         if (clock.isPending && waiting === undefined) {
           clock.tick((now += 16));
@@ -324,7 +368,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
           await sleep(16);
         } else if (!clock.isPending && mediaLoadsInFlight() > 0) {
           // Nothing to do but wait for pictures: sleep until they land, not spin.
-          await picturesLanded(deadline);
+          await picturesLanded(Math.max(quietDeadline, deadlineNow()));
         } else if (!clock.isPending && awaitingValues()) {
           // Nothing to do but wait for data on its way: a short sleep, not a spin.
           await sleep(4);
@@ -335,6 +379,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       if (failure !== null) {
         throw new Error(`The frame threw while it was drawn:\n${failure}`);
       }
+      unloaded = ownLoading();
     };
     await settle();
 
@@ -378,7 +423,8 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
         clipped,
         empty,
         blank: false,
-        errors
+        errors,
+        unloaded
       };
     }
     const blob = await canvas.convertToBlob({ type: 'image/png' });
@@ -390,7 +436,8 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       clipped,
       empty,
       blank: oneColour(canvas, width * scale, height * scale),
-      errors
+      errors,
+      unloaded
     };
   } finally {
     runtime.dispose();

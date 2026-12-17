@@ -104,6 +104,49 @@ describe('renderFrame', () => {
     expect(drawnAfterArrival).toBe(true);
   });
 
+  it('waits for a picture past the quiet limit, and names one still on its way when it draws', async () => {
+    const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;
+    // A picture slower than settleMs, as two frames drawn at once make
+    // each other's: before, the frame was drawn at settleMs without it,
+    // and nothing said so.
+    const slow = (ms: number): ImageResolver => ({
+      resolve: () => new Promise(resolve => setTimeout(() => resolve(bitmap), ms)),
+      release: () => {},
+      dispose: () => {}
+    });
+    const pictured = (resolver: ImageResolver, source: string) =>
+      Box({ width: 10, height: 10, modifiers: [imageSource({ resolver, source })] });
+    const drawnWith = (resolver: ImageResolver, source: string, pictureWaitMs?: number) => {
+      let drawn = false;
+      const { createCanvas } = canvases();
+      return renderFrame(pictured(resolver, source), {
+        width: 100,
+        settleMs: 100,
+        ...(pictureWaitMs === undefined ? {} : { pictureWaitMs }),
+        createCanvas: (width, height) =>
+          Object.assign(createCanvas(width, height), {
+            convertToBlob: async () => {
+              drawn = true;
+              return new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+            }
+          })
+      }).then(frame => ({ frame, drawn }));
+    };
+    // Two at once, each picture three times the quiet limit.
+    const [first, second] = await Promise.all([drawnWith(slow(300), 'logo.svg.png'), drawnWith(slow(300), 'nav.png')]);
+    expect(first.frame.unloaded).toEqual([]);
+    expect(second.frame.unloaded).toEqual([]);
+    // One that outlasts the picture wait too is drawn, and named: its own, not the other frame's.
+    const [late, quick] = await Promise.all([
+      drawnWith(slow(600), 'hero.png', 200),
+      drawnWith(slow(50), 'icon.png', 200)
+    ]);
+    expect(late.frame.unloaded).toEqual(['hero.png']);
+    expect(quick.frame.unloaded).toEqual([]);
+    // The thread counts that load until it lands: let it, so the next spec does not wait on it.
+    await new Promise(resolve => setTimeout(resolve, 500));
+  });
+
   it('lays the tree out on its first frame, not once more as the runtime is made', async () => {
     const { createCanvas } = canvases();
     // `layout` is the cold mount pass; a frame lays out through `layoutForFrame`.

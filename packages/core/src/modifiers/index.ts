@@ -29,6 +29,7 @@ export {
   imageSource,
   iconSource,
   mediaLoadingNodes,
+  mediaLoadingSource,
   mediaLoadsInFlight,
   nextMediaLoad,
   type ImageSourceArgs,
