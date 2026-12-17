@@ -3850,6 +3850,7 @@ declare class GessoRuntime {
   private semanticsBoxes;
   private semanticsMovedAt;
   private semanticsSweptAt;
+  private semanticsPatchedAt;
   private semanticsSweepTimer;
   private readonly semanticsMemory;
   private lastFocusedId;
@@ -4037,6 +4038,7 @@ declare class GessoRuntime {
   private semanticsOwnerOf;
   private semanticIdsUnder;
   private movedSemanticsBoxes;
+  private patchedSemanticsBoxes;
   private scheduleSemanticsSweep;
   private sweepSemanticsBoxes;
   private focusedSemanticsBox;

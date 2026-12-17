@@ -615,6 +615,8 @@ export class GessoRuntime {
   /** When a frame last moved something, and when the boxes were last swept; see `updateSemantics`. */
   private semanticsMovedAt = -Infinity;
   private semanticsSweptAt = -Infinity;
+  /** When a frame last patched the tree; see `patchedSemanticsBoxes`. */
+  private semanticsPatchedAt = -Infinity;
   /** The sweep owed once a run of moving frames stops. */
   private semanticsSweepTimer: ReturnType<typeof setTimeout> | null = null;
   /** What each semantics walk leaves for the next; see `SemanticsMemory`. */
@@ -3627,7 +3629,8 @@ export class GessoRuntime {
     if (listener === null) {
       return;
     }
-    const boxes = patches.length > 0 ? this.sweepSemanticsBoxes() : moved ? this.movedSemanticsBoxes() : EMPTY_BOXES;
+    const boxes =
+      patches.length > 0 ? this.patchedSemanticsBoxes(patches) : moved ? this.movedSemanticsBoxes() : EMPTY_BOXES;
     const focused = this.focusManager.focusedNode?.id ?? null;
     const focusMoved = focused !== this.lastFocusedId;
     this.lastFocusedId = focused;
@@ -4067,6 +4070,60 @@ export class GessoRuntime {
       this.scheduleSemanticsSweep(SEMANTICS_SETTLE_MS);
     }
     return this.focusedSemanticsBox();
+  }
+
+  /**
+   * The boxes for a frame that changed some records: all of them when it
+   * is the first such frame after a rest, and otherwise those of the
+   * records it patched and of the focused node, with the sweep owed for
+   * later exactly as `movedSemanticsBoxes` owes it.
+   *
+   * A scrolled lazy list or grid mounts and drops rows on most frames, so
+   * each was a frame with patches, and swept: a data grid sent 1,135
+   * boxes a frame for the 344 records it patched, which is the cost
+   * `movedSemanticsBoxes` exists to keep off the main thread.
+   *
+   * A patched record's box goes whether or not it is on screen. An
+   * element the mirror has only now made has no position at all until it
+   * is told one, and a moving run may bring it into view before the sweep.
+   */
+  private patchedSemanticsBoxes(patches: readonly UiSemanticsPatch[]): readonly UiSemanticsBox[] {
+    const at = now();
+    const resting = at - this.semanticsPatchedAt > SEMANTICS_SETTLE_MS;
+    this.semanticsPatchedAt = at;
+    for (const patch of patches) {
+      if (patch.op === 'remove') {
+        // Its element went with the box it had. A node hidden and shown
+        // again keeps its id and its place, and compared with the old box
+        // its new element would never be given one.
+        this.semanticsBoxes.delete(patch.id);
+      }
+    }
+    if (resting || at - this.semanticsSweptAt > SEMANTICS_MOST_STALE_MS) {
+      return this.sweepSemanticsBoxes();
+    }
+    this.semanticsMovedAt = at;
+    if (this.semanticsSweepTimer === null) {
+      this.scheduleSemanticsSweep(SEMANTICS_SETTLE_MS);
+    }
+    const changed = [...this.focusedSemanticsBox()];
+    for (const patch of patches) {
+      if (patch.op === 'remove') {
+        continue;
+      }
+      // A run's record has no node of its own, and no box in a sweep either.
+      const node = this.graph.getNode(patch.node.id);
+      if (node === undefined || this.engine.recordFor(node) === undefined) {
+        continue;
+      }
+      const box = this.engine.screenBox(node);
+      const last = this.semanticsBoxes.get(node.id);
+      if (last === undefined || !boxesEqual(last, box)) {
+        this.semanticsBoxes.set(node.id, box);
+        changed.push({ id: node.id, box });
+      }
+    }
+    return changed;
   }
 
   /** Sweeps the boxes once the moving has stopped, and sends what changed. */
@@ -5856,7 +5913,8 @@ const SEMANTICS_VIEWPORT_MARGIN = 400;
 
 /**
  * How long a run of moving frames has to pause before the mirrored
- * boxes are swept again; see `movedSemanticsBoxes`. Longer than the gap
+ * boxes are swept again; see `movedSemanticsBoxes` and
+ * `patchedSemanticsBoxes`. Longer than the gap
  * between a trackpad's wheel events, so a pan is one run.
  */
 const SEMANTICS_SETTLE_MS = 120;

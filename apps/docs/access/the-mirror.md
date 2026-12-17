@@ -58,6 +58,11 @@ with three parts rather than three messages.
 | `boxes`   | On a frame that moved something, and only the ones that moved             |
 | `focused` | Only when focus moved, so a shell that sees no key leaves DOM focus alone |
 
+While a scroll or a pan keeps moving things, a frame sends only the
+boxes of the records it patched and of the focused element. The others
+follow 120 ms after the last such frame, and about once a second while
+it goes on.
+
 An update with nothing in it is never sent. The spec beside the example
 stands where the shell attaches its mirror and reads what a frame hands
 it:
