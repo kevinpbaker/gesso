@@ -164,11 +164,17 @@ export class BackgroundWork {
     if (now - this.frameEnd > FRAMES_COMING_MS || !Number.isFinite(this.frameStart)) {
       return now + IDLE_SLICE_MS;
     }
-    // The next frame is due a whole number of periods after the last one
-    // started: one that ran past its period is followed at the next beat.
-    const next = this.frameStart + this.period * Math.max(1, Math.ceil((now - this.frameStart) / this.period));
-    const deadline = Math.min(next - FRAME_MARGIN_MS, now + IDLE_SLICE_MS);
+    const deadline = Math.min(this.nextBeat(now) - FRAME_MARGIN_MS, now + IDLE_SLICE_MS);
     return deadline - now >= MIN_SLICE_MS ? deadline : null;
+  }
+
+  /**
+   * When the next frame is due: a whole number of periods after the last
+   * one started, since one that ran past its period is followed at the
+   * next beat.
+   */
+  private nextBeat(now: number): number {
+    return this.frameStart + this.period * Math.max(1, Math.ceil((now - this.frameStart) / this.period));
   }
 
   dispose(): void {
@@ -205,8 +211,8 @@ export class BackgroundWork {
     const now = this.host.now();
     const deadline = this.deadline(now);
     if (deadline === null) {
-      // Too close to the next frame: after it.
-      this.wait(this.frameStart + this.period + FRAME_MARGIN_MS);
+      // Too close to the next frame: after it, whether it comes or not.
+      this.wait(this.nextBeat(now) + FRAME_MARGIN_MS);
       return;
     }
     const entry = this.next(now);
