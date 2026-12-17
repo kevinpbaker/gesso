@@ -11,9 +11,11 @@ export class UiBinding<T> {
     public readonly node: UiNode,
     public readonly property: NodeProperty,
     public readonly observable: Observable<T>,
-    private readonly graph: UiGraph,
-    private readonly dirtyFlags: DirtyFlags
-  ) {}
+    graph: UiGraph,
+    dirtyFlags: DirtyFlags
+  ) {
+    this.received = new BindingReceiver<T>(this, graph, dirtyFlags);
+  }
 
   /**
    * The bound node's id.
@@ -29,10 +31,71 @@ export class UiBinding<T> {
 
   private subscription: Subscription | null = null;
 
-  /** Its node was removed: what it emits until it is disconnected (`UiTeardown`) is dropped. */
-  private retired = false;
+  /** Told what the source says, and keeps the last of it. */
+  private readonly received: BindingReceiver<T>;
 
-  private currentValue!: T;
+  /**
+   * Start listening to the Observable.
+   */
+  connect(): void {
+    if (this.subscription !== null) {
+      throw new Error(`Binding ${this.id} is already connected.`);
+    }
+    this.subscription = this.observable.subscribe(this.received);
+  }
+
+  /**
+   * Stop listening to the Observable.
+   */
+  disconnect(): void {
+    this.subscription?.unsubscribe();
+    this.subscription = null;
+  }
+
+  /** Stops it reaching its node, which was removed; it is disconnected later, a slice at a time. */
+  retire(): void {
+    this.received.retired = true;
+  }
+
+  /**
+   * Whether this binding is currently subscribed.
+   */
+  connected(): boolean {
+    return this.subscription !== null;
+  }
+
+  /**
+   * Most recently emitted value.
+   */
+  value(): T {
+    return this.received.value;
+  }
+
+  /** How many values the source has produced since `connect`. */
+  emissionCount(): number {
+    return this.received.emissions;
+  }
+
+  /**
+   * When the last value arrived, on the clock of the thread that owns
+   * the graph, or null before the first one.
+   */
+  emittedAt(): number | null {
+    return this.received.emissions === 0 ? null : this.received.emittedAt;
+  }
+}
+
+/**
+ * The observer a binding gives its source.
+ *
+ * One object, where two functions written in `connect` were two
+ * closures and what they closed over for every bound property there is.
+ */
+class BindingReceiver<T> {
+  /** Its node was removed: what it emits until it is disconnected (`UiTeardown`) is dropped. */
+  retired = false;
+
+  value!: T;
 
   /**
    * How many values the source has produced since this binding
@@ -50,71 +113,28 @@ export class UiBinding<T> {
    * node report sends an age rather than the reading itself: a panel
    * on another thread cannot subtract it from its own.
    */
-  private emissions = 0;
-  private lastEmittedAt = 0;
+  emissions = 0;
+  emittedAt = 0;
 
-  /**
-   * Start listening to the Observable.
-   */
-  connect(): void {
-    if (this.subscription !== null) {
-      throw new Error(`Binding ${this.id} is already connected.`);
+  constructor(
+    private readonly binding: UiBinding<T>,
+    private readonly graph: UiGraph,
+    private readonly dirtyFlags: DirtyFlags
+  ) {}
+
+  next(value: T): void {
+    if (this.retired) {
+      return;
     }
-    this.subscription = this.observable.subscribe({
-      next: value => {
-        if (this.retired) {
-          return;
-        }
-        this.currentValue = value;
-        this.emissions++;
-        this.lastEmittedAt = turnNow();
-        this.graph.updateNodeProperty(this.node, this.property, value, this.dirtyFlags);
-      },
-      error: error => {
-        this.graph.handleBindingError(this, error);
-        this.disconnect();
-      }
-    });
+    this.value = value;
+    this.emissions++;
+    this.emittedAt = turnNow();
+    this.graph.updateNodeProperty(this.binding.node, this.binding.property, value, this.dirtyFlags);
   }
 
-  /**
-   * Stop listening to the Observable.
-   */
-  disconnect(): void {
-    this.subscription?.unsubscribe();
-    this.subscription = null;
-  }
-
-  /** Stops it reaching its node, which was removed; it is disconnected later, a slice at a time. */
-  retire(): void {
-    this.retired = true;
-  }
-
-  /**
-   * Whether this binding is currently subscribed.
-   */
-  connected(): boolean {
-    return this.subscription !== null;
-  }
-
-  /**
-   * Most recently emitted value.
-   */
-  value(): T {
-    return this.currentValue;
-  }
-
-  /** How many values the source has produced since `connect`. */
-  emissionCount(): number {
-    return this.emissions;
-  }
-
-  /**
-   * When the last value arrived, on the clock of the thread that owns
-   * the graph, or null before the first one.
-   */
-  emittedAt(): number | null {
-    return this.emissions === 0 ? null : this.lastEmittedAt;
+  error(error: unknown): void {
+    this.graph.handleBindingError(this.binding, error);
+    this.binding.disconnect();
   }
 }
 

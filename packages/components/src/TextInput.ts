@@ -1,4 +1,4 @@
-import { BehaviorSubject, combineLatest, map, type Observable } from 'rxjs';
+import { BehaviorSubject, type Observable } from 'rxjs';
 import {
   type UiNodeRef,
   Column,
@@ -12,6 +12,7 @@ import {
 } from 'gesso-core';
 
 import { input, themeTokenCell, type ComponentContext, type Inputs } from 'gesso-framework';
+import { combined, mapped } from './derived';
 import { controlled } from './controlled';
 import { controlTokens } from './tokens';
 import { trackFocus } from './focus';
@@ -113,8 +114,8 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
   const required = input(inputs.required, false);
   const secret = forceMultiline ? new BehaviorSubject(false) : input(inputs.secret, false);
   const lines = forceMultiline ? new BehaviorSubject(true) : input(inputs.multiline, false);
-  const multiline = combineLatest([lines, secret]).pipe(map(([many, hidden]) => many && !hidden));
-  const invalid = error.pipe(map(text => text.length > 0));
+  const multiline = combined([lines, secret], ([many, hidden]) => many && !hidden);
+  const invalid = mapped(error, text => text.length > 0);
   const focus = trackFocus(ctx, inputs.ref);
   const value = controlled<string>({
     component: forceMultiline ? 'TextArea' : 'TextInput',
@@ -132,12 +133,10 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
 
   return Column(
     { ...layoutOf(inputs), gap: 4 },
-    label.pipe(
-      map(text =>
-        text.length === 0 || labelHidden
-          ? []
-          : [Text({ text, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
-      )
+    mapped(label, text =>
+      text.length === 0 || labelHidden
+        ? []
+        : [Text({ text, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
     ),
     EditableText({
       ref: focus.ref,
@@ -151,15 +150,15 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
       inputMode: inputs.inputMode,
       spellCheck: input(inputs.spellCheck, forceMultiline),
       // A single-line field scrolls its text rather than wrapping it.
-      textWrap: multiline.pipe(map(on => (on ? 'word' : 'none'))),
+      textWrap: mapped(multiline, on => (on ? 'word' : 'none')),
       backgroundColor: 'controlBackground',
       color: 'controlForeground',
       borderWidth: 1,
       borderColor: borderToken(invalid),
       borderRadius: tokens.select(t => t.radius.field),
       padding: 8,
-      minHeight: combineLatest([multiline, tokens.select(t => t.field.minHeight)]).pipe(
-        map(([on, least]) => (on ? Math.max(72, least) : least))
+      minHeight: combined([multiline, tokens.select(t => t.field.minHeight)], ([on, least]) =>
+        on ? Math.max(72, least) : least
       ),
       role: 'textbox',
       label,
@@ -188,19 +187,17 @@ function states(
   required: Observable<boolean>,
   readOnly: Observable<boolean>
 ): Observable<UiSemanticState[]> {
-  return combineLatest([invalid, required, readOnly]).pipe(
-    map(([bad, must, locked]) => {
-      const result: UiSemanticState[] = [];
-      if (bad) {
-        result.push('invalid');
-      }
-      if (must) {
-        result.push('required');
-      }
-      if (locked) {
-        result.push('readonly');
-      }
-      return result;
-    })
-  );
+  return combined([invalid, required, readOnly], ([bad, must, locked]) => {
+    const result: UiSemanticState[] = [];
+    if (bad) {
+      result.push('invalid');
+    }
+    if (must) {
+      result.push('required');
+    }
+    if (locked) {
+      result.push('readonly');
+    }
+    return result;
+  });
 }

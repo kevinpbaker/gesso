@@ -1,5 +1,6 @@
-import { combineLatest, map, of, type Observable } from 'rxjs';
+import { of, type Observable } from 'rxjs';
 import { Text, type UiChild, type UiLiveRegion } from 'gesso-core';
+import { combined } from './derived';
 
 /**
  * The line under a control: its error, or its description.
@@ -25,23 +26,21 @@ export function controlMessage(
   error: Observable<string>,
   description: Observable<string> = NOTHING
 ): Observable<readonly UiChild[]> {
-  return combineLatest([error, description]).pipe(
-    map(([bad, hint]) => {
-      const text = bad.length > 0 ? bad : hint;
-      if (text.length === 0) {
-        return [];
-      }
-      return [
-        Text({
-          text,
-          color: bad.length > 0 ? 'danger' : 'controlForegroundDisabled',
-          textStyle: 'bodySmall',
-          live: bad.length > 0 ? POLITE : undefined,
-          selectable: false
-        })
-      ];
-    })
-  );
+  return combined([error, description], ([bad, hint]) => {
+    const text = bad.length > 0 ? bad : hint;
+    if (text.length === 0) {
+      return [];
+    }
+    return [
+      Text({
+        text,
+        color: bad.length > 0 ? 'danger' : 'controlForegroundDisabled',
+        textStyle: 'bodySmall',
+        live: bad.length > 0 ? POLITE : undefined,
+        selectable: false
+      })
+    ];
+  });
 }
 
 /**
@@ -51,7 +50,7 @@ export function controlMessage(
  * technology reads the same line the eye does.
  */
 export function controlDescription(error: Observable<string>, description: Observable<string>): Observable<string> {
-  return combineLatest([error, description]).pipe(map(([bad, hint]) => (bad.length > 0 ? bad : hint)));
+  return combined([error, description], ([bad, hint]) => (bad.length > 0 ? bad : hint));
 }
 
 const POLITE: UiLiveRegion = 'polite';

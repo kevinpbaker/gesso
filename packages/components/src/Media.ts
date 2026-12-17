@@ -1,4 +1,4 @@
-import { combineLatest, distinctUntilChanged, map, of, type Observable } from 'rxjs';
+import { distinctUntilChanged, map, of, type Observable } from 'rxjs';
 
 import {
   createComponent,
@@ -34,6 +34,7 @@ import {
   type VideoState,
   type VideoTransport
 } from 'gesso-core';
+import { combined, mapped } from './derived';
 import { layoutOf, type ControlLayoutProps, modifiersOf } from './internals';
 import { useOverlay } from './overlay';
 import { paintedFill, snapped } from './sliderTrack';
@@ -104,7 +105,7 @@ function placeholderTint<S extends string>(
   showing: S
 ): Observable<UiColorValue | undefined> {
   const placeholder = color.value ?? 'controlBackground';
-  return status.pipe(map(current => (current === showing ? undefined : placeholder)));
+  return mapped(status, current => (current === showing ? undefined : placeholder));
 }
 
 export interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
@@ -187,7 +188,7 @@ export function Image(inputs: Inputs<ImageProps>, ctx: ComponentContext): UiChil
     backgroundColor: placeholderTint(inputs.placeholderColor, status, 'loaded'),
     // No role at all when there is no name: an unnamed `image` record
     // is worse than none.
-    role: alt.pipe(map(text => (text === undefined ? undefined : ('image' as const)))),
+    role: mapped(alt, text => (text === undefined ? undefined : ('image' as const))),
     label: alt,
     // A picture is not selectable text and must not swallow a drag
     // meant for the list it sits in.
@@ -582,9 +583,7 @@ export function Video(inputs: Inputs<VideoProps>, ctx: ComponentContext): UiChil
       // group of things, one of which is a toolbar, and announcing it
       // as an image would hide them behind a leaf.
       role:
-        bar === null
-          ? alt.pipe(map(text => (text === undefined ? undefined : ('image' as const))))
-          : ('group' as const),
+        bar === null ? mapped(alt, text => (text === undefined ? undefined : ('image' as const))) : ('group' as const),
       label: alt,
       selectable: false
     },
@@ -649,7 +648,7 @@ export function Icon(inputs: Inputs<IconProps>, ctx: ComponentContext): UiChild 
     height: size,
     flexShrink: 0,
     objectFit: 'fill',
-    role: label.pipe(map(text => (text === undefined ? undefined : ('image' as const)))),
+    role: mapped(label, text => (text === undefined ? undefined : ('image' as const))),
     label,
     selectable: false,
     hitTestable: false
@@ -717,7 +716,7 @@ export function Spinner(inputs: Inputs<SpinnerProps>, ctx: ComponentContext): Ui
   const blades: UiElement[] = [];
   for (let i = 0; i < SPINNER_BLADES; i++) {
     const angle = (i / SPINNER_BLADES) * Math.PI * 2;
-    const blade = size.pipe(map(side => side * 0.22));
+    const blade = mapped(size, side => side * 0.22);
     const at = (side: number, along: number): number => {
       const width = side * 0.22;
       return side / 2 - width / 2 + (side / 2 - width / 2) * along;
@@ -725,11 +724,11 @@ export function Spinner(inputs: Inputs<SpinnerProps>, ctx: ComponentContext): Ui
     blades.push(
       Box({
         position: 'absolute',
-        left: size.pipe(map(side => at(side, Math.sin(angle)))),
-        top: size.pipe(map(side => at(side, -Math.cos(angle)))),
+        left: mapped(size, side => at(side, Math.sin(angle))),
+        top: mapped(size, side => at(side, -Math.cos(angle))),
         width: blade,
         height: blade,
-        borderRadius: blade.pipe(map(width => width / 2)),
+        borderRadius: mapped(blade, width => width / 2),
         backgroundColor: color,
         // The trail: the blade in front is brightest, and the rest fade
         // behind it. Fixed per blade, so rotating the container is the
@@ -754,13 +753,11 @@ export function Spinner(inputs: Inputs<SpinnerProps>, ctx: ComponentContext): Ui
       // each turns the spinner about its middle. Written against the
       // property's old docblock it turned about its top-left corner and
       // swung across the card, which is what the browser showed.
-      transform: combineLatest([step, size]).pipe(
-        map(([current, side]) => ({
-          x: side / 2,
-          y: side / 2,
-          rotation: (current / SPINNER_BLADES) * Math.PI * 2
-        }))
-      )
+      transform: combined([step, size], ([current, side]) => ({
+        x: side / 2,
+        y: side / 2,
+        rotation: (current / SPINNER_BLADES) * Math.PI * 2
+      }))
     },
     ...blades
   );
@@ -839,12 +836,10 @@ export function ProgressBar(inputs: Inputs<ProgressBarProps>, ctx: ComponentCont
 
   // The range is followed with the value, so a bar whose `max` grows
   // under an unchanged value moves when the range does.
-  const fraction: Observable<number> = combineLatest([inputs.value, min, max]).pipe(
-    map(([current, low, high]) => {
-      const span = high - low;
-      return current === undefined || span <= 0 ? 0 : Math.min(1, Math.max(0, (current - low) / span));
-    })
-  );
+  const fraction: Observable<number> = combined([inputs.value, min, max], ([current, low, high]) => {
+    const span = high - low;
+    return current === undefined || span <= 0 ? 0 : Math.min(1, Math.max(0, (current - low) / span));
+  });
 
   return Box(
     {
@@ -859,9 +854,9 @@ export function ProgressBar(inputs: Inputs<ProgressBarProps>, ctx: ComponentCont
       label,
       // Absent while indeterminate, which is what ARIA means by it.
       valueNow: inputs.value,
-      valueMin: combineLatest([indeterminate, min]).pipe(map(([on, low]) => (on ? undefined : low))),
-      valueMax: combineLatest([indeterminate, max]).pipe(map(([on, high]) => (on ? undefined : high))),
-      states: indeterminate.pipe(map(on => (on ? ['busy'] : []) as UiSemanticState[]))
+      valueMin: combined([indeterminate, min], ([on, low]) => (on ? undefined : low)),
+      valueMax: combined([indeterminate, max], ([on, high]) => (on ? undefined : high)),
+      states: mapped(indeterminate, on => (on ? ['busy'] : []) as UiSemanticState[])
     },
     // Both are painted at a fraction of a box the track's size rather
     // than laid out at it, as a slider's fill is (`paintedFill`): a
@@ -880,18 +875,16 @@ export function ProgressBar(inputs: Inputs<ProgressBarProps>, ctx: ComponentCont
           width: percent(100),
           height: thickness,
           hitTestable: false,
-          paint: step.pipe(
-            map(current => ({
-              draw: (surface: PaintSurface, box: PaintBox) => {
-                const [x, width] = snapped((current / PROGRESS_STEPS) * box.width, box.width / 4, box.scale);
-                surface.fillColor('controlAccent');
-                surface.beginPath();
-                surface.roundRect(x, 0, width, thickness, thickness / 2);
-                surface.fill();
-              },
-              inputs: [current]
-            }))
-          )
+          paint: mapped(step, current => ({
+            draw: (surface: PaintSurface, box: PaintBox) => {
+              const [x, width] = snapped((current / PROGRESS_STEPS) * box.width, box.width / 4, box.scale);
+              surface.fillColor('controlAccent');
+              surface.beginPath();
+              surface.roundRect(x, 0, width, thickness, thickness / 2);
+              surface.fill();
+            },
+            inputs: [current]
+          }))
         }),
       // From the side the line starts at, so under a right-to-left
       // reading progress fills the way the line reads.

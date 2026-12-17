@@ -1,7 +1,8 @@
-import { combineLatest, map, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 import { type UiNodeRef, Box, Row, Text, type UiChild, type UiSemanticState } from 'gesso-core';
 
 import { input, type ComponentContext, type Inputs } from 'gesso-framework';
+import { combined, mapped } from './derived';
 import { controlled } from './controlled';
 import { trackFocus } from './focus';
 import {
@@ -66,7 +67,7 @@ export function Switch(inputs: Inputs<SwitchProps>, ctx: ComponentContext): UiCh
       borderRadius: 4,
       role: 'switch',
       label,
-      states: value.value.pipe(map(on => (on ? (['checked'] as UiSemanticState[]) : []))),
+      states: mapped(value.value, on => (on ? (['checked'] as UiSemanticState[]) : [])),
       onClick: toggle,
       onKeyDown: keymap({ ' ': toggle, Enter: toggle })
     },
@@ -87,7 +88,7 @@ export function Switch(inputs: Inputs<SwitchProps>, ctx: ComponentContext): UiCh
         borderWidth: 1,
         borderColor: 'controlBorder',
         backgroundColor: track(value.value, disabled),
-        x: value.value.pipe(map(on => (on ? 'end' : 'start'))),
+        x: mapped(value.value, on => (on ? 'end' : 'start')),
         y: 'center',
         hitTestable: false
       },
@@ -99,12 +100,12 @@ export function Switch(inputs: Inputs<SwitchProps>, ctx: ComponentContext): UiCh
 
 /** The track behind the thumb: empty when off, filled with the accent when on. */
 function track(checked: Observable<boolean>, disabled: Observable<boolean>): Observable<string> {
-  return combineLatest([checked, disabled]).pipe(
-    map(([on, off]) => (!on ? 'controlBackground' : off ? 'controlForegroundDisabled' : 'controlAccent'))
+  return combined([checked, disabled], ([on, off]) =>
+    !on ? 'controlBackground' : off ? 'controlForegroundDisabled' : 'controlAccent'
   );
 }
 
 /** The thumb on the track: the control's outline colour on an empty track, white on the accent. */
 function thumb(checked: Observable<boolean>): Observable<string> {
-  return checked.pipe(map(on => (on ? 'controlBackground' : 'controlBorder')));
+  return mapped(checked, on => (on ? 'controlBackground' : 'controlBorder'));
 }

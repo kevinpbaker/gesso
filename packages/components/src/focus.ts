@@ -1,7 +1,8 @@
-import { BehaviorSubject, combineLatest, map, type Observable } from 'rxjs';
+import { BehaviorSubject, type Observable } from 'rxjs';
 
 import { type InputCell, type ComponentContext, FocusService } from 'gesso-framework';
 import type { UiNode, UiNodeRef } from 'gesso-core';
+import { combined } from './derived';
 
 /**
  * A control's own focus, and a handle on its node.
@@ -33,7 +34,7 @@ export function trackFocus(ctx: ComponentContext, forwarded?: InputCell<UiNodeRe
       self.next(node);
       forwarded?.value?.(node);
     },
-    focused: combineLatest([store.focused, self]).pipe(map(([focused, node]) => node !== null && focused === node)),
+    focused: combined([store.focused, self], ([focused, node]) => node !== null && focused === node),
     node: () => self.value,
     focus: () => {
       const node = self.value;

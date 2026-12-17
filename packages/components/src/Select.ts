@@ -1,4 +1,4 @@
-import { BehaviorSubject, combineLatest, map, Subject, type Observable } from 'rxjs';
+import { BehaviorSubject, Subject, type Observable } from 'rxjs';
 
 import { input, type ComponentContext, type Inputs, FocusService, ScrollService } from 'gesso-framework';
 import {
@@ -13,6 +13,7 @@ import {
   type UiKeyboardEvent,
   type UiSemanticState
 } from 'gesso-core';
+import { combined, mapped } from './derived';
 import { controlled } from './controlled';
 import { chevron, CHEVRON_DOWN } from './chevron';
 import { trackFocus } from './focus';
@@ -112,9 +113,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
   const placeholder = input(inputs.placeholder, 'Choose…');
   const disabled = input(inputs.disabled, false);
   const error = input(inputs.error, '');
-  const invalid = combineLatest([input(inputs.invalid, false), error]).pipe(
-    map(([marked, message]) => marked || message.length > 0)
-  );
+  const invalid = combined([input(inputs.invalid, false), error], ([marked, message]) => marked || message.length > 0);
   const required = input(inputs.required, false);
   const compact = inputs.compact?.value === true;
   const labelHidden = inputs.labelHidden?.value === true;
@@ -390,17 +389,15 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
       },
       Column(
         { overflow: 'auto', minHeight: 0, gap: 2, modifiers: [measureFlow(scrollerBox)] },
-        inputs.options.pipe(
-          map(options =>
-            groups(options).flatMap(({ group, start, end }) => {
-              const rows = options
-                .slice(start, end)
-                .map((option, offset) =>
-                  row(option, start + offset, options.length, active, value.value, choose, track, compact, pointAt)
-                );
-              return group === undefined ? rows : heading(group, start, rows, compact);
-            })
-          )
+        mapped(inputs.options, options =>
+          groups(options).flatMap(({ group, start, end }) => {
+            const rows = options
+              .slice(start, end)
+              .map((option, offset) =>
+                row(option, start + offset, options.length, active, value.value, choose, track, compact, pointAt)
+              );
+            return group === undefined ? rows : heading(group, start, rows, compact);
+          })
         )
       )
     );
@@ -441,12 +438,10 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
     // value truncates, rather than the row running past its edge. A
     // `minWidth` passed in still wins.
     { minWidth: 0, ...layoutOf(inputs), gap: 4 },
-    label.pipe(
-      map(text =>
-        text.length === 0 || labelHidden
-          ? []
-          : [Text({ text, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
-      )
+    mapped(label, text =>
+      text.length === 0 || labelHidden
+        ? []
+        : [Text({ text, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
     ),
     Row(
       {
@@ -465,7 +460,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
         role: 'combobox',
         label,
         description: error,
-        valueText: value.value.pipe(map(chosen => labelFor(chosen))),
+        valueText: mapped(value.value, chosen => labelFor(chosen)),
         states: states(overlay.open, invalid, required),
         onClick: () => (overlay.isOpen() ? close() : open()),
         onKeyDown: (event: UiKeyboardEvent) => {
@@ -493,19 +488,16 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
         }
       },
       Text({
-        text: combineLatest([value.value, inputs.options]).pipe(
-          // The placeholder for the empty value, unless an option holds it ("No folder").
-          map(([chosen, options]) =>
+        text: combined(
+          [value.value, inputs.options], // The placeholder for the empty value, unless an option holds it ("No folder").
+          ([chosen, options]) =>
             chosen === '' && !options.some(option => option.value === '') ? placeholder.value : labelFor(chosen)
-          )
         ),
         // The placeholder muted, as a text field's is: it says what to choose, not what was chosen.
-        color: combineLatest([value.value, inputs.options, foregroundToken(disabled)]).pipe(
-          map(([chosen, options, foreground]) =>
-            chosen === '' && !options.some(option => option.value === '') && foreground === 'controlForeground'
-              ? 'textMuted'
-              : foreground
-          )
+        color: combined([value.value, inputs.options, foregroundToken(disabled)], ([chosen, options, foreground]) =>
+          chosen === '' && !options.some(option => option.value === '') && foreground === 'controlForeground'
+            ? 'textMuted'
+            : foreground
         ),
         flexGrow: 1,
         // One line, cut short with an ellipsis where the select is given
@@ -578,7 +570,7 @@ function row(
   compact = false,
   pointAt: (index: number) => void = () => {}
 ): UiElement {
-  const selected = chosen.pipe(map(current => current === option.value));
+  const selected = mapped(chosen, current => current === option.value);
   const foreground = option.disabled === true ? 'controlForegroundDisabled' : 'controlForeground';
   let mounted: UiNode | null = null;
   return Row(
@@ -605,10 +597,10 @@ function row(
       y: 'center',
       borderRadius: 4,
       disabled: option.disabled === true,
-      backgroundColor: active.pipe(map(current => (current === index ? 'controlBackgroundHovered' : 'transparent'))),
+      backgroundColor: mapped(active, current => (current === index ? 'controlBackgroundHovered' : 'transparent')),
       role: 'option',
       label: option.label,
-      states: selected.pipe(map(on => (on ? (['selected'] as UiSemanticState[]) : []))),
+      states: mapped(selected, on => (on ? (['selected'] as UiSemanticState[]) : [])),
       // Both counted over the whole list, disabled options included,
       // because a position without a size announces nothing: "1 of 4"
       // needs the pair.
@@ -627,7 +619,7 @@ function row(
     // keep for theirs: the highlight follows the arrows, and once it has
     // left the value, `selected` alone shows nothing on screen.
     Text({
-      text: selected.pipe(map(on => (on ? '✓' : ''))),
+      text: mapped(selected, on => (on ? '✓' : '')),
       color: foreground,
       width: 12,
       // The tick follows the option's text rather than a box, so it takes
@@ -643,19 +635,17 @@ function states(
   invalid: Observable<boolean>,
   required: Observable<boolean>
 ): Observable<UiSemanticState[]> {
-  return combineLatest([open, invalid, required]).pipe(
-    map(([isOpen, bad, must]) => {
-      const result: UiSemanticState[] = [];
-      if (isOpen) {
-        result.push('expanded');
-      }
-      if (bad) {
-        result.push('invalid');
-      }
-      if (must) {
-        result.push('required');
-      }
-      return result;
-    })
-  );
+  return combined([open, invalid, required], ([isOpen, bad, must]) => {
+    const result: UiSemanticState[] = [];
+    if (isOpen) {
+      result.push('expanded');
+    }
+    if (bad) {
+      result.push('invalid');
+    }
+    if (must) {
+      result.push('required');
+    }
+    return result;
+  });
 }

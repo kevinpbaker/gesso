@@ -42,4 +42,18 @@ describe('an input cell given the value it holds', () => {
 
     expect(seen).toEqual([16, 20, 16]);
   });
+
+  it('ends a fallback cell with the cell it came from, and gives one that had ended its default', () => {
+    const source = new InputCell<number | undefined>(undefined);
+    const size = input(source, 16);
+    let ended = 0;
+    size.subscribe({ complete: () => ended++ });
+    source.next(20);
+    source.complete();
+    expect([size.value, ended]).toEqual([20, 1]);
+
+    const late = new InputCell<number | undefined>(undefined);
+    late.complete();
+    expect(input(late, 16).value).toBe(16);
+  });
 });

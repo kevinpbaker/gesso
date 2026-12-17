@@ -1,4 +1,4 @@
-import { combineLatest, map, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 import {
   Button as ButtonElement,
   Text,
@@ -11,6 +11,7 @@ import {
 } from 'gesso-core';
 
 import { input, themeTokenCell, type ComponentContext, type Inputs, type ThemeTokenCell } from 'gesso-framework';
+import { combined } from './derived';
 import { trackFocus } from './focus';
 import { CONTROL_FOCUS_RING, followedChildren, layoutOf, type ControlLayoutProps, modifiersOf } from './internals';
 import {
@@ -214,23 +215,21 @@ export function Button(inputs: Inputs<ButtonProps>, ctx: ComponentContext): UiCh
  * the empty `states` array the Inputs tier already had to fix once.
  */
 function states(busy: Observable<boolean>, expanded: Observable<boolean | undefined>): Observable<UiSemanticState[]> {
-  return combineLatest([busy, expanded]).pipe(
-    map(([working, open]) => {
-      const result: UiSemanticState[] = [];
-      if (open !== undefined) {
-        result.push(open ? 'expanded' : 'collapsed');
-      }
-      if (working) {
-        result.push('busy');
-      }
-      return result;
-    })
-  );
+  return combined([busy, expanded], ([working, open]) => {
+    const result: UiSemanticState[] = [];
+    if (open !== undefined) {
+      result.push(open ? 'expanded' : 'collapsed');
+    }
+    if (working) {
+      result.push('busy');
+    }
+    return result;
+  });
 }
 
 /** The label's colour: the variant's, or the disabled token. */
 function foreground(resting: Observable<string>, disabled: Observable<boolean>): Observable<string> {
-  return combineLatest([resting, disabled]).pipe(map(([token, off]) => (off ? 'controlForegroundDisabled' : token)));
+  return combined([resting, disabled], ([token, off]) => (off ? 'controlForegroundDisabled' : token));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { BehaviorSubject, combineLatest, map, type Observable } from 'rxjs';
+import { BehaviorSubject, type Observable } from 'rxjs';
 import {
   type UiNodeRef,
   Button,
@@ -13,6 +13,7 @@ import {
 } from 'gesso-core';
 
 import { input, themeTokenCell, type ComponentContext, type Inputs, type ThemeTokenCell } from 'gesso-framework';
+import { combined, mapped } from './derived';
 import { controlled } from './controlled';
 import { trackFocus } from './focus';
 import { controlTokens, type ControlTokens } from './tokens';
@@ -69,7 +70,7 @@ export function NumberInput(inputs: Inputs<NumberInputProps>, ctx: ComponentCont
   const min = input(inputs.min, Number.NEGATIVE_INFINITY);
   const max = input(inputs.max, Number.POSITIVE_INFINITY);
   const step = input(inputs.step, 1);
-  const invalid = error.pipe(map(text => text.length > 0));
+  const invalid = mapped(error, text => text.length > 0);
   const focus = trackFocus(ctx, inputs.ref);
   const tokens = themeTokenCell(controlTokens);
   const value = controlled<number>({
@@ -132,12 +133,10 @@ export function NumberInput(inputs: Inputs<NumberInputProps>, ctx: ComponentCont
 
   return Column(
     { ...layoutOf(inputs), gap: 4 },
-    label.pipe(
-      map(name =>
-        name.length === 0 || labelHidden
-          ? []
-          : [Text({ text: name, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
-      )
+    mapped(label, name =>
+      name.length === 0 || labelHidden
+        ? []
+        : [Text({ text: name, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
     ),
     Row(
       { gap: 4, y: 'center' },
@@ -149,7 +148,7 @@ export function NumberInput(inputs: Inputs<NumberInputProps>, ctx: ComponentCont
         // The number pad, when it can type every value: iOS's has no
         // minus sign, so a field that takes negatives keeps the full
         // keyboard.
-        inputMode: min.pipe(map(low => (low >= 0 ? 'decimal' : 'text'))),
+        inputMode: mapped(min, low => (low >= 0 ? 'decimal' : 'text')),
         textWrap: 'none',
         backgroundColor: 'controlBackground',
         color: 'controlForeground',
@@ -228,9 +227,7 @@ function stepper(
       role: 'button',
       // Named for the field it moves, so a form with two number fields
       // does not offer two buttons both called Increase.
-      label: field.pipe(
-        map(name => `${glyph === '+' ? 'Increase' : 'Decrease'}${name.length === 0 ? '' : ` ${name}`}`)
-      ),
+      label: mapped(field, name => `${glyph === '+' ? 'Increase' : 'Decrease'}${name.length === 0 ? '' : ` ${name}`}`),
       onClick: press
     },
     // A size rather than a role: the − and + are the button's icon, sized
@@ -255,16 +252,14 @@ function clamp(value: number, min: number, max: number, step: number): number {
 }
 
 function states(invalid: Observable<boolean>, required: Observable<boolean>): Observable<UiSemanticState[]> {
-  return combineLatest([invalid, required]).pipe(
-    map(([bad, must]) => {
-      const result: UiSemanticState[] = [];
-      if (bad) {
-        result.push('invalid');
-      }
-      if (must) {
-        result.push('required');
-      }
-      return result;
-    })
-  );
+  return combined([invalid, required], ([bad, must]) => {
+    const result: UiSemanticState[] = [];
+    if (bad) {
+      result.push('invalid');
+    }
+    if (must) {
+      result.push('required');
+    }
+    return result;
+  });
 }

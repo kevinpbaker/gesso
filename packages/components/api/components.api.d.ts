@@ -6,9 +6,6 @@
 
 // ==== index.d.ts ====
 import {
-  Observable
-} from "rxjs";
-import {
   FocusRingOptions,
   LayoutBox,
   MotionState,
@@ -54,6 +51,9 @@ import {
   ResourceStatus,
   RouteTarget
 } from "gesso-framework";
+import {
+  Observable
+} from "rxjs";
 import {
   AgentConfirmAsk
 } from "gesso-framework/agent";

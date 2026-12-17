@@ -1830,15 +1830,10 @@ declare class UiBinding<T> {
   readonly node: UiNode;
   readonly property: NodeProperty;
   readonly observable: Observable<T>;
-  private readonly graph;
-  private readonly dirtyFlags;
   constructor(id: BindingId, node: UiNode, property: NodeProperty, observable: Observable<T>, graph: UiGraph, dirtyFlags: DirtyFlags);
   get nodeId(): NodeId;
   private subscription;
-  private retired;
-  private currentValue;
-  private emissions;
-  private lastEmittedAt;
+  private readonly received;
   connect(): void;
   disconnect(): void;
   retire(): void;

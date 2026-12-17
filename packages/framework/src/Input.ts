@@ -287,14 +287,27 @@ export function input<T>(first: T | InputCell<T | undefined>, fallback?: T): Inp
     return new InputCell(first as T);
   }
   const source = first as InputCell<T | undefined>;
-  const withFallback = (value: T | undefined): T => (value === undefined ? (fallback as T) : value);
-  const derived = new InputCell<T>(withFallback(source.value));
+  const given = source.value;
+  const derived = new InputCell<T>(given === undefined ? (fallback as T) : given);
   derived.label = source.label;
-  source.subscribe({
-    next: value => derived.next(withFallback(value)),
-    complete: () => derived.complete()
-  });
+  source.subscribe(new FallbackFeed<T>(derived, fallback as T));
   return derived;
+}
+
+/** Feeds the cell `input(source, fallback)` made: an object rather than closures, as a control makes one for most of its inputs. */
+class FallbackFeed<T> {
+  constructor(
+    private readonly derived: InputCell<T>,
+    private readonly fallback: T
+  ) {}
+
+  next(value: T | undefined): void {
+    this.derived.next(value === undefined ? this.fallback : value);
+  }
+
+  complete(): void {
+    this.derived.complete();
+  }
 }
 
 /** The arguments `emit` takes for a cell holding a handler of type `T`. */

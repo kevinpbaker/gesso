@@ -1,7 +1,8 @@
-import { combineLatest, map, type Observable } from 'rxjs';
+import { type Observable } from 'rxjs';
 
 import { input, type ComponentContext, type Inputs } from 'gesso-framework';
 import { Box, Column, Row, Text, type UiChild, type UiElement, type UiSemanticState } from 'gesso-core';
+import { combined, mapped } from './derived';
 import { chevron, CHEVRON_DOWN, CHEVRON_RIGHT } from './chevron';
 import { controlled } from './controlled';
 import { toolbarItems, type ToolbarItem } from './ToolbarItems';
@@ -58,18 +59,16 @@ export function Card(inputs: Inputs<CardProps>, _ctx: ComponentContext): UiChild
       borderWidth: 1,
       borderRadius: 8,
       role: 'group',
-      label: label.pipe(map(text => (text.length > 0 ? text : title.value)))
+      label: mapped(label, text => (text.length > 0 ? text : title.value))
     },
-    title.pipe(
-      map(text =>
-        text.length === 0
-          ? []
-          : [
-              // `bodyLarge` at the title's weight rather than `title`: a
-              // full title is too large for a heading inside a card surface.
-              Text({ text, color: 'text', textStyle: 'bodyLarge', fontWeight: 600, selectable: false })
-            ]
-      )
+    mapped(title, text =>
+      text.length === 0
+        ? []
+        : [
+            // `bodyLarge` at the title's weight rather than `title`: a
+            // full title is too large for a heading inside a card surface.
+            Text({ text, color: 'text', textStyle: 'bodyLarge', fontWeight: 600, selectable: false })
+          ]
     ),
     followedChildren(inputs.children, () => Row())
   );
@@ -299,13 +298,13 @@ export function Tabs(inputs: Inputs<TabsProps>, ctx: ComponentContext): UiChild 
           }
         })
       },
-      inputs.tabs.pipe(map(tabs => tabs.map(tab => tabButton(tab, value.value, value.change))))
+      mapped(inputs.tabs, tabs => tabs.map(tab => tabButton(tab, value.value, value.change)))
     ),
     Box(
       {
         role: 'tabpanel',
         // From both, so a panel whose tab was taken away stops naming it.
-        label: combineLatest([inputs.tabs, value.value]).pipe(map(([tabs, current]) => labelOf(tabs, current))),
+        label: combined([inputs.tabs, value.value], ([tabs, current]) => labelOf(tabs, current)),
         // A panel is as wide as the tabs above it, and so is what it
         // holds. A Box is a Stack, whose children are aligned rather
         // than stretched, so without this the panel's content shrinks
@@ -334,7 +333,7 @@ function labelOf(tabs: readonly TabDefinition[], value: string): string {
 }
 
 function tabButton(tab: TabDefinition, value: Observable<string>, choose: (value: string) => void): UiElement {
-  const selected = value.pipe(map(current => current === tab.value));
+  const selected = mapped(value, current => current === tab.value);
   return Row(
     {
       key: tab.value,
@@ -346,10 +345,10 @@ function tabButton(tab: TabDefinition, value: Observable<string>, choose: (value
       borderRadius: 6,
       disabled: tab.disabled === true,
       cursor: 'pointer',
-      backgroundColor: selected.pipe(map(on => (on ? 'controlBackgroundPressed' : 'transparent'))),
+      backgroundColor: mapped(selected, on => (on ? 'controlBackgroundPressed' : 'transparent')),
       role: 'tab',
       label: tab.label,
-      states: selected.pipe(map(on => (on ? (['selected'] as UiSemanticState[]) : []))),
+      states: mapped(selected, on => (on ? (['selected'] as UiSemanticState[]) : [])),
       onClick: () => {
         if (tab.disabled !== true) {
           choose(tab.value);
@@ -408,7 +407,7 @@ export function Accordion(inputs: Inputs<AccordionProps>, _ctx: ComponentContext
 
   return Column(
     { ...layoutOf(inputs), modifiers: modifiersOf(inputs), gap: 4 },
-    inputs.sections.pipe(map(sections => sections.map(section => panel(section, open.value, toggle))))
+    mapped(inputs.sections, sections => sections.map(section => panel(section, open.value, toggle)))
   );
 }
 
@@ -417,7 +416,7 @@ function panel(
   open: Observable<readonly string[]>,
   toggle: (value: string) => void
 ): UiElement {
-  const expanded = open.pipe(map(values => values.includes(section.value)));
+  const expanded = mapped(open, values => values.includes(section.value));
   return Column(
     { key: section.value, gap: 4 },
     Row(
@@ -432,7 +431,7 @@ function panel(
         disabled: section.disabled === true,
         role: 'button',
         label: section.label,
-        states: expanded.pipe(map(on => [on ? 'expanded' : 'collapsed'] as UiSemanticState[])),
+        states: mapped(expanded, on => [on ? 'expanded' : 'collapsed'] as UiSemanticState[]),
         onClick: () => {
           if (section.disabled !== true) {
             toggle(section.value);
@@ -443,11 +442,14 @@ function panel(
           Enter: () => toggle(section.value)
         })
       },
-      chevron(expanded.pipe(map(on => (on ? CHEVRON_DOWN : CHEVRON_RIGHT))), 'controlForeground'),
+      chevron(
+        mapped(expanded, on => (on ? CHEVRON_DOWN : CHEVRON_RIGHT)),
+        'controlForeground'
+      ),
       Text({ text: section.label, color: 'controlForeground', selectable: false })
     ),
     // A closed section is not in the tree at all, so it costs no layout
     // and says nothing to a screen reader.
-    expanded.pipe(map(on => (on ? [Box({ padding: 8 }, section.content)] : [])))
+    mapped(expanded, on => (on ? [Box({ padding: 8 }, section.content)] : []))
   );
 }

@@ -121,6 +121,20 @@ describe('UiBinding', () => {
       expect(() => binding.disconnect()).not.toThrow();
     });
 
+    it('writes nothing once retired, though it is let go of later', () => {
+      const subject = new BehaviorSubject('first');
+      const binding = new UiBinding(1, node, 'text', subject, graph as any, DirtyFlags.Content);
+      binding.connect();
+      binding.retire();
+      subject.next('second');
+      expect(graph.updateNodeProperty).toHaveBeenCalledTimes(1);
+      expect(binding.value()).toBe('first');
+      expect(binding.emissionCount()).toBe(1);
+      expect(subject.observed).toBe(true);
+      binding.disconnect();
+      expect(subject.observed).toBe(false);
+    });
+
     it('can be reconnected after disconnecting', () => {
       const subject = new Subject<string>();
       const binding = new UiBinding(1, node, 'text', subject, graph as any, DirtyFlags.Content);

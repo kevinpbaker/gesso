@@ -1,7 +1,8 @@
-import { combineLatest, map, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 import { type UiNodeRef, Box, Column, Row, Text, type UiChild, type UiSemanticState } from 'gesso-core';
 
 import { input, themeTokenCell, type ComponentContext, type Inputs } from 'gesso-framework';
+import { combined, mapped } from './derived';
 import { controlled } from './controlled';
 import { trackFocus } from './focus';
 import { controlTokens } from './tokens';
@@ -50,9 +51,7 @@ export function Checkbox(inputs: Inputs<CheckboxProps>, ctx: ComponentContext): 
   const label = input(inputs.label, '');
   const disabled = input(inputs.disabled, false);
   const error = input(inputs.error, '');
-  const invalid = combineLatest([input(inputs.invalid, false), error]).pipe(
-    map(([marked, message]) => marked || message.length > 0)
-  );
+  const invalid = combined([input(inputs.invalid, false), error], ([marked, message]) => marked || message.length > 0);
   const required = input(inputs.required, false);
   const focus = trackFocus(ctx, inputs.ref);
   const tokens = themeTokenCell(controlTokens);
@@ -113,7 +112,7 @@ export function Checkbox(inputs: Inputs<CheckboxProps>, ctx: ComponentContext): 
         // A drawn tick waits on the Media tier's `Icon`; until then the
         // glyph is text, which both renderers already draw.
         Text({
-          text: value.value.pipe(map(on => (on ? '✓' : ''))),
+          text: mapped(value.value, on => (on ? '✓' : '')),
           color: 'controlBackground',
           // A size rather than a role: the tick is sized to its box.
           fontSize: 13,
@@ -133,25 +132,23 @@ function states(
   invalid: Observable<boolean>,
   required: Observable<boolean>
 ): Observable<UiSemanticState[]> {
-  return combineLatest([checked, invalid, required]).pipe(
-    map(([on, bad, must]) => {
-      const result: UiSemanticState[] = [];
-      if (on) {
-        result.push('checked');
-      }
-      if (bad) {
-        result.push('invalid');
-      }
-      if (must) {
-        result.push('required');
-      }
-      return result;
-    })
-  );
+  return combined([checked, invalid, required], ([on, bad, must]) => {
+    const result: UiSemanticState[] = [];
+    if (on) {
+      result.push('checked');
+    }
+    if (bad) {
+      result.push('invalid');
+    }
+    if (must) {
+      result.push('required');
+    }
+    return result;
+  });
 }
 
 function fill(checked: Observable<boolean>, disabled: Observable<boolean>): Observable<string> {
-  return combineLatest([checked, disabled]).pipe(
-    map(([on, off]) => (!on ? 'controlBackground' : off ? 'controlForegroundDisabled' : 'controlAccent'))
+  return combined([checked, disabled], ([on, off]) =>
+    !on ? 'controlBackground' : off ? 'controlForegroundDisabled' : 'controlAccent'
   );
 }

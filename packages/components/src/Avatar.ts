@@ -1,4 +1,4 @@
-import { combineLatest, filter, map, type Observable } from 'rxjs';
+import { filter, type Observable } from 'rxjs';
 
 import {
   computed,
@@ -10,6 +10,7 @@ import {
   type Inputs
 } from 'gesso-framework';
 import { Box, nextGraphemeEnd, Text, type UiChild, type UiNodeRef } from 'gesso-core';
+import { combined, mapped } from './derived';
 import { layoutOf, type ControlLayoutProps, modifiersOf } from './internals';
 import { Icon, Image } from './Media';
 
@@ -188,7 +189,7 @@ const PERSON =
 
 /** A person or an entity, as a picture. */
 export function Avatar(inputs: Inputs<AvatarProps>, _ctx: ComponentContext): UiChild {
-  const source = input(inputs.src, '' as string | readonly string[]).pipe(map(candidatesOf));
+  const source = mapped(input(inputs.src, '' as string | readonly string[]), candidatesOf);
   // Which sources failed, as one key, so that a `src` which changes is
   // a new chance rather than a picture already given up on.
   const failed = internalState<string | null>(null, 'Avatar.failed');
@@ -197,8 +198,8 @@ export function Avatar(inputs: Inputs<AvatarProps>, _ctx: ComponentContext): UiC
       failed.value = keyOf(candidatesOf(inputs.src.value ?? ''));
     }
   };
-  const name = input(inputs.name, '').pipe(map(person => person.trim()));
-  const given = input(inputs.initials, '').pipe(map(text => text.trim()));
+  const name = mapped(input(inputs.name, ''), person => person.trim());
+  const given = mapped(input(inputs.initials, ''), text => text.trim());
 
   // Every metric follows `size`, rather than being read once, because
   // an avatar that grows is a thing a screen does: the header's
@@ -213,16 +214,14 @@ export function Avatar(inputs: Inputs<AvatarProps>, _ctx: ComponentContext): UiC
   const typeSize = computed(() => Math.round(side.value * TYPE_RATIO));
   const glyphSize = computed(() => Math.round(side.value * GLYPH_RATIO));
 
-  const initials = combineLatest([given, name]).pipe(
-    map(([explicit, person]) => (explicit.length > 0 ? explicit : deriveInitials(person)))
+  const initials = combined([given, name], ([explicit, person]) =>
+    explicit.length > 0 ? explicit : deriveInitials(person)
   );
 
-  const layer: Observable<AvatarLayer> = combineLatest([source, initials, failed]).pipe(
-    map(([candidates, text, lost]) =>
-      candidates.length > 0 && keyOf(candidates) !== lost ? 'picture' : text.length > 0 ? 'initials' : 'glyph'
-    )
+  const layer: Observable<AvatarLayer> = combined([source, initials, failed], ([candidates, text, lost]) =>
+    candidates.length > 0 && keyOf(candidates) !== lost ? 'picture' : text.length > 0 ? 'initials' : 'glyph'
   );
-  const showing = (which: AvatarLayer): Observable<boolean> => layer.pipe(map(current => current === which));
+  const showing = (which: AvatarLayer): Observable<boolean> => mapped(layer, current => current === which);
 
   /**
    * What is announced: `label` if it was given, else `name`, and
@@ -232,7 +231,7 @@ export function Avatar(inputs: Inputs<AvatarProps>, _ctx: ComponentContext): UiC
    * disagree and produce the unnamed `image` record `Image`'s docblock
    * warns about.
    */
-  const announced = combineLatest([inputs.label, name]).pipe(map(([override, person]) => (override ?? person).trim()));
+  const announced = combined([inputs.label, name], ([override, person]) => (override ?? person).trim());
 
   return Box(
     {
@@ -253,8 +252,8 @@ export function Avatar(inputs: Inputs<AvatarProps>, _ctx: ComponentContext): UiC
       overflow: 'hidden',
       x: 'center',
       y: 'center',
-      role: announced.pipe(map(text => (text.length > 0 ? ('image' as const) : undefined))),
-      label: announced.pipe(map(text => (text.length > 0 ? text : undefined))),
+      role: mapped(announced, text => (text.length > 0 ? ('image' as const) : undefined)),
+      label: mapped(announced, text => (text.length > 0 ? text : undefined)),
       // A face is not selectable text, and must not swallow a drag
       // meant for the list it sits in. The same rule `Image` follows.
       selectable: false

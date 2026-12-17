@@ -1,4 +1,4 @@
-import { map, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 
 import type { InputCell, Inputs } from 'gesso-framework';
 import {
@@ -15,6 +15,7 @@ import {
   type UiModifier,
   type UiChild
 } from 'gesso-core';
+import { mapped } from './derived';
 
 /**
  * What every control in this tier shares.
@@ -52,7 +53,7 @@ export const CONTROL_INTERACTION: UiModifier = interactive({
  * built once, so it keeps its identity for the item's life.
  */
 export function choosableInteraction(chosen: Observable<boolean>, chosenGround: string): UiModifier {
-  const ground = (other: string): Observable<string> => chosen.pipe(map(on => (on ? chosenGround : other)));
+  const ground = (other: string): Observable<string> => mapped(chosen, on => (on ? chosenGround : other));
   return interactive({
     hover: true,
     press: true,
@@ -117,12 +118,12 @@ export const CONTROL_EDGE: UiModifier = decorated(CONTROL_EDGE_SHAPES);
  * saying the same thing twice.
  */
 export function borderToken(invalid: Observable<boolean>): Observable<string> {
-  return invalid.pipe(map(bad => (bad ? 'danger' : 'controlBorder')));
+  return mapped(invalid, bad => (bad ? 'danger' : 'controlBorder'));
 }
 
 /** The foreground token for a control's own text. */
 export function foregroundToken(disabled: Observable<boolean>): Observable<string> {
-  return disabled.pipe(map(off => (off ? 'controlForegroundDisabled' : 'controlForeground')));
+  return mapped(disabled, off => (off ? 'controlForegroundDisabled' : 'controlForeground'));
 }
 
 /**
@@ -314,12 +315,10 @@ export function followedChildren(
   // A child that is an Observable, as `Show` is, arrives here as what it
   // last sent: a list. It is spread, not nested, or the list's
   // reconcile finds an array where it looks for an element.
-  return children.pipe(
-    map(child => {
-      const sent = child as UiChild | readonly UiChild[] | undefined;
-      return sent === undefined ? [fallback()] : Array.isArray(sent) ? [...sent] : [sent as UiChild];
-    })
-  );
+  return mapped(children, child => {
+    const sent = child as UiChild | readonly UiChild[] | undefined;
+    return sent === undefined ? [fallback()] : Array.isArray(sent) ? [...sent] : [sent as UiChild];
+  });
 }
 
 /**
