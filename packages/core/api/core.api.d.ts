@@ -3739,6 +3739,9 @@ declare class RasterCache {
   private wanted;
   private readonly wantedNodes;
   private wantedUnplaced;
+  private readonly passedOver;
+  private passedAt;
+  private readonly waiting;
   deferred: boolean;
   onDrop: ((node: UiNode) => void) | null;
   private readonly lost;
@@ -3755,7 +3758,7 @@ declare class RasterCache {
     pixels: number;
   };
   constructor(createCanvas: LayerCanvasFactory, settleMs?: number, clock?: () => number);
-  beginFrame(changes: RenderChanges | undefined, surfacePixels?: number, place?: KeptPlacer): void;
+  beginFrame(changes: RenderChanges | undefined, surfacePixels?: number, place?: KeptPlacer, passing?: boolean): void;
   endFrame(): void;
   dropTakenBack(): void;
   dropAll(): void;
@@ -3774,7 +3777,8 @@ declare class RasterCache {
   draw(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, now: number, paint: KeptPainter,
   copy?: boolean,
   budget?: LayerBudget,
-  step?: number): boolean;
+  step?: number,
+  send?: () => void): boolean;
   private copy;
   prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
   keptFor(node: UiNode): KeptRaster | undefined;
@@ -3785,6 +3789,7 @@ declare class RasterCache {
   has(node: UiNode): boolean;
   private fits;
   private resharpen;
+  sharpenWaiting(x: number, y: number): void;
   private mayDraw;
   private mayDerive;
   private derive;
@@ -3881,6 +3886,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceContents;
   private repaintAsked;
   private readonly contentsWalked;
+  private readonly contentsReached;
   private readonly surfaceTiles;
   private readonly surfaceLiveTiles;
   private readonly surfaceFloors;

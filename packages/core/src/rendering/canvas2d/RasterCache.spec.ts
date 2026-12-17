@@ -945,24 +945,24 @@ function isMarker(args: readonly unknown[]): boolean {
  * pixels they have rather than walked again.
  */
 describe('layers kept at steps of the zoom', () => {
-  const frameChanges = (id: number) => ({
-    frame: new UiFrame(id, 0, new Map()),
+  const frameChanges = (id: number, changed: readonly UiNode[] = []) => ({
+    frame: new UiFrame(id, 0, new Map(changed.map(node => [node, DirtyFlags.Paint]))),
     geometryVersion: 0
   });
 
-  function layers(count: number) {
+  function layers(count: number, width = 100, height = 80, cost: (index: number) => number = () => 0) {
     const graph = new UiGraph();
     const root = graph.createNode('board', UiNodeType.Row);
     const records = Array.from({ length: count }, (_, i) => {
       const node = graph.createNode(`frame${i}`, UiNodeType.Column);
       graph.appendChild(root, node);
       const rec = new LayoutRecord(node);
-      rec.x = i * 120;
-      rec.width = 100;
-      rec.height = 80;
+      rec.x = i * (width + 20);
+      rec.width = width;
+      rec.height = height;
       rec.extentMinX = rec.x;
-      rec.extentMaxX = rec.x + 100;
-      rec.extentMaxY = 80;
+      rec.extentMaxX = rec.x + width;
+      rec.extentMaxY = height;
       return rec;
     });
     const canvases: {
@@ -970,28 +970,48 @@ describe('layers kept at steps of the zoom', () => {
       height: number;
       context: TransformingContext;
     }[] = [];
-    const cache = new RasterCache((width, height) => {
-      const context = new TransformingContext();
-      const canvas = {
-        width,
-        height,
-        context,
-        getContext: () => context as unknown as OffscreenCanvasRenderingContext2D
-      };
-      canvases.push(canvas);
-      return canvas;
-    }, SETTLE_MS);
+    const cache = new RasterCache(
+      (width, height) => {
+        const context = new TransformingContext();
+        const canvas = {
+          width,
+          height,
+          context,
+          getContext: () => context as unknown as OffscreenCanvasRenderingContext2D
+        };
+        canvases.push(canvas);
+        return canvas;
+      },
+      SETTLE_MS,
+      () => spent
+    );
     const context = new TransformingContext();
+    /** The cache's clock, which only walks move on. */
+    let spent = 0;
     let id = 1;
     let walks = 0;
     /** One frame at a scale and a time, as a surface's layers are drawn: what it walked and what it shrank. */
-    const draw = (scale: number, now: number, rested = false): { walked: number; derived: number } => {
+    const draw = (
+      scale: number,
+      now: number,
+      rested = false,
+      {
+        sent,
+        ...options
+      }: {
+        /** Told of each drawn sharp after the walk, the first the nearest (`sharpenWaiting`); without it, as they are met. */
+        sent?: (index: number) => void;
+        /** A frame for something else (`beginFrame`). */
+        passing?: boolean;
+        changed?: readonly UiNode[];
+      } = {}
+    ): { walked: number; derived: number } => {
       cache.resetStats();
-      cache.beginFrame(id === 1 ? undefined : frameChanges(id));
+      cache.beginFrame(id === 1 ? undefined : frameChanges(id, options.changed), Infinity, undefined, options.passing);
       id++;
       context.setTransform(scale, 0, 0, scale, 0, 0);
       walks = 0;
-      for (const rec of records) {
+      for (const [index, rec] of records.entries()) {
         cache.draw(
           context,
           rec.node,
@@ -999,13 +1019,16 @@ describe('layers kept at steps of the zoom', () => {
           now,
           () => {
             walks++;
+            spent += cost(index);
             return true;
           },
           false,
           'visible',
-          rested ? undefined : settledStep(scale, 1) / scale
+          rested ? undefined : settledStep(scale, 1) / scale,
+          sent && (() => sent(index))
         );
       }
+      cache.sharpenWaiting(0, 0);
       cache.endFrame();
       return { walked: walks, derived: cache.stats.derived };
     };
@@ -1086,6 +1109,115 @@ describe('layers kept at steps of the zoom', () => {
     draw(0.7, 0, true);
     draw(0.72, 16);
     expect(draw(0.72, 16 + SETTLE_MS)).toEqual({ walked: 0, derived: 0 });
+  });
+
+  it('draws them sharp a screen of pixels a frame, nearest first, within what it may keep, and asks for no more', () => {
+    const { draw, cache, canvases } = layers(40, 1000, 800);
+    const kept = (): number => canvases.reduce((sum, { width, height }) => sum + width * height, 0);
+    const sent: number[] = [];
+    const perFrame: number[] = [];
+    for (let now = 0; now === 0 || cache.nextRepaint !== undefined; now += 16) {
+      draw(1, now, true);
+    }
+    draw(1.5, 5000, true);
+    let now = 5000 + SETTLE_MS;
+    for (let frame = 0; frame < 40 && cache.nextRepaint !== undefined; frame++, now += 16) {
+      perFrame.push(draw(1.5, now, true, { sent: index => sent.push(index) }).walked);
+      expect(kept()).toBeLessThanOrEqual(50_331_648);
+    }
+    // Four of 1.8 million pixels fit the 8 million of a frame, and as many are drawn as there is room to keep
+    // at that size; the rest keep the size they have and hold up nothing.
+    expect(cache.nextRepaint).toBeUndefined();
+    expect(perFrame.slice(0, 4)).toEqual([4, 4, 4, 4]);
+    expect(sent).toEqual(sent.map((_, i) => i));
+    expect(sent.length).toBeGreaterThanOrEqual(16);
+    expect(sent.length).toBeLessThan(40);
+  });
+
+  it('draws one a frame whatever it costs, the next when the nearest has no room to be kept', () => {
+    const { draw, cache } = layers(3, 100, 80, () => 30);
+    draw(1, 0, true);
+    draw(1, 16, true);
+    draw(1, 32, true);
+    draw(1.5, 5000, true);
+    const sent: number[] = [];
+    vi.spyOn(cache as unknown as { make: (pixels: number) => boolean }, 'make').mockReturnValueOnce(false);
+    draw(1.5, 5000 + SETTLE_MS, true, { sent: index => sent.push(index) });
+    expect(sent).toEqual([1]);
+    draw(1.5, 5016 + SETTLE_MS, true, { sent: index => sent.push(index) });
+    expect(sent).toEqual([1, 0]);
+  });
+
+  it('puts none further out before one the frame has no time for', () => {
+    const { draw } = layers(3, 100, 80, index => [8, 8, 1][index]!);
+    for (const now of [0, 16, 32]) {
+      draw(1, now, true);
+    }
+    draw(1.5, 5000, true);
+    const sent: number[] = [];
+    draw(1.5, 5000 + SETTLE_MS, true, { sent: index => sent.push(index) });
+    expect(sent).toEqual([0]);
+    draw(1.5, 5016 + SETTLE_MS, true, { sent: index => sent.push(index) });
+    expect(sent).toEqual([0, 1, 2]);
+  });
+
+  it('shrinks one a frame, rather than walks it, when what changed took the time there is', () => {
+    const { draw, records } = layers(3, 100, 80, index => (index === 0 ? 30 : 1));
+    draw(1, 0);
+    draw(1, 16);
+    draw(0.7, 32);
+    const sent = vi.fn<(index: number) => void>();
+    expect(draw(0.7, 32 + SETTLE_MS, false, { sent, changed: [records[0]!.node] })).toEqual({ walked: 1, derived: 1 });
+    expect(sent.mock.calls).toEqual([[1]]);
+  });
+
+  it('asks for the frame a zoom settles in, not for one before it', () => {
+    const { draw, cache } = layers(2);
+    draw(1, 0, true);
+    draw(1.5, 16, true, { sent: vi.fn<(index: number) => void>() });
+    expect(cache.nextRepaint).toBe(16 + SETTLE_MS);
+  });
+
+  it('forgets what waited in a frame that never finished', () => {
+    const { draw, cache, records } = layers(1);
+    const sent = vi.fn<(index: number) => void>();
+    draw(1, 0, true);
+    draw(1.5, 16, true);
+    const sharpen = vi.spyOn(cache, 'sharpenWaiting').mockImplementationOnce(() => {
+      throw new Error('a walk that failed');
+    });
+    expect(() => draw(1.5, 16 + SETTLE_MS, true, { sent })).toThrow('a walk that failed');
+    sharpen.mockRestore();
+    cache.beginFrame(frameChanges(90));
+    cache.sharpenWaiting(0, 0);
+    cache.endFrame();
+    expect(sent).not.toHaveBeenCalled();
+    expect(cache.keptFor(records[0]!.node)?.scaleX).toBe(1);
+  });
+
+  it('asks for no more of one drawn sharp on a frame for something else', () => {
+    const { draw, cache } = layers(1);
+    draw(1, 0, true);
+    draw(1.5, 16, true);
+    expect(draw(1.5, 16 + SETTLE_MS, true, { passing: true }).walked).toBe(1);
+    expect(cache.nextRepaint).toBeUndefined();
+  });
+
+  it('waits on through a frame for something else, until it is drawn or its own frame has come', () => {
+    const { draw, cache, records } = layers(2);
+    draw(1, 0, true);
+    draw(1.5, 16, true);
+    const at = cache.nextRepaint;
+    expect(at).toBe(16 + SETTLE_MS);
+    // A caret blinked: the frame reaches none of them.
+    cache.beginFrame(frameChanges(90), Infinity, undefined, true);
+    cache.endFrame();
+    expect(cache.nextRepaint).toBe(at);
+    expect([...cache.wanting.nodes]).toEqual(records.map(rec => rec.node));
+    // Theirs, which reached none of them either: they are out of view.
+    cache.beginFrame(frameChanges(91));
+    cache.endFrame();
+    expect(cache.nextRepaint).toBeUndefined();
   });
 
   it('shrinks rather than walks mid-zoom, once stretched past what reads', () => {

@@ -505,6 +505,11 @@ export class Canvas2DRenderer implements UiRenderer {
   private repaintAsked = false;
   /** Surface contents this frame walks though they only panned or held still: what they keep is drawn sharp. */
   private readonly contentsWalked = new Set<UiNode>();
+  /**
+   * Surface contents a walk of this frame has been through, over all that the frame has to reach in them. One
+   * walked only where its part lies (a camera that turns) is not among them, so every part is.
+   */
+  private readonly contentsReached = new Set<UiNode>();
   /** The tiles each surface's content is painted in, besides its layers. */
   private readonly surfaceTiles = new Map<string, SurfaceTileSet>();
   /**
@@ -1287,16 +1292,27 @@ export class Canvas2DRenderer implements UiRenderer {
     this.lastRenderAt = performance.now();
     this.renderCount++;
     this.contentsWalked.clear();
-    if (this.repaintAsked) {
+    this.contentsReached.clear();
+    const asked = this.repaintAsked;
+    if (asked) {
       this.repaintAsked = false;
-      this.placeRepaint(performance.now());
+      this.placeRepaint(this.lastRenderAt);
     }
+    const { restDue } = this;
+    const keptDrawn = asked && (this.rasters?.nextRepaint ?? Infinity) <= this.lastRenderAt;
     this.restDue = undefined;
     this.layerCandidates.clear();
     this.deferredLayers.clear();
     // Before the tiles are painted: where a layer that stays a while lay, they cut it out on this frame.
     this.leaveGoneLayers(context.layout, true);
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
+    // What waits to be drawn sharp waits on through a frame for something else, which does not reach it: a caret
+    // that blinked while a board was drawn sharp left the rest of it blurred. Not while the page moves a camera,
+    // whose stop asks for all of it (\`surfaceMoving\`).
+    const passing = damage !== null && this.surfacesMoving.size === 0;
+    if (passing && !asked && restDue !== undefined && restDue <= this.lastRenderAt) {
+      this.restDue = restDue;
+    }
     if (!this.layerTransformsChanged && this.surfaceLayers.size > 0) {
       const changes = frameContext.changes;
       if (changes === undefined) {
@@ -1315,8 +1331,11 @@ export class Canvas2DRenderer implements UiRenderer {
     this.boundsWidth = width;
     this.boundsHeight = height;
     const layout = frameContext.layout;
-    this.rasters?.beginFrame(frameContext.changes, width * height, (node, kept, from) =>
-      keptRect(node, kept, layout, from)
+    this.rasters?.beginFrame(
+      frameContext.changes,
+      width * height,
+      (node, kept, from) => keptRect(node, kept, layout, from),
+      passing && !keptDrawn
     );
     paintPictures.beginFrame(width * height);
     this.layers.beginFrame(this.scrollLayersOn ? frameContext.changes : undefined, dpr, width, height);
@@ -1746,18 +1765,23 @@ export class Canvas2DRenderer implements UiRenderer {
       // content units and none of them changed, so its subtree has nothing to do. A board's pan reached
       // here on every frame (the content's own box moves with the camera) and walked thousands of nodes.
       // Whole frames walk it all the same: a settling zoom's sharpening and a deferred layer ask for one.
+      // Nor has a content an earlier walk of this frame went through, which reached all of this in it: each
+      // layer waiting to be drawn sharp is a pixel of its own for the walk to pass through, and a board with
+      // fifty waiting was walked whole fifty times, 60 ms in WebKit (2026-12-17).
+      const reached = this.contentsReached.has(node);
       contentStill =
-        this.walkingPart &&
-        content?.node === node &&
-        before !== undefined &&
-        before.a === m.a &&
-        before.d === m.d &&
-        before.originX === rec.x &&
-        before.originY === rec.y &&
-        this.deferredLayers.size === 0 &&
-        this.uncutLayers.size === 0 &&
-        !this.contentsWalked.has(node) &&
-        nothingChangedIn(node, context);
+        reached ||
+        (this.walkingPart &&
+          content?.node === node &&
+          before !== undefined &&
+          before.a === m.a &&
+          before.d === m.d &&
+          before.originX === rec.x &&
+          before.originY === rec.y &&
+          this.deferredLayers.size === 0 &&
+          this.uncutLayers.size === 0 &&
+          !this.contentsWalked.has(node) &&
+          nothingChangedIn(node, context));
       if (content !== undefined) {
         if (content.node !== node) {
           // Its tiles hold its subtree alone: its moves, apart from the rest's, say which to paint again.
@@ -1781,6 +1805,7 @@ export class Canvas2DRenderer implements UiRenderer {
             ? content.box
             : boundsOf(this.damage.reached);
       if (reach !== null) {
+        this.contentsReached.add(node);
         contentCull = [this.cullX, this.cullY, this.cullWidth, this.cullHeight];
         const left = Math.min(this.cullX, (reach.x - m.e) / m.a - SPILL);
         const top = Math.min(this.cullY, (reach.y - m.f) / m.d - SPILL);
@@ -1811,6 +1836,10 @@ export class Canvas2DRenderer implements UiRenderer {
       if (rec.scrollable) {
         draw.restore();
       }
+    }
+    if (emptyClip) {
+      const { x, y, width, height } = this.surfaceContents.get(this.surfaceId!)!.box;
+      this.rasters!.sharpenWaiting(x + width / 2, y + height / 2);
     }
     if (contentCull !== null) {
       [this.cullX, this.cullY, this.cullWidth, this.cullHeight] = contentCull;
@@ -1965,6 +1994,9 @@ export class Canvas2DRenderer implements UiRenderer {
   private drawLayer(node: UiNode, rec: LayoutRecord, context: RenderContext, ctx: Canvas2DContext): boolean {
     const surface = this.surfaceId!;
     const camera = this.surfaceCamera!;
+    const m = ctx.getTransform!();
+    const send = (): void =>
+      this.noteLayer(node, rec, surface, camera, context.layout, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
     const kept =
       node.properties.get('transform') === undefined &&
       this.rasters!.draw(
@@ -1975,7 +2007,8 @@ export class Canvas2DRenderer implements UiRenderer {
         this.keptPainter(node, context),
         false,
         this.layerOnScreen(surface, rec, ctx) ? 'visible' : 'near',
-        this.layerSnap(surface, camera)
+        this.layerSnap(surface, camera),
+        send
       );
     if (!kept && this.rasters!.deferred) {
       this.deferredLayers.add(node);
@@ -1985,8 +2018,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.hideLayer(node, surface, context.layout);
       return false;
     }
-    const m = ctx.getTransform!();
-    this.noteLayer(node, rec, surface, camera, context.layout, m.a * rec.x + m.e, m.d * rec.y + m.f, m.a, m.d);
+    send();
     return true;
   }
 

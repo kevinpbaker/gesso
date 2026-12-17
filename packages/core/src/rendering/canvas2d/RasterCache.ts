@@ -37,7 +37,9 @@ import type { LayerCanvasFactory } from './ScrollLayers';
  *     has are stretched, which is blurred or soft for a moment and keeps
  *     the frame rate; when the scale has held for `SETTLE_MS` it is
  *     drawn again, sharp, a few a frame, and `nextRepaint` asks the
- *     runtime for the frame that does it, since nothing else would.
+ *     runtime for the frame that does it, since nothing else would. A
+ *     surface's layers go nearest the middle of the view first
+ *     (`sharpenWaiting`).
  *   - Mid-zoom, when the stretch is past what still reads as the picture
  *     (`MAX_STRETCH`) and the frame has the time left for it, by what it
  *     took the last time; one that would drop the frame waits to settle.
@@ -123,6 +125,11 @@ export class RasterCache {
   /** The nodes the frame \`wanted\` is for, and whether one of them is not known (see \`wanting\`). */
   private readonly wantedNodes = new Set<UiNode>();
   private wantedUnplaced = false;
+  /** Those of the frame before that this frame is not for, until it draws them; see \`beginFrame\`. */
+  private readonly passedOver = new Set<UiNode>();
+  private passedAt = 0;
+  /** A surface's layers to be drawn sharp after the walk that met them; see \`sharpenWaiting\`. */
+  private readonly waiting: WaitingLayer[] = [];
   /**
    * Whether the last `draw` held a surface's layer back for the frame's
    * budget: nothing kept to show yet, and the frame after draws it.
@@ -157,17 +164,28 @@ export class RasterCache {
    * that part alone: a character typed into a frame draws its line again,
    * not the frame. What \`place\` cannot say, the kept node's own paint,
    * and moves the layout could not list leave the whole out of date.
+   *
+   * \`passing\` for a frame drawn in part that is not the one
+   * \`nextRepaint\` asked for: what waits and is not drawn in it waits on.
    */
-  beginFrame(changes: RenderChanges | undefined, surfacePixels = Infinity, place?: KeptPlacer): void {
+  beginFrame(changes: RenderChanges | undefined, surfacePixels = Infinity, place?: KeptPlacer, passing = false): void {
     this.surfacePixels = surfacePixels;
     const interrupted = this.open;
     this.open = true;
     this.frame++;
     this.spent = 0;
     this.spentMs = 0;
+    this.passedOver.clear();
+    if (passing && this.wanted !== undefined) {
+      this.passedAt = this.wanted;
+      for (const node of this.wantedNodes) {
+        this.passedOver.add(node);
+      }
+    }
     this.wanted = undefined;
     this.wantedNodes.clear();
     this.wantedUnplaced = false;
+    this.waiting.length = 0;
     if (this.pending.size > 0) {
       this.restartChanged(changes, interrupted);
     }
@@ -217,6 +235,9 @@ export class RasterCache {
   /** Lets go of what was not drawn lately: removed, culled for a while, or hidden. */
   endFrame(): void {
     this.open = false;
+    for (const node of this.passedOver) {
+      this.want(this.passedAt, node);
+    }
     for (const [node, entry] of this.entries) {
       if (this.frame - entry.used > IDLE_FRAMES) {
         this.drop(node, entry);
@@ -527,9 +548,16 @@ export class RasterCache {
      * anything not a layer: drawn again at the scale it is drawn at,
      * walked, and as sharp as a direct draw.
      */
-    step?: number
+    step?: number,
+    /**
+     * For a layer: sends its pixels to the page. Given, one whose zoom
+     * has settled at another scale than it is kept at is not drawn again
+     * here but by \`sharpenWaiting\`, which calls this once it is.
+     */
+    send?: () => void
   ): boolean {
     this.deferred = false;
+    this.passedOver.delete(node);
     const m = ctx.getTransform?.();
     if (m === undefined || m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) {
       return false;
@@ -660,7 +688,22 @@ export class RasterCache {
         : !sameStep(entry!.scaleX, keepX) || !sameStep(entry!.scaleY, keepY)
     ) {
       const shrink = !copy && step !== undefined;
-      entry = this.resharpen(node, entry!, keepX, keepY, m.a, m.d, x, y, rec.x + left, rec.y + top, now, paint, shrink);
+      entry = this.resharpen(
+        node,
+        entry!,
+        keepX,
+        keepY,
+        m.a,
+        m.d,
+        x,
+        y,
+        rec.x + left,
+        rec.y + top,
+        now,
+        paint,
+        shrink,
+        send
+      );
     }
     const raster = entry!;
     raster.used = this.frame;
@@ -884,7 +927,11 @@ export class RasterCache {
      * which the page samples. Copied onto the frame a pixel to a pixel,
      * a subtree is walked again, as sharp as a direct draw.
      */
-    shrink: boolean
+    shrink: boolean,
+    /** Once settled, waits for \`sharpenWaiting\`, which calls this when it is drawn; see \`draw\`. */
+    send?: () => void,
+    /** Settled, whether it is drawn whatever the frame has spent: the first is, so each frame sharpens one. */
+    first = this.spent === 0
   ): Raster {
     // Settled by the scale it is drawn at: a zoom that moves on inside
     // one step is still moving.
@@ -900,6 +947,45 @@ export class RasterCache {
       entry.scaleY / drawnY
     );
     const settled = now - entry.seenAt >= this.settleMs;
+    if (settled && send !== undefined) {
+      this.waiting.push({
+        node,
+        x: x + (entry.width * drawnX) / 2,
+        y: y + (entry.height * drawnY) / 2,
+        retryAt: now + 1,
+        sharpen: first => {
+          const { version } = entry;
+          this.resharpen(
+            node,
+            entry,
+            scaleX,
+            scaleY,
+            drawnX,
+            drawnY,
+            x,
+            y,
+            cornerX,
+            cornerY,
+            now,
+            paint,
+            shrink,
+            undefined,
+            first
+          );
+          if (entry.version === version) {
+            // Not drawn: for the frame's budget, which asks for it again, or for want of room, which does not.
+            return this.wantedNodes.has(node) ? 'full' : 'kept';
+          }
+          // Sent within the same time: an engine that puts off a canvas's drawing (Chromium, for a shrink) does it
+          // as the pixels are copied out.
+          const started = this.clock();
+          send();
+          this.spentMs += this.clock() - started;
+          return 'drawn';
+        }
+      });
+      return entry;
+    }
     // Counted in pixels and in the time its walk took the last time.
     // An engine that defers a canvas's drawing (WebKit) does it when the
     // copy reaches the frame, so the pixels stand for that part; the
@@ -911,7 +997,11 @@ export class RasterCache {
     // until it settles.
     const pixels = (Math.ceil(entry.width * scaleX) + 1) * (Math.ceil(entry.height * scaleY) + 1);
     const shrinks = shrink && this.mayDerive(entry, scaleX, scaleY);
-    if (shrinks && (settled || stretch > MAX_STRETCH) && this.spent + pixels <= SETTLED_PIXELS) {
+    if (
+      shrinks &&
+      (settled ? first || this.spentMs < SETTLED_MS : stretch > MAX_STRETCH) &&
+      this.spent + pixels <= SETTLED_PIXELS
+    ) {
       const started = this.clock();
       if (this.derive(entry, scaleX, scaleY, x, y)) {
         this.spent += pixels;
@@ -920,10 +1010,9 @@ export class RasterCache {
       }
     }
     const sharpen = settled
-      ? this.spent === 0 || (this.spent + pixels <= SETTLED_PIXELS && this.spentMs + entry.cost <= SETTLED_MS)
+      ? first || (this.spent + pixels <= SETTLED_PIXELS && this.spentMs + entry.cost <= SETTLED_MS)
       : stretch > MAX_STRETCH && this.spent + pixels <= MOVING_PIXELS && this.spentMs + entry.cost <= MOVING_MS;
     if (sharpen) {
-      this.spent += pixels;
       const started = this.clock();
       const drawn = this.redraw(
         node,
@@ -942,6 +1031,7 @@ export class RasterCache {
       );
       this.spentMs += this.clock() - started;
       if (drawn !== null) {
+        this.spent += pixels;
         return drawn;
       }
       return this.entries.get(node) ?? entry;
@@ -949,6 +1039,38 @@ export class RasterCache {
     // Not yet, or not this frame: asked for when it will be.
     this.want(settled ? now + 1 : entry.seenAt + this.settleMs, node);
     return entry;
+  }
+
+  /**
+   * Draws the settled layers a surface's walk met sharp at their scale,
+   * those nearest (\`x\`, \`y\`) first, in device pixels: the middle of the
+   * view. As many as the frame's budget takes, one at least; the rest
+   * show what they have, and another frame is asked for them.
+   *
+   * **Why after the walk.** Drawn as the walk met them, they came in the
+   * order of the tree, a board's corner before its middle, and took the
+   * frame's budget from a layer further on whose content had changed.
+   */
+  sharpenWaiting(x: number, y: number): void {
+    if (this.waiting.length === 0) {
+      return;
+    }
+    const waiting = this.waiting.splice(0);
+    const away = (each: WaitingLayer): number => (each.x - x) ** 2 + (each.y - y) ** 2;
+    waiting.sort((a, b) => away(a) - away(b));
+    let first = true;
+    for (const [index, each] of waiting.entries()) {
+      const sharpened = each.sharpen(first);
+      if (sharpened === 'full') {
+        // None further out goes before it. Each waits for itself: it may change, and be drawn, on a frame that
+        // does not reach them.
+        for (const { node, retryAt } of waiting.slice(index)) {
+          this.want(retryAt, node);
+        }
+        return;
+      }
+      first &&= sharpened === 'kept';
+    }
   }
 
   /** Whether a layer drawn anew still fits the frame: always the first, then by what the frame has spent. */
@@ -1301,6 +1423,22 @@ export class RasterCache {
     entry.host.width = 0;
     entry.host.height = 0;
   }
+}
+
+/** A surface's layer whose zoom has settled, to be drawn sharp after the walk; see \`RasterCache.sharpenWaiting\`. */
+interface WaitingLayer {
+  readonly node: UiNode;
+  /** The middle of it on the surface, in device pixels. */
+  readonly x: number;
+  readonly y: number;
+  /** When to ask for another frame, if this one has no room for it. */
+  readonly retryAt: number;
+  /**
+   * Draws it and sends it, if it is the \`first\` this frame or fits its
+   * budget: \`full\` when it does not fit, \`kept\` when it cannot be drawn
+   * at all and shows what it has.
+   */
+  sharpen(first: boolean): 'drawn' | 'full' | 'kept';
 }
 
 /** A subtree being drawn ahead a band at a time; see `RasterCache.prepareInBands`. */
