@@ -21,8 +21,30 @@ interface Segmenter {
   } & Iterable<Segment>;
 }
 
-const graphemes: Segmenter | null = createSegmenter('grapheme');
-const words: Segmenter | null = createSegmenter('word');
+/**
+ * Made at their first use, not as the module loads: the first
+ * `Intl.Segmenter` starts the engine's language data, which was most of
+ * the time a render worker took to evaluate its code, and a page of
+ * plain ASCII text draws without either. `undefined` until asked for;
+ * `null` once asked for where no segmenter exists, so that is decided
+ * once too.
+ */
+let graphemeSegmenter: Segmenter | null | undefined;
+let wordSegmenter: Segmenter | null | undefined;
+
+function graphemes(): Segmenter | null {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter = createSegmenter('grapheme');
+  }
+  return graphemeSegmenter;
+}
+
+function words(): Segmenter | null {
+  if (wordSegmenter === undefined) {
+    wordSegmenter = createSegmenter('word');
+  }
+  return wordSegmenter;
+}
 
 function createSegmenter(granularity: 'grapheme' | 'word'): Segmenter | null {
   const intl = Intl as unknown as {
@@ -43,8 +65,9 @@ export function nextGraphemeEnd(text: string, index: number): number {
   if (index >= text.length) {
     return text.length;
   }
-  if (graphemes !== null) {
-    const segment = graphemes.segment(text).containing(index);
+  const segmenter = graphemes();
+  if (segmenter !== null) {
+    const segment = segmenter.segment(text).containing(index);
     if (segment !== undefined) {
       return segment.index + segment.segment.length;
     }
@@ -61,8 +84,9 @@ export function previousGraphemeStart(text: string, index: number): number {
   if (index <= 0) {
     return 0;
   }
-  if (graphemes !== null) {
-    const segment = graphemes.segment(text).containing(index - 1);
+  const segmenter = graphemes();
+  if (segmenter !== null) {
+    const segment = segmenter.segment(text).containing(index - 1);
     if (segment !== undefined) {
       return segment.index;
     }
@@ -86,8 +110,9 @@ export function previousGraphemeStart(text: string, index: number): number {
  */
 export function graphemeBoundaries(text: string): number[] {
   const boundaries = [0];
-  if (graphemes !== null) {
-    for (const segment of graphemes.segment(text)) {
+  const segmenter = graphemes();
+  if (segmenter !== null) {
+    for (const segment of segmenter.segment(text)) {
       boundaries.push(segment.index + segment.segment.length);
     }
     return boundaries;
@@ -110,11 +135,12 @@ export function graphemeBoundaries(text: string): number[] {
  * where no segmenter exists.
  */
 export function wordBoundaries(text: string): number[] {
-  if (words === null) {
+  const segmenter = words();
+  if (segmenter === null) {
     return [];
   }
   const boundaries = [0];
-  for (const segment of words.segment(text)) {
+  for (const segment of segmenter.segment(text)) {
     boundaries.push(segment.index + segment.segment.length);
   }
   return boundaries;
@@ -183,8 +209,9 @@ export function wordRangeAt(text: string, index: number): { start: number; end: 
   if (text[at] === '\n') {
     return { start: at, end: at };
   }
-  if (words !== null) {
-    const segment = words.segment(text).containing(at);
+  const segmenter = words();
+  if (segmenter !== null) {
+    const segment = segmenter.segment(text).containing(at);
     if (segment !== undefined) {
       return { start: segment.index, end: segment.index + segment.segment.length };
     }
@@ -214,8 +241,9 @@ export function lineEndAt(text: string, index: number): number {
 }
 
 function wordEndAt(text: string, index: number): number {
-  if (words !== null) {
-    const segment = words.segment(text).containing(index);
+  const segmenter = words();
+  if (segmenter !== null) {
+    const segment = segmenter.segment(text).containing(index);
     if (segment !== undefined && segment.isWordLike) {
       return segment.index + segment.segment.length;
     }
@@ -228,8 +256,9 @@ function wordEndAt(text: string, index: number): number {
 }
 
 function wordStartAt(text: string, index: number): number {
-  if (words !== null) {
-    const segment = words.segment(text).containing(index);
+  const segmenter = words();
+  if (segmenter !== null) {
+    const segment = segmenter.segment(text).containing(index);
     if (segment !== undefined && segment.isWordLike) {
       return segment.index;
     }
@@ -244,8 +273,9 @@ function wordStartAt(text: string, index: number): number {
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
 
 function isWordCharAt(text: string, index: number): boolean {
-  if (words !== null) {
-    const segment = words.segment(text).containing(index);
+  const segmenter = words();
+  if (segmenter !== null) {
+    const segment = segmenter.segment(text).containing(index);
     return segment?.isWordLike === true;
   }
   const code = text.charCodeAt(index);
