@@ -320,6 +320,7 @@ describe('alignment normalization helpers', () => {
   it('normalizes horizontal alignment', () => {
     expect(normalizeTextAlign('left')).toBe('left');
     expect(normalizeTextAlign('center')).toBe('center');
+    expect(normalizeTextAlign('justify')).toBe('justify');
     expect(normalizeTextAlign('right')).toBe('right');
     expect(normalizeTextAlign('end')).toBe('end');
     expect(normalizeTextAlign('start')).toBe('start');

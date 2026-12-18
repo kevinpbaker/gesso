@@ -197,6 +197,7 @@ export function normalizeTextAlign(value: unknown): TextAlign {
     case 'right':
     case 'left':
     case 'end':
+    case 'justify':
       return value;
     default:
       return 'start';
