@@ -134,6 +134,23 @@ describe('UiGraphBuilder event props', () => {
     );
   });
 
+  it('takes an absent handler as none, and takes one off when it goes', () => {
+    // Mockz's D19: a row given onClick={onPress} with onPress undefined lost the whole modal body.
+    const { graph, dispatcher, builder } = createHarness();
+    const onClick = vi.fn();
+    const column = builder.build(Column(Box({ onClick })));
+    const node = firstChild(column);
+    expect(graph.getEventBindingsForNode(node)).toHaveLength(1);
+
+    builder.build(Column(createElement(UiNodeType.Box, { onClick: undefined })));
+    expect(firstChild(column)).toBe(node);
+    expect(graph.getEventBindingsForNode(node)).toHaveLength(0);
+    click(dispatcher, node);
+    expect(onClick).not.toHaveBeenCalled();
+
+    expect(() => builder.build(Column(createElement(UiNodeType.Box, { onClick: null })))).not.toThrow();
+  });
+
   it('says where the element is written when its prop is wrong', () => {
     const { builder } = createHarness();
     const element = {

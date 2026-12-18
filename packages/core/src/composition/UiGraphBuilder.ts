@@ -916,6 +916,11 @@ export class UiGraphBuilder {
         this.reconcileEventProp(node, property, value as UiEventListener, presentEvents);
         continue;
       }
+      // No handler, as React takes `onClick={undefined}`: a handler that may be absent
+      // (`onClick={onPress}`) leaves none, and one there before is taken off below.
+      if ((value === undefined || value === null) && eventTypeForProp(property) !== undefined) {
+        continue;
+      }
       let known: boolean;
       try {
         known = this.knownProp(node, property, value, source);
