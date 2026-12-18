@@ -11,13 +11,19 @@ import { SurfaceHost } from './SurfaceHost';
  * own names; the camera is the identity (box at 0,0, scale 1, one device
  * pixel a CSS pixel), so a layer's rect is its cells.
  */
-function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string[][] } {
+function fakeGl(size: number): {
+  gl: WebGL2RenderingContext;
+  drawn: () => string[][];
+  /** Where the layers' camera put the content's corner, in device pixels, and its scale: the last frame's. */
+  camera: () => number[];
+} {
   const cells: string[][] = Array.from({ length: size * size }, () => []);
   const stencil = new Uint8Array(size * size);
   const textureTags = new Map<object, string>();
   let bound: object | null = null;
   let rect = [0, 0, 0, 0];
   let opacity = 1;
+  let camera = [0, 0, 1];
   let stencilOn = false;
   let colorOn = true;
   let clearStencil = 0;
@@ -46,6 +52,8 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
     uniform4f: (at: { name: string }, x: number, y: number, width: number, height: number) =>
       at.name === 'rect' && (rect = [x, y, width, height]),
     uniform1f: (at: { name: string }, value: number) => at.name === 'opacity' && (opacity = value),
+    uniform3f: (at: { name: string }, x: number, y: number, scale: number) =>
+      at.name === 'camera' && (camera = [x, y, scale]),
     enable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = true),
     disable: (cap: string) => cap === 'STENCIL_TEST' && (stencilOn = false),
     colorMask: (red: boolean) => (colorOn = red),
@@ -89,7 +97,11 @@ function fakeGl(size: number): { gl: WebGL2RenderingContext; drawn: () => string
   const gl = new Proxy(calls, {
     get: (target, name: string) => target[name] ?? (/^[A-Z0-9_]+$/.test(name) ? name : () => undefined)
   });
-  return { gl: gl as unknown as WebGL2RenderingContext, drawn: () => cells.map(cell => [...cell]) };
+  return {
+    gl: gl as unknown as WebGL2RenderingContext,
+    drawn: () => cells.map(cell => [...cell]),
+    camera: () => [...camera]
+  };
 }
 
 class FakeElement {
@@ -122,11 +134,13 @@ function tile(id: number, x: number, y: number, span: number, tag: string): Surf
 describe('SurfaceHost tiles', () => {
   let host: SurfaceHost;
   let drawn: () => string[][];
+  let drawnCamera: () => number[];
   let frame: (() => void) | null;
 
   beforeEach(() => {
     const fake = fakeGl(64);
     drawn = fake.drawn;
+    drawnCamera = fake.camera;
     frame = null;
     vi.stubGlobal('document', { createElement: () => new FakeElement(fake.gl) });
     vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
@@ -154,6 +168,20 @@ describe('SurfaceHost tiles', () => {
     run?.();
     return drawn();
   }
+
+  it('draws the content on whole device pixels while the camera lies between them, as a pan’s does', () => {
+    vi.stubGlobal('window', { devicePixelRatio: 1.25, addEventListener: () => {}, removeEventListener: () => {} });
+    host.apply({
+      surfaces: [{ id: 's', x: 10, y: 0, width: 64, height: 64, background: null }],
+      layers: [{ id: 1, surface: 's', x: 0, y: 0, width: 32, height: 32, bitmap: bitmap('frame') }],
+      drops: []
+    });
+    // A pan's camera mid-move: the page's frame shows it before its stop puts it on a whole pixel.
+    host.command({ kind: 'set', id: 's', camera: { x: 3.3, y: -2.3, scale: 0.62 } });
+    draw();
+    // (10 + 3.3) × 1.25 = 16.625 and -2.3 × 1.25 = -2.875: drawn there, every layer was resampled and its text blurred.
+    expect(drawnCamera()).toEqual([17, -3, 0.62 * 1.25]);
+  });
 
   it('shows each place of a zoom’s new level from its new tile alone, and the old level only where no new tile is yet', () => {
     host.apply({

@@ -253,6 +253,16 @@ describe('kept subtrees (rasterize)', () => {
     expect(copies()).toBe(1);
   });
 
+  it('draws nothing again when a cursor changes inside a frame, on it or on the frame itself', () => {
+    camera(1);
+    frame();
+    // A Mockz frame's cover over all of it sets `grabbing` while the board pans, and its cursor again on the release.
+    set(swatches[0]!, 'cursor', 'grabbing');
+    set(frames[1]!, 'cursor', 'grabbing');
+    frame();
+    expect(keptFills()).toBe(0);
+  });
+
   it('draws again when an ancestor changes what it passes down', () => {
     camera(1);
     frame();

@@ -1533,12 +1533,21 @@ export const UiProperties = {
    * CSS cursor shown while the pointer is over this node or a
    * descendant that sets none. Resolved by the runtime on hover and
    * applied to the canvas by the shell.
+   *
+   * Nothing draws it, so a change marks nothing out of date: the frame
+   * it schedules sends the cursor (\`GessoRuntime.sendCursor\`) and
+   * paints nothing. Marked \`Properties\`, it put a kept subtree's
+   * pixels out of date: a Mockz frame's cover sets \`grabbing\` while
+   * the board pans, so every frame on screen was drawn again on the
+   * press and again on the release, there while the pan still moved,
+   * at its zoom step's scale rather than its own, then sharp once
+   * more (2026-12-18).
    */
   cursor: defineProperty<UiCursor | undefined>({
     name: 'cursor',
     defaultValue: undefined,
     inherited: false,
-    affects: DirtyFlags.Properties
+    affects: DirtyFlags.None
   }),
 
   /**

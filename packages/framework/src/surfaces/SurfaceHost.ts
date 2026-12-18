@@ -845,6 +845,7 @@ export class SurfaceHost {
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
       const camera = surface.camera;
+      const origin = drawnOrigin(box, camera, dpr);
       const dots = surface.options.dots;
       if (dots !== null) {
         let step = dots.spacing * camera.scale;
@@ -859,7 +860,7 @@ export class SurfaceHost {
           gl.useProgram(programs.dots.program);
           gl.uniform2f(programs.dots.view, width, height);
           gl.uniform4f(programs.dots.rect, box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
-          gl.uniform3f(programs.dots.grid, (box.x + camera.x) * dpr, (box.y + camera.y) * dpr, step * dpr);
+          gl.uniform3f(programs.dots.grid, origin.x, origin.y, step * dpr);
           gl.uniform1f(programs.dots.size, dots.size * dpr);
           gl.uniform4f(programs.dots.color, color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3]);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -867,7 +868,7 @@ export class SurfaceHost {
       }
       gl.useProgram(programs.layers.program);
       gl.uniform2f(programs.layers.view, width, height);
-      gl.uniform3f(programs.layers.camera, (box.x + camera.x) * dpr, (box.y + camera.y) * dpr, camera.scale * dpr);
+      gl.uniform3f(programs.layers.camera, origin.x, origin.y, camera.scale * dpr);
       gl.uniform1f(programs.layers.straight, programs.straight ? 1 : 0);
       const minX = -camera.x / camera.scale;
       const minY = -camera.y / camera.scale;
@@ -1074,7 +1075,8 @@ export class SurfaceHost {
       ctx.rect(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
       ctx.clip();
       // Recorded for a device pixel ratio's scale (shadows are in device pixels); the camera zooms from it.
-      const base = [scale, 0, 0, scale, (box.x + camera.x) * dpr, (box.y + camera.y) * dpr] as const;
+      const origin = drawnOrigin(box, camera, dpr);
+      const base = [scale, 0, 0, scale, origin.x, origin.y] as const;
       replayDisplayList(ctx, ops, base, camera.scale);
       if (hoverOps.length > 0) {
         replayDisplayList(ctx, hoverOps, base, camera.scale);
@@ -1086,6 +1088,28 @@ export class SurfaceHost {
       this.listsShown = true;
     }
   }
+}
+
+/**
+ * Where a surface's content corner is drawn, in device pixels: on a
+ * whole one, on every frame, moving or not.
+ *
+ * A pan's camera lies between pixels on most frames (\`PanResampler\`
+ * moves it at the input's speed, and a pointer reports fractions of a
+ * pixel), and a layer drawn there is resampled, which blurs its text.
+ * Its stop then put the camera on a whole pixel (\`moved\`), and the
+ * text came sharp again a moment after the hand let go: Kevin saw the
+ * text draw one way while dragging and another after (2026-12-18). Drawn
+ * here on a whole pixel, every frame shows the layers a pixel to a pixel,
+ * and the stop's own snap lands where the last frame was drawn. The
+ * camera itself keeps its fraction, so a slow drag still adds up.
+ */
+function drawnOrigin(
+  box: { x: number; y: number },
+  camera: { x: number; y: number },
+  dpr: number
+): { x: number; y: number } {
+  return { x: Math.round((box.x + camera.x) * dpr), y: Math.round((box.y + camera.y) * dpr) };
 }
 
 function setOrDelete(map: Map<string, readonly DisplayOp[]>, key: string, ops: readonly DisplayOp[]): void {
