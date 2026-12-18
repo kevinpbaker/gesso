@@ -1,4 +1,4 @@
-import { combineLatest, map, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 import {
   type UiNodeRef,
   Box,
@@ -12,6 +12,7 @@ import {
 } from 'gesso-core';
 
 import { input, type ComponentContext, type Inputs } from 'gesso-framework';
+import { combined, mapped } from './derived';
 import { controlled, type ControlledValue } from './controlled';
 import { trackFocus } from './focus';
 import { controlMessage } from './message';
@@ -74,9 +75,7 @@ export function RadioGroup(inputs: Inputs<RadioGroupProps>, ctx: ComponentContex
   const label = input(inputs.label, '');
   const disabled = input(inputs.disabled, false);
   const error = input(inputs.error, '');
-  const invalid = combineLatest([input(inputs.invalid, false), error]).pipe(
-    map(([marked, message]) => marked || message.length > 0)
-  );
+  const invalid = combined([input(inputs.invalid, false), error], ([marked, message]) => marked || message.length > 0);
   const required = input(inputs.required, false);
   const direction = input(inputs.direction, 'column');
   const focus = trackFocus(ctx, inputs.ref);
@@ -132,8 +131,8 @@ export function RadioGroup(inputs: Inputs<RadioGroupProps>, ctx: ComponentContex
     }
   };
 
-  const rows = inputs.options.pipe(
-    map(options => options.map(option => radio(option, value, disabled, invalid, focus.focused, select)))
+  const rows = mapped(inputs.options, options =>
+    options.map(option => radio(option, value, disabled, invalid, focus.focused, select))
   );
 
   const group = {
@@ -178,9 +177,9 @@ function radio(
   groupFocused: Observable<boolean>,
   select: (option: RadioOption) => void
 ): UiElement {
-  const selected = value.value.pipe(map(current => current === option.value));
-  const off = combineLatest([groupDisabled]).pipe(map(([all]) => all || option.disabled === true));
-  const active = combineLatest([selected, groupFocused]).pipe(map(([on, focused]) => on && focused));
+  const selected = mapped(value.value, current => current === option.value);
+  const off = mapped(groupDisabled, all => all || option.disabled === true);
+  const active = combined([selected, groupFocused], ([on, focused]) => on && focused);
   return Row(
     {
       key: option.value,
@@ -192,7 +191,7 @@ function radio(
       borderRadius: 4,
       role: 'radio',
       label: option.label,
-      states: selected.pipe(map(on => (on ? (['checked'] as UiSemanticState[]) : []))),
+      states: mapped(selected, on => (on ? (['checked'] as UiSemanticState[]) : [])),
       onClick: () => select(option)
     },
     Box(
@@ -208,8 +207,8 @@ function radio(
         // a valid one, and only the message under it said otherwise.
         // The focused choice keeps the accent, since where the arrows
         // will land is what focus has to show.
-        borderColor: combineLatest([active, invalid]).pipe(
-          map(([on, bad]) => (on ? 'controlAccent' : bad ? 'danger' : 'controlBorder'))
+        borderColor: combined([active, invalid], ([on, bad]) =>
+          on ? 'controlAccent' : bad ? 'danger' : 'controlBorder'
         ),
         backgroundColor: 'controlBackground',
         x: 'center',
@@ -228,22 +227,20 @@ function radio(
 }
 
 function dot(selected: Observable<boolean>, disabled: Observable<boolean>): Observable<string> {
-  return combineLatest([selected, disabled]).pipe(
-    map(([on, off]) => (!on ? 'controlBackground' : off ? 'controlForegroundDisabled' : 'controlAccent'))
+  return combined([selected, disabled], ([on, off]) =>
+    !on ? 'controlBackground' : off ? 'controlForegroundDisabled' : 'controlAccent'
   );
 }
 
 function states(invalid: Observable<boolean>, required: Observable<boolean>): Observable<UiSemanticState[]> {
-  return combineLatest([invalid, required]).pipe(
-    map(([bad, must]) => {
-      const result: UiSemanticState[] = [];
-      if (bad) {
-        result.push('invalid');
-      }
-      if (must) {
-        result.push('required');
-      }
-      return result;
-    })
-  );
+  return combined([invalid, required], ([bad, must]) => {
+    const result: UiSemanticState[] = [];
+    if (bad) {
+      result.push('invalid');
+    }
+    if (must) {
+      result.push('required');
+    }
+    return result;
+  });
 }

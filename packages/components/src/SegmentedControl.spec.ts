@@ -337,3 +337,85 @@ describe('SegmentedControl, ref', () => {
     expect(held).toBe(ui.getByRole('radiogroup'));
   });
 });
+
+describe('SegmentedControl, drawn from its inputs', () => {
+  it('draws each segment as its value, focus, disabled and pointer say, through random changes', () => {
+    const random = randomFrom(11);
+    const pick = (limit: number): number => Math.floor(random() * limit);
+    const list = (secondOff: boolean): SegmentedOption[] => [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B', disabled: secondOff },
+      { value: 'c', label: 'C' }
+    ];
+    const value = new BehaviorSubject('a');
+    const choices = new BehaviorSubject(list(false));
+    const disabled = new BehaviorSubject(false);
+    const ui = renderTest(createComponent(SegmentedControl, { label: 'View', value, options: choices, disabled }), {
+      width: 480,
+      height: 200
+    });
+
+    for (let step = 0; step < 300; step++) {
+      const kind = pick(5);
+      if (kind === 0) {
+        value.next(['a', 'b', 'c', ''][pick(4)]!);
+      } else if (kind === 1) {
+        choices.next(list(pick(2) === 0));
+      } else if (kind === 2) {
+        disabled.next(!disabled.value);
+      } else if (kind === 3) {
+        ui.fireEvent.focus(ui.getByRole('radiogroup'));
+      } else {
+        ui.fireEvent.blur();
+      }
+      ui.frame();
+      // The pointer over one segment, or over none.
+      const over = pick(4);
+      const segments = ui.getAllByRole('radio');
+      // Away first: a segment built again under a pointer that has not moved is not hovered until it moves.
+      ui.fireEvent.pointerMove(479, 199);
+      if (over < segments.length) {
+        const box = ui.getVisibleBox(segments[over]!);
+        ui.fireEvent.pointerMove(box.x + box.width / 2, box.y + box.height / 2);
+      } else {
+        ui.fireEvent.pointerMove(479, 199);
+      }
+      ui.frame();
+
+      const focused = ui.runtime.input.focus.focusedNode === ui.getByRole('radiogroup');
+      ui.getAllByRole('radio').forEach((segment, index) => {
+        const option = choices.value[index]!;
+        const on = value.value === option.value;
+        const off = disabled.value || option.disabled === true;
+        const ground = on ? 'selectionBackground' : off ? 'transparent' : 'controlBackgroundHovered';
+        expect(
+          [
+            segment.properties.get('states'),
+            segment.properties.get('backgroundColor'),
+            segment.properties.get('borderWidth'),
+            segment.properties.get('borderColor'),
+            segment.firstChild!.properties.get('color')
+          ],
+          `step ${step}, segment ${option.value}`
+        ).toEqual([
+          on ? ['checked'] : [],
+          // A disabled control answers no pointer.
+          index === over && !disabled.value ? ground : on ? 'selectionBackground' : 'transparent',
+          on ? 1 : 0,
+          on && focused ? 'controlAccent' : 'controlBorder',
+          off ? 'controlForegroundDisabled' : on ? 'selectionForeground' : 'textMuted'
+        ]);
+      });
+    }
+  });
+});
+
+function randomFrom(seed: number): () => number {
+  let state = seed * 2654435761;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}

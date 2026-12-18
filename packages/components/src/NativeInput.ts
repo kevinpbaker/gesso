@@ -1,4 +1,4 @@
-import { BehaviorSubject, combineLatest, map, type Observable } from 'rxjs';
+import { BehaviorSubject, type Observable } from 'rxjs';
 import {
   Column,
   defineModifier,
@@ -23,6 +23,7 @@ import {
   type NativeInputIslandEvent,
   type NativeInputIslandProps
 } from 'gesso-framework';
+import { combined, mapped } from './derived';
 import { controlled } from './controlled';
 import { controlTokens } from './tokens';
 import { trackFocus } from './focus';
@@ -134,7 +135,7 @@ export function NativeInput(inputs: Inputs<NativeInputProps>, ctx: ComponentCont
   const required = input(inputs.required, false);
   const placeholder = input(inputs.placeholder, '');
   const type = input(inputs.type, 'text');
-  const invalid = error.pipe(map(text => text.length > 0));
+  const invalid = mapped(error, text => text.length > 0);
   const focus = trackFocus(ctx, inputs.ref);
   const tokens = themeTokenCell(controlTokens);
   const look = new BehaviorSubject<FieldLook | null>(null);
@@ -155,35 +156,38 @@ export function NativeInput(inputs: Inputs<NativeInputProps>, ctx: ComponentCont
   // the element take it. See `IslandUpdateInfo`.
   const echoes: string[] = [];
   let version = 0;
-  const sent = value.value.pipe(
-    map(text => {
-      if (!echoes.includes(text)) {
-        version += 1;
-        echoes.length = 0;
-      }
-      return { text, version };
-    })
-  );
+  const sent = mapped(value.value, text => {
+    if (!echoes.includes(text)) {
+      version += 1;
+      echoes.length = 0;
+    }
+    return { text, version };
+  });
 
-  const props: Observable<NativeInputIslandProps> = combineLatest([
-    sent,
-    look,
-    type,
-    placeholder,
-    disabled,
-    readOnly,
-    required,
-    label,
-    combineLatest([
+  // The element's attributes, as a new object each time: `combined`
+  // hands its project the same array every time, and `props` keeps
+  // what this says until the next.
+  const attributes = combined(
+    [
       input(inputs.name, ''),
       input(inputs.autocomplete, ''),
       input(inputs.inputMode, ''),
       input(inputs.form, ''),
       input(inputs.maxLength, -1),
       input(inputs.spellCheck, false)
-    ])
-  ]).pipe(
-    map(([current, seen, kind, hint, off, locked, must, name, [field, autocomplete, mode, form, max, spell]]) => {
+    ],
+    ([field, autocomplete, mode, form, max, spell]) => ({
+      spellCheck: spell,
+      ...(field === '' ? {} : { name: field }),
+      ...(autocomplete === '' ? {} : { autocomplete }),
+      ...(mode === '' ? {} : { inputMode: mode }),
+      ...(form === '' ? {} : { form }),
+      ...(max < 0 ? {} : { maxLength: max })
+    })
+  );
+  const props: Observable<NativeInputIslandProps> = combined(
+    [sent, look, type, placeholder, disabled, readOnly, required, label, attributes],
+    ([current, seen, kind, hint, off, locked, must, name, attributes]) => {
       const text = seen?.text;
       const colors = seen?.theme.colors;
       return {
@@ -195,12 +199,7 @@ export function NativeInput(inputs: Inputs<NativeInputProps>, ctx: ComponentCont
         readOnly: locked,
         required: must,
         label: name,
-        spellCheck: spell,
-        ...(field === '' ? {} : { name: field }),
-        ...(autocomplete === '' ? {} : { autocomplete }),
-        ...(mode === '' ? {} : { inputMode: mode }),
-        ...(form === '' ? {} : { form }),
-        ...(max < 0 ? {} : { maxLength: max }),
+        ...attributes,
         fontFamily: text?.fontFamily ?? 'sans-serif',
         fontSize: (text?.fontSize ?? 14) * (seen?.scale ?? 1),
         fontWeight: text?.fontWeight ?? 400,
@@ -209,14 +208,14 @@ export function NativeInput(inputs: Inputs<NativeInputProps>, ctx: ComponentCont
         paddingLeft: INSET,
         paddingRight: INSET
       };
-    })
+    }
   );
 
-  const shown: Observable<string> = combineLatest([value.value, placeholder, type]).pipe(
-    map(([text, hint, kind]) => (text.length === 0 ? hint : kind === 'password' ? '•'.repeat(text.length) : text))
+  const shown: Observable<string> = combined([value.value, placeholder, type], ([text, hint, kind]) =>
+    text.length === 0 ? hint : kind === 'password' ? '•'.repeat(text.length) : text
   );
-  const shownColor = combineLatest([value.value, disabled]).pipe(
-    map(([text, off]) => (text.length === 0 ? 'textMuted' : off ? 'controlForegroundDisabled' : 'controlForeground'))
+  const shownColor = combined([value.value, disabled], ([text, off]) =>
+    text.length === 0 ? 'textMuted' : off ? 'controlForegroundDisabled' : 'controlForeground'
   );
 
   const onEvent = (event: NativeInputIslandEvent): void => {
@@ -233,12 +232,10 @@ export function NativeInput(inputs: Inputs<NativeInputProps>, ctx: ComponentCont
 
   return Column(
     { ...layoutOf(inputs), gap: 4 },
-    label.pipe(
-      map(text =>
-        text.length === 0 || labelHidden
-          ? []
-          : [Text({ text, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
-      )
+    mapped(label, text =>
+      text.length === 0 || labelHidden
+        ? []
+        : [Text({ text, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
     ),
     createComponent(Island<NativeInputIslandProps, NativeInputIslandEvent>, {
       of: NativeInputIsland,
@@ -270,7 +267,7 @@ export function NativeInput(inputs: Inputs<NativeInputProps>, ctx: ComponentCont
         textWrap: 'none',
         selectable: false,
         hitTestable: false,
-        opacity: standIn.pipe(map(showing => (showing ? 1 : 0)))
+        opacity: mapped(standIn, showing => (showing ? 1 : 0))
       })
     }),
     controlMessage(error, description)
@@ -290,13 +287,11 @@ function states(
   required: Observable<boolean>,
   readOnly: Observable<boolean>
 ): Observable<UiSemanticState[]> {
-  return combineLatest([invalid, required, readOnly]).pipe(
-    map(([bad, must, locked]) => {
-      const result: UiSemanticState[] = [];
-      if (bad) result.push('invalid');
-      if (must) result.push('required');
-      if (locked) result.push('readonly');
-      return result;
-    })
-  );
+  return combined([invalid, required, readOnly], ([bad, must, locked]) => {
+    const result: UiSemanticState[] = [];
+    if (bad) result.push('invalid');
+    if (must) result.push('required');
+    if (locked) result.push('readonly');
+    return result;
+  });
 }

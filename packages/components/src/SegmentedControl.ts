@@ -1,4 +1,4 @@
-import { combineLatest, map, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 import {
   type UiNodeRef,
   Row,
@@ -13,6 +13,7 @@ import {
 
 import { input, themeTokenCell, type ComponentContext, type Inputs, type ThemeTokenCell } from 'gesso-framework';
 
+import { combined, mapped } from './derived';
 import { controlled, type ControlledValue } from './controlled';
 import { trackFocus } from './focus';
 import { CONTROL_FOCUS_RING, keymap, layoutOf, modifiersOf, type ControlLayoutProps } from './internals';
@@ -146,7 +147,7 @@ export interface SegmentedOption {
  * ## Options that change, and values that are not in them
  *
  * `options` is required and is a cell, and the segments are built from
- * `inputs.options.pipe(map(...))`, so a control whose choices arrive
+ * `mapped(inputs.options, ...)`, so a control whose choices arrive
  * from a request, or grow when a feature is switched on, rebuilds its
  * segments when the cell emits. Reading `inputs.options.value` once in
  * the body would have frozen the track at whatever the first array
@@ -246,8 +247,8 @@ export function SegmentedControl(inputs: Inputs<SegmentedControlProps>, ctx: Com
     }
   };
 
-  const segments = inputs.options.pipe(
-    map(options => options.map(option => segment(option, value, disabled, focus.focused, tokens, size, select)))
+  const segments = mapped(inputs.options, options =>
+    options.map(option => segment(option, value, disabled, focus.focused, tokens, size, select))
   );
 
   return Row(
@@ -298,9 +299,9 @@ function segment(
   size: ButtonSize,
   select: (option: SegmentedOption) => void
 ): UiElement {
-  const chosen = value.value.pipe(map(current => current === option.value));
-  const off = groupDisabled.pipe(map(all => all || option.disabled === true));
-  const active = combineLatest([chosen, groupFocused]).pipe(map(([on, focused]) => on && focused));
+  const chosen = mapped(value.value, current => current === option.value);
+  const off = mapped(groupDisabled, all => all || option.disabled === true);
+  const active = combined([chosen, groupFocused], ([on, focused]) => on && focused);
   const metric = <R>(read: (tokens: ButtonSizeTokens) => R): Observable<R> =>
     tokens.select(t => read(t.button.sizes[size]));
 
@@ -318,15 +319,15 @@ function segment(
       flexGrow: 1,
       flexShrink: 0,
       borderRadius: metric(size => size.radius),
-      backgroundColor: chosen.pipe(map(on => (on ? 'selectionBackground' : 'transparent'))),
+      backgroundColor: mapped(chosen, on => (on ? 'selectionBackground' : 'transparent')),
       // The greyscale-safe half of "this one is chosen". Paint-only, so
       // it costs no space and the track does not move when it appears.
-      borderWidth: chosen.pipe(map(on => (on ? 1 : 0))),
-      borderColor: active.pipe(map(on => (on ? 'controlAccent' : 'controlBorder'))),
+      borderWidth: mapped(chosen, on => (on ? 1 : 0)),
+      borderColor: mapped(active, on => (on ? 'controlAccent' : 'controlBorder')),
       cursor: 'pointer',
       role: 'radio',
       label: option.label,
-      states: chosen.pipe(map(on => (on ? (['checked'] as UiSemanticState[]) : []))),
+      states: mapped(chosen, on => (on ? (['checked'] as UiSemanticState[]) : [])),
       onClick: () => select(option)
     },
     Text({
@@ -356,8 +357,8 @@ const INSET = defaultSpacing.hairline;
  * so is more useful than saying it is the one.
  */
 function words(chosen: Observable<boolean>, disabled: Observable<boolean>): Observable<string> {
-  return combineLatest([chosen, disabled]).pipe(
-    map(([on, off]) => (off ? 'controlForegroundDisabled' : on ? 'selectionForeground' : 'textMuted'))
+  return combined([chosen, disabled], ([on, off]) =>
+    off ? 'controlForegroundDisabled' : on ? 'selectionForeground' : 'textMuted'
   );
 }
 
@@ -380,9 +381,7 @@ function words(chosen: Observable<boolean>, disabled: Observable<boolean>): Obse
  */
 function segmentInteraction(chosen: Observable<boolean>, disabled: Observable<boolean>): UiModifier {
   const ground = (hovered: string) =>
-    combineLatest([chosen, disabled]).pipe(
-      map(([on, off]) => (on ? 'selectionBackground' : off ? 'transparent' : hovered))
-    );
+    combined([chosen, disabled], ([on, off]) => (on ? 'selectionBackground' : off ? 'transparent' : hovered));
   return interactive({
     hover: true,
     press: true,

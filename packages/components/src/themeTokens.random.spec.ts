@@ -20,16 +20,19 @@ import { createComponent, ThemeTokenCell, themeTokenCell, type Inputs } from 'ge
 
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
+import { Chip } from './Chip';
 import { CommandPalette } from './CommandPalette';
 import { DataGrid } from './DataGrid';
 import { DataTable } from './DataTable';
 import { Dialog } from './Dialog';
 import { UnitField } from './Inspector';
 import { LazyList } from './LazyList';
+import { Link } from './Link';
 import { NativeInput } from './NativeInput';
 import { NumberInput } from './NumberInput';
 import { Pagination } from './Pagination';
 import { Popover } from './Popover';
+import { RadioGroup } from './Radio';
 import { SegmentedControl } from './SegmentedControl';
 import { TextArea, TextInput } from './TextInput';
 import { controlTokens, type ControlTokens } from './tokens';
@@ -44,8 +47,10 @@ import { Tree } from './Tree';
  *
  * Both are driven through the same random life: the theme above them
  * and one nested in it change, inputs change, the pointer comes, presses
- * and goes, focus moves, controls mount and go, some of them in the
- * frame a theme changes in. Every value written to a node is compared,
+ * and goes, focus moves, keys are pressed, controls mount and go, some of
+ * them in the frame a theme changes in, and a value moves, owned by the
+ * parent, given with nobody to own it or only a start, sometimes in that
+ * frame too. Every value written to a node is compared,
  * in the order it was written, and so is every property at each step.
  */
 
@@ -68,6 +73,35 @@ interface Cells {
   readonly text: BehaviorSubject<string>;
   readonly flag: BehaviorSubject<boolean>;
   readonly count: BehaviorSubject<number>;
+  /** A choice of `a`, `b` and `c`. */
+  readonly choice: BehaviorSubject<string>;
+}
+
+/**
+ * A value in one of its three forms, chosen at random: owned by the
+ * parent, which takes every change back into its cell; given with
+ * nobody to own it, so where the control starts; or only a start.
+ */
+function owned<T>(name: string, cell: BehaviorSubject<T>, pick: (limit: number) => number): Record<string, unknown> {
+  const start = `default${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  const form = pick(3);
+  return form === 0
+    ? { [name]: cell, onChange: (next: T) => cell.next(next) }
+    : form === 1
+      ? { [name]: cell }
+      : { [start]: cell };
+}
+
+const CHOICES = ['a', 'b', 'c'] as const;
+
+/** Three options, the middle one sometimes not to be picked. */
+function choices(pick: (limit: number) => number): { value: string; label: string; disabled?: boolean }[] {
+  const off = pick(2) === 0;
+  return CHOICES.map(value => ({
+    value,
+    label: value.toUpperCase(),
+    ...(off && value === 'b' ? { disabled: true } : {})
+  }));
 }
 
 const VARIANTS = ['filled', 'tonal', 'outlined', 'plain'] as const;
@@ -107,7 +141,18 @@ const SCREENS: Readonly<Record<string, (cells: Cells, pick: (limit: number) => n
   TextInput: cells => createComponent(TextInput, { label: 'Name', disabled: cells.disabled, multiline: cells.flag }),
   TextArea: cells => createComponent(TextArea, { label: cells.text, error: 'No' }),
   NumberInput: cells => createComponent(NumberInput, { label: cells.text, disabled: cells.disabled }),
-  NativeInput: cells => createComponent(NativeInput, { label: cells.text, disabled: cells.disabled }),
+  NativeInput: (cells, pick) =>
+    createComponent(NativeInput, {
+      label: cells.text,
+      disabled: cells.disabled,
+      readOnly: cells.flag,
+      required: pick(2) === 0,
+      error: cells.text.pipe(map(text => (text === 'Two' ? 'Wrong' : ''))),
+      placeholder: 'Type',
+      type: pick(2) === 0 ? 'password' : 'text',
+      maxLength: cells.count,
+      ...owned('value', cells.text, pick)
+    }),
   UnitField: cells => createComponent(UnitField, { label: 'W', unit: 'mm', value: cells.count }),
   Checkbox: cells => createComponent(Checkbox, { label: cells.text, disabled: cells.disabled }),
   SegmentedControl: (cells, pick) =>
@@ -115,19 +160,49 @@ const SCREENS: Readonly<Record<string, (cells: Cells, pick: (limit: number) => n
       label: 'View',
       size: SIZES[pick(3)],
       disabled: cells.disabled,
-      options: [
-        { value: 'a', label: 'A' },
-        { value: 'b', label: 'B' }
-      ],
-      defaultValue: 'a'
+      options: choices(pick),
+      ...owned('value', cells.choice, pick)
+    }),
+  RadioGroup: (cells, pick) =>
+    createComponent(RadioGroup, {
+      label: cells.text,
+      disabled: cells.disabled,
+      invalid: cells.flag,
+      error: cells.text.pipe(map(text => (text === '' ? 'Pick one' : ''))),
+      required: pick(2) === 0,
+      direction: pick(2) === 0 ? 'row' : 'column',
+      options: choices(pick),
+      ...owned('value', cells.choice, pick)
     }),
   Pagination: (cells, pick) =>
     createComponent(Pagination, {
-      pageCount: 9,
-      page: cells.count,
-      onChange: () => {},
+      pageCount: cells.count.pipe(map(count => 3 + count)),
+      siblings: pick(3),
+      boundaries: pick(2) === 0,
       size: SIZES[pick(3)],
-      disabled: cells.disabled
+      disabled: cells.disabled,
+      ...owned('page', cells.count, pick)
+    }),
+  Chip: (cells, pick) => {
+    const form = pick(3);
+    return createComponent(Chip, {
+      label: cells.text,
+      disabled: cells.disabled,
+      ...(pick(2) === 0 ? { count: cells.count } : {}),
+      variant: (['filled', 'outlined'] as const)[pick(2)],
+      ...(form === 0
+        ? { selected: cells.flag, onPress: (next: boolean) => cells.flag.next(next) }
+        : form === 1
+          ? { defaultSelected: cells.flag }
+          : {})
+    });
+  },
+  Link: (cells, pick) =>
+    createComponent(Link, {
+      label: cells.text,
+      href: '#',
+      disabled: cells.disabled,
+      underline: (['always', 'hover', 'none'] as const)[pick(3)]
     }),
   Popover: cells =>
     createComponent(Popover, {
@@ -234,7 +309,8 @@ function live(name: string, seed: number, old: boolean): { log: string[]; wroteF
     disabled: new BehaviorSubject(false),
     text: new BehaviorSubject('One'),
     flag: new BehaviorSubject(true),
-    count: new BehaviorSubject(2)
+    count: new BehaviorSubject(2),
+    choice: new BehaviorSubject('a')
   };
   const make = SCREENS[name]!;
   let made = 0;
@@ -259,6 +335,11 @@ function live(name: string, seed: number, old: boolean): { log: string[]; wroteF
     writes = 0;
     if (kind < 3) {
       outer.next(another());
+      if (pick(3) === 0) {
+        // A value set in the frame the theme changes in.
+        cells.choice.next(CHOICES[pick(3)]!);
+        cells.count.next(1 + pick(9));
+      }
     } else if (kind === 3) {
       inner.next(pick(3) === 0 ? undefined : another());
     } else if (kind === 4) {
@@ -275,6 +356,7 @@ function live(name: string, seed: number, old: boolean): { log: string[]; wroteF
       cells.flag.next(!cells.flag.value);
       cells.text.next(['One', 'Two', ''][pick(3)]!);
       cells.count.next(1 + pick(9));
+      cells.choice.next(CHOICES[pick(3)]!);
     } else {
       point(ui, pick);
     }
@@ -297,13 +379,22 @@ function live(name: string, seed: number, old: boolean): { log: string[]; wroteF
   return { log, wroteForATheme };
 }
 
-/** The pointer over, down on, up from and off some node, or the keyboard's focus on one. */
+const KEYS = ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ', 'Tab'] as const;
+
+/** The pointer over, down on, up from and off some node, the keyboard's focus on one, or a key. */
 function point(ui: Rendered, pick: (limit: number) => number): void {
   const nodes = ui.allNodes();
   const node = nodes[pick(nodes.length)]!;
   const box = ui.getVisibleBox(node);
   const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
-  const kind = pick(5);
+  const kind = pick(7);
+  if (kind >= 5) {
+    const key = KEYS[pick(KEYS.length)]!;
+    const shift = pick(4) === 0;
+    ui.fireEvent.keyDown(key, { shift });
+    ui.fireEvent.keyUp(key, { shift });
+    return;
+  }
   if (kind === 0) {
     ui.fireEvent.pointerMove(...at);
   } else if (kind === 1) {

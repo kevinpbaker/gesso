@@ -1,4 +1,4 @@
-import { combineLatest, distinctUntilChanged, map, type Observable } from 'rxjs';
+import { distinctUntilChanged, type Observable } from 'rxjs';
 
 import {
   Button as ButtonElement,
@@ -21,6 +21,7 @@ import {
 } from 'gesso-framework';
 
 import { Button } from './Button';
+import { combined, mapped } from './derived';
 import { controlled } from './controlled';
 import { CONTROL_FOCUS_RING, foregroundToken, layoutOf, modifiersOf, type ControlLayoutProps } from './internals';
 import { controlTokens, type ButtonPaint, type ButtonSize, type ButtonSizeTokens, type ControlTokens } from './tokens';
@@ -213,17 +214,20 @@ export function Pagination(inputs: Inputs<PaginationProps>, ctx: ComponentContex
     onChange: inputs.onChange
   });
 
-  /** The page actually shown: what the caller owns, brought into range. */
-  const current = combineLatest([page.value, inputs.pageCount]).pipe(
-    map(([value, pageCount]) => clampPage(value, pageCount)),
+  /**
+   * The page actually shown: what the caller owns, brought into range.
+   * Distinct as a precaution for the work only: a page that comes again
+   * clamped to the one shown (12 in a set of 9, then 15) would otherwise
+   * walk every slot's `chosen`, whose own distinct drops it after.
+   */
+  const current = combined([page.value, inputs.pageCount], ([value, pageCount]) => clampPage(value, pageCount)).pipe(
     distinctUntilChanged()
   );
   const currentNow = (): number => clampPage(page.current(), inputs.pageCount.value);
 
-  const items = combineLatest([page.value, inputs.pageCount, siblings, boundaries]).pipe(
-    map(([value, pageCount, sides, ends]) =>
-      paginationItems({ page: value, pageCount, siblings: sides, boundaries: ends })
-    ),
+  const items = combined([page.value, inputs.pageCount, siblings, boundaries], ([value, pageCount, sides, ends]) =>
+    paginationItems({ page: value, pageCount, siblings: sides, boundaries: ends })
+  ).pipe(
     // The strip is the same list for most of the presses that change
     // the page, and an identical list re-emitted would still walk
     // `each`'s reconciler. Compared by value because the arithmetic
@@ -248,13 +252,10 @@ export function Pagination(inputs: Inputs<PaginationProps>, ctx: ComponentContex
 
   /** Disabled by the caller, or by being at that end of the set. */
   const off = (atEnd: Observable<boolean>): Observable<boolean> =>
-    combineLatest([atEnd, disabled]).pipe(
-      map(([end, all]) => end || all),
-      distinctUntilChanged()
-    );
+    combined([atEnd, disabled], ([end, all]) => end || all).pipe(distinctUntilChanged());
 
-  const atFirst = current.pipe(map(value => value <= 1));
-  const atLast = combineLatest([current, inputs.pageCount]).pipe(map(([value, pageCount]) => value >= pageCount));
+  const atFirst = mapped(current, value => value <= 1);
+  const atLast = combined([current, inputs.pageCount], ([value, pageCount]) => value >= pageCount);
 
   const draw = (item: PaginationItem): UiChild => {
     if (item === 'previous') {
@@ -283,7 +284,7 @@ export function Pagination(inputs: Inputs<PaginationProps>, ctx: ComponentContex
       // An empty set is not an empty landmark. An invisible subtree is
       // not in the semantics tree at all, so below a `pageCount` of 1
       // there is no navigation region to list and nothing to Tab into.
-      visible: items.pipe(map(list => list.length > 0)),
+      visible: mapped(items, list => list.length > 0),
       role: 'navigation',
       label
     },
@@ -406,16 +407,16 @@ function pageButton(
   press: () => void,
   say: Say
 ): UiElement {
-  const chosen = current.pipe(
-    map(value => value === page),
-    distinctUntilChanged()
-  );
+  const chosen = mapped(current, value => value === page).pipe(distinctUntilChanged());
   const paint = <R>(read: (paint: ButtonPaint) => R): Observable<R> =>
-    combineLatest([
-      tokens.select(t => read(t.button.paint.filled.accent)),
-      tokens.select(t => read(t.button.paint.plain.neutral)),
-      chosen
-    ]).pipe(map(([on, off, mine]) => (mine ? on : off)));
+    combined(
+      [
+        tokens.select(t => read(t.button.paint.filled.accent)),
+        tokens.select(t => read(t.button.paint.plain.neutral)),
+        chosen
+      ],
+      ([on, off, mine]) => (mine ? on : off)
+    );
   const metrics = (read: (tokens: ButtonSizeTokens) => number): Observable<number> =>
     tokens.select(t => read(t.button.sizes[size]));
   // The current page has no state to move to under the pointer: it is
@@ -423,8 +424,8 @@ function pageButton(
   // its press keep the ground they have, and only the pages that can
   // be gone to answer the pointer at all.
   const ground = (hovered: string): Observable<string> =>
-    combineLatest([tokens.select(t => t.button.paint.filled.accent.background), chosen]).pipe(
-      map(([accent, mine]) => (mine ? accent : hovered))
+    combined([tokens.select(t => t.button.paint.filled.accent.background), chosen], ([accent, mine]) =>
+      mine ? accent : hovered
     );
 
   return ButtonElement(
@@ -454,19 +455,19 @@ function pageButton(
       backgroundColor: paint(value => value.background),
       borderWidth: paint(value => (value.border === undefined ? 0 : 1)),
       borderColor: paint(value => value.border),
-      cursor: chosen.pipe(map(mine => (mine ? 'default' : 'pointer'))),
+      cursor: mapped(chosen, mine => (mine ? 'default' : 'pointer')),
       disabled,
       role: 'button',
       // The name is a sentence and the text is the numeral: "3" read
       // aloud in a list of numerals says nothing about what it does.
       label: say('gesso.pagination.page', { page }),
-      states: chosen.pipe(map(mine => (mine ? CURRENT : NO_STATES))),
+      states: mapped(chosen, mine => (mine ? CURRENT : NO_STATES)),
       onClick: press
     },
     Text({
       text: String(page),
       textStyle: tokens.select(t => t.button.sizes[size].textStyle),
-      fontWeight: chosen.pipe(map(mine => (mine ? 600 : 500))),
+      fontWeight: mapped(chosen, mine => (mine ? 600 : 500)),
       color: foreground(
         paint(value => value.foreground),
         disabled
@@ -534,7 +535,7 @@ function elision(size: ButtonSize, tokens: ThemeTokenCell<ControlTokens>): UiChi
 
 /** The slot's own ink: the variant's, or the disabled token. */
 function foreground(resting: Observable<string>, disabled: Observable<boolean>): Observable<string> {
-  return combineLatest([resting, disabled]).pipe(map(([token, off]) => (off ? 'controlForegroundDisabled' : token)));
+  return combined([resting, disabled], ([token, off]) => (off ? 'controlForegroundDisabled' : token));
 }
 
 /** Numbered buttons on each side of the current page. */

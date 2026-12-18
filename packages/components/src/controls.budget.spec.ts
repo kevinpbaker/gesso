@@ -7,8 +7,12 @@ import { renderTest } from 'gesso-testing';
 
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
+import { Chip } from './Chip';
+import { Link } from './Link';
+import { NativeInput } from './NativeInput';
 import { NumberInput } from './NumberInput';
 import { Pagination } from './Pagination';
+import { RadioGroup } from './Radio';
 import { SegmentedControl } from './SegmentedControl';
 import { Select } from './Select';
 import { Switch } from './Switch';
@@ -48,9 +52,21 @@ const CONTROLS: readonly { name: string; make: () => UiChild; subscriptions: num
         label: 'Size',
         options: ['a', 'b', 'c'].map(value => ({ value, label: value }))
       }),
-    subscriptions: 81
+    subscriptions: 75
   },
-  { name: 'Pagination', make: () => createComponent(Pagination, { page: 2, pageCount: 9 }), subscriptions: 525 }
+  { name: 'Pagination', make: () => createComponent(Pagination, { page: 2, pageCount: 9 }), subscriptions: 441 },
+  {
+    name: 'RadioGroup',
+    make: () =>
+      createComponent(RadioGroup, {
+        label: 'Size',
+        options: ['a', 'b', 'c'].map(value => ({ value, label: value }))
+      }),
+    subscriptions: 86
+  },
+  { name: 'NativeInput', make: () => createComponent(NativeInput, { label: 'Name' }), subscriptions: 81 },
+  { name: 'Chip', make: () => createComponent(Chip, { label: 'Metal', defaultSelected: true }), subscriptions: 52 },
+  { name: 'Link', make: () => createComponent(Link, { label: 'Docs', href: '#' }), subscriptions: 16 }
 ];
 
 afterEach(() => {

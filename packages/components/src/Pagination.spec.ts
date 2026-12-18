@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BehaviorSubject } from 'rxjs';
 
 import { createComponent, internalState, type ComponentProps } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import { Column, type UiChild, type UiNode } from 'gesso-core';
+import { Column, UiGraph, type UiChild, type UiNode } from 'gesso-core';
 
 import { Pagination, paginationItems, type PaginationItem } from './Pagination';
+import { controlTokens } from './tokens';
 
 /**
  * A strip in a window wide enough for eleven slots, so nothing wraps
@@ -391,3 +393,138 @@ describe('Pagination', () => {
     expect(ui.getByRole('navigation').properties.get('marginLeft')).toBe(12);
   });
 });
+
+describe('Pagination, drawn from its inputs', () => {
+  it('draws each slot as its page, set, dials, disabled and pointer say, through random changes', () => {
+    const random = randomFrom(5);
+    const pick = (limit: number): number => Math.floor(random() * limit);
+    const page = new BehaviorSubject(2);
+    const pageCount = new BehaviorSubject(9);
+    const siblings = new BehaviorSubject(1);
+    const boundaries = new BehaviorSubject(true);
+    const disabled = new BehaviorSubject(false);
+    const ui = mount({ page, pageCount, siblings, boundaries, disabled });
+    const { accent } = controlTokens.defaults.button.paint.filled;
+    const { neutral } = controlTokens.defaults.button.paint.plain;
+
+    for (let step = 0; step < 300; step++) {
+      const kind = pick(5);
+      if (kind === 0) {
+        page.next(pick(14) - 1);
+      } else if (kind === 1) {
+        pageCount.next(1 + pick(12));
+      } else if (kind === 2) {
+        siblings.next(pick(3));
+      } else if (kind === 3) {
+        boundaries.next(!boundaries.value);
+      } else {
+        disabled.next(!disabled.value);
+      }
+      ui.frame();
+      const slots = ui
+        .getAllByRole('button')
+        .filter(node => /^\d+$/.test(String(node.firstChild?.properties.get('text'))));
+      // The pointer over one numbered slot, or over none.
+      const over = pick(slots.length + 2);
+      // Away first: a slot built again under a pointer that has not moved is not hovered until it moves.
+      ui.fireEvent.pointerMove(639, 119);
+      if (over < slots.length) {
+        const box = ui.getVisibleBox(slots[over]!);
+        ui.fireEvent.pointerMove(box.x + box.width / 2, box.y + box.height / 2);
+      } else {
+        ui.fireEvent.pointerMove(639, 119);
+      }
+      ui.frame();
+
+      const items = paginationItems({
+        page: page.value,
+        pageCount: pageCount.value,
+        siblings: siblings.value,
+        boundaries: boundaries.value
+      });
+      const glyph = (item: PaginationItem): string =>
+        typeof item === 'number' ? String(item) : item === 'previous' ? '‹' : item === 'next' ? '›' : '…';
+      expect(drawn(ui), `step ${step}`).toEqual(items.map(glyph));
+      const current = Math.min(Math.max(Math.round(page.value), 1), pageCount.value);
+      const [previous, next] = ui.getAllByRole('button').filter(node => !slots.includes(node));
+      expect([previous?.properties.get('disabled'), next?.properties.get('disabled')], `step ${step}`).toEqual([
+        disabled.value || current <= 1,
+        disabled.value || current >= pageCount.value
+      ]);
+      slots.forEach((slot, index) => {
+        const mine = Number(slot.firstChild!.properties.get('text')) === current;
+        const paint = mine ? accent : neutral;
+        expect(
+          [
+            slot.properties.get('states'),
+            slot.properties.get('cursor'),
+            slot.properties.get('backgroundColor'),
+            slot.properties.get('borderWidth'),
+            slot.firstChild!.properties.get('fontWeight'),
+            slot.firstChild!.properties.get('color')
+          ],
+          `step ${step}, slot ${index}`
+        ).toEqual([
+          mine ? ['current'] : [],
+          mine ? 'default' : 'pointer',
+          // A disabled strip answers no pointer.
+          index === over && !mine && !disabled.value ? 'controlBackgroundHovered' : paint.background,
+          paint.border === undefined ? 0 : 1,
+          mine ? 600 : 500,
+          disabled.value ? 'controlForegroundDisabled' : paint.foreground
+        ]);
+      });
+    }
+  });
+});
+
+describe('Pagination, a page move', () => {
+  it('tells only the slots whose page it is or was, and nothing else already drawn but the strip', () => {
+    const page = new BehaviorSubject(5);
+    const ui = mount({ page, pageCount: 20 });
+    const slot = (number: number): UiNode =>
+      ui.getAllByRole('button').find(node => node.firstChild?.properties.get('text') === String(number))!;
+    const within = (root: UiNode): UiNode[] => {
+      const found = [root];
+      for (let index = 0; index < found.length; index++) {
+        for (let child = found[index]!.firstChild; child; child = child.nextSibling) {
+          found.push(child);
+        }
+      }
+      return found;
+    };
+    const strip = ui.getByRole('navigation');
+    const before = new Set(within(strip));
+    const moved = new Set([...within(slot(5)), ...within(slot(6))]);
+    const told: string[] = [];
+    const apply = UiGraph.prototype.applyResolvedProperty;
+    const spy = vi.spyOn(UiGraph.prototype, 'applyResolvedProperty').mockImplementation(function (
+      this: UiGraph,
+      ...args
+    ) {
+      if (before.has(args[0]) && !moved.has(args[0])) {
+        told.push(`${args[0] === strip ? 'strip' : args[0].id}.${args[1]}`);
+      }
+      return apply.apply(this, args);
+    });
+    page.next(6);
+    ui.frame();
+    spy.mockRestore();
+    // Each slot is told when it becomes the current page or stops being
+    // it, and the ends when they become an end or stop being one: the
+    // operators that say so keep the rest from being told the value it
+    // already has, which the graph would drop, but only after the work.
+    // The strip is told it is visible, as it is for every new list.
+    expect(told).toEqual(['strip.visible']);
+  });
+});
+
+function randomFrom(seed: number): () => number {
+  let state = seed * 2654435761;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
