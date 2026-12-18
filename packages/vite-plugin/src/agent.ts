@@ -112,6 +112,14 @@ export interface AgentBridgeOptions {
    * has gone quiet.
    */
   receiveTimeoutMs?: number;
+  /**
+   * How long, in milliseconds (default 30 000), a tool's call waits for
+   * the page to come back when it went away a moment before: reloaded,
+   * as a page does when the application's source changes under it. A
+   * call the page went before answering is sent to it again, once, if it
+   * had not taken it or the tool is marked read-only.
+   */
+  reloadWaitMs?: number;
   /** Where what the page last listed is kept, so a restarted server still lists its tools. */
   memory?: PageMemory;
   /** The paths MCP is answered at (default `AGENT_PATH` alone). */
@@ -293,10 +301,17 @@ function withAgent(
 
 /** What a request sent to a page that went away is answered with, before it is said to the agent. */
 const PAGE_GONE = Symbol('page gone');
+/** What `ask` resolves with when the page went before answering: whether it had taken the request. */
+const GONE = Symbol('gone before answering');
+interface Gone {
+  readonly [GONE]: { readonly taken: boolean };
+}
+const isGone = (answer: unknown): answer is Gone => typeof answer === 'object' && answer !== null && GONE in answer;
 
 export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOptions = {}): AgentBridge {
   const timeoutMs = options.timeoutMs ?? 130_000;
   const receiveTimeoutMs = options.receiveTimeoutMs ?? 10_000;
+  const reloadWaitMs = options.reloadWaitMs ?? 30_000;
   const local = options.local;
   const paths = new Set(options.paths ?? [AGENT_PATH]);
   const localNames = new Set(local?.tools.map(tool => tool.name) ?? []);
@@ -306,6 +321,31 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
     number,
     { readonly page: BridgeClient; readonly resolve: (response: unknown) => void; received?: () => void }
   >();
+  /** When the last page went, so a call made while it reloads waits for it; 0 while one is open. */
+  let goneAt = 0;
+  /** What waits for a page to come back: each is told when one does. */
+  const arrivals = new Set<() => void>();
+  /** Whether a page is back within `ms`: at once if one is open. */
+  const pageBack = (ms: number): Promise<boolean> =>
+    pages.length > 0
+      ? Promise.resolve(true)
+      : new Promise(resolve => {
+          const arrived = () => {
+            clearTimeout(timer);
+            arrivals.delete(arrived);
+            resolve(true);
+          };
+          const timer = setTimeout(() => {
+            arrivals.delete(arrived);
+            resolve(false);
+          }, ms);
+          arrivals.add(arrived);
+        });
+  /** How long a call made now still waits for a page that went a moment ago: 0 when none went lately, or one is open. */
+  const reloading = (): number =>
+    pages.length > 0 || goneAt === 0 ? 0 : Math.max(0, goneAt + reloadWaitMs - Date.now());
+  /** The tools the page marked read-only: a call of one that a reload cut off is sent again. */
+  const readOnly = new Set<string>();
   /** Each window's number, which it keeps across reloads, and what it last said it was. */
   const windows = new WeakMap<
     BridgeClient,
@@ -358,6 +398,7 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
       pages.splice(at, 1);
     }
     pages.push(client);
+    goneAt = 0;
     if (pages.length === 2 && at < 0) {
       toolsChanged();
     }
@@ -366,6 +407,9 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
       title: typeof data?.title === 'string' ? data.title : '',
       url: typeof data?.url === 'string' ? data.url : ''
     });
+    for (const arrived of arrivals) {
+      arrived();
+    }
     // What it offers, asked of it now rather than when an agent next
     // lists: kept, it is what is listed for it should it go.
     void relay({ jsonrpc: '2.0', id: 'gesso:tools', method: 'tools/list', params: {} });
@@ -386,6 +430,7 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
       pages.splice(at, 1);
       // The window tools are listed only while there are several to choose from.
       if (pages.length === 1) toolsChanged();
+      if (pages.length === 0) goneAt = Date.now();
     }
     // What was asked of a page that has gone (closed, or reloaded) is
     // never answered: said so now, so the agent asks again, rather than
@@ -564,8 +609,39 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
     );
   };
 
-  const relay = (message: unknown, session?: string): Promise<unknown> => {
+  /**
+   * Relays a request to the page, as `ask` does. A page that goes before
+   * it answers has most often reloaded: waited for, a call it had not
+   * taken (or one that only reads) is sent to it again, once; else the
+   * agent is told what to check before calling again.
+   */
+  const relay = async (message: unknown, session?: string): Promise<unknown> => {
+    const first = await ask(message, session);
+    if (!isGone(first)) {
+      return first;
+    }
+    const request = asRequest(message);
+    const tool =
+      request?.method === 'tools/call' && typeof request.params.name === 'string' ? request.params.name : null;
+    const back = request !== undefined && (await pageBack(reloadWaitMs));
+    if (back && (!first[GONE].taken || tool === null || readOnly.has(tool))) {
+      const again = await ask(message, session);
+      if (!isGone(again)) {
+        return again;
+      }
+    } else if (back && tool !== null) {
+      return failed(
+        request!.id,
+        `The page reloaded while it ran ${tool} (the application's source changed under it), so it may or may not ` +
+          `have done it. The page is back: look at what ${tool} would have changed, and call it again if it did not.`
+      );
+    }
+    return rpcError(message, -32001, 'The page closed before it answered (it may have reloaded); call again.');
+  };
+
+  const ask = (message: unknown, session?: string): Promise<unknown> => {
     const page = pageFor(session)!;
+    let taken = false;
     const id = next++;
     const request = asRequest(message);
     const tool =
@@ -595,14 +671,15 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
         : undefined;
       pending.set(id, {
         page,
-        received: () => clearTimeout(quiet),
+        received: () => {
+          taken = true;
+          clearTimeout(quiet);
+        },
         resolve: response => {
           clearTimeout(timer);
           clearTimeout(quiet);
           if (response === PAGE_GONE) {
-            resolve(
-              rpcError(message, -32001, 'The page closed before it answered (it may have reloaded); call again.')
-            );
+            resolve({ [GONE]: { taken } } satisfies Gone);
             return;
           }
           if (request?.method === 'tools/list') {
@@ -647,10 +724,17 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
     if (!Array.isArray(tools)) {
       return;
     }
-    for (const tool of tools as { name?: unknown; _meta?: Record<string, unknown> }[]) {
+    for (const tool of tools as {
+      name?: unknown;
+      _meta?: Record<string, unknown>;
+      annotations?: { readOnlyHint?: unknown };
+    }[]) {
       const wait = tool._meta?.['gesso/waitsUpToMs'];
       if (typeof tool.name === 'string' && typeof wait === 'number') {
         waits.set(tool.name, wait);
+      }
+      if (typeof tool.name === 'string' && tool.annotations?.readOnlyHint === true) {
+        readOnly.add(tool.name);
       }
     }
   };
@@ -726,47 +810,55 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
             params: withAgent(asked.params, sessions.get(sessionId ?? ''), known)
           };
         }
-        const own = answerHere(message, sessionId);
-        if (own !== undefined) {
-          void own.then(answer => send(response, 200, 'application/json', JSON.stringify(answer)));
-          return;
-        }
-        if (pages.length === 0) {
-          if (notification) {
-            send(response, 202);
+        // A page that went a moment ago is most often reloading: a tool's call waits for it, rather than being told
+        // none is open. What it listed is said for it meanwhile.
+        const waiting = asked?.method === 'tools/call' ? reloading() : 0;
+        const go = () => {
+          const own = answerHere(message, sessionId);
+          if (own !== undefined) {
+            void own.then(answer => send(response, 200, 'application/json', JSON.stringify(answer)));
             return;
           }
-          send(
-            response,
-            200,
-            'application/json',
-            JSON.stringify(
-              rpcError(
-                message,
-                -32000,
-                'No page is running the application. Open it in a browser from this dev server; the agent bridge ' +
-                  'runs in the page, because that is where the channels are.'
+          if (pages.length === 0) {
+            if (notification) {
+              send(response, 202);
+              return;
+            }
+            send(
+              response,
+              200,
+              'application/json',
+              JSON.stringify(
+                rpcError(
+                  message,
+                  -32000,
+                  'No page is running the application. Open it in a browser from this dev server; the agent bridge ' +
+                    'runs in the page, because that is where the channels are.'
+                )
               )
-            )
-          );
-          return;
-        }
-        const relayed = () =>
-          relay(message, sessionId).then(answer =>
-            withWindowTools(
-              message,
-              named(message, local === undefined ? answer : mergeLocal(message, answer, local), options.name),
-              pages.length > 1
-            )
-          );
-        const checking = refusal(message);
-        void (checking === undefined ? relayed() : checking.then(refused => refused ?? relayed())).then(answer => {
-          if (answer === null || answer === undefined) {
-            send(response, 202);
-          } else {
-            send(response, 200, 'application/json', JSON.stringify(answer));
+            );
+            return;
           }
-        });
+          const relayed = () =>
+            relay(message, sessionId).then(answer =>
+              withWindowTools(
+                message,
+                named(message, local === undefined ? answer : mergeLocal(message, answer, local), options.name),
+                pages.length > 1
+              )
+            );
+          const checking = refusal(message);
+          void (checking === undefined ? relayed() : checking.then(refused => refused ?? relayed())).then(answer => {
+            if (answer === null || answer === undefined) {
+              send(response, 202);
+            } else {
+              send(response, 200, 'application/json', JSON.stringify(answer));
+            }
+          });
+        };
+        // At once when nothing is waited for, as before: the page may go in the meantime.
+        if (waiting > 0) void pageBack(waiting).then(go);
+        else go();
       });
     }
   };

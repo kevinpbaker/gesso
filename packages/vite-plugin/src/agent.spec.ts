@@ -365,7 +365,7 @@ describe('the agent endpoint', () => {
 
   it('tells the agent at once when the page it asked closes, rather than when its wait would end', async () => {
     const { socket, emit } = fakeSocket();
-    const bridge = createAgentBridge(socket, { timeoutMs: 60_000 });
+    const bridge = createAgentBridge(socket, { timeoutMs: 60_000, reloadWaitMs: 20 });
     const page: BridgeClient = { send: () => {} };
     emit(EVENTS.ready, {}, page);
     const answer = request(bridge, { body: ping });
@@ -377,13 +377,83 @@ describe('the agent endpoint', () => {
   it('hears a page close as Vite 6 and later say it, and as Vite 5 did', async () => {
     for (const event of ['vite:client:disconnect', 'vite:ws:disconnect']) {
       const { socket, emit } = fakeSocket();
-      const bridge = createAgentBridge(socket, { timeoutMs: 60_000 });
+      const bridge = createAgentBridge(socket, { timeoutMs: 60_000, reloadWaitMs: 20 });
       const page: BridgeClient = { send: () => {} };
       emit(EVENTS.ready, {}, page);
       emit(event, {}, page);
       expect(bridge.connected).toBe(false);
       expect(JSON.parse((await request(bridge, { body: ping })).body!).error.message).toMatch(/No page is running/);
     }
+  });
+
+  describe('a page that reloads under a call', () => {
+    const callOf = (name: string) =>
+      JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name, arguments: {} } });
+    /** A page that lists `look` as read-only and `make` as not, and answers calls if `answers` (saying it took each first if `takes`). */
+    function reloadingPage(emit: ReturnType<typeof fakeSocket>['emit'], answers: boolean, takes = false) {
+      const page: BridgeClient = {
+        send: (event, payload) => {
+          if (event !== EVENTS.request) return;
+          const { id, message } = payload as { id: number; message: { id: unknown; method: string } };
+          if (takes) emit(EVENTS.received, { id }, page);
+          const result =
+            message.method === 'tools/list'
+              ? { tools: [{ name: 'look', annotations: { readOnlyHint: true } }, { name: 'make' }] }
+              : { content: [{ type: 'text', text: 'done' }], isError: false };
+          if (answers || message.method === 'tools/list') {
+            queueMicrotask(() =>
+              emit(EVENTS.response, { id, response: { jsonrpc: '2.0', id: message.id, result } }, page)
+            );
+          }
+        }
+      };
+      return page;
+    }
+    const tick = () => new Promise(resolve => setTimeout(resolve, 5));
+
+    it('sends a call the page had not taken to the page that comes back', async () => {
+      const { socket, emit } = fakeSocket();
+      const bridge = createAgentBridge(socket, { reloadWaitMs: 1000 });
+      const old = reloadingPage(emit, false);
+      emit(EVENTS.ready, {}, old);
+      await tick();
+      const answer = request(bridge, { body: callOf('make') });
+      await tick();
+      emit('vite:client:disconnect', {}, old);
+      emit(EVENTS.ready, {}, reloadingPage(emit, true));
+      expect(JSON.parse((await answer).body!).result.content[0].text).toBe('done');
+    });
+
+    it('sends a read-only call the page had taken again, and says to look before calling one that changes things', async () => {
+      const { socket, emit } = fakeSocket();
+      const bridge = createAgentBridge(socket, { reloadWaitMs: 1000 });
+      for (const [tool, expected] of [
+        ['look', /^done$/],
+        ['make', /reloaded while it ran make.*may or may not/]
+      ] as const) {
+        const old = reloadingPage(emit, false, true);
+        emit(EVENTS.ready, {}, old);
+        await tick();
+        const answer = request(bridge, { body: callOf(tool) });
+        await tick();
+        emit('vite:client:disconnect', {}, old);
+        emit(EVENTS.ready, {}, reloadingPage(emit, true, true));
+        expect(JSON.parse((await answer).body!).result.content[0].text).toMatch(expected);
+      }
+    });
+
+    it('waits for a page that went a moment ago before calling a tool, rather than saying none is open', async () => {
+      const { socket, emit } = fakeSocket();
+      const bridge = createAgentBridge(socket, { reloadWaitMs: 1000 });
+      const old = reloadingPage(emit, true);
+      emit(EVENTS.ready, {}, old);
+      await tick();
+      emit('vite:client:disconnect', {}, old);
+      const answer = request(bridge, { body: callOf('make') });
+      await tick();
+      emit(EVENTS.ready, {}, reloadingPage(emit, true));
+      expect(JSON.parse((await answer).body!).result.content[0].text).toBe('done');
+    });
   });
 
   it('tells the agent when the page never answers', async () => {
@@ -426,7 +496,7 @@ describe('a page that cannot answer', () => {
 
   it("still lists the page's tools once it has gone, and a call of one says no window is open", async () => {
     const { socket, emit } = fakeSocket();
-    const bridge = createAgentBridge(socket);
+    const bridge = createAgentBridge(socket, { reloadWaitMs: 20 });
     const page = receivingPage(emit);
     emit(EVENTS.ready, {}, page);
     await request(bridge, { body: rpc(1, 'initialize') });
