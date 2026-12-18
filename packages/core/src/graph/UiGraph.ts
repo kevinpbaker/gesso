@@ -1432,6 +1432,7 @@ const textStyleFieldNames: readonly string[] = [
   'textDecoration',
   'textDecorationStyle',
   'textDecorationColor',
+  'textShadows',
   'lang'
 ];
 

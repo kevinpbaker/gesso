@@ -305,3 +305,51 @@ describe('justified text', () => {
     );
   });
 });
+
+/** text-shadow, as CSS draws it: under the text, the last first, its alpha its colour's alone. */
+describe('text shadows', () => {
+  const black = { r: 0, g: 0, b: 0, a: 1 };
+  const red = { r: 1, g: 0, b: 0, a: 0.5 };
+
+  it("throws each shadow from off the surface, in solid fill, before the text's own glyphs", () => {
+    const ctx = new RecordingCanvasContext();
+    drawText(
+      ctx,
+      { x: 0, y: 0, width: 100, height: 40 },
+      state({
+        text: 'Hi',
+        fontSize: 10,
+        textColor: { r: 1, g: 1, b: 1, a: 0.2 },
+        textShadows: [
+          { offsetX: 1, offsetY: 2, blurRadius: 4, color: black },
+          { offsetX: 0, offsetY: 0, blurRadius: 0, color: red }
+        ]
+      }),
+      measurer
+    );
+    const names = ctx.calls.map(call => call.name);
+    const shadows = ctx.calls.filter(call => call.name === 'set:shadowColor').map(call => call.args[0]);
+    // The last shadow first, so the first is on top.
+    expect(shadows).toEqual(['rgba(255, 0, 0, 0.5)', '#000']);
+    const blurs = ctx.calls.filter(call => call.name === 'set:shadowBlur').map(call => call.args[0]);
+    expect(blurs).toEqual([0, 4]);
+    // Drawn far off, moved back as far: the shadow lands at its offset.
+    const translates = ctx.calls.filter(call => call.name === 'translate').map(call => call.args as number[]);
+    const throws = ctx.calls.filter(call => call.name === 'set:shadowOffsetX').map(call => call.args[0] as number);
+    expect(translates[1]![0]! + throws[1]!).toBeCloseTo(1, 6);
+    expect(translates[1]![1]).toBe(2);
+    // Solid, so the text's own alpha does not reach the shadow.
+    const fills = ctx.calls.filter(call => call.name === 'set:fillStyle').map(call => call.args[0]);
+    expect(fills.slice(0, 2)).toEqual(['#000', '#000']);
+    // Three fills of the run: two shadows, then the text, after the last restore.
+    const texts = names.flatMap((name, at) => (name === 'fillText' ? [at] : []));
+    expect(texts).toHaveLength(3);
+    expect(names.lastIndexOf('restore')).toBeLessThan(texts[2]!);
+  });
+
+  it('draws nothing more for a paragraph without shadows', () => {
+    const ctx = new RecordingCanvasContext();
+    drawText(ctx, { x: 0, y: 0, width: 100, height: 40 }, state({ text: 'Hi', fontSize: 10 }), measurer);
+    expect(ctx.calls.some(call => call.name === 'set:shadowColor')).toBe(false);
+  });
+});

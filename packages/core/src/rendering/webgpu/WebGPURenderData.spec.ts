@@ -1161,3 +1161,73 @@ describe('buildRenderList lifted nodes', () => {
     expect(readInstance(list, 0).clipIndex).toBe(-1);
   });
 });
+
+describe('buildRenderList text shadows', () => {
+  const build = (textShadows: unknown[]) => {
+    const h = new RenderHarness();
+    const root = h.graph.root;
+    const node = box(h, 'label', {
+      width: 100,
+      height: 30,
+      text: 'Hello',
+      fontSize: 14,
+      color: '#ffffff',
+      textShadows
+    });
+    h.graph.appendChild(root, node);
+    return layoutAndBuild(h, root);
+  };
+
+  it('draws a sharp shadow as the glyphs again, moved, in its colour, under the text', () => {
+    const list = build([{ offsetX: 2, offsetY: 3, blurRadius: 0, color: '#000000' }]);
+    const runs = textRuns(list);
+    expect(runs.map(run => run.color)).toEqual(['#000', '#fff']);
+    expect(runs[0]!.x).toBeCloseTo(runs[1]!.x + 2, 9);
+    expect(runs[0]!.y).toBeCloseTo(runs[1]!.y + 3, 9);
+    expect(list.commands.some(c => c.kind === CommandKind.BeginLayer)).toBe(false);
+  });
+
+  it('draws a blurred shadow into a layer blurred by half its radius, and the last shadow first', () => {
+    const list = build([
+      { offsetX: 1, offsetY: 1, blurRadius: 4, color: '#ff0000' },
+      { offsetX: 0, offsetY: 0, blurRadius: 0, color: '#0000ff' }
+    ]);
+    expect(textRuns(list).map(run => run.color)).toEqual(['#00f', '#f00', '#fff']);
+    const end = list.commands.find((c): c is EndLayerCommand => c.kind === CommandKind.EndLayer)!;
+    expect(end.blur).toBe(2);
+    expect(list.blurs).toBe(1);
+    // Inside the layer, the red glyphs: between its begin and its end.
+    const kinds = list.commands.map(c => c.kind);
+    const begin = kinds.indexOf(CommandKind.BeginLayer);
+    expect(kinds.slice(begin + 1, kinds.indexOf(CommandKind.EndLayer))).toEqual([CommandKind.Glyphs]);
+  });
+
+  it('draws no shadow of a transparent colour', () => {
+    const list = build([{ offsetX: 1, offsetY: 1, blurRadius: 4, color: 'transparent' }]);
+    expect(textRuns(list)).toHaveLength(1);
+    expect(list.blurs).toBe(0);
+  });
+
+  it('takes the shadows a container sets, as CSS inherits text-shadow, and paints as far as they reach', () => {
+    const h = new RenderHarness();
+    const root = h.graph.root;
+    const card = box(h, 'card', {
+      width: 200,
+      height: 60,
+      textShadows: [{ offsetX: 3, offsetY: 0, blurRadius: 2, color: '#000000' }]
+    });
+    const label = h.createNode('label', UiNodeType.Text);
+    label.setProperty('text', 'Hello');
+    label.setProperty('fontSize', 14);
+    h.graph.appendChild(root, card);
+    h.graph.appendChild(card, label);
+    const list = layoutAndBuild(h, root);
+    expect(textRuns(list)).toHaveLength(2);
+    const rec = h.engine.recordFor(label)!;
+    // Three deviations of the blur (1.5 × 2) past the offset on the right, less it on the left.
+    expect(rec.paintReachRight).toBeGreaterThanOrEqual(6);
+    expect(rec.paintReachLeft).toBeGreaterThanOrEqual(0);
+    expect(rec.paintReachLeft).toBeLessThan(rec.paintReachRight);
+    expect(h.engine.recordFor(card)!.paintReachRight).toBe(0);
+  });
+});

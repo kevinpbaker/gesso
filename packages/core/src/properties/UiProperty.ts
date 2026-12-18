@@ -10,8 +10,8 @@ import type { UiEnvironmentKey, UiProvision } from '../environment/UiEnvironment
 import { UiBasicColors, colorValuesEqual } from './UiColor';
 import { UiBorderRadiuses, borderRadiusValuesEqual } from './UiBorderRadius';
 import type { UiBorderEdges, UiBorderStyle } from './UiBorderStyle';
-import type { UiBoxShadows } from './UiBoxShadow';
-import { boxShadowValuesEqual } from './UiBoxShadow';
+import type { UiBoxShadows, UiTextShadow } from './UiBoxShadow';
+import { boxShadowValuesEqual, textShadowValuesEqual } from './UiBoxShadow';
 import type { UiGradient } from './UiGradient';
 import { gradientsEqual, validateGradient } from './UiGradient';
 import type { UiTransform } from './UiTransform';
@@ -146,6 +146,8 @@ const S = DirtyFlags.Semantics;
 function lengthValidator(property: string): (value: unknown) => string | undefined {
   return value => lengthProblem(value, property);
 }
+
+const NO_TEXT_SHADOWS: readonly UiTextShadow[] = [];
 
 export const UiProperties = {
   width: defineProperty<UiLength | undefined>({
@@ -1241,6 +1243,21 @@ export const UiProperties = {
    * The decoration lines' colour, a theme token or a colour; unset, the
    * lines take the text's colour. Paint only.
    */
+  /**
+   * The text's shadows, as CSS's `text-shadow`: each the glyphs and
+   * their decorations moved, blurred and filled in its colour, under
+   * the text, the first on top. Inherited, as in CSS.
+   */
+  textShadows: defineProperty<readonly UiTextShadow[]>({
+    name: 'textShadows',
+    defaultValue: NO_TEXT_SHADOWS,
+    inherited: true,
+    affects: P,
+    environmentKey: UiEnvironmentKeys.textStyle as UiEnvironmentKey<unknown>,
+    resolveFromEnvironment: (value: unknown) => (value as UiTextStyle).textShadows ?? NO_TEXT_SHADOWS,
+    compare: textShadowValuesEqual
+  }),
+
   textDecorationColor: defineProperty<UiColorValue | undefined>({
     name: 'textDecorationColor',
     defaultValue: undefined,

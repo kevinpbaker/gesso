@@ -520,6 +520,7 @@ export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState
     clipToBox(ctx, cut);
   }
   fillTextRects(ctx, textRunBackgrounds(placements, state));
+  drawTextShadows(ctx, placements, state);
   drawTextLines(
     ctx,
     placements,
@@ -534,6 +535,58 @@ export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState
     textRunDecorations(placements, state, () => canvasDecorationDevice(ctx, state, buildFontString(state)))
   );
   if (cut !== undefined) {
+    ctx.restore();
+  }
+}
+
+/** How far, in device pixels, a text shadow's glyphs are drawn from where the shadow lands: off any surface. */
+const SHADOW_THROW = 65536;
+const SOLID = { r: 0, g: 0, b: 0, a: 1 };
+
+/**
+ * A paragraph's shadows (`textShadows`), as CSS's `text-shadow` draws
+ * them: under the text, over its runs' backgrounds, the last first so
+ * the first is on top. Each is the glyphs and their decorations filled
+ * solid far off the surface, so only the canvas's shadow of them lands,
+ * moved back by as much: the shadow's alpha is its colour's alone, as
+ * CSS's is whatever the text's colour. The offset is in the node's
+ * space, so it turns and scales with it; the blur scales with it.
+ */
+export function drawTextShadows(
+  ctx: Canvas2DContext,
+  placements: readonly TextLinePlacement[],
+  state: PaintState
+): void {
+  const shadows = state.textShadows;
+  if (shadows.length === 0 || placements.length === 0) {
+    return;
+  }
+  const m = ctx.getTransform?.() ?? { a: 1, b: 0, c: 0, d: 1 };
+  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+  if (!(scale > 0)) {
+    return;
+  }
+  // Thrown along the node's x by a whole number of device pixels where x is a device row, so every glyph keeps its
+  // fraction of a pixel.
+  const along = Math.hypot(m.a, m.b);
+  const away = SHADOW_THROW / along;
+  const font = buildFontString(state);
+  const decorations = textRunDecorations(placements, state, () => canvasDecorationDevice(ctx, state, font)).map(
+    rect => ({ ...rect, color: SOLID })
+  );
+  for (let i = shadows.length - 1; i >= 0; i--) {
+    const shadow = shadows[i]!;
+    if (shadow.color.a <= 0) {
+      continue;
+    }
+    ctx.save();
+    ctx.shadowColor = colorToCss(shadow.color);
+    ctx.shadowBlur = Math.max(0, shadow.blurRadius) * scale;
+    ctx.shadowOffsetX = -m.a * away;
+    ctx.shadowOffsetY = -m.b * away;
+    ctx.translate(away + shadow.offsetX, shadow.offsetY);
+    drawTextLines(ctx, placements, font, '#000', state.letterSpacing, state.rtl, state, '#000');
+    fillTextRects(ctx, decorations);
     ctx.restore();
   }
 }
@@ -562,7 +615,9 @@ export function drawTextLines(
   color: string,
   letterSpacing = 0,
   rtl = false,
-  state?: SpanPaint
+  state?: SpanPaint,
+  /** One fill for every run, whatever its own colour: a shadow's. */
+  solid?: string
 ): void {
   if (placements.length === 0) {
     return;
@@ -590,7 +645,7 @@ export function drawTextLines(
           const span = spanOf(state, run.span);
           runCanvasStyleInto(state, span, drawStyle);
           applyCanvasTextStyle(ctx, drawStyle);
-          ctx.fillStyle = colorToCss(span?.color ?? state.textColor);
+          ctx.fillStyle = solid ?? colorToCss(span?.color ?? state.textColor);
         }
         // A piece is at one bidi level, so drawn in its own direction
         // the canvas orders its characters, and mirrors its brackets,

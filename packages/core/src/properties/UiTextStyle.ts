@@ -3,6 +3,9 @@ import { textScaleOf } from '../environment/UiTextScale';
 import { rgb8 } from './UiColor';
 import type { UiColorValue, UiFontWeight, UiTextAlign, UiTextDirection } from './UiPropertyValues';
 import type { UiNode } from '../graph/UiNode';
+import { textShadowValuesEqual, type UiTextShadow } from './UiBoxShadow';
+
+const NO_TEXT_SHADOWS: readonly UiTextShadow[] = [];
 
 /**
  * A coherent typography value.
@@ -35,6 +38,8 @@ export interface UiTextStyle {
   readonly textDecorationStyle?: UiTextDecorationStyle;
   /** The decoration lines' colour, a theme token or a colour; the text's when absent. */
   readonly textDecorationColor?: UiColorValue;
+  /** The text's shadows, as CSS's `text-shadow`; none when absent. Paint only. */
+  readonly textShadows?: readonly UiTextShadow[];
   /**
    * The language the text is in, as a BCP 47 tag (`ja`, `zh-Hans`,
    * `sr-Latn`). Absent means the page's own. It picks the glyph forms
@@ -672,6 +677,7 @@ export function textStylesEqual(a: UiTextStyle, b: UiTextStyle): boolean {
     a.textDecoration === b.textDecoration &&
     a.textDecorationStyle === b.textDecorationStyle &&
     colorValueEqual(a.textDecorationColor, b.textDecorationColor) &&
+    textShadowValuesEqual(a.textShadows ?? NO_TEXT_SHADOWS, b.textShadows ?? NO_TEXT_SHADOWS) &&
     a.lang === b.lang
   );
 }

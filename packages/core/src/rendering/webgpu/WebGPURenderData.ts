@@ -715,6 +715,8 @@ export function buildRenderList(
     paint?: SpanPaint;
     /** The request the lines were measured with, for a run's own font. */
     request?: TextMeasureRequest;
+    /** One colour for every run, whatever its own: a shadow's. */
+    solid?: string;
   }): void {
     const { lines, font, color, fontSize, originX, originY, ctm, scissor, rtl } = options;
     const opacity = options.opacity;
@@ -750,7 +752,7 @@ export function buildRenderList(
           if (paint !== undefined && spanned !== undefined) {
             const span = spanOf(paint, piece.span);
             const pieceFont = runFontString(options.request!, span);
-            const pieceColor = colorToCss(span?.color ?? paint.textColor);
+            const pieceColor = options.solid ?? colorToCss(span?.color ?? paint.textColor);
             runRequest = spanned.requestAt(piece.start);
             pushPiece(
               piece.text,
@@ -1536,6 +1538,148 @@ export function buildRenderList(
       };
 
       /**
+       * The paragraph's shadows (`textShadows`), as Canvas2D draws them
+       * (`drawTextShadows`): under the text, the last first, each the
+       * glyphs and decorations moved by its offset in the shadow's
+       * colour. A blurred one is drawn into a layer of its own and
+       * blurred as it is blended, by half its radius, as CSS blurs it.
+       */
+      const pushTextShadows = (lines: readonly TextLinePlacement[]): void => {
+        const shadows = text.textShadows;
+        if (shadows.length === 0 || lines.length === 0) {
+          return;
+        }
+        const scale = Math.sqrt(Math.abs(nodeCtm[0] * nodeCtm[3] - nodeCtm[1] * nodeCtm[2]));
+        const decorations = textRunDecorations(lines, text, decorationDevice);
+        for (let i = shadows.length - 1; i >= 0; i--) {
+          const shadow = shadows[i]!;
+          if (shadow.color.a <= 0) {
+            continue;
+          }
+          const blur = (Math.max(0, shadow.blurRadius) / 2) * scale * dpr;
+          const region = blur > 0 ? shadowRegion(lines, shadow.offsetX, shadow.offsetY, blur) : null;
+          if (blur > 0 && region === null) {
+            continue;
+          }
+          if (region !== null) {
+            closePrimitives();
+            commands.push({ kind: CommandKind.BeginLayer, scissor: null });
+          }
+          const opacity = region === null ? effectiveOpacity : 1;
+          const scissor = region === null ? textScissor : null;
+          const rounded = region === null ? contentRounded : NO_CLIP_INDEX;
+          pushGlyphs({
+            lines,
+            font,
+            color: colorToCss(shadow.color),
+            fontSize: text.fontSize,
+            measureRun,
+            rtl: text.rtl,
+            originX: offsetX + shadow.offsetX,
+            originY: offsetY + shadow.offsetY,
+            ctm: nodeCtm,
+            opacity,
+            rounded,
+            scissor,
+            paint: text.spans === undefined ? undefined : text,
+            request: measureRequest,
+            solid: colorToCss(shadow.color)
+          });
+          for (const rect of decorations) {
+            if (rect.rotation !== undefined) {
+              continue;
+            }
+            beginPrimitives(scissor);
+            pushInstance(
+              instanceData,
+              offsetX + shadow.offsetX + rect.x,
+              offsetY + shadow.offsetY + rect.y,
+              rect.width,
+              rect.height,
+              shadow.color,
+              rect.radius ?? 0,
+              opacity,
+              0,
+              PrimitiveKind.Fill,
+              nodeCtm,
+              rounded
+            );
+          }
+          if (region !== null) {
+            closePrimitives();
+            const instance = pushTextured(
+              texturedData,
+              region.x / dpr,
+              region.y / dpr,
+              region.width / dpr,
+              region.height / dpr,
+              effectiveOpacity,
+              IDENTITY,
+              contentRounded,
+              {
+                u: region.x / physicalWidth,
+                v: region.y / physicalHeight,
+                uw: region.width / physicalWidth,
+                vh: region.height / physicalHeight
+              }
+            );
+            blurs++;
+            commands.push({
+              kind: CommandKind.EndLayer,
+              instance,
+              scissor: textScissor,
+              blur,
+              grayscale: 0,
+              region
+            });
+          }
+        }
+      };
+
+      /**
+       * Where a blurred shadow of `lines` lands, in device pixels: the
+       * lines' boxes, a line's height past each end for glyphs that
+       * overhang, moved by the offset and grown by three deviations.
+       * Null when that is off the surface.
+       */
+      const shadowRegion = (
+        lines: readonly TextLinePlacement[],
+        dx: number,
+        dy: number,
+        blur: number
+      ): ScissorRect | null => {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const line of lines) {
+          const x0 = offsetX + dx + line.x - line.height;
+          const x1 = offsetX + dx + line.x + line.width + line.height;
+          const y0 = offsetY + dy + line.y - line.height / 2;
+          const y1 = offsetY + dy + line.y + line.height * 1.5;
+          for (const [px, py] of [
+            [x0, y0],
+            [x1, y0],
+            [x0, y1],
+            [x1, y1]
+          ] as const) {
+            const sx = (px * nodeCtm[0] + py * nodeCtm[2] + nodeCtm[4]) * dpr;
+            const sy = (px * nodeCtm[1] + py * nodeCtm[3] + nodeCtm[5]) * dpr;
+            minX = Math.min(minX, sx);
+            minY = Math.min(minY, sy);
+            maxX = Math.max(maxX, sx);
+            maxY = Math.max(maxY, sy);
+          }
+        }
+        const reach = Math.ceil(blur * 3) + 1;
+        const left = Math.max(0, Math.floor(minX) - reach);
+        const top = Math.max(0, Math.floor(minY) - reach);
+        const right = Math.min(physicalWidth, Math.ceil(maxX) + reach);
+        const bottom = Math.min(physicalHeight, Math.ceil(maxY) + reach);
+        return right <= left || bottom <= top ? null : { x: left, y: top, width: right - left, height: bottom - top };
+      };
+
+      /**
        * The rectangles a paragraph's runs and decorations draw as fills:
        * rounded where a run's background asks, and turned about their
        * centres for the strokes of a wavy line.
@@ -1612,6 +1756,7 @@ export function buildRenderList(
         if (editable.placeholderLines.length > 0) {
           pushTextRun(editable.placeholderLines, colorToCss(text.placeholderColor));
         } else {
+          pushTextShadows(editable.lines);
           pushTextRun(editable.lines, colorToCss(text.textColor));
           pushTextRects(textRunDecorations(editable.lines, text, decorationDevice));
         }
@@ -1675,6 +1820,7 @@ export function buildRenderList(
             }
           }
         }
+        pushTextShadows(lines);
         pushTextRun(lines, colorToCss(text.textColor));
         pushTextRects(textRunDecorations(lines, text, decorationDevice));
       }

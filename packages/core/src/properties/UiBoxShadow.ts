@@ -163,3 +163,63 @@ export function boxShadowReach(
     out.bottom = Math.max(out.bottom, grow + shadow.offsetY);
   }
 }
+
+/**
+ * One text shadow, with CSS `text-shadow` semantics: the glyphs (and
+ * their decorations) moved by the offset, blurred by `blurRadius` (a
+ * Gaussian whose standard deviation is half of it), filled in `color`,
+ * under the text. The text's own colour, and its alpha, do not reach
+ * the shadow, as in CSS. `color` may be a palette name.
+ */
+export interface UiTextShadow {
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly blurRadius: number;
+  readonly color: UiColorValue;
+}
+
+/** A text shadow, as CSS writes `text-shadow: <offsetX> <offsetY> <blurRadius> <color>`. */
+export function textShadow(offsetX: number, offsetY: number, blurRadius: number, color: UiColorValue): UiTextShadow {
+  return { offsetX, offsetY, blurRadius, color };
+}
+
+/** Two `textShadows` lists hold the same shadows, in the same order. */
+export function textShadowValuesEqual(a: readonly UiTextShadow[], b: readonly UiTextShadow[]): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (
+      x.offsetX !== y.offsetX ||
+      x.offsetY !== y.offsetY ||
+      x.blurRadius !== y.blurRadius ||
+      !colorValuesEqual(x.color, y.color)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * How far past its box a text's shadows reach on each side: its offset,
+ * and three deviations of its blur (`blurRadius` × 1.5), where a
+ * Gaussian's tail is under a percent.
+ */
+export function textShadowReach(
+  shadows: readonly UiTextShadow[],
+  into: { left: number; top: number; right: number; bottom: number }
+): void {
+  for (const shadow of shadows) {
+    const blur = Math.max(0, shadow.blurRadius) * 1.5;
+    into.left = Math.max(into.left, blur - shadow.offsetX);
+    into.right = Math.max(into.right, blur + shadow.offsetX);
+    into.top = Math.max(into.top, blur - shadow.offsetY);
+    into.bottom = Math.max(into.bottom, blur + shadow.offsetY);
+  }
+}

@@ -10,7 +10,7 @@ import { subtreeBlurOf } from '../properties/UiBlur';
 import { UiNodeType } from '../graph/UiNodeType';
 import { parseBorderStyle, type UiBorderStyle } from '../properties/UiBorderStyle';
 import { resolveBorderRadiusValue } from '../properties/UiThemeShape';
-import { shadowsOf, type UiBoxShadow } from '../properties/UiBoxShadow';
+import { shadowsOf, type UiBoxShadow, type UiTextShadow } from '../properties/UiBoxShadow';
 import type { UiTransform } from '../properties/UiTransform';
 import type { UiImage } from '../properties/UiImage';
 import { isVideoSurface, type UiVideoSurface } from '../properties/UiVideo';
@@ -132,6 +132,8 @@ export interface PaintState {
   textDecorationStyle: UiTextDecorationStyle;
   /** Their colour, resolved; undefined draws them in the text's. A run may override it. */
   textDecorationColor: UiColor | undefined;
+  /** The text's shadows (`textShadows`), colours resolved; empty for none. The first is drawn on top. */
+  textShadows: readonly PaintTextShadow[];
   textColor: UiColor;
   textAlign: TextAlign;
   verticalAlign: VerticalAlign;
@@ -168,6 +170,11 @@ export interface PaintState {
 
 /** A shadow ready to paint: a `UiBoxShadow` whose colour is resolved. */
 export interface PaintBoxShadow extends UiBoxShadow {
+  readonly color: UiColor;
+}
+
+/** A text shadow ready to paint: its colour resolved. */
+export interface PaintTextShadow extends UiTextShadow {
   readonly color: UiColor;
 }
 
@@ -362,6 +369,7 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   out.textDecoration = resolveProperty(node, UiProperties.textDecoration);
   out.textDecorationStyle = resolveProperty(node, UiProperties.textDecorationStyle);
   out.textDecorationColor = resolveColor(node, UiProperties.textDecorationColor);
+  out.textShadows = resolvePaintTextShadows(node, resolveProperty(node, UiProperties.textShadows));
   out.textColor = resolveColor(node, UiProperties.color) ?? UiBasicColors.black;
   out.textAlign = normalizeTextAlign(resolveProperty(node, UiProperties.textAlign));
   out.verticalAlign = normalizeVerticalAlign(resolveString(node, 'verticalAlign'));
@@ -469,6 +477,7 @@ function resetTextStyle(out: PaintState): void {
   out.letterSpacing = 0;
   out.wordSpacing = 0;
   out.textColor = DEFAULT_TEXT_COLOR;
+  out.textShadows = NO_TEXT_SHADOWS;
   out.textAlign = 'start';
   out.verticalAlign = 'top';
   out.textWrap = 'word';
@@ -546,6 +555,35 @@ const NO_SHADOWS: readonly PaintBoxShadow[] = [];
  * frame would allocate a shadow record per shadow on screen.
  */
 const paintShadows = new WeakMap<readonly UiBoxShadow[], { theme: unknown; shadows: readonly PaintBoxShadow[] }>();
+
+const NO_TEXT_SHADOWS: readonly PaintTextShadow[] = [];
+/** Resolved text shadows, by the list they came from; see `resolvePaintShadows`. */
+const paintTextShadows = new WeakMap<
+  readonly UiTextShadow[],
+  { theme: unknown; shadows: readonly PaintTextShadow[] }
+>();
+
+/** A `textShadows` list with its colours resolved against the node's theme, as `resolvePaintShadows`. */
+function resolvePaintTextShadows(node: UiNode, value: readonly UiTextShadow[] | undefined): readonly PaintTextShadow[] {
+  if (value === undefined || !Array.isArray(value) || value.length === 0) {
+    return NO_TEXT_SHADOWS;
+  }
+  const theme =
+    node.environment !== null ? node.environment.get(UiEnvironmentKeys.theme) : UiEnvironmentKeys.theme.defaultValue;
+  const cached = paintTextShadows.get(value);
+  if (cached !== undefined && cached.theme === theme) {
+    return cached.shadows;
+  }
+  const resolved: PaintTextShadow[] = [];
+  for (const shadow of value) {
+    const color = resolveColorValue(node, shadow.color);
+    if (color !== undefined) {
+      resolved.push({ ...shadow, color });
+    }
+  }
+  paintTextShadows.set(value, { theme, shadows: resolved });
+  return resolved;
+}
 
 function resolvePaintShadows(node: UiNode, value: unknown): readonly PaintBoxShadow[] {
   if (value === undefined || (Array.isArray(value) && value.length === 0)) {
@@ -702,6 +740,7 @@ export function createPaintState(): PaintState {
     textDecoration: 'none',
     textDecorationStyle: 'solid',
     textDecorationColor: undefined,
+    textShadows: NO_TEXT_SHADOWS,
     textColor: DEFAULT_TEXT_COLOR,
     textAlign: 'start',
     verticalAlign: 'top',

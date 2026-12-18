@@ -217,6 +217,7 @@ export type TypographyProps = PropsOf<
   | 'textDecoration'
   | 'textDecorationStyle'
   | 'textDecorationColor'
+  | 'textShadows'
   | 'lang'
 >;
 

@@ -740,6 +740,46 @@ declare const defaultSpacing: UiSpacing;
 declare const spacingSteps: readonly (keyof UiSpacing)[];
 declare function scaleSpacing(spacing: UiSpacing, factor: number): UiSpacing;
 declare function spacingEqual(a: UiSpacing, b: UiSpacing): boolean;
+interface UiBoxShadow {
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly blurRadius: number;
+  readonly spreadRadius: number;
+  readonly color: UiColorValue;
+  readonly inset?: boolean;
+}
+type UiShadowName = 'none' | 'extraSmall' | 'small' | 'medium' | 'large' | 'extraLarge';
+type UiBoxShadows = readonly UiBoxShadow[] | UiShadowName;
+declare function shadowsOf(value: unknown, scale: {
+  readonly [name: string]: readonly UiBoxShadow[];
+} | undefined): readonly UiBoxShadow[];
+declare function boxShadowValuesEqual(a: UiBoxShadows, b: UiBoxShadows): boolean;
+declare function boxShadow(offsetX: number, offsetY: number, blurRadius: number, spreadRadius: number, color: UiColorValue, inset?: boolean): UiBoxShadow;
+declare function boxShadowsEqual(a: UiBoxShadow, b: UiBoxShadow): boolean;
+declare function boxShadowArraysEqual(a: readonly UiBoxShadow[], b: readonly UiBoxShadow[]): boolean;
+declare const BOX_SHADOW_BLUR_REACH = 1.5;
+declare function fittedShadowRadius(boxRadius: number, width: number, height: number): number;
+declare function boxShadowRadius(boxRadius: number, spreadRadius: number, inset: boolean): number;
+declare function boxShadowReach(shadows: readonly UiBoxShadow[], out: {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}): void;
+interface UiTextShadow {
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly blurRadius: number;
+  readonly color: UiColorValue;
+}
+declare function textShadow(offsetX: number, offsetY: number, blurRadius: number, color: UiColorValue): UiTextShadow;
+declare function textShadowValuesEqual(a: readonly UiTextShadow[], b: readonly UiTextShadow[]): boolean;
+declare function textShadowReach(shadows: readonly UiTextShadow[], into: {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}): void;
 interface UiTextStyle {
   readonly fontFamily: string;
   readonly fontSize: number;
@@ -757,6 +797,7 @@ interface UiTextStyle {
   readonly textDecoration?: UiTextDecoration;
   readonly textDecorationStyle?: UiTextDecorationStyle;
   readonly textDecorationColor?: UiColorValue;
+  readonly textShadows?: readonly UiTextShadow[];
   readonly lang?: string;
 }
 type UiFontStyle = 'normal' | 'italic' | 'oblique';
@@ -848,32 +889,6 @@ type UiTypographyRole = keyof UiTypography | (keyof UiTypographyExtensions & str
 declare function isTypographyRole(value: unknown, scale: UiTypography): value is UiTypographyRole;
 declare const defaultTypography: UiTypography;
 declare function typographyEqual(a: UiTypography, b: UiTypography): boolean;
-interface UiBoxShadow {
-  readonly offsetX: number;
-  readonly offsetY: number;
-  readonly blurRadius: number;
-  readonly spreadRadius: number;
-  readonly color: UiColorValue;
-  readonly inset?: boolean;
-}
-type UiShadowName = 'none' | 'extraSmall' | 'small' | 'medium' | 'large' | 'extraLarge';
-type UiBoxShadows = readonly UiBoxShadow[] | UiShadowName;
-declare function shadowsOf(value: unknown, scale: {
-  readonly [name: string]: readonly UiBoxShadow[];
-} | undefined): readonly UiBoxShadow[];
-declare function boxShadowValuesEqual(a: UiBoxShadows, b: UiBoxShadows): boolean;
-declare function boxShadow(offsetX: number, offsetY: number, blurRadius: number, spreadRadius: number, color: UiColorValue, inset?: boolean): UiBoxShadow;
-declare function boxShadowsEqual(a: UiBoxShadow, b: UiBoxShadow): boolean;
-declare function boxShadowArraysEqual(a: readonly UiBoxShadow[], b: readonly UiBoxShadow[]): boolean;
-declare const BOX_SHADOW_BLUR_REACH = 1.5;
-declare function fittedShadowRadius(boxRadius: number, width: number, height: number): number;
-declare function boxShadowRadius(boxRadius: number, spreadRadius: number, inset: boolean): number;
-declare function boxShadowReach(shadows: readonly UiBoxShadow[], out: {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}): void;
 interface UiShadows {
   readonly none: readonly UiBoxShadow[];
   readonly extraSmall: readonly UiBoxShadow[];
@@ -1485,6 +1500,7 @@ declare const UiProperties: {
   readonly fontKerning: UiPropertyDefinition<UiFontKerning>;
   readonly textDecoration: UiPropertyDefinition<UiTextDecoration>;
   readonly textDecorationStyle: UiPropertyDefinition<UiTextDecorationStyle>;
+  readonly textShadows: UiPropertyDefinition<readonly UiTextShadow[]>;
   readonly textDecorationColor: UiPropertyDefinition<UiColorValue | undefined>;
   readonly lang: UiPropertyDefinition<string | undefined>;
   readonly spans: UiPropertyDefinition<readonly UiTextSpan[] | undefined>;
@@ -1633,7 +1649,7 @@ type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'placementFallbacks' | 'anchorOffset' | 'anchorWidth'>;
 type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'surfaceHover' | 'surfaceHoverOverlay'>;
-type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'lang'>;
+type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'textShadows' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'inert' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
 type EnvironmentProps = PropsOf<'theme' | 'pointer' | 'textScale' | 'textStyle' | 'contentColor' | 'containerSize' | 'insets' | 'provide' | 'fitTextScope'>;
@@ -1939,7 +1955,7 @@ declare function selectableTextNodes(root: UiNode): UiNode[];
 declare const DEFAULT_LINE_HEIGHT_FACTOR = 1.2;
 declare const LINE_HEIGHT_NORMAL = -1;
 declare function isNormalLineHeight(value: unknown): boolean;
-type TextAlign = 'start' | 'end' | 'left' | 'center' | 'right';
+type TextAlign = 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
 type VerticalAlign = 'top' | 'middle' | 'bottom';
 type ObjectFit = 'fill' | 'cover' | 'contain' | 'none';
 interface PaintState {
@@ -1978,6 +1994,7 @@ interface PaintState {
   textDecoration: UiTextDecoration;
   textDecorationStyle: UiTextDecorationStyle;
   textDecorationColor: UiColor | undefined;
+  textShadows: readonly PaintTextShadow[];
   textColor: UiColor;
   textAlign: TextAlign;
   verticalAlign: VerticalAlign;
@@ -1995,6 +2012,9 @@ interface PaintState {
   caretColor: UiColor;
 }
 interface PaintBoxShadow extends UiBoxShadow {
+  readonly color: UiColor;
+}
+interface PaintTextShadow extends UiTextShadow {
   readonly color: UiColor;
 }
 interface PaintTextSpan extends UiTextMetrics {
@@ -5531,6 +5551,9 @@ export {
   textRunOfRecordId,
   TextRunRect,
   textRuns,
+  textShadow,
+  textShadowReach,
+  textShadowValuesEqual,
   textSpansEqual,
   textStylesEqual,
   TEXTURED_STRIDE_BYTES,
@@ -5695,6 +5718,7 @@ export {
   UiTextMetrics,
   UiTextPosition,
   UiTextRange,
+  UiTextShadow,
   UiTextSpan,
   UiTextStyle,
   UiTheme,
@@ -6644,6 +6668,9 @@ import {
   textRunOfRecordId,
   TextRunRect,
   textRuns,
+  textShadow,
+  textShadowReach,
+  textShadowValuesEqual,
   textSpansEqual,
   textStylesEqual,
   TEXTURED_STRIDE_BYTES,
@@ -6808,6 +6835,7 @@ import {
   UiTextMetrics,
   UiTextPosition,
   UiTextRange,
+  UiTextShadow,
   UiTextSpan,
   UiTextStyle,
   UiTheme,
@@ -7387,6 +7415,9 @@ export {
   textRunDecorations,
   textRunOfRecordId,
   textRuns,
+  textShadow,
+  textShadowReach,
+  textShadowValuesEqual,
   textSpansEqual,
   textStylesEqual,
   TEXTURED_STRIDE_BYTES,
@@ -7935,6 +7966,7 @@ export {
   UiTextMetrics,
   UiTextOverflowValue,
   UiTextRange,
+  UiTextShadow,
   UiTextSpan,
   UiTextStyle,
   UiTextWrapValue,
@@ -9251,7 +9283,7 @@ type UiOverflow = 'visible' | 'hidden' | 'scroll' | 'auto';
 type UiPlacement = 'over' | 'top' | 'top-start' | 'top-end' | 'bottom' | 'bottom-start' | 'bottom-end' | 'left' | 'left-start' | 'left-end' | 'right' | 'right-start' | 'right-end';
 type UiTextWrapValue = 'word' | 'char' | 'none' | 'break-word' | 'anywhere';
 type UiTextOverflowValue = 'clip' | 'ellipsis';
-type UiTextAlign = 'start' | 'end' | 'left' | 'center' | 'right';
+type UiTextAlign = 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
 type UiTextDirection = 'ltr' | 'rtl';
 type UiVerticalAlign = 'top' | 'middle' | 'bottom';
 type UiObjectFit = 'fill' | 'cover' | 'contain' | 'none';

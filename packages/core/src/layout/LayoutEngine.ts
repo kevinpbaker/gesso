@@ -19,8 +19,14 @@ import {
   parseCrossAxisAlignment,
   parseMainAxisAlignment
 } from './Alignment';
-import { resolveString } from '../properties/UiPropertyResolver';
-import { boxShadowReach, shadowsOf, type UiBoxShadow } from '../properties/UiBoxShadow';
+import { resolvePropertyByName, resolveString } from '../properties/UiPropertyResolver';
+import {
+  boxShadowReach,
+  shadowsOf,
+  textShadowReach,
+  type UiBoxShadow,
+  type UiTextShadow
+} from '../properties/UiBoxShadow';
 import { parseTransform, turnBox, turnsInDepth } from '../properties/UiTransform';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import { isPercentLength, resolveLength } from './UiLength';
@@ -500,9 +506,16 @@ function readPaintReach(node: UiNode, rec: LayoutRecord): boolean {
   // A subtree blurred (`blur` on anything but a \`paint\` element) spreads past what it paints by three deviations,
   // where a Gaussian's tail is under a percent: its shadows too.
   const blur = node.type === UiNodeType.Paint ? 0 : subtreeBlurOf(node);
-  if ((Array.isArray(shadows) && shadows.length > 0) || blur > 0) {
+  // Text's shadows (`textShadows`, inherited) reach past its box as a box's do.
+  const textShadows =
+    node.type === UiNodeType.Text || node.type === UiNodeType.Button || node.type === UiNodeType.EditableText
+      ? resolvePropertyByName<readonly UiTextShadow[]>(node, 'textShadows')
+      : undefined;
+  const shadowed = textShadows !== undefined && textShadows.length > 0;
+  if ((Array.isArray(shadows) && shadows.length > 0) || blur > 0 || shadowed) {
     reachScratch.left = reachScratch.top = reachScratch.right = reachScratch.bottom = 0;
     if (Array.isArray(shadows) && shadows.length > 0) boxShadowReach(shadows, reachScratch);
+    if (shadowed) textShadowReach(textShadows, reachScratch);
     left = reachOf(reachScratch.left + 3 * blur);
     top = reachOf(reachScratch.top + 3 * blur);
     right = reachOf(reachScratch.right + 3 * blur);

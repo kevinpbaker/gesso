@@ -27,6 +27,7 @@ import {
   clipToBox,
   drawText,
   drawTextLines,
+  drawTextShadows,
   ellipsisClip,
   fillTextRects,
   layoutTextLines,
@@ -4801,7 +4802,12 @@ export class Canvas2DRenderer implements UiRenderer {
         return;
       }
       // Inside a kept subtree the text is kept with it, once.
-      if (this.rasterDepth === 0 && this.textCache?.draw(ctx, node, this.contentBox, paint, context.text) === true) {
+      // Text with shadows is drawn each time: they reach past the box the cache keeps.
+      if (
+        this.rasterDepth === 0 &&
+        paint.textShadows.length === 0 &&
+        this.textCache?.draw(ctx, node, this.contentBox, paint, context.text) === true
+      ) {
         return;
       }
       drawText(ctx, this.contentBox, paint, context.text);
@@ -4840,6 +4846,7 @@ export class Canvas2DRenderer implements UiRenderer {
         ctx.fillRect(box.x, box.y, box.width, box.height);
       }
     }
+    drawTextShadows(ctx, lines, paint);
     drawTextLines(
       ctx,
       lines,
@@ -4899,6 +4906,7 @@ export class Canvas2DRenderer implements UiRenderer {
       // `paint` last: that is what turns this into a run-by-run draw
       // for a field that was given runs, and changes nothing for one
       // that was not.
+      drawTextShadows(ctx, layout.lines, paint);
       drawTextLines(
         ctx,
         layout.lines,
