@@ -417,6 +417,11 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Text',
     note: "The decoration lines' colour, a theme token or a colour; unset, the text's. Paint only."
   },
+  textShadows: {
+    group: 'Text',
+    note: "CSS `text-shadow`s: the glyphs and their decorations moved by the offset, blurred and filled in the shadow's colour, under the text, the first on top. A shadow's alpha is its colour's alone. Inherited, as in CSS. Paint only.",
+    defaultValue: 'none'
+  },
   lang: {
     group: 'Text',
     note: "The text's language, a BCP 47 tag; unset is the page's. Picks per-language glyph forms where the canvas can, and reaches the editing field and the semantics mirror."
