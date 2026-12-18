@@ -1,7 +1,7 @@
 import { UiNodeType } from '../../graph/UiNodeType';
 import { snapBorderWidth, snapBox, snapsUnder, type SnapBox } from '../PixelSnap';
 import { snapScroll } from '../ScrollSnap';
-import { clipBorder, overflowClip } from '../OverflowClip';
+import { clipBorder, overflowClip, type OverflowClip } from '../OverflowClip';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
@@ -57,6 +57,16 @@ import { ScaledImageCache } from '../ScaledImageCache';
 import { paintPictures, pictureScale } from '../PaintPicture';
 import type { PaintContext2D } from '../PaintTarget';
 import { PreciseContext } from './PreciseContext';
+import {
+  canvasLike,
+  clipsHard,
+  closeCoveredClip,
+  openCoveredClip,
+  pixelContext,
+  type CoveredClip,
+  type CoveredClipScratch,
+  type PixelContext
+} from './CoveredClip';
 import { offscreenLayerCanvas, placeLayer, SCROLL_LAYER_OVERSCAN, ScrollLayerCache } from './ScrollLayers';
 import { TextRasterCache } from './TextRasterCache';
 import { ChildIndex, indexRange } from '../ChildIndex';
@@ -388,6 +398,10 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly groups: GroupLayer[] = [];
   /** How many groups the walk is inside. */
   private groupDepth = 0;
+  /** Whether the frame's canvas, and the renderer's own, cut a clip's curve hard; unasked until a rounded clip needs to know. */
+  private hardFrameClips: boolean | undefined;
+  private hardLayerClips: boolean | undefined;
+  private readonly coveredScratch: CoveredClipScratch = { before: null, coverage: null, shape: null };
   /**
    * How many surface contents the walk is inside, walked for their
    * layers alone under a clip that lets nothing through (see
@@ -1720,6 +1734,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // turns stops culling below it.
     const mapped = cull && (paint.hasTransform || sticky) && this.pushMappedCull(rec, paint, sticky);
     const cullChildren = cull && (mapped || (!paint.hasTransform && !sticky));
+    let covered: CoveredClip | null = null;
     if (rec.clips) {
       // overflow hidden/scroll/auto and ScrollView: children and the
       // node's own text are clipped to the box (following its corner
@@ -1733,7 +1748,13 @@ export class Canvas2DRenderer implements UiRenderer {
       const box = this.snappedBox(draw, rec);
       const width = box === this.snapped ? snapBorderWidth(paint.borderWidth, this.snapScale) : paint.borderWidth;
       const clip = overflowClip(box, paint.borderRadius, clipBorder(node, paint, width));
-      if (!borderRadiusIsZero(clip.radius)) {
+      // Where this canvas would cut a curve hard, the rectangle clips and
+      // the corners are blended afterwards (`CoveredClip.ts`).
+      covered = borderRadiusIsZero(clip.radius) || this.unseenDepth > 0 ? null : this.openCovered(draw, clip);
+      if (covered !== null) {
+        draw.beginPath();
+        draw.rect(clip.x, clip.y, clip.width, clip.height);
+      } else if (!borderRadiusIsZero(clip.radius)) {
         traceRoundedRect(draw, clip.x, clip.y, clip.width, clip.height, clip.radius);
       } else {
         draw.beginPath();
@@ -1882,6 +1903,10 @@ export class Canvas2DRenderer implements UiRenderer {
 
     if (rec.clips) {
       draw.restore();
+      if (covered !== null) {
+        // Before anything outside the clip is drawn over the corners.
+        this.closeCovered(draw, covered);
+      }
     }
     if (decorations !== null && hasDecorationPhase(decorations, true)) {
       // Same argument as the text pass above: the lifted pass and the
@@ -4072,6 +4097,49 @@ export class Canvas2DRenderer implements UiRenderer {
    * layer should take on; the group then multiplies its opacity into
    * each draw, as before.
    */
+  /**
+   * Opens a rounded clip whose corners are blended by hand, where the
+   * context `draw` is drawn into would cut them hard; null where it
+   * would not, or where this cannot be done (`CoveredClip.ts`).
+   */
+  private openCovered(draw: Canvas2DContext, clip: OverflowClip): CoveredClip | null {
+    const raw = pixelContext(draw instanceof PreciseContext ? draw.drawingInto : draw);
+    const m = raw === null ? undefined : draw.getTransform?.();
+    return m === undefined || !this.clipsHardOn(raw!) ? null : openCoveredClip(raw!, m, clip);
+  }
+
+  private closeCovered(draw: Canvas2DContext, covered: CoveredClip): void {
+    const raw = pixelContext(draw instanceof PreciseContext ? draw.drawingInto : draw);
+    if (raw !== null) {
+      closeCoveredClip(raw, covered, this.coveredScratch, (width, height) => this.pixelCanvas(width, height));
+    }
+  }
+
+  /**
+   * Whether `raw` cuts a clip's curve hard, asked once of each kind of
+   * canvas: the frame's, and the ones the renderer makes for itself.
+   */
+  private clipsHardOn(raw: PixelContext): boolean {
+    if (raw.canvas === (this.surface.host as unknown)) {
+      if (this.hardFrameClips === undefined) {
+        const probe = canvasLike(this.surface.host)?.getContext('2d') as unknown as Canvas2DContext | null | undefined;
+        this.hardFrameClips = clipsHard(probe === undefined || probe === null ? null : pixelContext(probe));
+      }
+      return this.hardFrameClips;
+    }
+    if (this.hardLayerClips === undefined) {
+      this.hardLayerClips = clipsHard(this.pixelCanvas(8, 8));
+    }
+    return this.hardLayerClips;
+  }
+
+  /** A canvas of the renderer's own, as its layers are made, with the pixel calls; null where there is none. */
+  private pixelCanvas(width: number, height: number): PixelContext | null {
+    const host = (this.options.createLayerCanvas ?? offscreenLayerCanvas)(width, height);
+    const ctx = host?.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null | undefined;
+    return ctx === undefined || ctx === null ? null : pixelContext(ctx);
+  }
+
   private groupLayer(ctx: Canvas2DContext): GroupLayer | null {
     if (ctx.getTransform === undefined) {
       return null;

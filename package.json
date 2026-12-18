@@ -37,6 +37,7 @@
     "check:a11y:update": "node scripts/check-a11y-tree.ts --update",
     "check:rest": "node scripts/check-rest-across-worker.ts",
     "check:touch": "node scripts/check-touch-scroll.ts",
+    "check:clip-edges": "node scripts/check-clip-edges.ts",
     "check:islands": "node scripts/check-dom-islands.ts",
     "check:browsers": "node scripts/check-browsers.ts",
     "eval:agents": "node scripts/eval-agents.ts",

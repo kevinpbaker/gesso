@@ -306,6 +306,28 @@ jobs:
         env:
           CHROME_BIN: google-chrome
 
+  clip-edges:
+    name: a rounded overflow clip's edge is as smooth as a filled box's
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Chrome cuts a canvas clip's curve hard wherever the CPU draws the
+      # canvas, which on a runner with no GPU is every canvas, the frame
+      # included. The renderer blends the corners of a rounded overflow
+      # clip by hand there (`CoveredClip.ts`); this compares the edge it
+      # leaves with a filled rounded box's, pixel by pixel.
+      - name: Clip edges
+        run: pnpm check:clip-edges
+        env:
+          CHROME_BIN: google-chrome
+
   islands:
     name: native fields over the canvas are what a password manager reads
     runs-on: ubuntu-latest

@@ -148,8 +148,10 @@ is happens before either of them:
 - **One clipping rule.** A node's own shadows, background, image, border
   and scrollbars are painted outside its clip; its children and its own
   text are clipped by it. Rounded clipping applies on both, including a
-  rounded box inside another. Borders sit inside the box, as CSS draws
-  them. Images clip to their box under `cover` and `none`.
+  rounded box inside another, and its curve is antialiased on both, as
+  a filled rounded box's is (see [Rounded clip edges](#rounded-clip-edges)).
+  Borders sit inside the box, as CSS draws them. Images clip to their
+  box under `cover` and `none`.
 
 The consequence is where parity bugs live: the only place the two
 diverge is the traversal that turns records into draws, so a difference
@@ -228,6 +230,35 @@ looking for a difference will otherwise assume one:
   before the call reaches the canvas, so what the canvas is given is the
   small number the two cancel to. Below a million pixels it changes
   nothing.
+
+## Rounded clip edges
+
+A box with `borderRadius` and `overflow` `hidden` or `scroll` cuts its
+children along its rounded inner edge. WebGPU works out each pixel's
+coverage of that edge in the shader. Canvas2D asks the canvas's own
+`clip()`, and whether that is antialiased is up to the browser: WebKit's
+is, and so is Chrome's on a canvas the GPU draws. Chrome cuts the curve
+hard on a canvas the CPU draws: the tiles, kept rasters, opacity groups
+and scroll layers the renderer makes for itself, and the frame itself
+where Chrome has no GPU, as in headless Chrome rendering an agent's
+picture. There a circle cut from a red child came out a staircase, 2
+colours on its edge beside the 164 of the same circle filled.
+
+The renderer asks each kind of canvas once, by clipping a small circle
+and reading it back. Where the answer is a hard edge, it clips the
+children by the rectangle and blends the four corners afterwards: each
+corner's pixels are read before the children draw, and once they have
+drawn, the corner becomes the children through the clip's coverage plus
+what was there before through the rest. The coverage is the canvas's own
+antialiased fill of the rounded path, so the cut edge lands on the same
+pixels as the box's background. Where the canvas clips smoothly already,
+nothing changes.
+
+The cost follows the corners, not the box: four reads, four writes and a
+few small draws per rounded clip, about 0.1 ms in headless Chrome for a
+12 px corner at 2x. A box turned by a transform, a canvas a cross-origin
+image has tainted, and a display list are still clipped hard.
+`pnpm check:clip-edges` compares the two circles in Chrome.
 
 ## Subpixel text
 

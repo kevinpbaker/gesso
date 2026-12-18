@@ -3883,6 +3883,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private boundaryLiftedDrawn;
   private readonly groups;
   private groupDepth;
+  private hardFrameClips;
+  private hardLayerClips;
+  private readonly coveredScratch;
   private unseenDepth;
   private readonly scrollLayersOn;
   private readonly overscan;
@@ -4050,6 +4053,10 @@ declare class Canvas2DRenderer implements UiRenderer {
   private orderLayers;
   private keptPainter;
   private keptBandPainter;
+  private openCovered;
+  private closeCovered;
+  private clipsHardOn;
+  private pixelCanvas;
   private groupLayer;
   private renderChildren;
   private renderLifted;
