@@ -1003,9 +1003,9 @@ export const UiProperties = {
 
   /**
    * How the border is drawn: `solid` (the default) or `dashed`, as CSS's
-   * `border-style`. Dashes run along the border's middle, round its
-   * corners too, each dash and gap three border widths, fitted so a
-   * whole number of them goes round. See `borderDashes`. One edge
+   * `border-style`, dashed where Chrome dashes it: round a box with a
+   * rounded corner on one closed path, corners too (`borderDashes`); on
+   * a square box each side on its own (`squareBorderDashes`). One edge
    * dashed or dotted (CSS `border-bottom: 1px dotted`) is the
    * `borders()` modifier's `style`.
    */

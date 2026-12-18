@@ -409,10 +409,14 @@ describe('buildRenderList transforms', () => {
       { length: list.instanceData.length / INSTANCE_STRIDE_FLOATS },
       (_, at) => at * INSTANCE_STRIDE_FLOATS
     );
-    const [dashed, solid] = borders.map(at => [list.instanceData[at + 20]!, list.instanceData[at + 21]!]);
-    expect(dashed![0]).toBeCloseTo(3, 0);
-    expect(dashed![1]).toBe(dashed![0]);
-    expect(solid).toEqual([0, 0]);
+    const [dashed, solid] = borders.map(at => Array.from(list.instanceData.subarray(at + 20, at + 24)));
+    // Chrome's dash of three and gap of about two, the path's inset and the corners' measure (`borderDashes`).
+    expect(dashed![0]).toBe(3);
+    expect(dashed![1]).toBeCloseTo(2, 1);
+    expect(dashed![2]).toBe(0);
+    expect(dashed![3]).toBeGreaterThan(0.99);
+    expect(dashed![3]).toBeLessThan(1);
+    expect(solid).toEqual([0, 0, 0, 0]);
   });
 
   it('encodes a scale transform', () => {

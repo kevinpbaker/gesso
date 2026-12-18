@@ -100,7 +100,7 @@ import {
   type TurnStrip,
   type UiTransform
 } from '../../properties/UiTransform';
-import { borderDashes } from '../../properties/UiBorderStyle';
+import { type BorderDashes, borderDashes, squareBorderDashes } from '../../properties/UiBorderStyle';
 import type { LayerCanvasFactory, LayerPlacement, LayerRect, ScrollLayer, ScrollLayerStats } from './ScrollLayers';
 
 export interface Canvas2DRendererOptions {
@@ -4590,14 +4590,19 @@ export class Canvas2DRenderer implements UiRenderer {
     // outline painted into a scroll layer on the frame it changed kept a
     // corner 17 levels off what a whole frame drew.
     ctx.lineJoin = rounded ? 'round' : 'miter';
-    // Dashed: along the centre line from where the top edge leaves the top-left corner, clockwise, which is where
-    // both paths below start, a whole number of dashes round (`borderDashes`), as WebGPU's band draws them.
-    const dashes =
-      paint.borderStyle === 'dashed'
-        ? borderDashes(rec.width, rec.height, fitBorderRadius(paint.borderRadius, rec.width, rec.height), borderWidth)
-        : null;
-    if (dashes !== null) {
-      ctx.setLineDash?.([dashes.dash, dashes.gap]);
+    if (paint.borderStyle === 'dashed') {
+      const scale = rec === this.snapped ? this.snapScale : this.surface.dpr;
+      if (rounded) {
+        const outer = fitBorderRadius(paint.borderRadius, rec.width, rec.height);
+        const dashes = borderDashes(rec.width, rec.height, outer, borderWidth, scale);
+        if (dashes !== null) {
+          this.paintDashedRoundedBorder(ctx, rec, outer, borderWidth, dashes);
+          return;
+        }
+      } else {
+        this.paintDashedSquareBorder(ctx, rec, borderWidth, scale, ctx.strokeStyle);
+        return;
+      }
     }
     if (rounded) {
       // The stroke's centre line: every corner pulled in by half the
@@ -4608,8 +4613,64 @@ export class Canvas2DRenderer implements UiRenderer {
     } else {
       ctx.strokeRect(x, y, width, height);
     }
-    if (dashes !== null) {
-      ctx.setLineDash?.([]);
+  }
+
+  /**
+   * A dashed border with a rounded corner, as Chrome draws it: one
+   * closed path, `dashes.inset` in from the outer edge, dashed from where
+   * the top edge leaves the top-left corner (`borderDashes`). When the
+   * inset is not half the width (an odd number of device pixels), the
+   * stroke is as wide as reaches the inner edge from the path and is cut
+   * at the outer edge, as Chrome's is.
+   */
+  private paintDashedRoundedBorder(
+    ctx: Canvas2DContext,
+    rec: SnapBox,
+    outer: UiBorderRadius,
+    borderWidth: number,
+    dashes: BorderDashes
+  ): void {
+    const inset = dashes.inset;
+    const reach = borderWidth - inset;
+    const cut = reach * 2 > borderWidth + 1e-6;
+    ctx.save();
+    if (cut) {
+      traceRoundedRect(ctx, rec.x, rec.y, rec.width, rec.height, outer);
+      ctx.clip();
+    }
+    ctx.lineWidth = reach * 2;
+    ctx.lineJoin = 'round';
+    ctx.setLineDash?.([dashes.dash, dashes.gap]);
+    traceRoundedRect(
+      ctx,
+      rec.x + inset,
+      rec.y + inset,
+      Math.max(0, rec.width - 2 * inset),
+      Math.max(0, rec.height - 2 * inset),
+      offsetBorderRadius(outer, -inset)
+    );
+    ctx.stroke();
+    ctx.setLineDash?.([]);
+    ctx.restore();
+  }
+
+  /**
+   * A dashed border on a box with square corners, as Chrome draws it:
+   * each side on its own, its whole length, corners included, dashed as
+   * one edge is (`edgeDashes`). The left and right sides leave out the
+   * corner squares the top and bottom have drawn, so no corner is drawn
+   * twice.
+   */
+  private paintDashedSquareBorder(
+    ctx: Canvas2DContext,
+    rec: SnapBox,
+    borderWidth: number,
+    scale: number,
+    color: Canvas2DContext['strokeStyle']
+  ): void {
+    ctx.fillStyle = color;
+    for (const piece of squareBorderDashes(rec.width, rec.height, borderWidth, scale)) {
+      ctx.fillRect(rec.x + piece.x, rec.y + piece.y, piece.width, piece.height);
     }
   }
 

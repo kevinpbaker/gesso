@@ -45,7 +45,7 @@ import { gradientPaint, MAX_GRADIENT_STOPS, type ResolvedGradient } from '../../
 import { BOX_SHADOW_BLUR_REACH } from '../../properties/UiBoxShadow';
 import type { PaintState } from '../PaintState';
 import { normalizeColor } from '../../properties/UiColor';
-import { borderDashes } from '../../properties/UiBorderStyle';
+import { borderDashes, squareBorderDashes } from '../../properties/UiBorderStyle';
 import {
   flatTurn,
   turnStrips,
@@ -94,8 +94,10 @@ import { indexRange, type ChildIndex } from '../ChildIndex';
  * offset and spread, with the box's own radius last. An inset shadow's
  * rectangle is the box, and the hole it is cast from is the box moved
  * by the offset and shrunk by the spread, with the hole's radius last.
- * A dashed border writes its dash and gap in the first two (`borderDashes`);
- * every other instance writes zeros there.
+ * A dashed border writes its dash, its gap, its dash path's inset and its
+ * corners' measured-to-true arc ratio in the four (`borderDashes`), the
+ * ratio repeated in the last four, which a border does not read; every
+ * other instance writes zeros there.
  */
 export const INSTANCE_STRIDE_FLOATS = 32;
 export const INSTANCE_STRIDE_BYTES = INSTANCE_STRIDE_FLOATS * 4;
@@ -1310,11 +1312,32 @@ export function buildRenderList(
     if (paint.borderWidth > 0 && paint.borderColor !== undefined) {
       const color = parseColor(paint.borderColor);
       const borderWidth = snapped ? snapBorderWidth(paint.borderWidth, dpr) : paint.borderWidth;
-      const dashes =
-        paint.borderStyle === 'dashed'
-          ? borderDashes(box.width, box.height, fitBorderRadius(paint.borderRadius, box.width, box.height), borderWidth)
-          : null;
-      if (color !== undefined) {
+      const corners = fitBorderRadius(paint.borderRadius, box.width, box.height);
+      const dashed = paint.borderStyle === 'dashed';
+      // Device pixels to a unit here, which Chrome fits a dashed border's dashes in.
+      const deviceScale = dpr * Math.hypot(nodeCtm[0], nodeCtm[1]);
+      const square = borderRadiusIsZero(corners);
+      const dashes = dashed && !square ? borderDashes(box.width, box.height, corners, borderWidth, deviceScale) : null;
+      if (color !== undefined && dashed && square) {
+        // Each side on its own, as Chrome dashes a square box (`squareBorderDashes`): its dashes as fills.
+        beginPrimitives(ownScissor);
+        for (const piece of squareBorderDashes(box.width, box.height, borderWidth, deviceScale)) {
+          pushInstance(
+            instanceData,
+            box.x + piece.x,
+            box.y + piece.y,
+            piece.width,
+            piece.height,
+            color,
+            0,
+            effectiveOpacity,
+            0,
+            PrimitiveKind.Fill,
+            nodeCtm,
+            ownRounded
+          );
+        }
+      } else if (color !== undefined) {
         beginPrimitives(ownScissor);
         pushInstance(
           instanceData,
@@ -1323,16 +1346,19 @@ export function buildRenderList(
           box.width,
           box.height,
           color,
-          fitBorderRadius(paint.borderRadius, box.width, box.height),
+          corners,
           effectiveOpacity,
           borderWidth,
           PrimitiveKind.Border,
           nodeCtm,
           ownRounded,
           NO_GRADIENT_INDEX,
-          // A dashed border's dash and gap, in the shadow's slots a border leaves empty (`borderDashes`).
+          // A dashed border's dash, gap, the dash path's inset and its corners' measure, in the shadow's slots a
+          // border leaves empty (`borderDashes`).
           dashes?.dash ?? 0,
-          dashes?.gap ?? 0
+          dashes?.gap ?? 0,
+          dashes?.inset ?? 0,
+          dashes?.arcRatio ?? 0
         );
       }
     }

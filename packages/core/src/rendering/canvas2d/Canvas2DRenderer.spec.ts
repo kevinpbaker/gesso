@@ -583,8 +583,31 @@ describe('Canvas2DRenderer transforms', () => {
     h.render(root);
     const dashes = callArgs(h.context, 'setLineDash');
     expect(dashes).toHaveLength(2);
-    expect((dashes[0]![0] as number[])[0]).toBeCloseTo(3, 0);
+    // Chrome's dash of three and gap of about two (`borderDashes`).
+    expect((dashes[0]![0] as number[])[0]).toBe(3);
+    expect((dashes[0]![0] as number[])[1]).toBeCloseTo(2, 1);
     expect(dashes[1]).toEqual([[]]);
+  });
+
+  it('dashes a square box side by side, as fills, with no line dash', () => {
+    const h = new RenderHarness();
+    const root = h.createNode('app', UiNodeType.Column);
+    h.append(
+      root,
+      box(h, 'zone', {
+        width: 200,
+        height: 80,
+        borderWidth: 1,
+        borderColor: '#999',
+        borderStyle: 'dashed'
+      })
+    );
+    h.layout(root);
+    h.render(root);
+    expect(callArgs(h.context, 'setLineDash')).toHaveLength(0);
+    // 40 dashes along the top and as many along the bottom (`squareBorderDashes`), and the sides'.
+    const thin = callArgs(h.context, 'fillRect').filter(args => args[3] === 1 && args[2] === 3);
+    expect(thin).toHaveLength(80);
   });
 
   it('composes nested transforms', () => {
