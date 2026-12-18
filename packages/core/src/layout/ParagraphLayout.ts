@@ -6,9 +6,10 @@ import type {
   TextLineRun,
   TextMeasureRequest,
   TextRunMeasurer,
+  TextRunSpan,
   TextWrap
 } from './TextMeasurer';
-import { spannedRunsFor } from './TextMeasurer';
+import { spanListKey, spannedRunsFor, spannedRunsOver, spansKey } from './TextMeasurer';
 import { clusterBoundaries, IDEOGRAPHIC_SPACE, segmentParagraph } from './LineBreaks';
 import type { TextSegment } from './LineBreaks';
 import { nextGraphemeEnd } from '../editing/TextBoundaries';
@@ -111,8 +112,11 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
         ? normalLineHeight(runs.fontMetrics(request))
         : fontSize * DEFAULT_LINE_HEIGHT_FACTOR;
   const spanned = fontSize > 0 ? spannedRunsFor(request, runs) : undefined;
-  const box = lineBox(request, runs, spanned, requestedLineHeight, fontSize > 0);
-  const lineHeight = box.height;
+  // Runs out of order, which the request rules out, are measured where
+  // they are, as they always were; see `HardLineRuns`.
+  const spans = spanned === undefined ? undefined : spanned.spans;
+  const memo = spans === undefined || inOrder(spans) ? hardLinesFor(runs) : undefined;
+  const style = memo === undefined ? '' : styleKey(request);
   const wrap: TextWrap = request.wrap ?? 'word';
   const maxWidth = request.maxWidth !== undefined && request.maxWidth >= 0 ? request.maxWidth : Infinity;
   const text = request.text;
@@ -124,16 +128,27 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
   // Split into paragraphs and segment each, so the widest segment is
   // known before any line is broken: it is the floor of the box, and
   // the width the lines wrap against.
-  // Without runs a hard line's widths depend on its own text and the
-  // font alone, not on where it sits, so each one is remembered on its
-  // own: a keystroke in a 5,000-line field re-segments and re-breaks the
-  // one line it changed instead of all of them (19 ms a keystroke before,
-  // in node with the cheapest measurer there is). With runs, widths are
-  // asked for by offsets into the whole text, so those take the path
-  // they always took.
-  const memo = spanned === undefined ? hardLinesFor(runs) : undefined;
-  const style = memo === undefined ? '' : styleKey(request);
-  const paragraphs: { start: number; text: string; segments: TextSegment[]; whole: number; cached?: HardLine }[] = [];
+  // A hard line's widths depend on its own text, the font, and the runs
+  // over it, not on where it sits, so each one is remembered on its own:
+  // a keystroke in a 5,000-line field re-segments and re-breaks the one
+  // line it changed instead of all of them (19 ms a keystroke before, in
+  // node with the cheapest measurer there is). A line with runs is
+  // remembered with them counted from its own start, and measured by
+  // them alone (`HardLineRuns`).
+  const plain: HardLineRuns = { shift: 0, first: 0, last: 0, key: undefined, measure, spanned: undefined };
+  const oneHardLine = spans !== undefined && !text.includes('\n');
+  // Its box is kept with its one line, once that is found; see `keptLineBox`.
+  const unkept =
+    oneHardLine && memo !== undefined ? undefined : lineBox(request, runs, spanned, requestedLineHeight, fontSize > 0);
+  let spanCursor = 0;
+  const paragraphs: {
+    start: number;
+    text: string;
+    segments: TextSegment[];
+    whole: number;
+    cached?: HardLine;
+    own?: HardLineRuns;
+  }[] = [];
   let maxContentWidth = 0;
   let minContentWidth = 0;
   let paragraphStart = 0;
@@ -144,13 +159,36 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
     }
     const paragraph = text.slice(paragraphStart, paragraphEnd);
     if (memo !== undefined) {
-      const cached = hardLine(memo, style, paragraph, wrap, measure);
+      let own = plain;
+      if (spans !== undefined) {
+        if (oneHardLine) {
+          own = { shift: 0, first: 0, last: spans.length, key: spansKey(spans), measure: undefined, spanned };
+        } else {
+          while (spanCursor < spans.length && spans[spanCursor].end <= paragraphStart) {
+            spanCursor++;
+          }
+          let last = spanCursor;
+          while (last < spans.length && spans[last].start < paragraphEnd) {
+            last++;
+          }
+          own = {
+            shift: paragraphStart,
+            first: spanCursor,
+            last,
+            key: spanListKey(spans, spanCursor, last, paragraphStart),
+            measure: undefined,
+            spanned: undefined
+          };
+        }
+      }
+      const cached = hardLine(memo, style, paragraph, wrap, own, request, runs);
       paragraphs.push({
         start: paragraphStart,
         text: paragraph,
         segments: cached.segments,
         whole: cached.maxContentWidth,
-        cached
+        cached,
+        own
       });
       maxContentWidth = Math.max(maxContentWidth, cached.maxContentWidth);
       minContentWidth = Math.max(minContentWidth, cached.minContentWidth);
@@ -166,6 +204,8 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
     }
     paragraphStart = paragraphEnd + 1;
   }
+  const box = unkept ?? keptLineBox(paragraphs[0].cached!, request, runs, spanned!, requestedLineHeight);
+  const lineHeight = box.height;
   const available = request.exactWidth === true ? maxWidth : Math.max(maxWidth, minContentWidth);
   const unwrapped = wrap === 'none' || !isFinite(available);
 
@@ -183,25 +223,23 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
       // the line's own start, and moved to where the line sits in this
       // text. At the start of it the lines are handed out as they are:
       // a paragraph's lines are never written to.
+      // A line with runs moves its runs too, and their `span` from the
+      // line's first run to the request's.
       const cached = paragraph.cached;
+      const own = paragraph.own!;
       const relative = unwrapped
-        ? (cached.unwrapped ??= oneLine(cached.text, cached.text.length, measure))
+        ? (cached.unwrapped ??= oneLine(cached, cached.text.length, own, request, runs))
         : fits
-          ? (cached.fitting ??= oneLine(cached.text, cached.segments.at(-1)?.end ?? 0, measure))
-          : brokenLines(cached, available, splitsWide(wrap), measure);
-      if (paragraph.start === 0) {
+          ? (cached.fitting ??= fittingLine(cached, own, request, runs))
+          : brokenLines(cached, available, splitsWide(wrap), own, request, runs);
+      if (paragraph.start === 0 && own.first === 0) {
         for (const line of relative) {
           lines.push(line);
         }
         continue;
       }
       for (const line of relative) {
-        lines.push({
-          start: line.start + paragraph.start,
-          end: line.end + paragraph.start,
-          text: line.text,
-          width: line.width
-        });
+        lines.push(placed(line, paragraph.start, own.first));
       }
       continue;
     }
@@ -267,7 +305,12 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
 // Hard lines, remembered one by one
 // ---------------------------------------------------------------------------
 
-/** One hard line (the text between two `\n`) of a paragraph without runs, as measured and broken. */
+/**
+ * One hard line (the text between two `\n`), as measured and broken.
+ *
+ * Every offset in it is from the line's own start, and every run's
+ * `span` from the first run over the line (`HardLineRuns`).
+ */
 interface HardLine {
   /**
    * The line's text, a copy of its own rather than the slice of the
@@ -285,6 +328,8 @@ interface HardLine {
   advances: readonly number[] | undefined;
   /** How it was broken where it did not fit, the latest last, at most `BREAKINGS_PER_LINE`. */
   breakings: readonly Breaking[];
+  /** The line box of a paragraph with runs that is this line alone, at the line height it was for; see `keptLineBox`. */
+  box: { readonly lineHeight: number; readonly box: LineBox } | undefined;
 }
 
 /** A hard line's lines, with offsets relative to its start, and the widths that break it so; see `breaksAlike`. */
@@ -298,6 +343,79 @@ interface Breaking {
 }
 
 const NO_BREAKINGS: readonly Breaking[] = [];
+
+/**
+ * What one hard line of a paragraph is measured by, in this layout.
+ *
+ * Without runs, the paragraph's font. With them, the runs over the line
+ * and no others, their offsets less the line's start: the widths a
+ * paragraph's runs give a stretch of it come from the run each piece is
+ * in, and every piece of a line is in the line, so the line with its
+ * own runs is measured exactly as it is in the paragraph, piece by
+ * piece. Those runs are what it is remembered under (`key`), and a
+ * line that has to be measured gets them (`measuring`) only then.
+ */
+interface HardLineRuns {
+  /** Where the line starts in the paragraph; its runs' offsets are less this. */
+  readonly shift: number;
+  /** The request's runs over the line are `spans[first]` to `spans[last - 1]`. */
+  readonly first: number;
+  readonly last: number;
+  /** Those runs spelt out (`spanListKey`); undefined for a paragraph without runs. */
+  readonly key: string | undefined;
+  /** How the line measures a stretch of itself, by offsets from its start; undefined until asked for. */
+  measure: Measure | undefined;
+  spanned: SpannedRuns | undefined;
+}
+
+/** The measure of a hard line from `hardLine`: its runs, built when it is first measured. */
+function measuring(own: HardLineRuns, text: string, request: TextMeasureRequest, runs: TextRunMeasurer): Measure {
+  if (own.measure !== undefined) {
+    return own.measure;
+  }
+  let spanned = own.spanned;
+  if (spanned === undefined) {
+    const spans = request.spans!;
+    const shifted: TextRunSpan[] = [];
+    for (let i = own.first; i < own.last; i++) {
+      shifted.push({ ...spans[i], start: spans[i].start - own.shift, end: spans[i].end - own.shift });
+    }
+    spanned = spannedRunsOver(request, shifted, runs);
+    own.spanned = spanned;
+  }
+  const measure: Measure = (_segment, start, end) => spanned.width(text, start, end);
+  own.measure = measure;
+  return measure;
+}
+
+/** A line of a hard line where it sits in the paragraph: offsets from the paragraph's start, `span` the request's. */
+function placed(line: TextLine, shift: number, first: number): TextLine {
+  if (line.runs === undefined) {
+    return { start: line.start + shift, end: line.end + shift, text: line.text, width: line.width };
+  }
+  const runs: TextLineRun[] = [];
+  for (const run of line.runs) {
+    runs.push({
+      span: run.span < 0 ? run.span : run.span + first,
+      start: run.start + shift,
+      end: run.end + shift,
+      text: run.text,
+      x: run.x,
+      width: run.width
+    });
+  }
+  return { start: line.start + shift, end: line.end + shift, text: line.text, width: line.width, runs };
+}
+
+/** Whether runs are in order and do not overlap, as a request's must; out of order, each is measured where it is. */
+function inOrder(spans: readonly TextRunSpan[]): boolean {
+  for (let i = 0; i < spans.length; i++) {
+    if (!(spans[i].start <= spans[i].end) || (i + 1 < spans.length && !(spans[i].end <= spans[i + 1].start))) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /**
  * How much a measurer's hard-line memo holds before the least recently
@@ -399,14 +517,25 @@ function styleKey(request: TextMeasureRequest): string {
   }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontVariantNumeric ?? ''}\0${request.fontKerning ?? ''}\0${request.lang ?? ''}`;
 }
 
-function hardLine(memo: HardLineMemo, style: string, text: string, wrap: TextWrap, measure: Measure): HardLine {
-  const key = `${style}\0${wrap}\0${text}`;
+function hardLine(
+  memo: HardLineMemo,
+  style: string,
+  text: string,
+  wrap: TextWrap,
+  runsOver: HardLineRuns,
+  request: TextMeasureRequest,
+  runs: TextRunMeasurer
+): HardLine {
+  // The runs' part follows the wrap after a ':', which no wrap has, so a
+  // line with runs is never found under a key without them.
+  const key = runsOver.key === undefined ? `${style}\0${wrap}\0${text}` : `${style}\0${wrap}:${runsOver.key}\0${text}`;
   const cached = memo.get(key);
   if (cached !== undefined) {
     return cached;
   }
   const own = ownCopy(text);
   const segments = segmentParagraph(own, wrap);
+  const measure = measuring(runsOver, own, request, runs);
   const entry: HardLine = {
     text: own,
     segments,
@@ -415,7 +544,8 @@ function hardLine(memo: HardLineMemo, style: string, text: string, wrap: TextWra
     unwrapped: undefined,
     fitting: undefined,
     advances: undefined,
-    breakings: NO_BREAKINGS
+    breakings: NO_BREAKINGS,
+    box: undefined
   };
   memo.set(key, entry);
   return entry;
@@ -476,10 +606,30 @@ function widestUnit(
 }
 
 /** A hard line drawn as one line, up to `end`. */
-function oneLine(text: string, end: number, measure: Measure): TextLine[] {
+function oneLine(
+  line: HardLine,
+  end: number,
+  own: HardLineRuns,
+  request: TextMeasureRequest,
+  runs: TextRunMeasurer
+): TextLine[] {
+  const measure = measuring(own, line.text, request, runs);
   const lines: TextLine[] = [];
-  pushLine(text, text, 0, 0, end, measure, undefined, lines);
+  pushLine(line.text, line.text, 0, 0, end, measure, own.spanned, lines);
   return lines;
+}
+
+/** A hard line that fits whole: one line up to its last segment, or for all blanks the one a blank line takes. */
+function fittingLine(
+  line: HardLine,
+  own: HardLineRuns,
+  request: TextMeasureRequest,
+  runs: TextRunMeasurer
+): readonly TextLine[] {
+  const segments = line.segments;
+  return segments.length === 0
+    ? [{ start: 0, end: 0, text: '', width: 0 }]
+    : oneLine(line, segments[segments.length - 1].end, own, request, runs);
 }
 
 /**
@@ -487,27 +637,35 @@ function oneLine(text: string, end: number, measure: Measure): TextLine[] {
  * it were the whole text, or remembered from a width that breaks it
  * alike.
  *
- * Its pieces' widths are kept with it. They depend on its text and
- * font alone, as its own width does, and asking the measurer for each
+ * Its pieces' widths are kept with it. They depend on its text, font
+ * and runs alone, as its own width does, and asking the measurer for each
  * at every step of a dragged window edge, under a key made of the font
  * and the piece, was a quarter of what the step spent on long text. They
  * are kept from the second way it is broken: text that is laid out at
  * one width, which is most of it, does not hold 16 bytes a word for a
  * resize that never comes.
  */
-function brokenLines(line: HardLine, available: number, splitWide: boolean, measure: Measure): readonly TextLine[] {
+function brokenLines(
+  line: HardLine,
+  available: number,
+  splitWide: boolean,
+  own: HardLineRuns,
+  request: TextMeasureRequest,
+  runs: TextRunMeasurer
+): readonly TextLine[] {
   for (const breaking of line.breakings) {
     if (breaksAlike(breaking, available)) {
       return breaking.lines;
     }
   }
   const { text, segments } = line;
-  const advances = line.advances ?? advancesOf(text, 0, segments, measure, undefined);
+  const measure = measuring(own, text, request, runs);
+  const advances = line.advances ?? advancesOf(text, 0, segments, measure, own.spanned);
   if (line.breakings.length > 0) {
     line.advances = advances;
   }
   const lines: TextLine[] = [];
-  const taken = breakGreedy(text, text, 0, segments, advances, available, splitWide, measure, undefined, lines);
+  const taken = breakGreedy(text, text, 0, segments, advances, available, splitWide, measure, own.spanned, lines);
   if (lines.length === 0) {
     // An all-space line wider than the box still occupies a line.
     lines.push({ start: 0, end: 0, text: '', width: 0 });
@@ -609,6 +767,33 @@ function lineBox(
     below = Math.max(below, lineHeight - runMetrics.ascent - top);
   }
   return { ascent, descent, baseline: above, height: above + below };
+}
+
+/**
+ * `lineBox` for a paragraph with runs that is one hard line, kept with
+ * the line.
+ *
+ * The box asks every run's font for its metrics, and a resize asks for
+ * the box at every step: a fifth of a step of 500 paragraphs with ten
+ * runs each, once the lines were kept. It depends on the paragraph's
+ * font and line height and on its runs, their fonts and where they are,
+ * and not on the width; the line is remembered under all of them but
+ * the line height, which is kept with the box. A paragraph of several
+ * hard lines, rarer with runs, asks for its box every time.
+ */
+function keptLineBox(
+  line: HardLine,
+  request: TextMeasureRequest,
+  runs: TextRunMeasurer,
+  spanned: SpannedRuns,
+  lineHeight: number
+): LineBox {
+  if (line.box !== undefined && line.box.lineHeight === lineHeight) {
+    return line.box.box;
+  }
+  const box = lineBox(request, runs, spanned, lineHeight, true);
+  line.box = { lineHeight, box };
+  return box;
 }
 
 /**

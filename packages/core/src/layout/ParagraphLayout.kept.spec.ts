@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { clusterBoundaries, segmentParagraph } from './LineBreaks';
-import { forgetHardLines, layoutParagraph, proportionalFontMetrics } from './ParagraphLayout';
-import type { FontMetrics, ParagraphLayout, TextMeasureRequest, TextRunMeasurer, TextWrap } from './TextMeasurer';
+import { forgetHardLines, hardLineMemoSize, layoutParagraph, proportionalFontMetrics } from './ParagraphLayout';
+import { spannedRunsFor } from './TextMeasurer';
+import type {
+  FontMetrics,
+  ParagraphLayout,
+  TextLine,
+  TextLineRun,
+  TextMeasureRequest,
+  TextRunMeasurer,
+  TextRunSpan,
+  TextWrap
+} from './TextMeasurer';
 
 /**
  * What a hard line keeps between layouts: its words' widths, and how it
@@ -18,6 +28,7 @@ import type { FontMetrics, ParagraphLayout, TextMeasureRequest, TextRunMeasurer,
 /** Every glyph 0.6 em, so that sums are exact more often than not and widths land on a line's own. */
 class Plain implements TextRunMeasurer {
   asked: string[] = [];
+  metricsAsked = 0;
   scale = 1;
 
   measureRunWidth(text: string, request: TextMeasureRequest): number {
@@ -26,6 +37,7 @@ class Plain implements TextRunMeasurer {
   }
 
   fontMetrics(request: TextMeasureRequest): FontMetrics {
+    this.metricsAsked++;
     return proportionalFontMetrics(request.fontSize);
   }
 
@@ -363,5 +375,462 @@ describe('what a paragraph asks the measurer for', () => {
       arrived.scale = 1.25;
       expect(layoutParagraph(request(width), runs)).toEqual(layoutParagraph(request(width), arrived));
     }
+  });
+});
+
+/**
+ * The same for a paragraph with runs, which keeps what a hard line
+ * keeps under the runs over it, counted from its own start.
+ *
+ * `brokenWithRuns` is the breaker with runs as it was before anything
+ * was kept: every stretch measured at every width, piece by piece in
+ * the run each piece is in, by its offsets in the whole text. Its runs
+ * are cut anywhere, inside words and across hard lines, so a word is
+ * often measured in two pieces, and the kerning measurer makes every
+ * such piece a width of its own: a line measured whole where it was
+ * measured in pieces, or the other way round, is a different width.
+ */
+type Spans = NonNullable<TextMeasureRequest['spans']>;
+
+function randomRuns(random: Random, length: number): Spans {
+  const cuts = new Set<number>();
+  const count = Math.floor(random() * 11);
+  for (let i = 0; i < 2 * count; i++) {
+    cuts.add(Math.floor(random() * (length + 1)));
+  }
+  const at = [...cuts].sort((a, b) => a - b);
+  const spans = [];
+  for (let i = 0; i + 1 < at.length; i += 1 + Math.floor(random() * 2)) {
+    if (random() < 0.05) {
+      // An empty run measures nothing, and still cuts what it sits in and counts among the runs.
+      spans.push({ start: at[i], end: at[i], fontWeight: 'bold' });
+    }
+    spans.push({
+      start: at[i],
+      end: at[i + 1],
+      fontFamily: pick(random, [undefined, 'wide']),
+      fontWeight: pick(random, [undefined, 'bold']),
+      // Runs of other sizes give the line box other heights and baselines.
+      fontSize: pick(random, [undefined, undefined, 14, 7]),
+      fontStyle: pick(random, [undefined, 'italic']),
+      letterSpacing: pick(random, [undefined, 1.5]),
+      hidden: random() < 0.1 ? true : undefined
+    });
+  }
+  return spans;
+}
+
+/** Runs that differ from `spans` in one way: a field, an edge, one more or one less. */
+function changedRuns(random: Random, spans: Spans, length: number): Spans {
+  const changed = spans.map(span => ({ ...span }));
+  const i = Math.floor(random() * changed.length);
+  const way = random();
+  if (changed.length === 0 || way < 0.2) {
+    const kept: TextRunSpan[] = [];
+    for (const span of [...changed, ...randomRuns(random, length)].sort((a, b) => a.start - b.start)) {
+      if (kept.length === 0 || span.start >= kept[kept.length - 1].end) {
+        kept.push(span);
+      }
+    }
+    return kept;
+  }
+  if (way < 0.4) {
+    changed.splice(i, 1);
+  } else if (way < 0.7) {
+    const span = changed[i];
+    const low = i > 0 ? changed[i - 1].end : 0;
+    const high = i + 1 < changed.length ? changed[i + 1].start : length;
+    const edge = random() < 0.5 ? 'start' : 'end';
+    const moved = span[edge] + pick(random, [-1, 1]);
+    if (moved >= low && moved <= high && (edge === 'start' ? moved < span.end : moved > span.start)) {
+      changed[i] = { ...span, [edge]: moved };
+    }
+  } else {
+    const field = pick(random, [
+      'fontFamily',
+      'fontWeight',
+      'fontSize',
+      'fontStyle',
+      'letterSpacing',
+      'hidden'
+    ] as const);
+    const other = randomRuns(random, Math.max(length, 2))[0];
+    changed[i] = { ...changed[i], [field]: other === undefined ? undefined : other[field] };
+  }
+  return changed;
+}
+
+/** The paragraph's lines, every stretch measured run by run at this width: what breaking with runs was before it kept any. */
+function brokenWithRuns(
+  request: TextMeasureRequest,
+  available: number,
+  runs: TextRunMeasurer
+): { lines: TextLine[]; minContentWidth: number; maxContentWidth: number } {
+  const text = request.text;
+  const spans = request.spans ?? [];
+  const wrap = request.wrap ?? 'word';
+  const runAt = (offset: number): number => spans.findIndex(span => span.start <= offset && offset < span.end);
+  const fontOf = (index: number): TextMeasureRequest => {
+    const span: Partial<TextRunSpan> = index < 0 ? {} : spans[index];
+    return {
+      ...request,
+      spans: undefined,
+      fontFamily: span.fontFamily ?? request.fontFamily,
+      fontWeight: span.fontWeight ?? request.fontWeight,
+      fontSize: span.fontSize ?? request.fontSize,
+      fontStyle: span.fontStyle ?? request.fontStyle,
+      letterSpacing: span.letterSpacing ?? request.letterSpacing
+    };
+  };
+  const hidden = (index: number): boolean => index >= 0 && spans[index].hidden === true;
+  const pieces = (from: number, to: number): TextLineRun[] => {
+    const out: TextLineRun[] = [];
+    let x = 0;
+    for (let at = from; at < to;) {
+      // A piece ends where any run starts or ends.
+      const index = runAt(at);
+      let end = at + 1;
+      while (end < to && !spans.some(span => span.start === end || span.end === end)) {
+        end++;
+      }
+      if (!hidden(index)) {
+        const width = runs.measureRunWidth(text.slice(at, end), fontOf(index));
+        out.push({ span: index, start: at, end, text: text.slice(at, end), x, width });
+        x += width;
+      }
+      at = end;
+    }
+    return out;
+  };
+  const width = (from: number, to: number): number => pieces(from, to).reduce((sum, piece) => sum + piece.width, 0);
+  const blanks = (from: number, to: number): number => {
+    let sum = 0;
+    for (let i = from; i < to; i++) {
+      sum += hidden(runAt(i)) ? 0 : runs.measureRunWidth(text[i] === '　' ? '　' : ' ', fontOf(runAt(i)));
+    }
+    return sum;
+  };
+  const line = (from: number, to: number): TextLine => {
+    const cut = pieces(from, to);
+    if (spans.length === 0) {
+      // No runs is a paragraph without them, whose lines have none.
+      return {
+        start: from,
+        end: to,
+        text: text.slice(from, to),
+        width: cut.reduce((sum, piece) => sum + piece.width, 0)
+      };
+    }
+    return {
+      start: from,
+      end: to,
+      text: text.slice(from, to),
+      width: cut.reduce((sum, piece) => sum + piece.width, 0),
+      runs: cut
+    };
+  };
+
+  const lines: TextLine[] = [];
+  let minContentWidth = 0;
+  let maxContentWidth = 0;
+  const hard: [number, number][] = [];
+  for (let start = 0; ;) {
+    const end = text.indexOf('\n', start) < 0 ? text.length : text.indexOf('\n', start);
+    hard.push([start, end]);
+    maxContentWidth = Math.max(maxContentWidth, width(start, end));
+    for (const segment of segmentParagraph(text.slice(start, end), wrap)) {
+      const from = start + segment.start;
+      const to = start + segment.end;
+      if (wrap !== 'anywhere') {
+        minContentWidth = Math.max(minContentWidth, width(from, to));
+        continue;
+      }
+      const clusters = clusterBoundaries(text.slice(from, to));
+      for (let i = 0; i + 1 < clusters.length; i++) {
+        minContentWidth = Math.max(minContentWidth, width(from + clusters[i], from + clusters[i + 1]));
+      }
+    }
+    if (end === text.length) {
+      break;
+    }
+    start = end + 1;
+  }
+  for (const [start, end] of hard) {
+    const segments = segmentParagraph(text.slice(start, end), wrap).map(s => ({
+      start: start + s.start,
+      end: start + s.end
+    }));
+    if (wrap === 'none' || available === Infinity) {
+      lines.push(line(start, end));
+      continue;
+    }
+    if (segments.length === 0) {
+      lines.push({ start, end: start, text: '', width: 0 });
+      continue;
+    }
+    if (width(start, end) <= available + EPSILON) {
+      lines.push(line(start, segments[segments.length - 1].end));
+      continue;
+    }
+    let lineStart = start;
+    let lineEnd = start;
+    let sum = 0;
+    segments.forEach((segment, i) => {
+      const own = width(segment.start, segment.end);
+      const grown = sum + blanks(lineEnd, segment.start) + own;
+      if (i > 0 && grown <= available + EPSILON) {
+        lineEnd = segment.end;
+        sum = grown;
+        return;
+      }
+      if (i > 0) {
+        lines.push(line(lineStart, lineEnd));
+        lineStart = segment.start;
+      }
+      const lead = i > 0 ? 0 : grown - own;
+      sum = i > 0 ? own : grown;
+      lineEnd = segment.end;
+      if ((wrap !== 'break-word' && wrap !== 'anywhere') || sum <= available + EPSILON) {
+        return;
+      }
+      const clusters = clusterBoundaries(text.slice(segment.start, segment.end)).map(at => segment.start + at);
+      let from = 0;
+      for (let room = available - lead; ; room = available) {
+        let to = from + 1;
+        while (to < clusters.length - 1 && width(clusters[from], clusters[to + 1]) <= room + EPSILON) {
+          to++;
+        }
+        if (to === clusters.length - 1) {
+          sum = (from === 0 ? lead : 0) + width(clusters[from], clusters[to]);
+          return;
+        }
+        lines.push(line(lineStart, clusters[to]));
+        lineStart = clusters[to];
+        from = to;
+      }
+    });
+    lines.push(line(lineStart, lineEnd));
+  }
+  return { lines, minContentWidth, maxContentWidth };
+}
+
+describe.each([
+  ['a font of one width', Plain],
+  ['a font that kerns every pair', Kerned]
+])('paragraphs with runs laid out in any order, in %s', (_name, Measurer) => {
+  it('are each what a measurer that has seen nothing gives, broken and cut where a breaker that keeps nothing does', () => {
+    const random = seeded(0x5a115);
+    let compared = 0;
+    let several = 0;
+    for (let round = 0; round < 60; round++) {
+      const runs = new Measurer();
+      // Two texts with runs, and each again with its runs changed in one
+      // way, or its text by one character under the same runs, so that
+      // what is kept for one is there to be mistaken for another's.
+      const requests: TextMeasureRequest[] = [];
+      for (let i = 0; i < 2; i++) {
+        const text = randomText(random);
+        const base = {
+          ...randomRequest(random, text),
+          maxLines: undefined,
+          overflow: undefined,
+          spans: randomRuns(random, text.length)
+        };
+        requests.push(base);
+        for (let n = 0; n < 5; n++) {
+          const way = random();
+          if (way < 0.2 && text.length > 0) {
+            // A character changed, put in or taken out, and the runs where they were.
+            const at = Math.floor(random() * text.length);
+            const cut = pick(random, [0, 1, 1, 2]);
+            requests.push({
+              ...base,
+              text: text.slice(0, at) + (cut === 2 ? '' : pick(random, ['x', ' ', '\n', 'é'])) + text.slice(at + cut)
+            });
+          } else if (way < 0.45) {
+            // The same runs, the very array, in another font or line height.
+            const field = pick(random, [...VARIED.filter(name => name !== 'spans'), 'lineHeight' as const]);
+            const other = { ...randomRequest(random, text), lineHeight: pick(random, [undefined, 20, 31, -1]) };
+            requests.push({ ...base, [field]: other[field] });
+          } else {
+            requests.push({ ...base, spans: changedRuns(random, base.spans, text.length) });
+          }
+        }
+      }
+      const last = requests.map(() => ({ width: 100, laid: undefined as ParagraphLayout | undefined }));
+      for (let step = 0; step < 120; step++) {
+        const which = Math.floor(random() * requests.length);
+        const maxWidth = nextWidth(random, last[which].width, last[which].laid);
+        const request: TextMeasureRequest = {
+          ...requests[which],
+          maxWidth: random() < 0.05 ? undefined : maxWidth,
+          exactWidth: random() < 0.5 ? true : undefined,
+          ...(random() < 0.3 ? { maxLines: 2, overflow: pick(random, ['ellipsis', undefined]) } : {})
+        };
+        const laid = layoutParagraph(request, runs);
+        expect(laid, JSON.stringify(request)).toStrictEqual(layoutParagraph(request, new Measurer()));
+        last[which] = { width: maxWidth, laid };
+        if (request.maxLines !== undefined || (request.overflow !== undefined && request.overflow !== 'clip')) {
+          continue;
+        }
+        const asked = request.maxWidth ?? Infinity;
+        const available = request.exactWidth === true ? asked : Math.max(asked, laid.minContentWidth);
+        const before = brokenWithRuns(request, available, runs);
+        expect(laid.lines, JSON.stringify(request)).toStrictEqual(before.lines);
+        expect([laid.minContentWidth, laid.maxContentWidth]).toEqual([before.minContentWidth, before.maxContentWidth]);
+        compared++;
+        several += laid.lines.length > 1 ? 1 : 0;
+      }
+    }
+    expect(compared).toBeGreaterThan(3000);
+    expect(several).toBeGreaterThan(1000);
+  });
+});
+
+describe('what a paragraph with runs asks the measurer for', () => {
+  const text = 'The quick brown fox jumps over the lazy dog and runs on to the next hill before noon';
+  // Bold from inside "quick" to inside "brown", italic over "lazy dog".
+  const spans: Spans = [
+    { start: 6, end: 13, fontWeight: 'bold' },
+    { start: 35, end: 43, fontStyle: 'italic' }
+  ];
+  const request = (maxWidth: number, more: Partial<TextMeasureRequest> = {}): TextMeasureRequest => ({
+    text,
+    fontSize: 10,
+    spans,
+    maxWidth,
+    ...more
+  });
+  const asked = (runs: Plain, at: TextMeasureRequest): { laid: ParagraphLayout; asked: string[] } => {
+    runs.asked = [];
+    return { laid: layoutParagraph(at, runs), asked: runs.asked };
+  };
+
+  it('is nothing at a width that breaks it alike, and the lines and their runs are the ones it had', () => {
+    const runs = new Kerned();
+    const first = layoutParagraph(request(200), runs);
+    runs.metricsAsked = 0;
+    const { laid, asked: widths } = asked(runs, request(201));
+    expect(widths).toEqual([]);
+    // Nor its fonts' metrics, for the line box.
+    expect(runs.metricsAsked).toBe(0);
+    laid.lines.forEach((line, i) => expect(line).toBe(first.lines[i]));
+    expect(laid.lines.flatMap(line => line.runs!.map(run => run.span))).toContain(1);
+  });
+
+  it('is its lines alone at a width that breaks it another way: no word is measured again', () => {
+    const runs = new Plain();
+    layoutParagraph(request(200), runs);
+    layoutParagraph(request(160), runs);
+    const { laid, asked: widths } = asked(runs, request(130));
+    expect(laid.lines.length).toBeGreaterThan(3);
+    expect(widths).toEqual(laid.lines.flatMap(line => line.runs!.map(run => run.text)));
+  });
+
+  it('is nothing for a hard line after the first, its runs moved to where it sits', () => {
+    const runs = new Kerned();
+    const lines = {
+      ...request(150),
+      text: `${text}\n${text}`,
+      spans: [
+        ...spans,
+        ...spans.map(span => ({ ...span, start: span.start + text.length + 1, end: span.end + text.length + 1 }))
+      ]
+    };
+    const first = layoutParagraph(lines, runs);
+    const { laid, asked: widths } = asked(runs, { ...lines, maxWidth: 151 });
+    expect(widths).toEqual([]);
+    expect(laid.lines).toStrictEqual(first.lines);
+    // The second hard line's runs are the request's third and fourth, at its offsets.
+    const second = laid.lines.filter(line => line.start > text.length).flatMap(line => line.runs!);
+    expect(new Set(second.filter(run => run.span >= 0).map(run => run.span))).toEqual(new Set([2, 3]));
+    for (const run of second) {
+      expect(lines.text.slice(run.start, run.end)).toBe(run.text);
+    }
+    expect(laid).toStrictEqual(layoutParagraph({ ...lines, maxWidth: 151 }, new Kerned()));
+  });
+
+  it('is the line again when a run over it changes, and only that line', () => {
+    const runs = new Kerned();
+    const two = { ...request(150), text: `${text}\n${text}`, spans };
+    layoutParagraph(two, runs);
+    const changed = { ...two, spans: [spans[0], { ...spans[1], fontWeight: 'bold' }] };
+    const { laid, asked: widths } = asked(runs, changed);
+    expect(widths).toContain('lazy dog');
+    expect(widths).not.toContain(text);
+    expect(laid).toStrictEqual(layoutParagraph(changed, new Kerned()));
+    for (const moved of [
+      [{ ...spans[0], end: 12 }, spans[1]],
+      [spans[0]],
+      [...spans, { start: 50, end: 52, fontSize: 14 }]
+    ]) {
+      const again = { ...two, spans: moved };
+      expect(asked(runs, again).asked).not.toEqual([]);
+      expect(layoutParagraph(again, runs)).toStrictEqual(layoutParagraph(again, new Kerned()));
+    }
+  });
+
+  it('is not the line again for a run that ends where it starts or starts where it ends', () => {
+    const other = 'Sphinx of black quartz judge my vow';
+    const both = `${text}\n${other}`;
+    const newline = text.length;
+    // A run over the end of the first line and its newline, or over the newline and the start of the second.
+    for (const [edge, unchanged] of [
+      [{ start: newline - 4, end: newline + 1 }, 'quartz'],
+      [{ start: newline, end: newline + 5 }, 'lazy']
+    ] as const) {
+      const runs = new Kerned();
+      layoutParagraph({ ...request(150), text: both, spans: [edge] }, runs);
+      const bolder = { ...request(150), text: both, spans: [{ ...edge, fontWeight: 'bold' }] };
+      const { laid, asked: widths } = asked(runs, bolder);
+      expect(widths.length).toBeGreaterThan(0);
+      expect(widths.filter(width => width.includes(unchanged))).toEqual([]);
+      expect(laid).toStrictEqual(layoutParagraph(bolder, new Kerned()));
+    }
+  });
+
+  it('is everything again once what it measured is forgotten, as when a web font arrives', () => {
+    const runs = new Kerned();
+    for (const width of [100, 130, 200]) {
+      layoutParagraph(request(width), runs);
+    }
+    runs.scale = 1.25;
+    forgetHardLines(runs);
+    for (const width of [100, 130, 131, 200]) {
+      const arrived = new Kerned();
+      arrived.scale = 1.25;
+      expect(layoutParagraph(request(width), runs)).toStrictEqual(layoutParagraph(request(width), arrived));
+    }
+  });
+});
+
+describe('runs out of order, which a request may not give', () => {
+  it('are measured where they are, as they always were, and nothing is kept for them', () => {
+    const runs = new Kerned();
+    const text = 'abc defg hij klm\nnop qrs tuv wxyz';
+    const spans: Spans = [
+      { start: 20, end: 26, fontWeight: 'bold' },
+      { start: 2, end: 6, fontFamily: 'wide' },
+      { start: 4, end: 9, fontStyle: 'italic' }
+    ];
+    // Reversed: a run that ends before it starts hides the run after it up to where it starts.
+    const reversed: Spans = [
+      { start: 22, end: 10, fontWeight: 'bold' },
+      { start: 10, end: 26, fontStyle: 'italic' }
+    ];
+    for (const [maxWidth, order] of [40, 60, 61, 200, 60].flatMap(width => [
+      [width, spans] as const,
+      [width, reversed] as const
+    ])) {
+      const request: TextMeasureRequest = { text, fontSize: 10, spans: order, maxWidth };
+      const laid = layoutParagraph(request, runs);
+      const spanned = spannedRunsFor(request, runs)!;
+      expect(laid.lines.length).toBeGreaterThan(1);
+      for (const line of laid.lines) {
+        expect(line.runs).toStrictEqual(spanned.cut(text, line.start, line.end, 0));
+        expect(line.width).toBe(spanned.width(text, line.start, line.end));
+      }
+    }
+    expect(hardLineMemoSize(runs).lines).toBe(0);
   });
 });

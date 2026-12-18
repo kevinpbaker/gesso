@@ -260,6 +260,19 @@ export function spannedRunsFor(
   if (spans === undefined || spans.length === 0) {
     return undefined;
   }
+  return spannedRunsOver(request, spans, runs);
+}
+
+/**
+ * `spannedRunsFor` with the runs given apart from the request, and built
+ * even for none: a hard line of a paragraph with runs that has none of
+ * them in it is still measured and cut as one, its lines with `runs`.
+ */
+export function spannedRunsOver(
+  request: TextMeasureRequest,
+  spans: readonly TextRunSpan[],
+  runs: Pick<TextRunMeasurer, 'measureRunWidth'>
+): SpannedRuns {
   const requests: TextMeasureRequest[] = spans.map(span => ({
     ...request,
     spans: undefined,
@@ -666,7 +679,7 @@ function paragraphStyleKey(request: TextMeasureRequest): string {
  */
 const spanKeys = new WeakMap<readonly TextRunSpan[], string>();
 
-function spansKey(spans: readonly TextRunSpan[] | undefined): string {
+export function spansKey(spans: readonly TextRunSpan[] | undefined): string {
   if (spans === undefined || spans.length === 0) {
     return '';
   }
@@ -674,13 +687,23 @@ function spansKey(spans: readonly TextRunSpan[] | undefined): string {
   if (cached !== undefined) {
     return cached;
   }
+  const key = spanListKey(spans, 0, spans.length, 0);
+  spanKeys.set(spans, key);
+  return key;
+}
+
+/**
+ * The runs `spans[from]` to `spans[to - 1]` spelt out, their offsets
+ * less `shift`: what a hard line starting at `shift` is measured by.
+ */
+export function spanListKey(spans: readonly TextRunSpan[], from: number, to: number, shift: number): string {
   let key = '';
-  for (const span of spans) {
-    key += `${span.start}:${span.end}:${span.fontFamily ?? ''}:${span.fontWeight ?? ''}:${span.fontSize ?? ''}:${
+  for (let i = from; i < to; i++) {
+    const span = spans[i];
+    key += `${span.start - shift}:${span.end - shift}:${span.fontFamily ?? ''}:${span.fontWeight ?? ''}:${span.fontSize ?? ''}:${
       span.fontStyle ?? ''
     }:${span.fontStretch ?? ''}:${span.fontVariant ?? ''}:${span.fontVariantNumeric ?? ''}:${span.fontKerning ?? ''}:${span.letterSpacing ?? ''}:${span.hidden === true ? 'h' : ''};`;
   }
-  spanKeys.set(spans, key);
   return key;
 }
 
