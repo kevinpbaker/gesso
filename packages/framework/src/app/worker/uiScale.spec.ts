@@ -12,6 +12,27 @@ function at(scale: number): UiScaleBoundary {
 }
 
 describe('UiScaleBoundary', () => {
+  it("asks the page for what it draws under the canvas in the page's pixels, at the same output size", () => {
+    const asked: RuntimeToShellMessage = {
+      type: 'underlayCapture',
+      id: 3,
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 50,
+      scale: 2
+    };
+    expect(at(2).outbound(asked)).toEqual({
+      type: 'underlayCapture',
+      id: 3,
+      x: 20,
+      y: 40,
+      width: 200,
+      height: 100,
+      scale: 1
+    });
+  });
+
   it('passes every message through as it is at 1', () => {
     const boundary = new UiScaleBoundary();
     const pointer: ShellToRuntimeMessage = { type: 'pointerMove', x: 10, y: 20, buttons: 0, modifiers: none };

@@ -151,6 +151,9 @@ export class UiScaleBoundary {
         return { ...message, update: semanticsOut(message.update, s) };
       case 'surfaces':
         return { ...message, update: surfacesOut(message.update, s) };
+      case 'underlayCapture':
+        // The same pixels out: a region s times as wide in the page's pixels, drawn at 1/s of the scale asked.
+        return { ...boxOut(message, s), scale: message.scale / s };
       case 'surfaceCommand': {
         const scaled: RuntimeToShellMessage = { ...message, command: commandOut(message.command, s) };
         this.noteSet(scaled);

@@ -381,6 +381,63 @@ export class SurfaceHost {
     }
   }
 
+  /**
+   * What this host draws under the app's canvas in a region of it, in
+   * logical pixels, at `scale`, for an agent's picture of the window
+   * (`ui_screenshot`): the worker reads back only its own canvas, and a
+   * board's frames are here. Everything the worker sent is applied first,
+   * whatever the upload budget, and a frame is drawn now and read in the
+   * same task, before the WebGL buffer is given to the compositor.
+   *
+   * Null when no surface is shown; a note when one is and its layer
+   * cannot be drawn: a browser with no WebGL (headless Chromium with no
+   * GPU and no SwiftShader) drew every board blank, and the picture said
+   * nothing of it.
+   */
+  async capture(
+    area: { x: number; y: number; width: number; height: number },
+    scale: number
+  ): Promise<{ bitmap: ImageBitmap | null; note?: string }> {
+    const shown = [...this.surfaces.values()].some(surface => surface.box !== null);
+    if (!shown || area.width <= 0 || area.height <= 0) {
+      return { bitmap: null };
+    }
+    this.uploads.drain(
+      next => (typeof next === 'number' ? this.drop(next) : this.change(next)),
+      Number.POSITIVE_INFINITY
+    );
+    if (this.frame !== 0) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    }
+    this.draw();
+    const gl = this.gl;
+    const glDrawn = gl !== null && !gl.isContextLost();
+    const dpr = window.devicePixelRatio || 1;
+    const sx = Math.round(area.x * dpr);
+    const sy = Math.round(area.y * dpr);
+    const sw = Math.max(1, Math.round(area.width * dpr));
+    const sh = Math.max(1, Math.round(area.height * dpr));
+    // Both read in this task: the WebGL buffer is cleared once the frame is composited.
+    const sources = [glDrawn ? this.glCanvas : null, this.listsShown ? this.listCanvas : null].filter(
+      (canvas): canvas is HTMLCanvasElement => canvas !== null && canvas.width > 0 && canvas.height > 0
+    );
+    const bitmaps = await Promise.all(sources.map(canvas => createImageBitmap(canvas, sx, sy, sw, sh)));
+    const out = new OffscreenCanvas(
+      Math.max(1, Math.round(area.width * scale)),
+      Math.max(1, Math.round(area.height * scale))
+    );
+    const context = out.getContext('2d');
+    for (const bitmap of bitmaps) {
+      context?.drawImage(bitmap, 0, 0, out.width, out.height);
+      bitmap.close();
+    }
+    const note = glDrawn
+      ? undefined
+      : 'This browser gives the page no WebGL, so what a board shows (its frames) is missing from the picture and from the window.';
+    return note === undefined ? { bitmap: out.transferToImageBitmap() } : { bitmap: out.transferToImageBitmap(), note };
+  }
+
   dispose(): void {
     this.detach();
     cancelAnimationFrame(this.frame);

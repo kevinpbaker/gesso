@@ -264,6 +264,13 @@ export type ShellToRuntimeMessage =
   /** What a `clipboardRead` request found, under its `id`: null when the browser would not say. */
   | { type: 'clipboardReadResult'; id: number; text: string | null }
   /**
+   * What the page draws under the app's canvas (the surfaces' WebGL layer
+   * and display lists) for an `underlayCapture` request, under its `id`:
+   * null when nothing is drawn there; `note` says why it is missing when
+   * it should be there and cannot be (a browser with no WebGL).
+   */
+  | { type: 'underlayCaptureResult'; id: number; bitmap: ImageBitmap | null; note?: string }
+  /**
    * What the shell found in `localStorage` for a `storage` request
    * (ShellStorage). The second reply on this protocol, and it carries
    * its request's `id` for the same reason `popupResult` does.
@@ -458,6 +465,12 @@ export type RuntimeToShellMessage =
   | { type: 'clipboard'; id: number; text: string; image?: Uint8Array }
   /** Read the clipboard's text (ShellService.readText). `id` pairs it with the `clipboardReadResult` that comes back. */
   | { type: 'clipboardRead'; id: number }
+  /**
+   * The pixels the page draws under the app's canvas, for `ui_screenshot`:
+   * a region in logical pixels, drawn at `scale`. `id` pairs it with the
+   * `underlayCaptureResult` that comes back, once.
+   */
+  | { type: 'underlayCapture'; id: number; x: number; y: number; width: number; height: number; scale: number }
   /** Open a URL in a new tab (ShellService.openUrl). */
   | { type: 'openUrl'; url: string }
   /**

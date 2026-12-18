@@ -1352,6 +1352,26 @@ export class WorkerApp {
       void readClipboard().then(text => this.post({ type: 'clipboardReadResult', id: message.id, text }));
       return;
     }
+    if (message.type === 'underlayCapture') {
+      // Answered on every path, with null when nothing is drawn under the canvas.
+      const host = this.surfaceHost;
+      const answer = (bitmap: ImageBitmap | null, note?: string): void =>
+        this.post(
+          note === undefined
+            ? { type: 'underlayCaptureResult', id: message.id, bitmap }
+            : { type: 'underlayCaptureResult', id: message.id, bitmap, note },
+          bitmap === null ? [] : [bitmap]
+        );
+      if (host === null) {
+        answer(null);
+        return;
+      }
+      void host.capture(message, message.scale).then(
+        found => answer(found.bitmap, found.note),
+        () => answer(null)
+      );
+      return;
+    }
     if (message.type === 'openUrl') {
       openUrlWith(this.options.onOpenUrl, message.url);
       return;

@@ -427,6 +427,16 @@ const MAX_PENDING_AUDIO = 32;
 const EARLY_FRAME_MAX_MS = 8;
 /** The least time between two early frames: about half a refresh at 60 Hz. See `GessoRuntime.answerInput`. */
 const EARLY_FRAME_GAP_MS = 8;
+/**
+ * What the page draws under the runtime's canvas in a region, in logical
+ * pixels, at a scale: null when nothing; a note when something should be
+ * there and cannot be read (see `GessoRuntime.setUnderlayCapture`).
+ */
+export type UnderlayCapture = (
+  box: { x: number; y: number; width: number; height: number },
+  scale: number
+) => Promise<{ bitmap: ImageBitmap | null; note?: string }>;
+
 /** How long after a discrete input a channel's patch counts as its answer, and is drawn early. See `GessoRuntime.answerInput`. */
 const ANSWER_WINDOW_MS = 500;
 
@@ -1906,8 +1916,11 @@ export class GessoRuntime {
       | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
       | { readonly id: string }
       | undefined,
-    scale = 1
-  ): Promise<{ png: Uint8Array; x: number; y: number; width: number; height: number; scale: number } | string> {
+    scale = 1,
+    under: UnderlayCapture | undefined = this.underlayCapture
+  ): Promise<
+    { png: Uint8Array; x: number; y: number; width: number; height: number; scale: number; note?: string } | string
+  > {
     if (this.rendererState !== 'canvas2d') {
       return 'The window is drawn with WebGPU, whose pixels are not read back.';
     }
@@ -1945,16 +1958,24 @@ export class GessoRuntime {
       width * ratio,
       height * ratio
     );
+    // What the page draws under this canvas (a board's frames, `SurfaceHost.capture`), read as close in time as can be.
+    const below = under === undefined ? null : await under({ x, y, width, height }, drawn).catch(() => null);
     const out = new OffscreenCanvas(Math.round(width * drawn), Math.round(height * drawn));
     const context = out.getContext('2d');
     if (context === null) {
       bitmap.close();
+      below?.bitmap?.close();
       return 'This canvas cannot be read back.';
+    }
+    if (below?.bitmap != null) {
+      context.drawImage(below.bitmap, 0, 0, out.width, out.height);
+      below.bitmap.close();
     }
     context.drawImage(bitmap, 0, 0, out.width, out.height);
     bitmap.close();
     const blob = await out.convertToBlob({ type: 'image/png' });
-    return { png: new Uint8Array(await blob.arrayBuffer()), x, y, width, height, scale: drawn };
+    const shot = { png: new Uint8Array(await blob.arrayBuffer()), x, y, width, height, scale: drawn };
+    return below?.note === undefined ? shot : { ...shot, note: below.note };
   }
 
   /**
@@ -1976,6 +1997,16 @@ export class GessoRuntime {
     }
     return next;
   }
+
+  /**
+   * Where `capture` reads what the page draws under this canvas: a render
+   * worker's page draws a board's frames there (`SurfaceHost.capture`).
+   */
+  setUnderlayCapture(under: UnderlayCapture | undefined): void {
+    this.underlayCapture = under;
+  }
+
+  private underlayCapture: UnderlayCapture | undefined = undefined;
 
   /** Whether the shell last said the window is visible (`setVisible`). A hidden one draws no frames. */
   isVisible(): boolean {

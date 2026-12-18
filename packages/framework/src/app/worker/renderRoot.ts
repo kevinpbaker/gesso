@@ -131,6 +131,9 @@ export class RenderWorkerApp {
   /** The errors this worker reported lately, newest last, for `errorNote`. */
   private readonly recentErrors: NotedError[] = [];
   private errorCount = 0;
+  /** The `underlayCapture` requests the page has not answered, by id. */
+  private readonly underlays = new Map<number, (found: { bitmap: ImageBitmap | null; note?: string }) => void>();
+  private underlayId = 0;
   /** The last pointer move's `seq` taken, sent with each surfaces update. */
   private inputSeq: number | undefined = undefined;
   /** What the application asked to hear of the errors this worker reports (`onError`). */
@@ -532,6 +535,30 @@ export class RenderWorkerApp {
    * module into it, where `import()` finds it at once; older bundlers
    * refuse such a build, as they already do for the WebGPU renderer.
    */
+  /**
+   * What the page draws under this worker's canvas in a region, for
+   * `ui_screenshot` (`SurfaceHost.capture`): a board's frames are drawn
+   * there. Null when the page draws nothing there, or answers in 5 s.
+   */
+  private underlay(
+    box: { x: number; y: number; width: number; height: number },
+    scale: number
+  ): Promise<{ bitmap: ImageBitmap | null; note?: string }> {
+    const id = ++this.underlayId;
+    return new Promise(done => {
+      const timer = setTimeout(() => {
+        if (this.underlays.delete(id)) {
+          done({ bitmap: null });
+        }
+      }, 5000);
+      this.underlays.set(id, found => {
+        clearTimeout(timer);
+        done(found);
+      });
+      this.host.postMessage({ type: 'underlayCapture', id, ...box, scale });
+    });
+  }
+
   private serveAgent(port: MessagePort): void {
     const tell = (starting: boolean) => port.postMessage({ starting } satisfies AgentPortStarting);
     tell(true);
@@ -801,6 +828,18 @@ export class RenderWorkerApp {
       case 'clipboardReadResult':
         runtime.settleClipboardRead(message.id, message.text);
         break;
+      case 'underlayCaptureResult': {
+        const settle = this.underlays.get(message.id);
+        this.underlays.delete(message.id);
+        if (settle === undefined) {
+          message.bitmap?.close();
+        } else {
+          settle(
+            message.note === undefined ? { bitmap: message.bitmap } : { bitmap: message.bitmap, note: message.note }
+          );
+        }
+        break;
+      }
       case 'storageResult':
         runtime.settleStorage(message.id, message.result);
         break;
@@ -968,6 +1007,9 @@ export class RenderWorkerApp {
       height,
       dpr
     });
+    // A board's frames are drawn by the page, under this worker's canvas: every picture of the window reads them too.
+    this.runtime.setUnderlayCapture((box, drawn) => this.underlay(box, drawn));
+
     this.runtime.services.get(FrameService).setFlush(() => this.clock?.flush());
     this.runtime.deferPatchesFrom(this.channels.registry.all());
     this.runtime.onInspect(report => {

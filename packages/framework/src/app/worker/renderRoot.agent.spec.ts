@@ -388,3 +388,49 @@ describe("the agent's code, loaded when one connects", () => {
     expect(resultText(second)).not.toContain('Broke.');
   });
 });
+
+/**
+ * A board's frames are drawn by the page under the worker's canvas, so a
+ * picture of the window read only the worker's canvas and showed every
+ * board blank. The worker asks the page for those pixels.
+ */
+describe('the render worker, taking a picture of the window', () => {
+  type Underlay = (
+    box: { x: number; y: number; width: number; height: number },
+    scale: number
+  ) => Promise<{ bitmap: ImageBitmap | null; note?: string }>;
+
+  function started() {
+    const { host, send } = fakeGlobal();
+    const posted: unknown[] = [];
+    host.postMessage = (message: unknown) => void posted.push(message);
+    const app = new RenderWorkerApp(
+      createComponent(() => Box({ width: 10, height: 10 })),
+      host as never
+    );
+    send({ type: 'init', canvas: mockCanvas() as unknown as OffscreenCanvas, width: 400, height: 300, dpr: 1 });
+    const underlay = (app as unknown as { runtime: { underlayCapture: Underlay } }).runtime.underlayCapture;
+    return { send, posted, underlay };
+  }
+
+  it('asks the page for what it draws under the canvas, and reads its answer', async () => {
+    const { send, posted, underlay } = started();
+    const answer = underlay({ x: 1, y: 2, width: 30, height: 40 }, 2);
+    const asked = posted.find(message => (message as { type: string }).type === 'underlayCapture') as { id: number };
+    expect(asked).toMatchObject({ type: 'underlayCapture', x: 1, y: 2, width: 30, height: 40, scale: 2 });
+    send({ type: 'underlayCaptureResult', id: asked.id, bitmap: null, note: 'no WebGL' });
+    await expect(answer).resolves.toEqual({ bitmap: null, note: 'no WebGL' });
+  });
+
+  it('takes the picture without it when the page does not answer in 5 s', async () => {
+    vi.useFakeTimers();
+    try {
+      const { underlay } = started();
+      const answer = underlay({ x: 0, y: 0, width: 10, height: 10 }, 1);
+      vi.advanceTimersByTime(5000);
+      await expect(answer).resolves.toEqual({ bitmap: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -138,7 +138,9 @@ export interface UiHost {
       | { readonly id: string }
       | undefined,
     scale?: number
-  ): Promise<{ png: Uint8Array; x: number; y: number; width: number; height: number; scale: number } | string>;
+  ): Promise<
+    { png: Uint8Array; x: number; y: number; width: number; height: number; scale: number; note?: string } | string
+  >;
   /**
    * What an in-app question to the person needs (`useAgentConfirm`):
    * whether the window is hidden, the running application's services,
@@ -875,7 +877,7 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             content: [
               {
                 type: 'text',
-                text: `${what}, ${shot.width}×${shot.height} at ${shot.x},${shot.y} in the window, drawn at ${shot.scale}x.`
+                text: `${what}, ${shot.width}×${shot.height} at ${shot.x},${shot.y} in the window, drawn at ${shot.scale}x.${shot.note === undefined ? '' : ` ${shot.note}`}`
               },
               { type: 'image', data: base64(shot.png), mimeType: 'image/png' }
             ],
