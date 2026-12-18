@@ -399,6 +399,20 @@ describe('dirty rectangles', () => {
       expect(cleared()).toEqual([[0, 238, 116, 58]]);
     });
 
+    it('draws over where the boxes in a fragment taken away were', () => {
+      graph.setNodeRemovedListener((node, parent) => engine.detachNode(node, parent));
+      // A list of one in a component: the fragment holds the box and has none of its own.
+      const fragment = graph.createNode('shown', UiNodeType.Fragment);
+      graph.appendChild(fragment, box('c', 50, 20, '#00ffff'));
+      graph.appendChild(list.firstChild!, fragment);
+      graph.markDirty(list.firstChild!, DirtyFlags.Children);
+      frame({ moves: true });
+
+      graph.removeNode(fragment);
+      frame({ moves: true });
+      expect(cleared()).toEqual([[0, 238, 116, 58]]);
+    });
+
     it('draws the whole surface for a node taken away when no one says from where', () => {
       graph.setNodeRemovedListener(node => engine.detachNode(node));
       const gone = box('c', 50, 20, '#00ffff');

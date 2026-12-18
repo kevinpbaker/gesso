@@ -2434,15 +2434,7 @@ export class LayoutEngine {
   detachNode(node: UiNode, parent?: UiNode | null): void {
     // Where it was drawn, for the frame that draws over it: through the
     // parent it was taken from, now that it has none.
-    const rec = this.records.get(node);
-    if (rec !== undefined && rec.placedOnce) {
-      if (parent === undefined || parent === null) {
-        this.movesIncomplete();
-      } else {
-        // Its scope found from the parent: the node itself is out of the tree already.
-        this.keepMove(node, { ...this.snapshot(node, rec), parent }, parent);
-      }
-    }
+    this.keepRemoved(node, parent);
     this.flowWrites++;
     const stack: UiNode[] = [node];
     while (stack.length > 0) {
@@ -5756,6 +5748,31 @@ export class LayoutEngine {
     }
     const before = this.snapshot(node, rec);
     this.keepMove(node, transform === KEEP_TRANSFORM ? before : { ...before, transform });
+  }
+
+  /**
+   * Notes where a node taken out of the tree was drawn, through the
+   * parent it was taken from. A fragment has no box of its own, so each
+   * child it held is noted instead, looking through fragments: a card
+   * shown by a list of one, put away, left its pixels on the surface.
+   */
+  private keepRemoved(node: UiNode, parent: UiNode | null | undefined): void {
+    if (node.type === UiNodeType.Fragment) {
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+        this.keepRemoved(child, parent);
+      }
+      return;
+    }
+    const rec = this.records.get(node);
+    if (rec === undefined || !rec.placedOnce) {
+      return;
+    }
+    if (parent === undefined || parent === null) {
+      this.movesIncomplete();
+    } else {
+      // Its scope found from the parent: the node itself is out of the tree already.
+      this.keepMove(node, { ...this.snapshot(node, rec), parent }, parent);
+    }
   }
 
   /** Notes where each child of `node` is, looking through fragments, for a frame that may reorder them. */
