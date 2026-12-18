@@ -192,9 +192,11 @@ const OPERATING_SYSTEMS: readonly UiOperatingSystem[] = ['ios', 'android', 'maco
 const FORM_FACTORS: readonly UiFormFactor[] = ['phone', 'tablet', 'desktop'];
 const BROWSERS: readonly UiBrowser[] = ['safari', 'chrome', 'edge', 'firefox', 'samsung', 'other'];
 
+const THEMES: readonly AgentThemeName[] = ['app', 'light', 'dark'];
+
 const THEME: JsonSchema = {
   type: 'string',
-  enum: ['app', 'light', 'dark'],
+  enum: [...THEMES],
   description:
     "The light or dark theme of what is being designed, or the running application's own (app). By default the " +
     'light one where the application designs in themes of its own, as a design editor does, else its own.'
@@ -684,6 +686,16 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
   return {
     tools: () => TOOLS,
     call: async (name, args = {}, context = {}) => {
+      // A theme by any other name would draw the application's own and say it drew that name.
+      if (
+        (name === 'render_frame' || name === 'tokens_view') &&
+        args.theme !== undefined &&
+        !THEMES.includes(args.theme as AgentThemeName)
+      ) {
+        return failure(
+          `${name} takes theme "light", "dark" or "app", not ${JSON.stringify(args.theme)}. Leave it out for the one being designed in.`
+        );
+      }
       switch (name) {
         case 'ui_snapshot': {
           const ui = host();

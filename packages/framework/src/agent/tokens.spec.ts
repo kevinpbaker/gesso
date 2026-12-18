@@ -51,6 +51,15 @@ function screen(withTheme = true, designThemes?: () => DesignThemes) {
 }
 
 describe('tokens_view', () => {
+  it('refuses a theme it has no such name for, rather than draw another and say it drew that name', async () => {
+    const result = await screen().call('tokens_view', { theme: '1280' });
+
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe(
+      'tokens_view takes theme "light", "dark" or "app", not "1280". Leave it out for the one being designed in.'
+    );
+  });
+
   it("reads the theme the application's content is drawn with, by name and value", async () => {
     const result = await screen().call('tokens_view', {});
     const tokens = result.structuredContent as unknown as ThemeTokens;
