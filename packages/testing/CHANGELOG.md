@@ -1,5 +1,43 @@
 # gesso-testing
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [a19cb4e]
+- Updated dependencies [776b717]
+- Updated dependencies [7edbcd1]
+- Updated dependencies [5e8168e]
+- Updated dependencies [d048b77]
+- Updated dependencies [88345d2]
+- Updated dependencies [4c2e811]
+- Updated dependencies [c4992f7]
+- Updated dependencies [95137e0]
+- Updated dependencies [e4a0cda]
+- Updated dependencies [4df7326]
+- Updated dependencies [057edce]
+- Updated dependencies [dee98d6]
+- Updated dependencies [c5772f1]
+- Updated dependencies [7d94a32]
+- Updated dependencies [8c53ef5]
+- Updated dependencies [079d884]
+- Updated dependencies [a60cbcd]
+- Updated dependencies [6e4584b]
+- Updated dependencies [2fd8226]
+- Updated dependencies [7012407]
+- Updated dependencies [4cf635b]
+- Updated dependencies [bb5d940]
+- Updated dependencies [5aa1811]
+- Updated dependencies [8b5345a]
+- Updated dependencies [e4c70d1]
+- Updated dependencies [82ec9e7]
+- Updated dependencies [a10f942]
+- Updated dependencies [117a745]
+- Updated dependencies [9d7a9b7]
+- Updated dependencies [a336686]
+  - gesso-core@0.12.0
+  - gesso-framework@0.12.0
+
 ## 0.11.1
 
 ### Patch Changes

@@ -1,5 +1,29 @@
 # gesso-sync
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [776b717]
+- Updated dependencies [7edbcd1]
+- Updated dependencies [5e8168e]
+- Updated dependencies [4c2e811]
+- Updated dependencies [c4992f7]
+- Updated dependencies [95137e0]
+- Updated dependencies [4df7326]
+- Updated dependencies [057edce]
+- Updated dependencies [c5772f1]
+- Updated dependencies [7d94a32]
+- Updated dependencies [079d884]
+- Updated dependencies [a60cbcd]
+- Updated dependencies [4cf635b]
+- Updated dependencies [e4c70d1]
+- Updated dependencies [82ec9e7]
+- Updated dependencies [a10f942]
+- Updated dependencies [117a745]
+- Updated dependencies [9d7a9b7]
+  - gesso-framework@0.12.0
+
 ## 0.11.1
 
 ### Patch Changes

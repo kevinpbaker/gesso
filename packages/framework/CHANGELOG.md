@@ -1,5 +1,64 @@
 # gesso-framework
 
+## 0.12.0
+
+### Minor Changes
+
+- 4c2e811: `EmbeddedScreen` draws a whole screen inside a box, as a page draws another app in an iframe. The box is the screen's `viewportSize`, measured as it lays out, so the screen lays out for the box and not for the window around it; `device` gives it a device of its own. Its overlays stay in the box, a `StartingInputs` above it does not reach in, and presses inside it reach its controls. A screen inside itself, directly or through another screen, is refused: the box says so, and a warning names the loop. A host that draws screens (a design tool) provides `EmbeddedScreenKey` with the screen it draws and its own name for each screen.
+- c4992f7: `renderFrame` names each picture that failed in `failed`, with why, as `srcFailed` says it: every source it was given and why each did not load. A failed picture is drawn as its placeholder, which looks like one still on its way, and before, nothing said so; a compare against such a frame reported the hole as a change. A `borderRadius` that names no step of the theme's shape scale still draws square, and now warns once a name, as an unknown colour name does.
+- e4c70d1: A picture drawn smaller than its file is smooth in `renderFrame` from its first frame, as a browser draws it. A still draws each size once, and the smooth copy came only after a size held for two frames, so a shrunk picture had stepped edges. New options: `GessoRuntimeOptions.stillFrames`, `Canvas2DRendererOptions.stillFrames`, and `ScaledImageCache`'s `framesBeforeCopy`.
+- 117a745: An element written with a prop no element has is drawn without it, and a warning names the prop once, with the line that wrote it. Before, the builder threw. Under a component's Observable children (`show`, a list), that throw went to RxJS as an unhandled error, so the element and everything in it were not drawn and nothing said why. `UiGraphBuilder.unknownPropsOf(node)` and the node report's `unknownProps` name these props for tools. A throw while building Observable children is now logged with the element's line, and the next value is built.
+
+### Patch Changes
+
+- 776b717: Moving the active cell of a data grid no longer describes every cell again for accessibility. A node whose own record changes, such as its active descendant, its value or its label, leaves the records under it as they were, unless its role changed, or whether it is disabled. An arrow key in a `DataGrid` of 10,000 rows and 14 columns takes about as long as with accessibility off, where it took more than twice that.
+- 7edbcd1: A render worker loads the tools an AI agent calls when an agent connects, not before the first frame. A worker that draws one `Text` is 237 kB gzipped instead of 259 when built from the sources, and 277 instead of 288 from the published packages. Its code evaluates in 31 ms instead of 34 in Chrome. What an agent asks while the tools load is answered once they have, in order, and a load that fails is reported as an error of the app and to the agent. Building a tool's description no longer starts the engine's number formatting.
+- 5e8168e: Background work no longer sets timers for a time already past. When frames had just stopped and the next refresh was too close for a slice, the queue waited for the refresh after the last frame even when that one had gone by, and asked for 0 ms timers one after another until the next. It now waits for the next refresh, as the slice's deadline already counted it, and starts 2 ms after it, the time kept for a frame that comes then. Over 20,000 simulated runs, timers fell from 466,000 to 61,000; the work done is the same.
+- 95137e0: Opening a page does less work. The first frame uses the layout made as the page was built instead of laying everything out a second time, unless something changed in between. A text is no longer measured twice to be given the height it already has. Inherited values such as the theme and the text style are worked out about once per element as a tree mounts, however deeply it is nested. A page of 3,000 nodes opens in about 111 ms instead of 123, and resizing a screen of 500 paragraphs takes 22 ms a step instead of 25.
+- 4df7326: What is inside an `inert` subtree no longer scrolls the page around it. `ScrollService.scrollIntoView` moved every scroll container above its node, so a screen drawn small and `inert` in a list, with a `Tour` or a `TabBar` on it, scrolled that list as it was drawn. It now scrolls what is inside the subtree only. The `inert` node itself can still be brought into view, and a screen that is not `inert` scrolls what holds it as before.
+- 057edce: Buttons, text inputs, number inputs, selects, checkboxes and switches derive their properties with one small object where they had a chain of RxJS operators, and a binding listens with one object in place of two functions. With their tokens under one subscription as well, a `TextInput` goes from 82.6 to 61.2 KB and each card of a page of sixty from 509 to 387 KB; opening that page is about 6% faster, and a theme switch over 24,600 nodes about 17%.
+- c5772f1: Scrolling a lazy list or a data grid sends the accessibility mirror fewer positions. Each frame that mounted or dropped a row used to send the position of everything on screen: 1,135 of them a frame in one data grid, and now 347. While such frames follow one another, only the elements that changed and the focused one are placed on each frame. The rest are placed 120 ms after the last one, and once a second in between, as already happened for a scroll that mounted nothing.
+- 7d94a32: The page's accessibility tree now shows the words a container is given after what it holds. A heading holding a button, named by a text that was still empty when the button arrived, was read as the button alone; a status holding a button announced nothing of its words. Over 1,000 random trees and edits, 45 ended with words missing before; none do now.
+
+  A list turned round now ends in the right order in the accessibility tree when the runtime describes the whole tree again, as it does when it cannot tell where a change started. The one in the middle, which kept its place, was never sent, and five rows turned round read e, d, b, a, c. `dropIndexShifts` now sends every child from the first out of place to the last, as a scoped update already did, and the rule they share is exported as `childrenOutOfPlace`. Over 1,000 random trees with every frame described in full, 360 ended in the wrong order before; none do now.
+
+- 079d884: All the tokens a component takes from a `themeTokenCell` with `select` are read under one subscription to the cell, in the order they were bound, and not one each. `select` says what it said. A `Button`, which binds eight, goes from 71.9 to 53.2 KB.
+- a60cbcd: Panning a board of many `rasterize` subtrees no longer looks for the ones to draw ahead until the pan has stopped. They are drawn off screen only once no frame has been drawn for a quarter of a second, but after every frame of a pan the search worked out where each one without pixels was, and then found that it was too early: on a board of 1,500, 2 to 3 ms a frame in headless Chrome and 0.6 in Node. It now sees first that it is too early, and once it is quiet it goes through the elements above them once for all of them. The same subtrees are drawn ahead, in the same order.
+- 4cf635b: Adding, removing, hiding or showing something on a page whose outer columns have no `role` no longer describes the whole page again for accessibility. The walk started at the nearest node with an accessibility record above the change, and where there was none it took in every node. It now starts at the root there, and keeps what did not change. On a page of 24,600 nodes a row added at the top costs about 0.4 ms of accessibility work where it cost 13 to 18, and describing a whole page takes about a third of the time it did. A list turned round, and rows that move while one of them gets a name, now also end up in the right order in the accessibility tree, and a name that an element takes from its text is no longer missed at times.
+- 82ec9e7: Switching the theme repaints and no longer lays the page out again. On a page of 3,000 nodes a switch to dark took 20 ms of one frame, most of it laying out what had not moved, and now takes about 6. Text that names a type role is still laid out again when the new theme sets that role in a different size, weight or family.
+
+  A shadow that changes by itself, such as one that grows under the pointer, is now drawn and cleared as far as it reaches. Before, a frame that only repainted kept using the reach the old shadow had.
+
+- a10f942: A dialog that opens inside an `OverlayScope` no longer takes the focus from what is outside it. Its trap is taken from a `ref`, before its node is in the tree, and until then it counted as a trap of the whole application: a field outside lost the focus to the dialog, or to nothing where the scope was in an `inert` subtree. The trap now waits until its node is in the tree, in the same frame, so a field outside hears no blur. A dialog outside any scope takes the focus as it did.
+- 9d7a9b7: A `Row` or `Column` is measured once where it was measured twice. A column asks each item how tall it is and then asks again at that very height; a container with a definite width now keeps the lines of its first answer for the box it came out as, and the second question, with everything it asked in turn, is skipped. Opening a page of 2,000 nodes takes 2,285 measurements where it took 3,606, and laying out 100 cards after a resize takes about a sixth less time. A page that is mostly long paragraphs takes about as long as it did. It is skipped only where nothing inside would answer otherwise, so every box is where it was.
+- Updated dependencies [a19cb4e]
+- Updated dependencies [776b717]
+- Updated dependencies [d048b77]
+- Updated dependencies [88345d2]
+- Updated dependencies [c4992f7]
+- Updated dependencies [95137e0]
+- Updated dependencies [e4a0cda]
+- Updated dependencies [4df7326]
+- Updated dependencies [057edce]
+- Updated dependencies [dee98d6]
+- Updated dependencies [7d94a32]
+- Updated dependencies [8c53ef5]
+- Updated dependencies [a60cbcd]
+- Updated dependencies [6e4584b]
+- Updated dependencies [2fd8226]
+- Updated dependencies [7012407]
+- Updated dependencies [4cf635b]
+- Updated dependencies [bb5d940]
+- Updated dependencies [5aa1811]
+- Updated dependencies [8b5345a]
+- Updated dependencies [e4c70d1]
+- Updated dependencies [82ec9e7]
+- Updated dependencies [a10f942]
+- Updated dependencies [117a745]
+- Updated dependencies [9d7a9b7]
+- Updated dependencies [a336686]
+  - gesso-core@0.12.0
+
 ## 0.11.1
 
 ### Patch Changes

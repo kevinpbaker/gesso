@@ -1,5 +1,12 @@
 # gesso-vite-plugin
 
+## 0.12.0
+
+### Patch Changes
+
+- 783f302: A dev server started in a new process lists the page's tools before the page answers. What the page last listed is kept in a file in the server's cache folder as well as in the module. Before, a server that an agent host renewed listed only its own tools until the page answered, and an agent that listed its tools while the page reloaded kept only those.
+- 3cac2b5: The component catalog reads a Windows project whose tsconfig is on another drive. A whole path that starts with a drive (`C:/…`) was taken as one from the project's root, so the tsconfig was not found and the catalog said the project had no components. A root or tsconfig written with `\` is read too, and `openCatalog` leaves out `node_modules` in what Windows says changed.
+
 ## 0.11.1
 
 ## 0.11.0

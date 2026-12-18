@@ -1,5 +1,49 @@
 # gesso-components
 
+## 0.12.0
+
+### Minor Changes
+
+- 6e4584b: A box sized by `aspectRatio` gives its children a definite height. A box `width={160} aspectRatio={16 / 9}` is 90 high, and a child at `percent(100)` height now fills those 90, as in Chrome. Before, the child was 0 high, because the ratio was applied only after the children were laid out. `Image`, and every other control, now takes `aspectRatio`. The docs for `textWrap` name the CSS each value stands for (`word-break: break-all` is `char`; `overflow-wrap: break-word` is `break-word`). The docs for `borderWidth` point to `borders()` for a border on one side.
+
+### Patch Changes
+
+- a2c1815: Radio groups, segmented controls, native inputs and pagination derive their properties with `mapped` and `combined` in place of RxJS's `map` and `combineLatest`, as buttons and text inputs already do. Held by each, measured on a page of two hundred: a `RadioGroup` of three goes from 108.5 to 79.4 KB, a `SegmentedControl` of three from 84.8 to 68.4, a `NativeInput` from 75.5 to 62.5, and a `Pagination` of nine pages from 477.8 to 335.4, which also mounts in 676 µs where it took 891.
+- 057edce: Buttons, text inputs, number inputs, selects, checkboxes and switches derive their properties with one small object where they had a chain of RxJS operators, and a binding listens with one object in place of two functions. With their tokens under one subscription as well, a `TextInput` goes from 82.6 to 61.2 KB and each card of a page of sixty from 509 to 387 KB; opening that page is about 6% faster, and a theme switch over 24,600 nodes about 17%.
+- Updated dependencies [a19cb4e]
+- Updated dependencies [776b717]
+- Updated dependencies [7edbcd1]
+- Updated dependencies [5e8168e]
+- Updated dependencies [d048b77]
+- Updated dependencies [88345d2]
+- Updated dependencies [4c2e811]
+- Updated dependencies [c4992f7]
+- Updated dependencies [95137e0]
+- Updated dependencies [e4a0cda]
+- Updated dependencies [4df7326]
+- Updated dependencies [057edce]
+- Updated dependencies [dee98d6]
+- Updated dependencies [c5772f1]
+- Updated dependencies [7d94a32]
+- Updated dependencies [8c53ef5]
+- Updated dependencies [079d884]
+- Updated dependencies [a60cbcd]
+- Updated dependencies [6e4584b]
+- Updated dependencies [2fd8226]
+- Updated dependencies [7012407]
+- Updated dependencies [4cf635b]
+- Updated dependencies [bb5d940]
+- Updated dependencies [5aa1811]
+- Updated dependencies [8b5345a]
+- Updated dependencies [e4c70d1]
+- Updated dependencies [82ec9e7]
+- Updated dependencies [a10f942]
+- Updated dependencies [117a745]
+- Updated dependencies [9d7a9b7]
+- Updated dependencies [a336686]
+  - gesso-core@0.12.0
+  - gesso-framework@0.12.0
+
 ## 0.11.1
 
 ### Patch Changes
