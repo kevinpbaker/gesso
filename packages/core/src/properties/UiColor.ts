@@ -23,10 +23,33 @@ export const UiBasicColors = {
 } as const;
 
 /**
- * Creates a color from RGBA float components.
+ * Creates a color from RGBA float components, each from 0 to 1, not
+ * CSS's 0 to 255: `rgba(218 / 255, 220 / 255, 222 / 255, 0.7)`, or
+ * `rgb8` for 8-bit channels. A channel over 1 is drawn as 1, and warns
+ * once, since it is almost always CSS's `rgba(218, 220, 222, 0.7)`
+ * written as is.
  */
 export function rgba(r: number, g: number, b: number, a = 1): UiColor {
+  if (r > 1 || g > 1 || b > 1 || a > 1) {
+    warnChannelsOverOne(r, g, b, a);
+  }
   return { r, g, b, a };
+}
+
+/** The colours said, so each is said once. */
+const saidOverOne = new Set<string>();
+
+function warnChannelsOverOne(r: number, g: number, b: number, a: number): void {
+  const key = `${r},${g},${b},${a}`;
+  if (saidOverOne.has(key) || saidOverOne.size >= 50) {
+    return;
+  }
+  saidOverOne.add(key);
+  const eight = a <= 1 ? `rgb8(${r}, ${g}, ${b}, ${Math.round(a * 255)})` : `rgb8(${r}, ${g}, ${b}, ${a})`;
+  console.warn(
+    `Gesso: rgba(${r}, ${g}, ${b}, ${a}) has a channel over 1: rgba takes each from 0 to 1, so it is drawn as white or opaque. ` +
+      `For channels from 0 to 255, as CSS writes them, use ${eight}.`
+  );
 }
 
 /**

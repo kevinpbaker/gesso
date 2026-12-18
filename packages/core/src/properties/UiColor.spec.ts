@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { UiColor } from './UiColor';
 import { colorToHex, colorToRgba, colorsEqual, normalizeColor, parseColor, rgb8, rgba } from './UiColor';
@@ -180,5 +180,18 @@ describe('UiColor', () => {
       expect(normalizeColor(undefined)).toBeUndefined();
       expect(normalizeColor(42)).toBeUndefined();
     });
+  });
+});
+
+describe('rgba with channels from 0 to 255', () => {
+  it('warns once that rgba takes 0 to 1, and names rgb8', () => {
+    // Mockz's D9: rgba(218, 220, 222, 0.7) drew no shadow, and nothing said why.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    rgba(218, 220, 222, 0.7);
+    rgba(218, 220, 222, 0.7);
+    rgba(0.5, 0.5, 0.5, 1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain('rgb8(218, 220, 222, 179)');
+    warn.mockRestore();
   });
 });
