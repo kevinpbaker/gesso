@@ -1071,6 +1071,7 @@ import {
   UiChild,
   UiClock,
   UiContrast,
+  UiDevice,
   UiDurationToken,
   UiEasing,
   UiEasingToken,
@@ -1827,6 +1828,17 @@ interface StartingInputsProps {
   children?: UiChild;
 }
 declare function StartingInputs(inputs: Inputs<StartingInputsProps>, ctx: ComponentContext): UiChild;
+interface EmbeddedScreenScope {
+  readonly within: readonly unknown[];
+  readonly nameOf?: (screen: unknown) => string | undefined;
+}
+declare const EmbeddedScreenKey: import("gesso-core").UiEnvironmentKey<EmbeddedScreenScope>;
+interface EmbeddedScreenProps {
+  screen: ComponentType;
+  device?: UiDevice;
+}
+declare function embeddedScreenName(screen: unknown, scope: EmbeddedScreenScope): string;
+declare function EmbeddedScreen(inputs: Inputs<EmbeddedScreenProps>, ctx: ComponentContext): UiChild;
 declare function liveInput(name: string, read: () => unknown): void;
 interface IslandRect {
   readonly x: number;
@@ -4435,6 +4447,11 @@ export {
   EditingService,
   EditingState$1,
   elementIsland,
+  EmbeddedScreen,
+  EmbeddedScreenKey,
+  embeddedScreenName,
+  EmbeddedScreenProps,
+  EmbeddedScreenScope,
   Equality,
   fallbackChain,
   FanCell,
@@ -5129,6 +5146,11 @@ import {
   EditingService,
   EditingState,
   elementIsland,
+  EmbeddedScreen,
+  EmbeddedScreenKey,
+  embeddedScreenName,
+  EmbeddedScreenProps,
+  EmbeddedScreenScope,
   Equality,
   fallbackChain,
   FanCell,
@@ -5431,6 +5453,9 @@ export {
   EditingProxy,
   EditingService,
   elementIsland,
+  EmbeddedScreen,
+  EmbeddedScreenKey,
+  embeddedScreenName,
   fallbackChain,
   FanCell,
   fanOut,
@@ -5611,6 +5636,8 @@ export {
   type EditingMirrorTarget,
   type EditingProxySink,
   type EditingState,
+  type EmbeddedScreenProps,
+  type EmbeddedScreenScope,
   type EmitArgs,
   type EmitValue,
   type Equality,

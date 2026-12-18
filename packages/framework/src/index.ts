@@ -66,6 +66,13 @@ export {
 export { OverlayScope, type OverlayScopeProps } from './overlay/OverlayScope';
 export { StartingInputs, type StartingInputsProps } from './StartingInputs';
 export { StartingInputsKey, type StartingInputsByName, type StartingInputsRecord } from './startingInputsKey';
+export {
+  EmbeddedScreen,
+  EmbeddedScreenKey,
+  embeddedScreenName,
+  type EmbeddedScreenProps,
+  type EmbeddedScreenScope
+} from './EmbeddedScreen';
 export { liveInput } from './liveInput';
 export { OverlayLayer } from './overlay/OverlayLayer';
 export { ComponentHostResolver } from './ComponentHostResolver';
