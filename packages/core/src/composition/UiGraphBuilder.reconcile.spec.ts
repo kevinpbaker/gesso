@@ -153,7 +153,15 @@ describe('UiGraphBuilder reconciliation', () => {
     it('throws when sibling definitions share a key', () => {
       const { builder } = createBuilder();
       expect(() => builder.build(Column(Text({ text: 'A', key: 'x' }), Text({ text: 'B', key: 'x' })))).toThrow(
-        "Duplicate key 'x' in parent 'root:0'."
+        "Duplicate key 'x' in parent 'root:0': two of its children claim it."
+      );
+    });
+
+    it('says two lists side by side share their keys, as React does not', () => {
+      const { builder } = createBuilder();
+      const list = (prefix: string) => ['a', 'b'].map((text, i) => Text({ text: prefix + text, key: String(i) }));
+      expect(() => builder.build(Column(...list('x'), ...list('y')))).toThrow(
+        /share one set of keys, lists side by side included \(React keeps each list's apart\)/
       );
     });
 

@@ -49,6 +49,26 @@ For a list long enough that the rows out of view should not exist at
 all, [`LazyColumn`](/recipes/virtualized-feed) is the same shape with a
 `count` and an `index => child`.
 
+### Keys in a plain `.map`
+
+A list that never changes can be a plain array, `{items.map(item => …)}`,
+and it is flattened into the parent's children. So the keys of every
+child of one parent are one set, lists side by side included: two lists
+keyed by index both claim `0`, and the parent refuses to draw, with
+`Duplicate key '0' in parent …`. React keeps each array's keys apart;
+Gesso does not. Key each list apart, or give each a column of its own:
+
+```tsx
+<column>
+  {mine.map((row, i) => (
+    <Row key={`mine${i}`} row={row} />
+  ))}
+  {theirs.map((row, i) => (
+    <Row key={`theirs${i}`} row={row} />
+  ))}
+</column>
+```
+
 ## `Show`, one child while a condition holds
 
 ```tsx

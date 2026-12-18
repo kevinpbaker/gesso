@@ -730,7 +730,13 @@ export class UiGraphBuilder {
         return undefined;
       }
       if (matched.has(candidate)) {
-        throw new Error(`Duplicate key '${key}' in parent '${parent.id}'.`);
+        // A plain array among the children (items.map(…)) is flattened into them, so two lists side by side
+        // keyed by index claim the same keys: React keeps each array's keys apart, Gesso does not.
+        throw new Error(
+          `Duplicate key '${key}' in parent '${parent.id}': two of its children claim it. A parent's children share ` +
+            "one set of keys, lists side by side included (React keeps each list's apart): key each list apart, " +
+            'such as `a${i}` and `b${i}`, or give each list a column of its own.'
+        );
       }
       return candidate;
     }
