@@ -1258,6 +1258,7 @@ interface SurfaceDots {
   readonly spacing: number;
   readonly color: string;
   readonly size: number;
+  readonly pattern?: 'dots' | 'lines';
   readonly minGap: number;
   readonly maxGap: number;
 }

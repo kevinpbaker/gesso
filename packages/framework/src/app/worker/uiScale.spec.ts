@@ -167,11 +167,11 @@ describe('UiScaleBoundary', () => {
           gestures: 'camera',
           minScale: 0.01,
           maxScale: 4,
-          dots: { spacing: 20, color: 'grey', size: 1.5, minGap: 16, maxGap: 48 }
+          dots: { spacing: 20, color: 'grey', size: 1.5, minGap: 16, maxGap: 48, pattern: 'lines' }
         }
       })
     ).toMatchObject({
-      command: { minScale: 0.02, maxScale: 8, dots: { spacing: 20, size: 3, minGap: 32, maxGap: 96 } }
+      command: { minScale: 0.02, maxScale: 8, dots: { spacing: 20, size: 3, minGap: 32, maxGap: 96, pattern: 'lines' } }
     });
 
     // The scale changes and the page's camera does not move: the app hears it again, in its new pixels.

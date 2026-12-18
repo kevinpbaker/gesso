@@ -20,11 +20,17 @@ export interface SurfaceCamera {
   readonly scale: number;
 }
 
-/** Dots under a surface's content, spaced in its units and kept between `minGap` and `maxGap` CSS pixels apart. */
+/**
+ * Dots or lines under a surface's content, spaced in its units and kept
+ * between `minGap` and `maxGap` CSS pixels apart. `pattern` is `dots`
+ * (the default), or `lines`: hairlines across and down, a grid. `size` is
+ * a dot's width, or a line's.
+ */
 export interface SurfaceDots {
   readonly spacing: number;
   readonly color: string;
   readonly size: number;
+  readonly pattern?: 'dots' | 'lines';
   readonly minGap: number;
   readonly maxGap: number;
 }

@@ -862,6 +862,7 @@ export class SurfaceHost {
           gl.uniform4f(programs.dots.rect, box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
           gl.uniform3f(programs.dots.grid, origin.x, origin.y, step * dpr);
           gl.uniform1f(programs.dots.size, dots.size * dpr);
+          gl.uniform1f(programs.dots.lines, dots.pattern === 'lines' ? 1 : 0);
           gl.uniform4f(programs.dots.color, color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3]);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
@@ -1225,6 +1226,8 @@ interface Programs {
     readonly rect: WebGLUniformLocation | null;
     readonly grid: WebGLUniformLocation | null;
     readonly size: WebGLUniformLocation | null;
+    /** 1 for a grid of lines, 0 for dots. */
+    readonly lines: WebGLUniformLocation | null;
     readonly color: WebGLUniformLocation | null;
   };
 }
@@ -1312,12 +1315,15 @@ precision highp float;
 in vec2 device;
 uniform vec3 grid;
 uniform float size;
+uniform float lines;
 uniform vec4 color;
 out vec4 result;
 void main() {
   vec2 cell = mod(device - grid.xy + 0.5 * grid.z, grid.z) - 0.5 * grid.z;
+  // How much of the pixel the column and the row of the grid nearest it cover, across and down.
   vec2 cover = clamp(0.5 * size + 0.5 - abs(cell), 0.0, 1.0);
-  result = color * cover.x * cover.y;
+  // A dot is where both cover it. A line is where either does: the larger, so a crossing is no darker than a line.
+  result = color * mix(cover.x * cover.y, max(cover.x, cover.y), lines);
 }`;
 
 function makePrograms(gl: WebGL2RenderingContext): Programs {
@@ -1369,6 +1375,7 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
       rect: gl.getUniformLocation(dots, 'rect'),
       grid: gl.getUniformLocation(dots, 'grid'),
       size: gl.getUniformLocation(dots, 'size'),
+      lines: gl.getUniformLocation(dots, 'lines'),
       color: gl.getUniformLocation(dots, 'color')
     }
   };
