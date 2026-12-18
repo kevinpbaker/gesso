@@ -175,11 +175,51 @@
         <p class="eyebrow">Built on Gesso</p>
         <h2>Apps, not demos</h2>
         <p class="lede">
-          Three applications written with the framework, each picked because the DOM would struggle with it. Open one,
+          Four applications written with the framework, each picked because the DOM would struggle with it. Open one,
           then try to make it drop a frame.
         </p>
       </div>
-      <div class="pillar-grid">
+      <div class="pillar-grid pillar-grid-pairs">
+        <article class="card">
+          <div class="figure figure-tools">
+            <span>every screen, every size</span>
+            <span>point at it, say what you want</span>
+            <span>an agent paints it <em>over MCP</em></span>
+          </div>
+          <h3>Mockz</h3>
+          <p>
+            An AI-first design tool. The board draws each screen at phone, tablet and desktop width and redraws it as
+            its file is saved, and the designs are Gesso TSX your developers can build from.
+          </p>
+          <div class="card-links">
+            <a class="card-link card-link-out" href="https://mockz.app/" target="_blank" rel="noopener"> Open Mockz </a>
+            <a class="source-link" href="https://github.com/kevinpbaker/mockz" target="_blank" rel="noopener">
+              Source
+            </a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="figure figure-tools">
+            <span>F ≔ m · a</span>
+            <span>math placed freely on paper</span>
+            <span>evaluated <em>on its own thread</em></span>
+          </div>
+          <h3>Calcwright</h3>
+          <p>
+            A worksheet in the Mathcad style: math, text and plots placed anywhere on a page and worked out top to
+            bottom by an engine that never holds up the sheet.
+          </p>
+          <div class="card-links">
+            <a class="card-link card-link-out" href="https://calcwright.app/" target="_blank" rel="noopener">
+              Open Calcwright
+            </a>
+            <a class="source-link" href="https://github.com/kevinpbaker/calcwright" target="_blank" rel="noopener">
+              Source
+            </a>
+          </div>
+        </article>
+
         <article class="card">
           <div class="figure figure-tools">
             <span>8,559 gates</span>
@@ -217,26 +257,6 @@
               Open the spreadsheet
             </a>
             <a class="source-link" href="https://github.com/kevinpbaker/gesso-sheets" target="_blank" rel="noopener">
-              Source
-            </a>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="figure figure-tools">
-            <span>SELECT * FROM trips</span>
-            <span>5,000,000 rows</span>
-            <span>DuckDB-WASM <em>in its own worker</em></span>
-          </div>
-          <h3>Gesso SQL</h3>
-          <p>
-            A SQL workbench with a real code editor and a results grid that keeps scrolling while the next query runs.
-          </p>
-          <div class="card-links">
-            <a class="card-link card-link-out" href="https://gesso-sql.vercel.app/" target="_blank" rel="noopener">
-              Open the workbench
-            </a>
-            <a class="source-link" href="https://github.com/kevinpbaker/gesso-sql" target="_blank" rel="noopener">
               Source
             </a>
           </div>
@@ -649,6 +669,10 @@ h3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
+}
+
+.pillar-grid-pairs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .card {
