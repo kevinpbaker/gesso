@@ -25,7 +25,7 @@ import {
   type AgentTool,
   type AgentToolResult
 } from './AgentSurface';
-import { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
+import { designedTheme, designedThemeProblem, type AgentThemeName, type DesignThemes } from './designedTheme';
 import type { RenderRequest } from './render';
 import { grouped, RENDER_MAX_PIXELS, RENDER_MAX_PIXELS_LIMIT } from './renderLimits';
 import { findTokens, formatThemeTokens, motionTokens, themeTokens, type TokenQuery } from './tokens';
@@ -204,14 +204,12 @@ const OPERATING_SYSTEMS: readonly UiOperatingSystem[] = ['ios', 'android', 'maco
 const FORM_FACTORS: readonly UiFormFactor[] = ['phone', 'tablet', 'desktop'];
 const BROWSERS: readonly UiBrowser[] = ['safari', 'chrome', 'edge', 'firefox', 'samsung', 'other'];
 
-const THEMES: readonly AgentThemeName[] = ['app', 'light', 'dark'];
-
 const THEME: JsonSchema = {
   type: 'string',
-  enum: [...THEMES],
   description:
-    "The light or dark theme of what is being designed, or the running application's own (app). By default the " +
-    'light one where the application designs in themes of its own, as a design editor does, else its own.'
+    "The light or dark theme of what is being designed, or the running application's own (app); or, where the " +
+    'design has named themes, one by its name, alone for its light side or with its side ("Ink dark"). By default ' +
+    'the light one where the application designs in themes of its own, as a design editor does, else its own.'
 };
 
 const TARGET: Record<string, JsonSchema> = {
@@ -704,14 +702,11 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     tools: () => TOOLS,
     call: async (name, args = {}, context = {}) => {
       // A theme by any other name would draw the application's own and say it drew that name.
-      if (
-        (name === 'render_frame' || name === 'tokens_view') &&
-        args.theme !== undefined &&
-        !THEMES.includes(args.theme as AgentThemeName)
-      ) {
-        return failure(
-          `${name} takes theme "light", "dark" or "app", not ${JSON.stringify(args.theme)}. Leave it out for the one being designed in.`
-        );
+      if (name === 'render_frame' || name === 'tokens_view') {
+        const problem = designedThemeProblem(args.theme, host()?.designThemes?.() ?? {});
+        if (problem !== null) {
+          return failure(`${name} ${problem}`);
+        }
       }
       switch (name) {
         case 'ui_snapshot': {
@@ -823,9 +818,9 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
             const designed = designedTheme(args.theme as AgentThemeName | undefined, ui.designThemes?.() ?? {}, () =>
               ui.theme?.()
             );
-            theme = designed.name === 'app' ? ui.theme() : designed.theme;
+            theme = designed.scheme === 'app' ? ui.theme() : designed.theme;
             which =
-              designed.name === 'app'
+              designed.scheme === 'app'
                 ? "The theme in force at the application's outermost content"
                 : `The ${designed.name} theme being designed in`;
           }

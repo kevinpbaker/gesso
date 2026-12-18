@@ -506,6 +506,12 @@ as `motion` beside them. Then `tokens_view` and
 the dark, because the editor's own chrome is not what the agent is
 designing; `theme: "app"` still asks for the application's own.
 
+A design drawn in several themes, a brand's directions or a white-label
+app's customers, names them as `named` beside those, each with a light
+side and maybe a dark one, and `drawn` names the one `light` and `dark`
+are. An agent then asks for one by name, `theme: "Ink"` for its light
+side or `"Ink dark"`.
+
 `gesso-components`' components join the project's whenever the project
 has the package. Other libraries join when the plugin names them, and
 `gesso({ catalog: { libraries: [] } })` offers the project's own alone.

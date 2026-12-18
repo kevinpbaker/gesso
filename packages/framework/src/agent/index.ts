@@ -97,7 +97,13 @@ export {
   type ApplicationAgentParts,
   type NotedError
 } from './app';
-export { designedTheme, type AgentThemeName, type DesignThemes } from './designedTheme';
+export {
+  designedTheme,
+  designedThemeProblem,
+  type AgentThemeName,
+  type DesignThemes,
+  type NamedDesignTheme
+} from './designedTheme';
 export { renderModule, type RenderDependencies, type RenderRequest } from './render';
 export { formatThemeTokens, themeTokens, type TextStyleToken, type ThemeTokens } from './tokens';
 export { agentError, agentImages, agentText, toolSurface, type AgentToolDefinition } from './tools';

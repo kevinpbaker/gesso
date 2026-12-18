@@ -89,10 +89,10 @@ export async function renderModule(request: RenderRequest, deps: RenderDependenc
   const root = isUiElement(chosen.value)
     ? chosen.value
     : createComponent(chosen.value as ComponentType, (request.inputs ?? {}) as never);
-  const { theme, name: themeName } = designedTheme(request.theme, deps.themes?.() ?? {}, deps.appTheme);
+  const { theme, name: themeName, scheme } = designedTheme(request.theme, deps.themes?.() ?? {}, deps.appTheme);
   const asked = Math.min(3, Math.max(1, request.scale ?? 1));
   const maxPixels = Math.min(RENDER_MAX_PIXELS_LIMIT, Math.max(1, request.maxPixels ?? RENDER_MAX_PIXELS));
-  const colorScheme = frameScheme(themeName, deps.services);
+  const colorScheme = frameScheme(scheme, deps.services);
   const pointer =
     request.pointer ??
     (request.device === undefined ? undefined : request.device.formFactor === 'desktop' ? 'fine' : 'coarse');
@@ -189,7 +189,7 @@ export async function renderModule(request: RenderRequest, deps: RenderDependenc
  * root that follows the shell drew light whatever was asked, while the
  * answer said it was dark.
  */
-function frameScheme(theme: AgentThemeName, services: ServiceRegistry | undefined): ColorScheme | undefined {
+function frameScheme(theme: 'light' | 'dark' | 'app', services: ServiceRegistry | undefined): ColorScheme | undefined {
   if (theme !== 'app') return theme;
   return services?.has(ShellService) === true ? services.get(ShellService).colorScheme.value : undefined;
 }
