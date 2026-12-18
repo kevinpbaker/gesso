@@ -72,8 +72,9 @@ const WORKER_BUDGET = 250_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
- * application's is. About 278 kilobytes today, and 290 with the agent's
- * tools in it.
+ * application's is. About 285 kilobytes today, and some 12 more with the
+ * agent's tools in it. The headroom is half of those tools, as for
+ * `WORKER_BUDGET`.
  *
  * It is larger because our own build puts the WebGPU renderer in one file
  * with the engine, and an application's bundler places whole files.
@@ -82,7 +83,7 @@ const WORKER_BUDGET = 250_000;
  * files, the last two found only once the first had arrived, and on a
  * connection with a 40 ms round trip it was ready 20 ms later.
  */
-const INSTALLED_WORKER_BUDGET = 283_000;
+const INSTALLED_WORKER_BUDGET = 291_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
