@@ -978,11 +978,15 @@ declare function defineProperty<T>(options: Omit<UiPropertyDefinition<T>, 'name'
 declare function propertyValuesEqual<T>(definition: UiPropertyDefinition<T>, a: T, b: T): boolean;
 type UiBorderStyle = 'solid' | 'dashed';
 declare function parseBorderStyle(value: unknown): UiBorderStyle;
-declare function borderDashes(width: number, height: number, radii: UiBorderRadius, borderWidth: number): {
+interface BorderDashes {
   readonly dash: number;
   readonly gap: number;
+  readonly inset: number;
   readonly perimeter: number;
-} | null;
+  readonly arcRatio: number;
+}
+declare function borderDashes(width: number, height: number, radii: UiBorderRadius, borderWidth: number, scale?: number): BorderDashes | null;
+declare function measuredQuarterArc(r: number): number;
 type UiEdgeStyle = 'solid' | 'dashed' | 'dotted';
 interface EdgeDash {
   readonly start: number;
@@ -992,6 +996,13 @@ declare function edgeDashes(length: number, thickness: number, style: 'dashed' |
   readonly pieces: readonly EdgeDash[];
   readonly round: boolean;
 };
+interface BorderDash {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+declare function squareBorderDashes(width: number, height: number, borderWidth: number, scale?: number): readonly BorderDash[];
 interface UiBorderEdges {
   readonly top?: number;
   readonly right?: number;
@@ -4033,6 +4044,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private paintPicture;
   private scaledFor;
   private paintBorder;
+  private paintDashedRoundedBorder;
+  private paintDashedSquareBorder;
   private paintDecorations;
   private paintDecoration;
   private paintContent;
@@ -4948,7 +4961,9 @@ export {
   AutoScrollOptions,
   bandOf,
   BindingId,
+  BorderDash,
   borderDashes,
+  BorderDashes,
   BorderEdge,
   borders,
   borderShapes,
@@ -5255,6 +5270,7 @@ export {
   matchRangesOf,
   MAX_MEASURES_PER_CHILD,
   measure,
+  measuredQuarterArc,
   measureFlow,
   measurePaintText,
   measureSpan,
@@ -5482,6 +5498,7 @@ export {
   SpanPaint,
   spansDifferOnlyInPaint,
   splitMp3Frames,
+  squareBorderDashes,
   Stack,
   StackProps,
   stagger,
@@ -6057,7 +6074,9 @@ import {
   AutoScrollOptions,
   bandOf,
   BindingId,
+  BorderDash,
   borderDashes,
+  BorderDashes,
   BorderEdge,
   borders,
   borderShapes,
@@ -6364,6 +6383,7 @@ import {
   matchRangesOf,
   MAX_MEASURES_PER_CHILD,
   measure,
+  measuredQuarterArc,
   measureFlow,
   measurePaintText,
   measureSpan,
@@ -6591,6 +6611,7 @@ import {
   SpanPaint,
   spansDifferOnlyInPaint,
   splitMp3Frames,
+  squareBorderDashes,
   Stack,
   StackProps,
   stagger,
@@ -6872,7 +6893,9 @@ export {
   auto,
   autoFocus,
   bandOf,
+  BorderDash,
   borderDashes,
+  BorderDashes,
   borderRadius,
   borderRadiusCorners,
   borderRadiusEqual,
@@ -7166,6 +7189,7 @@ export {
   MAX_GRADIENT_STOPS,
   MAX_MEASURES_PER_CHILD,
   measure,
+  measuredQuarterArc,
   measureFlow,
   measurePaintText,
   measureSpan,
@@ -7344,6 +7368,7 @@ export {
   spring,
   springCurve,
   springIn,
+  squareBorderDashes,
   Stack,
   stagger,
   statesEqual,
