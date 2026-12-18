@@ -403,7 +403,7 @@ describe('the render worker, taking a picture of the window', () => {
   function started() {
     const { host, send } = fakeGlobal();
     const posted: unknown[] = [];
-    host.postMessage = (message: unknown) => void posted.push(message);
+    (host as { postMessage: (message: unknown) => void }).postMessage = message => void posted.push(message);
     const app = new RenderWorkerApp(
       createComponent(() => Box({ width: 10, height: 10 })),
       host as never

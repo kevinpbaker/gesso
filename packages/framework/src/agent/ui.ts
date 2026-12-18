@@ -1,5 +1,6 @@
 import type {
   UiBrowser,
+  UiDevice,
   UiFormFactor,
   UiKeyModifiers,
   UiNode,
@@ -106,6 +107,15 @@ export interface UiHost {
   motion?(at?: string): UiMotion | undefined;
   /** The themes the application designs in, if they are not its own; see `designedTheme`. */
   designThemes?(): DesignThemes;
+  /**
+   * The frame a module (and one of its exports) says it is drawn at, for
+   * a `render_frame` given no width: a design editor's screen that names
+   * its own frame. Undefined for one that says none; then width is needed.
+   */
+  frameOf?(
+    module: string,
+    exportName?: string
+  ): RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>;
   /**
    * The approval an agent needs to act on a control, by record id: the
    * nearest `agentConfirm` on it or above it. Optional; without it,
@@ -400,7 +410,8 @@ const TOOLS: readonly AgentTool[] = [
       `to keep the picture under ${grouped(RENDER_MAX_PIXELS)} device pixels unless you raise ` +
       'maxPixels, and the answer says the scale it drew at. Example: {"module": "<module>", "width": 390, ' +
       '"height": 844, "device": {"os": "ios", "formFactor": "phone"}}, or {"module": "<module>", "export": ' +
-      '"<Component>", "inputs": {"<input>": "<value>"}, "width": 200}.',
+      '"<Component>", "inputs": {"<input>": "<value>"}, "width": 200}. Without width, a screen that says its own ' +
+      'frame (where the application has frames) is drawn at it, and the answer names it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -415,7 +426,11 @@ const TOOLS: readonly AgentTool[] = [
             "The export to draw: a component or an element. By default the module's default, else its only component."
         },
         inputs: { type: 'object', description: 'Inputs for a component, by name, as library_get lists them.' },
-        width: { type: 'number', description: 'In logical pixels: 390 for a phone, 1280 for a desktop.' },
+        width: {
+          type: 'number',
+          description:
+            "In logical pixels: 390 for a phone, 1280 for a desktop. Leave it out for a screen's own frame, where it says one."
+        },
         height: { type: 'number', description: 'In logical pixels. Leave it out to fit the content.' },
         scale: {
           type: 'number',
@@ -451,7 +466,7 @@ const TOOLS: readonly AgentTool[] = [
             'or tablet device, else what the machine has.'
         }
       },
-      required: ['module', 'width'],
+      required: ['module'],
       additionalProperties: false
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
@@ -898,6 +913,19 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
               "render_frame needs module: the module's path from the project root, as library_overview gives it."
             );
           }
+          // No width: the frame the module says it is drawn at, where the application knows one.
+          let own: RenderFrameDefault | undefined;
+          if (args.width === undefined && ui.frameOf !== undefined) {
+            own = await ui.frameOf(args.module, typeof args.export === 'string' ? args.export : undefined);
+            if (own !== undefined) {
+              args = {
+                ...args,
+                width: own.width,
+                ...(args.height === undefined ? { height: own.height } : {}),
+                ...(args.device === undefined && own.device !== undefined ? { device: own.device } : {})
+              };
+            }
+          }
           if (typeof args.width !== 'number' || !(args.width > 0)) {
             return failure('render_frame needs width: a number of logical pixels above zero, such as 390.');
           }
@@ -920,7 +948,13 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
               );
             }
           }
-          return ui.render(args as unknown as RenderRequest);
+          const drawn = await ui.render(args as unknown as RenderRequest);
+          if (own === undefined || drawn.isError === true) {
+            return drawn;
+          }
+          // Said first, so the agent knows which size it is looking at.
+          const said = `At its own frame, ${own.name} (${own.width} × ${own.height}).`;
+          return { ...drawn, content: [{ type: 'text', text: said }, ...drawn.content] };
         }
         default:
           return failure(`There is no tool called ${name}.`);
@@ -930,6 +964,14 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     read: () => undefined,
     dispose: () => {}
   };
+}
+
+/** What `UiHost.frameOf` answers: the frame's name, its size and the device it stands for. */
+export interface RenderFrameDefault {
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly device?: UiDevice;
 }
 
 /**

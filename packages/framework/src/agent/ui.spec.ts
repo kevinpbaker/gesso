@@ -397,3 +397,48 @@ describe('a modal layer on the screen', () => {
     expect(closed).not.toContain('Gone:');
   });
 });
+
+/**
+ * A design editor's screen can say the frame it is drawn at (Mockz's
+ * `export const frame = 'Laptop'`): render_frame given no width draws it
+ * there and says so, and still needs a width for a module that says none.
+ */
+describe('render_frame at a screen’s own frame', () => {
+  const asked: Record<string, unknown>[] = [];
+  const host: UiHost = {
+    semanticsTree: () => new Map(),
+    focusedNodeId: () => null,
+    applySemanticsAction: () => false,
+    key: () => {},
+    flush: () => {},
+    render: async request => {
+      asked.push({ ...request });
+      return { content: [{ type: 'text', text: 'drawn' }], isError: false };
+    },
+    frameOf: module =>
+      module === 'mocks/Settings.compact'
+        ? { name: 'Laptop', width: 1280, height: 800, device: { os: 'macos', formFactor: 'desktop' } }
+        : undefined
+  };
+  const surface = uiSurface(() => host, { quietMs: 1, settleMs: 100 });
+
+  it('draws at it, with its height and device, and names it first', async () => {
+    const result = await surface.call('render_frame', { module: 'mocks/Settings.compact' });
+    expect(resultText(result)).toMatch(/^At its own frame, Laptop \(1280 × 800\)\./);
+    expect(asked.at(-1)).toMatchObject({ width: 1280, height: 800, device: { os: 'macos', formFactor: 'desktop' } });
+  });
+
+  it('keeps a width, height or device asked for over it', async () => {
+    await surface.call('render_frame', { module: 'mocks/Settings.compact', height: 600 });
+    expect(asked.at(-1)).toMatchObject({ width: 1280, height: 600 });
+    const result = await surface.call('render_frame', { module: 'mocks/Settings.compact', width: 390 });
+    expect(asked.at(-1)).toMatchObject({ width: 390 });
+    expect(resultText(result)).toBe('drawn');
+  });
+
+  it('needs a width for a module that says no frame', async () => {
+    const result = await surface.call('render_frame', { module: 'mocks/Settings' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('render_frame needs width');
+  });
+});

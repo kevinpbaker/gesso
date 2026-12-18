@@ -9,6 +9,7 @@ import type { AgentPortStarting } from '../../agent/remote';
 import type { AgentToolDefinition } from '../../agent/tools';
 import type { AgentConfirmAsk, AgentNote, ApplicationAgentParts, NotedError } from '../../agent/app';
 import type { DesignThemes } from '../../agent/designedTheme';
+import type { RenderFrameDefault } from '../../agent/ui';
 import { isClaimedError } from '../claimedErrors';
 import type { ServedChannel } from '../../channel/serveChannels';
 import { captureConsole } from '../../worker/captureConsole';
@@ -112,6 +113,13 @@ export class RenderWorkerApp {
   private runtime: GessoRuntime | undefined;
   /** See `renderThemesWith`. */
   private renderThemes: () => DesignThemes = () => ({});
+  /** See `renderFramesWith`. */
+  private renderFrame:
+    | ((
+        module: string,
+        exportName?: string
+      ) => RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>)
+    | undefined;
   /** See `loadModulesWith`. */
   private loadModule: (path: string) => Promise<Record<string, unknown>> = path => import(/* @vite-ignore */ path);
   /** The application's own agent tools (`useAgentTools`). */
@@ -319,6 +327,21 @@ export class RenderWorkerApp {
    * are what `render_frame` draws in and `tokens_view` reports unless an
    * agent asks for the application's own; see `designedTheme`.
    */
+  /**
+   * The frame a module says it is drawn at, asked when `render_frame` is
+   * given no width: a design editor's screen that names its own frame
+   * (Mockz's `export const frame = 'Laptop'`). Undefined for none.
+   */
+  renderFramesWith(
+    frameOf: (
+      module: string,
+      exportName?: string
+    ) => RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>
+  ): this {
+    this.renderFrame = frameOf;
+    return this;
+  }
+
   renderThemesWith(themes: () => DesignThemes): this {
     this.renderThemes = themes;
     return this;
@@ -623,6 +646,7 @@ export class RenderWorkerApp {
             environment: runtime.contentNode() ?? null
           }),
           designThemes: () => this.renderThemes(),
+          frameOf: (module, exportName) => this.renderFrame?.(module, exportName),
           render: request =>
             renderModule(request, {
               load: this.loadModule,
