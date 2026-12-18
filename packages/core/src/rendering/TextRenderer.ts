@@ -264,19 +264,111 @@ export function placeLines(
         }
       }
     }
+    // Justified: the line's spaces stretched to fill the box, as CSS's text-align: justify (justifyLine).
+    const stretched =
+      state.textAlign === 'justify' && shaping !== undefined && justifies(paragraph, i, shaping.request.text, box.width)
+        ? justifyLine(line, runs, x, box, shaping, state.rtl)
+        : null;
     placements.push({
       text: line.text,
       start: line.start,
       end: line.end,
-      x,
+      x: stretched === null ? x : box.x,
       y,
       baselineY: y + paragraph.firstBaseline,
-      width: line.width,
+      width: stretched === null ? line.width : box.width,
       height: paragraph.lineHeight,
-      runs
+      runs: stretched ?? runs
     });
   }
   return placements;
+}
+
+/**
+ * Whether a line is justified, as CSS's `text-align: justify` does: a
+ * wrapped line with a space between two words, narrower than its box.
+ * A paragraph's last line, a line ending in a forced break and a line
+ * of one word start-align.
+ */
+export function justifies(paragraph: ParagraphLayout, index: number, text: string, width: number): boolean {
+  const line = paragraph.lines[index];
+  if (line === undefined || index >= paragraph.lines.length - 1 || !(line.width < width)) {
+    return false;
+  }
+  let after = line.end;
+  while (after < text.length && (text[after] === ' ' || text[after] === '\t')) {
+    after++;
+  }
+  const next = text[after];
+  if (next === '\n' || next === '\r' || next === '\u2028' || next === '\u2029' || text[line.end - 1] === '\n') {
+    return false;
+  }
+  return /\S {1,}\S/.test(line.text);
+}
+
+/**
+ * A justified line's pieces: each piece cut after each run of spaces,
+ * so a piece is a word and the spaces after it, and every space in the
+ * line widened by an equal share of the room left, as Chrome does. The
+ * pieces lie from the box's left edge, in visual order; a right-to-left
+ * piece's words go right to left, its spaces on their left. A piece's
+ * words keep their measured widths, so the caret, selection and hit
+ * tests find them where they are drawn (TextGeometry walks the pieces).
+ */
+function justifyLine(
+  line: ParagraphLayout['lines'][number],
+  runs: PlacedTextRun[] | undefined,
+  x: number,
+  box: LayoutBox,
+  shaping: LineShaping,
+  rtl: boolean
+): PlacedTextRun[] {
+  // A line drawn whole: one piece in the paragraph's direction.
+  const whole: PlacedTextRun[] = runs ?? [
+    { span: -1, start: line.start, end: line.end, text: line.text, x, width: line.width, rtl }
+  ];
+  // Spaces at the line's end hang: they take no share.
+  const ink = line.start + line.text.trimEnd().length;
+  const spaces = (line.text.trimEnd().match(/ /g) ?? []).length;
+  const extra = spaces > 0 ? (box.width - line.width) / spaces : 0;
+  const measure = (part: string) => (part.length === 0 ? 0 : shaping.measurer.measureRunWidth(part, shaping.request));
+  const out: PlacedTextRun[] = [];
+  let at = box.x;
+  // The pieces in visual order, left to right, as they are given.
+  for (const piece of whole) {
+    const words: { start: number; text: string }[] = [];
+    const cut = /[^ ]* *|[ ]+/g;
+    let match: RegExpExecArray | null;
+    while ((match = cut.exec(piece.text)) !== null && match[0].length > 0) {
+      words.push({ start: match.index, text: match[0] });
+    }
+    // Each word's share of the piece's measured width, so a piece in a font of its own keeps its width.
+    const natural = measure(piece.text);
+    const scale = natural > 0 ? piece.width / natural : 1;
+    const placed = words.map(word => {
+      const own = measure(word.text) * scale;
+      let count = 0;
+      for (let k = 0; k < word.text.length; k++) {
+        if (word.text[k] === ' ' && piece.start + word.start + k < ink) {
+          count++;
+        }
+      }
+      return { word, width: own + count * extra };
+    });
+    for (const each of piece.rtl ? placed.reverse() : placed) {
+      out.push({
+        span: piece.span,
+        start: piece.start + each.word.start,
+        end: piece.start + each.word.start + each.word.text.length,
+        text: each.word.text,
+        x: at,
+        width: each.width,
+        rtl: piece.rtl
+      });
+      at += each.width;
+    }
+  }
+  return out;
 }
 
 /**

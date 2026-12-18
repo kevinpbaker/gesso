@@ -43,7 +43,7 @@ import { parseTransform } from '../properties/UiTransform';
 export type { UiImage } from '../properties/UiImage';
 export type { UiVideoSurface } from '../properties/UiVideo';
 
-export type TextAlign = 'start' | 'end' | 'left' | 'center' | 'right';
+export type TextAlign = 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
 export type VerticalAlign = 'top' | 'middle' | 'bottom';
 export type ObjectFit = 'fill' | 'cover' | 'contain' | 'none';
 

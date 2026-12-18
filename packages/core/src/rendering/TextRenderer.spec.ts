@@ -4,6 +4,7 @@ import { CharacterCountTextMeasurer } from '../layout/TextMeasurer';
 import type { TextMeasurer } from '../layout/TextMeasurer';
 import { RecordingCanvasContext } from './RenderTestUtils';
 import { createPaintState } from './PaintState';
+import { caretRectFor, offsetAtX } from '../editing/TextGeometry';
 import { buildFontString, drawText, layoutTextLines } from './TextRenderer';
 
 function state(overrides: Partial<ReturnType<typeof createPaintState>>) {
@@ -227,5 +228,80 @@ describe('drawText', () => {
     const ctx = new RecordingCanvasContext();
     drawText(ctx, { x: 0, y: 0, width: 100, height: 20 }, state({ text: undefined }), measurer);
     expect(ctx.calls).toEqual([]);
+  });
+});
+
+/**
+ * text-align: justify, as CSS and Chrome do it: a wrapped line's spaces
+ * stretched to fill the box; the last line, a line ending in a forced
+ * break and a line of one word start-aligned.
+ */
+describe('justified text', () => {
+  // Each character is 6 wide at size 10.
+  const box = { x: 10, y: 0, width: 100, height: 200 };
+  const lay = (text: string, rtl = false) =>
+    layoutTextLines(box, state({ text, fontSize: 10, textAlign: 'justify', rtl }), measurer);
+
+  it("stretches a wrapped line's spaces to fill the box, and starts its last line", () => {
+    const lines = lay('aa bb cc dd ee ff gg hh');
+    expect(lines.length).toBeGreaterThan(1);
+    const first = lines[0]!;
+    expect(first.x).toBe(10);
+    expect(first.width).toBe(100);
+    const pieces = first.runs!;
+    // Each piece a word and the spaces after it, the first at the left edge, the last word ending at the right.
+    expect(pieces[0]!.x).toBe(10);
+    const last = pieces[pieces.length - 1]!;
+    expect(last.text.trimEnd()).toBe(last.text);
+    expect(last.x + last.width).toBeCloseTo(110, 9);
+    // Every space gets the same share: the words keep 12 each.
+    const gaps = pieces.slice(1).map((piece, at) => piece.x - pieces[at]!.x - 12);
+    expect(new Set(gaps.map(gap => gap.toFixed(9))).size).toBe(1);
+    // The last line is start-aligned and not stretched.
+    const end = lines[lines.length - 1]!;
+    expect(end.runs).toBeUndefined();
+    expect(end.x).toBe(10);
+  });
+
+  it('starts a line that ends in a forced break, and a line of one word', () => {
+    const lines = lay('aa bb\ncc dd ee ff gg hh ii jj');
+    expect(lines[0]!.runs).toBeUndefined();
+    expect(lines[0]!.width).toBe(30);
+    const word = lay('abcdefghijklmnop qr');
+    expect(word[0]!.runs).toBeUndefined();
+  });
+
+  it('lays a right-to-left line from the left edge, its words right to left', () => {
+    const lines = lay('אא בב גג דד הה וו זז חח', true);
+    const pieces = lines[0]!.runs!;
+    expect(pieces[0]!.x).toBe(10);
+    // Visual order: the logically first word is rightmost.
+    expect(pieces[pieces.length - 1]!.start).toBe(0);
+    // The last line of a right-to-left paragraph starts at the right, as CSS's start is.
+    const end = lines[lines.length - 1]!;
+    expect(end.x + end.width).toBe(110);
+  });
+
+  it('puts the caret between the stretched words, and hits them where they are drawn', () => {
+    const text = 'aa bb cc dd ee ff gg hh';
+    const lines = lay(text);
+    const measure = (part: string) => part.length * 6;
+    const pieces = lines[0]!.runs!;
+    // The caret before "bb" is where its piece is drawn, past the stretched space.
+    expect(caretRectFor(lines, text, 3, measure, false).x).toBeCloseTo(pieces[1]!.x, 9);
+    // Inside "bb", one character in.
+    expect(caretRectFor(lines, text, 4, measure, false).x).toBeCloseTo(pieces[1]!.x + 6, 9);
+    expect(offsetAtX(lines, 0, text, pieces[1]!.x + 7, measure, false)).toBe(4);
+  });
+
+  it('draws each word where its piece lies', () => {
+    const ctx = new RecordingCanvasContext();
+    const text = 'aa bb cc dd ee ff gg hh';
+    drawText(ctx, box, state({ text, fontSize: 10, textAlign: 'justify' }), measurer);
+    const pieces = lay(text)[0]!.runs!;
+    const draws = ctx.calls.filter(call => call.name === 'fillText').slice(0, pieces.length);
+    expect(draws.map(call => [String(call.args[0]).trimEnd(), call.args[1]])).toEqual(
+      pieces.map(piece => [piece.text.trimEnd(), piece.x])
+    );
   });
 });

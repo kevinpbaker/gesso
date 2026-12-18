@@ -105,7 +105,8 @@ export type UiTextOverflowValue = 'clip' | 'ellipsis';
  * `textDirection`, as CSS's do, and `start` is the default: a right-to-left
  * paragraph aligns right without being told to.
  */
-export type UiTextAlign = 'start' | 'end' | 'left' | 'center' | 'right';
+/** `justify` stretches a wrapped line's spaces to fill the box, as CSS's `text-align: justify`; its last line, a line ending in a forced break, and a line of one word start-align. */
+export type UiTextAlign = 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
 
 export type UiTextDirection = 'ltr' | 'rtl';
 
