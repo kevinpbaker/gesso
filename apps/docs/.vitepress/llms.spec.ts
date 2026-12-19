@@ -12,7 +12,7 @@ import {
   sourceOf,
   splitFrontMatter
 } from './llms';
-import config from './config';
+import { llmsSidebar } from './config';
 
 const srcDir = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -87,7 +87,7 @@ describe('the llms.txt pages', () => {
   });
 
   it('builds from the real sidebar, every page with its code and its description', async () => {
-    const pages = await collectPages(config.themeConfig!.sidebar as never, srcDir, readRaw);
+    const pages = await collectPages(llmsSidebar, srcDir, readRaw);
     const counter = pages.find(page => page.link === '/guide/counter')!;
 
     expect(pages.length).toBeGreaterThan(80);

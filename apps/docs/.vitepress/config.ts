@@ -4,218 +4,328 @@ import { defineConfig, type DefaultTheme } from 'vitepress';
 import { llmsFiles } from './llms';
 
 /**
- * The sidebar, named so the llms.txt plugin can walk it in the same
- * order a reader does.
+ * The sidebars, one per tab in the nav, so a reader sees the part of the
+ * site they are in rather than all of it. Learn opens on the seven pages
+ * a newcomer needs and keeps every topic below them collapsed; a
+ * collapsed group opens itself when the page being read is in it.
+ *
+ * Named so the llms.txt plugin can walk it in the same order a reader
+ * does (`llmsSidebar` below).
  */
-const sidebar: DefaultTheme.SidebarItem[] = [
-  {
-    text: 'Guide',
-    items: [
-      { text: 'Why Gesso', link: '/guide/why-gesso' },
-      { text: 'What Gesso is', link: '/guide/what-is-gesso' },
-      { text: 'Is Gesso for your project?', link: '/guide/is-gesso-for-you' },
-      { text: 'Built for AI agents', link: '/guide/built-for-agents' },
-      { text: 'Installation', link: '/guide/installation' },
-      { text: 'Your first component', link: '/guide/counter' },
-      { text: 'Components run once', link: '/guide/components-run-once' },
-      { text: 'Cells and bindings', link: '/guide/cells-and-bindings' },
-      { text: 'Lists and conditionals', link: '/guide/lists-and-conditionals' },
-      { text: 'Inputs and outputs', link: '/guide/inputs-and-outputs' },
-      { text: 'Layout basics', link: '/guide/layout-basics' },
-      { text: 'Text', link: '/guide/text' },
-      { text: 'Rich text', link: '/guide/rich-text' },
-      { text: 'Using components', link: '/guide/using-components' },
-      { text: 'Forms', link: '/guide/forms' },
-      { text: 'Translating', link: '/guide/translating' },
-      { text: 'Light and dark', link: '/guide/appearance' },
-      { text: 'State and services', link: '/guide/state-and-services' },
-      { text: 'Workers', link: '/guide/workers' },
-      { text: 'DOM islands', link: '/guide/dom-islands' },
-      { text: 'Testing', link: '/guide/testing' }
-    ]
-  },
-  {
-    text: 'Layout',
-    items: [
-      { text: 'Flex in full', link: '/layout/flex' },
-      { text: 'Grid', link: '/layout/grid' },
-      { text: 'Custom layouts', link: '/layout/custom-layouts' },
-      { text: 'Layouts that change', link: '/layout/responsive' },
-      { text: 'Insets', link: '/layout/insets' },
-      { text: 'Right to left', link: '/layout/right-to-left' },
-      { text: 'Overflow and scrolling', link: '/layout/overflow-and-scrolling' },
-      { text: 'Sticky positioning', link: '/layout/sticky' },
-      { text: 'Positioning and overlays', link: '/layout/positioning-and-overlays' },
-      { text: 'Virtualization', link: '/layout/virtualization' },
-      { text: 'Asking the engine why', link: '/layout/explain' }
-    ]
-  },
-  {
-    text: 'Interaction',
-    items: [
-      { text: 'Pointer and keyboard', link: '/interaction/pointer-and-keyboard' },
-      { text: 'Touch and gestures', link: '/interaction/touch-and-gestures' },
-      { text: 'Drag and drop', link: '/interaction/drag-and-drop' },
-      { text: 'Canvas editing', link: '/interaction/canvas-editing' },
-      { text: 'Shortcuts', link: '/interaction/shortcuts' },
-      { text: 'Focus and traps', link: '/interaction/focus-and-traps' },
-      { text: 'Text editing and IME', link: '/interaction/text-editing-and-ime' },
-      { text: 'Selection', link: '/interaction/selection' },
-      { text: 'Find', link: '/interaction/find' },
-      { text: 'Modifiers', link: '/interaction/modifiers' },
-      { text: 'Writing a modifier', link: '/interaction/writing-a-modifier' }
-    ]
-  },
-  {
-    text: 'Appearance',
-    items: [
-      { text: 'Themes and the environment', link: '/appearance/themes-and-the-environment' },
-      { text: 'The type scale', link: '/appearance/typography' },
-      { text: 'Fonts', link: '/appearance/fonts' },
-      { text: 'Motion', link: '/appearance/motion' },
-      { text: 'Enter and exit', link: '/appearance/enter-and-exit' },
-      { text: 'Shared elements', link: '/appearance/shared-elements' }
-    ]
-  },
-  {
-    text: 'Media',
-    items: [
-      { text: 'Images and the resolver', link: '/media/images-and-the-resolver' },
-      { text: 'Icons', link: '/media/icons' },
-      { text: 'Video', link: '/media/video' }
-    ]
-  },
-  {
-    text: 'Structure',
-    items: [
-      { text: 'Routing', link: '/structure/routing' },
-      { text: 'Channels and the barrier', link: '/structure/channels-and-the-barrier' },
-      { text: 'Channels from another process', link: '/structure/channels-from-another-process' },
-      { text: 'Embedding in a page', link: '/structure/embedding' },
-      { text: 'Shell services', link: '/structure/shell-services' },
-      { text: 'Undo and redo', link: '/structure/undo' },
-      { text: 'Remembering state', link: '/structure/persistence' },
-      { text: 'Editing together', link: '/structure/collaboration' },
-      { text: 'Errors and the overlay', link: '/structure/errors-and-the-overlay' },
-      { text: 'Desktop windows', link: '/structure/desktop-windows' },
-      { text: 'Gesso on Electrobun', link: '/structure/gesso-on-electrobun' },
-      { text: 'Agents and MCP', link: '/structure/agents-and-mcp' }
-    ]
-  },
-  {
-    text: 'Access',
-    items: [
-      { text: 'Semantics', link: '/access/semantics' },
-      { text: 'The mirror', link: '/access/the-mirror' },
-      { text: 'Keyboard operability', link: '/access/keyboard' }
-    ]
-  },
-  {
-    text: 'Rendering',
-    items: [
-      { text: 'Canvas2D and WebGPU', link: '/rendering/canvas2d-and-webgpu' },
-      { text: 'Painting your own content', link: '/rendering/painting' }
-    ]
-  },
-  {
-    text: 'Tooling',
-    items: [
-      { text: 'Devtools', link: '/tooling/devtools' },
-      { text: 'Inspecting a node', link: '/tooling/inspecting-a-node' },
-      { text: 'Frames and phases', link: '/tooling/frames-and-phases' },
-      { text: 'The action log', link: '/tooling/the-action-log' },
-      { text: 'The devtools panel', link: '/tooling/the-devtools-panel' },
-      { text: 'The Vite plugin', link: '/tooling/vite-plugin' },
-      { text: 'Hot module replacement', link: '/tooling/hot-module-replacement' },
-      { text: 'Reporting errors', link: '/tooling/reporting-errors' },
-      { text: 'create-gesso-app', link: '/tooling/create-gesso-app' }
-    ]
-  },
-  {
-    text: 'Reference',
-    items: [
-      { text: 'Properties', link: '/reference/properties' },
-      { text: 'API index', link: '/reference/api' },
-      { text: 'The render-worker protocol', link: '/reference/render-worker-protocol' }
-    ]
-  },
-  {
-    text: 'Components',
-    items: [
-      { text: 'Overview', link: '/components/' },
-      { text: 'Restyling the controls', link: '/components/restyling' },
-      { text: 'Button', link: '/components/button' },
-      { text: 'Link', link: '/components/link' },
-      { text: 'Chip', link: '/components/chip' },
-      { text: 'Badge', link: '/components/badge' },
-      { text: 'Alert', link: '/components/alert' },
-      { text: 'Checkbox', link: '/components/checkbox' },
-      { text: 'Switch', link: '/components/switch' },
-      { text: 'RadioGroup', link: '/components/radio-group' },
-      { text: 'SegmentedControl', link: '/components/segmented-control' },
-      { text: 'TextInput and TextArea', link: '/components/text-input' },
-      { text: 'RichTextEditor', link: '/components/rich-text-editor' },
-      { text: 'Slider', link: '/components/slider' },
-      { text: 'RangeSlider', link: '/components/range-slider' },
-      { text: 'NumberInput', link: '/components/number-input' },
-      { text: 'Property inspector', link: '/components/inspector' },
-      { text: 'DataTable', link: '/components/data-table' },
-      { text: 'DataGrid', link: '/components/data-grid' },
-      { text: 'Tree', link: '/components/tree' },
-      { text: 'LazyList', link: '/components/lazy-list' },
-      { text: 'Tabs', link: '/components/tabs' },
-      { text: 'TabBar', link: '/components/tab-bar' },
-      { text: 'Accordion', link: '/components/accordion' },
-      { text: 'Card', link: '/components/card' },
-      { text: 'Divider', link: '/components/divider' },
-      { text: 'Toolbar', link: '/components/toolbar' },
-      { text: 'StatusBar', link: '/components/status-bar' },
-      { text: 'Dialog', link: '/components/dialog' },
-      { text: 'Drawer', link: '/components/drawer' },
-      { text: 'Menu', link: '/components/menu' },
-      { text: 'ContextMenus', link: '/components/context-menus' },
-      { text: 'Select', link: '/components/select' },
-      { text: 'Combobox', link: '/components/combobox' },
-      { text: 'CommandPalette', link: '/components/command-palette' },
-      { text: 'ShortcutSheet and KeyCap', link: '/components/shortcut-sheet' },
-      { text: 'DatePicker', link: '/components/date-picker' },
-      { text: 'Tooltip', link: '/components/tooltip' },
-      { text: 'Popover', link: '/components/popover' },
-      { text: 'Toast', link: '/components/toast' },
-      { text: 'SplitPane', link: '/components/split-pane' },
-      { text: 'PanelGroup', link: '/components/panel-group' },
-      { text: 'ScrollArea', link: '/components/scroll-area' },
-      { text: 'Viewport', link: '/components/viewport' },
-      { text: 'Tour', link: '/components/tour' },
-      { text: 'FindBar', link: '/components/find-bar' },
-      { text: 'MenuBar', link: '/components/menu-bar' },
-      { text: 'Breadcrumb', link: '/components/breadcrumb' },
-      { text: 'NavigationRail', link: '/components/navigation-rail' },
-      { text: 'Pagination', link: '/components/pagination' },
-      { text: 'Image', link: '/components/image' },
-      { text: 'Avatar', link: '/components/avatar' },
-      { text: 'Video', link: '/components/video' },
-      { text: 'VideoPlayer', link: '/components/video-player' },
-      { text: 'Icon', link: '/components/icon' },
-      { text: 'Spinner', link: '/components/spinner' },
-      { text: 'ProgressBar', link: '/components/progress-bar' },
-      { text: 'Meter', link: '/components/meter' },
-      { text: 'Chart', link: '/components/chart' },
-      { text: 'Skeleton', link: '/components/skeleton' }
-    ]
-  },
-  {
-    text: 'Recipes',
-    items: [
-      { text: 'A settings page', link: '/recipes/settings-page' },
-      { text: 'A dialog flow', link: '/recipes/dialog-flow' },
-      { text: 'An appearance setting', link: '/recipes/appearance-setting' },
-      { text: 'Loading, failing, and saving', link: '/recipes/loading-and-saving' },
-      { text: 'Signing in', link: '/recipes/signing-in' },
-      { text: 'A table over 100,000 rows', link: '/recipes/large-table' },
-      { text: 'A virtualized feed', link: '/recipes/virtualized-feed' }
-    ]
-  }
+const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultTheme.SidebarItem[]> = {
+  learn: [
+    {
+      text: 'Start here',
+      collapsed: false,
+      items: [
+        { text: 'What Gesso is', link: '/guide/what-is-gesso' },
+        { text: 'Installation', link: '/guide/installation' },
+        { text: 'Your first component', link: '/guide/counter' },
+        { text: 'Components run once', link: '/guide/components-run-once' },
+        { text: 'Cells and bindings', link: '/guide/cells-and-bindings' },
+        { text: 'Lists and conditionals', link: '/guide/lists-and-conditionals' },
+        { text: 'Layout basics', link: '/guide/layout-basics' }
+      ]
+    },
+    {
+      text: 'Essentials',
+      collapsed: true,
+      items: [
+        { text: 'Inputs and outputs', link: '/guide/inputs-and-outputs' },
+        { text: 'Text', link: '/guide/text' },
+        { text: 'Rich text', link: '/guide/rich-text' },
+        { text: 'Using components', link: '/guide/using-components' },
+        { text: 'Forms', link: '/guide/forms' },
+        { text: 'State and services', link: '/guide/state-and-services' },
+        { text: 'Light and dark', link: '/guide/appearance' },
+        { text: 'Translating', link: '/guide/translating' },
+        { text: 'Workers', link: '/guide/workers' },
+        { text: 'DOM islands', link: '/guide/dom-islands' },
+        { text: 'Testing', link: '/guide/testing' }
+      ]
+    },
+    {
+      text: 'Layout',
+      collapsed: true,
+      items: [
+        { text: 'Flex in full', link: '/layout/flex' },
+        { text: 'Grid', link: '/layout/grid' },
+        { text: 'Custom layouts', link: '/layout/custom-layouts' },
+        { text: 'Layouts that change', link: '/layout/responsive' },
+        { text: 'Insets', link: '/layout/insets' },
+        { text: 'Right to left', link: '/layout/right-to-left' },
+        { text: 'Overflow and scrolling', link: '/layout/overflow-and-scrolling' },
+        { text: 'Sticky positioning', link: '/layout/sticky' },
+        { text: 'Positioning and overlays', link: '/layout/positioning-and-overlays' },
+        { text: 'Virtualization', link: '/layout/virtualization' },
+        { text: 'Asking the engine why', link: '/layout/explain' }
+      ]
+    },
+    {
+      text: 'Interaction',
+      collapsed: true,
+      items: [
+        { text: 'Pointer and keyboard', link: '/interaction/pointer-and-keyboard' },
+        { text: 'Touch and gestures', link: '/interaction/touch-and-gestures' },
+        { text: 'Drag and drop', link: '/interaction/drag-and-drop' },
+        { text: 'Canvas editing', link: '/interaction/canvas-editing' },
+        { text: 'Shortcuts', link: '/interaction/shortcuts' },
+        { text: 'Focus and traps', link: '/interaction/focus-and-traps' },
+        { text: 'Text editing and IME', link: '/interaction/text-editing-and-ime' },
+        { text: 'Selection', link: '/interaction/selection' },
+        { text: 'Find', link: '/interaction/find' },
+        { text: 'Modifiers', link: '/interaction/modifiers' },
+        { text: 'Writing a modifier', link: '/interaction/writing-a-modifier' }
+      ]
+    },
+    {
+      text: 'Appearance',
+      collapsed: true,
+      items: [
+        { text: 'Themes and the environment', link: '/appearance/themes-and-the-environment' },
+        { text: 'The type scale', link: '/appearance/typography' },
+        { text: 'Fonts', link: '/appearance/fonts' },
+        { text: 'Motion', link: '/appearance/motion' },
+        { text: 'Enter and exit', link: '/appearance/enter-and-exit' },
+        { text: 'Shared elements', link: '/appearance/shared-elements' }
+      ]
+    },
+    {
+      text: 'Media',
+      collapsed: true,
+      items: [
+        { text: 'Images and the resolver', link: '/media/images-and-the-resolver' },
+        { text: 'Icons', link: '/media/icons' },
+        { text: 'Video', link: '/media/video' }
+      ]
+    },
+    {
+      text: 'Structure',
+      collapsed: true,
+      items: [
+        { text: 'Routing', link: '/structure/routing' },
+        { text: 'Channels and the barrier', link: '/structure/channels-and-the-barrier' },
+        { text: 'Channels from another process', link: '/structure/channels-from-another-process' },
+        { text: 'Embedding in a page', link: '/structure/embedding' },
+        { text: 'Shell services', link: '/structure/shell-services' },
+        { text: 'Undo and redo', link: '/structure/undo' },
+        { text: 'Remembering state', link: '/structure/persistence' },
+        { text: 'Editing together', link: '/structure/collaboration' },
+        { text: 'Errors and the overlay', link: '/structure/errors-and-the-overlay' },
+        { text: 'Desktop windows', link: '/structure/desktop-windows' },
+        { text: 'Gesso on Electrobun', link: '/structure/gesso-on-electrobun' },
+        { text: 'Agents and MCP', link: '/structure/agents-and-mcp' }
+      ]
+    },
+    {
+      text: 'Access',
+      collapsed: true,
+      items: [
+        { text: 'Semantics', link: '/access/semantics' },
+        { text: 'The mirror', link: '/access/the-mirror' },
+        { text: 'Keyboard operability', link: '/access/keyboard' }
+      ]
+    },
+    {
+      text: 'Rendering',
+      collapsed: true,
+      items: [
+        { text: 'Canvas2D and WebGPU', link: '/rendering/canvas2d-and-webgpu' },
+        { text: 'Painting your own content', link: '/rendering/painting' }
+      ]
+    },
+    {
+      text: 'About Gesso',
+      collapsed: true,
+      items: [
+        { text: 'Why Gesso', link: '/guide/why-gesso' },
+        { text: 'Is Gesso for your project?', link: '/guide/is-gesso-for-you' },
+        { text: 'Built for AI agents', link: '/guide/built-for-agents' }
+      ]
+    }
+  ],
+  components: [
+    {
+      text: 'Components',
+      items: [
+        { text: 'Overview', link: '/components/' },
+        { text: 'Restyling the controls', link: '/components/restyling' }
+      ]
+    },
+    {
+      text: 'Actions',
+      collapsed: true,
+      items: [
+        { text: 'Button', link: '/components/button' },
+        { text: 'Link', link: '/components/link' },
+        { text: 'Chip', link: '/components/chip' },
+        { text: 'Toolbar', link: '/components/toolbar' },
+        { text: 'Menu', link: '/components/menu' },
+        { text: 'MenuBar', link: '/components/menu-bar' },
+        { text: 'ContextMenus', link: '/components/context-menus' },
+        { text: 'CommandPalette', link: '/components/command-palette' },
+        { text: 'ShortcutSheet and KeyCap', link: '/components/shortcut-sheet' },
+        { text: 'FindBar', link: '/components/find-bar' }
+      ]
+    },
+    {
+      text: 'Inputs',
+      collapsed: true,
+      items: [
+        { text: 'Checkbox', link: '/components/checkbox' },
+        { text: 'Switch', link: '/components/switch' },
+        { text: 'RadioGroup', link: '/components/radio-group' },
+        { text: 'SegmentedControl', link: '/components/segmented-control' },
+        { text: 'TextInput and TextArea', link: '/components/text-input' },
+        { text: 'RichTextEditor', link: '/components/rich-text-editor' },
+        { text: 'Slider', link: '/components/slider' },
+        { text: 'RangeSlider', link: '/components/range-slider' },
+        { text: 'NumberInput', link: '/components/number-input' },
+        { text: 'Select', link: '/components/select' },
+        { text: 'Combobox', link: '/components/combobox' },
+        { text: 'DatePicker', link: '/components/date-picker' },
+        { text: 'Property inspector', link: '/components/inspector' }
+      ]
+    },
+    {
+      text: 'Data',
+      collapsed: true,
+      items: [
+        { text: 'DataTable', link: '/components/data-table' },
+        { text: 'DataGrid', link: '/components/data-grid' },
+        { text: 'Tree', link: '/components/tree' },
+        { text: 'LazyList', link: '/components/lazy-list' },
+        { text: 'Chart', link: '/components/chart' }
+      ]
+    },
+    {
+      text: 'Navigation',
+      collapsed: true,
+      items: [
+        { text: 'Tabs', link: '/components/tabs' },
+        { text: 'TabBar', link: '/components/tab-bar' },
+        { text: 'Breadcrumb', link: '/components/breadcrumb' },
+        { text: 'NavigationRail', link: '/components/navigation-rail' },
+        { text: 'Pagination', link: '/components/pagination' }
+      ]
+    },
+    {
+      text: 'Overlays',
+      collapsed: true,
+      items: [
+        { text: 'Dialog', link: '/components/dialog' },
+        { text: 'Drawer', link: '/components/drawer' },
+        { text: 'Popover', link: '/components/popover' },
+        { text: 'Tooltip', link: '/components/tooltip' },
+        { text: 'Toast', link: '/components/toast' },
+        { text: 'Tour', link: '/components/tour' }
+      ]
+    },
+    {
+      text: 'Layout',
+      collapsed: true,
+      items: [
+        { text: 'Card', link: '/components/card' },
+        { text: 'Divider', link: '/components/divider' },
+        { text: 'Accordion', link: '/components/accordion' },
+        { text: 'SplitPane', link: '/components/split-pane' },
+        { text: 'PanelGroup', link: '/components/panel-group' },
+        { text: 'ScrollArea', link: '/components/scroll-area' },
+        { text: 'Viewport', link: '/components/viewport' },
+        { text: 'StatusBar', link: '/components/status-bar' }
+      ]
+    },
+    {
+      text: 'Media',
+      collapsed: true,
+      items: [
+        { text: 'Image', link: '/components/image' },
+        { text: 'Avatar', link: '/components/avatar' },
+        { text: 'Video', link: '/components/video' },
+        { text: 'VideoPlayer', link: '/components/video-player' },
+        { text: 'Icon', link: '/components/icon' }
+      ]
+    },
+    {
+      text: 'Feedback',
+      collapsed: true,
+      items: [
+        { text: 'Alert', link: '/components/alert' },
+        { text: 'Badge', link: '/components/badge' },
+        { text: 'Spinner', link: '/components/spinner' },
+        { text: 'ProgressBar', link: '/components/progress-bar' },
+        { text: 'Meter', link: '/components/meter' },
+        { text: 'Skeleton', link: '/components/skeleton' }
+      ]
+    }
+  ],
+  recipes: [
+    {
+      text: 'Recipes',
+      items: [
+        { text: 'A settings page', link: '/recipes/settings-page' },
+        { text: 'A dialog flow', link: '/recipes/dialog-flow' },
+        { text: 'An appearance setting', link: '/recipes/appearance-setting' },
+        { text: 'Loading, failing, and saving', link: '/recipes/loading-and-saving' },
+        { text: 'Signing in', link: '/recipes/signing-in' },
+        { text: 'A table over 100,000 rows', link: '/recipes/large-table' },
+        { text: 'A virtualized feed', link: '/recipes/virtualized-feed' }
+      ]
+    }
+  ],
+  reference: [
+    {
+      text: 'Reference',
+      items: [
+        { text: 'API index', link: '/reference/api' },
+        { text: 'Properties', link: '/reference/properties' },
+        { text: 'The render-worker protocol', link: '/reference/render-worker-protocol' }
+      ]
+    },
+    {
+      text: 'Tooling',
+      items: [
+        { text: 'Devtools', link: '/tooling/devtools' },
+        { text: 'Inspecting a node', link: '/tooling/inspecting-a-node' },
+        { text: 'Frames and phases', link: '/tooling/frames-and-phases' },
+        { text: 'The action log', link: '/tooling/the-action-log' },
+        { text: 'The devtools panel', link: '/tooling/the-devtools-panel' },
+        { text: 'The Vite plugin', link: '/tooling/vite-plugin' },
+        { text: 'Hot module replacement', link: '/tooling/hot-module-replacement' },
+        { text: 'Reporting errors', link: '/tooling/reporting-errors' },
+        { text: 'create-gesso-app', link: '/tooling/create-gesso-app' }
+      ]
+    }
+  ]
+};
+
+/** The folders whose pages show the Learn sidebar, and the nav's Learn tab lights up on. */
+const LEARN_FOLDERS = ['guide', 'layout', 'interaction', 'appearance', 'media', 'structure', 'access', 'rendering'];
+
+/** Each folder's sidebar, as VitePress picks one by the page's path. */
+const sidebarByFolder: DefaultTheme.SidebarMulti = {
+  ...Object.fromEntries(LEARN_FOLDERS.map(folder => [`/${folder}/`, sidebar.learn])),
+  '/components/': sidebar.components,
+  '/recipes/': sidebar.recipes,
+  '/reference/': sidebar.reference,
+  '/tooling/': sidebar.reference
+};
+
+/** Learn's groups that were the Guide, and stay one section in the llms files. */
+const GUIDE_GROUPS = new Set(['Start here', 'Essentials', 'About Gesso']);
+
+/**
+ * Every page in one list for the llms.txt plugin, its sections named as
+ * they were before the site had a sidebar per tab, so the section files
+ * keep their names: `llms-guide.txt` holds the Guide's three groups, and
+ * `llms-components-1.txt` every component, whatever group it sits in.
+ */
+export const llmsSidebar: DefaultTheme.SidebarItem[] = [
+  { text: 'Guide', items: sidebar.learn.filter(group => GUIDE_GROUPS.has(group.text!)).flatMap(group => group.items!) },
+  ...sidebar.learn.filter(group => !GUIDE_GROUPS.has(group.text!)),
+  { text: 'Components', items: sidebar.components.flatMap(group => group.items!) },
+  ...sidebar.recipes,
+  ...sidebar.reference
 ];
 
 /**
@@ -245,7 +355,7 @@ export default defineConfig({
    * and what is in them.
    */
   vite: {
-    plugins: [llmsFiles(sidebar)],
+    plugins: [llmsFiles(llmsSidebar)],
     /**
      * Module workers, because the live examples share one worker that
      * imports the example it was asked for, and only an ES worker can
@@ -306,15 +416,11 @@ export default defineConfig({
      */
     search: { provider: 'local' },
     nav: [
-      { text: 'Guide', link: '/guide/what-is-gesso' },
-      { text: 'Layout', link: '/layout/flex' },
-      { text: 'Interaction', link: '/interaction/pointer-and-keyboard' },
-      { text: 'Appearance', link: '/appearance/themes-and-the-environment' },
-      { text: 'Components', link: '/components/' },
-      { text: 'Agents', link: '/guide/built-for-agents' },
-      { text: 'Tooling', link: '/tooling/devtools' },
-      { text: 'Reference', link: '/reference/api' }
+      { text: 'Learn', link: '/guide/what-is-gesso', activeMatch: `^/(${LEARN_FOLDERS.join('|')})/` },
+      { text: 'Components', link: '/components/', activeMatch: '^/components/' },
+      { text: 'Recipes', link: '/recipes/settings-page', activeMatch: '^/recipes/' },
+      { text: 'Reference', link: '/reference/api', activeMatch: '^/(reference|tooling)/' }
     ],
-    sidebar
+    sidebar: sidebarByFolder
   }
 });

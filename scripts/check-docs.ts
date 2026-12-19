@@ -176,7 +176,7 @@ function route(link: string): string {
  * plain node script and the config is TypeScript that pulls VitePress
  * in with it. Only the part of the file from `sidebar:` onwards is
  * read, so a page reachable from the top nav alone still counts as an
- * orphan: the nav holds seven entries and the sidebar is where a
+ * orphan: the nav holds four entries and the sidebar is where a
  * reader browses.
  */
 function sidebarRoutes(): Set<string> {
