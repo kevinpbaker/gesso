@@ -19,7 +19,12 @@ interface Model {
   readonly rect: CanvasRect;
 }
 
-function mount(options: { snap?: false | { grid?: number }; rotation?: Readonly<Record<string, number>> } = {}) {
+function mount(
+  options: {
+    snap?: false | { grid?: number; whole?: number; reach?: number };
+    rotation?: Readonly<Record<string, number>>;
+  } = {}
+) {
   const model = new BehaviorSubject<readonly Model[]>([
     { id: 'a', rect: { x: 40, y: 40, width: 100, height: 60 } },
     { id: 'b', rect: { x: 240, y: 40, width: 80, height: 80 } },
@@ -135,6 +140,32 @@ describe('CanvasEditor', () => {
       const { drag, selected } = turned();
       drag([55, 10], [125, 30]);
       expect(selected()).toEqual(['Rectangle a, 100 × 60']);
+    });
+  });
+
+  describe('whole steps (snap.whole)', () => {
+    // A reach too small to snap to anything, so only the whole steps act on where the pointer goes.
+    const onWholes = (rotation?: Readonly<Record<string, number>>) =>
+      mount({ snap: { whole: 1, reach: 0.001 }, ...(rotation === undefined ? {} : { rotation }) });
+
+    it('moves by whole pixels, live and at the end, wherever the pointer is', () => {
+      const { drag, rect, edits } = onWholes();
+      drag([60, 60], [90.4, 100.6]);
+      expect(rect('a')).toMatchObject({ x: 70, y: 81 });
+      const moves = edits.filter(edit => edit.kind === 'move');
+      expect(moves.length).toBeGreaterThan(1);
+      for (const edit of moves) {
+        expect(edit.kind === 'move' && Number.isInteger(edit.dx) && Number.isInteger(edit.dy)).toBe(true);
+      }
+    });
+
+    it('resizes a turned shape to whole pixels, its far side held as near as whole pixels allow', () => {
+      const { click, drag, rect } = onWholes({ a: 90 });
+      click(90, 70);
+      drag([90, 120], [90.4, 140.6]);
+      const to = rect('a');
+      expect([to.x, to.y, to.width, to.height].every(Number.isInteger)).toBe(true);
+      expect(to.width).toBe(121);
     });
   });
 

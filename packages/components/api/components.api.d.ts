@@ -819,6 +819,7 @@ interface CanvasSnapOptions {
   readonly reach?: number;
   readonly grid?: number;
   readonly gridOrigin?: CanvasPoint;
+  readonly whole?: number;
   readonly angle?: number;
   readonly toPoint?: (point: CanvasPoint, context: CanvasSnapContext) => SnapHit | null;
   readonly candidates?: (point: CanvasPoint, context: CanvasSnapContext) => readonly SnapHit[];

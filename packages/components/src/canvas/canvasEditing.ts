@@ -184,6 +184,15 @@ export interface CanvasSnapOptions {
   readonly grid?: number;
   /** Where the grid's lines cross, in canvas pixels: the application's own origin. 0, 0 when left out. */
   readonly gridOrigin?: CanvasPoint;
+  /**
+   * Moves, resizes and points dragged or drawn go in whole steps of this
+   * many canvas pixels, after every snap and with snapping held off too:
+   * an application that keeps its shapes on whole pixels says 1, so what
+   * a drag shows (where it lands, its readout) is what it keeps, as a
+   * design tool's pixel grid does. Left out, they go where the pointer
+   * and the snaps put them.
+   */
+  readonly whole?: number;
   /** Shift holds a line or a handle to multiples of this many degrees. Default 45. */
   readonly angle?: number;
   /**
@@ -506,6 +515,19 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
   const snapping = (mods: { readonly meta: boolean; readonly ctrl: boolean }): CanvasSnapOptions | null =>
     options.snap === false || mods.meta || mods.ctrl ? null : (options.snap ?? {});
   const reach = (snap: CanvasSnapOptions): number => (snap.reach ?? 8) / scale();
+  /** A length or a place on the application's whole steps (`snap.whole`); as it is when it has none. */
+  const whole = (value: number): number => {
+    const step = options.snap === false ? undefined : options.snap?.whole;
+    return step === undefined || step <= 0 ? value : Math.round(value / step) * step;
+  };
+  const wholePoint = (p: CanvasPoint): CanvasPoint => ({ x: whole(p.x), y: whole(p.y) });
+  // Its size kept whole as well as its place, as an application storing whole pixels keeps both.
+  const wholeRect = (r: CanvasRect): CanvasRect => ({
+    x: whole(r.x),
+    y: whole(r.y),
+    width: whole(r.width),
+    height: whole(r.height)
+  });
 
   /** Where a shape is on screen: the upright box round it as turned. */
   const outerOf = (shape: CanvasShape): CanvasRect => turnedBounds(shape.bounds, shape.rotation ?? 0);
@@ -755,7 +777,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     const drawing = tool.value;
     if (drawing !== null) {
       const snapped = pointSnap(p, modsOf(event), [], null);
-      pending = { kind: 'draw', tool: drawing, at: snapped.point, snap: snapped.hit };
+      pending = { kind: 'draw', tool: drawing, at: wholePoint(snapped.point), snap: snapped.hit };
       return true;
     }
     const onHandle = hitHandle(p);
@@ -927,7 +949,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
           dy += mods.shift && dy === 0 ? 0 : shifted.dy;
           hit = shifted.hit;
         }
-        next = { kind: 'move', ids: g.ids, dx, dy, phase: 'live', snap: hit, modifiers: held };
+        next = { kind: 'move', ids: g.ids, dx: whole(dx), dy: whole(dy), phase: 'live', snap: hit, modifiers: held };
         break;
       }
       case 'box': {
@@ -938,11 +960,13 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
         const moved = { x: seen.x + p.x - g.start.x, y: seen.y + p.y - g.start.y };
         const snapped = pointSnap(moved, mods, g.ids, null);
         const own = turnAbout(snapped.point, g.from, g.turn, -1);
-        const to = holdOpposite(
-          g.from,
-          resizeRect(g.from, g.handle, own.x - corner.x, own.y - corner.y, mods.shift),
-          g.handle,
-          g.turn
+        const to = wholeRect(
+          holdOpposite(
+            g.from,
+            resizeRect(g.from, g.handle, own.x - corner.x, own.y - corner.y, mods.shift),
+            g.handle,
+            g.turn
+          )
         );
         next = {
           kind: 'resize',
@@ -970,7 +994,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
           id: g.id,
           handle: g.handle.id,
           from: g.handle.at,
-          to: snapped.point,
+          to: wholePoint(snapped.point),
           phase: 'live',
           snap: snapped.hit
         };
@@ -985,7 +1009,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
           kind: 'draw',
           tool: g.tool,
           from: g.from,
-          to: snapped.point,
+          to: wholePoint(snapped.point),
           phase: 'live',
           snap: snapped.hit,
           modifiers: held
