@@ -3,7 +3,7 @@ import { snapBorderWidth, snapBox, snapsUnder, type SnapBox } from '../PixelSnap
 import { snapScroll } from '../ScrollSnap';
 import { clipBorder, overflowClip, type OverflowClip } from '../OverflowClip';
 import { compareKeys, paintKey } from '../paintOrder';
-import { motionLiftOf, type MotionLift, type SurfaceLiftUpdate } from '../MotionLift';
+import { motionLiftOf, motionLiftReach, type MotionLift, type SurfaceLiftUpdate } from '../MotionLift';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
@@ -4049,21 +4049,22 @@ export class Canvas2DRenderer implements UiRenderer {
       width: width / m.a,
       height: height / m.d
     };
-    const onPage = {
-      x: (m.a * extent.x + m.e) / dpr,
-      y: (m.d * extent.y + m.f) / dpr,
-      width: width / dpr,
-      height: height / dpr
-    };
-    if (
-      width <= 0 ||
-      height <= 0 ||
-      width * height > MAX_LIFT_PIXELS ||
-      clipsThatCut(onPage, this.clipStack).length > 0
-    ) {
+    if (width <= 0 || height <= 0 || width * height > MAX_LIFT_PIXELS) {
       this.landPageLift(node);
       return false;
     }
+    const box = { x: rec.x, y: rec.y, width: rec.width, height: rec.height };
+    // Everywhere it goes while the page plays it: the clips it may cross there are the page's to apply.
+    const reach = motionLiftReach(lift, box, extent, (context.now ?? performance.now()) + performance.timeOrigin);
+    const clips = clipsThatCut(
+      {
+        x: (m.a * reach.x + m.e) / dpr,
+        y: (m.d * reach.y + m.f) / dpr,
+        width: (m.a * reach.width) / dpr,
+        height: (m.d * reach.height) / dpr
+      },
+      this.clipStack
+    );
     const id = pageLiftId(node);
     const sent = this.pageLifts.get(id);
     const color = liftFill(node, this.resolvePaint(node));
@@ -4083,9 +4084,10 @@ export class Canvas2DRenderer implements UiRenderer {
       id,
       base: { a: m.a / dpr, d: m.d / dpr, e: m.e / dpr, f: m.f / dpr },
       opacity: ctx.globalAlpha,
-      box: { x: rec.x, y: rec.y, width: rec.width, height: rec.height },
+      box,
       extent,
       motion: lift,
+      ...(clips.length === 0 ? {} : { clips }),
       ...(color === undefined ? {} : { color })
     };
     const key = JSON.stringify(update);

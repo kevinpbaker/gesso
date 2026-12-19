@@ -1,7 +1,6 @@
-import { combineLatest, map } from 'rxjs';
+import { combineLatest, map, type Observable } from 'rxjs';
 
 import {
-  AnimationService,
   createComponent,
   FocusService,
   input,
@@ -15,9 +14,13 @@ import {
   percent,
   resolveString,
   Row,
+  fade,
+  motion,
+  slideFrom,
   swipeToDismiss,
   Text,
-  UiEnvironmentKeys,
+  type MotionTiming,
+  type UiModifier,
   type UiChild,
   type UiNode
 } from 'gesso-core';
@@ -25,6 +28,7 @@ import { Button } from './Button';
 import { controlled } from './controlled';
 import { keymap } from './internals';
 import { useOverlay } from './overlay';
+import { overlayMotion } from './overlayMotion';
 import { wordsFor } from './messages';
 
 /**
@@ -129,9 +133,6 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
   const label = input(inputs.label, '');
   const swipeable = input(inputs.swipeToDismiss, false);
   const focus = ctx.inject(FocusService);
-  const animations = ctx.inject(AnimationService);
-  // Where it is drawn: a design tool's board settles it, its player may slow it.
-  const clock = ctx.environment(UiEnvironmentKeys.clock);
   const open = controlled<boolean>({
     component: 'Drawer',
     name: 'open',
@@ -153,14 +154,20 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
   ctx.onUnmount(() => (disposed = true));
   const overlay = useOverlay(ctx, 'drawer');
 
+  /** The edge it slides from and how far, as it was last opened: what its motion reads. */
+  let shown: { readonly edge: Edge; readonly length: number } = { edge: 'left', length: 0 };
   /**
-   * How far in the drawer is: 0 beyond its edge, 1 in place.
-   *
-   * One cell drives the slide and the dim together, so the two cannot
-   * disagree, and both are paint properties: a frame of the movement
-   * costs a repaint and no layout.
+   * In from its edge and out again, as motion data, so the page can play
+   * it while this thread is busy (\`describeMotion\`); the dim fades with it
+   * on the same timing (\`dimMotion\`). Both are paint properties: a frame
+   * of the movement costs a repaint and no layout.
    */
-  const slide = internalState(0);
+  const moves = overlayMotion(ctx, {
+    enter: () => slideFrom(shown.edge, shown.length),
+    exit: () => slideFrom(shown.edge, shown.length),
+    timing: DRAWER_IN,
+    exitTiming: DRAWER_OUT
+  });
   /** True from the moment it is asked to close until it has left. */
   const leaving = internalState(false);
   /** How far a swipe has pushed the panel towards its edge, in pixels; the dim fades with it. */
@@ -261,7 +268,7 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
       if (leaving.value) {
         leaving.value = false;
         if (panel !== null) takeKeyboard(panel);
-        animations.animate(slide, 1, { duration: 'normal', easing: 'decelerate', clock });
+        moves.turnBack();
       }
       return;
     }
@@ -273,9 +280,7 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
     // `start` and `end` name.
     const rtl = placeholder !== null && resolveString(placeholder, 'textDirection') === 'rtl';
     const edge = edgeOf(side.value, rtl);
-    // Reset before the tree is built, so the first frame is the panel
-    // beyond its edge and not wherever a previous opening left it.
-    slide.value = 0;
+    shown = { edge, length: size.value };
     swiped.value = 0;
     leaving.value = false;
     ready.value = false;
@@ -297,7 +302,7 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
       dismissOnOutsidePress: false,
       onClose: () => {
         release();
-        animations.stop(slide);
+        moves.reset();
         leaving.value = false;
         panel = null;
         // Closed by something other than the slide finishing (another
@@ -308,9 +313,6 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
         }
       }
     });
-    // Started after `show`, so the nodes it writes into exist. Under
-    // reduced motion it writes 1 and completes.
-    animations.animate(slide, 1, { duration: 'normal', easing: 'decelerate', clock });
   };
 
   const leave = (): void => {
@@ -319,15 +321,8 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
     }
     leaving.value = true;
     handBack();
-    animations.animate(slide, 0, { duration: 'normal', easing: 'accelerate', clock }).subscribe({
-      // Completion also means superseded: an opening that turned it
-      // round ends this animation too, and must not lose the entry.
-      complete: () => {
-        if (leaving.value && slide.value === 0) {
-          overlay.hide();
-        }
-      }
-    });
+    // An opening that turns it round forgets the exit, so it never hides.
+    moves.leave(() => overlay.hide());
   };
 
   const name = combineLatest([label, title]).pipe(map(([given, heading]) => (given !== '' ? given : heading)));
@@ -345,10 +340,9 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
     if (!leaving.value) {
       return false;
     }
-    // At its end already: the slide out is stopped there, and stopping
-    // it is what lets the overlay go (see `leave`).
-    slide.value = 0;
-    animations.stop(slide);
+    // At its end already: it goes without sliding out again.
+    moves.reset();
+    overlay.hide();
     return true;
   };
 
@@ -367,17 +361,6 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
      * the panel is narrower than `length` and travels further than it
      * needs to, which only shortens the visible part of the slide.
      */
-    const sign = edge === 'left' || edge === 'top' ? -1 : 1;
-    const transform = slide.pipe(
-      map(t => {
-        // Written so that at rest it is 0 and not -0, which a reader of
-        // the transform would otherwise see as a movement.
-        const away = sign < 0 ? (t - 1) * length : (1 - t) * length;
-        return horizontal
-          ? { x: 0, y: 0, translateX: away, scaleX: 1, scaleY: 1 }
-          : { x: 0, y: 0, translateY: away, scaleX: 1, scaleY: 1 };
-      })
-    );
 
     return Box(
       {
@@ -402,7 +385,8 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
             // Fades with the slide, and with a swipe. At 0 it is inert,
             // and the layer's backdrop under it still keeps the page from
             // the press.
-            opacity: combineLatest([slide, swiped]).pipe(map(([t, away]) => t * Math.max(0, 1 - away / length))),
+            opacity: swiped.pipe(map(away => Math.max(0, 1 - away / length))),
+            modifiers: dimMotion(leaving),
             onPointerDown: () => {
               if (dismissible.value) requestClose();
             }
@@ -421,11 +405,11 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
             // into a trap once its children exist.
             takeKeyboard(node);
           },
-          transform,
-          // Over the slide's transform while a swipe moves it: at rest
+          // A swipe is a motion layer of its own over the slide's: at rest
           // the two agree, and once the swipe lets go it hands back.
-          modifiers:
-            canSwipe && dismissible.value
+          modifiers: [
+            ...moves.modifiers(),
+            ...(canSwipe && dismissible.value
               ? [
                   swipeToDismiss({
                     direction: edge === 'top' ? 'up' : edge === 'bottom' ? 'down' : edge,
@@ -433,7 +417,8 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
                     onSwipe: away => (swiped.value = away)
                   })
                 ]
-              : [],
+              : [])
+          ],
           disabled: leaving,
           backgroundColor: 'surface',
           borderColor: 'border',
@@ -514,9 +499,6 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
     if (open.current()) enter();
   });
   ctx.effect(open.value, isOpen => (isOpen ? enter() : leave()));
-  // The cell outlives the overlay's nodes, so its animation stops with
-  // the component and not with the tree it was writing into.
-  ctx.onUnmount(() => animations.stop(slide));
 
   return Row({ ref: (node: UiNode | null) => (placeholder = node), visible: false, width: 0, height: 0 });
 }
@@ -542,4 +524,20 @@ function contains(root: UiNode, node: UiNode): boolean {
     }
   }
   return false;
+}
+
+/** A drawer comes in decelerating and goes accelerating, on the \`normal\` duration. */
+const DRAWER_IN: MotionTiming = { duration: 'normal', easing: 'decelerate' };
+const DRAWER_OUT: MotionTiming = { duration: 'normal', easing: 'accelerate' };
+
+/**
+ * The dim's fade, in with the panel and out as it leaves: one layer for
+ * each, so each keeps the panel's curve. \`leaving\` turning back to false
+ * brings it back with the panel.
+ */
+function dimMotion(leaving: Observable<boolean>): UiModifier[] {
+  return [
+    motion({ ...DRAWER_IN, initial: fade }),
+    motion({ ...DRAWER_OUT, state: leaving.pipe(map(away => (away ? fade : null))) })
+  ];
 }

@@ -151,8 +151,9 @@ describe('Drawer, sliding', () => {
     const first = drawer(ui).properties.get('transform') as { translateX: number };
     expect(first.translateX).toBeLessThan(-300);
     settle(ui);
-    const rest = drawer(ui).properties.get('transform') as { translateX: number };
-    expect(rest.translateX).toBe(0);
+    // At rest the motion lets go of the transform: nothing moves it.
+    const rest = drawer(ui).properties.get('transform') as { translateX: number } | undefined;
+    expect(rest?.translateX ?? 0).toBe(0);
   });
 
   it('comes in from beyond the edge it is on', () => {
@@ -204,8 +205,8 @@ describe('Drawer, sliding', () => {
     ui.runtime.services.get(AnimationService).applyReducedMotion(true);
     open.next(true);
     ui.frame();
-    const at = drawer(ui).properties.get('transform') as { translateX: number };
-    expect(at.translateX).toBe(0);
+    const at = drawer(ui).properties.get('transform') as { translateX: number } | undefined;
+    expect(at?.translateX ?? 0).toBe(0);
     // The keyboard still lands on the first control, not on the box.
     expect(focusedLabel(ui)).toBe('Close');
     open.next(false);
@@ -488,7 +489,7 @@ describe('Drawer, swiped away', () => {
       panel
     );
     for (let i = 0; i < 120; i++) ui.frame((clock += 16));
-    expect((panel.properties.get('transform') as { translateX: number }).translateX).toBe(0);
+    expect((panel.properties.get('transform') as { translateX: number } | undefined)?.translateX ?? 0).toBe(0);
     expect(scrimOpacity(ui)).toBe(1);
     expect(changes).toEqual([]);
   });
@@ -512,7 +513,7 @@ describe('Drawer, swiped away', () => {
     for (let i = 0; i < 200; i++) ui.frame((clock += 16));
     expect(changes).toEqual([false]);
     expect(entries(ui)).toHaveLength(1);
-    expect((drawer(ui).properties.get('transform') as { translateX: number }).translateX).toBe(0);
+    expect((drawer(ui).properties.get('transform') as { translateX: number } | undefined)?.translateX ?? 0).toBe(0);
   });
 
   it('takes no swipe unless asked to', () => {

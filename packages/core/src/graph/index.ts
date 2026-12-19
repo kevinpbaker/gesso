@@ -12,4 +12,4 @@ export {
   writeDeclaredProperty,
   writeOverrideProperty
 } from './UiPropertyOverrides';
-export { NodeTransitions, resetTransitionWarnings } from './UiPropertyTransitions';
+export { NodeTransitions, resetTransitionWarnings, transitionNodes } from './UiPropertyTransitions';

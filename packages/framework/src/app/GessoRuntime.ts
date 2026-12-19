@@ -5226,12 +5226,7 @@ export class GessoRuntime {
     // since the last one: see `LayoutMoves`. Holds read it too.
     // Before the changes are taken: a node lifted or put back is repainted on this frame.
     if (this.surfaceListener !== null && this.renderer.takeSurfaceUpdate !== undefined) {
-      this.motionLifts.sync(
-        this.services.get(IslandService).overlayLayers(),
-        this.animations,
-        this.engine,
-        time => time + timeOrigin()
-      );
+      this.motionLifts.sync(root, this.animations, this.engine, time => time + timeOrigin(), started);
     }
     const moved = this.engine.takeMoves();
     const changes: RenderChanges = {

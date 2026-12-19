@@ -208,7 +208,7 @@ describe('a node lifted to the page', () => {
     expect(filled(main, '#123456')).toBe(false);
   });
 
-  it('stays on the canvas where a clip cuts it', () => {
+  it('takes the clips that cut it to the page, and is not drawn on the canvas', () => {
     const frameBox = graph.createNode('frame', UiNodeType.Box);
     frameBox.setProperty('width', 80);
     frameBox.setProperty('height', 80);
@@ -220,7 +220,8 @@ describe('a node lifted to the page', () => {
     setMotionLift(panel, LIFT);
     main.calls.length = 0;
     frame();
-    expect(renderer.takeSurfaceUpdate!(engine)?.lifts).toBeUndefined();
-    expect(filled(main, '#123456')).toBe(true);
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.clips).toEqual([{ x: 0, y: 0, width: 80, height: 80, radius: [0, 0, 0, 0] }]);
+    expect(filled(main, '#123456')).toBe(false);
   });
 });

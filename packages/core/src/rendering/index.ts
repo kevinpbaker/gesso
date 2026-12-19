@@ -106,9 +106,13 @@ export type { UiKeptPicture } from './UiKeptPicture';
 export type { SurfaceBoxUpdate, SurfaceClip, SurfaceFrameUpdate, SurfaceLayerUpdate } from './SurfaceLayers';
 export { allowOwnSurface, clipsThatCut, surfaceIdOf } from './SurfaceLayers';
 export {
+  composeLift,
   motionLiftOf,
+  motionLiftReach,
+  poseMatrix,
   setMotionLift,
   type MotionLift,
+  type LiftPose,
   type LiftRect,
   type MotionLiftChannel,
   type MotionLiftLayer,

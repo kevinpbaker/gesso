@@ -1,21 +1,9 @@
-import { trackValueAt, type MotionLift, type MotionLiftChannel, type SurfaceLiftUpdate } from 'gesso-core';
+import { composeLift, poseMatrix, type LiftPose, type SurfaceClip, type SurfaceLiftUpdate } from 'gesso-core';
 
 /** A lift as the page holds it: the worker's last word on it, and its picture. */
 interface PageLift {
   update: SurfaceLiftUpdate;
   bitmap: ImageBitmap | null;
-}
-
-/** Where a lift's layers put it at a moment, composed; see `composeLift`. */
-export interface LiftPose {
-  readonly opacity: number;
-  readonly x: number;
-  readonly y: number;
-  readonly scaleX: number;
-  readonly scaleY: number;
-  readonly rotate: number;
-  /** Whether any channel is still on its way. */
-  readonly moving: boolean;
 }
 
 /**
@@ -120,6 +108,14 @@ export class LiftCanvas {
       if (!(alpha > 0) || (bitmap === null && update.color === undefined)) {
         continue;
       }
+      const clipped = update.clips !== undefined && update.clips.length > 0;
+      if (clipped) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (const clip of update.clips!) {
+          clipTo(ctx, clip);
+        }
+      }
       const [a, b, c, d, e, f] = liftMatrix(update, pose);
       ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr);
       ctx.globalAlpha = Math.min(1, alpha);
@@ -130,6 +126,9 @@ export class LiftCanvas {
       } else {
         ctx.fillStyle = update.color!;
         ctx.fillRect(x, y, w, h);
+      }
+      if (clipped) {
+        ctx.restore();
       }
       this.shown = true;
     }
@@ -145,45 +144,6 @@ export class LiftCanvas {
   }
 }
 
-/** One channel at a moment: where it stands, or where its track has it. */
-function channelAt(channel: MotionLiftChannel, wall: number): { value: number; moving: boolean } {
-  if (typeof channel === 'number') {
-    return { value: channel, moving: false };
-  }
-  const { value, done } = trackValueAt(channel, wall);
-  return { value, moving: !done };
-}
-
-/**
- * A lift's layers composed at a moment, as `MotionComposer` composes them:
- * translations and rotations add, scales and opacities multiply.
- */
-export function composeLift(motion: MotionLift, wall: number): LiftPose {
-  let opacity = 1;
-  let x = 0;
-  let y = 0;
-  let scaleX = 1;
-  let scaleY = 1;
-  let rotate = 0;
-  let moving = false;
-  for (const layer of motion.layers) {
-    const o = channelAt(layer.opacity, wall);
-    const dx = channelAt(layer.x, wall);
-    const dy = channelAt(layer.y, wall);
-    const sx = channelAt(layer.scaleX, wall);
-    const sy = channelAt(layer.scaleY, wall);
-    const r = channelAt(layer.rotate, wall);
-    opacity *= o.value;
-    x += dx.value;
-    y += dy.value;
-    scaleX *= sx.value;
-    scaleY *= sy.value;
-    rotate += r.value;
-    moving ||= o.moving || dx.moving || dy.moving || sx.moving || sy.moving || r.moving;
-  }
-  return { opacity, x, y, scaleX, scaleY, rotate, moving };
-}
-
 /**
  * The map from the lifted node's parent's layout pixels to CSS pixels on
  * the page at a pose: its base, then its own transform as the canvas
@@ -194,16 +154,21 @@ export function liftMatrix(
   update: SurfaceLiftUpdate,
   pose: LiftPose
 ): [number, number, number, number, number, number] {
-  const ox = update.box.x + update.motion.pivotX;
-  const oy = update.box.y + update.motion.pivotY;
-  const cos = Math.cos(pose.rotate);
-  const sin = Math.sin(pose.rotate);
-  const a1 = cos * pose.scaleX;
-  const b1 = sin * pose.scaleX;
-  const c1 = -sin * pose.scaleY;
-  const d1 = cos * pose.scaleY;
-  const e1 = pose.x + ox - (a1 * ox + c1 * oy);
-  const f1 = pose.y + oy - (b1 * ox + d1 * oy);
+  const [a1, b1, c1, d1, e1, f1] = poseMatrix(update.box, update.motion, pose);
   const { a, d, e, f } = update.base;
   return [a * a1, d * b1, a * c1, d * d1, a * e1 + e, d * f1 + f];
+}
+
+/** Narrows the canvas's clip to a box, its corners rounded as the worker rounds them. */
+function clipTo(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {
+  const { x, y, width, height } = clip;
+  const [tl, tr, br, bl] = clip.radius;
+  ctx.beginPath();
+  ctx.moveTo(x + tl, y);
+  ctx.arcTo(x + width, y, x + width, y + height, tr);
+  ctx.arcTo(x + width, y + height, x, y + height, br);
+  ctx.arcTo(x, y + height, x, y, bl);
+  ctx.arcTo(x, y, x + width, y, tl);
+  ctx.closePath();
+  ctx.clip();
 }

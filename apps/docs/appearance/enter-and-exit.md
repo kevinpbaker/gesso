@@ -148,21 +148,30 @@ motion({ initial: [fade, slideUp(8)], delay: stagger(index, { each: 'fast', limi
 `AnimatedList` applies the same rule through its `stagger` prop, to the
 rows that arrive in one change.
 
-## Overlays move on the page's frame
+## Motion plays on the page's frame
 
-A dialog, menu, select, popover or toast enters and leaves with
-`motion`, and the page plays that motion itself. The worker draws the
-panel once at rest and sends the picture with the motion as data. The
-page moves and fades it on every frame the display draws, so a busy
-worker does not stall it. When the motion settles, the worker draws the
-panel again. You write nothing for this.
+Anything that moves with `motion` or `sharedElement`, or fades with a
+`transition` of its `opacity`, can be played by the page itself. A
+dialog, a drawer, a menu, a toast, a screen pushed in by `Presence`: the
+worker draws it once at rest and sends the picture with the motion as
+data. The page moves and fades it on every frame the display draws, so
+a busy worker does not stall it. When the motion settles, the worker
+draws it again. You write nothing for this.
 
 The page plays opacity, `x`, `y`, scale and `rotate`, eased by a named
-curve, a `cubic-bezier` or a spring. A panel stays with the worker when
-something in it moves of its own accord, another overlay covers it, a
-clip cuts it, it turns in depth (`rotateY`), or it shows a playing
-video. A text caret is held as it is while the panel moves. The same
-idea for long lists is [`pageScroll`](/layout/page-scroll).
+curve, a `cubic-bezier` or a spring, on a slowed or sped-up clock too.
+Clips that cut it are applied on the page, rounded corners and all.
+
+Some motion stays with the worker:
+
+- something the worker paints later covers the path it moves along;
+- it moves inside another node that moves;
+- it is inside a scroll view, an opacity group or a `pageScroll` view;
+- it turns in depth (`rotateY`), or its curve is only a function;
+- it shows a playing video, or something in it moves of its own accord.
+
+A text caret is held as it is while the node moves. The same idea for
+long lists is [`pageScroll`](/layout/page-scroll).
 
 ## Reduced motion
 

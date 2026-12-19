@@ -1882,6 +1882,16 @@ export class LayoutEngine {
    * and whether any of them has a transform (`hasTransformedChain`): with
    * none, `screenBox` answers `visibleBox` instead.
    */
+  /**
+   * The map from a node's own layout pixels (where its children's records
+   * are) to the screen: every scroll, sticky shift and transform on the
+   * way out, its own included. \`[a, b, c, d, e, f]\`. \`ways\` as for
+   * \`screenBoxVia\`: one per pass over many nodes.
+   */
+  contentToScreen(node: UiNode | null, ways: ScreenWays): readonly [number, number, number, number, number, number] {
+    return (node === null ? UNMOVED : this.wayOut(node, ways)).map;
+  }
+
   private wayOut(node: UiNode, ways: ScreenWays): ScreenWay {
     const known = ways.get(node);
     if (known !== undefined) {

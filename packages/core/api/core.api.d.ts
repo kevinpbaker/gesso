@@ -53,6 +53,7 @@ import {
   UiAnimation,
   UiBorderRadius,
   UiBorderRadiusValue,
+  UiClock,
   UiColor,
   UiColors,
   UiColorValue,
@@ -119,26 +120,6 @@ import {
   Observable,
   Subject
 } from "rxjs";
-declare class UiClock {
-  private rate;
-  private anchor;
-  private lastReal;
-  settled: boolean;
-  holding: boolean;
-  moves: number;
-  constructor(options?: {
-    readonly speed?: number;
-    readonly settled?: boolean;
-  });
-  get speed(): number;
-  set speed(next: number);
-  get now(): number;
-  seek(at: number): void;
-  local(now: number): number;
-  real(at: number): number;
-}
-declare function motionOf(node: UiNode | null | undefined): UiMotion;
-declare function clockOf(node: UiNode | null | undefined): UiClock | null;
 declare class AnimationDriver {
   private readonly running;
   private readonly clocks;
@@ -2435,6 +2416,7 @@ declare function writeOverrideProperty(graph: UiGraph, node: UiNode, property: N
 declare function clearOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, source: symbol, flags: DirtyFlags): boolean;
 declare function overrideSources(node: UiNode, property: NodeProperty): string[];
 declare function resetOverrideWarnings(): void;
+declare function transitionNodes(): ReadonlySet<UiNode>;
 declare class NodeTransitions implements UiNodeTransitions {
   private readonly node;
   private readonly graph;
@@ -2443,6 +2425,7 @@ declare class NodeTransitions implements UiNodeTransitions {
   private readonly cells;
   private readonly targets;
   constructor(node: UiNode, graph: UiGraph, driver: AnimationDriver);
+  cellOf(property: NodeProperty): AnimatedCell<unknown> | undefined;
   setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice>): void;
   get size(): number;
   write(property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
@@ -3548,7 +3531,10 @@ interface MotionDriver {
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
   clockFor<T>(cell: AnimatedCell<T>): UiClock | undefined;
 }
+declare function motionNodes(): ReadonlySet<UiNode>;
 declare function motionRunning(node: UiNode, driver: MotionDriver): boolean;
+declare function nodeMoving(node: UiNode, driver: MotionDriver): boolean;
+declare function describeNodeMotion(node: UiNode, driver: MotionDriver, toWallClock: (time: number) => number): MotionLift | null;
 declare function describeMotion(node: UiNode, driver: MotionDriver, toWallClock: (time: number) => number): MotionLift | null;
 interface MotionArgs extends MotionTiming {
   readonly state?: MotionStateInput | MotionKeyframes | Observable<MotionStateInput | MotionKeyframes | null> | null;
@@ -5097,7 +5083,6 @@ export {
   ClickOutsideOptions,
   CLIP_STRIDE_BYTES,
   CLIP_STRIDE_FLOATS,
-  clockOf,
   closestPropertyName,
   colorToCss,
   Column,
@@ -5154,6 +5139,7 @@ export {
   demuxMp4Video,
   densityFactors,
   describeMotion,
+  describeNodeMotion,
   describeShortcut,
   detectEditingPlatform,
   deviceFromUserAgent,
@@ -5366,7 +5352,7 @@ export {
   MotionKeyframes,
   motionKeyframesPlaying,
   MotionKeyframeTrackStop,
-  motionOf,
+  motionNodes,
   motionRunning,
   MotionStagger,
   MotionState,
@@ -5385,6 +5371,7 @@ export {
   nextMediaLoad,
   nextWordEnd,
   NO_CLIP_INDEX,
+  nodeMoving,
   NodeTransitions,
   noInsets,
   noKeyModifiers,
@@ -5632,6 +5619,7 @@ export {
   tracePathData,
   traceRoundedRect,
   Transform,
+  transitionNodes,
   typographyEqual,
   TypographyProps,
   UI_ROLES,
@@ -5646,7 +5634,6 @@ export {
   UiBrowser,
   UiChild,
   UiChildrenBinding,
-  UiClock,
   UiCompositionEvent,
   UiContainerSize,
   UiContainerSizeSource,
@@ -5863,12 +5850,14 @@ import {
   CharacterCountTextMeasurer,
   clampSize,
   clipsThatCut,
+  clockOf,
   collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
   colorToHex,
   colorToRgba,
   colorValuesEqual,
+  composeLift,
   Constraints,
   constraintsEqual,
   createEnvironmentKey,
@@ -5945,6 +5934,7 @@ import {
   LayoutResult,
   LayoutStateExplanation,
   LayoutStats,
+  LiftPose,
   LiftRect,
   lightColors,
   linear,
@@ -5956,6 +5946,8 @@ import {
   MotionLiftChannel,
   MotionLiftLayer,
   motionLiftOf,
+  motionLiftReach,
+  motionOf,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -5995,6 +5987,7 @@ import {
   percent,
   PercentLength,
   pickHoverBox,
+  poseMatrix,
   provided,
   radialGradient,
   RelayoutExplanation,
@@ -6047,6 +6040,7 @@ import {
   tightenConstraints,
   TightenOptions,
   toward,
+  trackOnWallClock,
   trackValueAt,
   transform,
   transformIsIdentity,
@@ -6069,6 +6063,7 @@ import {
   UiBorderRadius,
   UiBorderRadiuses,
   UiBorderRadiusValue,
+  UiClock,
   UiColor,
   UiColorExtensions,
   UiColorName,
@@ -6239,7 +6234,6 @@ import {
   ClickOutsideOptions,
   CLIP_STRIDE_BYTES,
   CLIP_STRIDE_FLOATS,
-  clockOf,
   closestPropertyName,
   colorToCss,
   Column,
@@ -6296,6 +6290,7 @@ import {
   demuxMp4Video,
   densityFactors,
   describeMotion,
+  describeNodeMotion,
   describeShortcut,
   detectEditingPlatform,
   deviceFromUserAgent,
@@ -6508,7 +6503,7 @@ import {
   MotionKeyframes,
   motionKeyframesPlaying,
   MotionKeyframeTrackStop,
-  motionOf,
+  motionNodes,
   motionRunning,
   MotionStagger,
   MotionState,
@@ -6527,6 +6522,7 @@ import {
   nextMediaLoad,
   nextWordEnd,
   NO_CLIP_INDEX,
+  nodeMoving,
   NodeTransitions,
   noInsets,
   noKeyModifiers,
@@ -6774,6 +6770,7 @@ import {
   tracePathData,
   traceRoundedRect,
   Transform,
+  transitionNodes,
   typographyEqual,
   TypographyProps,
   UI_ROLES,
@@ -6788,7 +6785,6 @@ import {
   UiBrowser,
   UiChild,
   UiChildrenBinding,
-  UiClock,
   UiCompositionEvent,
   UiContainerSize,
   UiContainerSizeSource,
@@ -7079,6 +7075,7 @@ export {
   CommandKind,
   compareKeys,
   comparePositions,
+  composeLift,
   computeObjectFitRect,
   Constraints,
   constraintsEqual,
@@ -7133,6 +7130,7 @@ export {
   depthDivisor,
   describeLength,
   describeMotion,
+  describeNodeMotion,
   describeOverrides,
   describeShortcut,
   detectEditingPlatform,
@@ -7323,6 +7321,8 @@ export {
   MOTION_REST,
   motionKeyframesPlaying,
   motionLiftOf,
+  motionLiftReach,
+  motionNodes,
   motionOf,
   motionRunning,
   MOUSE_POINTER,
@@ -7332,6 +7332,7 @@ export {
   nextMediaLoad,
   nextWordEnd,
   NO_CLIP_INDEX,
+  nodeMoving,
   NodeTransitions,
   noInsets,
   noKeyModifiers,
@@ -7386,6 +7387,7 @@ export {
   pointerDeviceOf,
   pointerEventsOf,
   pop,
+  poseMatrix,
   prepareInputSurface,
   pressable,
   pressureOf,
@@ -7531,11 +7533,13 @@ export {
   toward,
   tracePathData,
   traceRoundedRect,
+  trackOnWallClock,
   trackValueAt,
   transform,
   transformIsIdentity,
   transformsEqual,
   transitionFor,
+  transitionNodes,
   turnBox,
   turnPoint,
   turnsInDepth,
@@ -7663,6 +7667,7 @@ export {
   type LazyListProps,
   type LazySheetProps,
   type LazySourceArgs,
+  type LiftPose,
   type LiftRect,
   type MinMaxTrack,
   type MotionArgs,
@@ -8612,45 +8617,6 @@ declare const easings: {
   readonly accelerate: UiEasing;
   readonly emphasized: UiEasing;
 };
-type AnimationTrack = TweenTrack | KeyframesTrack | SpringTrack;
-interface TrackTiming {
-  readonly startedAt: number;
-  readonly delay: number;
-}
-interface TweenTrack extends TrackTiming {
-  readonly kind: 'tween';
-  readonly from: number;
-  readonly to: number;
-  readonly duration: number;
-  readonly easing: string;
-  readonly repeat: boolean;
-}
-interface KeyframesTrack extends TrackTiming {
-  readonly kind: 'keyframes';
-  readonly stops: readonly {
-    readonly at: number;
-    readonly value: number;
-    readonly easing?: string;
-  }[];
-  readonly duration: number;
-  readonly easing: string;
-  readonly repeat: boolean;
-}
-interface SpringTrack extends TrackTiming {
-  readonly kind: 'spring';
-  readonly from: number;
-  readonly to: number;
-  readonly velocity: number;
-  readonly stiffness: number;
-  readonly damping: number;
-  readonly mass: number;
-  readonly restDelta: number;
-}
-declare function easingFromCss(css: string): UiEasing | null;
-declare function trackValueAt(track: AnimationTrack, now: number): {
-  readonly value: number;
-  readonly done: boolean;
-};
 interface UiColor {
   readonly r: number;
   readonly g: number;
@@ -8919,40 +8885,6 @@ interface UiSpringCurve {
   readonly css: string;
 }
 declare function springCurve(spec: UiSpringSpec, points?: number): UiSpringCurve;
-type UiTransitionSpec = {
-  readonly kind: 'tween';
-  readonly duration: number | UiDurationToken;
-  readonly easing?: UiEasing | UiEasingToken;
-  readonly stepMs?: number;
-  readonly reducedMotion?: UiReducedMotionPolicy;
-  readonly delay?: number | UiDurationToken;
-} | {
-  readonly kind: 'spring';
-  readonly spring: UiSpringSpec | UiSpringToken;
-  readonly restDelta?: number;
-  readonly reducedMotion?: UiReducedMotionPolicy;
-  readonly delay?: number | UiDurationToken;
-};
-type UiTransitionValue = number | UiDurationToken | UiTransitionSpec | UiTransitionChoice;
-interface UiTransitionChoice {
-  readonly kind: 'toward';
-  readonly choose: (to: unknown, from: unknown) => UiTransitionValue | null;
-}
-declare function toward(choose: (to: unknown, from: unknown) => UiTransitionValue | null): UiTransitionChoice;
-declare function transitionFor(declared: UiTransitionSpec | UiTransitionChoice, to: unknown, from: unknown): UiTransitionSpec | null;
-declare function tween(duration: number | UiDurationToken, options?: {
-  easing?: UiEasing | UiEasingToken;
-  stepMs?: number;
-  reducedMotion?: UiReducedMotionPolicy;
-  delay?: number | UiDurationToken;
-}): UiTransitionSpec;
-declare function spring(spec?: UiSpringToken | UiSpringSpec, options?: {
-  restDelta?: number;
-  reducedMotion?: UiReducedMotionPolicy;
-  delay?: number | UiDurationToken;
-}): UiTransitionSpec;
-declare function normalizeTransition(value: Exclude<UiTransitionValue, UiTransitionChoice>): UiTransitionSpec;
-declare function assertTransitionMap(nodeId: string, value: unknown, isKnownProperty: (name: string) => boolean): ReadonlyMap<string, UiTransitionSpec | UiTransitionChoice>;
 declare enum DirtyFlags {
   None = 0,
   Content = 1,
@@ -9007,6 +8939,40 @@ declare class UiEnvironment {
   getOwn(name: string): unknown;
   providesOwn(name: string): boolean;
 }
+type UiTransitionSpec = {
+  readonly kind: 'tween';
+  readonly duration: number | UiDurationToken;
+  readonly easing?: UiEasing | UiEasingToken;
+  readonly stepMs?: number;
+  readonly reducedMotion?: UiReducedMotionPolicy;
+  readonly delay?: number | UiDurationToken;
+} | {
+  readonly kind: 'spring';
+  readonly spring: UiSpringSpec | UiSpringToken;
+  readonly restDelta?: number;
+  readonly reducedMotion?: UiReducedMotionPolicy;
+  readonly delay?: number | UiDurationToken;
+};
+type UiTransitionValue = number | UiDurationToken | UiTransitionSpec | UiTransitionChoice;
+interface UiTransitionChoice {
+  readonly kind: 'toward';
+  readonly choose: (to: unknown, from: unknown) => UiTransitionValue | null;
+}
+declare function toward(choose: (to: unknown, from: unknown) => UiTransitionValue | null): UiTransitionChoice;
+declare function transitionFor(declared: UiTransitionSpec | UiTransitionChoice, to: unknown, from: unknown): UiTransitionSpec | null;
+declare function tween(duration: number | UiDurationToken, options?: {
+  easing?: UiEasing | UiEasingToken;
+  stepMs?: number;
+  reducedMotion?: UiReducedMotionPolicy;
+  delay?: number | UiDurationToken;
+}): UiTransitionSpec;
+declare function spring(spec?: UiSpringToken | UiSpringSpec, options?: {
+  restDelta?: number;
+  reducedMotion?: UiReducedMotionPolicy;
+  delay?: number | UiDurationToken;
+}): UiTransitionSpec;
+declare function normalizeTransition(value: Exclude<UiTransitionValue, UiTransitionChoice>): UiTransitionSpec;
+declare function assertTransitionMap(nodeId: string, value: unknown, isKnownProperty: (name: string) => boolean): ReadonlyMap<string, UiTransitionSpec | UiTransitionChoice>;
 interface Size {
   width: number;
   height: number;
@@ -9524,6 +9490,7 @@ interface UiNodeTransitions {
   cancel(property: NodeProperty): void;
   readonly declared: ReadonlyMap<NodeProperty, UiTransitionSpec>;
   release(): void;
+  cellOf(property: NodeProperty): AnimatedCell<unknown> | undefined;
 }
 interface UiHold {
   readonly pending: Map<UiNode, DirtyFlags>;
@@ -9555,6 +9522,67 @@ declare class UiNode {
   setProperty<T>(property: NodeProperty, value: T): void;
   removeProperty(property: NodeProperty): boolean;
 }
+declare class UiClock {
+  private rate;
+  private anchor;
+  private lastReal;
+  settled: boolean;
+  holding: boolean;
+  moves: number;
+  constructor(options?: {
+    readonly speed?: number;
+    readonly settled?: boolean;
+  });
+  get speed(): number;
+  set speed(next: number);
+  get now(): number;
+  seek(at: number): void;
+  local(now: number): number;
+  real(at: number): number;
+}
+declare function motionOf(node: UiNode | null | undefined): UiMotion;
+declare function clockOf(node: UiNode | null | undefined): UiClock | null;
+type AnimationTrack = TweenTrack | KeyframesTrack | SpringTrack;
+interface TrackTiming {
+  readonly startedAt: number;
+  readonly delay: number;
+  readonly rate?: number;
+}
+interface TweenTrack extends TrackTiming {
+  readonly kind: 'tween';
+  readonly from: number;
+  readonly to: number;
+  readonly duration: number;
+  readonly easing: string;
+  readonly repeat: boolean;
+}
+interface KeyframesTrack extends TrackTiming {
+  readonly kind: 'keyframes';
+  readonly stops: readonly {
+    readonly at: number;
+    readonly value: number;
+    readonly easing?: string;
+  }[];
+  readonly duration: number;
+  readonly easing: string;
+  readonly repeat: boolean;
+}
+interface SpringTrack extends TrackTiming {
+  readonly kind: 'spring';
+  readonly from: number;
+  readonly to: number;
+  readonly velocity: number;
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly mass: number;
+  readonly restDelta: number;
+}
+declare function easingFromCss(css: string): UiEasing | null;
+declare function trackValueAt(track: AnimationTrack, now: number): {
+  readonly value: number;
+  readonly done: boolean;
+};
+declare function trackOnWallClock(track: AnimationTrack, clock: UiClock | undefined, toWallClock: (time: number) => number): AnimationTrack | null;
 interface PercentLength {
   readonly unit: 'percent';
   readonly value: number;
@@ -10094,6 +10122,7 @@ declare class LayoutEngine {
   visibleBox(node: UiNode): LayoutBox;
   screenBox(node: UiNode, part?: LayoutBox): LayoutBox;
   screenBoxVia(node: UiNode, ways: ScreenWays): LayoutBox;
+  contentToScreen(node: UiNode | null, ways: ScreenWays): readonly [number, number, number, number, number, number];
   private wayOut;
   private stepOut;
   drawnBox(node: UiNode): LayoutBox;
@@ -10273,107 +10302,6 @@ declare class LayoutEngine {
   private startEdge;
   private toNumber;
   private clamp;
-}
-type MotionLiftChannel = number | AnimationTrack;
-interface MotionLiftLayer {
-  readonly opacity: MotionLiftChannel;
-  readonly x: MotionLiftChannel;
-  readonly y: MotionLiftChannel;
-  readonly scaleX: MotionLiftChannel;
-  readonly scaleY: MotionLiftChannel;
-  readonly rotate: MotionLiftChannel;
-}
-interface MotionLift {
-  readonly pivotX: number;
-  readonly pivotY: number;
-  readonly layers: readonly MotionLiftLayer[];
-}
-declare function setMotionLift(node: UiNode, lift: MotionLift | null): boolean;
-declare function motionLiftOf(node: UiNode): MotionLift | undefined;
-interface LiftRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-interface SurfaceLiftUpdate {
-  readonly id: string;
-  readonly base: {
-    readonly a: number;
-    readonly d: number;
-    readonly e: number;
-    readonly f: number;
-  };
-  readonly opacity: number;
-  readonly box: LiftRect;
-  readonly extent: LiftRect;
-  readonly motion: MotionLift;
-  readonly bitmap?: ImageBitmap;
-  readonly color?: string;
-}
-type OverlayShape = {
-  kind: 'fill';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  color: string;
-} | {
-  kind: 'stroke';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  color: string;
-  lineWidth: number;
-} | {
-  kind: 'label';
-  box: LayoutBox;
-  text: string;
-  font: string;
-  fontSize: number;
-  fontFamily: string;
-  textColor: string;
-  background: string;
-  height: number;
-};
-declare function labelOrigin(shape: Extract<OverlayShape, {
-  kind: 'label';
-}>): {
-  x: number;
-  y: number;
-};
-declare const LABEL_PADDING_X = 4;
-declare function drawOverlayShapes(ctx: Canvas2DContext, shapes: readonly OverlayShape[]): void;
-interface LayoutReader {
-  recordFor(node: UiNode): LayoutRecord | undefined;
-  allStickyNodes?(): ReadonlySet<UiNode>;
-  allPaintNodes?(): ReadonlySet<UiNode>;
-  allRasterizedNodes?(): ReadonlySet<UiNode>;
-  readonly flowVersion?: number;
-  trackMoves?(node: UiNode): void;
-  untrackMoves?(node: UiNode): void;
-  screenBox?(node: UiNode): LayoutBox;
-  screenBoxVia?(node: UiNode, ways: ScreenWays): LayoutBox;
-}
-interface RenderContext {
-  readonly layout: LayoutReader;
-  readonly text: TextMeasurer;
-  readonly now?: number;
-  readonly overlay?: readonly OverlayShape[];
-  readonly changes?: RenderChanges;
-}
-interface RenderChanges {
-  readonly frame: UiFrame;
-  readonly geometryVersion: number;
-  readonly moved?: LayoutMoves;
-}
-interface UiKeptPicture {
-  readonly bitmap: ImageBitmap;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
 }
 interface PaintContext2D {
   save(): void;
@@ -10703,6 +10631,120 @@ interface SurfaceFrameUpdate {
 }
 declare function allowOwnSurface(node: UiNode, allow: boolean): boolean;
 declare function surfaceIdOf(node: UiNode): string | undefined;
+type MotionLiftChannel = number | AnimationTrack;
+interface MotionLiftLayer {
+  readonly opacity: MotionLiftChannel;
+  readonly x: MotionLiftChannel;
+  readonly y: MotionLiftChannel;
+  readonly scaleX: MotionLiftChannel;
+  readonly scaleY: MotionLiftChannel;
+  readonly rotate: MotionLiftChannel;
+}
+interface MotionLift {
+  readonly pivotX: number;
+  readonly pivotY: number;
+  readonly layers: readonly MotionLiftLayer[];
+}
+declare function setMotionLift(node: UiNode, lift: MotionLift | null): boolean;
+declare function motionLiftOf(node: UiNode): MotionLift | undefined;
+interface LiftRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+interface SurfaceLiftUpdate {
+  readonly id: string;
+  readonly base: {
+    readonly a: number;
+    readonly d: number;
+    readonly e: number;
+    readonly f: number;
+  };
+  readonly opacity: number;
+  readonly box: LiftRect;
+  readonly extent: LiftRect;
+  readonly motion: MotionLift;
+  readonly bitmap?: ImageBitmap;
+  readonly color?: string;
+  readonly clips?: readonly SurfaceClip[];
+}
+interface LiftPose {
+  readonly opacity: number;
+  readonly x: number;
+  readonly y: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly rotate: number;
+  readonly moving: boolean;
+}
+declare function composeLift(motion: MotionLift, wall: number): LiftPose;
+declare function poseMatrix(box: LiftRect, motion: MotionLift, pose: LiftPose): [number, number, number, number, number, number];
+declare function motionLiftReach(motion: MotionLift, box: LiftRect, rect: LiftRect, wall: number): LiftRect;
+type OverlayShape = {
+  kind: 'fill';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+} | {
+  kind: 'stroke';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  lineWidth: number;
+} | {
+  kind: 'label';
+  box: LayoutBox;
+  text: string;
+  font: string;
+  fontSize: number;
+  fontFamily: string;
+  textColor: string;
+  background: string;
+  height: number;
+};
+declare function labelOrigin(shape: Extract<OverlayShape, {
+  kind: 'label';
+}>): {
+  x: number;
+  y: number;
+};
+declare const LABEL_PADDING_X = 4;
+declare function drawOverlayShapes(ctx: Canvas2DContext, shapes: readonly OverlayShape[]): void;
+interface LayoutReader {
+  recordFor(node: UiNode): LayoutRecord | undefined;
+  allStickyNodes?(): ReadonlySet<UiNode>;
+  allPaintNodes?(): ReadonlySet<UiNode>;
+  allRasterizedNodes?(): ReadonlySet<UiNode>;
+  readonly flowVersion?: number;
+  trackMoves?(node: UiNode): void;
+  untrackMoves?(node: UiNode): void;
+  screenBox?(node: UiNode): LayoutBox;
+  screenBoxVia?(node: UiNode, ways: ScreenWays): LayoutBox;
+}
+interface RenderContext {
+  readonly layout: LayoutReader;
+  readonly text: TextMeasurer;
+  readonly now?: number;
+  readonly overlay?: readonly OverlayShape[];
+  readonly changes?: RenderChanges;
+}
+interface RenderChanges {
+  readonly frame: UiFrame;
+  readonly geometryVersion: number;
+  readonly moved?: LayoutMoves;
+}
+interface UiKeptPicture {
+  readonly bitmap: ImageBitmap;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 type RendererBackend = 'canvas2d' | 'webgpu';
 interface UiRenderer {
   readonly backend: RendererBackend;
@@ -10873,12 +10915,14 @@ export {
   CharacterCountTextMeasurer,
   clampSize,
   clipsThatCut,
+  clockOf,
   collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
   colorToHex,
   colorToRgba,
   colorValuesEqual,
+  composeLift,
   Constraints,
   constraintsEqual,
   createEnvironmentKey,
@@ -10956,6 +11000,7 @@ export {
   LayoutResult,
   LayoutStateExplanation,
   LayoutStats,
+  LiftPose,
   LiftRect,
   lightColors,
   linear,
@@ -10967,6 +11012,8 @@ export {
   MotionLiftChannel,
   MotionLiftLayer,
   motionLiftOf,
+  motionLiftReach,
+  motionOf,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -11006,6 +11053,7 @@ export {
   percent,
   PercentLength,
   pickHoverBox,
+  poseMatrix,
   provided,
   radialGradient,
   RelayoutExplanation,
@@ -11058,6 +11106,7 @@ export {
   tightenConstraints,
   TightenOptions,
   toward,
+  trackOnWallClock,
   trackValueAt,
   transform,
   transformIsIdentity,
@@ -11080,6 +11129,7 @@ export {
   UiBorderRadius,
   UiBorderRadiuses,
   UiBorderRadiusValue,
+  UiClock,
   UiColor,
   UiColorExtensions,
   UiColorName,

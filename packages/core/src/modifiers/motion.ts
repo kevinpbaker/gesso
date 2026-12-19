@@ -4,6 +4,7 @@ import { durationIn, easingIn, springIn } from '../environment/UiMotion';
 import { motionOf } from '../animation/UiClock';
 import type { AnimatedCell, UiAnimation } from '../animation/UiAnimation';
 import type { UiClock } from '../animation/UiClock';
+import { trackOnWallClock, type AnimationTrack } from '../animation/AnimationTrack';
 import type { MotionLift, MotionLiftChannel, MotionLiftLayer } from '../rendering/MotionLift';
 import {
   MOTION_CHANNELS,
@@ -85,12 +86,15 @@ interface MotionLayerRecord {
  */
 class MotionComposer {
   private readonly layers = new Map<symbol, MotionLayerRecord>();
+
+  constructor(private readonly node: UiNode) {}
   /** The pivot: the node's own centre, so a scale grows from the middle. */
   private pivotX = 0;
   private pivotY = 0;
 
   add(key: symbol, host: UiModifierHost, cells: Record<MotionChannel, AnimatedCell<number>>): void {
     this.layers.set(key, { state: MOTION_REST, host, cells });
+    withMotion.add(this.node);
   }
 
   /** Whether any channel of any layer is being driven. */
@@ -120,11 +124,13 @@ class MotionComposer {
           layer[channel] = state[channel];
           continue;
         }
-        const track = driver.clockFor(cells[channel]) === undefined ? animation.describe() : null;
+        const described = animation.describe();
+        const track =
+          described === null ? null : trackOnWallClock(described, driver.clockFor(cells[channel]), toWallClock);
         if (track === null) {
           return null;
         }
-        layer[channel] = { ...track, startedAt: toWallClock(track.startedAt) };
+        layer[channel] = track;
         moving = true;
       }
       layers.push(layer);
@@ -138,6 +144,9 @@ class MotionComposer {
       return;
     }
     this.layers.delete(key);
+    if (this.layers.size === 0) {
+      withMotion.delete(this.node);
+    }
     // Its own overrides go with it; the rest re-state theirs, which is
     // how the element ends up with exactly what the remaining layers
     // say rather than with the last composite the departing one wrote.
@@ -236,9 +245,83 @@ export interface MotionDriver {
   clockFor<T>(cell: AnimatedCell<T>): UiClock | undefined;
 }
 
+/**
+ * The nodes with a \`motion\` or \`sharedElement\` layer, moving or at rest:
+ * where to look for motion without walking the tree. A node leaves the set
+ * when its last layer is taken off, as its modifiers are when it leaves
+ * the tree.
+ */
+const withMotion = new Set<UiNode>();
+
+/** The nodes with a \`motion\` or \`sharedElement\` layer; see \`motionRunning\` for which are moving. */
+export function motionNodes(): ReadonlySet<UiNode> {
+  return withMotion;
+}
+
 /** Whether anything of a node's \`motion\` or \`sharedElement\` layers is moving, described or not. */
 export function motionRunning(node: UiNode, driver: MotionDriver): boolean {
   return composers.get(node)?.running(driver) ?? false;
+}
+
+/**
+ * Whether anything moves a node's own paint: a \`motion\` layer, or any
+ * \`transition\` it declares. A node that moves is one whose picture would
+ * not hold still.
+ */
+export function nodeMoving(node: UiNode, driver: MotionDriver): boolean {
+  if (motionRunning(node, driver)) {
+    return true;
+  }
+  const transitions = node.transitions;
+  if (transitions === null) {
+    return false;
+  }
+  for (const property of transitions.declared.keys()) {
+    const cell = transitions.cellOf(property);
+    if (cell !== undefined && driver.animationFor(cell) !== undefined) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * What moves a node, as data the page can play (\`setMotionLift\`): its
+ * \`motion\` layers (\`describeMotion\`), or a \`transition\` of its
+ * \`opacity\` alone, as one layer that only fades. Null when anything else
+ * of it moves (another property's transition, both at once), when a curve
+ * has no data form, or when a transform of its own is not one the motion
+ * writes: the page draws the picture without it.
+ */
+export function describeNodeMotion(
+  node: UiNode,
+  driver: MotionDriver,
+  toWallClock: (time: number) => number
+): MotionLift | null {
+  const transitions = node.transitions;
+  let fade: AnimationTrack | null = null;
+  if (transitions !== null) {
+    for (const property of transitions.declared.keys()) {
+      const cell = transitions.cellOf(property);
+      const animation = cell === undefined ? undefined : driver.animationFor(cell);
+      if (animation === undefined) {
+        continue;
+      }
+      const described = property === 'opacity' ? animation.describe() : null;
+      const track = described === null ? null : trackOnWallClock(described, driver.clockFor(cell!), toWallClock);
+      if (track === null) {
+        return null;
+      }
+      fade = track;
+    }
+  }
+  if (fade === null) {
+    return describeMotion(node, driver, toWallClock);
+  }
+  if (motionRunning(node, driver) || node.properties.get('transform') !== undefined) {
+    return null;
+  }
+  return { pivotX: 0, pivotY: 0, layers: [{ opacity: fade, x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0 }] };
 }
 
 /**
@@ -259,7 +342,7 @@ export function describeMotion(
 function composerFor(node: UiNode): MotionComposer {
   let composer = composers.get(node);
   if (composer === undefined) {
-    composer = new MotionComposer();
+    composer = new MotionComposer(node);
     composers.set(node, composer);
   }
   return composer;

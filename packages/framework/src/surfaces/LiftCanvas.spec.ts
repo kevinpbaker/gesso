@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { SurfaceLiftUpdate } from 'gesso-core';
+import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
-import { composeLift, liftMatrix } from './LiftCanvas';
+import { liftMatrix } from './LiftCanvas';
 
 type Matrix = [number, number, number, number, number, number];
 

@@ -1,3 +1,4 @@
+import type { AnimatedCell } from '../animation/UiAnimation';
 import { DirtyFlags } from './DirtyFlags';
 import { type UiNodeType } from './UiNodeType';
 import type { UiEnvironment } from '../environment/UiEnvironment';
@@ -52,6 +53,8 @@ export interface UiNodeTransitions {
   readonly declared: ReadonlyMap<NodeProperty, UiTransitionSpec>;
   /** Cancels everything, for a node leaving the tree. */
   release(): void;
+  /** The cell a property animates through, once it has animated; for a reader asking whether it moves. */
+  cellOf(property: NodeProperty): AnimatedCell<unknown> | undefined;
 }
 
 /**

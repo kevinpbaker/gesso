@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { easingFromCss, trackValueAt } from './AnimationTrack';
+import { easingFromCss, trackOnWallClock, trackValueAt } from './AnimationTrack';
+import { UiClock } from './UiClock';
 import { UiKeyframes, UiSpring, UiTween, type AnimatedCell, type UiAnimation } from './UiAnimation';
 import { cubicBezier, easings, steps } from './UiEasing';
 
@@ -61,6 +62,27 @@ describe('AnimationTrack', () => {
     const tween = new UiTween(colour, { r: 1 }, { duration: 200 }, (a, b, t) => ({ r: a.r + (b.r - a.r) * t }));
     tween.advance(0);
     expect(tween.describe()).toBeNull();
+  });
+
+  it('plays a tween on a slowed clock where that clock has it, on the real clock', () => {
+    const clock = new UiClock({ speed: 0.25 });
+    const cell = { value: 0 };
+    const tween = new UiTween(
+      cell,
+      1,
+      { duration: 200, easing: easings.standard, delay: 20 },
+      (a, b, t) => a + (b - a) * t
+    );
+    clock.local(1000);
+    tween.advance(clock.local(1000));
+    const track = trackOnWallClock(tween.describe()!, clock, time => time + 5000)!;
+    expect(track.rate).toBe(0.25);
+    for (let real = 1016; real < 2200; real += 16) {
+      tween.advance(clock.local(real));
+      expect(trackValueAt(track, real + 5000).value).toBeCloseTo(cell.value, 6);
+    }
+    clock.speed = 0;
+    expect(trackOnWallClock(tween.describe()!, clock, time => time)).toBeNull();
   });
 
   it('reads the curves easingCss names', () => {

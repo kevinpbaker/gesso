@@ -1,5 +1,6 @@
 export {
   easingFromCss,
+  trackOnWallClock,
   trackValueAt,
   type AnimationTrack,
   type KeyframesTrack,

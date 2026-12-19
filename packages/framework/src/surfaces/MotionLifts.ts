@@ -1,36 +1,59 @@
 import {
-  compareKeys,
-  describeMotion,
-  motionRunning,
-  paintKey,
+  describeNodeMotion,
+  motionLiftReach,
+  motionNodes,
+  nodeMoving,
+  paintStateOf,
   setMotionLift,
+  transitionNodes,
+  UiNodeType,
+  type LiftRect,
   type MotionDriver,
   type MotionLift,
   type PaintOrderSource,
+  type ScreenWays,
   type UiNode
 } from 'gesso-core';
 
-/** What `MotionLifts` reads of the layout: paint order, and where a box is on the screen. */
+/** What `MotionLifts` reads of the layout: boxes and paint extents, the way to the screen, and paint order. */
 export interface MotionLiftLayout extends PaintOrderSource {
-  screenBox(node: UiNode): { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  recordFor(node: UiNode):
+    | {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+        readonly extentMinX: number;
+        readonly extentMinY: number;
+        readonly extentMaxX: number;
+        readonly extentMaxY: number;
+        readonly paintOrder?: readonly UiNode[] | null;
+        /** Whether it cuts its children to its box (\`overflow\`, a scroll view). */
+        readonly clips?: boolean;
+        readonly scrollable?: boolean;
+        readonly scrollX?: number;
+        readonly scrollY?: number;
+      }
+    | undefined;
+  contentToScreen(node: UiNode | null, ways: ScreenWays): readonly [number, number, number, number, number, number];
 }
 
-/** How far past its box a lifted node may paint (a panel's shadow), for what covers it. */
-const SHADOW_REACH = 32;
-/** The most nodes looked at in one overlay layer for motion: a layer holding more is left alone. */
-const MAX_WALK = 4000;
+/** How many times the lifts are weighed against each other before what is left is lifted. */
+const MAX_ROUNDS = 4;
 
 /**
- * Which moving overlays the page plays (`setMotionLift`), frame by frame:
- * a menu, a dialog, a scrim, a toast coming in or going, its transform and
- * opacity moved on the page's frame, so a busy worker does not stall it.
+ * Which moving nodes the page plays (`setMotionLift`), frame by frame: a
+ * menu or a dialog coming in, a screen pushed on, a row arriving, a card
+ * pressed. Their transform and opacity move on the page's frame, so a busy
+ * worker does not stall them.
  *
- * A node in an overlay layer is lifted while its `motion` moves and the
- * page can play all of it (`describeMotion`), when nothing in it moves of
- * its own, nothing it lies in is hidden, and no overlay painted after it
- * covers it: the page draws a lift over the whole canvas, so what the
- * canvas paints over it would end up under it. Everything else is drawn
- * by the worker, as before.
+ * A node is lifted while its `motion`, or a `transition` of its opacity,
+ * moves and the page can play all of it (`describeNodeMotion`), when nothing in it or around it moves of its own,
+ * nothing it lies in is hidden, and nothing painted after it on the
+ * worker's canvas lies anywhere the motion takes it: the page draws a lift
+ * over that canvas, so what the canvas paints over it would end up under
+ * it. Another lift painted after it is no hindrance, since the page draws
+ * the lifts in paint order. Everything else is drawn by the worker.
  */
 export class MotionLifts {
   private readonly lifted = new Set<UiNode>();
@@ -38,27 +61,15 @@ export class MotionLifts {
   /** `changed` repaints a node lifted or put back, so the canvas takes it off or draws it again. */
   constructor(private readonly changed: (node: UiNode) => void) {}
 
+  /** `now` is the frame's time, on the clock `toWallClock` turns into the page's. */
   sync(
-    layers: Iterable<UiNode>,
+    root: UiNode,
     driver: MotionDriver & { readonly isRunning: boolean },
     layout: MotionLiftLayout,
-    toWallClock: (time: number) => number
+    toWallClock: (time: number) => number,
+    now: number
   ): void {
-    const next = new Map<UiNode, MotionLift>();
-    if (driver.isRunning) {
-      const all = [...layers];
-      for (const layer of all) {
-        const found: { node: UiNode; lift: MotionLift }[] = [];
-        if (!visit(layer, driver, toWallClock, found, { left: MAX_WALK })) {
-          continue;
-        }
-        for (const each of found) {
-          if (!hiddenUpTo(each.node, layer) && !covered(each.node, layer, all, layout)) {
-            next.set(each.node, each.lift);
-          }
-        }
-      }
-    }
+    const next = driver.isRunning ? liftable(root, driver, layout, toWallClock, now) : new Map<UiNode, MotionLift>();
     for (const node of this.lifted) {
       if (!next.has(node) && setMotionLift(node, null)) {
         this.changed(node);
@@ -82,109 +93,289 @@ export class MotionLifts {
   }
 }
 
-/**
- * Walks a subtree for the outermost moving nodes the page can play,
- * into `found`; whether anything in it moves. False also once the walk has
- * looked at too many nodes, which leaves the layer to the worker.
- */
-function visit(
-  node: UiNode,
-  driver: MotionDriver,
-  toWallClock: (time: number) => number,
-  found: { node: UiNode; lift: MotionLift }[],
-  budget: { left: number }
-): boolean {
-  if (--budget.left < 0) {
-    return false;
-  }
-  const at = found.length;
-  let inside = false;
-  for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-    inside = visit(child, driver, toWallClock, found, budget) || inside;
-    if (budget.left < 0) {
-      return false;
-    }
-  }
-  if (!motionRunning(node, driver)) {
-    return inside;
-  }
-  // Something in it moves of its own: a picture of it would go out of date on every frame.
-  found.length = at;
-  if (!inside) {
-    const lift = describeMotion(node, driver, toWallClock);
-    if (lift !== null) {
-      found.push({ node, lift });
-    }
-  }
-  return true;
+/** One node the page could play: its motion, and where it may paint on the screen. */
+interface Candidate {
+  readonly node: UiNode;
+  readonly lift: MotionLift;
+  readonly reach: LiftRect;
 }
 
-/** Whether a node, or anything between it and its layer, is hidden. */
-function hiddenUpTo(node: UiNode, layer: UiNode): boolean {
-  for (let at: UiNode | null = node; at !== null && at !== layer; at = at.parent) {
-    const opacity = at.properties.get('opacity');
-    if (at.properties.get('visible') === false || (typeof opacity === 'number' && opacity <= 0 && at !== node)) {
+/** The moving nodes under `root` the page may play this frame, with their motion. */
+function liftable(
+  root: UiNode,
+  driver: MotionDriver,
+  layout: MotionLiftLayout,
+  toWallClock: (time: number) => number,
+  now: number
+): Map<UiNode, MotionLift> {
+  const moving = new Set<UiNode>();
+  for (const nodes of [motionNodes(), transitionNodes()]) {
+    for (const node of nodes) {
+      if (layout.recordFor(node) !== undefined && nodeMoving(node, driver)) {
+        moving.add(node);
+      }
+    }
+  }
+  if (moving.size === 0) {
+    return new Map();
+  }
+  // A node inside another that moves is drawn in that one's frame, which the page would move from under it; and
+  // the outer one's picture would hold the inner one still. Neither is lifted.
+  const nested = new Set<UiNode>();
+  for (const node of moving) {
+    for (let at = node.parent; at !== null; at = at.parent) {
+      if (moving.has(at)) {
+        nested.add(at);
+        nested.add(node);
+      }
+    }
+  }
+  const ways: ScreenWays = new Map();
+  const wall = toWallClock(now);
+  const candidates: Candidate[] = [];
+  for (const node of moving) {
+    if (nested.has(node) || !under(node, root) || hidden(node)) {
+      continue;
+    }
+    const lift = describeNodeMotion(node, driver, toWallClock);
+    const rec = layout.recordFor(node);
+    if (lift === null || rec === undefined) {
+      continue;
+    }
+    const reach = motionLiftReach(lift, rec, extentOf(rec), wall);
+    const seen = cutByAncestors(onScreen(reach, layout.contentToScreen(node.parent, ways)), node, layout, ways);
+    if (seen !== null) {
+      candidates.push({ node, lift, reach: seen });
+    }
+  }
+  // Weighed until it holds: a candidate given back to the worker is drawn on its canvas, under every lift.
+  let kept = candidates;
+  for (let round = 0; round < MAX_ROUNDS && kept.length > 0; round++) {
+    const lifted = new Set(kept.map(each => each.node));
+    const clear = kept.filter(each => !paintedOver(each, root, lifted, layout, ways));
+    if (clear.length === kept.length) {
+      break;
+    }
+    kept = clear;
+  }
+  return new Map(kept.map(each => [each.node, each.lift]));
+}
+
+/** Whether a node is under the root that is drawn: one being taken out of the tree is not. */
+function under(node: UiNode, root: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (at === root) {
       return true;
     }
   }
   return false;
 }
 
-/** The child of `layer` a node lies in: its overlay entry. */
-function entryOf(node: UiNode, layer: UiNode): UiNode | null {
-  for (let at: UiNode | null = node; at !== null; at = at.parent) {
-    if (at.parent === layer) {
-      return at;
-    }
-  }
-  return null;
+/** Whether a node, or anything it lies in, is hidden: faded out or not visible. */
+/** Whether a node draws nothing, itself or under it: hidden, or wholly transparent. */
+function unseen(node: UiNode): boolean {
+  const opacity = node.properties.get('opacity');
+  return node.properties.get('visible') === false || (typeof opacity === 'number' && opacity <= 0);
 }
 
 /**
- * Whether an overlay entry painted after the node's own draws over it: one
- * that holds anything (an empty backdrop draws nothing) and whose box
- * meets the node's, its shadow's reach included.
+ * Where a node's motion can be seen on screen: its reach cut by every
+ * ancestor that clips. Null when it cannot be seen at all. Each clip is
+ * taken as its box, which for a rounded one is a little more than it
+ * shows: never less.
  */
-function covered(node: UiNode, layer: UiNode, layers: readonly UiNode[], layout: MotionLiftLayout): boolean {
-  const own = entryOf(node, layer);
-  if (own === null) {
-    return true;
+function cutByAncestors(reach: LiftRect, node: UiNode, layout: MotionLiftLayout, ways: ScreenWays): LiftRect | null {
+  let seen = reach;
+  for (let at = node.parent; at !== null; at = at.parent) {
+    const rec = layout.recordFor(at);
+    if (rec?.clips !== true) {
+      continue;
+    }
+    // Its own box as it is drawn: through its own transform, but not its scroll, which moves only what is in it.
+    const scrollX = rec.scrollable === true ? (rec.scrollX ?? 0) : 0;
+    const scrollY = rec.scrollable === true ? (rec.scrollY ?? 0) : 0;
+    const box = onScreen({ ...rec, x: rec.x + scrollX, y: rec.y + scrollY }, layout.contentToScreen(at, ways));
+    const x = Math.max(seen.x, box.x);
+    const y = Math.max(seen.y, box.y);
+    const right = Math.min(seen.x + seen.width, box.x + box.width);
+    const bottom = Math.min(seen.y + seen.height, box.y + box.height);
+    if (right <= x || bottom <= y) {
+      return null;
+    }
+    seen = { x, y, width: right - x, height: bottom - y };
   }
-  let root: UiNode = layer;
-  while (root.parent !== null) {
-    root = root.parent;
-  }
-  const indexes = new Map<UiNode, Map<UiNode, number>>();
-  const ownKey = paintKey(own, root, layout, indexes);
-  if (ownKey === null) {
-    return true;
-  }
-  const box = layout.screenBox(node);
-  const reach = {
-    left: box.x - SHADOW_REACH,
-    top: box.y - SHADOW_REACH,
-    right: box.x + box.width + SHADOW_REACH,
-    bottom: box.y + box.height + SHADOW_REACH
-  };
-  for (const each of layers) {
-    for (let entry = each.firstChild; entry !== null; entry = entry.nextSibling) {
-      if (entry === own || entry.firstChild === null) {
-        continue;
-      }
-      const key = paintKey(entry, root, layout, indexes);
-      if (key === null || compareKeys(key, ownKey) <= 0) {
-        continue;
-      }
-      const other = layout.screenBox(entry);
-      if (
-        other.x < reach.right &&
-        other.x + other.width > reach.left &&
-        other.y < reach.bottom &&
-        other.y + other.height > reach.top
-      ) {
-        return true;
-      }
+  return seen;
+}
+
+function hidden(node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    const opacity = at.properties.get('opacity');
+    if (at.properties.get('visible') === false || (at !== node && typeof opacity === 'number' && opacity <= 0)) {
+      return true;
     }
   }
   return false;
+}
+
+/**
+ * Whether the worker's canvas paints anything after the candidate where
+ * its motion takes it: a box that draws something of its own, outside the
+ * candidate and not in a lift, after it in paint order. One walk in paint
+ * order, which passes over a subtree whose paint extent misses the reach,
+ * except on the way down to the candidate, where the walk learns what
+ * comes after it.
+ */
+function paintedOver(
+  candidate: Candidate,
+  root: UiNode,
+  lifted: ReadonlySet<UiNode>,
+  layout: MotionLiftLayout,
+  ways: ScreenWays
+): boolean {
+  const reach = candidate.reach;
+  const path = new Set<UiNode>();
+  for (let at: UiNode | null = candidate.node; at !== null; at = at.parent) {
+    path.add(at);
+  }
+  let after = false;
+  const visit = (node: UiNode): boolean => {
+    if (node === candidate.node) {
+      after = true;
+      return false;
+    }
+    const rec = layout.recordFor(node);
+    // Another lift is drawn by the page, in paint order, under the candidate or over it: never in its way.
+    // Nor is what is not drawn at all.
+    if (rec === undefined || lifted.has(node) || unseen(node)) {
+      return false;
+    }
+    const toScreen = layout.contentToScreen(node.parent, ways);
+    if (!path.has(node) && !meets(onScreen(extentOf(rec), toScreen), reach)) {
+      return false;
+    }
+    if (after && inksWithin(node, onScreen(rec, toScreen), rec.width, reach)) {
+      return true;
+    }
+    for (const child of paintedChildren(node, layout)) {
+      if (visit(child)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return visit(root);
+}
+
+/** A box's children in the order it paints them: as \`zIndex\` put them, fragments opened, as \`paintKey\` counts them. */
+function paintedChildren(node: UiNode, layout: MotionLiftLayout): readonly UiNode[] {
+  const order = layout.recordFor(node)?.paintOrder;
+  if (order != null) {
+    return order;
+  }
+  const children: UiNode[] = [];
+  const open = (parent: UiNode): void => {
+    for (let child = parent.firstChild; child !== null; child = child.nextSibling) {
+      if (child.type === UiNodeType.Fragment) {
+        open(child);
+      } else {
+        children.push(child);
+      }
+    }
+  };
+  open(node);
+  return children;
+}
+
+/** What a node and its subtree paint, in its parent's layout pixels. */
+function extentOf(rec: {
+  readonly extentMinX: number;
+  readonly extentMinY: number;
+  readonly extentMaxX: number;
+  readonly extentMaxY: number;
+}): LiftRect {
+  return {
+    x: rec.extentMinX,
+    y: rec.extentMinY,
+    width: rec.extentMaxX - rec.extentMinX,
+    height: rec.extentMaxY - rec.extentMinY
+  };
+}
+
+/**
+ * Whether a box draws anything of its own: a fill, a border, a shadow,
+ * text, a picture, a drawing. Its own box stands for where; a shadow past
+ * it is in its parent's extent, which the walk tests before it.
+ */
+/**
+ * Whether a node draws anything of its own inside the reach, given its
+ * box on screen. A box that draws only a border draws only its ring: an
+ * outline around the reach does not cover it.
+ */
+function inksWithin(node: UiNode, box: LiftRect, width: number, reach: LiftRect): boolean {
+  if (!meets(box, reach)) {
+    return false;
+  }
+  if (node.type === UiNodeType.Paint || node.decorations !== null) {
+    return true;
+  }
+  const paint = paintStateOf(node);
+  if (fills(paint)) {
+    return true;
+  }
+  if (paint.borderWidth <= 0) {
+    return false;
+  }
+  const ring = Math.min(paint.borderWidth * (width > 0 ? box.width / width : 1), box.width / 2, box.height / 2);
+  return [
+    { x: box.x, y: box.y, width: box.width, height: ring },
+    { x: box.x, y: box.y + box.height - ring, width: box.width, height: ring },
+    { x: box.x, y: box.y, width: ring, height: box.height },
+    { x: box.x + box.width - ring, y: box.y, width: ring, height: box.height }
+  ].some(side => meets(side, reach));
+}
+
+/** Whether a node's paint covers its box, or spills out of it: anything but a border. */
+function fills(paint: ReturnType<typeof paintStateOf>): boolean {
+  return (
+    paint.backgroundColor !== undefined ||
+    paint.backgroundGradient !== undefined ||
+    paint.image !== undefined ||
+    paint.video !== undefined ||
+    paint.text !== undefined ||
+    paint.editor !== undefined ||
+    paint.boxShadows.length > 0 ||
+    paint.backdropBlur > 0
+  );
+}
+
+/** A rectangle through a map, as the box that holds it. */
+function onScreen(
+  rect: LiftRect,
+  [a, b, c, d, e, f]: readonly [number, number, number, number, number, number]
+): LiftRect {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const x of [rect.x, rect.x + rect.width]) {
+    for (const y of [rect.y, rect.y + rect.height]) {
+      const px = a * x + c * y + e;
+      const py = b * x + d * y + f;
+      left = Math.min(left, px);
+      top = Math.min(top, py);
+      right = Math.max(right, px);
+      bottom = Math.max(bottom, py);
+    }
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Whether two rectangles overlap by more than a hair. */
+function meets(one: LiftRect, other: LiftRect): boolean {
+  return (
+    one.x < other.x + other.width - 0.01 &&
+    other.x < one.x + one.width - 0.01 &&
+    one.y < other.y + other.height - 0.01 &&
+    other.y < one.y + one.height - 0.01
+  );
 }

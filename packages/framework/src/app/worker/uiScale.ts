@@ -227,7 +227,15 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
       : {
           lifts: update.lifts.map(lift => ({
             ...lift,
-            base: { a: lift.base.a * s, d: lift.base.d * s, e: lift.base.e * s, f: lift.base.f * s }
+            base: { a: lift.base.a * s, d: lift.base.d * s, e: lift.base.e * s, f: lift.base.f * s },
+            ...(lift.clips === undefined
+              ? {}
+              : {
+                  clips: lift.clips.map(clip => ({
+                    ...boxOut(clip, s),
+                    radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
+                  }))
+                })
           }))
         }),
     ...(update.hovers === undefined

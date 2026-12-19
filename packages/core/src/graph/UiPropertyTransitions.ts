@@ -36,6 +36,14 @@ import type { NodeProperty, UiNode, UiNodeTransitions } from './UiNode';
  * teardown or `getBindingForProperty` moves, and a `transition` can be
  * added to an element without touching anything else about it.
  */
+/** The nodes that declare a \`transition\`, until they let it go: where to look for one that is moving. */
+const withTransitions = new Set<UiNode>();
+
+/** The nodes that declare a \`transition\`; \`node.transitions.cellOf\` says which property is animating. */
+export function transitionNodes(): ReadonlySet<UiNode> {
+  return withTransitions;
+}
+
 export class NodeTransitions implements UiNodeTransitions {
   private specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice> = new Map();
   private readonly cells = new Map<NodeProperty, AnimatedCell<unknown>>();
@@ -45,7 +53,13 @@ export class NodeTransitions implements UiNodeTransitions {
     private readonly node: UiNode,
     private readonly graph: UiGraph,
     private readonly driver: AnimationDriver
-  ) {}
+  ) {
+    withTransitions.add(node);
+  }
+
+  cellOf(property: NodeProperty): AnimatedCell<unknown> | undefined {
+    return this.cells.get(property);
+  }
 
   /** Replaces what the element declares; a property dropped from the list stops animating. */
   setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice>): void {
@@ -169,6 +183,7 @@ export class NodeTransitions implements UiNodeTransitions {
     this.cells.clear();
     this.targets.clear();
     this.specs = new Map();
+    withTransitions.delete(this.node);
   }
 
   cancel(property: NodeProperty): void {

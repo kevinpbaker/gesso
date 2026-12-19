@@ -1981,7 +1981,6 @@ declare class IslandService {
   get active(): boolean;
   attach(node: UiNode, spec: IslandSpec, props: unknown): IslandHandle;
   submitForm(name: string): void;
-  overlayLayers(): ReadonlySet<UiNode>;
   markLayer(node: UiNode, on: boolean): void;
   covers(source: IslandGeometrySource, viewport: IslandRect, surfaces?: ReadonlyMap<string, UiNode>): (IslandRect & {
     spares?: readonly string[];

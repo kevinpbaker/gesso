@@ -1,5 +1,6 @@
-import type { AnimationTrack } from '../animation/AnimationTrack';
+import { trackValueAt, type AnimationTrack } from '../animation/AnimationTrack';
 import type { UiNode } from '../graph/UiNode';
+import type { SurfaceClip } from './SurfaceLayers';
 
 /** One channel of a motion lifted to the page: where it stands, or the track it is moving on. */
 export type MotionLiftChannel = number | AnimationTrack;
@@ -86,4 +87,120 @@ export interface SurfaceLiftUpdate {
   readonly bitmap?: ImageBitmap;
   /** A plain fill instead of a picture: a scrim. */
   readonly color?: string;
+  /**
+   * The boxes that clip it on the page, in CSS pixels, rounded corners and
+   * all: the ones it may cross as it moves. Absent, nothing clips it.
+   */
+  readonly clips?: readonly SurfaceClip[];
+}
+
+/** A lift's layers composed at a moment (\`composeLift\`): where it stands, and whether it is still moving. */
+export interface LiftPose {
+  readonly opacity: number;
+  readonly x: number;
+  readonly y: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly rotate: number;
+  readonly moving: boolean;
+}
+
+/** One channel at a moment: where it stands, or where its track has it. */
+function channelAt(channel: MotionLiftChannel, wall: number): { value: number; moving: boolean } {
+  if (typeof channel === 'number') {
+    return { value: channel, moving: false };
+  }
+  const { value, done } = trackValueAt(channel, wall);
+  return { value, moving: !done };
+}
+
+/**
+ * A lift's layers composed at a moment on the wall clock, as
+ * \`MotionComposer\` composes them: translations and rotations add, scales
+ * and opacities multiply.
+ */
+export function composeLift(motion: MotionLift, wall: number): LiftPose {
+  let opacity = 1;
+  let x = 0;
+  let y = 0;
+  let scaleX = 1;
+  let scaleY = 1;
+  let rotate = 0;
+  let moving = false;
+  for (const layer of motion.layers) {
+    const o = channelAt(layer.opacity, wall);
+    const dx = channelAt(layer.x, wall);
+    const dy = channelAt(layer.y, wall);
+    const sx = channelAt(layer.scaleX, wall);
+    const sy = channelAt(layer.scaleY, wall);
+    const r = channelAt(layer.rotate, wall);
+    opacity *= o.value;
+    x += dx.value;
+    y += dy.value;
+    scaleX *= sx.value;
+    scaleY *= sy.value;
+    rotate += r.value;
+    moving ||= o.moving || dx.moving || dy.moving || sx.moving || sy.moving || r.moving;
+  }
+  return { opacity, x, y, scaleX, scaleY, rotate, moving };
+}
+
+/**
+ * A pose as a map within the node's parent's layout pixels, as the canvas
+ * applies a transform (\`applyTransformTo\`): moved, then turned and scaled
+ * about the pivot. \`[a, b, c, d, e, f]\`.
+ */
+export function poseMatrix(
+  box: LiftRect,
+  motion: MotionLift,
+  pose: LiftPose
+): [number, number, number, number, number, number] {
+  const ox = box.x + motion.pivotX;
+  const oy = box.y + motion.pivotY;
+  const cos = Math.cos(pose.rotate);
+  const sin = Math.sin(pose.rotate);
+  const a = cos * pose.scaleX;
+  const b = sin * pose.scaleX;
+  const c = -sin * pose.scaleY;
+  const d = cos * pose.scaleY;
+  return [a, b, c, d, pose.x + ox - (a * ox + c * oy), pose.y + oy - (b * ox + d * oy)];
+}
+
+/** How often \`motionLiftReach\` looks at a motion, in milliseconds, and for how long at most. */
+const REACH_STEP_MS = 1000 / 60;
+const REACH_LONGEST_MS = 3000;
+
+/**
+ * Everywhere a rectangle of the node's (its extent) goes from \`wall\` until
+ * its motion settles, in its parent's layout pixels: what the node may
+ * paint over while the page plays it. Looked at once a display frame, so
+ * a spring's overshoot is in it; past three seconds, what is left of a
+ * motion counts as where it then is.
+ */
+export function motionLiftReach(motion: MotionLift, box: LiftRect, rect: LiftRect, wall: number): LiftRect {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (let at = 0; at <= REACH_LONGEST_MS; at += REACH_STEP_MS) {
+    const pose = composeLift(motion, wall + at);
+    const [a, b, c, d, e, f] = poseMatrix(box, motion, pose);
+    for (const [x, y] of [
+      [rect.x, rect.y],
+      [rect.x + rect.width, rect.y],
+      [rect.x, rect.y + rect.height],
+      [rect.x + rect.width, rect.y + rect.height]
+    ] as const) {
+      const px = a * x + c * y + e;
+      const py = b * x + d * y + f;
+      left = Math.min(left, px);
+      top = Math.min(top, py);
+      right = Math.max(right, px);
+      bottom = Math.max(bottom, py);
+    }
+    if (!pose.moving) {
+      break;
+    }
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }

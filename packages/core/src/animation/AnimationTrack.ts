@@ -1,4 +1,5 @@
 import { cubicBezier, easings, type UiEasing } from './UiEasing';
+import type { UiClock } from './UiClock';
 
 /**
  * A running animation of one number, as plain data: what the page needs
@@ -21,6 +22,12 @@ interface TrackTiming {
   readonly startedAt: number;
   /** Milliseconds it waits from then before it moves. */
   readonly delay: number;
+  /**
+   * How fast its own clock runs against the one \`startedAt\` is on: a
+   * design tool's player slowed to a quarter is 0.25. Absent, 1. Its
+   * delay and duration are on its own clock.
+   */
+  readonly rate?: number;
 }
 
 export interface TweenTrack extends TrackTiming {
@@ -83,7 +90,7 @@ function readCurve(css: string): UiEasing | null {
 
 /** Where a track stands at `now`, and whether it has arrived. A track with a curve it cannot read stands at its end. */
 export function trackValueAt(track: AnimationTrack, now: number): { readonly value: number; readonly done: boolean } {
-  const elapsed = now - track.startedAt - track.delay;
+  const elapsed = (now - track.startedAt) * (track.rate ?? 1) - track.delay;
   switch (track.kind) {
     case 'tween':
       return tweenAt(track, elapsed);
@@ -178,3 +185,27 @@ function springAt(track: SpringTrack, elapsed: number): { value: number; done: b
 }
 
 const springs = new WeakMap<SpringTrack, { at: number; position: number; previous: number; velocity: number }>();
+
+/**
+ * A track put on another clock: \`toWallClock\` takes a frame time there.
+ * A track that ran on a clock of its own (\`UiClock\`, a player's) is put
+ * there through that clock, and keeps its speed as \`rate\`; null when that
+ * clock is paused, settled or holding, where it is not moving with time.
+ */
+export function trackOnWallClock(
+  track: AnimationTrack,
+  clock: UiClock | undefined,
+  toWallClock: (time: number) => number
+): AnimationTrack | null {
+  if (clock === undefined) {
+    return { ...track, startedAt: toWallClock(track.startedAt) };
+  }
+  if (clock.speed === 0 || clock.settled || clock.holding) {
+    return null;
+  }
+  return {
+    ...track,
+    startedAt: toWallClock(clock.real(track.startedAt)),
+    ...(clock.speed === 1 ? {} : { rate: clock.speed })
+  };
+}
