@@ -1,6 +1,14 @@
 import { paintTextMetrics, type PaintSurface, type UiColorValue } from 'gesso-core';
 
-import { boxHandlePoint, boxHandlesAt, unionRect, type CanvasPoint, type CanvasRect, type SnapGuide } from './geometry';
+import {
+  boxHandlePoint,
+  boxHandlesAt,
+  unionRect,
+  type CanvasPoint,
+  type CanvasRect,
+  type SnapGuide,
+  type SnapSpacing
+} from './geometry';
 
 /**
  * What a canvas editor draws over the content: the outline under the
@@ -19,6 +27,8 @@ export interface CanvasOverlayState {
   readonly points: readonly CanvasPoint[];
   readonly marquee: CanvasRect | null;
   readonly guides: readonly SnapGuide[];
+  /** Distances shown: the equal gaps a move snapped to, or what holding Alt over a shape measures. */
+  readonly spacings?: readonly SnapSpacing[];
   readonly snap: CanvasPoint | null;
   /** `field`: a value being typed, drawn as a field with a caret rather than a plate. */
   readonly readout: { readonly text: string; readonly at: CanvasPoint; readonly field?: boolean } | null;
@@ -36,6 +46,7 @@ export const EMPTY_OVERLAY: CanvasOverlayState = {
   points: [],
   marquee: null,
   guides: [],
+  spacings: [],
   snap: null,
   readout: null,
   snapLabel: null
@@ -134,11 +145,12 @@ export function paintCanvasOverlay(
     surface.lineDash([]);
   }
 
-  if (state.guides.length > 0) {
+  const across = state.guides.filter(g => g.from === undefined || g.to === undefined);
+  if (across.length > 0) {
     surface.strokeColor(guide);
     surface.lineDash([2 * px, 3 * px]);
     surface.beginPath();
-    for (const g of state.guides) {
+    for (const g of across) {
       if (g.axis === 'x') {
         surface.moveTo(g.at, 0);
         surface.lineTo(g.at, size.height);
@@ -149,6 +161,32 @@ export function paintCanvasOverlay(
     }
     surface.stroke();
     surface.lineDash([]);
+  }
+  // A smart guide: a solid line between what lined up, a small cross at each point on it.
+  const between = state.guides.filter(g => g.from !== undefined && g.to !== undefined);
+  if (between.length > 0) {
+    const cross = 3 * px;
+    const at = (g: SnapGuide, along: number): CanvasPoint =>
+      g.axis === 'x' ? { x: g.at, y: along } : { x: along, y: g.at };
+    surface.strokeColor(guide);
+    surface.beginPath();
+    for (const g of between) {
+      const a = at(g, g.from!);
+      const b = at(g, g.to!);
+      surface.moveTo(a.x, a.y);
+      surface.lineTo(b.x, b.y);
+      for (const mark of g.marks ?? []) {
+        const m = at(g, mark);
+        surface.moveTo(m.x - cross, m.y - cross);
+        surface.lineTo(m.x + cross, m.y + cross);
+        surface.moveTo(m.x - cross, m.y + cross);
+        surface.lineTo(m.x + cross, m.y - cross);
+      }
+    }
+    surface.stroke();
+  }
+  for (const spacing of state.spacings ?? []) {
+    paintSpacing(surface, spacing, px, guide, colors);
   }
 
   if (state.snap !== null) {
@@ -186,7 +224,7 @@ export function overlayExtent(
   scale = 1,
   font?: string
 ): CanvasRect | null {
-  if (state.guides.length > 0) {
+  if (state.guides.some(g => g.from === undefined || g.to === undefined)) {
     return { x: 0, y: 0, width: size.width, height: size.height };
   }
   const px = 1 / (scale > 0 ? scale : 1);
@@ -203,6 +241,16 @@ export function overlayExtent(
     width: 2 * by,
     height: 2 * by
   });
+  for (const g of state.guides) {
+    const line =
+      g.axis === 'x'
+        ? { x: g.at, y: g.from!, width: 0, height: g.to! - g.from! }
+        : { x: g.from!, y: g.at, width: g.to! - g.from!, height: 0 };
+    boxes.push(pad(line, 4 * px));
+  }
+  for (const spacing of state.spacings ?? []) {
+    boxes.push(spacingExtent(spacing, px, font));
+  }
   if (state.hovered !== null) boxes.push(pad(state.hovered, 4 * px));
   for (const r of state.selected) boxes.push(pad(r, 2 * px));
   if (state.box !== null) boxes.push(pad(state.box, HANDLE_SIZE * px));
@@ -228,6 +276,76 @@ export function overlayExtent(
   const right = Math.min(size.width, Math.ceil(all.x + all.width + px));
   const bottom = Math.min(size.height, Math.ceil(all.y + all.height + px));
   return right <= x || bottom <= y ? null : { x, y, width: right - x, height: bottom - y };
+}
+
+/** The size of a distance's plate: its number in small type, padded. */
+function spacingPlate(
+  spacing: SnapSpacing,
+  px: number,
+  font: string | undefined
+): Plate & { ascent: number; padX: number; padY: number } {
+  const metrics = paintTextMetrics(spacing.text, { fontSize: 10 * px, fontWeight: 600, fontFamily: font });
+  const padX = 4 * px;
+  const padY = 2 * px;
+  const width = metrics.width + 2 * padX;
+  const height = metrics.ascent + metrics.descent + 2 * padY;
+  const middle = (spacing.from + spacing.to) / 2;
+  // Beside the span on a level one, over it on an upright one: the number reads along neither.
+  return spacing.axis === 'x'
+    ? { x: middle - width / 2, y: spacing.at + 4 * px, width, height, ascent: metrics.ascent, padX, padY }
+    : { x: spacing.at + 4 * px, y: middle - height / 2, width, height, ascent: metrics.ascent, padX, padY };
+}
+
+function spacingExtent(spacing: SnapSpacing, px: number, font: string | undefined): CanvasRect {
+  const plate = spacingPlate(spacing, px, font);
+  const line =
+    spacing.axis === 'x'
+      ? { x: spacing.from, y: spacing.at - 4 * px, width: spacing.to - spacing.from, height: 8 * px }
+      : { x: spacing.at - 4 * px, y: spacing.from, width: 8 * px, height: spacing.to - spacing.from };
+  return unionRect([
+    line,
+    { x: plate.x - px, y: plate.y - px, width: plate.width + 2 * px, height: plate.height + 2 * px }
+  ])!;
+}
+
+/** A distance: a line from end to end with a tick across each, and its number on a plate in the guide colour. */
+function paintSpacing(
+  surface: PaintSurface,
+  spacing: SnapSpacing,
+  px: number,
+  guide: UiColorValue,
+  colors: CanvasOverlayColors
+): void {
+  const tick = 3 * px;
+  const at = (along: number, off: number): CanvasPoint =>
+    spacing.axis === 'x' ? { x: along, y: spacing.at + off } : { x: spacing.at + off, y: along };
+  surface.save();
+  surface.strokeColor(guide);
+  surface.lineWidth(px);
+  surface.beginPath();
+  const a = at(spacing.from, 0);
+  const b = at(spacing.to, 0);
+  surface.moveTo(a.x, a.y);
+  surface.lineTo(b.x, b.y);
+  for (const end of [spacing.from, spacing.to]) {
+    const p = at(end, -tick);
+    const q = at(end, tick);
+    surface.moveTo(p.x, p.y);
+    surface.lineTo(q.x, q.y);
+  }
+  surface.stroke();
+  const plate = spacingPlate(spacing, px, colors.readoutFont);
+  surface.fillColor(guide);
+  surface.beginPath();
+  surface.roundRect(plate.x, plate.y, plate.width, plate.height, 2 * px);
+  surface.fill();
+  surface.fillColor(colors.handle ?? 'background');
+  surface.text(spacing.text, plate.x + plate.padX, plate.y + plate.padY + plate.ascent, {
+    fontSize: 10 * px,
+    fontWeight: 600,
+    fontFamily: colors.readoutFont
+  });
+  surface.restore();
 }
 
 interface Plate {

@@ -23,7 +23,9 @@ import {
   boxHandleCursor,
   boxHandlePoint,
   holdAngle,
+  measureBetween,
   pointInRect,
+  readoutNumber,
   readoutText,
   rectContains,
   rectFrom,
@@ -446,7 +448,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
   const screen = new BehaviorSubject<LayoutBox>(NOWHERE);
   const flow = new BehaviorSubject<LayoutBox>(NOWHERE);
   const feedback = new BehaviorSubject<
-    Pick<CanvasOverlayState, 'marquee' | 'guides' | 'snap' | 'readout' | 'snapLabel'>
+    Pick<CanvasOverlayState, 'marquee' | 'guides' | 'spacings' | 'snap' | 'readout' | 'snapLabel'>
   >({
     marquee: null,
     guides: [],
@@ -658,6 +660,14 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     return { text, at };
   };
 
+  /** A distance on the canvas as the readout writes one, in the application's units. */
+  const distance = (n: number): string => {
+    const units = options.units;
+    return units === undefined
+      ? readoutNumber(n)
+      : `${readoutNumber(n / units.scale)}${units.unit === '' ? '' : ` ${units.unit}`}`;
+  };
+
   /** A value being typed for the edit in progress, or for a nudge: `480`, `300,200`. Null when none. */
   const typed = new BehaviorSubject<string | null>(null);
 
@@ -670,7 +680,11 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     feedback.next({
       marquee: null,
       guides: snap?.guides ?? [],
-      snap: snap !== null && snap.kind !== 'grid' && snap.guides.length === 0 ? snap.point : null,
+      spacings: snap?.spacings ?? [],
+      snap:
+        snap !== null && snap.kind !== 'grid' && snap.kind !== 'spacing' && snap.guides.length === 0
+          ? snap.point
+          : null,
       readout: text === null ? readout(edit, at) : { text, at, field: true },
       snapLabel: labelOf(snap)
     });
@@ -874,7 +888,8 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
             gridOrigin: snap.gridOrigin,
             anchor: g.anchor === undefined ? undefined : { x: g.anchor.x + dx, y: g.anchor.y + dy },
             points: g.points.map(q => ({ x: q.x + dx, y: q.y + dy })),
-            targets: others.points
+            targets: others.points,
+            format: distance
           });
           dx += mods.shift && dx === 0 ? 0 : shifted.dx;
           dy += mods.shift && dy === 0 ? 0 : shifted.dy;
@@ -1034,10 +1049,43 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     );
     const id = onHandle === null ? (hitShape(p)?.id ?? null) : null;
     if (hovered.value !== id) hovered.value = id;
+    measureTo(id, event.modifiers.alt);
     return false;
   };
 
+  /** Whether the distances Alt shows are up, so that letting go of Alt, or moving off, takes them down. */
+  let measuring = false;
+  /**
+   * With Alt held over a shape, the distances from what is chosen to it,
+   * as a design tool shows them; taken down once Alt is let go or the
+   * pointer leaves it.
+   */
+  const measureTo = (over: string | null, alt: boolean): void => {
+    const map = shapeMap(shapes.value);
+    const picked = unionRect(
+      selection.value.map(id => map.get(id)?.bounds).filter((b): b is CanvasRect => b !== undefined)
+    );
+    const target = over === null || selection.value.includes(over) ? undefined : map.get(over)?.bounds;
+    if (!alt || picked === null || target === undefined) {
+      if (measuring) {
+        measuring = false;
+        clearFeedback();
+      }
+      return;
+    }
+    measuring = true;
+    feedback.next({
+      marquee: null,
+      guides: [],
+      spacings: measureBetween(picked, target, distance),
+      snap: null,
+      readout: null,
+      snapLabel: null
+    });
+  };
+
   const pointerLeave = (): void => {
+    measureTo(null, false);
     if (hovered.value !== null) hovered.value = null;
     overHandle.next(undefined);
   };

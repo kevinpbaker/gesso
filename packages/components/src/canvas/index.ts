@@ -25,6 +25,8 @@ export {
   pointInRect,
   snapPoint,
   snapMove,
+  spacingShift,
+  measureBetween,
   holdAngle,
   readoutNumber,
   readoutText,
@@ -33,6 +35,7 @@ export {
   type CanvasRect,
   type SnapGuide,
   type SnapHit,
+  type SnapSpacing,
   type SnapTarget
 } from './geometry';
 export {

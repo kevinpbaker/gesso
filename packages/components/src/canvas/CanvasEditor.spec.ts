@@ -131,7 +131,7 @@ describe('CanvasEditor', () => {
     drag([60, 60], [157, 160]);
     expect(rect('a').x + rect('a').width).toBe(240);
     const live = edits.filter(edit => edit.phase === 'live').at(-1)!;
-    expect(live.snap?.guides).toContainEqual({ axis: 'x', at: 240 });
+    expect(live.snap?.guides).toContainEqual(expect.objectContaining({ axis: 'x', at: 240 }));
   });
 
   it('does not snap with ⌘ held', () => {

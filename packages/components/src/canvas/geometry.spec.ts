@@ -5,10 +5,12 @@ import {
   boxHandlePoint,
   boxHandlesAt,
   holdAngle,
+  measureBetween,
   readoutText,
   resizeRect,
   snapMove,
   snapPoint,
+  spacingShift,
   unionRect
 } from './geometry';
 
@@ -48,7 +50,8 @@ describe('snapping', () => {
     });
     const lined = snapPoint({ x: 203, y: 120 }, targets, { reach: 8, grid: 10 });
     expect(lined.point).toEqual({ x: 200, y: 120 });
-    expect(lined.hit?.guides).toEqual([{ axis: 'x', at: 200 }]);
+    // From the point to the target it lined up with, each marked.
+    expect(lined.hit?.guides).toEqual([{ axis: 'x', at: 200, from: 10, to: 120, marks: [10, 120] }]);
     expect(snapPoint({ x: 123, y: 127 }, targets, { reach: 8, grid: 10 }).point).toEqual({ x: 120, y: 130 });
     expect(snapPoint({ x: 123, y: 127 }, [], { reach: 8 }).hit).toBeNull();
   });
@@ -58,9 +61,74 @@ describe('snapping', () => {
     const moved = snapMove({ x: 396, y: 300, width: 50, height: 50 }, [other], { reach: 6 });
     expect(moved.dx).toBe(4);
     expect(moved.dy).toBe(0);
-    expect(moved.hit?.guides).toEqual([{ axis: 'x', at: 400 }]);
+    // From the other's top corner on the line to the moving box's bottom one, each corner marked.
+    expect(moved.hit?.guides).toEqual([{ axis: 'x', at: 400, from: 0, to: 350, marks: [0, 50, 300, 350] }]);
   });
 
+  it('marks a centre that lined up at its middle, not its corners', () => {
+    const other = { x: 0, y: 0, width: 100, height: 40 };
+    const moved = snapMove({ x: 27, y: 200, width: 50, height: 20 }, [other], { reach: 6 });
+    expect(moved.dx).toBe(-2);
+    expect(moved.hit?.guides).toEqual([{ axis: 'x', at: 50, from: 20, to: 210, marks: [20, 210] }]);
+  });
+
+  it('snaps a box midway between two level with it, and shows both gaps', () => {
+    const left = { x: 0, y: 0, width: 100, height: 100 };
+    const right = { x: 300, y: 20, width: 100, height: 100 };
+    const moved = snapMove({ x: 147, y: 200 - 170, width: 100, height: 60 }, [left, right], { reach: 6 });
+    expect(moved.dx).toBe(3);
+    expect(moved.hit?.kind).toBe('spacing');
+    expect(moved.hit?.spacings?.map(each => [each.from, each.to, each.text])).toEqual([
+      [100, 150, '50'],
+      [250, 300, '50']
+    ]);
+  });
+
+  it('snaps a box on past a pair at the gap they keep, either way', () => {
+    const a = { x: 0, y: 0, width: 50, height: 50 };
+    const b = { x: 80, y: 0, width: 50, height: 50 };
+    // 30 apart: after b, at 160.
+    expect(spacingShift({ x: 163, y: 10, width: 40, height: 40 }, [a, b], 'x', 6)?.shift).toBe(-3);
+    // Before a, at -70.
+    expect(spacingShift({ x: -68, y: 10, width: 40, height: 40 }, [a, b], 'x', 6)?.shift).toBe(-2);
+    // Down a column too.
+    const c = { x: 0, y: 80, width: 50, height: 50 };
+    expect(spacingShift({ x: 10, y: 158, width: 40, height: 40 }, [a, c], 'y', 6)?.shift).toBe(2);
+    // Out of reach, or not level with them: none.
+    expect(spacingShift({ x: 175, y: 10, width: 40, height: 40 }, [a, b], 'x', 6)).toBeNull();
+    expect(spacingShift({ x: 163, y: 200, width: 40, height: 40 }, [a, b], 'x', 6)).toBeNull();
+  });
+
+  it('lines an edge up rather than a gap when the edge is nearer', () => {
+    const left = { x: 0, y: 0, width: 100, height: 100 };
+    const right = { x: 300, y: 0, width: 100, height: 100 };
+    const above = { x: 141, y: -200, width: 10, height: 10 };
+    const moved = snapMove({ x: 142, y: 10, width: 100, height: 60 }, [left, right, above], { reach: 6 });
+    expect(moved.dx).toBe(-1);
+    expect(moved.hit?.spacings).toBeUndefined();
+  });
+});
+
+describe('measureBetween', () => {
+  it('measures the gaps to a box apart, on each axis it is apart on', () => {
+    const from = { x: 0, y: 0, width: 100, height: 50 };
+    expect(measureBetween(from, { x: 130, y: 10, width: 20, height: 20 })).toEqual([
+      { axis: 'x', from: 100, to: 130, at: 25, text: '30' }
+    ]);
+    expect(measureBetween(from, { x: 150, y: 80, width: 20, height: 20 }).map(each => [each.axis, each.text])).toEqual([
+      ['x', '50'],
+      ['y', '30']
+    ]);
+  });
+
+  it('measures each side to the side round it when one holds the other', () => {
+    const inner = { x: 10, y: 20, width: 50, height: 30 };
+    const outer = { x: 0, y: 0, width: 100, height: 100 };
+    expect(measureBetween(inner, outer).map(each => each.text)).toEqual(['10', '40', '20', '50']);
+  });
+});
+
+describe('snap marks', () => {
   it('drops a point on a point before lining edges up', () => {
     const moved = snapMove({ x: 0, y: 0, width: 10, height: 10 }, [], {
       reach: 6,

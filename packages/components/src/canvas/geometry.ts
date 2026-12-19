@@ -161,10 +161,34 @@ export function pointInRect(p: CanvasPoint, r: CanvasRect, slack = 0): boolean {
 // Snapping
 // ---------------------------------------------------------------------------
 
-/** A line drawn across the canvas where something lined up: `x` is upright, `y` level. */
+/**
+ * A line drawn where something lined up: `x` is upright, `y` level.
+ * With `from` and `to` it runs only between what lined up, as a design
+ * tool's smart guide does, and `marks` puts a small cross at each point
+ * that lined up on it (positions along it); without them it runs across
+ * the canvas.
+ */
 export interface SnapGuide {
   readonly axis: 'x' | 'y';
   readonly at: number;
+  readonly from?: number;
+  readonly to?: number;
+  readonly marks?: readonly number[];
+}
+
+/**
+ * A distance shown on the canvas: a span along `axis` from `from` to
+ * `to`, drawn at `at` across it, with ticks at its ends and `text` (the
+ * distance as the readout says it) on a plate at its middle. What equal
+ * spacing shows while a move snaps to it, and what holding Alt over a
+ * shape measures.
+ */
+export interface SnapSpacing {
+  readonly axis: 'x' | 'y';
+  readonly from: number;
+  readonly to: number;
+  readonly at: number;
+  readonly text: string;
 }
 
 /**
@@ -177,6 +201,8 @@ export interface SnapHit {
   readonly point: CanvasPoint;
   readonly kind: string;
   readonly guides: readonly SnapGuide[];
+  /** The equal gaps a move snapped to, each shown with its distance. */
+  readonly spacings?: readonly SnapSpacing[];
   /**
    * The words the overlay writes beside the snap mark, in the person's
    * language: `end`, `center`, `tangent`, `on the line`, `grid`. No
@@ -240,8 +266,13 @@ export function snapPoint(
       y: lineY ?? onGrid(p.y, options.grid, oy)
     };
     const guides: SnapGuide[] = [];
-    if (lineX !== null) guides.push({ axis: 'x', at: lineX });
-    if (lineY !== null) guides.push({ axis: 'y', at: lineY });
+    // From the point to the targets it lined up with, each marked.
+    if (lineX !== null) {
+      guides.push(guideThrough('x', lineX, [point.y, ...targets.filter(t => near(t.x, lineX)).map(t => t.y)]));
+    }
+    if (lineY !== null) {
+      guides.push(guideThrough('y', lineY, [point.x, ...targets.filter(t => near(t.y, lineY)).map(t => t.x)]));
+    }
     return { point, hit: { point, kind: 'aligned', guides } };
   }
   if (options.grid !== undefined && options.grid > 0) {
@@ -343,6 +374,8 @@ export function snapMove(
     readonly anchor?: CanvasPoint;
     readonly points?: readonly SnapTarget[];
     readonly targets?: readonly SnapTarget[];
+    /** How an equal gap's distance is written: the readout's numbers when left out. */
+    readonly format?: (n: number) => string;
   }
 ): { dx: number; dy: number; hit: SnapHit | null } {
   const gx = options.gridOrigin?.x ?? 0;
@@ -365,27 +398,186 @@ export function snapMove(
   }
   const sx = bestShift(xs, ox, options.reach);
   const sy = bestShift(ys, oy, options.reach);
-  const guides: SnapGuide[] = [];
+  // Equal gaps beside the box, on either axis, where they are nearer than an edge to line up with.
+  const spaceX = spacingShift(box, others, 'x', options.reach, options.format);
+  const spaceY = spacingShift(box, others, 'y', options.reach, options.format);
+  const spacedX = spaceX !== null && (sx === null || Math.abs(spaceX.shift) < Math.abs(sx.shift));
+  const spacedY = spaceY !== null && (sy === null || Math.abs(spaceY.shift) < Math.abs(sy.shift));
   let dx = 0;
   let dy = 0;
-  if (sx !== null) {
+  if (spacedX) {
+    dx = spaceX!.shift;
+  } else if (sx !== null) {
     dx = sx.shift;
-    guides.push({ axis: 'x', at: sx.at });
   } else if (options.grid !== undefined && options.grid > 0) {
     dx = onGrid(ax, options.grid, gx) - ax;
   }
-  if (sy !== null) {
+  if (spacedY) {
+    dy = spaceY!.shift;
+  } else if (sy !== null) {
     dy = sy.shift;
-    guides.push({ axis: 'y', at: sy.at });
   } else if (options.grid !== undefined && options.grid > 0) {
     dy = onGrid(ay, options.grid, gy) - ay;
   }
-  if (guides.length === 0) {
+  const landed = { ...box, x: box.x + dx, y: box.y + dy };
+  const guides: SnapGuide[] = [];
+  if (!spacedX && sx !== null) guides.push(edgeGuide(landed, others, 'x', sx.at));
+  if (!spacedY && sy !== null) guides.push(edgeGuide(landed, others, 'y', sy.at));
+  // The gaps as they are where the box landed, the other axis's snap applied too.
+  const spacings = [
+    ...(spacedX ? (spacingShift(landed, others, 'x', 0.001, options.format)?.spacings ?? []) : []),
+    ...(spacedY ? (spacingShift(landed, others, 'y', 0.001, options.format)?.spacings ?? []) : [])
+  ];
+  if (guides.length === 0 && spacings.length === 0) {
     const gridded = options.grid !== undefined && options.grid > 0;
     return { dx, dy, hit: gridded ? { point: { x: ax + dx, y: ay + dy }, kind: 'grid', guides } : null };
   }
-  const point = { x: sx?.at ?? box.x + dx, y: sy?.at ?? box.y + dy };
-  return { dx, dy, hit: { point, kind: 'edge', guides } };
+  const point = { x: sx?.at ?? landed.x, y: sy?.at ?? landed.y };
+  return {
+    dx,
+    dy,
+    hit: {
+      point,
+      kind: guides.length === 0 ? 'spacing' : 'edge',
+      guides,
+      ...(spacings.length === 0 ? {} : { spacings })
+    }
+  };
+}
+
+/** Whether two positions are the same, for what lined up: within a thousandth of a pixel. */
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.001;
+
+/** A guide along `axis` at `at` through the positions given (along it), from the first to the last, each marked. */
+function guideThrough(axis: 'x' | 'y', at: number, along: readonly number[]): SnapGuide {
+  const marks = [...new Set(along)].sort((a, b) => a - b);
+  return { axis, at, from: marks[0]!, to: marks[marks.length - 1]!, marks };
+}
+
+/** A box's three positions across an axis (left, centre, right for `x`), and the two along it (top and bottom). */
+function featuresOf(box: CanvasRect, axis: 'x' | 'y'): { across: [number, number, number]; along: [number, number] } {
+  return axis === 'x'
+    ? { across: [box.x, box.x + box.width / 2, box.x + box.width], along: [box.y, box.y + box.height] }
+    : { across: [box.y, box.y + box.height / 2, box.y + box.height], along: [box.x, box.x + box.width] };
+}
+
+/**
+ * The guide for a box that lined up at `at`: from it to every other box
+ * that has an edge or its centre there, marked at each one's corners on
+ * the line (an edge) or its middle (a centre), as a design tool's are.
+ */
+function edgeGuide(box: CanvasRect, others: readonly CanvasRect[], axis: 'x' | 'y', at: number): SnapGuide {
+  const along: number[] = [];
+  for (const each of [box, ...others]) {
+    const { across, along: ends } = featuresOf(each, axis);
+    across.forEach((value, i) => {
+      if (near(value, at)) along.push(...(i === 1 ? [(ends[0] + ends[1]) / 2] : ends));
+    });
+  }
+  return guideThrough(axis, at, along);
+}
+
+/**
+ * Where a box moving along `axis` would sit at an equal gap: midway
+ * between the nearest boxes either side of it, or on past one beside it
+ * at the gap that one keeps from its own neighbour, as a design tool's
+ * equal spacing does. Only boxes level with it count (overlapping it
+ * across the axis). The nearest within `reach`, with the gaps to show;
+ * null when none is.
+ */
+export function spacingShift(
+  box: CanvasRect,
+  others: readonly CanvasRect[],
+  axis: 'x' | 'y',
+  reach: number,
+  format: (n: number) => string = readoutNumber
+): { shift: number; spacings: SnapSpacing[] } | null {
+  const lo = (r: CanvasRect) => (axis === 'x' ? r.x : r.y);
+  const size = (r: CanvasRect) => (axis === 'x' ? r.width : r.height);
+  const hi = (r: CanvasRect) => lo(r) + size(r);
+  const crossLo = (r: CanvasRect) => (axis === 'x' ? r.y : r.x);
+  const crossHi = (r: CanvasRect) => crossLo(r) + (axis === 'x' ? r.height : r.width);
+  const level = (a: CanvasRect, b: CanvasRect) => crossLo(a) < crossHi(b) && crossLo(b) < crossHi(a);
+  const row = others.filter(other => level(other, box) && size(other) > 0);
+  const middle = lo(box) + size(box) / 2;
+  const before = row.filter(o => hi(o) <= middle).sort((a, b) => hi(b) - hi(a));
+  const after = row.filter(o => lo(o) >= middle).sort((a, b) => lo(a) - lo(b));
+  /** A gap's span, drawn midway across where the two boxes overlap. */
+  const span = (a: CanvasRect, b: CanvasRect): SnapSpacing => {
+    const top = Math.max(crossLo(a), crossLo(b));
+    const bottom = Math.min(crossHi(a), crossHi(b));
+    return { axis, from: hi(a), to: lo(b), at: (top + bottom) / 2, text: format(lo(b) - hi(a)) };
+  };
+  const placed = (start: number): CanvasRect => (axis === 'x' ? { ...box, x: start } : { ...box, y: start });
+  const found: { shift: number; spacings: SnapSpacing[] }[] = [];
+  const left = before[0];
+  const right = after[0];
+  if (left !== undefined && right !== undefined) {
+    const gap = (lo(right) - hi(left) - size(box)) / 2;
+    if (gap > 0) {
+      const at = placed(hi(left) + gap);
+      found.push({ shift: lo(at) - lo(box), spacings: [span(left, at), span(at, right)] });
+    }
+  }
+  // On past the box before, at the gap it keeps from the one before it; and the same the other way.
+  if (left !== undefined) {
+    const prior = row.filter(o => o !== left && level(o, left) && hi(o) <= lo(left)).sort((a, b) => hi(b) - hi(a))[0];
+    const gap = prior === undefined ? 0 : lo(left) - hi(prior);
+    if (prior !== undefined && gap > 0) {
+      const at = placed(hi(left) + gap);
+      found.push({ shift: lo(at) - lo(box), spacings: [span(prior, left), span(left, at)] });
+    }
+  }
+  if (right !== undefined) {
+    const next = row.filter(o => o !== right && level(o, right) && lo(o) >= hi(right)).sort((a, b) => lo(a) - lo(b))[0];
+    const gap = next === undefined ? 0 : lo(next) - hi(right);
+    if (next !== undefined && gap > 0) {
+      const at = placed(lo(right) - gap - size(box));
+      found.push({ shift: lo(at) - lo(box), spacings: [span(at, right), span(right, next)] });
+    }
+  }
+  const best = found
+    .filter(each => Math.abs(each.shift) <= reach)
+    .sort((a, b) => Math.abs(a.shift) - Math.abs(b.shift))[0];
+  return best ?? null;
+}
+
+/**
+ * The distances from one box to another, as holding Alt over a shape
+ * shows them: from each edge to the other's facing edge where they are
+ * apart, and from each edge to the one round it where one holds the
+ * other. A span on each axis where they overlap, drawn through the
+ * middle of the box measured from.
+ */
+export function measureBetween(
+  from: CanvasRect,
+  to: CanvasRect,
+  format: (n: number) => string = readoutNumber
+): SnapSpacing[] {
+  const out: SnapSpacing[] = [];
+  const add = (axis: 'x' | 'y', a: number, b: number, at: number) => {
+    if (Math.abs(b - a) > 0.001)
+      out.push({ axis, from: Math.min(a, b), to: Math.max(a, b), at, text: format(Math.abs(b - a)) });
+  };
+  const midX = from.x + from.width / 2;
+  const midY = from.y + from.height / 2;
+  const fromRight = from.x + from.width;
+  const fromBottom = from.y + from.height;
+  const toRight = to.x + to.width;
+  const toBottom = to.y + to.height;
+  if (rectContains(to, from) || rectContains(from, to)) {
+    // One inside the other: each side's distance to the side round it.
+    add('x', from.x, to.x, midY);
+    add('x', fromRight, toRight, midY);
+    add('y', from.y, to.y, midX);
+    add('y', fromBottom, toBottom, midX);
+    return out;
+  }
+  if (toRight <= from.x) add('x', toRight, from.x, midY);
+  else if (to.x >= fromRight) add('x', fromRight, to.x, midY);
+  if (toBottom <= from.y) add('y', toBottom, from.y, midX);
+  else if (to.y >= fromBottom) add('y', fromBottom, to.y, midX);
+  return out;
 }
 
 /** A point held to the nearest `step` degrees round `from`, at the distance it was: Shift on a line. */
