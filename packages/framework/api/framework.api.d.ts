@@ -3964,6 +3964,11 @@ declare class GessoRuntime {
   private readonly holdable;
   private readonly hiddenHolds;
   private readonly holdHiders;
+  private holdTravel;
+  private readonly holdSlack;
+  private holdScrolls;
+  private holdViewport;
+  private holdSlackKept;
   private readonly pictured;
   private picturedRevision;
   private picturedHolds;
@@ -4144,6 +4149,9 @@ declare class GessoRuntime {
   private warnLayoutPasses;
   private hiddenBy;
   private updateHolds;
+  private startHoldSlack;
+  private scrollTravel;
+  private judgeHold;
   private updatePictures;
   private heldPoints;
   private handleFrame;

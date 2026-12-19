@@ -116,6 +116,7 @@ import {
   type UiSemanticsUpdate,
   type LayoutBox,
   LayoutEngine,
+  type LayoutMoves,
   type ScreenWays,
   type LayoutExplanation,
   Constraints,
@@ -711,6 +712,19 @@ export class GessoRuntime {
   private readonly hiddenHolds = new Map<UiNode, UiNode>();
   /** The invisible nodes in `hiddenHolds`: showing one, or taking it away, asks for a pass of its own. */
   private readonly holdHiders = new Set<UiNode>();
+  /**
+   * How far, on the screen, scrolling can have carried anything since the last pass that judged every node in
+   * `holdable`; see `updateHolds`. A pass that judges them all starts it again from 0.
+   */
+  private holdTravel = 0;
+  /** Each judged node's `holdTravel` at which where it stands could first change; one not here is judged on each pass. */
+  private readonly holdSlack = new Map<UiNode, number>();
+  /** Each scroll container's offset as `holdTravel` last counted it. */
+  private holdScrolls = new Map<UiNode, { x: number; y: number }>();
+  /** The viewport `holdSlack` was measured in; another one is a pass that judges them all. */
+  private holdViewport = { width: -1, height: -1 };
+  /** Whether `holdSlack` still holds: only frames that scrolled and moved nothing else keep it. */
+  private holdSlackKept = false;
   /** Nodes that declare `pictureListener`, and the picture each was last told of; see `updatePictures`. */
   private readonly pictured = new Map<UiNode, number | undefined | 'gone'>();
   /** What \`pictured\` was last read against: the renderer's \`pictureRevision\`, the graph's \`holdRevision\`, and whether a picture was loading. */
@@ -4792,19 +4806,39 @@ export class GessoRuntime {
    * frame, which its own marks arm. Only frames that moved or laid
    * something out can change the answer, so the rest pay nothing; a
    * subtree under an invisible node keeps its answer until that is shown.
+   *
+   * A frame that only scrolled judges only the nodes it may have carried
+   * across an edge. Each node judged keeps how far it could go before where
+   * it stands changes (`holdSlack`), and such a frame adds up how far any
+   * scroll can have carried anything (`holdTravel`). A page of flows is
+   * hundreds of held pictures under one list, and walking each to the
+   * screen on every frame of a scroll was half of each frame.
    */
-  private updateHolds(frame: UiFrame, laidOut: boolean): void {
+  private updateHolds(frame: UiFrame, laidOut: boolean, moved: LayoutMoves): void {
     let found = false;
+    let changedHow = false;
     // `holdUnseen` is written with `Properties`, so only a node marked so can have just declared it.
     for (const [node, flags] of frame.entries()) {
-      if (
-        (flags & DirtyFlags.Properties) !== 0 &&
-        node.properties.get('holdUnseen') !== undefined &&
-        !this.holdable.has(node)
-      ) {
+      if ((flags & DirtyFlags.Properties) === 0 || node.properties.get('holdUnseen') === undefined) {
+        continue;
+      }
+      if (this.holdable.has(node)) {
+        changedHow = true;
+      } else {
         this.holdable.set(node, null);
         found = true;
       }
+    }
+    // Asked on every frame, before any is passed over: a frame that moved a box, or anything no entry in `moved`
+    // describes, may have moved a held node any distance, and the slack kept is no longer to be read.
+    if (
+      !moved.complete ||
+      moved.nodes.size > 0 ||
+      changedHow ||
+      this.width !== this.holdViewport.width ||
+      this.height !== this.holdViewport.height
+    ) {
+      this.holdSlackKept = false;
     }
     // A node that hid held ones shown again, or gone: what was under it is judged again, on a frame that may lay
     // nothing out, as showing it does not.
@@ -4828,68 +4862,129 @@ export class GessoRuntime {
       this.hiddenHolds.clear();
       this.holdHiders.clear();
     }
-    /** Each node's nearest invisible node, itself or above it, or null; worked out once a pass for all of them. */
-    const hiders = new Map<UiNode, UiNode | null>();
-    // Told after the walk, which the app's answer (unmounting what is held) would otherwise change under it.
-    let told: { tell: (state: UiHoldState) => void; state: UiHoldState }[] | undefined;
-    // Every held node's ancestors' way to the screen, worked out once for all of them: a board's frames share
-    // the camera and the column above it, which `screenBox` walked again for each (`screenBoxVia`).
-    const ways: ScreenWays = new Map();
-    for (const [node, was] of this.holdable) {
-      const how = node.properties.get('holdUnseen') as UiHoldUnseen | undefined;
-      if (how === undefined || this.graph.getNode(node.id) !== node) {
-        this.graph.release(node);
-        this.holdable.delete(node);
-        this.hiddenHolds.delete(node);
-        continue;
-      }
-      if (this.hiddenHolds.has(node)) {
-        continue;
-      }
-      // Under an invisible node it is not drawn, so nothing about where it stands can be read: it keeps what it was
-      // told until that is shown. A design tool's board under its player is thousands of frames, laid out on every
-      // frame of the player's, and walked to the screen on each it cost the player most of every frame. Found once,
-      // it is passed over until then (`hiddenHolds`). One not told yet is told where it starts, as anywhere.
-      const hider = was === null ? null : this.hiddenBy(node, hiders);
-      if (hider !== null) {
-        this.hiddenHolds.set(node, hider);
-        this.holdHiders.add(hider);
-        continue;
-      }
-      const rec = this.engine.recordFor(node);
-      if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
-        continue;
-      }
-      const box = this.engine.screenBoxVia(node, ways);
-      const margin = how === true ? 0 : (how.margin ?? 0);
-      const below = how === true ? 0 : (how.belowScale ?? 0);
-      const inView =
-        box.x + box.width > -margin &&
-        box.y + box.height > -margin &&
-        box.x < this.width + margin &&
-        box.y < this.height + margin;
-      const state: UiHoldState = !inView ? 'away' : box.width / rec.width >= below ? 'seen' : 'small';
-      if (state === 'seen' || (how !== true && how.hold === false)) {
-        this.graph.release(node);
-      } else {
-        this.graph.hold(node);
-      }
-      // Told where it first stands too, `seen` included: an app that waits to hear before it builds (a
-      // design tool mounting a frame's screen once it can be read) otherwise waited for a word that never
-      // came for a frame readable from the start, and a board opened with its frames blank for 1.5 s.
-      if (state !== was) {
-        this.holdable.set(node, state);
-        const tell = how === true ? undefined : how.onChange;
-        if (tell !== undefined) {
-          (told ??= []).push({ tell, state });
-        }
-      }
+    const travel = this.holdSlackKept && !found && !shownAgain ? this.scrollTravel() : null;
+    if (travel === null) {
+      this.startHoldSlack();
+    } else {
+      this.holdTravel += travel;
     }
-    for (const { tell, state } of told ?? []) {
+    const pass: HoldPass = { hiders: new Map(), ways: new Map(), told: [] };
+    for (const [node, was] of this.holdable) {
+      const until = travel === null ? undefined : this.holdSlack.get(node);
+      if (until !== undefined && this.holdTravel < until) {
+        continue;
+      }
+      this.judgeHold(node, was, pass);
+    }
+    for (const { tell, state } of pass.told) {
       try {
         tell(state);
       } catch (error) {
         console.error('A holdUnseen onChange threw', error);
+      }
+    }
+  }
+
+  /** Judges every node again from here: its slack measured afresh, and each scroll container's offset taken. */
+  private startHoldSlack(): void {
+    this.holdTravel = 0;
+    this.holdSlack.clear();
+    this.holdScrolls = new Map();
+    for (const node of this.engine.scrollContainers()) {
+      const rec = this.engine.recordFor(node);
+      if (rec !== undefined) {
+        this.holdScrolls.set(node, { x: rec.scrollable ? rec.scrollX : 0, y: rec.scrollable ? rec.scrollY : 0 });
+      }
+    }
+    this.holdViewport = { width: this.width, height: this.height };
+    this.holdSlackKept = true;
+  }
+
+  /**
+   * How far, at most, the scrolls since the last pass carried anything on the screen, on either axis: each
+   * container's own change, added up, since one scrolled inside another carries what it holds by both. Null
+   * where that cannot be told so simply, and every node is judged: a container met for the first time, or one
+   * under a transform (or with one), which scales or turns what its scroll moves.
+   */
+  private scrollTravel(): number | null {
+    let travel = 0;
+    for (const node of this.engine.scrollContainers()) {
+      const rec = this.engine.recordFor(node);
+      if (rec === undefined) {
+        continue;
+      }
+      const was = this.holdScrolls.get(node);
+      if (was === undefined) {
+        return null;
+      }
+      const x = rec.scrollable ? rec.scrollX : 0;
+      const y = rec.scrollable ? rec.scrollY : 0;
+      if (x === was.x && y === was.y) {
+        continue;
+      }
+      if (transformedFrom(node)) {
+        return null;
+      }
+      travel += Math.max(Math.abs(x - was.x), Math.abs(y - was.y));
+      was.x = x;
+      was.y = y;
+    }
+    return travel;
+  }
+
+  /** Where one node that declares `holdUnseen` stands now: held or let go, told if that changed, its slack kept. */
+  private judgeHold(node: UiNode, was: UiHoldState | null, pass: HoldPass): void {
+    const how = node.properties.get('holdUnseen') as UiHoldUnseen | undefined;
+    if (how === undefined || this.graph.getNode(node.id) !== node) {
+      this.graph.release(node);
+      this.holdable.delete(node);
+      this.hiddenHolds.delete(node);
+      this.holdSlack.delete(node);
+      return;
+    }
+    if (this.hiddenHolds.has(node)) {
+      return;
+    }
+    // Under an invisible node it is not drawn, so nothing about where it stands can be read: it keeps what it was
+    // told until that is shown. A design tool's board under its player is thousands of frames, laid out on every
+    // frame of the player's, and walked to the screen on each it cost the player most of every frame. Found once,
+    // it is passed over until then (`hiddenHolds`). One not told yet is told where it starts, as anywhere.
+    const hider = was === null ? null : this.hiddenBy(node, pass.hiders);
+    if (hider !== null) {
+      this.hiddenHolds.set(node, hider);
+      this.holdHiders.add(hider);
+      return;
+    }
+    const rec = this.engine.recordFor(node);
+    if (rec === undefined || !(rec.width > 0) || !(rec.height > 0)) {
+      this.holdSlack.delete(node);
+      return;
+    }
+    // Every held node's ancestors' way to the screen, worked out once for all of them: a board's frames share
+    // the camera and the column above it, which `screenBox` walked again for each (`screenBoxVia`).
+    const box = this.engine.screenBoxVia(node, pass.ways);
+    const margin = how === true ? 0 : (how.margin ?? 0);
+    const below = how === true ? 0 : (how.belowScale ?? 0);
+    const inView =
+      box.x + box.width > -margin &&
+      box.y + box.height > -margin &&
+      box.x < this.width + margin &&
+      box.y < this.height + margin;
+    const state: UiHoldState = !inView ? 'away' : box.width / rec.width >= below ? 'seen' : 'small';
+    this.holdSlack.set(node, this.holdTravel + holdSlackOf(box, margin, inView, this.width, this.height));
+    if (state === 'seen' || (how !== true && how.hold === false)) {
+      this.graph.release(node);
+    } else {
+      this.graph.hold(node);
+    }
+    // Told where it first stands too, `seen` included: an app that waits to hear before it builds (a
+    // design tool mounting a frame's screen once it can be read) otherwise waited for a word that never
+    // came for a frame readable from the start, and a board opened with its frames blank for 1.5 s.
+    if (state !== was) {
+      this.holdable.set(node, state);
+      const tell = how === true ? undefined : how.onChange;
+      if (tell !== undefined) {
+        pass.told.push({ tell, state });
       }
     }
   }
@@ -5114,12 +5209,13 @@ export class GessoRuntime {
     // when it is collected. Leaving the frame unvouched instead dropped
     // every kept layer on every frame of an editor's scroll, whose
     // scroll listener writes on each one.
+    // Taken with every frame drawn, so what is here is what moved
+    // since the last one: see `LayoutMoves`. Holds read it too.
+    const moved = this.engine.takeMoves();
     const changes: RenderChanges = {
       frame: withPending(frame, this.graph.getDirtyNodes()),
       geometryVersion: this.engine.geometryVersion,
-      // Taken with every frame drawn, so what is here is what moved
-      // since the last one: see `LayoutMoves`.
-      moved: this.engine.takeMoves()
+      moved
     };
     this.phaseTimings.render = this.timePhase(
       () => this.renderer.isReady,
@@ -5132,7 +5228,7 @@ export class GessoRuntime {
           changes
         })
     );
-    this.updateHolds(frame, laidOut);
+    this.updateHolds(frame, laidOut, moved);
     this.updatePictures(frame);
     this.sendSurfaces();
     if (overlay !== null) {
@@ -5908,6 +6004,52 @@ function inertAbove(node: UiNode): UiNode | null {
 }
 
 /** Whether `node` is `top` or below it. */
+/** What one pass of `updateHolds` works out once for every node it judges. */
+interface HoldPass {
+  /** Each node's nearest invisible node, itself or above it, or null. */
+  readonly hiders: Map<UiNode, UiNode | null>;
+  readonly ways: ScreenWays;
+  /** Told after the walk, which the app's answer (unmounting what is held) would otherwise change under it. */
+  readonly told: { tell: (state: UiHoldState) => void; state: UiHoldState }[];
+}
+
+/**
+ * How far a box can be carried, on either axis, before where it stands can change: in view, to the nearest edge
+ * past which it is out (margin included); out of view, as far as it is out on the axis it is furthest out on.
+ * Measured as the scrolls that carry it are, the larger of the two axes.
+ */
+function holdSlackOf(box: LayoutBox, margin: number, inView: boolean, width: number, height: number): number {
+  if (inView) {
+    return Math.min(
+      box.x + box.width + margin,
+      box.y + box.height + margin,
+      width + margin - box.x,
+      height + margin - box.y
+    );
+  }
+  return Math.max(
+    0,
+    -(box.x + box.width + margin),
+    box.x - width - margin,
+    -(box.y + box.height + margin),
+    box.y - height - margin
+  );
+}
+
+/**
+ * Whether a node or any ancestor carries a `transform`, as gesso-core's `hasTransformedChain` asks: what its
+ * scroll moves is then scaled or turned on the way to the screen.
+ */
+function transformedFrom(node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    const transform = at.properties.get('transform');
+    if (typeof transform === 'object' && transform !== null) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isUnder(node: UiNode, top: UiNode): boolean {
   for (let at: UiNode | null = node; at !== null; at = at.parent) {
     if (at === top) {
