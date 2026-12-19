@@ -117,6 +117,11 @@ jobs:
       # the site's own TypeScript checks, and VitePress builds it.
       - name: Docs gate
         run: pnpm docs:check
+      # The README and ARCHITECTURE.md show code that nothing else
+      # builds; this writes each block out under its file name and
+      # typechecks them against the packages.
+      - name: The README's code compiles
+        run: pnpm readme:check
       - name: Docs reference page matches the source
         run: pnpm docs:reference:check
       - name: Docs types
