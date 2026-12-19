@@ -430,7 +430,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
         },
         modifiers: [
           tokens.modifier,
-          moves.modifier(),
+          ...moves.modifiers(),
           clickOutside({ onOutside: outside, except: insideToo, wheel: false }),
           settleFocus({ settle })
         ],

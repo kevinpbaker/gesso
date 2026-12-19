@@ -445,7 +445,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
             focus.trap(node);
           }
         },
-        modifiers: [moves.modifier()],
+        modifiers: moves.modifiers(),
         focusable: true,
         minWidth: 160,
         padding: 4,

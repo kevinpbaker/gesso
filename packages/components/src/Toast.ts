@@ -195,12 +195,12 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
         modifiers:
           swipeable.value && dismissible.value
             ? [
-                moves.modifier(),
+                ...moves.modifiers(),
                 // Its own layer, so it adds to the entrance and the exit
                 // rather than fighting them for the transform.
                 swipeToDismiss({ direction: swipeDirection(), fade: true, onDismiss: close })
               ]
-            : [moves.modifier()],
+            : moves.modifiers(),
         onPointerEnter: () => {
           pointed = true;
           cancel();

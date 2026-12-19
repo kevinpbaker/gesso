@@ -1,18 +1,11 @@
 import { map } from 'rxjs';
 
-import {
-  input,
-  themeTokenCell,
-  type ComponentContext,
-  type Inputs,
-  AnimationService,
-  FocusService,
-  internalState
-} from 'gesso-framework';
-import { Column, percent, Row, Text, UiEnvironmentKeys, type UiChild, type UiNode } from 'gesso-core';
+import { input, themeTokenCell, type ComponentContext, type Inputs, FocusService } from 'gesso-framework';
+import { Column, percent, Row, scaleFrom, Text, type UiChild, type UiNode } from 'gesso-core';
 import { keymap } from './internals';
 import { controlTokens } from './tokens';
 import { useOverlay } from './overlay';
+import { overlayMotion, panelFade } from './overlayMotion';
 
 /**
  * A window that takes over the keyboard.
@@ -71,25 +64,23 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
   const scrim = input(inputs.scrim, true);
   const width = input(inputs.width, 360);
   const focus = ctx.inject(FocusService);
-  const animations = ctx.inject(AnimationService);
-  // Where it is drawn: a design tool's board settles it, its player may slow it.
-  const clock = ctx.environment(UiEnvironmentKeys.clock);
   const overlay = useOverlay(ctx, 'dialog');
   const tokens = themeTokenCell(controlTokens);
   /** The dialog's node while focus is trapped in it. */
   let trapped: UiNode | null = null;
   let placeholder: UiNode | null = null;
   /**
-   * How far in the dialog is: 0 as it mounts, 1 when it has arrived.
-   *
-   * One cell for both halves of the entrance, so opacity and scale
-   * cannot disagree, and one animation rather than two. Both are paint
-   * properties, so a frame of the entrance costs a repaint and no
-   * layout at all.
+   * In and out: faded and a little smaller, slowly in and quickly out.
+   * Opacity and scale only, as data, so the page can play them while
+   * this thread is busy (\`describeMotion\`), and a frame of either costs
+   * a repaint and no layout.
    */
-  const enter = internalState(0);
-  /** Whether it is fading out, on its way to being hidden. */
-  let leaving = false;
+  const moves = overlayMotion(ctx, {
+    enter: () => DIALOG_MOTION,
+    exit: () => DIALOG_MOTION,
+    timing: { duration: 'slow', easing: 'decelerate' },
+    exitTiming: { duration: 'fast', easing: 'accelerate' }
+  });
 
   /**
    * Every close goes through the entry, so `onClose` is reported from
@@ -98,23 +89,15 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
    * and calling the prop here as well would report each of them twice.
    */
   const close = (): void => {
-    if (!overlay.isOpen() || leaving) {
+    if (!overlay.isOpen() || moves.leaving) {
       return;
     }
     // Out the way it came, faster, then hidden. A press on the backdrop
     // closes through the layer and goes at once. Fading, it lets presses
-    // through: the click right after an Escape is the page's.
-    leaving = true;
+    // through: the click right after an Escape is the page's. An opening
+    // that turns it round forgets the exit, so it never hides.
     overlay.leave(true);
-    animations.animate(enter, 0, { duration: 'fast', easing: 'accelerate', clock }).subscribe({
-      // Completion also means superseded: an opening that turned it
-      // round ends this animation too, and must not lose the entry.
-      complete: () => {
-        if (leaving && enter.value === 0) {
-          overlay.hide();
-        }
-      }
-    });
+    moves.leave(() => overlay.hide());
   };
 
   /**
@@ -142,7 +125,7 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
         // Taking the trap from the ref means it applies as soon as the
         // dialog is in the tree; the runtime settles focus into it once
         // its children exist ().
-        modifiers: [tokens.modifier],
+        modifiers: [tokens.modifier, ...moves.modifiers()],
         ref: (node: UiNode | null) => {
           if (node !== null && trapped === null) {
             trapped = node;
@@ -161,21 +144,6 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
         // a focus ring drawn outside a field in it isn't cut off where
         // the body clips. The title and description make up the 4.
         gap: 8,
-        opacity: enter,
-        // `x` and `y` are the pivot, not a translation (see
-        // `UiTransform`). Half the width puts it on the dialog's
-        // vertical axis, which is what a centred dialog wants.
-        //
-        // `y` stays 0 — the top edge — because the pivot is in logical
-        // pixels and a dialog's height is its content's, not known
-        // where the transform is declared. The entrance scales 0.96 to
-        // 1, so the difference between growing from the top edge and
-        // from the middle is 2% of the height: two or three pixels,
-        // over the whole entrance. Reading the measured box back to
-        // close that gap would cost a layout round trip per frame.
-        transform: enter.pipe(
-          map(t => ({ x: width.value / 2, y: 0, scaleX: 0.96 + 0.04 * t, scaleY: 0.96 + 0.04 * t }))
-        ),
         paddingTop: 20,
         paddingX: 16,
         paddingBottom: 16,
@@ -248,11 +216,10 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
     if (inputs.open.value === true && !overlay.isOpen()) openDialog();
   });
   inputs.open.subscribe(isOpen => {
-    if (isOpen === true && overlay.isOpen() && leaving) {
+    if (isOpen === true && overlay.isOpen() && moves.leaving) {
       // Opened again while it was leaving: it turns round where it is.
-      leaving = false;
       overlay.leave(false);
-      animations.animate(enter, 1, { duration: 'slow', easing: 'decelerate', clock });
+      moves.turnBack();
     } else if (isOpen === true && !overlay.isOpen()) {
       if (mounted) openDialog();
     } else if (isOpen !== true && overlay.isOpen()) {
@@ -260,11 +227,6 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
     }
   });
   function openDialog(): void {
-    // Reset before the tree is built, so the first frame the dialog
-    // is on screen is the one it starts from rather than a frame of
-    // the previous opening's final state.
-    enter.value = 0;
-    leaving = false;
     overlay.show(body(), {
       // Centred in the canvas on both axes.
       //
@@ -287,21 +249,11 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
       scrim: scrim.value,
       onClose: () => {
         release();
-        leaving = false;
-        animations.stop(enter);
+        moves.reset();
         inputs.onClose.value?.();
       }
     });
-    // Started after `show`, so the node the binding writes exists.
-    // Under reduced motion this writes 1 here and completes, and the
-    // dialog is simply present — the end state is identical, which
-    // is the whole argument for snapping rather than skipping.
-    animations.animate(enter, 1, { duration: 'slow', easing: 'decelerate', clock });
   }
-  // The cell outlives the overlay's nodes — the component owns it —
-  // so the animation has to be stopped with the component and not with
-  // the tree it was writing into.
-  ctx.onUnmount(() => animations.stop(enter));
 
   // The dialog itself lives in the overlay layer; nothing is rendered
   // where it was declared.
@@ -309,3 +261,6 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
   // is how the overlay's content inherits this tree's theme.
   return Row({ ref: (node: UiNode | null) => (placeholder = node), visible: false, width: 0, height: 0 });
 }
+
+/** Where a dialog comes in from and goes to: faded, and a little smaller about its centre. */
+const DIALOG_MOTION = [panelFade, scaleFrom(0.96)];

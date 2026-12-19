@@ -26,6 +26,13 @@ export interface OverlayMotionOptions {
   readonly exit: () => MotionStateInput | null;
   /** Defaults to `fast` with the standard curve. */
   readonly timing?: MotionTiming;
+  /**
+   * The exit's own timing, when it is not the entrance's: a dialog comes
+   * in slowly and goes quickly. The exit is then a layer of its own over
+   * the entrance's, so each keeps its curve and the page can still play
+   * both (\`describeMotion\`).
+   */
+  readonly exitTiming?: MotionTiming;
   /** Read each time the panel opens: how long it stays before it leaves by itself, or `null` when it stays. */
   readonly leavesAfter?: () => number | null;
 }
@@ -41,8 +48,8 @@ export interface OverlayMotionOptions {
  * the fallback that ends a stuck exit runs on the same clock.
  */
 export interface OverlayMotion {
-  /** For the panel's root, built fresh for each opening: it enters from `enter`. */
-  modifier(): UiModifier;
+  /** For the panel's root, built fresh for each opening: it enters from `enter`. One, or two with an `exitTiming`. */
+  modifiers(): readonly UiModifier[];
   /** Plays the exit, then calls `done`; at once when there is no exit. */
   leave(done: () => void): void;
   /** Whether it is on its way out. */
@@ -80,12 +87,15 @@ export function overlayMotion(ctx: ComponentContext, options: OverlayMotionOptio
   ctx.onUnmount(reset);
 
   return {
-    modifier: () => {
+    modifiers: () => {
       reset();
       const leavesAfter = options.leavesAfter?.() ?? null;
-      return motion({
-        ...timing,
-        initial: options.enter() ?? undefined,
+      const initial = options.enter() ?? undefined;
+      const entrance = options.exitTiming === undefined ? [] : [motion({ ...timing, initial })];
+      const exitTiming = options.exitTiming ?? timing;
+      const leaving = motion({
+        ...exitTiming,
+        ...(options.exitTiming === undefined ? { initial } : {}),
         state: going,
         // For the report: a board shows the panel open, so its exit and
         // its wait are only seen here.
@@ -97,6 +107,7 @@ export function overlayMotion(ctx: ComponentContext, options: OverlayMotionOptio
           if (done !== null && going.value !== null) finish();
         }
       });
+      return [...entrance, leaving];
     },
     leave: then => {
       const exit = options.exit();
