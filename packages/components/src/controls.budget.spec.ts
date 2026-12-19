@@ -41,7 +41,7 @@ const CONTROLS: readonly { name: string; make: () => UiChild; subscriptions: num
   {
     name: 'Select',
     make: () => createComponent(Select, { label: 'Pick', options: [{ value: 'a', label: 'A' }] }),
-    subscriptions: 67
+    subscriptions: 68
   },
   { name: 'Checkbox', make: () => createComponent(Checkbox, { label: 'Done' }), subscriptions: 34 },
   { name: 'Switch', make: () => createComponent(Switch, { label: 'On' }), subscriptions: 20 },

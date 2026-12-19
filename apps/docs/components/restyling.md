@@ -93,10 +93,8 @@ exist.
 | `button.pressedOpacity` | How far it dims while held                                  |
 
 The radii are named for the role a box plays, not for the widget it is
-in, so one `field` serves several controls. A select's trigger does not
-read `radius.field` yet: it keeps a 6 px radius whatever the group
-says. They are here rather than on
-`theme.shapes` on purpose: the shared scale has no name for 6 or 10,
+in, so one `field` serves several controls. They are here rather than
+on `theme.shapes` on purpose: the shared scale has no name for 6 or 10,
 and inventing one for a control's sake would put the library's taste in
 everybody's vocabulary.
 

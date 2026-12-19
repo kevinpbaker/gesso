@@ -17,6 +17,7 @@ import { createComponent, internalState, ThemeTokenCell, themeTokenCell, type In
 
 import { Button } from './Button';
 import { NumberInput } from './NumberInput';
+import { Select } from './Select';
 import { TextInput } from './TextInput';
 import { controlTokens, type ControlTokens } from './tokens';
 
@@ -322,6 +323,11 @@ describe('restyling the library through the theme', () => {
 });
 
 describe('one radius group, many widgets', () => {
+  const SIZES = [
+    { value: 's', label: 'Small' },
+    { value: 'l', label: 'Large' }
+  ];
+
   it('squares off every field from a single token', () => {
     // The shape §2.3 asked for: named for the role a box plays, not
     // for the widget it is in, so a theme that squares its inputs does
@@ -331,16 +337,29 @@ describe('one radius group, many widgets', () => {
       radius: { ...controlTokens.defaults.radius, field: 0 }
     });
     const ui = renderTest(
-      Box({ theme }, createComponent(TextInput, { label: 'Name' }), createComponent(NumberInput, { label: 'Count' })),
+      Box(
+        { theme },
+        createComponent(TextInput, { label: 'Name' }),
+        createComponent(NumberInput, { label: 'Count' }),
+        createComponent(Select, { label: 'Size', options: SIZES })
+      ),
       { width: 400, height: 400 }
     );
-    for (const node of [ui.getByRole('textbox'), ui.getByRole('spinbutton')]) {
+    for (const node of [ui.getByRole('textbox'), ui.getByRole('spinbutton'), ui.getByRole('combobox')]) {
       expect(node.properties.get('borderRadius')).toBe(0);
     }
   });
 
   it('still draws the stock radii when nothing provides the group', () => {
-    const ui = renderTest(createComponent(TextInput, { label: 'Name' }), { width: 400, height: 400 });
+    const ui = renderTest(
+      Box(
+        {},
+        createComponent(TextInput, { label: 'Name' }),
+        createComponent(Select, { label: 'Size', options: SIZES })
+      ),
+      { width: 400, height: 400 }
+    );
     expect(ui.getByRole('textbox').properties.get('borderRadius')).toBe(6);
+    expect(ui.getByRole('combobox').properties.get('borderRadius')).toBe(6);
   });
 });

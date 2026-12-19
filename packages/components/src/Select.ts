@@ -1,6 +1,13 @@
 import { BehaviorSubject, Subject, type Observable } from 'rxjs';
 
-import { input, type ComponentContext, type Inputs, FocusService, ScrollService } from 'gesso-framework';
+import {
+  input,
+  themeTokenCell,
+  type ComponentContext,
+  type Inputs,
+  FocusService,
+  ScrollService
+} from 'gesso-framework';
 import {
   Column,
   Row,
@@ -29,6 +36,7 @@ import {
   modifiersOf
 } from './internals';
 import { useOverlay } from './overlay';
+import { controlTokens } from './tokens';
 
 /**
  * How long a pause in typing ends one type-ahead search, in
@@ -124,6 +132,9 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
   const scroll = ctx.inject(ScrollService);
   const focus = trackFocus(ctx, inputs.ref);
   const overlay = useOverlay(ctx, 'select');
+  // The trigger shares the text field's `field` radius, so a theme that
+  // squares off its inputs squares this too.
+  const tokens = themeTokenCell(controlTokens);
   const active = new BehaviorSubject(0);
   /** The open list's rows, by index, for keeping the highlight in view. */
   const rows = new Map<number, UiNode>();
@@ -448,7 +459,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
         ref: focus.ref,
         focusable: true,
         disabled,
-        modifiers: modifiersOf(inputs, CONTROL_INTERACTION, CONTROL_FOCUS_RING),
+        modifiers: modifiersOf(inputs, tokens.modifier, CONTROL_INTERACTION, CONTROL_FOCUS_RING),
         cursor: 'pointer',
         y: 'center',
         ...(compact ? { paddingLeft: 8, paddingRight: 6, paddingTop: 3, paddingBottom: 3 } : { padding: 8 }),
@@ -456,7 +467,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
         backgroundColor: 'controlBackground',
         borderWidth: 1,
         borderColor: borderToken(invalid),
-        borderRadius: 6,
+        borderRadius: tokens.select(t => t.radius.field),
         role: 'combobox',
         label,
         description: error,
