@@ -1760,6 +1760,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const mapped = cull && (paint.hasTransform || sticky) && this.pushMappedCull(rec, paint, sticky);
     const cullChildren = cull && (mapped || (!paint.hasTransform && !sticky));
     let covered: CoveredClip | null = null;
+    let clipPushed = false;
     if (rec.clips) {
       // overflow hidden/scroll/auto and ScrollView: children and the
       // node's own text are clipped to the box (following its corner
@@ -1787,7 +1788,11 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       draw.clip();
       this.pushCull(rec);
-      this.clipStack.push(this.pageClip(draw, clip));
+      // Kept only where a surface could open under it: not in a surface's content, whose walk is the tiles'.
+      if (this.rasters !== null && !this.tileMode && this.surfaceCamera === null && draw.getTransform !== undefined) {
+        this.clipStack.push(this.pageClip(draw, clip));
+        clipPushed = true;
+      }
     }
     const liftedBefore = this.liftedPass.length;
     let emptyClip = false;
@@ -1937,7 +1942,9 @@ export class Canvas2DRenderer implements UiRenderer {
 
     if (rec.clips) {
       draw.restore();
-      this.clipStack.pop();
+      if (clipPushed) {
+        this.clipStack.pop();
+      }
       if (covered !== null) {
         // Before anything outside the clip is drawn over the corners.
         this.closeCovered(draw, covered);
