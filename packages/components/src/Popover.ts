@@ -169,6 +169,12 @@ export interface PopoverProps {
 /** The widest a popover with no `width` draws, so a paragraph wraps at a readable measure. */
 const MAX_WIDTH = 360;
 
+/**
+ * How far past an unframed panel its scroll reaches, so the clip leaves
+ * room for the content's own shadow: as far as a theme's `large` one.
+ */
+const BLEED = 24;
+
 export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): UiChild {
   const label = input(inputs.label, 'Popover');
   const description = input(inputs.description, '');
@@ -453,7 +459,16 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
       // wants, as a dialog's body does. Four pixels of its own round
       // the content, so the focus ring outside a field at its edge is
       // not cut off where it clips.
-      Column({ flexShrink: 1, minHeight: 0, overflow: 'auto', padding: framed ? 4 : 0 }, inputs.content.value ?? Row())
+      framed
+        ? Column({ flexShrink: 1, minHeight: 0, overflow: 'auto', padding: 4 }, inputs.content.value ?? Row())
+        : // Content that brings its own frame brings its shadow too, which
+          // a clip at its edge would cut. So the scroll reaches past the
+          // panel on every side. A press there is beside the panel, not
+          // in it: only the content takes presses.
+          Column(
+            { flexShrink: 1, minHeight: 0, overflow: 'auto', padding: BLEED, margin: -BLEED, pointerEvents: 'none' },
+            Column({ pointerEvents: 'auto' }, inputs.content.value ?? Row())
+          )
     );
   };
 

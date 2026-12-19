@@ -177,6 +177,28 @@ describe('Popover, rendering', () => {
     expect(panel(bare).properties.get('borderWidth')).toBeUndefined();
     expect(panel(bare).properties.get('backgroundColor')).toBeUndefined();
   });
+
+  it('leaves room round content that brings its own frame for that frame’s shadow, and a press there is outside', () => {
+    const content = Box({ label: 'Own frame', width: 240, height: 80, boxShadows: 'medium' });
+    const ui = mount({ defaultOpen: true, width: 240, framed: false, content });
+    const box = ui.getLayout(panel(ui));
+    // The clip that scrolls the content is wider than the panel on every side.
+    let clip = ui.getByLabel('Own frame').parent;
+    while (clip !== null && clip.properties.get('overflow') !== 'auto') clip = clip.parent;
+    const room = ui.getLayout(clip!);
+    expect(box.x - room.x).toBeGreaterThanOrEqual(20);
+    expect(box.y - room.y).toBeGreaterThanOrEqual(20);
+    expect(room.x + room.width - (box.x + box.width)).toBeGreaterThanOrEqual(20);
+    expect(room.y + room.height - (box.y + box.height)).toBeGreaterThanOrEqual(20);
+    // The panel is still the content's size.
+    expect(box).toMatchObject({ width: 240, height: 80 });
+
+    // A press just below the panel, where only the shadow is, closes it.
+    ui.fireEvent.pointerDown(box.x + 20, box.y + box.height + 8);
+    ui.fireEvent.pointerUp(box.x + 20, box.y + box.height + 8);
+    ui.frame();
+    expect(entries(ui)).toHaveLength(0);
+  });
 });
 
 describe('Popover, as wide as its anchor', () => {
