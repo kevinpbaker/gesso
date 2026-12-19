@@ -97,7 +97,8 @@ export class ScrollSurfaces {
    * The boxes with \`surface: true\` that this thread scrolls after all:
    * those a scroll box, a text field, a sticky box or a wheel listener is
    * in (or is), which the page, taking every wheel over the box and
-   * moving its content whole, would break.
+   * moving its content whole, would break; and those in the content of a
+   * surface that names itself (a board), which a surface cannot open in.
    */
   private keptHere(layout: ScrollSurfaceLayout, wheelListeners: Iterable<UiNode>): Set<UiNode> {
     const kept = new Set<UiNode>();
@@ -110,6 +111,9 @@ export class ScrollSurfaces {
     };
     for (const node of layout.scrollContainers()) {
       keep(node.parent);
+      if (node.properties.get('surface') === true && inNamedSurface(node)) {
+        kept.add(node);
+      }
     }
     for (const nodes of [layout.textScrollContainers?.() ?? [], layout.stickyBoxes?.() ?? [], wheelListeners]) {
       for (const node of nodes) {
@@ -163,6 +167,16 @@ export class ScrollSurfaces {
     synced.configured = key;
     synced.view.configure({ gestures: 'camera', minScale: 1, maxScale: 1, dots: null, axis, bounds, scrollbars });
   }
+}
+
+/** Whether a box is in the content of a surface with an id of its own, as a board's. */
+function inNamedSurface(node: UiNode): boolean {
+  for (let at = node.parent; at !== null; at = at.parent) {
+    if (at.properties.get('surfaceContent') === true && typeof at.parent?.properties.get('surface') === 'string') {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** An offset as a camera, or back: zero stays zero, not -0, which a camera's equality would tell apart in a test. */

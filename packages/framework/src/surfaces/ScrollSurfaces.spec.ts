@@ -191,6 +191,25 @@ describe('pageScroll where the page cannot scroll it', () => {
     expect(isSurface(Box({ width: 800, height: 40, position: 'sticky', top: 0 }), ...rows())).toBe(false);
   });
 
+  it('is not, in the content of a surface with an id of its own, as on a board', () => {
+    let scroller: UiNode | null = null;
+    commands.length = 0;
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600, surface: 'board' },
+        Column(
+          { width: 800, surfaceContent: true },
+          ScrollView(
+            { width: 400, height: 300, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
+            ...rows()
+          )
+        )
+      )
+    );
+    drain(mounted);
+    expect(surfaceIdOf(scroller!)).toBeUndefined();
+  });
+
   it('is a surface, bounded to its box, when its rows fit: a pinch over it zooms nothing', () => {
     expect(isSurface(Box({ width: 800, height: 100 }))).toBe(true);
     expect(commands.filter(command => command.kind === 'configure').at(-1)).toMatchObject({

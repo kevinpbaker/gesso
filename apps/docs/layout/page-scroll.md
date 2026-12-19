@@ -37,12 +37,13 @@ The page takes every wheel over the view and moves its content whole. Some conte
 - a box with an `onWheel` listener (the view's own included), which would not hear the wheel;
 - a `sticky` box, which would move with the rows rather than hold;
 - a view that scrolls from the right, in a right-to-left layout.
+- the view is in the content of another surface, such as a board, which a surface cannot open in.
 
 Once it is gone, the page scrolls the view again. Nothing changes for the app either way.
 
 ## Making it the default
 
-Call `pageScrollByDefault(true)` in the render worker, before the first view is built, and every scroll view after it is a `pageScroll` view. Give one `pageScroll={false}` to keep it in the worker.
+Call `pageScrollByDefault(true)` in the render worker, before the first view is built, and every scroll view after it is a `pageScroll` view. Give one `pageScroll={false}` to keep it in the worker. It applies to every view built in that worker, so an app that loads code it does not own into the worker (a design tool's user projects, say) gives its own views `pageScroll` instead.
 
 ```ts
 import { pageScrollByDefault } from 'gesso-core';
