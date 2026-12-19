@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SurfaceClip } from 'gesso-core';
 
 import { SurfaceHost } from './SurfaceHost';
 import type { SurfaceCameraMessage, SurfaceResetMessage } from './SurfaceProtocol';
@@ -248,6 +249,62 @@ describe('SurfaceHost wheel', () => {
       drops: []
     });
     expect(wheel(400, 300).taken).toBe(true);
+  });
+
+  /** Which surface the last wheel went to: the one whose \`wheelAt\` it set. */
+  function wheeled(): string[] {
+    const surfaces = (host as unknown as { surfaces: Map<string, { wheelAt: number }> }).surfaces;
+    return [...surfaces].filter(([, surface]) => surface.wheelAt > -Infinity).map(([id]) => id);
+  }
+
+  /** A list in a card, 200 by 300 at (100, 100), over the board. */
+  function addList(order: readonly string[] | undefined, clips?: SurfaceClip[]): void {
+    host.command({
+      kind: 'configure',
+      id: 'list',
+      gestures: 'camera',
+      minScale: 1,
+      maxScale: 1,
+      dots: null,
+      axis: 'y',
+      bounds: { width: 200, height: 2000 }
+    });
+    host.apply({
+      surfaces: [
+        {
+          id: 'list',
+          x: 100,
+          y: 100,
+          width: 200,
+          height: 300,
+          background: null,
+          ...(clips === undefined ? {} : { clips })
+        }
+      ],
+      layers: [],
+      drops: [],
+      ...(order === undefined ? {} : { order })
+    });
+  }
+
+  it('gives a wheel to the top surface in the order the worker paints them', () => {
+    addList(['board', 'list']);
+    wheel(150, 150);
+    expect(wheeled()).toEqual(['list']);
+  });
+
+  it('gives it to the one painted over, whichever came first', () => {
+    // The list came after the board, but the worker paints the board over it.
+    addList(['list', 'board']);
+    wheel(150, 150);
+    expect(wheeled()).toEqual(['board']);
+  });
+
+  it('takes no wheel for a surface where its clips leave nothing', () => {
+    // The card it is in ends at y 200: below it, the board is under the pointer.
+    addList(['board', 'list'], [{ x: 100, y: 100, width: 200, height: 100, radius: [8, 8, 8, 8] }]);
+    wheel(150, 300);
+    expect(wheeled()).toEqual(['board']);
   });
 
   it('pans again once the dialog is gone', () => {

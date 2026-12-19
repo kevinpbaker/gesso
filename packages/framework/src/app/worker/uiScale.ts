@@ -209,7 +209,17 @@ function semanticsOut(update: UiSemanticsUpdate, s: number): UiSemanticsUpdate {
 function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate {
   return {
     ...update,
-    surfaces: update.surfaces.map(surface => boxOut(surface, s)),
+    surfaces: update.surfaces.map(surface =>
+      surface.clips === undefined
+        ? boxOut(surface, s)
+        : {
+            ...boxOut(surface, s),
+            clips: surface.clips.map(clip => ({
+              ...boxOut(clip, s),
+              radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
+            }))
+          }
+    ),
     ...(update.covers === undefined ? {} : { covers: update.covers.map(cover => boxOut(cover, s)) }),
     ...(update.hovers === undefined
       ? {}

@@ -1,4 +1,4 @@
-import { replayDisplayList, type DisplayOp, type SurfaceBoxUpdate } from 'gesso-core';
+import { replayDisplayList, type DisplayOp, type SurfaceBoxUpdate, type SurfaceClip } from 'gesso-core';
 
 import type {
   SurfaceCameraMessage,
@@ -175,6 +175,10 @@ export class SurfaceHost {
     }
     for (const id of update.gone ?? []) {
       this.leave(id);
+    }
+    if (update.order !== undefined) {
+      this.order = update.order;
+      this.ordered = null;
     }
     for (const box of update.surfaces) {
       const surface = this.surfaceFor(box.id);
@@ -470,17 +474,19 @@ export class SurfaceHost {
     const origin = this.canvas.getBoundingClientRect();
     const x = clientX - origin.left;
     const y = clientY - origin.top;
-    // The newest of those under the point that no cover is over: one drawn in an overlay is above its board.
+    // The top one under the point, inside its clips, that no cover is over: one drawn in an overlay is above its board.
     let found: { surface: HostSurface; x: number; y: number } | null = null;
-    for (const surface of this.surfaces.values()) {
+    for (const surface of this.surfacesInOrder()) {
       const box = surface.box;
+      const shown = box === null ? null : clippedBox(box, box.clips);
       if (
         box !== null &&
+        shown !== null &&
         surface.options.gestures === 'camera' &&
-        x >= box.x &&
-        y >= box.y &&
-        x < box.x + box.width &&
-        y < box.y + box.height &&
+        x >= shown.x &&
+        y >= shown.y &&
+        x < shown.x + shown.width &&
+        y < shown.y + shown.height &&
         !this.covers.some(
           cover =>
             x >= cover.x &&
@@ -655,6 +661,23 @@ export class SurfaceHost {
     this.requestDraw();
   }
 
+  /** The order the worker paints the surfaces in, bottom first (\`SurfaceFrameUpdate.order\`). */
+  private order: readonly string[] = [];
+  /** The surfaces in that order, those it does not name last as they came; null until asked again. */
+  private ordered: HostSurface[] | null = null;
+
+  /** The surfaces bottom first, as they are drawn and as a wheel finds the top one. */
+  private surfacesInOrder(): HostSurface[] {
+    if (this.ordered === null) {
+      const at = new Map(this.order.map((id, index) => [id, index]));
+      // Sorted stably: those it does not name keep the order they came in, over the named ones.
+      this.ordered = [...this.surfaces.values()].sort(
+        (a, b) => (at.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (at.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+      );
+    }
+    return this.ordered;
+  }
+
   /** The camera put back inside what the surface's options allow, when its box or options changed. */
   private relimit(surface: HostSurface): void {
     const limited = limitCamera(surface.camera, surface.box, surface.options);
@@ -780,6 +803,7 @@ export class SurfaceHost {
         scrollbarsUntil: 0
       };
       this.surfaces.set(id, surface);
+      this.ordered = null;
     }
     return surface;
   }
@@ -911,18 +935,21 @@ export class SurfaceHost {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(programs.quad);
-    for (const surface of this.surfaces.values()) {
+    // In the order they are painted, inside what clips them, as the canvas draws them.
+    for (const surface of this.surfacesInOrder()) {
       const box = surface.box;
-      if (box === null) {
+      const shown = box === null ? null : clippedBox(box, box.clips);
+      if (box === null || shown === null) {
         continue;
       }
-      const left = Math.round(box.x * dpr);
-      const top = Math.round(box.y * dpr);
-      const right = Math.round((box.x + box.width) * dpr);
-      const bottom = Math.round((box.y + box.height) * dpr);
+      const left = Math.round(shown.x * dpr);
+      const top = Math.round(shown.y * dpr);
+      const right = Math.round((shown.x + shown.width) * dpr);
+      const bottom = Math.round((shown.y + shown.height) * dpr);
       gl.scissor(left, height - bottom, right - left, bottom - top);
+      const round = roundClips(box.clips, dpr);
       const background = box.background === null ? null : parseColor(box.background);
-      if (background !== null) {
+      if (background !== null && round.count === 0) {
         gl.clearColor(
           background[0] * background[3],
           background[1] * background[3],
@@ -930,6 +957,19 @@ export class SurfaceHost {
           background[3]
         );
         gl.clear(gl.COLOR_BUFFER_BIT);
+      } else if (background !== null) {
+        gl.useProgram(programs.fill.program);
+        gl.uniform2f(programs.fill.view, width, height);
+        gl.uniform4f(programs.fill.rect, box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
+        gl.uniform4f(
+          programs.fill.fill,
+          background[0] * background[3],
+          background[1] * background[3],
+          background[2] * background[3],
+          background[3]
+        );
+        setClips(gl, programs.fill.clips, round);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       const camera = surface.camera;
       const origin = drawnOrigin(box, camera, dpr);
@@ -951,6 +991,7 @@ export class SurfaceHost {
           gl.uniform1f(programs.dots.size, dots.size * dpr);
           gl.uniform1f(programs.dots.lines, dots.pattern === 'lines' ? 1 : 0);
           gl.uniform4f(programs.dots.color, color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3]);
+          setClips(gl, programs.dots.clips, round);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
       }
@@ -958,6 +999,7 @@ export class SurfaceHost {
       gl.uniform2f(programs.layers.view, width, height);
       gl.uniform3f(programs.layers.camera, origin.x, origin.y, camera.scale * dpr);
       gl.uniform1f(programs.layers.straight, programs.straight ? 1 : 0);
+      setClips(gl, programs.layers.clips, round);
       const minX = -camera.x / camera.scale;
       const minY = -camera.y / camera.scale;
       const maxX = minX + box.width / camera.scale;
@@ -1136,7 +1178,7 @@ export class SurfaceHost {
   private drawLists(dpr: number, width: number, height: number): void {
     const ctx = this.lists;
     const now = performance.now();
-    const thumbs = [...this.surfaces.values()].filter(surface => surface.scrollbarsUntil > now);
+    const thumbs = this.surfacesInOrder().filter(surface => surface.scrollbarsUntil > now);
     if (
       ctx === null ||
       (this.listOps.size === 0 && this.listHoverOps.size === 0 && thumbs.length === 0 && !this.listsShown)
@@ -1152,7 +1194,10 @@ export class SurfaceHost {
     }
     this.listsShown = false;
     const hideHover = this.hover.hidesWorkerHover();
-    for (const id of new Set([...this.listOps.keys(), ...this.listHoverOps.keys()])) {
+    const listed = new Set([...this.listOps.keys(), ...this.listHoverOps.keys()]);
+    for (const id of this.surfacesInOrder()
+      .map(surface => surface.id)
+      .filter(each => listed.has(each))) {
       const ops = this.listOps.get(id) ?? [];
       const hoverOps = hideHover ? [] : (this.listHoverOps.get(id) ?? []);
       const outline = this.hover.outlineOn(id);
@@ -1164,9 +1209,7 @@ export class SurfaceHost {
       const camera = surface.camera;
       const scale = camera.scale * dpr;
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
-      ctx.clip();
+      clipTo(ctx, box, dpr);
       // Recorded for a device pixel ratio's scale (shadows are in device pixels); the camera zooms from it.
       const origin = drawnOrigin(box, camera, dpr);
       const base = [scale, 0, 0, scale, origin.x, origin.y] as const;
@@ -1197,6 +1240,7 @@ export class SurfaceHost {
     }
     const alpha = Math.min(1, (surface.scrollbarsUntil - now) / SCROLLBARS_FADE_MS) * 0.55;
     ctx.save();
+    clipTo(ctx, box, dpr);
     ctx.setTransform(dpr, 0, 0, dpr, box.x * dpr, box.y * dpr);
     ctx.fillStyle = `rgba(128,128,128,${alpha.toFixed(3)})`;
     for (const thumb of scrollThumbs(surface.camera, box, surface.options)) {
@@ -1231,6 +1275,25 @@ function drawnOrigin(
   dpr: number
 ): { x: number; y: number } {
   return { x: Math.round((box.x + camera.x) * dpr), y: Math.round((box.y + camera.y) * dpr) };
+}
+
+/** Clips a 2D context, in device pixels, to a surface's box and what clips it (\`SurfaceBoxUpdate.clips\`). */
+function clipTo(ctx: CanvasRenderingContext2D, box: SurfaceBoxUpdate, dpr: number): void {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath();
+  ctx.rect(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
+  ctx.clip();
+  for (const clip of box.clips ?? []) {
+    ctx.beginPath();
+    ctx.roundRect(
+      clip.x * dpr,
+      clip.y * dpr,
+      clip.width * dpr,
+      clip.height * dpr,
+      clip.radius.map(radius => radius * dpr)
+    );
+    ctx.clip();
+  }
 }
 
 function setOrDelete(map: Map<string, readonly DisplayOp[]>, key: string, ops: readonly DisplayOp[]): void {
@@ -1341,6 +1404,15 @@ interface Programs {
     readonly part: WebGLUniformLocation | null;
     readonly straight: WebGLUniformLocation | null;
     readonly opacity: WebGLUniformLocation | null;
+    readonly clips: ClipUniforms;
+  };
+  /** A surface's background, under round clips; with none, a clear of the scissor draws it. */
+  readonly fill: {
+    readonly program: WebGLProgram;
+    readonly view: WebGLUniformLocation | null;
+    readonly rect: WebGLUniformLocation | null;
+    readonly fill: WebGLUniformLocation | null;
+    readonly clips: ClipUniforms;
   };
   /** Whether a bitmap's pixels reach a texture unpremultiplied here; see `uploadsStraightAlpha`. */
   readonly straight: boolean;
@@ -1353,6 +1425,7 @@ interface Programs {
     /** 1 for a grid of lines, 0 for dots. */
     readonly lines: WebGLUniformLocation | null;
     readonly color: WebGLUniformLocation | null;
+    readonly clips: ClipUniforms;
   };
 }
 
@@ -1427,6 +1500,36 @@ void main() {
  */
 const LOD_BIAS = -0.125;
 
+/** The most clips with round corners a surface is drawn inside (\`SurfaceBoxUpdate.clips\`): the innermost. */
+const ROUND_CLIPS = 4;
+
+/**
+ * How much of a pixel the surface's round clips leave, from 0 to 1, with
+ * the corners' edges smoothed over a pixel. Square clips are the scissor's.
+ */
+const CLIP_GLSL = `
+uniform highp vec2 view;
+uniform highp vec4 clipRects[${ROUND_CLIPS}];
+uniform highp vec4 clipRadii[${ROUND_CLIPS}];
+uniform int clipCount;
+float clipCover() {
+  highp vec2 p = vec2(gl_FragCoord.x, view.y - gl_FragCoord.y);
+  float cover = 1.0;
+  for (int i = 0; i < ${ROUND_CLIPS}; i++) {
+    if (i >= clipCount) {
+      break;
+    }
+    highp vec2 half_ = clipRects[i].zw * 0.5;
+    highp vec2 q = p - clipRects[i].xy - half_;
+    highp vec4 r = clipRadii[i];
+    highp float radius = q.x < 0.0 ? (q.y < 0.0 ? r.x : r.w) : (q.y < 0.0 ? r.y : r.z);
+    highp vec2 d = abs(q) - half_ + radius;
+    highp float distance = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius;
+    cover *= clamp(0.5 - distance, 0.0, 1.0);
+  }
+  return cover;
+}`;
+
 const LAYER_FRAGMENT = `#version 300 es
 precision mediump float;
 in vec2 uv;
@@ -1434,10 +1537,21 @@ uniform sampler2D pixels;
 uniform float straight;
 uniform float opacity;
 out vec4 color;
+${CLIP_GLSL}
 void main() {
   color = texture(pixels, uv, ${LOD_BIAS.toFixed(3)});
   color.rgb *= mix(1.0, color.a, straight);
-  color *= opacity;
+  color *= opacity * clipCover();
+}`;
+
+/** A surface's background, where its round clips leave it. */
+const FILL_FRAGMENT = `#version 300 es
+precision mediump float;
+uniform vec4 fill;
+out vec4 result;
+${CLIP_GLSL}
+void main() {
+  result = fill * clipCover();
 }`;
 
 const DOTS_VERTEX = `#version 300 es
@@ -1458,12 +1572,13 @@ uniform float size;
 uniform float lines;
 uniform vec4 color;
 out vec4 result;
+${CLIP_GLSL}
 void main() {
   vec2 cell = mod(device - grid.xy + 0.5 * grid.z, grid.z) - 0.5 * grid.z;
   // How much of the pixel the column and the row of the grid nearest it cover, across and down.
   vec2 cover = clamp(0.5 * size + 0.5 - abs(cell), 0.0, 1.0);
   // A dot is where both cover it. A line is where either does: the larger, so a crossing is no darker than a line.
-  result = color * mix(cover.x * cover.y, max(cover.x, cover.y), lines);
+  result = color * mix(cover.x * cover.y, max(cover.x, cover.y), lines) * clipCover();
 }`;
 
 function makePrograms(gl: WebGL2RenderingContext): Programs {
@@ -1496,6 +1611,12 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const layers = link(LAYER_VERTEX, LAYER_FRAGMENT);
   const dots = link(DOTS_VERTEX, DOTS_FRAGMENT);
+  const fill = link(DOTS_VERTEX, FILL_FRAGMENT);
+  const clipsOf = (program: WebGLProgram): ClipUniforms => ({
+    rects: gl.getUniformLocation(program, 'clipRects'),
+    radii: gl.getUniformLocation(program, 'clipRadii'),
+    count: gl.getUniformLocation(program, 'clipCount')
+  });
   return {
     quad,
     clear: null,
@@ -1506,7 +1627,15 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
       rect: gl.getUniformLocation(layers, 'rect'),
       part: gl.getUniformLocation(layers, 'part'),
       straight: gl.getUniformLocation(layers, 'straight'),
-      opacity: gl.getUniformLocation(layers, 'opacity')
+      opacity: gl.getUniformLocation(layers, 'opacity'),
+      clips: clipsOf(layers)
+    },
+    fill: {
+      program: fill,
+      view: gl.getUniformLocation(fill, 'view'),
+      rect: gl.getUniformLocation(fill, 'rect'),
+      fill: gl.getUniformLocation(fill, 'fill'),
+      clips: clipsOf(fill)
     },
     straight: uploadsStraightAlpha(gl),
     dots: {
@@ -1516,9 +1645,76 @@ function makePrograms(gl: WebGL2RenderingContext): Programs {
       grid: gl.getUniformLocation(dots, 'grid'),
       size: gl.getUniformLocation(dots, 'size'),
       lines: gl.getUniformLocation(dots, 'lines'),
-      color: gl.getUniformLocation(dots, 'color')
+      color: gl.getUniformLocation(dots, 'color'),
+      clips: clipsOf(dots)
     }
   };
+}
+
+/** Where a program takes a surface's round clips (\`CLIP_GLSL\`). */
+interface ClipUniforms {
+  readonly rects: WebGLUniformLocation | null;
+  readonly radii: WebGLUniformLocation | null;
+  readonly count: WebGLUniformLocation | null;
+}
+
+/** A surface's round clips, as \`CLIP_GLSL\` takes them, in device pixels: the innermost \`ROUND_CLIPS\`. */
+interface RoundClips {
+  readonly count: number;
+  readonly rects: Float32Array;
+  readonly radii: Float32Array;
+}
+
+const NO_ROUND_CLIPS: RoundClips = {
+  count: 0,
+  rects: new Float32Array(4 * ROUND_CLIPS),
+  radii: new Float32Array(4 * ROUND_CLIPS)
+};
+
+function roundClips(clips: readonly SurfaceClip[] | undefined, dpr: number): RoundClips {
+  const round = (clips ?? []).filter(clip => clip.radius.some(radius => radius > 0)).slice(-ROUND_CLIPS);
+  if (round.length === 0) {
+    return NO_ROUND_CLIPS;
+  }
+  const rects = new Float32Array(4 * ROUND_CLIPS);
+  const radii = new Float32Array(4 * ROUND_CLIPS);
+  round.forEach((clip, at) => {
+    rects.set([clip.x * dpr, clip.y * dpr, clip.width * dpr, clip.height * dpr], at * 4);
+    radii.set(
+      clip.radius.map(radius => radius * dpr),
+      at * 4
+    );
+  });
+  return { count: round.length, rects, radii };
+}
+
+function setClips(gl: WebGL2RenderingContext, uniforms: ClipUniforms, clips: RoundClips): void {
+  gl.uniform1i(uniforms.count, clips.count);
+  if (clips.count > 0) {
+    gl.uniform4fv(uniforms.rects, clips.rects);
+    gl.uniform4fv(uniforms.radii, clips.radii);
+  }
+}
+
+/**
+ * What of a surface's box its clips leave, as a rectangle in device
+ * pixels, the scissor's: null when they leave none of it.
+ */
+export function clippedBox(
+  box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  clips: readonly SurfaceClip[] | undefined
+): { x: number; y: number; width: number; height: number } | null {
+  let left = box.x;
+  let top = box.y;
+  let right = box.x + box.width;
+  let bottom = box.y + box.height;
+  for (const clip of clips ?? []) {
+    left = Math.max(left, clip.x);
+    top = Math.max(top, clip.y);
+    right = Math.min(right, clip.x + clip.width);
+    bottom = Math.min(bottom, clip.y + clip.height);
+  }
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
 }
 
 const colors = new Map<string, [number, number, number, number] | null>();

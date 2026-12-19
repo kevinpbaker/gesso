@@ -18,6 +18,77 @@ export interface SurfaceBoxUpdate {
   readonly height: number;
   /** A CSS colour, or null for none. */
   readonly background: string | null;
+  /**
+   * The boxes that clip it, outermost first: its own clip and its
+   * ancestors' (\`overflow\`, a scroll box), in the same units as the box,
+   * each with the corners it rounds. Only those that cut into the box;
+   * absent when none does. The page draws the surface inside all of them,
+   * as the canvas clips what it draws.
+   */
+  readonly clips?: readonly SurfaceClip[];
+}
+
+/** A rectangle that clips a surface, with the radius of each corner (see \`SurfaceBoxUpdate.clips\`). */
+export interface SurfaceClip {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** Top left, top right, bottom right, bottom left. */
+  readonly radius: readonly [number, number, number, number];
+}
+
+/**
+ * The clips that cut into a box: a clip whose rectangle, less its largest
+ * corner, holds the whole box leaves all of it, and is left out.
+ */
+export function clipsThatCut(
+  box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  clips: readonly SurfaceClip[]
+): SurfaceClip[] {
+  return clips.filter(clip => {
+    // A hair's slack: a clip flush with the box is no cut.
+    const inset = Math.max(...clip.radius) - 0.01;
+    return !(
+      box.x >= clip.x + inset &&
+      box.y >= clip.y + inset &&
+      box.x + box.width <= clip.x + clip.width - inset &&
+      box.y + box.height <= clip.y + clip.height - inset
+    );
+  });
+}
+
+/**
+ * The order the surfaces are painted in, from the one before and the
+ * surfaces a frame's walk opened, in the order it opened them. A walk
+ * that drew only part of the frame opens only some: they take the places
+ * they held among themselves, in their new order, and those it did not
+ * open keep theirs. A surface new to the order goes just under the next
+ * one the walk opened, or on top.
+ */
+export function mergeSurfaceOrder(previous: readonly string[], walked: readonly string[]): string[] {
+  const seen = new Set(walked);
+  const slots: number[] = [];
+  previous.forEach((id, at) => {
+    if (seen.has(id)) {
+      slots.push(at);
+    }
+  });
+  const merged = [...previous];
+  const known = walked.filter(id => previous.includes(id));
+  slots.forEach((slot, at) => {
+    merged[slot] = known[at]!;
+  });
+  // A new one goes just under the next one the walk opened after it, or on top when none follows it.
+  for (let at = walked.length - 1; at >= 0; at--) {
+    const id = walked[at]!;
+    if (previous.includes(id)) {
+      continue;
+    }
+    const next = walked.slice(at + 1).find(other => merged.includes(other));
+    merged.splice(next === undefined ? merged.length : merged.indexOf(next), 0, id);
+  }
+  return merged;
 }
 
 /**
@@ -128,6 +199,12 @@ export interface SurfaceFrameUpdate {
    * the worker. Their tiles are in \`drops\`. Absent when none left.
    */
   gone?: string[];
+  /**
+   * Every surface in the order it is painted, bottom first, when that
+   * changed (\`mergeSurfaceOrder\`): the page draws them in it, and a wheel
+   * goes to the top one under the pointer. Absent when it did not change.
+   */
+  order?: string[];
 }
 
 const ownIds = new WeakMap<UiNode, string>();

@@ -167,4 +167,45 @@ describe('a scroll container that is a surface', () => {
     frame();
     expect(renderer.takeSurfaceUpdate!(engine)?.gone).toBeUndefined();
   });
+
+  it('is sent the clips that cut it, its own corners and a card it is in', () => {
+    // In a card that rounds its corners and is shorter than the list.
+    graph.detachNode(list);
+    const card = graph.createNode('card', UiNodeType.Column);
+    card.setProperty('width', 300);
+    card.setProperty('height', 200);
+    card.setProperty('overflow', 'hidden');
+    card.setProperty('borderRadius', 12);
+    graph.appendChild(root, card);
+    graph.appendChild(card, list);
+    engine.layout(root, constraints);
+    frame();
+    const box = renderer.takeSurfaceUpdate!(engine)!.surfaces.find(each => each.id === 'list')!;
+    expect(box.clips).toEqual([{ x: 0, y: 0, width: 300, height: 200, radius: [12, 12, 12, 12] }]);
+  });
+
+  it('is sent no clips where none cuts it', () => {
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.surfaces[0]!.clips).toBeUndefined();
+  });
+
+  it('sends the order the surfaces are painted in, once, and again when it changes', () => {
+    const second = graph.createNode('second', UiNodeType.ScrollView);
+    second.setProperty('width', 400);
+    second.setProperty('height', 100);
+    second.setProperty('surface', 'second');
+    list.setProperty('height', 200);
+    graph.appendChild(root, second);
+    engine.layout(root, constraints);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.order).toEqual(['list', 'second']);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.order).toBeUndefined();
+    // Moved before the list in the tree: painted first. (One positioned would be painted over it wherever it is.)
+    graph.detachNode(second);
+    graph.insertBefore(root, second, list);
+    engine.layout(root, constraints);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.order).toEqual(['second', 'list']);
+  });
 });

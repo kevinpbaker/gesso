@@ -103,8 +103,8 @@ export type { TextLinePlacement, PlacedTextRun, TextRunRect, CanvasTextStyle, Sp
 export type { PaintBoxShadow, PaintTextSpan } from './PaintState';
 export type { UiRenderer, RendererBackend } from './UiRenderer';
 export type { UiKeptPicture } from './UiKeptPicture';
-export type { SurfaceBoxUpdate, SurfaceFrameUpdate, SurfaceLayerUpdate } from './SurfaceLayers';
-export { surfaceIdOf } from './SurfaceLayers';
+export type { SurfaceBoxUpdate, SurfaceClip, SurfaceFrameUpdate, SurfaceLayerUpdate } from './SurfaceLayers';
+export { clipsThatCut, mergeSurfaceOrder, surfaceIdOf } from './SurfaceLayers';
 export {
   DisplayListRecorder,
   displayListDraws,

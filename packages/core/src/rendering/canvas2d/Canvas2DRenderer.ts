@@ -92,7 +92,14 @@ import {
   type KeptRaster
 } from './RasterCache';
 import type { UiKeptPicture } from '../UiKeptPicture';
-import { surfaceIdOf, type SurfaceFrameUpdate, type SurfaceLayerUpdate } from '../SurfaceLayers';
+import {
+  clipsThatCut,
+  mergeSurfaceOrder,
+  surfaceIdOf,
+  type SurfaceClip,
+  type SurfaceFrameUpdate,
+  type SurfaceLayerUpdate
+} from '../SurfaceLayers';
 import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
 import { collectHoverBoxes, HoverMatrix, type SurfaceHoverRoot } from './SurfaceHover';
 import { pointerEventsOf } from '../../input/UiInteraction';
@@ -609,6 +616,15 @@ export class Canvas2DRenderer implements UiRenderer {
   private drawingLive = false;
   /** Surfaces whose camera the page is moving. */
   private readonly surfacesMoving = new Set<string>();
+  /**
+   * The clips the walk is inside, outermost first, as the page's units: a
+   * surface opened under them is sent them (\`SurfaceBoxUpdate.clips\`).
+   */
+  private readonly clipStack: SurfaceClip[] = [];
+  /** The surfaces this frame's walk opened, in the order it opened them. */
+  private readonly surfacesWalked = new Set<string>();
+  /** The surfaces in the order they are painted, as last sent (\`SurfaceFrameUpdate.order\`). */
+  private surfaceOrder: string[] = [];
   /** The content whose tile \`drawTile\` is painting. */
   private tileContent: UiNode | null = null;
   /** Layers this frame's budget held back: nothing of them is shown yet, on a layer or a tile. */
@@ -1277,6 +1293,8 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   render(root: UiNode, context: RenderContext): void {
+    // Empty after every walk; a walk that threw part way left what it was inside.
+    this.clipStack.length = 0;
     this.childIndex.observe(context.changes, context.layout);
     this.indexing = this.childIndex.beginBuild(context.layout);
     try {
@@ -1769,6 +1787,7 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       draw.clip();
       this.pushCull(rec);
+      this.clipStack.push(this.pageClip(draw, clip));
     }
     const liftedBefore = this.liftedPass.length;
     let emptyClip = false;
@@ -1918,6 +1937,7 @@ export class Canvas2DRenderer implements UiRenderer {
 
     if (rec.clips) {
       draw.restore();
+      this.clipStack.pop();
       if (covered !== null) {
         // Before anything outside the clip is drawn over the corners.
         this.closeCovered(draw, covered);
@@ -2002,11 +2022,13 @@ export class Canvas2DRenderer implements UiRenderer {
       height: (m.d * box.height) / dpr,
       background: background === undefined ? null : colorToCss(background)
     };
-    const key = `${sent.x}|${sent.y}|${sent.width}|${sent.height}|${sent.background}`;
+    const clips = clipsThatCut(sent, this.clipStack);
+    const key = `${sent.x}|${sent.y}|${sent.width}|${sent.height}|${sent.background}|${JSON.stringify(clips)}`;
     if (this.surfaceBoxes.get(id) !== key) {
       this.surfaceBoxes.set(id, key);
-      this.pendingSurfaces().surfaces.push(sent);
+      this.pendingSurfaces().surfaces.push(clips.length === 0 ? sent : { ...sent, clips });
     }
+    this.surfacesWalked.add(id);
     const content = this.surfaceContents.get(id);
     const deviceBox = {
       x: sent.x * dpr,
@@ -2461,6 +2483,25 @@ export class Canvas2DRenderer implements UiRenderer {
       drops: [],
       transfer: []
     });
+  }
+
+  /** A clip the walk opened, in the page's units as a surface's box is (\`openSurface\`). */
+  private pageClip(draw: Canvas2DContext, clip: OverflowClip): SurfaceClip {
+    const m = draw.getTransform!();
+    const dpr = this.surface.dpr;
+    const r = clip.radius;
+    return {
+      x: (m.a * clip.x + m.e) / dpr,
+      y: (m.d * clip.y + m.f) / dpr,
+      width: (m.a * clip.width) / dpr,
+      height: (m.d * clip.height) / dpr,
+      radius: [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft].map(each => (m.a * each) / dpr) as [
+        number,
+        number,
+        number,
+        number
+      ]
+    };
   }
 
   /** The surface a node lies in, under its \`surfaceContent\`; null when none. */
@@ -3904,6 +3945,8 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     this.surfaceLiveLists.clear();
     this.surfaceHovers.clear();
+    // A page that starts again knows no order: the next walk's is sent whole.
+    this.surfaceOrder = [];
   }
 
   surfaceMoving(id: string, moving: boolean): void {
@@ -3917,12 +3960,27 @@ export class Canvas2DRenderer implements UiRenderer {
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
     this.leaveGoneLayers(layout, false);
     this.leaveGoneSurfaces(layout);
+    this.sendSurfaceOrder();
     this.followUnwalkedLayers(layout);
     this.orderLayers(layout);
     this.settleLeftLayers(layout);
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
+  }
+
+  /** The order the surfaces are painted in, to the page when this frame's walk changed it. */
+  private sendSurfaceOrder(): void {
+    const walked = [...this.surfacesWalked].filter(id => this.surfaceContents.has(id));
+    this.surfacesWalked.clear();
+    const order = mergeSurfaceOrder(
+      this.surfaceOrder.filter(id => this.surfaceContents.has(id)),
+      walked
+    );
+    if (order.length !== this.surfaceOrder.length || order.some((id, at) => id !== this.surfaceOrder[at])) {
+      this.surfaceOrder = order;
+      this.pendingSurfaces().order = order;
+    }
   }
 
   /**
