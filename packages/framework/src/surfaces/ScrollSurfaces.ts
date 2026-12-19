@@ -1,4 +1,4 @@
-import { scrollBounds, surfaceIdOf, type LayoutRecord, type UiNode } from 'gesso-core';
+import { allowOwnSurface, scrollBounds, surfaceIdOf, type LayoutRecord, type UiNode } from 'gesso-core';
 import type { Subscription } from 'rxjs';
 
 import type { SurfaceAxis, SurfaceBounds } from './SurfaceProtocol';
@@ -8,6 +8,10 @@ import type { SurfaceRegistry, SurfaceView } from './SurfaceRegistry';
 export interface ScrollSurfaceLayout {
   scrollContainers(): Iterable<UiNode>;
   recordFor(node: UiNode): LayoutRecord | undefined;
+  /** Fields that scroll their own text: a box with one in it is not scrolled by the page. */
+  textScrollContainers?(): Iterable<UiNode>;
+  /** Sticky boxes: one in a box the page scrolled would move with the content, not hold. */
+  stickyBoxes?(): Iterable<UiNode>;
 }
 
 interface Synced {
@@ -47,19 +51,30 @@ export class ScrollSurfaces {
     private readonly scrolled: (node: UiNode) => void
   ) {}
 
-  /** Brings every surface scroll container and its camera into step; after each frame's layout. */
-  sync(layout: ScrollSurfaceLayout): void {
+  /**
+   * Brings every surface scroll container and its camera into step; after
+   * each frame's layout. \`wheelListeners\`: the nodes that hear the wheel
+   * themselves.
+   */
+  sync(layout: ScrollSurfaceLayout, wheelListeners: Iterable<UiNode> = []): void {
     const pass = ++this.pass;
+    const kept = this.keptHere(layout, wheelListeners);
     for (const node of layout.scrollContainers()) {
-      const id = surfaceIdOf(node);
       const record = layout.recordFor(node);
-      if (typeof id !== 'string' || record === undefined || !record.scrollable) {
+      if (record === undefined) {
         continue;
       }
       const x = scrollBounds(record, 'x');
       const y = scrollBounds(record, 'y');
-      // Scrolled from the right, its offsets run below zero: not a camera the page's bounds can say.
-      if (x.min < 0) {
+      if (node.properties.get('surface') === true) {
+        // Scrolled from the right, its offsets run below zero: not a camera the page's bounds can say.
+        const allow = x.min >= 0 && !kept.has(node);
+        if (allowOwnSurface(node, allow)) {
+          this.scrolled(node);
+        }
+      }
+      const id = surfaceIdOf(node);
+      if (id === undefined || x.min < 0) {
         continue;
       }
       const synced = this.synced.get(node) ?? this.start(node, id, record);
@@ -76,6 +91,34 @@ export class ScrollSurfaces {
         this.synced.delete(node);
       }
     }
+  }
+
+  /**
+   * The boxes with \`surface: true\` that this thread scrolls after all:
+   * those a scroll box, a text field, a sticky box or a wheel listener is
+   * in (or is), which the page, taking every wheel over the box and
+   * moving its content whole, would break.
+   */
+  private keptHere(layout: ScrollSurfaceLayout, wheelListeners: Iterable<UiNode>): Set<UiNode> {
+    const kept = new Set<UiNode>();
+    const keep = (from: UiNode | null): void => {
+      for (let at = from; at !== null; at = at.parent) {
+        if (at.properties.get('surface') === true) {
+          kept.add(at);
+        }
+      }
+    };
+    for (const node of layout.scrollContainers()) {
+      keep(node.parent);
+    }
+    for (const nodes of [layout.textScrollContainers?.() ?? [], layout.stickyBoxes?.() ?? [], wheelListeners]) {
+      for (const node of nodes) {
+        if (layout.recordFor(node) !== undefined) {
+          keep(node);
+        }
+      }
+    }
+    return kept;
   }
 
   /** The surface scroll containers in step, by surface id. */

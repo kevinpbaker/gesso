@@ -5237,7 +5237,7 @@ export class GessoRuntime {
           changes
         })
     );
-    this.scrollSurfaces.sync(this.engine);
+    this.scrollSurfaces.sync(this.engine, this.dispatcher.wheelListeners());
     this.updateHolds(frame, laidOut, moved);
     this.updatePictures(frame);
     this.sendSurfaces();

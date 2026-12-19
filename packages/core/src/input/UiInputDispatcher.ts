@@ -93,6 +93,17 @@ export class UiInputDispatcher {
    */
   private readonly typeCount = new Map<string, number>();
 
+  /** The nodes with a wheel listener of their own (\`wheelListeners\`). */
+  private readonly wheelNodes = new Set<UiNode>();
+
+  /**
+   * The nodes that listen for the wheel themselves: a scroll box the page
+   * scrolls takes no wheel over one of them, which would not hear it.
+   */
+  wheelListeners(): ReadonlySet<UiNode> {
+    return this.wheelNodes;
+  }
+
   addEventListener(
     node: UiNode,
     type: UiEventType,
@@ -115,6 +126,9 @@ export class UiInputDispatcher {
     }
     entries.push({ listener, capture });
     this.typeCount.set(type, (this.typeCount.get(type) ?? 0) + 1);
+    if (type === UiEventType.Wheel) {
+      this.wheelNodes.add(node);
+    }
   }
 
   removeEventListener(
@@ -139,6 +153,9 @@ export class UiInputDispatcher {
     entries.splice(index, 1);
     if (entries.length === 0) {
       store.delete(type);
+      if (type === UiEventType.Wheel) {
+        this.wheelNodes.delete(node);
+      }
       if (store.size === 0) {
         this.stores.delete(node);
       }

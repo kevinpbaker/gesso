@@ -3992,7 +3992,8 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private leaveGoneSurfaces(layout: LayoutReader): void {
     for (const [id, content] of this.surfaceContents) {
-      if (layout.recordFor?.(content.owner) !== undefined) {
+      // Gone from the layout, or a box that is a surface no more (\`allowOwnSurface\`).
+      if (layout.recordFor?.(content.owner) !== undefined && surfaceIdOf(content.owner) === id) {
         continue;
       }
       this.surfaceContents.delete(id);

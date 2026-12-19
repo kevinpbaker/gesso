@@ -9,6 +9,7 @@ import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
+import { allowOwnSurface } from '../SurfaceLayers';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 
@@ -207,5 +208,17 @@ describe('a scroll container that is a surface', () => {
     engine.layout(root, constraints);
     frame();
     expect(renderer.takeSurfaceUpdate!(engine)!.order).toEqual(['second', 'list']);
+  });
+
+  it('lets go of a surface of its own once it is not allowed one', () => {
+    list.setProperty('surface', true);
+    allowOwnSurface(list, true);
+    frame();
+    const id = renderer.takeSurfaceUpdate!(engine)!.surfaces[0]!.id;
+    expect(id).toMatch(/^gesso-surface-/);
+    allowOwnSurface(list, false);
+    graph.markDirty(list, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.gone).toEqual([id]);
   });
 });

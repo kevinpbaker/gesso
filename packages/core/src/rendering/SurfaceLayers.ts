@@ -209,16 +209,39 @@ export interface SurfaceFrameUpdate {
 
 const ownIds = new WeakMap<UiNode, string>();
 let ownIdCount = 0;
+const allowed = new WeakSet<UiNode>();
+
+/**
+ * Whether a box with \`surface: true\` is a surface now; whether that
+ * changed. The page scrolls such a box only where nothing in it needs
+ * this thread's own scrolling (see \`ScrollSurfaces\` in gesso-framework),
+ * which says so frame by frame. Until it does, the box is drawn here.
+ */
+export function allowOwnSurface(node: UiNode, allow: boolean): boolean {
+  if (allowed.has(node) === allow) {
+    return false;
+  }
+  if (allow) {
+    allowed.add(node);
+  } else {
+    allowed.delete(node);
+  }
+  return true;
+}
 
 /**
  * The id of the surface a box is (the \`surface\` property): the one it
  * names, or for \`true\` an id of its own, the same for as long as the
- * node lives. Undefined when it is not a surface.
+ * node lives, once \`allowOwnSurface\` allows it. Undefined when it is
+ * not a surface.
  */
 export function surfaceIdOf(node: UiNode): string | undefined {
   const surface = node.properties.get('surface') as string | true | undefined;
   if (surface !== true) {
     return surface;
+  }
+  if (!allowed.has(node)) {
+    return undefined;
   }
   let id = ownIds.get(node);
   if (id === undefined) {

@@ -104,7 +104,7 @@ export type { PaintBoxShadow, PaintTextSpan } from './PaintState';
 export type { UiRenderer, RendererBackend } from './UiRenderer';
 export type { UiKeptPicture } from './UiKeptPicture';
 export type { SurfaceBoxUpdate, SurfaceClip, SurfaceFrameUpdate, SurfaceLayerUpdate } from './SurfaceLayers';
-export { clipsThatCut, mergeSurfaceOrder, surfaceIdOf } from './SurfaceLayers';
+export { allowOwnSurface, clipsThatCut, mergeSurfaceOrder, surfaceIdOf } from './SurfaceLayers';
 export {
   DisplayListRecorder,
   displayListDraws,

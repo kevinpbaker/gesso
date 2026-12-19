@@ -2360,6 +2360,16 @@ export class LayoutEngine {
     return this.scrollNodes;
   }
 
+  /** Every field that scrolls its own text (a multi-line input) that has been laid out. */
+  textScrollContainers(): Iterable<UiNode> {
+    return this.textScrollNodes;
+  }
+
+  /** Every \`position: sticky\` box that has been laid out. */
+  stickyBoxes(): Iterable<UiNode> {
+    return this.stickyNodes;
+  }
+
   /**
    * The record of a scroll container or field whose scrollbars show at
    * `now`, or undefined. One whose time is up is dropped from

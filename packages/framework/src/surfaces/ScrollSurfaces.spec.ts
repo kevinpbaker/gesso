@@ -1,7 +1,7 @@
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { Box, Column, ScrollView, type UiNode } from 'gesso-core';
+import { Box, Column, ScrollView, surfaceIdOf, type UiNode } from 'gesso-core';
 
 import { mountRuntime, type MountedRuntime } from '../app/RuntimeTestUtils';
 import type { SurfaceCommand } from './SurfaceProtocol';
@@ -147,5 +147,56 @@ describe('pageScroll', () => {
     drain(mounted);
     const ids = new Set(commands.filter(command => command.kind === 'configure').map(command => command.id));
     expect(ids.size).toBe(2);
+  });
+});
+
+describe('pageScroll where the page cannot scroll it', () => {
+  /** A pageScroll view around `inside`, and whether it is a surface once the frames settle. */
+  function isSurface(...inside: Parameters<typeof ScrollView>[1][]): boolean {
+    let scroller: UiNode | null = null;
+    commands.length = 0;
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        ScrollView(
+          { width: 800, height: 600, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
+          ...inside
+        )
+      )
+    );
+    drain(mounted);
+    return surfaceIdOf(scroller!) !== undefined && commands.some(command => command.kind === 'configure');
+  }
+
+  const rows = () => Array.from({ length: 20 }, () => Box({ width: 800, height: 100 }));
+
+  it('is a surface with plain rows in it', () => {
+    expect(isSurface(...rows())).toBe(true);
+  });
+
+  it('is not, with a scroll box in it, which would take no wheel of its own', () => {
+    expect(
+      isSurface(
+        ...rows(),
+        ScrollView({ direction: 'horizontal', width: 800, height: 100 }, Box({ width: 3000, height: 100 }))
+      )
+    ).toBe(false);
+  });
+
+  it('is not, with a box in it that hears the wheel itself', () => {
+    expect(isSurface(...rows(), Box({ width: 800, height: 100, onWheel: () => {} }))).toBe(false);
+  });
+
+  it('is not, with a sticky header in it, which would move with the rows', () => {
+    expect(isSurface(Box({ width: 800, height: 40, position: 'sticky', top: 0 }), ...rows())).toBe(false);
+  });
+
+  it('is a surface, bounded to its box, when its rows fit: a pinch over it zooms nothing', () => {
+    expect(isSurface(Box({ width: 800, height: 100 }))).toBe(true);
+    expect(commands.filter(command => command.kind === 'configure').at(-1)).toMatchObject({
+      minScale: 1,
+      maxScale: 1,
+      bounds: { width: 800, height: 600 }
+    });
   });
 });
