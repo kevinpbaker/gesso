@@ -36,7 +36,7 @@ Four applications, each drawn entirely by Gesso. Open any of them in a browser.
 
 **[Mockz](https://design.mockz.app)**: a design tool, like Figma. Each screen is Gesso TSX that developers can read, shown at phone, tablet and desktop size, with flows you can play. The [sample design](https://design.mockz.app/?repo=kevinpbaker/mockz-sample) opens without an account.
 
-[![Mockz: the sample design Harbor, a shared support inbox, with its conversation screen at desktop size on the board](brand/showcase/mockz.png)](https://design.mockz.app/?repo=kevinpbaker/mockz-sample)
+[![Mockz: the Components page of the sample design, with a Button marked Ready for dev and a Card with a row picked in the inspector](brand/showcase/mockz.png)](https://design.mockz.app/?repo=kevinpbaker/mockz-sample)
 
 **[Tessera](https://gesso-sheets.vercel.app/)**: a spreadsheet. Formulas that spill, charts and scenarios across a workbook of five sheets.
 

@@ -39,7 +39,7 @@ const apps = [
     name: 'Mockz',
     kind: 'Design tool',
     image: '/showcase/mockz.webp',
-    alt: 'Mockz showing a support inbox screen at desktop size on its design board',
+    alt: 'Mockz showing its Components page: a Button marked Ready for dev, and a Card with a row picked and its layout open in the inspector',
     href: 'https://design.mockz.app/?repo=kevinpbaker/mockz-sample',
     open: 'Open the sample design',
     source: 'https://github.com/kevinpbaker/mockz',
