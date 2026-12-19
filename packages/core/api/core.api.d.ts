@@ -19,6 +19,7 @@ import {
   LayoutExplanation,
   LayoutReader,
   LayoutRecord,
+  MotionLift,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -158,6 +159,7 @@ declare class AnimationDriver {
   after(ms: number, fire: () => void, clock: UiClock, fallback?: boolean): () => void;
   endsOn(clock: UiClock): number | null;
   waitsOn(clock: UiClock): number | null;
+  clockFor<T>(cell: AnimatedCell<T>): UiClock | undefined;
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
   stop<T>(cell: AnimatedCell<T>): boolean;
   stopAll(): void;
@@ -3542,6 +3544,12 @@ interface IconSourceArgs {
 declare const iconSource: ((args: IconSourceArgs, key?: string | number) => UiModifier<IconSourceArgs>) & {
   readonly kind: UiModifierKind<IconSourceArgs>;
 };
+interface MotionDriver {
+  animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
+  clockFor<T>(cell: AnimatedCell<T>): UiClock | undefined;
+}
+declare function motionRunning(node: UiNode, driver: MotionDriver): boolean;
+declare function describeMotion(node: UiNode, driver: MotionDriver, toWallClock: (time: number) => number): MotionLift | null;
 interface MotionArgs extends MotionTiming {
   readonly state?: MotionStateInput | MotionKeyframes | Observable<MotionStateInput | MotionKeyframes | null> | null;
   readonly initial?: MotionStateInput;
@@ -3955,6 +3963,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly clipStack;
   private readonly surfacesWalked;
   private surfaceOrder;
+  private readonly pageLifts;
+  private pageLiftOrder;
+  private restingNode;
   private tileContent;
   private readonly deferredLayers;
   private readonly uncutLayers;
@@ -4063,6 +4074,11 @@ declare class Canvas2DRenderer implements UiRenderer {
   private dropLayer;
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
+  private liftToPage;
+  private drawAtRest;
+  private landPageLift;
+  private leaveGonePageLifts;
+  private notePageLiftChanges;
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
   private sendSurfaceOrder;
   private leaveGoneSurfaces;
@@ -5137,6 +5153,7 @@ export {
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
+  describeMotion,
   describeShortcut,
   detectEditingPlatform,
   deviceFromUserAgent,
@@ -5344,11 +5361,13 @@ export {
   MotionArgs,
   MotionChannel,
   MotionDelay,
+  MotionDriver,
   MotionKeyframe,
   MotionKeyframes,
   motionKeyframesPlaying,
   MotionKeyframeTrackStop,
   motionOf,
+  motionRunning,
   MotionStagger,
   MotionState,
   MotionStateInput,
@@ -5828,6 +5847,7 @@ export {
 import {
   allowOwnSurface,
   AnimatedCell,
+  AnimationTrack,
   assertTransitionMap,
   auto,
   AutoLength,
@@ -5879,6 +5899,7 @@ import {
   DrawStats,
   durationIn,
   easingCss,
+  easingFromCss,
   easingIn,
   easings,
   Edges,
@@ -5911,6 +5932,7 @@ import {
   isMinMaxTrack,
   isPercentLength,
   isShapeName,
+  KeyframesTrack,
   LABEL_PADDING_X,
   labelNode,
   labelOrigin,
@@ -5923,12 +5945,17 @@ import {
   LayoutResult,
   LayoutStateExplanation,
   LayoutStats,
+  LiftRect,
   lightColors,
   linear,
   linearGradient,
   MAX_GRADIENT_STOPS,
   minmax,
   MinMaxTrack,
+  MotionLift,
+  MotionLiftChannel,
+  MotionLiftLayer,
+  motionLiftOf,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -5987,6 +6014,7 @@ import {
   ScrollAnchor,
   SCROLLBAR_FADE_MS,
   SCROLLBAR_LINGER_MS,
+  setMotionLift,
   shapesEqual,
   Size,
   SizeDecision,
@@ -5995,6 +6023,7 @@ import {
   spring,
   springCurve,
   springIn,
+  SpringTrack,
   steps,
   SubtreeBounds,
   SurfaceBoxUpdate,
@@ -6004,6 +6033,7 @@ import {
   SurfaceHoverUpdate,
   surfaceIdOf,
   SurfaceLayerUpdate,
+  SurfaceLiftUpdate,
   SurfaceListUpdate,
   TextLine,
   TextLineRun,
@@ -6017,6 +6047,7 @@ import {
   tightenConstraints,
   TightenOptions,
   toward,
+  trackValueAt,
   transform,
   transformIsIdentity,
   transformsEqual,
@@ -6028,6 +6059,7 @@ import {
   turnStrips,
   turnsWithPerspective,
   tween,
+  TweenTrack,
   UI_SUBGRID_AXES,
   UiAlignment,
   UiAnimation,
@@ -6263,6 +6295,7 @@ import {
   demuxMp4Audio,
   demuxMp4Video,
   densityFactors,
+  describeMotion,
   describeShortcut,
   detectEditingPlatform,
   deviceFromUserAgent,
@@ -6470,11 +6503,13 @@ import {
   MotionArgs,
   MotionChannel,
   MotionDelay,
+  MotionDriver,
   MotionKeyframe,
   MotionKeyframes,
   motionKeyframesPlaying,
   MotionKeyframeTrackStop,
   motionOf,
+  motionRunning,
   MotionStagger,
   MotionState,
   MotionStateInput,
@@ -7097,6 +7132,7 @@ export {
   densityFactors,
   depthDivisor,
   describeLength,
+  describeMotion,
   describeOverrides,
   describeShortcut,
   detectEditingPlatform,
@@ -7118,6 +7154,7 @@ export {
   dropTarget,
   durationIn,
   easingCss,
+  easingFromCss,
   easingIn,
   easings,
   EdgeDash,
@@ -7285,7 +7322,9 @@ export {
   MOTION_CHANNELS,
   MOTION_REST,
   motionKeyframesPlaying,
+  motionLiftOf,
   motionOf,
+  motionRunning,
   MOUSE_POINTER,
   Mp3Frames,
   nextCaretToggle,
@@ -7427,6 +7466,7 @@ export {
   semanticsOwnerOf,
   setLinkHover,
   setMatchRanges,
+  setMotionLift,
   setPerformanceMarks,
   setSelectionRange,
   shadowsEqual,
@@ -7491,6 +7531,7 @@ export {
   toward,
   tracePathData,
   traceRoundedRect,
+  trackValueAt,
   transform,
   transformIsIdentity,
   transformsEqual,
@@ -7505,6 +7546,7 @@ export {
   type Affine,
   type AnimatedCell,
   type AnimateLayoutOptions,
+  type AnimationTrack,
   type AutoLength,
   type AutoScrollOptions,
   type AxisExplanation,
@@ -7603,6 +7645,7 @@ export {
   type InteractionProps,
   type InteractiveOptions,
   type KeyboardControllerOptions,
+  type KeyframesTrack,
   type LayerCanvasFactory,
   type LayoutBox,
   type LayoutExplanation,
@@ -7620,13 +7663,18 @@ export {
   type LazyListProps,
   type LazySheetProps,
   type LazySourceArgs,
+  type LiftRect,
   type MinMaxTrack,
   type MotionArgs,
   type MotionChannel,
   type MotionDelay,
+  type MotionDriver,
   type MotionKeyframe,
   type MotionKeyframes,
   type MotionKeyframeTrackStop,
+  type MotionLift,
+  type MotionLiftChannel,
+  type MotionLiftLayer,
   type MotionStagger,
   type MotionState,
   type MotionStateInput,
@@ -7739,6 +7787,7 @@ export {
   type SizeDecision,
   type SpannedRuns,
   type SpanPaint,
+  type SpringTrack,
   type StackProps,
   type SubtreeBounds,
   type SurfaceBoxUpdate,
@@ -7747,6 +7796,7 @@ export {
   type SurfaceHoverRoot,
   type SurfaceHoverUpdate,
   type SurfaceLayerUpdate,
+  type SurfaceLiftUpdate,
   type SurfaceListUpdate,
   type SvgDocument,
   type SvgDrawOptions,
@@ -7775,6 +7825,7 @@ export {
   type TightenOptions,
   type TouchScrollerOptions,
   type Transform,
+  type TweenTrack,
   type TypographyProps,
   type UiAnimationOptions,
   type UiChild,
@@ -8561,6 +8612,45 @@ declare const easings: {
   readonly accelerate: UiEasing;
   readonly emphasized: UiEasing;
 };
+type AnimationTrack = TweenTrack | KeyframesTrack | SpringTrack;
+interface TrackTiming {
+  readonly startedAt: number;
+  readonly delay: number;
+}
+interface TweenTrack extends TrackTiming {
+  readonly kind: 'tween';
+  readonly from: number;
+  readonly to: number;
+  readonly duration: number;
+  readonly easing: string;
+  readonly repeat: boolean;
+}
+interface KeyframesTrack extends TrackTiming {
+  readonly kind: 'keyframes';
+  readonly stops: readonly {
+    readonly at: number;
+    readonly value: number;
+    readonly easing?: string;
+  }[];
+  readonly duration: number;
+  readonly easing: string;
+  readonly repeat: boolean;
+}
+interface SpringTrack extends TrackTiming {
+  readonly kind: 'spring';
+  readonly from: number;
+  readonly to: number;
+  readonly velocity: number;
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly mass: number;
+  readonly restDelta: number;
+}
+declare function easingFromCss(css: string): UiEasing | null;
+declare function trackValueAt(track: AnimationTrack, now: number): {
+  readonly value: number;
+  readonly done: boolean;
+};
 interface UiColor {
   readonly r: number;
   readonly g: number;
@@ -8749,6 +8839,7 @@ declare abstract class UiAnimation<T> {
   snap(): void;
   cancel(): void;
   protected abstract get target(): T;
+  describe(): AnimationTrack | null;
   protected valuesEqual(a: T, b: T): boolean;
   private finish;
 }
@@ -8769,6 +8860,7 @@ declare class UiTween<T> extends UiAnimation<T> {
     done: boolean;
   };
   protected valuesEqual(a: T, b: T): boolean;
+  describe(): AnimationTrack | null;
 }
 interface UiKeyframeStop {
   readonly at: number;
@@ -8795,6 +8887,7 @@ declare class UiKeyframes extends UiAnimation<number> {
     value: number;
     done: boolean;
   };
+  describe(): AnimationTrack | null;
 }
 declare class UiSpring extends UiAnimation<number> {
   private position;
@@ -8811,6 +8904,7 @@ declare class UiSpring extends UiAnimation<number> {
   constructor(cell: AnimatedCell<number>, to: number, options: UiSpringOptions);
   get destination(): number;
   get currentVelocity(): number;
+  describe(): AnimationTrack | null;
   protected onBegin(): void;
   protected get target(): number;
   get totalMs(): number;
@@ -10180,6 +10274,43 @@ declare class LayoutEngine {
   private toNumber;
   private clamp;
 }
+type MotionLiftChannel = number | AnimationTrack;
+interface MotionLiftLayer {
+  readonly opacity: MotionLiftChannel;
+  readonly x: MotionLiftChannel;
+  readonly y: MotionLiftChannel;
+  readonly scaleX: MotionLiftChannel;
+  readonly scaleY: MotionLiftChannel;
+  readonly rotate: MotionLiftChannel;
+}
+interface MotionLift {
+  readonly pivotX: number;
+  readonly pivotY: number;
+  readonly layers: readonly MotionLiftLayer[];
+}
+declare function setMotionLift(node: UiNode, lift: MotionLift | null): boolean;
+declare function motionLiftOf(node: UiNode): MotionLift | undefined;
+interface LiftRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+interface SurfaceLiftUpdate {
+  readonly id: string;
+  readonly base: {
+    readonly a: number;
+    readonly d: number;
+    readonly e: number;
+    readonly f: number;
+  };
+  readonly opacity: number;
+  readonly box: LiftRect;
+  readonly extent: LiftRect;
+  readonly motion: MotionLift;
+  readonly bitmap?: ImageBitmap;
+  readonly color?: string;
+}
 type OverlayShape = {
   kind: 'fill';
   x: number;
@@ -10566,6 +10697,9 @@ interface SurfaceFrameUpdate {
   hovers?: SurfaceHoverUpdate[];
   gone?: string[];
   order?: string[];
+  lifts?: SurfaceLiftUpdate[];
+  liftsGone?: string[];
+  liftOrder?: string[];
 }
 declare function allowOwnSurface(node: UiNode, allow: boolean): boolean;
 declare function surfaceIdOf(node: UiNode): string | undefined;
@@ -10722,6 +10856,7 @@ declare class WebGPURenderer implements UiRenderer {
 export {
   allowOwnSurface,
   AnimatedCell,
+  AnimationTrack,
   assertTransitionMap,
   auto,
   AutoLength,
@@ -10775,6 +10910,7 @@ export {
   DrawStats,
   durationIn,
   easingCss,
+  easingFromCss,
   easingIn,
   easings,
   Edges,
@@ -10807,6 +10943,7 @@ export {
   isMinMaxTrack,
   isPercentLength,
   isShapeName,
+  KeyframesTrack,
   LABEL_PADDING_X,
   labelNode,
   labelOrigin,
@@ -10819,12 +10956,17 @@ export {
   LayoutResult,
   LayoutStateExplanation,
   LayoutStats,
+  LiftRect,
   lightColors,
   linear,
   linearGradient,
   MAX_GRADIENT_STOPS,
   minmax,
   MinMaxTrack,
+  MotionLift,
+  MotionLiftChannel,
+  MotionLiftLayer,
+  motionLiftOf,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -10883,6 +11025,7 @@ export {
   ScrollAnchor,
   SCROLLBAR_FADE_MS,
   SCROLLBAR_LINGER_MS,
+  setMotionLift,
   shapesEqual,
   Size,
   SizeDecision,
@@ -10891,6 +11034,7 @@ export {
   spring,
   springCurve,
   springIn,
+  SpringTrack,
   steps,
   SubtreeBounds,
   SurfaceBoxUpdate,
@@ -10900,6 +11044,7 @@ export {
   SurfaceHoverUpdate,
   surfaceIdOf,
   SurfaceLayerUpdate,
+  SurfaceLiftUpdate,
   SurfaceListUpdate,
   TextLine,
   TextLineRun,
@@ -10913,6 +11058,7 @@ export {
   tightenConstraints,
   TightenOptions,
   toward,
+  trackValueAt,
   transform,
   transformIsIdentity,
   transformsEqual,
@@ -10924,6 +11070,7 @@ export {
   turnStrips,
   turnsWithPerspective,
   tween,
+  TweenTrack,
   UI_SUBGRID_AXES,
   UiAlignment,
   UiAnimation,

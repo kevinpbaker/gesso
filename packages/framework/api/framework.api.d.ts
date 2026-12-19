@@ -1088,6 +1088,7 @@ import {
   SurfaceFrameUpdate,
   SurfaceHoverUpdate,
   SurfaceLayerUpdate,
+  SurfaceLiftUpdate,
   SurfaceListUpdate,
   TextMeasurer,
   TextMeasureRequest,
@@ -1311,6 +1312,9 @@ interface SurfaceShellUpdate {
   readonly hovers?: readonly SurfaceHoverUpdate[];
   readonly gone?: readonly string[];
   readonly order?: readonly string[];
+  readonly lifts?: readonly SurfaceLiftUpdate[];
+  readonly liftsGone?: readonly string[];
+  readonly liftOrder?: readonly string[];
   readonly inputSeq?: number;
   readonly covers?: readonly SurfaceCover[];
 }
@@ -1977,6 +1981,7 @@ declare class IslandService {
   get active(): boolean;
   attach(node: UiNode, spec: IslandSpec, props: unknown): IslandHandle;
   submitForm(name: string): void;
+  overlayLayers(): ReadonlySet<UiNode>;
   markLayer(node: UiNode, on: boolean): void;
   covers(source: IslandGeometrySource, viewport: IslandRect, surfaces?: ReadonlyMap<string, UiNode>): (IslandRect & {
     spares?: readonly string[];
@@ -3934,6 +3939,7 @@ declare class GessoRuntime {
   private readonly layoutNotifier;
   private readonly smoothScroller;
   private readonly scrollSurfaces;
+  private readonly motionLifts;
   private readonly scrollSnapper;
   private readonly holds;
   private visible;
