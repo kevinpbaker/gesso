@@ -5,12 +5,12 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Files } from './TreeExample';
+import { Catalogue } from './TreeExample';
 
-const SIZE = { width: 460, height: 320 };
+const SIZE = { width: 460, height: 340 };
 
 function tree(): Rendered {
-  return renderTest(createComponent(Files, {}), SIZE);
+  return renderTest(createComponent(Catalogue, {}), SIZE);
 }
 
 /** The rows the tree has now, in the order they are drawn. */
@@ -27,150 +27,127 @@ function chosen(ui: Rendered): string | undefined {
   return items(ui).find(record => record.states?.includes('selected'))?.label;
 }
 
+/** The line under the tree that describes the chosen row. */
+function line(ui: Rendered): string | undefined {
+  return ui.textOf().find(text => text.includes(': '));
+}
+
+const MUGS = ['Speckled mug', 'Fog mug', 'Moss mug', 'Tall latte mug', 'Espresso cup', 'Juniper mug'];
+
 /**
- * What the page claims: only the open part of the model has rows; a row
- * says how deep it is and where it sits among its siblings; expanding
- * and collapsing change which rows exist, whether they are driven from
- * a press, from a key or from a button; the arrow keys do what the
- * keyboard table says; and a node marked `disabled` is announced as
- * unavailable.
+ * What the Tree page claims of its example: only the open part of the
+ * model has rows; a row says how deep it is and where it sits among its
+ * siblings; a press and the buttons open and close branches; the chosen
+ * key survives a collapse; and the arrow keys do what the keyboard
+ * table says.
  */
 describe('the docs tree example', () => {
   it('renders the open part of the model, and says how deep each row is', () => {
     const ui = tree();
 
-    expect(ui.getByRole('tree')).toHaveSemantics({ role: 'tree', name: 'Project files' });
-    expect(labels(ui)).toEqual(['src', 'graph', 'layout', 'index.ts', 'docs', 'vendor']);
-    expect(items(ui).map(record => record.level)).toEqual([1, 2, 2, 2, 1, 1]);
+    expect(ui.getByRole('tree')).toHaveSemantics({ role: 'tree', name: 'Catalogue' });
+    expect(labels(ui)).toEqual(['Mugs', ...MUGS, 'Bowls', 'Plates', 'Planters', 'Glazes']);
+    expect(items(ui).map(record => record.level)).toEqual([1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1]);
     // Among siblings, as ARIA means it, rather than the row number.
-    expect(items(ui).map(record => record.posInSet)).toEqual([1, 1, 2, 3, 2, 3]);
-    expect(items(ui).map(record => record.setSize)).toEqual([3, 3, 3, 3, 3, 3]);
+    expect(items(ui)[7]).toMatchObject({ posInSet: 2, setSize: 5 });
+    expect(items(ui)[2]).toMatchObject({ posInSet: 2, setSize: 6 });
     // A branch says which way it is; a leaf says nothing about opening.
-    expect(items(ui)[0].states).toEqual(['expanded', 'selected']);
-    expect(items(ui)[1].states).toEqual(['collapsed']);
-    expect(items(ui)[3].states).toBeUndefined();
+    expect(items(ui)[0].states).toEqual(['expanded']);
+    expect(items(ui)[7].states).toEqual(['collapsed']);
+    expect(items(ui)[1].states).toBeUndefined();
   });
 
-  it('announces a node marked disabled as unavailable rather than hiding it', () => {
+  it('opens and closes a branch from a press, and describes the chosen row', () => {
     const ui = tree();
 
-    expect(ui.getByRole('treeitem', { name: 'vendor', disabled: true })).toBeTruthy();
-    expect(ui.getAllByRole('treeitem', { disabled: true })).toHaveLength(1);
-  });
-
-  it('opens and closes a branch from a press, and reports the new set', () => {
-    const ui = tree();
-
-    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'docs' }));
+    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'Bowls' }));
     ui.frame();
-    expect(labels(ui)).toEqual(['src', 'graph', 'layout', 'index.ts', 'docs', 'guide.md', 'vendor']);
-    expect(chosen(ui)).toBe('docs');
-    expect(ui.textOf()).toContain('2 branches open. Chosen: docs');
+    expect(labels(ui).slice(7, 13)).toEqual([
+      'Bowls',
+      'Fog bowl',
+      'Noodle bowl',
+      'Cereal bowl',
+      'Serving bowl',
+      'Speckled bowl'
+    ]);
+    expect(chosen(ui)).toBe('Bowls');
+    expect(line(ui)).toBe('Bowls: 5 products');
 
-    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'docs' }));
+    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'Fog bowl' }));
     ui.frame();
-    expect(labels(ui)).toEqual(['src', 'graph', 'layout', 'index.ts', 'docs', 'vendor']);
-    expect(ui.textOf()).toContain('1 branches open. Chosen: docs');
+    expect(line(ui)).toBe('Fog bowl: $42.00, 39 in stock');
+
+    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'Bowls' }));
+    ui.frame();
+    expect(labels(ui)).not.toContain('Fog bowl');
   });
 
   it('expands and collapses everything from a button, because the app owns the set', () => {
     const ui = tree();
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Expand all' }));
-    ui.frame();
-    expect(labels(ui)).toEqual([
-      'src',
-      'graph',
-      'UiNode.ts',
-      'UiProperty.ts',
-      'layout',
-      'LayoutEngine.ts',
-      'index.ts',
-      'docs',
-      'guide.md',
-      'vendor'
-    ]);
-    // Three levels deep, and the row says so.
-    expect(items(ui)[2].level).toBe(3);
-
     ui.fireEvent.click(ui.getByRole('button', { name: 'Collapse all' }));
     ui.frame();
-    expect(labels(ui)).toEqual(['src', 'docs', 'vendor']);
-    expect(ui.textOf()).toContain('0 branches open. Chosen: src');
+    expect(labels(ui)).toEqual(['Mugs', 'Bowls', 'Plates', 'Planters', 'Glazes']);
+
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Expand all' }));
+    ui.frame();
+    expect(labels(ui).slice(0, 3)).toEqual(['Mugs', 'Speckled mug', 'Fog mug']);
+    expect(items(ui).every(record => record.states?.includes('collapsed') !== true)).toBe(true);
   });
 
   it('keeps a chosen key whose row was collapsed away, and starts again from the top', () => {
     const ui = tree();
     ui.fireEvent.focus(ui.getByRole('tree'));
     ui.frame();
-    ui.fireEvent.press('ArrowRight');
-    ui.fireEvent.press('ArrowRight');
+    ui.fireEvent.press('ArrowDown');
     ui.fireEvent.press('ArrowRight');
     ui.frame();
-    expect(chosen(ui)).toBe('UiNode.ts');
+    expect(chosen(ui)).toBe('Speckled mug');
 
     ui.fireEvent.click(ui.getByRole('button', { name: 'Collapse all' }));
     ui.frame();
     // The key is still the chosen one, and no visible row answers to it.
-    expect(ui.textOf()).toContain('0 branches open. Chosen: UiNode.ts');
+    expect(line(ui)).toMatch(/^Speckled mug: /);
     expect(chosen(ui)).toBeUndefined();
 
-    // So the next arrow has nowhere to step from and takes the first row.
     ui.fireEvent.press('ArrowDown');
     ui.frame();
-    expect(chosen(ui)).toBe('src');
+    expect(chosen(ui)).toBe('Mugs');
   });
 
   it('walks and opens with the keys the keyboard table lists', () => {
     const ui = tree();
     ui.fireEvent.focus(ui.getByRole('tree'));
     ui.frame();
+    const press = (key: string): void => {
+      ui.fireEvent.press(key);
+      ui.frame();
+    };
 
-    // src is open already, so Right steps into it rather than opening it.
-    ui.fireEvent.press('ArrowRight');
-    ui.frame();
-    expect(chosen(ui)).toBe('graph');
+    press('ArrowDown');
+    expect(chosen(ui)).toBe('Mugs');
+    // Mugs is open already, so Right steps into it rather than opening it.
+    press('ArrowRight');
+    expect(chosen(ui)).toBe('Speckled mug');
+    // From a leaf, Left steps out to the parent; on an open branch it closes it.
+    press('ArrowLeft');
+    expect(chosen(ui)).toBe('Mugs');
+    press('ArrowLeft');
+    expect(labels(ui)).not.toContain('Speckled mug');
 
-    // graph is closed, so Right opens it, and Right again steps in.
-    ui.fireEvent.press('ArrowRight');
-    ui.frame();
-    expect(labels(ui)).toContain('UiNode.ts');
-    ui.fireEvent.press('ArrowRight');
-    ui.frame();
-    expect(chosen(ui)).toBe('UiNode.ts');
+    press('ArrowDown');
+    expect(chosen(ui)).toBe('Bowls');
+    press('ArrowRight');
+    expect(labels(ui)).toContain('Fog bowl');
+    press('ArrowUp');
+    expect(chosen(ui)).toBe('Mugs');
 
-    // From a leaf, Left steps out to the parent; on an open branch it
-    // closes it.
-    ui.fireEvent.press('ArrowLeft');
-    ui.frame();
-    expect(chosen(ui)).toBe('graph');
-    ui.fireEvent.press('ArrowLeft');
-    ui.frame();
-    expect(chosen(ui)).toBe('graph');
-    expect(labels(ui)).not.toContain('UiNode.ts');
-
-    ui.fireEvent.press('ArrowDown');
-    ui.frame();
-    expect(chosen(ui)).toBe('layout');
-    ui.fireEvent.press('ArrowUp');
-    ui.frame();
-    expect(chosen(ui)).toBe('graph');
-
-    // End stops on the last row that can be chosen: vendor, after it,
-    // is disabled, and the keys step over a disabled row.
-    ui.fireEvent.press('End');
-    ui.frame();
-    expect(chosen(ui)).toBe('docs');
-    // Clamped rather than wrapped, and never onto vendor.
-    ui.fireEvent.press('ArrowDown');
-    ui.frame();
-    expect(chosen(ui)).toBe('docs');
-    ui.fireEvent.press('Home');
-    ui.frame();
-    expect(chosen(ui)).toBe('src');
-
-    ui.fireEvent.press('Enter');
-    ui.frame();
-    expect(ui.textOf()).toContain('Enter opened: src');
+    press('End');
+    expect(chosen(ui)).toBe('Glazes');
+    // Clamped rather than wrapped.
+    press('ArrowDown');
+    expect(chosen(ui)).toBe('Glazes');
+    press('Home');
+    expect(chosen(ui)).toBe('Mugs');
   });
 });

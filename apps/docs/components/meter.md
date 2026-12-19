@@ -1,252 +1,141 @@
 ---
-description: 'Meter: a measurement inside a known range, its three bands, and why it is not a progress bar.'
+description: 'Meter: a measurement inside a known range, with good, middling and poor bands, its props and what a screen reader hears.'
 ---
 
 # Meter
 
-A measurement inside a known range, which is simply true right now.
-Disk 82% full. A password's strength. How much of a budget is spent,
-how much charge is left, how many of the seats in a plan are taken. A
-meter is a read-out: it says where a quantity sits between two ends,
-and it says nothing at all about where it is going.
+`Meter` shows where a measurement sits inside a known range, right now:
+mugs left on the shelf, how much of a budget is spent, seats booked in
+a class. It is a read-out, not a task. A reading can go down again
+without anything going wrong, and it never reaches an end and stops.
+Give it `low`, `high` and `optimum`, and it colours itself good,
+middling or poor.
 
-## Why this is not a progress bar
-
-[ProgressBar](/components/progress-bar) reports how far along a task
-is. That is a claim about _time_. It starts empty, it fills, it ends,
-and every pixel of it implies that the thing it describes is under way
-and will finish. That is why it has an indeterminate form, because
-"going, size unknown" is a sensible thing for a task to be, and why
-ARIA lets it drop its value while it is `busy`.
-
-A meter has no indeterminate form, because "a measurement, but we do
-not know it" is not a reading, it is an absence. It never reaches an
-end and stops. A disk that is 82% full is not 82% of the way through
-being a disk, and a password that scores 3 out of 5 is not three
-fifths finished. Drawing a measurement with a progress bar tells the
-reader that something is happening, which is the one thing that is not.
-
-So: **a task with a size is a
-[ProgressBar](/components/progress-bar)**. **A quantity with a range is
-a Meter.** If the number could go down again without anything having
-gone wrong, it is a meter. If the reader is setting the number rather
-than reading it, it is a [Slider](/components/slider), which looks
-similar and is a different thing entirely.
-
-<LiveExample id="meter" height="360" />
+<LiveExample id="meter" height="300" />
 
 <<< @/src/examples/MeterExample.tsx#meter
 
-The disk points one way and the password points the other. "Copy the
-photos" adds 120 GB in one go, which walks the disk out of the good
-band, through the middle one and into the poor one, and the example
-writes no conditional about colour to make that happen. Typing into the
-password field walks the other meter up the same three bands in the
-opposite order.
+Press "Wholesale order of 12" twice and the mug stock walks from the
+good band, through the middle one and into the poor one. Press "Book a
+courier pickup" and the budget walks the same three bands the other
+way, because less spent is better. The example writes no colour logic.
 
-## Props
+## Meter or ProgressBar
 
-| Prop        | Type                        | Default    | What it does                                                             |
-| ----------- | --------------------------- | ---------- | ------------------------------------------------------------------------ |
-| `value`     | `number`                    | required   | Where the needle is. The fill clamps into the range; the number does not |
-| `min`       | `number`                    | `0`        | The bottom of the range                                                  |
-| `max`       | `number`                    | `1`        | The top of it                                                            |
-| `label`     | `string`                    | none       | The name read with the figure                                            |
-| `low`       | `number`                    | `min`      | The bottom band's edge, in the same units as `value`                     |
-| `high`      | `number`                    | `max`      | The top band's edge                                                      |
-| `optimum`   | `'low' \| 'high'`           | `'high'`   | Which end of the range is the good end                                   |
-| `showValue` | `boolean`                   | `false`    | Draws the reading beside the bar. Read once                              |
-| `format`    | `(value: number) => string` | percentage | How the reading is written                                               |
+A [ProgressBar](/components/progress-bar) reports how far along a task
+is: it starts empty, fills and ends, and every pixel of it says that
+something is under way. A meter says only where a quantity sits. A
+shelf that holds 33 mugs of 60 is not 55% of the way through anything.
 
-Every prop takes a plain value or an Observable of one, and the layout
-props on [the library page](/components/) apply here too. The meter has
-no width of its own: the bar fills what it is given, so pass a `width`
-or a `flex`. The fill grows from where the track starts, so under a
-right-to-left reading it fills from the right, the way the line reads.
+So a task with a size is a ProgressBar, and a quantity with a range is
+a Meter. If the reader sets the number rather than reads it, use a
+[Slider](/components/slider).
 
-`value` is the only required prop, which is the difference from a
-progress bar in the type system as well as on the page. There is no
-meter with no value.
+## The props that matter
 
-`format` is a function prop, so it is compared by identity, the rule
-[the library page](/components/) states for functions and Observables
-among a component's props. One written fresh at the call site is a new
-function on every render. Declare it at module scope, as the example
-does, or hold it in a cell.
+| Prop        | Type                        | Default    | What it does                                                        |
+| ----------- | --------------------------- | ---------- | ------------------------------------------------------------------- |
+| `value`     | `number`                    | required   | The reading. There is no meter without one.                         |
+| `min`       | `number`                    | `0`        | The bottom of the range.                                            |
+| `max`       | `number`                    | `1`        | The top of the range.                                               |
+| `label`     | `string`                    | none       | The meter's name. Always give one.                                  |
+| `low`       | `number`                    | `min`      | The edge of the bottom band, in the units of `value`.               |
+| `high`      | `number`                    | `max`      | The edge of the top band.                                           |
+| `optimum`   | `'low' \| 'high'`           | `'high'`   | Which end of the range is the good end.                             |
+| `showValue` | `boolean`                   | `false`    | Draw the reading beside the bar. Read once.                         |
+| `format`    | `(value: number) => string` | percentage | How the reading is written, for the screen and for a screen reader. |
 
-`showValue` is read once, when the meter is built, because it decides
-the meter's shape rather than a value inside it, the same rule
-[Badge](/components/badge) applies to `dot`. Binding it to `visible`
-would not do the job: `visible` is paint-only, so a hidden reading
-would go on holding its width and its gap. A meter that has to gain or
-lose its reading changes its `key`.
+`Meter` also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`. It has no width of its own, so give it a `width`
+or a `flex`.
 
-There are no colour props, and there will not be any. Restyling a meter
-is a theme provider around it.
+Every prop but `showValue` follows a bound value. `showValue` decides
+the meter's shape, so to add or remove the reading give the meter a new
+`key`.
+
+`format` is a function, and functions are compared by identity. One
+written inside the component is a new function on every build, so
+declare it at module scope, as the example does.
+
+There are no colour props. To change the colours, put a theme around
+the meter; see [Themes and the environment](/appearance/themes-and-the-environment).
 
 ## The bands
 
-`low`, `high` and `optimum` are the reason this component exists rather
-than being a rounded box with a fill in it. Without them, every caller
-writes the same conditional, "is this reading good?", at their own call
-site, each of them slightly differently.
+| `optimum` | Good (`controlAccent`) | Middling (`textMuted`) | Poor (`danger`)    |
+| --------- | ---------------------- | ---------------------- | ------------------ |
+| `'high'`  | at or above `high`     | between the two        | at or below `low`  |
+| `'low'`   | at or below `low`      | between the two        | at or above `high` |
 
-| `optimum` | Good               | Middling        | Poor               |
-| --------- | ------------------ | --------------- | ------------------ |
-| `'high'`  | at or above `high` | between the two | at or below `low`  |
-| `'low'`   | at or below `low`  | between the two | at or above `high` |
+`'high'` suits stock, seats or battery charge. `'low'` suits a budget
+spent or a disk filled.
 
-`'high'` is the default and is the ordinary direction: password
-strength, battery charge, a test suite's coverage. `'low'` is the disk
-case, where 5% full is fine and 95% full is not.
+An edge you do not give sits at the end of the range. Give neither
+edge and the bands are off: the bar is `controlAccent`, because you
+have said nothing about what a good reading is. Poor is tested before
+good, so edges given the wrong way round still give one answer.
 
-An edge that is not given sits at the end of the range it bounds, so
-`high` on its own means "everything below `high` is the bottom of the
-scale". Giving **neither** edge turns the bands off and the bar is
-`controlAccent`: a caller who named no edges has told the component
-nothing about what a good reading is, and painting one of three tones
-on a guess would be worse than painting none.
+The middle band is `textMuted` because the palette has no warning
+colour. Muted ink is legible on the track in both stock palettes and
+claims nothing, which is what a middling reading says.
 
-`poor` is tested before `good`, so a caller who crosses the two edges
-gets a deterministic answer rather than a band that depends on which
-branch happens to be written first.
+## Clamping and odd ranges
 
-### The three tones
+A `value` outside the range clamps the fill, because a fill wider than
+its track would be a false picture. It does not clamp the reported
+value or the band, because that would be a false number: 140% of a
+quota is poorer than 100%, not the same.
 
-| Band     | Token           |
-| -------- | --------------- |
-| good     | `controlAccent` |
-| middling | `textMuted`     |
-| poor     | `danger`        |
+`max <= min` draws an empty bar and reports the range as given. Ranges
+often come from data, such as a class with no seats set yet, so a
+meter shows the odd range instead of throwing.
 
-The two ends are the tokens the library already uses for those two
-claims. `controlAccent` is the fill of a control that is on, and it is
-what [ProgressBar](/components/progress-bar) and
-[Slider](/components/slider) already fill a track with. `danger` is
-what a control's border turns when it is invalid, and what a `danger`
-[Badge](/components/badge) is painted in.
+## Behaviour
 
-The middle one had no obvious token, because the palette has no
-`warning` and one component is not a good enough reason to add one. A
-token exists so that several components agree about a colour, and a
-name with a single caller is a colour prop with extra steps. Of what is
-actually in the palette, `placeholder` is within a few percent of
-`controlBackground` in both stock palettes, so a middling bar would
-read as an empty one, and `secondary` is an accent that means
-"notable", which is a louder claim than a middling reading makes.
-`textMuted` is the ink the theme already writes de-emphasised text in:
-present, legible against the track in both palettes, and endorsing
-nothing. That is exactly what the middle band says, and a theme that
-adjusts its muted ink adjusts this with it.
+### What a screen reader hears
 
-Every value in that table is a palette name resolved at paint against
-the inherited theme, the mechanism [themes and the
-environment](/appearance/themes-and-the-environment) describes.
+| What   | Value                                                    |
+| ------ | -------------------------------------------------------- |
+| Role   | `progressbar`                                            |
+| Name   | `label`, or the drawn reading when there is no label     |
+| Value  | `valueNow` is the raw `value`; `valueMin` and `valueMax` |
+| Text   | `valueText`: what `format` returns                       |
+| States | None                                                     |
 
-## Clamping, and a range that is not one
+The role is `progressbar` because Gesso's roles have no `meter`, and
+`progressbar` is the one range role that is not a control. Some screen
+readers say "progress" for it. A good `label` and `format` say what the
+reading is, so the reader does not have to guess.
 
-A `value` outside `min`..`max` clamps the **fill**, because a fill
-wider than its track would be a lie about the picture. It does not
-clamp the **reported** value, because that would be a lie about the
-number. That is the same split
-[ProgressBar](/components/progress-bar) makes, for the same reason, so
-the two components report a value the same way.
+`format`'s answer goes in `valueText`, which a screen reader reads in
+place of the number: "33 left", not "33". It is there whether or not
+`showValue` draws it. The drawn reading has no record of its own,
+because a `progressbar`'s children are presentational.
 
-The band is read from the raw value too. 140% of a quota is more poor
-than 100% of it, not less, and clamping first would wrap a blown quota
-back into the good band at exactly the moment it stopped being good.
+The band is paint only. To have "running low" heard, say it in
+`format`.
 
-`max <= min` draws an empty bar rather than throwing. It is a caller
-error in the sense that nothing sensible can be drawn, but a meter's
-range usually comes from data: a quota that has not been set, a plan
-with no seats yet, a file of zero bytes. The degenerate case arrives at
-runtime from a server rather than from a typo in the source. An empty
-bar beside an honest `valueMin` and `valueMax` lets the reader see that
-the range is the thing that is wrong; a thrown error takes the screen
-down over one read-out.
+Without a `label`, the name falls back to the drawn reading, or to
+nothing when `showValue` is off. "33 left" is not a name, so pass a
+label.
 
-## The reading, and where it goes
+### Keyboard and focus
 
-`format` writes the reading. The default writes a percentage of the
-range, rounded, and unclamped so that it agrees with the value beside
-it. A range with no span has no percentage in it to report, so the
-default falls back to the bare number there.
+A meter takes no input and is not a tab stop.
 
-The formatted string is what an assistive technology hears, and it
-lives in `valueText`, which is ARIA's `aria-valuetext` and means
-precisely "read this instead of the number". "0.82" is not a reading
-anybody can act on.
+### At a small width
 
-The three alternatives each lose something:
+The bar shrinks and the drawn reading does not: it keeps its width and
+does not wrap. At 340 px keep the reading short, as "33 left" is, or
+put a longer one in the text above the bar and leave `showValue` off.
 
-- **`label`** is the meter's _name_. Putting the reading there would
-  either throw away "Disk used" or make every caller concatenate the
-  two, and a name that changes as the value changes is not a name.
-- **A `description`** is supplementary. It is announced after the
-  value, and sometimes not at all.
-- **A drawn text node** cannot carry it, because `progressbar` is one
-  of the roles whose children are presentational. The semantics tree
-  claims everything under the meter's root, so the reading beside the
-  bar has no record of its own and is never announced.
+## When to use something else
 
-`valueText` is the only one of the four that is announced whether or
-not `showValue` drew anything, which is why the reading is computed
-even when it is not drawn.
-
-The band itself is paint and nothing announces it. A caller who wants
-"82%, running low" heard has a `format` to say it in, and a component
-that invented an `invalid` state out of a colour would be claiming
-something the caller never said.
-
-## Keyboard
-
-None. A meter reports and takes no input. A control that lets the
-reader choose a value in a range is a [Slider](/components/slider).
-
-## Semantics
-
-| What   | Value                                                              |
-| ------ | ------------------------------------------------------------------ |
-| Role   | `progressbar`, on the meter's root                                 |
-| Name   | `label`, falling back to the drawn reading when none was given     |
-| Value  | `valueNow` is the raw `value`; `valueMin` and `valueMax` as passed |
-| Text   | `valueText`, which is `format`'s answer                            |
-| States | none                                                               |
-
-`progressbar` is a narrowing, and the page says so rather than
-pretending otherwise. `UiRole` has no `meter`, and `progressbar` is its
-only numeric-range role that is not a control. It is still the honest
-choice: the record carries `valueNow`, `valueMin`, `valueMax` and
-`valueText`, which is the whole of what a meter has to say, and the
-alternative is declaring nothing and being unreachable. What it costs
-is the word "progress" in some readers' announcements, and a `label`
-and a `valueText` that say what the reading actually is are what pay
-for it.
-
-Pass a `label`. Given none, the meter's name falls back to whatever
-text is drawn inside it, which is the reading when `showValue` is on
-and nothing at all when it is off, and "82%" is not a name.
-
-## What this page was checked against
-
-`Meter.spec.ts` mounts the component with `gesso-testing` and asserts
-that it reports the measurement in the units it was given rather than a
-fraction, that the fill clamps at both ends while the reported number
-does not, that the fill is a percentage of the track so it follows a
-resize, that a meter with no edges is one accent band, that the three
-bands read upwards for `optimum: 'high'` and downwards for
-`optimum: 'low'`, that the band is taken from the raw value, that a
-missing edge sits at the end of the range it bounds, that a degenerate
-range draws empty and still reports the range it was handed, that the
-reading reaches `valueText` whether or not it is drawn, that a drawn
-reading has no record of its own because a `progressbar` claims its
-children, that the default reading is a percentage and falls back to
-the bare number for a range with no span, and that `rootModifiers`
-reaches the element the meter is. `MeterExample.spec.ts` asserts what
-the example above claims, by role and name.
+- Work with a size: [ProgressBar](/components/progress-bar).
+- The reader picks the value: [Slider](/components/slider).
+- A count with no range: [Badge](/components/badge).
 
 ## Next
 
-[ProgressBar](/components/progress-bar) is the one for a task with a
-size, and [Slider](/components/slider) is the one for a value the
-reader is choosing rather than reading.
+[Skeleton](/components/skeleton) holds the shape of content that has
+not loaded yet.

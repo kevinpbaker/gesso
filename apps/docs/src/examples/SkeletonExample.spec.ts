@@ -4,23 +4,26 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { LoadingList } from './SkeletonExample';
+import { TeamList } from './SkeletonExample';
 
 /**
- * The page claims three things about this example: that a row's box is
- * the same whether it holds a track or a stand-in, so nothing moves
- * when the list arrives; that the whole list says it is loading once
- * rather than once per bar; and that the button puts it back into the
- * wait.
+ * The Skeleton page claims: a stand-in row has the real row's box, so
+ * nothing under the list moves when the team arrives; the list says it
+ * is loading once, not once per bar; and reloading brings the
+ * stand-ins back.
  *
- * Fake timers, because the arrival is a `setTimeout`: time has to pass
- * before there is anything else to draw.
+ * Fake timers, because the arrival is a `setTimeout`.
  */
-const mount = () => renderTest(createComponent(LoadingList, {}), { width: 720, height: 380 });
+const mount = () => renderTest(createComponent(TeamList, {}), { width: 340, height: 480 });
 
-/** Every grey stand-in in the tree, in document order. */
+/** Every grey stand-in in the tree. */
 const greyBlocks = (ui: ReturnType<typeof mount>) =>
   ui.allNodes().filter(node => node.properties.get('backgroundColor') === 'placeholder');
+
+const arrive = (ui: ReturnType<typeof mount>) => {
+  vi.advanceTimersByTime(2400);
+  ui.frame(2400);
+};
 
 describe('the docs skeleton example', () => {
   beforeEach(() => {
@@ -31,18 +34,14 @@ describe('the docs skeleton example', () => {
     vi.useRealTimers();
   });
 
-  it('holds each row at the same box before and after the tracks arrive', () => {
+  it('keeps what is under the list in place when the team arrives', () => {
     const ui = mount();
-    const caption = ui.getByText('Waiting, holding the places.');
-    const waiting = ui.getLayout(caption);
+    const waiting = ui.getLayout(ui.getByRole('button', { name: 'Invite a teammate' }));
 
-    vi.advanceTimersByTime(2400);
-    ui.frame(2400);
+    arrive(ui);
 
-    // The point of the component, measured: the rows are the same
-    // height either way, so the text under them is where it was.
-    expect(ui.getByText('Selected Ambient Works')).toBeTruthy();
-    const arrived = ui.getLayout(ui.getByText('Three tracks, and nothing moved.'));
+    expect(ui.getByText('Marisol Vega')).toBeTruthy();
+    const arrived = ui.getLayout(ui.getByRole('button', { name: 'Invite a teammate' }));
     expect(arrived.y).toBe(waiting.y);
     expect(arrived.height).toBe(waiting.height);
   });
@@ -50,36 +49,34 @@ describe('the docs skeleton example', () => {
   it('says it is loading once for the list, not once per bar', () => {
     const ui = mount();
 
-    // Seven stand-ins are in the list while it waits, and one status
-    // covers all of them; the two panels above are silenced outright.
-    expect(greyBlocks(ui).length).toBeGreaterThan(7);
+    expect(greyBlocks(ui).length).toBeGreaterThan(6);
     expect(ui.getAllByRole('status')).toHaveLength(1);
-    expect(ui.getByRole('status')).toHaveSemantics({ name: 'Loading tracks', states: ['busy'] });
+    expect(ui.getByRole('status')).toHaveSemantics({ name: 'Loading the team', states: ['busy'] });
   });
 
-  it('drops the busy status once the tracks are there', () => {
+  it('drops the status and the stand-ins once the team is there', () => {
     const ui = mount();
+    const waiting = greyBlocks(ui).length;
 
-    vi.advanceTimersByTime(2400);
-    ui.frame(2400);
+    arrive(ui);
 
     expect(ui.queryByRole('status')).toBeNull();
-    expect(ui.getByText('Music for Airports')).toBeTruthy();
+    // An initials avatar shares the stand-ins' ground, so the count
+    // falls to one avatar per row rather than to zero.
+    expect(greyBlocks(ui).length).toBeLessThan(waiting);
+    expect(ui.getByText('Luca Bianchi')).toBeTruthy();
   });
 
-  it('goes back to the stand-ins when the list is loaded again', () => {
+  it('goes back to the stand-ins on reload', () => {
     const ui = mount();
-    vi.advanceTimersByTime(2400);
-    ui.frame(2400);
-    const loadedBlocks = greyBlocks(ui).length;
+    arrive(ui);
+    const loaded = greyBlocks(ui).length;
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Load again' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Reload' }));
     ui.frame();
 
-    // The two captioned panels never stop standing in, so "loaded" is
-    // not zero grey blocks; waiting is strictly more of them.
-    expect(greyBlocks(ui).length).toBeGreaterThan(loadedBlocks);
-    expect(ui.getByRole('status')).toHaveSemantics({ name: 'Loading tracks' });
-    expect(ui.queryByText('Substrata')).toBeNull();
+    expect(greyBlocks(ui).length).toBeGreaterThan(loaded);
+    expect(ui.getByRole('status')).toHaveSemantics({ name: 'Loading the team' });
+    expect(ui.queryByText('Kenji Arai')).toBeNull();
   });
 });

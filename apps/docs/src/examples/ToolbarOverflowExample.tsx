@@ -1,14 +1,12 @@
-import { map } from 'rxjs/operators';
-
-import type { UiChild } from 'gesso-core';
-import { Icon, Slider, Toolbar, type ToolbarItem } from 'gesso-components';
-import { createComponent, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { percent, type UiChild } from 'gesso-core';
+import { Icon, Toolbar, type ToolbarItem } from 'gesso-components';
+import { computed, createComponent, internalState } from 'gesso-framework';
 
 /**
- * A drawing program's tools on a `Toolbar` given `items`: icons with
- * their shortcut in the corner and in the tooltip, one tab stop the
- * arrows walk, and the tools that do not fit folded into ⋯. Drag the
- * slider to narrow it.
+ * A drawing program's tools on a `Toolbar` given `items`, floating over
+ * the drawing. The palette is held to 220 px, so the tools that do not
+ * fit fold into ⋯; each button shows its shortcut in the corner and in
+ * its tooltip, and the arrows walk them from one tab stop.
  */
 
 const PATHS: Record<string, string> = {
@@ -36,32 +34,26 @@ function icon(value: string): () => UiChild {
   return () => createComponent(Icon, { path: PATHS[value], size: 18, style: 'stroke', strokeWidth: 1.6 });
 }
 
-export function DrawingTools(_inputs: Inputs<object>, _ctx: ComponentContext): UiChild {
+/** How wide the floating palette may grow before its tools fold. */
+export const PALETTE_WIDTH = 220;
+
+export function DrawingTools(): UiChild {
   const tool = internalState('choose');
-  const width = internalState(320);
   // `pressed` follows the chosen tool; the toolbar rebuilds nothing for
   // it, so focus stays on the button that was pressed.
-  const items = tool.pipe(
-    map(chosen => TOOLS.map(item => ({ ...item, icon: icon(item.value), pressed: item.value === chosen })))
+  const items = computed(() =>
+    TOOLS.map(item => ({ ...item, icon: icon(item.value), pressed: item.value === tool.value }))
   );
   return (
-    <column gap={16} padding={16}>
+    <box padding={16} width={percent(100)} height={percent(100)} backgroundColor="background">
       <Toolbar
         label="Drawing tools"
         items={items}
-        maxWidth={width}
-        shortcutBadges={true}
-        onSelect={(value: string) => (tool.value = value)}
+        maxWidth={PALETTE_WIDTH}
+        shortcutBadges
+        onSelect={value => (tool.value = value)}
       />
-      <text text={tool.pipe(map(chosen => `Tool: ${chosen}`))} color="textMuted" />
-      <Slider
-        label="Toolbar width"
-        min={80}
-        max={320}
-        value={width}
-        onChange={(next: number) => (width.value = next)}
-      />
-    </column>
+    </box>
   );
 }
 // #endregion items

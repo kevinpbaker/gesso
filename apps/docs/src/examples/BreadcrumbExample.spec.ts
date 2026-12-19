@@ -5,13 +5,13 @@ import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 import type { UiNode } from 'gesso-core';
 
-import { Trail } from './BreadcrumbExample';
+import { CatalogueTrail } from './BreadcrumbExample';
 
-const mount = () => renderTest(createComponent(Trail, {}), { width: 720, height: 300 });
+const mount = () => renderTest(createComponent(CatalogueTrail, {}), { width: 720, height: 300 });
 
 type Ui = ReturnType<typeof mount>;
 
-/** The crumbs of one of the two trails, by the landmark that holds them. */
+/** The crumbs of a trail, by the landmark that holds them. */
 function crumbsOf(ui: Ui, landmark: string): string[] {
   const nav = ui.getByRole('navigation', { name: landmark });
   return ui
@@ -44,84 +44,84 @@ function within(ancestor: UiNode, node: UiNode): boolean {
   return false;
 }
 
+const NAV = 'Catalogue';
+
 /**
- * The page claims four things about `Breadcrumb`: that the last crumb
- * is not a link and takes no tab stop, that following a crumb cuts the
- * trail back to it, that a long trail folds its middle into one named
- * button, and that pressing the button unfolds the trail in place and
- * keeps the keyboard inside it. Each is a test here, reached the way
- * an assistive technology reaches it.
+ * What the Breadcrumb page claims of its example: the last crumb is not
+ * a link and takes no tab stop, following a crumb cuts the trail back
+ * to it, a trail longer than `maxItems` folds its middle into one named
+ * button, and pressing the button unfolds the trail in place and keeps
+ * the keyboard inside it.
  */
 describe('the docs breadcrumb example', () => {
-  it('draws a named landmark for each trail, holding a list of crumbs', () => {
+  it('draws a named landmark holding a list of crumbs', () => {
     const ui = mount();
 
-    expect(ui.getByRole('navigation', { name: 'Where you are' })).toBeTruthy();
-    expect(ui.getByRole('navigation', { name: 'Repository path' })).toBeTruthy();
-    expect(crumbsOf(ui, 'Where you are')).toEqual(['Home', 'Projects', 'Gesso', 'Components', 'Breadcrumb']);
+    expect(ui.getByRole('navigation', { name: NAV })).toBeTruthy();
+    expect(crumbsOf(ui, NAV)).toEqual(['Juniper', 'Products', 'Bowls']);
   });
 
   it('leaves the page you are on out of the links', () => {
     const ui = mount();
 
-    expect(linksOf(ui, 'Where you are')).toEqual(['Home', 'Projects', 'Gesso', 'Components']);
-    expect(ui.queryByRole('link', { name: 'Breadcrumb' })).toBeNull();
-    // Read, and read as content: the listitem holding it is named by
-    // the words it draws.
-    expect(ui.getByRole('listitem', { name: 'Breadcrumb' })).toBeTruthy();
+    expect(linksOf(ui, NAV)).toEqual(['Juniper', 'Products']);
+    expect(ui.queryByRole('link', { name: 'Bowls' })).toBeNull();
+    // Read as content: the listitem holding it is named by the words it draws.
+    expect(ui.getByRole('listitem', { name: 'Bowls' })).toBeTruthy();
   });
 
   it('cuts the trail back to the crumb that was followed', () => {
     const ui = mount();
 
-    ui.fireEvent.click(ui.getByRole('link', { name: 'Projects' }));
+    ui.fireEvent.click(ui.getByRole('link', { name: 'Products' }));
     ui.frame();
 
-    expect(crumbsOf(ui, 'Where you are')).toEqual(['Home', 'Projects']);
-    // The crumb that was followed is where you are now, so it has
-    // stopped being a link.
-    expect(linksOf(ui, 'Where you are')).toEqual(['Home']);
-    expect(ui.getByText('You are on Projects.')).toBeTruthy();
-
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Go deeper' }));
-    ui.frame();
-    expect(crumbsOf(ui, 'Where you are')).toEqual(['Home', 'Projects', 'Gesso']);
-    expect(linksOf(ui, 'Where you are')).toEqual(['Home', 'Projects']);
+    expect(crumbsOf(ui, NAV)).toEqual(['Juniper', 'Products']);
+    expect(linksOf(ui, NAV)).toEqual(['Juniper']);
+    expect(ui.getByRole('button', { name: 'Planters' })).toBeTruthy();
   });
 
   it('answers the keyboard on the crumb that has focus', () => {
     const ui = mount();
 
-    ui.fireEvent.focus(ui.getByRole('link', { name: 'Gesso' }));
+    ui.fireEvent.focus(ui.getByRole('link', { name: 'Juniper' }));
     ui.fireEvent.press('Enter');
     ui.frame();
 
-    expect(crumbsOf(ui, 'Where you are')).toEqual(['Home', 'Projects', 'Gesso']);
+    expect(crumbsOf(ui, NAV)).toEqual(['Juniper']);
   });
 
-  it('folds the long path into one crumb named for what it hides', () => {
+  it('folds a trail four deep into one crumb named for what it hides', () => {
     const ui = mount();
 
-    expect(crumbsOf(ui, 'Repository path')).toEqual(['gesso', '', 'Breadcrumb.ts']);
-    const fold = ui.getByRole('button', { name: 'Show 3 hidden steps' });
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Fog bowl' }));
+    ui.frame();
+
+    expect(crumbsOf(ui, NAV)).toEqual(['Juniper', '', 'Fog bowl']);
+    const fold = ui.getByRole('button', { name: 'Show 2 hidden steps' });
     expect(ui.getSemantics(fold).states).toEqual(['collapsed']);
-    expect(ui.queryByText('packages')).toBeNull();
+    expect(ui.getByText('$42.00, 39 in stock')).toBeTruthy();
   });
 
-  it('unfolds the path in place and keeps the keyboard inside it', () => {
+  it('unfolds the trail in place and keeps the keyboard inside it', () => {
     const ui = mount();
-
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Show 3 hidden steps' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Fog bowl' }));
     ui.frame();
 
-    expect(crumbsOf(ui, 'Repository path')).toEqual(['gesso', 'packages', 'components', 'src', 'Breadcrumb.ts']);
-    expect(ui.queryByRole('button', { name: 'Show 3 hidden steps' })).toBeNull();
-    // The button that was pressed is gone, so focus is on the first
-    // crumb it revealed rather than back at the top of the page.
-    expect(ui.querySemantics(ui.runtime.input.focus.focusedNode!)?.label).toBe('packages');
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Show 2 hidden steps' }));
+    ui.frame();
+
+    expect(crumbsOf(ui, NAV)).toEqual(['Juniper', 'Products', 'Bowls', 'Fog bowl']);
+    // The button that was pressed is gone, so focus is on the first crumb it revealed.
+    expect(ui.querySemantics(ui.runtime.input.focus.focusedNode!)?.label).toBe('Products');
 
     ui.fireEvent.press('Enter');
     ui.frame();
-    expect(ui.getByText('Opened packages.')).toBeTruthy();
+    expect(crumbsOf(ui, NAV)).toEqual(['Juniper', 'Products']);
+  });
+
+  it('fits a narrow page', () => {
+    const ui = renderTest(createComponent(CatalogueTrail, {}), { width: 340, height: 300 });
+    expect(crumbsOf(ui, NAV)).toEqual(['Juniper', 'Products', 'Bowls']);
   });
 });

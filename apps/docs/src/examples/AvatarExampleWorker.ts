@@ -1,5 +1,5 @@
 import { createComponent, renderRoot } from 'gesso-framework';
-import { People, portraitResolver } from './AvatarExample';
+import { portraitResolver, TeamPage } from './AvatarExample';
 import { exampleRoot } from './ExampleRoot';
 
 /**
@@ -11,4 +11,4 @@ import { exampleRoot } from './ExampleRoot';
  * in place before the tree is, which is what an `Avatar` with a `src`
  * needs.
  */
-renderRoot(exampleRoot(createComponent(People, {}))).useMedia({ resolver: portraitResolver() });
+renderRoot(exampleRoot(createComponent(TeamPage, {}))).useMedia({ resolver: portraitResolver() });

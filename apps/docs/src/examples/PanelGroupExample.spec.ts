@@ -4,7 +4,7 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Workbench } from './PanelGroupExample';
+import { OrderDesk } from './PanelGroupExample';
 
 let ui: Rendered;
 afterEach(() => ui?.unmount());
@@ -18,48 +18,50 @@ async function press(key: string, modifiers: { shift?: boolean } = {}) {
 }
 
 async function mount() {
-  ui = renderTest(createComponent(Workbench, {}), { width: 720, height: 420 });
+  ui = renderTest(createComponent(OrderDesk, {}), { width: 720, height: 420 });
   await ui.settle();
 }
 
 /**
- * The page claims the arrows move a divider, Enter and the button fold
- * the explorer away and back, a double click puts a panel back, and the
- * terminal is a group inside the first. Each is a test.
+ * The PanelGroup page claims the arrows move a divider, Enter and the
+ * button fold the order list away and back, a double click puts a panel
+ * back, and the activity log is a group inside the first.
  */
 describe('the docs panel group example', () => {
-  it('moves the explorer’s divider with the arrows', async () => {
+  it('moves a divider ten pixels with an arrow, fifty with Shift', async () => {
     await mount();
-    ui.fireEvent.focus(divider('Explorer'));
+    ui.fireEvent.focus(divider('Orders'));
+    await press('ArrowRight');
+    expect(value('Orders')).toBe(140);
     await press('ArrowRight', { shift: true });
-    expect(value('Explorer')).toBe(210);
+    expect(value('Orders')).toBe(190);
   });
 
-  it('folds the explorer away with Enter, and the button brings it back', async () => {
+  it('folds the order list away with Enter, and the button brings it back', async () => {
     await mount();
-    ui.fireEvent.focus(divider('Explorer'));
+    ui.fireEvent.focus(divider('Orders'));
     await press('Enter');
-    expect(value('Explorer')).toBe(0);
-    expect(ui.getByRole('button', { name: 'Show explorer' })).toBeDefined();
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Show explorer' }));
+    expect(value('Orders')).toBe(0);
+    expect(ui.getSemantics(divider('Orders')).states).toEqual(['collapsed']);
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Show orders' }));
     await ui.settle();
-    expect(value('Explorer')).toBe(160);
+    expect(value('Orders')).toBe(130);
   });
 
-  it('puts the outline back on a double click', async () => {
+  it('puts the customer panel back on a double click', async () => {
     await mount();
-    ui.fireEvent.focus(divider('Outline'));
+    ui.fireEvent.focus(divider('Customer'));
     await press('End');
-    expect(value('Outline')).toBe(240);
-    ui.fireEvent.doubleClick(divider('Outline'));
+    expect(value('Customer')).toBe(200);
+    ui.fireEvent.doubleClick(divider('Customer'));
     await ui.settle();
-    expect(value('Outline')).toBe(140);
+    expect(value('Customer')).toBe(120);
   });
 
-  it('has the terminal under the text, in a group of its own', async () => {
+  it('has the activity log under the order, in a group of its own', async () => {
     await mount();
-    ui.fireEvent.focus(divider('Terminal'));
+    ui.fireEvent.focus(divider('Activity'));
     await press('ArrowUp');
-    expect(value('Terminal')).toBe(100);
+    expect(value('Activity')).toBe(90);
   });
 });

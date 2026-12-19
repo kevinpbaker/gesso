@@ -6,12 +6,12 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Panes } from './SplitPaneExample';
+import { INBOX, SupportInbox } from './SplitPaneExample';
 
-const SIZE = { width: 420, height: 300 };
+const SIZE = { width: 420, height: 260 };
 
 function mount() {
-  const ui = renderTest(createComponent(Panes, {}), SIZE);
+  const ui = renderTest(createComponent(SupportInbox, {}), SIZE);
   // The `measure` modifier reports the track's box after a frame, and
   // the pointer arithmetic is against that box.
   ui.frame();
@@ -24,7 +24,7 @@ function at(ui: Rendered): number | undefined {
 }
 
 /**
- * The page claims the divider is a `separator` that reports its
+ * The SplitPane page claims the divider is a `separator` that reports its
  * position as a percentage, that the arrows move it by two points and
  * Home and End take it to its bounds, that a plain press and move
  * follows the pointer with no long press first, and that the fraction
@@ -35,11 +35,11 @@ describe('the docs split pane example', () => {
   it('announces the divider as a separator with its bounds', () => {
     const ui = mount();
 
-    expect(ui.getByRole('separator')).toHaveSemantics({ role: 'separator', name: 'Resize the list' });
+    expect(ui.getByRole('separator')).toHaveSemantics({ role: 'separator', name: 'Resize the inbox' });
     const record = ui.getSemantics(ui.getByRole('separator'));
     expect(record.valueNow).toBe(40);
-    expect(record.valueMin).toBe(20);
-    expect(record.valueMax).toBe(80);
+    expect(record.valueMin).toBe(25);
+    expect(record.valueMax).toBe(75);
     expect(record.states).toBeUndefined();
   });
 
@@ -55,7 +55,6 @@ describe('the docs split pane example', () => {
     ui.fireEvent.keyDown('ArrowLeft');
     ui.frame();
     expect(at(ui)).toBe(38);
-    expect(ui.getByText('The list takes 38% of the width')).toBeDefined();
   });
 
   it('answers Home and End with the bounds, and goes no further', () => {
@@ -64,19 +63,19 @@ describe('the docs split pane example', () => {
 
     ui.fireEvent.keyDown('End');
     ui.frame();
-    expect(at(ui)).toBe(80);
+    expect(at(ui)).toBe(75);
 
     // Already at the maximum, so the arrow is consumed and nothing moves.
     ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    expect(at(ui)).toBe(80);
+    expect(at(ui)).toBe(75);
 
     ui.fireEvent.keyDown('Home');
     ui.frame();
-    expect(at(ui)).toBe(20);
+    expect(at(ui)).toBe(25);
     ui.fireEvent.keyDown('ArrowLeft');
     ui.frame();
-    expect(at(ui)).toBe(20);
+    expect(at(ui)).toBe(25);
   });
 
   it('binds the arrows across the split as well, and moves by nothing', () => {
@@ -107,7 +106,7 @@ describe('the docs split pane example', () => {
     // move, because a divider listens for a Pan and not for a Drag.
     const moved = at(ui);
     expect(moved).toBeGreaterThan(40);
-    expect(moved).toBeLessThanOrEqual(80);
+    expect(moved).toBeLessThanOrEqual(75);
     expect(ui.getLayout(ui.getByRole('separator')).x).toBeGreaterThan(box.x);
   });
 
@@ -134,12 +133,28 @@ describe('the docs split pane example', () => {
     ui.fireEvent.keyDown('End');
     ui.frame();
 
-    // The second pane holds a line of text wider than the fraction it
-    // is left with. Both panes clip, so it shrinks and the divider
-    // arrives where the fraction says.
+    // The second pane holds a message wider than the fraction it is
+    // left with. Both panes clip, so it shrinks and the divider arrives
+    // where the fraction says.
     const end = ui.getLayout(ui.getByRole('separator')).x;
     expect(end - start).toBeGreaterThan(100);
-    expect(at(ui)).toBe(80);
+    expect(at(ui)).toBe(75);
+  });
+
+  it('hides the list and keeps it, then shows it again', () => {
+    const ui = mount();
+    const first = INBOX[0].subject;
+
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Hide inbox' }));
+    ui.frame();
+    expect(ui.queryByRole('separator')).toBeNull();
+    expect(ui.getByRole('button', { name: 'Show inbox' })).toBeDefined();
+
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Show inbox' }));
+    ui.frame();
+    expect(ui.getByRole('separator')).toBeDefined();
+    expect(at(ui)).toBe(40);
+    expect(ui.getAllByText(first).length).toBeGreaterThan(0);
   });
 
   it('refuses both split and defaultSplit, naming itself', () => {

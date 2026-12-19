@@ -5,15 +5,16 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Runs } from './DataTableExample';
+import { Inventory } from './DataTableExample';
+import { juniper } from './sample';
 
-const SIZE = { width: 460, height: 320 };
+const SIZE = { width: 460, height: 330 };
 
 function table(): Rendered {
-  return renderTest(createComponent(Runs, {}), SIZE);
+  return renderTest(createComponent(Inventory, {}), SIZE);
 }
 
-/** The names in the body rows, top to bottom, as the table has them now. */
+/** The product names in the body rows, top to bottom, as the table has them now. */
 function names(ui: Rendered): string[] {
   return ui
     .getAllByRole('row')
@@ -21,150 +22,119 @@ function names(ui: Rendered): string[] {
     .map(row => ui.textOf(row)[0]);
 }
 
-/** The caption under the table, which reports the sort and the choice. */
-function caption(ui: Rendered): string {
-  const line = ui.textOf().find(text => text.includes('Chosen:'));
-  if (line === undefined) {
-    throw new Error('the example has no caption');
-  }
-  return line;
-}
-
 function recordsFor(ui: Rendered, role: 'row' | 'columnheader'): UiSemanticsRecord[] {
   return ui.getAllByRole(role).map((node: UiNode) => ui.getSemantics(node));
 }
 
+/** The line under the table that describes the chosen product, if any. */
+function chosenLine(ui: Rendered): string | undefined {
+  ui.frame();
+  return ui.textOf().find(text => text.includes(' in stock'));
+}
+
+const products = juniper.products;
+
 /**
- * What the page claims: the table announces itself as a grid whose rows
- * know where they sit in the whole set; a press on a sortable header
- * cycles the sort and reorders the rows; a column with no `compare` is
- * not a tab stop and takes no press; the chosen row is an index into
- * the data, so it survives a sort; and every key in the keyboard table
- * moves the choice the way the table says.
+ * What the DataTable page claims of its example: a grid whose rows know
+ * where they sit in the whole set; a sortable header that cycles the
+ * sort; a column with no `compare` that is not a tab stop; a button that
+ * writes the controlled sort; a chosen row that survives a sort; and
+ * the keys in the keyboard table.
  */
 describe('the docs data table example', () => {
   it('announces a grid, its column headers and where each row sits', () => {
     const ui = table();
 
-    expect(ui.getByRole('grid')).toHaveSemantics({ role: 'grid', name: 'Scores' });
-    expect(recordsFor(ui, 'columnheader').map(record => record.label)).toEqual(['Name', 'Team', 'Score']);
-
+    expect(ui.getByRole('grid')).toHaveSemantics({ role: 'grid', name: 'Products' });
+    expect(recordsFor(ui, 'columnheader').map(record => record.label)).toEqual([
+      'Product',
+      'Category',
+      'Price',
+      'Stock'
+    ]);
     const rows = recordsFor(ui, 'row').slice(1);
     expect(rows[0].posInSet).toBe(1);
-    expect(rows[1].posInSet).toBe(2);
-    // Twelve, whether or not twelve rows are mounted: the set size is
-    // the data's, not the window's.
-    expect(rows[0].setSize).toBe(12);
-    expect(names(ui).slice(0, 3)).toEqual(['Ravi', 'Ana', 'Mikael']);
+    // The data's size, not the window's.
+    expect(rows[0].setSize).toBe(products.length);
+    expect(names(ui)[0]).toBe('Speckled mug');
   });
 
   it('cycles a sortable header through ascending, descending and off', () => {
     const ui = table();
-    const score = ui.getByRole('columnheader', { name: 'Score' });
+    const price = ui.getByRole('columnheader', { name: 'Price' });
 
-    ui.fireEvent.click(score);
+    ui.fireEvent.click(price);
     ui.frame();
-    // Ines has the lowest score and Sam the highest.
-    expect(names(ui)[0]).toBe('Ines');
-    expect(ui.getSemantics(score).description).toBe('sorted ascending');
-    expect(caption(ui)).toContain('Sorted by score, ascending');
+    expect(names(ui)[0]).toBe('Ash white glaze');
+    expect(ui.getSemantics(price).description).toBe('sorted ascending');
 
-    ui.fireEvent.click(score);
+    ui.fireEvent.click(price);
     ui.frame();
-    expect(names(ui)[0]).toBe('Sam');
-    expect(ui.getSemantics(score).description).toBe('sorted descending');
+    expect(names(ui)[0]).toBe('Tall planter');
+    expect(ui.getSemantics(price).description).toBe('sorted descending');
 
-    ui.fireEvent.click(score);
+    ui.fireEvent.click(price);
     ui.frame();
-    expect(names(ui)[0]).toBe('Ravi');
-    expect(ui.getSemantics(score).description).toBeUndefined();
+    expect(names(ui)[0]).toBe('Speckled mug');
+    expect(ui.getSemantics(price).description).toBeUndefined();
   });
 
-  it('sorts from the keyboard on a header, and from a button that is not one', () => {
+  it('sorts from a button, because the application owns the sort', () => {
     const ui = table();
 
-    ui.fireEvent.focus(ui.getByRole('columnheader', { name: 'Name' }));
-    ui.fireEvent.press('Enter');
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Lowest stock first' }));
     ui.frame();
-    expect(names(ui)[0]).toBe('Ana');
 
-    // The application owns the sort, so a button can write it with no
-    // header press behind it at all.
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Sort by score' }));
-    ui.frame();
-    expect(names(ui)[0]).toBe('Sam');
-    expect(caption(ui)).toContain('Sorted by score, descending');
-
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Clear sort' }));
-    ui.frame();
-    expect(names(ui)[0]).toBe('Ravi');
-    expect(caption(ui)).toContain('In the order the data came in');
+    expect(names(ui)[0]).toBe('Serving bowl');
+    expect(ui.getSemantics(ui.getByRole('columnheader', { name: 'Stock' })).description).toBe('sorted ascending');
   });
 
   it('leaves a column with no compare unsortable and out of the tab order', () => {
     const ui = table();
-    const team = ui.getByRole('columnheader', { name: 'Team' });
+    const category = ui.getByRole('columnheader', { name: 'Category' });
 
-    expect(team.properties.get('focusable')).toBeUndefined();
-    ui.fireEvent.click(team);
+    expect(category.properties.get('focusable')).toBeUndefined();
+    ui.fireEvent.click(category);
     ui.frame();
-    expect(names(ui)[0]).toBe('Ravi');
-    expect(caption(ui)).toContain('In the order the data came in');
+    expect(names(ui)[0]).toBe('Speckled mug');
   });
 
-  it('keeps the chosen row through a sort, because the choice is the row', () => {
+  it('keeps the chosen row through a sort, because the choice is an index into rows', () => {
     const ui = table();
+    expect(chosenLine(ui)).toBeUndefined();
 
     ui.fireEvent.click(ui.getAllByRole('row')[2]);
-    ui.frame();
-    expect(caption(ui)).toContain('Chosen: Ana');
+    expect(chosenLine(ui)).toBe('Fog mug: Fog glaze, 47 in stock');
     const chosen = () => recordsFor(ui, 'row').filter(record => record.states?.includes('selected'));
-    expect(chosen()).toHaveLength(1);
     expect(chosen()[0].posInSet).toBe(2);
 
-    ui.fireEvent.click(ui.getByRole('columnheader', { name: 'Name' }));
+    ui.fireEvent.click(ui.getByRole('columnheader', { name: 'Product' }));
     ui.frame();
-    // Ana sorts to the top, and is still the chosen row: what moved was
-    // her position, and the selection is an index into the data.
-    expect(caption(ui)).toContain('Chosen: Ana');
+    expect(chosenLine(ui)).toBe('Fog mug: Fog glaze, 47 in stock');
     expect(chosen()).toHaveLength(1);
-    expect(chosen()[0].posInSet).toBe(1);
+    expect(chosen()[0].posInSet).not.toBe(2);
   });
 
   it('moves the choice with the keys the keyboard table lists', () => {
     const ui = table();
-    const grid = ui.getByRole('grid');
-    ui.fireEvent.focus(grid);
+    ui.fireEvent.focus(ui.getByRole('grid'));
     ui.frame();
-
-    const chosen = (): string => {
-      ui.frame();
-      return caption(ui);
-    };
+    const line = (index: number) => `${products[index].name}: `;
 
     ui.fireEvent.press('ArrowDown');
-    expect(chosen()).toContain('Chosen: Ravi');
+    expect(chosenLine(ui)).toMatch(new RegExp(`^${line(0)}`));
     ui.fireEvent.press('ArrowDown');
-    expect(chosen()).toContain('Chosen: Ana');
-    ui.fireEvent.press('ArrowUp');
-    expect(chosen()).toContain('Chosen: Ravi');
-    // Twelve rows, so a page of ten lands on the eleventh.
+    expect(chosenLine(ui)).toMatch(new RegExp(`^${line(1)}`));
+    // A page is ten rows.
     ui.fireEvent.press('PageDown');
-    expect(chosen()).toContain('Chosen: Kofi');
-    ui.fireEvent.press('PageUp');
-    expect(chosen()).toContain('Chosen: Ravi');
+    expect(chosenLine(ui)).toMatch(new RegExp(`^${line(11)}`));
     ui.fireEvent.press('End');
-    expect(chosen()).toContain('Chosen: Wei');
-    // Clamped rather than wrapped: a step past the end is the end.
+    expect(chosenLine(ui)).toMatch(new RegExp(`^${line(products.length - 1)}`));
+    // Clamped rather than wrapped.
     ui.fireEvent.press('ArrowDown');
-    expect(chosen()).toContain('Chosen: Wei');
+    expect(chosenLine(ui)).toMatch(new RegExp(`^${line(products.length - 1)}`));
     ui.fireEvent.press('Home');
-    expect(chosen()).toContain('Chosen: Ravi');
-
-    // Enter reports the chosen row, and the example prints what it got.
-    ui.fireEvent.press('Enter');
-    ui.frame();
-    expect(ui.textOf()).toContain('Enter opened: Ravi');
+    expect(chosenLine(ui)).toMatch(new RegExp(`^${line(0)}`));
   });
 
   it('scrolls to a row that is not mounted when the keyboard reaches it', () => {
@@ -176,9 +146,7 @@ describe('the docs data table example', () => {
     expect(grid.properties.get('scrollY') ?? 0).toBe(0);
     ui.fireEvent.press('End');
     ui.frame();
-    // The window can say where an index sits without mounting it, which
-    // is what lets End reveal the last row.
     expect(grid.properties.get('scrollY')).toBeGreaterThan(0);
-    expect(names(ui)).toContain('Wei');
+    expect(names(ui)).toContain(products.at(-1)!.name);
   });
 });

@@ -1,10 +1,20 @@
-import { percent, DefaultImageResolver, type ImageResolver, type UiImage } from 'gesso-core';
-import { Avatar, Chip } from 'gesso-components';
-import { computed, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { percent, DefaultImageResolver, type ImageResolver, type UiChild, type UiImage } from 'gesso-core';
+import { Avatar } from 'gesso-components';
+import { Each } from 'gesso-framework';
+
+import { juniper, type TeamMember } from './sample';
+
+function member(name: string): TeamMember {
+  const found = juniper.team.find(candidate => candidate.name === name);
+  if (found === undefined) {
+    throw new Error(`No team member named ${name}.`);
+  }
+  return found;
+}
 
 // #region resolver
 /**
- * The two portraits this page draws, painted rather than fetched.
+ * A team photo, painted rather than fetched.
  *
  * A documentation page has no business going to the network, so each
  * one is drawn into an `OffscreenCanvas` and handed over as an
@@ -43,98 +53,65 @@ async function portrait(hue: number): Promise<UiImage> {
   return canvas.transferToImageBitmap();
 }
 
+/** The team photos the studio has, with the hue each is painted in. Ruth's file was deleted, so it fails. */
+const PHOTOS: Readonly<Record<string, number>> = { 'team/marisol.jpg': 24, 'team/kenji.jpg': 196 };
+
 /**
- * The resolver every `Avatar` on this page is served by.
- *
- * `DefaultImageResolver` with both of its seams replaced: `fetch`
- * answers with the url in a blob instead of making a request, and
- * `decode` reads that back and paints a portrait in a hue chosen from
- * it. Everything in front of those two is the real thing, so two
- * avatars naming one source still share one decode.
+ * The resolver every `Avatar` on this page is served by:
+ * `DefaultImageResolver` with its fetch and decode replaced, so the
+ * page goes to no network. A file it does not have fails, as a deleted
+ * upload does.
  */
 export function portraitResolver(): ImageResolver {
   return new DefaultImageResolver({
-    fetch: source => Promise.resolve(new Blob([source])),
-    decode: async blob => portrait((await blob.text()) === 'grace.jpg' ? 268 : 196)
+    fetch: source =>
+      source in PHOTOS ? Promise.resolve(new Blob([source])) : Promise.reject(new Error(`'${source}' was not found.`)),
+    decode: async blob => portrait(PHOTOS[await blob.text()] ?? 0)
   });
 }
 // #endregion resolver
 
 // #region avatar
-/** Who the list is of, and whether a picture was ever uploaded. */
-const PEOPLE = [
-  { name: 'Ada Lovelace', handle: '@ada', picture: 'ada.jpg' },
-  { name: 'Grace Hopper', handle: '@grace', picture: 'grace.jpg' },
-  { name: 'Katherine Johnson', handle: '@katherine', picture: '' },
-  { name: '', handle: 'not signed in', picture: '' }
-] as const;
+/** The team page's rows: who has a photo, and where it is. Ruth's link is broken and Sam never uploaded one. */
+const TEAM = [
+  { member: member('Marisol Vega'), photo: 'team/marisol.jpg' },
+  { member: member('Kenji Arai'), photo: 'team/kenji.jpg' },
+  { member: member('Ruth Abebe'), photo: 'team/ruth.jpg' },
+  { member: member('Sam Whitaker'), photo: '' }
+];
 
 /**
- * A list of people, and the three grounds an avatar can stand on.
- *
- * Every row draws the same component with the same props. What differs
- * is only what the data has: Ada and Grace have a picture, Katherine
- * has a name and no picture, so her initials are derived from it, and
- * the last row has neither, so it gets the generic glyph. Turning
- * "Show pictures" off empties every `src`, which walks the first two
- * rows down the chain to their initials without anything else in the
- * tree changing.
- *
- * Note which avatars are announced. The ones in the list carry
- * `label=""`, which declares them decorative: the name is written
- * beside each one, and a reader who heard both would hear the person
- * twice. The four at the bottom stand alone, so each is an `image`
- * named by its person, and the last of those is silent again because
- * it has no person to name.
- *
- * Nothing here names a colour. The disc under a picture that has not
- * arrived, the ground behind a pair of initials and the ground behind
- * the glyph are all the theme's `placeholder`, which is the token that
- * exists for exactly this: something standing in for content that is
- * not there.
+ * The studio's team list, where each avatar sits beside the name it
+ * shows and so is silent, and the support rota, where the avatars stand
+ * alone and are announced. The empty slot has no one to name.
  */
-export function People(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const pictures = internalState(true);
-
+export function TeamPage(): UiChild {
   return (
-    <column gap={16} padding={20} width={percent(100)} height={percent(100)}>
-      <row gap={8} y="center">
-        <Chip
-          label="Show pictures"
-          variant="outlined"
-          size="small"
-          selected={pictures}
-          onPress={next => (pictures.value = next)}
-        />
-        <text text="Turn it off to walk every row down the fallback chain." textStyle="bodySmall" color="textMuted" />
-      </row>
-      <column gap={10}>
-        {PEOPLE.map(person => (
-          <row key={person.handle} gap={10} y="center">
-            <Avatar
-              src={computed(() => (pictures.value ? person.picture : ''))}
-              name={person.name}
-              size="medium"
-              label=""
-            />
+    <column gap={12} padding={16} width={percent(100)} height={percent(100)}>
+      <text text="Team" textStyle="title" />
+      <Each of={TEAM} by={row => row.member.id}>
+        {row => (
+          <row gap={12} y="center">
+            <Avatar src={row.photo} name={row.member.name} label="" />
             <column gap={2}>
-              <text text={person.name === '' ? 'Guest' : person.name} textStyle="body" />
-              <text text={person.handle} textStyle="bodySmall" color="textMuted" />
+              <text text={row.member.name} textStyle="body" />
+              <text text={row.member.role} textStyle="bodySmall" color="textMuted" />
             </column>
           </row>
-        ))}
-      </column>
-      <row gap={12} y="center" flexWrap="wrap" rowGap={12}>
-        <Avatar src={computed(() => (pictures.value ? 'ada.jpg' : ''))} name="Ada Lovelace" size="small" />
-        <Avatar name="Grace Hopper" size="medium" />
-        <Avatar name="Katherine Johnson" initials="KJ" size="large" shape="square" />
-        <Avatar size={72} />
-        <text
-          text="Standing alone, each is announced by its person; the last has none, so it says nothing."
-          textStyle="bodySmall"
-          color="textMuted"
-          flexShrink={1}
-        />
+        )}
+      </Each>
+      <text text="Support today" textStyle="title" />
+      <row gap={8} y="center">
+        <Avatar name="Anika Sharma" size="small" />
+        <Avatar name="Sam Whitaker" size="small" />
+        <Avatar size="small" />
+      </row>
+      <row gap={12} y="center">
+        <Avatar name="Fern and Clay Café" initials="FC" size="large" shape="square" label="" />
+        <column gap={2}>
+          <text text="Fern and Clay Café" textStyle="body" />
+          <text text="Wholesale account" textStyle="bodySmall" color="textMuted" />
+        </column>
       </row>
     </column>
   );

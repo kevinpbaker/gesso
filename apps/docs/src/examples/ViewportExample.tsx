@@ -1,79 +1,93 @@
-import { map } from 'rxjs/operators';
+import { percent, type PaintSurface, type UiChild } from 'gesso-core';
+import { Button, Viewport } from 'gesso-components';
+import { computed, Each, internalState, Show } from 'gesso-framework';
 
-import { percent, type PaintSurface } from 'gesso-core';
-import { Viewport } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+// #region plan
+/** The studio's floor, in centimetres: 1600 by 1000. */
+const FLOOR_WIDTH = 1600;
+const FLOOR_HEIGHT = 1000;
 
-// #region viewport
-/** A board's notes, in the board's own units: 1600 by 1000. */
-const NOTES = Array.from({ length: 24 }, (_, index) => ({
-  id: `note-${index + 1}`,
-  title: `Note ${index + 1}`,
-  x: 60 + (index % 6) * 250,
-  y: 60 + Math.floor(index / 6) * 230
+/** The twelve wheels, in two rows, and the fixed parts of the room. */
+export const WHEELS = Array.from({ length: 12 }, (_, index) => ({
+  name: `Wheel ${index + 1}`,
+  x: 80 + (index % 6) * 160,
+  y: 120 + Math.floor(index / 6) * 300
 }));
-const NOTE_WIDTH = 200;
-const NOTE_HEIGHT = 150;
+const WHEEL_SIZE = 120;
+const AREAS = [
+  { name: 'Kiln A', x: 1120, y: 120, width: 180, height: 180 },
+  { name: 'Kiln B', x: 1340, y: 120, width: 180, height: 180 },
+  { name: 'Glaze bench', x: 1120, y: 420, width: 400, height: 120 },
+  { name: 'Drying shelves', x: 80, y: 760, width: 1440, height: 140 }
+];
 
-/** The notes again, small, for the minimap. */
-function drawNotes(surface: PaintSurface, scale: number) {
+/** The floor again, small, for the minimap. */
+function drawFloor(surface: PaintSurface, scale: number): void {
   surface.fillColor('controlBackground');
   surface.beginPath();
-  surface.rect(0, 0, 1600 * scale, 1000 * scale);
+  surface.rect(0, 0, FLOOR_WIDTH * scale, FLOOR_HEIGHT * scale);
   surface.fill();
   surface.fillColor('textMuted');
-  for (const note of NOTES) {
+  for (const part of [...WHEELS.map(wheel => ({ ...wheel, width: WHEEL_SIZE, height: WHEEL_SIZE })), ...AREAS]) {
     surface.beginPath();
-    surface.rect(note.x * scale, note.y * scale, NOTE_WIDTH * scale, NOTE_HEIGHT * scale);
+    surface.rect(part.x * scale, part.y * scale, part.width * scale, part.height * scale);
     surface.fill();
   }
 }
+// #endregion plan
 
+// #region viewport
 /**
- * A board bigger than its window, seen through a camera.
- *
- * Mod or Ctrl with the wheel (or a pinch) zooms about the pointer, and
- * the wheel alone pans. Drag the background to pan; a note is a button,
- * so a press on one opens it rather than panning. Click the minimap to
- * jump, and use the controls to zoom, go back to 100% or fit. Focus the
- * board and the arrows pan, `+` and `-` zoom, `0` is 100% and `1` fits.
+ * The studio's floor plan, larger than its window. The studio lead
+ * picks the wheel for the next student: a wheel is a button, so a press
+ * on one picks it, and a drag on the floor pans.
  */
-export function Board(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const opened = internalState('none');
-
+export function FloorPlan(): UiChild {
+  const chosen = internalState('Wheel 3');
   return (
-    <column width={percent(100)} height={percent(100)} gap={8} padding={16}>
-      <text text={opened.pipe(map(title => `Opened: ${title}`))} color="textMuted" />
+    <column width={percent(100)} height={percent(100)} padding={16}>
       <Viewport
-        label="Board"
+        label="Studio floor plan"
         flexGrow={1}
         minHeight={0}
-        contentWidth={1600}
-        contentHeight={1000}
+        contentWidth={FLOOR_WIDTH}
+        contentHeight={FLOOR_HEIGHT}
         minimap
-        minimapPaint={drawNotes}
+        minimapPaint={drawFloor}
         controls
         content={
-          <box width={1600} height={1000} backgroundColor="background">
-            {NOTES.map(note => (
-              <button
-                key={note.id}
-                label={note.title}
-                position="absolute"
-                left={note.x}
-                top={note.y}
-                width={NOTE_WIDTH}
-                height={NOTE_HEIGHT}
-                padding={14}
-                borderRadius={8}
-                backgroundColor="surface"
-                borderColor="border"
-                borderWidth={1}
-                cursor="pointer"
-                onClick={() => (opened.value = note.title)}>
-                <text text={note.title} color="text" />
-              </button>
-            ))}
+          <box width={FLOOR_WIDTH} height={FLOOR_HEIGHT} backgroundColor="background">
+            <Each of={AREAS} by={area => area.name}>
+              {area => (
+                <box
+                  position="absolute"
+                  left={area.x}
+                  top={area.y}
+                  width={area.width}
+                  height={area.height}
+                  padding={16}
+                  borderRadius={8}
+                  backgroundColor="surface">
+                  <text text={area.name} textStyle="title" color="textMuted" />
+                </box>
+              )}
+            </Each>
+            <Each of={WHEELS} by={wheel => wheel.name}>
+              {wheel => (
+                <column position="absolute" left={wheel.x} top={wheel.y} width={WHEEL_SIZE} gap={8}>
+                  <Button
+                    label={wheel.name}
+                    variant="outlined"
+                    width={percent(100)}
+                    height={WHEEL_SIZE}
+                    onClick={() => (chosen.value = wheel.name)}
+                  />
+                  <Show when={computed(() => chosen.value === wheel.name)}>
+                    {() => <text text="Next student" textStyle="label" color="primary" />}
+                  </Show>
+                </column>
+              )}
+            </Each>
           </box>
         }
       />

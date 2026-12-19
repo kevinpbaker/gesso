@@ -4,29 +4,15 @@ description: 'FindBar: the bar Ctrl+F opens over a Gesso app, stepping the match
 
 # FindBar
 
-The bar a find session shows. Declare one near the root of a screen and
-Ctrl/Cmd+F has somewhere to go: a field, a count of what it matched,
-and buttons that step through the matches and close the session.
+`FindBar` is the bar that Ctrl/Cmd+F opens over a Gesso app: a field, a count of what it matched, and buttons that step through the matches. The browser's own find cannot search a canvas, so declare one `FindBar` near the root of a screen and the shortcut has somewhere to go.
 
-Reach for it in any app with more text on screen than a reader wants to
-scan by eye, which is most of them. The browser's own find bar cannot
-help here, because a canvas has no document for it to search, so
-finding text in a Gesso app is the app's job and this is the part of it
-you do not have to write. Every application that wanted find used to
-write the same forty lines; the playground's own version was
-seventy-six, and deleting it is why this component exists.
-
-For the search itself, what counts as a match and what an active match
-does to the selection, see [find](/interaction/find). This page is the
-bar.
-
-<LiveExample id="findbar" height="300" />
+<LiveExample id="findbar" height="340" />
 
 <<< @/src/examples/FindBarExample.tsx#findbar
 
-Press the button, or Ctrl/Cmd+F with the canvas focused, and search for
-`canvas`. Enter steps forward, Shift+Enter steps back, and Escape
-closes the session.
+Press "Find", or Ctrl/Cmd+F with the canvas focused, and search for `bowl`. Enter steps forward, Shift+Enter steps back, and Escape closes the session. The thread does not move when the bar opens.
+
+What counts as a match, and what an active match does to the selection, is on the [find](/interaction/find) page. This page is the bar.
 
 ## Props
 
@@ -66,37 +52,16 @@ views of it at the same inset, drawn on top of each other.
 
 ## Opening a session
 
-The framework binds Ctrl/Cmd+F and Escape, so a session opens and
-closes without anything in your screen listening for a key. The bar
-shows itself for as long as one is running: `visible` is bound to the
-session, so nothing conditionally renders it, and while it is hidden it
-is out of the semantics tree as well.
+The framework binds Ctrl/Cmd+F and Escape, so a session opens and closes without anything in your screen listening for a key. The bar shows itself while a session runs, puts the caret in its field, and leaves the semantics tree while it is hidden. Closing a session clears its query.
 
-Opening a session also puts the caret in the query field. The bar
-registers that field with `FindService` through a `ref`, which is why
-the caret lands there on the frame the session opens. A bar that
-unmounts takes back only its own registration, so it never takes the
-caret away from another bar.
-
-The field follows the session as well as echoing what is typed.
-Closing a session clears its query, so opening another shows an empty
-field rather than the old words over "No results".
-
-An application can open one itself:
+To open one yourself, as the example's button does:
 
 ```tsx
 const find = ctx.inject(FindService);
-<button label="Find" onClick={() => find.openFind()}>
-  …
-</button>;
+<Button label="Find" onClick={() => find.openFind()} />;
 ```
 
-The example does exactly that, and it has a reason to. In the render
-worker the shell takes Ctrl/Cmd+F from the browser while a `FindBar` is
-mounted, which the runtime tells it, so an application that ships one
-gets the shortcut with nothing to configure. This page's example runs
-in an embedded canvas, where the page around it keeps its own find, so
-the button is the reliable way in here.
+In a render worker, the shell takes Ctrl/Cmd+F from the browser while a `FindBar` is mounted. This page's example is embedded in a page that keeps its own find, so the button is the reliable way in here.
 
 ## Replace
 
@@ -111,10 +76,9 @@ that cannot replace, neither the toggle nor the row is there.
 `Aa` beside the counter makes case matter, for the tree and a source
 alike.
 
-## Keyboard
+## Behaviour
 
-The bar is a row of ordinary tab stops: the query field, then the two
-step buttons, then the close button. These keys are bound on the field.
+The bar is a row of ordinary tab stops: the query field, the two step buttons, then the close button. These keys are bound on the field:
 
 | Key             | What it does               |
 | --------------- | -------------------------- |
@@ -122,55 +86,23 @@ step buttons, then the close button. These keys are bound on the field.
 | `Shift`+`Enter` | Goes to the previous match |
 | `Escape`        | Closes the session         |
 
-In the replace field:
+In the replace field, Enter replaces the active match and goes to the next, and Mod+Enter replaces every match. Both directions wrap.
 
-| Key           | What it does                                   |
-| ------------- | ---------------------------------------------- |
-| `Enter`       | Replaces the active match and goes to the next |
-| `Mod`+`Enter` | Replaces every match                           |
-| `Escape`      | Closes the session                             |
+| What    | What a screen reader is told                                                                                    |
+| ------- | --------------------------------------------------------------------------------------------------------------- |
+| Bar     | `search`, named `Find on page`                                                                                  |
+| Field   | `searchbox` named `Find`, whose value is the query                                                              |
+| Buttons | `Match case` (pressed while on), `Previous match`, `Next match` and `Close find`                                |
+| Replace | A `Replace` toggle, expanded while its row shows; a `textbox` named `Replace with`; `Replace` and `Replace all` |
+| Counter | Plain text, `n of m` or `No results`, read when the reader reaches it rather than on every keystroke            |
 
-Enter steps rather than submitting because a single line field has
-nothing to submit to. Both directions wrap: the last match is followed
-by the first.
+At every width the bar floats at `inset` from the top and right edges, over the content, so a narrow screen loses no layout to it.
 
-Ctrl/Cmd+F and Escape are the framework's rather than the bar's, and
-apply whether or not the bar has focus.
+## When to use something else
 
-## Semantics
-
-| What    | Value                                                                                                                       |
-| ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Role    | `search` on the bar, named `Find on page`                                                                                   |
-| Field   | `searchbox` named `Find`, whose value is the query                                                                          |
-| Buttons | `Previous match`, `Next match` and `Close find`, in that order; before them `Match case`, pressed while on                  |
-| Replace | A `Replace` toggle, expanded while its row shows; a `textbox` named `Replace with`, and `Replace` and `Replace all` buttons |
-| Counter | Plain text, `n of m`, or `No results` when the query matched nothing                                                        |
-| Hidden  | While no session is running the bar is invisible and emits no records at all                                                |
-
-The glyphs on the buttons are `‹`, `›` and `✕`, and none of them is the
-accessible name: each button carries a `label` that says what it does.
-
-The count is a plain text node with no role of its own, so it is read
-in order, when the reader reaches it, rather than interrupting with a
-new total on every keystroke.
-
-## What has been checked
-
-The shortcut, the roles and names, typing a query and the count it
-produces, stepping with Enter, Shift+Enter and both buttons, the wrap
-at each end, closing from the button, and the page not moving when the
-bar opens are asserted in the spec beside the example, against the real
-runtime with a fake canvas.
-
-Opening the bar by hand was checked in the playground rather than here,
-in the render worker on WebGPU: Ctrl+F showed it and the active match
-scrolled into view. That was in Chrome, which is the extent of what any
-of this has been opened in.
+- For a field that filters a list as you type, use a [TextInput](/components/text-input) and filter the list yourself.
+- To search commands rather than text, use a [CommandPalette](/components/command-palette).
 
 ## Next
 
-[Find](/interaction/find) is the engine underneath: what it searches,
-what it cannot reach, and what an active match does to the selection.
-[TextInput](/components/text-input) is the field to reach for when the
-text is being entered rather than searched for.
+[Checkbox](/components/checkbox) starts the Inputs group: a box that is on or off, for a value a form submits.

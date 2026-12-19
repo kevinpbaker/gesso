@@ -1,61 +1,74 @@
-import { map } from 'rxjs/operators';
-
-import { percent, shortcut, shortcuts, UiShortcutRegistry } from 'gesso-core';
+import { percent, shortcut, shortcuts, UiShortcutRegistry, type UiChild } from 'gesso-core';
 import { Button, KeyCap, ShortcutSheet } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
+
+import { juniper } from './sample';
+
+/** The newest conversations in the support inbox. */
+export const THREADS = juniper.conversations.slice(0, 4);
 
 // #region shortcut-sheet
 /**
- * A board's keys, listed on `?`.
- *
- * Click the board and press `?`, or press the button. The sheet lists
- * what the registry says is live, grouped, with the editor's keys that
- * the registry doesn't hold added from `entries`. Type in the filter to
- * narrow it; `?` again or Escape closes it. The hint under the button is
- * a `KeyCap`: the same string the shortcut is registered with.
+ * The support inbox, walked from the keyboard. Its keys live in one
+ * registry, so `?` opens a sheet that lists exactly the keys that work
+ * here; the reply editor's keys, which the editor handles itself, are
+ * added as `entries`.
  */
-export function Board(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function InboxKeys(): UiChild {
   const registry = new UiShortcutRegistry();
   const open = internalState(false);
-  const last = internalState('nothing yet');
-  const did = (what: string) => () => (last.value = what);
+  const current = internalState(0);
+  const move = (by: number) => () => {
+    current.value = Math.min(THREADS.length - 1, Math.max(0, current.value + by));
+  };
+  const key = (keys: string, label: string, run: () => void) =>
+    shortcut({ registry, keys, label, group: 'Inbox', scoped: false, run });
 
   return (
     <column
       modifiers={[
         shortcuts({ registry }),
-        shortcut({ registry, keys: 'Mod+K', label: 'Command palette', scoped: false, run: did('palette') }),
-        shortcut({ registry, keys: 'c', label: 'New card', group: 'Board', scoped: false, run: did('new card') }),
-        shortcut({ registry, keys: 'j', label: 'Next card', group: 'Board', scoped: false, run: did('next card') }),
-        shortcut({
-          registry,
-          keys: 'ArrowDown',
-          label: 'Next card',
-          group: 'Board',
-          scoped: false,
-          run: did('next card')
-        }),
-        shortcut({ registry, keys: 'g d', label: 'Go to done', group: 'Board', scoped: false, run: did('go to done') })
+        key('j', 'Next conversation', move(1)),
+        key('ArrowDown', 'Next conversation', move(1)),
+        key('k', 'Previous conversation', move(-1)),
+        key('ArrowUp', 'Previous conversation', move(-1)),
+        key('g g', 'First conversation', () => (current.value = 0))
       ]}
-      gap={12}
+      gap={10}
       padding={20}
       width={percent(100)}
       height={percent(100)}
-      focusable={true}>
-      <Button label="Keyboard shortcuts" variant="outlined" selfX="start" onClick={() => (open.value = true)} />
+      backgroundColor="background"
+      focusable>
       <row gap={8} y="center">
-        <text text="Or press" color="textMuted" />
-        <KeyCap keys="?" />
+        <text text="Inbox" textStyle="title" flexGrow={1} />
+        <Button label="Shortcuts" variant="plain" size="small" onClick={() => (open.value = true)} />
+        <KeyCap keys="?" compact />
       </row>
-      <text text={last.pipe(map(what => `Last key: ${what}`))} color="textMuted" />
+      {THREADS.map((thread, index) => (
+        <row
+          key={thread.id}
+          gap={8}
+          padding={8}
+          borderRadius={6}
+          backgroundColor={computed(() => (current.value === index ? 'selectionBackground' : 'background'))}>
+          <text
+            text={thread.subject}
+            flexGrow={1}
+            maxLines={1}
+            color={computed(() => (current.value === index ? 'selectionForeground' : 'text'))}
+          />
+          <text text={thread.status} textStyle="label" color="textMuted" />
+        </row>
+      ))}
       <ShortcutSheet
         registry={registry}
         shortcut="?"
         open={open}
         onOpenChange={next => (open.value = next)}
         entries={[
-          { label: 'Bold', keys: 'Mod+B', group: 'Editor' },
-          { label: 'Italic', keys: 'Mod+I', group: 'Editor' }
+          { label: 'Bold', keys: 'Mod+B', group: 'Reply' },
+          { label: 'Italic', keys: 'Mod+I', group: 'Reply' }
         ]}
       />
     </column>

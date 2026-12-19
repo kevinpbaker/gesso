@@ -1,85 +1,48 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
-
-import { percent } from 'gesso-core';
+import { percent, type UiChild } from 'gesso-core';
 import { Select, type SelectOption } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
+
+import { juniper } from './sample';
 
 // #region select
 /** The options, declared once: a fresh array per frame rebuilds every row. */
-const PAYMENTS: readonly SelectOption[] = [
-  { value: 'card', label: 'Card' },
-  { value: 'bank', label: 'Bank transfer' },
-  { value: 'invoice', label: 'Invoice' },
-  { value: 'crypto', label: 'Crypto', disabled: true }
+const SHIPPING: readonly SelectOption[] = [
+  { value: 'standard', label: 'Standard post', group: 'Post' },
+  { value: 'tracked', label: 'Tracked post', group: 'Post' },
+  { value: 'courier', label: 'Next-day courier', group: 'Courier' },
+  { value: 'same-day', label: 'Same-day courier', group: 'Courier', disabled: true }
 ];
 
-const SPEEDS: readonly SelectOption[] = [
-  { value: 'standard', label: 'Standard' },
-  { value: 'express', label: 'Express' },
-  { value: 'overnight', label: 'Overnight' }
-];
+const DELIVERY: Readonly<Record<string, string>> = {
+  standard: '5 to 7 days, $6.00',
+  tracked: '3 to 5 days, $9.50',
+  courier: 'Tomorrow, $18.00'
+};
+
+const PACKERS: readonly SelectOption[] = juniper.team.map(person => ({ value: person.id, label: person.name }));
 
 /**
- * Two selects, and the two ways the value can be owned.
- *
- * **Payment is controlled.** The application holds the value and
- * refuses `Invoice`: choose it, from the list or by typing `i`, and
- * the trigger does not move, because what the component reports is a
- * request and what the application writes back is the value. `Crypto`
- * is disabled, so the arrows step over it and it cannot be chosen at
- * all.
- *
- * **Delivery is uncontrolled**, and was given no value of any kind, so
- * it starts empty and shows its placeholder. It is `required`, and
- * `invalid` until something is chosen, which is what draws its border
- * in the danger token and puts `invalid` on its record. It still calls
- * `onChange`, so the line underneath knows what happened without the
- * application owning the value.
- *
- * Neither one needs a pointer. Tab onto a trigger and press Enter,
- * Space or an arrow to open it; the arrows walk, Home and End jump, a
- * letter jumps to the option it starts, Enter chooses, and Escape
- * closes without choosing and puts the keyboard back on the trigger.
+ * Fulfilling order #4999. Ship with is controlled, and the line under
+ * it reads the delivery time and cost from the value. Packed by owns
+ * its value, starts empty, and is invalid until someone is chosen.
  */
-export function Checkout(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const payment = internalState('card');
-  const refused = internalState(false);
-  const speed = internalState('');
-
-  const summary = combineLatest([payment, speed]).pipe(
-    map(([paid, sent]) => (sent === '' ? 'Choose a delivery speed to continue' : `Paying by ${paid}, sent ${sent}`))
-  );
+export function FulfilOrder(): UiChild {
+  const shipping = internalState('tracked');
+  const packer = internalState('');
 
   return (
-    <column gap={14} padding={20} width={percent(100)} height={percent(100)}>
+    <column gap={14} padding={20} width={percent(100)} height={percent(100)} backgroundColor="background">
+      <text text="Order #4999" textStyle="title" color="text" />
+      <Select label="Ship with" options={SHIPPING} value={shipping} onChange={next => (shipping.value = next)} />
+      <text text={computed(() => DELIVERY[shipping.value])} textStyle="bodySmall" color="textMuted" />
       <Select
-        label="Payment method"
-        options={PAYMENTS}
-        value={payment}
-        onChange={next => {
-          refused.value = next === 'invoice';
-          if (next !== 'invoice') {
-            payment.value = next;
-          }
-        }}
-      />
-      <text
-        text={refused.pipe(map(no => (no ? 'Invoice needs an account manager' : '')))}
-        fontSize={12}
-        color="danger"
-      />
-
-      <Select
-        label="Delivery"
-        options={SPEEDS}
-        placeholder="Pick a speed"
+        label="Packed by"
+        options={PACKERS}
+        placeholder="Choose someone"
         required
-        invalid={speed.pipe(map(chosen => chosen === ''))}
-        onChange={next => (speed.value = next)}
+        invalid={computed(() => packer.value === '')}
+        onChange={next => (packer.value = next)}
       />
-
-      <text text={summary} fontSize={12} color="textMuted" />
     </column>
   );
 }

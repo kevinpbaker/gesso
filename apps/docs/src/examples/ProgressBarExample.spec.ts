@@ -5,62 +5,51 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Uploads } from './ProgressBarExample';
+import { PackingBench } from './ProgressBarExample';
 
-const mount = () => renderTest(createComponent(Uploads, {}), { width: 460, height: 320 });
+const mount = () => renderTest(createComponent(PackingBench, {}), { width: 340, height: 300 });
 
 /**
- * The page claims three things about `ProgressBar`: that a determinate
- * bar reports the value it was given against the range it was given,
- * that an indeterminate one reports `busy` and no value at all, and
- * that the sweep of an indeterminate bar is layout rather than a
- * computed offset.
+ * The ProgressBar page claims: a bar with a value reports it against
+ * its own range and follows it; a bar with no value reports `busy` and
+ * no value at all; and the sweep is a fraction of the track, so it
+ * follows the bar when the bar is resized.
  */
 describe('the docs progress bar example', () => {
-  it('reports the value, and the range it is measured against', () => {
+  it('reports the value against its own range', () => {
     const ui = mount();
+    const bar = ui.getByRole('progressbar', { name: 'Orders packed' });
 
-    const upload = ui.getByRole('progressbar', { name: 'Upload' });
-    expect(upload).toHaveSemantics({ role: 'progressbar', name: 'Upload' });
-    expect(ui.getSemantics(upload)).toMatchObject({ valueNow: 0.35, valueMin: 0, valueMax: 1 });
-    // A range of its own, reported as it stands rather than as a
-    // fraction the caller had to work out.
-    expect(ui.getSemantics(ui.getByRole('progressbar', { name: 'Disk used' }))).toMatchObject({
-      valueNow: 34,
-      valueMin: 0,
-      valueMax: 120
-    });
+    expect(bar).toHaveSemantics({ role: 'progressbar', name: 'Orders packed' });
+    // The count as it stands, not a fraction the caller worked out.
+    expect(ui.getSemantics(bar)).toMatchObject({ valueNow: 2, valueMin: 0, valueMax: 6 });
   });
 
-  it('moves with the buttons, and stops at both ends of the range', () => {
+  it('follows the value as orders are packed, and the button stops at the end', () => {
     const ui = mount();
-    const bar = ui.getByRole('progressbar', { name: 'Upload' });
+    const bar = ui.getByRole('progressbar', { name: 'Orders packed' });
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'More' }));
+    for (let press = 0; press < 4; press++) {
+      ui.fireEvent.click(ui.getByRole('button', { name: 'Pack next order' }));
+      ui.frame();
+    }
+
+    expect(ui.getSemantics(bar).valueNow).toBe(6);
+    expect(ui.getByText('6 of 6 packed')).toBeDefined();
+    expect(ui.getByRole('button', { name: 'Pack next order' })).toHaveSemantics({ disabled: true });
+
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Start again' }));
     ui.frame();
-    expect(ui.getSemantics(bar).valueNow).toBeCloseTo(0.5);
-
-    for (let press = 0; press < 6; press++) {
-      ui.fireEvent.click(ui.getByRole('button', { name: 'More' }));
-      ui.frame();
-    }
-    expect(ui.getSemantics(bar).valueNow).toBe(1);
-
-    for (let press = 0; press < 10; press++) {
-      ui.fireEvent.click(ui.getByRole('button', { name: 'Less' }));
-      ui.frame();
-    }
     expect(ui.getSemantics(bar).valueNow).toBe(0);
-    expect(ui.getByText('0% of 24 MB')).toBeDefined();
   });
 
   it('says busy and no value at all while it is indeterminate', () => {
     const ui = mount();
-    const bar = ui.getByRole('progressbar', { name: 'Indexing' });
+    const bar = ui.getByRole('progressbar', { name: 'Reading the stock file' });
 
     // ARIA omits the value rather than reporting zero: zero is a
     // stronger and different claim than unknown.
-    expect(bar).toHaveSemantics({ role: 'progressbar', name: 'Indexing', states: ['busy'] });
+    expect(bar).toHaveSemantics({ role: 'progressbar', name: 'Reading the stock file', states: ['busy'] });
     expect(ui.getSemantics(bar).valueNow).toBeUndefined();
     expect(ui.getSemantics(bar).valueMin).toBeUndefined();
     expect(ui.getSemantics(bar).valueMax).toBeUndefined();
@@ -71,7 +60,7 @@ describe('the docs progress bar example', () => {
     try {
       const ui = mount();
       await vi.advanceTimersByTimeAsync(0);
-      const track = ui.getByRole('progressbar', { name: 'Indexing' });
+      const track = ui.getByRole('progressbar', { name: 'Reading the stock file' });
       // Under the fragment `show` leaves where the sliver goes, since the
       // bar swaps sliver and fill as its value comes and goes.
       let sliver = track.firstChild;

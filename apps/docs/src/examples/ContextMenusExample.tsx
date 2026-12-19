@@ -1,55 +1,49 @@
-import { contextMenu, focusRing, percent } from 'gesso-core';
+import { contextMenu, focusRing, percent, type UiChild } from 'gesso-core';
 import { ContextMenus, Link, Menu, TextInput, type MenuItem } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
 
-import { HOVER_CONTROL } from './interaction';
+import { juniper, type ConversationStatus } from './sample';
+
+/** A support conversation about a chipped bowl. */
+export const CONVERSATION = juniper.conversations.find(conversation => conversation.id === 'cnv-01')!;
+
+/** The customer's first message, which a reader can select and copy. */
+export const MESSAGE = CONVERSATION.messages[0].body;
 
 // #region context-menus
-/** What the file offers. Declared once: a fresh array per frame rebuilds every row. */
-const FILE: readonly MenuItem[] = [
-  { value: 'open', label: 'Open' },
-  { value: 'rename', label: 'Rename' },
-  { value: 'delete', label: 'Delete', danger: true, separator: true }
+/** What the conversation row offers. Declared once: a fresh array would rebuild every row. */
+const ROW_ITEMS: readonly MenuItem[] = [
+  { value: 'Resolved', label: 'Mark as resolved' },
+  { value: 'Waiting', label: 'Mark as waiting' },
+  { value: 'Open', label: 'Reopen' }
 ];
 
 const RING = focusRing();
 
 /**
- * A screen wrapped in `ContextMenus`, and one row with a menu of its own.
- *
- * The field, the sentence and the link take what a browser would offer
- * over them: Cut, Copy, Paste and Select All, Copy for selected text,
- * and Open Link in New Tab and Copy Link. Nothing here writes those
- * menus; wrapping the screen is the whole of it.
- *
- * The file row asks for its own with the `contextMenu` modifier, which
- * stops the request there, so `ContextMenus` never hears it. The row is
- * `focusable`, because the Menu key and Shift+F10 ask whatever has the
- * focus: a row the keyboard cannot reach has no menu from the keyboard.
+ * One support conversation. `ContextMenus` round the screen gives the
+ * reply field its editing menu, selected words their Copy and the link
+ * its link menu. The conversation row offers a menu of its own through
+ * the `contextMenu` modifier, which opens a `Menu` at the point asked.
  */
-export function Workspace(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function SupportThread(): UiChild {
   const open = internalState(false);
   const at = internalState({ x: 0, y: 0 });
-  const last = internalState('Nothing chosen yet.');
+  const status = internalState<ConversationStatus>(CONVERSATION.status);
 
   return (
     <ContextMenus>
-      <column gap={12} padding={20} width={percent(100)} height={percent(100)}>
-        <TextInput label="Title" defaultValue="Quarterly report" />
-        <text text="Select a few words of this sentence, then ask for a menu over them." fontSize={13} color="text" />
-        <Link label="The Menu component" href="https://gesso.dev/components/menu" />
+      <column gap={12} padding={20} width={percent(100)} height={percent(100)} backgroundColor="background">
         <row
           focusable
-          label="report.pdf"
+          label={CONVERSATION.subject}
           gap={8}
           padding={10}
-          borderRadius={6}
+          borderRadius={8}
           borderWidth={1}
-          borderColor="controlBorder"
-          backgroundColor="controlBackground"
-          cursor="pointer"
+          borderColor="border"
+          backgroundColor="surface"
           modifiers={[
-            HOVER_CONTROL,
             RING,
             contextMenu({
               onOpen: point => {
@@ -58,16 +52,19 @@ export function Workspace(_inputs: Inputs<{}>, _ctx: ComponentContext) {
               }
             })
           ]}>
-          <text text="report.pdf" fontSize={13} color="controlForeground" />
+          <text text={CONVERSATION.subject} flexGrow={1} maxLines={1} />
+          <text text={status} textStyle="label" color="textMuted" />
         </row>
-        <text text={last} fontSize={12} color="textMuted" />
+        <text text={MESSAGE} />
+        <Link label={`Order ${CONVERSATION.orderId}`} href={`https://juniper.example.com/admin/orders/4987`} />
+        <TextInput label="Reply" defaultValue="A new bowl goes out on Thursday." />
         <Menu
           open={open}
           at={at}
-          label="report.pdf"
-          items={FILE}
-          onSelect={(value: string) => (last.value = `Chose ${value} on report.pdf.`)}
-          onOpenChange={(next: boolean) => (open.value = next)}
+          label={CONVERSATION.subject}
+          items={computed(() => ROW_ITEMS.map(item => ({ ...item, disabled: item.value === status.value })))}
+          onSelect={value => (status.value = value as ConversationStatus)}
+          onOpenChange={next => (open.value = next)}
         />
       </column>
     </ContextMenus>

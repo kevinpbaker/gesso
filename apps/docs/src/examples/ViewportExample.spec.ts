@@ -4,16 +4,16 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Board } from './ViewportExample';
+import { FloorPlan } from './ViewportExample';
 
 let ui: Rendered;
 afterEach(() => ui?.unmount());
 
-const board = () => ui.getByRole('group', { name: 'Board' });
+const board = () => ui.getByRole('group', { name: 'Studio floor plan' });
 const zoom = () => ui.getSemantics(board()).description;
 
 async function mount() {
-  ui = renderTest(createComponent(Board, {}), { width: 720, height: 460 });
+  ui = renderTest(createComponent(FloorPlan, {}), { width: 720, height: 460 });
   await ui.settle();
 }
 
@@ -23,8 +23,9 @@ async function press(key: string) {
 }
 
 /**
- * The page claims the board starts fitted, the keys and controls zoom
- * and fit, and a note is a button that opens. Each is a test.
+ * The Viewport page claims the plan starts fitted, the keys and the
+ * controls zoom and fit, and a wheel is a button a press reaches
+ * through the camera.
  */
 describe('the docs viewport example', () => {
   it('starts with the whole board in view', async () => {
@@ -51,10 +52,12 @@ describe('the docs viewport example', () => {
     expect(zoom()).not.toBe(fitted);
   });
 
-  it('opens a note that is pressed', async () => {
+  it('passes a press on a wheel to the wheel', async () => {
     await mount();
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Note 8' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Wheel 8' }));
     await ui.settle();
-    expect(ui.getByText('Opened: Note 8')).toBeDefined();
+    const marker = ui.getAllByText('Next student');
+    expect(marker).toHaveLength(1);
+    expect(ui.getLayout(marker[0]).x).toBe(ui.getLayout(ui.getByRole('button', { name: 'Wheel 8' })).x);
   });
 });

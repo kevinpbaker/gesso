@@ -5,12 +5,13 @@ import { ShellService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Budget, ROWS } from './DataGridExample';
+import { ROWS, StockSheet } from './DataGridExample';
+import { formatMoney, juniper } from './sample';
 
-const SIZE = { width: 460, height: 360 };
+const SIZE = { width: 460, height: 400 };
 
-function budget(): Rendered {
-  const ui = renderTest(createComponent(Budget, {}), SIZE);
+function sheet(): Rendered {
+  const ui = renderTest(createComponent(StockSheet, {}), SIZE);
   ui.frame();
   return ui;
 }
@@ -20,14 +21,6 @@ const press = (ui: Rendered, key: string, modifiers?: { shift?: boolean; ctrl?: 
   ui.fireEvent.press(key, modifiers);
   ui.frame();
 };
-/** The line under the grid that starts with `prefix`. */
-const line = (ui: Rendered, prefix: string): string => {
-  const found = ui.textOf().find(text => text.startsWith(prefix));
-  if (found === undefined) {
-    throw new Error(`the example has no line starting "${prefix}"`);
-  }
-  return found;
-};
 /** The value drawn in the active cell. */
 const activeValue = (ui: Rendered): string | undefined =>
   ui
@@ -35,129 +28,100 @@ const activeValue = (ui: Rendered): string | undefined =>
     .map(node => ui.getSemantics(node))
     .find(record => record.states?.includes('selected'))?.label;
 
+const speckledMug = juniper.products[0];
+const stockValue = juniper.products.reduce((sum, product) => sum + product.priceCents * product.stock, 0);
+
 /**
- * What the page claims: a grid that announces itself and where each row
- * sits in all ten thousand; edits that commit through the application
- * and show up in the read-only Total beside them; a Total that refuses
- * to be edited; the keys in the keyboard table; and a frozen first
- * column that stays put while the rest scroll sideways.
+ * What the DataGrid page claims of its example: a grid that announces
+ * its size, a frozen product column and numbered rows, formulas that
+ * show their result through the column's format and follow an edit, a
+ * Value column that refuses an edit, copy as stored values, and the
+ * keyboard reaching the total row.
  */
 describe('the docs data grid example', () => {
-  it('announces a grid, its column headers and where each row sits', () => {
-    const ui = budget();
+  it('announces the grid, its headers and its size', () => {
+    const ui = sheet();
 
-    expect(grid(ui)).toHaveSemantics({ role: 'grid', name: 'Budget' });
+    expect(grid(ui)).toHaveSemantics({ role: 'grid', name: 'Stock' });
     expect(ui.getAllByRole('columnheader').map(node => ui.getSemantics(node).label)).toEqual(
-      expect.arrayContaining(['Item', 'Owner', 'Q1'])
+      expect.arrayContaining(['Row', 'Product, column A', 'Value, column E'])
     );
-    // The header row is row 1 of ROWS + 1, so the first data row is row 2.
-    expect(ui.getSemantics(grid(ui))).toMatchObject({ rowCount: ROWS + 1, columnCount: 8 });
-    const rows = ui.getAllByRole('row').slice(1);
-    expect(ui.getSemantics(rows[0])).toMatchObject({ rowIndex: 2 });
-    // A window of them, not ten thousand.
-    expect(rows.length).toBeLessThan(30);
+    // The header row is row 1, and the row headers are a column.
+    expect(ui.getSemantics(grid(ui))).toMatchObject({ rowCount: ROWS + 1, columnCount: 6 });
+    expect(ui.getAllByRole('rowheader', { name: '1' })).toHaveLength(1);
   });
 
-  it('commits an edit through the application, and the total follows it', () => {
-    const ui = budget();
-    ui.fireEvent.click(ui.getAllByRole('gridcell', { name: '111' })[0]);
+  it('shows each formula as its result, through the money format', () => {
+    const ui = sheet();
+
+    expect(speckledMug.name).toBe('Speckled mug');
+    const value = formatMoney(speckledMug.priceCents * speckledMug.stock);
+    expect(ui.getAllByRole('gridcell', { name: value })).toHaveLength(1);
+  });
+
+  it('works the formulas out again after an edit', () => {
+    const ui = sheet();
+    ui.fireEvent.click(ui.getAllByRole('gridcell', { name: String(speckledMug.stock) })[0]);
     ui.frame();
-    expect(line(ui, 'Active:')).toBe(`Active: Q1, row 1 of ${ROWS}`);
 
     // Typing replaces the cell; Enter commits and moves down.
-    press(ui, '5');
-    ui.fireEvent.type('00');
+    press(ui, '4');
+    ui.fireEvent.type('0');
     press(ui, 'Enter');
 
-    expect(line(ui, 'Last edit:')).toBe('Last edit: Q1 of row 1 set to "500"');
-    expect(line(ui, 'Active:')).toBe(`Active: Q1, row 2 of ${ROWS}`);
-    // 500 + 148 + 185 + 222, which was 111 + 148 + 185 + 222 before.
-    expect(ui.getAllByRole('gridcell', { name: '1,055' })).toHaveLength(1);
+    expect(ui.getAllByRole('gridcell', { name: formatMoney(speckledMug.priceCents * 40) })).toHaveLength(1);
+    press(ui, 'End', { ctrl: true });
+    const total = stockValue + speckledMug.priceCents * (40 - speckledMug.stock);
+    expect(activeValue(ui)).toBe(formatMoney(total));
   });
 
-  it('refuses to edit the total, and puts a value back on Escape', () => {
-    const ui = budget();
+  it('refuses to edit a Value cell, and opens the editor on a formula-free cell', () => {
+    const ui = sheet();
     ui.fireEvent.focus(grid(ui));
     ui.frame();
 
-    press(ui, 'ArrowRight');
-    press(ui, 'ArrowRight');
-    press(ui, 'ArrowRight');
-    press(ui, 'ArrowRight');
-    press(ui, 'ArrowRight');
-    press(ui, 'ArrowRight');
-    expect(line(ui, 'Active:')).toBe(`Active: TOTAL, row 1 of ${ROWS}`);
+    press(ui, 'End');
     press(ui, 'Enter');
-    press(ui, '9');
     expect(ui.queryByRole('textbox')).toBeNull();
 
     press(ui, 'Home');
-    press(ui, 'x');
+    press(ui, 'F2');
     expect(ui.getByRole('textbox')).toBeTruthy();
     press(ui, 'Escape');
     expect(ui.queryByRole('textbox')).toBeNull();
-    expect(activeValue(ui)).toBe('Paper 1');
-    expect(line(ui, 'Last edit:')).toBe('Last edit: nothing yet');
+    expect(activeValue(ui)).toBe('Speckled mug');
   });
 
-  it('selects a range, copies it as tab-separated text, and pastes a block', () => {
-    const ui = budget();
+  it('copies a range as the stored values, tab-separated', () => {
+    const ui = sheet();
     const copied: string[] = [];
     ui.runtime.services.get(ShellService).setHandler(request => {
       if (request.type === 'clipboard') {
         copied.push(request.text);
       }
     });
-    ui.fireEvent.click(ui.getAllByRole('gridcell', { name: '111' })[0]);
+    ui.fireEvent.focus(grid(ui));
     ui.frame();
 
+    press(ui, 'ArrowRight');
+    press(ui, 'ArrowRight');
     press(ui, 'ArrowRight', { shift: true });
-    press(ui, 'ArrowDown', { shift: true });
-    expect(line(ui, 'Selected:')).toBe('Selected: 2 rows by 2 columns');
     press(ui, 'c', { ctrl: true });
-    // Stored values, not the separated ones the cells draw.
-    expect(copied).toEqual(['111\t148\n222\t296']);
 
-    press(ui, 'Escape');
-    expect(line(ui, 'Selected:')).toBe('Selected: one cell');
-    ui.fireEvent.paste('1000\t2000\n');
-    ui.frame();
-    expect(line(ui, 'Selected:')).toBe('Selected: 1 row by 2 columns');
-    expect(line(ui, 'Last edit:')).toBe('Last edit: Q2 of row 1 set to "2000"');
-    // 1000 + 2000 + 185 + 222, and the total read again for it.
-    expect(ui.getAllByRole('gridcell', { name: '3,407' })).toHaveLength(1);
+    expect(copied).toEqual([`${speckledMug.priceCents / 100}\t${speckledMug.stock}`]);
   });
 
-  it('walks to the far corner of ten thousand rows from the keyboard', () => {
-    const ui = budget();
+  it('keeps the frozen Product column in place while the rest scroll sideways', () => {
+    const ui = renderTest(createComponent(StockSheet, {}), { width: 340, height: 400 });
+    ui.frame();
     ui.fireEvent.focus(grid(ui));
     ui.frame();
-
-    press(ui, 'End', { ctrl: true });
-    ui.frame();
-    expect(line(ui, 'Active:')).toBe(`Active: NOTE, row ${ROWS} of ${ROWS}`);
-    const rows = ui.getAllByRole('row');
-    expect(ui.getSemantics(rows.at(-1)!).rowIndex).toBe(ROWS + 1);
-
-    press(ui, 'Home', { ctrl: true });
-    ui.frame();
-    expect(line(ui, 'Active:')).toBe(`Active: ITEM, row 1 of ${ROWS}`);
-    press(ui, 'PageDown');
-    expect(line(ui, 'Active:')).not.toBe(`Active: ITEM, row 1 of ${ROWS}`);
-    press(ui, 'Tab');
-    expect(line(ui, 'Active:')).toMatch(/^Active: OWNER/);
-  });
-
-  it('keeps the frozen Item column in place while the rest scroll sideways', () => {
-    const ui = budget();
-    ui.fireEvent.focus(grid(ui));
-    ui.frame();
-    const view = ui.getVisibleBox(grid(ui));
+    const before = ui.getVisibleBox(ui.getAllByRole('gridcell', { name: 'Speckled mug' })[0]);
 
     press(ui, 'End');
     ui.frame();
     expect(grid(ui).properties.get('scrollX')).toBeGreaterThan(0);
-    const item = ui.getVisibleBox(ui.getAllByRole('gridcell', { name: 'Paper 1' })[0]);
-    expect(item.x).toBeCloseTo(view.x, 0);
+    const after = ui.getVisibleBox(ui.getAllByRole('gridcell', { name: 'Speckled mug' })[0]);
+    expect(after.x).toBeCloseTo(before.x, 0);
   });
 });

@@ -1,87 +1,81 @@
-import { BehaviorSubject } from 'rxjs';
-
-import { Column, Text } from 'gesso-core';
+import { percent, type UiChild } from 'gesso-core';
 import { MENU_SEPARATOR, MenuBar, type MenuBarMenu } from 'gesso-components';
-import { createComponent, type ComponentContext } from 'gesso-framework';
+import { computed, Each, internalState } from 'gesso-framework';
 
-/**
- * A menu bar over a line of text that says what it last did.
- *
- * The commands are this example's own strings. A real application
- * names its own, and the bar never learns what any of them mean: it
- * reports the one that was chosen and the application decides.
- */
+import { findCustomer, juniper, type Order, type OrderStatus } from './sample';
+
+/** The newest orders, which the bar's commands act on: the first is the one chosen. */
+export const RECENT: readonly Order[] = juniper.orders.slice(-5).reverse();
+
 // #region menu-bar
-type Command = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'bold' | 'italic' | 'wrap';
+type Command = 'pack' | 'ship' | 'refund' | 'refunded' | 'customer';
 
 const LABELS: Record<Command, string> = {
-  undo: 'Undo',
-  redo: 'Redo',
-  cut: 'Cut',
-  copy: 'Copy',
-  paste: 'Paste',
-  bold: 'Bold',
-  italic: 'Italic',
-  wrap: 'Wrap text'
-};
-
-const ACCELERATORS: Partial<Record<Command, string>> = {
-  undo: 'Ctrl Z',
-  redo: 'Ctrl Y',
-  cut: 'Ctrl X',
-  copy: 'Ctrl C',
-  paste: 'Ctrl V',
-  bold: 'Ctrl B',
-  italic: 'Ctrl I'
+  pack: 'Mark as packed',
+  ship: 'Mark as shipped',
+  refund: 'Refund',
+  refunded: 'Show refunded orders',
+  customer: 'Show customer names'
 };
 
 const MENUS: readonly MenuBarMenu<Command>[] = [
-  { label: 'Edit', mnemonic: 'e', entries: ['undo', 'redo', MENU_SEPARATOR, 'cut', 'copy', 'paste'] },
-  { label: 'Format', mnemonic: 'f', entries: ['bold', 'italic', MENU_SEPARATOR, 'wrap'] }
+  { label: 'Order', mnemonic: 'o', entries: ['pack', 'ship', MENU_SEPARATOR, 'refund'] },
+  { label: 'View', mnemonic: 'v', entries: ['refunded', 'customer'] }
 ];
 
-export function Bar(_inputs: Record<string, never>, _ctx: ComponentContext) {
-  const last = new BehaviorSubject('Nothing chosen yet.');
-  /**
-   * Whether the dismissal that is about to arrive is the tail of a
-   * choice.
-   *
-   * Choosing a command closes the bar, so `onChoose` is followed by
-   * `onDismiss`. The bar is reporting two different things: "this is
-   * what you picked", and "the keyboard is yours again". An
-   * application that wires the second to something visible will see it
-   * overwrite the first, which is what the first draft of this example
-   * did.
-   */
-  let chosen = false;
-  // Redo is disabled until something has been undone, which is the
-  // ordinary reason a command is unavailable and the one worth showing:
-  // the arrows step over it and type-ahead skips it.
-  const undone = new BehaviorSubject(false);
+/** Written once, so the command type reaches every callback. */
+const OrderBar = MenuBar<Command>;
 
-  return Column(
-    { gap: 12, padding: 12 },
-    createComponent(MenuBar<Command>, {
-      menus: MENUS,
-      labelOf: (id: Command) => LABELS[id],
-      acceleratorOf: (id: Command) => ACCELERATORS[id],
-      enabled: (id: Command) => id !== 'redo' || undone.value,
-      onChoose: (id: Command) => {
-        if (id === 'undo') {
-          undone.next(true);
+/**
+ * The shop admin's menu bar over its newest orders. The Order menu acts
+ * on the first order; the View menu holds two settings, which draw a
+ * tick while they are on.
+ */
+export function ShopMenuBar(): UiChild {
+  const statuses = internalState<Readonly<Record<string, OrderStatus>>>({});
+  const showRefunded = internalState(true);
+  const showCustomer = internalState(true);
+  const statusOf = (order: Order): OrderStatus => statuses.value[order.id] ?? order.status;
+  const first = RECENT[0];
+  const setFirst = (status: OrderStatus): void => {
+    statuses.value = { ...statuses.value, [first.id]: status };
+  };
+  const shown = computed(() => RECENT.filter(order => showRefunded.value || statusOf(order) !== 'Refunded'));
+
+  return (
+    <column gap={12} padding={12} width={percent(100)} height={percent(100)} backgroundColor="background">
+      <OrderBar
+        menus={MENUS}
+        labelOf={command => LABELS[command]}
+        enabled={command => command !== 'pack' || statusOf(first) === 'Paid'}
+        checkedOf={command =>
+          command === 'refunded' ? showRefunded.value : command === 'customer' ? showCustomer.value : undefined
         }
-        chosen = true;
-        last.next(`${LABELS[id]} chosen.`);
-      },
-      onDismiss: () => {
-        if (chosen) {
-          chosen = false;
-          return;
-        }
-        last.next('The bar gave the keyboard back.');
-      }
-    }),
-    Text({ text: last, color: 'textMuted', fontSize: 13, paddingLeft: 6 })
+        onChoose={command => {
+          if (command === 'pack') setFirst('Packed');
+          if (command === 'ship') setFirst('Shipped');
+          if (command === 'refund') setFirst('Refunded');
+          if (command === 'refunded') showRefunded.value = !showRefunded.value;
+          if (command === 'customer') showCustomer.value = !showCustomer.value;
+        }}
+      />
+      <column gap={4} paddingX={6}>
+        <Each of={shown} by="id">
+          {order => (
+            <row gap={8}>
+              <text text={order.id} />
+              <text
+                text={computed(() => (showCustomer.value ? (findCustomer(order.customerId)?.name ?? '') : ''))}
+                color="textMuted"
+                flexGrow={1}
+                maxLines={1}
+              />
+              <text text={computed(() => statusOf(order))} />
+            </row>
+          )}
+        </Each>
+      </column>
+    </column>
   );
 }
 // #endregion menu-bar

@@ -4,92 +4,70 @@ import { createComponent, type ShellRequest } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Documentation } from './LinkExample';
+import { ShopLinks, TRACKING_URL } from './LinkExample';
 
 function mount() {
   const requests: ShellRequest[] = [];
-  const ui = renderTest(createComponent(Documentation, {}), {
-    width: 720,
-    height: 420,
+  const ui = renderTest(createComponent(ShopLinks, {}), {
+    width: 340,
+    height: 300,
     onCreate: runtime => runtime.onShellRequest(request => requests.push(request))
   });
   return { ui, requests };
 }
 
 /**
- * The page claims five things about `Link`: that every one of these is
- * announced as a link rather than a button, that a link with an `href`
- * asks the shell to open a URL, that a link with only `onPress` stays
- * inside the application, that a link with both runs the handler first,
- * and that a disabled one refuses. Each is a test here, reached the way
- * an assistive technology reaches it.
+ * The page claims that every one of these is announced as a link, that
+ * an `href` is a request to the shell, that a link with only `onPress`
+ * stays inside the app, that Enter follows a link, that a disabled one
+ * refuses, and that `children` can differ from the name.
  */
 describe('the docs link example', () => {
-  it('announces every one of them as a link', () => {
+  it('announces every one of them as a link, and none as a button', () => {
     const { ui } = mount();
 
-    expect(ui.getByRole('link', { name: 'Overview' })).toBeTruthy();
-    expect(ui.getByRole('link', { name: 'the shell opens the URL' })).toBeTruthy();
-    expect(ui.getByRole('link', { name: 'Release notes' })).toBeTruthy();
-    expect(ui.getByRole('link', { name: 'Sign in' })).toBeTruthy();
-    // The last one draws its own content, so the words on screen and
-    // the name a reader hears are allowed to differ.
-    expect(ui.getByRole('link', { name: 'Gesso on GitHub, opens in a new tab' })).toBeTruthy();
-    expect(ui.getByText('Gesso on GitHub')).toBeTruthy();
-    // A link navigates and a button acts, so there are no buttons here.
+    for (const name of ['Orders', 'Customers', 'Products', 'Track parcel', 'Download invoice']) {
+      expect(ui.getByRole('link', { name })).toBeTruthy();
+    }
+    expect(ui.getByRole('link', { name: 'Help centre, opens in a new tab' })).toBeTruthy();
+    expect(ui.getByText('Help centre')).toBeTruthy();
     expect(ui.queryByRole('button')).toBeNull();
   });
 
-  it('asks the shell to open the inline link, because a canvas has no anchor', () => {
+  it('keeps the section links inside the app', () => {
     const { ui, requests } = mount();
 
-    ui.fireEvent.click(ui.getByRole('link', { name: 'the shell opens the URL' }));
+    ui.fireEvent.click(ui.getByRole('link', { name: 'Customers' }));
     ui.frame();
 
-    expect(requests).toEqual([{ type: 'openUrl', url: 'https://gesso.dev' }]);
-  });
-
-  it('keeps the navigation row inside the application', () => {
-    const { ui, requests } = mount();
-
-    ui.fireEvent.click(ui.getByRole('link', { name: 'Components' }));
-    ui.frame();
-
-    expect(ui.getByText('Showing: Components')).toBeTruthy();
+    expect(ui.getByText('40 customers in 37 countries')).toBeTruthy();
     expect(requests).toEqual([]);
   });
 
-  it('runs the handler before it opens the URL, when a link has both', () => {
+  it('asks the shell to open an href, from a click or from Enter', () => {
     const { ui, requests } = mount();
+    const track = ui.getByRole('link', { name: 'Track parcel' });
 
-    ui.fireEvent.click(ui.getByRole('link', { name: 'Release notes' }));
+    ui.fireEvent.click(track);
     ui.frame();
-
-    expect(ui.getByText('Release notes opened 1 times')).toBeTruthy();
-    expect(ui.getByText('Showing: Release notes')).toBeTruthy();
-    expect(requests).toEqual([{ type: 'openUrl', url: 'https://gesso.dev/releases' }]);
-  });
-
-  it('follows a link from the keyboard, with Enter', () => {
-    const { ui, requests } = mount();
-
-    ui.fireEvent.focus(ui.getByRole('link', { name: 'the shell opens the URL' }));
+    ui.fireEvent.focus(track);
     ui.fireEvent.press('Enter');
     ui.frame();
 
-    expect(requests).toEqual([{ type: 'openUrl', url: 'https://gesso.dev' }]);
+    expect(requests).toEqual([
+      { type: 'openUrl', url: TRACKING_URL },
+      { type: 'openUrl', url: TRACKING_URL }
+    ]);
   });
 
-  it('refuses the disabled link, by pointer and by key', () => {
+  it('refuses a press on the disabled link', () => {
     const { ui, requests } = mount();
-    const signIn = ui.getByRole('link', { name: 'Sign in' });
+    const invoice = ui.getByRole('link', { name: 'Download invoice' });
 
-    ui.fireEvent.click(signIn);
-    ui.fireEvent.focus(signIn);
-    ui.fireEvent.press('Enter');
+    ui.fireEvent.click(invoice);
     ui.frame();
 
+    expect(ui.getSemantics(invoice).disabled).toBe(true);
     expect(requests).toEqual([]);
-    expect(ui.getByText('Sign in').properties.get('color')).toBe('controlForegroundDisabled');
   });
 });

@@ -1,83 +1,55 @@
-import { percent } from 'gesso-core';
-import { Tooltip, tooltip } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
-import { HOVER_CONTROL } from './interaction';
+import { percent, type UiChild } from 'gesso-core';
+import { Button, Icon, Tooltip, tooltip } from 'gesso-components';
+import type { ComponentContext, Inputs } from 'gesso-framework';
+
+import { findCustomer, formatMoney, juniper } from './sample';
+
+/** Order #4995: packed, and waiting for its label. */
+export const ORDER = juniper.orders.find(order => order.id === '#4995')!;
+const CUSTOMER = findCustomer(ORDER.customerId)!;
+
+const PATHS = {
+  print: 'M7 9 V3 H17 V9 M7 17 H4 V9 H20 V17 H17 M7 14 H17 V21 H7 Z',
+  email: 'M3 5 H21 V19 H3 Z M3 5 L12 13 L21 5',
+  refund: 'M9 5 L4 10 L9 15 M4 10 H15 a5 5 0 0 1 0 10 H11'
+};
 
 // #region tooltip
 /**
- * Three buttons that explain themselves after a pause, and one badge
- * that does it through the component instead.
- *
- * `tooltip()` is the form to reach for. It listens to the element it
- * is attached to and adds nothing to the tree, so a screen of labelled
- * controls costs no extra boxes. The component wraps its child in a
- * `Box` instead, because a component cannot add a listener to a node
- * it does not render, and that wrapper is a real node in the layout.
- *
- * The three modifiers are built here, in the body, and the body runs
- * once. Each call to `tooltip()` takes an overlay entry of its own, so
- * building one per render would leave a trail of entries behind
- * instead of reusing the one this component owns.
- *
- * Nothing here opens a tooltip on a click: hovering opens one after
- * the delay, focusing opens one at once, and pressing closes it,
- * because the pointer is on its way to the control underneath.
+ * An order row whose actions are icons, so each says its name in a
+ * tooltip. The modifier is built once, in the body, and goes on the
+ * button through `rootModifiers`. The status badge is not a control,
+ * so it takes the `Tooltip` component around it instead.
  */
-export function Actions(_inputs: Inputs<{}>, ctx: ComponentContext) {
-  const last = internalState('Hover a button, or tab onto one');
-
-  const saveTip = tooltip(ctx, { text: 'Writes the note to the server' });
-  const archiveTip = tooltip(ctx, { text: 'Hides the note without deleting it', placement: 'bottom' });
-  // No pause at all, so this one is up on the first frame the pointer
-  // is over it.
-  const deleteTip = tooltip(ctx, { text: 'Permanent: there is no undo', placement: 'right', delay: 0 });
-
-  const pressed = (name: string) => () => (last.value = `${name} pressed`);
+export function OrderRow(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
+  const printTip = tooltip(ctx, { text: 'Print shipping label' });
+  const emailTip = tooltip(ctx, { text: `Email ${CUSTOMER.name}` });
+  const refundTip = tooltip(ctx, { text: 'Refund order', placement: 'bottom' });
 
   return (
-    <column gap={14} padding={20} width={percent(100)} height={percent(100)} y="center">
-      <row gap={8}>
-        <button
-          label="Save"
-          onClick={pressed('Save')}
-          padding={8}
-          borderRadius={6}
-          backgroundColor="controlBackground"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL, saveTip]}>
-          <text text="Save" fontSize={13} />
-        </button>
-        <button
-          label="Archive"
-          onClick={pressed('Archive')}
-          padding={8}
-          borderRadius={6}
-          backgroundColor="controlBackground"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL, archiveTip]}>
-          <text text="Archive" fontSize={13} />
-        </button>
-        <button
-          label="Delete"
-          onClick={pressed('Delete')}
-          padding={8}
-          borderRadius={6}
-          backgroundColor="controlBackground"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL, deleteTip]}>
-          <text text="Delete" fontSize={13} />
-        </button>
+    <column gap={12} padding={20} width={percent(100)} height={percent(100)} y="center">
+      <row gap={10} y="center" width={percent(100)}>
+        <column gap={2} flexGrow={1}>
+          <text text={`Order ${ORDER.id}`} textStyle="title" />
+          <text text={`${CUSTOMER.name}, ${formatMoney(ORDER.totalCents)}`} textStyle="body" color="textMuted" />
+        </column>
+        <Tooltip text="Packed and waiting for its label" placement="bottom">
+          <box padding={6} borderRadius={4} backgroundColor="controlBackground">
+            <text text={ORDER.status} textStyle="label" />
+          </box>
+        </Tooltip>
       </row>
-
-      {/* The wrapping form. The badge is not a control and takes no
-          focus, so a pointer is the only way to reach this one. */}
-      <Tooltip text="Everything on this note is read only" placement="bottom">
-        <box padding={6} borderRadius={4} borderWidth={1} borderColor="border" backgroundColor="surface" selfX="start">
-          <text text="Read only" fontSize={12} color="textMuted" />
-        </box>
-      </Tooltip>
-
-      <text text={last} fontSize={12} color="textMuted" />
+      <row gap={4}>
+        <Button label="Print shipping label" variant="plain" rootModifiers={[printTip]}>
+          <Icon path={PATHS.print} style="stroke" size={20} />
+        </Button>
+        <Button label={`Email ${CUSTOMER.name}`} variant="plain" rootModifiers={[emailTip]}>
+          <Icon path={PATHS.email} style="stroke" size={20} />
+        </Button>
+        <Button label="Refund order" variant="plain" tone="danger" rootModifiers={[refundTip]}>
+          <Icon path={PATHS.refund} style="stroke" size={20} />
+        </Button>
+      </row>
     </column>
   );
 }

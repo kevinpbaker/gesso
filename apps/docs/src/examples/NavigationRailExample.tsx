@@ -1,31 +1,33 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
-
-import { percent } from 'gesso-core';
-import { NavigationRail, type NavigationItem } from 'gesso-components';
+import { percent, type UiChild } from 'gesso-core';
+import { Button, NavigationRail, type NavigationItem } from 'gesso-components';
 import {
+  computed,
   internalState,
   route,
   RouterOutlet,
   RouterService,
   to,
   type ComponentContext,
-  type Inputs,
-  type OutletProps
+  type Inputs
 } from 'gesso-framework';
 
-import { HOVER_CONTROL } from './interaction';
+import { juniper } from './sample';
+
+/** Paid orders that nobody has packed yet. */
+export const TO_PACK = juniper.orders.filter(order => order.status === 'Paid').length;
+/** Support conversations still waiting on the shop. */
+export const OPEN = juniper.conversations.filter(conversation => conversation.status === 'Open').length;
 
 /**
  * Glyphs on a 24 grid, drawn for this page. A string is filled in the
- * row's text colour, so a hole is a second subpath wound the other way.
- * Settings is an outline icon instead: two paths drawn as lines.
+ * row's text colour. Settings is an outline icon: two paths drawn as lines.
  */
 const ICONS = {
+  orders: 'M3 7l9-4 9 4v10l-9 4-9-4zm2 1.6v7.8l6 2.7v-7.8zm14 0l-6 2.7v7.8l6-2.7z',
+  products: 'M5 5h11v3h2a3 3 0 0 1 0 6h-2v5H5zm11 5v2h2a1 1 0 0 0 0-2z',
+  customers: 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0z',
   inbox: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v7h4l1 2h4l1-2h4V6z',
-  drafts: 'M15.5 3.5l5 5L9 20H4v-5z',
-  sent: 'M3 20l18-8L3 4v6l12 2-12 2z',
-  labels: 'M3 3h9l9 9-9 9-9-9z',
+  studio: 'M4 20h16l-2-8H6zM9 11V5h6v6z',
   settings: {
     path: ['M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', 'M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z'],
     style: 'stroke',
@@ -33,57 +35,66 @@ const ICONS = {
   }
 } as const;
 
-/** One screen per destination: its title, and a line about it. */
+/** One screen per destination: its title, and what is on it today. */
 function screen(title: string, line: string) {
-  return function MailScreen(_inputs: Inputs<OutletProps>, _ctx: ComponentContext) {
+  return function ShopScreen(): UiChild {
     return (
       <column gap={6} padding={16}>
-        <text text={title} fontSize={16} fontWeight={600} color="text" />
-        <text text={line} fontSize={12} color="textMuted" textWrap="word" />
+        <text text={title} textStyle="title" />
+        <text text={line} textStyle="body" color="textMuted" textWrap="word" />
       </column>
     );
   };
 }
 
 // #region routes
-/** A route per destination. The index sends a bare address on to the inbox. */
-export const Inbox = route({ path: '/inbox', component: screen('Inbox', 'Twelve unread, as the badge says.') });
-export const Drafts = route({ path: '/drafts', component: screen('Drafts', 'Nothing half written.') });
-export const Sent = route({ path: '/sent', component: screen('Sent', 'Unreachable: the row is disabled.') });
-export const Work = route({ path: '/labels/work', component: screen('Work', 'Mail labelled Work.') });
-export const Family = route({ path: '/labels/family', component: screen('Family', 'Mail labelled Family.') });
-export const Settings = route({
-  path: '/settings',
-  component: screen('Settings', 'Where the rail would be configured.')
+/** A route per destination. The index sends a bare address on to the orders. */
+export const Orders = route({ path: '/orders', component: screen('Orders', `${TO_PACK} paid orders to pack.`) });
+export const Products = route({
+  path: '/products',
+  component: screen('Products', `${juniper.products.length} products on the shelf.`)
 });
-const Index = route({ path: '/', component: screen('', ''), guard: () => to(Inbox) });
+export const Customers = route({
+  path: '/customers',
+  component: screen('Customers', `${juniper.customers.length} customers.`)
+});
+export const Inbox = route({ path: '/inbox', component: screen('Inbox', `${OPEN} open conversations.`) });
+export const Classes = route({
+  path: '/studio/classes',
+  component: screen('Classes', `${juniper.classes.length} classes this week.`)
+});
+export const Team = route({ path: '/studio/team', component: screen('Team', `${juniper.team.length} people.`) });
+export const Settings = route({ path: '/settings', component: screen('Settings', 'Shipping, payments and tax.') });
+const Index = route({ path: '/', component: screen('', ''), guard: () => to(Orders) });
 
-export const RAIL_ROUTES = { routes: [Index, Inbox, Drafts, Sent, Work, Family, Settings], notFound: Index };
+export const RAIL_ROUTES = {
+  routes: [Index, Orders, Products, Customers, Inbox, Classes, Team, Settings],
+  notFound: Index
+};
 // #endregion routes
 
 // #region rail
-/**
- * The rail's model: keys, labels, icons, a badge, a disabled row and a
- * group, and where each destination is. Declared once, because a fresh
- * array is a fresh set of rows.
- *
- * `to` is what makes a press navigate, and what makes a Cmd-click, a
- * middle click or Cmd-Enter open the page somewhere new through the
- * shell while this one stays. `to(Inbox)` is typed from the route, so a
- * destination whose path takes params cannot be named without them.
- */
+/** Declared once: a new array builds new rows. `to` is where a press goes. */
 const ITEMS: readonly NavigationItem[] = [
-  { key: 'inbox', label: 'Inbox', icon: ICONS.inbox, badge: 12, badgeLabel: '12 unread', to: to(Inbox) },
-  { key: 'drafts', label: 'Drafts', icon: ICONS.drafts, to: to(Drafts) },
-  { key: 'sent', label: 'Sent', icon: ICONS.sent, disabled: true, to: to(Sent) },
   {
-    key: 'labels',
-    label: 'Labels',
-    icon: ICONS.labels,
+    key: 'orders',
+    label: 'Orders',
+    icon: ICONS.orders,
+    badge: TO_PACK,
+    badgeLabel: `${TO_PACK} to pack`,
+    to: to(Orders)
+  },
+  { key: 'products', label: 'Products', icon: ICONS.products, to: to(Products) },
+  { key: 'customers', label: 'Customers', icon: ICONS.customers, to: to(Customers) },
+  { key: 'inbox', label: 'Inbox', icon: ICONS.inbox, badge: OPEN, badgeLabel: `${OPEN} open`, to: to(Inbox) },
+  {
+    key: 'studio',
+    label: 'Studio',
+    icon: ICONS.studio,
     defaultExpanded: true,
     items: [
-      { key: 'work', label: 'Work', to: to(Work) },
-      { key: 'family', label: 'Family', badge: 'New', to: to(Family) }
+      { key: 'classes', label: 'Classes', to: to(Classes) },
+      { key: 'team', label: 'Team', to: to(Team) }
     ]
   },
   { key: 'settings', label: 'Settings', icon: ICONS.settings, to: to(Settings) }
@@ -91,63 +102,49 @@ const ITEMS: readonly NavigationItem[] = [
 
 /** Each destination's key and its route, for working out which is active. */
 const PAGES = [
+  { key: 'orders', route: Orders },
+  { key: 'products', route: Products },
+  { key: 'customers', route: Customers },
   { key: 'inbox', route: Inbox },
-  { key: 'drafts', route: Drafts },
-  { key: 'sent', route: Sent },
-  { key: 'work', route: Work },
-  { key: 'family', route: Family },
+  { key: 'classes', route: Classes },
+  { key: 'team', route: Team },
   { key: 'settings', route: Settings }
 ];
 
 /**
- * A mail client's rail, driven by the router.
- *
- * **The router owns where the application is, so the rail is
- * controlled.** Its `value` is worked out from `router.isActive`, one
- * cell per route, and a press goes to the destination's `to`; the rail
- * moves when the url does, and not before. Back and Forward, a link
- * elsewhere on the screen, or a typed address all move it the same way,
- * because none of them goes through the rail.
- *
- * The open groups are left to the rail, which starts with Labels open
- * because the group says `defaultExpanded`.
+ * Juniper's shop admin. The router owns where the application is, so
+ * the rail is controlled: its `value` follows the url, and a press asks
+ * the router to go to the item's `to`.
  */
-export function MailRail(_inputs: Inputs<{}>, ctx: ComponentContext) {
+export function ShopAdmin(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
   const router = ctx.inject(RouterService);
   const collapsed = internalState(false);
-
-  // The key of whichever route is active, or null on an address none of
-  // them describe.
-  const active = combineLatest(PAGES.map(page => router.isActive(page.route))).pipe(
-    map(flags => PAGES.find((_, at) => flags[at])?.key ?? null)
-  );
+  const flags = PAGES.map(page => ({ key: page.key, active: router.isActive(page.route) }));
+  const active = computed(read => flags.find(flag => read(flag.active))?.key ?? null);
 
   return (
     <row width={percent(100)} height={percent(100)} backgroundColor="background">
-      <column backgroundColor="surface" y="stretch" x="start" padding={4} gap={4}>
-        <button
-          label={collapsed.pipe(map(narrow => (narrow ? 'Expand the rail' : 'Collapse the rail')))}
-          onClick={() => (collapsed.value = !collapsed.value)}
-          padding={6}
-          marginLeft={8}
-          borderRadius={6}
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text={collapsed.pipe(map(narrow => (narrow ? '»' : '«')))} fontSize={14} color="text" />
-        </button>
+      <column backgroundColor="surface" y="stretch" x="start">
         <NavigationRail
-          label="Mail"
+          label="Shop"
           items={ITEMS}
           value={active}
           collapsed={collapsed}
-          width={200}
+          width={180}
           flexGrow={1}
           minHeight={0}
         />
       </column>
       <box width={1} backgroundColor="border" y="stretch" />
-      <column flexGrow={1} minWidth={0} gap={4} x="stretch">
-        <text text={router.url.pipe(map(url => `url ${url}`))} fontSize={11} color="textMuted" padding={8} />
+      <column flexGrow={1} minWidth={0} padding={8}>
+        <row>
+          <Button
+            label={computed(() => (collapsed.value ? 'Show labels' : 'Hide labels'))}
+            variant="plain"
+            size="small"
+            onClick={() => (collapsed.value = !collapsed.value)}
+          />
+        </row>
         <RouterOutlet />
       </column>
     </row>

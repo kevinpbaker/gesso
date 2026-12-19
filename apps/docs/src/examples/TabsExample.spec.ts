@@ -7,117 +7,96 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Views } from './TabsExample';
+import { ORDER, OrderDetail } from './TabsExample';
+import { findCustomer } from './sample';
 
 const SIZE = { width: 460, height: 340 };
 
-const mount = () => renderTest(createComponent(Views, {}), SIZE);
+const mount = () => renderTest(createComponent(OrderDetail, {}), SIZE);
+const LIST = `Order ${ORDER.id}`;
 
 /** What the panel is named, which is the label of the tab that is showing. */
-function panelName(ui: Rendered, index: number): string {
-  return ui.getSemantics(ui.getAllByRole('tabpanel')[index]).label ?? '';
+function panelName(ui: Rendered): string {
+  return ui.getSemantics(ui.getByRole('tabpanel')).label ?? '';
 }
 
-/** The tabs that report themselves as chosen, across both strips. */
+/** The tabs that report themselves as chosen. */
 function selected(ui: Rendered): string[] {
   return ui.getAllByRole('tab', { states: ['selected'] }).map(node => ui.getSemantics(node).label ?? '');
 }
 
 /**
- * The page claims the strip is one tab stop whose arrows move the
- * selection and wrap, that Home and End go to the ends, that a
- * disabled tab is stepped over and refuses a click, that a controlled
- * strip moves only when the application writes the value back, and
- * that the strip and its panel announce themselves. Each is a test.
+ * What the Tabs page claims: the strip is one tab stop whose arrows move
+ * the selection and wrap, Home and End go to the ends, a disabled tab is
+ * stepped over and refuses a click, the panel the caller wrote follows
+ * the selection, and the strip and its panel announce themselves.
  */
 describe('the docs tabs example', () => {
   it('announces a tab list, its tabs and the panel under it', () => {
     const ui = mount();
 
-    expect(ui.getByRole('tablist', { name: 'Views' })).toHaveSemantics({ role: 'tablist', name: 'Views' });
-    expect(ui.getByRole('tablist', { name: 'Density' })).toHaveSemantics({ role: 'tablist', name: 'Density' });
-
-    expect(ui.getAllByRole('tab').map(node => ui.getSemantics(node).label)).toEqual([
-      'Summary',
-      'Activity',
-      'Billing',
-      'Audit',
-      'Comfortable',
-      'Compact'
-    ]);
-
-    // Exactly one tab in each strip carries `selected`, and the panel
-    // takes its name from it.
-    expect(selected(ui)).toEqual(['Summary', 'Comfortable']);
-    expect(panelName(ui, 0)).toBe('Summary');
-    expect(panelName(ui, 1)).toBe('Comfortable');
-
+    expect(ui.getByRole('tablist', { name: LIST })).toHaveSemantics({ role: 'tablist', name: LIST });
+    expect(ui.getAllByRole('tab').map(node => ui.getSemantics(node).label)).toEqual(['Items', 'Customer', 'Tracking']);
+    expect(selected(ui)).toEqual(['Items']);
+    expect(panelName(ui)).toBe('Items');
     // The disabled tab is on the record as disabled rather than missing.
-    expect(ui.getSemantics(ui.getByRole('tab', { name: 'Audit' })).disabled).toBe(true);
+    expect(ui.getSemantics(ui.getByRole('tab', { name: 'Tracking' })).disabled).toBe(true);
   });
 
   it('moves the selection with the arrows, wrapping over the disabled tab', () => {
     const ui = mount();
 
-    ui.fireEvent.focus(ui.getByRole('tablist', { name: 'Density' }));
+    ui.fireEvent.focus(ui.getByRole('tablist'));
     ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    expect(selected(ui)).toEqual(['Summary', 'Compact']);
-    expect(panelName(ui, 1)).toBe('Compact');
+    expect(selected(ui)).toEqual(['Customer']);
+    expect(panelName(ui)).toBe('Customer');
 
-    // Two tabs, so the next step wraps back to the first.
+    // Tracking is disabled, so the next step wraps back to Items.
     ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    expect(selected(ui)).toEqual(['Summary', 'Comfortable']);
+    expect(selected(ui)).toEqual(['Items']);
 
     ui.fireEvent.keyDown('ArrowLeft');
     ui.frame();
-    expect(selected(ui)).toEqual(['Summary', 'Compact']);
+    expect(selected(ui)).toEqual(['Customer']);
   });
 
   it('answers Home and End with the first and last tab that can be chosen', () => {
     const ui = mount();
 
-    ui.fireEvent.focus(ui.getByRole('tablist', { name: 'Views' }));
-    ui.fireEvent.keyDown('ArrowRight');
-    ui.frame();
-    expect(selected(ui)).toEqual(['Activity', 'Comfortable']);
-    expect(panelName(ui, 0)).toBe('Activity');
-
-    // Audit is last and disabled, so End asks for Billing. The
-    // application refuses it, and a controlled strip shows only what
-    // was written back.
+    ui.fireEvent.focus(ui.getByRole('tablist'));
     ui.fireEvent.keyDown('End');
     ui.frame();
-    expect(selected(ui)).toEqual(['Activity', 'Comfortable']);
-    expect(ui.getByText('Billing needs an administrator')).toBeDefined();
+    expect(selected(ui)).toEqual(['Customer']);
 
     ui.fireEvent.keyDown('Home');
     ui.frame();
-    expect(selected(ui)).toEqual(['Summary', 'Comfortable']);
-    expect(panelName(ui, 0)).toBe('Summary');
+    expect(selected(ui)).toEqual(['Items']);
   });
 
   it('refuses a click on a disabled tab', () => {
     const ui = mount();
 
-    ui.fireEvent.click(ui.getByRole('tab', { name: 'Audit' }));
+    ui.fireEvent.click(ui.getByRole('tab', { name: 'Tracking' }));
     ui.frame();
 
-    expect(selected(ui)).toEqual(['Summary', 'Comfortable']);
-    expect(panelName(ui, 0)).toBe('Summary');
+    expect(selected(ui)).toEqual(['Items']);
+    expect(panelName(ui)).toBe('Items');
   });
 
   it('renders the panel the caller wrote, and swaps it with the selection', () => {
     const ui = mount();
+    const customer = findCustomer(ORDER.customerId)!;
 
-    expect(ui.getByText('Two shipments in transit, one waiting for collection.')).toBeDefined();
+    expect(ui.getByText('Total')).toBeDefined();
+    expect(ui.queryByText(customer.email)).toBeNull();
 
-    ui.fireEvent.click(ui.getByRole('tab', { name: 'Activity' }));
+    ui.fireEvent.click(ui.getByRole('tab', { name: 'Customer' }));
     ui.frame();
 
-    expect(ui.getByText('The delivery address was changed 20 minutes ago.')).toBeDefined();
-    expect(ui.queryByText('Two shipments in transit, one waiting for collection.')).toBeNull();
+    expect(ui.getByText(customer.email)).toBeDefined();
+    expect(ui.queryByText('Total')).toBeNull();
   });
 
   it('starts a strip nothing hears at the tab it was handed, and moves from there', () => {
@@ -187,7 +166,7 @@ describe('the docs tabs example', () => {
 
   it('says which tab is chosen with a state, and not with a number', () => {
     const ui = mount();
-    const record = ui.getSemantics(ui.getByRole('tab', { name: 'Summary' }));
+    const record = ui.getSemantics(ui.getByRole('tab', { name: 'Items' }));
 
     expect(record.states).toEqual(['selected']);
     expect(record.valueNow).toBeUndefined();
@@ -198,7 +177,7 @@ describe('the docs tabs example', () => {
 
     // A tab's own text is claimed as its name rather than announced
     // twice, so the text inside a tab has no record of its own.
-    expect(ui.querySemantics(ui.getByText('Summary'))).toBeNull();
+    expect(ui.querySemantics(ui.getByText('Items'))).toBeNull();
   });
 
   it('throws when it is handed both value and defaultValue', () => {

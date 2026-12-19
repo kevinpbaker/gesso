@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { Searchable } from './FindBarExample';
+import { SearchableThread } from './FindBarExample';
 
 /** The render worker behind `<LiveExample id="findbar" />`. */
-renderRoot(exampleRoot(createComponent(Searchable, {})));
+renderRoot(exampleRoot(createComponent(SearchableThread, {})));

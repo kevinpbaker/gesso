@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { MailRail, RAIL_ROUTES } from './NavigationRailExample';
+import { ShopAdmin, RAIL_ROUTES } from './NavigationRailExample';
 
 /**
  * The render worker behind `<LiveExample id="navigationrail" />`.
@@ -8,4 +8,4 @@ import { MailRail, RAIL_ROUTES } from './NavigationRailExample';
  * The routes are registered here, as the routing example's are, because
  * a route holds a component and a component cannot cross `postMessage`.
  */
-renderRoot(exampleRoot(createComponent(MailRail, {}))).useRoutes(RAIL_ROUTES);
+renderRoot(exampleRoot(createComponent(ShopAdmin, {}))).useRoutes(RAIL_ROUTES);

@@ -4,15 +4,15 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Connectivity } from './SwitchExample';
+import { ShopSettings } from './SwitchExample';
 
-const mount = () => renderTest(createComponent(Connectivity, {}), { width: 420, height: 240 });
+const mount = () => renderTest(createComponent(ShopSettings, {}), { width: 340, height: 240 });
 
 /**
- * The page claims a `Switch` is a switch rather than a checkbox, that a
- * controlled one moves only when the application moves it, that an
- * uncontrolled one keeps its own value, and that Space and Enter toggle
- * it. Each one is a test.
+ * The page claims a switch is announced as a `switch`, never a
+ * checkbox; that a controlled switch follows the application's cell,
+ * so one handler can move two; and that Space and Enter toggle an
+ * uncontrolled one. Each is a test.
  */
 describe('the docs switch example', () => {
   it('announces three switches, and not one checkbox', () => {
@@ -20,56 +20,30 @@ describe('the docs switch example', () => {
 
     expect(ui.getAllByRole('switch')).toHaveLength(3);
     expect(ui.queryByRole('checkbox')).toBeNull();
-    expect(ui.getByRole('switch', { name: 'Wi-Fi' })).toHaveSemantics({
-      role: 'switch',
-      name: 'Wi-Fi',
-      states: ['checked']
-    });
+    expect(ui.getByRole('switch', { name: 'Take new orders' })).toHaveSemantics({ states: ['checked'] });
   });
 
-  it('moves a controlled switch when the application moves it, and not otherwise', () => {
+  it('moves the orders switch when holiday mode moves it, and disables it', () => {
     const ui = mount();
-    const wifi = ui.getByRole('switch', { name: 'Wi-Fi' });
 
-    ui.fireEvent.click(ui.getByRole('switch', { name: 'Airplane mode' }));
+    ui.fireEvent.click(ui.getByRole('switch', { name: 'Holiday mode' }));
     ui.frame();
 
-    // Nothing touched the Wi-Fi switch; the application wrote its value
-    // and the switch is bound to it, so it is off.
-    expect(wifi).toHaveSemantics({ states: [] });
-    expect(ui.getByText('Airplane mode: radios off')).toBeDefined();
-
-    ui.fireEvent.click(wifi);
-    ui.frame();
-
-    // The click reached the handler, which declined to write.
-    expect(wifi).toHaveSemantics({ states: [] });
-
-    ui.fireEvent.click(ui.getByRole('switch', { name: 'Airplane mode' }));
-    ui.fireEvent.click(wifi);
-    ui.frame();
-
-    expect(wifi).toHaveSemantics({ states: ['checked'] });
-    expect(ui.getByText('Wi-Fi: connected')).toBeDefined();
+    expect(ui.getByRole('switch', { name: 'Take new orders' })).toHaveSemantics({ states: [], disabled: true });
+    expect(ui.getByText('Storefront: closed for the holidays')).toBeDefined();
   });
 
   it('lets the uncontrolled switch manage itself, from Space and from Enter', () => {
     const ui = mount();
-    const bluetooth = ui.getByRole('switch', { name: 'Bluetooth' });
+    const emails = ui.getByRole('switch', { name: 'Email me each new order' });
+    ui.fireEvent.focus(emails);
 
-    expect(bluetooth).toHaveSemantics({ states: ['checked'] });
-
-    ui.fireEvent.focus(bluetooth);
     ui.fireEvent.press(' ');
     ui.frame();
-
-    expect(bluetooth).toHaveSemantics({ states: [] });
+    expect(emails).toHaveSemantics({ states: [] });
 
     ui.fireEvent.press('Enter');
     ui.frame();
-
-    expect(bluetooth).toHaveSemantics({ states: ['checked'] });
-    // It owns its value alone: no application state moved with it.
-    expect(ui.getByText('Wi-Fi: connected')).toBeDefined();
+    expect(emails).toHaveSemantics({ states: ['checked'] });
   });
 });

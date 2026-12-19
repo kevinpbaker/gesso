@@ -4,105 +4,71 @@ import { createComponent } from 'gesso-framework';
 import { nodesUnder, renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Bar } from './MenuBarExample';
+import { RECENT, ShopMenuBar } from './MenuBarExample';
 
-const mount = () => renderTest(createComponent(Bar, {}), { width: 720, height: 300 });
+const mount = () => renderTest(createComponent(ShopMenuBar, {}), { width: 340, height: 300 });
 
 type Ui = ReturnType<typeof mount>;
 
-/** The line under the bar, which says what the example last did. */
-function said(ui: Ui): string {
-  return ui.textOf().join(' ');
-}
-
-/** The rows of whichever panel is open, in order: the menu items under the open menu, not the titles. */
+/** The rows of the open panel, in order, whatever their role. */
 function openItems(ui: Ui): string[] {
   const menu = ui.queryByRole('menu');
   if (menu === null) return [];
-  const rows = new Set(nodesUnder(menu));
-  return ui
-    .getAllByRole('menuitem')
-    .filter(node => rows.has(node))
+  return nodesUnder(menu)
+    .filter(node => ['menuitem', 'menuitemcheckbox'].includes(ui.querySemantics(node)?.role ?? ''))
     .map(node => ui.getSemantics(node).label ?? '');
 }
 
-describe('the menu bar example', () => {
-  it('shows its titles and opens nothing until it is asked', () => {
+/**
+ * The page claims the bar is one stop that opens nothing until asked,
+ * that the arrows walk from one menu to the next with a panel open,
+ * that a letter opens the menu it names, that a disabled command is
+ * stepped over, that a setting is a checked `menuitemcheckbox`, and
+ * that Escape closes to the bar.
+ */
+describe('the docs menu bar example', () => {
+  it('opens nothing until asked, and walks to the next menu with the arrows', () => {
     const ui = mount();
-    ui.frame();
-
     expect(ui.getByRole('menubar')).toBeTruthy();
     expect(ui.queryByRole('menu')).toBeNull();
-    expect(openItems(ui)).toEqual([]);
-  });
 
-  it('opens a menu from the keyboard and walks to the next one with the arrows', () => {
-    // The behaviour a focus-trapped popup cannot have, and the reason
-    // this is not `Menu`.
-    const ui = mount();
-    ui.frame();
     ui.fireEvent.focus(ui.getByRole('menubar'));
-
     ui.fireEvent.keyDown('ArrowDown');
     ui.frame();
-    expect(openItems(ui)).toEqual(['Undo', 'Redo', 'Cut', 'Copy', 'Paste']);
+    expect(openItems(ui)).toEqual(['Mark as packed', 'Mark as shipped', 'Refund']);
 
     ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    expect(openItems(ui)).toEqual(['Bold', 'Italic', 'Wrap text']);
+    expect(openItems(ui)).toEqual(['Show refunded orders', 'Show customer names']);
   });
 
-  it('opens the menu a letter names', () => {
+  it('chooses a command, and then steps over it once it no longer applies', () => {
     const ui = mount();
-    ui.frame();
-    ui.fireEvent.focus(ui.getByRole('menubar'));
-
-    ui.fireEvent.keyDown('f');
-    ui.frame();
-
-    expect(openItems(ui)).toEqual(['Bold', 'Italic', 'Wrap text']);
-  });
-
-  it('chooses a command and reports it', () => {
-    const ui = mount();
-    ui.frame();
     ui.fireEvent.focus(ui.getByRole('menubar'));
     ui.fireEvent.keyDown('ArrowDown');
-    ui.frame();
-
     ui.fireEvent.keyDown('Enter');
     ui.frame();
+    expect(ui.getAllByText('Packed').length).toBeGreaterThan(0);
 
-    expect(said(ui)).toContain('Undo chosen');
-    expect(ui.queryByRole('menu')).toBeNull();
-  });
-
-  it('steps over the command that is unavailable, and stops once it is not', () => {
-    // Redo is disabled until something has been undone. The arrows skip
-    // it while it is, which is the rule the highlight follows: it only
-    // ever rests where Enter would work.
-    const ui = mount();
-    ui.frame();
     ui.fireEvent.focus(ui.getByRole('menubar'));
     ui.fireEvent.keyDown('ArrowDown');
-    ui.frame();
-    ui.fireEvent.keyDown('ArrowDown');
-    ui.frame();
     ui.fireEvent.keyDown('Enter');
     ui.frame();
-
-    // Undo was skipped past, so this is Cut rather than Redo.
-    expect(said(ui)).toContain('Cut chosen');
+    expect(ui.getAllByText('Shipped').length).toBeGreaterThan(0);
   });
 
-  it('gives the keyboard back on Escape from the bar', () => {
+  it('opens the menu a letter names, and ticks a setting', () => {
     const ui = mount();
-    ui.frame();
     ui.fireEvent.focus(ui.getByRole('menubar'));
+    ui.fireEvent.keyDown('v');
+    ui.frame();
+
+    const refunded = ui.getByRole('menuitemcheckbox', { name: 'Show refunded orders' });
+    expect(refunded).toHaveSemantics({ states: ['checked'] });
 
     ui.fireEvent.keyDown('Escape');
     ui.frame();
-
-    expect(said(ui)).toContain('gave the keyboard back');
+    expect(ui.queryByRole('menu')).toBeNull();
+    expect(ui.getByText(RECENT[0].id)).toBeTruthy();
   });
 });

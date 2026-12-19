@@ -1,138 +1,109 @@
 ---
-description: 'Accordion: sections that open and close, with its props, its two keys, and what an open section announces.'
+description: 'Accordion: show a stack of labelled sections that open and close, owned by the accordion or by your app.'
 ---
 
 # Accordion
 
-`Accordion` is a stack of labelled sections that open and close, for
-content that is worth having on the page but not worth showing all at
-once: a settings screen, a list of questions and answers, a long form
-broken into steps. Each section carries its own content, so a section is
-one value rather than a header and a body the caller has to keep in
-step.
+`Accordion` is a stack of labelled sections that open and close. Use it
+for content worth having on the page but not worth showing all at once:
+class details, a list of questions and answers, a long settings screen.
+A closed section is not in the tree, so it costs no layout and a screen
+reader does not read it.
 
-A closed section is not in the tree at all. It costs no layout, and it
-says nothing to a screen reader. Reach for [Tabs](/components/tabs)
-instead when exactly one of the views should be showing and the choice
-is a navigation rather than a disclosure.
-
-<LiveExample id="accordion" height="460" />
-
-Settings is controlled, and the application pins `Basics` open: click
-its header and it stays open, because a controlled accordion shows only
-what is written back. Expand all opens two sections with no gesture at
-all. `Retention` is disabled. Shipping is uncontrolled and `exclusive`,
-so opening one of its sections closes the other.
+<LiveExample id="accordion" height="520" />
 
 <<< @/src/examples/AccordionExample.tsx#accordion
 
-## Props
+Each section carries its own content, so a section is one value:
 
-| Prop           | Type                                | Default  | What it does                                                                                                 |
-| -------------- | ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
-| `sections`     | `readonly AccordionSection[]`       | required | The sections, in the order they are drawn. Declare the array once: a fresh one is a fresh set.               |
-| `open`         | `readonly string[]`                 | none     | The values of the open sections. Supplying it makes the accordion controlled.                                |
-| `defaultOpen`  | `readonly string[]`                 | none     | What is open to begin with, for an accordion that owns its own. Supplying both throws, naming the component. |
-| `onOpenChange` | `(open: readonly string[]) => void` | none     | Called with the whole set the accordion would take, not with the one section that moved.                     |
-| `exclusive`    | `boolean`                           | `false`  | Opening a section closes the rest.                                                                           |
+<<< @/src/examples/AccordionExample.tsx#sections
 
-An `AccordionSection` is four fields:
+## Who owns the open sections
 
-| Field      | Type      | Default  | What it does                                                             |
-| ---------- | --------- | -------- | ------------------------------------------------------------------------ |
-| `value`    | `string`  | required | What appears in the open set, and the section's key.                     |
-| `label`    | `string`  | required | Drawn on the header, and the header's accessible name.                   |
-| `content`  | `UiChild` | required | What the section shows while it is open.                                 |
-| `disabled` | `boolean` | `false`  | The header refuses a click, cannot be focused, and so cannot be toggled. |
-
-Supplying neither `open` nor `defaultOpen` starts with everything
-closed. `exclusive` applies as a section is toggled and not as the
-accordion is built, so a `defaultOpen` naming three sections opens three
-of them; the next toggle is what reduces it to one.
-
-There is no `label` prop and no role on the accordion itself: it is a
-column of sections, and each section names itself. Give it a heading of
-your own where a group needs a name, the way the example does.
-
-### Layout and modifiers
-
-The [shared layout props](/components/#layout-is-yours) land on the accordion's column.
-
-`rootModifiers` is declared on the shared props type but is not attached
-by this component, so a modifier passed there does nothing. Put it on a
-box around the accordion until that changes.
-
-## Controlled and uncontrolled
+The class details are **controlled**: the app holds the open set in
+`open`, and the accordion shows what the app writes. "Expand all" and
+"Collapse all" are writes from outside the accordion, with no click on
+a header.
 
 ```tsx
-// Controlled: the application owns the open set, and the accordion shows it.
-<Accordion sections={SETTINGS} open={open} onOpenChange={next => (open.value = next)} />
-
-// Uncontrolled: the accordion owns the open set, and reports it if asked.
-<Accordion sections={SETTINGS} defaultOpen={['basics']} />
+<Accordion sections={CLASS_DETAILS} open={open} onOpenChange={next => (open.value = next)} />
 ```
 
-Which form applies is decided once, when the component is built, from
-whether `open` was supplied; supplying both throws.
+The shipping questions are **uncontrolled**: `defaultOpen` sets where
+they start, and the accordion keeps the open set itself. It still calls
+`onOpenChange`, so you can watch changes without holding any state.
 
-`onOpenChange` is handed the whole set the accordion would take, which
-is what makes a policy easy to write: the example filters the pinned
-section back in, and a handler that wanted at most two open would slice
-the array. What the application writes back is what is drawn, and an
-accordion handed `open` and no `onOpenChange` at all starts there and
-opens and shuts on its own. The spec proves both directions: a click
-that the handler declines leaves the section open, and a write from a
-button somewhere else opens two sections that nobody clicked.
+`onOpenChange` is called with the whole set the accordion would take,
+not the one section that moved. That makes a rule easy to write: filter
+a section back in to keep it open, or slice the array to allow at most
+two. Whether the accordion is controlled is decided once, when it is
+built, from whether `open` was given. Giving `open` and `defaultOpen`
+together throws an error that names the component.
 
-An uncontrolled accordion keeps one cell of its own and still calls
-`onOpenChange`, so an open set you only want to observe needs no state
-at the call site.
+## One section at a time
 
-`Accordion` takes no child: its content arrives inside `sections`,
-unlike [Card](/components/card), [Toolbar](/components/toolbar) and
-[Tabs](/components/tabs), which each hold one child written between
-their tags.
+`exclusive` closes the others when a section opens, as the shipping
+questions do. It applies when a section is toggled, not when the
+accordion is built: a `defaultOpen` with three sections opens three,
+and the next section the reader opens leaves one.
 
-## Keyboard
+## The props that matter
 
-Every header is its own tab stop, so Tab and Shift+Tab walk them. A
-disabled header cannot be focused, so the keyboard walks past it.
+| Prop           | Type                                | Default  | What it does                                                               |
+| -------------- | ----------------------------------- | -------- | -------------------------------------------------------------------------- |
+| `sections`     | `readonly AccordionSection[]`       | required | The sections, in order. Declare the array once.                            |
+| `open`         | `readonly string[]`                 | none     | The values of the open sections. Giving it makes the accordion controlled. |
+| `defaultOpen`  | `readonly string[]`                 | `[]`     | What is open at the start, when the accordion owns the set.                |
+| `onOpenChange` | `(open: readonly string[]) => void` | none     | Called with the whole new set.                                             |
+| `exclusive`    | `boolean`                           | `false`  | Opening a section closes the rest.                                         |
 
-| Key     | What it does                            |
-| ------- | --------------------------------------- |
-| `Space` | Opens the focused section, or closes it |
-| `Enter` | The same                                |
+Each `AccordionSection` has four fields:
 
-Both bindings toggle, and both consume the event, so nothing above the
-accordion sees the key. `Enter` toggles as well as `Space` because a
-header here is a row rather than a native button, and a reader who has
-just arrived on it should not have to know which of the two this
-framework chose. Nothing else is bound: the arrows are free, so an
-accordion inside a scroller still scrolls.
+| Field      | Type      | Default  | What it does                                         |
+| ---------- | --------- | -------- | ---------------------------------------------------- |
+| `value`    | `string`  | required | The section's key, and what appears in the open set. |
+| `label`    | `string`  | required | The header text, and the header's accessible name.   |
+| `content`  | `UiChild` | required | What the section shows while it is open.             |
+| `disabled` | `boolean` | `false`  | The header refuses a click and cannot take focus.    |
 
-## Semantics
+The accordion also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`. It has no `label` and no role of its own: each
+section names itself. When the group needs a name, put a heading above
+it, as the example does.
 
-| What     | Value                                                                           |
-| -------- | ------------------------------------------------------------------------------- |
-| Header   | `button`, on the row that takes focus                                           |
-| Name     | The section's `label`                                                           |
-| States   | `expanded` while open, `collapsed` while closed, and always exactly one of them |
-| Disabled | `disabled` on the record of a section marked so, and inherited by its subtree   |
-| Content  | Nothing of its own: an open section's content announces itself as it is         |
+## Keyboard, focus and screen readers
 
-The accordion emits nothing at its own level, so what a screen reader
-meets is a run of buttons that each say whether they are open. A closed
-section's content is absent rather than hidden, which means there is
-nothing there to skip past and nothing to accidentally read.
+| Key                | What it does                              |
+| ------------------ | ----------------------------------------- |
+| `Tab`, `Shift+Tab` | Move between headers. Each is a tab stop. |
+| `Space` or `Enter` | Open the focused section, or close it.    |
 
-The states arrive as they change, so a section the application opens
-from elsewhere updates what an assistive technology sees without
-anything re-rendering. The marker drawn beside the label is text with no
-record of its own; the state is what says whether the section is open,
-and the triangle is for the eye.
+- A disabled header cannot take focus, so `Tab` goes past it.
+- The arrow keys are not bound, so an accordion inside a scroller still
+  scrolls.
+- Each header is a `button` named by its `label`, with the state
+  `expanded` or `collapsed`. A screen reader hears a run of buttons that
+  each say whether they are open.
+- The state changes when the app opens a section from elsewhere, too.
+  The triangle beside the label is for the eye; the state is what is
+  announced.
+
+## At a small width
+
+Headers take the full width. Content inside a
+section is laid out at the accordion's width, so a long answer wraps
+rather than overflowing. The example is 340 px wide.
+
+## When to use something else
+
+- Exactly one view showing at a time, chosen from a strip:
+  [Tabs](/components/tabs).
+- Two areas side by side that the reader resizes:
+  [SplitPane](/components/split-pane), or
+  [PanelGroup](/components/panel-group) for more than two.
+- A group that is always open: [Card](/components/card).
 
 ## Next
 
-[Tabs](/components/tabs) shows one view at a time from a strip, and
-[the library overview](/components/) has the contract both of them are
-an instance of.
+[SplitPane](/components/split-pane) divides a space into two areas the
+reader can resize.

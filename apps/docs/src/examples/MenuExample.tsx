@@ -1,104 +1,59 @@
-import { percent, type UiNode, type UiPointerEvent } from 'gesso-core';
-import { Menu, type MenuItem } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { percent, type UiChild, type UiNode } from 'gesso-core';
+import { Button, Menu, type MenuItem } from 'gesso-components';
+import { computed, internalState } from 'gesso-framework';
 
-import { HOVER_CONTROL } from './interaction';
+import { findCustomer, formatMoney, juniper, type OrderStatus } from './sample';
+
+/** The order the menu acts on: the newest one, paid and not yet packed. */
+export const ORDER = juniper.orders.find(order => order.id === '#4999')!;
 
 // #region menu
-/** The commands, declared once: a fresh array per frame rebuilds every row. */
+/** The commands, declared once: a fresh array on every change would rebuild every row. */
 const ACTIONS: readonly MenuItem[] = [
-  { value: 'rename', label: 'Rename' },
-  { value: 'duplicate', label: 'Duplicate' },
-  { value: 'move', label: 'Move to folder' },
-  { value: 'archive', label: 'Archive', disabled: true }
-];
-
-const EDITS: readonly MenuItem[] = [
-  { value: 'copy', label: 'Copy' },
-  { value: 'cut', label: 'Cut' },
-  { value: 'paste', label: 'Paste', disabled: true }
+  { value: 'Packed', label: 'Mark as packed' },
+  { value: 'Shipped', label: 'Mark as shipped' },
+  { value: 'print', label: 'Print label' },
+  { value: 'cancel', label: 'Cancel order', disabled: true, separator: true },
+  { value: 'Refunded', label: 'Refund', danger: true }
 ];
 
 /**
- * The same component twice: anchored to a button, and at a point.
- *
- * **Actions** hangs off the button beside it. The anchor is a *cell*
- * rather than a field, and that is the whole lesson: the component
- * body runs once and the `ref` fires after it, so a field would hand
- * `Menu` the `null` it held at that moment and never correct it. An
- * unanchored menu falls back to the edge offsets, which is a menu in
- * the top-left corner of the window.
- *
- * **The note** takes `at` instead, which is what a context menu is.
- * The click handler writes where the pointer was and then opens the
- * menu, so the entry is placed at that point rather than beside
- * anything.
- *
- * Both are opened by the caller and closed by themselves. `Menu` never
- * opens itself: it reports `false` through `onOpenChange` when a
- * choice, Escape or a press outside closes it, and the cell has to
- * follow.
+ * One order and the commands over it. The anchor is a cell, because
+ * the button's `ref` fires after this body has run. The menu never
+ * opens itself: the button writes `open`, and `onOpenChange` writes
+ * it back when a choice, Escape or a press outside closes the menu.
  */
-export function Commands(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function OrderMenu(): UiChild {
   const anchor = internalState<UiNode | null>(null);
-  const actionsOpen = internalState(false);
-  const noteOpen = internalState(false);
-  const at = internalState({ x: 0, y: 0 });
-  const last = internalState('Nothing chosen yet.');
+  const open = internalState(false);
+  const status = internalState<OrderStatus>(ORDER.status);
 
   return (
-    <column gap={12} padding={20} width={percent(100)} height={percent(100)}>
-      <button
-        ref={(node: UiNode | null) => (anchor.value = node)}
-        label="Actions"
-        onClick={() => (actionsOpen.value = true)}
-        padding={10}
-        borderRadius={6}
-        backgroundColor="controlBackground"
-        borderWidth={1}
-        borderColor="controlBorder"
-        cursor="pointer"
-        selfX="start"
-        modifiers={[HOVER_CONTROL]}>
-        <text text="Actions" fontSize={13} color="controlForeground" />
-      </button>
-
-      <button
-        label="The note"
-        onClick={(event: UiPointerEvent) => {
-          at.value = { x: event.x, y: event.y };
-          noteOpen.value = true;
-        }}
-        // A note reads as a paragraph: start-aligned, not centred as a button's label is.
-        x="start"
-        padding={16}
-        borderRadius={8}
-        backgroundColor="surface"
-        borderWidth={1}
-        borderColor="border"
-        cursor="pointer"
-        modifiers={[HOVER_CONTROL]}>
-        <text text="Click anywhere on this note: the menu opens where the pointer was." fontSize={13} color="text" />
-      </button>
-
-      <text text={last} fontSize={12} color="textMuted" />
-
+    <column gap={10} padding={20} width={percent(100)} height={percent(100)} backgroundColor="background">
+      <row gap={8} y="center">
+        <text text={`Order ${ORDER.id}`} textStyle="title" flexGrow={1} />
+        <Button
+          ref={node => (anchor.value = node)}
+          label="Actions"
+          variant="outlined"
+          expanded={open}
+          onClick={() => (open.value = true)}
+        />
+      </row>
+      <text text={`${findCustomer(ORDER.customerId)?.name} · ${formatMoney(ORDER.totalCents)}`} color="textMuted" />
+      <text text={computed(() => `Status: ${status.value}`)} textStyle="label" />
       <Menu
-        open={actionsOpen}
+        open={open}
+        onOpenChange={next => (open.value = next)}
         anchor={anchor}
-        label="Actions"
+        placement="bottom-end"
+        label={`Order ${ORDER.id} actions`}
         items={ACTIONS}
-        onSelect={(value: string) => (last.value = `Chose ${value} from Actions.`)}
-        onOpenChange={(open: boolean) => (actionsOpen.value = open)}
-      />
-
-      <Menu
-        open={noteOpen}
-        at={at}
-        label="Note"
-        items={EDITS}
-        onSelect={(value: string) => (last.value = `Chose ${value} on the note.`)}
-        onOpenChange={(open: boolean) => (noteOpen.value = open)}
+        onSelect={value => {
+          if (value === 'Packed' || value === 'Shipped' || value === 'Refunded') {
+            status.value = value;
+          }
+        }}
       />
     </column>
   );

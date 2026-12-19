@@ -1,76 +1,66 @@
-import { percent } from 'gesso-core';
+import { percent, type UiChild } from 'gesso-core';
 import { Icon } from 'gesso-components';
-import { type ComponentContext, type Inputs } from 'gesso-framework';
+import { Each } from 'gesso-framework';
+
+import { formatShortDate, juniper } from './sample';
 
 // #region paths
 /**
- * The paths, on the 24-unit grid every icon set uses.
- *
- * An `Icon` takes path data rather than a file, because what it does
- * with it is rasterise it: there is no document to load and no SVG
- * parser in the framework. The stroked four are drawn here; the
- * filled two are Heroicons, and `clock` is authored `evenodd`, so the
- * face has a hole in it only if the icon is told so.
+ * The paths, on the usual 24-unit grid. The four steps are line icons,
+ * drawn with `style="stroke"`. The clock and the warning are solid, and
+ * their hands and mark are holes, which `fillRule="evenodd"` cuts out.
  */
-const STROKED = [
-  { label: 'Done', path: 'M4 12.5 L9.5 18 L20 6' },
-  { label: 'Add', path: 'M12 5 L12 19 M5 12 L19 12' },
-  { label: 'Search', path: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M16 16 L21 21' },
-  { label: 'Alerts', path: 'M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6 M10 20a2 2 0 0 0 4 0' }
-] as const;
-
-const PLAY =
-  'M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 ' +
-  '19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z';
-
-const CLOCK =
-  'M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 ' +
-  '2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z';
+const PATHS = {
+  paid: 'M4 12.5 L9.5 18 L20 6',
+  packed: 'M3 7 L12 3 L21 7 L21 17 L12 21 L3 17 Z M3 7 L12 11 L21 7 M12 11 L12 21',
+  shipped: 'M2 6 H14 V16 H2 Z M14 10 H18 L21 13 V16 H14 M5 18 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0',
+  delivered: 'M3 11 L12 4 L21 11 M5 10 V20 H19 V10',
+  clock: 'M12 2 a10 10 0 1 0 0 20 a10 10 0 1 0 0 -20 Z M11 6 H13 V11.4 L16.5 13.4 L15.5 15.1 L11 12.6 Z',
+  warning: 'M12 2 L23 21 H1 Z M11 9 H13 V15 H11 Z M11 17 H13 V19 H11 Z'
+};
 // #endregion paths
+
+const ORDER = juniper.orders.find(order => order.status === 'Packed') ?? juniper.orders[0];
+const LOW = juniper.stockLevels.filter(level => level.state === 'Low').slice(0, 2);
+
+const STEPS = [
+  { name: 'Paid', path: PATHS.paid, done: true },
+  { name: 'Packed', path: PATHS.packed, done: true },
+  { name: 'Shipped', path: PATHS.shipped, done: false },
+  { name: 'Delivered', path: PATHS.delivered, done: false }
+];
 
 // #region icons
 /**
- * Seven icons: four stroked, two filled, and one nobody announces.
- *
- * Every one of them names a palette entry rather than a colour, which
- * is the same rule the rest of the library follows, and it costs more
- * to keep here than anywhere else: a raster has its colour baked into
- * its pixels, so a palette name cannot be resolved at paint. The
- * modifier resolves it against the theme the node inherits and
- * rasterises again when that theme changes. Switch this site between
- * light and dark and the icons below are redrawn, in the accent of
- * whichever palette arrived.
- *
- * `Search` and `Alerts` are two subpaths in one string. An icon is one
- * path in one colour by construction, so a two-colour mark is two
- * `Icon`s rather than one.
+ * An order's progress, where each icon sits beside its word and so is
+ * decorative, and the stock list, where the warning icon is the only
+ * thing that says a product is low, so it has a `label`.
  */
-export function Glyphs(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function OrderProgress(): UiChild {
   return (
-    <column gap={16} padding={20} width={percent(100)} height={percent(100)}>
-      <row gap={16} y="center">
-        {STROKED.map(icon => (
-          <Icon
-            key={icon.label}
-            path={icon.path}
-            label={icon.label}
-            size={24}
-            style="stroke"
-            strokeWidth={2}
-            color="controlAccent"
-          />
-        ))}
-        <text text="stroke, at strokeWidth 2" fontSize={12} color="textMuted" />
+    <column gap={16} padding={16} width={percent(100)} height={percent(100)}>
+      <row gap={6} y="center">
+        <Icon path={PATHS.clock} fillRule="evenodd" size={16} color="textMuted" />
+        <text text={`Order ${ORDER.id}, placed ${formatShortDate(ORDER.placedAt)}`} textStyle="label" />
       </row>
-      <row gap={16} y="center">
-        <Icon path={PLAY} label="Play" size={24} color="text" />
-        <Icon path={CLOCK} label="Recent" size={24} color="text" fillRule="evenodd" />
-        <text text="fill, and fill with evenodd so the clock keeps its face" fontSize={12} color="textMuted" />
+      <row gap={16} flexWrap="wrap" rowGap={8}>
+        <Each of={STEPS} by={step => step.name}>
+          {step => (
+            <row gap={6} y="center">
+              <Icon path={step.path} style="stroke" size={20} color={step.done ? 'controlAccent' : 'textMuted'} />
+              <text text={step.name} textStyle="bodySmall" color={step.done ? 'text' : 'textMuted'} />
+            </row>
+          )}
+        </Each>
       </row>
-      <row gap={16} y="center">
-        <Icon path={PLAY} size={12} color="textMuted" />
-        <text text="No label, so this one is decorative and is not announced." fontSize={12} color="textMuted" />
-      </row>
+      <Each of={LOW} by={level => level.productId}>
+        {level => (
+          <row gap={8} y="center">
+            <Icon path={PATHS.warning} fillRule="evenodd" label="Low stock" size={16} color="danger" />
+            <text text={`${level.name}, ${level.onHand} left`} textStyle="body" />
+          </row>
+        )}
+      </Each>
     </column>
   );
 }

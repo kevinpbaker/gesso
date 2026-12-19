@@ -1,129 +1,113 @@
-import { percent, DefaultImageResolver, type ImageResolver, type UiImage } from 'gesso-core';
+import { percent, DefaultImageResolver, type ImageResolver, type UiChild, type UiImage } from 'gesso-core';
 import { Image } from 'gesso-components';
-import type { ComponentContext, Inputs } from 'gesso-framework';
+import { internalState, Show } from 'gesso-framework';
+
+import { formatMoney, juniper, type Product } from './sample';
 
 // #region resolver
+/** The colour each photo's pot is painted in, by file. A file not here fails, as a missing photo would. */
+const PHOTOS: Readonly<Record<string, string>> = {
+  'photos/speckled-mug.jpg': '#c9b79c',
+  'photos/fog-bowl.jpg': '#9fb3bf'
+};
+
 /**
- * The picture this page draws, made rather than fetched.
- *
- * A documentation page has no business going to the network, so the
- * swatch is painted into an `OffscreenCanvas` and handed over as an
- * `ImageBitmap`, which is exactly what `createImageBitmap` would have
- * produced from a downloaded PNG. It is 180 by 60, three times as wide
- * as it is tall, so the fits below have something to disagree about.
- *
- * Under a spec there is no `OffscreenCanvas`, and nothing draws
- * anything: a stub with a size stands in, because the paint state
- * reads a bitmap's width and height and the recording canvas never
- * looks at its pixels.
+ * A product photo, painted rather than fetched: a pot on a studio
+ * shelf, 240 by 180, which is what `createImageBitmap` would have made
+ * of a downloaded JPEG. Under a spec there is no `OffscreenCanvas`, so
+ * a stub with the size stands in.
  */
-async function swatch(): Promise<UiImage> {
-  const size = { width: 180, height: 60 };
-  if (typeof OffscreenCanvas === 'undefined') {
+async function photo(source: string): Promise<UiImage> {
+  const size = { width: 240, height: 180 };
+  const canvas = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(size.width, size.height);
+  const context = canvas?.getContext('2d') ?? null;
+  if (canvas === null || context === null) {
     return { ...size, close: () => {} } as unknown as UiImage;
   }
-  const canvas = new OffscreenCanvas(size.width, size.height);
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    return { ...size, close: () => {} } as unknown as UiImage;
-  }
-  const wash = context.createLinearGradient(0, 0, size.width, size.height);
-  wash.addColorStop(0, '#2f6f97');
-  wash.addColorStop(1, '#8f4f9c');
-  context.fillStyle = wash;
+  context.fillStyle = '#efe8de';
   context.fillRect(0, 0, size.width, size.height);
-  context.fillStyle = 'rgba(255, 255, 255, 0.35)';
-  for (let x = -60; x < size.width; x += 24) {
-    context.beginPath();
-    context.moveTo(x, size.height);
-    context.lineTo(x + 30, 0);
-    context.lineTo(x + 40, 0);
-    context.lineTo(x + 10, size.height);
-    context.fill();
-  }
+  context.fillStyle = '#d8cbb8';
+  context.fillRect(0, 130, size.width, 50);
+  context.fillStyle = PHOTOS[source] ?? '#999999';
+  context.beginPath();
+  context.moveTo(80, 50);
+  context.lineTo(160, 50);
+  context.lineTo(148, 140);
+  context.lineTo(92, 140);
+  context.closePath();
+  context.fill();
   return canvas.transferToImageBitmap();
 }
 
 /**
- * The resolver every `Image` on this page is served by.
- *
- * `DefaultImageResolver` with both of its seams replaced: `fetch`
- * answers with an empty blob instead of a request, and `decode`
- * ignores it and paints the swatch. Everything in front of those two
- * is the real thing, which is what the page is about: one decode for
- * however many `Image`s name a source, reference counting so the
- * bitmap outlives none of them, and a rejection that is not cached.
- *
- * `missing.png` fails, because a page that only ever showed the happy
- * path would not say what a broken source looks like.
+ * The resolver every `Image` on this page is served by:
+ * `DefaultImageResolver` with its fetch and decode replaced, so nothing
+ * goes to the network. Everything in front of those two is the real
+ * resolver: one decode per source, however many pictures name it.
  */
-export function swatchResolver(): ImageResolver {
+export function photoResolver(): ImageResolver {
   return new DefaultImageResolver({
     fetch: source =>
-      source === 'missing.png' ? Promise.reject(new Error(`'${source}' is not there.`)) : Promise.resolve(new Blob()),
-    decode: () => swatch()
+      source in PHOTOS ? Promise.resolve(new Blob([source])) : Promise.reject(new Error(`'${source}' was not found.`)),
+    decode: async blob => photo(await blob.text())
   });
 }
 // #endregion resolver
 
+function product(name: string): Product {
+  const found = juniper.products.find(candidate => candidate.name === name);
+  if (found === undefined) {
+    throw new Error(`No product named ${name}.`);
+  }
+  return found;
+}
+
+const MUG = product('Speckled mug');
+const BOWL = product('Fog bowl');
+const PLANTER = product('Moss planter');
+
 // #region image
-/**
- * One picture, four boxes, and the four ways a bitmap can meet one.
- *
- * The swatch is 3:1 and every box is 112 by 72, so `cover` crops the
- * sides, `contain` leaves a gap above and below, `fill` squashes it,
- * and `none` draws it at its own size and lets the box clip. Nothing
- * here fetches anything: the resolver above paints the swatch, and all
- * four `Image`s name the same source, so between them they cause one
- * decode and share one bitmap.
- *
- * The fifth names a source that fails, and the sixth has no `alt`, so
- * it is decorative: no role, no name, and nothing in the semantics
- * tree at all.
- *
- * The resolver is not installed here. It is declared by the worker
- * entry that renders this page, with `renderRoot(...).useMedia(...)`,
- * because an `Image` asks for its bitmap the moment it is built and
- * the tree is built inside the runtime's constructor.
- */
-export function Gallery(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+/** A product tile: a square photo, cropped to fill, and what to say when there is no photo. */
+function ProductTile(item: Product, src: string): UiChild {
+  const failed = internalState(false);
   return (
-    <column gap={16} padding={20} width={percent(100)} height={percent(100)}>
-      <row gap={12}>
-        <Fitted fit="cover" />
-        <Fitted fit="contain" />
-        <Fitted fit="fill" />
-        <Fitted fit="none" />
-      </row>
-      <row gap={10} y="center">
-        <Image
-          src="missing.png"
-          alt="A swatch that failed"
-          placeholderColor="danger"
-          width={112}
-          height={72}
-          borderRadius={8}
-        />
-        <column gap={4}>
-          <text text="A source that fails keeps the placeholder tint, here danger." fontSize={12} />
-          <text text="There is no error slot: draw your own beside it." fontSize={12} color="textMuted" />
-        </column>
-      </row>
-      <row gap={8} y="center">
-        <Image src="swatch.png" width={12} height={12} borderRadius={6} />
-        <text text="The bullet has no alt, so it is decorative." fontSize={12} color="textMuted" />
-      </row>
+    <column gap={4} width={92}>
+      <Image
+        src={src}
+        alt={item.name}
+        width={92}
+        height={92}
+        borderRadius={8}
+        onState={state => (failed.value = state === 'failed')}
+      />
+      <text text={item.name} textStyle="bodySmall" maxLines={1} textOverflow="ellipsis" />
+      <Show when={failed}>{() => <text text="No photo yet" textStyle="bodySmall" color="textMuted" />}</Show>
+      <text text={formatMoney(item.priceCents)} textStyle="bodySmall" color="textMuted" />
     </column>
   );
 }
 
-/** One box, captioned with the fit it was given. */
-function Fitted(inputs: Inputs<{ fit: 'cover' | 'contain' | 'fill' | 'none' }>) {
-  const fit = inputs.fit.value;
+/**
+ * The shop's product grid, and the Fog bowl's photo again below it,
+ * whole, as the product page shows it. The tile and the large photo
+ * name one file, so they share one decode.
+ */
+export function ProductPhotos(): UiChild {
   return (
-    <column gap={6}>
-      <Image src="swatch.png" alt={fit} width={112} height={72} objectFit={fit} borderRadius={8} />
-      <text text={fit} fontSize={12} color="textMuted" />
+    <column gap={16} padding={16} width={percent(100)} height={percent(100)}>
+      <row gap={12}>
+        {ProductTile(MUG, 'photos/speckled-mug.jpg')}
+        {ProductTile(BOWL, 'photos/fog-bowl.jpg')}
+        {ProductTile(PLANTER, 'photos/moss-planter.jpg')}
+      </row>
+      <Image
+        src="photos/fog-bowl.jpg"
+        alt={`${BOWL.name}, the whole photo`}
+        objectFit="contain"
+        width={percent(100)}
+        height={140}
+        borderRadius={8}
+      />
     </column>
   );
 }

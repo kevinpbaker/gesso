@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { Shipping } from './RadioGroupExample';
+import { CheckoutChoices } from './RadioGroupExample';
 
 /** The render worker behind `<LiveExample id="radiogroup" />`. */
-renderRoot(exampleRoot(createComponent(Shipping, {})));
+renderRoot(exampleRoot(createComponent(CheckoutChoices, {})));

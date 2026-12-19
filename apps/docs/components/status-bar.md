@@ -1,30 +1,24 @@
 ---
-description: 'StatusBar: the line along the bottom of an application, with items at its start and end, buttons, live text, a zoom control, its props, keys and semantics.'
+description: 'StatusBar: show counts, progress and a zoom control in a line along the bottom of an app window.'
 ---
 
 # StatusBar
 
-The line along the bottom of an application: where the caret is, what
-is running, what the selection adds up to, and the zoom. Every editor,
-spreadsheet and design tool has one, and until now every application
-built on Gesso drew its own.
-
-Items sit at the start or the end of the bar. Each is a piece of text
-with an optional icon, spinner, tone and tooltip, and one with `onClick`
-is a button: the encoding that opens a picker, the error count that
-shows the problems.
+`StatusBar` is the line along the bottom of an app window: how many
+things there are, what is running, and the zoom. Items sit at its start
+or its end. Each is a piece of text with an optional icon, spinner, tone
+and tooltip, and an item with `onClick` is a button.
 
 <LiveExample id="statusbar" height="320" />
 
 <<< @/src/examples/StatusBarExample.tsx#status-bar
 
-Type in the note: the caret's line and column follow it, and "Saving…"
-spins until a moment after you stop. Press the error count or the
-encoding to see a press reported. The bar is one tab stop: Tab to it and
-walk its buttons with the arrows. −, the percentage and + zoom the note;
-the percentage puts it back to 100%.
+The example is the shop's product library. Press the low-stock count to
+show only those products, and "Show all" to go back. "Sync" shows a
+spinner and "Syncing stock…" until the sync is done. The zoom control
+at the end sets the size of the tiles.
 
-## Props
+## The props that matter
 
 | Prop           | Type                       | Default        | What it does                                                                |
 | -------------- | -------------------------- | -------------- | --------------------------------------------------------------------------- |
@@ -52,12 +46,12 @@ A `StatusBarItem` is a `key` and its `text`, plus:
 ## Text that changes
 
 `text`, `label`, `tone` and `busy` each take a cell as well as a value.
-A caret position changes on every key, and passed as a cell it is drawn
-without the bar being rebuilt, so the items can be declared once, as the
-example's are:
+Pass a `computed` for text that changes, such as a count or a caret
+position, and the bar draws the new text without being built again. So
+the items are declared once, as the example's are:
 
 ```tsx
-const items = [{ key: 'caret', text: caret.pipe(map(at => `Ln ${at.line}, Col ${at.column}`)), side: 'end' }];
+{ key: 'count', text: computed(() => `${shown.value.length} products`) }
 ```
 
 ## Zoom
@@ -66,31 +60,51 @@ Given `zoom` or `defaultZoom`, the bar ends with a zoom control: −, the
 zoom as a percentage, and +. − and + step to the next zoom in
 `zoomSteps` (25%, 33%, 50% and so on to 500%, as a browser has them),
 stopping at the ends, and the percentage puts the zoom back to 100%.
+The bar only reports the zoom: apply it yourself, as the example sizes
+its tiles from it.
 `zoomStep(zoom, 1)` and `zoomStep(zoom, -1)` are the same steps, for a
 keyboard shortcut that zooms the same way.
 
-## Keyboard
+## Keyboard, focus and screen readers
 
-A status bar is the last thing on a screen and the least often wanted,
-so its buttons are one tab stop between them, as a
-[toolbar](/components/toolbar)'s are. Text that only says something is
-not a stop at all.
+A status bar is the last thing on a screen and the least often needed,
+so all its buttons share one tab stop, as a [Toolbar](/components/toolbar)'s
+do. Text that only says something is not a stop at all.
 
 | Key              | What it does                                     |
 | ---------------- | ------------------------------------------------ |
 | `Right`, `Left`  | The next or previous button, the zoom's included |
 | `Home`, `End`    | The first or last button                         |
-| `Enter`, `Space` | Presses the button                               |
+| `Enter`, `Space` | Press the button                                 |
 
-The button last focused keeps the stop, so Tab comes back to it. Under
-`textDirection="rtl"`, `Left` and `Right` trade places.
+The button last focused keeps the stop, so `Tab` comes back to it.
+Under `textDirection="rtl"`, `Left` and `Right` trade places.
 
-## Semantics
+- The bar is a `toolbar` named by `label`.
+- An item with `onClick` is a `button` named by its `label` or its text.
+- An item with an icon or a spinner is a `group` named the same way,
+  with the state `busy` while it is busy. Plain text is read as text.
+- The text of a `live` item is a polite live region, so a change such
+  as "Stock up to date" is announced without moving focus.
+- The zoom control is a `group` named "Zoom". Its percentage is a
+  button named for the zoom and what it does: "Zoom 125%, reset to
+  100%".
 
-The bar is a `toolbar` named by `label`. An item with `onClick` is a
-`button` named by its label or its text. An item with an icon or a
-spinner is a `group` named the same way, `busy` while it is, and plain
-text is read as it is. A `live` item is a polite live region, so a
-screen reader says "Saved" when it changes without moving anywhere.
-The zoom control is a `group` named "Zoom", and its percentage is a
-button named for the zoom and what it does: "Zoom 125%, reset to 100%".
+## At a small width
+
+Items do not wrap or shrink: each keeps its text on one line. At 340 px
+a bar with four items and the zoom control is full, so keep the text
+short and give the detail to `label` and `tooltip`, as "Sync" does.
+
+## When to use something else
+
+- Actions the reader looks for, such as Save or Share:
+  [Toolbar](/components/toolbar), at the top.
+- A message that needs the reader's attention: [Alert](/components/alert)
+  or a [Toast](/components/toast).
+- Progress the reader waits for: [ProgressBar](/components/progress-bar).
+
+## Next
+
+[Image](/components/image) starts the media components: a picture,
+fetched and decoded off the main thread.

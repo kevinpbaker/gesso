@@ -6,11 +6,11 @@ import { OverlayService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Checkout } from './SelectExample';
+import { FulfilOrder } from './SelectExample';
 
-const SIZE = { width: 460, height: 340 };
+const SIZE = { width: 340, height: 420 };
 
-const mount = () => renderTest(createComponent(Checkout, {}), SIZE);
+const mount = () => renderTest(createComponent(FulfilOrder, {}), SIZE);
 
 const entries = (ui: Rendered) => ui.runtime.services.get(OverlayService).entries.value;
 
@@ -45,66 +45,56 @@ function open(ui: Rendered, name: string, key = 'Enter') {
 describe('the docs select example', () => {
   it('says what it is, what it holds, and what it demands', () => {
     const ui = mount();
-
-    expect(trigger(ui, 'Payment method')).toHaveSemantics({ role: 'combobox', name: 'Payment method' });
-    expect(shows(ui, 'Payment method')).toBe('Card');
-    // Nothing is wrong and nothing is open, so there are no states.
-    expect(ui.getSemantics(trigger(ui, 'Payment method')).states).toBeUndefined();
-
+    expect(trigger(ui, 'Ship with')).toHaveSemantics({ role: 'combobox', name: 'Ship with' });
+    expect(shows(ui, 'Ship with')).toBe('Tracked post');
+    expect(ui.getSemantics(trigger(ui, 'Ship with')).states).toBeUndefined();
+    expect(ui.getByText('3 to 5 days, $9.50')).toBeDefined();
     // The empty one is required and invalid, and shows its placeholder.
-    expect(ui.getSemantics(trigger(ui, 'Delivery')).states).toEqual(['invalid', 'required']);
-    expect(shows(ui, 'Delivery')).toBe('');
-    expect(ui.getByText('Pick a speed')).toBeDefined();
+    expect(ui.getSemantics(trigger(ui, 'Packed by')).states).toEqual(['invalid', 'required']);
+    expect(shows(ui, 'Packed by')).toBe('');
+    expect(ui.getByText('Choose someone')).toBeDefined();
   });
 
   it('opens, walks and chooses from the keyboard alone', () => {
     const ui = mount();
-    open(ui, 'Delivery');
-
+    open(ui, 'Packed by');
     expect(entries(ui)).toHaveLength(1);
-    expect(ui.getSemantics(trigger(ui, 'Delivery')).states).toEqual(['expanded', 'invalid', 'required']);
-
+    expect(ui.getSemantics(trigger(ui, 'Packed by')).states).toEqual(['expanded', 'invalid', 'required']);
+    // Nothing is chosen, so the highlight opens on the first option.
+    expect(highlighted(ui)).toEqual(['Marisol Vega']);
     ui.fireEvent.keyDown('ArrowDown');
     ui.frame();
-    expect(highlighted(ui)).toEqual(['Express']);
-
+    expect(highlighted(ui)).toEqual(['Kenji Arai']);
     ui.fireEvent.keyDown('Enter');
     ui.frame();
-
     expect(entries(ui)).toHaveLength(0);
-    expect(shows(ui, 'Delivery')).toBe('Express');
-    // Something was chosen, so the field is no longer invalid.
-    expect(ui.getSemantics(trigger(ui, 'Delivery')).states).toEqual(['required']);
-    expect(ui.getByText('Paying by card, sent express')).toBeDefined();
+    expect(shows(ui, 'Packed by')).toBe('Kenji Arai');
+    expect(ui.getSemantics(trigger(ui, 'Packed by')).states).toEqual(['required']);
   });
 
   it('opens on Space, Down and Up as well as Enter', () => {
     for (const key of [' ', 'ArrowDown', 'ArrowUp']) {
       const ui = mount();
-      open(ui, 'Delivery', key);
+      open(ui, 'Packed by', key);
       expect(entries(ui)).toHaveLength(1);
     }
   });
 
   it('walks past a disabled option, and wraps', () => {
     const ui = mount();
-    open(ui, 'Payment method');
-
-    // Card is chosen, so the walk starts there.
-    expect(highlighted(ui)).toEqual(['Card']);
-
+    open(ui, 'Ship with');
+    // Tracked post is chosen, so the walk starts there.
+    expect(highlighted(ui)).toEqual(['Tracked post']);
     ui.fireEvent.keyDown('End');
     ui.frame();
-    // Crypto is last and disabled, so End stops on Invoice.
-    expect(highlighted(ui)).toEqual(['Invoice']);
-
+    // Same-day courier is last and disabled, so End stops on Next-day courier.
+    expect(highlighted(ui)).toEqual(['Next-day courier']);
     ui.fireEvent.keyDown('ArrowDown');
     ui.frame();
-    expect(highlighted(ui)).toEqual(['Card']);
-
+    expect(highlighted(ui)).toEqual(['Standard post']);
     ui.fireEvent.keyDown('Home');
     ui.frame();
-    expect(highlighted(ui)).toEqual(['Card']);
+    expect(highlighted(ui)).toEqual(['Standard post']);
   });
 
   it('highlights the option Enter would choose, wherever the disabled one sits', () => {
@@ -143,61 +133,54 @@ describe('the docs select example', () => {
 
   it('jumps to an option by its first letter, closed and open', () => {
     const ui = mount();
-
     // Closed, the letter chooses outright, with no list ever drawn.
-    ui.fireEvent.focus(trigger(ui, 'Payment method'));
-    ui.fireEvent.keyDown('b');
+    ui.fireEvent.focus(trigger(ui, 'Ship with'));
+    ui.fireEvent.keyDown('n');
     ui.frame();
     expect(entries(ui)).toHaveLength(0);
-    expect(shows(ui, 'Payment method')).toBe('Bank transfer');
-
+    expect(shows(ui, 'Ship with')).toBe('Next-day courier');
     // Open, it moves the highlight and Enter takes it. The match is
-    // case-insensitive and one character at a time, not a buffer.
+    // case-insensitive, wraps, and skips the disabled Same-day courier.
     ui.fireEvent.keyDown('Enter');
     ui.frame();
-    ui.fireEvent.keyDown('C');
+    ui.fireEvent.keyDown('S');
     ui.frame();
-    expect(highlighted(ui)).toEqual(['Card']);
+    expect(highlighted(ui)).toEqual(['Standard post']);
     ui.fireEvent.keyDown('Enter');
     ui.frame();
-    expect(shows(ui, 'Payment method')).toBe('Card');
+    expect(shows(ui, 'Ship with')).toBe('Standard post');
+    expect(ui.getByText('5 to 7 days, $6.00')).toBeDefined();
   });
 
   it('closes on Escape without choosing, and gives the trigger back', () => {
     const ui = mount();
-    const node = trigger(ui, 'Payment method');
-    open(ui, 'Payment method');
-
+    const node = trigger(ui, 'Ship with');
+    open(ui, 'Ship with');
     ui.fireEvent.keyDown('ArrowDown');
     ui.fireEvent.keyDown('Escape');
     ui.frame();
-
     expect(entries(ui)).toHaveLength(0);
-    expect(shows(ui, 'Payment method')).toBe('Card');
+    expect(shows(ui, 'Ship with')).toBe('Tracked post');
     expect(ui.runtime.input.focus.focusedNode).toBe(node);
     expect(ui.runtime.input.focus.trapped).toBe(false);
   });
 
-  it('does not move a controlled select the application refuses', () => {
+  it('shows what the app writes back, and the app reads it', () => {
     const ui = mount();
-    open(ui, 'Payment method');
-
-    ui.fireEvent.click(ui.getByRole('option', { name: 'Invoice' }));
+    open(ui, 'Ship with');
+    ui.fireEvent.click(ui.getByRole('option', { name: 'Next-day courier' }));
     ui.frame();
-
-    // The list closed, the change was reported, and nothing wrote the
-    // value back, so the trigger still shows what it showed.
     expect(entries(ui)).toHaveLength(0);
-    expect(shows(ui, 'Payment method')).toBe('Card');
-    expect(ui.getByText('Invoice needs an account manager')).toBeDefined();
+    expect(shows(ui, 'Ship with')).toBe('Next-day courier');
+    expect(ui.getByText('Tomorrow, $18.00')).toBeDefined();
   });
 
   it('sits beside its trigger, so the engine can flip it at the edge', () => {
     const ui = mount();
-    open(ui, 'Payment method');
+    open(ui, 'Ship with');
 
     const entry = entries(ui)[0];
-    expect(entry.anchor).toBe(trigger(ui, 'Payment method'));
+    expect(entry.anchor).toBe(trigger(ui, 'Ship with'));
     expect(entry.placement).toBe('bottom-start');
     expect(entry.offset).toBe(4);
     expect(entry.dismissOnOutsidePress).toBe(true);
@@ -208,16 +191,16 @@ describe('the docs select example', () => {
 
   it('announces a listbox of options, with the chosen one selected', () => {
     const ui = mount();
-    open(ui, 'Payment method');
+    open(ui, 'Ship with');
 
-    expect(ui.getByRole('listbox')).toHaveSemantics({ role: 'listbox', name: 'Payment method' });
+    expect(ui.getByRole('listbox')).toHaveSemantics({ role: 'listbox', name: 'Ship with' });
 
     const records = ui.getAllByRole('option').map(node => ui.getSemantics(node));
     expect(records.map(record => [record.label, record.states, record.posInSet, record.setSize])).toEqual([
-      ['Card', ['selected'], 1, 4],
-      ['Bank transfer', undefined, 2, 4],
-      ['Invoice', undefined, 3, 4],
-      ['Crypto', undefined, 4, 4]
+      ['Standard post', undefined, 1, 4],
+      ['Tracked post', ['selected'], 2, 4],
+      ['Next-day courier', undefined, 3, 4],
+      ['Same-day courier', undefined, 4, 4]
     ]);
 
     // A disabled option is on the record as disabled rather than missing.
@@ -226,18 +209,18 @@ describe('the docs select example', () => {
     // Position and size are both counted over the whole list, disabled
     // options included, which is what lets something announce "1 of 4".
     // Which option is chosen is a state, not a number.
-    expect(records[0].valueNow).toBeUndefined();
+    expect(records[1].valueNow).toBeUndefined();
 
     // An option's own text is claimed as its name rather than
     // announced beside it.
-    expect(ui.querySemantics(ui.getByText('Bank transfer'))).toBeNull();
+    expect(ui.querySemantics(ui.getByText('Standard post'))).toBeNull();
   });
 
   it('closes the list when the trigger is clicked again', () => {
     const ui = mount();
-    open(ui, 'Payment method');
+    open(ui, 'Ship with');
 
-    ui.fireEvent.click(trigger(ui, 'Payment method'));
+    ui.fireEvent.click(trigger(ui, 'Ship with'));
     ui.frame();
 
     expect(entries(ui)).toHaveLength(0);

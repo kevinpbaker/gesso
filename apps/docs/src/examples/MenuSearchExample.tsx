@@ -1,42 +1,48 @@
-import { map } from 'rxjs/operators';
-
-import { percent, type UiNode } from 'gesso-core';
+import { percent, type UiChild, type UiNode } from 'gesso-core';
 import { Button, Menu, type MenuItem } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
+
+import { juniper } from './sample';
+
+/** The support conversation being assigned. */
+export const CONVERSATION = juniper.conversations[0];
 
 // #region menu-search
-/** Declared once: a fresh array per frame rebuilds every row. */
+/** The team, with each role as a keyword, so typing "shipping" finds who ships. */
 const PEOPLE: readonly MenuItem[] = [
-  { value: 'ada', label: 'Ada Okafor', keywords: ['design'] },
-  { value: 'bo', label: 'Bo Lindqvist', keywords: ['infra'] },
-  { value: 'chen', label: 'Chen Wei', keywords: ['design'] },
-  { value: 'dara', label: 'Dara Nwosu', keywords: ['support'] },
-  { value: 'eli', label: 'Eli Moreau', keywords: ['infra'], disabled: true },
-  { value: 'fatima', label: 'Fatima Haddad', keywords: ['sales'] },
-  { value: 'grace', label: 'Grace Hopper', keywords: ['compilers'] },
-  { value: 'hiro', label: 'Hiro Tanaka', keywords: ['support'] },
-  { value: 'ines', label: 'Inês Carvalho', keywords: ['design'] },
+  ...juniper.team.map(person => ({
+    value: person.id,
+    label: person.name,
+    keywords: [person.role],
+    disabled: person.role === 'Owner'
+  })),
   { value: 'none', label: 'Unassigned', separator: true }
 ];
 
 /**
- * A menu too long to read, so it is searched.
- *
- * **Assign** opens a menu with a field above the people. Type `chen`, or
- * `ines` without the accent, or a team such as `infra`; the arrows walk
- * what matches and Enter assigns. Eli is away, so the arrows pass him
- * by. Space is a space in the field, not a choice.
+ * Assigning a support conversation. The menu is `searchable`: typing
+ * narrows the team to what matches, by name or by role.
  */
-export function AssignTo(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function AssignConversation(): UiChild {
   const anchor = internalState<UiNode | null>(null);
   const open = internalState(false);
-  const assignee = internalState('none');
-  const name = assignee.pipe(map(value => PEOPLE.find(person => person.value === value)?.label ?? 'Unassigned'));
+  const assignee = internalState(CONVERSATION.assigneeId);
+  const name = computed(() => PEOPLE.find(person => person.value === assignee.value)?.label ?? 'Unassigned');
 
   return (
-    <column gap={12} padding={20} width={percent(100)} height={percent(100)}>
-      <Button ref={node => (anchor.value = node)} label="Assign" onClick={() => (open.value = true)} />
-      <text text={name.pipe(map(person => `Assigned to: ${person}`))} color="textMuted" />
+    <column gap={10} padding={20} width={percent(100)} height={percent(100)} backgroundColor="background">
+      <text text={CONVERSATION.subject} textStyle="title" />
+      <row gap={8} y="center">
+        <text text="Assignee" color="textMuted" />
+        <Button
+          ref={node => (anchor.value = node)}
+          label={name}
+          variant="tonal"
+          size="small"
+          expanded={open}
+          onClick={() => (open.value = true)}
+        />
+      </row>
       <Menu
         open={open}
         onOpenChange={next => (open.value = next)}
@@ -44,7 +50,7 @@ export function AssignTo(_inputs: Inputs<{}>, _ctx: ComponentContext) {
         label="Assign to"
         items={PEOPLE}
         searchable
-        searchPlaceholder="Search people"
+        searchPlaceholder="Search the team"
         emptyText="Nobody by that name"
         onSelect={value => (assignee.value = value)}
       />

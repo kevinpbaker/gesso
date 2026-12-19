@@ -1,77 +1,70 @@
-import { map } from 'rxjs/operators';
+import { percent, type UiChild } from 'gesso-core';
+import { Divider, ScrollArea, StatusBar, type StatusBarItem } from 'gesso-components';
+import { computed, Each, internalState } from 'gesso-framework';
 
-import { percent } from 'gesso-core';
-import { StatusBar, type StatusBarItem } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { juniper } from './sample';
+
+/** The products at or below the point where the studio makes more. */
+export const LOW = juniper.products.filter(product =>
+  juniper.stockLevels.some(level => level.productId === product.id && level.state === 'Low')
+);
 
 // #region status-bar
 /**
- * An editor's status line.
- *
- * Type in the note: the caret's line and column follow it, and "Saving…"
- * spins until a moment after you stop. Press the error count or the
- * encoding to see a press reported. The bar is one tab stop: Tab to it
- * and walk its buttons with the arrows. −, the percentage and + zoom the
- * note; the percentage puts it back to 100%.
+ * The shop's product library, with its status bar. The low-stock count
+ * filters the grid, Sync syncs stock with the shop, and the
+ * zoom sets how large each tile is.
  */
-export function Editor(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const text = internalState('Status bars say where you are.');
-  const caret = internalState(0);
-  const saving = internalState(false);
+export function ProductLibrary(): UiChild {
   const zoom = internalState(1);
-  const last = internalState('nothing yet');
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const position = caret.pipe(
-    map(at => {
-      const before = text.value.slice(0, at);
-      return `Ln ${before.split('\n').length}, Col ${at - before.lastIndexOf('\n')}`;
-    })
-  );
-
-  // Declared once: the caret's text is a cell, so it changes without the items changing.
+  const lowOnly = internalState(false);
+  const syncing = internalState(false);
+  const shown = computed(() => (lowOnly.value ? LOW : juniper.products));
+  const tile = computed(() => Math.round(88 * zoom.value));
+  const sync = () => {
+    syncing.value = true;
+    setTimeout(() => (syncing.value = false), 900);
+  };
+  // Declared once: the text that changes is a cell, so the items do not.
   const items: readonly StatusBarItem[] = [
-    { key: 'branch', text: 'main', tooltip: 'The branch you are on', onClick: () => (last.value = 'branch') },
-    { key: 'problems', text: '1 error', tone: 'danger', onClick: () => (last.value = 'problems') },
+    { key: 'count', text: computed(() => `${shown.value.length} products`) },
     {
-      key: 'save',
-      text: saving.pipe(map(on => (on ? 'Saving…' : 'Saved'))),
-      busy: saving,
-      live: true
+      key: 'low',
+      text: computed(() => (lowOnly.value ? 'Show all' : `${LOW.length} low on stock`)),
+      tone: computed(() => (lowOnly.value ? 'default' : 'danger')),
+      onClick: () => (lowOnly.value = !lowOnly.value)
     },
-    { key: 'caret', text: position, side: 'end' },
     {
-      key: 'encoding',
-      text: 'UTF-8',
-      label: 'Encoding, UTF-8',
-      side: 'end',
-      onClick: () => (last.value = 'encoding')
-    }
+      key: 'stock',
+      text: computed(() => (syncing.value ? 'Syncing stock…' : 'Stock up to date')),
+      busy: syncing,
+      live: true,
+      side: 'end'
+    },
+    { key: 'sync', text: 'Sync', label: 'Sync stock', side: 'end', tooltip: 'Sync stock with the shop', onClick: sync }
   ];
-
   return (
     <column width={percent(100)} height={percent(100)}>
-      <column flexGrow={1} padding={16} gap={8}>
-        <editabletext
-          value={text}
-          label="Note"
-          padding={8}
-          borderColor="controlBorder"
-          borderWidth={1}
-          borderRadius={6}
-          color="text"
-          fontSize={zoom.pipe(map(scale => 14 * scale))}
-          onInput={event => {
-            text.value = event.value;
-            saving.value = true;
-            if (timer !== null) clearTimeout(timer);
-            timer = setTimeout(() => (saving.value = false), 800);
-          }}
-          onSelectionChange={event => (caret.value = event.focus)}
-        />
-        <text text={last.pipe(map(what => `Last pressed: ${what}`))} color="textMuted" />
-      </column>
-      <box height={1} backgroundColor="border" />
+      <ScrollArea flexGrow={1} minHeight={0} padding={16}>
+        <row flexWrap="wrap" gap={8} rowGap={8}>
+          <Each of={shown} by={product => product.id}>
+            {product => (
+              <column
+                width={tile}
+                height={tile}
+                padding={8}
+                y="end"
+                borderRadius={8}
+                borderWidth={1}
+                borderColor="border"
+                backgroundColor="surface">
+                <text text={product.name} textStyle="bodySmall" maxLines={2} />
+              </column>
+            )}
+          </Each>
+        </row>
+      </ScrollArea>
+      <Divider />
       <StatusBar items={items} zoom={zoom} onZoomChange={next => (zoom.value = next)} />
     </column>
   );

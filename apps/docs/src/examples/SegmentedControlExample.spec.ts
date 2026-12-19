@@ -1,93 +1,60 @@
 import { describe, expect, it } from 'vitest';
 
 import { createComponent } from 'gesso-framework';
-import { renderTest } from 'gesso-testing';
+import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Reports } from './SegmentedControlExample';
+import { formatMoney } from './sample';
+import { SalesTile, TOTALS } from './SegmentedControlExample';
 
-const mount = () => renderTest(createComponent(Reports, {}), { width: 720, height: 340 });
+const mount = () => renderTest(createComponent(SalesTile, {}), { width: 340, height: 220 });
+
+const states = (ui: Rendered, name: string) => ui.getSemantics(ui.getByRole('radio', { name })).states;
 
 /**
- * The page claims four things about `SegmentedControl`: that it is a
- * radio group rather than a tab list, that a controlled one drives
- * what is under it, that an uncontrolled one owns its value and still
- * reports it, and that a disabled segment is drawn, refuses a click
- * and is stepped over by the arrows. Each is a test here, reached by
- * role and name the way an assistive technology reaches it.
+ * The page claims a segmented control is a radio group rather than a
+ * tab list, that a controlled one drives what reads its cell, that the
+ * arrows walk and the walk is the choice, and that a disabled segment
+ * is drawn, refuses a click and is stepped over. Each is a test.
  */
 describe('the docs segmented control example', () => {
-  it('declares three radio groups and no tab list', () => {
+  it('declares two radio groups and no tab list', () => {
     const ui = mount();
 
-    expect(ui.getAllByRole('radiogroup').map(node => ui.getSemantics(node).label)).toEqual([
-      'Range',
-      'Row density',
-      'Export as'
-    ]);
+    expect(ui.getAllByRole('radiogroup').map(node => ui.getSemantics(node).label)).toEqual(['Range', 'Measure']);
     expect(ui.queryByRole('tablist')).toBeNull();
-    expect(ui.queryByRole('tabpanel')).toBeNull();
   });
 
-  it('drives the figure under it from the controlled range', () => {
+  it('drives the figure from the controlled tracks', () => {
     const ui = mount();
+    expect(ui.getByText(`${TOTALS.month.orders} orders`)).toBeTruthy();
 
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'Week' })).states).toEqual(['checked']);
-    expect(ui.getByText('126 bookings this week')).toBeTruthy();
-
-    ui.fireEvent.click(ui.getByRole('radio', { name: 'Month' }));
+    ui.fireEvent.click(ui.getByRole('radio', { name: 'Sales' }));
     ui.frame();
+    expect(ui.getByText(formatMoney(TOTALS.month.salesCents))).toBeTruthy();
 
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'Month' })).states).toEqual(['checked']);
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'Week' })).states).toBeUndefined();
-    expect(ui.getByText('504 bookings this month')).toBeTruthy();
+    ui.fireEvent.click(ui.getByRole('radio', { name: 'Week' }));
+    ui.frame();
+    expect(states(ui, 'Week')).toEqual(['checked']);
+    expect(ui.getByText(formatMoney(TOTALS.week.salesCents))).toBeTruthy();
   });
 
-  it('walks the range with the arrows, and the walk is the choice', () => {
+  it('walks with the arrows, steps over the disabled segment, and refuses its click', () => {
     const ui = mount();
+
+    ui.fireEvent.click(ui.getByRole('radio', { name: 'All' }));
+    ui.frame();
+    expect(states(ui, 'Month')).toEqual(['checked']);
 
     ui.fireEvent.focus(ui.getByRole('radiogroup', { name: 'Range' }));
-    ui.fireEvent.keyDown('Home');
-    ui.frame();
-    expect(ui.getByText('18 bookings this day')).toBeTruthy();
-
-    ui.fireEvent.keyDown('End');
-    ui.frame();
-    expect(ui.getByText('504 bookings this month')).toBeTruthy();
-  });
-
-  it('lets the uncontrolled density own its value and still report it', () => {
-    const ui = mount();
-
-    expect(ui.getByText('Saved as comfortable')).toBeTruthy();
-
-    ui.fireEvent.click(ui.getByRole('radio', { name: 'Compact' }));
-    ui.frame();
-
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'Compact' })).states).toEqual(['checked']);
-    expect(ui.getByText('Saved as compact')).toBeTruthy();
-  });
-
-  it('draws the disabled segment, refuses its click, and steps over it', () => {
-    const ui = mount();
-
-    // Drawn and named, so a reader knows the choice exists.
-    expect(ui.getByRole('radio', { name: 'PDF' })).toBeTruthy();
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'CSV' })).states).toEqual(['checked']);
-
-    ui.fireEvent.click(ui.getByRole('radio', { name: 'PDF' }));
-    ui.frame();
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'CSV' })).states).toEqual(['checked']);
-
-    // CSV, JSON, and back to CSV: the arrows never land on PDF.
-    ui.fireEvent.focus(ui.getByRole('radiogroup', { name: 'Export as' }));
     ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'JSON' })).states).toEqual(['checked']);
+    expect(states(ui, 'Year')).toEqual(['checked']);
+    expect(ui.getByText(`${TOTALS.year.orders} orders`)).toBeTruthy();
 
     ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'CSV' })).states).toEqual(['checked']);
-    expect(ui.getSemantics(ui.getByRole('radio', { name: 'PDF' })).states).toBeUndefined();
+    expect(states(ui, 'Week')).toEqual(['checked']);
+    expect(states(ui, 'All')).toBeUndefined();
   });
 });

@@ -6,12 +6,12 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Numbers } from './NumberInputExample';
+import { WholesaleLine } from './NumberInputExample';
 
-const SIZE = { width: 460, height: 300 };
+const SIZE = { width: 340, height: 320 };
 
 function numbers() {
-  return renderTest(createComponent(Numbers, {}), SIZE);
+  return renderTest(createComponent(WholesaleLine, {}), SIZE);
 }
 
 /**
@@ -25,46 +25,42 @@ describe('the docs number input example', () => {
   it('announces a spinbutton with a range, and two buttons that are tab stops like any other', () => {
     const ui = numbers();
 
-    expect(ui.getByRole('spinbutton', { name: 'Guests' })).toHaveSemantics({
+    expect(ui.getByRole('spinbutton', { name: 'Quantity' })).toHaveSemantics({
       role: 'spinbutton',
-      name: 'Guests',
+      name: 'Quantity',
       states: ['required'],
       value: 2
     });
-    expect(ui.getSemantics(ui.getByRole('spinbutton', { name: 'Guests' }))).toMatchObject({
+    expect(ui.getSemantics(ui.getByRole('spinbutton', { name: 'Quantity' }))).toMatchObject({
       valueMin: 1,
-      valueMax: 8,
+      valueMax: 24,
       valueText: '2'
     });
     // Each named for its field, so the two fields' buttons are told apart.
-    for (const field of ['Guests', 'Tip']) {
+    for (const field of ['Quantity', 'Parcel weight (kg)']) {
       expect(ui.getByRole('button', { name: `Increase ${field}` })).toBeDefined();
       expect(ui.getByRole('button', { name: `Decrease ${field}` })).toBeDefined();
     }
 
     // Tab walks through the two steppers on its way out of the field.
-    // They were once skipped, on the grounds that the arrows do the
-    // same thing; the accessibility gate's rule that every control in
-    // the tree is reachable by Tab is the better one, and a person who
-    // does not know the arrows work has no other way to press them.
-    ui.fireEvent.focus(ui.getByRole('spinbutton', { name: 'Guests' }));
+    ui.fireEvent.focus(ui.getByRole('spinbutton', { name: 'Quantity' }));
     ui.fireEvent.tab();
-    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Decrease Guests' }));
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Decrease Quantity' }));
     ui.fireEvent.tab();
-    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Increase Guests' }));
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Increase Quantity' }));
     ui.fireEvent.tab();
-    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Table for eight' }));
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Case of 6' }));
   });
 
   it('steps with the arrows and the buttons, bounded by the range', () => {
     const ui = numbers();
-    const guests = ui.getByRole('spinbutton', { name: 'Guests' });
+    const quantity = ui.getByRole('spinbutton', { name: 'Quantity' });
     const value = (): number | undefined => {
       ui.frame();
-      return ui.getSemantics(guests).valueNow;
+      return ui.getSemantics(quantity).valueNow;
     };
 
-    ui.fireEvent.focus(guests);
+    ui.fireEvent.focus(quantity);
     ui.fireEvent.press('ArrowUp');
     expect(value()).toBe(3);
     ui.fireEvent.press('ArrowDown');
@@ -75,26 +71,26 @@ describe('the docs number input example', () => {
     expect(value()).toBe(1);
 
     // The stepper beside the field is the same move, for a pointer.
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Increase Guests' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Increase Quantity' }));
     expect(value()).toBe(2);
-    expect(ui.getByText('2 × 45 = 90')).toBeDefined();
+    expect(ui.getByText('2 × $42.00 = $84.00')).toBeDefined();
 
     // And the application can write it from outside, past anything the
     // control would have offered.
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Table for eight' }));
-    expect(value()).toBe(8);
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Case of 6' }));
+    expect(value()).toBe(6);
   });
 
   it('steps an uncontrolled field by its own step, and reports a number only when the text is one', () => {
     const ui = numbers();
-    const tip = ui.getByRole('spinbutton', { name: 'Tip' });
+    const weight = ui.getByRole('spinbutton', { name: 'Parcel weight (kg)' });
 
     // No cell in the example holds this one, so every move here is the
     // control managing itself.
-    ui.fireEvent.focus(tip);
+    ui.fireEvent.focus(weight);
     ui.fireEvent.press('ArrowUp');
     ui.frame();
-    expect(ui.getSemantics(tip).valueNow).toBe(3);
+    expect(ui.getSemantics(weight).valueNow).toBe(3);
 
     ui.fireEvent.press('End');
     ui.fireEvent.type('a');
@@ -102,43 +98,43 @@ describe('the docs number input example', () => {
 
     // "3a" is not a number, so the value is unchanged; the field is
     // still holding the text, which is what `valueText` reports.
-    expect(ui.getSemantics(tip).valueNow).toBe(3);
-    expect(ui.getSemantics(tip).valueText).toBe('3a');
+    expect(ui.getSemantics(weight).valueNow).toBe(3);
+    expect(ui.getSemantics(weight).valueText).toBe('3a');
   });
 
   it('normalises the text in the field when it loses focus', () => {
     const ui = numbers();
-    const tip = ui.getByRole('spinbutton', { name: 'Tip' });
+    const weight = ui.getByRole('spinbutton', { name: 'Parcel weight (kg)' });
 
-    ui.fireEvent.focus(tip);
+    ui.fireEvent.focus(weight);
     ui.fireEvent.press('End');
     ui.fireEvent.type('0');
     ui.frame();
 
     // "2.50" parses as the value it already had, so nothing is
     // reported and the field keeps the text as typed.
-    expect(ui.getSemantics(tip).valueText).toBe('2.50');
-    expect(ui.getSemantics(tip).valueNow).toBe(2.5);
+    expect(ui.getSemantics(weight).valueText).toBe('2.50');
+    expect(ui.getSemantics(weight).valueNow).toBe(2.5);
 
     ui.fireEvent.blur();
     ui.frame();
 
-    expect(ui.getSemantics(tip).valueText).toBe('2.5');
+    expect(ui.getSemantics(weight).valueText).toBe('2.5');
   });
 
   it('starts at a value nothing hears, and moves from there', () => {
-    const guests = new BehaviorSubject(2);
-    const ui = renderTest(createComponent(NumberInput, { label: 'Guests', min: 1, max: 8, value: guests }), SIZE);
+    const quantity = new BehaviorSubject(2);
+    const ui = renderTest(createComponent(NumberInput, { label: 'Quantity', min: 1, max: 24, value: quantity }), SIZE);
     const field = ui.getByRole('spinbutton');
 
     ui.fireEvent.focus(field);
     ui.fireEvent.press('ArrowUp');
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Increase Guests' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Increase Quantity' }));
     ui.frame();
     expect(ui.getSemantics(field).valueNow).toBe(4);
 
     // A new value from the application starts it again.
-    guests.next(5);
+    quantity.next(5);
     ui.frame();
     expect(ui.getSemantics(field).valueNow).toBe(5);
     expect(ui.getSemantics(field).valueText).toBe('5');

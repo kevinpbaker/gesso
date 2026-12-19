@@ -4,7 +4,7 @@ import { createComponent, OverlayService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { AssignTo } from './MenuSearchExample';
+import { AssignConversation } from './MenuSearchExample';
 
 let ui: Rendered;
 afterEach(() => ui?.unmount());
@@ -18,9 +18,10 @@ async function press(key: string) {
 }
 
 async function open() {
-  ui = renderTest(createComponent(AssignTo, {}), { width: 460, height: 460 });
+  ui = renderTest(createComponent(AssignConversation, {}), { width: 340, height: 400 });
   await ui.settle();
-  ui.fireEvent.click(ui.getByRole('button', { name: 'Assign' }));
+  const button = ui.getAllByRole('button').find(node => ui.getSemantics(node).states?.includes('collapsed'));
+  ui.fireEvent.click(button!);
   await ui.settle();
 }
 
@@ -30,47 +31,32 @@ async function type(text: string) {
 }
 
 /**
- * The page claims a name, a name typed without its accent and a team
- * each find their people, that Enter assigns, that Eli is passed by,
- * and that Space is a space. Each is a test.
+ * The page claims that typing narrows the team by name or by role, that
+ * case and accents do not count, that Enter assigns, and that the
+ * disabled owner is passed by.
  */
 describe('the docs searchable menu example', () => {
-  it('finds Chen by name and assigns him with Enter', async () => {
+  it('finds a person by name and assigns them with Enter', async () => {
     await open();
-    await type('chen');
-    expect(names()).toEqual(['Chen Wei']);
+    await type('luca');
+    expect(names()).toEqual(['Luca Bianchi']);
     await press('Enter');
     expect(isOpen()).toBe(false);
-    expect(ui.getByText('Assigned to: Chen Wei')).toBeDefined();
+    expect(ui.getByRole('button', { name: 'Luca Bianchi' })).toBeDefined();
   });
 
-  it('finds Inês without the accent, and a team by its keyword', async () => {
+  it('finds people by their role, which is a keyword', async () => {
     await open();
-    await type('ines');
-    expect(names()).toEqual(['Inês Carvalho']);
-    for (let i = 0; i < 4; i++) await press('Backspace');
-    await type('infra');
-    expect(names()).toEqual(['Eli Moreau', 'Bo Lindqvist']);
+    await type('support');
+    expect(names()).toEqual(expect.arrayContaining(['Sam Whitaker', 'Anika Sharma']));
+    expect(names()).toHaveLength(2);
   });
 
-  it('passes Eli by', async () => {
+  it('passes the disabled owner by', async () => {
     await open();
-    await type('infra');
-    await press('ArrowDown');
+    await type('owner');
+    expect(names()).toEqual(['Marisol Vega']);
     await press('Enter');
-    expect(ui.getByText('Assigned to: Bo Lindqvist')).toBeDefined();
-  });
-
-  it('types a space rather than choosing', async () => {
-    await open();
-    await type('grace h');
     expect(isOpen()).toBe(true);
-    expect(names()).toEqual(['Grace Hopper']);
-  });
-
-  it('says when nobody matches', async () => {
-    await open();
-    await type('zzz');
-    expect(ui.getByText('Nobody by that name')).toBeDefined();
   });
 });

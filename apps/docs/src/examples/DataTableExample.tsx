@@ -1,161 +1,101 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { fr, minmax, percent, type UiChild } from 'gesso-core';
+import { Button, DataTable, type DataColumn, type DataTableSort } from 'gesso-components';
+import { computed, internalState, Show } from 'gesso-framework';
 
-import { fr, percent } from 'gesso-core';
-import { DataTable, type DataColumn, type DataTableSort } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
-
-import { HOVER_CONTROL } from './interaction';
-
-/** One row of the table. */
-interface Run {
-  readonly name: string;
-  readonly team: string;
-  readonly score: number;
-}
-
-/** Twelve rows, which is more than the table is tall. */
-const RUNS: readonly Run[] = [
-  { name: 'Ravi', team: 'Platform', score: 41 },
-  { name: 'Ana', team: 'Design', score: 27 },
-  { name: 'Mikael', team: 'Platform', score: 34 },
-  { name: 'Yuki', team: 'Research', score: 88 },
-  { name: 'Priya', team: 'Design', score: 62 },
-  { name: 'Tomas', team: 'Research', score: 19 },
-  { name: 'Noor', team: 'Platform', score: 73 },
-  { name: 'Elif', team: 'Design', score: 55 },
-  { name: 'Sam', team: 'Research', score: 96 },
-  { name: 'Ines', team: 'Platform', score: 12 },
-  { name: 'Kofi', team: 'Design', score: 48 },
-  { name: 'Wei', team: 'Research', score: 80 }
-];
+import { formatMoney, juniper, type Product } from './sample';
 
 /**
- * The columns, declared once at module scope rather than in the call.
- *
- * They are the table's track list, and a track list is not something
- * the rows can be asked to re-agree on between frames. A column with a
- * `compare` sorts; the Team column has none, so its header takes no
- * click, no focus and no keys.
- *
- * Every cell binds the `color` it is handed. The row does not colour
- * its text for it, so a cell that left it out would keep the control
- * foreground on the selection background when its row is chosen.
+ * The columns, declared once: they are the table's track list, read when
+ * the table is built. Category has no `compare`, so it does not sort.
+ * Every cell binds the `color` it is handed, so it stays readable on a
+ * chosen row.
  */
-const COLUMNS: readonly DataColumn<Run>[] = [
+const COLUMNS: readonly DataColumn<Product>[] = [
   {
     key: 'name',
-    header: 'Name',
-    width: fr(2),
+    header: 'Product',
+    width: minmax(0, fr(2)),
     compare: (a, b) => a.name.localeCompare(b.name),
-    cell: (run, _index, color) => <text text={run.name} fontSize={13} color={color} />
+    cell: (product, _index, color) => (
+      <text text={product.name} textStyle="bodySmall" color={color} maxLines={1} textOverflow="ellipsis" />
+    )
   },
   {
-    key: 'team',
-    header: 'Team',
-    width: fr(1),
-    cell: (run, _index, color) => <text text={run.team} fontSize={12} color={color} />
+    key: 'category',
+    header: 'Category',
+    width: minmax(0, fr(1)),
+    cell: (product, _index, color) => <text text={product.category} textStyle="bodySmall" color={color} />
   },
   {
-    key: 'score',
-    header: 'Score',
-    width: 76,
+    key: 'price',
+    header: 'Price',
+    width: 64,
     align: 'end',
-    compare: (a, b) => a.score - b.score,
-    cell: (run, _index, color) => <text text={String(run.score)} fontSize={13} color={color} />
+    compare: (a, b) => a.priceCents - b.priceCents,
+    cell: (product, _index, color) => (
+      <text text={formatMoney(product.priceCents)} textStyle="bodySmall" color={color} />
+    )
+  },
+  {
+    key: 'stock',
+    header: 'Stock',
+    width: 52,
+    align: 'end',
+    compare: (a, b) => a.stock - b.stock,
+    cell: (product, _index, color) => <text text={String(product.stock)} textStyle="bodySmall" color={color} />
   }
 ];
 
-/** How a sort reads in the caption under the table. */
-function describeSort(sort: DataTableSort | null): string {
-  return sort === null ? 'In the order the data came in' : `Sorted by ${sort.column}, ${sort.direction}`;
-}
+const LOWEST_STOCK: DataTableSort = { column: 'stock', direction: 'ascending' };
 
 // #region table
-/**
- * The table, with its row type named once.
- *
- * `DataTable` is the library's one generic component, and a JSX tag
- * cannot pass a type argument through to the props it checks. An
- * instantiation expression names the type once here, and the tag below
- * is an ordinary component whose `columns`, `rows` and `onSelect` are
- * all typed as `Run`.
- */
-const RunTable = DataTable<Run>;
+/** Named once, because a JSX tag cannot carry a type argument. */
+const ProductTable = DataTable<Product>;
 
 /**
- * A table of twelve rows, sorted and chosen from, with the application
- * owning both.
- *
- * **The sort is controlled.** Pressing a header asks for the next sort
- * in the cycle (ascending, then descending, then none) and the
- * application writes it back, which is why the two buttons below can
- * set and clear the same value with no header press behind them.
- *
- * **The chosen row is controlled too, and it is an index into `rows`
- * rather than a position on screen.** Choose a row, sort the table, and
- * the same person is still chosen: the row moved and the selection did
- * not.
- *
- * The header is sticky, so it stays while the rows scroll under it, and
- * every row shares its column tracks: the table is one grid, and a row
- * is a subgrid of it.
- *
- * Click the table and use the arrows, Page Up and Page Down, Home and
- * End to move the choice; Enter or Space opens it.
+ * Juniper's products. The application owns the sort, so a button can
+ * write the same value a header press asks for, and owns the chosen
+ * row, which is an index into `rows` and so survives a sort.
  */
-export function Runs(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function Inventory(): UiChild {
+  const products = juniper.products;
   const sort = internalState<DataTableSort | null>(null);
   const chosen = internalState(-1);
-  const opened = internalState('nothing yet');
-
-  const caption = combineLatest([sort, chosen]).pipe(
-    map(([order, row]) => `${describeSort(order)}. Chosen: ${row < 0 ? 'nobody' : RUNS[row].name}`)
-  );
 
   return (
-    <column gap={12} padding={16} width={percent(100)} height={percent(100)}>
-      <RunTable
-        label="Scores"
+    <column gap={12} padding={12} width={percent(100)} height={percent(100)}>
+      <row>
+        <Button
+          label="Lowest stock first"
+          variant="outlined"
+          size="small"
+          onClick={() => (sort.value = LOWEST_STOCK)}
+        />
+      </row>
+      <ProductTable
+        label="Products"
         columns={COLUMNS}
-        rows={RUNS}
-        rowHeight={26}
+        rows={products}
+        rowHeight={28}
         columnGap={8}
-        height={168}
+        flexGrow={1}
+        minHeight={0}
         sort={sort}
         onSortChange={next => (sort.value = next)}
         selectedRow={chosen}
         onSelect={index => (chosen.value = index)}
-        onActivate={index => (opened.value = RUNS[index].name)}
       />
-      <row gap={12} y="center">
-        <button
-          label="Sort by score"
-          onClick={() => (sort.value = { column: 'score', direction: 'descending' })}
-          padding={8}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          backgroundColor="background"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Sort by score" fontSize={12} color="text" />
-        </button>
-        <button
-          label="Clear sort"
-          onClick={() => (sort.value = null)}
-          padding={8}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          backgroundColor="background"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Clear sort" fontSize={12} color="text" />
-        </button>
-      </row>
-      <text text={caption} fontSize={12} color="textMuted" />
-      <text text={opened.pipe(map(name => `Enter opened: ${name}`))} fontSize={12} color="textMuted" />
+      <Show when={computed(() => chosen.value >= 0)}>
+        {() => (
+          <text
+            text={computed(() => {
+              const product = products[chosen.value];
+              return `${product.name}: ${product.glaze} glaze, ${product.stock} in stock`;
+            })}
+            textStyle="body"
+          />
+        )}
+      </Show>
     </column>
   );
 }

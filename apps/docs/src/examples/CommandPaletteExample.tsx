@@ -1,48 +1,61 @@
-import { map } from 'rxjs/operators';
-
-import { percent, shortcut, shortcuts, UiShortcutRegistry } from 'gesso-core';
+import { percent, shortcut, shortcuts, UiShortcutRegistry, type UiChild } from 'gesso-core';
 import { Button, CommandPalette, type CommandPaletteItem } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
+
+import { juniper } from './sample';
+
+type Screen = 'Orders' | 'Inbox' | 'Classes' | 'Products';
+
+/** What each screen of the shop admin says about itself. */
+const SUMMARY: Record<Screen, string> = {
+  Orders: `${juniper.orders.length} orders, ${juniper.orders.filter(order => order.status === 'Paid').length} to pack`,
+  Inbox: `${juniper.conversations.filter(conversation => conversation.status === 'Open').length} open conversations`,
+  Classes: `${juniper.classes.length} classes this week`,
+  Products: `${juniper.stockLevels.filter(level => level.state !== 'In stock').length} products low on stock`
+};
 
 // #region command-palette
 /**
- * A writing app's commands, found by typing.
- *
- * **Mod+Shift+P or the button opens it.** Type `zen` to find "Toggle zen
- * mode", or `dark` to find the colour theme by a keyword. Print is
- * listed but can't run now, so the arrows step over it.
- *
- * **The shortcuts are commands too.** Save is never declared as an
- * item: it is a shortcut in the registry, so the palette lists it under
- * Shortcuts with its keys.
+ * The shop admin's palette. Its items go to a screen; Print is listed
+ * but cannot run now; "Go to inbox" is not an item at all but a
+ * shortcut in the registry, which the palette lists with its keys.
  */
-export function Writer(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function ShopCommands(): UiChild {
   const registry = new UiShortcutRegistry();
   const open = internalState(false);
-  const last = internalState('nothing yet');
-  const did = (what: string) => () => (last.value = what);
+  const screen = internalState<Screen>('Orders');
+  const go = (to: Screen) => () => (screen.value = to);
 
   // A component runs once, so this array is made once.
   const items: readonly CommandPaletteItem[] = [
-    { value: 'new', label: 'New document', group: 'File', run: did('New document') },
-    { value: 'recent', label: 'Open recent', group: 'File', detail: 'notes.md', run: did('Open recent') },
-    { value: 'print', label: 'Print', group: 'File', disabled: true },
-    { value: 'zen', label: 'Toggle zen mode', group: 'View', keywords: ['focus'], run: did('Toggle zen mode') },
-    { value: 'theme', label: 'Color theme', group: 'View', keywords: ['dark', 'light'], run: did('Color theme') }
+    { value: 'orders', label: 'Go to orders', group: 'Go to', run: go('Orders') },
+    {
+      value: 'classes',
+      label: 'Go to classes',
+      group: 'Go to',
+      keywords: ['timetable', 'wheel', 'glazing'],
+      run: go('Classes')
+    },
+    { value: 'products', label: 'Go to products', group: 'Go to', keywords: ['stock', 'shelf'], run: go('Products') },
+    { value: 'print', label: 'Print packing slips', group: 'Orders', detail: 'No printer set up', disabled: true }
   ];
 
   return (
     <column
       modifiers={[
         shortcuts({ registry }),
-        shortcut({ registry, keys: 'Mod+S', label: 'Save', scoped: false, run: did('Save') })
+        shortcut({ registry, keys: 'Mod+I', label: 'Go to inbox', scoped: false, run: go('Inbox') })
       ]}
-      gap={14}
+      gap={10}
       padding={20}
       width={percent(100)}
-      height={percent(100)}>
-      <Button label="Commands" onClick={() => (open.value = true)} />
-      <text text={last.pipe(map(what => `Last command: ${what}`))} color="textMuted" />
+      height={percent(100)}
+      backgroundColor="background">
+      <row gap={8} y="center">
+        <text text={screen} textStyle="title" flexGrow={1} />
+        <Button label="Commands" variant="outlined" size="small" onClick={() => (open.value = true)} />
+      </row>
+      <text text={computed(() => SUMMARY[screen.value])} color="textMuted" />
       <CommandPalette
         items={items}
         registry={registry}

@@ -1,107 +1,99 @@
 ---
-description: 'Spinner: an indeterminate busy indicator, what it costs per turn, and why it keeps turning under reduced motion.'
+description: 'Spinner: show that work is going on when there is no way to say how much is left, with its props, semantics and reduced-motion behaviour.'
 ---
 
 # Spinner
 
-Work is happening and there is no saying how much is left. That is the
-whole of what a spinner claims, and it is the reason to choose one:
-when the amount of work is known, a
-[progress bar](/components/progress-bar) says something a spinner
-cannot, and a reader watching a spinner for eight seconds learns
-nothing from it but that the application has not given up.
+`Spinner` shows that work is going on and cannot say how much is left.
+Put it beside the sentence that names the work, and give it a `label`
+that names the work too. When the work can report how far along it is,
+use a [ProgressBar](/components/progress-bar) instead: a reader who
+watches a spinner for eight seconds learns only that the app has not
+stopped.
 
-It is a `status` rather than a progress bar, and it carries `busy`. It
-has no value, because it has none to have.
-
-<LiveExample id="spinner" height="220" />
+<LiveExample id="spinner" height="260" />
 
 <<< @/src/examples/SpinnerExample.tsx#spinner
 
-## Props
+The three sizes are the usual three places: beside a line of body
+text, small and muted beside a line of detail, and large in the middle
+of a region that has nothing to show yet.
 
-| Prop    | Type           | Default         | What it does                                           |
-| ------- | -------------- | --------------- | ------------------------------------------------------ |
-| `size`  | `number`       | `20`            | The side of the square it occupies, in logical pixels. |
-| `label` | `string`       | `'Loading'`     | What a screen reader reads while it turns.             |
-| `color` | `UiColorValue` | `controlAccent` | A palette name or a colour outright, for the blades.   |
+## The props that matter
 
-`size` fixes the box and `flexShrink` is zero, so a spinner in a tight
-row keeps its size. The layout props on
-[the library page](/components/) apply.
+| Prop    | Type           | Default           | What it does                                |
+| ------- | -------------- | ----------------- | ------------------------------------------- |
+| `size`  | `number`       | `20`              | The side of the square, in logical pixels.  |
+| `label` | `string`       | `'Loading'`       | What a screen reader hears. Name the work.  |
+| `color` | `UiColorValue` | `'controlAccent'` | A palette name or a colour, for the blades. |
 
-`size` and `color` are both followed, like an icon's: a spinner that
-grows with its container, or turns `danger` when the wait has gone on
-too long, is the same spinner, and neither is a reason to give it a new
-`key`.
+`Spinner` also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`, which reach the square that turns.
 
-`color` names a palette entry, and unlike an [icon](/components/icon)
-this one resolves at paint: the blades are boxes rather than a raster,
-so a theme change recolours them with nothing redrawn.
+All three props follow a bound value. A spinner that turns `danger`
+when a wait goes on too long, or grows with its region, is the same
+spinner, and needs no new `key`. The blades are painted boxes, so a
+theme change recolours them with nothing redrawn.
 
-`rootModifiers` reaches the box the blades sit in, so a
-`sharedElement` or a `motion` can be put on a spinner without wrapping
-it in a box of its own.
+The default label comes from the app's words under `gesso.loading`, so
+a translated app hears its own word for it.
 
-## What a turn costs
+## Behaviour
 
-Eight blades of fixed, decreasing opacity sit in a container, and the
-container's rotation is the only thing that changes. A turn is eight
-positions 110 ms apart, so the whole animation is one property written
-about nine times a second, rather than eight properties written on
-every frame. It is a repeating tween with a stepped easing and a step
-the length of one position, so the runtime wakes for it about nine
-times a second, on the same phase as every other animation in the
-application, and stops the moment the component leaves.
+### What a screen reader hears
 
-The turn is about the middle of the square. That is worth stating
-because it was once wrong: a transform's `x` and `y` are its pivot,
-offset from the node's top left, not an additional translation, so a
-spinner given no pivot turns about its corner and swings across the row
-it sits in. Half the side each is what makes it turn on the spot, and
-the spec beside the example holds the pivot in place.
+| What   | Value                                             |
+| ------ | ------------------------------------------------- |
+| Role   | `status`                                          |
+| Name   | `label`, or "Loading" when none was given         |
+| States | `busy`, always                                    |
+| Value  | None. A spinner cannot say how far along work is. |
 
-## Reduced motion
+A spinner without a label is still announced. That is the opposite of
+an [Image](/components/image) without `alt`, which drops out of the
+tree. A spinner is never decorative: it exists to say that something is
+going on. Still, name the work where you can: "Loading" three times on
+one screen is three waits the reader cannot tell apart.
 
-It keeps turning. That is deliberate, and it is the same call a
-[video](/components/video) makes: the rule is to stop a movement only
-where standing still would not say something false, and a spinner that
-has stopped is one that says the work has stopped. WCAG's rule about
-reduced motion is about movement triggered by interaction, and a busy
-indicator is not that.
+When the work ends, remove the spinner. A spinner that is not busy has
+nothing to say.
 
-The spec beside the example mounts the whole thing with reduced motion
-on and measures that the spinner still turns.
+### Keyboard and focus
 
-An application that wants no movement at all shows something else
-instead: a line of text, or a progress bar with a value, both of which
-say more than a spinner does anyway.
+A spinner is not a tab stop and binds no keys. Do not move focus to it
+when work starts. The control that started the work is where the
+reader is, so say the state there, for example with a
+[Button](/components/button) that is `busy`.
 
-## Keyboard
+### Motion
 
-None. A spinner is not a tab stop and binds no keys. It is also not
-somewhere focus should be sent when work starts: announce the state
-through the control that started it.
+Eight blades of fixed, fading opacity sit in a square, and only the
+square's rotation changes: eight steps of 110 ms a turn, on the frame
+clock every other animation uses. The animation stops when the spinner
+leaves the tree.
 
-## Semantics
+The spinner keeps turning when the reader has asked for reduced motion.
+A spinner that has stopped says that the work has stopped, which is
+false. The same rule keeps a [Video](/components/video) playing. An
+app that wants no movement at all shows a line of text instead, or a
+progress bar with a value, which both say more.
 
-| What   | Value                                                          |
-| ------ | -------------------------------------------------------------- |
-| Role   | `status`, on the square that turns                             |
-| Name   | `label`, which is `Loading` when none was given                |
-| States | `busy`, always. A spinner that is not busy should not be drawn |
-| Value  | None. It cannot say how far along the work is                  |
+### At a small width
 
-A spinner with no label is still announced, which is the opposite of
-what an [image](/components/image) or an [icon](/components/icon) does
-with a missing name. The reason is that a spinner is never decorative:
-it exists to say something is happening, so it defaults to saying it
-rather than dropping out of the tree. Replace the default wherever you
-can name the work, since "Loading" said three times on one screen is
-three anonymous waits.
+The square keeps its size in a tight row (`flexShrink: 0`), so the text
+beside it shrinks or wraps instead. Give that text `flexShrink={1}`,
+as the example does.
+
+## When to use something else
+
+- The work can say how far along it is:
+  [ProgressBar](/components/progress-bar).
+- The layout of what is loading is known: [Skeleton](/components/skeleton)
+  draws its shape, so nothing moves when it arrives.
+- A button started the work: the button's own `busy` state says so on
+  the control itself.
 
 ## Next
 
-[ProgressBar](/components/progress-bar) is the one to reach for when
-the work can say how far along it is, and it is the same component in
-its indeterminate form when it cannot.
+[ProgressBar](/components/progress-bar) shows how far along work is,
+and has an indeterminate form for when it cannot say.

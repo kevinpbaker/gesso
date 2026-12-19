@@ -1,5 +1,5 @@
 import { createComponent, renderRoot } from 'gesso-framework';
-import { ClipResolver, Player } from './VideoExample';
+import { ClipResolver, ProductClips } from './VideoExample';
 import { exampleRoot } from './ExampleRoot';
 
 /**
@@ -11,4 +11,4 @@ import { exampleRoot } from './ExampleRoot';
  * it. It is in place before the tree is, which is what a `Video`
  * needs.
  */
-renderRoot(exampleRoot(createComponent(Player, {}))).useMedia({ videoResolver: new ClipResolver() });
+renderRoot(exampleRoot(createComponent(ProductClips, {}))).useMedia({ videoResolver: new ClipResolver() });

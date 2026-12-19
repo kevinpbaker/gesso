@@ -5,12 +5,12 @@ import { renderTest, type Rendered } from 'gesso-testing';
 import { createComponent } from 'gesso-framework';
 import 'gesso-testing/matchers';
 
-import { RangeSliders } from './RangeSliderExample';
+import { ShopFilters } from './RangeSliderExample';
 
-const SIZE = { width: 460, height: 300 };
+const SIZE = { width: 340, height: 300 };
 
 function example() {
-  return renderTest(createComponent(RangeSliders, {}), SIZE);
+  return renderTest(createComponent(ShopFilters, {}), SIZE);
 }
 
 /**
@@ -37,59 +37,49 @@ function stripOf(ui: Pick<Rendered, 'getByRole'>, name: string): UiNode {
 describe('the docs range slider example', () => {
   it('names each thumb and announces how far it can go', () => {
     const ui = example();
-
     expect(ui.getByRole('group', { name: 'Price' })).toHaveSemantics({ role: 'group', name: 'Price' });
-    // $50 apart at least, so each thumb stops $50 short of the other.
     expect(ui.getSemantics(ui.getByRole('slider', { name: 'Minimum price' }))).toMatchObject({
-      valueNow: 100,
+      valueNow: 20,
       valueMin: 0,
-      valueMax: 250,
-      valueText: '$100'
+      valueMax: 50,
+      valueText: '$20'
     });
     expect(ui.getSemantics(ui.getByRole('slider', { name: 'Maximum price' }))).toMatchObject({
-      valueNow: 300,
-      valueMin: 150,
-      valueMax: 500,
-      valueText: '$300'
+      valueNow: 60,
+      valueMin: 30,
+      valueMax: 100,
+      valueText: '$60'
     });
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Check in' })).valueNow).toBe(10);
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Check out' })).valueNow).toBe(14);
-    expect(ui.getByText('5 of 10 hotels a night between $100 and $300')).toBeDefined();
+    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Starts after' })).valueText).toBe('10 am');
+    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Starts before' })).valueText).toBe('5 pm');
+    expect(ui.getByText('19 of 24 products')).toBeDefined();
   });
 
   it('moves one thumb with the keys the table lists, never past the other', () => {
     const ui = example();
-    const checkIn = ui.getByRole('slider', { name: 'Check in' });
-    const checkOut = ui.getByRole('slider', { name: 'Check out' });
-    const stay = (): [number | undefined, number | undefined] => {
+    const after = ui.getByRole('slider', { name: 'Starts after' });
+    const before = ui.getByRole('slider', { name: 'Starts before' });
+    const times = (): [number | undefined, number | undefined] => {
       ui.frame();
-      return [ui.getSemantics(checkIn).valueNow, ui.getSemantics(checkOut).valueNow];
+      return [ui.getSemantics(after).valueNow, ui.getSemantics(before).valueNow];
     };
-
-    ui.fireEvent.focus(checkIn);
+    ui.fireEvent.focus(after);
     ui.fireEvent.press('ArrowRight');
-    expect(stay()).toEqual([11, 14]);
-    // End takes the thumb as far as it may go: one night short of check out.
+    expect(times()).toEqual([11, 17]);
+    // End takes the thumb as far as it may go: an hour short of the other thumb.
     ui.fireEvent.press('End');
-    expect(stay()).toEqual([13, 14]);
+    expect(times()).toEqual([16, 17]);
     ui.fireEvent.press('ArrowUp');
-    expect(stay()).toEqual([13, 14]);
-    // A page is a tenth of the range, 3, or one step, whichever is larger.
-    ui.fireEvent.press('PageDown');
-    expect(stay()).toEqual([10, 14]);
+    expect(times()).toEqual([16, 17]);
     ui.fireEvent.press('Home');
-    expect(stay()).toEqual([1, 14]);
-
-    ui.fireEvent.focus(checkOut);
+    expect(times()).toEqual([9, 17]);
+    ui.fireEvent.focus(before);
     ui.fireEvent.press('Home');
-    expect(stay()).toEqual([1, 2]);
+    expect(times()).toEqual([9, 10]);
     ui.fireEvent.press('ArrowLeft');
-    ui.fireEvent.press('ArrowDown');
-    expect(stay()).toEqual([1, 2]);
-    ui.fireEvent.press('PageUp');
-    expect(stay()).toEqual([1, 5]);
+    expect(times()).toEqual([9, 10]);
     ui.fireEvent.press('End');
-    expect(stay()).toEqual([1, 31]);
+    expect(times()).toEqual([9, 21]);
   });
 
   it('moves the nearer thumb to a press on the track, and the application hears it', () => {
@@ -99,13 +89,13 @@ describe('the docs range slider example', () => {
     const box = ui.getLayout(strip);
     const y = box.y + box.height / 2;
 
-    // $400 is nearer the high thumb at $300 than the low one at $100.
+    // $80 is nearer the high thumb at $60 than the low one at $20.
     ui.fireEvent.pointerDown(box.x + box.width * 0.8, y);
     ui.fireEvent.pointerUp(box.x + box.width * 0.8, y);
     ui.frame();
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Maximum price' })).valueNow).toBe(400);
+    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Maximum price' })).valueNow).toBe(80);
     expect(ui.getByRole('slider', { name: 'Maximum price' })).toHaveFocus();
-    expect(ui.getByText('6 of 10 hotels a night between $100 and $400')).toBeDefined();
+    expect(ui.getByText('20 of 24 products')).toBeDefined();
   });
 
   it('takes a pair written with no gesture behind it', () => {
@@ -113,7 +103,7 @@ describe('the docs range slider example', () => {
     ui.fireEvent.click(ui.getByRole('button', { name: 'Any price' }));
     ui.frame();
     expect(ui.getSemantics(ui.getByRole('slider', { name: 'Minimum price' })).valueNow).toBe(0);
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Maximum price' })).valueNow).toBe(500);
-    expect(ui.getByText('10 of 10 hotels a night between $0 and $500')).toBeDefined();
+    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Maximum price' })).valueNow).toBe(100);
+    expect(ui.getByText('24 of 24 products')).toBeDefined();
   });
 });

@@ -4,76 +4,61 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Gallery, swatchResolver } from './ImageExample';
+import { photoResolver, ProductPhotos } from './ImageExample';
 
 // The resolver goes in through the `media` option, exactly as the
-// page's worker entry declares it with `useMedia`: the tree is built
-// inside the runtime's constructor and every `Image` in it asks for
-// its bitmap then.
+// page's worker entry declares it with `useMedia`.
 const mount = () =>
-  renderTest(createComponent(Gallery, {}), { width: 560, height: 300, media: { resolver: swatchResolver() } });
+  renderTest(createComponent(ProductPhotos, {}), { width: 340, height: 340, media: { resolver: photoResolver() } });
 
 /**
- * The page claims four things about `Image`: that the bitmap comes
- * from the resolver in `MediaService`, that several pictures of one
- * source share one decode, that `objectFit` is what decides how the
- * bitmap meets its box, and that a picture with no `alt` is not in the
- * semantics tree.
+ * The Image page claims: a picture is an `image` named by `alt`; two
+ * pictures of one source share one decode; `objectFit` decides how the
+ * bitmap meets its box; the box is tinted until the bitmap arrives;
+ * and a picture that fails keeps the tint and reports through
+ * `onState`, so the app can say so.
  */
 describe('the docs image example', () => {
-  it('names every picture that has an alt, and leaves the decorative one out', async () => {
+  it('names each picture by its alt', async () => {
     const ui = mount();
     await ui.settle();
 
-    // Five alts, and a sixth picture that has none: the bullet is
-    // drawn and is not announced.
-    expect(ui.getAllByRole('image')).toHaveLength(5);
-    expect(ui.getByRole('image', { name: 'cover' })).toHaveSemantics({ role: 'image', name: 'cover' });
-    expect(ui.queryByRole('image', { name: '' })).toBeNull();
+    expect(ui.getAllByRole('image')).toHaveLength(4);
+    expect(ui.getByRole('image', { name: 'Fog bowl' })).toHaveSemantics({ role: 'image', name: 'Fog bowl' });
   });
 
-  it('writes one decoded bitmap onto every box that named the source', async () => {
+  it('shares one decoded bitmap between two pictures of one source', async () => {
     const ui = mount();
-    const cover = ui.getByRole('image', { name: 'cover' });
+    const tile = ui.getByRole('image', { name: 'Fog bowl' });
 
-    // Nothing is decoded on the first frame: a resolve is a promise.
-    expect(cover.properties.get('image')).toBeUndefined();
+    expect(tile.properties.get('image')).toBeUndefined();
     await ui.settle();
 
-    const bitmap = cover.properties.get('image');
+    const bitmap = tile.properties.get('image');
     expect(bitmap).toBeDefined();
-    for (const fit of ['contain', 'fill', 'none']) {
-      // The same object, which is the de-duplication: four pictures of
-      // one source cause one fetch and one decode between them.
-      expect(ui.getByRole('image', { name: fit }).properties.get('image')).toBe(bitmap);
-    }
+    expect(ui.getByRole('image', { name: 'Fog bowl, the whole photo' }).properties.get('image')).toBe(bitmap);
   });
 
-  it('passes each fit through to the node that draws the bitmap', () => {
+  it('crops a tile to fill it, and fits the large photo whole', () => {
     const ui = mount();
 
-    for (const fit of ['cover', 'contain', 'fill', 'none']) {
-      expect(ui.getByRole('image', { name: fit }).properties.get('objectFit')).toBe(fit);
-    }
+    expect(ui.getByRole('image', { name: 'Fog bowl' }).properties.get('objectFit')).toBe('cover');
+    expect(ui.getByRole('image', { name: 'Fog bowl, the whole photo' }).properties.get('objectFit')).toBe('contain');
   });
 
-  it('tints the box while it decodes, drops the tint when it arrives, and keeps it when it fails', async () => {
+  it('tints the box until the photo arrives, and keeps the tint when it fails', async () => {
     const ui = mount();
-    const cover = ui.getByRole('image', { name: 'cover' });
-    const failed = ui.getByRole('image', { name: 'A swatch that failed' });
+    const mug = ui.getByRole('image', { name: 'Speckled mug' });
+    const planter = ui.getByRole('image', { name: 'Moss planter' });
 
-    expect(cover.properties.get('backgroundColor')).toBe('controlBackground');
+    expect(mug.properties.get('backgroundColor')).toBe('controlBackground');
+    expect(ui.queryByText('No photo yet')).toBeNull();
 
     await ui.settle();
 
-    // Loaded: the tint goes, so the bitmap is not drawn over a colour.
-    expect(cover.properties.get('backgroundColor')).toBeUndefined();
-    // Failed: the tint stays, which is the whole of what a broken
-    // source looks like.
-    expect(failed.properties.get('image')).toBeUndefined();
-    // And it is the colour that picture asked for: `placeholderColor`
-    // is the caller's answer for a picture the theme's control
-    // background does not suit.
-    expect(failed.properties.get('backgroundColor')).toBe('danger');
+    expect(mug.properties.get('backgroundColor')).toBeUndefined();
+    expect(planter.properties.get('image')).toBeUndefined();
+    expect(planter.properties.get('backgroundColor')).toBe('controlBackground');
+    expect(ui.getByText('No photo yet')).toBeDefined();
   });
 });

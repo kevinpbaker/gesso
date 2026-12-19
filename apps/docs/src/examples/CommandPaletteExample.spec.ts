@@ -4,7 +4,7 @@ import { createComponent, OverlayService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Writer } from './CommandPaletteExample';
+import { ShopCommands } from './CommandPaletteExample';
 
 let ui: Rendered;
 afterEach(() => ui?.unmount());
@@ -18,42 +18,48 @@ async function press(key: string, modifiers: { meta?: boolean; shift?: boolean }
 }
 
 async function mount() {
-  ui = renderTest(createComponent(Writer, {}), { width: 520, height: 420 });
+  ui = renderTest(createComponent(ShopCommands, {}), { width: 340, height: 420 });
   await ui.settle();
   ui.fireEvent.focus(ui.getByRole('button', { name: 'Commands' }));
   await ui.settle();
 }
 
 /**
- * The page claims Mod+Shift+P opens it, that `zen` and the keyword `dark` find
- * their commands, that Print is passed by, and that Save is listed from
- * the registry. Each is a test.
+ * The page claims Mod+Shift+P opens it, that typing and a keyword find
+ * a command, that Print is passed by, and that "Go to inbox" is listed
+ * from the registry. Each is a test.
  */
 describe('the docs command palette example', () => {
-  it('opens on Mod+Shift+P and lists Save from the registry under Shortcuts', async () => {
+  it('opens on Mod+Shift+P and lists the inbox shortcut from the registry', async () => {
     await mount();
     await press('P', { meta: true, shift: true });
     expect(isOpen()).toBe(true);
-    expect(options()).toEqual(['New document', 'Open recent', 'Print', 'Toggle zen mode', 'Color theme', 'Save']);
+    expect(options()).toEqual([
+      'Go to orders',
+      'Go to classes',
+      'Go to products',
+      'Print packing slips',
+      'Go to inbox'
+    ]);
     expect(ui.getByRole('group', { name: 'Shortcuts' })).toBeDefined();
   });
 
-  it('finds zen mode by typing and runs it with Enter', async () => {
+  it('finds a command by a fuzzy match and runs it with Enter', async () => {
     await mount();
     await press('P', { meta: true, shift: true });
-    ui.fireEvent.type('zen');
+    ui.fireEvent.type('gtcl');
     await ui.settle();
     await press('Enter');
     expect(isOpen()).toBe(false);
-    expect(ui.getByText('Last command: Toggle zen mode')).toBeDefined();
+    expect(ui.getByText('Classes')).toBeDefined();
   });
 
-  it('finds the colour theme by a keyword', async () => {
+  it('finds a command by a keyword', async () => {
     await mount();
     await press('P', { meta: true, shift: true });
-    ui.fireEvent.type('dark');
+    ui.fireEvent.type('stock');
     await ui.settle();
-    expect(options()).toEqual(['Color theme']);
+    expect(options()).toEqual(['Go to products']);
   });
 
   it('steps over Print', async () => {
@@ -61,7 +67,8 @@ describe('the docs command palette example', () => {
     await press('P', { meta: true, shift: true });
     await press('ArrowDown');
     await press('ArrowDown');
+    await press('ArrowDown');
     await press('Enter');
-    expect(ui.getByText('Last command: Toggle zen mode')).toBeDefined();
+    expect(ui.getByText('Inbox')).toBeDefined();
   });
 });

@@ -1,5 +1,5 @@
 import { createComponent, renderRoot } from 'gesso-framework';
-import { Gallery, swatchResolver } from './ImageExample';
+import { photoResolver, ProductPhotos } from './ImageExample';
 import { exampleRoot } from './ExampleRoot';
 
 /**
@@ -10,4 +10,4 @@ import { exampleRoot } from './ExampleRoot';
  * thread that will fetch and decode is the one that builds it. It is
  * in place before the tree is, which is what an `Image` needs.
  */
-renderRoot(exampleRoot(createComponent(Gallery, {}))).useMedia({ resolver: swatchResolver() });
+renderRoot(exampleRoot(createComponent(ProductPhotos, {}))).useMedia({ resolver: photoResolver() });

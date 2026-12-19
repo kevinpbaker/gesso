@@ -17,10 +17,11 @@ configure: an inspector is a column of `InspectorSection`s, each holding
 
 <LiveExample id="inspector" height="360" />
 
-Choose **Both**: Height says Mixed, because the two rectangles differ,
-and Width does not, because they agree. Drag a field's letter
-sideways, or focus it and press Up: each rectangle moves from its own
-height.
+The example edits the shop's two shipping boxes. Choose **Both**:
+Height says Mixed, because the two boxes differ, and Width does not,
+because they agree. Drag a field's letter sideways, or focus Height and
+press Up: each box grows from its own height. Type `4 in` into a field
+in centimetres and it takes 10.16.
 
 <<< @/src/examples/InspectorExample.tsx#inspector
 
@@ -77,30 +78,7 @@ while a scrub is going and `end` when it is let go (an arrow is an
 
 `onNudge` is also the answer where values are formulas rather than
 numbers. A width written `b/2` and scrubbed by 20 is `b/2+20`, which
-only the application can write: it gets the 20.
-
-### Keyboard
-
-| Key                  | What it does                           |
-| -------------------- | -------------------------------------- |
-| Up, Down             | One step up or down, committed         |
-| Shift+Up, Shift+Down | Ten steps                              |
-| Alt+Up, Alt+Down     | A tenth of a step                      |
-| Enter                | Commits what was typed                 |
-| Escape               | Puts back what was there, while typing |
-
-The scrub handle is for the pointer and is not a tab stop: the arrows
-do the same from the field.
-
-### Semantics
-
-| What        | Value                                                                  |
-| ----------- | ---------------------------------------------------------------------- |
-| Role        | `spinbutton`                                                           |
-| Name        | `label`                                                                |
-| Value       | `valueNow` the number; `valueText` the number and the unit, or `Mixed` |
-| Description | `In mm` for its unit, and `Mixed values` while mixed                   |
-| Range       | `min` and `max`                                                        |
+only the app can write: it gets the 20.
 
 ## InspectorSection
 
@@ -133,8 +111,48 @@ width and height, each a `UnitField` with its own `short` label and
 | `labelWidth` | `number`  | `72`    | The label column's width.                                 |
 | `children`   | `UiChild` | none    | The control, or several side by side.                     |
 
+## Behaviour
+
+**Keyboard.** Each `UnitField` is a tab stop.
+
+| Key                  | What it does                           |
+| -------------------- | -------------------------------------- |
+| Up, Down             | One step up or down, committed         |
+| Shift+Up, Shift+Down | Ten steps                              |
+| Alt+Up, Alt+Down     | A tenth of a step                      |
+| Enter                | Commits what was typed                 |
+| Escape               | Puts back what was there, while typing |
+
+The scrub handle is for the pointer and is not a tab stop: the arrows
+do the same from the field. A section's heading is a tab stop too,
+and Enter and Space fold it.
+
+**Screen readers.** A section's heading is a button that says
+`expanded` or `collapsed`, and a folded section's rows are not in the
+tree, so they say nothing. A `UnitField` reports:
+
+| What        | Value                                                                  |
+| ----------- | ---------------------------------------------------------------------- |
+| Role        | `spinbutton`                                                           |
+| Name        | `label`                                                                |
+| Value       | `valueNow` the number; `valueText` the number and the unit, or `Mixed` |
+| Description | `In cm` for its unit, and `Mixed values` while mixed                   |
+| Range       | `min` and `max`                                                        |
+
+**Small widths.** An inspector is a panel of a fixed width, 320 px in
+the example. The row's label column keeps its `labelWidth`, and the
+fields beside it share what is left, so at 320 px two fields in a row
+get about 100 px each. In a narrower panel, give each field a row of
+its own.
+
+## When to use something else
+
+- For a number in a form, with steppers and no unit, use
+  [NumberInput](/components/number-input).
+- For a settings page, where each field has a label above it and a
+  sentence of help, see the [settings page recipe](/recipes/settings-page).
+
 ## Next
 
-[NumberInput](/components/number-input) is the form's number field,
-with steppers and no unit. The [canvas editing kit](/interaction/canvas-editing)
-is the canvas an inspector usually sits beside.
+The [canvas editing kit](/interaction/canvas-editing) is the canvas an
+inspector usually sits beside.

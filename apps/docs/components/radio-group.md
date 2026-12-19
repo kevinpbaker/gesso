@@ -4,26 +4,13 @@ description: 'RadioGroup: one choice from a few, as a single tab stop whose arro
 
 # RadioGroup
 
-One choice from a few. The group owns the value and draws the options,
-rather than each radio hunting for the group it belongs to: a component
-cannot read another component's state, and a value passed down through
-props is the framework's existing answer.
+A `RadioGroup` is one choice from a few: delivery, a glaze, a billing period. The group owns the value and draws the options, and it is a single tab stop whose arrows move the choice.
 
-Reach for it when the options are exclusive, few, and worth seeing all at
-once. Past five or six, a `Select` costs less room; when the options are
-independent rather than exclusive, they are
-[checkboxes](/components/checkbox).
-
-<LiveExample id="radiogroup" height="320" />
+<LiveExample id="radiogroup" height="300" />
 
 <<< @/src/examples/RadioGroupExample.tsx#radiogroup
 
-Click either group and use the arrows. The whole group is one tab stop
-and the arrows move the choice inside it, wrapping at the ends and
-stepping over the option marked `disabled`. Delivery is controlled by a
-handler that declines the courier, so the choice does not move to it.
-Billing period was given `defaultValue`, and lays itself out across
-rather than down.
+Click a group and use the arrows. They wrap at the ends and step over "Same-day courier", which is disabled. Delivery is controlled, so the shipping line follows it. The glaze group was given `defaultValue` and `direction="row"`, so it owns its value and lays itself out across.
 
 ## Props
 
@@ -86,59 +73,32 @@ does.
 <RadioGroup label="Delivery" options={DELIVERY} defaultValue="standard" onChange={next => save(next)} />
 ```
 
-The controlled form is what lets the application refuse a choice. Every
-arrow and every click goes to `onChange` first, and the group shows only
-what comes back, so a handler can write a note instead of a value. The
-spec beside the example drives that with the keyboard and checks the
-choice stayed put.
+The controlled form is the one to reach for when anything else reads
+the choice, as the shipping line does. Every arrow and every click goes
+to `onChange` first, and the group shows only what comes back.
 
-## Keyboard
+## Behaviour
 
-The group is a single tab stop and the options are not tab stops
-themselves, so Tab moves past the whole group rather than through it.
-Inside, the arrows move the choice: selection follows focus, which is the
-listbox pattern ARIA allows and which needs no per-option focus juggling.
+The group is one tab stop, and the options are not tab stops of their own. Inside, the arrows move the choice: selection follows focus.
 
 | Key                       | What it does                                         |
 | ------------------------- | ---------------------------------------------------- |
 | `ArrowDown`, `ArrowRight` | Chooses the next option, wrapping past the last      |
 | `ArrowUp`, `ArrowLeft`    | Chooses the previous option, wrapping past the first |
-| `Home`                    | Chooses the first option                             |
-| `End`                     | Chooses the last option                              |
-| `Tab`                     | Not bound: focus leaves the group                    |
+| `Home`                    | Chooses the first option that can be chosen          |
+| `End`                     | Chooses the last option that can be chosen           |
 
-Both axes are bound whichever way the group is laid out, so a reader who
-reaches for the arrow that matches the layout finds it. Under
-`textDirection: 'rtl'` a row lays out from the right, so Left and Right
-swap: Left chooses the next option and Right the previous one, as they
-do on a slider. Up and Down are not about reading direction and stay as
-they are. Every binding
-skips options marked `disabled`, and Home and End go to the first and
-last option that can actually be chosen rather than the first and last
-drawn. A disabled group answers no key at all.
+- **Keys:** both axes are bound whichever way the group is laid out. Under `textDirection: 'rtl'`, Left and Right swap. Every key skips a disabled option, and a disabled group answers no key.
+- **Focus:** the focus ring is drawn on the group. The chosen option's outline turns to the accent colour while the group has focus, so you can see where the arrows will land.
+- **Screen reader:** the group is a `radiogroup` named by `label`, with `invalid` and `required` states; each option is a `radio` named by its label, and the chosen one is `checked`. A disabled group is announced as disabled; a disabled option is greyed and skipped, but its record does not say so.
+- **Small width:** a column of options suits a narrow screen. A row of long options can be wider than 340 px, so use `direction="row"` for short labels only.
 
-The focus ring is drawn on the group, because the group is what holds the
-keyboard. Which option is chosen is said by that option's own fill, and
-its outline turns to the accent colour while the group has focus, so a
-reader can see where the arrows will land.
+## When to use something else
 
-## Semantics
-
-| What     | Value                                                                           |
-| -------- | ------------------------------------------------------------------------------- |
-| Role     | `radiogroup` on the container, `radio` on each option                           |
-| Name     | The group's is `label`; each option's is its own `label`                        |
-| Value    | No `valueNow` on the group: the chosen option carries `checked` instead         |
-| States   | `invalid` and `required` on the group, `checked` on the chosen option           |
-| Disabled | `disabled` on the group is on its record and inherited by every option under it |
-
-An option's own `disabled` is a different thing from the group's: it takes
-that option out of the arrow order and refuses its click, and it greys the
-option's text, but it is not on the option's record. The group is where an
-assistive technology learns that the control as a whole is unavailable.
+- Past five or six options, a [Select](/components/select) takes less room.
+- When the options are independent, use [Checkboxes](/components/checkbox).
+- For two to five options that switch a view at once, a [SegmentedControl](/components/segmented-control) is more compact.
 
 ## Next
 
-[Checkbox](/components/checkbox) is for options that are not exclusive,
-and [Switch](/components/switch) is for a setting that takes effect as it
-changes.
+[SegmentedControl](/components/segmented-control) is a row of exclusive options drawn as one bar of buttons.

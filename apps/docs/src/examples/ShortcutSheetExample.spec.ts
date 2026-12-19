@@ -4,7 +4,7 @@ import { createComponent, OverlayService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Board } from './ShortcutSheetExample';
+import { InboxKeys, THREADS } from './ShortcutSheetExample';
 
 let ui: Rendered;
 afterEach(() => ui?.unmount());
@@ -18,39 +18,46 @@ async function press(key: string, modifiers: { shift?: boolean } = {}) {
 }
 
 async function mount() {
-  ui = renderTest(createComponent(Board, {}), { width: 640, height: 560 });
+  ui = renderTest(createComponent(InboxKeys, {}), { width: 340, height: 520 });
   await ui.settle();
-  ui.fireEvent.focus(ui.getByRole('button', { name: 'Keyboard shortcuts' }));
+  ui.fireEvent.focus(ui.getByRole('button', { name: 'Shortcuts' }));
   await ui.settle();
 }
 
 /**
  * The page claims `?` opens the sheet, it lists the registry's keys by
- * group with the editor's entries, Next card's two keys share a row, the
- * filter narrows, and `?` closes it. Each is a test.
+ * group with the reply editor's entries, two keys with one label share
+ * a row, the filter narrows, and `?` closes it. Each is a test.
  */
 describe('the docs shortcut sheet example', () => {
   it('opens on ? and lists the keys by group, two keys on one row', async () => {
     await mount();
     await press('?', { shift: true });
     expect(isOpen()).toBe(true);
-    expect(labels()).toEqual(['Command palette', 'New card', 'Next card', 'Go to done', 'Bold', 'Italic']);
+    expect(labels()).toEqual(['Next conversation', 'Previous conversation', 'First conversation', 'Bold', 'Italic']);
     expect(ui.getAllByText('or').length).toBeGreaterThan(0);
   });
 
   it('narrows with the filter, and closes on ? again', async () => {
     await mount();
     await press('?', { shift: true });
-    ui.fireEvent.type('go');
+    ui.fireEvent.type('first');
     await ui.settle();
-    expect(labels()).toEqual(['Go to done']);
+    expect(labels()).toEqual(['First conversation']);
     await press('?', { shift: true });
     expect(isOpen()).toBe(false);
   });
 
+  it('runs the keys it lists', async () => {
+    await mount();
+    await press('j');
+    const second = ui.getByText(THREADS[1].subject);
+    expect(second.properties.get('color')).toBe('selectionForeground');
+  });
+
   it('opens from the button', async () => {
     await mount();
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Keyboard shortcuts' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Shortcuts' }));
     await ui.settle();
     expect(isOpen()).toBe(true);
   });

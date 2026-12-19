@@ -1,99 +1,108 @@
-import { percent, type UiNode } from 'gesso-core';
+import { percent, type UiChild, type UiNode } from 'gesso-core';
 import { Button, Checkbox, Popover, TextInput } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, Each, internalState } from 'gesso-framework';
+
+import { juniper } from './sample';
+
+/** Fewer than this on the shelf is low stock. */
+export const LOW = 10;
 
 // #region popover
 /**
- * Two popovers: a small form the application owns, and a note that
- * owns itself.
- *
- * **Filters** is controlled. The application holds `open`, hears every
- * request through `onOpenChange`, and closes it itself when Apply is
- * pressed. Its trigger says two things about the popover: `expanded`,
- * from the same cell, which it announces as expanded or collapsed, and
- * `controls`, the panel's node, which `panelRef` writes into a cell of
- * its own. `initialFocus` puts the caret in the field as it opens.
- *
- * **About filters** opens a note given `defaultOpen`: nothing but
- * the popover knows whether it is open. It opens on the end side of
- * its trigger, which is the right in this page and the left in a
- * right-to-left one.
- *
- * Neither trigger has an `onClick` for the popover. A popover hears
- * its anchor's presses itself, so one written here as well would open
- * it and close it again in the same click.
+ * A product list with two popovers. Filters is controlled: the
+ * application owns `open` and closes it from Apply. Its trigger takes
+ * `expanded` and `controls`, so a screen reader hears what it opens.
+ * About stock owns its state.
+ * Neither trigger has an `onClick`: a popover hears its anchor's presses.
  */
-export function Filters(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function ProductFilters(): UiChild {
   const anchor = internalState<UiNode | null>(null);
   const panel = internalState<UiNode | null>(null);
   const field = internalState<UiNode | null>(null);
-  const open = internalState(false);
-  const query = internalState('');
-  const openOnly = internalState(true);
-  const applied = internalState('Showing every issue.');
   const about = internalState<UiNode | null>(null);
+  const open = internalState(false);
+  const words = internalState('');
+  const lowOnly = internalState(false);
+  const applied = internalState({ words: '', lowOnly: false });
 
-  const apply = (): void => {
-    const words = query.value.trim();
-    const which = openOnly.value ? 'open issues' : 'all issues';
-    applied.value = words.length === 0 ? `Showing ${which}.` : `Showing ${which} with "${words}" in the title.`;
-    open.value = false;
-  };
+  const shown = computed(() =>
+    juniper.products.filter(
+      product =>
+        product.name.toLowerCase().includes(applied.value.words.trim().toLowerCase()) &&
+        (!applied.value.lowOnly || product.stock < LOW)
+    )
+  );
 
   return (
-    <column gap={12} padding={20} width={percent(100)} height={percent(100)}>
+    <column gap={10} padding={16} width={percent(100)} height={percent(100)}>
       <row gap={8} y="center">
+        <text text={computed(() => `${shown.value.length} products`)} textStyle="title" flexGrow={1} />
+        <Button ref={node => (about.value = node)} label="About stock" variant="plain" size="small" />
         <Button
-          ref={(node: UiNode | null) => (anchor.value = node)}
+          ref={node => (anchor.value = node)}
           label="Filters"
           variant="outlined"
+          size="small"
           expanded={open}
           controls={panel}
         />
-        <Button ref={(node: UiNode | null) => (about.value = node)} label="About filters" variant="outlined">
-          <text text="?" textStyle="body" fontWeight={600} color="controlForeground" selectable={false} />
-        </Button>
       </row>
-      <text text={applied} fontSize={12} color="textMuted" />
+      <scrollview flexGrow={1} minHeight={0} width={percent(100)}>
+        <column gap={6} width={percent(100)}>
+          <Each of={shown} by="id">
+            {product => (
+              <row gap={8} width={percent(100)}>
+                <text text={product.name} textStyle="body" flexGrow={1} />
+                <text text={`${product.stock} in stock`} textStyle="bodySmall" color="textMuted" />
+              </row>
+            )}
+          </Each>
+        </column>
+      </scrollview>
 
       <Popover
         open={open}
-        onOpenChange={(next: boolean) => (open.value = next)}
+        onOpenChange={next => (open.value = next)}
         anchor={anchor}
-        panelRef={(node: UiNode | null) => (panel.value = node)}
+        panelRef={node => (panel.value = node)}
         initialFocus={field}
-        label="Filter issues"
-        width={260}
+        side="bottom"
+        align="end"
+        label="Filter products"
+        width={240}
         content={
           <column gap={10} width={percent(100)}>
             <TextInput
-              ref={(node: UiNode | null) => (field.value = node)}
-              label="Title contains"
-              value={query}
-              onChange={(next: string) => (query.value = next)}
+              ref={node => (field.value = node)}
+              label="Name contains"
+              value={words}
+              onChange={next => (words.value = next)}
             />
-            <Checkbox
-              label="Open issues only"
-              checked={openOnly}
-              onChange={(next: boolean) => (openOnly.value = next)}
+            <Checkbox label="Low stock only" checked={lowOnly} onChange={next => (lowOnly.value = next)} />
+            <Button
+              label="Apply"
+              variant="filled"
+              tone="accent"
+              onClick={() => {
+                applied.value = { words: words.value, lowOnly: lowOnly.value };
+                open.value = false;
+              }}
             />
-            <Button label="Apply" onClick={apply} />
           </column>
         }
       />
 
       <Popover
-        defaultOpen={false}
         anchor={about}
-        side="end"
+        side="bottom"
         align="center"
-        label="What filters do"
+        label="About stock"
         width={220}
         content={
           <text
-            text="Filters narrow the list without changing it. Press outside, or Escape, to put this away."
-            fontSize={13}
-            color="text"
+            text={`Stock is what is on the shelf now. Fewer than ${LOW} is low stock.`}
+            textStyle="bodySmall"
+            textWrap="word"
           />
         }
       />

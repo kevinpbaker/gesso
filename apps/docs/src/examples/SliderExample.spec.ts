@@ -7,21 +7,20 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Sliders } from './SliderExample';
+import { ShopThresholds } from './SliderExample';
 
-const SIZE = { width: 460, height: 300 };
+const SIZE = { width: 340, height: 260 };
+const WARN = 'Warn when stock falls to';
+const SHIPPING = 'Free shipping over';
 
-function sliders() {
-  return renderTest(createComponent(Sliders, {}), SIZE);
+function settings() {
+  return renderTest(createComponent(ShopThresholds, {}), SIZE);
 }
 
 /**
  * The track strip: the second child of the node that *is* the slider.
- *
- * A slider's track carries no role of its own, because a slider is one
- * control and one thing to announce, so there is nothing to query it
- * by. The page says the track measures itself; this is how a test
- * reaches the node that does.
+ * A slider's track carries no role of its own, so a test reaches it
+ * from the slider.
  */
 function trackOf(ui: Pick<Rendered, 'getByRole'>, name: string): UiNode {
   const strip = ui.getByRole('slider', { name }).firstChild?.nextSibling;
@@ -32,118 +31,90 @@ function trackOf(ui: Pick<Rendered, 'getByRole'>, name: string): UiNode {
 }
 
 /**
- * What the page claims: the value, the range and the spoken form are
- * all announced; every key in the keyboard table moves the value the
- * way the table says; the track turns a pointer into a value; and the
- * application owns a controlled slider while an uncontrolled one owns
- * itself.
+ * What the page claims: the value, the range and the formatted value
+ * are announced; every key in the keyboard table moves the value the
+ * way the table says; a press on the track turns into a value; and a
+ * controlled slider's value is the app's, which it reads as it moves.
  */
 describe('the docs slider example', () => {
   it('announces its value, its range and how to say it', () => {
-    const ui = sliders();
-
-    expect(ui.getByRole('slider', { name: 'Volume' })).toHaveSemantics({ role: 'slider', name: 'Volume', value: 40 });
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Volume' }))).toMatchObject({
+    const ui = settings();
+    expect(ui.getByRole('slider', { name: WARN })).toHaveSemantics({ role: 'slider', name: WARN, value: 5 });
+    expect(ui.getSemantics(ui.getByRole('slider', { name: WARN }))).toMatchObject({
       valueMin: 0,
-      valueMax: 100,
-      valueText: '40%'
+      valueMax: 20,
+      valueText: '5 left'
     });
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Zoom' }))).toMatchObject({
-      valueNow: 100,
-      valueMin: 50,
+    expect(ui.getSemantics(ui.getByRole('slider', { name: SHIPPING }))).toMatchObject({
+      valueNow: 80,
+      valueMin: 0,
       valueMax: 200,
-      valueText: '100%'
+      valueText: '$80'
     });
+    expect(ui.getByText('6 of 24 products would show as low')).toBeDefined();
   });
 
   it('steps, pages and jumps with the keys the table lists', () => {
-    const ui = sliders();
-    const zoom = ui.getByRole('slider', { name: 'Zoom' });
-    // The semantics tree is rebuilt on a frame, so a value read
-    // straight after a key press is the one from before it.
+    const ui = settings();
+    const shipping = ui.getByRole('slider', { name: SHIPPING });
     const value = (): number | undefined => {
       ui.frame();
-      return ui.getSemantics(zoom).valueNow;
+      return ui.getSemantics(shipping).valueNow;
     };
-
-    ui.fireEvent.focus(zoom);
-
-    // Zoom runs 50 to 200 in steps of 25, so a page is a tenth of the
-    // range (15) or one step, whichever is larger: 25.
+    ui.fireEvent.focus(shipping);
+    // 0 to 200 in steps of 10: a page is a tenth of the range (20) or one step, whichever is larger.
     ui.fireEvent.press('PageUp');
-    expect(value()).toBe(125);
+    expect(value()).toBe(100);
     ui.fireEvent.press('ArrowRight');
-    expect(value()).toBe(150);
+    expect(value()).toBe(110);
     ui.fireEvent.press('ArrowUp');
-    expect(value()).toBe(175);
+    expect(value()).toBe(120);
     ui.fireEvent.press('End');
     expect(value()).toBe(200);
-    // Already at the end: a step past it is clamped, not wrapped.
     ui.fireEvent.press('ArrowRight');
     expect(value()).toBe(200);
     ui.fireEvent.press('PageDown');
-    expect(value()).toBe(175);
+    expect(value()).toBe(180);
     ui.fireEvent.press('ArrowLeft');
-    expect(value()).toBe(150);
+    expect(value()).toBe(170);
     ui.fireEvent.press('ArrowDown');
-    expect(value()).toBe(125);
+    expect(value()).toBe(160);
     ui.fireEvent.press('Home');
-    expect(value()).toBe(50);
-
-    // Nothing here was written by the example: an uncontrolled slider
-    // manages its own value, and the controlled one beside it did not
-    // move while this one did.
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Volume' })).valueNow).toBe(40);
+    expect(value()).toBe(0);
   });
 
   it('turns a press on the track into a value', () => {
-    const ui = sliders();
-    const volume = ui.getByRole('slider', { name: 'Volume' });
-    const track = trackOf(ui, 'Volume');
-    // The measure modifier reported the strip's box on the first frame.
+    const ui = settings();
+    const shipping = ui.getByRole('slider', { name: SHIPPING });
+    const track = trackOf(ui, SHIPPING);
     ui.frame();
     const box = ui.getLayout(track);
-
-    // Halfway along a 0 to 100 track, which the step of 5 leaves alone.
     ui.fireEvent.pan(track, box.x + box.width / 2, box.y + box.height / 2);
     ui.frame();
-    expect(ui.getSemantics(volume).valueNow).toBe(50);
-    expect(ui.getSemantics(volume).valueText).toBe('50%');
+    expect(ui.getSemantics(shipping).valueNow).toBe(100);
+    expect(ui.getSemantics(shipping).valueText).toBe('$100');
   });
 
-  it('lets the application refuse a value the control asked for', () => {
-    const ui = sliders();
-    const volume = ui.getByRole('slider', { name: 'Volume' });
-
-    ui.fireEvent.focus(volume);
+  it('hands a controlled value to the app, which counts what it flags', async () => {
+    const ui = settings();
+    const warn = ui.getByRole('slider', { name: WARN });
+    ui.fireEvent.focus(warn);
     ui.fireEvent.press('End');
-    ui.frame();
-
-    // End asked for 100. The example writes back `min(80, next)`, and
-    // what a controlled slider shows is what was written back.
-    expect(ui.getSemantics(volume).valueNow).toBe(80);
-    expect(ui.getSemantics(volume).valueText).toBe('80%');
-
-    // The same value arriving with no gesture behind it at all.
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Mute' }));
-    ui.frame();
-    expect(ui.getSemantics(volume).valueNow).toBe(0);
+    await ui.settle();
+    expect(ui.getSemantics(warn).valueText).toBe('20 left');
+    expect(ui.getByText('9 of 24 products would show as low')).toBeDefined();
   });
 
   it('starts at a value nothing hears, and moves from there', () => {
     const level = new BehaviorSubject(30);
-    const ui = renderTest(createComponent(Slider, { label: 'Volume', min: 0, max: 100, step: 5, value: level }), SIZE);
+    const ui = renderTest(createComponent(Slider, { label: SHIPPING, max: 200, step: 10, value: level }), SIZE);
     const slider = ui.getByRole('slider');
-
     ui.fireEvent.focus(slider);
-    ui.fireEvent.press('ArrowRight');
     ui.fireEvent.press('End');
     ui.frame();
-    expect(ui.getSemantics(slider).valueNow).toBe(100);
-
-    // A new value from the application starts it again.
-    level.next(45);
+    expect(ui.getSemantics(slider).valueNow).toBe(200);
+    level.next(60);
     ui.frame();
-    expect(ui.getSemantics(slider).valueNow).toBe(45);
+    expect(ui.getSemantics(slider).valueNow).toBe(60);
   });
 });

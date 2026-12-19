@@ -1,101 +1,78 @@
 ---
-description: 'Card: a bordered surface with an optional heading, and the group it announces around whatever you put on it.'
+description: 'Card: group related content on a bordered surface, with a heading a screen reader also hears.'
 ---
 
 # Card
 
-`Card` is a surface that groups what is on it: a padded column on the
-`surface` colour, with a one pixel border, a rounded corner and an
-optional heading at the top. Reach for it when a set of things belongs
-together and the screen would otherwise read as one undifferentiated
-list.
+`Card` puts related content on one surface: a padded column on the
+`surface` colour, with a border, rounded corners and an optional
+heading. Use it when a set of things belongs together, such as an order
+and its actions, and the screen would otherwise read as one long list.
 
-It holds no state and answers no keys. What it adds beyond the box you
-would have drawn yourself is a `group` role with a name, so the
-grouping is something an assistive technology can hear rather than
-something only the eye can see.
+<LiveExample id="card" height="440" />
 
-<LiveExample id="structure" height="300" />
+<<< @/src/examples/CardExample.tsx#card
 
-The example shows all three structure components at once, a card
-holding a [toolbar](/components/toolbar) and two
-[rules](/components/divider), because that is how they are used. The
-card is the part below.
+## Two ways to give it a heading
 
-<<< @/src/examples/StructureExample.tsx#card
+- **`title`** draws the heading for you, in the `bodyLarge` role at
+  weight 600, and names the card for a screen reader. The order card
+  does this.
+- **`label`** names the card without drawing anything. Use it when the
+  heading is more than text, such as the "Low stock" heading and its
+  count in the second card, and draw the heading yourself inside the
+  card.
 
-## Props
+A card with neither is still a `group`, but with no name, so a screen
+reader announces a boundary it cannot explain. Give it one or the other.
 
-| Prop       | Type      | Default      | What it does                                                                                                  |
-| ---------- | --------- | ------------ | ------------------------------------------------------------------------------------------------------------- |
-| `title`    | `string`  | `''`         | A heading drawn above the content in the `bodyLarge` role at weight 600. An empty title draws nothing at all. |
-| `label`    | `string`  | `''`         | The group's accessible name. Falls back to `title`, so a card with a heading needs no label.                  |
-| `padding`  | `number`  | `16`         | The inset between the card's border and everything inside it.                                                 |
-| `children` | `UiChild` | an empty row | What the card holds.                                                                                          |
+## The props that matter
 
-The gap between the heading and the content is 12 and is not a prop.
-Neither are the colours: the fill is the `surface` token and the border
-is `border`, so a theme restyles every card at once and no call site
-forks the palette.
+| Prop       | Type      | Default      | What it does                                                    |
+| ---------- | --------- | ------------ | --------------------------------------------------------------- |
+| `title`    | `string`  | `''`         | A heading above the content. Empty draws nothing.               |
+| `label`    | `string`  | `''`         | The accessible name. Falls back to `title`.                     |
+| `padding`  | `number`  | `16`         | The space between the border and the content.                   |
+| `children` | `UiChild` | an empty row | What the card holds. Put several things in a `column` or `row`. |
 
-A card with neither a `title` nor a `label` is still a `group`, with an
-empty name. That is worth avoiding: a group a screen reader cannot name
-is a boundary it announces and cannot explain. Give it one or the other.
+The card also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`. It sizes itself to its content, so `width` is
+usually the one to pass. The gap under the heading is 12, and the fill
+and border are the `surface` and `border` tokens, so a
+[theme](/appearance/themes-and-the-environment) restyles every card at
+once.
 
-### What goes on a card
+The children are followed, so content that changes is drawn as it
+changes.
 
-A card's content is its child, written between the tags:
+## Keyboard, focus and screen readers
 
-```tsx
-<Card title="Shipment 4192">
-  <column gap={12}>{/* … */}</column>
-</Card>
-```
+- A card is not a tab stop and binds no keys. What is inside it keeps
+  its own keyboard behaviour: `Tab` goes straight to the first button.
+- It is a `group`, named by `label`, or by `title` when there is no
+  label. Content inside announces itself as it would anywhere else.
+- It is not a landmark, so it does not appear in a screen reader's list
+  of regions beside the real navigation.
+- When `label` is empty, the name is the title at the moment the label
+  last changed, and it does not follow later changes to `title`. If the
+  title changes, pass a `label` too.
 
-It is a single child rather than a list, so several things inside a card
-go in a `column` or a `row`, which is what the example does. It is also
-read once, when the component is built, because the component body runs
-once: content that changes is one element with an Observable inside it
-rather than an Observable that resolves to an element.
+## At a small width
 
-### Layout and modifiers
+A card is as wide as its layout makes it, and its content wraps or
+shrinks inside the padding as it would without the card. At 340 px,
+reduce `padding` to 12 to give the content more room, as the second
+card does.
 
-The [shared layout props](/components/#layout-is-yours) land on the card's column. A card
-sizes itself to its content, so `width` is usually the one prop worth
-passing.
+## When to use something else
 
-`rootModifiers` is declared on the shared props type but is not attached
-by this component, so a modifier passed there does nothing. Put it on a
-box around the card until that changes.
-
-## Keyboard
-
-None. The card binds no keys and is not a tab stop; whatever you put
-inside it keeps its own keyboard behaviour, and the card neither adds to
-it nor swallows any of it.
-
-## Semantics
-
-| What    | Value                                                                  |
-| ------- | ---------------------------------------------------------------------- |
-| Role    | `group`, on the column that is the card                                |
-| Name    | `label`, or `title` when no label was given, or empty when neither was |
-| States  | None. A card has nothing to be                                         |
-| Content | Nothing of its own: what is inside a card announces itself as it is    |
-
-`group` is the honest role. It says "these belong together" and nothing
-more, which is exactly what a card means; a card with a heading is not a
-landmark, and calling it one would put it in a screen reader's list of
-regions beside the real navigation.
-
-The name is bound to `label` and recomputed every time that changes, but
-the fallback reads the title as it stands at that moment rather than
-following it. So a card whose title changes while its label stays empty
-draws the new heading and keeps the old name. Pass a `label` as well
-wherever the title is not fixed; the spec beside the example holds that
-behaviour in place so it cannot change without being noticed.
+- A line between two parts of one surface: [Divider](/components/divider).
+- Sections that open and close: [Accordion](/components/accordion).
+- A group of controls that act on the same thing: [Toolbar](/components/toolbar).
+- Content that sits above the page and needs a decision:
+  [Dialog](/components/dialog).
 
 ## Next
 
-[Divider](/components/divider) is the rule inside a card, and
-[Toolbar](/components/toolbar) is the row of controls at the top of one.
+[Divider](/components/divider) separates the parts of a card, or of
+anything else.

@@ -1,199 +1,123 @@
 ---
-description: 'Avatar: a person or an entity as a picture, with the initials and the glyph it falls back to, its sizes, shapes and semantics.'
+description: 'Avatar: show a person or an organisation as a small picture, with initials or a glyph when there is no picture.'
 ---
 
 # Avatar
 
-A person or an entity, as a picture. Reach for it wherever an account
-appears: beside the name in a header, down the left of a list of
-comments, large at the top of a profile, in a stack of the people on a
-document. It is the picture plus the two things to draw when there is
-no picture, which is the part an application otherwise writes again at
-every call site.
+`Avatar` shows a person or an organisation as a small picture: beside a
+name in a list, in a header, or in a row of the people on a task. When
+there is no picture, or the picture fails to load, it draws initials
+from the name, and when there is no name either, a generic glyph.
 
-The fallback chain is the whole component. A `src` draws the picture; no
-`src`, or one that fails to load, and a `name` draws the initials
-derived from that name; neither
-draws a generic glyph. All three stand on the theme's `placeholder`
-token, so a row of them does not change colour as the data fills in.
-
-<LiveExample id="avatar" height="380" />
+<LiveExample id="avatar" height="460" />
 
 <<< @/src/examples/AvatarExample.tsx#avatar
 
-Turn "Show pictures" off and watch the chain. Every row is the same
-component with the same props; what differs is only what the data has.
-The avatars in the list are decorative, because the name is written
-beside each one, and the four below stand alone and are announced.
-
-## Props
-
-| Prop       | Type                     | Default    | What it does                                                                                                  |
-| ---------- | ------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------- |
-| `src`      | `string` or `string[]`   | none       | The picture, or several urls for the same face tried in order. Absent or empty falls through to the initials. |
-| `name`     | `string`                 | none       | The person or entity. The initials come from it, and so does the accessible name                              |
-| `initials` | `string`                 | derived    | The initials to draw, when the derived ones are wrong. Empty is the same as none                              |
-| `icon`     | `string`                 | a person   | SVG path data for the last-resort glyph, on the usual 24 grid                                                 |
-| `size`     | `AvatarSize` or `number` | `'medium'` | A named step, or the side in logical pixels                                                                   |
-| `shape`    | `AvatarShape`            | `'circle'` | `circle`, or a rounded `square`                                                                               |
-| `label`    | `string`                 | `name`     | The accessible name. `''` declares the avatar decorative                                                      |
-| `ref`      | `UiNodeRef`              | none       | Receives the node that is the avatar, for anchoring a menu to it                                              |
-
-Every prop takes a plain value or an Observable of one, and the layout
-props on [the library page](/components/) apply here too. There is no
-colour prop, here or anywhere else in the library.
+Marisol and Kenji have photos. Ruth's photo link is broken and Sam never
+uploaded one, so both show initials. The empty slot in the support rota
+has no name, so it shows the glyph. The photos are painted by a resolver
+the example supplies; see [Image](/components/image).
 
 ## The fallback chain
 
 ```tsx
-<Avatar src={account.avatar} name={account.name} />
+<Avatar src={account.photo} name={account.name} />
 ```
 
-`src` takes a list as well as a string, because that is the shape an
-account usually arrives in: Harbor returns several sizes of the same
-face, and Tidepool's header held exactly that list with an emptiness check
-written around it by hand. A list is tried in order, as
-[Image](/components/image) tries one, and a list of nothing but blanks
-counts as no picture rather than as a fetch that can only fail.
+That one line covers every case:
 
-That single line is the whole of it. `src` empty or absent, or a
-picture that will not load, moves to the initials, and no initials
-moves to the glyph. Empty counts as absent on
-purpose: the shape an application actually holds is a string that is
-sometimes `''`, and making the caller turn that into `undefined` is the
-guard this component exists to absorb.
+1. A `src` that loads draws the picture.
+2. No `src`, an empty string, or a picture that fails to load draws the
+   initials from `name`.
+3. No name draws the glyph.
 
-**A picture that will not load counts as no picture.** A url that 404s
-is the commonest broken avatar there is, an account whose picture was
-deleted or a CDN that expired it, and the person's initials belong in
-its place rather than a blank disc. [`Image`](/components/image) says
-when every candidate in its `src` has failed, through `onState`, and
-`Avatar` listens: a failed load drops it to the next link of the chain.
-The failure is remembered against the sources that failed rather than
-as a flag, so a new `src` is tried afresh instead of being written off
-with the old one. While a picture is still loading, the disc shows the
-`placeholder` ground the initials stand on, the same colour either way.
+An empty `src` counts as no picture, because data often holds `''`
+rather than nothing. `src` can be a list of sources for the same
+picture, tried in order. When a picture fails, a new `src` is tried
+again rather than written off. Every layer stands on the theme's
+`placeholder` colour, so a list does not change colour as the pictures
+arrive.
 
 ## Initials
 
-| Name              | Initials | Why                                                          |
-| ----------------- | -------- | ------------------------------------------------------------ |
-| `Ada Lovelace`    | `AL`     | The given name and the family name                           |
-| `Ada`             | `A`      | One name, one letter                                         |
-| `Ada B. Lovelace` | `AL`     | The first part and the last, because a middle one is neither |
-| `Ålesund Kommune` | `ÅK`     | One grapheme, not one code unit                              |
-| `村上 春樹`       | `村春`   | A script with no case is left alone                          |
-| `` (empty)        | none     | Nothing to derive, so the glyph is next                      |
+| Name           | Initials | Why                                                      |
+| -------------- | -------- | -------------------------------------------------------- |
+| `Marisol Vega` | `MV`     | The first part and the last                              |
+| `Kenji`        | `K`      | One part, one letter                                     |
+| `Mei Lin Chen` | `MC`     | The first part and the last, so a middle name is skipped |
+| `박 서연`      | `박서`   | A script with no case is left as it is                   |
+| `''` (empty)   | none     | Nothing to take initials from, so the glyph is next      |
 
-The slice is by grapheme and never by code unit. A name beginning with
-an emoji, a flag, a Devanagari cluster or a letter carrying combining
-marks is one visible character made of several code units, and `name[0]`
-cuts it in half: half a surrogate pair draws as a replacement character,
-and a base letter stripped of its marks is the wrong letter. The
-runtime already answers this question for the caret, so that Backspace
-deletes a flag rather than half of one, and `Avatar` asks the same
-function.
+The first letter of each part is taken by grapheme, so a letter with
+combining marks, an emoji or a flag is never cut in half. Case is raised
+with `toLocaleUpperCase`. Pass `initials` when the rule reads a name
+wrongly: an organisation that goes by its letters, as "FC" does for
+Fern and Clay Café, or a name with the family name first.
 
-Case is raised with `toLocaleUpperCase`, which does nothing in the
-scripts that have no case and the right thing in the ones that do. Pass
-`initials` for a name the rule cannot read the way a reader would: a
-company that goes by three letters, a handle that is not a name, a
-person whose family name comes first.
+## Sizes and shapes
 
-## Size and shape
+| `size`   | Side  | Where it fits                        |
+| -------- | ----- | ------------------------------------ |
+| `small`  | 24 px | Beside a word, or in a row of people |
+| `medium` | 40 px | A row in a list. The default         |
+| `large`  | 64 px | A card, or a person's own page       |
 
-| Step     | Side  | Where it fits                            |
-| -------- | ----- | ---------------------------------------- |
-| `small`  | 24 px | Beside a word, in a header or a byline   |
-| `medium` | 40 px | A row in a list of comments or of people |
-| `large`  | 64 px | A card, or a person's own entry          |
+`size` also takes a number, such as `128` for a profile header. The
+initials are 40% of the side and the glyph 60%, so a number is drawn as
+well as a step. `shape="square"` rounds the corners by a sixth of the
+side; use it for organisations, as the wholesale account does, and
+`circle` for people. `size` and `shape` are followed, so an avatar that
+grows does not need a new `key`.
 
-Three steps rather than five, because `size` also takes a number: a
-named step earns its name by being reached for repeatedly, and these are
-the three the applications reach for. A profile header at 128 is a
-number at the call site, where the reason for it is visible.
+## The props that matter
 
-Everything inside scales with the side rather than coming from a table,
-so a number is as well served as a step. The initials are 40% of the
-side, which keeps two capitals inside the disc at every size; the glyph
-is 60%, which is what a shoulders-up figure needs to look centred rather
-than small; and a `square` avatar's corners are a sixth of the side,
-because one fixed radius would be a blob at 24 and a sharp corner at 128. That radius does not name a step of [the shape
-scale](/appearance/themes-and-the-environment) on purpose: the shared
-scale has no name for a radius that is a function of a box, and
-inventing one for a library's sake would put the library's taste in
-everyone's vocabulary.
+| Prop       | Type                          | Default     | What it does                                                 |
+| ---------- | ----------------------------- | ----------- | ------------------------------------------------------------ |
+| `src`      | `string \| readonly string[]` | none        | The picture, or several sources for it tried in order.       |
+| `name`     | `string`                      | none        | The person or organisation. Gives the initials and the name. |
+| `initials` | `string`                      | from `name` | The initials to draw instead of the derived ones.            |
+| `icon`     | `string`                      | a person    | SVG path data for the glyph, on a 24 grid.                   |
+| `size`     | `AvatarSize \| number`        | `'medium'`  | `small`, `medium`, `large`, or a side in pixels.             |
+| `shape`    | `'circle' \| 'square'`        | `'circle'`  | A circle, or a square with rounded corners.                  |
+| `label`    | `string`                      | `name`      | The accessible name. `''` makes the avatar decorative.       |
+| `ref`      | `UiNodeRef`                   | none        | Receives the avatar's node, to anchor a menu to it.          |
 
-Size and shape are both followed rather than read once, so an avatar
-that grows when a page opens under it does not need a new `key`, which
-matters because a new key is exactly what a shared-element morph between
-the two must not have.
+`Avatar` also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`. There is no colour prop: the ground is
+`placeholder`, the initials are `text` and the glyph is `textMuted`, so
+a [theme](/appearance/themes-and-the-environment) restyles them.
 
-## Semantics
+## Keyboard, focus and screen readers
 
-| What   | Value                                                         |
-| ------ | ------------------------------------------------------------- |
-| Role   | `image`, on the disc itself, when there is a name to announce |
-| Name   | `label` if it was given, else `name`                          |
-| States | none: an avatar is a picture, not a control                   |
+An avatar is not a tab stop and binds no keys. What a screen reader
+hears depends on where it sits:
 
-The decision to make deliberately is which of the two cases you are in.
+- **Beside the name it shows**, as in the team list, pass `label=""`.
+  The avatar is still drawn but is not in the semantics tree, so the
+  reader hears "Marisol Vega" once, not twice.
+- **Standing alone**, as in the support rota, leave `label` out. The
+  avatar is an `image` named by `name`, because it is the only thing
+  that names the person.
+- An avatar with no name and no label is decorative, like the empty
+  slot.
 
-An avatar **beside the name it depicts** is a picture of a word that is
-already on the screen. Announcing it makes a reader hear "Ada Lovelace,
-image, Ada Lovelace", so it should be silent, and `label=""` declares
-that: no role, no name, nothing in the semantics tree at all. Still
-drawn, because decorative means unannounced and not absent.
+The picture inside never has a record of its own, so the person is not
+announced twice.
 
-An avatar that **stands alone**, in a grid of faces or a stack of
-authors, is the only thing naming the person and must announce them.
-That is the default: with no `label`, the accessible name is `name`.
+## At a small width
 
-```tsx
-// In a list, beside the name: silent.
-<row><Avatar src={person.avatar} name={person.name} label="" /><text text={person.name} /></row>
+An avatar keeps its side and does not shrink in a row, so the text
+beside it is what gives way: give that text `maxLines` and
+`textOverflow="ellipsis"` when names can be long. A row of `small`
+avatars with an 8 px gap fits nine across at 340 px.
 
-// On its own: announced.
-<Avatar src={person.avatar} name={person.name} />
-```
+## When to use something else
 
-An avatar with neither a `label` nor a `name` is decorative too, because
-it has nothing to say. The picture inside never has a record of its own:
-the avatar carries the role and the name, and a second record inside it
-would announce the person twice.
-
-## Colours
-
-None of them are props. The ground is `placeholder`, the palette token
-that exists for something standing in for content that has not arrived.
-Not `border`, which would tie a filled disc to the colour of a rule, and
-not `controlBackgroundPressed`, which would move every avatar on the
-screen when a theme adjusted how a button looks while held. The initials
-are `text` and the glyph is `textMuted`, and that difference is
-deliberate: initials are information and have to be read, while the
-glyph says only "no picture" and should not shout it.
-
-Restyling is a theme provider around the avatar, the mechanism
-[themes and the environment](/appearance/themes-and-the-environment)
-describes.
-
-## What this page was checked against
-
-`Avatar.spec.ts` mounts the component with `gesso-testing` and asserts
-each link of the chain and that only one of them is in the tree at a
-time, that an arriving `src` swaps the layer without rebuilding the node
-that is the avatar, that explicit initials win over the derived ones,
-that the derivation takes the first and last parts and never cuts a
-grapheme, that the labelled case is an `image` named by the person and
-`label=""` is silent while still drawn, that the picture inside adds no
-second record, that each named step and a number give their own side,
-that a picture which fails to load falls back to the initials and a new
-`src` is tried again, that a size which changes is followed, that a circle and a square differ
-only in radius, and that the ground is `placeholder`.
-`AvatarExample.spec.ts` asserts what the example above claims, by role
-and name.
+- A photo that is content, not a person: [Image](/components/image).
+- A count or a status on top of an avatar: [Badge](/components/badge).
+- A glyph for an action or a thing: [Icon](/components/icon).
 
 ## Next
 
-[Image](/components/image) is the picture underneath this one,
-and says how a source that fails is reported.
+[Video](/components/video) plays a clip in the same kind of box an
+image fills.

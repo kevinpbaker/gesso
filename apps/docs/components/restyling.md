@@ -9,8 +9,19 @@ or a radius prop. Restyling one is a theme, and it always reaches every
 control of that kind at once rather than the one call site you happened
 to be editing.
 
-There are three layers to it, and most of the time you only need the
-first.
+<LiveExample id="restyling" height="460" />
+
+<<< @/src/examples/RestylingExample.tsx#restyle
+
+Choose Square, then Round: the text field, the number field, the
+checkbox and the button all change their corners together. None of
+them is named in the theme, and each keeps its value. The looks are
+three themes built from one function:
+
+<<< @/src/examples/RestylingExample.tsx#looks
+
+There are three layers to restyling, and most of the time you only need
+the first.
 
 ## 1. The palette
 
@@ -22,7 +33,9 @@ so a palette of your own restyles the whole library and does it in both
 appearances:
 
 ```ts
-const colors = { ...lightColors, controlAccent: hex('#be9a6e'), controlBorder: hex('#e3ddd2') };
+import { lightTheme, rgb8 } from 'gesso-core';
+
+const colors = { ...lightTheme.colors, controlAccent: rgb8(190, 154, 110), controlBorder: rgb8(227, 221, 210) };
 const theme = { ...lightTheme, colors };
 ```
 
@@ -69,17 +82,20 @@ exist.
 
 | Token                   | What it is                                                  |
 | ----------------------- | ----------------------------------------------------------- |
-| `radius.field`          | A text field, a number field, a select's trigger            |
+| `radius.field`          | A text field, a number field, an inspector's unit field     |
 | `radius.checkbox`       | A checkbox's box, and the row it sits in                    |
 | `radius.scroller`       | A list, tree or table's own box                             |
-| `radius.sheet`          | A dialog or a popover                                       |
+| `radius.sheet`          | A dialog, a popover, the command palette, a tour's card     |
+| `field.minHeight`       | The least height of a text field                            |
 | `button.sizes`          | Padding, radius and type role, per `small`/`medium`/`large` |
 | `button.paint`          | Which palette tokens each variant and tone use              |
 | `button.hoveredOpacity` | How far a filled button dims under the pointer              |
 | `button.pressedOpacity` | How far it dims while held                                  |
 
 The radii are named for the role a box plays, not for the widget it is
-in, so one `field` serves three controls. They are here rather than on
+in, so one `field` serves several controls. A select's trigger does not
+read `radius.field` yet: it keeps a 6 px radius whatever the group
+says. They are here rather than on
 `theme.shapes` on purpose: the shared scale has no name for 6 or 10,
 and inventing one for a control's sake would put the library's taste in
 everybody's vocabulary.
@@ -90,7 +106,7 @@ of the theme's own typography, so a scale that changes `body` or
 
 ### Remapping a variant
 
-`button.paint` is the table of palette names, so an application can
+`button.paint` is the table of palette names, so your app can
 change not only what a token is but which token a variant reaches for:
 
 ```ts
@@ -130,20 +146,11 @@ control. That is a position, not a style.
 
 ## Writing a component that reads the group
 
-A component's body runs once, before its node is in a tree, so it
-cannot read the environment and anything it computes from the theme
-would be frozen. `themeTokenCell` is the way in, and it is the shape
-`ctx.bounds()` already has:
+A component of your own can read the group too, so it restyles with
+the library's controls. [Token groups of your own](/appearance/themes-and-the-environment)
+shows how, with `themeTokenCell`.
 
-```tsx
-const tokens = themeTokenCell(controlTokens);
+## Next
 
-return Box(
-  { modifiers: [tokens.modifier], borderRadius: tokens.select(t => t.radius.field) },
-  Text({ text: label, color: tokens.select(() => 'controlForeground') })
-);
-```
-
-[Token groups of your own](/appearance/themes-and-the-environment)
-covers the cell in full, including why bindings go through `select` and
-why the label binds its own colour instead of inheriting one.
+[Button](/components/button) is the first control, and the one whose
+sizes and paint the group's `button` tokens describe.

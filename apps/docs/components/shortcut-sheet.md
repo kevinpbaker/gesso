@@ -14,14 +14,11 @@ writes it (`'Mod+Shift+P'`, `'?'`, `'g d'`), so a hint, the sheet and the
 shortcut that runs are one string, and print it the way the platform
 writes its own: `⇧⌘P` on a Mac, `Ctrl` `Shift` `P` elsewhere.
 
-<LiveExample id="shortcutsheet" height="560" />
+<LiveExample id="shortcutsheet" height="520" />
 
 <<< @/src/examples/ShortcutSheetExample.tsx#shortcut-sheet
 
-Click the board and press `?`, or press the button. The sheet lists what
-the registry says is live, grouped, with the editor's keys that the
-registry doesn't hold added from `entries`. Type in the filter to narrow
-it; `?` again or Escape closes it.
+Click the inbox and press `j` or `k` to move between conversations, then press `?`, or "Shortcuts". The sheet lists what the registry says is live, grouped, with the reply editor's keys added from `entries`. "Next conversation" has two keys, so they share a row. Type in the filter to narrow it; `?` again or Escape closes it.
 
 ## ShortcutSheet props
 
@@ -86,14 +83,18 @@ Each key of a press is a cap of its own, and a chord's presses have
 "then" between them. It takes the shared layout props, so it can be
 placed like any other control.
 
-## Semantics
+## Behaviour
 
-The sheet is a modal `dialog` named by `title`. Its filter is a
-`searchbox`. Each group is a `heading` over a `list` named by the group,
-and each row a `listitem` named by what it does and its keys in words,
-"Next card, j or Down arrow", numbered with `posInSet` and `setSize`.
+- **Keyboard:** the filter takes focus as the sheet opens. Given `shortcut`, the same key closes the sheet, typed in the filter included. Escape closes it too, and focus goes back to where it was.
+- **Screen reader:** the sheet is a modal `dialog` named by `title`, and its filter a `searchbox`. Each group is a `heading` over a `list` named by the group, and each row a `listitem` named by what it does and its keys in words, "Next conversation, j or Down arrow", with `posInSet` and `setSize`.
+- **KeyCap:** a `group` named by its shortcut in words: "Command Shift P" on a Mac, "Control Shift P" elsewhere, and "g then d" for a chord. A screen reader reads `⌘` or `↓` inconsistently, so the words are what it hears.
+- **Small width:** the sheet is `width` wide, or as wide as fits in a narrower window.
 
-A `KeyCap` is a `group` named by its shortcut in words: "Command Shift
-P" on a Mac, "Control Shift P" elsewhere, and "g then d" for a chord. A
-key cap's `⌘` or `↓` is read out inconsistently or not at all, so the
-words are what is heard.
+## When to use something else
+
+- To run a command by name rather than learn its key, use a [CommandPalette](/components/command-palette).
+- To bind the keys themselves, use the [shortcut registry](/interaction/shortcuts).
+
+## Next
+
+[FindBar](/components/find-bar) is the last control in Actions: the bar that Mod+F opens to find text on the screen.

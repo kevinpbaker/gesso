@@ -1,40 +1,84 @@
 ---
-description: 'A table of any length: columns the rows share with a sticky header, sorting from the header or from the application, and a chosen row that survives a sort.'
+description: 'Show records in sortable columns with DataTable: a sticky header, sorting from the header or from the application, a chosen row that survives a sort, and rows mounted only while in view.'
 ---
 
 # DataTable
 
-`DataTable` is rows of data in columns that line up, for a set big
-enough that scrolling it matters: a hundred rows or a hundred thousand.
-It sorts from its header, keeps one chosen row, and mounts only the
-rows in view. Reach for it when the data is a record with fields; when
-the rows are one thing each and the columns are not the point,
-[LazyList](/components/lazy-list) is the smaller control, and when the
-data nests, [Tree](/components/tree) is the shape that flattens.
-
-The table is one grid. The header and every row are subgrids of it, so
-a column is one track and nothing has to agree with anything about
-where it starts.
+`DataTable` shows records in columns that line up: orders, products,
+customers. It sorts from its header, keeps one chosen row, and mounts
+only the rows in view, so a hundred rows and a hundred thousand cost the
+same. Use it when each row is a record with fields to compare.
 
 <LiveExample id="datatable" height="330" />
 
 <<< @/src/examples/DataTableExample.tsx#table
 
 Press a header to sort by it: ascending, then descending, then back to
-the order the data came in. Choose a row and sort again, and the same
-person is still chosen, because the choice is an index into `rows`
-rather than a position on screen. The two buttons write the same sort
-the header writes, which is what a controlled sort is for.
+the order the data came in. Category has no `compare`, so it does not
+sort. Choose a row, then sort again: the same product is still chosen,
+because the choice is an index into `rows`, not a position on screen.
+Lowest stock first writes the same sort a header press asks for.
 
-## Props
+## Naming the row type
 
-`DataTable` is the library's one generic component. A JSX tag cannot
-carry a type argument through to the props it checks, so name the row
-type once with an instantiation expression, as the example does:
+`DataTable` is generic over its row type. A JSX tag cannot carry a type
+argument, so name the type once with an instantiation expression, as the
+example does, and `columns`, `rows` and `onSelect` are then all typed:
 
 ```tsx
-const RunTable = DataTable<Run>;
+const ProductTable = DataTable<Product>;
 ```
+
+## Columns
+
+Each column names its header, its track `width`, how a cell draws, and
+a `compare` if it sorts. The table is one grid, and the header and every
+row are subgrids of it, so a column is one track that every row shares.
+
+`columns` is read once, when the table is built: to change the columns,
+build a new table. `rows` is bound, so new data and a new row count
+arrive as they change.
+
+When the columns have fixed widths that add up to more than the table,
+it scrolls sideways, and the header moves with the rows. A table of only
+`fr`, `auto` and `percent` columns always fits its width. Under right to
+left the columns mirror.
+
+### Colouring a cell
+
+A cell's text belongs to the application, so the table hands each cell
+its colour as the third argument to `cell`. Bind it on the text:
+
+```tsx
+cell: (product, _index, color) => <text text={product.name} textStyle="bodySmall" color={color} />;
+```
+
+It is the control text colour, and the selection text colour while the
+row is chosen, so the text stays readable in either theme. A cell that
+needs its own colour, such as red for an order that failed, names it
+instead.
+
+## Sorting and choosing
+
+The sort and the chosen row are each owned separately. Pass `sort` with
+`onSortChange` to own the sort, as the example does, or `defaultSort` to
+let the table own it. Passing both throws an error that names the
+component. The same is true of `selectedRow` and `defaultSelectedRow`.
+
+A controlled table draws what it is given. A header press calls
+`onSortChange`, and the rows reorder only when the value is written
+back. That is also why something other than a header, like the button
+in the example, can set the sort.
+
+The table scrolls to a row the keyboard or a click reaches. To also
+scroll to a row the application chooses, such as a record opened from a
+search, pass `revealSelected`. The row comes into view clear of the
+sticky header, even when it has never been mounted.
+
+`rowHeight` is the height the table expects of a row it has not measured
+yet. A row a few pixels off that estimate is corrected on the next frame.
+
+## Props
 
 | Prop                 | Type                                    | Default   | What it does                                                                                        |
 | -------------------- | --------------------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
@@ -53,9 +97,11 @@ const RunTable = DataTable<Run>;
 | `label`              | `string`                                | `'Table'` | The table's accessible name.                                                                        |
 | `ref`                | `UiNodeRef`                             | none      | Receives the node that is the table, for focusing it or reading where it is scrolled to.            |
 
-### `DataColumn<T>`
+Every prop takes a plain value or an Observable of one. The layout props
+on [the components overview](/components/) apply too, and the full list
+is in the [API reference](/reference/api).
 
-One column, and everything the table knows about it.
+### `DataColumn<T>`
 
 | Field     | Type                                                                  | Default   | What it does                                                                                                                      |
 | --------- | --------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,110 +112,14 @@ One column, and everything the table knows about it.
 | `compare` | `(a: T, b: T) => number`                                              | none      | Orders two rows by this column. A column without it cannot be sorted.                                                             |
 | `align`   | `'start' \| 'center' \| 'end'`                                        | `'start'` | Where the cell's content sits in its track, in the header and in every row.                                                       |
 
-### `DataTableSort`
-
-`{ column: string; direction: 'ascending' | 'descending' }`, where
-`column` is a `DataColumn`'s `key`. No sort at all is `null` rather
-than an absent field, which is why `onSortChange` can report it.
-
-Every prop takes a plain value or an Observable of one, and the layout
-props on [the library page](/components/) apply here too.
-
-Two things are read once rather than bound. `columns` is the table's
-track list, and tracks are not something the rows can be asked to
-re-agree on between frames, so a later array is not picked up: build a
-new table when the columns change. `rowHeight` and `columnGap` are read
-the same way. `rows` is bound, so new data does arrive, and so does a
-different number of rows.
-
-### Columns wider than the table
-
-Columns with widths of their own can add up to more than the table is
-wide, and then the table scrolls sideways as well as down: a sideways
-wheel or a trackpad swipe moves the header and the rows together, so
-every header stays over its column. It scrolls as far as the fixed
-widths reach, counting pixel widths, the floor of each `minmax` and the
-gaps between columns. `fr`, `auto` and `percent` columns add nothing to
-that reach, since they share whatever width there is, so a table made
-only of them always fits its box and never scrolls sideways.
-
-Under `textDirection: 'rtl'` the columns mirror: the first is on the
-right, the ones that do not fit run off the left edge, and the table
-opens on its right edge and scrolls left to reach them.
-
-### Colouring a cell
-
-A cell's text is the application's, so the table cannot colour it, and
-a row cannot reliably either: text that names a text style takes that
-style's colour over one cascaded from the row. The table hands each
-cell its colour instead, as the third argument, and a cell binds it on
-the text it draws:
-
-```tsx
-cell: (run, _index, color) => <text text={run.name} color={color} />;
-```
-
-It is the control foreground, and the selection foreground while the
-row is chosen, so the text stays readable on the selection background
-in either theme. A cell that wants a colour of its own, a red for a
-failed run, names it instead and keeps it when the row is chosen.
-
-## Controlled and uncontrolled
-
-There are two values here and each is owned separately:
-
-```tsx
-// The application owns the sort and the chosen row.
-<RunTable columns={COLUMNS} rows={RUNS} sort={sort} onSortChange={next => (sort.value = next)} />
-
-// The table owns both, and reports them if asked.
-<RunTable columns={COLUMNS} rows={RUNS} defaultSort={{ column: 'score', direction: 'descending' }} />
-```
-
-Which of the two applies is decided once, when the table is built, from
-whether the value prop was supplied. Passing `sort` and `defaultSort`
-together throws an error naming the component, and so does `selectedRow`
-with `defaultSelectedRow`.
-
-A controlled table draws what it is handed. A header press is a
-request: `onSortChange` fires, and if nothing writes the value back
-then the arrow does not move and the rows do not reorder. That is also
-what lets something other than a header set the sort, which is what the
-buttons in the example do.
-
-The chosen row is an index into `rows`, deliberately, rather than a
-position in the sorted view. A selection that meant "the fourth row on
-screen" would name a different record after every sort.
-
-Writing `selectedRow` from the application marks that row chosen and
-does nothing else: the table scrolls to a row the keyboard or a click
-reached, not to one it was handed. To have it scroll to the rows the
-application chooses as well (a record opened from a search, a link to
-one line of a long log), pass `revealSelected`:
-
-```tsx
-<RunTable columns={COLUMNS} rows={RUNS} selectedRow={chosen} revealSelected />
-```
-
-The row is brought into view clear of the sticky header, whether or not
-it is mounted: the window knows where every row sits, measured or
-estimated, so row 50,000 is reached in one step. A row chosen before the
-table has been laid out, or one the data does not have yet, is revealed
-once it can be. It follows the row rather than its position, so a sort
-that carries the chosen row elsewhere leaves the reader where they were.
-
-A row the table has never mounted is placed by `rowHeight` at first,
-and put right on the next frame once it has been measured, so an
-estimate a few pixels off the real height costs a one-frame nudge and
-nothing more. The closer `rowHeight` is to the height a row is drawn at,
-the smaller that nudge.
+A `DataTableSort` is `{ column, direction }`, where `column` is a
+column's `key` and `direction` is `'ascending'` or `'descending'`. No
+sort is `null`.
 
 ## Keyboard
 
-The table is one tab stop, and every sortable header is another. Focus
-lands on the table itself, the focus ring is drawn on it, and the keys
-below move the choice inside it. A chosen row that is scrolled out of
-view is scrolled back in, clear of the sticky header.
+The table is one tab stop, and every sortable header is another. The
+keys move the chosen row, and scroll it into view below the header.
 
 | Key          | What it does                           |
 | ------------ | -------------------------------------- |
@@ -181,18 +131,12 @@ view is scrolled back in, clear of the sticky header.
 | End          | The last row                           |
 | Enter, Space | Calls `onActivate` with the chosen row |
 
-A page is ten rows rather than a viewport's worth, because rows are of
-unknown height until they are mounted and a viewport's worth of them is
-not a number the table can know for the part of the data it has never
-seen. Every key clamps: a step past the end is the end, never the start.
+A page is ten rows, because the height of rows the table has not mounted
+is not known. Every key stops at the ends rather than wrapping. On a
+sortable header, Enter and Space cycle that column's sort. Keys the table
+does not use, Tab among them, go on to the application.
 
-On a sortable header, Enter and Space cycle that column's sort, which
-is the same cycle a press gives. A key that is bound is consumed; a key
-that is not is left for whatever is listening above, which is what keeps
-Tab, and an application's own shortcuts, working while the table has
-focus.
-
-## Semantics
+## What a screen reader hears
 
 | What        | Value                                                                                        |
 | ----------- | -------------------------------------------------------------------------------------------- |
@@ -205,41 +149,29 @@ focus.
 | Chosen row  | the `selected` state, on that row                                                            |
 | Cell        | `role="cell"`                                                                                |
 
-`posInSet` and `setSize` are the real ones. A mounted row is row 4,213
-of 100,000 and says so, rather than reporting its place among the dozen
-rows that happen to exist, which is the one thing virtualization must
-not be allowed to say.
+`posInSet` and `setSize` count the whole data set, so a mounted row says
+it is row 4,213 of 100,000, not its place among the dozen mounted rows.
+The sort direction is a `description`, because `UiSemantics` has no
+state for `aria-sort`.
 
-Which way a column is sorted is a `description` rather than a state.
-ARIA says it with `aria-sort` and `UiSemantics` has no state for it, so
-this is the honest place for it.
+## At a small width, and the limits
 
-## What this page has checked
+Give the narrow columns pixel widths and the text columns
+`minmax(0, fr(1))` with an ellipsis, as the example does, and the table
+fits 340 pixels. Wider fixed columns scroll sideways instead.
 
-The behaviour above is asserted by the spec beside the example, which
-drives the real runtime with a fake canvas: the sort cycle, the sort
-written from a button, the unsortable column that takes no press and no
-focus, the chosen row surviving a sort, every key in the table above,
-and the scroll that reveals the last row. `revealSelected` is asserted
-in the component's own spec: a row written from outside and never
-mounted, scrolled to below the window and above it clear of the header,
-a row chosen before the table had a height, a sort that does not scroll,
-and the keyboard's scroll left as it was.
+The table sorts by one column at a time and chooses one row at a time.
+Sorting runs `compare` over an array in memory, so a data set too large
+to hold belongs in a query, not in `rows`.
+[A table over 100,000 rows](/recipes/large-table) shows that case.
 
-The example above was also driven by hand in Chrome on Linux: a press on
-the Score header sorted the rows and drew the arrow, a press on a row
-chose it, and End scrolled the table to its last row with the header
-holding its place. That was Canvas2D, which is what a reader sees here
-unless they asked for the other renderer, and Chrome is the extent of
-what any of it has been opened in.
+## When to use something else
 
-The table sorts one column at a time and chooses one row at a time.
-Sorting is `compare` over an array in memory, so a data set too large to
-hold is a query rather than a `rows` prop.
+- Cells that a person edits, as in a spreadsheet: [DataGrid](/components/data-grid).
+- Rows that nest: [Tree](/components/tree).
+- Rows that are one thing each, with no columns to compare: [LazyList](/components/lazy-list).
 
 ## Next
 
-[Tree](/components/tree) is the same windowing over data that nests, and
-[LazyList](/components/lazy-list) is the plain list underneath both of
-them. [Overflow and scrolling](/layout/overflow-and-scrolling) is what
-the table scrolls with.
+[DataGrid](/components/data-grid) is the editable form: cells instead of
+records, with formulas, ranges and copy and paste.

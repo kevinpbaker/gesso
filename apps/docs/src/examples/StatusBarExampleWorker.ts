@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { Editor } from './StatusBarExample';
+import { ProductLibrary } from './StatusBarExample';
 
 /** The render worker behind `<LiveExample id="statusbar" />`. */
-renderRoot(exampleRoot(createComponent(Editor, {})));
+renderRoot(exampleRoot(createComponent(ProductLibrary, {})));

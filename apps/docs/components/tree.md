@@ -1,31 +1,70 @@
 ---
-description: 'Nested data as a list of rows: the open branches, the chosen key, the arrow keys ARIA specifies, and the level every row carries.'
+description: 'Show nested data with Tree: branches that open and close, one chosen row, the arrow keys ARIA specifies, and only the open rows mounted.'
 ---
 
 # Tree
 
-`Tree` shows data that nests: files in folders, a document outline, a
-category under a category. It draws the open part of the model as rows,
+`Tree` shows data that nests: products in categories, files in folders,
+headings in an outline. It draws the open part of the model as rows,
 keeps one chosen row, and mounts only the rows in view, so a tree of a
-hundred thousand nodes with three of them open costs three rows. When
-the data is flat, [LazyList](/components/lazy-list) is the same list
-without the branches, and when it is a record with fields,
-[DataTable](/components/data-table) gives it columns.
+hundred thousand nodes with three branches open costs only those rows.
 
-The model is nested and the rows are not. The open part of it is
-flattened into a sequence, because a sequence is the only thing a
-windowing engine can window, and each row carries the `level` the
-flattening took out.
-
-<LiveExample id="tree" height="330" />
+<LiveExample id="tree" height="340" />
 
 <<< @/src/examples/TreeExample.tsx#tree
 
-Press a branch to open it, and press it again to close it. Expand all
-and Collapse all write the same set the presses write, which is what a
-controlled open set is for. Click the tree and use the arrows: Right
-opens a closed branch and steps into an open one, Left closes an open
-branch and steps out of a leaf.
+Press a category to open it, and again to close it. Click the tree and
+use the arrows: Right opens a closed branch and steps into an open one,
+Left closes an open branch and steps out of a leaf. Expand all and
+Collapse all write the same open set that a press writes.
+
+## The model and the rows
+
+Each `TreeNode` has a `key`, a `label` and, for a branch, `children`.
+The key is the node's identity: the open set and the selection hold
+keys, so a key must be unique across the whole tree, not only among its
+siblings.
+
+The model is nested and the rows are not. The open part is flattened
+into a list, because only a list can be windowed, and each row keeps
+the `level` that the flattening took out. The indent a row is drawn at
+and the `level` it announces come from the same number.
+
+## Open branches and the chosen row
+
+Each of the two values is owned separately. Pass `expanded` with
+`onExpandedChange` to own the open set, as the example does, or
+`defaultExpanded` to let the tree own it. Passing both throws an error
+that names the component, and the same is true of `selectedKey` and
+`defaultSelectedKey`.
+
+`onExpandedChange` is called with the whole new set, not the one branch
+that changed, so writing it back is an assignment. That is why Expand
+all and Collapse all are one line each.
+
+The chosen row is a key, so opening or closing a branch above it does
+not move the selection. A chosen key whose row is collapsed away stays
+chosen but is not drawn, and the next arrow key starts again from the
+first row. Choosing a row from outside does not scroll the tree; pass
+`revealKey` for that.
+
+## Children fetched when a branch opens
+
+To read a folder only when it opens, give its node `branch: true` and
+no `children`, listen to `onExpandedChange`, and put the children in the
+model when they arrive. The branch opens at once, empty, and fills in
+when `nodes` changes:
+
+```tsx
+<Tree
+  nodes={nodes} // a folder not read yet is { key, label, branch: true }
+  expanded={expanded}
+  onExpandedChange={next => {
+    expanded.value = next;
+    for (const key of next) if (!listed.has(key)) files.send.list(key);
+  }}
+/>
+```
 
 ## Props
 
@@ -39,11 +78,19 @@ branch and steps out of a leaf.
 | `defaultSelectedKey` | `string \| null`                               | none     | The row to start on. `null`, meaning nothing chosen, when neither prop is given.                                                                  |
 | `onSelect`           | `(key: string \| null) => void`                | none     | Called with the key of the row a press or a key chose.                                                                                            |
 | `onActivate`         | `(key: string) => void`                        | none     | Called on Enter or Space with the chosen row's key, and on a double click with that row's.                                                        |
+| `revealKey`          | `{ key: string } \| null`                      | none     | Scrolls that row into view once it is a row, even while its branches are still opening. A new object asks again.                                  |
+| `onContextMenu`      | `(key, at?) => void`                           | none     | A row's menu asked for: a right click, which chooses the row, or the menu key or Shift+F10.                                                       |
+| `decoration`         | `(node) => Observable<TreeDecoration \| null>` | none     | A row's label colour, a short badge at its end, and a `description` that says what they mean.                                                     |
 | `rowHeight`          | `number`                                       | `24`     | The height the window expects of a row it has not measured yet.                                                                                   |
 | `label`              | `string`                                       | `'Tree'` | The tree's accessible name.                                                                                                                       |
 | `leading`            | `(node, open: Observable<boolean>) => UiChild` | none     | Drawn between a row's arrow and its label, such as a file's icon, open or shut with its folder. Only drawn: the label is still what is announced. |
 | `flush`              | `boolean`                                      | `false`  | Drawn as part of the surface it sits in: no border, no background, square corners, as a sidebar's file tree. Read once.                           |
 | `ref`                | `UiNodeRef`                                    | none     | Receives the node that is the tree, for focusing it or reading where it is scrolled to.                                                           |
+
+Every prop takes a plain value or an Observable of one. The layout props
+on [the components overview](/components/) apply too, and the full list
+is in the [API reference](/reference/api). `nodes`, `expanded` and
+`selectedKey` are bound.
 
 ### `TreeNode`
 
@@ -55,70 +102,10 @@ branch and steps out of a leaf.
 | `branch`   | `boolean`             | `false`  | Makes the node a branch without children: an empty folder, or one whose children are fetched when it opens. It has an arrow and says whether it is open.         |
 | `disabled` | `boolean`             | `false`  | Marks the row and everything in it unavailable: it takes no press, and it is announced as disabled rather than hidden.                                           |
 
-Every prop takes a plain value or an Observable of one, and the layout
-props on [the library page](/components/) apply here too. `rowHeight`
-is read once, when the tree is built; `nodes`, `expanded` and
-`selectedKey` are bound.
-
-The indent a row is drawn at and the `level` it reports come from the
-same number, so what a reader sees and what a screen reader is told
-cannot disagree.
-
-## Children fetched when a branch opens
-
-A file explorer does not read a folder until it is opened. Give such a
-node `branch: true` and no `children`, listen to `onExpandedChange`,
-and put the children in the model when they arrive: the branch opens
-at once, empty, and fills in when `nodes` changes.
-
-```tsx
-<Tree
-  nodes={nodes} // a folder not read yet is { key, label, branch: true }
-  expanded={expanded}
-  onExpandedChange={next => {
-    expanded.value = next;
-    for (const key of next) if (!listed.has(key)) files.send.list(key);
-  }}
-/>
-```
-
-## Controlled and uncontrolled
-
-There are two values here and each is owned separately: which branches
-are open, and which row is chosen.
-
-```tsx
-// The application owns the open set, and can write it from anywhere.
-<Tree nodes={FILES} expanded={expanded} onExpandedChange={next => (expanded.value = next)} />
-
-// The tree owns it, starting with src open, and reports changes if asked.
-<Tree nodes={FILES} defaultExpanded={['src']} />
-```
-
-Which of the two applies is decided once, when the tree is built, from
-whether the value prop was supplied. Passing `expanded` and
-`defaultExpanded` together throws an error naming the component, and so
-does `selectedKey` with `defaultSelectedKey`.
-
-`onExpandedChange` is called with the whole set rather than with the
-branch that changed, so writing it back is an assignment and not a
-merge. That is what lets Expand all and Collapse all in the example be
-one line each.
-
-The chosen row is a key, not a row number, so opening or closing a
-branch above it does not move the selection. The other side of that: a
-key whose row is no longer visible stays chosen. Collapse a branch
-containing the chosen row and nothing is drawn as selected while the
-value is still that key, and the next arrow key the tree receives starts
-again from the first row. The spec beside the example proves exactly
-that.
-
 ## Keyboard
 
-The tree is one tab stop. Focus lands on the tree itself and the focus
-ring is drawn on it; the rows are not focusable, and which one is chosen
-is said by its own selection colour. A chosen row scrolled out of view is
-scrolled back in.
+The tree is one tab stop. Focus stays on the tree, and the chosen row is
+shown by its selection colour and scrolled into view.
 
 | Key          | What it does                                                                                   |
 | ------------ | ---------------------------------------------------------------------------------------------- |
@@ -132,19 +119,11 @@ scrolled back in.
 | Page Up      | Ten rows back                                                                                  |
 | Enter, Space | Calls `onActivate` with the chosen row's key                                                   |
 
-Right and Left are the ARIA tree keys, and they are the reason a row has
-to know its parent as well as its level. Down and Up move by one row in
-the flattened list, so a leaf is followed by its parent's next sibling.
-Page Up and Page Down move ten rows, as they do in a data table or a
-lazy list. Every key clamps: a step past the end is the end, never the
-start. And every key steps over a disabled row, landing on the nearest
-row that can be chosen.
+Right and Left are ARIA's tree keys. Every key stops at the ends rather
+than wrapping, and steps over a disabled row. Keys the tree does not
+use, Tab among them, go on to the application.
 
-A key that is bound is consumed; a key that is not is left for whatever
-is listening above, which is what keeps Tab, and an application's own
-shortcuts, working while the tree has focus.
-
-## Semantics
+## What a screen reader hears
 
 | What          | Value                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------ |
@@ -157,39 +136,27 @@ shortcuts, working while the tree has focus.
 | Chosen row    | the `selected` state                                                                       |
 | Unavailable   | `disabled` on the record of a node marked `disabled`, and inherited by everything under it |
 
-`posInSet` is the row's place among its siblings, not its row number,
-which is what ARIA means by it: the second of two children of an open
-folder is 2 of 2 however far down the list it is drawn.
+`posInSet` is the row's place among its siblings, as ARIA means it: the
+second of two products in a category is 2 of 2, however far down the
+list it is drawn. A state change, such as a branch opened from
+elsewhere, reaches assistive technology without a re-render.
 
-Only the mounted rows are in the semantics tree, which is what
-virtualization means. The states arrive as they change, so a branch the
-application opens from elsewhere updates what an assistive technology
-sees without anything re-rendering.
+## At a small width, and the limits
 
-## What this page has checked
+A long label is cut with an ellipsis at the tree's edge, and the indent
+stays, so the tree fits 340 pixels at the depths most models have.
 
-The behaviour above is asserted by the spec beside the example, which
-drives the real runtime with a fake canvas: the rows the open set
-produces, their level, position and states, opening and closing from a
-press and from a button, every key in the table above, the chosen key
-surviving a collapse, and the disabled node being announced rather than
-hidden.
+The tree chooses one row at a time. A disabled row is announced as
+unavailable but not drawn differently, so give it a look of your own
+with `decoration` if it should look unavailable.
 
-The example above was also driven by hand in Chrome on Linux: pressing
-`docs` opened it, pressing a row chose it, Expand all opened every
-branch and left the list scrolling, and a press on the disabled `vendor`
-row did nothing at all. That was Canvas2D, which is what a reader sees
-here unless they asked for the other renderer, and Chrome is the extent
-of what any of it has been opened in.
+## When to use something else
 
-Two limits worth knowing before you build on it. The tree chooses one
-row at a time. And a disabled row is not drawn any differently, so give
-it something of your own if unavailable should look unavailable. The
-keys do step over it, as they do in a menu or a select: the arrows,
-Home, End and the page keys never land on a disabled row, and Enter and
-Space never act on one.
+- Flat rows with columns to sort: [DataTable](/components/data-table).
+- Flat rows of one kind: [LazyList](/components/lazy-list).
+- An application's destinations, grouped: [NavigationRail](/components/navigation-rail).
 
 ## Next
 
-[DataTable](/components/data-table) is the same windowing with columns,
-and [LazyList](/components/lazy-list) is the flat list underneath both.
+[LazyList](/components/lazy-list) is the flat sibling: one column of
+rows, windowed the same way.

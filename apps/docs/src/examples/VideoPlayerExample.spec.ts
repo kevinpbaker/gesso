@@ -4,52 +4,48 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { ClipResolver, Player } from './VideoPlayerExample';
+import { ClassRecording, ClipResolver } from './VideoPlayerExample';
 
 const mount = () =>
-  renderTest(createComponent(Player, {}), {
-    width: 400,
-    height: 320,
+  renderTest(createComponent(ClassRecording, {}), {
+    width: 340,
+    height: 280,
     media: { videoResolver: new ClipResolver() }
   });
 
 /**
- * The page claims three things about `VideoPlayer`: that it is built
- * out of ordinary controls, that it starts paused where `Video`
- * starts playing, and that the caption under the picture follows the
- * position. All three are assertable without a decoder, which is the
- * point of the generated clip.
+ * The VideoPlayer page claims: the player is a group named by `alt`
+ * with an ordinary toolbar in it, it starts paused, the seek slider
+ * runs over the clip's length in seconds, and the caption due at the
+ * position is drawn under the picture.
  */
 describe('the docs video player example', () => {
-  it('is built out of controls anything else could use', async () => {
+  it('is a group holding a toolbar of ordinary controls', async () => {
     const ui = mount();
     await ui.settle();
 
-    // A button and a slider, not a special video widget: an
-    // application that wants a different player writes its own
-    // against the same transport.
-    expect(ui.getByRole('button', { name: 'Play' })).toBeTruthy();
-    expect(ui.getByRole('slider', { name: 'Seek' })).toBeTruthy();
+    expect(ui.getByRole('group', { name: 'Glazing class: dipping a bowl' })).toBeDefined();
+    expect(ui.getByRole('toolbar', { name: 'Video controls' })).toBeDefined();
+    expect(ui.getByRole('button', { name: 'Play' })).toBeDefined();
+    expect(ui.getByRole('slider', { name: 'Seek' })).toBeDefined();
   });
 
   it('starts paused, and plays when it is pressed', async () => {
     const ui = mount();
     await ui.settle();
 
-    // A clip with a play button on it is content someone chose to
-    // watch. `Video` autoplays; this does not.
     ui.fireEvent.click(ui.getByRole('button', { name: 'Play' }));
     await ui.settle();
 
-    expect(ui.getByRole('button', { name: 'Pause' })).toBeTruthy();
+    expect(ui.getByRole('button', { name: 'Pause' })).toBeDefined();
   });
 
-  it('seeks the clip over its own length rather than a percentage', async () => {
+  it('seeks over the clip length in seconds', async () => {
     const ui = mount();
     await ui.settle();
 
     const semantics = ui.getSemantics(ui.getByRole('slider', { name: 'Seek' }));
-    // The generated clip is 24 frames at 100ms.
+    // The generated clip is 24 frames at 100 ms.
     expect(semantics.valueMax).toBeCloseTo(2.4, 1);
     expect(semantics.valueMin).toBe(0);
   });
@@ -58,6 +54,6 @@ describe('the docs video player example', () => {
     const ui = mount();
     await ui.settle();
 
-    expect(ui.getByText('A square crosses the frame.')).toBeTruthy();
+    expect(ui.getByText('Hold the bowl by its foot.')).toBeDefined();
   });
 });

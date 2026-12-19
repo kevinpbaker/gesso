@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { Events } from './LazyListExample';
+import { OrderList } from './LazyListExample';
 
 /** The render worker behind `<LiveExample id="lazylist" />`. */
-renderRoot(exampleRoot(createComponent(Events, {})));
+renderRoot(exampleRoot(createComponent(OrderList, {})));

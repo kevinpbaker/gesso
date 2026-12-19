@@ -1,194 +1,128 @@
 ---
-description: 'Badge: a count or a short status marker attached to something else, with its tones, props and the semantics it declines to invent.'
+description: 'Badge: a count or a short status word attached to something else, with its tones, props and what a screen reader hears.'
 ---
 
 # Badge
 
-A count or a short status marker attached to something else. The "3" on
-an inbox icon, the "Live" beside a title, the bare dot in a sidebar
-that means something under here changed. It is the smallest thing in
-the library: no interaction, no focus, no keyboard, no state of its
-own.
+`Badge` is a count or a short word attached to something else: the
+open count beside an inbox title, "Waiting" at the end of a
+conversation row, a dot that marks an unsent reply. It takes no press,
+no focus and no keys, and holds no state of its own.
 
-Reach for it when a number or a word belongs _to_ something on the
-screen rather than standing on its own. When the thing can be pressed,
-[Chip](/components/chip) is the control, because a chip is a toggle and
-announces itself as a button. When the message is transient and belongs
-to the whole screen rather than to one element,
-[Toast](/components/toast) is the one that appears, says its piece and
-leaves. When the thing being reported is work in progress rather than a
-count, [Spinner](/components/spinner) and
-[ProgressBar](/components/progress-bar) already say so, with the
-semantics for it.
-
-What a badge costs to get right is not the pill. It is deciding what
-the pill _says_, and that decision is most of this page.
-
-<LiveExample id="badge" height="340" />
+<LiveExample id="badge" height="420" />
 
 <<< @/src/examples/BadgeExample.tsx#badge
 
-The inbox count is the only badge here that changes, so it is the only
-one that is `live`. Press "New message" and the figure moves; a screen
-reader is told the new count without focus going anywhere, because the
-pill is a polite `status`. The folder counts below it are plain: they
-declare nothing at all, and the figures in them are read as the prose
-they are. Spam's 1284 is past `max` and draws as "99+". Archive has
-nothing waiting, so the example draws no badge for it.
+The open count is the one badge that changes. Press "Resolve" on an
+open conversation and the count goes down; a screen reader hears the
+new count without focus moving. The tag counts and the status words
+are plain badges, read as the text inside them. The red dot marks the
+conversation with a reply typed and not sent.
 
-## Props
+## Tones
 
-| Prop    | Type        | Default     | What it does                                                                     |
-| ------- | ----------- | ----------- | -------------------------------------------------------------------------------- |
-| `label` | `string`    | `''`        | The word on it: "Live", "Beta", "Failed"                                         |
-| `count` | `number`    | none        | A figure instead of a word, drawn through `max`. Supplying both draws the count. |
-| `max`   | `number`    | `99`        | The largest figure drawn as itself; above it the badge draws `99+`               |
-| `tone`  | `BadgeTone` | `'neutral'` | Which of the three grounds it is painted on: `neutral`, `accent` or `danger`     |
-| `dot`   | `boolean`   | `false`     | A bare dot: no text, a fixed 8 pixel circle in the tone's ground                 |
-| `name`  | `string`    | none        | The accessible name, when the drawn text cannot be it. A dot needs one.          |
-| `live`  | `boolean`   | `false`     | Announces changes: the pill becomes a `status` with a polite live region         |
-
-Every prop takes a plain value or an Observable of one, and the layout
-props on [the library page](/components/) apply here too.
-
-`dot`, `live` and whether `name` was supplied are read once, when the
-badge is built, because each decides the badge's shape or the role it
-declares rather than a value inside it. A badge that has to become
-live, or to stop being a dot, changes its `key` and is built again,
-which is the same rule [Button](/components/button) and
-[Chip](/components/chip) state for their variants. Everything else,
-including the text of `name` and the value of `tone`, is bound and
-follows a cell as it changes.
-
-## Counts, and the reason `max` exists
-
-`count` draws a figure. `max` caps it, so a mailbox with 1284 unread
-draws "99+" and the pill has a width it cannot outgrow:
-
-```tsx
-<Badge count={unread} max={99} />
-```
-
-That is `max`'s whole job: "99+" is not the caller's string arithmetic,
-in one place rather than at each of the six call sites that would
-otherwise each get it slightly differently.
-
-A count of 0 draws "0". Whether a badge with nothing to count should be
-in the tree at all is the caller's conditional, because only the caller
-knows whether a zero is worth saying: an inbox hides it, a filter count
-shows it to say the filter matched nothing. Supplying `count` and
-`label` together draws the count, because a count is the more specific
-of the two.
-
-## The three tones
-
-| Tone      | Ground              | Words               | Edge            |
+| Tone      | Ground              | Text                | Edge            |
 | --------- | ------------------- | ------------------- | --------------- |
 | `neutral` | `controlBackground` | `controlForeground` | `controlBorder` |
 | `accent`  | `controlAccent`     | `controlBackground` | none            |
 | `danger`  | `danger`            | `controlBackground` | none            |
 
-`neutral` is the quiet one, for a count that is only a count. It is the
-only tone with an edge and it needs one: its ground is the colour of a
-surface, so without the ring a neutral badge on a card would have no
-shape at all. `accent` and `danger` are their own shape.
+`neutral` is for a count that is only a count. It is the only tone
+with an edge, because its ground is the colour of a surface and would
+have no shape without one. The text on `accent` and `danger` is the
+same colour a filled [Button](/components/button) of that tone uses,
+so a theme that raises the contrast of one raises the other.
 
-The words on both loud grounds are `controlBackground`, which is the
-pairing `controlTokens.button.paint.filled` already makes for the same
-two tones. A badge and a filled button of the same tone therefore
-agree, and a theme that has raised the contrast under its filled
-buttons has raised it here too rather than leaving the badge behind.
+Every value is a palette name, resolved against the theme the badge is
+under. To change a badge's colours, put a theme around it; see
+[Themes and the environment](/appearance/themes-and-the-environment).
 
-Every value in that table is a palette name resolved at paint against
-the inherited theme, so it says nothing about light and dark. None of
-them is a prop, and none of them will be. Restyling a badge is a theme
-provider around it, the mechanism [themes and the
-environment](/appearance/themes-and-the-environment) describes.
+## Counts and `max`
 
-## A badge is transparent to the pointer
+`count` draws a figure, and `max` caps it: a count of 1284 with the
+default `max` of 99 draws "99+", so the pill cannot grow past the width
+of three characters and a plus.
 
-A badge is attached to something, and that something is usually the
-thing worth clicking. The pill sets `hitTestable: false`, so a count
-sitting over an inbox icon does not swallow the press on the icon, for
-the same reason [Divider](/components/divider) is transparent. It also
-sets `flexShrink: 0`, because a badge beside a title is the first thing
-a tight row would give up width on, and half a count is worse than
-none.
+A count of 0 draws "0". Whether a badge with nothing to count is in the
+tree is your decision: an inbox hides it, and a filter count may show
+it to say the filter matched nothing. Given both `count` and `label`,
+the badge draws the count.
 
-## Semantics
+## The props that matter
 
-The interesting part, and the reason the component exists rather than
-being a rounded box with a number in it.
+| Prop    | Type        | Default     | What it does                                                    |
+| ------- | ----------- | ----------- | --------------------------------------------------------------- |
+| `label` | `string`    | `''`        | The word on it, such as "Open" or "Failed".                     |
+| `count` | `number`    | none        | A figure, drawn instead of `label`.                             |
+| `max`   | `number`    | `99`        | The largest figure drawn as itself. A larger count draws `99+`. |
+| `tone`  | `BadgeTone` | `'neutral'` | `neutral`, `accent` or `danger`.                                |
+| `dot`   | `boolean`   | `false`     | Draw an 8 pixel circle with no text.                            |
+| `name`  | `string`    | none        | The accessible name, when the text on the badge cannot be it.   |
+| `live`  | `boolean`   | `false`     | Announce changes: the badge becomes a polite `status`.          |
 
-| What        | Role     | Name                    | Live     |
-| ----------- | -------- | ----------------------- | -------- |
-| Plain badge | none     | none; the text is prose | none     |
-| With `name` | `image`  | `name`                  | none     |
-| With `live` | `status` | `name`, else the text   | `polite` |
+`Badge` also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`.
 
-**A plain badge declares nothing.** The figure or the word inside it is
-a text node, and the semantics tree gives prose a record of its own, so
-"3" and "Live" are already read by a reader walking the region they sit
-in. Wrapping them in a `status` nobody asked for would announce a
-number that has not changed, every time focus passed it. A decorative
-marker is better declaring nothing than having a role guessed for it,
-which is what the library means by semantics being declared and never
-inferred.
+`label`, `count`, `max`, `tone` and the text of `name` follow a bound
+value. `dot`, `live` and whether `name` was given are read once, when
+the badge is built, because they decide its shape and role. To change
+one of those, give the badge a new `key`.
 
-**`live` is the opt-in for a badge whose changes matter.** It makes the
-pill a `status` with a polite live region, which is exactly the pair:
-`status` is the role, `polite` is the urgency, and the announcement
-happens because the text under the region changed rather than because
-focus went anywhere. An unread count that ticks up while the person is
-reading something else is what this is for. Most badges are not, so it
-is off by default.
+## Behaviour
 
-**`name` is for when the drawn text cannot be the name.** Given one,
-the pill becomes an `image` and carries the name: a graphic with a text
-alternative, which is what a marker with a meaning beyond its glyph
-actually is. The role matters as much as the name, because `image`
-makes the pill's children presentational, so "3" is announced once as
-"3 unread messages" rather than twice, as itself and then as its
-alternative.
+### What a screen reader hears
 
-```tsx
-<Badge count={unread} max={99} tone="accent" live name={computed(() => `${unread.value} unread messages`)} />
-```
+| Badge       | Role     | Name                   | Announced     |
+| ----------- | -------- | ---------------------- | ------------- |
+| Plain       | none     | none; the text is read | No            |
+| With `name` | `image`  | `name`                 | No            |
+| With `live` | `status` | `name`, else the text  | Yes, `polite` |
 
-### A dot with no name is a defect
+A plain badge declares no role. The figure or word inside it is text,
+so a reader going through the row reads "Waiting" with the rest of the
+row. A `status` on every badge would announce numbers that did not
+change.
 
-`dot` draws a bare circle and no text. A dot with no `name` therefore
-has nothing in it for the semantics tree to read and nothing declared
-about it: the sighted reader sees "something changed here" and nobody
-else is told anything. That is not a style choice a caller can have
-meant, so the component says so once, with `console.warn`, the way an
-index-keyed list does. It is a warning rather than a thrown error
-because a missing name breaks one reader's experience of one marker,
-and taking the application down over it would be worse than the defect.
+`live` is for a badge whose changes the reader needs to know about,
+such as an open count that goes up while they read something else.
+Most badges are not, so it is off by default.
+
+`name` is for when the text cannot say what the badge means: "4" on its
+own is not a sentence anyone can act on. With a name, the badge is an
+`image`, and the "4" inside it is not read a second time.
+
+A dot has no text, so a dot without `name` tells a screen reader
+nothing. The component warns once in the console when it sees one.
 
 ```tsx
-// Warns: nothing here says what the dot means.
+// Warns: nothing says what the dot means.
 <Badge dot tone="danger" />
 
 // Says it.
-<Badge dot tone="danger" name="Unsaved changes" />
+<Badge dot tone="danger" name="Reply not sent" />
 ```
 
-## What this page was checked against
+### Pointer and keyboard
 
-`Badge.spec.ts` mounts the component with `gesso-testing` and asserts
-that the three tones resolve to three different grounds and that only
-the neutral one has an edge, that the words on a loud ground are the
-sheet's colour, that a count draws as itself until it passes `max` and
-then as "99+", that a plain badge declares no role and is still read as
-the prose inside it, that `name` makes it an `image` announced once,
-that `live` and only `live` makes it a polite `status`, that a dot
-draws no text and is a circle, and that a dot with no name warns once.
-`BadgeExample.spec.ts` asserts what the example above claims, by role
-and name.
+A badge is not a tab stop and is not hit-testable, so a count drawn
+over an icon does not take the press from the icon under it.
+
+### At a small width
+
+A badge does not shrink in a row (`flexShrink: 0`) and its text does not
+wrap, because half a count is worse than none. Let the text beside it
+shrink instead, as the conversation subjects in the example do with
+`maxLines={1}` and an ellipsis.
+
+## When to use something else
+
+- Something the reader can press or toggle: [Chip](/components/chip).
+- A message that needs a sentence and may need action:
+  [Alert](/components/alert).
+- Work in progress: [Spinner](/components/spinner) or
+  [ProgressBar](/components/progress-bar).
 
 ## Next
 
-[Chip](/components/chip) is the version of this that can be pressed,
-and [Toast](/components/toast) is the one that appears, says its piece
-and leaves.
+[Spinner](/components/spinner) shows that work is going on when there
+is no way to say how much is left.

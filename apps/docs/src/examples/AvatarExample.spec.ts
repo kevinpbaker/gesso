@@ -5,7 +5,7 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { People, portraitResolver } from './AvatarExample';
+import { portraitResolver, TeamPage } from './AvatarExample';
 
 /**
  * What the avatar page claims, measured.
@@ -42,48 +42,39 @@ function recordingRasterizer(): { rasterizer: IconRasterizer; fills: string[] } 
 }
 
 const mount = () =>
-  renderTest(createComponent(People, {}), {
-    width: 620,
-    height: 380,
+  renderTest(createComponent(TeamPage, {}), {
+    width: 340,
+    height: 460,
     media: { resolver: portraitResolver(), rasterizer: recordingRasterizer().rasterizer }
   });
 
+/**
+ * The Avatar page claims: an avatar beside its name with `label=""` is
+ * silent and one standing alone is an `image` named by the person; a
+ * photo draws where there is one, a failed or missing photo falls to
+ * the initials, and no name falls to the glyph; and every avatar stands
+ * on the `placeholder` ground.
+ */
 describe('the docs avatar example', () => {
-  it('announces the avatars that stand alone and none of the ones beside a name', () => {
+  it('announces the avatars that stand alone and none of the ones beside a name', async () => {
     const ui = mount();
+    await ui.settle();
 
-    // Four rows carry `label=""`, so they are decorative. Three of the
-    // four at the bottom have a person to name; the fourth has none.
-    expect(ui.getAllByRole('image')).toHaveLength(3);
-    expect(ui.getByRole('image', { name: 'Ada Lovelace' })).toHaveSemantics({ role: 'image' });
-    expect(ui.getByRole('image', { name: 'Katherine Johnson' })).toHaveSemantics({ role: 'image' });
+    expect(ui.getAllByRole('image').map(node => ui.getSemantics(node).label)).toEqual(['Anika Sharma', 'Sam Whitaker']);
+    expect(ui.getByRole('image', { name: 'Anika Sharma' })).toHaveSemantics({ role: 'image' });
   });
 
-  it('draws a picture where the data has one and initials where it does not', async () => {
+  it('draws a photo where there is one, and initials where it is missing or fails', async () => {
     const ui = mount();
     await ui.settle();
 
-    // Katherine has no picture, so her name supplies the initials, and
-    // the row with neither a name nor a picture draws no text at all.
-    expect(ui.getAllByText('KJ')).toHaveLength(2);
-    expect(ui.queryByText('AL')).toBeNull();
-    // Two rows have a bitmap on them, plus the small one at the bottom.
-    const pictured = ui.allNodes().filter(node => node.properties.get('image') !== undefined);
-    expect(pictured.length).toBeGreaterThanOrEqual(3);
-  });
-
-  it('walks every pictured row down to its initials when the pictures are turned off', async () => {
-    const ui = mount();
-    await ui.settle();
-
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Show pictures' }));
-    ui.frame();
-    await ui.settle();
-
-    // Ada and Grace fall back to initials derived from their names,
-    // in the list and again in the row of four below it.
-    expect(ui.getAllByText('AL')).toHaveLength(2);
-    expect(ui.getAllByText('GH')).toHaveLength(2);
+    const photos = ui.allNodes().filter(node => node.properties.get('image') !== undefined);
+    expect(photos).toHaveLength(2);
+    // Ruth's photo failed and Sam has none: both fall to their initials.
+    expect(ui.getByText('RA')).toBeDefined();
+    expect(ui.getAllByText('SW')).toHaveLength(2);
+    expect(ui.getByText('FC')).toBeDefined();
+    expect(ui.queryByText('MV')).toBeNull();
   });
 
   it('gives every avatar the placeholder ground and no colour of its own', async () => {
@@ -94,21 +85,15 @@ describe('the docs avatar example', () => {
       .allNodes()
       .map(node => node.properties.get('backgroundColor'))
       .filter(value => value === 'placeholder');
-    // One per avatar: four rows and four standing alone. Counted once
-    // the pictures have arrived, because an `Image` carries the same
-    // ground as a tint until its bitmap covers it, which is what keeps
-    // a row from flashing white before the face appears.
+    // One per avatar, counted once the photos have arrived.
     expect(grounds).toHaveLength(8);
   });
 
-  it('draws the generic glyph for the row that has neither a picture nor a name', async () => {
+  it('draws the generic glyph for the avatar with no name', async () => {
     const ui = mount();
     await ui.settle();
 
-    // The list's guest row and the lone 72px avatar at the bottom: two
-    // glyphs, and no initials for either, because there is no name to
-    // derive them from.
     const glyphs = ui.allNodes().filter(node => node.properties.get('objectFit') === 'fill');
-    expect(glyphs).toHaveLength(2);
+    expect(glyphs).toHaveLength(1);
   });
 });

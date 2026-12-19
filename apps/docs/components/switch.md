@@ -4,27 +4,13 @@ description: "Switch: an on and off control with the checkbox's behaviour and th
 
 # Switch
 
-A control that reads as on or off. It is a [checkbox](/components/checkbox)
-with a different role and a different drawing, and the difference is what
-a screen reader says: on and off for a switch, checked and unchecked for
-a checkbox.
-
-Reach for it when the change takes effect immediately, the way a setting
-does. A checkbox belongs in a form that is submitted later; a switch
-belongs beside the thing it turns on. The library gives the two the same
-behaviour on purpose, so the choice between them is about what the
-control means and never about what it can do.
+A `Switch` is a control that is on or off, for a setting that takes effect the moment it changes. It behaves as a [Checkbox](/components/checkbox) does; the difference is what a screen reader says: on and off for a switch, checked and unchecked for a checkbox.
 
 <LiveExample id="switch" height="240" />
 
 <<< @/src/examples/SwitchExample.tsx#switch
 
-Airplane mode and Wi-Fi are both controlled, and one rule connects them:
-turning airplane mode on writes Wi-Fi off, and the Wi-Fi switch follows
-without being touched. Trying to turn Wi-Fi back on while airplane mode
-is on reaches a handler that declines, and the switch stays where it is.
-Bluetooth was given `defaultChecked`, so it owns its value and the
-summary line never mentions it.
+Turn on "Holiday mode": it turns "Take new orders" off and disables it, and the storefront line follows both. "Email me each new order" was given `defaultChecked`, so it owns its value.
 
 ## Props
 
@@ -64,40 +50,24 @@ place the value lives. The uncontrolled form fits a switch whose value
 never leaves the screen it is on.
 
 The controlled form is also what makes a rule between two switches
-expressible. In the example above, one handler writes both values, and
-the other refuses a value it does not accept. A control that moved itself
-first and told the application afterwards could not say either thing.
+expressible. In the example above, one handler writes both values.
 
-## Keyboard
+## Behaviour
 
-The switch is one tab stop, and its keymap is the checkbox's. Both
-bindings toggle, and both consume the event.
+| Key     | What it does       |
+| ------- | ------------------ |
+| `Space` | Toggles the switch |
+| `Enter` | Toggles the switch |
 
-| Key     | What it does                                   |
-| ------- | ---------------------------------------------- |
-| `Space` | Toggles the switch                             |
-| `Enter` | Toggles the switch                             |
-| `Tab`   | Not bound: focus moves on as it normally would |
+- **Focus:** the switch is one tab stop. A disabled switch takes neither key, and the arrow keys are not bound, so they pass through to what is listening above.
+- **Screen reader:** the role is `switch` and the name is `label`. Its one state is `checked` while on, which a reader says as "on". A disabled switch is announced as disabled.
+- **Small width:** the track keeps its size, and a long label wraps beside it.
 
-A disabled switch takes neither. The arrow keys are not bound, so they
-pass through to whatever is listening above.
+## When to use something else
 
-## Semantics
-
-| What     | Value                                                                     |
-| -------- | ------------------------------------------------------------------------- |
-| Role     | `switch`, on the row that takes focus                                     |
-| Name     | `label`                                                                   |
-| Value    | No `valueNow`: on and off are said with the `checked` state               |
-| States   | `checked` while on, and nothing else                                      |
-| Disabled | `disabled` is carried on the record, and inherited by everything under it |
-
-The spec beside the example asserts both halves of the role claim: three
-nodes answer to `switch`, and nothing on the screen answers to
-`checkbox`.
+- When the option is submitted with a form rather than applied at once, use a [Checkbox](/components/checkbox).
+- When one of several options is chosen, use a [RadioGroup](/components/radio-group) or a [SegmentedControl](/components/segmented-control).
 
 ## Next
 
-[Checkbox](/components/checkbox) is the same behaviour for a form, and
-[RadioGroup](/components/radio-group) is for a choice of one from
-several.
+[RadioGroup](/components/radio-group) is the control for a choice of one from several.

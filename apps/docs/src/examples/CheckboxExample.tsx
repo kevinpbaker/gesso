@@ -1,63 +1,45 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
-
-import { percent } from 'gesso-core';
+import { percent, type UiChild } from 'gesso-core';
 import { Checkbox } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
+
+import { formatMoney, juniper } from './sample';
+
+/** A Fog bowl in the cart. */
+export const BOWL = juniper.products.find(product => product.name === 'Fog bowl')!;
+
+/** What gift wrap adds, in cents. */
+export const GIFT_WRAP_CENTS = 400;
 
 // #region checkbox
 /**
- * Four checkboxes, and each one a different answer to "who owns this
- * value".
- *
- * `Accept the terms` and `Send me product updates` are controlled: the
- * application holds both. The second one's handler refuses to write
- * while the terms are unticked, so clicking it does nothing until they
- * are, which is the whole of what controlled means. A `Checkbox` never
- * ticks itself; it draws the value it was handed.
- *
- * `Remember this device` is the other form. It was given
- * `defaultChecked` and no `checked`, so it keeps its own value in one
- * cell and the application never hears about it.
- *
- * `Import from the old account` is disabled, so it takes neither a
- * click nor a key.
- *
- * Nothing here names a colour. The tick, the border, the hover, the
- * press and the red of the invalid box all come from the control
- * tokens in whatever theme the tree inherits.
+ * The last step of checkout. Gift wrap is controlled and moves the
+ * total; the care card is required, so it is `invalid` until ticked;
+ * the receipt box keeps its own value; insurance is disabled for this
+ * address.
  */
-export function Preferences(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const terms = internalState(false);
-  const updates = internalState(false);
-
-  const status = combineLatest([terms, updates]).pipe(
-    map(([accepted, wants]) =>
-      !accepted ? 'Accept the terms to choose the rest' : wants ? 'We will email you' : 'We will not email you'
-    )
-  );
+export function CheckoutOptions(): UiChild {
+  const giftWrap = internalState(false);
+  const care = internalState(false);
+  const total = computed(() => formatMoney(BOWL.priceCents + (giftWrap.value ? GIFT_WRAP_CENTS : 0)));
 
   return (
-    <column gap={10} padding={20} width={percent(100)} height={percent(100)} y="center">
+    <column gap={10} padding={20} width={percent(100)} height={percent(100)} backgroundColor="background">
+      <text text={`${BOWL.name}, ${formatMoney(BOWL.priceCents)}`} textStyle="title" />
       <Checkbox
-        label="Accept the terms"
-        checked={terms}
-        onChange={next => (terms.value = next)}
+        label={`Gift wrap, ${formatMoney(GIFT_WRAP_CENTS)}`}
+        checked={giftWrap}
+        onChange={next => (giftWrap.value = next)}
+      />
+      <Checkbox label="Email me a receipt" defaultChecked />
+      <Checkbox label="Insure the parcel" checked={false} disabled />
+      <Checkbox
+        label="I have read the care card"
+        checked={care}
+        onChange={next => (care.value = next)}
         required
-        invalid={terms.pipe(map(accepted => !accepted))}
+        invalid={computed(() => !care.value)}
       />
-      <Checkbox
-        label="Send me product updates"
-        checked={updates}
-        onChange={next => {
-          if (terms.value) {
-            updates.value = next;
-          }
-        }}
-      />
-      <Checkbox label="Remember this device" defaultChecked />
-      <Checkbox label="Import from the old account" checked={false} disabled />
-      <text text={status} fontSize={12} color="textMuted" />
+      <text text={computed(() => `Total ${total.value}`)} textStyle="label" />
     </column>
   );
 }

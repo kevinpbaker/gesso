@@ -1,122 +1,63 @@
 ---
-description: "An application's destinations down its side: the active one marked current, filled or outline icons, badges, groups that open, close and disable, an icons-only form, Cmd-click to open a destination somewhere new, operated from the keyboard as one tab stop."
+description: "Put an application's destinations down its side with NavigationRail: the current page marked, icons and badges, groups that open and close, an icons-only form, and one tab stop for the keyboard."
 ---
 
 # NavigationRail
 
 `NavigationRail` is the column of destinations an application keeps down
-its side: a mail client's mailboxes, a settings screen's sections, a
-workbench's list of pages. One destination is active, the page the
-reader is on. Rows can carry an icon, filled or drawn as lines, and a
-badge; groups of rows open and close, and can be disabled whole; a
-destination can be opened somewhere new with a Cmd-click; and the whole
-rail can collapse to a narrow column of icons whose labels appear as
-tooltips.
-
-It replaces the column of buttons such screens usually grow by hand,
-which Tab walks one row at a time and which tells a screen reader
-nothing about which row is the current page.
-[Breadcrumb](/components/breadcrumb) says where the reader is in a
-hierarchy; this is where they can go.
+its side, such as a shop admin's Orders, Products and Inbox. One
+destination is the current page. Rows can carry an icon and a badge,
+groups of rows open and close, and the whole rail can collapse to icons.
 
 <LiveExample id="navigationrail" height="340" />
 
 <<< @/src/examples/NavigationRailExample.tsx#rail
 
-Click a destination and the url changes, then the rail follows it. Sent
-is disabled. Tab into the rail and use the arrows: focus moves from row
-to row and nothing navigates until Enter or Space. Left on a label goes
-back to Labels, Left again closes the group, and Right opens it. The «
-button above collapses the rail to icons; hover one, or arrow onto it,
-to see its label. Settings has an outline icon, two paths drawn as
-lines. Cmd-click (Ctrl-click off a Mac) or middle-click a destination,
-or press Cmd-Enter on one, and the shell is asked to open that page
-somewhere new while this one stays where it is.
+Click a destination: the url changes, and the rail follows the url.
+Tab into the rail and use the arrows: focus moves from row to row, and
+nothing navigates until Enter or Space. Left closes Studio and Right
+opens it. Hide labels collapses the rail to icons, and each label then
+shows as a tooltip.
 
 ## Driving it from the router
 
-The router owns where the application is, so the rail is almost always
-controlled: its `value` is computed from the router, and a press asks
-the router to go somewhere. The rail does not move on a press; it moves
-when the url does, which is also what makes Back and Forward, a link
-elsewhere on the screen and a typed address move it with no code of
-their own.
+The router owns where the application is, so the rail is controlled.
+Its `value` comes from the router, and a press asks the router to go
+somewhere. Because the rail follows the url, Back, Forward and a typed
+address move it with no code of their own. [Routing](/structure/routing)
+explains routes and `to`.
 
 <<< @/src/examples/NavigationRailExample.tsx#routes
 
 Give each destination a `to`, as [Link](/components/link) takes one: a
-url of the router's, or `to(route, params)`, which is typed from the
-route, so a destination whose path takes params cannot be named
-without them. A plain press reports the key through `onChange` and then
-the router navigates there; a Cmd-click opens it somewhere new (see
-below).
+url, or `to(route, params)`, which is typed from the route. A press
+calls `onChange` with the key, then the router navigates.
 
 `router.isActive(route)` is a cell that is true while a route is in the
-current chain, a layout included while any of its children shows. The
-example combines one per destination and takes the first that is true:
-
-```tsx
-const active = combineLatest(PAGES.map(page => router.isActive(page.route))).pipe(
-  map(flags => PAGES.find((_, at) => flags[at])?.key ?? null)
-);
-
-<NavigationRail items={ITEMS} value={active} />;
-```
-
-With layouts in the chain, list the leaves before their layouts, or
-order the check so the deepest match wins: `isActive` is true for every
-route in the chain.
+current chain. The example reads one per destination in a `computed` and
+takes the first that is true. A layout route is active while any of its
+children shows, so list the leaves before their layouts.
 
 Without `to`, route from `onChange` instead:
-`onChange={key => PAGES.find(page => page.key === key)?.go(router)}`. A
-key can be anything unique, and using the url itself as the key is the
-shortest version, `value={router.url}` and `onChange={url =>
-router.navigate(url)}`, when every destination is one fixed address.
-Do not give both `to` and an `onChange` that routes, or a press
-navigates twice.
+`onChange={key => router.navigate(URLS[key])}`. Do not give both `to`
+and an `onChange` that routes, or a press navigates twice.
 
 ## Opening a destination somewhere new
 
-A Cmd-click (Ctrl-click off a Mac, and either key on every platform, as
-[Link](/components/link#opening-a-destination-somewhere-new) explains),
-a middle click, or Cmd-Enter or Ctrl-Enter on a focused row asks for the
-destination somewhere new: another tab, another window. The page the
-reader is on stays, so the rail's value does not move and `onChange` is
-not called.
+A Cmd-click (Ctrl-click off a Mac), a middle click, or Cmd-Enter on a
+focused row asks for the destination in another tab or window. The page
+the reader is on stays, so the value does not move and `onChange` is not
+called.
 
 | How it is activated                                     | A destination with `to`                                           | Without `to`                                                      |
 | ------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Click, Enter or Space                                   | `onChange`, then the router navigates in place                    | `onChange`                                                        |
 | Cmd-click, Ctrl-click, middle click, Cmd- or Ctrl-Enter | `onOpenElsewhere`, then `ShellService.openRoute`; the value stays | `onOpenElsewhere` when given; otherwise the same as a plain press |
 
-It is opt-in. A rail with no `to` and no `onOpenElsewhere` answers a
-modified press exactly as a plain one, which is what it always did. A
-group answers every press by opening or closing, because it has nowhere
-to open.
-
-`onOpenElsewhere` is its own callback rather than a second argument to
-`onChange`, because a handler written for `onChange` that never looked
-at the second argument would navigate in place on a Cmd-click, which is
-the one thing a Cmd-click must not do. It is called before the shell is
-asked, so it can record the request either way.
-
-With keys and no `to`, wire it through the shell yourself: `openRoute`
-for a page of this application, `openUrl` for somewhere outside it.
-What either opens is the shell's to decide, a new browser tab or a new
-desktop window; the table on
-[Link](/components/link#opening-a-destination-somewhere-new) has each
-shell's answer.
-
-```tsx
-const shell = ctx.inject(ShellService);
-
-<NavigationRail
-  items={ITEMS}
-  value={active}
-  onChange={key => router.navigate(URLS[key])}
-  onOpenElsewhere={key => shell.openRoute(URLS[key])}
-/>;
-```
+Without `to` and `onOpenElsewhere`, a modified press works as a plain
+one. A group only opens or closes. What the shell opens is its own
+choice; [Link](/components/link#opening-somewhere-new)
+lists each shell's answer.
 
 ## Props
 
@@ -134,9 +75,20 @@ const shell = ctx.inject(ShellService);
 | `width`            | `UiLength`                              | `240`    | The width while expanded.                                                                                                                  |
 | `label`            | `string`                                | `'Main'` | The landmark's accessible name, and the tree's inside it. Name it for what it navigates: `Mail`, `Settings`.                               |
 
+The [shared layout props](/components/#layout-is-yours) land on the
+rail's outer column, except `width`, which is the expanded width. Give
+the rail a height, with `flexGrow` in a column, and it scrolls when its
+rows are taller. The full list is in the [API reference](/reference/api).
+
+`value` and `expanded` work as every controlled prop does: pass the
+value and its `on...Change` to own it, or a `default...` to let the rail
+own it. A controlled rail whose `onChange` does not write the key back
+does not move on a press.
+
 ### `NavigationItem`
 
 An item is a destination, or a group: anything with `items` is a group.
+A group is never the `value`.
 
 | Field             | On          | Type                        | What it does                                                                                                                                          |
 | ----------------- | ----------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -150,29 +102,12 @@ An item is a destination, or a group: anything with `items` is a group.
 | `items`           | group       | `readonly NavigationItem[]` | What the group holds, groups included.                                                                                                                |
 | `defaultExpanded` | group       | `boolean`                   | Open when the rail is built, for a rail that owns its open set. Read once, from the first `items`.                                                    |
 
-A group is not a destination. Activating one opens or closes it, and it
-is never the `value`.
-
-A disabled group neither opens nor closes from the rail. Its open state
-is still announced, and if the open set holds it, from
-`defaultExpanded` or a controlled `expanded`, its rows are shown,
-disabled, so a section the reader cannot use yet is still one they can
-see the contents of.
-
 ### Icons
 
-`icon` is a `NavigationIcon`: a string, or an object for an icon drawn
-as lines. Each path is drawn as [Icon](/components/icon) draws
-one, in the row's text colour, on a 24 grid.
+`icon` is a path string, which is filled, or an object for an outline
+icon, drawn as [Icon](/components/icon) draws one on a 24 grid:
 
 ```ts
-// Filled, as before: one path.
-{ key: 'inbox', label: 'Inbox', icon: 'M4 4h16v16H4z' }
-
-// An outline icon: drawn as a line 1.5 grid units wide.
-{ key: 'menu', label: 'Menu', icon: { path: 'M4 6h16M4 12h16M4 18h16', style: 'stroke', strokeWidth: 1.5 } }
-
-// Several paths, laid over each other, as an SVG's <path> elements are.
 { key: 'settings', label: 'Settings', icon: { path: [GEAR_OUTER, GEAR_HOLE], style: 'stroke', strokeWidth: 1.5 } }
 ```
 
@@ -183,50 +118,12 @@ one, in the row's text colour, on a 24 grid.
 | `strokeWidth` | `number`                 | `2`         | The line's width, in grid units, when stroked.                                                   |
 | `fillRule`    | `'nonzero' \| 'evenodd'` | `'nonzero'` | How a filled path decides what is inside it. Heroicons' solid set wants `'evenodd'`.             |
 
-The [shared layout props](/components/#layout-is-yours) land on the
-landmark, the rail's outer column, except `width`, which is read as the
-expanded width above. Give the rail a height, with `flexGrow` in a
-column or `y="stretch"` in a row, and it scrolls when its rows are
-taller than that.
-
-## Controlled and uncontrolled
-
-```tsx
-// Controlled: the router, or anything else, owns the active key.
-<NavigationRail items={ITEMS} value={active} onChange={key => go(key)} />
-
-// Uncontrolled: the rail keeps it, and reports each change.
-<NavigationRail items={ITEMS} defaultValue="inbox" onChange={key => log(key)} />
-```
-
-Which form applies is decided once, when the rail is built. A
-controlled rail whose `onChange` does not write the key back never moves
-on a press, which is how a destination is refused; one given no
-`onChange` at all starts at its `value` and moves on its own. The open set has the same two forms through
-`expanded` and `defaultExpanded`, owned separately from the value.
-
-The rail never opens a group on its own. If the active destination is
-inside a shut group, the group's label is drawn heavier so the reader
-can see where they are, and opening it is the application's call: a
-change the rail made would reach `onExpandedChange` as if the reader
-had made it.
-
-## Keeping the active row in view
-
-When the value changes, and when the rail is given a new size, the
-active row is scrolled into view, so a rail of sixty pages opens with
-the current one showing. Turning the wheel is not undone. Keyboard focus
-is kept in view by the runtime, as it is everywhere, so walking past
-the bottom of a tall rail scrolls it.
-
 ## Keyboard
 
-The rail is one tab stop. Unlike [Tree](/components/tree) and
-[Tabs](/components/tabs), whose focus stays on the container, the
-arrows here move focus itself from row to row, and the row holding the
-tab stop is the one focus was last on, else the active destination,
-else the first row that can take focus. The arrows never navigate:
-walking past six rows must not load six screens. Enter and Space do.
+The rail is one tab stop. The arrows move focus from row to row and
+never navigate, so walking past six rows does not load six screens.
+Enter and Space navigate. Tab lands on the row focus was last on, else
+the current page.
 
 | Key          | What it does                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------------ |
@@ -238,13 +135,11 @@ walking past six rows must not load six screens. Enter and Space do.
 | Cmd-Enter    | On a destination, opens it somewhere new (also Ctrl-Enter); the value stays. See above.          |
 | A letter     | The next row whose label starts with it, wrapping                                                |
 
-Right and Left are ARIA's tree keys, and they follow the reading
-direction: under `textDirection: 'rtl'` Left opens a group and Right
-closes it, as the layout mirrors with the text. A letter no row starts
-with is not consumed, so an application's single-key shortcuts still
-reach it; a key the table does not list is left alone too.
+Right and Left follow the reading direction: under right to left, Left
+opens a group. A letter that no row starts with is not used, so an
+application's single-key shortcuts still reach it.
 
-## Semantics
+## What a screen reader hears
 
 | What        | Value                                                                                   |
 | ----------- | --------------------------------------------------------------------------------------- |
@@ -257,66 +152,28 @@ reach it; a key the table does not list is left alone too.
 | Badge       | the row's `description`: `badgeLabel`, or the badge's own text                          |
 | Unavailable | `disabled` on a row marked so, and on every row inside a disabled group                 |
 
-The rows are a `tree` rather than a `list` of links. A list of links
-cannot say a group is open, and a screen reader keeps the arrow keys
-for its own reading cursor in a list; a tree is a composite widget,
-which tells it to hand them over. This is ARIA's navigation treeview
-pattern. The active row carries `current`, which is "the page this
-leads to is the one open", rather than `selected`, which belongs to a
-choice in a listbox and is not what a reader expects of navigation.
+The rows are ARIA's navigation tree. A tree can say that a group is
+open, and tells a screen reader to give the arrow keys to the rail. The
+current page carries `current`, not `selected`.
 
-## What this page has checked
+The rail never opens a group on its own. When the current page is inside
+a closed group, the group's label is drawn heavier.
 
-`NavigationRail.spec.ts` mounts the rail with `gesso-testing` and
-asserts the landmark and the tree with their names; which rows exist as
-groups open and close, with their level, position and set size; the
-`current`, `expanded` and `collapsed` states; the badge's description;
-the disabled row announced, inert to a click and skipped by every key;
-both forms of the value and of the open set, and the error when both
-are given; a group press that opens it without becoming the value; the
-single tab stop, where Tab lands and that it survives the row it was on
-being closed away; every key in the table, the clamping at the ends,
-and type-ahead leaving an unmatched letter for the application; a
-Cmd-click, a Ctrl-click, a middle click and Cmd-Enter or Ctrl-Enter
-reported to `onOpenElsewhere` with the value left alone, the middle
-press forgotten by the next click, a modified press treated as plain
-when nothing asked for it, a `to` followed in place on a plain press
-and sent to the shell's `openRoute` on a modified one; a disabled group
-announced, drawn in the disabled ink and inert with every row under it,
-and skipped by the arrows and type-ahead; a string icon filled exactly
-as before, and an outline icon stroked at its width, several paths each
-drawn, and a fill rule passed through, in both widths; Left
-and Right swapped and the indent and badge mirrored under right to
-left; the collapsed width, the labels kept as names with none drawn,
-the first letter for a row with no icon, and the tooltip opening on
-keyboard focus and only while collapsed; the active row scrolled into
-view on a change and on the first frame, and focus followed down a
-long list; and a long label cut short of the rail's edge and of its
-badge. `NavigationRailExample.spec.ts` drives the example above
-through the router: the url a press goes to, the rail following a
-navigation it did not make, Enter navigating where the arrows do not,
-a Cmd-click and Ctrl-Enter asking the shell for the page with the url
-and the rail left where they were, and collapsing.
+## At a small width
 
-What has not been checked: none of this has been opened in a browser.
-Every assertion runs against the testing runtime's fake canvas, so the
-look of the rail, the colours of the active row in both themes, the
-icons' shapes, an outline icon's line weight beside a filled one, a
-disabled group's ink, where a tooltip lands beside a collapsed rail in
-a real window, what a real browser or desktop shell opens for a
-Cmd-click, a real mouse's middle button, and how it reads in a real
-screen reader are untested. The
-tooltip is placed to the right and relies on the overlay flipping at
-the window's edge for a right-to-left rail on the right, which is the
-overlay's documented behaviour and not something this page has seen.
+Set `collapsed` to show icons only, 56 pixels wide. Each label is then a
+tooltip and is still the row's accessible name, a badge becomes a dot,
+and a row without an icon shows its label's first letter. The example
+fits 340 pixels with the labels shown, and more of the page when they
+are hidden.
 
-Limits worth knowing: an outline icon with several paths costs one
-raster per path, where a filled string costs one. Shift-click and
-Alt-click mean nothing here, as they mean nothing on a `Link`, and a
-group cannot be opened somewhere new.
+## When to use something else
+
+- Where the reader is in a hierarchy: [Breadcrumb](/components/breadcrumb).
+- A few peer views of one screen: [Tabs](/components/tabs).
+- A data hierarchy to browse rather than places to go: [Tree](/components/tree).
 
 ## Next
 
-[Breadcrumb](/components/breadcrumb) shows where the reader is in a
-hierarchy, and [Tree](/components/tree) is the same keyboard over data
-rather than over destinations.
+[Pagination](/components/pagination) moves through pages of one list
+rather than between the parts of an application.

@@ -7,12 +7,13 @@ import { AnimationService, OverlayService, createComponent } from 'gesso-framewo
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Notes } from './DialogExample';
+import { ORDER, OrderRefund } from './DialogExample';
+import { findCustomer, formatMoney } from './sample';
 
 const SIZE = { width: 460, height: 340 };
 
 const mount = (): Rendered => {
-  const ui = renderTest(createComponent(Notes, {}), SIZE);
+  const ui = renderTest(createComponent(OrderRefund, {}), SIZE);
   // A close here is about focus and state, not motion: under reduced motion a panel goes at once.
   ui.runtime.services.get(AnimationService).applyReducedMotion(true);
   return ui;
@@ -21,9 +22,15 @@ const mount = (): Rendered => {
 /** The overlay entries that are open, which is what a dialog is. */
 const entries = (ui: Rendered) => ui.runtime.services.get(OverlayService).entries.value;
 
+/** The accessible name of whatever has the keyboard. */
+const focusedName = (ui: Rendered) => {
+  const node = ui.runtime.input.focus.focusedNode;
+  return node === null ? undefined : ui.getSemantics(node).label;
+};
+
 /** Opens a dialog the way a reader does: focus the button, then click it. */
 function openWith(ui: Rendered, name: string) {
-  const opener = ui.getByLabel(name);
+  const opener = ui.getByRole('button', { name });
   ui.fireEvent.focus(opener);
   ui.fireEvent.click(opener);
   ui.frame();
@@ -31,7 +38,7 @@ function openWith(ui: Rendered, name: string) {
 }
 
 /**
- * The page claims a dialog draws nothing where it is written, traps
+ * The Dialog page claims a dialog draws nothing where it is written, traps
  * the keyboard and hands it back to its opener, closes on Escape when
  * it is dismissible and ignores Escape when it is not, opens centred,
  * and announces itself as a modal dialog with a name and a
@@ -44,30 +51,31 @@ describe('the docs dialog example', () => {
     expect(ui.queryByRole('dialog')).toBeNull();
     expect(entries(ui)).toHaveLength(0);
 
-    openWith(ui, 'Delete note');
+    openWith(ui, 'Refund');
 
     expect(entries(ui)).toHaveLength(1);
     expect(ui.getByRole('dialog')).toBeDefined();
     // The content the caller wrote is in the overlay layer, not in the
     // column the component was declared in.
-    expect(ui.getByLabel('Cancel')).toBeDefined();
+    expect(ui.getByRole('button', { name: 'Cancel' })).toBeDefined();
   });
 
   it('says what it is, what it is called, and that it is modal', () => {
     const ui = mount();
-    openWith(ui, 'Delete note');
+    openWith(ui, 'Refund');
 
-    expect(ui.getByRole('dialog')).toHaveSemantics({ role: 'dialog', name: 'Delete this note?' });
+    const customer = findCustomer(ORDER.customerId)!;
+    expect(ui.getByRole('dialog')).toHaveSemantics({ role: 'dialog', name: `Refund order ${ORDER.id}?` });
     const record = ui.getSemantics(ui.getByRole('dialog'));
     expect(record.description).toBe(
-      'Tab stays inside. Escape closes it, and the button that opened it takes the keyboard back.'
+      `${customer.name} gets ${formatMoney(ORDER.totalCents)} back. You can't undo a refund.`
     );
     expect(record.states).toEqual(['modal']);
   });
 
   it('opens centred in the canvas, pinned to no edge but a margin on each', () => {
     const ui = mount();
-    openWith(ui, 'Delete note');
+    openWith(ui, 'Refund');
 
     const entry = entries(ui)[0];
     expect(entry.center).toBe('both');
@@ -77,35 +85,48 @@ describe('the docs dialog example', () => {
 
   it('traps the keyboard inside, and hands it back to the opener', () => {
     const ui = mount();
-    const opener = openWith(ui, 'Delete note');
+    const opener = openWith(ui, 'Refund');
 
     expect(ui.runtime.input.focus.trapped).toBe(true);
 
     // Tab walks the two buttons inside the dialog and wraps, so it
     // never reaches the openers underneath.
-    const visited: unknown[] = [ui.runtime.input.focus.focusedNode?.properties.get('label')];
+    const visited = [focusedName(ui)];
     ui.fireEvent.keyDown('Tab');
-    visited.push(ui.runtime.input.focus.focusedNode?.properties.get('label'));
+    visited.push(focusedName(ui));
     ui.fireEvent.keyDown('Tab');
-    visited.push(ui.runtime.input.focus.focusedNode?.properties.get('label'));
-    expect(visited).toEqual(['Cancel', 'Delete', 'Cancel']);
+    visited.push(focusedName(ui));
+    expect(visited).toEqual(['Cancel', 'Refund', 'Cancel']);
 
     // Shift+Tab walks the same ring backwards.
     ui.fireEvent.keyDown('Tab', { shift: true });
-    expect(ui.runtime.input.focus.focusedNode?.properties.get('label')).toBe('Delete');
+    expect(focusedName(ui)).toBe('Refund');
 
-    ui.fireEvent.click(ui.getByLabel('Cancel'));
+    ui.fireEvent.click(ui.getAllByRole('button', { name: 'Cancel' })[0]);
     ui.frame();
 
     expect(entries(ui)).toHaveLength(0);
     expect(ui.runtime.input.focus.trapped).toBe(false);
     expect(ui.runtime.input.focus.focusedNode).toBe(opener);
-    expect(ui.getByText('Kept the note.')).toBeDefined();
+    expect(ui.getByText(/, Paid$/)).toBeDefined();
+  });
+
+  it('refunds the order from the dialog, and then refuses a second refund', () => {
+    const ui = mount();
+    openWith(ui, 'Refund');
+
+    const buttons = ui.getAllByRole('button', { name: 'Refund' });
+    ui.fireEvent.click(buttons[buttons.length - 1]);
+    ui.frame();
+
+    expect(entries(ui)).toHaveLength(0);
+    expect(ui.getByText(/, Refunded$/)).toBeDefined();
+    expect(ui.getByRole('button', { name: 'Refund', disabled: true })).toBeDefined();
   });
 
   it('closes on Escape when it is dismissible', () => {
     const ui = mount();
-    const opener = openWith(ui, 'Delete note');
+    const opener = openWith(ui, 'Refund');
 
     ui.fireEvent.keyDown('Escape');
     ui.frame();
@@ -117,7 +138,7 @@ describe('the docs dialog example', () => {
 
   it('ignores Escape, and a press outside, when dismissible is false', () => {
     const ui = mount();
-    openWith(ui, 'Upload');
+    openWith(ui, 'Print labels');
 
     // A backdrop all the same, so the page takes no press, but one that
     // closes nothing.
@@ -131,15 +152,14 @@ describe('the docs dialog example', () => {
     expect(ui.runtime.input.focus.trapped).toBe(true);
 
     // The button inside is the only way out.
-    ui.fireEvent.click(ui.getByLabel('Stop the upload'));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Stop printing' }));
     ui.frame();
     expect(entries(ui)).toHaveLength(0);
-    expect(ui.getByText('Upload stopped.')).toBeDefined();
   });
 
   it('asks for a backdrop when it is dismissible', () => {
     const ui = mount();
-    openWith(ui, 'Delete note');
+    openWith(ui, 'Refund');
 
     expect(entries(ui)[0].dismissOnOutsidePress).toBe(true);
   });
@@ -185,7 +205,7 @@ describe('the docs dialog example', () => {
 
   it('carries the declaring tree environment across to the overlay layer', () => {
     const ui = mount();
-    openWith(ui, 'Delete note');
+    openWith(ui, 'Refund');
 
     // The placeholder the component left behind, so the content in the
     // layer inherits this tree's theme rather than the default one.

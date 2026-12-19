@@ -15,7 +15,7 @@ import {
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Glyphs } from './IconExample';
+import { OrderProgress } from './IconExample';
 
 /**
  * A rasteriser that records the colours it was asked for instead of
@@ -45,10 +45,10 @@ function recordingRasterizer(): { rasterizer: IconRasterizer; fills: string[]; s
 }
 
 /**
- * The page claims three things about `Icon`: that a labelled icon is
- * announced and an unlabelled one is not, that the raster reaches the
- * node as its picture, and that the colour is baked in, so a theme
- * change is a second raster rather than a different paint.
+ * The Icon page claims: an icon with a `label` is an `image` and one
+ * without is not announced; the raster reaches the node at `size`; and
+ * the colour is baked into the pixels, so a theme change is a second
+ * raster for every icon on screen.
  */
 describe('the docs icon example', () => {
   beforeEach(() => {
@@ -63,41 +63,40 @@ describe('the docs icon example', () => {
     vi.restoreAllMocks();
   });
 
-  it('announces the six icons that were given a label, and not the one that was not', () => {
+  it('announces the warnings, which carry a label, and not the icons beside a word', () => {
     const { rasterizer } = recordingRasterizer();
-    const ui = renderTest(createComponent(Glyphs, {}), { width: 520, height: 240, media: { rasterizer } });
+    const ui = renderTest(createComponent(OrderProgress, {}), { width: 340, height: 220, media: { rasterizer } });
 
-    expect(ui.getAllByRole('image')).toHaveLength(6);
-    expect(ui.getByRole('image', { name: 'Search' })).toHaveSemantics({ role: 'image', name: 'Search' });
-    expect(ui.getByRole('image', { name: 'Recent' })).toHaveSemantics({ role: 'image', name: 'Recent' });
+    expect(ui.getAllByRole('image')).toHaveLength(2);
+    expect(ui.getAllByRole('image', { name: 'Low stock' })[0]).toHaveSemantics({ role: 'image', name: 'Low stock' });
   });
 
-  it('draws the raster onto the node once it is ready', async () => {
+  it('draws the raster onto the node once it is ready, at its size', async () => {
     const { rasterizer } = recordingRasterizer();
-    const ui = renderTest(createComponent(Glyphs, {}), { width: 520, height: 240, media: { rasterizer } });
-    const done = ui.getByRole('image', { name: 'Done' });
+    const ui = renderTest(createComponent(OrderProgress, {}), { width: 340, height: 220, media: { rasterizer } });
+    const warning = ui.getAllByRole('image', { name: 'Low stock' })[0];
 
-    expect(done.properties.get('image')).toBeUndefined();
+    expect(warning.properties.get('image')).toBeUndefined();
     await ui.settle();
 
-    expect(done.properties.get('image')).toBeDefined();
-    // Sized by `size`, not by the 24-unit box the path is authored in.
-    expect(done.properties.get('width')).toBe(24);
+    expect(warning.properties.get('image')).toBeDefined();
+    expect(warning.properties.get('width')).toBe(16);
   });
 
   it('rasterises once per icon, and again in the other palette when the theme changes', async () => {
     const { rasterizer, fills, strokes } = recordingRasterizer();
     const theme = new BehaviorSubject<UiTheme>(lightTheme);
-    const ui = renderTest(Column({ theme }, createComponent(Glyphs, {})), {
-      width: 520,
-      height: 240,
+    const ui = renderTest(Column({ theme }, createComponent(OrderProgress, {})), {
+      width: 340,
+      height: 220,
       media: { rasterizer }
     });
     await ui.settle();
 
-    // Four stroked, three filled: seven distinct icons, seven rasters.
+    // Four stroked steps; the clock and two warnings filled, and the two
+    // warnings are one raster, because they are the same icon.
     expect(strokes).toHaveLength(4);
-    expect(fills).toHaveLength(3);
+    expect(fills).toHaveLength(2);
 
     theme.next(darkTheme);
     ui.frame();
@@ -107,7 +106,7 @@ describe('the docs icon example', () => {
     // is its pixels. This is the one thing in the library that cannot
     // resolve a palette name at paint.
     expect(strokes).toHaveLength(8);
-    expect(fills).toHaveLength(6);
+    expect(fills).toHaveLength(4);
     expect(strokes[4]).not.toBe(strokes[0]);
   });
 });

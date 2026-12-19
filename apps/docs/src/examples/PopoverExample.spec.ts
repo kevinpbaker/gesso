@@ -4,12 +4,13 @@ import { AnimationService, OverlayService, createComponent } from 'gesso-framewo
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Filters } from './PopoverExample';
+import { LOW, ProductFilters } from './PopoverExample';
+import { juniper } from './sample';
 
 const SIZE = { width: 460, height: 340 };
 
 const mount = (): Rendered => {
-  const ui = renderTest(createComponent(Filters, {}), SIZE);
+  const ui = renderTest(createComponent(ProductFilters, {}), SIZE);
   // A close here is about focus and state, not motion: under reduced motion a panel goes at once.
   ui.runtime.services.get(AnimationService).applyReducedMotion(true);
   return ui;
@@ -19,40 +20,40 @@ const entries = (ui: Rendered) => ui.runtime.services.get(OverlayService).entrie
 
 /** A press and release at the middle of a node, through hit testing, as a pointer makes one. */
 function pressOn(ui: Rendered, name: string): void {
-  const box = ui.getLayout(ui.getByLabel(name));
+  const box = ui.getLayout(ui.getByRole('button', { name }));
   ui.fireEvent.pointerDown(box.x + box.width / 2, box.y + box.height / 2);
   ui.fireEvent.pointerUp(box.x + box.width / 2, box.y + box.height / 2);
   ui.frame();
 }
 
+const button = (ui: Rendered, name: string) => ui.getByRole('button', { name });
+
 /**
- * The page claims a popover draws nothing until its trigger is
- * pressed, opens beside it with the caret where `initialFocus` says,
- * that the trigger announces it as expanded and controlling the panel,
- * that the application closes it from Apply with the keyboard back on
- * the trigger, that Escape and a press outside close it without a
- * backdrop, that Tab leaves it, and that the note on the end side
- * manages itself. Each is a test.
+ * The Popover page claims a popover draws nothing until its trigger is
+ * pressed, opens with the caret where `initialFocus` says, that the
+ * trigger announces it, that the application closes it from Apply with
+ * the keyboard back on the trigger, that Escape and a press outside
+ * close it without a backdrop, and that Tab leaves it. Each is a test.
  */
 describe('the docs popover example', () => {
   it('draws nothing until its trigger is pressed', () => {
     const ui = mount();
     expect(ui.queryByRole('dialog')).toBeNull();
     expect(entries(ui)).toHaveLength(0);
-    expect(ui.getSemantics(ui.getByLabel('Filters')).states).toEqual(['collapsed']);
+    expect(ui.getSemantics(button(ui, 'Filters')).states).toEqual(['collapsed']);
+    expect(ui.getByText(`${juniper.products.length} products`)).toBeDefined();
 
     pressOn(ui, 'Filters');
 
-    expect(ui.getByRole('dialog', { name: 'Filter issues' })).toBeDefined();
-    expect(ui.getByRole('textbox', { name: 'Title contains' })).toHaveFocus();
+    expect(ui.getByRole('dialog', { name: 'Filter products' })).toBeDefined();
+    expect(ui.getByRole('textbox', { name: 'Name contains' })).toHaveFocus();
   });
 
   it('says on the trigger that it is expanded, and which panel it controls', () => {
     const ui = mount();
     pressOn(ui, 'Filters');
-
-    const trigger = ui.getSemantics(ui.getByLabel('Filters'));
-    const panel = ui.getSemantics(ui.getByRole('dialog', { name: 'Filter issues' }));
+    const trigger = ui.getSemantics(button(ui, 'Filters'));
+    const panel = ui.getSemantics(ui.getByRole('dialog', { name: 'Filter products' }));
     expect(trigger.states).toEqual(['expanded']);
     expect(trigger.controls).toBe(panel.id);
   });
@@ -60,65 +61,65 @@ describe('the docs popover example', () => {
   it('is closed by the application from Apply, and hands the keyboard back', () => {
     const ui = mount();
     pressOn(ui, 'Filters');
-    ui.fireEvent.type('crash');
+    ui.fireEvent.type('mug');
     ui.frame();
-
     pressOn(ui, 'Apply');
 
+    const mugs = juniper.products.filter(product => product.name.includes('mug'));
     expect(entries(ui)).toHaveLength(0);
-    expect(ui.getByText('Showing open issues with "crash" in the title.')).toBeDefined();
-    expect(ui.getByLabel('Filters')).toHaveFocus();
-    expect(ui.getSemantics(ui.getByLabel('Filters')).states).toEqual(['collapsed']);
+    expect(ui.getByText(`${mugs.length} products`)).toBeDefined();
+    expect(button(ui, 'Filters')).toHaveFocus();
+    expect(ui.getSemantics(button(ui, 'Filters')).states).toEqual(['collapsed']);
   });
 
-  it('closes on Escape, back to the trigger', () => {
+  it('filters to low stock', () => {
     const ui = mount();
     pressOn(ui, 'Filters');
+    ui.fireEvent.click(ui.getByRole('checkbox', { name: 'Low stock only' }));
+    pressOn(ui, 'Apply');
+    const low = juniper.products.filter(product => product.stock < LOW);
+    expect(ui.getByText(`${low.length} products`)).toBeDefined();
+  });
 
+  it('closes on Escape, back to the trigger, and changes nothing', () => {
+    const ui = mount();
+    pressOn(ui, 'Filters');
+    ui.fireEvent.type('mug');
     ui.fireEvent.keyDown('Escape');
     ui.frame();
-
     expect(entries(ui)).toHaveLength(0);
-    expect(ui.getByLabel('Filters')).toHaveFocus();
-    expect(ui.getByText('Showing every issue.')).toBeDefined();
+    expect(button(ui, 'Filters')).toHaveFocus();
+    expect(ui.getByText(`${juniper.products.length} products`)).toBeDefined();
   });
 
   it('closes on a press outside, which still reaches what was pressed', () => {
     const ui = mount();
     pressOn(ui, 'Filters');
-
-    // The other trigger is outside the panel. With no backdrop the
-    // press is its own, so it opens the note as the filters close.
-    pressOn(ui, 'About filters');
-
-    expect(ui.queryByRole('dialog', { name: 'Filter issues' })).toBeNull();
-    expect(ui.getByRole('dialog', { name: 'What filters do' })).toBeDefined();
+    // With no backdrop the press is the other trigger's, so it opens the note as the filters close.
+    pressOn(ui, 'About stock');
+    expect(ui.queryByRole('dialog', { name: 'Filter products' })).toBeNull();
+    expect(ui.getByRole('dialog', { name: 'About stock' })).toBeDefined();
   });
 
   it('walks its fields with Tab and leaves after the last, closing', () => {
     const ui = mount();
     pressOn(ui, 'Filters');
-
     ui.fireEvent.keyDown('Tab');
-    expect(ui.getByRole('checkbox', { name: 'Open issues only' })).toHaveFocus();
+    expect(ui.getByRole('checkbox', { name: 'Low stock only' })).toHaveFocus();
     ui.fireEvent.keyDown('Tab');
-    expect(ui.getByLabel('Apply')).toHaveFocus();
+    expect(button(ui, 'Apply')).toHaveFocus();
     ui.fireEvent.keyDown('Tab');
     ui.frame();
-
     expect(entries(ui)).toHaveLength(0);
-    expect(ui.getByLabel('About filters')).toHaveFocus();
   });
 
-  it('opens the note on the end side of its trigger, and closes it on a second press', () => {
+  it('opens the note under its trigger, and closes it on a second press', () => {
     const ui = mount();
-    pressOn(ui, 'About filters');
-
-    const trigger = ui.getLayout(ui.getByLabel('About filters'));
-    const note = ui.getLayout(ui.getByRole('dialog', { name: 'What filters do' }));
-    expect(note.x).toBe(trigger.x + trigger.width + 6);
-
-    pressOn(ui, 'About filters');
+    pressOn(ui, 'About stock');
+    const trigger = ui.getLayout(button(ui, 'About stock'));
+    const note = ui.getLayout(ui.getByRole('dialog', { name: 'About stock' }));
+    expect(note.y).toBe(trigger.y + trigger.height + 6);
+    pressOn(ui, 'About stock');
     expect(entries(ui)).toHaveLength(0);
   });
 });

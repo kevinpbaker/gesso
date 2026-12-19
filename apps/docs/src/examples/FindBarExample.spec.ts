@@ -4,12 +4,12 @@ import { createComponent, FindService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Searchable } from './FindBarExample';
+import { SearchableThread, THREAD } from './FindBarExample';
 
-const SIZE = { width: 460, height: 300 };
+const SIZE = { width: 340, height: 340 };
 
 function mount() {
-  const ui = renderTest(createComponent(Searchable, {}), SIZE);
+  const ui = renderTest(createComponent(SearchableThread, {}), SIZE);
   ui.frame();
   return {
     ...ui,
@@ -27,7 +27,7 @@ function mount() {
 
 /** What the bar's counter currently reads. */
 function counter(ui: Rendered): string {
-  return String(ui.getByText(/results$|^No results$|of /).getProperty('text'));
+  return String(ui.getByText(/^(\d+ of \d+|No results)$/).getProperty('text'));
 }
 
 /**
@@ -54,7 +54,7 @@ describe('the docs find bar example', () => {
   it('opens the same session from the button, through the store', () => {
     const ui = mount();
 
-    ui.fireEvent.click(ui.getByLabel('Open find'));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Find' }));
     ui.frame();
 
     expect(ui.find.open.value).toBe(true);
@@ -68,7 +68,7 @@ describe('the docs find bar example', () => {
     expect(ui.getByRole('search')).toHaveSemantics({ role: 'search', name: 'Find on page' });
     expect(ui.getByRole('searchbox')).toHaveSemantics({ role: 'searchbox', name: 'Find' });
     expect(ui.getAllByRole('button').map(node => ui.getSemantics(node).label)).toEqual([
-      'Open find',
+      'Find',
       'Match case',
       'Previous match',
       'Next match',
@@ -78,11 +78,11 @@ describe('the docs find bar example', () => {
 
   it('searches the page as the query is typed, and counts what it found', () => {
     const ui = mount();
-    ui.search('canvas');
+    ui.search('bowl');
 
-    expect(ui.find.matchCount.value).toBe(3);
+    expect(ui.find.matchCount.value).toBe(2);
     expect(ui.find.activeMatch.value).toBe(1);
-    expect(counter(ui)).toBe('1 of 3');
+    expect(counter(ui)).toBe('1 of 2');
   });
 
   it('says so when there is nothing to find', () => {
@@ -95,39 +95,38 @@ describe('the docs find bar example', () => {
 
   it('steps forward with Enter and back with Shift+Enter, wrapping at the ends', () => {
     const ui = mount();
-    ui.search('canvas');
+    ui.search('bowl');
 
     ui.fireEvent.keyDown('Enter');
     ui.frame();
-    expect(counter(ui)).toBe('2 of 3');
+    expect(counter(ui)).toBe('2 of 2');
 
     ui.fireEvent.keyDown('Enter');
-    ui.fireEvent.keyDown('Enter');
     ui.frame();
-    // Three matches, so the third Enter wrapped back to the first.
-    expect(counter(ui)).toBe('1 of 3');
+    // Two matches, so the second Enter wrapped back to the first.
+    expect(counter(ui)).toBe('1 of 2');
 
     ui.fireEvent.keyDown('Enter', { shift: true });
     ui.frame();
-    expect(counter(ui)).toBe('3 of 3');
+    expect(counter(ui)).toBe('2 of 2');
   });
 
   it('steps from the two buttons as well as from the keyboard', () => {
     const ui = mount();
-    ui.search('canvas');
+    ui.search('bowl');
 
     ui.fireEvent.click(ui.getByRole('button', { name: 'Next match' }));
     ui.frame();
-    expect(counter(ui)).toBe('2 of 3');
+    expect(counter(ui)).toBe('2 of 2');
 
     ui.fireEvent.click(ui.getByRole('button', { name: 'Previous match' }));
     ui.frame();
-    expect(counter(ui)).toBe('1 of 3');
+    expect(counter(ui)).toBe('1 of 2');
   });
 
   it('closes from its own button, and drops the matches with the session', () => {
     const ui = mount();
-    ui.search('canvas');
+    ui.search('bowl');
 
     ui.fireEvent.click(ui.getByRole('button', { name: 'Close find' }));
     ui.frame();
@@ -160,12 +159,12 @@ describe('the docs find bar example', () => {
 
   it('floats over the page instead of reflowing it', () => {
     const ui = mount();
-    const before = ui.getLayout(ui.getByText(/^The browser cannot find/));
+    const before = ui.getLayout(ui.getByText(THREAD.messages[0].body));
 
     ui.fireEvent.keyDown('f', { ctrl: true });
     ui.frame();
 
-    expect(ui.getLayout(ui.getByText(/^The browser cannot find/))).toEqual(before);
+    expect(ui.getLayout(ui.getByText(THREAD.messages[0].body))).toEqual(before);
     expect(ui.getByRole('search').getProperty('position')).toBe('absolute');
   });
 });

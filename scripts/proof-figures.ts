@@ -72,13 +72,14 @@ import { textCases } from '../packages/core/src/layout/textConformance/cases.ts'
 const root = join(import.meta.dirname, '..');
 
 /**
- * The pages that may carry figures: the README, every page of the site,
- * and the theme's Vue templates, which are pages too: the home page is
- * `HomePage.vue`, not markdown. A production build drops template comments,
- * so the same marker works there.
+ * The pages that may carry figures: the README and the two root pages
+ * it sends its detail to, every page of the site, and the theme's Vue
+ * templates, which are pages too: the home page is `HomePage.vue`, not
+ * markdown. A production build drops template comments, so the same
+ * marker works there.
  */
 function pages(): string[] {
-  const found = [join(root, 'README.md')];
+  const found = ['README.md', 'ARCHITECTURE.md', 'PROOF.md'].map(page => join(root, page));
   const walk = (dir: string, extension: string): void => {
     for (const entry of readdirSync(dir)) {
       if (entry === 'node_modules' || entry.startsWith('.')) {
@@ -146,8 +147,19 @@ function constantIn(script: string, pattern: RegExp): string {
   return match[1];
 }
 
-/** Pages in the Components section that are about the library, not one component. */
-const NOT_A_COMPONENT_PAGE = new Set(['index.md', 'restyling.md']);
+/**
+ * Pages in the Components section that are not one component's own page:
+ * the library pages, and the deeper pages that go further into a component
+ * that already has one.
+ */
+const NOT_A_COMPONENT_PAGE = new Set([
+  'index.md',
+  'restyling.md',
+  'text-input-caret.md',
+  'rich-text-completions.md',
+  'rich-text-markdown.md',
+  'select-type-ahead.md'
+]);
 
 function componentPages(): number {
   return readdirSync(join(root, 'apps/docs/components')).filter(

@@ -1,14 +1,14 @@
 ---
-description: 'TabBar: a strip of the things an application has open, which the person closes, reorders, renames and adds to, with its props, keys, drag between bars and semantics.'
+description: 'Show the documents an application has open with TabBar: tabs the person closes, reorders, renames and adds to, drags between bars, and reaches from a list when they do not fit.'
 ---
 
 # TabBar
 
-A row of tabs for the things an application has open: an editor's
-files, a workbook's sheets, a browser's pages. Where
-[Tabs](/components/tabs) switches between a few fixed panels, this is a
-strip the person adds to, closes, reorders and renames, and the panel
-under it is yours.
+`TabBar` is a row of tabs for the things an application has open: an
+editor's files, a workbook's sheets, a browser's pages. Where
+[Tabs](/components/tabs) switches between a few fixed views, this is a
+strip the person adds to, closes, reorders and renames. The panel under
+it is yours.
 
 Each of those abilities is there when its callback is. The bar reports
 what the person did and the owner decides: nothing closes, moves or
@@ -19,13 +19,15 @@ changes its name until the application writes the change into `tabs`.
 <<< @/src/examples/TabBarExample.tsx#tab-bar
 
 Press a tab, or focus the strip and use the arrows. Delete or the ×
-closes one; `notes.md` is unsaved, so it shows a dot until the pointer
+closes one; `glazes.md` is unsaved, so it shows a dot until the pointer
 is on it. Drag a tab, or press Mod+Shift with an arrow, to move it.
-Double-click a tab, or press F2, to rename it. The + opens a new file.
-Open enough files and the strip scrolls, with a button at its end that
+Double-click a tab, or press F2, to rename it. The + opens a new note.
+Open enough notes and the strip scrolls, with a button at its end that
 lists them all.
 
 ## Props
+
+The full list is in the [API reference](/reference/api).
 
 | Prop            | Type                                                     | Default     | What it does                                                                   |
 | --------------- | -------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------ |
@@ -94,9 +96,9 @@ sent. Either way the keyboard goes back to the strip.
 
 ## More tabs than fit
 
-The tabs stay on one line and scroll sideways, and the selected tab is
-kept in view. Once they are wider than the strip, a button at its end
-lists every tab in a [searchable menu](/components/menu#searching), the
+This is also what happens at a small width. The tabs stay on one line
+and scroll sideways, and the selected tab is kept in view. Once they are wider than the strip, a button at its end
+lists every tab in a [searchable menu](/components/menu#searching-a-long-menu), the
 selected one checked, so a tab far out of view is a few letters away.
 
 ## Keyboard
@@ -127,3 +129,15 @@ and Delete is how the keyboard closes it. That is also why a rename
 draws a field in the tab's place rather than inside it: the field is a
 `textbox` named "Rename" and the tab's name. The list and add buttons
 are `button`s.
+
+## When to use something else
+
+- A few fixed views of one thing, which the person does not open or
+  close: [Tabs](/components/tabs).
+- An application's places, rather than its open documents:
+  [NavigationRail](/components/navigation-rail).
+
+## Next
+
+[Breadcrumb](/components/breadcrumb) shows where the reader is in a
+hierarchy, one level per link.

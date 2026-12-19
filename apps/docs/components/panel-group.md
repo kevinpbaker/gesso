@@ -1,29 +1,29 @@
 ---
-description: 'PanelGroup: any number of resizable panels with pixel sizes and one that fills, collapsing to the edge, sizes kept by key, with its props, keys and semantics.'
+description: 'PanelGroup: lay out three or more resizable panels, with sizes in pixels, panels that fold away, and sizes you can save.'
 ---
 
 # PanelGroup
 
-Panels side by side, or one above another, with a divider between each
-two that the person moves: an editor's sidebar, text and second sidebar,
-or its text above its terminal.
+`PanelGroup` lays out panels side by side, or one above another, with a
+divider between each two that the reader moves. Use it for an app's
+working layout: an order list, the open order and the customer, or an
+editor's sidebar, text and terminal.
 
-[SplitPane](/components/split-pane) is two panes and a fraction. This is
-any number of them, sized the way an application's are: every panel but
-one has a size in pixels, which a window made wider or narrower leaves
-alone, and the one that fills takes the rest. Groups nest, so the text
-and the terminal under it are a second group inside the first.
+Every panel but one has a size in pixels, which a wider or narrower
+window leaves alone, and the panel that fills takes the rest. Groups
+nest, so the order and the activity log under it are a second group
+inside the first.
 
 <LiveExample id="panelgroup" height="420" />
 
 <<< @/src/examples/PanelGroupExample.tsx#panel-group
 
-Drag a divider, or focus it and use the arrows. Drag the explorer's
-divider most of the way left and it folds away; Enter on its divider, or
-the button, brings it back. A double click on a divider puts its panel
-back to where it started. Widen the window and only the text grows.
+Drag a divider, or press `Tab` to reach it and use the arrow keys. Drag
+the order list's divider most of the way left and the list folds away;
+`Enter` on its divider, or "Show orders", brings it back. A double click
+on a divider puts its panel back to its starting size.
 
-## Props
+## The props that matter
 
 | Prop                | Type                                                | Default  | What it does                                                                |
 | ------------------- | --------------------------------------------------- | -------- | --------------------------------------------------------------------------- |
@@ -39,7 +39,8 @@ back to where it started. Widen the window and only the text grows.
 
 A `PanelGroupPanel` is a `key` and its `content`, plus:
 
-- `label`, its name, which names its divider: "Resize Explorer".
+- `label`, its name, which names its divider: "Resize Orders". It
+  defaults to the key.
 - `defaultSize`, its size in pixels before anyone moves it, and what a
   double click on its divider puts back. Default 240.
 - `minSize` and `maxSize`, in pixels. The least defaults to 80; on the
@@ -58,9 +59,6 @@ left alone. A panel is never made smaller than its least or larger than
 its most, and the panel that fills is never squeezed below its least: a
 sidebar dragged toward it stops there.
 
-When the window is too small for every panel's size, the sized panels
-shrink too, down to their least, and grow back when there is room.
-
 ## Collapsing
 
 A `collapsible` panel dragged past half its least size folds away to
@@ -70,7 +68,7 @@ opens it at its least size.
 
 A collapsed panel keeps its content mounted, hidden, and keeps its size,
 so it comes back as it was. Its divider stays, so it can be dragged or
-pressed back open. For a command such as "Toggle sidebar", own
+pressed back open. For a command such as "Hide orders", own
 `collapsed` and write the key in and out of it, as the example's button
 does.
 
@@ -94,22 +92,41 @@ const collapsed = persisted<readonly string[]>(new IndexedDbStorage(), 'layout.c
 />;
 ```
 
-## Keyboard
+## Keyboard, focus and screen readers
 
 Each divider is a tab stop.
 
 | Key                | What it does                                                  |
 | ------------------ | ------------------------------------------------------------- |
-| Arrows             | Moves the divider ten pixels along the group                  |
+| Arrows             | Move the divider ten pixels along the group                   |
 | `Shift` and arrows | Fifty pixels                                                  |
 | `Home`             | Its panel to its least size, or folded away when it collapses |
 | `End`              | Its panel to its most, or to all the room there is            |
-| `Enter`            | Folds its panel away, or brings it back, when it collapses    |
+| `Enter`            | Fold its panel away, or bring it back, when it collapses      |
 
-## Semantics
+- Each divider is a `separator` named "Resize" and its panel's label,
+  such as "Resize Orders".
+- Its value is the panel's size in pixels, from its least (0 for a
+  panel that collapses) to its most when it has one.
+- A collapsible panel's divider is `expanded` or `collapsed`.
+- The panels add nothing: what is in them announces itself.
 
-Each divider is a `separator` named "Resize" and its panel's label. Its
-value is that panel's size in pixels, from its least (0 for one that
-collapses) to its most when it has one, and a collapsible panel's
-divider is `expanded` or `collapsed`. The panels themselves add nothing:
-what is in them says what it is.
+## At a small width
+
+When the group is narrower than the sum of the sizes, the sized panels
+shrink to their least, and grow back when there is room. At 340 px, the
+example's three panels sit at their least sizes. On a phone, fold the
+side panels away and offer a button for each, or show one panel at a
+time with [SplitPane](/components/split-pane)'s `show`.
+
+## When to use something else
+
+- Two panes and a fraction, sized as a share rather than in pixels:
+  [SplitPane](/components/split-pane).
+- Sections the reader opens and closes in one column:
+  [Accordion](/components/accordion).
+
+## Next
+
+[ScrollArea](/components/scroll-area) scrolls what is too long for a
+panel.

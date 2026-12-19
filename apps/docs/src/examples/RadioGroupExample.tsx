@@ -1,79 +1,46 @@
-import { map } from 'rxjs/operators';
-
-import { percent } from 'gesso-core';
+import { percent, type UiChild } from 'gesso-core';
 import { RadioGroup, type RadioOption } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
+
+import { formatMoney } from './sample';
 
 // #region radiogroup
-/**
- * The options, declared once at module scope rather than built in the
- * call: a fresh array every frame is new options as far as the group is
- * concerned, and it would rebuild the rows to say the same thing.
- */
+/** What each way of getting the order home costs, in cents. */
+const SHIPPING_CENTS: Readonly<Record<string, number>> = { standard: 0, express: 1200, pickup: 0 };
+
 const DELIVERY: readonly RadioOption[] = [
-  { value: 'standard', label: 'Standard, five days' },
-  { value: 'express', label: 'Express, two days' },
-  { value: 'courier', label: 'Same-day courier' }
+  { value: 'standard', label: 'Standard, 5 days, free' },
+  { value: 'express', label: `Express, 2 days, ${formatMoney(1200)}` },
+  { value: 'pickup', label: 'Pick up at the studio' },
+  { value: 'courier', label: 'Same-day courier', disabled: true }
 ];
 
-const BILLING: readonly RadioOption[] = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'yearly', label: 'Yearly' },
-  { value: 'biennial', label: 'Every two years', disabled: true }
+const GLAZES: readonly RadioOption[] = [
+  { value: 'oat', label: 'Speckled oat' },
+  { value: 'fog', label: 'Fog' },
+  { value: 'moss', label: 'Moss' }
 ];
 
 /**
- * Two groups, one of each kind, and a keyboard worth trying.
- *
- * Click one of the groups and use the arrows. The whole group is a
- * single tab stop and the arrows move the choice within it, wrapping at
- * the ends and stepping over any option marked `disabled`. Home and End
- * jump to the first and last option that can be chosen.
- *
- * `Delivery` is controlled, so every arrow and every click goes to the
- * handler and the group shows only what the handler writes back. This
- * one declines the courier and says why, so the choice does not move to
- * it.
- *
- * `Billing period` was given `defaultValue`, so it owns its value.
- * `direction="row"` lays it out across instead of down; the arrows
- * work the same either way.
- *
- * A group's `label` is its accessible name and is not drawn, so the
- * heading above each one is the application's, in the application's own
- * type. Both strings say the same thing on purpose.
+ * Two choices at checkout. Delivery is controlled, so the shipping line
+ * follows it; the courier is disabled, so the arrows step over it. The
+ * glaze group owns its value and lays itself out across.
  */
-export function Shipping(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const method = internalState('standard');
-  const refused = internalState(false);
+export function CheckoutChoices(): UiChild {
+  const delivery = internalState('standard');
+  const shipping = computed(() => `Shipping ${formatMoney(SHIPPING_CENTS[delivery.value] ?? 0)}`);
 
   return (
-    <column gap={18} padding={20} width={percent(100)} height={percent(100)} y="center">
+    <column gap={14} padding={20} width={percent(100)} height={percent(100)} backgroundColor="background">
       <column gap={6}>
-        <text text="Delivery" fontSize={13} fontWeight={600} color="text" />
-        <RadioGroup
-          label="Delivery"
-          options={DELIVERY}
-          value={method}
-          onChange={next => {
-            refused.value = next === 'courier';
-            if (next !== 'courier') {
-              method.value = next;
-            }
-          }}
-        />
+        <text text="Delivery" textStyle="label" />
+        <RadioGroup label="Delivery" options={DELIVERY} value={delivery} onChange={next => (delivery.value = next)} />
       </column>
-
       <column gap={6}>
-        <text text="Billing period" fontSize={13} fontWeight={600} color="text" />
-        <RadioGroup label="Billing period" options={BILLING} defaultValue="monthly" direction="row" />
+        <text text="Glaze" textStyle="label" />
+        <RadioGroup label="Glaze" options={GLAZES} defaultValue="oat" direction="row" />
       </column>
-
-      <text
-        text={refused.pipe(map(no => (no ? 'No courier reaches your address' : '')))}
-        fontSize={12}
-        color="danger"
-      />
+      <text text={shipping} color="textMuted" />
     </column>
   );
 }

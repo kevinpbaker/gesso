@@ -1,25 +1,26 @@
 ---
-description: 'Viewport: a surface that pans and zooms through a camera, with wheel, pinch, drag and keyboard, fitting, a minimap and zoom controls, and the camera helpers.'
+description: 'Viewport: pan and zoom a surface larger than its box, such as a plan or a board, while what is on it stays pressable.'
 ---
 
 # Viewport
 
-A surface that pans and zooms: a diagram, a board, a circuit, a sheet of
-parts to cut. The content is laid out once at its own size and drawn
-through a camera, so everything in it stays what it was. Buttons press,
-text selects and a [canvas editor](/interaction/canvas-editing) edits, at
-any zoom.
+`Viewport` pans and zooms a surface that is larger than its box: a floor
+plan, a board, a diagram, a sheet of parts to cut. The content is laid
+out once at its own size and drawn through a camera, so it stays what it
+was at any zoom: buttons press, text selects and a
+[canvas editor](/interaction/canvas-editing) edits.
 
 <LiveExample id="viewport" height="460" />
 
 <<< @/src/examples/ViewportExample.tsx#viewport
 
-Mod or Ctrl with the wheel, or a pinch, zooms about the pointer, and the
-wheel alone pans. Drag the background to pan; a note is a button, so a
-press on one opens it rather than panning. Click the minimap to jump,
-and use the controls to zoom, go back to 100% or fit.
+The example is the studio's floor plan. Hold `Ctrl` (or `Cmd`) and turn
+the wheel, or pinch, to zoom about the pointer; the wheel alone pans.
+Drag the floor to pan. A wheel is a button, so a press on one picks it
+instead of panning. Press the minimap to jump, and use the controls in
+the bottom left to zoom, go back to 100% or fit.
 
-## Props
+## The props that matter
 
 | Prop              | Type                                             | Default    | What it does                                                         |
 | ----------------- | ------------------------------------------------ | ---------- | -------------------------------------------------------------------- |
@@ -70,7 +71,20 @@ the content changes size, so it follows the window; once the person
 pans or zooms, it stays where they put it. `1` and the Fit button go
 back to the fit.
 
-## Keyboard
+## Minimap and controls
+
+`minimap` draws the whole content small in the bottom-right corner, at
+most 160 pixels on its longer side, with the part in view outlined; a
+press or a drag on it moves the view there. What it shows of the content
+is `minimapPaint`'s to draw, in content units times the scale it is
+given. Without it the content is a plain block.
+
+<<< @/src/examples/ViewportExample.tsx#plan
+
+`controls` draws −, the zoom as a percentage, + and Fit in the
+bottom-left corner. The percentage goes back to 100%.
+
+## Keyboard and focus
 
 The viewport takes focus. Its keys are its own only while it has focus
 itself, so what is inside it (a field, an editor) keeps its arrows.
@@ -83,20 +97,9 @@ itself, so what is inside it (a field, an editor) keeps its arrows.
 | `1`             | Fits the whole content         |
 | `Space`, held   | Lets a drag pan from anywhere  |
 
-The steps are a browser's: 25%, 33%, 50%, 67% and so on up to 800%,
-within the limits.
-
-## Minimap and controls
-
-`minimap` draws the whole content small in the bottom-right corner, at
-most 160 pixels on its longer side, with the part in view outlined; a
-press or a drag on it moves the view there. What it shows of the content
-is `minimapPaint`'s to draw, in content units times the scale it is
-given, as the example draws its notes. Without it the content is a plain
-block.
-
-`controls` draws −, the zoom as a percentage, + and Fit in the
-bottom-left corner. The percentage goes back to 100%.
+The steps are a browser's, from 10% through 100% to 800%, kept within
+`minZoom` and `maxZoom`. With the default `maxZoom` of 4 they stop at
+400%.
 
 ## The camera helpers
 
@@ -106,10 +109,29 @@ application that owns the camera and gives commands of its own ("Zoom to
 selection", a menu's Fit). A `ViewportFrame` is the content's size, the
 viewport's size on screen and the zoom limits.
 
-## Semantics
+## Screen readers
 
-The viewport is a `group` named by `label`, described by its zoom ("Zoom
-125%"), and what is inside it says what it is. The zoom controls are a
-`group` named "Zoom" of `button`s, the percentage named for the zoom and
-what it does. The minimap is for the pointer: the keyboard has the
-arrows and `1`.
+- The viewport is a `group` named by `label` and described by its zoom,
+  such as "Zoom 125%". What is inside it announces itself as usual.
+- The zoom controls are a `group` named "Zoom" of `button`s. The
+  percentage button is named for the zoom and what it does.
+- The minimap is for the pointer only. From the keyboard, the arrow
+  keys and `1` do what it does.
+
+## At a small width
+
+The camera fits the content to whatever box the viewport has, so at
+340 px the whole floor shows at a small zoom, and the reader zooms in to
+press a wheel. The minimap is at most 160 px on its longer side; on a
+narrow screen, leave it off and keep the controls.
+
+## When to use something else
+
+- Content that is only taller than its box: [ScrollArea](/components/scroll-area).
+- Drawing and moving shapes on the surface, not only looking at it:
+  [Canvas editing](/interaction/canvas-editing), inside a viewport.
+
+## Next
+
+[StatusBar](/components/status-bar) is the strip along the bottom of an
+app window, often under a viewport.

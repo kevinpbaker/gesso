@@ -1,88 +1,69 @@
 ---
-description: 'Divider: a one pixel rule between things, on either axis, announced as a separator and named by nothing.'
+description: 'Divider: draw a one pixel rule between related things, across or down, that a screen reader hears as a separator.'
 ---
 
 # Divider
 
-`Divider` is a rule: one pixel in the `border` colour, horizontal or
-vertical, drawn between things that are related but distinct. Reach for
-it where a gap alone is not quite enough, and prefer a gap where it is.
+`Divider` draws a rule one pixel thick in the `border` colour, across
+or down, between things that are related but distinct. Use it where a
+gap alone does not show the boundary, and use a gap where it does.
 
-It takes no state, answers no keys, and cannot be clicked or focused. A
-rule is furniture, and this component's whole job is to be furniture
-that an assistive technology also understands as furniture.
+<LiveExample id="divider" height="180" />
 
-<LiveExample id="structure" height="300" />
+<<< @/src/examples/DividerExample.tsx#divider
 
-The example shows all three structure components at once, a
-[card](/components/card) holding a [toolbar](/components/toolbar) and
-two rules, because that is how they are used. The rules are the part
-below: one vertical, between the origin and the destination, and one
-horizontal under them.
+The example has both kinds: a horizontal rule under the product's name,
+and vertical rules between the facts in the row below.
 
-<<< @/src/examples/StructureExample.tsx#divider
+## The props that matter
 
-## Props
+| Prop        | Type                | Default | What it does                                                |
+| ----------- | ------------------- | ------- | ----------------------------------------------------------- |
+| `direction` | `'row' \| 'column'` | `'row'` | `'row'` draws a horizontal rule, `'column'` a vertical one. |
 
-| Prop        | Type                | Default | What it does                                             |
-| ----------- | ------------------- | ------- | -------------------------------------------------------- |
-| `direction` | `'row' \| 'column'` | `'row'` | `'row'` is a horizontal rule, `'column'` a vertical one. |
+The colour is the `border` token and the thickness is one pixel, so a
+[theme](/appearance/themes-and-the-environment) changes every rule at
+once. `direction` is read once, when the component is built. A rule
+that turns with the layout is two rules, one shown at a time.
 
-That is the whole of it. The colour is the `border` token rather than a
-prop, and the thickness is one pixel rather than a prop, so a theme
-moves every rule at once.
+## How it finds its length
 
-`direction` is read once, when the component is built, rather than
-bound. Passing an Observable there gives you the rule it resolved to on
-the first frame and nothing after that, so a rule that turns has to be
-two rules chosen between.
+A rule grows along its parent's main axis and stretches across the
+cross axis, so it does not need to know whether it sits in a row or a
+column:
 
-### Sizing, which the rule does itself
+- A horizontal rule spans the width of a row or a column, whether the
+  column stretches its children or aligns them to the start.
+- A vertical rule takes the full height of its row, even a row that
+  centres its children, as a [Toolbar](/components/toolbar) does.
 
-A rule has to find its length from whatever it sits in without knowing
-whether that is a row or a column, so it asks both ways: it grows along
-its parent's main axis and stretches across its cross axis. Its
-thickness is pinned with a maximum as well as a size, so the growth
-never swells it past one pixel.
+The [shared layout props](/components/#layout-is-yours) are applied
+after these, so they win. `width={50}` with `flexGrow={0}` is a short
+rule, and a margin insets a rule from the edge of what it divides. A
+rule also takes `rootModifiers`.
 
-- A horizontal rule is `height: 1` and spans the width of a row or a
-  column alike, whether the column stretches its children or aligns
-  them to the start, and however much spare height the column has.
-- A vertical rule is `width: 1` and takes the full height of the row it
-  is in, including a row that centres its children, such as the one a
-  [Toolbar](/components/toolbar) lays its controls in.
+## Keyboard, focus and screen readers
 
-The caller's layout props are applied after these, so a `width`,
-`height` or `flexGrow` passed in wins: `width: 50` with `flexGrow: 0`
-is a short rule.
-Margins arrive too, which is the usual way to inset a rule from the edge
-of what it is dividing.
+- A rule is not a tab stop and binds no keys.
+- It is a `separator` with no name, so a screen reader can use it as a
+  boundary without reading anything out.
+- It is not hit testable: a press on a rule goes through to whatever is
+  behind it.
 
-`rootModifiers` is declared on the shared props type but is not attached
-by this component, so a modifier passed there does nothing.
+## At a small width
 
-## Keyboard
+A horizontal rule shrinks with its parent. A vertical rule keeps its
+one pixel, with the row's `gap` on each side of it. When a row of facts wraps onto several lines at a small
+width, drop the vertical rules, because they no longer sit between
+neighbours.
 
-None. A rule is not a tab stop and binds no keys.
+## When to use something else
 
-## Semantics
-
-| What    | Value                                                                 |
-| ------- | --------------------------------------------------------------------- |
-| Role    | `separator`                                                           |
-| Name    | None. A rule with a name would be noise on every screen it appears on |
-| States  | None                                                                  |
-| Pointer | Not hit testable, so a press passes through it to whatever is behind  |
-
-`separator` with no name is the whole announcement, which is the point:
-a screen reader can use it as a boundary without reading anything out.
-`hitTestable` is off, so a rule laid across a surface cannot swallow a
-press meant for the surface, and the spec beside the example proves that
-the press arrives underneath.
+- A boundary around a group of things: [Card](/components/card).
+- A rule the reader can drag to resize the two sides:
+  [SplitPane](/components/split-pane).
 
 ## Next
 
-[Card](/components/card) is the surface a rule usually sits on, and
-[Toolbar](/components/toolbar) is the row of controls a vertical rule is
-often asked to split. A toolbar centres its content, so a rule inside
-one needs a row of its own that stretches.
+[Accordion](/components/accordion) is the next layout component: a
+stack of sections that the reader opens and closes.

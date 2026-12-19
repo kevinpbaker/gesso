@@ -1,38 +1,34 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
-
-import { percent } from 'gesso-core';
+import { percent, type UiChild } from 'gesso-core';
 import { TabBar, type TabBarTab } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
+
+/** The first line of each of the studio's notes, as the editor under the bar shows it. */
+const FIRST_LINES: Record<string, string> = {
+  shipping: 'Orders ship within two working days of payment.',
+  glazes: 'Celadon: two dips, fired to cone 10.',
+  classes: 'Wheel throwing for beginners runs on Monday at 6 PM.',
+  returns: 'Unused pieces can come back within 30 days.'
+};
 
 // #region tab-bar
 /**
- * An editor's open files.
- *
- * Press a tab, or focus the strip and use the arrows. Delete or the ×
- * closes one; `notes.md` is unsaved, so it shows a dot until the
- * pointer is on it. Drag a tab, or press Mod+Shift with an arrow, to
- * move it. Double-click a tab, or press F2, to rename it. The + opens a
- * new file. Open enough files and the strip scrolls, with a button at
- * its end that lists them all.
- *
- * The bar reports and the owner decides: every callback here writes the
- * change into `files`, and nothing moves until it does.
+ * The studio's notes, open in an editor. Every callback writes the
+ * change into `files`: the bar reports what the person did, and nothing
+ * moves until the owner writes it.
  */
-export function Editor(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function StudioNotes(): UiChild {
   const files = internalState<readonly TabBarTab[]>([
-    { value: 'app', label: 'App.tsx' },
-    { value: 'notes', label: 'notes.md', dirty: true },
-    { value: 'styles', label: 'styles.css' },
-    { value: 'spec', label: 'App.spec.tsx', detail: 'tests', preview: true }
+    { value: 'shipping', label: 'shipping.md', detail: 'policies' },
+    { value: 'glazes', label: 'glazes.md', detail: 'studio', dirty: true },
+    { value: 'classes', label: 'classes.md', detail: 'studio' },
+    { value: 'returns', label: 'returns.md', detail: 'policies', preview: true }
   ]);
-  const open = internalState('app');
+  const open = internalState('shipping');
   let made = 0;
 
   const close = (value: string) => {
-    const list = files.value;
-    const at = list.findIndex(file => file.value === value);
-    const rest = list.filter(file => file.value !== value);
+    const at = files.value.findIndex(file => file.value === value);
+    const rest = files.value.filter(file => file.value !== value);
     files.value = rest;
     // The neighbour takes over, as an editor's tabs do.
     if (open.value === value) open.value = rest[Math.min(at, rest.length - 1)]?.value ?? '';
@@ -47,19 +43,16 @@ export function Editor(_inputs: Inputs<{}>, _ctx: ComponentContext) {
   };
   const add = () => {
     made += 1;
-    const value = `new-${made}`;
-    files.value = [...files.value, { value, label: `Untitled-${made}` }];
-    open.value = value;
+    files.value = [...files.value, { value: `new-${made}`, label: `Untitled-${made}` }];
+    open.value = `new-${made}`;
   };
 
-  const name = combineLatest([open, files]).pipe(
-    map(([value, list]) => list.find(file => file.value === value)?.label ?? 'nothing')
-  );
+  const title = computed(() => files.value.find(file => file.value === open.value)?.label ?? '');
 
   return (
-    <column gap={12} padding={20} width={percent(100)} height={percent(100)}>
+    <column gap={0} padding={12} width={percent(100)} height={percent(100)}>
       <TabBar
-        label="Open files"
+        label="Open notes"
         tabs={files}
         value={open}
         onChange={value => (open.value = value)}
@@ -67,9 +60,12 @@ export function Editor(_inputs: Inputs<{}>, _ctx: ComponentContext) {
         onMove={move}
         onRename={rename}
         onAdd={add}
-        addLabel="New file"
+        addLabel="New note"
       />
-      <text text={name.pipe(map(file => `Editing ${file}`))} color="textMuted" />
+      <column gap={6} padding={12} flexGrow={1} backgroundColor="surface">
+        <text text={title} textStyle="title" />
+        <text text={computed(() => FIRST_LINES[open.value] ?? '')} textStyle="body" color="textMuted" textWrap="word" />
+      </column>
     </column>
   );
 }

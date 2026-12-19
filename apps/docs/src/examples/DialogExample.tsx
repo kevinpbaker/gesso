@@ -1,128 +1,75 @@
-import { percent } from 'gesso-core';
-import { Dialog } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { percent, type UiChild } from 'gesso-core';
+import { Button, Dialog } from 'gesso-components';
+import { computed, internalState } from 'gesso-framework';
 
-import { HOVER_ACCENT, HOVER_CONTROL } from './interaction';
+import { findCustomer, formatMoney, juniper, type OrderStatus } from './sample';
+
+/** Order #4999: paid, and not yet packed. */
+export const ORDER = juniper.orders.find(order => order.id === '#4999')!;
+const CUSTOMER = findCustomer(ORDER.customerId)!;
 
 // #region dialog
 /**
- * Two dialogs, and the two things `dismissible` decides.
- *
- * **Delete this note** is dismissible, which is the default. Escape
- * closes it, a press on the backdrop closes it, and either way the
- * keyboard goes back to the button that opened it.
- *
- * **Uploading** sets `dismissible={false}`. Escape does nothing there
- * and a press on the backdrop does nothing either, so the only way out
- * is the button inside it. The keyboard is still trapped either way: that is
- * what makes it modal, and it is not what `dismissible` controls.
- *
- * Neither dialog is rendered where it is written. Both leave an
- * invisible placeholder at this point in the tree and draw their
- * content in the overlay layer above the app, which is why the theme
- * has to be carried across for them; the component passes that
- * placeholder as the entry's `environment` and the layer re-provides
- * its theme and text style on the box holding the content.
- *
- * `open` is a plain cell the application owns. A dialog never opens
- * itself, and `onClose` is a request to close rather than the closing.
+ * An order with two dialogs. Refund is dismissible, the default: Escape
+ * and a press on the backdrop close it. Printing labels sets
+ * `dismissible={false}`, so only its own button closes it. Both trap the
+ * keyboard and hand it back to the button that opened them.
  */
-export function Notes(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const confirming = internalState(false);
-  const uploading = internalState(false);
-  const status = internalState('Nothing has happened yet.');
+export function OrderRefund(): UiChild {
+  const status = internalState<OrderStatus>(ORDER.status);
+  const refunding = internalState(false);
+  const printing = internalState(false);
 
   return (
-    <column gap={12} padding={20} width={percent(100)} height={percent(100)} y="center">
-      <row gap={10}>
-        <button
-          label="Delete note"
-          onClick={() => (confirming.value = true)}
-          padding={10}
-          borderRadius={6}
-          backgroundColor="primary"
-          cursor="pointer"
-          modifiers={[HOVER_ACCENT]}>
-          <text text="Delete note" fontSize={13} color="background" />
-        </button>
-        <button
-          label="Upload"
-          onClick={() => (uploading.value = true)}
-          padding={10}
-          borderRadius={6}
-          backgroundColor="controlBackground"
-          borderWidth={1}
-          borderColor="controlBorder"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Upload" fontSize={13} color="controlForeground" />
-        </button>
+    <column gap={14} padding={20} width={percent(100)} height={percent(100)} y="center">
+      <column gap={2}>
+        <text text={`Order ${ORDER.id}`} textStyle="title" />
+        <text
+          text={computed(() => `${CUSTOMER.name}, ${formatMoney(ORDER.totalCents)}, ${status.value}`)}
+          textStyle="body"
+          color="textMuted"
+        />
+      </column>
+      <row gap={8}>
+        <Button
+          label="Refund"
+          variant="outlined"
+          tone="danger"
+          disabled={computed(() => status.value === 'Refunded')}
+          onClick={() => (refunding.value = true)}
+        />
+        <Button label="Print labels" variant="outlined" onClick={() => (printing.value = true)} />
       </row>
-      <text text={status} fontSize={12} color="textMuted" />
 
       <Dialog
-        open={confirming}
-        title="Delete this note?"
-        description="Tab stays inside. Escape closes it, and the button that opened it takes the keyboard back."
-        onClose={() => (confirming.value = false)}
-        content={
-          <row gap={8}>
-            <button
-              label="Cancel"
+        open={refunding}
+        title={`Refund order ${ORDER.id}?`}
+        description={`${CUSTOMER.name} gets ${formatMoney(ORDER.totalCents)} back. You can't undo a refund.`}
+        onClose={() => (refunding.value = false)}
+        footer={
+          <row gap={8} x="end" width={percent(100)}>
+            <Button label="Cancel" variant="plain" onClick={() => (refunding.value = false)} />
+            <Button
+              label="Refund"
+              variant="filled"
+              tone="danger"
               onClick={() => {
-                status.value = 'Kept the note.';
-                confirming.value = false;
+                status.value = 'Refunded';
+                refunding.value = false;
               }}
-              padding={8}
-              borderRadius={6}
-              backgroundColor="controlBackground"
-              borderWidth={1}
-              borderColor="controlBorder"
-              cursor="pointer"
-              modifiers={[HOVER_CONTROL]}>
-              <text text="Cancel" fontSize={13} color="controlForeground" />
-            </button>
-            <button
-              label="Delete"
-              onClick={() => {
-                status.value = 'Deleted the note.';
-                confirming.value = false;
-              }}
-              padding={8}
-              borderRadius={6}
-              backgroundColor="danger"
-              cursor="pointer"
-              modifiers={[HOVER_ACCENT]}>
-              <text text="Delete" fontSize={13} color="background" />
-            </button>
+            />
           </row>
         }
       />
 
       <Dialog
-        open={uploading}
+        open={printing}
         dismissible={false}
         width={300}
-        title="Uploading"
-        description="Escape is ignored here, and so is a press outside. Only this button closes it."
-        onClose={() => (uploading.value = false)}
-        content={
-          <button
-            label="Stop the upload"
-            onClick={() => {
-              status.value = 'Upload stopped.';
-              uploading.value = false;
-            }}
-            padding={8}
-            borderRadius={6}
-            backgroundColor="controlBackground"
-            borderWidth={1}
-            borderColor="controlBorder"
-            cursor="pointer"
-            modifiers={[HOVER_CONTROL]}>
-            <text text="Stop the upload" fontSize={13} color="controlForeground" />
-          </button>
-        }
+        title="Printing labels"
+        description="Sending the shipping label to the studio printer."
+        onClose={() => (printing.value = false)}
+        footer={<Button label="Stop printing" variant="outlined" onClick={() => (printing.value = false)} />}
       />
     </column>
   );

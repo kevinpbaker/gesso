@@ -4,93 +4,77 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Storage } from './MeterExample';
+import { StockAndBudget } from './MeterExample';
 
-const mount = () => renderTest(createComponent(Storage, {}), { width: 720, height: 360 });
+const mount = () => renderTest(createComponent(StockAndBudget, {}), { width: 340, height: 300 });
 
-/** The two meters, told apart by the name each one carries. */
-function meter(ui: ReturnType<typeof mount>, name: string) {
-  return ui.getSemantics(ui.getByRole('progressbar', { name }));
+type Ui = ReturnType<typeof mount>;
+
+/** A meter's record, found by its name. */
+const reading = (ui: Ui, name: string) => ui.getSemantics(ui.getByRole('progressbar', { name }));
+
+/** The palette name the fill is painted in: the meter's band. */
+function band(ui: Ui, name: string): unknown {
+  const fill = ui.getByRole('progressbar', { name }).firstChild?.firstChild;
+  return fill?.properties.get('backgroundColor');
 }
 
+const press = (ui: Ui, name: string, times = 1) => {
+  for (let count = 0; count < times; count++) {
+    ui.fireEvent.click(ui.getByRole('button', { name }));
+    ui.frame();
+  }
+};
+
 /**
- * The page claims four things about `Meter`: that a meter reports the
- * measurement in the units it was given, that the bands go one way for
- * `optimum: 'low'` and the other for `optimum: 'high'`, that the
- * formatted reading is what an assistive technology hears rather than
- * the bare number, and that a button moving the value moves the
- * reading with it. Each is a test here, reached the way an assistive
- * technology reaches it.
+ * The Meter page claims: a meter reports the value in its own units
+ * against its range; screen readers hear `format`'s answer; the band
+ * reads up for `optimum: 'high'` and down for `optimum: 'low'`; and the
+ * drawn reading has no record of its own.
  */
 describe('the docs meter example', () => {
-  it('reports the disk in gigabytes, not as a fraction', () => {
+  it('reports the stock in units against the shelf, and speaks the reading', () => {
     const ui = mount();
 
-    expect(meter(ui, 'Startup disk')).toMatchObject({
+    expect(reading(ui, 'Speckled mug stock')).toMatchObject({
       role: 'progressbar',
-      label: 'Startup disk',
-      valueNow: 86,
+      valueNow: 33,
       valueMin: 0,
-      valueMax: 240
+      valueMax: 60,
+      valueText: '33 left'
     });
+    expect(reading(ui, 'Shipping budget').valueText).toBe('$640.00 spent');
   });
 
-  it('speaks the formatted reading rather than the number', () => {
+  it('walks the stock down from the good band into the poor one', () => {
     const ui = mount();
+    expect(band(ui, 'Speckled mug stock')).toBe('controlAccent');
 
-    // "86" on its own is not a reading anybody can act on, so the
-    // component puts `format`'s answer in `valueText`.
-    expect(meter(ui, 'Startup disk').valueText).toBe('86 GB of 240 GB used');
-    expect(meter(ui, 'Password strength').valueText).toBe('Too short');
+    press(ui, 'Wholesale order of 12');
+    expect(reading(ui, 'Speckled mug stock').valueNow).toBe(21);
+    expect(band(ui, 'Speckled mug stock')).toBe('textMuted');
 
-    // And the same string is drawn beside each bar.
-    expect(ui.getByText('86 GB of 240 GB used')).toBeTruthy();
-    expect(ui.getByText('Too short')).toBeTruthy();
+    press(ui, 'Wholesale order of 12');
+    expect(reading(ui, 'Speckled mug stock').valueText).toBe('9 left');
+    expect(band(ui, 'Speckled mug stock')).toBe('danger');
   });
 
-  it('walks the disk from the good band into the poor one, and back', () => {
+  it('reads the budget the other way, because its good end is low', () => {
     const ui = mount();
+    expect(band(ui, 'Shipping budget')).toBe('controlAccent');
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Copy the photos' }));
-    ui.frame();
+    press(ui, 'Book a courier pickup');
+    expect(band(ui, 'Shipping budget')).toBe('textMuted');
 
-    expect(meter(ui, 'Startup disk').valueNow).toBe(206);
-    expect(meter(ui, 'Startup disk').valueText).toBe('206 GB of 240 GB used');
-
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Empty the bin' }));
-    ui.frame();
-
-    expect(meter(ui, 'Startup disk').valueNow).toBe(86);
-  });
-
-  it('reads the password the other way up, because its good end is high', () => {
-    const ui = mount();
-
-    // The field starts too short to score at all, which is the poor
-    // band on the `optimum: 'high'` side.
-    expect(meter(ui, 'Password strength')).toMatchObject({
-      valueNow: 0,
-      valueMin: 0,
-      valueMax: 4,
-      valueText: 'Too short'
-    });
-
-    ui.fireEvent.focus(ui.getByRole('textbox', { name: 'New password' }));
-    ui.fireEvent.type('abc');
-    ui.frame();
-    expect(meter(ui, 'Password strength')).toMatchObject({ valueNow: 2, valueText: 'Fair' });
-
-    ui.fireEvent.type('X!');
-    ui.frame();
-    expect(meter(ui, 'Password strength')).toMatchObject({ valueNow: 4, valueText: 'Strong' });
+    press(ui, 'Book a courier pickup', 2);
+    expect(reading(ui, 'Shipping budget').valueText).toBe('$1,000.00 spent');
+    expect(band(ui, 'Shipping budget')).toBe('danger');
   });
 
   it('draws the reading inside the meter, where nothing announces it twice', () => {
     const ui = mount();
 
-    // A `progressbar`'s children are presentational, so the drawn
-    // reading has no record of its own and the meter is announced once.
-    expect(ui.querySemantics(ui.getByText('Too short'))).toBeNull();
+    expect(ui.querySemantics(ui.getByText('33 left'))).toBeNull();
     expect(ui.getAllByRole('progressbar')).toHaveLength(2);
   });
 });

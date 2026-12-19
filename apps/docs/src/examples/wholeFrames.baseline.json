@@ -42,7 +42,21 @@
     "arrows": 0,
     "wheel": 0
   },
+  "ButtonExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "CanvasEditingExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "CardExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
@@ -119,14 +133,14 @@
     "hover": 1,
     "tab": 2,
     "arrows": 0,
-    "wheel": 6
+    "wheel": 5
   },
   "DataTableExample": {
     "idle": 0,
-    "hover": 0,
-    "tab": 0,
-    "arrows": 0,
-    "wheel": 0
+    "hover": 1,
+    "tab": 4,
+    "arrows": 2,
+    "wheel": 4
   },
   "DatePickerExample": {
     "idle": 0,
@@ -136,6 +150,13 @@
     "wheel": 0
   },
   "DialogExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "DividerExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
@@ -265,10 +286,10 @@
   },
   "LazyListExample": {
     "idle": 0,
-    "hover": 0,
-    "tab": 0,
+    "hover": 1,
+    "tab": 7,
     "arrows": 0,
-    "wheel": 0
+    "wheel": 6
   },
   "LinkExample": {
     "idle": 0,
@@ -331,7 +352,6 @@
     "hover": 0,
     "tab": 0,
     "arrows": 0,
-    "type": 0,
     "wheel": 0
   },
   "MirrorExample": {
@@ -407,10 +427,10 @@
   },
   "PopoverExample": {
     "idle": 0,
-    "hover": 0,
-    "tab": 0,
+    "hover": 1,
+    "tab": 1,
     "arrows": 0,
-    "wheel": 0
+    "wheel": 4
   },
   "PositionExample": {
     "idle": 1,
@@ -492,19 +512,35 @@
     "arrows": 0,
     "wheel": 6
   },
+  "RestylingExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 5,
+    "type": 0,
+    "wheel": 0
+  },
   "RichTextEditorExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 45,
+    "arrows": 0,
     "type": 0,
-    "wheel": 1
+    "wheel": 0
   },
   "RichTextExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
     "arrows": 0,
+    "wheel": 0
+  },
+  "RichTextMentionsExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "type": 0,
     "wheel": 0
   },
   "RoutingExample": {
@@ -526,7 +562,7 @@
     "hover": 0,
     "tab": 0,
     "arrows": 0,
-    "wheel": 6
+    "wheel": 0
   },
   "ScrollingExample": {
     "idle": 0,
@@ -585,8 +621,8 @@
     "wheel": 0
   },
   "SkeletonExample": {
-    "idle": 0,
-    "hover": 1,
+    "idle": 10,
+    "hover": 8,
     "tab": 0,
     "arrows": 0,
     "wheel": 0
@@ -609,7 +645,7 @@
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 0,
+    "arrows": 2,
     "wheel": 0
   },
   "StateExample": "not mounted alone: Error: Channel 'docs-basket' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
@@ -618,7 +654,6 @@
     "hover": 0,
     "tab": 0,
     "arrows": 0,
-    "type": 0,
     "wheel": 0
   },
   "StickyExample": {
@@ -692,6 +727,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "ToolbarExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "ToolbarOverflowExample": {
     "idle": 0,
     "hover": 0,
@@ -723,7 +765,7 @@
   "TreeExample": {
     "idle": 0,
     "hover": 0,
-    "tab": 0,
+    "tab": 4,
     "arrows": 0,
     "wheel": 0
   },

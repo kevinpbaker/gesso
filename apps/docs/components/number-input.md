@@ -4,22 +4,21 @@ description: 'A number typed or stepped: the props, the two step buttons, what h
 
 # NumberInput
 
-`NumberInput` is a quantity someone types, with two buttons and the
-arrow keys for stepping it. Reach for it when the digits are the point,
-a guest count or a price or a font size, and for
-[Slider](/components/slider) when the range matters more than the
-number. It is a field, so everything
+`NumberInput` is a number someone types, with two buttons and the arrow
+keys for stepping it. Use it when the digits are the point: a quantity,
+a weight, a price. Use [Slider](/components/slider) when the range
+matters more than the number. It is a field, so what
 [TextInput](/components/text-input) says about the caret, the selection
 and the clipboard is true here too.
 
-<LiveExample id="numberinput" height="280" />
-
-Guests is controlled, capped at 8, and the line beside it is derived
-from the value. Tip is uncontrolled and steps by a half. Type a letter
-into either and watch what is not reported; then move focus away, or press Enter, and
-watch the field tidy itself up.
+<LiveExample id="numberinput" height="320" />
 
 <<< @/src/examples/NumberInputExample.tsx#numbers
+
+Quantity is controlled, capped at 24, and the line total is worked out
+from it. Parcel weight keeps its own value and steps by half a kilo.
+Type a letter into either and nothing is reported; then press Tab or
+Enter and the field tidies itself up.
 
 ## Props
 
@@ -45,31 +44,29 @@ leave `2.5000000000000004` in the field. With an open end there is
 nothing to count from, and a value moves by whole steps from wherever
 it started instead.
 
-### Layout and modifiers
-
 The [shared layout props](/components/#layout-is-yours) land on the component's root, and
 `rootModifiers` attaches to the element that _is_ the field. The field
 inside grows to fill the row beside the two buttons and never goes below
 80 pixels wide. There are no colour props: the field, the buttons and
 the message all read the theme.
 
-## Controlled and uncontrolled
+## Controlled or uncontrolled
 
 ```tsx
-<NumberInput label="Guests" value={guests} onChange={next => (guests.value = next)} />
-<NumberInput label="Guests" defaultValue={2} />
+<NumberInput label="Quantity" value={quantity} onChange={next => (quantity.value = next)} />
+<NumberInput label="Quantity" defaultValue={2} />
 ```
 
 Which form applies is decided once, when the component is built, from
 whether `value` was supplied; supplying both throws. A field handed
 `value` and no `onChange` starts there and moves on its own, until the
-application hands it a new value, and the value it is written is shown
+app hands it a new value, and the value it is written is shown
 as it is: `min` and `max` bound what a person can produce with the
-keyboard, the buttons or the text, not what the application can set. A
+keyboard, the buttons or the text, not what the app can set. A
 value written from outside the range is shown, and the first step from
 there lands back inside it.
 
-### The field holds text, the application holds a number
+## The field holds text, your app holds a number
 
 The two are not the same thing while someone is typing, and the
 component keeps them apart on purpose. A half-written `-` or `1.` is
@@ -93,52 +90,45 @@ not a number yet, so:
   typed, often not even in range. Enter goes on to the form after
   settling, so a form listening for it still hears it.
 
-## Keyboard
+## Behaviour
 
-The field is the tab stop. The two buttons are deliberately not
-focusable: their job is the arrows' job, and nobody should have to walk
-past two buttons to leave a number field.
+**Keyboard.** The field is the first tab stop, and the two step buttons
+follow it, so someone who does not know the arrows work can still press
+them.
 
 | Key             | What it does                                                             |
 | --------------- | ------------------------------------------------------------------------ |
 | Up              | One step up, clamped to `max`                                            |
 | Down            | One step down, clamped to `min`                                          |
-| Enter           | Settles the text as a blur does, then goes on to the form                |
+| Enter           | Settles the text as leaving the field does, then goes on to the form     |
 | Everything else | The field's own: the caret, selection, deletion and undo of a text field |
 
-Up and Down are taken by the component, so they step the value rather
-than moving the caret between lines. Enter is not taken: it settles the
-field and travels on, because Enter in a form is also the form's. Every other key in
-[TextInput's table](/components/text-input#keyboard) behaves here
-exactly as it does there, including Home, End, the word modifier, and
-select-all.
+Up and Down step the value instead of moving the caret. Every other key
+in [TextInput's table](/components/text-input#behaviour) works here as
+it does there, including Home, End and select-all.
 
-## Semantics
+**Screen readers.** The field is a `spinbutton` named by `label`. It
+reports `valueNow`, `valueMin` and `valueMax`; with no `min` or `max`
+the range is negative and positive infinity. `valueText` is the text in
+the field, so it can be `"2.50"` while `valueNow` is `2.5`, which is
+what the person sees until they leave the field. It is `invalid` while
+`error` is set and `required` while `required` is. The step buttons are
+named for the field, `Increase Quantity` and `Decrease Quantity`, so
+two number fields in one form do not both offer a button called
+Increase.
 
-The field is the node in the semantics tree; the column and the row are
-not. It emits:
+**Small widths.** The field grows to fill the row beside the two
+buttons and never goes below 80 px wide. The example works at 340 px.
 
-- **`role`**: `spinbutton`.
-- **`label`**: the `label` prop, which is the string drawn above the
-  field as well.
-- **`valueNow`**, **`valueMin`**, **`valueMax`**: the number, and the
-  range. With no `min` or `max` given, the range is reported as
-  negative and positive infinity.
-- **`valueText`**: the text in the field, which is why it can be
-  `"2.50"` while `valueNow` is `2.5`. That is the truth about what a
-  person is looking at, and it is the difference between the two that
-  a blur resolves.
-- **`states`**: `invalid` while `error` is a non-empty string, and
-  `required` while `required` is set.
+## When to use something else
 
-The two step buttons carry `role: 'button'` and are named for the
-field, `Increase Guests` and `Decrease Guests`, so two number fields in
-one form do not offer two buttons both called Increase. They are tab
-stops like any other button. The message under the field carries its own text into
-the tree.
+- When the range matters more than the exact number, use a
+  [Slider](/components/slider).
+- For a number that is really an identifier, such as an order number
+  or a postcode, use a [TextInput](/components/text-input): it is never
+  stepped, and `#4987` is not a number.
 
 ## Next
 
-[Slider](/components/slider) is the same number without the digits, and
-[TextInput](/components/text-input) is the field this one is built
-from.
+[Select](/components/select) is the next input: one choice from a
+list that opens below the field.

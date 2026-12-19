@@ -4,28 +4,13 @@ description: 'CommandPalette: every command an application has, found by typing,
 
 # CommandPalette
 
-Every command there is, found by typing: the box Mod+K opens. A palette
-is the list an application's menus, toolbars and keys add up to, made
-searchable. Typing narrows it with a fuzzy match, so `tgtm` finds
-"Toggle terminal"; the arrows walk what matches, Enter runs it and
-Escape closes.
-
-Reach for it when a person knows what they want to do and not where it
-lives. To choose a value for a field, a [combobox](/components/combobox)
-is the control; for a few commands beside the thing they act on, a
-[menu](/components/menu).
+`CommandPalette` is the box that Mod+K opens: every command the application has, found by typing. Use it when a person knows what they want to do but not where it lives. Typing narrows the list with a fuzzy match, the arrows walk it, Enter runs a command and Escape closes.
 
 <LiveExample id="commandpalette" height="420" />
 
 <<< @/src/examples/CommandPaletteExample.tsx#command-palette
 
-Press Mod+Shift+P, or the button, and type `zen`: Enter runs "Toggle zen mode".
-Type `dark` and the colour theme is found by a keyword. Print is listed
-but can't run now, so the arrows step over it. Save was never declared
-as an item: it is a shortcut in the registry, so the palette lists it
-under Shortcuts with its keys. The example opens on Mod+Shift+P rather
-than Mod+K because this site's own search already answers to Mod+K, and
-the page hears a key before the example does.
+Press Mod+Shift+P, or "Commands", and type `gtcl`: "Go to classes" is the best match, and Enter goes there. Type `stock`, a keyword, to find the products screen. "Print packing slips" is listed but cannot run now, so the arrows step over it. "Go to inbox" was never declared as an item: it is a shortcut in the registry, so the palette lists it under Shortcuts with its keys. The example opens on Mod+Shift+P because this site's own search already answers to Mod+K.
 
 ## Props
 
@@ -69,7 +54,7 @@ page, and holds the keyboard until it closes.
 Every word typed has to be found, in the label or, for less, in the
 keywords, the detail or the group. A word is found as a run of
 characters (best at the start of the label, then at the start of a word,
-then anywhere) or else as a subsequence, `tgt` in "Toggle terminal",
+then anywhere) or else as a subsequence, `gtc` in "Go to classes",
 which scores higher the more of it is contiguous and lands on word
 starts. Case and accents don't count, and a shorter label wins a tie.
 The characters of the label that matched are drawn strong.
@@ -95,27 +80,11 @@ way.
 Given `shortcut` as well, the palette registers that key to open itself,
 for as long as it is mounted, and leaves it out of its own list.
 
-## Searching somewhere else
+## Results from somewhere else
 
-A list too long to hand the component, such as every file in a large
-folder held by a worker, is searched where it lives. Pass
-`onQueryChange` to hear the text, send it to the search, and pass what
-comes back as `items` with `filter={false}`, so the palette shows the
-results as they are:
+For a list too long to hand the component, such as every file in a large folder, search where the list lives: pass `onQueryChange` to hear the text and pass the results as `items` with `filter={false}`. [Combobox](/components/combobox#results-from-somewhere-else) shows the pattern.
 
-```tsx
-<CommandPalette
-  label="Go to file"
-  filter={false}
-  items={found}
-  open={quickOpen}
-  onOpenChange={next => (quickOpen.value = next)}
-  onQueryChange={query => files.send.find(query)}
-  onSelect={path => editor.open(path)}
-/>
-```
-
-## Keyboard
+## Behaviour
 
 Focus stays in the field, which is the palette's one stop. The list is
 walked by a highlight, which the field names as its `activeDescendant`,
@@ -134,13 +103,15 @@ so a screen reader reads each row as the highlight reaches it.
 
 A press outside the palette closes it too.
 
-## Semantics
+- **Screen reader:** the palette is a modal `dialog` named by `label`. Its field is an `expanded` `combobox` that `controls` the `listbox` under it. Each row is an `option` with `posInSet` and `setSize`; its description is its detail, its group once the list is ranked, and its shortcut in words (`Command Shift P` rather than `⇧⌘P`). Before anything is typed, each group is a `group` named by its heading.
+- **Small width:** the palette is `width` wide, or as wide as fits in a narrower window. Its list scrolls past `listHeight` and keeps the highlight in view.
 
-The palette is a modal `dialog` named by `label`. Its field is a
-`combobox`, `expanded`, whose `autocomplete` is `list` and which
-`controls` the `listbox` under it. Each row is an `option` numbered with
-`posInSet` and `setSize` across the whole list; its description is its
-detail, its group once the list is ranked, and its shortcut in words
-(`Command Shift P` rather than `⇧⌘P`, which a screen reader reads out
-inconsistently). Before anything is typed each group is a `group` named
-by its heading, which is not an option.
+## When to use something else
+
+- To choose a value for a field, use a [Combobox](/components/combobox).
+- For a few commands beside the thing they act on, use a [Menu](/components/menu).
+- To list the keys an application answers to, use a [ShortcutSheet](/components/shortcut-sheet).
+
+## Next
+
+[ShortcutSheet](/components/shortcut-sheet) lists every shortcut that is live where the focus is, grouped and drawn as keycaps.

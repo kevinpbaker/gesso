@@ -14,32 +14,32 @@ import { Form } from './FormExample';
  */
 describe('the docs form example', () => {
   it('announces every control by role and name', () => {
-    const ui = renderTest(createComponent(Form, {}), { width: 460, height: 380 });
+    const ui = renderTest(createComponent(Form, {}), { width: 340, height: 420 });
 
-    expect(ui.getByRole('textbox')).toHaveSemantics({ role: 'textbox', name: 'Email' });
-    expect(ui.getByRole('checkbox')).toHaveSemantics({ role: 'checkbox', name: 'I accept the terms' });
-    expect(ui.getByRole('combobox')).toHaveSemantics({ role: 'combobox', name: 'Plan' });
+    expect(ui.getByRole('textbox')).toHaveSemantics({ role: 'textbox', name: 'Work email' });
+    expect(ui.getByRole('checkbox')).toHaveSemantics({ role: 'checkbox', name: 'I have read the trade terms' });
+    expect(ui.getByRole('combobox')).toHaveSemantics({ role: 'combobox', name: 'Kind of shop' });
   });
 
   it('blocks the submit, says what is wrong, and takes the caret to it', () => {
-    const ui = renderTest(createComponent(Form, {}), { width: 460, height: 380 });
+    const ui = renderTest(createComponent(Form, {}), { width: 340, height: 420 });
 
     ui.fireEvent.click(ui.getByRole('button'));
     ui.frame();
 
-    expect(ui.queryByText(/^Sent:/)).toBeNull();
-    expect(ui.getByText('We need an address')).toBeDefined();
-    expect(ui.getByText('Accept the terms to continue')).toBeDefined();
+    expect(ui.queryByText('Thanks. We reply within two working days.')).toBeNull();
+    expect(ui.getByText('We need an address to reply to')).toBeDefined();
+    expect(ui.getByText('Accept the trade terms to apply')).toBeDefined();
     expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('textbox'));
     // Drawn and announced, which is the part a form gets wrong.
-    expect(ui.getSemantics(ui.getByText('We need an address')).live).toBe('polite');
+    expect(ui.getSemantics(ui.getByText('We need an address to reply to')).live).toBe('polite');
   });
 
   it('sends once the rules pass', () => {
-    const ui = renderTest(createComponent(Form, {}), { width: 460, height: 380 });
+    const ui = renderTest(createComponent(Form, {}), { width: 340, height: 420 });
 
     ui.fireEvent.focus(ui.getByRole('textbox'));
-    ui.fireEvent.type('ada@example.com');
+    ui.fireEvent.type('orders@example.com');
     // Space on the focused checkbox is the platform's gesture, and the
     // library's.
     ui.fireEvent.focus(ui.getByRole('checkbox'));
@@ -49,6 +49,6 @@ describe('the docs form example', () => {
     ui.fireEvent.click(ui.getByRole('button'));
     ui.frame();
 
-    expect(ui.getByText('Sent: ada@example.com on team')).toBeDefined();
+    expect(ui.getByText('Thanks. We reply within two working days.')).toBeDefined();
   });
 });

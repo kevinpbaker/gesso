@@ -6,29 +6,41 @@ import 'gesso-testing/matchers';
 
 import { DrawingTools } from './ToolbarOverflowExample';
 
-/** What the toolbar page claims about the example: tools that fold, and a pressed one. */
+const mount = () => renderTest(createComponent(DrawingTools, {}), { width: 340, height: 200 });
+
+/**
+ * The page claims that a toolbar given `items` folds what does not fit
+ * into ⋯, that a tool chosen there is pressed like one on the bar, and
+ * that the arrows walk the buttons from one tab stop.
+ */
 describe('the docs toolbar overflow example', () => {
-  it('shows every tool at full width, the chosen one pressed', () => {
-    const ui = renderTest(createComponent(DrawingTools, {}), { width: 480, height: 240 });
+  it('folds the last tools into ⋯, with the chosen tool pressed', () => {
+    const ui = mount();
+
     expect(ui.getByRole('toolbar')).toHaveSemantics({ role: 'toolbar', name: 'Drawing tools' });
-    const choose = ui.getByLabel('Choose and move');
-    expect(ui.getSemantics(choose).states).toContain('pressed');
-    expect(ui.getAllByRole('button').map(node => ui.getSemantics(node).label)).not.toContain('More');
+    expect(ui.getSemantics(ui.getByLabel('Choose and move')).states).toContain('pressed');
+    expect(ui.getByRole('button', { name: 'More' })).toBeDefined();
+    expect(ui.queryByRole('button', { name: 'Text' })).toBeNull();
   });
 
-  it('folds tools into ⋯ when narrowed, and a tool chosen there is pressed', () => {
-    const ui = renderTest(createComponent(DrawingTools, {}), { width: 480, height: 240 });
-    const slider = ui.getByRole('slider');
-    ui.fireEvent.focus(slider);
-    ui.fireEvent.keyDown('Home');
+  it('presses a tool chosen from the ⋯ menu', () => {
+    const ui = mount();
+
+    ui.fireEvent.click(ui.getByRole('button', { name: 'More' }));
     ui.frame();
+    ui.fireEvent.click(ui.getAllByRole('menuitemcheckbox').at(-1)!);
     ui.frame();
-    ui.fireEvent.click(ui.getByLabel('More'));
+
+    expect(ui.getSemantics(ui.getByLabel('Choose and move')).states ?? []).not.toContain('pressed');
+  });
+
+  it('walks the tools with the arrows', () => {
+    const ui = mount();
+
+    ui.fireEvent.focus(ui.getByLabel('Choose and move'));
+    ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    const rows = ui.getAllByRole('menuitemcheckbox');
-    expect(rows.length).toBeGreaterThan(0);
-    ui.fireEvent.click(rows.at(-1)!);
-    ui.frame();
-    expect(ui.getByText('Tool: text')).toBeDefined();
+
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByLabel('Line'));
   });
 });

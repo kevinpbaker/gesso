@@ -1,117 +1,93 @@
 ---
-description: 'Icon: a glyph rasterised from a path, why its colour is baked into its pixels, and what it announces.'
+description: 'Icon: draw a small glyph from SVG path data, solid or as lines, in a theme colour, and decide whether a screen reader hears it.'
 ---
 
 # Icon
 
-A glyph, drawn from an SVG path. Reach for it for the small symbols an
-interface is made of: a tick, a chevron, a bell, the thing on the left
-of a menu row. For a photograph or a thumbnail use an
-[image](/components/image), which decodes a file rather than drawing a
-path.
+`Icon` draws a small glyph from SVG path data: a tick, a box, a clock,
+a warning. Use it for the symbols an interface is made of. Icon sets
+ship their glyphs as path strings, so adopting one means pasting its
+paths in. For a photo or a whole SVG file, use [Image](/components/image).
 
-An `Icon` takes path data, not a file; a whole SVG file is an
-[image](/media/images-and-the-resolver#svg-files). There is nothing to
-load: the path is rasterised into a small
-bitmap, and the bitmap is drawn into a box exactly as a picture is.
-Icon sets ship their paths as strings, so pasting one in is the whole
-of adopting a set.
-
-<LiveExample id="icon" height="230" />
+<LiveExample id="icon" height="220" />
 
 <<< @/src/examples/IconExample.tsx#icons
 
-Switch this site between light and dark, and watch the accent of the
-stroked four follow it. That is not a repaint: each icon is drawn
-again.
-
-The paths themselves are ordinary strings, kept beside the component
-that uses them:
+The paths are ordinary strings, kept beside the component that uses
+them:
 
 <<< @/src/examples/IconExample.tsx#paths
 
-## Props
+## Solid, lines and holes
 
-| Prop          | Type                     | Default             | What it does                                                                |
-| ------------- | ------------------------ | ------------------- | --------------------------------------------------------------------------- |
-| `path`        | `string`                 | required            | SVG path data, in the coordinates of `viewBox`.                             |
-| `viewBox`     | `number`                 | `24`                | The side of the square the path was authored in. 24 is the usual icon grid. |
-| `size`        | `number`                 | `16`                | The side of the box the icon occupies, in logical pixels.                   |
-| `color`       | `UiColorValue`           | `controlForeground` | A palette name or a colour outright.                                        |
-| `style`       | `'fill' \| 'stroke'`     | `'fill'`            | A solid glyph, or a line one.                                               |
-| `strokeWidth` | `number`                 | `2`                 | Line width for a stroked icon, in `viewBox` units rather than pixels.       |
-| `fillRule`    | `'nonzero' \| 'evenodd'` | `'nonzero'`         | Which points a filled path encloses.                                        |
-| `label`       | `string`                 | none                | What a screen reader reads. Omitting it makes the icon decorative.          |
-| `ref`         | `UiNodeRef`              | none                | Receives the node the glyph is drawn on.                                    |
+- **`style="fill"`**, the default, fills the shape, as the clock and the
+  warning are.
+- **`style="stroke"`** draws the path as lines, `strokeWidth` units
+  wide, as the order steps are. The width is in `viewBox` units, so it
+  scales with `size`.
+- **`fillRule="evenodd"`** makes a shape inside another shape a hole.
+  The clock's hands and the warning's mark are cut out this way. A path
+  authored for `evenodd` and drawn with the default `nonzero` comes out
+  as a solid blob, so use the rule the icon set says in its SVG's
+  `fill-rule`.
 
-`size` sets the box as well as the raster, and `flexShrink` is fixed at
-zero, so an icon in a tight row keeps its size and something else gives
-way. The layout props on [the library page](/components/) apply, and
-`rootModifiers` reaches the node the glyph is drawn on.
+One path has one colour. A two-colour mark is two `Icon`s stacked.
 
-`fillRule` matters for any glyph with a hole in it: a clock face, a
-circle with a slash, an arrow inside a cloud. A subpath wound the same
-way as the shape containing it does not punch a hole under `nonzero`
-and does under `evenodd`. Icon sets say which they authored for in the
-SVG's `fill-rule`, and a path authored `evenodd` given to a `nonzero`
-icon renders as a filled blob.
+## Colour
 
-One path, one colour. A two-colour mark is two `Icon`s stacked, not one
-with a cleverer path.
+`color` takes a palette name, such as `controlAccent` or `danger`, and
+follows the theme like every other colour in the library. Switch this
+site between light and dark and the icons above are drawn again in the
+new palette. The difference from other components is that an icon's
+colour is baked into its pixels, so a theme change draws each icon on
+screen again rather than repainting it. [Icons](/media/icons) explains
+how a path becomes pixels and what that costs.
 
-## Colour is baked in, and that is why it is a prop
+## The props that matter
 
-Everything else in the library names a palette entry and lets it
-resolve at paint, against whatever theme the node inherits. An icon
-cannot: a raster's colour is its pixels. So the modifier behind an
-`Icon` reads the theme the node inherits, resolves the palette name
-against it, rasterises, and rasterises again when a provider above
-swaps that theme. An icon inside a card that turns dark turns with it,
-one frame later.
+| Prop          | Type                     | Default             | What it does                                                    |
+| ------------- | ------------------------ | ------------------- | --------------------------------------------------------------- |
+| `path`        | `string`                 | required            | SVG path data, in the coordinates of `viewBox`.                 |
+| `viewBox`     | `number`                 | `24`                | The side of the square the path is drawn in.                    |
+| `size`        | `number`                 | `16`                | The side of the icon's box, in pixels.                          |
+| `color`       | `UiColorValue`           | `controlForeground` | A palette name, or a colour.                                    |
+| `style`       | `'fill' \| 'stroke'`     | `'fill'`            | A solid glyph, or a line one.                                   |
+| `strokeWidth` | `number`                 | `2`                 | Line width for `style="stroke"`, in `viewBox` units.            |
+| `fillRule`    | `'nonzero' \| 'evenodd'` | `'nonzero'`         | Which parts of a filled path are inside it.                     |
+| `label`       | `string`                 | none                | What a screen reader reads. Without it, the icon is decorative. |
+| `ref`         | `UiNodeRef`              | none                | Receives the node the glyph is drawn on.                        |
 
-This is why `Icon` takes a `color` at all, where a checkbox takes none.
-The name still goes through the palette, so `color="controlAccent"` is
-as themed here as anywhere else; what differs is when it resolves.
+Every prop is followed, so an icon whose path or colour is bound to
+state changes with it, as the steps' colours could follow the order's
+status. `Icon` also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`.
 
-**What it costs, today:** one canvas and one raster per distinct
-combination of path, size, colour and style. Ten icons in one colour
-are ten small textures, the same icon in a hover colour is an eleventh,
-and a theme change redraws the icons on screen and nothing else.
-Nothing re-rasterises while the specification is unchanged, and
-released rasters are cached rather than dropped. An atlas would put all
-of them in one texture; it is not what is in the package, and it would
-not change any prop above, because what an atlas changes is where the
-pixels live rather than what an icon is.
+## Keyboard, focus and screen readers
 
-## Keyboard
+- An icon is not a tab stop and is not hit testable: a press goes
+  through it to what it sits on, so an icon inside a button leaves the
+  hover and the press to the button.
+- With `label`, it is an `image` named by `label`. Give one only when
+  the icon is the only thing that carries the meaning, as the low-stock
+  warning is.
+- Without `label`, it is not in the semantics tree. That is right for an
+  icon beside the word it shows, such as "Packed", and for an icon
+  inside a button, where the button holds the name.
 
-None. An icon is not a tab stop, and it is not hit-testable either: the
-pointer goes straight through it to whatever it sits on. That is what
-makes an icon inside a button harmless, since the button keeps the
-hover and the press.
+## At a small width
 
-## Semantics
+`size` sets the box, and the icon does not shrink in a row, so the text
+beside it gives way. The order steps' row has `flexWrap="wrap"`, so at
+a narrow width the later steps move to a second line.
 
-| What   | Value                                                             |
-| ------ | ----------------------------------------------------------------- |
-| Role   | `image`, when `label` was given, on the box the glyph is drawn on |
-| Name   | `label`                                                           |
-| States | None. A glyph has nothing to be                                   |
-| Value  | None                                                              |
+## When to use something else
 
-Most icons should have no label. An icon beside the word it illustrates
-is decoration, and a screen reader that reads both says everything
-twice; an icon that is the whole of a button belongs to the button,
-which is where the name goes. Reach for `label` when the icon is the
-only thing carrying the meaning and nothing around it can hold the
-name.
-
-Given no label the icon has no role and no name, so it is not in the
-semantics tree at all. As with a picture, that is a decision rather
-than an oversight: there is no way to get a nameless `image` record.
+- A photo, or a whole SVG file: [Image](/components/image).
+- A count or a status word: [Badge](/components/badge).
+- A button that shows only an icon: a [Button](/components/button) with
+  the `Icon` as its child and a `label`, so the button has a name.
 
 ## Next
 
-[Icons](/media/icons) is the longer version of the rasterising above,
-[Image](/components/image) is the one for a decoded file, and
-[Toolbar](/components/toolbar) is the row these usually end up in.
+[Alert](/components/alert) starts the feedback components: a message
+that stays on the page until its cause is dealt with.

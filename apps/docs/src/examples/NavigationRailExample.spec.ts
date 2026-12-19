@@ -5,10 +5,10 @@ import { createComponent, createShellHistory, RouterService, type ShellRequest }
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { MailRail, RAIL_ROUTES } from './NavigationRailExample';
+import { OPEN, RAIL_ROUTES, ShopAdmin, TO_PACK } from './NavigationRailExample';
 
-function mount(): Rendered {
-  const ui = renderTest(createComponent(MailRail, {}), { width: 560, height: 340, routes: RAIL_ROUTES });
+function mount(width = 560): Rendered {
+  const ui = renderTest(createComponent(ShopAdmin, {}), { width, height: 340, routes: RAIL_ROUTES });
   // The shell's half of routing, played by the test with a memory
   // history, as the routing example's spec plays it.
   const router = ui.runtime.services.get(RouterService);
@@ -35,42 +35,43 @@ function current(ui: Rendered): (string | undefined)[] {
 }
 
 /**
- * What the page claims: the rail shows where the router is, a press
- * asks the router to go and the rail follows the url rather than the
- * press, a modified press opens the page somewhere new and leaves this
- * one alone, the keys move focus and only Enter navigates, the group
- * starts open, the disabled row cannot be reached, and collapsing keeps
- * every name.
+ * What the NavigationRail page claims of its example: the rail shows
+ * where the router is, a press asks the router to go and the rail
+ * follows the url, a modified press opens the page somewhere new, the
+ * arrows move focus and only Enter navigates, the group starts open,
+ * the badges say what they count, and collapsing keeps every name.
  */
 describe('the docs navigation rail example', () => {
-  it('starts on the inbox, with the group open and the inbox marked current', () => {
+  it('starts on the orders, with the group open, the badges named and Orders current', () => {
     const ui = mount();
 
-    expect(url(ui)).toBe('/inbox');
-    expect(ui.getByRole('navigation')).toHaveSemantics({ role: 'navigation', name: 'Mail' });
+    expect(url(ui)).toBe('/orders');
+    expect(ui.getByRole('navigation')).toHaveSemantics({ role: 'navigation', name: 'Shop' });
     expect(rows(ui).map(record => record.label)).toEqual([
+      'Orders',
+      'Products',
+      'Customers',
       'Inbox',
-      'Drafts',
-      'Sent',
-      'Labels',
-      'Work',
-      'Family',
+      'Studio',
+      'Classes',
+      'Team',
       'Settings'
     ]);
-    expect(current(ui)).toEqual(['Inbox']);
-    expect(ui.getSemantics(ui.getByRole('treeitem', { name: 'Inbox' })).description).toBe('12 unread');
-    expect(ui.getByRole('treeitem', { name: 'Sent', disabled: true })).toBeTruthy();
+    expect(current(ui)).toEqual(['Orders']);
+    expect(ui.getSemantics(ui.getByRole('treeitem', { name: 'Orders' })).description).toBe(`${TO_PACK} to pack`);
+    expect(ui.getSemantics(ui.getByRole('treeitem', { name: 'Inbox' })).description).toBe(`${OPEN} open`);
+    expect(ui.getByText(`${TO_PACK} paid orders to pack.`)).toBeTruthy();
   });
 
   it('navigates on a press, and marks the page the router landed on', () => {
     const ui = mount();
 
-    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'Work' }));
+    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'Classes' }));
     ui.frame();
 
-    expect(url(ui)).toBe('/labels/work');
-    expect(current(ui)).toEqual(['Work']);
-    expect(ui.getByText('Mail labelled Work.')).toBeTruthy();
+    expect(url(ui)).toBe('/studio/classes');
+    expect(current(ui)).toEqual(['Classes']);
+    expect(ui.getByText('9 classes this week.')).toBeTruthy();
   });
 
   it('follows a navigation that did not come from the rail', () => {
@@ -82,25 +83,25 @@ describe('the docs navigation rail example', () => {
     expect(current(ui)).toEqual(['Settings']);
   });
 
-  it('moves focus with the arrows and navigates only on Enter, stepping over the disabled row', () => {
+  it('moves focus with the arrows and navigates only on Enter', () => {
     const ui = mount();
-    ui.fireEvent.tab();
-    ui.fireEvent.tab();
+    ui.fireEvent.focus(ui.getByRole('treeitem', { name: 'Orders' }));
     ui.frame();
-    expect(ui.getByRole('treeitem', { name: 'Inbox' })).toHaveFocus();
 
     ui.fireEvent.press('ArrowDown');
     ui.fireEvent.press('ArrowDown');
+    ui.fireEvent.press('ArrowDown');
+    ui.fireEvent.press('ArrowDown');
     ui.frame();
-    expect(ui.getByRole('treeitem', { name: 'Labels' })).toHaveFocus();
-    expect(url(ui)).toBe('/inbox');
+    expect(ui.getByRole('treeitem', { name: 'Studio' })).toHaveFocus();
+    expect(url(ui)).toBe('/orders');
 
     ui.fireEvent.press('ArrowRight');
     ui.fireEvent.press('ArrowDown');
     ui.fireEvent.press('Enter');
     ui.frame();
-    expect(url(ui)).toBe('/labels/family');
-    expect(current(ui)).toEqual(['Family']);
+    expect(url(ui)).toBe('/studio/team');
+    expect(current(ui)).toEqual(['Team']);
   });
 
   it('opens a page somewhere new on a Cmd-click or Ctrl-Enter, and stays where it is', () => {
@@ -108,27 +109,27 @@ describe('the docs navigation rail example', () => {
     const requests: ShellRequest[] = [];
     ui.runtime.onShellRequest(request => requests.push(request));
 
-    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'Work' }), { modifiers: { meta: true } });
+    ui.fireEvent.click(ui.getByRole('treeitem', { name: 'Inbox' }), { modifiers: { meta: true } });
     ui.fireEvent.focus(ui.getByRole('treeitem', { name: 'Settings' }));
     ui.fireEvent.press('Enter', { ctrl: true });
     ui.frame();
 
     expect(requests.filter(request => request.type === 'openRoute')).toEqual([
-      { type: 'openRoute', url: '/labels/work' },
+      { type: 'openRoute', url: '/inbox' },
       { type: 'openRoute', url: '/settings' }
     ]);
-    expect(url(ui)).toBe('/inbox');
-    expect(current(ui)).toEqual(['Inbox']);
+    expect(url(ui)).toBe('/orders');
+    expect(current(ui)).toEqual(['Orders']);
   });
 
   it('collapses to icons and keeps every row named', () => {
-    const ui = mount();
+    const ui = mount(340);
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Collapse the rail' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Hide labels' }));
     ui.frame();
 
-    expect(ui.queryByText('Drafts')).toBeNull();
-    expect(rows(ui).map(record => record.label)).toContain('Drafts');
-    expect(ui.getByRole('button', { name: 'Expand the rail' })).toBeTruthy();
+    expect(ui.queryByText('Products')).toBeNull();
+    expect(rows(ui).map(record => record.label)).toContain('Products');
+    expect(ui.getByRole('button', { name: 'Show labels' })).toBeTruthy();
   });
 });

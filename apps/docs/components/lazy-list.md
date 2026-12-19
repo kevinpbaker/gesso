@@ -1,70 +1,72 @@
 ---
-description: 'A list of any length whose visible rows are the only ones that exist: the window, the estimate, the revision, and a keyboard that walks the whole list.'
+description: 'Show a list of any length with LazyList: only the rows in view exist, the count and the data can change, and the keyboard walks the whole list.'
 ---
 
 # LazyList
 
-`LazyList` is a list of any length, of which only the rows in view
+`LazyList` is a list of any length of which only the rows in view
 exist. A hundred thousand items cost about a dozen nodes, the arrows
-walk all hundred thousand of them, and every row says where it really
-sits rather than where it sits among the dozen. Reach for it when the
-data is a sequence and the sequence is long; when the rows have fields
-that should line up in columns, [DataTable](/components/data-table) is
-the same windowing with a header, and when the data nests,
-[Tree](/components/tree) flattens it first.
-
-The list is a scroll container like any other, so everything on
-[overflow and scrolling](/layout/overflow-and-scrolling) applies to it:
-the wheel, the chaining, the overlay scrollbars, the touch pan.
+walk all of them, and every row says where it really sits. Use it for a
+long sequence of one kind of row: orders, messages, log lines.
 
 <LiveExample id="lazylist" height="330" />
 
 <<< @/src/examples/LazyListExample.tsx#list
 
-The buttons change the data rather than the scroll offset. Newest first
-flips what an index means and the mounted rows are drawn again where
-they are; the count buttons change how many rows there are, and the list
-follows. Click the list and use the arrows, Page Up and Page Down, Home
-and End: End chooses row 99,999, which does not exist until the list has
-scrolled to it.
+Scroll the orders: rows are built as they come into view and dropped as
+they leave. Choose To pack and the list shows fewer rows and different
+orders, without moving. Click the list and press End: the last order is
+chosen, and the list scrolls to a row that was not mounted until then.
 
-## What virtualization means here
+## A function of the index
 
-The engine underneath is `LazyColumn`, and what it mounts is the rows
-in the viewport plus an overscan band on each side. Everything else is
-two spacer boxes, one above and one below, whose extents come from
-`estimatedItemExtent` per row corrected by the real extent of every row
-that has been measured. So:
+`item` is a function from an index to a row, not a list of children.
+That is what makes the list lazy: nothing is built for a row nobody can
+see. The list calls `item` once each time a row is mounted.
 
-- **The cost is the window, not the data.** Building the list is the
-  same work for twenty five rows and for a hundred thousand.
-- **The scrollbar settles toward the truth.** Corrections are sparse,
-  one per measured row whose extent differs from the estimate, so a
-  good estimate means less adjustment as the reader scrolls. Give
-  `estimatedItemExtent` the height your rows actually are.
-- **A row that scrolls out of view is gone.** Anything it held that
-  must outlive it belongs in the application's state, not in the row.
-- **Only mounted rows are in the semantics tree.** What they announce
-  about the list, though, is the whole list: see Semantics below.
+The list mounts the rows in the viewport and `overscan` rows on each
+side. The rest is two spacers whose height comes from
+`estimatedItemExtent`, corrected by each row once it is measured. So:
 
-Two props exist for the two things the window cannot work out for
-itself.
+- Building the list costs the same for 25 rows and for 100,000.
+- The scrollbar settles as rows are measured. Set `estimatedItemExtent`
+  to the height your rows really are, and it barely moves.
+- A row that scrolls out of view is gone. Anything it holds that must
+  last belongs in the application's state, not in the row.
 
-`count` is how many rows there are, and it is bound: hand it an
-Observable and the list follows it, dropping the measurements of rows
-that no longer exist.
+The list needs a definite height, from `height` or from `flexGrow` in a
+parent that has one, as any scroll container does. Everything on
+[Overflow and scrolling](/layout/overflow-and-scrolling) applies to it,
+and [Virtualization](/layout/virtualization) explains the engine,
+`LazyColumn`, underneath.
 
-`revision` is any value that changes when what an index _means_ changes:
-a sort, a filter, a page of data arriving. The mounted rows are
-rendered again against the new data and the indices do not move, so the
-rows are reconciled in place rather than rebuilt, and the list does not
-jump. The example passes the same cell it reads in `item`, which is the
-usual shape.
+## When the data changes
 
-`item` is called once per mounted row, and again for the mounted rows
-when `revision` changes. It is a function of the index rather than a
-list of children, which is what makes the list lazy: nothing is built
-for a row nobody can see.
+Two props tell the list what it cannot work out for itself.
+
+`count` is how many rows there are. It is bound: give it a cell, as the
+example does, and the list follows it.
+
+`revision` is any value that changes when what an index means changes:
+a sort, a filter, a page of data arriving. The mounted rows are drawn
+again against the new data, in place, so the list does not jump. The
+example passes the view, which changes both the count and the meaning.
+
+When the rows can move, give `itemKey` a stable identity per row, so a
+row keeps its node when the list shifts.
+
+## The chosen row
+
+Pass `selectedIndex` with `onSelect` to own the chosen row, as the
+example does, or `defaultSelectedIndex` to let the list own it. Passing
+both throws an error that names the component. The example clears the
+choice when the view changes, because the same index then names a
+different order.
+
+The list scrolls to a row the keyboard or a click reaches, not to an
+index the application writes. To scroll to those too, such as a search
+result, pass `revealSelected`. It follows the row by `itemKey`, so rows
+that arrive above it do not pull the list back.
 
 ## Props
 
@@ -84,46 +86,18 @@ for a row nobody can see.
 | `label`                | `string`                              | `'List'`  | The list's accessible name.                                                                           |
 | `description`          | `string`                              | none      | Said after the name when the list takes focus: what its keys do, where it has keys beyond its arrows. |
 | `flush`                | `boolean`                             | `false`   | Drawn as part of the surface it sits in: no border, no background, square corners. Read once.         |
+| `hover`                | `boolean`                             | `false`   | Rows light up under the pointer, so the row a click will choose is plain. Read once.                  |
 | `ref`                  | `UiNodeRef`                           | none      | Receives the node that is the list, for focusing it or reading where it is scrolled to.               |
 
-Every prop takes a plain value or an Observable of one, and the layout
-props on [the library page](/components/) apply here too. The list needs
-a definite size on the scrolling axis, from `height` or from `flex={1}`
-inside a parent that has one, for the same reason any scroll container
-does.
-
-## Controlled and uncontrolled
-
-```tsx
-// The application owns the choice, and the list draws it.
-<LazyList count={count} item={item} selectedIndex={chosen} onSelect={next => (chosen.value = next)} />
-
-// The list owns it, and reports it if asked.
-<LazyList count={count} item={item} defaultSelectedIndex={0} onSelect={remember} />
-```
-
-Which of the two applies is decided once, when the list is built, from
-whether `selectedIndex` was supplied; passing both throws an error
-naming the component.
-
-A controlled list draws the index it is handed, and `onSelect` is a
-request: if nothing writes it back, the highlight does not move. One
-thing to know about the controlled form is that writing the index from
-the application marks that row chosen and does nothing else. The list
-scrolls to a row the keyboard or a click reached, not to one the
-application wrote, and the spec beside the example proves it. To have
-it scroll to the rows the application chooses as well (a result found,
-an item shown from elsewhere), pass `revealSelected`. It follows the
-item, by `itemKey`, rather than the index: rows arriving above a chosen
-one that the reader scrolled away from do not pull the list back to it.
+Every prop takes a plain value or an Observable of one. The layout props
+on [the components overview](/components/) apply too, and the full list
+is in the [API reference](/reference/api).
 
 ## Keyboard
 
-The list is one tab stop. Focus lands on the list itself and the focus
-ring is drawn on it; the rows are not focusable, and which one is chosen
-is said by its own selection colour. Selection follows focus, so there
-is no second active row to keep in step, and no roving focus over rows
-that may not be mounted. A chosen row out of view is scrolled into view.
+The list is one tab stop. Focus stays on the list, and the chosen row
+is shown by its selection colour and scrolled into view. Selection
+follows focus, so there is no second active row to keep in step.
 
 | Key          | What it does                           |
 | ------------ | -------------------------------------- |
@@ -135,18 +109,12 @@ that may not be mounted. A chosen row out of view is scrolled into view.
 | End          | The last row                           |
 | Enter, Space | Calls `onActivate` with the chosen row |
 
-A page is ten rows rather than a viewport's worth, because rows are of
-unknown height until they are mounted and a viewport's worth of them is
-not a number the list can know for the part of the data it has never
-seen. Every key clamps: a step past the end is the end, never the start.
-In an empty list there is no row to step to, so every key leaves the
-choice where it was and reports nothing: Home does not report row 0.
+A page is ten rows, because the height of rows the list has not mounted
+is not known. Every key stops at the ends rather than wrapping, and in
+an empty list no key reports anything. Keys the list does not use, Tab
+among them, go on to the application.
 
-A key that is bound is consumed; a key that is not is left for whatever
-is listening above, which is what keeps Tab, and an application's own
-shortcuts, working while the list has focus.
-
-## Semantics
+## What a screen reader hears
 
 | What       | Value                                            |
 | ---------- | ------------------------------------------------ |
@@ -157,41 +125,27 @@ shortcuts, working while the list has focus.
 | Size       | `setSize`, the real `count`                      |
 | Chosen row | the `selected` state, on that row                |
 
-`posInSet` and `setSize` are the real ones, which is the point. A
-mounted row is row 4,213 of 100,000 and says so; reporting its place
-among the dozen rows that happen to exist would tell a screen reader
-that a list of a hundred thousand rows has twelve, which is the one
-thing virtualization must not be allowed to say.
-
-A row carries no `label` of its own, so its accessible name is the text
-`item` drew in it. Give a row that draws no text something to be named
+A mounted row says it is row 4,213 of 100,000, not its place among the
+dozen mounted rows. A row has no `label` of its own: its name is the
+text `item` drew, so give a row that draws no text something to be named
 by.
 
-## What this page has checked
+## At a small width, and the limits
 
-The behaviour above is asserted by the spec beside the example, which
-drives the real runtime with a fake canvas: that a list of a hundred
-thousand rows mounts fewer than twenty of them while every one reports
-the real count, that a new `revision` redraws the mounted rows in place
-without moving the list, that a changed `count` is followed, that every
-key in the table above moves the choice and that End scrolls to a row
-that did not exist, and that an index the application writes itself does
-not scroll.
+The list is as wide as its parent. Let the widest text in a row shrink,
+with `minWidth={0}` and an ellipsis, as the customer name does in the
+example, and the rows fit 340 pixels.
 
-The example above was also driven by hand in Chrome on Linux: Newest
-first redrew the mounted rows where they were, 25 rows shortened the
-list and brought the offset back into range with it, and End scrolled to
-row 99,999 and chose it. That was Canvas2D, which is what a reader sees
-here unless they asked for the other renderer, and Chrome is the extent
-of what any of it has been opened in.
+The list chooses one row at a time, and has no scroll offset prop: the
+reader moves it, or the keyboard through the choice.
 
-The list chooses one row at a time, and it has no scroll offset prop of
-its own: what moves it is the reader, or the keyboard through the
-choice.
+## When to use something else
+
+- Rows with fields to line up and sort: [DataTable](/components/data-table).
+- Rows that nest: [Tree](/components/tree).
+- A short list that never needs windowing: a `column` with
+  [`Each`](/guide/lists-and-conditionals).
 
 ## Next
 
-[DataTable](/components/data-table) is this list with columns and a
-sticky header, [Tree](/components/tree) is it with branches, and
-[overflow and scrolling](/layout/overflow-and-scrolling) is what all
-three scroll with.
+[Chart](/components/chart) draws Juniper's monthly sales over time.

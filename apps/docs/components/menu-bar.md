@@ -1,131 +1,39 @@
 ---
-description: 'MenuBar: titles along a strip, focus that stays on the bar while a panel is open, and the reason that is not Menu.'
+description: 'MenuBar: titles along a strip, one panel open at a time, arrows that walk between menus, and the keys that reach the bar from anywhere.'
 ---
 
 # MenuBar
 
-Titles along a strip, one panel open at a time, and the arrows walking
-between them. The bar an application puts at the top of a window when
-its commands outgrow a toolbar.
-
-It is a peer of [Menu](/components/menu) rather than a mode on it, and
-the difference is where the keyboard lives. `Menu` traps focus inside
-its panel, which is right for a popup opened by a button and wrong for
-a bar: with focus in the panel, ArrowLeft has nowhere to go, and
-walking to the menu next door with the arrows is most of what makes a
-bar a bar. So this keeps focus on the strip and draws the open menu as
-an overlay that does not take the keyboard.
-
-Reach for `Menu` when something opens a list beside itself. Reach for
-this when a window has a permanent row of them.
+`MenuBar` is the row of menus across the top of a window: titles along a strip, one panel open at a time, and the arrows walking between them. Use it when an application's commands outgrow a toolbar.
 
 <LiveExample id="menubar" height="300" />
 
 <<< @/src/examples/MenuBarExample.tsx#menu-bar
 
-## Naming the command type in JSX
+Tab to the bar and press Down: the Order menu opens. Right closes it and opens View. Choose "Mark as packed" and the first order changes; open Order again and the arrows step over it, because it no longer applies. The View menu holds two settings with ticks.
 
-`MenuBar` is generic over what a command is. In JSX, write the type
-with an instantiation expression first, `const CommandBar =
-MenuBar<Command>`, and use `<CommandBar ... />`. Written inline,
-`<MenuBar<Command> ... />` types the command as `unknown`: TypeScript
-hands a JSX library the component without its type argument, so the
-attributes are computed from the uninstantiated function and every
-callback that takes a `Command` is refused. `createComponent(MenuBar<Command>, ...)`,
-as above, is the same instantiation expression.
+## Why it is not Menu
 
-## One tab stop, not one per menu
+[Menu](/components/menu) traps focus in its panel. That is right for a popup and wrong for a bar: with focus in the panel, Left and Right have nowhere to go. `MenuBar` keeps focus on the strip and draws the open panel as an overlay that does not take the keyboard.
 
-A bar is a single stop with a roving highlight inside it, so Tab past
-it costs one press however many menus it grows. That is `tabStop` and
-`focusable` doing their two different jobs: the strip is focusable and
-the titles are not stops of their own.
+The bar is one tab stop with a roving highlight inside it, so Tab past it costs one press however many menus it has. While a key put focus there, the title under the highlight draws its own focus ring, so Left and Right visibly move along a closed bar.
 
-Because the highlight lives in the bar's state rather than on a node,
-the runtime's focus ring can only go round the whole strip; it cannot
-say which title the arrows are on. So the title draws that itself, a
-ring in the focus ring's colour inside its own box, while the bar has
-focus a key put there. Left and Right then visibly move along a closed
-bar. A click on a title is not a reason to mark it, as it is not a
-reason to draw a ring.
+## Commands of your own type
 
-Left and Right move toward the arrow pressed. Under
-`textDirection="rtl"` the titles run from the right, so Left is the next
-menu and Right the one before, on a closed bar and an open one alike.
+`MenuBar` is generic over what a command is, so your own identifiers go in without a cast and come back out of `onChoose`. In JSX, name the type first, as the example does:
 
-## Props
+```tsx
+const OrderBar = MenuBar<Command>;
+<OrderBar menus={MENUS} labelOf={command => LABELS[command]} onChoose={run} />;
+```
 
-| Prop            | What it is                                                                             |
-| --------------- | -------------------------------------------------------------------------------------- |
-| `menus`         | The menus, left to right. Each has a `label`, an optional `mnemonic` and its `entries` |
-| `labelOf`       | What a command is called, which a row shows and type-ahead matches                     |
-| `enabled`       | Whether a command can be chosen right now. Omitted means all of them are               |
-| `acceleratorOf` | A command's shortcut, already written the way it should be read                        |
-| `checkedOf`     | Whether a command that is a setting is on. Undefined for a plain action                |
-| `onChoose`      | Called with the command that was chosen                                                |
-| `onDismiss`     | Called when the bar is done with the keyboard                                          |
-| `f10Key`        | Whether F10 reaches the bar from anywhere. Defaults to true                            |
-| `altKey`        | Whether Alt alone and Alt with a mnemonic do. Defaults to true, except on macOS        |
-| `barRef`        | The bar itself, for an application that focuses it some other way                      |
-| `label`         | What a screen reader calls the bar. Defaults to "Main menu"                            |
+Written inline, `<MenuBar<Command> … />` types the command as `unknown` and every callback that takes a `Command` is refused.
 
-The component is generic in the command type, so an application's own
-identifiers go in without a cast and come back out of `onChoose` as
-themselves.
+## Settings, shortcuts and submenus
 
-`acceleratorOf` hands back a string rather than a key description,
-because what a shortcut is _called_ depends on the platform and on what
-the application has decided to call its modifiers. A component that
-guessed would be wrong on somebody's machine in a way they could not
-correct.
-
-**A setting gets a tick.** `checkedOf` is for the commands that are
-switched on and off rather than done: show gridlines, or one of light,
-dark and match the system. True draws a tick, false leaves its place
-empty, and undefined says the command is a plain action. A menu with
-any setting in it keeps a column for ticks on every row, so its labels
-stay in one line. The row is a `menuitemcheckbox` with the `checked`
-state, which is what a screen reader needs to say "checked" rather than
-leave it to the tick. Like `labelOf`, it is read when the menu opens.
-
-**Choosing also dismisses.** `onChoose` is followed by `onDismiss`,
-because picking a command closes the bar and gives the keyboard back.
-That holds whichever way the command was chosen, with the keys or with
-the pointer.
-They are two different facts and an application that wires both to the
-same place will see the second overwrite the first.
-
-## The keys
-
-| Key             | With nothing open      | With a menu open                     |
-| --------------- | ---------------------- | ------------------------------------ |
-| `←` `→`         | Move along the bar     | Close this menu and open the next    |
-| `→`             |                        | On a submenu's entry: open it        |
-| `←`             |                        | In a submenu: close it               |
-| `↓`             | Open, from the top     | Next entry, wrapping                 |
-| `↑`             | Open, from the bottom  | Previous entry, wrapping             |
-| `Home` `End`    | First or last menu     | First or last entry                  |
-| `Enter` `Space` | Open                   | Choose and close, or open a submenu  |
-| `Escape`        | Give the keyboard back | Close a submenu, or close to the bar |
-| `F10`           | Give the keyboard back | Close, and give it back              |
-| `Alt` alone     | Give the keyboard back | Close, and give it back              |
-| A letter        | Open the menu it names | Jump to the entry it starts          |
-| `Tab`           | Leave the bar          | Close, and leave                     |
-
-Escape twice rather than once, and the order matters: the first closes
-the menu and leaves the bar focused, the second gives the keyboard
-back. F10 and Alt leave in one press, because somebody pressing them is
-leaving the menus rather than backing out of one. Closing straight through loses the place of anybody who opened
-the wrong menu, which is most people, most of the time.
-
-A letter that names nothing is not claimed, and neither is Tab from the
-closed bar. A bar that swallowed every key would be a bar you cannot
-get out of.
-
-## Submenus
-
-An entry can be a submenu: `{ label, submenu: entries }`, the same
-shape as a menu with `submenu` in place of `entries`.
+- **A setting gets a tick.** `checkedOf` returns true or false for a command that is switched on and off, and `undefined` for a plain action. The row is a `menuitemcheckbox` with the `checked` state.
+- **A shortcut is a string.** `acceleratorOf` returns the shortcut already written as it should be read, such as `Ctrl Z`, because what a key is called depends on the platform. It is drawn only; bind the key yourself.
+- **A submenu is an entry.** `{ label, submenu: entries }` draws `›` and opens beside its row. A submenu in which no command is enabled does not open. The command type must not be an object with a `submenu` array of its own.
 
 ```ts
 const view: MenuBarMenu<Command> = {
@@ -135,67 +43,43 @@ const view: MenuBarMenu<Command> = {
 };
 ```
 
-The entry shows `›` at its end, and opens its submenu beside it, toward
-the end of the row. Right, Enter or Space opens it with its first
-command highlighted. The pointer resting on the entry opens it with
-nothing highlighted. Left or Escape closes it and goes back to the
-entry. Right on a command in a submenu goes on to the next menu on the
-bar, as it does in a menu. A command chosen in a submenu goes to
-`onChoose`, and closes the submenu and the menu. A submenu in which no
-command is enabled is skipped and does not open. A submenu can hold
-other submenus. Give it `badge` for a tag after its label, as
-`badgeOf` gives a command one: `{ label: 'Export', badge: 'Pro',
-submenu: [...] }`.
+`labelOf`, `enabled` and `checkedOf` are read when a menu opens. Choosing a command calls `onChoose` and then `onDismiss`, because a choice also closes the bar and gives the keyboard back. They are two facts; wire them to different places.
 
-The command type must not be an object with a `submenu` array of its
-own: such an object is read as a submenu.
+## Props
 
-## Reaching the bar from anywhere
+| Prop            | What it is                                                                             |
+| --------------- | -------------------------------------------------------------------------------------- |
+| `menus`         | The menus, left to right. Each has a `label`, an optional `mnemonic` and its `entries` |
+| `labelOf`       | What a command is called, which a row shows and type-ahead matches                     |
+| `enabled`       | Whether a command can be chosen now. Omitted means all of them can                     |
+| `acceleratorOf` | A command's shortcut, written the way it should be read                                |
+| `checkedOf`     | Whether a setting is on. `undefined` for a plain action                                |
+| `badgeOf`       | A short tag after a command's label                                                    |
+| `onChoose`      | Called with the command that was chosen                                                |
+| `onDismiss`     | Called when the bar gives the keyboard back                                            |
+| `f10Key`        | Whether F10 reaches the bar from anywhere. Defaults to true                            |
+| `altKey`        | Whether Alt alone and Alt with a mnemonic do. Defaults to true, except on macOS        |
+| `barRef`        | The bar itself, for an application that focuses it some other way                      |
+| `label`         | What a screen reader calls the bar. Defaults to "Main menu"                            |
 
-A bar that can only be reached by tabbing to it is a bar at the far end
-of every form on the page. So three keys reach it from wherever focus
-is, the way they do in a Windows application:
+## Behaviour
 
-| Key, with focus elsewhere | What it does                                     |
-| ------------------------- | ------------------------------------------------ |
-| `F10`                     | Focus the bar, on the title it was last left on  |
-| `Alt`, pressed alone      | The same                                         |
-| `Alt` and a mnemonic      | Focus the bar and open the menu the letter names |
+| Key             | With nothing open      | With a menu open                     |
+| --------------- | ---------------------- | ------------------------------------ |
+| `←` `→`         | Move along the bar     | Close this menu and open the next    |
+| `↓`             | Open, from the top     | Next entry, wrapping                 |
+| `↑`             | Open, from the bottom  | Previous entry, wrapping             |
+| `Home` `End`    | First or last menu     | First or last entry                  |
+| `Enter` `Space` | Open                   | Choose and close, or open a submenu  |
+| `Escape`        | Give the keyboard back | Close a submenu, or close to the bar |
+| `F10`, `Alt`    | Give the keyboard back | Close, and give it back              |
+| A letter        | Open the menu it names | Jump to the entry it starts          |
+| `Tab`           | Leave the bar          | Close, and leave                     |
 
-Leaving puts focus back where it was. F10 or Alt again, Escape on the
-closed bar, or choosing a command all return it to the control that had
-it before, and to nothing if nothing did. Focus that left the bar some
-other way, by Tab or by a click, stays where it went.
+In a submenu, Right on an entry opens it and Left closes it. Under `textDirection="rtl"` the titles run from the right, so Left is the next menu.
 
-**Alone means alone.** Alt counts only when nothing came between its
-press and its release. Alt and Left, or Alt held through a click, are
-chords and leave the bar alone as Alt comes up. Shift+F10 is a context
-menu's key and is not taken either.
-
-**The page has first say.** The keys are heard at the root after the
-focused control and everything above it, as an application's shortcuts
-are, and taken only when the bar acted on them. A control that binds
-F10 or an Alt chord itself keeps it, and a modal dialog's focus trap
-keeps the bar behind it out of reach.
-
-**Turning them off.** `f10Key: false` and `altKey: false` leave those
-keys to the application: a debugger that steps with F10, or an editor
-whose Alt chords mean something else. A page with more than one bar
-should leave them on for one only, since the first bar to hear a key
-takes it.
-
-**On macOS, Alt is off by default.** There is no such convention on a
-Mac: the menus live in the system's bar, and Option and a letter is
-how somebody types "ø". The default follows the platform the runtime
-reports, and `altKey: true` turns it on anyway. F10 is on everywhere.
-
-**In a render worker, claim the keys on the main thread too.** The
-browser has defaults of its own for these keys: F10 and a lone Alt open
-a Windows browser's menu, and Alt and a letter opens one of its menus
-by that letter. A bar in a worker hears a key a message after the
-browser has acted on it, so its claim comes too late to stop it. Tell
-the shell which keys are the application's, and it cancels the
-browser's default on the spot, for the press and the release alike:
+- **From anywhere:** F10, or Alt pressed alone, focuses the bar on the title it was last left on. Alt with a mnemonic opens that menu. Leaving the bar returns focus to the control that had it. Alt counts only when nothing came between its press and release, and these keys are taken only when the page did not use them first. Turn them off with `f10Key={false}` or `altKey={false}`, for example for a debugger that steps with F10.
+- **In a render worker:** the browser acts on F10 and Alt before the worker hears them. Pass `interceptKey` to `createApp`, so the main thread cancels the browser's default for those keys:
 
 ```ts
 createApp({
@@ -204,39 +88,17 @@ createApp({
 });
 ```
 
-An app on the main thread needs none of this: there, the bar's claim
-cancels the default directly.
+- **Pointer:** hovering a row moves the same highlight the arrows move, and disabled entries are skipped by both. With a menu open, moving along the bar opens the menu under the pointer.
+- **Screen reader:** the bar is a `menubar` named by `label`; the panel is a `menu` of `menuitem` and `menuitemcheckbox` rows.
+- **Small width:** a panel gets the room under its title and no more. A menu longer than the window scrolls inside its frame, and the keys keep the highlighted row in view.
 
-## One highlight, not two
+`menuBarStep` is the keyboard state machine underneath, exported on its own: a state and a key in, the next state out. Use it when you draw a bar of your own.
 
-Hovering a row moves the _same_ highlight the arrows move. A menu with
-a keyboard highlight on one row and a hover highlight on another cannot
-say what Enter will do. Disabled entries are skipped by both, on the
-rule the whole model follows: the highlight only ever rests where Enter
-would work.
+## When to use something else
 
-With a menu already open, moving the pointer along the bar opens the
-one underneath it. Without that, a bar is something you have to click
-four times to read.
+- For one menu opened by a button or a right-click, use [Menu](/components/menu).
+- For a few actions that should always be visible, use a [Toolbar](/components/toolbar).
 
-## A menu longer than the window
+## Next
 
-A panel is given the room under its title and no more. A menu with
-thirty commands in a short window is cut at the window's edge, and its
-rows scroll inside the frame, which holds still. The wheel scrolls it;
-the keys keep the highlighted row in view as they walk past the edge,
-including the last row that ArrowUp on the bar opens on. Hovering does
-not scroll: a row half under the edge that the pointer brushes does not
-pull the list out from under it.
-
-## The keyboard without the chrome
-
-`menuBarStep` is the state machine underneath, exported on its own. It
-takes a state and a key and returns the next state, plus what the key
-chose and whether the bar is done with the keyboard, and it returns
-`null` for a key it does not claim.
-
-Reach for it when you are drawing your own bar and want the traversal
-that everybody gets wrong exactly once. It holds no state and touches
-nothing, which is what lets every rule in the table above be a line in
-a spec rather than a click in a browser.
+[ContextMenus](/components/context-menus) opens a menu where the reader right-clicks, and puts back the menus a browser opens over fields and text.

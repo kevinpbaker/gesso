@@ -1,108 +1,106 @@
 ---
-description: 'ProgressBar: determinate and indeterminate progress in one control, its range, and the value it reports.'
+description: 'ProgressBar: show how far along work is, or that it is going on when it cannot say, with its range, props and the value it reports.'
 ---
 
 # ProgressBar
 
-How far along something is, or that it is going at all. Reach for it
-when the work has a size: bytes uploaded, rows imported, steps of a
-wizard finished. When it does not, this component still has an answer,
-and it is the same component with no value; a [spinner](/components/spinner)
-is the smaller version of that answer for a control that has to sit
-inside a row of text.
+`ProgressBar` shows how far along work is: orders packed, photos
+uploaded, rows imported. Give it a `value` and it fills. Give it no
+value and it sweeps, for work that has started but cannot say its size
+yet. Both are one component because a screen reader hears one control:
+a `progressbar`, with a value or without one.
 
-Determinate and indeterminate are one component because they are one
-control to a screen reader: the same `progressbar` role, with the value
-present or absent.
-
-<LiveExample id="progressbar" height="320" />
+<LiveExample id="progressbar" height="300" />
 
 <<< @/src/examples/ProgressBarExample.tsx#progress
 
-## Props
+Press "Pack next order" and the bar fills by one sixth; a screen reader
+hears "3 of 6" against the range, not a fraction. The stock import has
+no value yet, so its bar sweeps.
 
-| Prop        | Type     | Default      | What it does                                                   |
-| ----------- | -------- | ------------ | -------------------------------------------------------------- |
-| `value`     | `number` | none         | The work done so far. Omitting it makes the bar indeterminate. |
-| `min`       | `number` | `0`          | The bottom of the range the value is measured against.         |
-| `max`       | `number` | `1`          | The top of it.                                                 |
-| `label`     | `string` | `'Progress'` | What a screen reader reads.                                    |
-| `thickness` | `number` | `6`          | The height of the track, and the radius of both its ends.      |
+## The props that matter
 
-The bar has no width of its own: it fills what it is given, so pass a
-`width` or a `flex`. The rest of the layout props on
-[the library page](/components/) apply.
+| Prop        | Type     | Default      | What it does                                                    |
+| ----------- | -------- | ------------ | --------------------------------------------------------------- |
+| `value`     | `number` | none         | The work done so far. With no value, the bar sweeps.            |
+| `min`       | `number` | `0`          | The bottom of the range.                                        |
+| `max`       | `number` | `1`          | The top of the range.                                           |
+| `label`     | `string` | `'Progress'` | What a screen reader hears. Name the work.                      |
+| `thickness` | `number` | `6`          | The height of the track, and the radius of its ends. Read once. |
 
-`rootModifiers` reaches the track, which is the element the bar is, so
-a `sharedElement` or a `motion` can be put on one without wrapping it
-in a box of its own.
+`ProgressBar` also takes the [shared layout props](/components/#layout-is-yours)
+and `rootModifiers`, which reach the track. The bar has no width of its
+own, so give it a `width` or a `flex`.
 
 There are no colour props. The track is `controlBackground` and the
 fill is `controlAccent`, so a theme restyles every bar at once.
 
-## The value, and the range
+## The value and the range
 
-`value`, `min` and `max` are all bindings, and what a screen reader is
-told is the value as it stands rather than a fraction worked out from
-it. `Disk used` in the example reports 34 of 120, which is what the
-number means; a bar that reported 0.283 instead would have thrown away
-the units on the way.
+`value`, `min` and `max` follow a bound value. Use the range the work
+has: six orders is `max={6}`, a 24 MB upload is `max={24}`. What a
+screen reader hears is the value as it stands, with its units intact.
 
 The fill is clamped to the track, because a fill wider than its track
-would be a lie about the picture. The reported value is not clamped,
-because that would be a lie about the number.
+would be a false picture. The reported value is not clamped, because
+that would be a false number.
 
-Whether a bar is determinate follows `value` as it comes and goes.
-A task usually starts before its size is known, an upload before the
-length header or a job before its first count, so a bar bound to a
-value that is `undefined` at first sweeps until a number arrives and
-then fills, and goes back to sweeping, from the start of the track, if
-the number goes away again. A change to `min` or `max` alone moves the
-fill too, so a bar whose range grows under an unchanged value shows it.
+Whether the bar sweeps or fills follows `value` as it comes and goes.
+Work often starts before its size is known, so bind the bar to a value
+that is `undefined` at first: it sweeps until a number arrives, then
+fills. If the value goes back to `undefined`, the bar sweeps again from
+the start of the track.
 
-The fill grows from where the track starts, which is the right edge under a
-right-to-left reading: progress fills the way the line reads.
+Under a right-to-left reading the fill grows from the right, the way
+the line reads.
 
-## Indeterminate
+## Behaviour
 
-While there is no `value`, a sliver sweeps the track and the record says `busy`
-with no value at all. It sweeps in twenty-four positions 90 ms apart,
-which is the same shape the [spinner](/components/spinner) uses and
-costs the same: one property written eleven times a second rather than
-one written on every frame. The sliver's position is a percentage of
-the track, so the sweep follows the bar when the bar is resized, and
-the spec beside the example measures both of those.
+### What a screen reader hears
 
-It keeps sweeping under reduced motion, for the reason a spinner keeps
-turning: a still indeterminate bar states that nothing is happening.
+| What   | With a value             | With no value |
+| ------ | ------------------------ | ------------- |
+| Role   | `progressbar`            | `progressbar` |
+| Name   | `label`                  | `label`       |
+| Value  | `value`, `min` and `max` | None          |
+| States | None                     | `busy`        |
 
-## Keyboard
+A bar with no value reports no value, not zero. Zero is a different
+claim: a reader told "0 per cent" hears that nothing has happened yet.
+The value goes to assistive technology as it changes, so a bar moved
+from anywhere in the app stays current without a rebuild.
 
-None. A progress bar reports and does not take input. A control that
-lets the reader choose a value in a range is a
-[slider](/components/slider), which looks similar and is a different
-thing entirely.
+### Keyboard and focus
 
-## Semantics
+A progress bar reports and takes no input. It is not a tab stop. A
+control where the reader chooses a value in a range is a
+[Slider](/components/slider).
 
-| What   | Value                                                                   |
-| ------ | ----------------------------------------------------------------------- |
-| Role   | `progressbar`, on the track                                             |
-| Name   | `label`, which is `Progress` when none was given                        |
-| Value  | `value`, `min` and `max` while determinate; none of the three otherwise |
-| States | `busy` while indeterminate, and nothing while determinate               |
+### Motion
 
-An indeterminate bar omits its value rather than reporting zero. That
-is ARIA's rule and it is the right one: zero is a stronger and
-different claim than unknown, and a reader told "0 per cent" hears that
-nothing has happened yet.
+The sweep is 24 steps of 90 ms on the frame clock, as a fraction of the
+track, so it follows the bar when the bar is resized. It stops when the
+bar gets a value or leaves the tree.
 
-The value arrives as it changes rather than being read once, so a bar
-the application moves from elsewhere updates what an assistive
-technology sees without anything re-rendering.
+The sweep goes on under reduced motion, for the reason a
+[Spinner](/components/spinner) keeps turning: a still bar says that
+nothing is happening.
+
+### At a small width
+
+The bar is as wide as its region and has no text of its own. Put the
+label and the count above it, as the example does, so the count never
+has to fit inside the fill.
+
+## When to use something else
+
+- No size and no room for a bar, such as beside a line of text:
+  [Spinner](/components/spinner).
+- An amount inside a known range that is not work being done, such as
+  seats booked or stock left: [Meter](/components/meter).
+- The reader chooses the value: [Slider](/components/slider).
 
 ## Next
 
-[Spinner](/components/spinner) is the small indeterminate one, and
-[Slider](/components/slider) is what to reach for when the reader is
-choosing the value rather than watching it.
+[Meter](/components/meter) shows an amount inside a range, such as
+seats booked in a class.
