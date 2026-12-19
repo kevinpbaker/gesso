@@ -1,34 +1,46 @@
 ---
-description: The seven phases of a Gesso frame, and reading the profiler strip that shows where they went.
+description: The seven phases of a Gesso frame, reading the frame profiler, and turning a frame cost into a test that fails.
 ---
 
 # Frames and phases
 
-A Gesso frame runs seven phases, in this order, and every one of them
-reports what it cost:
+A Gesso frame runs seven phases in a fixed order, and each frame reports
+what each phase cost. This page tells you how to read those numbers,
+in the profiler strip and in `FrameMetrics`, and how to turn a cost you
+care about into a test.
 
 | Phase         | What runs                                                            |
 | ------------- | -------------------------------------------------------------------- |
-| `ticks`       | Active animations advance                                            |
+| `ticks`       | Running animations advance                                           |
 | `patches`     | Channel replicas apply what arrived from a data worker               |
-| `environment` | Scoped values that changed are propagated                            |
-| `virtualize`  | Lazy windows decide which rows are mounted                           |
-| `layout`      | Measure and place, from the relayout roots                           |
+| `environment` | Scoped values that changed reach the nodes below them                |
+| `virtualize`  | Lazy lists decide which rows are mounted                             |
+| `layout`      | Measure and place, from the nodes that changed                       |
 | `semantics`   | The semantics tree is rebuilt and diffed, when a mirror is listening |
 | `render`      | The scene is drawn                                                   |
 
-The first four run before the frame's dirty set is snapshotted; the
-last three run against the snapshot.
+The first four run before the frame collects what changed. The last
+three run against that set.
 
-**A phase reading of zero means that phase never had work to do.** That
-is the single most useful thing about the breakdown, and it is why the
-numbers are not smoothed: an idle application really does report
-`ticks 0.00`, and an application that does not report zero there has an
-animation running that nobody asked for.
+**A phase that reads zero had no work.** The numbers are not smoothed,
+so an idle app reports `ticks 0`, and an app that does not has an
+animation running.
+
+## No change, no frame
+
+A frame runs only when something changed. An app that is waiting for
+the person draws nothing and costs nothing, so the frame rate of a quiet
+app is zero, not 60. When a frame does run, only the changed nodes are
+measured again. This review queue has forty rows, and checking one
+changes one row:
+
+<<< @/src/examples/FrameBudgetExample.tsx#list
 
 ## The profiler
 
-`mountFrameProfiler(host)`, fed every frame, shown behind a toggle:
+`mountFrameProfiler(host)` draws the last 180 frames, about three
+seconds, as a strip of stacked bars. Feed it each frame's metrics; see
+[devtools](/tooling/devtools) for the setup.
 
 ```ts
 const profiler = mountFrameProfiler(host);
@@ -39,56 +51,75 @@ const app = createApp({
 profiler.setVisible(true);
 ```
 
-It draws a strip of stacked bars, one per frame, over the last three
-seconds, with a line across it where the 60 Hz budget is. Three things
-are shapes rather than numbers, and this is what the strip is for:
+A strip shows three things that an average hides:
 
-- **A stall.** One 40 ms frame in a hundred disappears into a mean and
-  is obvious as a spike.
-- **A phase that only wakes sometimes.** `patches` and `environment`
-  run on a minority of frames, so a running average reports them idle
-  on exactly the frames where they were the whole cost. The legend
-  keeps the worst of each phase over the window instead, and drops any
-  phase that never ran.
-- **A change.** A render that got more expensive when a route changed
-  is a step in the strip and nothing at all in an average.
+- **A stall.** One 40 ms frame in a hundred is lost in a mean and is a
+  spike in the strip.
+- **A phase that wakes only sometimes.** `patches` and `environment`
+  run on few frames, so an average calls them idle on the frames where
+  they were the whole cost. The legend keeps each phase's worst value
+  over the window and leaves out a phase that never ran.
+- **A change.** A render that grew when a route changed is a step in
+  the strip.
 
-The scale follows the worst frame in view rather than the budget: a
-strip of 40 ms frames pinned to a 16.7 ms ceiling is all full-height
-bars and no shape. Where the budget line sits is itself the reading.
+The line across the strip is the 60 Hz budget, 16.7 ms. The scale
+follows the worst frame in view, so the height of that line is part of
+the reading: low on the strip means frames well over budget.
 
 ## The numbers beside it
 
-- `fps` is derived from the gaps between frames, on the timestamps the
-  frames carry, not from a clock on the thread the panel runs on.
-  Across a worker boundary the messages queue behind a blocked main
-  thread and arrive together, so a profiler that timed its own arrivals
-  would report the shell's health rather than the application's.
-- `gap` is the worst of those gaps, which is the honest measure of a
-  stall.
-- `input` is the worst input latency: from the moment the shell
-  received an event to the moment the frame answering it finished.
+| Readout | What it is                                                                       |
+| ------- | -------------------------------------------------------------------------------- |
+| `fps`   | From the gaps between the frames' own timestamps, not a clock on the main thread |
+| `frame` | The mean frame duration in the window                                            |
+| `worst` | The longest frame                                                                |
+| `gap`   | The longest gap between two frames: the measure of a stall                       |
+| `input` | The longest wait from the shell receiving an event to the frame that answered it |
+| `peak`  | The top of the strip's scale                                                     |
 
-`gap` and `input` are a pair worth watching together, because they are
-what the thread model is for. Blocking the main thread moves one of
-them and not the other: the render worker keeps drawing at its own
-cadence while input, which has to come through the shell, waits.
+Read `gap` and `input` together. They tell the threads apart: a blocked
+main thread delays input, which comes through the shell, while the
+render worker keeps an even `gap`.
 
-## What it does not do
+The same values are on each `FrameMetrics`: `durationMs`, `phases`,
+`measured` (nodes the layout phase measured), `layoutPasses`, `at` (when
+the frame finished, on the render thread's clock) and `inputLatencyMs`.
+In a worker app, a component can read them through `FrameService`, as
+[the renderer page](/rendering/canvas2d-and-webgpu) does.
 
-- **No GPU stage split.** `FrameMetrics.gpu` breaks the WebGPU render
-  phase into prepare, upload and encode, and the strip shows `render`
-  as one band.
-- **No stack sampling.** It tells you which phase, not which function.
-  For that, the browser's own profiler is still the tool, and a render
-  worker shows up in it as a thread of its own.
-- **No history beyond the window.** Nothing is recorded to a file, and
-  there is no way to freeze the strip and read one frame out of it.
+## The semantics phase
+
+`semantics` costs nothing while no mirror listens. A changed label
+marks the tree stale, and the tree is built when something asks for it.
+With the mirror on, a frame that only moved boxes sends positions and
+does not rebuild the tree. If `semantics` is large on frames where
+nothing was renamed, look for a bound label that changes every frame.
 
 ## Budgets, rather than watching
 
-For anything you want to stay true, assert it. `LayoutEngine.budget.spec`
-lays out a 10,502-node tree and asserts counts from `engine.stats`: a
-text change deep in the tree measures 3 nodes and places 4, and a
-scroll-only frame measures nothing. A number in a strip is a number
-somebody has to look at; a number in a spec fails a build.
+A number in a strip needs someone to look at it. A number in a spec
+fails the build. `renderTest` records every frame's metrics in
+`ui.frames`, so a test can hold the review queue to its cost:
+
+<<< @/src/examples/FrameBudgetExample.spec.ts#budget
+
+The first test checks one row and asserts that the frames it caused
+measured fewer than 20 nodes and applied no patches. The second asserts
+that a frame with nothing to do is not drawn.
+
+## Limits
+
+- **No GPU stage split in the strip.** `FrameMetrics.gpu` splits the
+  WebGPU render phase into its stages; the strip shows `render` as one
+  band.
+- **No stack sampling.** It tells you which phase, not which function.
+  Use the browser's profiler for that: a render worker is a thread of
+  its own there, and the panel's **Marks** toggle names each phase in
+  the recording.
+- **No history beyond the window.** Nothing is saved, and you cannot
+  freeze the strip to read one frame.
+
+## Next
+
+[The action log](/tooling/the-action-log): what crossed each channel,
+and what the screen showed at each step.

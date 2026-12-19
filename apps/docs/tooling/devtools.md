@@ -1,97 +1,82 @@
 ---
-description: What gesso-devtools gives you, how each tool is mounted, and why they are DOM over the canvas rather than drawn inside it.
+description: Turn on the tools in gesso-devtools (the error overlay, the node inspector, the frame profiler, the action log and the devtools panel) and keep them out of a production build.
 ---
 
 # Devtools
 
-A canvas application is opaque to the browser. The elements panel shows
-one `<canvas>`, breakpoints land in a worker whose console the page
-cannot read, and an exception leaves the last good frame on screen
-looking like nothing happened. `gesso-devtools` is four tools that
-answer the questions the browser's own would have answered, and a fifth
-that puts the answers where a developer already looks.
+A canvas app hides from the browser's own tools. The elements panel
+shows one `<canvas>`, a render worker's console is not the page's, and
+an exception can leave the last good frame on screen as if nothing
+happened. `gesso-devtools` answers the questions the browser's tools
+would have answered.
 
-| Tool           | The question it answers                                                                          |
-| -------------- | ------------------------------------------------------------------------------------------------ |
-| Error overlay  | What threw, where, and what it cost the running application                                      |
-| Node inspector | What is this thing under the pointer, and who decided its values                                 |
-| Frame profiler | Where did the last three seconds of frames go                                                    |
-| Action log     | What has this application done, and what did the screen look like then                           |
-| Devtools panel | All of it, in a Chrome devtools tab or a pane: [the devtools panel](/tooling/the-devtools-panel) |
+| Tool           | The question it answers                                            | Page                                                        |
+| -------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Error overlay  | What threw, where, and what it cost the running app                | [Errors and the overlay](/structure/errors-and-the-overlay) |
+| Node inspector | What is under the pointer, and who decided each of its values      | [Inspecting a node](/tooling/inspecting-a-node)             |
+| Frame profiler | Where the last three seconds of frames went                        | [Frames and phases](/tooling/frames-and-phases)             |
+| Action log     | What crossed each channel, and what the screen showed at each step | [The action log](/tooling/the-action-log)                   |
+| Devtools panel | All of it, plus the node tree, in a Chrome devtools tab or a pane  | [The devtools panel](/tooling/the-devtools-panel)           |
 
-## They are DOM, over the canvas
+## Turn them on
 
-Every one of the four is an element in a shadow root, appended to the
-element the application was mounted into. None of them is drawn into
-the scene. The panel is the exception, and it is outside the page
-altogether.
-
-That is deliberate, and the reason is the same in all four cases: a
-panel drawn inside the scene would be part of the scene it is
-describing. It would take part in layout, it would appear in the
-inspector's own heatmap, and its own repaints would show up in the
-profiler as work the application did. Keeping them outside the canvas
-keeps the measurement honest.
-
-They also mount over the app's element rather than the viewport,
-because a Gesso application is not necessarily the whole page. This
-site embeds several on one page.
-
-## Turning them on
-
-They are ordinary functions that take the host element. Nothing in the
-framework knows they exist, and an application that never calls them
-does not include them.
+Each tool is a function that takes the element the app is mounted in.
+Nothing in the framework knows the tools exist, so an app that never
+calls them does not include them.
 
 <<< @/src/examples/DevtoolsSetup.ts#panels
 
-Each returns a handle with `dispose()`, and each is fed from the
-application it is watching:
+Each returns a handle with `dispose()`, and each is fed from the app it
+watches:
 
 <<< @/src/examples/DevtoolsSetup.ts#app
 
-The inspector and the profiler are read, not operated, so they take no
-pointer events at all: the person is hovering the canvas underneath and
-a panel that swallowed the pointer would erase the thing it exists to
-show. The action log is the exception, because clicking a step is how
-you use it.
+The report, the frame metrics and the errors are built in the render
+worker and cross to the page as plain data. The panels show or hide
+from code:
 
 <<< @/src/examples/DevtoolsSetup.ts#toggles
 
-## The error overlay
+`app.setInspector(true)` also turns on the layout engine's measure
+trace, which the inspector draws as a heatmap, so leave it off when you
+are not looking.
 
-The one to wire first, and the only one that is useful without being
-switched on. A worker's uncaught exception reaches nothing by default:
-the frame that threw was armed by a timer, so there is no message
-handler to catch it, and the console it lands in belongs to a thread
-the page cannot read.
+## Wire the error overlay first
+
+The overlay is the one tool that is useful without being switched on.
+A worker's uncaught exception reaches nothing by default: the frame
+that threw was started by a timer, so no message handler catches it,
+and it lands in a console the page does not show.
 
 <<< @/src/examples/DevtoolsSetup.ts#overlay
 
-`report` has the exact shape `createApp` wants for `onError`, which is
-why it is passed by reference above. `captureWindowErrors()` adds the
-main thread's own uncaught errors, and returns the function that
-detaches them again.
+`errors.report` has the shape `createApp` wants for `onError`.
+`captureWindowErrors()` adds the main thread's own uncaught errors and
+returns the function that stops it. With
+[the Vite plugin](/tooling/vite-plugin) you need neither line: it wires
+the overlay in the dev server for you.
 
-Every error the worker reports carries one of the
-[six sources](/reference/render-worker-protocol#the-six-error-sources):
-`message`, `frame`, `uncaught`, `renderer`, `channel` or `listener`. The
-overlay labels each error with its source and says under the message what
-that source costs the running application. It adds one label of its own,
-`main thread`, for an error that `captureWindowErrors()` caught on the
-host page, outside any Gesso code.
+## They are DOM, over the canvas
 
-Stacks are mapped through the source maps the overlay decodes itself,
-and the failing line is quoted with a caret under the column.
+The overlay, the inspector, the profiler and the action log are each an
+element in a shadow root, added to the element the app is mounted in.
+None is drawn into the scene. A panel drawn in the scene would take
+part in layout, show up in the inspector's own heatmap, and add its own
+repaints to the profiler, so the tools would measure themselves.
 
-## In a production build
+They sit over the app's element, not the viewport, because a Gesso app
+need not be the whole page: this site has several on one page.
 
-Do not ship them. They are development tooling: the profiler keeps a
-few seconds of frames, the action log keeps every command and patch,
-and the inspector turns on the layout engine's measure trace, which the
-engine otherwise does not pay for.
+The inspector and the profiler take no pointer events. You hover the
+canvas under them, and a panel that took the pointer would hide what it
+exists to show. The action log takes clicks, because clicking a step is
+how you use it. The devtools panel is outside the page altogether.
 
-The honest arrangement is the one every bundler already supports:
+## Keep them out of a production build
+
+The profiler keeps a few seconds of frames, the action log keeps the
+last 200 commands and their patches, and the inspector turns on a trace the layout engine
+otherwise skips. Load them only in development:
 
 ```ts
 if (import.meta.env.DEV) {
@@ -100,21 +85,20 @@ if (import.meta.env.DEV) {
 }
 ```
 
-A dynamic import inside a `DEV` branch leaves the package out of the
-production bundle entirely, and it is what
-[`gesso-vite-plugin`](/tooling/vite-plugin) emits for the overlay if
-you let it. What a shipped build should do with the reports instead is
-[reporting errors](/tooling/reporting-errors).
+A dynamic import in a `DEV` branch leaves the package out of the
+production bundle. That is what the Vite plugin writes for the overlay.
+A shipped app sends its failures to [its own reporter](/tooling/reporting-errors).
 
-## What they do not do
+## What they cannot do
 
-None of the four can change the running application. The inspector
-reports a node and cannot edit it; the action log can put the view back
-to an earlier moment but cannot rewind the store that produced it; the
-profiler measures and does not sample a stack. Each page below says
-where its own limits are.
+The in-page tools read; none of them changes the running app. The
+inspector reports a node and cannot edit it. The action log puts the
+view back to an earlier step but cannot rewind the state behind it. The
+profiler measures phases and does not sample a stack. The devtools
+panel can write a property on a node you pick, and each page says
+where its tool stops.
 
 ## Next
 
-[Inspecting a node](/tooling/inspecting-a-node): the first of the four
-tools in depth, and how it tells you who decided each of a node's values.
+[Inspecting a node](/tooling/inspecting-a-node): what a node is, and
+who decided each of its values.

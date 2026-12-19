@@ -4,99 +4,95 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { SortBar } from './KeyboardExample';
+import { ClassFeedback } from './KeyboardExample';
 
 function mount() {
-  return renderTest(createComponent(SortBar, {}), { width: 420, height: 280 });
+  return renderTest(createComponent(ClassFeedback, {}), { width: 420, height: 240 });
+}
+
+/** The name of the star the rating says is chosen. */
+function checkedStar(ui: ReturnType<typeof mount>): string | undefined {
+  const records = ui.getAllByRole('radio').map(star => ui.getSemantics(star));
+  return records.find(record => record.states?.includes('checked'))?.label;
 }
 
 /**
- * The page's claim is that the screen is operable with keys alone, so
- * the spec never sends a press: every step below is a key, and the
- * queries are by role and name, which is what an assistive technology
- * has to go on.
+ * The page's claim is that the form works with keys alone, so the spec
+ * never sends a press: every step is a key, and every query is by role
+ * and name, which is what an assistive technology has to go on.
  */
 describe('the docs keyboard example', () => {
   // #region keys
-  it('opens, walks and chooses without a pointer', () => {
+  it('rates with the arrows and sends with Enter, without a pointer', () => {
     const ui = mount();
-    ui.fireEvent.focus(ui.getByRole('combobox'));
 
-    ui.fireEvent.press('Enter');
-    ui.frame();
-    expect(ui.getByRole('listbox')).toBeDefined();
-
-    ui.fireEvent.press('ArrowDown');
-    ui.fireEvent.press('Enter');
-    ui.frame();
-
-    // The list is gone and the trigger says what was chosen.
-    expect(ui.queryByRole('listbox')).toBeNull();
-    expect(ui.getSemantics(ui.getByRole('combobox')).valueText).toBe('Oldest first');
-  });
-
-  it('moves on with Tab, and activates the button from the key it binds', () => {
-    const ui = mount();
-    ui.fireEvent.focus(ui.getByRole('combobox'));
-    ui.fireEvent.press('Enter');
-    ui.frame();
-    ui.fireEvent.press('ArrowDown');
-    ui.fireEvent.press('Enter');
-    ui.frame();
-
+    // The first Tab lands on the rating: five stars, one stop.
     ui.fireEvent.tab();
-    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Apply' }));
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('radiogroup', { name: 'Rating' }));
 
+    ui.fireEvent.press('ArrowRight');
+    ui.frame();
+    expect(checkedStar(ui)).toBe('4 stars');
+
+    // The next Tab skips the other stars and reaches the button.
+    ui.fireEvent.tab();
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('button', { name: 'Send feedback' }));
+
+    // Enter on a focused button is a press, with no key bound.
     ui.fireEvent.press('Enter');
     ui.frame();
-
-    expect(ui.getByText('Sorted by oldest first')).toBeDefined();
+    expect(ui.getByText('Sent to Ruth Abebe')).toBeDefined();
   });
   // #endregion keys
 
-  // #region escape
-  it('closes on Escape without choosing, and gives the trigger back', () => {
+  it('goes to the ends with Home and End, and stops there', () => {
     const ui = mount();
-    const trigger = ui.getByRole('combobox');
-    ui.fireEvent.focus(trigger);
-
-    ui.fireEvent.press('Enter');
-    ui.frame();
-    ui.fireEvent.press('ArrowDown');
-    ui.fireEvent.press('Escape');
-    ui.frame();
-
-    expect(ui.queryByRole('listbox')).toBeNull();
-    expect(ui.getSemantics(trigger).valueText).toBe('Most recent');
-    // The trap released, and released it to the control that opened it.
-    expect(ui.runtime.input.focus.focusedNode).toBe(trigger);
-    expect(ui.runtime.input.focus.trapped).toBe(false);
-  });
-  // #endregion escape
-
-  it('keeps the keyboard inside the open list', () => {
-    const ui = mount();
-    ui.fireEvent.focus(ui.getByRole('combobox'));
-    ui.fireEvent.press('Enter');
-    ui.frame();
-
-    expect(ui.runtime.input.focus.trapped).toBe(true);
     ui.fireEvent.tab();
 
-    // Tab cannot walk out to the Apply button while the list is open.
-    expect(ui.runtime.input.focus.focusedNode).not.toBe(ui.getByRole('button', { name: 'Apply' }));
-    expect(ui.getByRole('listbox')).toBeDefined();
+    ui.fireEvent.press('End');
+    ui.fireEvent.press('ArrowRight');
+    ui.frame();
+    expect(checkedStar(ui)).toBe('5 stars');
+
+    ui.fireEvent.press('Home');
+    ui.fireEvent.press('ArrowLeft');
+    ui.frame();
+    expect(checkedStar(ui)).toBe('1 star');
   });
 
-  it('announces every option with its place in the set', () => {
+  it('presses the button with Space as well as Enter', () => {
     const ui = mount();
-    ui.fireEvent.focus(ui.getByRole('combobox'));
-    ui.fireEvent.press('Enter');
+    ui.fireEvent.tab();
+    ui.fireEvent.tab();
+
+    ui.fireEvent.press(' ');
     ui.frame();
 
-    const options = ui.getAllByRole('option');
-    expect(options.map(option => ui.getSemantics(option).label)).toEqual(['Most recent', 'Oldest first', 'Name']);
-    expect(options.map(option => ui.getSemantics(option).posInSet)).toEqual([1, 2, 3]);
-    expect(ui.getSemantics(options[0]).states).toEqual(['selected']);
+    expect(ui.getByText('Sent to Ruth Abebe')).toBeDefined();
+  });
+
+  it('says what each star is, and which one is chosen', () => {
+    const ui = mount();
+
+    const stars = ui.getAllByRole('radio');
+    expect(stars.map(star => ui.getSemantics(star).label)).toEqual([
+      '1 star',
+      '2 stars',
+      '3 stars',
+      '4 stars',
+      '5 stars'
+    ]);
+    expect(checkedStar(ui)).toBe('3 stars');
+  });
+
+  it('keeps the rating when a key it does not bind arrives', () => {
+    const ui = mount();
+    ui.fireEvent.tab();
+
+    ui.fireEvent.press('a');
+    ui.frame();
+
+    expect(checkedStar(ui)).toBe('3 stars');
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByRole('radiogroup', { name: 'Rating' }));
   });
 });

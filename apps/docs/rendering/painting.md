@@ -1,127 +1,117 @@
 ---
-description: 'Painting your own content: the paint prop, the surface a painter draws on, when a picture is made again, and measuring text from a painter, a worker or code that paints nothing.'
+description: 'Draw your own content with a painter: the paint prop, the surface it draws on, when the picture is made again, measuring text, and naming the picture for a screen reader.'
 ---
 
 # Painting your own content
 
-Most of a Gesso screen is elements: boxes, rows, text, laid out by the
-engine and drawn by it. Some things are not elements. A chart's axes,
-a drawing's shapes, a waveform, the guides an editor draws over a
-selection: content whose geometry is the application's, not the
-layout's. That content is **painted**. A node takes a `paint` prop,
-and the engine calls its `draw` with a surface and the node's box.
+Most of a Gesso screen is elements that the engine lays out and draws.
+Some content has geometry of its own: a chart's line, a waveform, the
+guides an editor draws over a selection. You draw that with a
+**painter**: a `paint` node takes a `paint` prop, and the engine calls
+its `draw` with a surface and the node's box.
 
-```tsx
-<paint
-  width={240}
-  height={120}
-  paint={{
-    inputs: [values],
-    draw(surface, box) {
-      surface.strokeColor('primary');
-      surface.lineWidth(2);
-      surface.beginPath();
-      values.forEach((v, i) => {
-        const x = (i / (values.length - 1)) * box.width;
-        const y = box.height - v * box.height;
-        if (i === 0) surface.moveTo(x, y);
-        else surface.lineTo(x, y);
-      });
-      surface.stroke();
-    }
-  }}
-/>
-```
+<LiveExample id="paintedtrend" height="260" />
+
+<<< @/src/examples/PaintedTrendExample.tsx#trend
+
+Choose **Orders** and the line is drawn again from the other twelve
+numbers. The painter itself is a plain function that returns the
+`paint` value:
+
+<<< @/src/examples/PaintedTrendExample.tsx#painter
 
 ## The surface
 
-A `PaintSurface` is a canvas-like API, small on purpose: `save` and
-`restore`, `translate`, `scale`, `rotate` and `transform`; paths
-(`moveTo`, `lineTo`, curves, `arc`, `rect`, `roundRect`, and SVG path
-data through `path(d)`); `fill`, `stroke` and `clip`; `fillColor`,
-`strokeColor`, `lineWidth`, `lineDash` and `alpha`; one line of `text`;
-and `image`. Colours are palette names (`'text'`, `'primary'`,
-`'border'`) or literal colours, so a painted node follows the theme as
-an element does.
+A `PaintSurface` works like a small canvas 2D context:
 
-What a painter draws is recorded, not drawn there and then. The
-recording is replayed onto whichever backend is drawing (Canvas2D or
-WebGPU, see [Canvas2D and WebGPU](/rendering/canvas2d-and-webgpu)), on
-whichever thread it runs, so the same painter works on both and in a
-render worker.
+| Group             | Methods                                                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| State             | `save`, `restore`, `translate`, `scale`, `rotate`, `transform`, `alpha`, `blend`, `blur`                                                        |
+| Paths             | `beginPath`, `moveTo`, `lineTo`, `quadraticCurveTo`, `bezierCurveTo`, `arc`, `rect`, `roundRect`, `closePath`, and SVG path data with `path(d)` |
+| Drawing           | `fill`, `stroke`, `clip`, `fillColor`, `fillGradient`, `strokeColor`, `lineWidth`, `lineCap`, `lineJoin`, `lineDash`                            |
+| Text and pictures | `text` (one line at a baseline), `measureText`, `image`                                                                                         |
+| Masks             | `beginMaskedLayer`, `layerMask`, `endMaskedLayer`                                                                                               |
+
+Colours are theme tokens such as `'primary'`, `'text'` and `'border'`,
+so a painted node follows light and dark as an element does. A literal
+colour also works.
+
+What `draw` does is recorded, not drawn at once. The recording is played
+on whichever backend draws the frame (see
+[Canvas2D and WebGPU](/rendering/canvas2d-and-webgpu)) and on whichever
+thread the runtime is on, so one painter works everywhere.
 
 ## When the picture is made again
 
-`inputs` is the whole of the cost story. The picture is made when an
-item of `inputs` changes (compared one by one, by identity) and at no
-other time, so a painted node in a list that scrolls is not drawn again
-on every frame. Put in `inputs` everything `draw` reads that can
-change: the data, the selection, the pointer's place for a readout.
-Leave `inputs` out and the picture never changes on its own, which is
-right for a static shape and wrong for a chart.
+`inputs` decides what a painted node costs. The picture is made when
+an item in `inputs` changes, compared one by one with `Object.is`, and
+at no other time. A painted node in a list that scrolls is not drawn
+again on every frame.
 
-`draw` is handed a `PaintBox`: the node's width and height, its
-padding, and the pixel ratio the picture is being made at.
+- **Put in `inputs` everything `draw` reads that can change:** the
+  data, the selection, the pointer's place for a readout. The example
+  puts in the measure, because the measure decides the numbers.
+- **Leave `inputs` out for a shape that never changes.** The picture
+  is then made once.
+- **Bind `paint` to a cell** when the painter itself depends on state,
+  as `paint={computed(() => trendPaint(measure.value))}` does. A new
+  value with new inputs makes the picture again.
+
+`draw` gets a `PaintBox`: the node's width and height (its border box),
+its four paddings, and `scale`, the physical pixels per logical pixel
+the picture is made at. `1 / scale` is a hairline.
+
+A node with no size from layout takes `intrinsicWidth` and
+`intrinsicHeight` from the `paint` value, or zero. For a fixed vector
+shape such as an icon, the `path` prop takes SVG path data and needs no
+painter.
 
 ## Measuring text
 
-`surface.text(value, x, y, style)` draws one line at a baseline.
-Labels need their size before they are drawn: the plate behind a
-readout, a label kept off the line it labels, a pill kept inside the
-canvas. There are two ways to measure, and they agree, because both
-measure in the font `text` draws with:
+A label often needs its size before it is drawn: the plate behind a
+readout, a label kept inside the canvas. Two functions measure, and both
+measure in the font `surface.text` draws with:
 
-- **In a painter**: `surface.measureText(value, style)`, the width.
-- **Anywhere**: `paintTextMetrics(value, style)` from `gesso-core`, the
-  width and the font's `ascent` and `descent`. It runs in a painter, in
-  a render worker and in code that paints nothing (laying labels out,
-  hit-testing them, sizing a node before it is drawn).
-  `measurePaintText(value, style)` is the width alone.
+- **`surface.measureText(value, style)`** in a painter: the width.
+- **`paintTextMetrics(value, style)`** from `gesso-core`, anywhere: the
+  width, and the font's `ascent` and `descent`. It also works in a
+  render worker and in code that paints nothing, such as laying out or
+  hit-testing labels. `measurePaintText(value, style)` is the width
+  alone.
 
-```ts
-import { paintTextMetrics, type PaintSurface } from 'gesso-core';
+<<< @/src/examples/PaintedTrendExample.tsx#readout
 
-/** A readout pill beside the pointer, kept inside the canvas. */
-function readout(surface: PaintSurface, text: string, at: { x: number; y: number }, width: number) {
-  const style = { fontSize: 11 };
-  const { width: textWidth, ascent, descent } = paintTextMetrics(text, style);
-  const w = textWidth + 12;
-  const h = ascent + descent + 6;
-  const x = Math.min(at.x + 14, width - w - 2);
-  const y = at.y + 14;
-  surface.fillColor('text');
-  surface.alpha(0.85);
-  surface.beginPath();
-  surface.roundRect(x, y, w, h, 4);
-  surface.fill();
-  surface.alpha(1);
-  surface.fillColor('background');
-  // Centred on the plate: the baseline sits below the middle by half of
-  // what the font reaches above it, less half of what it reaches below.
-  surface.text(text, x + 6, y + h / 2 + (ascent - descent) / 2, style);
-}
-```
-
-`ascent` and `descent` are the font's, not the glyphs': `"x"` and
-`"Ág"` give the same in one font and size, so plates that say
-different things are one height, and a line of labels shares a
+`ascent` and `descent` belong to the font, not to the glyphs, so "x"
+and "Ág" give the same values in one font and size. Plates that say
+different things are then one height, and a row of labels shares a
 baseline.
 
-Where there is no canvas at all (a test in node with no DOM), the width
-is estimated at 0.55 em a character and the font at 0.8 em up and
-0.2 em down, so code laid out in a test still gets sizes that grow with
-the text and its size. A spec that needs real widths runs in a browser.
+## Naming the picture
 
-Painted text is one line. Wrapping, bidi, selection and find belong to
-the text element, which does them properly; a painter that needs them
-should put a text element over the canvas instead.
+Painted shapes are pixels, and the semantics tree does not see them.
+Give the `paint` node `role="image"` and a `label` that says what the
+picture shows, as the example does with the highest and lowest month.
+The label is a cell, so it changes with the measure, and the record
+changes with it.
 
-## Painted content and the mirror
+<<< @/src/examples/PaintedTrendExample.spec.ts#record
 
-Painted shapes are pixels. They are not in the semantics tree, so a
-screen reader and an agent cannot reach them unless something says
-they are there. The node itself can carry a role and a label (`role:
-'image'` with a sentence that says what the picture shows). A canvas
-people edit shape by shape needs more: each shape as a node a screen reader can choose and an
-agent can operate. That is what the
-[canvas editing kit](/interaction/canvas-editing) does.
+A canvas people edit shape by shape needs more: each shape as a node a
+screen reader can choose and an agent can act on. The
+[canvas editing kit](/interaction/canvas-editing) gives you that.
+
+## Limits
+
+- **Painted text is one line.** Wrapping, bidirectional text, selection
+  and find belong to the text element. A painter that needs them should
+  put a text element over the painted node.
+- **Without a canvas, text sizes are estimates.** In a test in Node with
+  no DOM, a character is 0.55 em wide, and the font reaches 0.8 em up
+  and 0.2 em down. Sizes still grow with the text. A spec that needs
+  real widths runs in a browser.
+
+## Next
+
+[Canvas editing](/interaction/canvas-editing) turns painted shapes into
+things a person can select, move and edit, with the keyboard and a
+screen reader as well as a pointer.

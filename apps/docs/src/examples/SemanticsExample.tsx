@@ -1,145 +1,88 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { percent, type UiChild } from 'gesso-core';
+import { Button } from 'gesso-components';
+import { computed, Each, internalState } from 'gesso-framework';
 
-import { percent, type UiSemanticState } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { findCustomer, findProduct, formatMoney, juniper } from './sample';
 
-import { HOVER_CONTROL } from './interaction';
+/** An order that is packed and waiting for the courier. */
+const ORDER = juniper.orders.find(order => order.id === '#4995')!;
+const CUSTOMER = findCustomer(ORDER.customerId)!;
+const CONTENTS = ORDER.lines.map(line => `${line.quantity} ${findProduct(line.productId)?.name}`).join(', ');
 
-const MIN = 1;
-const MAX = 9;
+const STAGES = ['Paid', 'Packed', 'Shipped', 'Delivered'];
+const NEXT_ACTION = ['Mark as packed', 'Mark as shipped', 'Mark as delivered', 'Delivered'];
 
-// #region preferences
+// #region order
 /**
- * A panel that says what it is, built from intrinsics only.
+ * One order in the shop's admin, with a delivery tracker built from
+ * elements. Each node that means something says what it is:
  *
- * Every record a screen reader gets from this screen is declared here,
- * on the node that *is* the control:
- *
- *  - The column is a `form` with a name, so its controls hang off it
- *    rather than off the root.
- *  - The switch row declares `role`, `label`, `description` and a
- *    `states` array that follows the cell. Its own children say
- *    nothing: ARIA calls a switch's subtree presentational.
- *  - The stepper buttons carry a `label`, so the record is named
- *    "Fewer stories" while the pixels read "Fewer".
- *  - Save carries none, so it is named by the text it draws.
- *  - The summary line is prose: no role, no label, and a record all
- *    the same, because a screen reader has to be able to read a page
- *    and not only operate it.
- *  - "Preferences saved" is bound to `visible`, so it is absent from
- *    the tree until there is something to say.
+ *  - The column is a `region` named for the order, so everything in it
+ *    hangs off one record.
+ *  - The tracker is a `progressbar` with a value and a spoken value.
+ *    Its four steps say nothing: a progress bar's children are
+ *    presentational.
+ *  - The contents line has no role and is a record anyway, because a
+ *    screen reader has to read a page, not only operate it.
+ *  - `Button` declares its own role; its name follows its label.
+ *  - The confirmation is a `status`, and `visible` keeps it out of the
+ *    tree until there is something to say.
  */
-export function Preferences(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const digest = internalState(true);
-  const stories = internalState(3);
-  const saved = internalState(false);
-
-  const toggle = () => {
-    digest.value = !digest.value;
-    saved.value = false;
-  };
-  const step = (delta: number) => {
-    stories.value = Math.min(MAX, Math.max(MIN, stories.value + delta));
-    saved.value = false;
+export function OrderPanel(): UiChild {
+  const stage = internalState(1);
+  const emailed = internalState(false);
+  const advance = () => {
+    stage.value = Math.min(STAGES.length - 1, stage.value + 1);
+    emailed.value = true;
   };
 
   return (
-    <column
-      role="form"
-      label="Notification settings"
-      gap={12}
-      padding={20}
-      width={percent(100)}
-      height={percent(100)}
-      y="center">
-      <text
-        text={combineLatest([digest, stories]).pipe(
-          map(([on, count]) => (on ? `A digest of ${count} stories, once a day` : 'No digest'))
-        )}
-        fontSize={13}
-        color="textMuted"
-      />
-
+    <column role="region" label={`Order ${ORDER.id}`} gap={12} padding={20} width={percent(100)} height={percent(100)}>
+      <text role="heading" text={`Order ${ORDER.id} for ${CUSTOMER.name}`} textStyle="title" />
+      <text text={`${CONTENTS}. ${formatMoney(ORDER.totalCents)}`} textStyle="bodySmall" color="textMuted" />
       <row
-        role="switch"
-        label="Email digest"
-        description="One message a day, instead of one a minute"
-        states={digest.pipe(map(on => (on ? (['checked'] as UiSemanticState[]) : [])))}
-        focusable
-        onClick={toggle}
-        onKeyDown={event => {
-          if (event.key === ' ' || event.key === 'Enter') {
-            toggle();
-            event.preventDefault();
-          }
-        }}
-        gap={10}
-        y="center"
-        padding={8}
-        borderRadius={6}
-        borderWidth={1}
-        borderColor="border"
-        cursor="pointer"
-        modifiers={[HOVER_CONTROL]}>
-        <box
-          width={34}
-          height={20}
-          borderRadius={10}
-          backgroundColor={digest.pipe(map(on => (on ? 'primary' : 'border')))}
-        />
-        <text text="Email digest" fontSize={13} color="text" />
+        role="progressbar"
+        label="Delivery"
+        valueNow={computed(() => stage.value + 1)}
+        valueMin={1}
+        valueMax={STAGES.length}
+        valueText={computed(() => `${STAGES[stage.value]}, step ${stage.value + 1} of ${STAGES.length}`)}
+        gap={6}>
+        <Each of={STAGES} by={name => name}>
+          {(name, index) => (
+            <column gap={4} width={64}>
+              <box
+                height={4}
+                borderRadius={2}
+                backgroundColor={computed(() => (index <= stage.value ? 'primary' : 'border'))}
+              />
+              <text
+                text={name}
+                textStyle="label"
+                color={computed(() => (index <= stage.value ? 'text' : 'textMuted'))}
+              />
+            </column>
+          )}
+        </Each>
       </row>
-
-      <row gap={8} y="center">
-        <button
-          label="Fewer stories"
-          onClick={() => step(-1)}
-          padding={8}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Fewer" fontSize={12} color="text" />
-        </button>
-        <box
-          role="slider"
-          label="Stories per digest"
-          valueNow={stories}
-          valueMin={MIN}
-          valueMax={MAX}
-          valueText={stories.pipe(map(count => `${count} stories`))}
-          minWidth={80}
-          x="center">
-          <text text={stories.pipe(map(count => `${count} stories`))} fontSize={13} color="text" />
-        </box>
-        <button
-          label="More stories"
-          onClick={() => step(1)}
-          padding={8}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="More" fontSize={12} color="text" />
-        </button>
-      </row>
-
       <row gap={12} y="center">
-        <button
-          onClick={() => (saved.value = true)}
-          padding={9}
-          borderRadius={6}
-          backgroundColor="primary"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Save" fontSize={13} color="background" />
-        </button>
-        <text role="status" text="Preferences saved" visible={saved} fontSize={12} color="textMuted" />
+        <Button
+          label={computed(() => NEXT_ACTION[stage.value])}
+          description="Emails the customer when the order moves on"
+          disabled={computed(() => stage.value === STAGES.length - 1)}
+          variant="filled"
+          tone="accent"
+          onClick={advance}
+        />
+        <text
+          role="status"
+          text={`Emailed ${CUSTOMER.name}`}
+          visible={emailed}
+          textStyle="bodySmall"
+          color="textMuted"
+        />
       </row>
     </column>
   );
 }
-// #endregion preferences
+// #endregion order

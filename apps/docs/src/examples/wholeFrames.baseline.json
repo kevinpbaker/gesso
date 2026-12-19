@@ -6,6 +6,7 @@
     "arrows": 0,
     "wheel": 0
   },
+  "AgentInboxExample": "not mounted alone: ReferenceError: surface is not defined",
   "AlertExample": {
     "idle": 0,
     "hover": 0,
@@ -107,6 +108,7 @@
     "type": 0,
     "wheel": 0
   },
+  "CollaborationExample": "not mounted alone: ReferenceError: tokens is not defined",
   "ComboboxExample": {
     "idle": 0,
     "hover": 0,
@@ -164,6 +166,7 @@
     "arrows": 2,
     "wheel": 0
   },
+  "DesktopWindowsExample": "not mounted alone: ReferenceError: tokens is not defined",
   "DialogExample": {
     "idle": 0,
     "hover": 0,
@@ -193,6 +196,8 @@
     "type": 0,
     "wheel": 0
   },
+  "EmbeddingExample": "not mounted alone: Error: Channel 'docs-order-search' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
+  "ErrorPathsExample": "not mounted alone: ReferenceError: payments is not defined",
   "ExplainExample": {
     "idle": 0,
     "hover": 0,
@@ -461,11 +466,26 @@
     "arrows": 0,
     "wheel": 0
   },
+  "PaintedTrendExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 5,
+    "wheel": 0
+  },
   "PanelGroupExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
     "arrows": 2,
+    "wheel": 0
+  },
+  "PersistenceExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "type": 0,
     "wheel": 0
   },
   "PointerExample": {
@@ -576,6 +596,14 @@
     "tab": 4,
     "arrows": 0,
     "wheel": 6
+  },
+  "RemoteStockExample": "not mounted alone: Error: Channel 'docs-studio-stock' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
+  "RenderersExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
   },
   "ResponsiveExample": {
     "idle": 0,
@@ -862,6 +890,7 @@
     "arrows": 0,
     "wheel": 0
   },
+  "UndoExample": "not mounted alone: Error: Service 'UndoStack' is not registered. Registered services: AgentActivityService, AnimationService, AudioService, BackgroundWorkService, EditingService, FindService, FocusService, FontService, FrameService, InspectionService, IslandService, MediaService, OverlayService, RouterService, ScrollService, ShellService, TextService.",
   "UsingComponentsExample": {
     "idle": 0,
     "hover": 0,

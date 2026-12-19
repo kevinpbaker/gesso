@@ -1,31 +1,47 @@
 ---
-description: Scaffold a Vite project whose interface is built, laid out, painted and hit-tested in a render worker.
+description: Scaffold a new Gesso project with create-gesso-app, and know what each file it writes is for.
 ---
 
 # create-gesso-app
 
-The scaffold writes an ordinary Vite project. That is the point of it:
-nothing it produces is special, so nothing you read elsewhere on this
-site depends on having used it. It exists because the worker
-configuration has four files that have to agree with each other, and
-getting them wrong produces a blank canvas rather than an error.
+`create-gesso-app` writes a new Vite project whose interface is built,
+laid out, painted and hit-tested in a render worker. The files it
+writes are ordinary, so nothing else on this site depends on your having
+used it. It exists because a worker app has four files that must agree,
+and when they disagree you get a blank canvas, not an error.
 
 ```bash
-pnpm create gesso-app my-app
+pnpm create gesso-app juniper-admin
 ```
 
-`npm create gesso-app@latest my-app` does the same thing. The project it
-writes depends on the published `gesso-*` packages by version range and
-installs them from the registry like any other dependency.
+```text
+Created juniper-admin in juniper-admin.
 
-| Option              | What it does                                                          |
-| ------------------- | --------------------------------------------------------------------- |
-| `--name <name>`     | Package name for the new project; defaults to the directory's own     |
-| `--template <name>` | Which template to write: `web` (the default) or `electrobun`          |
-| `--force`           | Write into a directory that already has files in it                   |
-| `--local`           | Install the packages out of a Gesso checkout rather than the registry |
-| `--no-build`        | With `--local`, pack without rebuilding the packages first            |
-| `-h`, `--help`      | Print the usage text                                                  |
+  cd juniper-admin
+  pnpm install     # or npm install
+  pnpm dev
+```
+
+`npm create gesso-app@latest juniper-admin` does the same. The project
+depends on the published `gesso-*` packages by version range and
+installs them from the registry. `pnpm dev` starts Vite, and the page
+shows a count with an **Add one** button, drawn by the render worker.
+Save `src/App.tsx` and the screen changes without a page reload.
+
+## Options
+
+| Option              | What it does                                                           |
+| ------------------- | ---------------------------------------------------------------------- |
+| `--name <name>`     | The new project's package name. Defaults to the directory's name       |
+| `--template <name>` | `web` (the default) for a browser, or `electrobun` for a native window |
+| `--force`           | Write into a directory that already has files in it                    |
+| `--local`           | Install the packages from a Gesso checkout, not the registry           |
+| `--no-build`        | With `--local`, pack the packages without building them first          |
+| `-h`, `--help`      | Print the usage text                                                   |
+
+`--local` and `--no-build` are for working on Gesso itself: they pack
+the packages from the checkout you run the command in, so a project can
+try changes that are not released yet.
 
 ## What it writes
 
@@ -36,15 +52,15 @@ README.md           the project's commands, and what each file is for
 package.json        the dependencies, and the dev, build, preview and typecheck scripts
 .gitignore          node_modules, dist, *.local and .DS_Store
 index.html          a host element with a size, and nothing else
-tsconfig.json       bundler resolution, and the two lines that buy JSX
+tsconfig.json       bundler resolution, and the two lines that turn on JSX
 vite.config.ts      one plugin: gesso-vite-plugin
-src/main.ts         the main thread: create the app, mount into #app
-src/worker.ts       the render worker: name the root component, feed the channel
+src/main.ts         the main thread: create the app, mount it into #app
+src/worker.ts       the render worker: name the root component, give the channel its data
 src/App.tsx         the screen
-src/clicks.ts       the `clicks` channel: the count, and what can be asked of it
+src/clicks.ts       the clicks channel: the count, and what can be asked of it
 ```
 
-Four of those are worth knowing about even if you write them yourself.
+Four of those matter even if you write them yourself.
 
 **`src/main.ts` names no worker.**
 
@@ -53,116 +69,45 @@ const app = createApp({ pageKeys: true });
 app.mount(host);
 ```
 
-`host` is the `#app` element, which `main.ts` looks up first. `pageKeys:
-true` sends a key pressed before anything is clicked to the app, because
-the app is the whole page.
-
-[`gesso-vite-plugin`](/tooling/vite-plugin) finds `worker.ts` beside
-it and writes the construction, which has to appear literally as `new
-Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })`: a
-bundler recognises that shape statically and emits a chunk for it, and
-assembling the URL in a variable first emits nothing and fails at run
-time rather than at build time. The plugin also draws the error overlay
-over the app when the worker throws, and replaces the screen when you
-save `App.tsx` instead of reloading the page. Writing the construction
-yourself still works, and the plugin then leaves it alone.
+`host` is the `#app` element. `pageKeys: true` sends a key pressed
+before anything is clicked to the app, because the app is the whole
+page. [The Vite plugin](/tooling/vite-plugin) finds `worker.ts` beside
+`main.ts` and writes the worker construction, the error overlay and
+the hot-replacement wiring.
 
 **`src/worker.ts` names the root and feeds the channel.** It calls
 `renderRoot(App)`, then `useChannel(Clicks, ...)` to give the `clicks`
-channel its data, and `useAgentConfirm(agentConfirmDialog())` so that an
-agent's reset is put to you in a dialog on the screen. The root component
-cannot be passed from the main thread, because a class reference does
-not survive `postMessage`: it has to already be inside the worker that
-renders it, which is why the two configurations are two shapes of
-`createApp` rather than one with a flag.
+channel its data, then `useAgentConfirm(agentConfirmDialog())`, so that
+when an AI agent asks to reset the count, you are asked in a dialog on
+the screen. The root must be named here, in the worker, because a
+component cannot cross `postMessage`.
 
-**`index.html` gives the host element a size.** A canvas in a
-zero-height element paints nothing, and there is no error for it.
+**`index.html` gives the host element a size.** A canvas in an element
+with no height paints nothing, and nothing reports it.
 
-**`tsconfig.json` carries the two lines that buy JSX:**
+**`tsconfig.json` has the two lines that turn on JSX:**
 
 ```json
 { "jsx": "react-jsx", "jsxImportSource": "gesso-framework" }
 ```
 
-JSX compiles onto `createElement` and adds nothing at run time, so
-nothing in the framework requires it. It is what the examples and this
-site are written in.
-
-## Scaffolding against unreleased packages
-
-`--local` installs the `gesso-*` packages out of a Gesso checkout rather
-than from the registry: the CLI packs each one with `pnpm pack`, drops
-the tarballs into the project's `vendor/` and writes `file:` specifiers
-pointing at them.
-
-```bash
-pnpm create:app ../my-app --local
-```
-
-It is the only way to scaffold a project against changes that are not
-released yet, which is why `pnpm check:scaffold` runs this way: the gate
-tests the working tree rather than the last release. It has to run from
-inside the workspace, because otherwise there is nothing to pack, and
-the project it writes is pinned to the packages as they were when you
-ran it. Rerun the scaffold over it, or repack by hand, to move it
-forward.
-
-**pnpm and npm both work.** `pnpm pack` rewrites `workspace:^` into
-`^0.12.0`, so the packed `gesso-framework` asks for `gesso-core@^0.12.0`
-and an installer left alone resolves that off the registry rather than
-from the tarball beside it, which is a different copy than the one you
-packed.
-Each package manager has to be pointed at the tarballs instead:
-`overrides` in `package.json` is what npm reads, and `overrides` in
-`pnpm-workspace.yaml` is the only place pnpm 11 reads them from. The CLI writes both, and the generated README says
-how to delete them and go back to the published packages.
-
-None of this happens without `--local`. A project scaffolded the usual
-way has no `vendor/`, no `overrides` and no `pnpm-workspace.yaml`.
+JSX compiles to `createElement` calls and adds nothing at run time.
+Nothing in the framework needs it, but the examples on this site use it.
 
 ## The Electrobun template
 
 `--template electrobun` writes a project that opens in a native window:
-a counter served from the main process, a button that opens a second
-window over the same source, and a switch that changes the appearance
-every window is told about. [Desktop windows](/structure/desktop-windows)
-explains the arrangement.
+a count served from the main process, a button that opens a second
+window on the same count, and a switch that changes the appearance of
+every window. Electrobun comes from a launcher called Hutch, not from a
+package manager, so the project is set up with `hutch install` and run
+with `hutch run dev`; the generated README says how to get `hutch`.
+[Gesso on Electrobun](/structure/gesso-on-electrobun) is the guide from
+scaffold to window, and [desktop windows](/structure/desktop-windows)
+explains the four files.
 
-It needs one thing the web template does not. Electrobun is delivered
-by a launcher called Hutch rather than by a package manager, so the
-generated project is set up with `hutch install` and run with `hutch run
-dev`, and `hutch electrobun prepare` is what puts the SDK inside the
-project. The generated README says how to get `hutch` if it is not on
-your path.
+## Next
 
-On 2026-09-16 a project written by this template was installed,
-typechecked, built and opened in a native window on Linux with
-WebKitGTK: the counter painted `0` in the dark appearance, a press on
-**Count** crossed to the main process and the window painted `1`, the
-**Dark** switch turned the window light, and **New window** opened a
-second window already reading `1`. Nothing has been run on WKWebView or
-WebView2. [Gesso on Electrobun](/structure/gesso-on-electrobun) is the
-guide from scaffold to window, and says what was and was not checked;
-[Desktop windows](/structure/desktop-windows) is the four files the
-arrangement takes. The application code is the same either way: an
-Electrobun window is a webview, and a Gesso app inside one is the app
-you already have.
-
-## Checking it still works
-
-`pnpm check:scaffold` runs the whole thing and is part of the
-repository's gates: scaffold into a temporary directory, install,
-typecheck, build, start the dev server the CLI printed, and drive it in
-headless Chrome. It asserts that the canvas was transferred to the
-worker and that a click repaints, that the plugin is still in the
-config and `main.ts` still names no worker, and that the two `jsx` lines
-survived into the generated files.
-
-`pnpm check:scaffold:electrobun` does the same for the Electrobun
-template as far as a machine without a display can: scaffold, `hutch
-install`, `hutch run typecheck`, a development bundle whose page, render
-worker chunk and main process bundle are inspected, and the
-distributable build. It needs Hutch, found through `HUTCH`, the path, or
-where the Electrobun npm bootstrap caches it, and it downloads nothing
-itself. No gate opens the window; the guide records the day one was.
+[Installation](/guide/installation) adds Gesso to a project you
+already have, and [your first component](/guide/counter) starts on the
+screen the scaffold gave you.

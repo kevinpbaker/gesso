@@ -121,8 +121,13 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Editing together', link: '/structure/collaboration' },
         { text: 'Errors and the overlay', link: '/structure/errors-and-the-overlay' },
         { text: 'Desktop windows', link: '/structure/desktop-windows' },
+        { text: 'The platform in a desktop window', link: '/structure/desktop-platform' },
         { text: 'Gesso on Electrobun', link: '/structure/gesso-on-electrobun' },
-        { text: 'Agents and MCP', link: '/structure/agents-and-mcp' }
+        { text: 'Agents and MCP', link: '/structure/agents-and-mcp' },
+        { text: 'Agents on the screen', link: '/structure/agents-on-the-screen' },
+        { text: 'Agents designing with your components', link: '/structure/agents-designing' },
+        { text: 'Agents in a desktop app', link: '/structure/agents-on-the-desktop' },
+        { text: 'Serving agents', link: '/structure/agents-serving' }
       ]
     },
     {

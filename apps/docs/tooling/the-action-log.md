@@ -1,111 +1,118 @@
 ---
-description: Record every command and patch crossing a channel, and put the view back to what it showed at any step.
+description: Record every command and patch that crosses a channel, read which click caused them, and put the view back to what it showed at any step.
 ---
 
 # The action log
 
 A channel is the barrier between a screen and the state behind it:
-typed commands go one way, patches come back the other. Everything an
-application does crosses it, which makes it the one place worth
-recording.
+commands go one way, patches come back. Everything the app does with
+its data crosses it, so the action log records it there, on one
+timeline for every channel it taps. Use it to answer "what did the
+screen do, and why, when that happened".
 
-The log shows a single timeline across every channel it is tapping:
+This page uses a stock channel for one product:
+
+<<< @/src/examples/ActionLogExample.ts#channel
+
+## Reading the timeline
+
+Each line is a time since the first entry, a glyph, and what crossed:
 
 ```text
-  0ms   ↓ ticker ticks, label
-1.0s    ↓ ticker ticks
-2.4s    ↑ ticker.step(10)
-2.4s    ↓ ticker ticks, label
-3.1s    ↑ heavy.compute()
-4.6s    ↓ heavy status
+   0ms  ↑ docs-stock.sell()           #1
+   2ms  ↓ docs-stock onHand, status   #1
+  16ms  ▣ frame 42                    #1
+ 1.4s   ↑ docs-stock.restock(12)      #2
 ```
 
-`↑` is a command with its payload, `↓` is a patch batch with the
-projections it touched, and `!` is a channel error. Click any step and
-the view goes back to what it showed then.
+| Glyph | Entry                                                           |
+| ----- | --------------------------------------------------------------- |
+| `↑`   | A command the screen sent, with its payload                     |
+| `↓`   | A patch batch from the data side, with the view keys it changed |
+| `▣`   | The frame that drew what came before it                         |
+| `!`   | An error the channel reported                                   |
 
-## The recorder is a port
+The `▣` lines and the `#1` at the end come from the worker
+configuration's tap, described below. `#1` is the cause: the input that
+started the chain.
+Every entry one click produced carries the same number, and hovering
+it names the input, such as `pointerDown (120, 48)`. That is how you
+see one press produce three patch batches where you expected one: the
+screen shows only the last, correct value.
 
-`ChannelPort` is `postMessage` plus `onmessage`, so a recorder can
-simply be one, sitting between a replica and the channel it talks to:
+## Wire it up
+
+The log stands on the wire, between a replica and the port it talks
+over. In the single-thread configuration, wrap the data worker's handle
+with `tap`, and every channel opened on it is recorded:
 
 ```ts
 const actions = createActionLog();
 const panel = mountActionLogPanel(host, actions);
 
-// The recorder wraps the handle, so every channel opened on that
-// worker is recorded. The tokens are read for one thing: the value
-// both ends start from, since the first patch a provider sends is a
-// diff against the token's initial.
-const dataWorker = actions.tap(
+const data = actions.tap(
   workerHandle(() => new Worker(new URL('./data.worker.ts', import.meta.url), { type: 'module' })),
-  [Notes, Settings]
+  [Stock, Orders]
 );
-
-const app = createSyncApp(AppRoot)
-  .useChannel(Notes, { worker: dataWorker })
-  .useChannel(Settings, { worker: dataWorker });
+const app = createSyncApp(AppRoot).useChannel(Stock, { worker: data }).useChannel(Orders, { worker: data });
 ```
 
-A channel served from this thread rather than from a worker is tapped
-with `tapPort` instead. Registering a `source` directly gives you no
-port to tap, so serve it over a `MessageChannel` of your own and
-register the tapped end.
+The tokens give the log each channel's starting view, since the first
+patch is a change from it. A channel served on the same thread is
+tapped with `actions.tapPort(port, Stock)`.
 
-Standing on the wire rather than hooking a callback is what makes the
-second half work. A callback could only watch, and going back to a step
-is a write: from a port, a jump is a patch batch shaped exactly like
-the one a channel sends when a client reconnects, so nothing downstream
-can tell a replay from a resync and the replica's own frame-aligned
-batching is used rather than bypassed.
+In the worker configuration the replicas live in the render worker, so
+the log goes there too. `tapRenderWorker` wraps the worker's messages
+after `renderRoot` and hands you the tapped application worker:
 
-## What time travel actually does
+```ts
+const app = renderRoot(AppRoot);
+const actions = createActionLog();
+const data = tapRenderWorker(actions).applicationWorker([Stock, Orders]);
+app.useChannel(Stock, { worker: data }).useChannel(Orders, { worker: data });
+```
 
-**It rewrites what the view holds. It does not rewind your store.**
+It also records which input caused each chain and closes each chain on
+the frame that drew it. Its entries go to the page as devtools events,
+so you read them in [the devtools panel](/tooling/the-devtools-panel)'s
+**Actions** tab. Guard either setup with `import.meta.env.DEV`: a log
+in a production build holds patches nobody reads.
 
-The authoritative state is in a data worker, and that worker never
-learns you went back. Jumping to an earlier step replays the patches
-that produced the view at that moment, so the screen shows what it
-showed then; the state behind the barrier has carried on. Press Live
-and the view catches up to it.
+## Going back to a step
 
-Two consequences, both deliberate:
+Click a step in `mountActionLogPanel`, or call `actions.jumpTo(seq)`,
+and the view shows what it showed then. **This changes the view, not
+the data.** The data worker never learns that you went back:
 
-- **Patches that arrive while you are pinned are recorded and held.** A
-  view that snapped forward on the next tick would be useless for
-  reading.
-- **A command you send while pinned is still forwarded.** The
-  application is not frozen, and swallowing the command would be a
-  second untruth on top of the first.
+<<< @/src/examples/ActionLogExample.spec.ts#travel
 
-This is worth being clear-eyed about. It is a tool for answering "what
-did the screen look like when that happened", not an undo, and it
-cannot be made into one from this side of the barrier.
+Three sales take the count from 6 to 3. Jumping to the first sale puts
+the view at 5 while the data worker still holds 3. A sale sent while
+pinned still runs, so the data worker goes to 2, and its patch is
+recorded and held. `jumpTo(null)`, the panel's **Live** button, catches
+the view up.
 
-The log is bounded, and a retired entry's patches are folded into a
-per-channel base state before it is dropped, so an old step still
-reconstructs exactly rather than approximately.
+The jump is sent to each replica as one full set per key, the message a
+reconnecting client gets. Nothing downstream can tell a replay from a
+reconnect, so the replica's own batching still applies.
 
-## What it is good at
+The log keeps the last 200 entries; pass `createActionLog({ limit })`
+to change that. An entry that falls off is folded into a base state
+first, so an old step still rebuilds exactly.
 
-Reading a sequence. One press producing three patch batches instead of
-one is invisible on screen, because the last batch is correct and they
-all land in the same frame; it is the first thing you see in the log.
-That is how the playground's own "burn 1.5 seconds" button was found to
-be publishing two intermediate states that the work was never in.
+## Limits
 
-## The worker configuration
+- **It is not undo.** It shows what the screen showed. The state behind
+  the barrier carried on, and nothing on this side can rewind it.
+- **The cause of a patch is inferred.** A command's cause is known,
+  because it is sent inside the input's handler. The patch batch that
+  follows on that channel is given the same cause until a frame draws
+  it or another command replaces it.
+- **The devtools panel's Actions tab reads only.** To go back to a step,
+  use `mountActionLogPanel` in the page, which needs the log on the
+  same thread.
 
-In the worker configuration the ports are created inside the render
-worker, where the replicas are, so a panel on the shell has neither end
-of them. Tapping it means creating the recorder in the worker, and the
-panel is DOM and cannot live there.
+## Next
 
-The alternative would be to relay every port through the main thread so
-the shell could see them, and that is not on offer: it would route
-every patch through the one thread the architecture exists to keep
-free, on exactly the applications that care most.
-
-So today the panel is for the single-thread configuration and for
-channels you tap yourself. `createActionLog()` has no DOM import and
-does run in a worker, which is the half of the problem that is solved.
+[The devtools panel](/tooling/the-devtools-panel): the tree, the
+streams, the console, the frames and the actions, in one place.

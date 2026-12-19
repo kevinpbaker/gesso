@@ -1,217 +1,152 @@
 ---
-description: 'What a component tells an assistive technology: role, label, value and states, where the accessible name comes from, and what the diff costs per frame.'
+description: 'Say what each node is to a screen reader: role, label, value and states, where the accessible name comes from, and which nodes become records.'
 ---
 
 # Semantics
 
-A canvas has no DOM. Whatever an application draws, the platform sees
-one element, so a screen reader, an operating system's accessibility
-API and an automated testing tool all see the same nothing unless the
-tree says what it is.
+A canvas is one element to the platform. A screen reader, an operating
+system's accessibility API and a test runner see nothing inside it
+unless the tree says what each part is. You say it with ordinary
+properties (`role`, `label`, `states` and a few more) on the node that
+_is_ the control.
 
-Saying it is a set of ordinary properties. They are registered like
-`width` and `backgroundColor`, they accept a value or an Observable of
-one, and every element takes them, so a component puts them on the node
-that _is_ the control rather than on a wrapper around it.
+<LiveExample id="semantics" height="260" />
 
-<LiveExample id="semantics" height="320" />
+<<< @/src/examples/SemanticsExample.tsx#order
 
-<<< @/src/examples/SemanticsExample.tsx#preferences
+Every component in `gesso-components` declares its own semantics, so a
+screen built from the library is described already. You write these
+properties when you build a control from elements, as the delivery
+tracker above is built.
 
 ## The properties
 
-The vocabulary is ARIA's, because ARIA is what the mirror emits and
-what every accessibility API on the target webviews understands.
-Borrowing the names makes the translation a rename rather than a
-mapping table.
+They are registered like `width` and `backgroundColor`, every element
+takes them, and each accepts a value or a cell. The names are ARIA's,
+because ARIA is what [the mirror](/access/the-mirror) writes for the
+platform.
 
-| Prop                               | What it says                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `role`                             | What the node is. A closed set of 50 ARIA names: `button`, `switch`, `listbox`, `dialog`, `heading`, and the rest         |
-| `label`                            | The accessible name. Without one, the node is named by the text it draws                                                  |
-| `description`                      | Read after the name: a hint, or the reason a field is invalid                                                             |
-| `live`                             | `polite` or `assertive`: announce this node's name when it changes, without focus moving. `status` and `alert` imply it   |
-| `states`                           | Conditions beyond role and value, as an array. Also a closed set                                                          |
-| `valueNow`, `valueMin`, `valueMax` | A range control's position and its bounds                                                                                 |
-| `valueText`                        | How the value should be spoken when the number is not it, as in `40%` or `3 stories`                                      |
-| `posInSet`, `setSize`              | A row's 1-based place in a set, including the items that are not mounted                                                  |
-| `level`                            | How deep a `treeitem` sits, 1 for a root                                                                                  |
-| `rowCount`, `columnCount`          | How many rows and columns a `grid` or `table` holds in all, header included, or -1 when not known                         |
-| `rowIndex`, `columnIndex`          | A `row`'s 1-based place among all the rows, and a cell's among all the columns, counting the ones not mounted             |
-| `activeDescendant`                 | The node that's active while this one keeps focus, such as the highlighted option of a combobox whose field has the caret |
-| `controls`                         | The node this one shows or changes, such as the list a combobox's field has open                                          |
-| `autocomplete`                     | What a field offers as it's typed into: `list` for suggestions to pick from, `inline` for the rest of the word, or `both` |
+| Prop                               | What it says                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `role`                             | What the node is: one of 50 ARIA roles, such as `button`, `switch`, `listbox`, `dialog` or `heading` |
+| `label`                            | The accessible name. Without one, the node is named by the text it draws                             |
+| `description`                      | Read after the name: a hint, or why a field is invalid                                               |
+| `states`                           | An array of conditions beyond role and value                                                         |
+| `live`                             | `polite` or `assertive`: announce the name when it changes, without moving focus                     |
+| `valueNow`, `valueMin`, `valueMax` | A range control's value and bounds                                                                   |
+| `valueText`                        | How to speak the value when the number is not enough: `Packed, step 2 of 4`                          |
+| `posInSet`, `setSize`              | A row's 1-based place in its set, counting rows that are not mounted                                 |
+| `level`                            | How deep a `treeitem` is, 1 for a root                                                               |
+| `rowCount`, `columnCount`          | A `grid`'s size in all, or -1 when unknown                                                           |
+| `rowIndex`, `columnIndex`          | A `row`'s place among all rows, and a cell's among all columns                                       |
+| `activeDescendant`                 | The node that is active while this one keeps focus, such as a combobox's highlighted option          |
+| `controls`                         | The node this one shows or changes, such as the list a combobox has open                             |
+| `autocomplete`                     | What a field offers while you type: `list`, `inline` or `both`                                       |
 
 The states are `checked`, `mixed`, `expanded`, `collapsed`, `selected`,
 `pressed`, `busy`, `invalid`, `required`, `readonly`, `modal`,
-`multiselectable` and `current`. A `listbox`, `grid` or `tree` whose
-selection is a set of items says `multiselectable`: without it, a screen
-reader takes the option it's on to be the one selected. `current` marks
-the current item of a set, such as the navigation link for the page
-that's open; `selected` means a choice in a listbox, grid or tabs, and
-a screen reader ignores it on a link or a button. Order does not matter: the record sorts and de-duplicates them, so two
-spellings of the same set do not show up as a change.
+`multiselectable` and `current`. Their order does not matter: a record
+sorts them.
 
-`activeDescendant` and `controls` are relations: their value is another
-node, which should be a record of its own, and the record holds that
-node's id. Set one to `null` while there's nothing to point at, such as
-a combobox whose list is closed. A field that opens a list of
-suggestions says all three: `controls` for the list while it's open,
-`activeDescendant` for the highlighted option, and `autocomplete:
-'list'` throughout.
+- **`selected` and `current` differ.** `selected` is a choice in a
+  listbox, grid or tabs. `current` marks the current item of a set,
+  such as the link to the page that is open. A screen reader ignores
+  `selected` on a link or a button.
+- **`activeDescendant` and `controls` name another node.** That node
+  should be a record of its own. Set either to `null` while there is
+  nothing to point at, such as a combobox whose list is closed.
+- **The row and column counts are for a grid that mounts only what is
+  in view.** Without them a reader counts the mounted cells and calls
+  the first cell in view column 1. A grid that mounts everything leaves
+  all four unset.
 
-A grid that mounts only the rows and columns in view says where they
-are with the last two pairs. The grid carries `rowCount` and
-`columnCount`, each `row` its `rowIndex`, and each cell its
-`columnIndex`; a cell does not repeat its row's index, which a reader
-takes from the row. Without them a reader counts the mounted cells, so
-after the grid scrolls sideways the first cell in view is announced as
-column 1 whatever column it is in. Leave all four unset on a grid that
-mounts everything: the counts are then the ones the reader sees.
+There is no `disabled` state. `disabled` is already a property that a
+whole subtree inherits, so the record takes it from there, and the two
+cannot disagree.
 
-`disabled` is not among them, deliberately. It is already a property,
-already inherited by a whole subtree, and two ways to say the same
-thing would let them disagree, so the record derives it. A disabled
-subtree is present in the tree and says it is unavailable; a hidden one
-is not there at all.
+## Which nodes become records
 
-## What lands in the tree
+The semantics tree is flat: a map of records, each with its parent and
+its place among its siblings. Three rules decide what is in it.
 
-The tree is flat: a map of records, each carrying its parent and its
-position among its semantic siblings. Three rules decide what is in it.
-
-1. **A node is a record when it says something.** It declares a `role`
-   or a `label`, or its type carries a role without being asked, or it
-   is prose. Everything else is transparent, so wrapping a button in
-   three boxes for layout does not put three nodes in front of a screen
-   reader. Both rows in the example above are transparent, which is why
-   every control hangs off the form rather than off a row.
+1. **A node is a record when it says something.** It has a `role` or a
+   `label`, its type has a role of its own, or it draws text. Every
+   other node is transparent, so the rows that lay the example out add
+   nothing, and the button and the tracker hang off the region.
 2. **A record's name is its `label`, else the text it draws.** Text
-   used that way is claimed: it does not also become a record of its
-   own.
+   that names a record is claimed, and does not become a record too.
 3. **An invisible subtree is absent.** `visible={false}` removes the
-   records with the pixels.
+   records with the pixels. That is why the "Emailed Joseph Begay"
+   status is not in the tree until the button is pressed.
 
-Two element types carry a role without being asked: a `<button>` is a
-`button` and an `<editabletext>` is a `textbox`. That is what makes
-"every component emits semantics" achievable rather than aspirational,
-and it is why the Save button in the example declares nothing at all.
-Everything from `gesso-components` declares its own, so a screen built
-from the library is described before you write a line: see the
-[Semantics](/components/checkbox#semantics) section on any component
-page for what each one emits.
+Two element types have a role without being asked: `<button>` is a
+`button` and `<editabletext>` is a `textbox`.
 
-The spec beside the example asserts the whole set, which is the form
-this page's claim takes in the test suite:
+The spec beside the example asserts the whole set:
 
 <<< @/src/examples/SemanticsExample.spec.ts#records
 
 ## The accessible name
 
-A control's name is its `label` if it has one, and otherwise the text
-it and its transparent descendants draw, joined by spaces. Both stepper
-buttons in the example are labelled, so the record reads "Fewer
-stories" while the pixels read "Fewer"; Save is not, so the word it
-draws is its name.
+A node's name is its `label`, or else the text that it and its
+transparent descendants draw, joined with spaces. The heading in the
+example has no label, so its text is its name. The region has a label,
+so its name is "Order #4995".
 
-Roles whose children are presentational, among them `button`,
-`checkbox`, `switch`, `radio`, `option`, `tab`, `slider`, `image` and
-`menuitem`, hide their subtree. A labelled button does not also announce the glyph
-inside it, and the switch row above is one record rather than a record
-plus the word next to it. A labelled _container_ claims nothing: its
-label names it, and its children are the content that label introduces.
+Some roles hide their children: `button`, `checkbox`, `image`,
+`menuitem` (and its checkbox and radio forms), `option`, `progressbar`,
+`radio`, `separator`, `slider`, `switch` and `tab`. The tracker's four
+step names are drawn but not read, because a progress bar is one thing
+to a screen reader, and its `valueText` says where the order is. A
+labelled container that is not one of these hides nothing: its label
+names it, and its children are the content.
 
-Most of that set is ARIA's own `childrenArePresentational` list.
-`menuitem` is not on it: ARIA names a menu item from its author or its
-contents, so a strict reading would leave the text inside a row with a
-record of its own. Gesso claims it anyway, for the same reason it
-claims `option` and `tab`, which is that a menu row named by its label
-and a menu row's label are one thing to a reader and were two records
-to a screen reader.
+ARIA lets a `menuitem` keep records for the text inside it. Gesso
+claims that text, as it does for `option` and `tab`, so a menu row is
+one record and not two.
 
-Two consequences are worth knowing before you meet them.
+## Names follow the screen
 
-**A bound name changes the record.** `text` marks a node dirty for
-semantics as well as for content and layout, so a line bound to a cell
-renames its record on the frame it repaints on. Without that a counter
-would paint `Clicks: 1` while an assistive technology went on offering
-`Clicks: 0` for as long as the page stayed open.
+A record changes on the frame its node changes. The button's label is
+a cell, so after a press the record reads "Mark as delivered" on the
+same frame the pixels do. A `text` bound to a cell renames its record
+in the same way. Hiding a node removes its record, so a screen reader
+never finds a message that is not on screen.
 
-**Hiding a node removes its record.** `visible` marks the node dirty
-for semantics too, so a message that is bound off leaves nothing behind
-for a screen reader to find. The alternative, an element that is still
-in the tree but draws nothing, is the failure mode this rule exists to
-prevent.
+A frame that only repaints (a hover tint, a caret blink) changes no
+record and sends nothing. A frame that only moves things (a scroll, an
+animation) sends their new boxes and no records. With no mirror or devtools
+panel listening, the semantics phase does no work at all;
+[frames and phases](/tooling/frames-and-phases) shows what it costs
+when something listens.
 
-## A typo is a build error
+## A misspelt role is an error
 
-`role` and `states` are closed sets with a checked value, so a
-misspelling throws when the tree is built, naming the nearest name the
-way an unknown prop already does:
+`role` and `states` are closed sets. A misspelling throws when the tree
+is built, and names the nearest value:
 
-```
+```text
 Unknown role 'buton'. Did you mean 'button'? Roles are the ARIA names listed in UI_ROLES.
 ```
 
-The check runs in the builder rather than on every property write, so
-it costs one undefined test for the ninety-odd properties that declare
-no validator. A value arriving through an Observable is not checked
-there: it is the reader's to reject, exactly as a bound length is
-rejected at layout.
+<<< @/src/examples/SemanticsExample.spec.ts#typo
 
-## What a frame costs
-
-Semantics is a frame phase of its own, between layout and render, and
-it is gated: it runs when a semantics property or the shape of the tree
-moved, and not otherwise. A frame that scrolled, animated or only
-repainted changes nothing about what the screen means, and the profiler
-shows `0.00` for it.
-
-Three more rules keep the cost where it belongs.
-
-- **Nothing listening means nothing walked.** With no mirror and no
-  devtools panel attached, a dirty tree is marked stale rather than
-  rebuilt, and the work moves to whoever asks. `semanticsTree()`
-  rebuilds on demand for a test, and attaching a mirror rebuilds first
-  so it is never handed a tree from before the frames that ran without
-  one.
-- **A change is walked from where it is.** The walk starts at the
-  nearest record above what changed, or at the root where there is none,
-  and goes down only to the change: a row added to a page is described,
-  and the rows beside it are kept.
-- **The rebuild is bounded by the mounted nodes.** A 100,000-row lazy
-  list walks the fifteen rows it has mounted, not the model behind
-  them.
-
-With a listener attached the phase also sweeps geometry on any frame
-that laid out, because an off-screen element that is not over its node
-gives a screen reader's cursor the wrong rectangle. That reading is
-small and it is not zero. What stays true either way is that a frame
-which neither moved anything nor changed what anything means sends no
-update at all, which the spec beside the example checks by hovering a
-control and finding nothing was emitted.
+A value that arrives through a cell is not checked when the tree is
+built.
 
 ## Limits
 
-**Records carry no geometry.** A record changes when a node's meaning
-changes; where it sits changes on every scrolled frame. Position
-travels separately, which is what makes "no semantics changed" a cheap
-and true statement. [The mirror](/access/the-mirror) is where the two
-are put back together.
-
-**A description is text, not a reference.** There is no way to say "the
-name of this control is that node over there": referring to another
-node would need an id system nothing else here has, so `description`
-takes the string.
-
-**A live region speaks its name.** A node with `live`, or with
-`role="status"` or `role="alert"`, is announced when its name changes,
-and its name is its `label` when it has one: a status line labelled
-"Board announcements" says "Board announcements" every time, whatever
-text it draws. Leave `label` off a live region whose text is the
-message, or bind the label to the same cell as the text.
+- **Records carry no geometry.** Where a node is changes on every
+  scrolled frame, so position travels separately.
+  [The mirror](/access/the-mirror) puts the two back together.
+- **A description is text.** You cannot point `description` at another
+  node; it takes a string.
+- **A live region speaks its name.** A node with `live`, or with
+  `role="status"` or `role="alert"`, is announced when its name changes,
+  and its name is its `label` when it has one. Leave `label` off a live
+  region whose text is the message, as the status in the example does.
 
 ## Next
 
-[The mirror](/access/the-mirror) is what turns these records into
-something a screen reader can actually read.
+[The mirror](/access/the-mirror) turns these records into elements a
+screen reader can read and press.

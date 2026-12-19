@@ -1,200 +1,82 @@
 ---
-description: Where an exception in application code is caught, what it costs the running app, and how a failure inside a render worker reaches the page at all.
+description: Where an exception in your application is caught, what each kind costs the running app, how it reaches you from a render worker, and the two failures that only reach the console.
 ---
 
 # Errors and the overlay
 
-A Gesso application hides its failures twice over. There is no DOM to go
-red, so nothing stops laying out and the last good frame stays on the
-canvas, which looks exactly like a working application. And the
-interface runs in a worker whose console belongs to a thread the page
-cannot read, so the report that does exist lands somewhere a person only
-finds by knowing to go there.
+A Gesso application does not go red when it fails. There is no DOM to break, so the last good frame stays on the canvas and looks like a working app, and the exception happened in a render worker whose console the page cannot read. So the runtime catches each exception where it enters your code, keeps the app running, and reports it to the shell's `onError` with a source that says what is now broken. In development, the error overlay shows each report over the canvas.
 
-Both of those are addressed by widening what gets reported rather than
-by catching more. This page is what gets reported, from where, and what
-each kind costs the application that is still running.
+<LiveExample id="errorpaths" height="220" />
 
-## The six sources
+The tile above reads a payments feed that fails after its third payment. It says so, because its stream turns the failure into a value. A property bound straight to that feed would keep showing the last total and report nothing: [two failures reach only the console](#what-reaches-only-the-console).
 
-Every error the runtime reports carries one of six sources, because
-what threw matters less than what is now broken:
+<<< @/src/examples/ErrorPathsExample.tsx#guarded
 
-| Source     | Where it came from                               | What it cost                                                                  |
-| ---------- | ------------------------------------------------ | ----------------------------------------------------------------------------- |
-| `listener` | One of your event handlers threw                 | Whatever the handler was for. The event still reached the rest of the tree.   |
-| `uncaught` | Nothing caught it, outside any message or frame  | Depends on what threw. A worker script that never loaded draws nothing.       |
-| `message`  | Handling a message from the shell                | That input or that resize was dropped. The app is otherwise intact.           |
-| `frame`    | A frame threw                                    | That frame was abandoned and the clock kept running; it may not be on screen. |
-| `renderer` | The backend refused to draw                      | Nothing is painting. Layout and state are fine.                               |
-| `channel`  | A command or a view on the far side of a barrier | The view is intact; the data behind it stopped arriving.                      |
+## Where an exception is caught
 
-They reach the shell through `onError`, which both configurations take,
-and whose default implementation prints the source along with the
-message. That default is worth knowing about: an application with no
-devtools wired still says which of the six it was.
+The runtime is entered in a few ways, and each way catches what throws inside it. The report's source names the way in, not the function that threw:
+
+- **`listener`**: one of your event handlers threw. The event still reaches the other listeners and the ancestors.
+- **`message`**: something threw while the runtime handled a message from the shell: an input, a resize, or the first build of the tree inside `init`. That input is dropped and the app is otherwise intact. A root component whose body throws reports here.
+- **`frame`**: a frame threw. The scheduler keeps the clock running, so the app goes on drawing.
+- **`uncaught`**: nothing above caught it. The render worker listens for `error` and `unhandledrejection` on its own global scope, which catches an animation callback that threw or an `async` method whose rejection nobody awaited.
+- **`channel`**: a command or a view on the far side of a [channel](/structure/channels-and-the-barrier) failed.
+- **`renderer`**: the backend refused to draw. Layout and state are fine, and nothing paints.
+
+The [render-worker protocol](/reference/render-worker-protocol#the-six-error-sources) has the six in one table.
+
+A service or a store has no seam of its own, because your code calls it rather than the runtime. An exception inside one is reported by the seam it unwinds through: a click handler makes it `listener`, a command on the far side of a channel makes it `channel`, and an unawaited `async` method makes it `uncaught`. So a `listener` report on a screen with one button usually points at whatever that button called.
 
 ## In an event listener
 
-The most common way an application actually breaks, and the one the
-runtime works hardest to keep visible. The dispatcher has to catch a
-listener's exception, because one broken `onClick` must not stop the
-event reaching the other listeners on the same node or the ancestors
-above it:
+This is the most common way an application breaks. The dispatcher has to catch a handler's exception, because one broken `onClick` must not stop the event reaching the rest of the tree:
 
 <<< @/src/examples/ErrorPathsExample.tsx#listener
 
-Caught there, the exception is invisible to everything else, so the
-dispatcher hands it to a reporter instead of swallowing it. The report
-names the event type and the node, and keeps the original stack. Left
-unwired it goes to `console.error`, and in the worker configuration that
-console is not the page's, which is how this failure used to disappear
-completely.
-
-The spec beside that file is what pins both halves:
+The report names the event type and the node, as a path through your own components, and keeps the original stack. The spec beside the example checks both halves: one report, and the row still selected.
 
 <<< @/src/examples/ErrorPathsExample.spec.ts#listener-spec
 
-## During a message, a frame, and outside both
+This one has no live example on this page, because the docs site's embed replaces an example's canvas with any error it is told about.
 
-The runtime is entered three ways, and each has its own seam.
+## In a frame
 
-Anything that throws while the runtime is handling a message from the
-shell is caught there and reported as `message`. That covers an input,
-a resize, and the very first build of the tree, which happens inside
-`init`: a root component whose `render` throws reports as `message`,
-because nothing was half-applied.
-
-A frame that throws is reported as `frame`. The scheduler catches it and
-keeps the clock running, so the application goes on drawing. The work
-that frame was doing is lost: the scheduler drained the dirty set before
-it ran, so nothing is left to redraw. After the first frame that throws,
-the runtime asks for one repaint, and only one, so a frame that throws
-every time is not drawn again at the display's rate. A subtree that keeps
-throwing stays stale until something dirties its nodes again.
-
-Everything else needs a listener rather than a `try`, so the render
-worker installs `error` and `unhandledrejection` on its own global
-scope and reports what they catch as `uncaught`. A callback the
-animation driver ran, or an `async` method on a service that rejected
-with nobody awaiting it, has no message handler or frame above it.
-
-## In a service or a store
-
-Neither has an error path of its own, because a service is called
-rather than scheduled. An exception inside one is attributed to the
-seam it unwound through: a click handler makes it a `listener`, a
-command handler on the far side of a channel makes it a `channel`, and
-an `async` method nobody awaited makes it `uncaught`.
-
-The consequence is worth carrying to a debugging session. The source
-names the seam the exception crossed, not the function that wrote it,
-so a `listener` report on a screen with one button is usually pointing
-at whatever that button called.
+A frame that throws is reported as `frame`, and the work it was doing is lost: the scheduler took the dirty nodes before the frame ran, so nothing is left to redraw them. The runtime asks for one repaint after a frame that throws, and asks again only after a frame succeeds, so a frame that throws every time is not run at the display's rate. A subtree that keeps throwing stays stale until something changes its nodes again.
 
 ## Across a barrier
 
-A channel is served on the thread that owns the data, and a command that
-throws there is reported rather than rethrown: a throw would leave the
-view waiting for a patch that never comes, with nothing said about why.
-The same is true of a view key whose Observable errors, and of a command
-name the far side does not declare.
+A channel is served on the thread that owns its data. A command that throws there is reported rather than thrown back, because a throw would leave the view waiting for a patch that never comes. A view key whose Observable errors, and a command name the far side does not declare, are reported the same way. All three arrive as `channel`, with the channel's name before the message, and the view keeps what it last had.
 
-All three arrive as `channel`, prefixed with the channel's name. The
-view keeps whatever it last had.
+## What reaches only the console
 
-## What still reaches only the console
+Two failures take none of the routes above.
 
-Two failures do not take any of those routes, and a page that did not
-say so would be leaving a reader looking in the wrong place.
-
-**A binding whose Observable errors.** An `error` notification is not an
-exception anybody downstream can catch: it terminates the subscription.
-The graph logs it, unbinds the property, and the node keeps the last
-value that arrived.
+**A binding whose Observable errors.** An `error` notification ends the subscription, and nothing downstream can catch it. The graph logs it with `console.error`, unbinds the property, and the node keeps the last value:
 
 <<< @/src/examples/ErrorPathsExample.tsx#binding
 
 <<< @/src/examples/ErrorPathsExample.spec.ts#binding-spec
 
-**A modifier that throws** in `attach`, `update` or `detach` is caught
-for the same reason and reported the same way. Letting it out would
-leave the tree partly built halfway through reconciling a subtree, with
-no way back, so the modifier is detached and the node keeps whatever the
-element declared.
+**A modifier that throws** in `attach`, `update` or `detach` is logged the same way and detached, so the node keeps what the element declared.
 
-Both of these go to `console.error` and not to `onError`, so in the
-worker configuration they land in the render worker's console. Both
-should reach the overlay and neither does yet. Until they do, a screen
-that has quietly stopped updating one value, with nothing reported, is
-worth checking the worker's console for.
+Neither reaches `onError` or the overlay yet. In a render worker they land in the worker's console, so a value that has quietly stopped updating is the reason to look there. Turn a feed's failure into a value at the edge, as the tile does, and the screen can say what happened.
 
-## Seeing them
+## Seeing the reports
 
-`gesso-devtools` mounts an error overlay over the application: the
-message, a sentence saying which of the six sources it came from and
-what that costs, the original source line with a caret under the column,
-and every stack frame mapped back through the source maps. The node is
-named as a path through your own components, `App > TrackScreen >
-ActionRow > Button "Like"` rather than an id nothing else will ever
-mention.
+`onError(message, stack, source)` is an option of `createApp`. Left out, it prints each report to the page's console as `[gesso render worker: <source>] <message>`, so an app with no tools wired still says which seam it was.
 
-With [`gesso-vite-plugin`](/tooling/vite-plugin) in the config there is
-no wiring at all: `onError` is connected while the dev server is
-running, and the package is fetched the first time something throws.
-Mounting it by hand is two lines and is on the
-[devtools page](/tooling/devtools);
-[reporting errors](/tooling/reporting-errors) is what a shipped build
-does instead.
+`gesso-devtools` has the error overlay. It shows the message, a sentence on what that source costs, the source line with a caret under the column, and each stack frame mapped back through the source maps. With [`gesso-vite-plugin`](/tooling/vite-plugin) the dev server wires it to `onError` for you, and loads the package the first time something throws. [Devtools](/tooling/devtools) shows how to mount it by hand, and [reporting errors](/tooling/reporting-errors) is what a shipped build does instead.
 
-The overlay is worth mounting before any of the other three tools,
-because it is the only one that is useful without being switched on.
+The browser's own tools still work on the right thread. Chrome's console has a context selector that lists each running worker: select the render worker to see the two console-only failures, and to set a breakpoint inside a component.
 
-Alongside it, the browser's own tools still work, as long as you point
-them at the right thread. A worker's console output does not appear
-under the page: Chrome's console has a context selector listing each
-running worker, and the two console-only failures above are visible
-only once the render worker is selected there. The debugger lists the
-worker separately too, which is where a breakpoint inside a component
-goes.
+A browser also reports a dedicated worker's uncaught exception a second time on the page, with no stack. The shell cancels that copy, because the worker has already sent the same error with its stack. It lets one through: an error before the worker has said `ready`, which is how a worker module that fails to load or parse arrives.
 
-One browser detail the framework handles for you: an uncaught exception
-in a dedicated worker is re-reported at the parent's global scope, with
-no stack and no source. The shell cancels that copy, because the worker
-has already reported the same error over the protocol with both. The one
-it lets through is an error that arrives before the worker has ever
-answered `ready`, which is how a module that fails to load or to parse
-arrives and the only way it arrives at all.
+## Limits
 
-## Why there is no live example on this page
-
-Every other page on this site runs the thing it describes. This one
-cannot, honestly. The embed that mounts these examples passes its own
-`onError`, and what it does with a report is replace the canvas with the
-message, so an example that threw on purpose would tear down its own
-canvas and demonstrate the site's error handling rather than the
-framework's.
-
-The two components quoted above are real and are checked. They run in
-the spec beside them on every test run, without a browser, which is what
-this page's claims about the listener seam and the binding seam rest on.
-The overlay's own behaviour, the source mapping and the dismissal are
-covered by the package's tests and were checked in Chrome in a render
-worker.
-
-## What is not caught
-
-- **There is no error boundary.** Nothing isolates a failing subtree or
-  substitutes a fallback for it. A component that throws while rendering
-  takes its frame with it.
-- **The frame that threw is lost**, as above. The overlay says so rather
-  than pretending otherwise.
-- **Binding and modifier failures do not reach the overlay**, as above.
-- **A render worker that fails to load** is reported through the one
-  browser error the shell lets through. That path is argued from the
-  specification and covered by no test.
+- **There is no error boundary.** Nothing replaces a failing subtree with a fallback. A component that throws while it renders takes its frame with it.
+- **Binding and modifier failures skip the overlay**, as above.
+- **A render worker that fails to load** reaches you only through that one browser error, and no test covers it.
 
 ## Next
 
-[Devtools](/tooling/devtools): the overlay's wiring, and the three other
-tools that answer what a canvas application will not tell you.
+[Devtools](/tooling/devtools): the overlay's wiring, and the other tools that show what a canvas application will not.

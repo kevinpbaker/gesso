@@ -1,208 +1,161 @@
 ---
-description: The off-screen DOM the shell keeps over the canvas, how a record becomes an element, and how a screen reader's press comes back as ordinary input.
+description: How the shell turns the semantics tree into hidden elements over the canvas, so a screen reader can read the app and act on it.
 ---
 
 # The mirror
 
-A canvas has no accessibility tree. The
-[semantics tree](/access/semantics) says what every node means, and on
-its own that changes nothing: the platform still sees one element where
-the whole application is.
+The [semantics tree](/access/semantics) says what every node means, but
+the platform still sees one canvas. So the shell keeps a tree of hidden
+DOM elements over the canvas, one `<div>` per record, with that record's
+ARIA attributes and in the place its node is drawn. A screen reader
+reads those elements, and what it does to them comes back to the app as
+ordinary input.
 
-So the shell keeps a DOM tree over the canvas and writes the semantics
-into it. One transparent `<div>` per record, carrying that record's
-ARIA, positioned where its node is. This is the approach Flutter web
-takes, for the same reason: it is the only one that works with the
-assistive technology that already exists, on every webview Gesso
-targets.
+<LiveExample id="mirror" height="220" />
 
-<LiveExample id="mirror" height="240" />
-
-<<< @/src/examples/MirrorExample.tsx#note
+<<< @/src/examples/MirrorExample.tsx#reply
 
 Nothing in that component mentions accessibility. The field and the
-button are ordinary application code, the records come from their
-roles, and the mirror is the shell's job.
+button declare their roles, and the mirror is the shell's job. Flutter
+on the web works the same way, for the same reason: it is the approach
+that works with the assistive technology people already have, on every
+webview Gesso targets.
 
-## It is already on
+## It is on by default
 
-`accessibility` defaults to true in both configurations, single thread
-and render worker, so the canvas above is mirrored, as is every other
-canvas on this site. An application that is accessible only when its
-author remembered a flag is an application that is not accessible.
+`accessibility` is `true` unless you turn it off, in both
+configurations, so every canvas on this site is mirrored. An app that
+is accessible only when its author remembers a flag is not accessible.
 
-`SemanticsMirror` appends a `<div data-gesso-semantics>` to the
-document body and keeps it over the canvas: `position: fixed`, resynced
-on resize and on scroll rather than on every frame, because a
-`getBoundingClientRect()` per frame on the main thread is the forced
-layout the worker configuration exists to avoid.
+`accessibility: false` is a real opt-out. The shell builds no elements,
+and the render worker stops working out where they go. Use it for a
+host that mirrors the tree itself, or to measure what the mirror costs.
 
-The container is transparent and un-drawable, and specifically not
-`display: none`, `visibility: hidden` or zero opacity. Each of those
-would take the subtree out of the accessibility tree as well as out of
-the picture, which is the whole content of the element.
+The shell appends one container, `<div data-gesso-semantics>`, to the
+document body and keeps it over the canvas with `position: fixed`. It
+is transparent, but not `display: none`, `visibility: hidden` or zero
+opacity, because each of those would also remove it from the
+accessibility tree. It is placed again on resize and on scroll, not on
+every frame.
 
-`accessibility: false` opts out, and it is a real opt-out: it stops the
-render worker computing geometry as well as stopping the shell building
-elements. It is there for a host that mirrors the tree itself, and for
-measuring what the mirror costs.
+## What a frame sends
 
-## What travels, and how often
+The render worker sends the mirror one update per frame, in three parts
+that change at different rates:
 
-Three things change at three different rates, so they are one message
-with three parts rather than three messages.
+| Part      | Sent when                                                              |
+| --------- | ---------------------------------------------------------------------- |
+| `patches` | A frame changed what the tree means: records added, changed or removed |
+| `boxes`   | A frame moved something. Only the boxes that moved                     |
+| `focused` | Focus moved. A shell that hears no key leaves DOM focus alone          |
 
-| Part      | When it is sent                                                           |
-| --------- | ------------------------------------------------------------------------- |
-| `patches` | On a frame that changed what the tree means: adds, updates, removals      |
-| `boxes`   | On a frame that moved something, and only the ones that moved             |
-| `focused` | Only when focus moved, so a shell that sees no key leaves DOM focus alone |
+While a scroll or a pan goes on, a frame sends only the boxes of the
+records it changed and of the focused element. The rest follow 120 ms
+after movement stops, and about once a second while it goes on. An
+update with nothing in it is not sent.
 
-While a scroll or a pan keeps moving things, a frame sends only the
-boxes of the records it patched and of the focused element. The others
-follow 120 ms after the last such frame, and about once a second while
-it goes on.
-
-An update with nothing in it is never sent. The spec beside the example
-stands where the shell attaches its mirror and reads what a frame hands
-it:
+The spec stands where the shell attaches its mirror and reads what the
+first frame hands it:
 
 <<< @/src/examples/MirrorExample.spec.ts#update
 
-Records stay geometry-free, which is what keeps "no semantics changed"
-cheap and true, and the mirror still needs a rectangle, so position
-travels beside the records instead of inside them. An element that is
-not over the node it stands for gives a screen reader's cursor, a
-magnifier and touch exploration the wrong answer.
+## How a record becomes an element
 
-Each record becomes attributes on its element: `role`, `aria-label`,
-`aria-description`, `aria-disabled`, `aria-live`, the value and set attributes,
-a grid's `aria-rowcount` and `aria-colcount` and its rows' and cells'
-`aria-rowindex` and `aria-colindex`, and
-one attribute per state, so `checked` is `aria-checked="true"` and
-`collapsed` is `aria-expanded="false"`. A relation, `activeDescendant`
-or `controls`, becomes `aria-activedescendant` or `aria-controls` naming
-the other record's element by its DOM id, and `autocomplete` becomes
-`aria-autocomplete`. Every attribute a record can
-write is cleared before the record is written, so an attribute a node
-stopped saying does not linger. Elements are nested under their parent
-at the index the record gives, because document order is the order a
-screen reader reads in.
+Each element is nested under its parent's element at the index the
+record gives, because a screen reader reads in document order. Before
+the shell writes a record, it clears every attribute a record can set,
+so an attribute the node no longer says does not stay behind.
 
-Prose is the exception to `aria-label`: a heading, a paragraph and a
-loose line of text are named by what they contain, so the text goes
-into the element rather than onto an attribute. A `status` or an
-`alert` gets both: the platform names it from `aria-label`, but a live
-region announces its content when that changes, so its name is written
-as its text too. What is announced is therefore the name, which is the
-`label` when there is one, not the text the node draws. A text field is the
-same in a different way: for `textbox` and `searchbox` the mirror
-writes the value as the element's text, because that is where the
-platform reads a field's value from. `aria-valuetext` is for a slider.
-An element that holds others keeps its own text in front of them,
-whether the text came before they did or after.
+| Record                                 | Element                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `role`                                 | `role`                                                                                    |
+| `label`, `description`                 | `aria-label`, `aria-description`                                                          |
+| `disabled` (from the property)         | `aria-disabled`                                                                           |
+| `live`                                 | `aria-live`                                                                               |
+| Each state                             | One attribute: `checked` is `aria-checked="true"`, `collapsed` is `aria-expanded="false"` |
+| Value and set fields                   | `aria-valuenow`, `aria-valuetext`, `aria-posinset`, `aria-setsize` and the rest           |
+| `rowCount`, `rowIndex` and the columns | `aria-rowcount`, `aria-rowindex`, `aria-colcount`, `aria-colindex`                        |
+| `activeDescendant`, `controls`         | `aria-activedescendant`, `aria-controls`, naming the other element's DOM id               |
+| `autocomplete`                         | `aria-autocomplete`                                                                       |
 
-## Elements are generic, and never take the pointer
+Three kinds of record put text inside the element as well:
 
-A `<div role="button">` is announced as a button and has no behaviour
-of its own. That is deliberate: Enter on it reaches the application's
-keymap once, rather than also synthesising a click the way a real
-`<button>` would, so every activation path ends in exactly one press.
+- **Prose.** A heading, a paragraph or a line of text is named by what
+  it contains, so its text goes into the element, not onto
+  `aria-label`.
+- **A live region.** A `status` or an `alert` has its name as its text
+  too, because a live region announces its content when that changes.
+  What is announced is the name: the `label` when there is one.
+- **A text field.** For `textbox` and `searchbox` the value is the
+  element's text, because that is where the platform reads a field's
+  value.
 
-The container is `pointer-events: none`, so a mouse press still goes to
-the canvas underneath. The clicks that arrive in the mirror are the
-ones an assistive technology synthesises, which are exactly the ones
-that have nowhere else to go.
+## Elements never take the pointer or Tab
 
-Mirrored elements carry `tabIndex = -1`. They can be focused
-programmatically or by an assistive technology, never by Tab: the
-application owns its focus order and the mirror follows it, and a
-browser walking this tree would be a second, silent focus model.
+Every element is a generic `<div>` with a role. A `<div role="button">`
+is announced as a button and has no behaviour of its own, so Enter on
+it reaches the app once, as a key, and does not also make a click the
+way a real `<button>` would.
+
+The container is `pointer-events: none`, so a mouse press goes through
+to the canvas. The clicks that do arrive on an element are the ones an
+assistive technology makes.
+
+Each element has `tabIndex = -1`. A screen reader or code can focus
+it; Tab cannot. The app owns the focus order, and the mirror follows
+it.
 
 ## What comes back
 
-An action taken on an element is turned back into ordinary input. It
-arrives as an id and an action, never as a coordinate, and it goes
-through the same controllers a pointer and a keyboard go through:
-`focus` through the focus manager, `click` as a press at the node's
-centre after focusing it, `setValue` as a replacement edit through
-the editing controller, and `showMenu`, a screen reader asking for the
-element's menu (VoiceOver's VO+Shift+M, which reaches the page as a
-`contextmenu` event), as the `ContextMenu` event the Menu key sends.
-See [ContextMenus](/components/context-menus#how-a-menu-is-asked-for).
+When an assistive technology acts on an element, the mirror sends the
+render worker the record's id and an action, never a coordinate. Each
+action goes through the same controller a pointer or a keyboard uses:
+
+| Action     | What the app gets                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| `focus`    | Focus moves through the focus manager, and the next update reports where it went                  |
+| `click`    | The node takes focus, then gets a press at its centre                                             |
+| `setValue` | A field gets a replacement edit through the editing controller                                    |
+| `showMenu` | The node gets the `ContextMenu` event the Menu key sends (VoiceOver's VO+Shift+M arrives as this) |
 
 <<< @/src/examples/MirrorExample.spec.ts#actions
 
-Routing an assistive technology's press into components directly would
-have made a second activation path, covered by one test and diverging
-from the first one quietly. Going through the controllers also means an
-assistive technology cannot escape an open focus trap any more than Tab
-can: the runtime decides whether a node may take focus, and the answer
-comes back as the next update.
+Because there is one path, a press from a screen reader is the same
+press a spec makes, and an open focus trap holds a screen reader as
+it holds Tab. See [ContextMenus](/components/context-menus#a-node-with-a-menu-of-its-own)
+for what a node does with that request.
 
 ## The focused field is the editing proxy
 
-One node is not mirrored while it has focus. A focused editable's DOM
+A focused text field is the one node the mirror does not focus. DOM
 focus belongs to the hidden `<textarea>` the shell keeps for text
-input, because that is the only element an IME will compose into.
+input, because an input method composes only into a real field.
 
-So the mirror hands that element the record instead of taking focus
-from it: the proxy drops its `aria-hidden` and takes the field's role,
-label and states, with its relations as the DOM ids of the mirrored
-elements they name, and claims focus back from whichever mirrored element
-had it. The element a screen reader reads and the element the person is
-typing into are then the same element, which is the only arrangement in
-which they cannot disagree. See
+So the mirror gives that `<textarea>` the record instead. It drops its
+`aria-hidden` and takes the field's role, label, states and relations,
+and the mirror moves focus to it. The element a screen reader reads
+and the element the person types into are then the same element. See
 [text editing and IME](/interaction/text-editing-and-ime) for what the
-proxy is doing the rest of the time.
-
-## What it costs
-
-On the framework playground in the render worker, with 262 mirrored
-elements, the worst `semantics` phase over a scrolled run read 1.70 ms
-with the mirror attached and 1.70 ms without it. The peak is the tree
-rebuild, and the geometry sweep does not move it. The mirror draws
-nothing, so the renderer's output is unchanged.
+proxy does the rest of the time.
 
 ## Limits
 
-**No screen reader has been run against it.** This is the honest state
-of it, and it is worth reading before trusting the rest of the page.
-What has been checked, on every commit, is the specs; and by hand, in
-headless Chrome, **Chrome's own computed accessibility tree**, which is
-the tree a screen reader consumes rather than the DOM the mirror
-writes. That distinction matters: an element with the right attributes
-can still be pruned by the platform, and only the computed tree says
-so.
-
-On the playground's two example screens that tree carries 31 and 41
-nodes, including `button` per keypad key, `switch 'Remember this
-device'` with `checked=true`, `list 'Notes'` with a `listitem` per
-note, and `textbox 'Note title'` with the note's text as its value. A
-synthesised press on a mirrored key, which is what "do default action"
-on macOS and `Invoke` on Windows produce, moved the application on and
-left the next key focused in the accessibility tree. Focusing the
-mirrored title field moved DOM focus to the editing proxy, and typing
-reached the application. This site's own counter was checked the same
-way, by clicking the mirrored element rather than the canvas.
-
-VoiceOver and NVDA have not been run against it, and neither can be
-automated from the machine this was built on. What the gate proves is
-that the information reaches the platform's accessibility API and that
-actions come back. Whether VoiceOver's rotor and NVDA's browse mode
-make good use of it is an argument from ARIA conformance, not evidence.
-
-**Not implemented:** find-in-page and text selection across the
-mirror, which stop at the canvas.
-
-**The specs on this page stand at the seam**, driving the update a
-mirror is handed and the action it sends back. The DOM writing itself
-is covered by `SemanticsMirror.spec.ts` in `gesso-framework`, against
-a DOM double, because the test suite runs in Node with no document in
-it.
+- **No screen reader has been run against it.** The specs run on every
+  commit. By hand, in headless Chrome, Chrome's own computed
+  accessibility tree (the tree a screen reader reads, which can drop
+  elements the DOM still has) showed the playground's buttons,
+  switches, lists and fields with the right roles, names and states. A
+  press on a mirrored button moved the app on, and typing into a
+  mirrored field reached it. VoiceOver and NVDA have not been tried.
+- **Find in page and text selection stop at the canvas.** The browser
+  cannot find or select across the mirror.
+- **The DOM writing is tested against a stand-in.** The specs on this
+  page drive the update and the actions. `SemanticsMirror.spec.ts` in
+  `gesso-framework` covers the elements, against a DOM double, because
+  the test suite runs in Node.
 
 ## Next
 
-[Keyboard operability](/access/keyboard) is the other half of this: a
-screen reader can read a control the mirror describes, and a person can
-only use it if the keyboard reaches it.
+[Keyboard operability](/access/keyboard): a screen reader can read a
+control the mirror describes, and a person can use it only if the
+keyboard reaches it.

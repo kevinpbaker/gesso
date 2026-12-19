@@ -1,68 +1,74 @@
-import { map } from 'rxjs/operators';
+import { focusRing, percent, type UiChild, type UiSemanticState } from 'gesso-core';
+import { Button, keymap } from 'gesso-components';
+import { computed, Each, internalState, Show } from 'gesso-framework';
 
-import { percent } from 'gesso-core';
-import { Select } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { findTeamMember, juniper } from './sample';
 
-import { HOVER_CONTROL } from './interaction';
+/** The class the form asks about, and the person who taught it. */
+const LESSON = juniper.classes.find(lesson => lesson.kind === 'Glazing')!;
+const TEACHER = findTeamMember(LESSON.teacherId)!;
 
-const SORTS = [
-  { value: 'recent', label: 'Most recent' },
-  { value: 'oldest', label: 'Oldest first' },
-  { value: 'name', label: 'Name' }
-];
+const STARS = [1, 2, 3, 4, 5];
+const RING = focusRing();
 
-const labelOf = (value: string) => SORTS.find(sort => sort.value === value)?.label ?? '';
-
-// #region sortbar
+// #region feedback
 /**
- * A composite widget and a button, both reachable with keys alone.
+ * Feedback on a glazing class: a star rating and a button.
  *
- * `Select` is the library's, so its keyboard behaviour comes with it:
- * the trigger is one tab stop, Enter or an arrow opens the list, the
- * arrows walk it, Enter chooses, and Escape closes without choosing
- * and hands focus back to the trigger.
- *
- * The Apply button is hand-written, and shows where the line is. A
- * `<button>` is focusable and takes a press, and that is all: nothing
- * in the runtime turns Enter on a focused button into a click. A
- * control you build yourself is operable from the keyboard when you
- * bind the keys, which is why every component in the library carries a
- * keymap of its own.
+ * `Button` is the library's, and Enter or Space on a focused button is
+ * a press, so it needs no keys of its own. The rating is built here
+ * from elements, so it binds its own: one tab stop for all five
+ * stars, the arrows to move the rating, Home and End for the ends.
  */
-export function SortBar(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const sort = internalState('recent');
-  const applied = internalState('recent');
-  const apply = () => (applied.value = sort.value);
+export function ClassFeedback(): UiChild {
+  const rating = internalState(3);
+  const sent = internalState(false);
+  const rate = (stars: number) => {
+    rating.value = Math.min(5, Math.max(1, stars));
+    sent.value = false;
+  };
 
   return (
     <column gap={14} padding={20} width={percent(100)} height={percent(100)} y="center">
-      <Select label="Sort by" options={SORTS} value={sort} onChange={next => (sort.value = next)} />
+      <text text={`How was ${LESSON.title} with ${TEACHER.name}?`} textStyle="title" />
+      <row
+        role="radiogroup"
+        label="Rating"
+        focusable
+        gap={4}
+        padding={4}
+        borderRadius={6}
+        modifiers={[RING]}
+        onKeyDown={keymap({
+          ArrowRight: () => rate(rating.value + 1),
+          ArrowUp: () => rate(rating.value + 1),
+          ArrowLeft: () => rate(rating.value - 1),
+          ArrowDown: () => rate(rating.value - 1),
+          Home: () => rate(1),
+          End: () => rate(5)
+        })}>
+        <Each of={STARS} by={stars => stars}>
+          {stars => (
+            <text
+              role="radio"
+              label={stars === 1 ? '1 star' : `${stars} stars`}
+              states={computed((): UiSemanticState[] => (rating.value === stars ? ['checked'] : []))}
+              text={computed(() => (stars <= rating.value ? '★' : '☆'))}
+              textStyle="headline"
+              color={computed(() => (stars <= rating.value ? 'primary' : 'textMuted'))}
+              cursor="pointer"
+              onClick={() => rate(stars)}
+            />
+          )}
+        </Each>
+      </row>
       <row gap={12} y="center">
-        <button
-          label="Apply"
-          onClick={apply}
-          onKeyDown={event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              apply();
-              event.preventDefault();
-            }
-          }}
-          padding={9}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Apply" fontSize={13} color="text" />
-        </button>
-        <text
-          text={applied.pipe(map(value => `Sorted by ${labelOf(value).toLowerCase()}`))}
-          fontSize={12}
-          color="textMuted"
-        />
+        <Button label="Send feedback" variant="filled" tone="accent" onClick={() => (sent.value = true)} />
+        <Show when={sent}>
+          {() => <text text={`Sent to ${TEACHER.name}`} textStyle="bodySmall" color="textMuted" />}
+        </Show>
       </row>
     </column>
   );
 }
-// #endregion sortbar
+// #endregion feedback

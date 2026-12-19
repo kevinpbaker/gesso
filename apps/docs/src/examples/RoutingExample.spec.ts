@@ -4,117 +4,100 @@ import { createComponent, createShellHistory, RouterService } from 'gesso-framew
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { EXAMPLE_ROUTES, RoutingExample } from './RoutingExample';
+import { RECENT_ORDERS, SHOP_ROUTES, ShopRouting } from './RoutingExample';
 
 function mount(): Rendered {
-  const ui = renderTest(createComponent(RoutingExample, {}), { width: 640, height: 360, routes: EXAMPLE_ROUTES });
-
-  // The shell's half of routing, which the test plays itself: there is
-  // no window here, so the history the Back button walks is a memory
-  // one. It is the same history the documentation site hands the
-  // running example, and the example writes neither.
+  const ui = renderTest(createComponent(ShopRouting, {}), { width: 640, height: 380, routes: SHOP_ROUTES });
+  // The shell's half of routing, played by the test: a memory history,
+  // the same kind the docs site gives the running example.
   const router = ui.runtime.services.get(RouterService);
   const history = createShellHistory({ mode: 'memory' });
   router.setHistory(history);
   history.onChange(url => router.applyUrl(url));
-
   return ui;
 }
 
-/** The url the router settled on, which is what the example draws. */
 function url(ui: Rendered): string {
   return ui.runtime.services.get(RouterService).url.value;
 }
 
-function press(ui: Rendered, name: string): void {
+function press(ui: Rendered, name: string | RegExp): void {
   ui.fireEvent.click(ui.getByRole('button', { name }));
   ui.frame();
 }
 
-/**
- * The page claims three things about a route change, so the spec
- * measures three: the tree below the outlet is replaced, a layout
- * above the leaf is not, and a navigation that changes only params
- * rebuilds nothing at all.
- */
+function follow(ui: Rendered, order: { id: string }): void {
+  ui.fireEvent.click(ui.getByRole('link', { name: new RegExp(`^${order.id} `) }));
+  ui.frame();
+}
+
+function toggle(ui: Rendered, name: string): void {
+  ui.fireEvent.click(ui.getByRole('switch', { name }));
+  ui.frame();
+}
+
+const [newest, second] = RECENT_ORDERS;
+
 describe('the docs routing example', () => {
   it('replaces the tree below the outlet, and moves the url with it', () => {
     const ui = mount();
     expect(url(ui)).toBe('/');
-    expect(ui.getByText(/Press Notes/)).toBeDefined();
+    expect(ui.getByText('Good morning, Marisol')).toBeDefined();
 
-    press(ui, 'Notes');
+    press(ui, 'Orders');
 
-    expect(url(ui)).toBe('/notes/wrapping');
-    // The home screen is gone rather than hidden, and both screens of
-    // the matched chain are standing: the rail and the note.
-    expect(ui.queryByText(/Press Notes/)).toBeNull();
-    expect(ui.getByRole('button', { name: 'Summaries' })).toBeDefined();
-    expect(ui.getByText(/re-wraps when its box changes width/)).toBeDefined();
+    expect(url(ui)).toBe(`/orders/${newest.number}`);
+    expect(ui.queryByText('Good morning, Marisol')).toBeNull();
+    expect(ui.getByRole('switch', { name: 'Paid only' })).toBeDefined();
+    expect(ui.getByText(`Order ${newest.id}`)).toBeDefined();
   });
 
   it('keeps the layout and the leaf mounted when only a param changes', () => {
     const ui = mount();
-    press(ui, 'Notes');
-    press(ui, 'Summaries');
-    press(ui, 'Reading width');
-    expect(ui.getByText('Summaries on')).toBeDefined();
-    expect(ui.getByText('Wide')).toBeDefined();
+    press(ui, 'Orders');
+    toggle(ui, 'Prices');
+    expect(ui.getByRole('switch', { name: 'Prices' })).toHaveSemantics({ states: [] });
 
-    press(ui, 'Baselines');
+    follow(ui, second);
 
-    // The leaf followed the param: same instance, new note.
-    expect(url(ui)).toBe('/notes/baselines');
-    expect(ui.getByText(/puts a large number and a small label/)).toBeDefined();
-    // Neither screen was rebuilt, so neither lost what it was holding.
-    // The chain of routes is the same objects, so the outlet emitted
-    // nothing for this navigation.
-    expect(ui.queryByText('Summaries on')).not.toBeNull();
-    expect(ui.queryByText('Wide')).not.toBeNull();
+    expect(url(ui)).toBe(`/orders/${second.number}`);
+    expect(ui.getByText(`Order ${second.id}`)).toBeDefined();
+    // Same instance, so the switch it was holding is still off.
+    expect(ui.getByRole('switch', { name: 'Prices' })).toHaveSemantics({ states: [] });
   });
 
   it('rebuilds the layout when the route chain changes and comes back', () => {
     const ui = mount();
-    press(ui, 'Notes');
-    press(ui, 'Summaries');
-    expect(ui.getByText('Summaries on')).toBeDefined();
+    press(ui, 'Orders');
+    toggle(ui, 'Paid only');
+    expect(ui.getByRole('switch', { name: 'Paid only' })).toHaveSemantics({ states: ['checked'] });
 
-    press(ui, 'Home');
-    expect(url(ui)).toBe('/');
-    expect(ui.queryByRole('button', { name: 'Summaries' })).toBeNull();
+    press(ui, 'Today');
+    expect(ui.queryByRole('switch', { name: 'Paid only' })).toBeNull();
+    press(ui, 'Orders');
 
-    press(ui, 'Notes');
-
-    // A fresh mount, so the toggle is back at its default: leaving a
-    // route releases its screens, and returning builds new ones.
-    expect(ui.getByText('Summaries off')).toBeDefined();
+    // Leaving the route released the screen; returning built a new one.
+    expect(ui.getByRole('switch', { name: 'Paid only' })).toHaveSemantics({ states: [] });
   });
 
   it('walks back through the history the shell holds', () => {
     const ui = mount();
-    press(ui, 'Notes');
-    press(ui, 'Baselines');
-    press(ui, 'Home');
-    expect(url(ui)).toBe('/');
+    press(ui, 'Orders');
+    follow(ui, second);
+    press(ui, 'Today');
 
     press(ui, 'Back');
 
-    // Back is the shell's half of routing: it reports a url, and the
-    // router resolves it like any other.
-    expect(url(ui)).toBe('/notes/baselines');
-    expect(ui.getByText(/puts a large number and a small label/)).toBeDefined();
+    expect(url(ui)).toBe(`/orders/${second.number}`);
+    expect(ui.getByText(`Order ${second.id}`)).toBeDefined();
   });
 
-  it('shows the home screen for an address it does not describe', () => {
+  it('shows the start screen for an address it does not describe, and keeps the address', () => {
     const ui = mount();
-    const router = ui.runtime.services.get(RouterService);
-
-    router.applyUrl('/nowhere');
+    ui.runtime.services.get(RouterService).applyUrl('/refunds');
     ui.frame();
 
-    // `notFound` decides what is shown, not what the address becomes:
-    // the url stands, so a reload lands in the same place.
-    expect(url(ui)).toBe('/nowhere');
-    expect(ui.getByText(/Press Notes/)).toBeDefined();
+    expect(url(ui)).toBe('/refunds');
+    expect(ui.getByText('Good morning, Marisol')).toBeDefined();
   });
 });

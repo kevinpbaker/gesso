@@ -1,121 +1,133 @@
 ---
-description: Read what a node is, who decided each of its values, what it inherits, and which component rendered it.
+description: Read the inspector's report on a node to find what it is, which component rendered it, who set each value, what it inherits, and what it covers at the pointer.
 ---
 
 # Inspecting a node
 
-`engine.explain(node)` answers why a box is the size it is, and the
-layout pages use it. The node inspector answers the four questions that
-come after it: what did the element declare, what is a modifier writing
-over it, what is this node inheriting, and which component rendered it.
+The node inspector reports on the node under the pointer: which
+component rendered it, what it listens for, what it covers, where each
+of its values came from, and why it has its size. Turn it on with
+`app.setInspector(true)` and hover the canvas. The report is plain
+data, so a test can ask for the same report with
+`runtime.inspectNode(node)`.
 
-Hover a node with the inspector on and the panel reads something like:
+This card has a dead button. Someone made the whole card open the
+product by laying a box over it, and that box comes after the button in
+the tree:
+
+<<< @/src/examples/DeadClickExample.tsx#card
+
+Point at **Add to cart** with the inspector on, and the report is on
+the box, not the button. `formatNodeReport` prints the same report as
+text, the way a failing test would:
 
 ```text
-button root:0:0:0:component:5:0:2:0
-box 80.68 × 36.80 at (24, 452.40)
-rendered by modifier-demo
-modifiers interactive, focusRing
-listens click, pointerenter, pointerleave, pointerdown, pointerup
-semantics button · "Hover me"
-
-props
-  backgroundColor  #1f2937   set by interactive (declared #111827)
-  cursor           pointer
-  label            Hover me
-
-environment
-  theme            [object Object]
-  contentColor     text      provided here
-
-layout
-width  80.68   3 children need 56.68 + padding 24 → 80.68
-height 36.80   stretched across row 'root:0:0:0:component:5:0:2': 36.8
+box 'root:0:0:4'
+written at src/examples/DeadClickExample.tsx:28:7
+listens: click
+beneath, at the pointer:
+  text root:0:0:2:component:0:0:fragment:0:0 (Button)
+  button root:0:0:2:component:0:0 (Button), listens: click, focus, blur, pointerenter, pointerleave, pointerdown, pointerup, pointercancel
+  row root:0:0:2
+  column root:0:0
+props:
+  bottom = 0
+  cursor = pointer
+  left = 0
+  position = absolute
+  right = 0
+  top = 0
+box 'root:0:0:4' · 340 × 200 at (0, 0)
+width  340     both left and right are set, so the containing block decides the width: 340
+height 200     both top and bottom are set, so the containing block decides the height: 200
 …
 ```
 
-The layout section is `formatExplanation` verbatim, trimmed here. It is
-the same text `engine.explain(node)` produces for a console or a failed
-assertion, so what you read in the panel is what a test would print.
+The spec beside the example asserts what that report says:
+
+<<< @/src/examples/DeadClickExample.spec.ts#report
 
 ## What lies beneath
 
-The panel shows the node under the pointer, which is the node a press
-would reach. When that is not the node you meant, the `beneath` line
-says what it is covering at that point, topmost first, with the
-component that rendered each one and what it listens for:
+The report is about the node a press at the pointer would reach. The
+`beneath` lines list what that node covers at the same point, topmost
+first, each with the component that rendered it and what it listens
+for. That is the whole diagnosis of a dead click: the box took the
+press, and the button beneath it, which listens for `click`, never saw
+it.
 
-```text
-column root:0:0:0:component:3:0:4
-…
-beneath button (Control) · click, pointerenter, pointerleave, pointerdown, pointerup
-```
+Inside one `zIndex`, a positioned child paints over its in-flow
+siblings and takes the pointer first, wherever it sits in the tree. So
+moving the box earlier changes nothing. Fix the card by giving the
+`<row>` that holds the button a higher `zIndex` than the box, or by not
+stretching the box over the button.
 
-That is the whole diagnosis of a dead click: the column took the press,
-and the button beneath it, which does listen, never saw it. Paint and
-hit order among siblings is tree order, then `zIndex`, so a positioned
-element that comes later in the tree covers one that comes earlier. Give
-the button a `zIndex`, or move it after the column.
+## Where each value came from
 
-## Props say where they came from
+A value a modifier wrote and a value the element declared look the
+same on the node, and the first is the one that surprises people. The
+`props` list says which is which:
 
-This is the part worth having. A value a modifier wrote and a value the
-element declared look identical on the node, and the second is the one
-that surprises people: the override cascade is invisible until
-something says which of the two is on screen.
+| A prop line ends with             | It means                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| nothing                           | The element declared it                                                                        |
+| `(set by hoverable (declared …))` | A modifier wrote over the declared value. Several modifiers are joined by "then"               |
+| `(bound to Card.title)`           | A stream or cell drives it. A labelled cell gives its label, any other stream `observable #12` |
 
-- A plain prop is the element's own value.
-- `set by <modifier> (declared <value>)` is a modifier writing over it,
-  naming every modifier in the list when more than one writes the same
-  property, in the order the element listed them.
-- `bound (<id>)` is a value an Observable is driving.
+A bound prop has one more line under it: how many times the stream has
+emitted, how long ago, and whether it is still connected. A stream that
+stopped and one that never emitted look the same on screen, and not in
+the report.
 
-The same provenance appears in the layout explanation at the bottom,
-where the axis that a modifier changed carries it as its last reason.
-So `width 240` also tells you the element asked for 200.
+The layout explanation at the end of the report is the same text
+`runtime.explain(node)` gives (see
+[asking the engine why](/layout/explain)). When a modifier changed a
+size, the explanation names it as the axis's last reason, so a width
+of 240 also tells you the element asked for 200.
 
-## The environment is what the node sees
+## What the node inherits
 
-Not what it provides. The list walks the environment chain upward, so
-it is everything in force at that node, with the entries the node
-itself provides marked `provided here`. A node that provides nothing
-shares its parent's environment, which is why the mark exists at all.
+The `environment` list is everything in force at the node, walked up
+the tree: the theme, the text style, the colour its text inherits.
+An entry the node itself provides is marked `provided here`. A node
+that provides nothing shares its parent's environment, which is why the
+mark exists.
 
 ## Which component rendered it
 
-`rendered by TextInput inside sign-in-form-demo` is read from the
-runtime's own record of which component owns which node, not guessed
-from the node's id, so it is exact. A component is named by its
-`@Define` tag when it has one and by its class or function name
-otherwise, so a function component is named too.
+`rendered by` comes from the runtime's own record of which component
+owns which node, not from the node's id, so it is exact. A component is
+named by its `@Define` tag when it has one, else by its class or
+function name, and the chain reads from the nearest component out:
+`TextInput inside SignInForm`. In a development build, `written at` and
+`used at` give the file, line and column.
 
 ## The report crosses a thread
 
-In the worker configuration the shell has no access to the tree, and
-could not be given any: a `UiNode` is a live object, a binding is a
-subscription, a component host is a class instance. So the report is
-built in the render worker and only strings cross.
+In the worker configuration the shell cannot reach the tree: a node is
+a live object, a binding is a subscription, and neither survives
+`postMessage`. So the render worker builds the report and only plain
+data crosses. The shell hears it through `onInspect`:
 
 ```ts
-onInspect: report => inspector.set(report);
+createApp({ onInspect: report => inspector.set(report) });
 ```
 
-You can call `runtime.inspectNode(node)` yourself and get the same
-plain-data report, which is what makes it usable from a test.
-`structuredClone(report)` equals the report; a spec pins that, because
-a structured clone is exactly what `postMessage` does.
+`inspector` is the panel `mountNodeInspector(host)` returns; see
+[devtools](/tooling/devtools) for the setup. A structured clone of the
+report equals the report, and the spec checks that, because a
+structured clone is what `postMessage` makes.
 
-## Turning it on
+## Limits
 
-`app.setInspector(true)` on either configuration. It also turns on the
-layout engine's measure trace, which paints the heatmap of what each
-pass measured, so leave it off when you are not looking at it.
+- **It reports what is under the pointer.** To pick a node by clicking
+  it, walk the tree, or edit a value, use
+  [the devtools panel](/tooling/the-devtools-panel).
+- **It turns on the measure trace.** `setInspector(true)` makes the
+  layout engine record what each pass measured, so turn it off when you
+  are done.
 
-## What it does not do
+## Next
 
-- **You cannot pick a node.** It reports whatever the pointer is over.
-  Clicking to pin one, and walking to a parent or a child, both need
-  the panel to name a node back to the runtime, and there is no channel
-  for that yet.
-- **You cannot edit a value.** Same reason.
-- **There is no tree view.** The report is one node.
+[Frames and phases](/tooling/frames-and-phases): where the time in each
+frame goes.

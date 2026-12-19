@@ -1,51 +1,41 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { percent, type UiChild } from 'gesso-core';
+import { Button, TextInput } from 'gesso-components';
+import { computed, internalState } from 'gesso-framework';
 
-import { percent } from 'gesso-core';
-import { TextInput } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { findCustomer, juniper } from './sample';
 
-import { HOVER_CONTROL } from './interaction';
+/** A customer asking to change an order that has not shipped yet. */
+const CONVERSATION = juniper.conversations.find(conversation => conversation.id === 'cnv-03')!;
+const CUSTOMER = findCustomer(CONVERSATION.customerId)!;
 
-// #region note
+// #region reply
 /**
- * A note with a title and a button, and nothing about accessibility in
- * it.
+ * A reply in the support inbox: a field, a button and a status line,
+ * with nothing about accessibility in it.
  *
- * That is the point of this one: the field and the button are ordinary
- * application code, and everything an assistive technology does with
- * them, reading them, pressing the button, typing into the field, goes
- * through the mirror the shell put over the canvas. The spec beside
- * this file drives all three from the runtime's side of that seam.
+ * The field and the button are ordinary components. Their records come
+ * from their roles, and the mirror the shell keeps over the canvas
+ * turns those records into elements. The spec beside this file reads
+ * them, presses the button and types into the field from the
+ * platform's side of that mirror.
  */
-export function Note(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const title = internalState('Groceries');
-  const filed = internalState(0);
+export function ReplyBox(): UiChild {
+  const reply = internalState('Yes, we can add one before it ships.');
+  const sent = internalState(false);
 
   return (
-    <column gap={14} padding={20} width={percent(100)} height={percent(100)} y="center">
-      <TextInput label="Note title" value={title} onChange={next => (title.value = next)} />
+    <column gap={12} padding={20} width={percent(100)} height={percent(100)} y="center">
+      <text text={CONVERSATION.subject} textStyle="title" />
+      <TextInput label={`Reply to ${CUSTOMER.name}`} value={reply} onChange={next => (reply.value = next)} />
       <row gap={12} y="center">
-        <button
-          label="File note"
-          onClick={() => filed.value++}
-          padding={9}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="File note" fontSize={13} color="text" />
-        </button>
+        <Button label="Send reply" variant="filled" tone="accent" onClick={() => (sent.value = true)} />
         <text
-          text={combineLatest([title, filed]).pipe(
-            map(([name, count]) => (count === 0 ? 'Nothing filed yet' : `Filed ${count}, most recently ${name}`))
-          )}
-          fontSize={12}
+          text={computed(() => (sent.value ? `Sent to ${CUSTOMER.name}` : 'Draft'))}
+          textStyle="bodySmall"
           color="textMuted"
         />
       </row>
     </column>
   );
 }
-// #endregion note
+// #endregion reply

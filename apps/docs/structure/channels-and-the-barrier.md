@@ -1,129 +1,68 @@
 ---
-description: 'The declared contract between an application and its view: one token, typed commands out, patches in, and a single structural differ.'
+description: 'What a channel sends across the barrier: one token, typed commands out, patches in, one structural differ, and the plain-data rule.'
 ---
 
 # Channels and the barrier
 
-[State and services](/guide/state-and-services) is the gentle
-introduction: what a channel is for, how to declare one, and how a
-component reads it. This page is what is underneath, for when the
-answer matters: what crosses, in which direction, in what shape, and
-what the framework does and does not decide for you.
+A channel is the contract between an application's data and the
+screen that shows it. Commands go out from the view, batches of patches
+come back, and nothing else crosses. [State and
+services](/guide/state-and-services) shows how to declare, register and
+read one; this page is what happens on the wire, and what that means
+for how you shape the data.
 
-The example below is a task list whose data is on the far side of a
-channel. The panel on the right is the wire itself: every message that
-crosses, as it crosses. Press a task:
+The example is Juniper's packing desk, with its data on the far side of
+a channel. The panel on the right is the wire: every message, as it
+crosses. Tick an order:
 
 <LiveExample id="barrier" height="340" />
 
-`↑` is a command leaving the view. `↓` is a batch of patches arriving
-at it. There is no third kind of line, and there is nothing else in
-the protocol.
+`↑` is a command leaving the view, and `↓` is a batch of patches
+arriving at it. There is no third kind of line.
 
-## The framework's whole opinion about your data layer
+## The token is the whole contract
 
-A channel is a name, a shape, and the value each key holds before
-anything has been sent:
+A channel is a name, the value each view key holds before anything is
+sent, and the shape of the commands:
 
 <<< @/src/examples/BarrierExample.tsx#contract
 
-`defineChannel` makes the same token from one object, with the types
-read off it rather than written as interfaces first. New code, and every
-new project, uses it; the two are interchangeable, and `channel` is not
-going away:
-
-```ts
-export const Tasks = defineChannel('docs-tasks', {
-  view: { tasks: [] as readonly TaskRow[], remaining: 'Waiting for the first patch' },
-  commands: {} as { toggle(id: string): void; reset(): void }
-});
-```
-
-That is the contract, and it is all of it. There is no store base
-class, no action type, no reducer, no selector, no dependency
-injection for data. The framework subscribes to observables of plain
-data, diffs them, and ships patches; where those observables came from
-is the application's business and nothing here can tell the
-difference.
+There is no store base class, no action type, no reducer and no
+selector. The framework subscribes to one Observable of plain data per
+view key, diffs it and ships patches. Where the Observables come from
+is the application's business:
 
 <<< @/src/examples/BarrierExample.tsx#store
 
-An api client, a repository, a domain model and a view model is one
-arrangement. A single subject is another. Both satisfy the barrier
-identically, and the module above the source has no framework import
-in it at all, which is what makes it testable with bare vitest and
-what keeps it out of the render worker's bundle.
+An api client, a repository and a view model is one arrangement, and a
+single subject is another. The barrier treats both the same, and the
+code above the source has no framework import, so bare vitest tests it
+and it stays out of the render worker's bundle. The token module is the
+only thing both threads import.
 
-The token module is the only thing both threads import. It holds names
-and shapes and no implementation, so an application's http client, its
-storage layer and its domain models never reach the thread that draws.
+`channel<View, Commands>(name, initial)` makes the same token from
+interfaces you already have. It is not deprecated.
 
 ## Where each half runs
 
-| Thread             | Holds                                                                                     |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| Shell (main)       | the canvas, input forwarding, and the platform APIs that exist only there                 |
-| Application worker | api, storage, domain models, view models. Plain RxJS, no framework import above `provide` |
-| Render worker      | components, layout, input dispatch, rasterization, and the channel replicas               |
+| Thread             | Holds                                                                             |
+| ------------------ | --------------------------------------------------------------------------------- |
+| Shell (main)       | the canvas, input forwarding, and the platform APIs that exist only there         |
+| Application worker | api, storage, domain models, view models: plain RxJS, the `ChannelSource` objects |
+| Render worker      | components, layout, input, rasterization, and each channel's replica              |
 
-The application layer is a worker rather than the main thread for a
-specific reason: `FileSystemSyncAccessHandle`, the fast OPFS path and
-the one an SQLite-wasm VFS needs, exists only in a dedicated worker.
-On the main thread it is not merely refused, it is not defined.
-
-**The patch stream does not go through the shell.** The shell spawns
-both workers and hands the render worker a port to the application
-worker; from then on the two talk directly. Routing the data path
-through the main thread would re-couple it to the thread this
-arrangement exists to keep out of the way.
-
-That is measured rather than argued. With the shell busy-looped for
-5000 ms in Chrome, a click made during the block reported 1988 ms of
-input latency, while the render worker's worst frame gap stayed at
-110 ms against an unchanged baseline and a channel fed from the
-application worker kept delivering patches throughout. The person
-waits for the click; the frames and the data never notice.
-
-## Registering it, and where the data lives
-
-Where a channel's data lives is decided at registration and nowhere
-else. The view above it never learns which arrangement it got.
-
-| Registration                     | Where the data lives                           |
-| -------------------------------- | ---------------------------------------------- |
-| `.useChannel(Tasks)`             | the application worker the shell spawned       |
-| `.useChannel(Tasks, { worker })` | a worker of this channel's own                 |
-| `.useChannel(Tasks, { source })` | this thread, over a `MessageChannel` to itself |
-
-A `WorkerHandle` shared between registrations puts those channels in
-one worker, which is the arrangement the barrier exists for: api,
-storage, domain and view models together, one thread, several
-channels. A `source` registration still crosses a real port and is
-diffed, patched and plain-data checked exactly like a worker's.
-
-In the application worker, one call publishes everything it offers:
-
-```ts
-// tasks.worker.ts
-import { serveChannels } from 'gesso-framework';
-import { Tasks } from './tasks.contract';
-import { createTaskStore, taskSource } from './tasks';
-
-serveChannels([{ token: Tasks, source: taskSource(createTaskStore()) }]);
-```
-
-Call it synchronously, at the top level of the worker module and
-before any `await`, so no handshake is missed. Everything above that
-call is the application's own; that function is the entire seam
-between it and the view.
+The application layer is a worker because `FileSystemSyncAccessHandle`,
+the fast OPFS path an SQLite-wasm build needs, exists only in a
+dedicated worker. The patch stream does not pass through the shell: it
+hands the render worker a port to the application worker, and from then
+on the two talk directly, so a busy main thread does not hold up data
+or frames. [Workers](/guide/workers) covers the split itself.
 
 ## One differ, and what it costs
 
-Each view key is subscribed on the first sync request, so a channel
-nobody is watching costs nothing. When a key emits, its newest value is
-compared against what the other side is known to hold, and the
-difference is posted as patches: when the command that made it returns,
-or else once the task it was made in is over.
+Each view key is subscribed on the first sync, so a channel nobody
+watches costs nothing. When a key emits, its newest value is compared
+with what the other side holds, and the difference is posted as patches:
 
 | Patch    | Says                                                      |
 | -------- | --------------------------------------------------------- |
@@ -131,113 +70,81 @@ or else once the task it was made in is over.
 | `delete` | this key or index is gone                                 |
 | `splice` | this array changed length here, and here is what is in it |
 
-Paths are relative to the key's own root, so a patch is
-self-contained: the replica applies it to the value it already holds
-and never needs the previous one. Applying shares structure with the
-original everywhere the patch did not reach, and nothing is mutated,
-because bindings hold on to the values they were given.
+Paths are relative to the key, so the replica applies a patch to the
+value it holds without the previous one. Applying shares structure with
+the old value wherever the patch did not reach, and mutates nothing.
 
-The array differ trims a common prefix and a common suffix and then
-recurses. It is deliberately not a minimal edit script: append,
-prepend, remove one and edit in place all reduce to one small patch,
-while a re-sort degrades to replacing the middle. Computing a true
-longest-common-subsequence on every change would cost more than it
-saves.
+The array differ trims a common prefix and suffix and recurses. It is
+not a minimal edit script: append, prepend, remove one and edit in
+place each give one small patch, and a re-sort replaces the middle.
 
-So **granularity is the tuning knob**. Declare keys finely: `tasks`
-and `remaining` separately, never one `state` object. A key holding a
-large array is re-diffed whenever any part of it changes, and two
-values that change for different reasons are two keys. In the panel
-above, toggling one task posts `set tasks[1].done` and not a resend of
-the list, and the derived summary's `set remaining` rides in the same
-message: keys are diffed one at a time, but everything one command
-publishes crosses together, as one message, when the command returns.
-A change made anywhere else (a timer, a fetch landing) waits for the
-end of the task it was made in, and crosses with every other key that
-changed in that task. That is why the panel's first line is one message
-holding the list and the summary together. A key that emits ten times
-in one task is diffed and posted once, with its last value.
+**Granularity is the tuning knob.** Declare keys finely: `orders` and
+`summary` apart, never one `state` object. A key holding a large array
+is diffed whenever any part of it changes, and two values that change
+for different reasons are two keys. In the panel, ticking the second
+order posts `set orders[1].packed`, not the list.
 
-Patches are queued on arrival and applied in the frame's first phase.
-A chatty application thread can deliver many between two frames, and
-applied on arrival each one would push a value through the bindings
-watching it, rebuilding a subtree once per patch when only the last
-state is ever drawn. Queued, a burst costs one pass, and a batch
-touching one key three times emits once.
+Everything a command publishes crosses as one message when the command
+returns, which is why `set summary` rides with the row. A change made
+elsewhere, by a timer or a fetch, crosses at the end of its task with
+every other key that changed in that task. A key that emits ten times
+in one task is posted once, with its last value. On the view side,
+patches are queued and applied in the frame's first phase, so a burst
+between two frames costs one pass.
 
 ## The wire is a port and four messages
 
-| Direction   | Message           | Carries                        |
-| ----------- | ----------------- | ------------------------------ |
-| view → data | `channel:sync`    | nothing: "send me everything"  |
-| view → data | `channel:command` | a command name and one payload |
-| data → view | `channel:patch`   | a batch of patches             |
-| data → view | `channel:error`   | a message and a stack          |
+| Direction   | Message           | Carries                          |
+| ----------- | ----------------- | -------------------------------- |
+| view → data | `channel:sync`    | nothing: "send me everything"    |
+| view → data | `channel:command` | a command name and its arguments |
+| data → view | `channel:patch`   | a batch of patches               |
+| data → view | `channel:error`   | a message and a stack            |
 
 The replica asks for a sync rather than waiting to be pushed to, so
-neither end depends on which finished starting up first, and a
-provider answers a client that reattaches by re-sending every key in
-full. Commands are fire and forget: at most one argument, structure
-cloned onto the owning thread, returning nothing. There is no
-synchronous answer to be had across a thread, and the effect comes
-back as a patch or not at all.
+neither end depends on which started first, and a client that
+reattaches gets every key again in full. Commands are fire and forget:
+their arguments are structured-cloned onto the owning thread, they
+return nothing, and the effect comes back as a patch or not at all.
 
-A `ChannelPort` is `postMessage` plus `onmessage` and nothing else,
-which is why anything port-shaped can sit in the middle of one. The
-tap in this example relays both directions and writes down what went
-past:
+A `ChannelPort` is `postMessage` and `onmessage`, so anything
+port-shaped can sit in the middle. The example's tap relays both
+directions and writes down what passed:
 
 <<< @/src/examples/BarrierExample.tsx#tap
 
-That is the seam the devtools stand on, and standing on the wire is
-what lets the [action log](/tooling/the-action-log) do the second half
-of its job: putting the view back to an earlier step is a patch batch
-shaped exactly like the one a reattaching client gets, so nothing
-downstream can tell a replay from a resync.
+The [action log](/tooling/the-action-log) stands on the same seam. Its
+rewind sends a patch batch shaped like a resync, so nothing downstream
+can tell a replay from a reattach.
 
 ## Only plain data crosses
 
-Primitives, arrays and plain objects. A `Date`, a `Map`, a `Set`, a
-class instance or a function compares by reference, which reports
-"changed" on every evaluation, so a key holding one would re-emit
-forever and dirty the subtree bound to it while looking perfectly
-correct.
+A view key holds primitives, arrays and plain objects. A `Date`, a
+`Map`, a `Set`, a class instance or a function compares by reference,
+so a key holding one would look changed on every emission and redraw
+its subtree forever. The first emission of each key is checked once,
+and a key that cannot cross is reported as a channel error that names
+the channel, the key and the path. Turn rich objects into flat data in
+the view-model layer.
 
-That failure is invisible in a test and surfaces much later as a vague
-slowness, so it is caught instead: the first emission of each key is
-checked, once, and a key that cannot cross is reported as a channel
-error naming the channel, the key and the path inside it. The
-view-model layer is where rich objects become flat data, and this is
-what makes that a rule rather than a convention.
+Two exceptions:
 
-**A command may carry bytes.** The rule is the differ's, and a command
-is not diffed: its argument is structured-cloned onto the owning
-thread, and an `ArrayBuffer` or a typed array clones as itself. So a
-file the person dropped crosses as its bytes, `open({ name, bytes })`,
-with no base64 pass on the render thread and no third more to copy. A
-view key still may not hold them; the plugin warns there and not in a
-command.
-
-**A view may hold shared memory.** A `SharedArrayBuffer` is the one
-object a view key may carry, because reference equality is the right
-comparison for it: it is a handle on memory, and posted to another
-thread it is not copied, so both threads read the same bytes. That is
-how something too large to send is shared instead, a document of
-hundreds of megabytes say: the view carries the handle once, and what
-changes after that is a small plain value saying which version to read.
-It needs a [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated)
-page, it cannot cross to another process (a desktop window's channels
-refuse it by name), and an agent is shown its size rather than its
-bytes.
+- **A command may carry bytes.** Commands are not diffed, so an
+  `ArrayBuffer` or a typed array clones as itself: a dropped file
+  crosses as `open({ name, bytes })`, with no base64 step.
+- **A view key may hold a `SharedArrayBuffer`.** Posting one shares the
+  memory instead of copying it, so reference equality is the right
+  test. Carry the handle once and publish a small version number when
+  the contents change. It needs a [cross-origin
+  isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated)
+  page and cannot cross to another process.
 
 ## What must not cross
 
-Every channel hop is a message. View state that round-trips to another
-thread is a visible lag on work that never needed to leave the thread
-that draws, so a hover highlight, a caret, a scroll offset or which
-tab is open stays in a cell or a service.
-
-The test is not how important the value is:
+Every hop is a message, and view state that round-trips to another
+thread lags behind the person. A hover highlight, a caret, a scroll
+offset or the open tab stays on the render thread. The test is who
+writes the value and how long it lives, not how important it is:
 
 | The value                                                 | Where it belongs |
 | --------------------------------------------------------- | ---------------- |
@@ -247,33 +154,26 @@ The test is not how important the value is:
 
 ## Describing a channel
 
-The token's types are erased at run time, so a channel cannot say what
-it accepts to anything that was not typechecked against it: an AI
-agent, a devtools panel, a test driving the app by its commands.
-`describeChannel(token, schema)` attaches a JSON Schema of the view and
-of each command, and `channelSchema(token)` reads it back.
-
-Nobody has to write one by hand. [The Vite plugin](/tooling/vite-plugin#channels-described)
-writes it from the contract's types and JSDoc, which is a reason to
-write the JSDoc as if an agent were going to read it, because one is.
+A token's types are erased at run time, so an AI agent, a devtools
+panel or a test cannot learn what a channel accepts from the token
+alone. `describeChannel(token, schema)` attaches a JSON Schema of the
+view and each command, and `channelSchema(token)` reads it back. [The
+Vite plugin](/tooling/vite-plugin#channels-described) writes it from the
+contract's types and JSDoc, so write the JSDoc for a reader that is an
+agent. A token can also declare `queries`, which only agents ask; see
+[Agents and MCP](/structure/agents-and-mcp#queries-reading-without-moving-the-screen).
 
 ## Limits
 
-- **A command has no completion signal.** It is fire and forget by
-  design. A form submit that must disable its button until the write
-  lands does it by publishing a `status` key and binding to that.
-- **The diffing cost at `DataTable` scale has not been measured.** It
-  is real work, and it runs on the thread that owns the data rather
-  than the one that draws, which is the point. The magnitude is not a
-  number anyone here has taken.
-- **This page's example serves its channel from the render worker.**
-  Everything above was measured in that configuration, over a real
-  `MessageChannel`. Moving the data to an application worker changes
-  the registration line and nothing else in these files, which is a
-  property of the API rather than something this page measured.
+- **A command has no completion signal.** A submit that disables its
+  button until the write lands publishes a `status` key and binds to it.
+- **The differ's cost at `DataTable` scale has not been measured.** It
+  runs on the thread that owns the data, not the one that draws.
+- **This example serves its channel from the render worker,** over a
+  real `MessageChannel`. Moving the data to an application worker
+  changes the registration line and nothing else.
 
 ## Next
 
-[The action log](/tooling/the-action-log) is the panel above, done
-properly: one timeline across every channel, with the view rewindable
-to any step.
+[Channels from another process](/structure/channels-from-another-process):
+the same channel, served by a desktop main process or a local server.

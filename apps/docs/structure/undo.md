@@ -1,82 +1,60 @@
 ---
-description: 'An application-level undo stack: named transactions, coalescing, redo, and the one keyboard path that shares Mod+Z with a text field.'
+description: 'Give an application undo and redo with UndoStack: named entries, coalesced runs, groups, and the one keyboard path that shares Mod+Z with a text field.'
 ---
 
 # Undo and redo
 
-`UndoStack` is a stack of named transactions. A component records what
-it did and how to unmake it; a menu item, a button or a keyboard
-shortcut drives the stack.
+`UndoStack` is the application's undo: a stack of named entries, each
+the two functions that make and unmake one change. A component pushes
+an entry when it changes something, and a button, a menu item or Mod+Z
+drives the stack.
 
-```ts
-import { UndoStack } from 'gesso-framework';
+The example is a stocktake at Juniper. Step a count up a few times,
+remove a product, then press Undo, Redo, or Ctrl+Z (Cmd+Z on a Mac)
+with focus outside the fields:
 
-const undo = ctx.inject(UndoStack);
+<LiveExample id="undo" height="260" />
 
-queue.send.remove(at);
-undo.push({
-  label: `Remove ${track.title}`,
-  undo: () => queue.send.addToQueue(track.id),
-  redo: () => queue.send.remove(at)
-});
-```
+<<< @/src/examples/UndoExample.tsx#stock
 
-Nothing in the stack listens to anything, and it knows nothing about
-your state: the two functions are the whole of the coupling. That is
-what lets it sit on either thread, and it is why it stays a helper
-rather than becoming a data layer.
+The stack knows nothing about your state and listens to nothing. The
+two functions are the whole coupling, so it works with internal state,
+a service or a channel's commands alike.
 
 ## Registering it
 
-The stack is an ordinary service, so an application registers one and
-every screen injects the same one:
+The stack is a service, so an application registers one and every
+screen injects the same one:
 
-```ts
-renderRoot(AppRoot).useService(UndoStack);
-```
+<<< @/src/examples/UndoExampleWorker.ts#register
 
-An application that wants a stack per document makes its own with
-`new UndoStack()` and passes it down instead.
+For a stack per document, make one with `new UndoStack()` and pass it
+down. It keeps 100 entries and drops the oldest first;
+`new UndoStack({ limit })` changes that.
 
-## Write an entry as a position, not as a step
+## Write an entry as a position, not a step
 
-Each `undo` and `redo` should look its subject up at the moment it
-runs and put it somewhere absolute:
+Each `undo` and `redo` should put its subject somewhere absolute: "set
+the Fog bowl count to 39", "put Moss planter back at row 3". A position
+is still right after other changes; "one less" or "back by one" is not.
+In the example, `remove` records the row's index and `putBack` inserts
+at it.
 
-```ts
-const moveTo = (id: string, position: number): void => {
-  const at = queue.view.order.value.indexOf(id);
-  if (at !== -1 && at !== position) {
-    queue.send.move({ from: at, to: position });
-  }
-};
-
-undo.push({
-  label: `Move ${track.title}`,
-  coalesce: `move:${track.id}`,
-  undo: () => moveTo(track.id, from),
-  redo: () => moveTo(track.id, to)
-});
-```
-
-"Put this row back at index 3" is still true after four more changes.
-"Move it back by one" is not, and coalescing is what makes the
-difference matter.
+A push made while the stack is running an `undo` or a `redo` is
+ignored, so an undo that calls the same function the screen calls does
+not record a new entry.
 
 ## Coalescing
 
-A drag reports a crossing per row and a typed name reports a
-keystroke. Neither is a change a person means to undo one step at a
-time, so entries pushed one after another under the same `coalesce`
-key become one entry: the first one's `undo`, the last one's `redo`,
-and everything between them dropped.
+A typed name reports a keystroke and a drag reports every row it
+crosses, but a person means each as one change. Entries pushed one
+after another with the same `coalesce` key become one entry: the first
+one's `undo`, the last one's `redo` and label, and the steps between
+are released. That is why three steps up on one count are one Undo, and
+why a long drag does not keep a closure for every row it crossed.
 
-That is a memory rule as much as a usability one. A stack that pushed
-one entry per crossing would hold a hundred closures over a hundred
-versions of the list by the time the pointer came up.
-
-`endRun()` closes the run, so the next push starts its own entry
-whatever its key. Call it when the gesture ends:
+`endRun()` closes the run, so the next push starts a new entry whatever
+its key. Call it when a gesture ends:
 
 ```ts
 reorderable({
@@ -91,107 +69,85 @@ reorderable({
 });
 ```
 
-An `undo()` also ends the run, and so does a `transact`.
+An `undo()`, a `redo()` and a `transact` also end the run. A push with
+a different key, as when you move to another count, starts its own
+entry anyway.
 
 ## Groups
 
-`transact` is the other way of putting several changes under one
-entry, for a change an application makes as several calls and a person
-made as one press:
+`transact` puts several pushes under one entry, for a change the
+application makes as several calls and a person made as one press:
 
 ```ts
-undo.transact('Tidy up', () => {
+undo.transact('Mark all packed', () => {
   for (const id of selected) {
-    remove(id);
+    setPacked(id, true);
   }
 });
 ```
 
-Undoing runs the group's undos in reverse and redoing runs its redos
-in order. Unlike coalescing, a group keeps every step, because a group
-is written down as a group rather than discovered from a run of
-similar pushes.
+Undoing runs the group's undos in reverse, and redoing runs its redos
+in order. Unlike a coalesced run, a group keeps every step.
 
 ## Reading the stack
 
-`canUndo`, `canRedo`, `undoLabel` and `redoLabel` are cells, so a menu
-follows them:
+`canUndo`, `canRedo`, `undoLabel` and `redoLabel` are computed cells,
+so the example's buttons bind them:
 
 ```tsx
-<Menu
-  items={[
-    {
-      value: 'undo',
-      label: computed(() => `Undo ${undo.undoLabel.value ?? ''}`),
-      disabled: computed(() => !undo.canUndo.value)
-    }
-  ]}
+<Button
+  label={computed(() => (undo.undoLabel.value === null ? 'Undo' : `Undo ${undo.undoLabel.value}`))}
+  disabled={computed(() => !undo.canUndo.value)}
+  onClick={() => undo.undo()}
 />
 ```
 
-The labels change once per entry rather than once per push, so a menu
-bound to them does not redraw sixty times during a drag.
+The labels change only when the words change, so a menu bound to them
+does not redraw on every step of a drag. A [Menu](/components/menu)
+item takes the same cells.
 
-## Keyboard
+## Mod+Z, and the field's own undo
 
-`registerUndoShortcuts` puts Mod+Z and Mod+Shift+Z (and Mod+Y) on the
-application's shortcut registry, which is the same registry a command
-palette lists:
+`registerUndoShortcuts` puts Mod+Z, Mod+Shift+Z and Mod+Y on a shortcut
+registry, the same registry a command palette lists, and the root's
+`shortcuts({ registry })` modifier listens for them. See
+[Shortcuts](/interaction/shortcuts).
 
-```ts
-const registry = new UiShortcutRegistry();
-const focus = ctx.inject(FocusService);
+<<< @/src/examples/UndoExample.tsx#keys
 
-ctx.onUnmount(
-  registerUndoShortcuts({
-    registry,
-    stack: ctx.inject(UndoStack),
-    focused: () => focus.focused.value,
-    group: 'Edit'
-  })
-);
-```
-
-and the root element feeds the registry with `shortcuts({ registry })`.
-See [Shortcuts](/interaction/shortcuts).
-
-`focused` is not optional in practice. A text field has its own undo,
-over its own text, and the keyboard controller applies an editable's
-keys **after** the event has been dispatched, so a root shortcut would
-otherwise take Mod+Z before the field ever saw it. Given a way to read
-the focused node, the shortcut steps aside whenever focus is inside
-something being typed into.
-
-## Two undo stacks, and why
-
-A `TextInput` keeps a stack of snapshots of its own string, and it has
-to: only the field knows where the caret was, which run of typing
-coalesces with which, and what an IME composition is doing.
-`UndoStack` is a stack of inverse operations over whatever your
-application's state is, and it cannot see inside a field at all.
-
-They meet at one key press and the focused field wins. Undo in a field
-undoes typing; undo everywhere else undoes the application's last
-change.
+A `TextInput` or a `NumberInput` keeps its own undo over its own text,
+because only the field knows the caret and which keystrokes belong
+together. `UndoStack` cannot see inside a field. Give
+`registerUndoShortcuts` the focused node through `focused`, and the
+shortcut steps aside while focus is in something being typed into: in
+a field Mod+Z undoes typing, and anywhere else it undoes the
+application's last change. Without `focused`, the root shortcut would
+take Mod+Z before the field saw it. With nothing to undo, the shortcut
+is not offered, so the key falls through to whatever else wants it.
 
 ## Optimistic writes
 
-An undo of an optimistic change is another optimistic change, so it
-composes with [`mutate`](/recipes/loading-and-saving) rather than
+An undo of an optimistic change is another optimistic change, so
+`undoable` wraps a [`mutate`](/recipes/loading-and-saving) instead of
 setting the cell behind it:
 
 ```ts
-const like = mutate(this.liked, toggled, id => api.favourite(id));
+const like = mutate(liked, toggled, id => api.favourite(id));
 const toggleLike = undoable(undo, like, id => id, { label: id => `Like ${id}` });
 ```
 
-A commit that refuses records nothing: `mutate` has already put the
-cell back, so the change did not happen and there is nothing to undo.
+The third argument returns the argument that undoes this one; for a
+toggle that is the same one. A write the server refuses records
+nothing, because `mutate` has already put the cell back.
 
 ## What does not belong on the stack
 
-A change whose subject is gone. Emptying a queue, closing a document,
-replacing a signed-out account's library: every entry naming something
-that no longer exists would be an undo of something the person cannot
-see. Call `clear()` and forget the history, which is what a text model
-does when its text is replaced outright.
+A change whose subject is gone. After a queue is emptied, a document
+closed or an account signed out, every entry names something the
+person can no longer see. Call `clear()`, which empties both
+directions, as a text field does when its whole text is replaced.
+
+## Next
+
+[Remembering state](/structure/persistence): keeping state across a
+reload, which the undo stack does not.

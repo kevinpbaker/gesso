@@ -4,11 +4,19 @@ import { createChannelRegistry, createComponent, diffProjection } from 'gesso-fr
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { BarrierScreen, createTaskStore, tapChannel, taskSource, Tasks, type TaskStore } from './BarrierExample';
+import {
+  createPackingDesk,
+  DESK,
+  Packing,
+  packingSource,
+  PackingScreen,
+  tapChannel,
+  type PackingDesk
+} from './BarrierExample';
 
 interface Mounted {
   ui: Rendered;
-  store: TaskStore;
+  desk: PackingDesk;
   /** Every message that has crossed the barrier, newest last. */
   wire: () => readonly string[];
 }
@@ -16,19 +24,17 @@ interface Mounted {
 let dispose: (() => void) | null = null;
 
 function mount(): Mounted {
-  const store = createTaskStore();
-  const tap = tapChannel(taskSource(store));
-  const channels = createChannelRegistry([{ token: Tasks, worker: tap.handle }]);
-  const ui = renderTest(createComponent(BarrierScreen, { traffic: tap.traffic }), {
+  const desk = createPackingDesk();
+  const tap = tapChannel(packingSource(desk));
+  const channels = createChannelRegistry([{ token: Packing, worker: tap.handle }]);
+  const ui = renderTest(createComponent(PackingScreen, { traffic: tap.traffic }), {
     width: 640,
-    height: 320,
+    height: 340,
     channels: channels.registry
   });
-  // Patches are queued and applied in the frame's first phase, so a
-  // burst between two frames costs one pass rather than one per patch.
   ui.runtime.deferPatchesFrom(channels.registry.all());
   dispose = () => channels.dispose();
-  return { ui, store, wire: () => tap.traffic.value };
+  return { ui, desk, wire: () => tap.traffic.value };
 }
 
 afterEach(() => {
@@ -36,71 +42,58 @@ afterEach(() => {
   dispose = null;
 });
 
+const unpacked = DESK.filter(row => !row.packed);
+const first = unpacked[0]!;
+
 /**
- * The claim is an asymmetry: typed commands go one way, patches come
- * back the other, and nothing else crosses. The tap in the example is
- * a real port between the two ends, so the spec can read the traffic
- * rather than infer it.
+ * The page claims an asymmetry: typed commands go one way, patches come
+ * back the other, and nothing else crosses. The tap is a real port
+ * between the two ends, so the spec reads the traffic.
  */
 describe('the docs barrier example', () => {
   it("draws the token's initial value before any patch has arrived", () => {
     const { ui } = mount();
-
-    // The replica seeds every key from the token, so the first frame
-    // has something to draw and no key is ever `undefined`.
-    expect(ui.getByText('Waiting for the first patch')).toBeDefined();
+    expect(ui.getByText('Loading the desk')).toBeDefined();
   });
 
   it('sends a typed command one way and receives patches the other', async () => {
-    const { ui, store, wire } = mount();
+    const { ui, desk, wire } = mount();
+    await ui.findByText(`${unpacked.length} of ${DESK.length} to pack`);
 
-    await ui.findByText('2 of 3 left');
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Wrap the lines' }));
+    ui.fireEvent.click(ui.getByRole('checkbox', { name: new RegExp(`^${first.id} `) }));
 
-    // The command reached the thread that owns the data: the store
-    // changed, and the view had nothing to do with the change.
-    await ui.findByText('1 of 3 left');
-    expect(store.tasks.value[1]!.done).toBe(true);
+    await ui.findByText(`${unpacked.length - 1} of ${DESK.length} to pack`);
+    expect(desk.orders.value.find(row => row.id === first.id)!.packed).toBe(true);
 
     const traffic = wire();
-    // The first answer: the list and the summary were published in one
-    // task, outside any command, and cross together when it is over.
-    expect(traffic.slice(0, 2)).toEqual(['↑ sync', '↓ splice tasks, set remaining']);
-    expect(traffic).toContain('↑ toggle("wrap")');
-    // What came back is a patch at the path that changed, not a
-    // resend of the list: one differ, and it trims what it can. Keys
-    // are diffed one at a time, and what one turn published crosses
-    // together, so the derived summary rides in the same message.
-    expect(traffic).toContain('↓ set tasks[1].done, set remaining');
-    // Nothing else crosses. Every line is a command out or a patch in.
+    // The first answer: both keys, published in one task, in one message.
+    expect(traffic.slice(0, 2)).toEqual(['↑ sync', '↓ splice orders, set summary']);
+    // A command carries all of its arguments.
+    expect(traffic).toContain(`↑ setPacked("${first.id}", true)`);
+    // What comes back is a patch at the path that changed, with the
+    // derived summary in the same message.
+    const at = DESK.indexOf(first);
+    expect(traffic).toContain(`↓ set orders[${at}].packed, set summary`);
     expect(traffic.every(line => line.startsWith('↑') || line.startsWith('↓'))).toBe(true);
   });
 
   it('follows a change the view never asked for', async () => {
-    const { ui, store } = mount();
-    await ui.findByText('2 of 3 left');
+    const { ui, desk } = mount();
+    await ui.findByText(`${unpacked.length} of ${DESK.length} to pack`);
 
-    // The application decided these on its own, as a poll or a push
-    // would. The view is told the same way it is told about anything,
-    // and a burst between two frames is applied in one pass.
-    store.toggle('wrap');
-    store.toggle('paint');
+    for (const row of unpacked) {
+      desk.setPacked(row.id, true);
+    }
 
-    await ui.findByText('All done');
+    await ui.findByText('Everything is packed');
   });
 
   it('describes a change to one row as a patch to one row', () => {
-    const before = [
-      { id: 'wrap', title: 'Wrap the lines', done: false },
-      { id: 'paint', title: 'Paint the glyphs', done: false }
-    ];
-    const after = [before[0]!, { ...before[1]!, done: true }];
+    const before = DESK.map(row => ({ ...row, packed: false }));
+    const after = before.map((row, index) => (index === 1 ? { ...row, packed: true } : row));
 
-    // The differ the barrier runs, on the shape this example
-    // publishes: a common prefix costs nothing and the edit is one
-    // patch at the path that changed.
-    expect(diffProjection('tasks', before, after)).toEqual([
-      { op: 'set', projection: 'tasks', path: [1, 'done'], value: true }
+    expect(diffProjection('orders', before, after)).toEqual([
+      { op: 'set', projection: 'orders', path: [1, 'packed'], value: true }
     ]);
   });
 });

@@ -1,70 +1,73 @@
 ---
-description: What a shipped Gesso application does with a failure the overlay would have drawn, and the shape of the reporter that receives it.
+description: Send every failure a shipped Gesso app hears to your error service, with the right source, a mapped stack, and no repeats.
 ---
 
 # Reporting errors in production
 
-A shipped application hears every failure the render worker reports in
-one place: the `onError` option of `createApp`. Send what it hears to your
-error service. The [error overlay](/structure/errors-and-the-overlay) is
-for development only, and in a dev server [the plugin](/tooling/vite-plugin)
-calls it as well as your reporter, so the same code runs in development
-and in production:
+A shipped Gesso app hears every failure the render worker reports in
+one place: the `onError` option of `createApp`. Give it a reporter that
+sends each failure to your error service. The
+[error overlay](/structure/errors-and-the-overlay) is for development
+only; in a dev server [the plugin](/tooling/vite-plugin) calls the
+overlay and then your reporter, so the same code runs in both.
+
+<<< @/src/examples/ErrorReporterExample.tsx#reporter
 
 ```ts
-createApp({
-  onError: (message, stack, source) => {
-    reportToYourService({ message, stack, source, release: BUILD_ID });
-  }
-}).mount('#app');
+createApp({ onError: createErrorReporter(sendToErrorService, BUILD_ID) }).mount('#app');
 ```
 
-## The shape
+The spec beside the reporter presses a button whose handler throws, twice,
+and checks what reached the error service:
 
-The option is declared like this, and `RuntimeErrorSource` is exported from
-`gesso-framework`:
+<<< @/src/examples/ErrorReporterExample.spec.ts#receives
+
+## What `onError` receives
 
 ```ts
 onError?: (message: string, stack: string | undefined, source: RuntimeErrorSource) => void;
 ```
 
-`stack` is a string and not an `Error`, because the failure happened on
-another thread: what crosses the barrier is what the engine wrote, and
-the live object with its `cause` stayed in the worker. That is also why
-this is the only place a report can be taken from. There is no
-`window.onerror` on the page that will hear a render worker's exception
-for you, and the one browser copy that does surface at the parent
-arrives with no stack and no source.
+`RuntimeErrorSource` is exported from `gesso-framework`.
 
-`source` is the useful field, because what threw matters less than what
-is now broken. It is one of the
-[six sources](/reference/render-worker-protocol#the-six-error-sources):
+- **`message`** is the error's message. For a listener it also names
+  the event and the node: `No label printer is connected. (listener:
+click on Button "Print slip")`.
+- **`stack`** is a string, not an `Error`. The failure happened on
+  another thread, and only what the engine wrote crossed the barrier.
+  The `Error` object, with its `cause`, stayed in the worker.
+- **`source`** says what is broken now, which matters more than what
+  threw. It is one of `listener`, `message`, `frame`, `uncaught`,
+  `renderer` or `channel`; the
+  [six error sources](/reference/render-worker-protocol#the-six-error-sources)
+  say what each one costs the running app.
 
-| `source`   | What is broken now                                                               |
-| ---------- | -------------------------------------------------------------------------------- |
-| `listener` | One handler did not run. The event reached the rest of the tree.                 |
-| `message`  | One input, resize or the first build of the tree was dropped.                    |
-| `frame`    | One frame was abandoned. The app is still drawing, but that change may not show. |
-| `uncaught` | Something no message drove threw, or a worker script never loaded.               |
-| `renderer` | Nothing is painting. Layout and state are intact.                                |
-| `channel`  | The view is intact and the data behind it has stopped arriving.                  |
+This is the only place to take a report from. No `window.onerror` on the
+page hears a render worker's exception for you, and the one copy a
+browser passes to the page arrives with no stack and no source.
 
-Treat `renderer` and `uncaught` as the two worth waking somebody for:
-the first means the person sees a picture that is no longer true, and
-the second can mean a worker that never started. A `frame` that repeats
-every frame is a bug the person can see, so alert on its rate. A
-`listener` report is a bug like any other.
+To report from inside the render worker instead, for example to send
+the report with a `fetch` from there,
+`renderRoot(App).onError(error => ...)` hears the same errors, each as
+one object with `message`, `stack` and `source`.
 
-To report from the render worker instead, for example to send the report
-with a `fetch` from there, `renderRoot(App).onError(error => ...)` hears
-the same errors, each as one object with `message`, `stack` and `source`.
+## What to alert on
 
-## Give the frames somewhere to land
+- **`renderer` and `uncaught` are worth waking somebody for.** The first
+  means nothing is painting, so the person sees a picture that is no
+  longer true. The second can mean a worker that never started. The
+  reporter above marks both `urgent`.
+- **A `frame` that repeats every frame** is a bug the person can see,
+  so alert on its rate, not on one report.
+- **A `listener` or a `channel` report** is a bug like any other: one
+  handler did not run, or data stopped arriving.
 
-A stack from a production bundle names a minified chunk with a
-five-figure line number, and it is useless without the map. Every
-`gesso-*` package ships one beside its `dist`, and your own build
-should too:
+## Give the stack frames somewhere to land
+
+A stack from a production bundle names a minified chunk and a
+five-figure line number, which is useless without its source map. Every
+`gesso-*` package ships its maps beside its `dist`, and your build
+should make its own:
 
 ```ts
 export default defineConfig({
@@ -73,49 +76,40 @@ export default defineConfig({
 });
 ```
 
-Whether you serve the maps publicly or upload them to whatever receives
-your reports is your call; what matters is that they exist, because they
-cannot be reconstructed afterwards.
+Serve the maps or upload them to your error service; either way they
+must exist, because nobody can make them again afterwards.
 
-Bear one thing in mind when you look at a mapped frame: it may be two
-maps deep. A frame inside `gesso-framework` maps first into the
-package's own `dist/index.js`, and only then into the TypeScript
-somebody wrote, because a bundler's map of a dependency does not chain
-to the map that dependency shipped. The overlay follows the chain;
-whatever you send reports to has to as well, or it will stop at the
-`dist` file and tell you nothing.
+A frame inside a `gesso-*` package is two maps deep. Your bundler's map
+takes it to the package's `dist/index.js`, and only the package's own
+map takes it on to the TypeScript, because a bundler's map does not
+chain to the maps its dependencies ship. The overlay follows both. Your
+error service has to as well, or it stops at the `dist` file.
 
-## What a reporter should not do
+## What a reporter must not do
 
-**Do not rethrow.** The runtime has already decided what a failure
-costs, and for most sources it kept the application running on purpose.
-`onError` is called from the shell's message handler, so a reporter that
-throws only adds a second error, on the main thread, that nothing
-reports.
+- **Do not throw.** `onError` runs in the shell's message handler, so a
+  throw there is a second error, on the main thread, that nothing
+  reports. The runtime has already decided what the failure costs, and
+  for most sources it kept the app running on purpose.
+- **Do not send every repeat.** An error thrown every frame arrives
+  every frame. Keep one report per message and stack, as the reporter
+  above and the overlay both do.
+- **Do not draw the overlay.** It fetches source maps, keeps every
+  error of the session and covers the app. A person using a shipped app
+  needs whatever your product says when something goes wrong.
 
-**Do not draw the overlay.** It is a development tool with a development
-tool's trades: it fetches source maps, keeps every distinct error of the
-session, and covers the application it is reporting on. What a person
-using a shipped application needs is whatever your product says when
-something has gone wrong.
-
-**Do not assume it is called once.** An error thrown every frame arrives
-every frame. Deduplicate on the message and the stack, as the overlay
-does, before anything crosses the network.
-
-## What still reaches only the console
+## What only reaches the console
 
 Two failures take neither route, in development or in production: a
-binding whose Observable errors, and a modifier that throws in `attach`,
-`update` or `detach`. Both are caught by the graph, logged, and unbound.
+binding whose stream errors, and a modifier that throws in `attach`,
+`update` or `detach`. The graph catches each one, logs it and unbinds.
 In the worker configuration that log is the render worker's console,
 which nothing outside the worker reads.
-
 [Errors and the overlay](/structure/errors-and-the-overlay) says why,
-and it is the page to read if a value on screen has quietly stopped
-updating with nothing reported.
+and is the page to read when a value on screen has stopped updating
+with nothing reported.
 
 ## Next
 
-[The Vite plugin](/tooling/vite-plugin): what wires the overlay in
-during development, and what it deliberately leaves out of a build.
+[create-gesso-app](/tooling/create-gesso-app): start a new project
+with all of this already wired.

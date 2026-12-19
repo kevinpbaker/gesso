@@ -1,21 +1,16 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { BarrierScreen, createTaskStore, taskSource, Tasks, tapChannel } from './BarrierExample';
+import { createPackingDesk, Packing, packingSource, PackingScreen, tapChannel } from './BarrierExample';
 
 // #region register
 /**
- * The render worker behind `<LiveExample id="barrier" />`.
- *
- * Where a channel's data lives is decided here and nowhere else.
- * `worker` names the thread that owns it; this example hands over a
- * tap so the page can show the traffic, and a real application passes
- * the handle for its application worker instead. Nothing in
- * `BarrierScreen` changes either way.
+ * The render worker behind `<LiveExample id="barrier" />`. Where a
+ * channel's data lives is decided here: this hands over a tap so the page
+ * can show the traffic, and an application passes its own worker instead.
  */
-const store = createTaskStore();
-const wire = tapChannel(taskSource(store));
+const wire = tapChannel(packingSource(createPackingDesk()));
 
-renderRoot(exampleRoot(createComponent(BarrierScreen, { traffic: wire.traffic }))).useChannel(Tasks, {
+renderRoot(exampleRoot(createComponent(PackingScreen, { traffic: wire.traffic }))).useChannel(Packing, {
   worker: wire.handle
 });
 // #endregion register

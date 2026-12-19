@@ -1,76 +1,148 @@
-import { concat, of, throwError } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable } from 'rxjs';
 
-import { percent } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { percent, type UiChild } from 'gesso-core';
+import { Button } from 'gesso-components';
+import { computed, internalState, type Inputs } from 'gesso-framework';
 
-import { HOVER_CONTROL } from './interaction';
+import { findCustomer, formatMoney, formatTime, juniper, type Order } from './sample';
+
+/** The three most recent orders, as the payments API reports them paid. */
+export const TODAYS_PAYMENTS: readonly Order[] = juniper.orders.slice(-3);
 
 // #region listener
 /**
- * A handler that throws, with a listener above it that does not.
+ * One order in the packing queue. Pressing the row selects it; the
+ * button inside prints its slip, and the label printer is not
+ * connected, so that handler throws.
  *
- * The dispatcher has to catch a listener's exception: one broken
- * `onClick` must not stop the event reaching the rest of the tree. The
- * container's own handler runs after the button's, on the bubble, so
- * the count below still goes up on a click that threw. What the
- * dispatcher does with the exception is report it, and the spec beside
- * this file is where that is checked.
+ * The dispatcher catches the throw and reports it as `listener`. The
+ * click goes on to the row's own handler, so the order is selected
+ * even though printing failed.
  */
-export function BreakOnClick(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const reached = internalState(0);
+export function PackingRow(inputs: Inputs<{ order: Order }>): UiChild {
+  const order = inputs.order.value;
+  const selected = internalState(false);
 
   return (
-    <column
+    <row
+      role="row"
+      label={`Order ${order.id}`}
+      states={computed(() => (selected.value ? ['selected'] : []))}
       gap={12}
-      x="center"
       y="center"
-      width={percent(100)}
-      height={percent(100)}
-      padding={20}
-      onClick={() => reached.value++}>
-      <text text={reached.pipe(map(count => `${count} clicks reached the container`))} fontSize={14} color="text" />
-      <button
-        label="Throw in the handler"
+      padding={12}
+      borderRadius={8}
+      backgroundColor={computed(() => (selected.value ? 'highlight' : 'surface'))}
+      onClick={() => (selected.value = true)}>
+      <column gap={2} flexGrow={1}>
+        <text text={order.id} textStyle="label" />
+        <text text={findCustomer(order.customerId)?.name ?? ''} textStyle="bodySmall" color="textMuted" />
+      </column>
+      <Button
+        label="Print slip"
+        variant="outlined"
         onClick={() => {
-          throw new Error('The click handler threw.');
+          throw new Error('No label printer is connected.');
         }}
-        padding={8}
-        borderRadius={6}
-        borderWidth={1}
-        borderColor="border"
-        backgroundColor="background"
-        cursor="pointer"
-        modifiers={[HOVER_CONTROL]}>
-        <text text="Throw in the handler" fontSize={13} color="text" />
-      </button>
-    </column>
+      />
+    </row>
   );
 }
 // #endregion listener
 
 // #region binding
 /**
- * A property bound to an Observable that fails after its first value.
- *
- * An Observable's `error` notification is not an exception anybody can
- * catch downstream: it terminates the subscription. The graph unbinds
- * the property, so the node keeps the last value that arrived, and the
- * screen goes on looking finished while the feed behind it has
- * stopped. This is the one failure on this page that does not reach
- * the overlay.
+ * A property bound straight to a feed that fails. The failure ends the
+ * subscription, the graph logs it to the console and unbinds the
+ * property, and the text keeps the last value: a screen that looks
+ * finished while nothing behind it is moving.
  */
-export function BreakTheBinding(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const feed = concat(
-    of('Ready'),
-    throwError(() => new Error('The feed failed.'))
-  );
+export function RawPaymentsTotal(inputs: Inputs<{ feed: { totals: Observable<string> } }>): UiChild {
+  return <text text={inputs.feed.value.totals} textStyle="title" />;
+}
+// #endregion binding
+
+// #region guarded
+/** Today's payments so far, and why the feed stopped if it did. */
+export interface PaymentsToday {
+  readonly totalCents: number;
+  readonly count: number;
+  readonly lastAt: number | null;
+  readonly stopped: string | null;
+}
+
+/**
+ * Folds the payments API's stream into a summary, and turns the
+ * stream's failure into a value. Nothing errors past this point, so a
+ * binding on the result is never unbound and the screen can say what
+ * happened.
+ */
+export function paymentsToday(payments: Observable<Order>): Observable<PaymentsToday> {
+  return new Observable(subscriber => {
+    let state: PaymentsToday = { totalCents: 0, count: 0, lastAt: null, stopped: null };
+    subscriber.next(state);
+    return payments.subscribe({
+      next: order => {
+        state = {
+          ...state,
+          totalCents: state.totalCents + order.totalCents,
+          count: state.count + 1,
+          lastAt: order.placedAt
+        };
+        subscriber.next(state);
+      },
+      error: (error: unknown) => {
+        state = { ...state, stopped: error instanceof Error ? error.message : String(error) };
+        subscriber.next(state);
+      }
+    });
+  });
+}
+
+/** Where the tile's payments come from: the payments API's stream, one paid order at a time. */
+export interface PaymentsFeed {
+  readonly payments: Observable<Order>;
+}
+
+/** The dashboard tile: the total, how many payments, and a warning once the feed has stopped. */
+export function PaymentsTile(inputs: Inputs<{ feed: PaymentsFeed }>): UiChild {
+  const today = paymentsToday(inputs.feed.value.payments);
+  const total = computed(read => formatMoney(read(today)?.totalCents ?? 0));
+  const detail = computed(read => {
+    const state = read(today);
+    return state?.lastAt == null
+      ? 'No payments yet'
+      : `${state.count} payments, the last at ${formatTime(state.lastAt)}`;
+  });
+  const stopped = computed(read => {
+    const reason = read(today)?.stopped;
+    return reason == null ? '' : `Payments stopped arriving: ${reason} The total may be behind.`;
+  });
 
   return (
-    <column gap={10} x="center" y="center" width={percent(100)} height={percent(100)} padding={20}>
-      <text text={feed} fontSize={18} fontWeight={600} color="text" />
-      <text text="The value above is the last one that arrived." fontSize={12} color="textMuted" />
+    <column
+      gap={6}
+      padding={16}
+      width={percent(100)}
+      maxWidth={360}
+      borderRadius={10}
+      borderWidth={1}
+      borderColor="border"
+      backgroundColor="surface">
+      <text text="Payments today" textStyle="label" color="textMuted" />
+      <text text={total} textStyle="headline" />
+      <text text={detail} textStyle="bodySmall" color="textMuted" />
+      <text text={stopped} textStyle="bodySmall" color="danger" />
     </column>
   );
 }
-// #endregion binding
+// #endregion guarded
+
+/** The live example: the tile, over the payments feed the worker hands it. */
+export function PaymentsDashboard(inputs: Inputs<{ feed: PaymentsFeed }>): UiChild {
+  return (
+    <column x="center" y="center" padding={16} width={percent(100)} height={percent(100)} backgroundColor="background">
+      <PaymentsTile feed={inputs.feed.value} />
+    </column>
+  );
+}

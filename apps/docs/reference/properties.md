@@ -170,7 +170,7 @@ Fills, borders, shadows and everything else that changes pixels without changing
 | `clipPath` | `unset` | no | Paint | Clips this node to a path, in the same vocabulary `path` takes. |
 | `blur` | `unset` | no | Paint | Blurs a painted node's own picture, in pixels. Not a backdrop blur. |
 | `grayscale` | `unset` | no | Paint | Takes the colour out of the node and its subtree: 1 is wholly grey, 0 leaves it as it is. |
-| `backdropBlur` | `unset` | no | Paint | Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Canvas2D only; WebGPU draws it unblurred. |
+| `backdropBlur` | `unset` | no | Paint | Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Both renderers draw it. |
 
 ## Text
 

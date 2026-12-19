@@ -5,11 +5,11 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Note } from './MirrorExample';
+import { ReplyBox } from './MirrorExample';
 
 // #region mount
 /**
- * Mounts the note with a listener where the shell attaches its mirror.
+ * Mounts the reply with a listener where the shell attaches its mirror.
  *
  * `onSemantics` is the seam: `GessoApp` hands each update straight to
  * a `SemanticsMirror`, and `WorkerApp` posts it across the thread to
@@ -19,7 +19,7 @@ import { Note } from './MirrorExample';
  */
 function mount() {
   const updates: UiSemanticsUpdate[] = [];
-  const ui = renderTest(createComponent(Note, {}), {
+  const ui = renderTest(createComponent(ReplyBox, {}), {
     width: 420,
     height: 260,
     onCreate: runtime => runtime.onSemantics(update => updates.push(update))
@@ -35,7 +35,9 @@ describe('the docs mirror example', () => {
 
     expect(updates).toHaveLength(1);
     const first = updates[0];
+    // The subject and the field's visible label are prose, with no role.
     expect(first.patches.map(patch => (patch.op === 'add' ? patch.node.role : null))).toEqual([
+      undefined,
       undefined,
       'textbox',
       'button',
@@ -58,8 +60,8 @@ describe('the docs mirror example', () => {
     ui.fireEvent.click(ui.getByRole('button'));
     ui.frame();
 
-    // The status line grew, and the two controls above it did not
-    // move, so one record's box is worth sending.
+    // The status line grew from "Draft", and nothing above it moved,
+    // so one record's box is worth sending.
     const last = updates.at(-1)!;
     expect(last.boxes.length).toBeLessThan(updates[0].boxes.length);
   });
@@ -74,19 +76,20 @@ describe('the docs mirror example', () => {
     ui.runtime.applySemanticsAction({ id: button.id, action: 'click' });
     ui.frame();
 
-    expect(ui.getByText('Filed 1, most recently Groceries')).toBeDefined();
+    expect(ui.getByText('Sent to Rafael Ortega')).toBeDefined();
   });
 
   it('turns a value set on a mirrored field into an edit the app sees', () => {
     const { ui } = mount();
     const field = ui.getSemantics(ui.getByRole('textbox'));
-    expect(field.valueText).toBe('Groceries');
+    expect(field.label).toBe('Reply to Rafael Ortega');
+    expect(field.valueText).toBe('Yes, we can add one before it ships.');
 
-    ui.runtime.applySemanticsAction({ id: field.id, action: 'setValue', value: 'Invoices' });
+    ui.runtime.applySemanticsAction({ id: field.id, action: 'setValue', value: 'It has shipped, sorry.' });
     ui.frame();
 
-    expect(ui.getSemantics(ui.getByRole('textbox')).valueText).toBe('Invoices');
-    expect(ui.getByText('Nothing filed yet')).toBeDefined();
+    expect(ui.getSemantics(ui.getByRole('textbox')).valueText).toBe('It has shipped, sorry.');
+    expect(ui.getByText('Draft')).toBeDefined();
   });
 
   it('moves the application focus for a focus action, and reports where it went', () => {

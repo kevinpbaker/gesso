@@ -1,14 +1,12 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { EXAMPLE_ROUTES, RoutingExample } from './RoutingExample';
+import { SHOP_ROUTES, ShopRouting } from './RoutingExample';
 
 // #region register
 /**
- * The render worker behind `<LiveExample id="routing" />`.
- *
- * The routes are declared here, in the worker, because a route holds a
- * component class and a class cannot cross `postMessage`. The shell
- * never sees one: the only thing that crosses is a url.
+ * The render worker behind `<LiveExample id="routing" />`. The routes
+ * are registered here, in the worker, because a route holds a component
+ * and a component cannot cross `postMessage`. Only urls reach the shell.
  */
-renderRoot(exampleRoot(createComponent(RoutingExample, {}))).useRoutes(EXAMPLE_ROUTES);
+renderRoot(exampleRoot(createComponent(ShopRouting, {}))).useRoutes(SHOP_ROUTES);
 // #endregion register

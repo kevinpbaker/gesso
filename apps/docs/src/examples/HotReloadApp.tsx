@@ -1,6 +1,6 @@
-import type { UiChild } from 'gesso-core';
-import { internalState, type ComponentContext } from 'gesso-framework';
-import { map } from 'rxjs';
+import { percent, type UiChild } from 'gesso-core';
+import { Button } from 'gesso-components';
+import { computed, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
 
 /**
  * The module a hot replacement replaces, for the page on hot module
@@ -8,31 +8,33 @@ import { map } from 'rxjs';
  *
  * A root and a service in one file, which is the arrangement that
  * makes the service question visible: replacing this module produces a
- * new `CounterFeed` class object as well as a new `CounterApp`, so the
- * entry has to hand both over.
+ * new `PackingQueue` class object as well as a new `PackingScreen`, so
+ * the entry has to hand both over.
  */
 // #region service
-export class CounterFeed {
-  /** Survives a replacement, because it belongs to the runtime. */
-  readonly samples = internalState(0);
+export class PackingQueue {
+  /** Orders packed today. Survives a replacement, because the service belongs to the runtime. */
+  readonly packed = internalState(0);
 
-  constructor() {
-    setInterval(() => (this.samples.value += 1), 1000);
+  pack(): void {
+    this.packed.value += 1;
   }
 }
 // #endregion service
 
 // #region app
-export function CounterApp(_props: Record<string, never>, ctx: ComponentContext): UiChild {
-  const feed = ctx.inject(CounterFeed);
-  const clicks = internalState(0);
+/** The shipping desk: the service's count beside the screen's own. */
+export function PackingScreen(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
+  const queue = ctx.inject(PackingQueue);
+  const labels = internalState(0);
   return (
-    <column gap={8} padding={16}>
-      <text color="primary">{feed.samples.pipe(map(value => `Samples taken: ${value}`))}</text>
-      <text color="textMuted">{clicks.pipe(map(value => `Clicks: ${value}`))}</text>
-      <button label="Add one" onClick={() => clicks.value++}>
-        Add one
-      </button>
+    <column gap={10} padding={16} width={percent(100)}>
+      <text text={computed(() => `Packed today: ${queue.packed.value}`)} textStyle="title" />
+      <text text={computed(() => `Labels printed: ${labels.value}`)} textStyle="bodySmall" color="textMuted" />
+      <row gap={8}>
+        <Button label="Pack next order" variant="filled" tone="accent" onClick={() => queue.pack()} />
+        <Button label="Print label" variant="outlined" onClick={() => labels.value++} />
+      </row>
     </column>
   );
 }

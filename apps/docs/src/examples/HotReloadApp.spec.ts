@@ -1,8 +1,8 @@
-import { map } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { Column, Text, type UiChild } from 'gesso-core';
 import {
+  computed,
   createComponent,
   internalState,
   ServiceRegistry,
@@ -12,15 +12,15 @@ import {
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { CounterApp, CounterFeed } from './HotReloadApp';
+import { PackingQueue, PackingScreen } from './HotReloadApp';
 
 const SIZE = { width: 360, height: 220 };
 
 /** The example mounted the way its entry mounts it: the root, and its service. */
 function mount(): Rendered {
   const services = new ServiceRegistry();
-  services.register(CounterFeed);
-  return renderTest(createComponent(CounterApp, {}), { ...SIZE, services });
+  services.register(PackingQueue);
+  return renderTest(createComponent(PackingScreen, {}), { ...SIZE, services });
 }
 
 /**
@@ -28,103 +28,80 @@ function mount(): Rendered {
  * source evaluated again, so the class and the root are new objects
  * carrying the same names.
  *
- * The class body is empty on purpose. Adoption re-keys the registry to
- * the new class object and keeps the instance the old one built, so
- * this class is never constructed. That is the page's "state survives,
- * behaviour does not", written as a type.
+ * The class body has no behaviour on purpose. Adoption re-keys the
+ * registry to the new class object and keeps the instance the old one
+ * built, so this class is never constructed. That is the page's "state
+ * survives, behaviour does not", written as a type.
  */
-const ReplacedFeed = class CounterFeed {
-  readonly samples!: InternalState<number>;
+const ReplacedQueue = class PackingQueue {
+  readonly packed!: InternalState<number>;
 };
 
 /** The replaced module's root: a new function object, injecting the new class. */
-function ReplacedApp(_props: Record<string, never>, ctx: ComponentContext): UiChild {
-  const feed = ctx.inject(ReplacedFeed);
-  const clicks = internalState(0);
+function ReplacedScreen(_props: Record<string, never>, ctx: ComponentContext): UiChild {
+  const queue = ctx.inject(ReplacedQueue);
+  const labels = internalState(0);
   return Column(
     { gap: 8, padding: 16 },
-    Text({ text: feed.samples.pipe(map(value => `Samples taken: ${value}`)) }),
-    Text({ text: clicks.pipe(map(value => `Clicks: ${value}`)) })
+    Text({ text: computed(() => `Packed today: ${queue.packed.value}`) }),
+    Text({ text: computed(() => `Labels printed: ${labels.value}`) })
   );
 }
 
-/**
- * The page's claims about this module, which is a root and a service
- * in one file so that a replacement moves both.
- *
- * Fake timers throughout, because the service takes a sample a second
- * and a real interval would leave the suite waiting on a clock it does
- * not own. The counter it drives is the thing a reload has to keep, so
- * time has to pass before there is anything to keep.
- */
+/** Packs two orders and prints one label, so both kinds of state have something to keep. */
+function work(ui: Rendered): void {
+  ui.fireEvent.click(ui.getByRole('button', { name: 'Pack next order' }));
+  ui.fireEvent.click(ui.getByRole('button', { name: 'Pack next order' }));
+  ui.fireEvent.click(ui.getByRole('button', { name: 'Print label' }));
+  ui.frame();
+}
+
 describe('the docs hot reload example', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('draws the service’s samples beside the component’s own clicks', () => {
+  it('draws the service’s count beside the component’s own', () => {
     const ui = mount();
+    work(ui);
 
-    expect(ui.getByText('Samples taken: 0')).toBeDefined();
-    expect(ui.getByText('Clicks: 0')).toBeDefined();
-
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Add one' }));
-    vi.advanceTimersByTime(3000);
-    ui.frame();
-
-    // One counter belongs to the component and one to the service,
-    // which is what makes the difference between them visible when the
-    // module is replaced.
-    expect(ui.getByText('Clicks: 1')).toBeDefined();
-    expect(ui.getByText('Samples taken: 3')).toBeDefined();
+    expect(ui.getByText('Packed today: 2')).toBeDefined();
+    expect(ui.getByText('Labels printed: 1')).toBeDefined();
   });
 
-  it('keeps both counters when the reload hands back the same objects', () => {
+  it('keeps both counts when the reload hands back the same objects', () => {
     const ui = mount();
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Add one' }));
-    vi.advanceTimersByTime(2000);
+    work(ui);
+
+    ui.runtime.reload(createComponent(PackingScreen, {}), [PackingQueue]);
     ui.frame();
 
-    ui.runtime.reload(createComponent(CounterApp, {}), [CounterFeed]);
-    ui.frame();
-
-    // The same class object in the same slot, so the host is reused
-    // and nothing was remounted. This is the "editing one module
-    // leaves the rest of the screen alone" row of the page's table.
-    expect(ui.getByText('Clicks: 1')).toBeDefined();
-    expect(ui.getByText('Samples taken: 2')).toBeDefined();
+    // The same function object in the same slot, so the host is reused
+    // and nothing was mounted again: editing one module leaves the rest
+    // of the screen alone.
+    expect(ui.getByText('Packed today: 2')).toBeDefined();
+    expect(ui.getByText('Labels printed: 1')).toBeDefined();
   });
 
   it('loses the replaced component’s state and keeps the service’s', () => {
     const ui = mount();
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Add one' }));
-    vi.advanceTimersByTime(4000);
-    ui.frame();
-    expect(ui.getByText('Clicks: 1')).toBeDefined();
+    work(ui);
 
-    ui.runtime.reload(createComponent(ReplacedApp, {}), [ReplacedFeed]);
+    ui.runtime.reload(createComponent(ReplacedScreen, {}), [ReplacedQueue]);
     ui.frame();
 
     // The component came from the replaced module, so it was disposed
-    // and mounted again and its `internalState` went with it. The
+    // and mounted again, and its `internalState` went with it. The
     // service was handed over, so the registry adopted the new class
-    // and kept the instance, samples and all.
-    expect(ui.getByText('Clicks: 0')).toBeDefined();
-    expect(ui.getByText('Samples taken: 4')).toBeDefined();
+    // and kept the instance and its count.
+    expect(ui.getByText('Labels printed: 0')).toBeDefined();
+    expect(ui.getByText('Packed today: 2')).toBeDefined();
   });
 
   it('says which service to hand over when the reload forgot one', () => {
     const ui = mount();
 
-    // The error the page quotes, and the reason it reads like a
-    // contradiction: the name it cannot find is in the list it prints,
-    // because the class object under it is the old one.
-    expect(() => ui.runtime.reload(createComponent(ReplacedApp, {}))).toThrow(
-      /Service 'CounterFeed' is not registered\..*Pass the replacement to reload\(\)/s
+    // The error the page quotes, and why it reads like a contradiction:
+    // the name it cannot find is in the list it prints, because the
+    // class object under that name is the old one.
+    expect(() => ui.runtime.reload(createComponent(ReplacedScreen, {}))).toThrow(
+      /Service 'PackingQueue' is not registered\..*Pass the replacement to reload\(\)/s
     );
   });
 });

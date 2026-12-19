@@ -1,62 +1,86 @@
+import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { BreakOnClick, BreakTheBinding } from './ErrorPathsExample';
+import { PackingRow, PaymentsTile, RawPaymentsTotal, TODAYS_PAYMENTS } from './ErrorPathsExample';
+import { formatMoney, type Order } from './sample';
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 /**
- * What the page asserts about a throwing application, asserted here so
- * the page cannot claim a route the runtime has stopped taking.
- *
- * There is no live canvas on that page and this is the reason it does
- * not need one: the error paths are checkable without a browser, and
- * an example that threw on a documentation page would take the page's
- * own embed down with it.
+ * What the errors page asserts about a throwing application, asserted
+ * here so the page cannot claim a route the runtime has stopped taking.
+ * A handler that throws on purpose cannot run on the docs site, because
+ * the site's embed replaces the canvas with any reported error; the
+ * listener seam is shown by this spec instead.
  */
 describe('what an application error reaches', () => {
   // #region listener-spec
-  it('reports a throwing listener and lets the event carry on', () => {
+  it('reports a throwing listener and lets the click carry on', () => {
     const reported: { message: string; stack?: string }[] = [];
-    const ui = renderTest(createComponent(BreakOnClick, {}), {
-      width: 420,
-      height: 260,
+    const ui = renderTest(createComponent(PackingRow, { order: TODAYS_PAYMENTS[0] }), {
+      width: 360,
+      height: 120,
       onCreate: runtime => runtime.onListenerError((message, stack) => reported.push({ message, stack }))
     });
 
-    ui.fireEvent.click(ui.getByRole('button'));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Print slip' }));
     ui.frame();
 
-    // One report, naming the event type and the node it was on.
+    // One report, naming the event type and where the node is, with the stack.
     expect(reported).toHaveLength(1);
-    expect(reported[0]?.message).toContain('The click handler threw.');
+    expect(reported[0]?.message).toContain('No label printer is connected.');
     expect(reported[0]?.message).toContain('listener: click');
     expect(reported[0]?.stack).toBeDefined();
 
-    // And the click still bubbled to the container above it, which is
-    // why the dispatcher catches instead of letting the throw out.
-    expect(ui.getByText('1 clicks reached the container')).toBeDefined();
+    // The click still reached the row, so the order is selected.
+    expect(ui.getByLabel(`Order ${TODAYS_PAYMENTS[0].id}`)).toHaveSemantics({ states: ['selected'] });
   });
   // #endregion listener-spec
 
   // #region binding-spec
-  it('sends a failed binding to the console, and leaves the last value on screen', () => {
+  it('sends a failed binding to the console and leaves the last value on screen', () => {
     const console_ = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const ui = renderTest(createComponent(BreakTheBinding, {}), { width: 420, height: 220 });
+    const totals = new Subject<string>();
+    const ui = renderTest(createComponent(RawPaymentsTotal, { feed: { totals } }), { width: 360, height: 80 });
 
-    // Not `onError`, and not the overlay: the graph logs it and
-    // unbinds. This is the gap the page tells a reader about.
+    totals.next('$212.00');
+    ui.frame();
+    totals.error(new Error('The payments API closed the stream.'));
+    ui.frame();
+
+    // Not `onError`, and not the overlay: the graph logs it and unbinds.
     expect(console_).toHaveBeenCalledTimes(1);
     expect(String(console_.mock.calls[0]?.[0])).toContain('UI binding');
-
-    // The property keeps whatever arrived before the failure, so the
-    // screen looks finished.
-    expect(ui.getByText('Ready')).toBeDefined();
+    // The text keeps what arrived before the failure.
+    expect(ui.getByText('$212.00')).toBeDefined();
   });
   // #endregion binding-spec
+
+  it('shows the total so far and says when the payments feed stops', () => {
+    const console_ = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const payments = new Subject<Order>();
+    const ui = renderTest(createComponent(PaymentsTile, { feed: { payments } }), { width: 340, height: 200 });
+
+    expect(ui.getByText('No payments yet')).toBeDefined();
+    payments.next(TODAYS_PAYMENTS[0]);
+    payments.next(TODAYS_PAYMENTS[1]);
+    ui.frame();
+    payments.error(new Error('The payments API closed the stream.'));
+    ui.frame();
+
+    const total = TODAYS_PAYMENTS[0].totalCents + TODAYS_PAYMENTS[1].totalCents;
+    expect(ui.getByText(formatMoney(total))).toBeDefined();
+    expect(ui.getByText(/^2 payments, the last at /)).toBeDefined();
+    expect(
+      ui.getByText('Payments stopped arriving: The payments API closed the stream. The total may be behind.')
+    ).toBeDefined();
+    // The failure became a value, so nothing was unbound.
+    expect(console_).not.toHaveBeenCalled();
+  });
 });

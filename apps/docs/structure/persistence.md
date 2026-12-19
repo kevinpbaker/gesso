@@ -1,21 +1,28 @@
 ---
-description: 'Where an application keeps state that survives being closed: three storage adapters, hydration on start, and what happens when a store is denied or full.'
+description: 'Keep state across a reload with persisted and a StorageAdapter: which store to pick, what a screen shows while the value is read back, and what happens when a store is denied or full.'
 ---
 
 # Remembering state
 
-An application that reopens where it was closed needs somewhere to put
-state and a rule for what a screen shows while that state is being
-read back. `StorageAdapter` is the somewhere, and `persisted` is the
-rule.
+An application that reopens where it was closed needs somewhere to keep
+state, and a rule for what a screen shows while that state is read
+back. `StorageAdapter` is the somewhere, and `persisted` is the rule: a
+cell that starts at a default, reads the stored value at start-up, and
+writes each change once the changes stop.
 
-Neither is required. A channel is served from plain Observables as it
-always was, and an application that would rather read and write a
-store itself implements four methods and writes the rest. The
-framework does not own your data architecture; see
-[Channels and the barrier](/structure/channels-and-the-barrier).
+The example is the shipping desk's packing-slip settings. Change the
+message or the switch, then reload this page: the settings come back.
 
-## The shape
+<LiveExample id="persistence" height="280" />
+
+<<< @/src/examples/PersistenceExample.tsx#slip
+
+Neither piece is required. A channel is served from plain Observables
+whether or not they are persisted, and an app that would rather read
+and write a store itself implements the four methods below and writes
+the rest.
+
+## The adapter
 
 ```ts
 interface StorageAdapter {
@@ -26,133 +33,129 @@ interface StorageAdapter {
 }
 ```
 
-Text keyed by a string, because that is what all three implementations
-can keep. Bytes are deliberately absent: `localStorage` cannot hold
-them, and an application caching pictures wants a store with an
-eviction policy of its own rather than this one.
+Records are text keyed by a string, because that is what every store
+can keep. There are no bytes: `localStorage` cannot hold them, and an
+app caching pictures wants a store with its own eviction policy.
 
 Nothing rejects. Every method answers with an outcome:
 
-| Outcome  | Means                                                                           |
-| -------- | ------------------------------------------------------------------------------- |
-| `ok`     | the store answered; for a read that includes "there is no such record"          |
-| `denied` | the platform will not let this origin store anything, and will not this session |
-| `full`   | the quota is spent, which is worth trying again after something is given back   |
-| `failed` | anything else                                                                   |
+| Outcome  | Means                                                                |
+| -------- | -------------------------------------------------------------------- |
+| `ok`     | the store answered; for a read, that includes "no such record"       |
+| `denied` | this origin may not store anything, and will not this session        |
+| `full`   | the quota is spent; worth trying again after something is given back |
+| `failed` | anything else                                                        |
 
-Three of those are ordinary outcomes an application routes around
-rather than faults it reports, which is why they are values and not
-exceptions. Wrapping every read in a `try` to find out which one
-happened is how storage code ends up assuming success.
+Three of those are ordinary results that an app routes around, so they
+are values, not exceptions to catch.
 
 ## Which store
 
-**`OpfsStorage`** is the right default for an application's own state.
-It is reachable from a worker, so the thread that owns the state is
-the thread that writes it and nothing crosses the barrier to be
-remembered. It is asynchronous throughout, so nothing it does blocks a
-frame. One file per key, named by the key.
+| Store              | Reachable from     | Use it for                                                       |
+| ------------------ | ------------------ | ---------------------------------------------------------------- |
+| `OpfsStorage`      | workers and window | the app's own state, written by the thread that owns it          |
+| `IndexedDbStorage` | every thread       | the same, where OPFS is disabled; it lasts longer under eviction |
+| `ShellStorage`     | any, via the shell | a small preference that something outside the app also reads     |
+| `MemoryStorage`    | any                | specs, and a platform with no store at all                       |
+
+**`OpfsStorage`** is the default for an app's own state. It works in a
+worker, so the thread that owns the state writes it and nothing crosses
+the barrier to be remembered. It keeps one file per key in a folder
+(`directory`, default `'gesso'`).
 
 ```ts
 import { OpfsStorage, persisted } from 'gesso-framework/worker';
 
-const memory = persisted(new OpfsStorage({ directory: 'tidepool' }), 'queue', { initial: NOTHING });
+const queue = persisted(new OpfsStorage({ directory: 'juniper' }), 'packing-queue', { initial: [] });
 ```
 
-**`IndexedDbStorage`** sits beside it rather than instead of it. It is
-reachable from every thread, survives longer under a browser's own
-eviction, and is what a browser with OPFS disabled still has.
+**`IndexedDbStorage`** (`database` and `store`, defaults `'gesso'` and
+`'records'`) sits beside it. The example uses it because it runs in the
+render worker on any browser this site supports.
 
-**`ShellStorage`** is `localStorage`, reached through the shell. It is
-synchronous on the window, unreachable from a worker, holds a few
-megabytes at most, and writing to it blocks the thread the framework
-works hardest to leave alone. None of that matters for the one thing
-it is good for: a small preference that something outside the
-application also reads.
+**`ShellStorage`** is `localStorage`, reached through the shell. It
+holds a few megabytes at most and writing to it blocks the main thread,
+so keep it for a value such as the theme that the page's own script
+reads before the app starts:
 
 ```ts
 const theme = persisted(new ShellStorage(ctx.inject(ShellService)), 'theme', { initial: 'light' });
 ```
 
-Use one of the other two for anything else.
+**`MemoryStorage`** is never installed for you. An app that would rather
+run with unremembered settings than fail passes one when a store
+answers `denied`.
 
-## Hydration is a request
+## Reading back
 
-Reading from a disk is a keyed request that can be slow, can answer
-"there is nothing", and can fail, which is the same set of outcomes a
-request over the network has. So `persisted` is built on
-[`resource`](/recipes/loading-and-saving) and its `status` is
-`ResourceStatus` itself, rather than a fourth vocabulary saying the
-same five things in different words.
+Constructing a `persisted` starts the read; there is no `load()` to
+remember. Reading from a store is a keyed request that can be slow, can
+find nothing and can fail, like a request over the network, so `status`
+is the same `ResourceStatus` that [`resource`](/recipes/loading-and-saving)
+uses.
 
-```ts
-const settings = persisted(new IndexedDbStorage(), 'settings', {
-  initial: DEFAULTS,
-  revive: raw => (isSettings(raw) ? raw : null)
-});
-```
+| `status`  | The value is                                     |
+| --------- | ------------------------------------------------ |
+| `loading` | the default, while the read is in flight         |
+| `ready`   | the stored value                                 |
+| `missing` | the default, because nothing was stored          |
+| `failed`  | the default, because the store could not be read |
 
-Constructing it is what starts the read. Nothing has to remember to
-call a `load()`.
+So a screen never sees null and never has a shape it has only for the
+first few milliseconds. When the read lands, the value changes like any
+other cell, and a screen that wants to say "Restoring your settings"
+reads `status`, as the example does. `hydrated` is a promise that
+settles when the first read has.
 
-## What a screen sees before hydration finishes
+If the person changes the value before the read lands, **what they did
+wins**: the stored answer is applied only if nothing has been `set`
+since. Applying it would undo what they just did.
 
-The default, with `status` reading `loading`. Nothing waits, nothing
-is null, and no screen has a shape it only has for the first eighty
-milliseconds. When the read lands the value changes like any other
-cell change, and a screen that wants to say "restoring" reads
-`status`.
-
-`ready` means a stored value was found, `missing` means there was none
-and the default stands, and `failed` means the store could not be
-read at all and the default stands.
-
-There is one race that needs a rule, and it is not rare: a person
-changing the value before the disk has answered. **What they did
-wins.** A hydration answer is applied only if nothing has been `set`
-since, on the same reasoning as `mutate`'s guarded rollback. An answer
-that was overtaken is stale, and putting it on screen would undo
-something the person just did.
+`revive` checks a record before it is used. Return `null` and the
+record counts as missing, so a record written by an older build costs
+one default instead of state holding `undefined` where a field belongs.
+A record that does not parse is treated the same way. `serialize`
+writes a smaller form that `revive` reads back.
 
 ## Writing
 
-`set` remembers a new value, and the write follows once the changes
-stop:
-
 ```ts
-settings.set({ ...settings.current, theme: 'dark' });
+slip.set({ ...slip.current, careCard: false });
 ```
 
-The gate is a `debounced` cell, so a value that moves with a drag or a
-keystroke costs one write rather than sixty. `settle` is how long it
-waits, 250 ms by default. `save()` writes what is held now without
-waiting, for the moment an application knows it is about to lose the
-thread: a `visibilitychange`, a route away from an editor, a sign-out.
-
-`saving` is a count of the writes in the air, for an indicator, and
-`saveError` is the last failure as a message.
+`set` changes the value now and writes it once the changes stop, after
+`settle` milliseconds (default 250), so a value moved by a drag or by
+typing costs one write, not sixty. `save()` writes at once, for the
+moment the app knows it is about to lose the thread: a
+`visibilitychange`, a route away from an editor, a sign-out, or an
+unmount as in the example. `forget()` removes the record and goes back
+to the default. `saving` counts the writes in flight, and `saveError`
+holds the last failure as a sentence.
 
 ## When storing fails
 
 - **`denied`.** Nothing is written this session and nothing is tried
-  again, because the answer will not change. The application runs on
-  its defaults and `saveError` says so once rather than on every
-  keystroke.
-- **`full`.** The write failed and the value in memory is kept.
-  Nothing is rolled back: the change is real and only the remembering
-  of it failed. The next change is still attempted, because a quota
-  can be given back.
-- **`failed`.** The same as `full`, and for the same reason.
-- **A record that will not parse, or that `revive` refuses.** Treated
-  as nothing stored. A file written by an older build costs one
-  default; trusting it costs state holding `undefined` where a field
-  belongs, and there is nothing a person can do about either.
+  again, because the answer will not change. The app runs on its
+  defaults, `status` is `failed`, and `saveError` says so once.
+- **`full` or `failed`.** The write failed and the value in memory is
+  kept: the change is real, only the remembering failed. The next change
+  is tried again, because a quota can be given back.
 
-## Remembering what does not survive on its own
+## Store the value, not a reference to it
 
-Store the value, not a reference to it. A queue restored as track ids
-alone comes back as a list of nothing when the catalogue behind those
-ids has not loaded yet, and stays that way if rows are resolved on
-change rather than continuously. Remembering the rows themselves costs
-a few kilobytes and is what makes an application open on what it was
-doing rather than on an empty screen.
+A queue restored as product ids alone comes back empty if the catalogue
+behind those ids has not loaded yet. Remembering the rows themselves
+costs a few kilobytes and opens the app on what it was doing. Use
+`serialize` and `revive` only when the stored form must be smaller.
+
+## Limits
+
+- **Records are text.** Bytes need a store of their own, such as OPFS
+  files written directly.
+- **`ShellStorage` needs a shell.** In a headless runtime or a spec it
+  answers `denied` at once.
+
+## Next
+
+[Editing together](/structure/collaboration): state that more than one
+person changes at once.

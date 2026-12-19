@@ -1,131 +1,106 @@
 ---
-description: Rebuild the tree from new code while services and channel data carry on, in two lines and with one thing you have to hand over.
+description: Replace the screen with new code when you save, while services, channel data, scroll positions and focus carry on.
 ---
 
 # Hot module replacement
 
-A Gesso component's function runs once. There is no re-render pass, so
-there is nowhere to push new code into a component that is already
-mounted: what a framework with a virtual DOM does on a hot replace has
-no counterpart here.
-
-What can be done is to throw the tree away and build a new one. That is
-only worth anything if the things you would miss are not in the tree,
-and in Gesso they are not. Application state is in a data worker behind
-a channel. A replica's cells, the services, the renderer, the canvas,
-the focus manager and the scheduler all belong to the runtime. The tree
-is the one part that is cheap to lose.
+When you save a component, Gesso throws the tree away and builds a new
+one from the new code. Nothing you would miss is in the tree: services,
+channel data, the canvas and the focus manager belong to the runtime,
+and the parts of the tree that did not change keep their state and
+their scroll positions. A component's function runs once, so there is
+no re-render to push new code into: a rebuild is the replacement.
 
 ## The plugin writes it for you
 
 With [`gesso-vite-plugin`](/tooling/vite-plugin) in the config, the
-render worker entry stays as it was written and the wiring is emitted
-into it:
+render worker entry stays as you wrote it, and the plugin adds the
+wiring in development:
 
 ```ts
 // RenderWorker.ts, and nothing else
-renderRoot(AppRoot).useService(Feed);
+renderRoot(PackingScreen).useService(PackingQueue);
 ```
 
-The rest of this page is what that wiring does, and what it still cannot
-do for you.
+The rest of this page is what that wiring does, and the one thing it
+cannot do for you.
 
-## The two lines, if you write them yourself
+## The two lines, if you write them
 
-The framework imports no bundler and knows nothing about one. It offers
-`reload`, and your entry asks its own HMR client for the new module:
+The framework imports no bundler. It offers `reload`, and the entry
+asks its own HMR client for the new module:
 
 <<< @/src/examples/HotReloadEntry.ts#entry
 
-`import.meta.hot.accept` has to be at the top level, because a bundler
-reads it statically to work out where the boundary is.
-
-`GessoApp` and `createSyncApp(Root)` carry the same method, so the
-single-thread configuration is identical.
+`import.meta.hot.accept` must be at the top level of the module,
+because a bundler reads it statically to find the boundary.
+`createSyncApp(Root)` and `GessoApp` have the same `reload`, so the
+single-thread configuration is the same.
 
 ## Hand over the services the module defines
 
-This is the one thing you have to get right, and the error you get for
-missing it reads like a contradiction.
-
-A service registry is keyed by the class object. Replacing a module
-produces a **new** class object, so a component from the replaced
-module injects a class the registry has never seen, while the old one
-is sitting in it under a key nothing will ask for again:
+A service registry is keyed by the class object. Saving a module makes
+a **new** class object, so a component from the new module asks for a
+class the registry has never seen, while the old class sits in it
+under the same name:
 
 ```text
-Service 'CounterFeed' is not registered.
-Registered services: AnimationService, CounterFeed, FocusService, …
+Service 'PackingQueue' is not registered. Registered services: AnimationService, …, PackingQueue, …. A different class of that name is registered, which usually means the module defining it was hot-replaced. Pass the replacement to reload() so the registry can adopt it.
 ```
 
-The service it cannot find is in the list it prints. Pass the
-replacement classes as the second argument and the registry adopts
-them, keeping the instances they already had:
+Pass the new classes as the second argument to `reload`, and the
+registry adopts them and keeps the instances it already has:
 
 <<< @/src/examples/HotReloadApp.tsx#service
 
-A service defined in a module the replacement did not touch keeps its
-class object and needs no mention.
+A service from a module the save did not touch keeps its class object,
+and needs no mention. The plugin hands over the module the root came
+from and the module of each `useService` class, and keeps the entry's
+imports at the version the rest of the app imports, so a reload never
+loads a service twice.
 
-A page reloaded after a save runs one copy of each module. The worker
-entry accepts its services' modules, and Vite leaves a module that
-accepts an update importing the version from before it, while every
-other importer moves on to the new one; a reload then loaded the service
-twice, and the error above came back on every reload until the dev
-server restarted. The plugin keeps the entry's imports at the version
-the rest of the graph imports, so a reload is always clean.
-
-**The instance keeps the behaviour it was built with.** It was
-constructed from the old class, so its methods are the old code: a
-change to a service's own body needs a full reload to take effect.
-State survives, behaviour does not. Every hot-replacement system makes
-this trade, and the only mistake would be to leave it unsaid.
+**The instance keeps its old behaviour.** It was built from the old
+class, so its methods are the old code. A change to a service's own
+methods needs a full page reload. State survives; behaviour does not.
 
 ## What survives
 
-The layout root node is the same object across a reload, because the
-builder reconciles rather than recreating. Everything that holds it by
-reference stays valid: input routing, the focus scope stack, the touch
-scroller, and any capture listener a modifier registered at the root.
+The root node is the same object across a reload, because the builder
+reconciles the new tree against the old one. Input routing, the focus
+scopes, the touch scroller and every listener on the root stay valid.
 
-Below it, reconciliation does the rest:
+|                                                 | What happens                                                                  |
+| ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| A component whose function or class is the same | Keeps its host and its `internalState`                                        |
+| A component from the saved module               | Disposed and mounted again; its own state is lost                             |
+| A scroll offset on a container that survived    | Kept, because the node is kept                                                |
+| Channel data                                    | Untouched: the replica is never rebuilt, so its cells still hold their values |
+| A service you handed over                       | The instance is kept, with its old methods                                    |
+| The field that had focus                        | Focused again, with the caret where it was                                    |
 
-|                                              | What happens                                      |
-| -------------------------------------------- | ------------------------------------------------- |
-| A component whose class object is unchanged  | Keeps its host, and its `internalState`           |
-| A component from the replaced module         | Disposed and mounted again; its own state is lost |
-| A scroll offset on a container that survived | Kept, because the node is kept                    |
-| Channel data                                 | Untouched: the replica was never rebuilt          |
-| A service you handed over                    | Instance kept, behaviour stale                    |
+So saving one module rebuilds that part of the screen and leaves the
+rest of it as it was. The spec beside the example checks both rows
+that matter: with `PackingQueue` handed over, "Packed today" keeps its
+count across the reload, and "Labels printed", which is the replaced
+component's own state, starts again from zero.
 
-So editing one module rebuilds that part of the screen and leaves the
-rest of it, scroll positions and all, exactly as it was.
+The caret's place is read before the tree goes and put back on the
+frame that lays the new tree out, after `autoFocus` has run, so a form
+half filled in keeps its focus and `autoFocus` does not fire again. A
+field that the edit removed leaves nothing focused.
 
-Channel data needs no help at all, which is worth saying because it is
-the part people expect to be hard. Nothing rebuilds a replica: it is
-held by the runtime, it is still subscribed to its port, and its cells
-still hold their last values, so a freshly built tree binds to data
-that is already there.
+## When the page reloads instead
 
-## When it full-reloads instead
+A bundler passes an update up the import graph until it finds a module
+that accepts it, and reloads the page if none does. A module reached
+only from the render worker's entry is replaced. A module that the
+main thread imports too, for example to mount the same root
+single-threaded for comparison, reloads the page, because the main
+thread accepts nothing.
 
-If the page reloads rather than replacing, the first thing to check is
-who else imports the module.
-
-A bundler propagates an invalidation up the import graph until it finds
-a module that accepts, and full-reloads if it does not find one. A root
-module that is reached only from your worker entry hot-replaces. One
-that is _also_ imported on the main thread, for instance because you
-mount the same root in a single-thread configuration for comparison,
-does not: the main thread's importer accepts nothing, so the page
-reloads and takes the worker with it.
-
-That is a property of your module graph rather than of the framework,
-and the fix is to stop importing the app's root on the main thread.
-
-The plugin knows both ends of that graph, so it does not leave you to
-work it out. When a save is about to reload the page for this reason it
-says which file and why, once per file, in the dev server's own output:
+The plugin knows both ends of the graph, so when a save is about to
+reload for that reason it says which file and why, once per file, in
+the dev server's output:
 
 ```text
 [gesso] src/App.tsx is imported by the main thread as well as by the
@@ -134,38 +109,22 @@ tree. Reach it only from the render worker's own graph to get hot
 replacement back.
 ```
 
-The other thing that reloads rather than replaces is a change to a route
-table. `useRoutes` is read once, when the runtime is built, so nothing
-wires it into a replacement: a tree rebuilt around the old routes would
-be worse than a reload, because it would look like it had worked.
+`gesso({ diagnostics: false })` turns the warning off.
 
-## Focus stays where you left it
+A change to a route table also reloads the page. `useRoutes` is read
+once, when the runtime is built, and a tree rebuilt around the old
+routes would look as if it had worked.
 
-A reload used to lose the caret, and `autoFocus` used to fire again on
-the way past, which for a form in the middle of being filled in is worse
-than doing nothing at all. Neither happens now.
+## Limits
 
-The caret's position is read before the tree is thrown away and put back
-on the frame that lays the new one out, after the layout listeners
-rather than before, because `autoFocus` is a layout listener and every
-node in a replaced subtree is having its first layout on that frame. So
-the restore is the last word in both directions: it puts the caret back
-where you had it, and where you had it nowhere, it takes it off whatever
-autofocused.
+- **A reload is not free.** It builds and lays out a new tree, and on a
+  large screen that is a visible frame.
+- **A reload during a drag or an animation is untested.** Nothing
+  covers what a tree replaced under a running gesture should do.
+- **Text being edited is not kept,** only the focus and the caret. The
+  field holds what the new tree builds it with.
 
-Node ids are positional and the builder reconciles, so the field that
-had focus keeps its id across a replacement of the module that rendered
-it. A field the edit removed is the one case with nothing to go back to,
-and there the focus is cleared rather than left wherever the rebuild
-happened to put it.
+## Next
 
-## What it does not do
-
-- **A reload is not free.** It rebuilds a tree and lays it out, and on
-  a large screen that is a visible frame. Nothing budgets it.
-- **A reload during a gesture or an animation is uncharted.** There is
-  no coverage and no argument for what a tree replaced under a running
-  drag should do.
-- **Text that was being edited is not restored**, only the focus. The
-  caret goes back to the field; what the field holds is whatever the new
-  tree built it with.
+[Reporting errors](/tooling/reporting-errors): what a shipped app does
+with the failures the overlay shows you in development.

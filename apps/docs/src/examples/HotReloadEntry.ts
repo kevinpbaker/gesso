@@ -1,5 +1,5 @@
 import { renderRoot } from 'gesso-framework';
-import { CounterApp, CounterFeed } from './HotReloadApp';
+import { PackingQueue, PackingScreen } from './HotReloadApp';
 
 /**
  * A render worker entry with hot module replacement, quoted by the
@@ -16,13 +16,13 @@ import { CounterApp, CounterFeed } from './HotReloadApp';
  * helper.
  */
 // #region entry
-const app = renderRoot(CounterApp).useService(CounterFeed);
+const app = renderRoot(PackingScreen).useService(PackingQueue);
 
 import.meta.hot?.accept('./HotReloadApp', module => {
   if (module === undefined) {
     return;
   }
-  const next = module as unknown as { CounterApp: typeof CounterApp; CounterFeed: typeof CounterFeed };
-  app.reload(next.CounterApp, [next.CounterFeed]);
+  const next = module as unknown as { PackingScreen: typeof PackingScreen; PackingQueue: typeof PackingQueue };
+  app.reload(next.PackingScreen, [next.PackingQueue]);
 });
 // #endregion entry

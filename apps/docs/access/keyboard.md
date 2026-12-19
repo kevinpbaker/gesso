@@ -1,199 +1,138 @@
 ---
-description: Keyboard operability as a contract every component honours, from one tab stop per widget to Escape closing the overlay on top.
+description: Make every control work from the keyboard alone, from the keys the runtime handles to a keymap for a control you build yourself.
 ---
 
 # Keyboard operability
 
-A control that only a mouse can reach is unusable by a person with a
-screen reader, a switch device or a broken trackpad, and it is
-untestable without a browser. Both problems have the same fix, and in
-this library it is a contract rather than a feature: **every control is
-operable from the keyboard alone, and says what it is while doing it.**
+Every control in a Gesso screen must work from the keyboard alone. The
+runtime moves focus with Tab and presses a focused button with Enter or
+Space; every component in `gesso-components` binds the rest of its own
+keys. A control you build from elements binds its keys with `keymap`.
 
-The screen below is driven entirely with keys in the spec beside it.
-Tab into it and try the same thing by hand.
+<LiveExample id="keyboard" height="240" />
 
-<LiveExample id="keyboard" height="280" />
+<<< @/src/examples/KeyboardExample.tsx#feedback
 
-<<< @/src/examples/KeyboardExample.tsx#sortbar
+Tab once to reach the stars, use the arrows to change the rating, then
+Tab to **Send feedback** and press Enter. The spec beside the example
+does the same with keys only.
 
-## Where the line is
+## What the runtime does for you
 
-The runtime gives you four things, and they are the same four whether
-an application is one thread or two:
+| Key                 | What happens                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `Tab`, `Shift+Tab`  | Focus moves to the next or previous focusable node, in tree order, and wraps at both ends       |
+| `Enter`, `Space`    | A focused `<button>`, or a node with `role="button"` or `role="link"`, gets a click             |
+| Arrows, Page, Space | With nothing on the focused path to use them, they scroll the nearest scroll container          |
+| Any other key       | Goes to the focused node and bubbles up, so a container can bind a key for everything inside it |
 
-- **A focus order**, which is document order, parents before children,
-  wrapping at both ends. There is no `tabIndex`, so the way to change
-  the order is to change the tree.
-- **Key delivery.** A key goes to the focused node and bubbles from
-  there, so a container can bind a shortcut for everything inside it.
-  With nothing focused it goes to the root, which is where an
-  application-wide shortcut lives.
-- **Tab and Shift+Tab**, applied after the application's own listeners
-  and only if none of them called `preventDefault()`.
-- **Focus traps**, which is what makes a modal modal. See
-  [focus and traps](/interaction/focus-and-traps) for the mechanics.
+Your own listeners run first. A listener that calls
+`preventDefault()` stops the runtime's handling of that key.
 
-What it does not give you is a binding. A `<button>` is focusable and
-takes a press, and nothing in the runtime turns Enter on a focused
-button into a click. The Apply button in the example binds Enter and
-Space itself, and that is the whole reason it works. An element that is
-focusable is not thereby activatable: what a key does to a control is
-the control's own business, which is why the library's components each
-carry a keymap and why the two lines above are not boilerplate you can
-skip.
+The focus order is the tree order, parents before children. There is
+no `tabIndex`. To change the order, change the tree. Two properties
+decide what is in it: `focusable` makes a node take focus, and
+`tabStop={false}` keeps a focusable node out of the Tab order, so
+only a click or code can focus it. A hidden or disabled subtree has no
+stops. `FocusService.tabStops(within)` lists the stops in the order Tab
+visits them.
 
-The consequence for an application author is short. A control built out
-of intrinsics is not keyboard-operable until you bind the keys.
-A control taken from `gesso-components` already is.
+With nothing focused, a key goes to the root, which is where an
+application-wide shortcut lives. See
+[shortcuts](/interaction/shortcuts) for those.
 
-## A keymap is data
+## Bind keys with a keymap
 
-Every component that handles keys declares its bindings as a table and
-binds them in one `onKeyDown`:
+A control you build from elements gets Tab and nothing else. The
+runtime does not know that an arrow key changes a rating, so the
+control says so in a table:
 
 ```tsx
-onKeyDown={keymap({ ' ': toggle, Enter: toggle })}
+onKeyDown={keymap({ ArrowRight: () => rate(rating.value + 1), Home: () => rate(1) })}
 ```
 
-`keymap` is exported from `gesso-components`. A key that is bound runs
-its handler and consumes the event, both `preventDefault` and
-`stopPropagation`, so nothing above the control sees it. A key that is
-not bound is left alone for whatever is listening further up.
+`keymap` comes from `gesso-components`. A key in the table runs its
+handler and consumes the event (`preventDefault` and
+`stopPropagation`), so nothing above the control sees it. A key not in
+the table goes on up the tree.
 
-The reason for the table is that a `switch` inside a handler cannot be
-read without opening the source, cannot be tested without a runtime,
-and cannot be overridden by an application that needs a different
-binding. It is also why every component page here can carry an accurate
-`## Keyboard` section: the section is the table.
+A table, not a `switch` in a handler, for two reasons:
 
-The table also tells the shell which keys the control uses before any
-is pressed. A key that scrolls the page, an arrow, Page Up or Down,
-Home, End or Space, is cancelled in the page only when something on
-the focused path will use it, because a worker's answer comes too late
-to cancel it after the fact. A `keymap` handler carries its keys, and so
-does a node whose role owns them, such as a menu, a list, a grid or a
-slider. A handler written by hand on a node with no such role says so
-with `claimKeys` from `gesso-core`:
+- **It can be read and tested.** The keys a component page lists under
+  "Behaviour" are that component's keymap.
+- **It tells the shell which keys to keep.** In the render worker, the
+  page has to decide whether to scroll before the worker answers. A
+  `keymap` handler carries its keys, so the shell cancels an arrow or
+  Space only when the focused control will use it.
+
+A handler you write by hand says which keys it uses with `claimKeys`
+from `gesso-core`, or the page scrolls under the control as well:
 
 ```tsx
 onKeyDown={claimKeys(event => step(event), ['ArrowLeft', 'ArrowRight'])}
 ```
 
-Without it, the page scrolls under the control as well, in a worker.
+A node whose role uses those keys (a menu, a list, a grid, a slider)
+claims them without being told.
 
 ## One tab stop per widget
 
-Walking five tabs to get past a tab bar is worse than walking it with
-the arrows, so a composite widget is a **single tab stop** and the
-arrows move within it. Two shapes of this exist in the library, and
-which one a component uses follows from what the widget is.
+A group of five stars, a tab bar or a list is one tab stop, and the
+arrows move inside it. Five Tabs to get past a star rating is worse than
+one Tab and an arrow. The library uses two shapes:
 
-**Selection follows focus.** The group holds focus and an arrow moves
-the choice: `RadioGroup` and `Tabs`. ARIA allows it, and it needs no
-per-option focus juggling, no roving `tabindex` equivalent, and no
-second focus model beside the runtime's.
+| Shape                          | How it works                                                                           | Components                                        |
+| ------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| The choice follows focus       | The group has focus, and an arrow changes the choice                                   | `RadioGroup`, `Tabs`, the rating in the example   |
+| An active item inside the list | The list has focus and keeps an index of the active row; a second key chooses that row | `Select`, `Menu`, `Tree`, `LazyList`, `DataTable` |
 
-**An active item inside the container that holds focus.** `Select`'s
-listbox, `Menu`, `Tree`, `LazyList` and `DataTable` keep an index of
-the active row while the container itself is what has focus. The active
-row is drawn with the selection colour, and choosing it is a separate
-key from moving to it.
+The focus ring goes on the node that has focus, which for both shapes is
+the group or the list. The ring shows where the keyboard is. The chosen
+or active item shows itself with its own colour. In the example, the
+rating row carries `focusRing()` from `gesso-core`.
 
-The focus ring goes on the element that _is_ the control, which for one
-of these containers is the container. That is the right thing to mark:
-the ring says where the keyboard is, and which item inside is chosen is
-said by the item's own colour. Every control in the library carries the
-same `focusRing()`: called with no options the factory hands back one
-shared value, and a ring given options is compared with the attached one
-by what those options say, so the ring survives the control's re-render
-either way.
+Each component page lists its own keys under "Behaviour": start with
+[RadioGroup](/components/radio-group#behaviour) or [Select](/components/select#behaviour).
 
-`FocusService.tabStops(within)` lists the stops under a node in the
-order Tab visits them, a hidden or disabled one left out and an editing
-group one stop: what a design tool numbers to show a screen's keyboard
-order.
+## Escape closes the overlay on top
 
-## What the library binds
+Every overlay that takes the keyboard (a dialog, a menu, an open select)
+traps focus while it is open. Escape is bound on the overlay's own
+content, so it cannot reach a dialog underneath, because nothing
+underneath can have focus. Closing for any reason gives the keyboard
+back to the control that opened the overlay.
 
-Every one of these is covered by the component's own specs, and each
-component page repeats its own table with the details.
+Two overlays never take focus. A `Tooltip` you could Tab into would be
+a trap with no way out, and a `Toast` that took the keyboard would stop
+what the person was doing. A screen reader reads both through their
+role. See [focus and traps](/interaction/focus-and-traps) for how a trap
+works.
 
-| Component               | Keys                                                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `Checkbox`, `Switch`    | `Space` and `Enter` toggle                                                                                                     |
-| `RadioGroup`            | Arrows move the choice, skipping disabled options; `Home` and `End` jump to the ends                                           |
-| `Tabs`                  | `Left` and `Right` move the selection; `Home` and `End` jump                                                                   |
-| `Accordion`             | `Space` and `Enter` on a section header open and close it                                                                      |
-| `Slider`                | Arrows step; `PageUp` and `PageDown` take a larger step; `Home` and `End` go to the bounds                                     |
-| `NumberInput`           | `ArrowUp` and `ArrowDown` step by `step`                                                                                       |
-| `TextInput`, `TextArea` | The editing keys, plus `Enter` to submit in a single-line field                                                                |
-| `Select`, closed        | `Enter`, `Space`, `Down` and `Up` open it; a printed character chooses by first letter                                         |
-| `Select`, open          | Arrows walk, `Home` and `End` jump, `Enter` or `Space` chooses, `Escape` closes without choosing                               |
-| `Menu`                  | Arrows walk, `Home` and `End` jump, `Enter` or `Space` chooses, `Escape` closes                                                |
-| `ContextMenus`          | The `Menu` key or `Shift+F10` opens the menu for the focused field or link, or for selected text                               |
-| `Tree`                  | `Up` and `Down` walk the open rows, `Right` opens a node, `Left` closes it or goes to its parent, `Enter` and `Space` activate |
-| `LazyList`, `DataTable` | `Up`, `Down`, `PageUp`, `PageDown`, `Home` and `End` walk the rows; `Enter` and `Space` activate                               |
-| `SplitPane`             | Arrows move the divider; `Home` and `End` take it to its limits                                                                |
-| `Dialog`                | `Escape` closes it, unless it was opened with `dismissible` off                                                                |
-| `FindBar`               | `Escape` closes the find session                                                                                               |
+## Test with keys, not presses
 
-## Escape closes the one on top
-
-There is no overlay stack, and none is needed. Every overlay that takes
-the keyboard traps focus, so Escape is bound on the overlay's own
-content and the key cannot reach a dialog underneath: nothing
-underneath is focusable while the trap is up.
-
-<<< @/src/examples/KeyboardExample.spec.ts#escape
-
-Closing for any reason, a choice, Escape, or a press outside, hands the
-keyboard back to the control that opened it. That is the focus store's
-`releaseTrap` doing what it was built for, and it is one rule rather
-than one per component.
-
-Two overlays deliberately never take focus at all. A tooltip that could
-be tabbed into is a trap with no way out, and a notification that stole
-the keyboard from what a person was doing is a bug, so `Tooltip` and
-`Toast` are read through their role rather than visited.
-
-## A control you cannot query is a control nobody can reach
-
-`gesso-testing` queries the semantics tree, not the node tree: `getByRole`,
-`getByLabel`, and events that go through the same controllers a real
-pointer and a real keyboard go through. That makes the two problems at
-the top of this page one problem. A control with no record cannot be
-found by a spec, and it cannot be found by an assistive technology
-either; a control that a spec has to reach by walking the tree is a
-control a person cannot reach at all.
+`gesso-testing` finds nodes by role and name, from the semantics tree,
+and sends keys through the same controllers a real keyboard uses. A
+control that a spec can find by role, a screen reader can find too.
 
 <<< @/src/examples/KeyboardExample.spec.ts#keys
 
-Not a press anywhere in it. See [testing](/guide/testing) for the rest
-of the library, and [the mirror](/access/the-mirror) for what the same
-records look like from the platform's side.
+See [testing](/guide/testing) for the rest of the testing kit.
 
 ## Limits
 
-**The active option is not named as active to the platform.** There is
-no `aria-activedescendant`, so while a `Select` is open the platform is
-told which option is selected, and the highlighted one is communicated
-by colour alone. Walking the list with the arrows is correct in the
-application and thin in a screen reader.
-
-**No screen reader has been run against any of this.** The keyboard
-behaviour above is covered by specs and was checked by hand in Chrome
-in the render worker. What a screen reader's own browse and forms modes
-make of it is untested; see
-[the mirror's limits](/access/the-mirror#limits).
-
-**Hit targets are exact rectangles**, which matters here because a
-control that is hard to hit with a pointer is the one people fall back
-to the keyboard for. Size controls for a finger rather than relying on
-the slop a browser would add.
+- **`Select` marks its active option by colour only.** While its list
+  is open, the platform hears which option is selected but not which
+  one the arrows are on. `Combobox` and a searchable `Menu` name theirs
+  with `activeDescendant`.
+- **No screen reader has been run against it.** The keys on this page
+  are covered by specs. What VoiceOver and NVDA make of them is untested;
+  see [the mirror's limits](/access/the-mirror#limits).
+- **Hit targets are exact rectangles.** Size controls for a finger,
+  because a browser's extra slop is not there.
 
 ## Next
 
-[The component library](/components/) has a keyboard table on every
-page, and [focus and traps](/interaction/focus-and-traps) is the
-mechanism underneath this one.
+[Canvas2D and WebGPU](/rendering/canvas2d-and-webgpu) starts the
+Rendering section: how the screen these controls live on is drawn.
+For what a control says to a screen reader, go back to
+[semantics](/access/semantics).
