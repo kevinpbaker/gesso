@@ -23,6 +23,7 @@ import {
   boxHandleCursor,
   boxHandlePoint,
   holdAngle,
+  holdOpposite,
   measureBetween,
   pointInRect,
   readoutNumber,
@@ -33,6 +34,8 @@ import {
   resizeRect,
   snapMove,
   snapPoint,
+  turnAbout,
+  turnedBounds,
   unionRect,
   type BoxHandle,
   type CanvasPoint,
@@ -60,8 +63,17 @@ import {
 export interface CanvasShape {
   /** Stable across rebuilds: what selections and edits name it by. */
   readonly id: string;
-  /** Its box, in the canvas's own pixels. */
+  /** Its box, in the canvas's own pixels: upright, before `rotation` turns it. */
   readonly bounds: CanvasRect;
+  /**
+   * Degrees it is turned about its box's middle, clockwise on screen.
+   * Chosen alone, its box and handles turn with it and a handle resizes
+   * it in its own frame, as a design tool's do: the edit's `from` and
+   * `to` are upright boxes, `to` placed so the far side stays where it
+   * is on screen. Elsewhere (a marquee, snapping, a box round several)
+   * it is the upright box round it as turned. 0 when left out.
+   */
+  readonly rotation?: number;
   /** What a screen reader and an agent call it: `Rectangle, 300 × 200 mm`. */
   readonly label: string;
   /** More, said after the name: where it is, what it is joined to. */
@@ -383,6 +395,8 @@ type Gesture =
       readonly ids: readonly string[];
       readonly handle: BoxHandle;
       readonly from: CanvasRect;
+      /** How far the box is turned: a turned shape is resized in its own frame. */
+      readonly turn: number;
       readonly start: CanvasPoint;
       last: CanvasEdit;
     }
@@ -493,13 +507,17 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     options.snap === false || mods.meta || mods.ctrl ? null : (options.snap ?? {});
   const reach = (snap: CanvasSnapOptions): number => (snap.reach ?? 8) / scale();
 
+  /** Where a shape is on screen: the upright box round it as turned. */
+  const outerOf = (shape: CanvasShape): CanvasRect => turnedBounds(shape.bounds, shape.rotation ?? 0);
+
   const hitShape = (p: CanvasPoint): CanvasShape | null => {
     const slack = 3 / scale();
     const all = shapes.value;
     for (let i = all.length - 1; i >= 0; i--) {
       const shape = all[i];
       if (shape.locked === true) continue;
-      if (shape.hit !== undefined ? shape.hit(p, slack) : pointInRect(p, shape.bounds, slack)) {
+      const own = turnAbout(p, shape.bounds, shape.rotation ?? 0, -1);
+      if (shape.hit !== undefined ? shape.hit(p, slack) : pointInRect(own, shape.bounds, slack)) {
         return shape;
       }
     }
@@ -514,7 +532,12 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
       const handles = picked[0].handles ?? 'box';
       return handles === 'box' ? picked[0].bounds : null;
     }
-    return options.groupHandles === false ? null : unionRect(picked.map(shape => shape.bounds));
+    return options.groupHandles === false ? null : unionRect(picked.map(outerOf));
+  };
+  /** How far the box the handles are on is turned: one shape's turn, chosen alone; 0 for a box round several. */
+  const handleTurn = (): number => {
+    const picked = chosen();
+    return picked.length === 1 ? (picked[0].rotation ?? 0) : 0;
   };
   const ownHandles = (): readonly CanvasHandle[] => {
     const picked = chosen();
@@ -531,17 +554,18 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     }
     const box = handleBox();
     if (box !== null) {
+      // In the box's own frame, which is turned with a turned shape.
+      const own = turnAbout(p, box, handleTurn(), -1);
       // Only the handles drawn: a short box's side handles are not there to press (overlay.ts).
       for (const handle of boxHandlesAt(box, scale(), SIDE_HANDLES_ROOM)) {
         const at = boxHandlePoint(box, handle);
-        if (Math.abs(at.x - p.x) <= near && Math.abs(at.y - p.y) <= near) {
+        if (Math.abs(at.x - own.x) <= near && Math.abs(at.y - own.y) <= near) {
           return { kind: 'box', handle, at: p };
         }
       }
     }
     return null;
   };
-
   /**
    * What a drag snaps to, as it was when the drag began: what moves with
    * the dragged shapes (a dimension glued to a corner) must not become a
@@ -556,8 +580,8 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     const points: SnapTarget[] = [];
     for (const shape of shapes.value) {
       if (moving.has(shape.id) || shape.movesWith?.some(id => moving.has(id)) === true) continue;
-      boxes.push(shape.bounds);
-      points.push(...(shape.snapPoints ?? boxPoints(shape.bounds)));
+      boxes.push(outerOf(shape));
+      points.push(...(shape.snapPoints ?? boxPoints(outerOf(shape))));
     }
     return { boxes, points };
   };
@@ -806,9 +830,9 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
         const ids = selection.value.includes(start.id) ? selection.value : [start.id];
         frozenTargets = othersOf(ids);
         const moving = ids.map(byId).filter((shape): shape is CanvasShape => shape !== undefined);
-        const boxes = moving.map(shape => shape.bounds);
+        const boxes = moving.map(outerOf);
         const points = shapes.value.some(shape => shape.snapPoints !== undefined)
-          ? moving.flatMap(shape => shape.snapPoints ?? boxPoints(shape.bounds))
+          ? moving.flatMap(shape => shape.snapPoints ?? boxPoints(outerOf(shape)))
           : [];
         const first: CanvasEdit = { kind: 'move', ids, dx: 0, dy: 0, phase: 'start', snap: null, modifiers };
         gesture = { kind: 'move', ids, start: start.at, boxes, points, anchor: byId(start.id)?.anchor, last: first };
@@ -828,7 +852,15 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
           phase: 'start',
           snap: null
         };
-        gesture = { kind: 'box', ids: selection.value, handle: start.handle, from, start: start.at, last: first };
+        gesture = {
+          kind: 'box',
+          ids: selection.value,
+          handle: start.handle,
+          from,
+          turn: handleTurn(),
+          start: start.at,
+          last: first
+        };
         break;
       }
       case 'own': {
@@ -899,10 +931,19 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
         break;
       }
       case 'box': {
+        // The handle is dragged on screen, and snapped there; the box is resized in its own frame, turned with a
+        // turned shape, and its far side held where it is on screen.
         const corner = boxHandlePoint(g.from, g.handle);
-        const moved = { x: corner.x + p.x - g.start.x, y: corner.y + p.y - g.start.y };
+        const seen = turnAbout(corner, g.from, g.turn);
+        const moved = { x: seen.x + p.x - g.start.x, y: seen.y + p.y - g.start.y };
         const snapped = pointSnap(moved, mods, g.ids, null);
-        const to = resizeRect(g.from, g.handle, snapped.point.x - corner.x, snapped.point.y - corner.y, mods.shift);
+        const own = turnAbout(snapped.point, g.from, g.turn, -1);
+        const to = holdOpposite(
+          g.from,
+          resizeRect(g.from, g.handle, own.x - corner.x, own.y - corner.y, mods.shift),
+          g.handle,
+          g.turn
+        );
         next = {
           kind: 'resize',
           ids: g.ids,
@@ -995,7 +1036,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
       const mode = options.marquee ?? 'touch';
       const inside = shapes.value
         .filter(shape => shape.locked !== true)
-        .filter(shape => (mode === 'contain' ? rectContains(area, shape.bounds) : rectsTouch(area, shape.bounds)))
+        .filter(shape => (mode === 'contain' ? rectContains(area, outerOf(shape)) : rectsTouch(area, outerOf(shape))))
         .map(shape => shape.id);
       select([...g.adding, ...inside.filter(id => !g.adding.includes(id))]);
       clearFeedback();
@@ -1063,9 +1104,13 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
   const measureTo = (over: string | null, alt: boolean): void => {
     const map = shapeMap(shapes.value);
     const picked = unionRect(
-      selection.value.map(id => map.get(id)?.bounds).filter((b): b is CanvasRect => b !== undefined)
+      selection.value
+        .map(id => map.get(id))
+        .filter((shape): shape is CanvasShape => shape !== undefined)
+        .map(outerOf)
     );
-    const target = over === null || selection.value.includes(over) ? undefined : map.get(over)?.bounds;
+    const over_ = over === null || selection.value.includes(over) ? undefined : map.get(over);
+    const target = over_ === undefined ? undefined : outerOf(over_);
     if (!alt || picked === null || target === undefined) {
       if (measuring) {
         measuring = false;
@@ -1122,7 +1167,7 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
       if (at !== null) step(g, at.p, at.mods);
       return;
     }
-    const box = unionRect(chosen().map(shape => shape.bounds));
+    const box = unionRect(chosen().map(outerOf));
     if (text === null || box === null) {
       clearFeedback();
       return;
@@ -1263,7 +1308,12 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
           const from = handleBox();
           if (from === null) return false;
           const handle: BoxHandle = horizontal ? 'e' : 's';
-          const to = resizeRect(from, handle, horizontal ? sign * step : 0, horizontal ? 0 : sign * step);
+          const to = holdOpposite(
+            from,
+            resizeRect(from, handle, horizontal ? sign * step : 0, horizontal ? 0 : sign * step),
+            handle,
+            handleTurn()
+          );
           keyEdit({ kind: 'resize', ids, handle, from, to, phase: 'end', snap: null });
           return true;
         }
@@ -1292,12 +1342,15 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
       const picked = ids.map(id => map.get(id)).filter((s): s is CanvasShape => s !== undefined);
       const box = busy && gesture?.kind !== 'marquee' ? null : handleBox();
       const own = busy ? [] : ownHandles().flatMap(handle => (handle.look === 'none' ? [] : [handle.at]));
-      const hover = over === null || ids.includes(over) || busy ? null : (map.get(over)?.bounds ?? null);
+      const hoveredShape = over === null || ids.includes(over) || busy ? undefined : map.get(over);
       return {
         ...EMPTY_OVERLAY,
-        hovered: hover,
+        hovered: hoveredShape?.bounds ?? null,
+        hoveredTurn: hoveredShape?.rotation ?? 0,
         selected: picked.map(shape => shape.bounds),
+        selectedTurns: picked.map(shape => shape.rotation ?? 0),
         box,
+        boxTurn: box === null ? 0 : handleTurn(),
         points: own,
         ...fb
       };
@@ -1362,10 +1415,10 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
               else nodes.set(initial.id, node);
             },
             position: 'absolute',
-            left: live.pipe(map(shape => shape.bounds.x)),
-            top: live.pipe(map(shape => shape.bounds.y)),
-            width: live.pipe(map(shape => Math.max(1, shape.bounds.width))),
-            height: live.pipe(map(shape => Math.max(1, shape.bounds.height))),
+            left: live.pipe(map(shape => outerOf(shape).x)),
+            top: live.pipe(map(shape => outerOf(shape).y)),
+            width: live.pipe(map(shape => Math.max(1, outerOf(shape).width))),
+            height: live.pipe(map(shape => Math.max(1, outerOf(shape).height))),
             // Not hit by the pointer, which the canvas answers; a press
             // from the semantics mirror (a screen reader, an agent) still
             // reaches it, and chooses it.

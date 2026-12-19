@@ -117,6 +117,63 @@ export function resizeRect(
   };
 }
 
+const OPPOSITE: Record<BoxHandle, BoxHandle> = {
+  nw: 'se',
+  n: 's',
+  ne: 'sw',
+  e: 'w',
+  se: 'nw',
+  s: 'n',
+  sw: 'ne',
+  w: 'e'
+};
+
+/**
+ * A point turned by `degrees` about `rect`'s middle, clockwise on screen
+ * (y down), as a shape turned about its box's middle is drawn; `by` -1
+ * turns it back, from the screen into the box's own frame.
+ */
+export function turnAbout(p: CanvasPoint, rect: CanvasRect, degrees: number, by: 1 | -1 = 1): CanvasPoint {
+  if (degrees === 0) return p;
+  const angle = ((degrees * Math.PI) / 180) * by;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+}
+
+/** The upright box round `rect` turned by `degrees` about its middle: where a turned shape is on screen. */
+export function turnedBounds(rect: CanvasRect, degrees: number): CanvasRect {
+  if (degrees === 0) return rect;
+  const corners = (['nw', 'ne', 'se', 'sw'] as const).map(handle =>
+    turnAbout(boxHandlePoint(rect, handle), rect, degrees)
+  );
+  const xs = corners.map(p => p.x);
+  const ys = corners.map(p => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+/**
+ * `to`, the box `from` became as `handle` was dragged in its own frame,
+ * moved so the side or corner across from the handle stays where it is
+ * on screen while the box is turned by `degrees` about its middle. A
+ * turned box resized in its own frame grows about its middle otherwise,
+ * and its far side drifts. `resizeRect` keeps that point still in the
+ * box's frame, flipped over or not, so it is the same point in both.
+ */
+export function holdOpposite(from: CanvasRect, to: CanvasRect, handle: BoxHandle, degrees: number): CanvasRect {
+  if (degrees === 0) return to;
+  const far = boxHandlePoint(from, OPPOSITE[handle]);
+  const was = turnAbout(far, from, degrees);
+  const now = turnAbout(far, to, degrees);
+  return { ...to, x: to.x + was.x - now.x, y: to.y + was.y - now.y };
+}
+
 /** The smallest box round all of `rects`, or null for none. */
 export function unionRect(rects: readonly CanvasRect[]): CanvasRect | null {
   if (rects.length === 0) {

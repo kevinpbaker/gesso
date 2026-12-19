@@ -19,7 +19,7 @@ interface Model {
   readonly rect: CanvasRect;
 }
 
-function mount(options: { snap?: false | { grid?: number } } = {}) {
+function mount(options: { snap?: false | { grid?: number }; rotation?: Readonly<Record<string, number>> } = {}) {
   const model = new BehaviorSubject<readonly Model[]>([
     { id: 'a', rect: { x: 40, y: 40, width: 100, height: 60 } },
     { id: 'b', rect: { x: 240, y: 40, width: 80, height: 80 } },
@@ -33,7 +33,8 @@ function mount(options: { snap?: false | { grid?: number } } = {}) {
       all.map((m): CanvasShape => ({
         id: m.id,
         bounds: m.rect,
-        label: `Rectangle ${m.id}, ${m.rect.width} × ${m.rect.height}`
+        label: `Rectangle ${m.id}, ${m.rect.width} × ${m.rect.height}`,
+        ...(options.rotation?.[m.id] === undefined ? {} : { rotation: options.rotation[m.id] })
       }))
     )
   );
@@ -105,6 +106,36 @@ describe('CanvasEditor', () => {
     expect(selected()).toHaveLength(2);
     click(450, 350);
     expect(selected()).toEqual([]);
+  });
+
+  describe('a turned shape', () => {
+    // a, 100 × 60 round (90, 70), turned a quarter: on screen 60 wide and 100 tall, x 60 to 120, y 20 to 120.
+    const turned = () => mount({ snap: false, rotation: { a: 90 } });
+
+    it('is chosen where it is drawn, turned, and not where its upright box is', () => {
+      const { click, selected } = turned();
+      click(70, 110);
+      expect(selected()).toEqual(['Rectangle a, 100 × 60']);
+      click(130, 50);
+      expect(selected()).toEqual([]);
+    });
+
+    it('is resized in its own frame by its turned handles, its far side held still on screen', () => {
+      const { click, drag, rect, edits } = turned();
+      click(90, 70);
+      // Its east handle is drawn at the bottom middle; dragged down 20, it is 20 wider.
+      drag([90, 120], [90, 140]);
+      const last = edits.at(-1)!;
+      expect(last.kind === 'resize' && last.handle).toBe('e');
+      // Its west side stays at (90, 20) on screen: its middle moves to (90, 80).
+      expect(rect('a')).toEqual({ x: 30, y: 50, width: 120, height: 60 });
+    });
+
+    it('is touched by a marquee where it is drawn', () => {
+      const { drag, selected } = turned();
+      drag([55, 10], [125, 30]);
+      expect(selected()).toEqual(['Rectangle a, 100 × 60']);
+    });
   });
 
   it('chooses what a marquee touches', () => {

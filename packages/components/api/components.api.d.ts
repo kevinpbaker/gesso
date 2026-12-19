@@ -714,8 +714,11 @@ declare function readoutText(kind: 'length' | 'box' | 'move', from: CanvasPoint,
 }): string;
 interface CanvasOverlayState {
   readonly hovered: CanvasRect | null;
+  readonly hoveredTurn?: number;
   readonly selected: readonly CanvasRect[];
+  readonly selectedTurns?: readonly number[];
   readonly box: CanvasRect | null;
+  readonly boxTurn?: number;
   readonly points: readonly CanvasPoint[];
   readonly marquee: CanvasRect | null;
   readonly guides: readonly SnapGuide[];
@@ -756,6 +759,7 @@ declare function paintReadout(surface: PaintSurface, text: string, at: CanvasPoi
 interface CanvasShape {
   readonly id: string;
   readonly bounds: CanvasRect;
+  readonly rotation?: number;
   readonly label: string;
   readonly description?: string;
   readonly handles?: 'box' | 'none' | readonly CanvasHandle[];

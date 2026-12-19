@@ -3,6 +3,7 @@ import { paintTextMetrics, type PaintSurface, type UiColorValue } from 'gesso-co
 import {
   boxHandlePoint,
   boxHandlesAt,
+  turnedBounds,
   unionRect,
   type CanvasPoint,
   type CanvasRect,
@@ -19,10 +20,16 @@ import {
  */
 export interface CanvasOverlayState {
   readonly hovered: CanvasRect | null;
+  /** Degrees the hovered box is turned about its middle, clockwise. 0 when left out. */
+  readonly hoveredTurn?: number;
   /** Each chosen shape's box. */
   readonly selected: readonly CanvasRect[];
+  /** Degrees each chosen box is turned about its middle, by index. Each 0 when left out. */
+  readonly selectedTurns?: readonly number[];
   /** The box the eight handles are on, or null for none. */
   readonly box: CanvasRect | null;
+  /** Degrees the handles' box is turned about its middle: one turned shape's. 0 when left out. */
+  readonly boxTurn?: number;
   /** Handles of a shape's own, as a line's two ends, where it has no box. */
   readonly points: readonly CanvasPoint[];
   readonly marquee: CanvasRect | null;
@@ -89,30 +96,30 @@ export function paintCanvasOverlay(
   surface.lineWidth(px);
 
   if (state.hovered !== null) {
+    const hovered = state.hovered;
     surface.strokeColor(colors.hover ?? selection);
-    surface.beginPath();
-    surface.rect(
-      state.hovered.x - 2 * px,
-      state.hovered.y - 2 * px,
-      state.hovered.width + 4 * px,
-      state.hovered.height + 4 * px
-    );
-    surface.stroke();
+    turned(surface, hovered, state.hoveredTurn ?? 0, () => {
+      surface.beginPath();
+      surface.rect(hovered.x - 2 * px, hovered.y - 2 * px, hovered.width + 4 * px, hovered.height + 4 * px);
+      surface.stroke();
+    });
   }
 
   if (state.selected.length > 0) {
     surface.strokeColor(selection);
     surface.alpha(state.selected.length > 1 ? 0.6 : 1);
-    for (const r of state.selected) {
-      surface.beginPath();
-      surface.rect(r.x, r.y, r.width, r.height);
-      surface.stroke();
-    }
+    state.selected.forEach((r, i) => {
+      turned(surface, r, state.selectedTurns?.[i] ?? 0, () => {
+        surface.beginPath();
+        surface.rect(r.x, r.y, r.width, r.height);
+        surface.stroke();
+      });
+    });
     surface.alpha(1);
   }
 
-  // Several chosen: one dashed box round all of them, with or without handles.
-  const all = state.selected.length > 1 ? unionRect(state.selected) : null;
+  // Several chosen: one dashed box round all of them, as they are turned, with or without handles.
+  const all = state.selected.length > 1 ? unionRect(outerBoxes(state)) : null;
   if (all !== null) {
     surface.strokeColor(selection);
     surface.lineDash([4 * px, 3 * px]);
@@ -123,9 +130,11 @@ export function paintCanvasOverlay(
   }
   if (state.box !== null) {
     const box = state.box;
-    for (const handle of boxHandlesAt(box, 1 / px, SIDE_HANDLES_ROOM)) {
-      handleSquare(surface, boxHandlePoint(box, handle), px, selection, colors.handle);
-    }
+    turned(surface, box, state.boxTurn ?? 0, () => {
+      for (const handle of boxHandlesAt(box, 1 / px, SIDE_HANDLES_ROOM)) {
+        handleSquare(surface, boxHandlePoint(box, handle), px, selection, colors.handle);
+      }
+    });
   }
   for (const point of state.points) {
     handleSquare(surface, point, px, selection, colors.handle);
@@ -251,9 +260,11 @@ export function overlayExtent(
   for (const spacing of state.spacings ?? []) {
     boxes.push(spacingExtent(spacing, px, font));
   }
-  if (state.hovered !== null) boxes.push(pad(state.hovered, 4 * px));
-  for (const r of state.selected) boxes.push(pad(r, 2 * px));
-  if (state.box !== null) boxes.push(pad(state.box, HANDLE_SIZE * px));
+  if (state.hovered !== null) boxes.push(turnedBounds(pad(state.hovered, 4 * px), state.hoveredTurn ?? 0));
+  for (const r of outerBoxes(state)) boxes.push(pad(r, 3 * px));
+  if (state.box !== null) {
+    boxes.push(turnedBounds(pad(state.box, HANDLE_SIZE * px), state.boxTurn ?? 0));
+  }
   for (const p of state.points) boxes.push(around(p, HANDLE_SIZE * px));
   if (state.marquee !== null) boxes.push(pad(state.marquee, 2 * px));
   if (state.snap !== null) boxes.push(around(state.snap, 8 * px));
@@ -464,6 +475,27 @@ function readoutPlate(
   x = Math.max(2 * px, x);
   y = Math.max(2 * px, y);
   return { x, y, width, height, ascent: metrics.ascent, padX, padY };
+}
+
+/** Draws what `draw` draws turned by `degrees` about `rect`'s middle, clockwise, as a turned shape is drawn. */
+function turned(surface: PaintSurface, rect: CanvasRect, degrees: number, draw: () => void): void {
+  if (degrees === 0) {
+    draw();
+    return;
+  }
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  surface.save();
+  surface.translate(cx, cy);
+  surface.rotate((degrees * Math.PI) / 180);
+  surface.translate(-cx, -cy);
+  draw();
+  surface.restore();
+}
+
+/** Each chosen box as it is on screen: the upright box round it as turned. */
+function outerBoxes(state: CanvasOverlayState): CanvasRect[] {
+  return state.selected.map((r, i) => turnedBounds(r, state.selectedTurns?.[i] ?? 0));
 }
 
 function handleSquare(
