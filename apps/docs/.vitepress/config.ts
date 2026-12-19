@@ -347,7 +347,7 @@ export const llmsSidebar: DefaultTheme.SidebarItem[] = [
  */
 export default defineConfig({
   title: 'Gesso',
-  description: 'SwiftUI and Compose, for the web: a declarative UI toolkit for fast, native-grade apps.',
+  description: 'Fast apps your AI can drive, on the web and the desktop: a TypeScript UI toolkit drawn from a worker.',
   cleanUrls: true,
   /**
    * The site again as markdown, for a coding agent: `llms.txt`,
