@@ -1,4 +1,4 @@
-import { UiNodeType, type UiNode } from 'gesso-core';
+import { pointerEventsOf, UiNodeType, type UiNode } from 'gesso-core';
 import type { IslandRect } from './IslandProtocol';
 
 /**
@@ -118,6 +118,10 @@ export function islandGeometry(
     }
   };
   for (const layer of layers) {
+    // A layer in a hidden subtree draws nothing, so cuts nothing.
+    if (hiddenFrom(layer)) {
+      continue;
+    }
     // Outside the layer, all of it is above; inside, what comes after.
     let above = !contains(layer, node);
     for (const entry of entriesOf(layer)) {
@@ -152,10 +156,13 @@ export function islandGeometry(
  * A backdrop that paints nothing counts, since it takes the press and
  * the wheel outside its menu. A box that takes no presses itself (the
  * runtime's layer, a centred dialog's span, an entry laid over its
- * anchor) counts as the boxes inside it that do. A hidden box, or one
- * with pointer events off, does not count. A surface whose camera the
- * page moves takes no wheel or pinch over these: they go to the worker,
- * to what is drawn there (see `SurfaceShellUpdate.covers`).
+ * anchor) counts as the boxes inside it that do. Pointer events are
+ * inherited as the hit tester has them: under 'none', only a box that
+ * sets 'auto' again counts, so a layer marked inside a pass-through
+ * chrome (cards floating over a board) covers its own box. A hidden
+ * box, or a layer in a hidden subtree, does not count. A surface whose
+ * camera the page moves takes no wheel or pinch over these: they go to
+ * the worker, to what is drawn there (see `SurfaceShellUpdate.covers`).
  */
 export function overlayCovers(
   source: IslandGeometrySource,
@@ -163,12 +170,16 @@ export function overlayCovers(
   layers: Iterable<UiNode>
 ): IslandRect[] {
   const covers: IslandRect[] = [];
-  const cover = (node: UiNode): void => {
-    if (node.properties.get('visible') === false || node.properties.get('pointerEvents') === 'none') {
+  const cover = (node: UiNode, inheritsNone: boolean): void => {
+    if (hidden(node)) {
       return;
     }
-    if (node.properties.get('hitTestable') === false) {
-      entriesOf(node).forEach(cover);
+    const own = node.properties.get('pointerEvents');
+    const none = own === 'none' ? true : own === 'auto' ? false : inheritsNone;
+    if (none || node.properties.get('hitTestable') === false) {
+      for (const entry of entriesOf(node)) {
+        cover(entry, none);
+      }
       return;
     }
     const rec = source.recordFor(node);
@@ -181,9 +192,30 @@ export function overlayCovers(
     }
   };
   for (const layer of layers) {
-    cover(layer);
+    if (!hiddenFrom(layer.parent)) {
+      cover(layer, pointerEventsOf(layer.parent) === 'none');
+    }
   }
   return covers;
+}
+
+/** Whether a node draws nothing of itself or what is in it: `visible: false`, or no opacity. */
+function hidden(node: UiNode): boolean {
+  if (node.properties.get('visible') === false) {
+    return true;
+  }
+  const opacity = node.properties.get('opacity');
+  return typeof opacity === 'number' && opacity <= 0;
+}
+
+/** Whether the node or one of its ancestors is hidden. */
+function hiddenFrom(node: UiNode | null): boolean {
+  for (let current = node; current !== null; current = current.parent) {
+    if (hidden(current)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** The overlap of two rectangles, or null when they do not overlap. */

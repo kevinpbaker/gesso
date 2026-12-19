@@ -116,6 +116,16 @@ describe('islandGeometry', () => {
     expect(geometry.inert).toBe(false);
   });
 
+  it('is not cut by a layer inside a hidden subtree', () => {
+    const field = node('field', rect(100, 100, 200, 40));
+    const card = node('card', rect(50, 50, 300, 300), [node('row', rect(50, 90, 300, 100))]);
+    node('root', VIEWPORT, [
+      node('page', VIEWPORT, [field]),
+      node('chrome', VIEWPORT, [card], { props: { visible: false } })
+    ]);
+    expect(islandGeometry(as(field), source(), VIEWPORT, [as(card)]).cuts).toEqual([]);
+  });
+
   it('inside a layer, is cut only by the entries after its own', () => {
     const field = node('field', rect(100, 100, 200, 40));
     const before = node('before', rect(0, 0, 800, 600), [node('x', rect(0, 0, 1, 1))]);
@@ -199,6 +209,29 @@ describe('overlayCovers', () => {
     const hidden = node('player', VIEWPORT, [node('bar', rect(0, 0, 800, 40))], { props: { visible: false } });
     const off = node('compare', VIEWPORT, [node('bar', rect(0, 0, 800, 40))], { props: { pointerEvents: 'none' } });
     expect(overlayCovers(source(), VIEWPORT, [as(hidden), as(off)])).toEqual([]);
+  });
+
+  it('covers the cards a pass-through chrome holds, and not the chrome or its gaps, as the hit tester takes presses', () => {
+    // Cards floating over a board: the chrome lets presses through, each card takes them again.
+    const side = node('side', rect(12, 64, 264, 400), [], { props: { pointerEvents: 'auto' } });
+    const column = node('column', rect(12, 64, 264, 700), [side]);
+    const inspector = node('inspector', rect(500, 64, 296, 500));
+    const chrome = node('chrome', VIEWPORT, [node('wrap', rect(12, 64, 264, 700), [column]), inspector], {
+      props: { pointerEvents: 'none' }
+    });
+    node('root', VIEWPORT, [chrome]);
+    // Marked one by one: the side card sets 'auto' itself; the inspector inherits 'none' and takes no presses.
+    expect(overlayCovers(source(), VIEWPORT, [as(side), as(inspector)])).toEqual([rect(12, 64, 264, 400)]);
+    // Marked whole: what sets 'auto' under it, wherever it is.
+    expect(overlayCovers(source(), VIEWPORT, [as(chrome)])).toEqual([rect(12, 64, 264, 400)]);
+  });
+
+  it('leaves out a layer inside a hidden subtree, as the cards of a chrome put away', () => {
+    const card = node('card', rect(500, 64, 296, 500));
+    node('chrome', VIEWPORT, [card], { props: { visible: false } });
+    const faded = node('faded', rect(10, 10, 100, 100));
+    node('fading', VIEWPORT, [faded], { props: { opacity: 0 } });
+    expect(overlayCovers(source(), VIEWPORT, [as(card), as(faded)])).toEqual([]);
   });
 });
 
