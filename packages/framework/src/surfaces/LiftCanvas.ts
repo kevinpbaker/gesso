@@ -181,17 +181,20 @@ export class LiftCanvas {
       const clipped = surface !== null || (update.clips !== undefined && update.clips.length > 0);
       if (clipped) {
         ctx.save();
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        // In device pixels, on whole ones: the worker clips to its boxes snapped to the pixel grid, and a clip a
+        // fraction off it softened an edge pixel the worker draws hard, which moved when the lift landed.
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const page: Matrix = [dpr, 0, 0, dpr, 0, 0];
         if (surface !== null) {
           const { x: left, y: top, width: across, height: down } = surface.box;
-          clipTo(ctx, { x: left, y: top, width: across, height: down, radius: [0, 0, 0, 0] });
+          clipTo(ctx, deviceClip({ x: left, y: top, width: across, height: down, radius: [0, 0, 0, 0] }, page));
           for (const clip of surface.box.clips ?? []) {
-            clipTo(ctx, clip);
+            clipTo(ctx, deviceClip(clip, page));
           }
-          ctx.setTransform(place[0] * dpr, 0, 0, place[3] * dpr, place[4] * dpr, place[5] * dpr);
         }
+        const inside = times(page, place);
         for (const clip of update.clips ?? []) {
-          clipTo(ctx, clip);
+          clipTo(ctx, deviceClip(clip, inside));
         }
       }
       const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
@@ -249,6 +252,21 @@ function times([a1, b1, c1, d1, e1, f1]: Matrix, [a2, b2, c2, d2, e2, f2]: Matri
     a1 * e2 + c1 * f2 + e1,
     b1 * e2 + d1 * f2 + f1
   ];
+}
+
+/** A clip through a map that only scales and moves, into device pixels, its edges on whole ones. */
+export function deviceClip(clip: SurfaceClip, [a, , , d, e, f]: Matrix): SurfaceClip {
+  const left = Math.round(a * clip.x + e);
+  const top = Math.round(d * clip.y + f);
+  const right = Math.round(a * (clip.x + clip.width) + e);
+  const bottom = Math.round(d * (clip.y + clip.height) + f);
+  return {
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+    radius: clip.radius.map(radius => radius * a) as [number, number, number, number]
+  };
 }
 
 function clipTo(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {

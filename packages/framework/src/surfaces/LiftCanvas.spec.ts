@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
-import { liftMatrix } from './LiftCanvas';
+import { deviceClip, liftMatrix } from './LiftCanvas';
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -75,5 +75,23 @@ describe('a lift on the page', () => {
         1200
       ).moving
     ).toBe(false);
+  });
+
+  it('is clipped on whole device pixels, as the worker clips: a fraction off would soften an edge it draws hard', () => {
+    const clip = {
+      x: 10.2,
+      y: 20.3,
+      width: 100.4,
+      height: 50.1,
+      radius: [4, 4, 0, 0] as [number, number, number, number]
+    };
+    // A surface's camera half a device pixel off the grid, at 2 device pixels a CSS pixel.
+    expect(deviceClip(clip, [2, 0, 0, 2, 0.5, 0.25])).toEqual({
+      x: 21,
+      y: 41,
+      width: 201,
+      height: 100,
+      radius: [8, 8, 0, 0]
+    });
   });
 });
