@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { boxHandlePoint, holdAngle, readoutText, resizeRect, snapMove, snapPoint, unionRect } from './geometry';
+import {
+  BOX_HANDLES,
+  boxHandlePoint,
+  boxHandlesAt,
+  holdAngle,
+  readoutText,
+  resizeRect,
+  snapMove,
+  snapPoint,
+  unionRect
+} from './geometry';
 
 const R = { x: 100, y: 100, width: 200, height: 100 };
 
@@ -138,5 +148,14 @@ describe('snap labels', () => {
     });
     expect(moved.hit?.label).toBe('center');
     expect(snapPoint({ x: 52, y: 49 }, [{ x: 50, y: 50 }], { reach: 8 }).hit?.label).toBeUndefined();
+  });
+});
+
+describe('boxHandlesAt', () => {
+  it('shows all eight on a box with room, and only the corners on a short one', () => {
+    expect(boxHandlesAt({ x: 0, y: 0, width: 200, height: 100 }, 1, 28)).toEqual(BOX_HANDLES);
+    // A line of text 14 tall, drawn at 57%: 8 on screen.
+    expect(boxHandlesAt({ x: 0, y: 0, width: 120, height: 14 }, 0.57, 28)).toEqual(['nw', 'ne', 'se', 'sw']);
+    expect(boxHandlesAt({ x: 0, y: 0, width: 120, height: 14 }, 4, 28)).toEqual(BOX_HANDLES);
   });
 });

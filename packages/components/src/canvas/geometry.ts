@@ -27,6 +27,18 @@ export type BoxHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 export const BOX_HANDLES: readonly BoxHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
+const CORNER_HANDLES: readonly BoxHandle[] = ['nw', 'ne', 'se', 'sw'];
+
+/**
+ * The handles a box shows at `scale`: all eight, or only the corners when
+ * its shorter side is under `room` on screen. As in Figma: on a short
+ * box, a line of text, the side handles cover what it draws, and a
+ * corner resizes it as well.
+ */
+export function boxHandlesAt(rect: CanvasRect, scale: number, room: number): readonly BoxHandle[] {
+  return Math.min(Math.abs(rect.width), Math.abs(rect.height)) * scale < room ? CORNER_HANDLES : BOX_HANDLES;
+}
+
 /** Where each of a box's handles is. */
 export function boxHandlePoint(rect: CanvasRect, handle: BoxHandle): CanvasPoint {
   const [fx, fy] = HANDLE_FRACTIONS[handle];

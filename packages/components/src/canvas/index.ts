@@ -15,6 +15,7 @@ export {
 export {
   BOX_HANDLES,
   boxHandlePoint,
+  boxHandlesAt,
   boxHandleCursor,
   resizeRect,
   unionRect,
@@ -40,6 +41,7 @@ export {
   paintReadout,
   EMPTY_OVERLAY,
   HANDLE_SIZE,
+  SIDE_HANDLES_ROOM,
   type CanvasOverlayState,
   type CanvasOverlayColors
 } from './overlay';

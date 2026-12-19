@@ -19,7 +19,7 @@ import {
   type UiSemanticState
 } from 'gesso-core';
 import {
-  BOX_HANDLES,
+  boxHandlesAt,
   boxHandleCursor,
   boxHandlePoint,
   holdAngle,
@@ -42,6 +42,7 @@ import {
 import {
   EMPTY_OVERLAY,
   HANDLE_SIZE,
+  SIDE_HANDLES_ROOM,
   overlayExtent,
   paintCanvasOverlay,
   type CanvasOverlayColors,
@@ -528,7 +529,8 @@ export function canvasEditing(ctx: ComponentContext, options: CanvasEditingOptio
     }
     const box = handleBox();
     if (box !== null) {
-      for (const handle of BOX_HANDLES) {
+      // Only the handles drawn: a short box's side handles are not there to press (overlay.ts).
+      for (const handle of boxHandlesAt(box, scale(), SIDE_HANDLES_ROOM)) {
         const at = boxHandlePoint(box, handle);
         if (Math.abs(at.x - p.x) <= near && Math.abs(at.y - p.y) <= near) {
           return { kind: 'box', handle, at: p };

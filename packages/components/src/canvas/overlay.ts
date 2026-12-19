@@ -1,6 +1,6 @@
 import { paintTextMetrics, type PaintSurface, type UiColorValue } from 'gesso-core';
 
-import { BOX_HANDLES, boxHandlePoint, unionRect, type CanvasPoint, type CanvasRect, type SnapGuide } from './geometry';
+import { boxHandlePoint, boxHandlesAt, unionRect, type CanvasPoint, type CanvasRect, type SnapGuide } from './geometry';
 
 /**
  * What a canvas editor draws over the content: the outline under the
@@ -61,6 +61,9 @@ export interface CanvasOverlayColors {
 /** The side of a handle, on screen. */
 export const HANDLE_SIZE = 7;
 
+/** On screen, the shorter side a box needs for its side handles as well as its corners: room for three handles. */
+export const SIDE_HANDLES_ROOM = HANDLE_SIZE * 4;
+
 export function paintCanvasOverlay(
   surface: PaintSurface,
   state: CanvasOverlayState,
@@ -109,7 +112,7 @@ export function paintCanvasOverlay(
   }
   if (state.box !== null) {
     const box = state.box;
-    for (const handle of BOX_HANDLES) {
+    for (const handle of boxHandlesAt(box, 1 / px, SIDE_HANDLES_ROOM)) {
       handleSquare(surface, boxHandlePoint(box, handle), px, selection, colors.handle);
     }
   }
