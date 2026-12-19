@@ -235,6 +235,11 @@ export class AnimationDriver {
     return last;
   }
 
+  /** The clock a cell's animation runs on, when it is not real time; see \`UiClock\`. */
+  clockFor<T>(cell: AnimatedCell<T>): UiClock | undefined {
+    return this.clocks.get(cell as object);
+  }
+
   /** The animation currently driving a cell, if any. */
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined {
     return this.running.get(cell as object) as unknown as UiAnimation<T> | undefined;

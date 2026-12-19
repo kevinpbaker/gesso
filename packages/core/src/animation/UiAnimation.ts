@@ -1,7 +1,8 @@
 import { Subject, type Observable } from 'rxjs';
 
 import { interpolatorFor, type UiInterpolator } from './Interpolate';
-import { easings, type UiEasing } from './UiEasing';
+import type { AnimationTrack } from './AnimationTrack';
+import { easingCss, easings, type UiEasing } from './UiEasing';
 import type { UiSpringSpec } from '../environment/UiMotion';
 
 /**
@@ -326,6 +327,16 @@ export abstract class UiAnimation<T> {
 
   protected abstract get target(): T;
 
+  /**
+   * This animation as plain data, for the page to play on its own frame
+   * (\`AnimationTrack\`), or null when it has none: one of something
+   * other than a number, on a curve that is only a function, or not
+   * begun yet (it has no start to give).
+   */
+  describe(): AnimationTrack | null {
+    return null;
+  }
+
   protected valuesEqual(a: T, b: T): boolean {
     return Object.is(a, b);
   }
@@ -395,6 +406,23 @@ export class UiTween<T> extends UiAnimation<T> {
 
   protected override valuesEqual(a: T, b: T): boolean {
     return valuesLookEqual(a, b);
+  }
+
+  override describe(): AnimationTrack | null {
+    const easing = easingCss(this.easing);
+    if (!this.hasBegun || easing === undefined || typeof this.from !== 'number' || typeof this.to !== 'number') {
+      return null;
+    }
+    return {
+      kind: 'tween',
+      startedAt: this.startedAt,
+      delay: this.delay,
+      from: this.from,
+      to: this.to,
+      duration: this.duration,
+      easing,
+      repeat: this.repeat
+    };
   }
 }
 
@@ -489,6 +517,30 @@ export class UiKeyframes extends UiAnimation<number> {
     const progress = Math.min(1, Math.max(0, elapsedMs / this.duration));
     return { value: this.valueAt(progress), done: progress >= 1 };
   }
+
+  override describe(): AnimationTrack | null {
+    const easing = easingCss(this.easing);
+    if (!this.hasBegun || easing === undefined) {
+      return null;
+    }
+    const stops: { at: number; value: number; easing?: string }[] = [];
+    for (const stop of this.stops) {
+      const curve = stop.easing === undefined ? undefined : easingCss(stop.easing);
+      if (stop.easing !== undefined && curve === undefined) {
+        return null;
+      }
+      stops.push({ at: stop.at, value: stop.value, ...(curve === undefined ? {} : { easing: curve }) });
+    }
+    return {
+      kind: 'keyframes',
+      startedAt: this.startedAt,
+      delay: this.delay,
+      stops,
+      duration: this.duration,
+      easing,
+      repeat: this.repeat
+    };
+  }
 }
 
 /** Sub-step for the spring integrator, in milliseconds. */
@@ -557,6 +609,24 @@ export class UiSpring extends UiAnimation<number> {
   /** Units per second right now, so a retarget can carry it over. */
   get currentVelocity(): number {
     return this.velocity;
+  }
+
+  override describe(): AnimationTrack | null {
+    if (!this.hasBegun) {
+      return null;
+    }
+    return {
+      kind: 'spring',
+      startedAt: this.startedAt,
+      delay: this.delay,
+      from: this.startPosition,
+      to: this.to,
+      velocity: this.startVelocity,
+      stiffness: this.spec.stiffness,
+      damping: this.spec.damping,
+      mass: this.spec.mass,
+      restDelta: this.restDelta
+    };
   }
 
   protected override onBegin(): void {

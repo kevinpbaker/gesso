@@ -11,7 +11,8 @@ import type { UiNode } from '../graph/UiNode';
 import { Box } from '../composition/UiComponents';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
 import { UiGraph } from '../graph/UiGraph';
-import { motion, type MotionArgs } from './motion';
+import { describeMotion, motion, type MotionArgs } from './motion';
+import { trackValueAt, type AnimationTrack } from '../animation/AnimationTrack';
 
 function mount(animations: AnimationDriver) {
   const graph = new UiGraph();
@@ -308,5 +309,42 @@ describe('a motion through several stops (keyframes)', () => {
         ])
       ).x
     ).toBe(10);
+  });
+});
+
+describe('a motion described for the page', () => {
+  function mountWith(animations: AnimationDriver, args: MotionArgs) {
+    const graph = new UiGraph();
+    const builder = new UiGraphBuilder(graph, { animations });
+    builder.reconcileChildren(graph.root, [Box({ width: 100, height: 20, modifiers: [motion(args)] })]);
+    return graph.root.firstChild!;
+  }
+
+  it('gives each moving channel as a track on the wall clock, the rest where they stand', () => {
+    const animations = new AnimationDriver();
+    const node = mountWith(animations, { initial: [fade, slideUp(10)], duration: 200, easing: linear });
+    expect(describeMotion(node, animations, time => time + 5000)).toBeNull();
+    animations.advance(100);
+    const lift = describeMotion(node, animations, time => time + 5000)!;
+    expect(lift.pivotX).toBe(0);
+    expect(lift.layers).toHaveLength(1);
+    const [layer] = lift.layers;
+    expect(layer!.opacity).toMatchObject({ kind: 'tween', from: 0, to: 1, duration: 200, startedAt: 5100 });
+    expect(layer!.y).toMatchObject({ kind: 'tween', from: 10, to: 0 });
+    expect(layer!.x).toBe(0);
+    expect(layer!.scaleX).toBe(1);
+    expect(trackValueAt(layer!.opacity as AnimationTrack, 5200).value).toBeCloseTo(0.5, 6);
+  });
+
+  it('has none when a curve is only a function, or once it is at rest', () => {
+    const animations = new AnimationDriver();
+    const stepped = mountWith(animations, { initial: fade, duration: 200, easing: steps(4) });
+    animations.advance(0);
+    expect(describeMotion(stepped, animations, time => time)).toBeNull();
+    const plain = mountWith(animations, { initial: fade, duration: 200, easing: linear });
+    animations.advance(10);
+    expect(describeMotion(plain, animations, time => time)).not.toBeNull();
+    animations.advance(1000);
+    expect(describeMotion(plain, animations, time => time)).toBeNull();
   });
 });

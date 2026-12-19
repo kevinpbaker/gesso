@@ -105,6 +105,13 @@ export type { UiRenderer, RendererBackend } from './UiRenderer';
 export type { UiKeptPicture } from './UiKeptPicture';
 export type { SurfaceBoxUpdate, SurfaceClip, SurfaceFrameUpdate, SurfaceLayerUpdate } from './SurfaceLayers';
 export { allowOwnSurface, clipsThatCut, surfaceIdOf } from './SurfaceLayers';
+export {
+  motionLiftOf,
+  setMotionLift,
+  type MotionLift,
+  type MotionLiftChannel,
+  type MotionLiftLayer
+} from './MotionLift';
 export { compareKeys, paintKey, type PaintOrderSource } from './paintOrder';
 export {
   DisplayListRecorder,

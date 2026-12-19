@@ -1,3 +1,11 @@
+export {
+  easingFromCss,
+  trackValueAt,
+  type AnimationTrack,
+  type KeyframesTrack,
+  type SpringTrack,
+  type TweenTrack
+} from './AnimationTrack';
 export { cubicBezier, easingCss, easings, linear, steps, type UiEasing } from './UiEasing';
 export {
   interpolateColor,

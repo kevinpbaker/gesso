@@ -2,7 +2,9 @@ import { isObservable, type Observable, type Subscription } from 'rxjs';
 
 import { durationIn, easingIn, springIn } from '../environment/UiMotion';
 import { motionOf } from '../animation/UiClock';
-import type { AnimatedCell } from '../animation/UiAnimation';
+import type { AnimatedCell, UiAnimation } from '../animation/UiAnimation';
+import type { UiClock } from '../animation/UiClock';
+import type { MotionLift, MotionLiftChannel, MotionLiftLayer } from '../rendering/MotionLift';
 import {
   MOTION_CHANNELS,
   MOTION_REST,
@@ -60,6 +62,7 @@ import type { UiModifierHost } from './UiModifierHost';
 interface MotionLayerRecord {
   state: ResolvedMotionState;
   readonly host: UiModifierHost;
+  readonly cells: Record<MotionChannel, AnimatedCell<number>>;
 }
 
 /**
@@ -86,8 +89,35 @@ class MotionComposer {
   private pivotX = 0;
   private pivotY = 0;
 
-  add(key: symbol, host: UiModifierHost): void {
-    this.layers.set(key, { state: MOTION_REST, host });
+  add(key: symbol, host: UiModifierHost, cells: Record<MotionChannel, AnimatedCell<number>>): void {
+    this.layers.set(key, { state: MOTION_REST, host, cells });
+  }
+
+  /** Every layer as the page would play it, or null; see \`describeMotion\`. */
+  describe(driver: MotionDriver, toWallClock: (time: number) => number): MotionLift | null {
+    const layers: MotionLiftLayer[] = [];
+    let moving = false;
+    for (const { state, cells } of this.layers.values()) {
+      if (state.rotateY !== 0 || state.perspective !== 0 || driver.animationFor(cells.rotateY) !== undefined) {
+        return null;
+      }
+      const layer = {} as Record<(typeof LIFT_CHANNELS)[number], MotionLiftChannel>;
+      for (const channel of LIFT_CHANNELS) {
+        const animation = driver.animationFor(cells[channel]);
+        if (animation === undefined) {
+          layer[channel] = state[channel];
+          continue;
+        }
+        const track = driver.clockFor(cells[channel]) === undefined ? animation.describe() : null;
+        if (track === null) {
+          return null;
+        }
+        layer[channel] = { ...track, startedAt: toWallClock(track.startedAt) };
+        moving = true;
+      }
+      layers.push(layer);
+    }
+    return moving ? { pivotX: this.pivotX, pivotY: this.pivotY, layers } : null;
   }
 
   remove(key: symbol): void {
@@ -185,6 +215,30 @@ class MotionComposer {
 /** Keyed weakly, so a node that has gone takes its composer with it. */
 const composers = new WeakMap<UiNode, MotionComposer>();
 
+/** The channels the page can play: the six that move and fade in the plane. */
+const LIFT_CHANNELS = ['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotate'] as const;
+
+/** What \`describeMotion\` reads of the runtime's animations. */
+export interface MotionDriver {
+  animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
+  clockFor<T>(cell: AnimatedCell<T>): UiClock | undefined;
+}
+
+/**
+ * A node's \`motion\` and \`sharedElement\` layers as plain data, for the
+ * page to play while the worker is busy (\`setMotionLift\`): null when
+ * nothing of it is moving, or when anything moving has no data form (a
+ * curve that is only a function, a clock of its own, a turn in depth).
+ * \`toWallClock\` puts a frame time on the clock the page shares.
+ */
+export function describeMotion(
+  node: UiNode,
+  driver: MotionDriver,
+  toWallClock: (time: number) => number
+): MotionLift | null {
+  return composers.get(node)?.describe(driver, toWallClock) ?? null;
+}
+
 function composerFor(node: UiNode): MotionComposer {
   let composer = composers.get(node);
   if (composer === undefined) {
@@ -253,7 +307,7 @@ export class MotionLayer {
       rotateY: cellFor('rotateY'),
       perspective: cellFor('perspective')
     };
-    composer.add(this.key, host);
+    composer.add(this.key, host, this.cells);
   }
 
   get state(): ResolvedMotionState {

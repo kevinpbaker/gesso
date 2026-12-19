@@ -36,7 +36,15 @@ export {
   type IconSourceArgs,
   type ImageSources
 } from './media';
-export { motion, motionKeyframesPlaying, sharedElement, type MotionArgs, type SharedElementArgs } from './motion';
+export {
+  describeMotion,
+  motion,
+  motionKeyframesPlaying,
+  sharedElement,
+  type MotionArgs,
+  type MotionDriver,
+  type SharedElementArgs
+} from './motion';
 export { swipeToDismiss, type SwipeDirection, type SwipeToDismissOptions } from './swipe';
 export { videoSource, type VideoSourceArgs, type VideoTransport, type VideoClock, type VideoState } from './video';
 export { scrollPosition, type ScrollOffset, type ScrollPositionArgs } from './scroll';
