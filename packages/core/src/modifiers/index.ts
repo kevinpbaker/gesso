@@ -40,6 +40,7 @@ export {
   describeMotion,
   motion,
   motionKeyframesPlaying,
+  motionRunning,
   sharedElement,
   type MotionArgs,
   type MotionDriver,

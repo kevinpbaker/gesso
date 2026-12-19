@@ -54,3 +54,36 @@ export function setMotionLift(node: UiNode, lift: MotionLift | null): boolean {
 export function motionLiftOf(node: UiNode): MotionLift | undefined {
   return lifts.get(node);
 }
+
+/** A rectangle in layout pixels of a lifted node's parent. */
+export interface LiftRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * A node lifted to the page (\`setMotionLift\`), as the worker sends it: where
+ * it is drawn, its motion, and its picture when that changed.
+ */
+export interface SurfaceLiftUpdate {
+  readonly id: string;
+  /**
+   * The node's parent's layout pixels on the page: CSS pixels across (\`a\`)
+   * and down (\`d\`) per layout pixel, and where its origin is (\`e\`, \`f\`).
+   * A lift is only ever moved and scaled from there, never turned.
+   */
+  readonly base: { readonly a: number; readonly d: number; readonly e: number; readonly f: number };
+  /** What the ancestors' opacity leaves of it. */
+  readonly opacity: number;
+  /** The node's box. */
+  readonly box: LiftRect;
+  /** What its picture covers: its box and what its subtree paints past it (a shadow). */
+  readonly extent: LiftRect;
+  readonly motion: MotionLift;
+  /** Its picture, drawn at rest, when it changed; absent, the last one stands. */
+  readonly bitmap?: ImageBitmap;
+  /** A plain fill instead of a picture: a scrim. */
+  readonly color?: string;
+}

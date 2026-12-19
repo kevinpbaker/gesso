@@ -3,6 +3,7 @@ import type {
   SurfaceFrameUpdate,
   SurfaceHoverUpdate,
   SurfaceLayerUpdate,
+  SurfaceLiftUpdate,
   SurfaceListUpdate
 } from 'gesso-core';
 
@@ -86,6 +87,12 @@ export interface SurfaceShellUpdate {
   readonly gone?: readonly string[];
   /** The surfaces in the order they are painted, bottom first, when it changed (see \`SurfaceFrameUpdate.order\`). */
   readonly order?: readonly string[];
+  /** Nodes lifted to the page while they move, new or changed (see \`SurfaceFrameUpdate.lifts\`). */
+  readonly lifts?: readonly SurfaceLiftUpdate[];
+  /** Lifted nodes the canvas draws again: the page drops them. */
+  readonly liftsGone?: readonly string[];
+  /** The lifted nodes in the order they are painted, bottom first, when it changed. */
+  readonly liftOrder?: readonly string[];
   /** The last pointer move the worker took before drawing this (its `seq`), for the page's hover to know it is caught up. */
   readonly inputSeq?: number;
   /**

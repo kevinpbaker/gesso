@@ -221,6 +221,15 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
           }
     ),
     ...(update.covers === undefined ? {} : { covers: update.covers.map(cover => boxOut(cover, s)) }),
+    // A lift's base is the map to the page's pixels: scaled with them, its layout pixels and its motion left as they are.
+    ...(update.lifts === undefined
+      ? {}
+      : {
+          lifts: update.lifts.map(lift => ({
+            ...lift,
+            base: { a: lift.base.a * s, d: lift.base.d * s, e: lift.base.e * s, f: lift.base.f * s }
+          }))
+        }),
     ...(update.hovers === undefined
       ? {}
       : {

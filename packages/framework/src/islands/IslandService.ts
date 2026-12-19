@@ -192,6 +192,11 @@ export class IslandService {
    * which a camera surface takes no wheel under (see `overlayCovers`):
    * the runtime's, and a page an app draws over its board in the tree.
    */
+  /** The overlay layers marked (\`markLayer\`): where a dialog, a menu or a toast is drawn. */
+  overlayLayers(): ReadonlySet<UiNode> {
+    return this.layers;
+  }
+
   markLayer(node: UiNode, on: boolean): void {
     if (on) {
       this.layers.add(node);

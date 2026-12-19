@@ -3,6 +3,7 @@ import { snapBorderWidth, snapBox, snapsUnder, type SnapBox } from '../PixelSnap
 import { snapScroll } from '../ScrollSnap';
 import { clipBorder, overflowClip, type OverflowClip } from '../OverflowClip';
 import { compareKeys, paintKey } from '../paintOrder';
+import { motionLiftOf, type MotionLift, type SurfaceLiftUpdate } from '../MotionLift';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
@@ -22,7 +23,7 @@ import {
   type UiBorderRadius
 } from '../../properties/UiBorderRadius';
 import { videoFrameSize } from '../../properties/UiVideo';
-import type { LayoutReader, RenderContext } from '../RenderContext';
+import type { LayoutReader, RenderChanges, RenderContext } from '../RenderContext';
 import {
   buildFontString,
   clipToBox,
@@ -625,6 +626,12 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfacesWalked = new Set<string>();
   /** The surfaces in the order they are painted, as last sent (\`SurfaceFrameUpdate.order\`). */
   private surfaceOrder: string[] = [];
+  /** Nodes lifted to the page while they move (\`setMotionLift\`), by id: what was last sent of each. */
+  private readonly pageLifts = new Map<string, PageLiftSent>();
+  /** The lifted nodes in the order they are painted, as last sent (\`SurfaceFrameUpdate.liftOrder\`). */
+  private pageLiftOrder: string[] = [];
+  /** The node drawn at rest for its lift's picture: its own transform and opacity are the page's. */
+  private restingNode: UiNode | null = null;
   /** The content whose tile \`drawTile\` is painting. */
   private tileContent: UiNode | null = null;
   /** Layers this frame's budget held back: nothing of them is shown yet, on a layer or a tile. */
@@ -1378,6 +1385,7 @@ export class Canvas2DRenderer implements UiRenderer {
       passing && !keptDrawn
     );
     paintPictures.beginFrame(width * height);
+    this.notePageLiftChanges(frameContext.changes);
     this.layers.beginFrame(this.scrollLayersOn ? frameContext.changes : undefined, dpr, width, height);
     if (damage === null) {
       this.beginFrame(ctx);
@@ -1617,6 +1625,16 @@ export class Canvas2DRenderer implements UiRenderer {
     if (cull && !this.extentVisible(node, rec)) {
       return;
     }
+    if (this.rasterDepth === 0 && this.restingNode === null) {
+      const lift = motionLiftOf(node);
+      if (lift !== undefined) {
+        if (this.liftToPage(node, rec, lift, context, ctx)) {
+          return;
+        }
+      } else if (this.pageLifts.size > 0) {
+        this.landPageLift(node);
+      }
+    }
     if (this.turning?.node !== node) {
       const turn = parseTransform(node.properties.get('transform'));
       if (turnsWithPerspective(turn)) {
@@ -1662,6 +1680,11 @@ export class Canvas2DRenderer implements UiRenderer {
     }
 
     const paint = this.resolvePaint(node);
+    if (node === this.restingNode) {
+      // Drawn for its lift's picture: where it is going and how faded it is are the page's to apply.
+      paint.opacity = 1;
+      paint.hasTransform = false;
+    }
 
     if (this.tileMode && !this.tileInk && this.inks(ctx, node, rec, paint)) {
       this.tileInk = true;
@@ -3954,6 +3977,12 @@ export class Canvas2DRenderer implements UiRenderer {
     this.surfaceHovers.clear();
     // A page that starts again knows no order: the next walk's is sent whole.
     this.surfaceOrder = [];
+    // Nor any lift: each is sent again, picture and all, as it is next drawn.
+    for (const sent of this.pageLifts.values()) {
+      sent.key = '';
+      sent.stale = true;
+    }
+    this.pageLiftOrder = [];
   }
 
   surfaceMoving(id: string, moving: boolean): void {
@@ -3964,6 +3993,210 @@ export class Canvas2DRenderer implements UiRenderer {
     }
   }
 
+  /**
+   * Lifts a node to the page (\`setMotionLift\`): sends its picture, drawn
+   * at rest, with its motion, and leaves it off this canvas. False where it
+   * cannot be placed on the page as it is here (turned or skewed, inside an
+   * opacity group, a scroll layer or a surface, cut by a clip, or with
+   * pixels that change unannounced), which draws it here as before.
+   */
+  private liftToPage(
+    node: UiNode,
+    rec: LayoutRecord,
+    lift: MotionLift,
+    context: RenderContext,
+    ctx: Canvas2DContext
+  ): boolean {
+    const m = ctx.getTransform?.();
+    if (
+      m === undefined ||
+      this.rasters === null ||
+      this.tileMode ||
+      this.surfaceCamera !== null ||
+      this.layerDepth > 0 ||
+      this.groupDepth > 0 ||
+      this.unseenDepth > 0 ||
+      rec.stickyOffsetX !== 0 ||
+      rec.stickyOffsetY !== 0 ||
+      Math.abs(m.b) > 1e-9 ||
+      Math.abs(m.c) > 1e-9 ||
+      !(m.a > 0) ||
+      !(m.d > 0)
+    ) {
+      this.landPageLift(node);
+      return false;
+    }
+    const dpr = this.surface.dpr;
+    // On whole device pixels: the picture's grid is the screen's, so at rest it is drawn one pixel to one.
+    const fractionX = m.e - Math.floor(m.e);
+    const fractionY = m.f - Math.floor(m.f);
+    const left = Math.floor((rec.extentMinX - LIFT_SPARE) * m.a + fractionX);
+    const top = Math.floor((rec.extentMinY - LIFT_SPARE) * m.d + fractionY);
+    const width = Math.ceil((rec.extentMaxX + LIFT_SPARE) * m.a + fractionX) - left;
+    const height = Math.ceil((rec.extentMaxY + LIFT_SPARE) * m.d + fractionY) - top;
+    const extent = {
+      x: (left - fractionX) / m.a,
+      y: (top - fractionY) / m.d,
+      width: width / m.a,
+      height: height / m.d
+    };
+    const onPage = {
+      x: (m.a * extent.x + m.e) / dpr,
+      y: (m.d * extent.y + m.f) / dpr,
+      width: width / dpr,
+      height: height / dpr
+    };
+    if (
+      width <= 0 ||
+      height <= 0 ||
+      width * height > MAX_LIFT_PIXELS ||
+      clipsThatCut(onPage, this.clipStack).length > 0
+    ) {
+      this.landPageLift(node);
+      return false;
+    }
+    const id = pageLiftId(node);
+    const sent = this.pageLifts.get(id);
+    const color = liftFill(node, this.resolvePaint(node));
+    let bitmap: ImageBitmap | undefined;
+    if (
+      color === undefined &&
+      (sent === undefined || sent.stale || sent.scaleX !== m.a || sent.scaleY !== m.d || sent.color !== undefined)
+    ) {
+      const drawn = this.drawAtRest(node, context, m.a, m.d, left, top, width, height, fractionX, fractionY);
+      if (drawn === null) {
+        this.landPageLift(node);
+        return false;
+      }
+      bitmap = drawn;
+    }
+    const update: SurfaceLiftUpdate = {
+      id,
+      base: { a: m.a / dpr, d: m.d / dpr, e: m.e / dpr, f: m.f / dpr },
+      opacity: ctx.globalAlpha,
+      box: { x: rec.x, y: rec.y, width: rec.width, height: rec.height },
+      extent,
+      motion: lift,
+      ...(color === undefined ? {} : { color })
+    };
+    const key = JSON.stringify(update);
+    if (bitmap !== undefined || sent === undefined || sent.key !== key) {
+      const pending = this.pendingSurfaces();
+      (pending.lifts ??= []).push(bitmap === undefined ? update : { ...update, bitmap });
+      if (bitmap !== undefined) {
+        pending.transfer.push(bitmap);
+      }
+    }
+    this.pageLifts.set(id, { node, key, stale: false, scaleX: m.a, scaleY: m.d, color });
+    return true;
+  }
+
+  /**
+   * The node's subtree drawn at rest, on a canvas of its own whose pixel
+   * (0, 0) is the device pixel (\`left\`, \`top\`) of its parent's frame; null
+   * when its pixels would change without its changes saying so (a caret, a
+   * video), which a picture would not follow.
+   */
+  private drawAtRest(
+    node: UiNode,
+    context: RenderContext,
+    scaleX: number,
+    scaleY: number,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    fractionX: number,
+    fractionY: number
+  ): ImageBitmap | null {
+    const host = offscreenLayerCanvas(width, height);
+    const raw = host?.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null | undefined;
+    if (host == null || raw == null) {
+      return null;
+    }
+    const target = new PreciseContext(raw);
+    target.setTransform(scaleX, 0, 0, scaleY, fractionX - left, fractionY - top);
+    this.restingNode = node;
+    let kept: boolean;
+    try {
+      kept = this.keptPainter(node, context)(target, width / scaleX, height / scaleY);
+    } finally {
+      this.restingNode = null;
+    }
+    if (!kept) {
+      return null;
+    }
+    return (host as unknown as OffscreenCanvas).transferToImageBitmap();
+  }
+
+  /** Draws a lifted node on this canvas again, from this frame: the page lets go of it. */
+  private landPageLift(node: UiNode): void {
+    const id = pageLiftIds.get(node);
+    if (id !== undefined && this.pageLifts.delete(id)) {
+      (this.pendingSurfaces().liftsGone ??= []).push(id);
+    }
+  }
+
+  /**
+   * Lets go of each lift whose node left the tree or is lifted no more,
+   * and sends the order the rest are painted in when it changed. One whose
+   * subtree changed is drawn again, picture and all, when it is next walked.
+   */
+  private leaveGonePageLifts(layout: LayoutReader): void {
+    if (this.pageLifts.size === 0 && this.pageLiftOrder.length === 0) {
+      return;
+    }
+    for (const [id, sent] of this.pageLifts) {
+      // A node taken out of the tree has no record: the layout lets go of it.
+      if (motionLiftOf(sent.node) === undefined || layout.recordFor(sent.node) === undefined) {
+        this.pageLifts.delete(id);
+        (this.pendingSurfaces().liftsGone ??= []).push(id);
+      }
+    }
+    let root: UiNode | null = this.pageLifts.values().next().value?.node ?? null;
+    while (root?.parent != null) {
+      root = root.parent;
+    }
+    const indexes = new Map<UiNode, Map<UiNode, number>>();
+    const order = [...this.pageLifts]
+      .map(([id, sent]) => ({ id, key: root === null ? null : paintKey(sent.node, root, layout, indexes) }))
+      .sort((a, b) =>
+        a.key === null || b.key === null ? Number(a.key === null) - Number(b.key === null) : compareKeys(a.key, b.key)
+      )
+      .map(each => each.id);
+    if (order.length !== this.pageLiftOrder.length || order.some((id, at) => id !== this.pageLiftOrder[at])) {
+      this.pageLiftOrder = order;
+      this.pendingSurfaces().liftOrder = order;
+    }
+  }
+
+  /** Marks the lifts whose subtree changed this frame, below the lifted node: their pictures are drawn again. */
+  private notePageLiftChanges(changes: RenderChanges | undefined): void {
+    if (this.pageLifts.size === 0) {
+      return;
+    }
+    if (changes === undefined) {
+      for (const sent of this.pageLifts.values()) {
+        sent.stale = true;
+      }
+      return;
+    }
+    const lifted = new Map<UiNode, PageLiftSent>();
+    for (const sent of this.pageLifts.values()) {
+      lifted.set(sent.node, sent);
+    }
+    for (const [node] of changes.frame.entries()) {
+      // The lifted node's own changes are its motion's, which the page plays.
+      for (let at = node.parent; at !== null; at = at.parent) {
+        const sent = lifted.get(at);
+        if (sent !== undefined) {
+          sent.stale = true;
+          break;
+        }
+      }
+    }
+  }
+
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
     this.leaveGoneLayers(layout, false);
     this.leaveGoneSurfaces(layout);
@@ -3971,6 +4204,7 @@ export class Canvas2DRenderer implements UiRenderer {
     this.followUnwalkedLayers(layout);
     this.orderLayers(layout);
     this.settleLeftLayers(layout);
+    this.leaveGonePageLifts(layout);
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
@@ -7077,4 +7311,59 @@ function backgroundUnder(node: UiNode): PaintState['backgroundColor'] {
     }
   }
   return undefined;
+}
+
+/** What was last sent of a node lifted to the page; see \`Canvas2DRenderer.liftToPage\`. */
+interface PageLiftSent {
+  readonly node: UiNode;
+  /** The update as sent, less its picture. */
+  key: string;
+  /** Its subtree changed since its picture was drawn. */
+  stale: boolean;
+  /** The device scale its picture was drawn at. */
+  scaleX: number;
+  scaleY: number;
+  /** Its fill, when it is sent as one rather than as a picture. */
+  color: string | undefined;
+}
+
+/** Layout pixels drawn past a lift's extent on each side, for its antialiased edges. */
+const LIFT_SPARE = 1;
+/** The most device pixels a lift's picture may have: past it (a scrim drawn whole), it stays on the canvas. */
+const MAX_LIFT_PIXELS = 4096 * 4096;
+
+const pageLiftIds = new WeakMap<UiNode, string>();
+let pageLiftCount = 0;
+
+function pageLiftId(node: UiNode): string {
+  let id = pageLiftIds.get(node);
+  if (id === undefined) {
+    id = `gesso-lift-${++pageLiftCount}`;
+    pageLiftIds.set(node, id);
+  }
+  return id;
+}
+
+/**
+ * A node that paints one flat colour over its box and nothing else (a
+ * scrim), as CSS: the page fills it rather than taking a picture of it.
+ */
+function liftFill(node: UiNode, paint: PaintState): string | undefined {
+  if (
+    node.firstChild !== null ||
+    paint.backgroundColor === undefined ||
+    paint.backgroundGradient !== undefined ||
+    paint.image !== undefined ||
+    paint.video !== undefined ||
+    paint.text !== undefined ||
+    paint.boxShadows.length > 0 ||
+    paint.borderWidth > 0 ||
+    paint.backdropBlur > 0 ||
+    !borderRadiusIsZero(paint.borderRadius) ||
+    node.decorations !== null ||
+    node.type === UiNodeType.Paint
+  ) {
+    return undefined;
+  }
+  return colorToCss(paint.backgroundColor);
 }

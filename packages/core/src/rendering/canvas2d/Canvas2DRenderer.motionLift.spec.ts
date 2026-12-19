@@ -1,0 +1,210 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DirtyFlags } from '../../graph/DirtyFlags';
+import { UiGraph } from '../../graph/UiGraph';
+import { UiNodeType } from '../../graph/UiNodeType';
+import type { UiNode } from '../../graph/UiNode';
+import { LayoutEngine } from '../../layout/LayoutEngine';
+import { Constraints } from '../../layout/LayoutTypes';
+import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
+import { UiFrame } from '../../scheduler/UiFrame';
+import { setMotionLift, type MotionLift } from '../MotionLift';
+import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
+import { Canvas2DRenderer } from './Canvas2DRenderer';
+import { CanvasSurface } from './CanvasSurface';
+
+const LIFT: MotionLift = {
+  pivotX: 50,
+  pivotY: 25,
+  layers: [
+    {
+      opacity: {
+        kind: 'tween',
+        startedAt: 1000,
+        delay: 0,
+        from: 0,
+        to: 1,
+        duration: 150,
+        easing: 'linear',
+        repeat: false
+      },
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotate: 0
+    }
+  ]
+};
+
+/**
+ * A node whose motion the page plays (\`setMotionLift\`): drawn once at
+ * rest into a picture sent with its motion, and left off the canvas until
+ * it is put back.
+ */
+describe('a node lifted to the page', () => {
+  let graph: UiGraph;
+  let engine: LayoutEngine;
+  let renderer: Canvas2DRenderer;
+  let main: RecordingCanvasContext;
+  let pictures: RecordingCanvasContext[];
+  let root: UiNode;
+  let panel: UiNode;
+  let label: UiNode;
+  let frameId: number;
+  const constraints = Constraints.tight(400, 300);
+
+  beforeEach(() => {
+    pictures = [];
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        private readonly context = new RecordingCanvasContext({ transform: true });
+        constructor(
+          public width: number,
+          public height: number
+        ) {
+          Object.assign(this.context, { canvas: this, filter: 'none' });
+          pictures.push(this.context);
+        }
+        getContext(): RecordingCanvasContext {
+          return this.context;
+        }
+        transferToImageBitmap(): object {
+          return { width: this.width, height: this.height };
+        }
+      }
+    );
+    graph = new UiGraph();
+    engine = new LayoutEngine(new CharacterCountTextMeasurer());
+    graph.setNodeRemovedListener((node, parent) => engine.detachNode(node, parent));
+    main = new RecordingCanvasContext({ transform: true });
+    const surface = new CanvasSurface(new FakeCanvasHost(main));
+    surface.setLogicalSize(400, 300, 2);
+    renderer = new Canvas2DRenderer({ surface, textCache: false, scrollLayers: true, liveDisplayLists: false });
+    frameId = 1;
+    root = graph.createNode('app', UiNodeType.Box);
+    panel = graph.createNode('panel', UiNodeType.Box);
+    panel.setProperty('position', 'absolute');
+    panel.setProperty('left', 50);
+    panel.setProperty('top', 40);
+    panel.setProperty('width', 100);
+    panel.setProperty('height', 50);
+    panel.setProperty('backgroundColor', '#123456');
+    label = graph.createNode('label', UiNodeType.Box);
+    label.setProperty('width', 20);
+    label.setProperty('height', 10);
+    label.setProperty('backgroundColor', '#abcdef');
+    graph.appendChild(panel, label);
+    graph.appendChild(root, panel);
+    engine.layout(root, constraints);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function frame(): void {
+    const dirty = new Map<UiNode, DirtyFlags>();
+    for (const node of graph.getDirtyNodes().take()) {
+      dirty.set(node, node.dirtyFlags);
+      node.dirtyFlags = DirtyFlags.None;
+    }
+    const collected = new UiFrame(frameId++, 0, dirty);
+    engine.layoutForFrame(collected, constraints, root);
+    renderer.render(root, {
+      layout: engine,
+      text: new CharacterCountTextMeasurer(),
+      now: Number.MAX_SAFE_INTEGER,
+      changes: { frame: collected, geometryVersion: engine.geometryVersion, moved: engine.takeMoves() }
+    });
+  }
+
+  const filled = (context: RecordingCanvasContext, colour: string): boolean =>
+    context.calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase().includes(colour));
+
+  it('is sent as a picture drawn at rest, with its place and motion, and not drawn on the canvas', () => {
+    panel.setProperty('opacity', 0.2);
+    panel.setProperty('transform', {
+      x: 50,
+      y: 25,
+      translateX: 0,
+      translateY: 4,
+      scaleX: 0.96,
+      scaleY: 0.96,
+      rotation: 0
+    });
+    setMotionLift(panel, LIFT);
+    main.calls.length = 0;
+    frame();
+    const update = renderer.takeSurfaceUpdate!(engine)!;
+    expect(update.lifts).toHaveLength(1);
+    const [lift] = update.lifts!;
+    expect(lift).toMatchObject({
+      base: { a: 1, d: 1, e: 0, f: 0 },
+      opacity: 1,
+      box: { x: 50, y: 40, width: 100, height: 50 },
+      motion: LIFT
+    });
+    expect(lift!.extent.x).toBeLessThanOrEqual(50);
+    expect(lift!.extent.width).toBeGreaterThanOrEqual(100);
+    expect(update.transfer).toContain(lift!.bitmap);
+    expect(update.liftOrder).toEqual([lift!.id]);
+    expect(filled(main, '#123456')).toBe(false);
+    const picture = pictures.find(each => filled(each, '#123456'))!;
+    expect(picture).toBeDefined();
+    // At rest: neither its fade nor its move is in the picture.
+    expect(picture.calls.some(call => call.name === 'set:globalAlpha' && call.args[0] !== 1)).toBe(false);
+  });
+
+  it('sends nothing more while nothing in it changes, and a new picture once something does', () => {
+    setMotionLift(panel, LIFT);
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    graph.markDirty(panel, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.lifts).toBeUndefined();
+    label.setProperty('backgroundColor', '#fedcba');
+    graph.markDirty(label, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.lifts![0]!.bitmap).toBeDefined();
+  });
+
+  it('is drawn on the canvas again, and let go of on the page, once it is put back', () => {
+    setMotionLift(panel, LIFT);
+    frame();
+    const id = renderer.takeSurfaceUpdate!(engine)!.lifts![0]!.id;
+    setMotionLift(panel, null);
+    graph.markDirty(panel, DirtyFlags.Paint);
+    main.calls.length = 0;
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.liftsGone).toEqual([id]);
+    expect(filled(main, '#123456')).toBe(true);
+  });
+
+  it('is sent as a fill when it paints one colour and nothing else', () => {
+    graph.detachNode(label);
+    engine.layout(root, constraints);
+    setMotionLift(panel, LIFT);
+    frame();
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.bitmap).toBeUndefined();
+    expect(lift!.color).toBe('#123456');
+  });
+
+  it('stays on the canvas where a clip cuts it', () => {
+    const frameBox = graph.createNode('frame', UiNodeType.Box);
+    frameBox.setProperty('width', 80);
+    frameBox.setProperty('height', 80);
+    frameBox.setProperty('overflow', 'hidden');
+    graph.detachNode(panel);
+    graph.appendChild(frameBox, panel);
+    graph.appendChild(root, frameBox);
+    engine.layout(root, constraints);
+    setMotionLift(panel, LIFT);
+    main.calls.length = 0;
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.lifts).toBeUndefined();
+    expect(filled(main, '#123456')).toBe(true);
+  });
+});

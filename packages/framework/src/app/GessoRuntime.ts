@@ -169,6 +169,7 @@ import { FontService, type FontFamilyDeclaration } from './FontService';
 import { TextService } from './TextService';
 import { AnimationService } from './AnimationService';
 import { FrameService } from './FrameService';
+import { MotionLifts } from '../surfaces/MotionLifts';
 import { IslandService } from '../islands/IslandService';
 import type { IslandShellMessage, IslandUpdate } from '../islands/IslandProtocol';
 import { InspectionService } from './InspectionService';
@@ -589,6 +590,8 @@ export class GessoRuntime {
   private readonly scrollSurfaces = new ScrollSurfaces(surfaces, node =>
     this.graph.markDirty(node, DirtyFlags.Transform)
   );
+  /** Overlays moving on the page's frame rather than this thread's; see \`MotionLifts\`. */
+  private readonly motionLifts = new MotionLifts(node => this.graph.markDirty(node, DirtyFlags.Paint));
   /** Brings a container with a `scrollSnapType` to rest on a snap point; see `ScrollSnapper`. */
   private readonly scrollSnapper: ScrollSnapper;
   /** What `ScrollService.keepInPlace` holds where it is on screen (see `settleLayout`). */
@@ -3113,6 +3116,7 @@ export class GessoRuntime {
   dispose(): void {
     this.disposed = true;
     this.scrollSurfaces.dispose();
+    this.motionLifts.dispose();
     this.routerTitle?.unsubscribe();
     this.routerTitle = null;
     this.findBar?.unsubscribe();
@@ -5220,6 +5224,15 @@ export class GessoRuntime {
     // scroll listener writes on each one.
     // Taken with every frame drawn, so what is here is what moved
     // since the last one: see `LayoutMoves`. Holds read it too.
+    // Before the changes are taken: a node lifted or put back is repainted on this frame.
+    if (this.surfaceListener !== null && this.renderer.takeSurfaceUpdate !== undefined) {
+      this.motionLifts.sync(
+        this.services.get(IslandService).overlayLayers(),
+        this.animations,
+        this.engine,
+        time => time + timeOrigin()
+      );
+    }
     const moved = this.engine.takeMoves();
     const changes: RenderChanges = {
       frame: withPending(frame, this.graph.getDirtyNodes()),

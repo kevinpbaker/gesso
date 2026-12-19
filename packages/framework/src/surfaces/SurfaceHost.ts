@@ -1,3 +1,4 @@
+import { LiftCanvas } from './LiftCanvas';
 import { replayDisplayList, type DisplayOp, type SurfaceBoxUpdate, type SurfaceClip } from 'gesso-core';
 
 import type {
@@ -42,6 +43,8 @@ export class SurfaceHost {
    * content without waiting on a tile.
    */
   private readonly listCanvas: HTMLCanvasElement;
+  /** What is lifted off the worker's canvas while it moves, drawn over it; see \`LiftCanvas\`. */
+  private readonly liftCanvas: LiftCanvas;
   private readonly lists: CanvasRenderingContext2D | null;
   /** Each surface's display list, as last sent. */
   private readonly listOps = new Map<string, readonly DisplayOp[]>();
@@ -93,6 +96,7 @@ export class SurfaceHost {
     this.listCanvas.setAttribute('aria-hidden', 'true');
     host.insertBefore(this.listCanvas, canvas);
     this.lists = this.listCanvas.getContext('2d');
+    this.liftCanvas = new LiftCanvas(host, canvas);
     this.gl = this.glCanvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
@@ -202,6 +206,7 @@ export class SurfaceHost {
     }
     this.hover.apply(update.hovers ?? []);
     this.hover.ack(update.inputSeq, listed, this.drawsHover);
+    this.liftCanvas.apply(update.lifts, update.liftsGone, update.liftOrder);
     this.uploads.endUpdate();
     this.requestDraw();
   }
@@ -459,6 +464,7 @@ export class SurfaceHost {
     }
     this.glCanvas.remove();
     this.listCanvas.remove();
+    this.liftCanvas.dispose();
   }
 
   // -------------------------------------------------------------------------

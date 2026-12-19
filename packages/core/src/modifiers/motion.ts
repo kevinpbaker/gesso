@@ -93,6 +93,18 @@ class MotionComposer {
     this.layers.set(key, { state: MOTION_REST, host, cells });
   }
 
+  /** Whether any channel of any layer is being driven. */
+  running(driver: MotionDriver): boolean {
+    for (const { cells } of this.layers.values()) {
+      for (const channel of MOTION_CHANNELS) {
+        if (driver.animationFor(cells[channel]) !== undefined) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /** Every layer as the page would play it, or null; see \`describeMotion\`. */
   describe(driver: MotionDriver, toWallClock: (time: number) => number): MotionLift | null {
     const layers: MotionLiftLayer[] = [];
@@ -222,6 +234,11 @@ const LIFT_CHANNELS = ['opacity', 'x', 'y', 'scaleX', 'scaleY', 'rotate'] as con
 export interface MotionDriver {
   animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
   clockFor<T>(cell: AnimatedCell<T>): UiClock | undefined;
+}
+
+/** Whether anything of a node's \`motion\` or \`sharedElement\` layers is moving, described or not. */
+export function motionRunning(node: UiNode, driver: MotionDriver): boolean {
+  return composers.get(node)?.running(driver) ?? false;
 }
 
 /**

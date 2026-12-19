@@ -109,8 +109,10 @@ export {
   motionLiftOf,
   setMotionLift,
   type MotionLift,
+  type LiftRect,
   type MotionLiftChannel,
-  type MotionLiftLayer
+  type MotionLiftLayer,
+  type SurfaceLiftUpdate
 } from './MotionLift';
 export { compareKeys, paintKey, type PaintOrderSource } from './paintOrder';
 export {

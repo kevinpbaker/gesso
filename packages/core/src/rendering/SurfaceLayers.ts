@@ -1,3 +1,4 @@
+import type { SurfaceLiftUpdate } from './MotionLift';
 import type { UiNode } from '../graph/UiNode';
 import type { SurfaceListUpdate } from './canvas2d/DisplayList';
 import type { SurfaceHoverUpdate } from './canvas2d/SurfaceHover';
@@ -172,6 +173,16 @@ export interface SurfaceFrameUpdate {
    * goes to the top one under the pointer. Absent when it did not change.
    */
   order?: string[];
+  /**
+   * Nodes lifted to the page while their transform and opacity move
+   * (\`setMotionLift\`), new or changed: the page draws them over the
+   * canvas, in \`liftOrder\`, and plays their motion on its own frame.
+   */
+  lifts?: SurfaceLiftUpdate[];
+  /** Lifted nodes the canvas draws again, from this frame on: the page drops them. */
+  liftsGone?: string[];
+  /** Every lifted node in the order it is painted, bottom first, when that changed. */
+  liftOrder?: string[];
 }
 
 const ownIds = new WeakMap<UiNode, string>();
