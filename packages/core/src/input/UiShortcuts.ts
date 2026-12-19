@@ -477,7 +477,7 @@ function matchesPrefix(steps: readonly UiShortcutStep[], sequence: readonly UiSh
 }
 
 function sameStep(want: UiShortcutStep, got: UiShortcutStep): boolean {
-  if (want.key !== got.key && !shiftedDigit(want, got) && !shiftedSymbol(want, got)) {
+  if (want.key !== got.key && !shiftedDigit(want, got) && !shiftedSymbol(want, got) && !optionKey(want, got)) {
     return false;
   }
   if (isSymbol(want.key)) {
@@ -509,6 +509,23 @@ function sameStep(want: UiShortcutStep, got: UiShortcutStep): boolean {
  */
 function shiftedDigit(want: UiShortcutStep, got: UiShortcutStep): boolean {
   return want.shift && got.shift && /^[0-9]$/.test(want.key) && got.code === `Digit${want.key}`;
+}
+
+/**
+ * A letter or digit written with Alt, pressed on a Mac: there Option
+ * types a character of its own (`⌥1` types `¡`, `⌥A` types `å`), so the
+ * character cannot say; the physical key can. Only when the press typed
+ * no plain letter or digit: where Alt types the key's own character
+ * (Linux, Windows), that character says which key it was.
+ */
+function optionKey(want: UiShortcutStep, got: UiShortcutStep): boolean {
+  if (!want.alt || !got.alt || got.code === undefined || /^[a-z0-9]$/.test(got.key)) {
+    return false;
+  }
+  if (/^[0-9]$/.test(want.key)) {
+    return got.code === `Digit${want.key}`;
+  }
+  return /^[a-z]$/.test(want.key) && got.code === `Key${want.key.toUpperCase()}`;
 }
 
 /**

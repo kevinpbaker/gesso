@@ -92,6 +92,30 @@ describe('UiShortcutRegistry', () => {
     expect(registry.handleKey('l', mods({ shift: true }), null)).toBe(false);
   });
 
+  it('matches a letter or digit written with Alt on the key, where Option types a character of its own', () => {
+    const registry = new UiShortcutRegistry();
+    const big = vi.fn();
+    const align = vi.fn();
+    const space = vi.fn();
+    registry.register({ keys: 'Alt+1', label: 'Draw big at the first size', run: big });
+    registry.register({ keys: 'Alt+A', label: 'Align left', run: align });
+    registry.register({ keys: 'Alt+Shift+H', label: 'Space evenly across', run: space });
+
+    // A Mac: Option types ¡, å and Ó.
+    expect(registry.handleKey('¡', mods({ alt: true }), null, 'Digit1')).toBe(true);
+    expect(registry.handleKey('å', mods({ alt: true }), null, 'KeyA')).toBe(true);
+    expect(registry.handleKey('Ó', mods({ alt: true, shift: true }), null, 'KeyH')).toBe(true);
+    // Linux and Windows: Alt types the key's own character.
+    expect(registry.handleKey('1', mods({ alt: true }), null, 'Digit1')).toBe(true);
+    expect(registry.handleKey('a', mods({ alt: true }), null, 'KeyA')).toBe(true);
+    expect([big.mock.calls.length, align.mock.calls.length, space.mock.calls.length]).toEqual([2, 2, 1]);
+
+    // Not without Alt, nor a plain letter typed on another key: on a French keyboard A is where Q is.
+    expect(registry.handleKey('¡', mods(), null, 'Digit1')).toBe(false);
+    expect(registry.handleKey('q', mods({ alt: true }), null, 'KeyA')).toBe(false);
+    expect([big.mock.calls.length, align.mock.calls.length]).toEqual([2, 2]);
+  });
+
   it('matches a digit written with Shift on the key, whatever it types', () => {
     // Shift+1 types `!` on a US keyboard, so a shortcut written as a
     // design tool writes its "zoom to fit" never matched a real press.
