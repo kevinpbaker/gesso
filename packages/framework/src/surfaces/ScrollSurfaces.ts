@@ -95,9 +95,10 @@ export class ScrollSurfaces {
 
   /**
    * The boxes with \`surface: true\` that this thread scrolls after all:
-   * those a scroll box, a text field, a sticky box or a wheel listener is
-   * in (or is), which the page, taking every wheel over the box and
-   * moving its content whole, would break; and those in the content of a
+   * those a scroll box or a text field with room to scroll, a wheel
+   * listener (each where a pointer can land) or a sticky box is in (or
+   * is), which the page, taking every wheel over the box and moving its
+   * content whole, would break; and those in the content of a
    * surface that names itself (a board), which a surface cannot open in.
    */
   private keptHere(layout: ScrollSurfaceLayout, wheelListeners: Iterable<UiNode>): Set<UiNode> {
@@ -109,17 +110,30 @@ export class ScrollSurfaces {
         }
       }
     };
+    // What takes a wheel of its own: one that has somewhere to scroll, under no \`pointerEvents: 'none'\` (a
+    // picture of a screen, with its lists and fields in it, takes none).
+    const wheels = (node: UiNode): boolean => reachable(node) && overflows(layout.recordFor(node));
     for (const node of layout.scrollContainers()) {
-      keep(node.parent);
+      if (wheels(node)) {
+        keep(node.parent);
+      }
       if (node.properties.get('surface') === true && inNamedSurface(node)) {
         kept.add(node);
       }
     }
-    for (const nodes of [layout.textScrollContainers?.() ?? [], layout.stickyBoxes?.() ?? [], wheelListeners]) {
-      for (const node of nodes) {
-        if (layout.recordFor(node) !== undefined) {
-          keep(node);
-        }
+    for (const node of layout.textScrollContainers?.() ?? []) {
+      if (wheels(node)) {
+        keep(node);
+      }
+    }
+    for (const node of wheelListeners) {
+      if (layout.recordFor(node) !== undefined && reachable(node)) {
+        keep(node);
+      }
+    }
+    for (const node of layout.stickyBoxes?.() ?? []) {
+      if (layout.recordFor(node) !== undefined) {
+        keep(node);
       }
     }
     return kept;
@@ -167,6 +181,22 @@ export class ScrollSurfaces {
     synced.configured = key;
     synced.view.configure({ gestures: 'camera', minScale: 1, maxScale: 1, dots: null, axis, bounds, scrollbars });
   }
+}
+
+/** Whether a pointer can land in a box: its nearest \`pointerEvents\`, its own or an ancestor's, is not 'none'. */
+function reachable(node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    const value = at.properties.get('pointerEvents');
+    if (value === 'none' || value === 'auto') {
+      return value === 'auto';
+    }
+  }
+  return true;
+}
+
+/** Whether a laid-out box has room to scroll either way. */
+function overflows(record: LayoutRecord | undefined): boolean {
+  return record !== undefined && (scrollBounds(record, 'x').max > 0 || scrollBounds(record, 'y').max > 0);
 }
 
 /** Whether a box is in the content of a surface with an id of its own, as a board's. */

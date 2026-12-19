@@ -1944,6 +1944,7 @@ interface IslandGeometrySource {
     readonly clips: boolean;
     readonly lifted: boolean;
     readonly scrollable: boolean;
+    readonly paintOrder?: readonly UiNode[] | null;
   } | undefined;
   screenBox(node: UiNode): IslandRect;
   allStickyNodes(): ReadonlySet<UiNode>;

@@ -210,6 +210,19 @@ describe('a scroll container that is a surface', () => {
     expect(renderer.takeSurfaceUpdate!(engine)!.order).toEqual(['second', 'list']);
   });
 
+  it('puts a surface raised by zIndex over the one painted after it in the tree', () => {
+    const second = graph.createNode('second', UiNodeType.ScrollView);
+    second.setProperty('width', 400);
+    second.setProperty('height', 100);
+    second.setProperty('surface', 'second');
+    list.setProperty('height', 200);
+    list.setProperty('zIndex', 1);
+    graph.appendChild(root, second);
+    engine.layout(root, constraints);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.order).toEqual(['second', 'list']);
+  });
+
   it('lets go of a surface of its own once it is not allowed one', () => {
     list.setProperty('surface', true);
     allowOwnSurface(list, true);

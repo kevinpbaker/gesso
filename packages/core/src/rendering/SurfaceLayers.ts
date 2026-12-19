@@ -59,39 +59,6 @@ export function clipsThatCut(
 }
 
 /**
- * The order the surfaces are painted in, from the one before and the
- * surfaces a frame's walk opened, in the order it opened them. A walk
- * that drew only part of the frame opens only some: they take the places
- * they held among themselves, in their new order, and those it did not
- * open keep theirs. A surface new to the order goes just under the next
- * one the walk opened, or on top.
- */
-export function mergeSurfaceOrder(previous: readonly string[], walked: readonly string[]): string[] {
-  const seen = new Set(walked);
-  const slots: number[] = [];
-  previous.forEach((id, at) => {
-    if (seen.has(id)) {
-      slots.push(at);
-    }
-  });
-  const merged = [...previous];
-  const known = walked.filter(id => previous.includes(id));
-  slots.forEach((slot, at) => {
-    merged[slot] = known[at]!;
-  });
-  // A new one goes just under the next one the walk opened after it, or on top when none follows it.
-  for (let at = walked.length - 1; at >= 0; at--) {
-    const id = walked[at]!;
-    if (previous.includes(id)) {
-      continue;
-    }
-    const next = walked.slice(at + 1).find(other => merged.includes(other));
-    merged.splice(next === undefined ? merged.length : merged.indexOf(next), 0, id);
-  }
-  return merged;
-}
-
-/**
  * One layer: where its pixels lie in its surface's units, and the pixels
  * themselves when they changed. `hidden` while the canvas draws it
  * directly instead (zoomed past what can be kept).
@@ -201,7 +168,7 @@ export interface SurfaceFrameUpdate {
   gone?: string[];
   /**
    * Every surface in the order it is painted, bottom first, when that
-   * changed (\`mergeSurfaceOrder\`): the page draws them in it, and a wheel
+   * changed (by \`paintKey\`): the page draws them in it, and a wheel
    * goes to the top one under the pointer. Absent when it did not change.
    */
   order?: string[];

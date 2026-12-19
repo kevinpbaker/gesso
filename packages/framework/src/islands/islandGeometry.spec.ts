@@ -270,6 +270,8 @@ describe('coversSparing', () => {
     const pageLayer = node('page-layer', VIEWPORT, [page], { props: { hitTestable: false } });
     const dialog = node('dialog', rect(200, 200, 300, 200));
     const dialogLayer = node('dialog-layer', VIEWPORT, [dialog], { props: { hitTestable: false } });
+    // Painted in this order: the board, the page's layer, the dialog's.
+    node('app', VIEWPORT, [board, pageLayer, dialogLayer]);
     const surfaces = new Map([
       ['board', as(board)],
       ['list', as(list)]
@@ -278,6 +280,22 @@ describe('coversSparing', () => {
       // The page covers the board, not the list on it; the dialog over the page covers both.
       { ...rect(50, 50, 700, 500), spares: ['list'] },
       rect(200, 200, 300, 200)
+    ]);
+  });
+
+  it('goes by where the layers are painted, not the order they were marked in', () => {
+    const list = node('list', rect(100, 100, 600, 400));
+    const pageLayer = node('page-layer', VIEWPORT, [node('page', rect(50, 50, 700, 500), [list])], {
+      props: { hitTestable: false }
+    });
+    const dialogLayer = node('dialog-layer', VIEWPORT, [node('dialog', rect(200, 200, 300, 200))], {
+      props: { hitTestable: false }
+    });
+    node('app', VIEWPORT, [pageLayer, dialogLayer]);
+    // The page's layer marked after the dialog's (mounted again): the dialog is still painted over it.
+    expect(coversSparing(source(), VIEWPORT, [as(dialogLayer), as(pageLayer)], new Map([['list', as(list)]]))).toEqual([
+      rect(200, 200, 300, 200),
+      { ...rect(50, 50, 700, 500), spares: ['list'] }
     ]);
   });
 });

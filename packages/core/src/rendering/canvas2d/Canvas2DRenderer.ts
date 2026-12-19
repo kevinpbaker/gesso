@@ -2,6 +2,7 @@ import { UiNodeType } from '../../graph/UiNodeType';
 import { snapBorderWidth, snapBox, snapsUnder, type SnapBox } from '../PixelSnap';
 import { snapScroll } from '../ScrollSnap';
 import { clipBorder, overflowClip, type OverflowClip } from '../OverflowClip';
+import { compareKeys, paintKey } from '../paintOrder';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
@@ -94,7 +95,6 @@ import {
 import type { UiKeptPicture } from '../UiKeptPicture';
 import {
   clipsThatCut,
-  mergeSurfaceOrder,
   surfaceIdOf,
   type SurfaceClip,
   type SurfaceFrameUpdate,
@@ -3967,7 +3967,7 @@ export class Canvas2DRenderer implements UiRenderer {
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
     this.leaveGoneLayers(layout, false);
     this.leaveGoneSurfaces(layout);
-    this.sendSurfaceOrder();
+    this.sendSurfaceOrder(layout);
     this.followUnwalkedLayers(layout);
     this.orderLayers(layout);
     this.settleLeftLayers(layout);
@@ -3976,14 +3976,32 @@ export class Canvas2DRenderer implements UiRenderer {
     return update;
   }
 
-  /** The order the surfaces are painted in, to the page when this frame's walk changed it. */
-  private sendSurfaceOrder(): void {
-    const walked = [...this.surfacesWalked].filter(id => this.surfaceContents.has(id));
+  /**
+   * The order the surfaces are painted in, to the page when it changed: by
+   * where each box is painted in the tree (\`paintKey\`), worked out again
+   * on a frame that opened one, which a box moved or raised is.
+   */
+  private sendSurfaceOrder(layout: LayoutReader): void {
+    if (this.surfacesWalked.size === 0 && this.surfaceOrder.every(id => this.surfaceContents.has(id))) {
+      return;
+    }
     this.surfacesWalked.clear();
-    const order = mergeSurfaceOrder(
-      this.surfaceOrder.filter(id => this.surfaceContents.has(id)),
-      walked
-    );
+    const owners = [...this.surfaceContents].map(([id, content]) => ({ id, node: content.owner }));
+    let root = owners[0]?.node ?? null;
+    while (root?.parent != null) {
+      root = root.parent;
+    }
+    const indexes = new Map<UiNode, Map<UiNode, number>>();
+    const keyed = owners.map(owner => ({
+      id: owner.id,
+      key: root === null ? null : owner.node === root ? [] : paintKey(owner.node, root, layout, indexes)
+    }));
+    // Array sort is stable: one whose key is unknown (a box of no root's) stays last, in the order it came.
+    const order = keyed
+      .sort((a, b) =>
+        a.key === null || b.key === null ? Number(a.key === null) - Number(b.key === null) : compareKeys(a.key, b.key)
+      )
+      .map(each => each.id);
     if (order.length !== this.surfaceOrder.length || order.some((id, at) => id !== this.surfaceOrder[at])) {
       this.surfaceOrder = order;
       this.pendingSurfaces().order = order;
@@ -6520,65 +6538,6 @@ function clipAbove(
     width: Math.max(0, rect.right - rect.left),
     height: Math.max(0, rect.bottom - rect.top)
   };
-}
-
-/**
- * Where a node is painted under the content, as the place of each box
- * on the way down among the children its parent paints (\`paintOrder\`
- * where \`zIndex\` reordered them, fragments opened): compared in turn,
- * the lower key is painted first. Null when the node is not under it.
- * \`indexes\` keeps each parent's children's places for the next node.
- */
-function paintKey(
-  node: UiNode,
-  content: UiNode,
-  layout: RenderContext['layout'],
-  indexes: Map<UiNode, Map<UiNode, number>>
-): number[] | null {
-  const key: number[] = [];
-  let child = node;
-  for (let at = node.parent; at !== null; at = at.parent) {
-    if (at.type === UiNodeType.Fragment && at !== content) {
-      continue;
-    }
-    let index = indexes.get(at);
-    if (index === undefined) {
-      index = new Map();
-      const order = layout.recordFor(at)?.paintOrder;
-      if (order != null) {
-        for (const [place, painted] of order.entries()) {
-          index.set(painted, place);
-        }
-      } else {
-        const open = (parent: UiNode): void => {
-          for (let next = parent.firstChild; next !== null; next = next.nextSibling) {
-            if (next.type === UiNodeType.Fragment) {
-              open(next);
-            } else {
-              index!.set(next, index!.size);
-            }
-          }
-        };
-        open(at);
-      }
-      indexes.set(at, index);
-    }
-    key.push(index.get(child) ?? 0);
-    if (at === content) {
-      return key.reverse();
-    }
-    child = at;
-  }
-  return null;
-}
-
-function compareKeys(a: readonly number[], b: readonly number[]): number {
-  for (let i = 0; i < a.length && i < b.length; i++) {
-    if (a[i] !== b[i]) {
-      return a[i]! - b[i]!;
-    }
-  }
-  return a.length - b.length;
 }
 
 /** Whether a node fills its box: a background, an image, a shadow, text, drawing of its own. */

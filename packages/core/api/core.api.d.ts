@@ -4427,6 +4427,13 @@ declare function tabularFamilyName(family: string): string;
 declare function fontStackFor(family: string, tabular?: boolean): string;
 declare function bumpFontStack(family: string): void;
 declare function clearFontStacks(): void;
+interface PaintOrderSource {
+  recordFor(node: UiNode): {
+    readonly paintOrder?: readonly UiNode[] | null;
+  } | undefined;
+}
+declare function paintKey(node: UiNode, content: UiNode, layout: PaintOrderSource, indexes: Map<UiNode, Map<UiNode, number>>): number[] | null;
+declare function compareKeys(a: readonly number[], b: readonly number[]): number;
 interface ChildLayout {
   recordFor(node: UiNode): LayoutRecord | undefined;
   readonly flowVersion?: number;
@@ -5082,6 +5089,7 @@ export {
   commandForKey,
   CommandKind,
   CommonProps,
+  compareKeys,
   comparePositions,
   ComponentLikeElement,
   ComponentResolver,
@@ -5378,7 +5386,9 @@ export {
   Paint,
   PaintBoxShadow,
   PaintElementProps,
+  paintKey,
   PaintOp,
+  PaintOrderSource,
   PaintPictureCache,
   paintPictures,
   PaintProps,
@@ -5917,7 +5927,6 @@ import {
   linear,
   linearGradient,
   MAX_GRADIENT_STOPS,
-  mergeSurfaceOrder,
   minmax,
   MinMaxTrack,
   MovedFrom,
@@ -6206,6 +6215,7 @@ import {
   commandForKey,
   CommandKind,
   CommonProps,
+  compareKeys,
   comparePositions,
   ComponentLikeElement,
   ComponentResolver,
@@ -6502,7 +6512,9 @@ import {
   Paint,
   PaintBoxShadow,
   PaintElementProps,
+  paintKey,
   PaintOp,
+  PaintOrderSource,
   PaintPictureCache,
   paintPictures,
   PaintProps,
@@ -7030,6 +7042,7 @@ export {
   Column,
   commandForKey,
   CommandKind,
+  compareKeys,
   comparePositions,
   computeObjectFitRect,
   Constraints,
@@ -7267,7 +7280,6 @@ export {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
-  mergeSurfaceOrder,
   minmax,
   motion,
   MOTION_CHANNELS,
@@ -7303,6 +7315,7 @@ export {
   overrideSources,
   pageScrollByDefault,
   Paint,
+  paintKey,
   PaintPictureCache,
   paintPictures,
   PaintRecorder,
@@ -7646,6 +7659,7 @@ export {
   type PaintMaskMode,
   type PaintMatrix,
   type PaintOp,
+  type PaintOrderSource,
   type PaintPixels,
   type PaintProps,
   type PaintRecording,
@@ -10507,7 +10521,6 @@ declare function clipsThatCut(box: {
   readonly width: number;
   readonly height: number;
 }, clips: readonly SurfaceClip[]): SurfaceClip[];
-declare function mergeSurfaceOrder(previous: readonly string[], walked: readonly string[]): string[];
 interface SurfaceLayerUpdate {
   readonly id: number;
   readonly surface: string;
@@ -10810,7 +10823,6 @@ export {
   linear,
   linearGradient,
   MAX_GRADIENT_STOPS,
-  mergeSurfaceOrder,
   minmax,
   MinMaxTrack,
   MovedFrom,

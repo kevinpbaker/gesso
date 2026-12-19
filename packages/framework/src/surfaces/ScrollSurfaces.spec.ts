@@ -183,6 +183,22 @@ describe('pageScroll where the page cannot scroll it', () => {
     ).toBe(false);
   });
 
+  it('is, with a scroll box in it that a pointer cannot reach, as in a picture of a screen', () => {
+    expect(
+      isSurface(
+        ...rows(),
+        Box(
+          { width: 800, height: 100, pointerEvents: 'none' },
+          ScrollView({ width: 800, height: 100 }, Box({ width: 800, height: 3000 }))
+        )
+      )
+    ).toBe(true);
+  });
+
+  it('is, with a scroll box in it that has nowhere to scroll', () => {
+    expect(isSurface(...rows(), ScrollView({ width: 800, height: 100 }, Box({ width: 800, height: 50 })))).toBe(true);
+  });
+
   it('is not, with a box in it that hears the wheel itself', () => {
     expect(isSurface(...rows(), Box({ width: 800, height: 100, onWheel: () => {} }))).toBe(false);
   });

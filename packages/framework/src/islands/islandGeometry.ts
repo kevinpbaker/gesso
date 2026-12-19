@@ -1,4 +1,4 @@
-import { pointerEventsOf, UiNodeType, type UiNode } from 'gesso-core';
+import { compareKeys, paintKey, pointerEventsOf, UiNodeType, type UiNode } from 'gesso-core';
 import type { IslandRect } from './IslandProtocol';
 
 /**
@@ -13,6 +13,8 @@ export interface IslandGeometrySource {
         readonly clips: boolean;
         readonly lifted: boolean;
         readonly scrollable: boolean;
+        /** The order \`zIndex\` gave its children, where it reordered them (see \`paintKey\`). */
+        readonly paintOrder?: readonly UiNode[] | null;
       }
     | undefined;
   screenBox(node: UiNode): IslandRect;
@@ -215,18 +217,22 @@ export function coversSparing(
   if (surfaces.size === 0) {
     return overlayCovers(source, viewport, order);
   }
-  const layerOf = new Map<string, number>();
-  for (const [id, node] of surfaces) {
-    for (let up: UiNode | null = node; up !== null; up = up.parent) {
-      const at = order.indexOf(up);
-      if (at !== -1) {
-        layerOf.set(id, at);
-        break;
-      }
-    }
+  // By where each is painted, as the canvas paints them: a surface painted after a layer opens (in it, or
+  // above it) is over the layer's covers, and takes the wheel there.
+  let root: UiNode | null = order[0] ?? null;
+  while (root?.parent != null) {
+    root = root.parent;
   }
-  return order.flatMap((layer, at) => {
-    const spares = [...layerOf].filter(([, of]) => of >= at).map(([id]) => id);
+  const indexes = new Map<UiNode, Map<UiNode, number>>();
+  const keyOf = (node: UiNode): number[] | null =>
+    root === null ? null : node === root ? [] : paintKey(node, root, source, indexes);
+  const surfaceKeys = [...surfaces].map(([id, node]) => ({ id, key: keyOf(node) }));
+  return order.flatMap(layer => {
+    const layerKey = keyOf(layer);
+    const spares =
+      layerKey === null
+        ? []
+        : surfaceKeys.filter(each => each.key !== null && compareKeys(each.key, layerKey) > 0).map(each => each.id);
     const rects = overlayCovers(source, viewport, [layer]);
     return spares.length === 0 ? rects : rects.map(rect => ({ ...rect, spares }));
   });
