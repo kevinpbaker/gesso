@@ -8,7 +8,9 @@ import { LayoutEngine } from '../../layout/LayoutEngine';
 import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
-import { FakeCanvasHost, RecordingCanvasContext, type RecordedCall } from '../RenderTestUtils';
+import { PICTURE_SETTLE_MS, paintPictures } from '../PaintPicture';
+import type { PaintSurface } from '../PaintSurface';
+import { FakeCanvasHost, FakePaintCanvases, RecordingCanvasContext, type RecordedCall } from '../RenderTestUtils';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 import { DisplayListRecorder, replayDisplayList, type DisplayOp } from './DisplayList';
@@ -111,7 +113,7 @@ describe('surfaceLive', () => {
     engine.layout(root, constraints);
   });
 
-  function frame(): void {
+  function frame(now = Number.MAX_SAFE_INTEGER): void {
     const dirty = new Map<UiNode, DirtyFlags>();
     for (const node of graph.getDirtyNodes().take()) {
       dirty.set(node, node.dirtyFlags);
@@ -124,7 +126,7 @@ describe('surfaceLive', () => {
     renderer.render(root, {
       layout: engine,
       text: new CharacterCountTextMeasurer(),
-      now: Number.MAX_SAFE_INTEGER,
+      now,
       changes: { frame: collected, geometryVersion: engine.geometryVersion, moved: engine.takeMoves() }
     });
   }
@@ -641,6 +643,58 @@ describe('surfaceLive', () => {
     graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
     frame();
     expect(renderer.nextRepaint()).toBeDefined();
+  });
+
+  it('paints a tile again once a picture in it, stretched while a new zoom settles, is made at that zoom', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      const drawing = graph.createNode('drawing', UiNodeType.Paint);
+      drawing.setProperty('position', 'absolute');
+      drawing.setProperty('left', 10);
+      drawing.setProperty('top', 60);
+      drawing.setProperty('width', 100);
+      drawing.setProperty('height', 40);
+      drawing.setProperty('paint', {
+        inputs: [],
+        draw(paint: PaintSurface) {
+          paint.rect(0, 0, 100, 40);
+          paint.fillColor('#00ff00');
+          paint.fill();
+        }
+      });
+      const content = graph.getNode('content')!;
+      graph.appendChild(content, drawing);
+      graph.markDirty(content, DirtyFlags.Children);
+      let clock = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      frame(clock);
+      const made = pictures.bitmaps.length;
+      // A new zoom level, the content unchanged: its tiles are painted with the picture made at the zoom before,
+      // stretched, until the zoom has held (\`PICTURE_SETTLE_MS\`).
+      graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+      clock += 10;
+      frame(clock);
+      expect(sent().filter(tile => !tile.live).length).toBeGreaterThan(0);
+      expect(pictures.bitmaps.length).toBe(made);
+      // Nothing changes from here. The frame the picture is made sharp on paints the tiles it is in again: they
+      // are not painted only where content changed. A drawing on a board stayed blurred after a load until
+      // something in it changed (Mockz, 2026-12-19).
+      const due = renderer.nextRepaint();
+      expect(due).toBeDefined();
+      expect(due!).toBeLessThanOrEqual(clock + PICTURE_SETTLE_MS);
+      clock += PICTURE_SETTLE_MS;
+      frame(clock);
+      const again = sent().filter(tile => !tile.live);
+      expect(again.length).toBeGreaterThan(0);
+      expect(pictures.bitmaps.slice(made).some(bitmap => bitmap.width === 400)).toBe(true);
+      // Then none waits.
+      clock += PICTURE_SETTLE_MS;
+      frame(clock);
+      expect(sent().filter(tile => !tile.live)).toEqual([]);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
   });
 
   it('keeps the live tiles while the page moves the camera', () => {

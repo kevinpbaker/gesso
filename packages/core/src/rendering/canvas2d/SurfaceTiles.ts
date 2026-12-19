@@ -67,6 +67,12 @@ export interface SurfaceTile {
    * where they do not overlap (an outline's four edges); null when none.
    */
   dirty: TileRect[] | null;
+  /**
+   * When it is to be painted again because a picture in it was drawn
+   * stretched, its zoom not settled yet (`PICTURE_SETTLE_MS`): by then
+   * the picture is made at the scale it lands at. Unset when it is sharp.
+   */
+  softUntil?: number;
 }
 
 /** Where a surface's content node lies in layout, which its tiles' units start from. */

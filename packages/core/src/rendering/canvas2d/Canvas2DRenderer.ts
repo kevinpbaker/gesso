@@ -54,7 +54,7 @@ import {
   type DecorationShape
 } from '../Decorations';
 import { ScaledImageCache } from '../ScaledImageCache';
-import { paintPictures, pictureScale } from '../PaintPicture';
+import { PICTURE_SETTLE_MS, paintPictures, pictureScale } from '../PaintPicture';
 import type { PaintContext2D } from '../PaintTarget';
 import { PreciseContext } from './PreciseContext';
 import {
@@ -584,6 +584,10 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly floorQuietUntil = new Map<string, number>();
   /** The soonest a floor held back for its content's changes may be painted, for `nextRepaint`. */
   private floorDue: number | undefined = undefined;
+  /** The soonest a tile painted with a stretched picture is painted again, sharp (`SurfaceTile.softUntil`), for `nextRepaint`. */
+  private softDue: number | undefined = undefined;
+  /** Whether the tile being walked drew a picture stretched, its zoom not settled (`paintPicture`). */
+  private tileSoft = false;
   /** The soonest a surface's zoom rests, and its layers and tiles are drawn at its scale (\`keptScale\`), for \`nextRepaint\`. */
   private restDue: number | undefined = undefined;
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
@@ -741,7 +745,10 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const { since } of this.leftLayers.values()) {
       left = Math.min(left ?? Infinity, since + LEFT_LAYER_MS);
     }
-    const floor = left === undefined ? this.floorDue : Math.min(left, this.floorDue ?? Infinity);
+    let floor = left === undefined ? this.floorDue : Math.min(left, this.floorDue ?? Infinity);
+    if (this.softDue !== undefined) {
+      floor = Math.min(floor ?? Infinity, this.softDue);
+    }
     return floor === undefined ? soonest : soonest === undefined ? floor : Math.min(floor, soonest);
   }
 
@@ -2468,6 +2475,7 @@ export class Canvas2DRenderer implements UiRenderer {
   private renderSurfaceTiles(context: RenderContext): void {
     this.tilesWanted = false;
     this.floorDue = undefined;
+    this.softDue = undefined;
     for (const [id, content] of this.surfaceContents) {
       const node = content.node;
       const camera = content.camera;
@@ -2527,6 +2535,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceTiles.set(id, set);
     }
     this.relevel(id, set, camera);
+    this.resharpen(set, context);
     const level = set.level;
     for (const tile of set.tiles.values()) {
       if (tile.stale) {
@@ -2605,6 +2614,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.dropTiles(set);
     }
     this.relevel(id, set, camera);
+    this.resharpen(set, context);
     const level = set.level;
     if (changed !== 'all') {
       const painted = inkedChanges(changed, ink, shown, camera);
@@ -3242,7 +3252,11 @@ export class Canvas2DRenderer implements UiRenderer {
     if (camera === null || camera === undefined) {
       return;
     }
+    this.tileSoft = false;
     const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, live);
+    if (!floor) {
+      this.noteSoft(tile, context);
+    }
     const span = TILE / level;
     if (bitmap === null && (floor || live !== null)) {
       if (tile.layerId !== null) {
@@ -3310,6 +3324,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     const pending = this.pendingSurfaces();
+    this.tileSoft = false;
     for (const dirty of parts) {
       const part = tilePart(dirty);
       if (part === null) {
@@ -3326,6 +3341,41 @@ export class Canvas2DRenderer implements UiRenderer {
           overlay: true,
           ...(live === null ? {} : { live: true })
         });
+      }
+    }
+    this.noteSoft(tile, context);
+  }
+
+  /**
+   * A tile just painted with a picture stretched (its zoom not settled,
+   * \`paintPicture\`) is painted again once it has: the picture's own
+   * settling frame draws the frame again, but a tile is painted only
+   * where content changed, and kept the soft pixels. A drawing on a
+   * board stayed blurred after a load until something in it changed
+   * (Mockz, 2026-12-19).
+   */
+  private noteSoft(tile: SurfaceTile, context: RenderContext): void {
+    if (!this.tileSoft) {
+      tile.softUntil = undefined;
+      return;
+    }
+    this.tileSoft = false;
+    tile.softUntil = (context.now ?? performance.now()) + PICTURE_SETTLE_MS;
+    this.softDue = Math.min(this.softDue ?? Infinity, tile.softUntil);
+  }
+
+  /** Marks a set's tiles painted with a stretched picture to be painted again, once that picture has settled. */
+  private resharpen(set: SurfaceTileSet, context: RenderContext): void {
+    const now = context.now ?? performance.now();
+    for (const tile of set.tiles.values()) {
+      if (tile.softUntil === undefined) {
+        continue;
+      }
+      if (now >= tile.softUntil) {
+        tile.softUntil = undefined;
+        tile.stale = true;
+      } else {
+        this.softDue = Math.min(this.softDue ?? Infinity, tile.softUntil);
       }
     }
   }
@@ -4610,6 +4660,9 @@ export class Canvas2DRenderer implements UiRenderer {
       this.rasterDepth > 0
     );
     if (stretched) {
+      if (this.tileMode) {
+        this.tileSoft = true;
+      }
       this.noteVolatile(ctx, rec);
     }
   }
