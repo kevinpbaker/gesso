@@ -11,6 +11,7 @@ import type {
 import { cameraMoved, pageTimers, reportCameras, type ReportedSurface } from './SurfaceCameraReports';
 import { PageHover, PROVISIONAL_MS, type HoverOutline } from './PageHover';
 import { PanResampler } from './PanResampler';
+import { canPan, limitCamera, panOnAxis } from './SurfaceLimits';
 import { SurfaceUploads } from './SurfaceUploads';
 import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 
@@ -173,7 +174,10 @@ export class SurfaceHost {
       this.covers = update.covers;
     }
     for (const box of update.surfaces) {
-      this.surfaceFor(box.id).box = box;
+      const surface = this.surfaceFor(box.id);
+      surface.box = box;
+      // A box made smaller (a window made shorter) can leave a bounded content's end inside it.
+      this.relimit(surface);
     }
     // A few uploads a frame, tiles first (see `SurfaceUploads`): what a layer showed stays until what replaces it is up.
     for (const change of update.layers) {
@@ -370,11 +374,12 @@ export class SurfaceHost {
     const surface = this.surfaceFor(command.id);
     if (command.kind === 'configure') {
       surface.options = command;
+      this.relimit(surface);
       this.requestDraw();
     } else if (command.kind === 'set') {
       surface.pan.reset();
       surface.zoom.reset();
-      surface.camera = command.camera;
+      surface.camera = limitCamera(command.camera, surface.box, surface.options);
       this.moved(surface);
     } else if (command.kind === 'drag' && this.lastDown !== null && this.pressed) {
       this.dragging = { surface, x: this.lastDown.x, y: this.lastDown.y };
@@ -488,15 +493,20 @@ export class SurfaceHost {
     if (at === null) {
       return;
     }
+    const surface = at.surface;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? surface.box!.height : 1;
+    const zooming = event.ctrlKey || event.metaKey;
+    if (!this.takesWheel(surface, event.timeStamp, zooming, -event.deltaX * unit, -event.deltaY * unit)) {
+      return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? at.surface.box!.height : 1;
-    if (event.ctrlKey || event.metaKey) {
+    if (zooming) {
       const step = Math.min(WHEEL_ZOOM_STEP, Math.max(-WHEEL_ZOOM_STEP, -event.deltaY * unit * WHEEL_ZOOM_RATE));
-      this.pushZoom(at.surface, event.timeStamp, at.x, at.y, step);
+      this.pushZoom(surface, event.timeStamp, at.x, at.y, step);
     } else {
       // Moved on the frames, at the input's speed: applied as it comes, a frame moves by none, one or two events.
-      at.surface.pan.push(event.timeStamp, -event.deltaX * unit, -event.deltaY * unit);
+      surface.pan.push(event.timeStamp, -event.deltaX * unit, -event.deltaY * unit);
       this.requestDraw();
     }
   }
@@ -504,7 +514,8 @@ export class SurfaceHost {
   private onGesture(event: GestureLike, phase: 'start' | 'change' | 'end'): void {
     if (phase === 'start') {
       const at = this.surfaceAt(event.clientX, event.clientY);
-      this.pinch = at === null ? null : { surface: at.surface, scale: 1 };
+      // A surface that does not zoom (a scroll box) leaves the pinch to the worker.
+      this.pinch = at === null || !zooms(at.surface.options) ? null : { surface: at.surface, scale: 1 };
     }
     if (this.pinch === null) {
       return;
@@ -583,8 +594,40 @@ export class SurfaceHost {
 
   private panBy(surface: HostSurface, dx: number, dy: number): void {
     const camera = surface.camera;
-    surface.camera = { ...camera, x: camera.x + dx, y: camera.y + dy };
+    const pan = panOnAxis(surface.options, dx, dy);
+    const next = limitCamera({ ...camera, x: camera.x + pan.dx, y: camera.y + pan.dy }, surface.box, surface.options);
+    if (next.x === camera.x && next.y === camera.y) {
+      return;
+    }
+    surface.camera = next;
     this.moved(surface);
+  }
+
+  /**
+   * Whether the page pans or zooms a surface on a wheel over it, or leaves
+   * it to the worker: not a zoom of a surface that does not zoom, nor a pan
+   * its axis and bounds leave nothing of, so a scroll box at its end hands
+   * the wheel to what holds it. A gesture this took goes on being taken to
+   * its end, its momentum included, though it reaches an edge: a scroll that
+   * hits the end of a list does not go on to scroll the page under it.
+   */
+  private takesWheel(surface: HostSurface, time: number, zooming: boolean, dx: number, dy: number): boolean {
+    const now = Number.isFinite(time) ? time : performance.now();
+    const latched = now - surface.wheelAt < WHEEL_LATCH_MS;
+    const takes = zooming
+      ? zooms(surface.options)
+      : latched || canPan(surface.camera, surface.box, surface.options, dx, dy);
+    surface.wheelAt = takes ? now : -Infinity;
+    return takes;
+  }
+
+  /** The camera put back inside what the surface's options allow, when its box or options changed. */
+  private relimit(surface: HostSurface): void {
+    const limited = limitCamera(surface.camera, surface.box, surface.options);
+    if (limited !== surface.camera) {
+      surface.camera = limited;
+      this.moved(surface);
+    }
   }
 
   /** What a pan has not shown yet, now: on a press. */
@@ -638,11 +681,11 @@ export class SurfaceHost {
     const camera = surface.camera;
     const scale = Math.min(surface.options.maxScale, Math.max(surface.options.minScale, camera.scale * factor));
     const ratio = scale / camera.scale;
-    surface.camera = {
-      x: x - (x - camera.x) * ratio,
-      y: y - (y - camera.y) * ratio,
-      scale
-    };
+    surface.camera = limitCamera(
+      { x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio, scale },
+      surface.box,
+      surface.options
+    );
     this.moved(surface);
   }
 
@@ -660,11 +703,16 @@ export class SurfaceHost {
         return camera;
       }
       this.requestDraw();
-      return {
-        ...camera,
-        x: Math.round((box.x + camera.x) * dpr) / dpr - box.x,
-        y: Math.round((box.y + camera.y) * dpr) / dpr - box.y
-      };
+      // Kept inside the bounds after: a bounded content's end put on a whole pixel could land past it.
+      return limitCamera(
+        {
+          ...camera,
+          x: Math.round((box.x + camera.x) * dpr) / dpr - box.x,
+          y: Math.round((box.y + camera.y) * dpr) / dpr - box.y
+        },
+        box,
+        surface.options
+      );
     });
     this.requestDraw();
   }
@@ -690,7 +738,8 @@ export class SurfaceHost {
         stillTimer: undefined,
         pan: new PanResampler(),
         zoom: new PanResampler(),
-        zoomAbout: { x: 0, y: 0 }
+        zoomAbout: { x: 0, y: 0 },
+        wheelAt: -Infinity
       };
       this.surfaces.set(id, surface);
     }
@@ -1148,6 +1197,8 @@ interface HostSurface extends ReportedSurface {
   readonly zoom: PanResampler;
   /** The point in its box the zoom is about: the newest zoom input's. */
   zoomAbout: { x: number; y: number };
+  /** When it last took a wheel (see `takesWheel`); -Infinity once it left one to the worker. */
+  wheelAt: number;
 }
 
 interface HostLayer {
@@ -1234,6 +1285,18 @@ interface Programs {
 
 /** How far a ctrl-wheel pixel zooms, in natural-log units: a pinch arrives as deltas of 100·ln(scale). */
 const WHEEL_ZOOM_RATE = 0.01;
+
+/**
+ * A wheel this soon after the last one a surface took is the same
+ * gesture's (a trackpad sends one every frame or so, momentum included),
+ * and goes on to it though it hit an edge.
+ */
+const WHEEL_LATCH_MS = 150;
+
+/** Whether a surface zooms at all: one whose scale is fixed (a scroll box) leaves pinches and ctrl-wheels to the worker. */
+function zooms(options: SurfaceOptions): boolean {
+  return options.minScale < options.maxScale;
+}
 /** The most one wheel event zooms, a √2 step, so a mouse wheel's notch is not a lurch. */
 const WHEEL_ZOOM_STEP = Math.LN2 / 2;
 

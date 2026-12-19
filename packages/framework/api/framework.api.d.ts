@@ -1289,11 +1289,18 @@ interface SurfaceDots {
   readonly maxGap: number;
 }
 type SurfaceGestures = 'camera' | 'content';
+type SurfaceAxis = 'both' | 'x' | 'y';
+interface SurfaceBounds {
+  readonly width: number;
+  readonly height: number;
+}
 interface SurfaceOptions {
   readonly gestures: SurfaceGestures;
   readonly minScale: number;
   readonly maxScale: number;
   readonly dots: SurfaceDots | null;
+  readonly axis?: SurfaceAxis;
+  readonly bounds?: SurfaceBounds | null;
 }
 interface SurfaceShellUpdate {
   readonly surfaces: readonly SurfaceBoxUpdate[];
@@ -4713,6 +4720,8 @@ export {
   storageReadFailure,
   storageReadValue,
   structurallyEqual,
+  SurfaceAxis,
+  SurfaceBounds,
   SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceCommand,
@@ -5412,6 +5421,8 @@ import {
   storageReadFailure,
   storageReadValue,
   structurallyEqual,
+  SurfaceAxis,
+  SurfaceBounds,
   SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceCommand,
@@ -5833,6 +5844,8 @@ export {
   type StorageAdapter,
   type StorageOutcome,
   type StorageRead,
+  type SurfaceAxis,
+  type SurfaceBounds,
   type SurfaceCamera,
   type SurfaceCameraMessage,
   type SurfaceCommand,

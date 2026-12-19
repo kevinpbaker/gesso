@@ -292,6 +292,8 @@ export {
 export { Island, IslandController, islandController, type IslandProps } from './islands/Island';
 export { SurfaceView, surfaceView, type SurfaceRegistry } from './surfaces/SurfaceRegistry';
 export type {
+  SurfaceAxis,
+  SurfaceBounds,
   SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceResetMessage,

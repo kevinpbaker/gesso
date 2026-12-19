@@ -41,11 +41,30 @@ export interface SurfaceDots {
  */
 export type SurfaceGestures = 'camera' | 'content';
 
+/** Which ways a pan moves a surface's camera: both, or only across (`x`) or down (`y`), as a scroll box. */
+export type SurfaceAxis = 'both' | 'x' | 'y';
+
+/** How big a surface's content is, in its units: see `SurfaceOptions.bounds`. */
+export interface SurfaceBounds {
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface SurfaceOptions {
   readonly gestures: SurfaceGestures;
   readonly minScale: number;
   readonly maxScale: number;
   readonly dots: SurfaceDots | null;
+  /** Which ways the page's pans move the camera; absent, both. */
+  readonly axis?: SurfaceAxis;
+  /**
+   * The content's size, in its units, for a camera that pans only as far
+   * as its edges, as a scroll box's does: its edges never come inside the
+   * box's, and a wheel that would take them past is left to the worker, so
+   * a scroll box at its end hands the wheel on to what holds it. Absent or
+   * null, the camera pans without end, as a board's.
+   */
+  readonly bounds?: SurfaceBounds | null;
 }
 
 /** One frame's change to the layers, as `SurfaceFrameUpdate` without its transfer list. */

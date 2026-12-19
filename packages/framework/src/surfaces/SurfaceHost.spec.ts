@@ -341,3 +341,151 @@ describe('SurfaceHost wheel', () => {
     expect(posted.filter(message => message.type === 'surfaceCamera')).toEqual([]);
   });
 });
+
+describe('SurfaceHost bounded scroll', () => {
+  let canvas: FakeTarget;
+  let host: SurfaceHost;
+  let frames: ((time: number) => void)[];
+
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('document', { createElement: () => new FakeTarget() });
+    vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
+    vi.stubGlobal('window', Object.assign(fakeWindow, { devicePixelRatio: 1 }));
+    vi.stubGlobal('requestAnimationFrame', (callback: (time: number) => void) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    canvas = new FakeTarget();
+    host = new SurfaceHost(
+      new FakeTarget() as unknown as HTMLElement,
+      canvas as unknown as HTMLCanvasElement,
+      () => {}
+    );
+    // A list 2000 tall in a box 600 tall, which scrolls down only: 1400 at most.
+    host.command({
+      kind: 'configure',
+      id: 'list',
+      gestures: 'camera',
+      minScale: 1,
+      maxScale: 1,
+      dots: null,
+      axis: 'y',
+      bounds: { width: 800, height: 2000 }
+    });
+    host.apply({
+      surfaces: [{ id: 'list', x: 0, y: 0, width: 800, height: 600, background: null }],
+      layers: [],
+      drops: []
+    });
+  });
+
+  afterEach(() => {
+    host.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  function camera(): { x: number; y: number; scale: number } {
+    return (
+      host as unknown as { surfaces: Map<string, { camera: { x: number; y: number; scale: number } }> }
+    ).surfaces.get('list')!.camera;
+  }
+
+  /** A wheel at `time`, and whether the page took it. */
+  function wheel(time: number, deltaY: number, extra: object = {}): boolean {
+    let taken = false;
+    canvas.fire('wheel', {
+      clientX: 400,
+      clientY: 300,
+      deltaX: 0,
+      deltaY,
+      deltaMode: 0,
+      ctrlKey: false,
+      metaKey: false,
+      timeStamp: time,
+      preventDefault: () => (taken = true),
+      stopImmediatePropagation: () => {},
+      ...extra
+    });
+    return taken;
+  }
+
+  function runFrames(until: number): void {
+    for (let time = 0; time <= until; time += 1000 / 60) {
+      for (const run of frames.splice(0)) {
+        run(time);
+      }
+    }
+  }
+
+  it('leaves a wheel up at the top to the worker, and takes one down', () => {
+    expect(wheel(0, -40)).toBe(false);
+    expect(wheel(400, 40)).toBe(true);
+  });
+
+  it('stops at the end of the content', () => {
+    for (let time = 0; time < 1000; time += 10) {
+      wheel(time, 60);
+    }
+    // Pressed, so all the wheel has sent is applied now.
+    canvas.fire('pointerdown', pointer(400, 300, 1));
+    expect(camera()).toEqual({ x: 0, y: -1400, scale: 1 });
+  });
+
+  it('goes on taking a gesture that reached the end, and leaves the next one to the worker', () => {
+    for (let time = 0; time < 1000; time += 10) {
+      wheel(time, 60);
+    }
+    canvas.fire('pointerdown', pointer(400, 300, 1));
+    // Its momentum, still coming at the end: the same gesture's, so the page under the list does not scroll.
+    expect(wheel(1005, 20)).toBe(true);
+    // A new gesture down, after a pause: nothing of it is the list's.
+    expect(wheel(1400, 20)).toBe(false);
+    // Up is.
+    expect(wheel(1410, -20)).toBe(true);
+  });
+
+  it('moves only down, though the wheel goes sideways too', () => {
+    wheel(0, 30, { deltaX: 50 });
+    canvas.fire('pointerdown', pointer(400, 300, 1));
+    expect(camera()).toEqual({ x: 0, y: -30, scale: 1 });
+  });
+
+  it('leaves a sideways wheel to the worker', () => {
+    expect(wheel(0, 0, { deltaX: 50 })).toBe(false);
+  });
+
+  it('leaves zooms to the worker: its scale is fixed', () => {
+    expect(wheel(0, 40, { ctrlKey: true })).toBe(false);
+    let taken = false;
+    canvas.fire('gesturestart', {
+      clientX: 400,
+      clientY: 300,
+      scale: 1,
+      preventDefault: () => (taken = true),
+      stopImmediatePropagation: () => {}
+    });
+    expect(taken).toBe(false);
+  });
+
+  it('puts a camera the worker sets past the end at the end', () => {
+    host.command({ kind: 'set', id: 'list', camera: { x: 0, y: -5000, scale: 1 } });
+    expect(camera().y).toBe(-1400);
+  });
+
+  it('brings the end back to the box when the box grows', () => {
+    host.command({ kind: 'set', id: 'list', camera: { x: 0, y: -1400, scale: 1 } });
+    host.apply({
+      surfaces: [{ id: 'list', x: 0, y: 0, width: 800, height: 900, background: null }],
+      layers: [],
+      drops: []
+    });
+    expect(camera().y).toBe(-1100);
+  });
+
+  it('pans along by the frames as a board does', () => {
+    for (let time = 0; time < 200; time += 8) {
+      wheel(time, 4);
+    }
+    runFrames(600);
+    expect(camera().y).toBeCloseTo(-100, 6);
+  });
+});
