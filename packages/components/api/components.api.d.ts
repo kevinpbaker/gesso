@@ -663,6 +663,7 @@ interface CanvasRect {
 }
 type BoxHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 declare const BOX_HANDLES: readonly BoxHandle[];
+declare function boxHandlesAt(rect: CanvasRect, scale: number, room: number): readonly BoxHandle[];
 declare function boxHandlePoint(rect: CanvasRect, handle: BoxHandle): CanvasPoint;
 declare function boxHandleCursor(handle: BoxHandle): 'nwse-resize' | 'nesw-resize' | 'ns-resize' | 'ew-resize';
 declare function resizeRect(rect: CanvasRect, handle: BoxHandle, dx: number, dy: number, keepAspect?: boolean): CanvasRect;
@@ -674,11 +675,22 @@ declare function pointInRect(p: CanvasPoint, r: CanvasRect, slack?: number): boo
 interface SnapGuide {
   readonly axis: 'x' | 'y';
   readonly at: number;
+  readonly from?: number;
+  readonly to?: number;
+  readonly marks?: readonly number[];
+}
+interface SnapSpacing {
+  readonly axis: 'x' | 'y';
+  readonly from: number;
+  readonly to: number;
+  readonly at: number;
+  readonly text: string;
 }
 interface SnapHit {
   readonly point: CanvasPoint;
   readonly kind: string;
   readonly guides: readonly SnapGuide[];
+  readonly spacings?: readonly SnapSpacing[];
   readonly label?: string;
 }
 interface SnapTarget extends CanvasPoint {
@@ -700,11 +712,17 @@ declare function snapMove(box: CanvasRect, others: readonly CanvasRect[], option
   readonly anchor?: CanvasPoint;
   readonly points?: readonly SnapTarget[];
   readonly targets?: readonly SnapTarget[];
+  readonly format?: (n: number) => string;
 }): {
   dx: number;
   dy: number;
   hit: SnapHit | null;
 };
+declare function spacingShift(box: CanvasRect, others: readonly CanvasRect[], axis: 'x' | 'y', reach: number, format?: (n: number) => string): {
+  shift: number;
+  spacings: SnapSpacing[];
+} | null;
+declare function measureBetween(from: CanvasRect, to: CanvasRect, format?: (n: number) => string): SnapSpacing[];
 declare function holdAngle(from: CanvasPoint, to: CanvasPoint, step?: number): CanvasPoint;
 declare function readoutNumber(n: number): string;
 declare function readoutText(kind: 'length' | 'box' | 'move', from: CanvasPoint, to: CanvasPoint, options?: {
@@ -722,6 +740,7 @@ interface CanvasOverlayState {
   readonly points: readonly CanvasPoint[];
   readonly marquee: CanvasRect | null;
   readonly guides: readonly SnapGuide[];
+  readonly spacings?: readonly SnapSpacing[];
   readonly snap: CanvasPoint | null;
   readonly readout: {
     readonly text: string;
@@ -744,6 +763,7 @@ interface CanvasOverlayColors {
   readonly readoutFont?: string;
 }
 declare const HANDLE_SIZE = 7;
+declare const SIDE_HANDLES_ROOM: number;
 declare function paintCanvasOverlay(surface: PaintSurface, state: CanvasOverlayState, size: {
   readonly width: number;
   readonly height: number;
@@ -1093,6 +1113,7 @@ interface OverlayHandle {
   readonly open: Observable<boolean>;
   isOpen(): boolean;
   show(content: UiChild, options?: OverlayOptions): void;
+  leave(leaving: boolean): void;
   hide(): void;
 }
 interface OverlayOptions {
@@ -2226,6 +2247,7 @@ export {
   BOX_HANDLES,
   boxHandleCursor,
   boxHandlePoint,
+  boxHandlesAt,
   boxPoints,
   Breadcrumb,
   Button,
@@ -2294,6 +2316,7 @@ export {
   Link,
   matches,
   maxLength,
+  measureBetween,
   mentionCompletions,
   Menu,
   MENU_BAR_CLOSED,
@@ -2346,11 +2369,13 @@ export {
   shortcutCommands,
   shortcutSections,
   ShortcutSheet,
+  SIDE_HANDLES_ROOM,
   Skeleton,
   SkeletonText,
   Slider,
   snapMove,
   snapPoint,
+  spacingShift,
   Spinner,
   SplitPane,
   StatusBar,
@@ -2550,6 +2575,7 @@ export {
   type SliderProps,
   type SnapGuide,
   type SnapHit,
+  type SnapSpacing,
   type SnapTarget,
   type SpinnerProps,
   type SplitPaneProps,

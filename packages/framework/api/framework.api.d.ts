@@ -34,10 +34,12 @@ import {
   AgentToolResult,
   ApplicationAgentParts,
   designedTheme,
+  designedThemeProblem,
   DesignThemes,
   errorNote,
   fillQuestion,
   JsonSchema,
+  NamedDesignTheme,
   NotedError,
   notedSurface,
   OUTCOME_META,
@@ -45,6 +47,7 @@ import {
   outline,
   recordAgentActivity,
   RenderDependencies,
+  RenderFrameDefault,
   renderModule,
   RenderRequest,
   resolveTarget,
@@ -293,6 +296,7 @@ export {
   connectDevAgent,
   connectWebMcp,
   designedTheme,
+  designedThemeProblem,
   DEV_AGENT_EVENTS,
   errorNote,
   fillQuestion,
@@ -369,9 +373,11 @@ export {
   type McpServerInfo,
   type ModalBound,
   type ModelContextLike,
+  type NamedDesignTheme,
   type NodeWithin,
   type NotedError,
   type RenderDependencies,
+  type RenderFrameDefault,
   type RenderRequest,
   type TextStyleToken,
   type ThemeTokens,
@@ -629,15 +635,23 @@ interface AgentSurface extends AgentSurfaceLike {
 declare function agentSurface(channels: readonly ServedChannel[], options?: AgentSurfaceOptions): AgentSurface;
 declare function fillQuestion(template: string, input: Readonly<Record<string, unknown>>): string;
 declare function resourceUri(channel: string): string;
-type AgentThemeName = 'app' | 'light' | 'dark';
+type AgentThemeName = 'app' | 'light' | 'dark' | (string & {});
+interface NamedDesignTheme {
+  readonly light: UiTheme;
+  readonly dark?: UiTheme;
+}
 interface DesignThemes {
   readonly light?: UiTheme;
   readonly dark?: UiTheme;
   readonly motion?: UiMotion;
+  readonly named?: Readonly<Record<string, NamedDesignTheme>>;
+  readonly drawn?: string;
 }
+declare function designedThemeProblem(asked: unknown, themes: DesignThemes): string | null;
 declare function designedTheme(asked: AgentThemeName | undefined, themes: DesignThemes, appTheme: () => UiTheme | undefined): {
   readonly theme: UiTheme;
-  readonly name: AgentThemeName;
+  readonly name: string;
+  readonly scheme: 'light' | 'dark' | 'app';
 };
 declare class ChannelRegistry {
   private readonly replicas;
@@ -776,6 +790,7 @@ interface UiHost {
   theme?(at?: string): UiTheme | undefined;
   motion?(at?: string): UiMotion | undefined;
   designThemes?(): DesignThemes;
+  frameOf?(module: string, exportName?: string): RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>;
   agentConfirmAt?(id: string): string | true | undefined;
   modalBound?(id: string): ((id: string) => boolean) | null;
   within?(id: string, ancestor: string): boolean;
@@ -794,6 +809,7 @@ interface UiHost {
     width: number;
     height: number;
     scale: number;
+    note?: string;
   } | string>;
   agentContext?(): {
     readonly hidden: boolean;
@@ -816,6 +832,12 @@ declare class UiRefs {
   gave(ref: string): boolean;
 }
 declare function uiSurface(host: () => UiHost | undefined, options?: UiSurfaceOptions): AgentSurface;
+interface RenderFrameDefault {
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly device?: UiDevice;
+}
 declare function outline(tree: UiSemanticsMap, focused: string | null, refs?: UiRefs, asks?: (id: string) => unknown): string;
 declare function resolveTarget(tree: UiSemanticsMap, args: Readonly<Record<string, unknown>>, refs?: UiRefs, action?: string): UiSemanticsRecord | string;
 type AgentOutcome = 'changed' | 'unchanged' | 'declined' | 'unasked' | 'failed';
@@ -937,6 +959,7 @@ export {
   describeAgentActivity,
   describeChannel,
   designedTheme,
+  designedThemeProblem,
   DesignThemes,
   errorNote,
   fillQuestion,
@@ -949,6 +972,7 @@ export {
   MediaOptions,
   MediaService,
   MessageEndpoint,
+  NamedDesignTheme,
   NotedError,
   notedSurface,
   observeColorScheme,
@@ -967,6 +991,7 @@ export {
   RenderDependencies,
   RenderedFrame,
   renderFrame,
+  RenderFrameDefault,
   RenderFrameOptions,
   renderModule,
   RenderRequest,
@@ -1020,6 +1045,7 @@ import {
   DesignThemes,
   FrameworkChild,
   MediaOptions,
+  RenderFrameDefault,
   ServiceRegistry,
   UiHost,
   WorkerHandle
@@ -1807,11 +1833,13 @@ interface OverlayEntry {
   readonly scrim?: boolean;
   readonly zIndex?: number;
   readonly environment?: UiNode | null;
+  readonly leaving?: boolean;
   readonly onClose?: () => void;
 }
 declare class OverlayService {
   readonly entries: InternalState<readonly OverlayEntry[]>;
   open(entry: OverlayEntry): void;
+  update(id: string, change: Partial<Omit<OverlayEntry, 'id'>>): void;
   close(id: string): void;
   closeAll(): void;
   isOpen(id: string): boolean;
@@ -3197,6 +3225,12 @@ type ShellToRuntimeMessage = {
   text: string | null;
 } |
 {
+  type: 'underlayCaptureResult';
+  id: number;
+  bitmap: ImageBitmap | null;
+  note?: string;
+} |
+{
   type: 'storageResult';
   id: number;
   result: ShellStorageResult;
@@ -3300,6 +3334,15 @@ type RuntimeToShellMessage = {
 {
   type: 'clipboardRead';
   id: number;
+} |
+{
+  type: 'underlayCapture';
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
 } |
 {
   type: 'openUrl';
@@ -3419,6 +3462,7 @@ declare class RenderWorkerApp {
   private readonly host;
   private runtime;
   private renderThemes;
+  private renderFrame;
   private loadModule;
   private readonly agentTools;
   private agentConfirm;
@@ -3427,6 +3471,8 @@ declare class RenderWorkerApp {
   private agentNote;
   private readonly recentErrors;
   private errorCount;
+  private readonly underlays;
+  private underlayId;
   private inputSeq;
   private readonly errorListeners;
   private clock;
@@ -3440,6 +3486,7 @@ declare class RenderWorkerApp {
   private reportError;
   reload(root: FrameworkChild | ComponentType, services?: readonly (new () => object)[]): void;
   loadModulesWith(load: (path: string) => Promise<Record<string, unknown>>): this;
+  renderFramesWith(frameOf: (module: string, exportName?: string) => RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>): this;
   renderThemesWith(themes: () => DesignThemes): this;
   useChannel<V extends object, C extends object, Q extends object = object>(token: ChannelToken<V, C, Q>, options?: {
     worker?: WorkerHandle | (() => Worker);
@@ -3454,6 +3501,7 @@ declare class RenderWorkerApp {
   useMedia(media: MediaOptions): this;
   useFonts(families: readonly FontFamilyDeclaration[]): this;
   receive(message: ShellToRuntimeMessage): void;
+  private underlay;
   private serveAgent;
   private agentParts;
   private setConsoleForwarding;
@@ -3789,6 +3837,15 @@ interface GessoRuntimeOptions {
   height?: number;
   dpr?: number;
 }
+type UnderlayCapture = (box: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}, scale: number) => Promise<{
+  bitmap: ImageBitmap | null;
+  note?: string;
+}>;
 declare class GessoRuntime {
   readonly services: ServiceRegistry;
   readonly channels: ChannelRegistry;
@@ -3952,15 +4009,18 @@ declare class GessoRuntime {
     readonly height: number;
   } | {
     readonly id: string;
-  } | undefined, scale?: number): Promise<{
+  } | undefined, scale?: number, under?: UnderlayCapture | undefined): Promise<{
     png: Uint8Array;
     x: number;
     y: number;
     width: number;
     height: number;
     scale: number;
+    note?: string;
   } | string>;
   wakeForNextAnimation(now: number): number | undefined;
+  setUnderlayCapture(under: UnderlayCapture | undefined): void;
+  private underlayCapture;
   isVisible(): boolean;
   private previewProperty;
   private endPreviews;

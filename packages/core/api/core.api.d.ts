@@ -23,6 +23,7 @@ import {
   NodeId,
   NodeProperty,
   OverlayShape,
+  PaintBlendMode,
   PaintBox,
   PaintCanvasFactory,
   PaintContext2D,
@@ -3936,6 +3937,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private tilesWanted;
   private readonly floorQuietUntil;
   private floorDue;
+  private softDue;
+  private tileSoft;
   private restDue;
   private tileMode;
   private tileInk;
@@ -4031,6 +4034,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private liveRoots;
   private paintTile;
   private paintTilePart;
+  private noteSoft;
+  private resharpen;
   private dropTiles;
   private dropTileMap;
   private drawTile;
@@ -4260,6 +4265,9 @@ type PaintOp = {
   readonly op: 'alpha';
   readonly value: number;
 } | {
+  readonly op: 'blend';
+  readonly mode: PaintBlendMode;
+} | {
   readonly op: 'blur';
   readonly radius: number;
 } | {
@@ -4327,6 +4335,7 @@ declare class PaintRecorder implements PaintSurface {
   miterLimit(limit: number): void;
   lineDash(segments: readonly number[], offset?: number): void;
   alpha(value: number): void;
+  blend(mode: PaintBlendMode): void;
   blur(radius: number): void;
   beginMaskedLayer(x: number, y: number, width: number, height: number): void;
   layerMask(mode?: PaintMaskMode): void;
@@ -5905,6 +5914,7 @@ import {
   offsetBorderRadius,
   OverlayShape,
   OverrideSources,
+  PaintBlendMode,
   PaintBox,
   PaintCanvas,
   PaintCanvasFactory,
@@ -7596,6 +7606,7 @@ export {
   type ObjectFit,
   type OverlayShape,
   type OverrideSources,
+  type PaintBlendMode,
   type PaintBox,
   type PaintBoxShadow,
   type PaintCanvas,
@@ -9524,6 +9535,7 @@ interface PaintSurface {
   miterLimit(limit: number): void;
   lineDash(segments: readonly number[], offset?: number): void;
   alpha(value: number): void;
+  blend(mode: PaintBlendMode): void;
   blur(radius: number): void;
   beginMaskedLayer(x: number, y: number, width: number, height: number): void;
   layerMask(mode?: PaintMaskMode): void;
@@ -9540,6 +9552,7 @@ type PaintLineCap = 'butt' | 'round' | 'square';
 type PaintLineJoin = 'miter' | 'round' | 'bevel';
 type PaintTextAlign = 'left' | 'center' | 'right';
 type PaintMaskMode = 'luminance' | 'alpha';
+type PaintBlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
 interface PaintTextStyle {
   readonly fontSize?: number;
   readonly fontFamily?: string;
@@ -10070,6 +10083,7 @@ declare class LayoutEngine {
   takeMoves(): LayoutMoves;
   private snapshot;
   private recordMove;
+  private keepRemoved;
   private recordChildren;
   private keepMove;
   private scopeOf;
@@ -10310,6 +10324,7 @@ declare class PaintTarget implements PaintSurface {
   miterLimit(limit: number): void;
   lineDash(segments: readonly number[], offset?: number): void;
   alpha(value: number): void;
+  blend(mode: PaintBlendMode): void;
   blur(radius: number): void;
   beginMaskedLayer(x: number, y: number, width: number, height: number): void;
   layerMask(mode?: PaintMaskMode): void;
@@ -10759,6 +10774,7 @@ export {
   offsetBorderRadius,
   OverlayShape,
   OverrideSources,
+  PaintBlendMode,
   PaintBox,
   PaintCanvas,
   PaintCanvasFactory,
