@@ -377,6 +377,13 @@
     "arrows": 0,
     "wheel": 6
   },
+  "PageScrollExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 46,
+    "wheel": 6
+  },
   "PaginationExample": {
     "idle": 0,
     "hover": 0,

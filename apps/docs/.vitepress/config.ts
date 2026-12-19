@@ -58,6 +58,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Insets', link: '/layout/insets' },
         { text: 'Right to left', link: '/layout/right-to-left' },
         { text: 'Overflow and scrolling', link: '/layout/overflow-and-scrolling' },
+        { text: 'Scrolling on the page', link: '/layout/page-scroll' },
         { text: 'Sticky positioning', link: '/layout/sticky' },
         { text: 'Positioning and overlays', link: '/layout/positioning-and-overlays' },
         { text: 'Virtualization', link: '/layout/virtualization' },

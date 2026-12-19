@@ -82,6 +82,8 @@ export interface SurfaceShellUpdate {
   readonly lists?: readonly SurfaceListUpdate[];
   /** Hover boxes that replace what was last sent for their surfaces (see `SurfaceFrameUpdate.hovers`). */
   readonly hovers?: readonly SurfaceHoverUpdate[];
+  /** The surfaces whose box left the layout (see \`SurfaceFrameUpdate.gone\`): drawn no more, nor wheeled. */
+  readonly gone?: readonly string[];
   /** The last pointer move the worker took before drawing this (its `seq`), for the page's hover to know it is caught up. */
   readonly inputSeq?: number;
   /**

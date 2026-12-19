@@ -173,6 +173,9 @@ export class SurfaceHost {
     if (update.covers !== undefined) {
       this.covers = update.covers;
     }
+    for (const id of update.gone ?? []) {
+      this.leave(id);
+    }
     for (const box of update.surfaces) {
       const surface = this.surfaceFor(box.id);
       surface.box = box;
@@ -624,6 +627,32 @@ export class SurfaceHost {
       : latched || canPan(surface.camera, surface.box, surface.options, dx, dy);
     surface.wheelAt = takes ? now : -Infinity;
     return takes;
+  }
+
+  /**
+   * A surface whose box left the worker's layout: not drawn, and no wheel
+   * or pinch over where it was is its. Its options stay, for a box of the
+   * same id that comes back; its tiles go with the update's drops.
+   */
+  private leave(id: string): void {
+    const surface = this.surfaces.get(id);
+    if (surface === undefined) {
+      return;
+    }
+    surface.box = null;
+    surface.pan.reset();
+    surface.zoom.reset();
+    surface.scrollbarsUntil = 0;
+    surface.wheelAt = -Infinity;
+    if (this.dragging?.surface === surface) {
+      this.dragging = null;
+    }
+    if (this.pinch?.surface === surface) {
+      this.pinch = null;
+    }
+    this.listOps.delete(id);
+    this.listHoverOps.delete(id);
+    this.requestDraw();
   }
 
   /** The camera put back inside what the surface's options allow, when its box or options changed. */

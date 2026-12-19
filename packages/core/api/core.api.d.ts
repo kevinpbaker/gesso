@@ -1562,7 +1562,7 @@ declare const UiProperties: {
   readonly columnCount: UiPropertyDefinition<number | undefined>;
   readonly transform: UiPropertyDefinition<Partial<UiTransform> | undefined>;
   readonly rasterize: UiPropertyDefinition<boolean>;
-  readonly surface: UiPropertyDefinition<string | undefined>;
+  readonly surface: UiPropertyDefinition<string | true | undefined>;
   readonly surfaceContent: UiPropertyDefinition<boolean>;
   readonly surfaceLive: UiPropertyDefinition<boolean>;
   readonly surfaceHover: UiPropertyDefinition<UiSurfaceHover | undefined>;
@@ -1677,7 +1677,9 @@ type PaintElementProps = BoxProps & PropsOf<'paint' | 'path' | 'clipPath' | 'blu
 type ButtonProps = BoxProps & TextContentProps;
 type RowProps = FlexContainerProps;
 type ColumnProps = FlexContainerProps;
-type ScrollViewProps = FlexContainerProps;
+type ScrollViewProps = FlexContainerProps & {
+  readonly pageScroll?: boolean;
+};
 type GridProps = ContainerProps & PropsOf<'columns' | 'subgrid' | 'rows' | 'autoColumns' | 'autoRows' | 'autoFlow' | 'gap' | 'rowGap' | 'columnGap' | 'x' | 'y' | 'justifyContent' | 'alignContent'>;
 interface UiUnknownProp {
   readonly name: string;
@@ -4055,6 +4057,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
+  private leaveGoneSurfaces;
   private leaveGoneLayers;
   private leaveLayer;
   private repaintTilesAt;
@@ -5977,6 +5980,7 @@ import {
   SurfaceFrameUpdate,
   SurfaceHoverRoot,
   SurfaceHoverUpdate,
+  surfaceIdOf,
   SurfaceLayerUpdate,
   SurfaceListUpdate,
   TextLine,
@@ -7424,6 +7428,7 @@ export {
   stagger,
   statesEqual,
   steps,
+  surfaceIdOf,
   svgPaint,
   swipeToDismiss,
   syncEditorValue,
@@ -10510,7 +10515,9 @@ interface SurfaceFrameUpdate {
   readonly transfer: Transferable[];
   lists?: SurfaceListUpdate[];
   hovers?: SurfaceHoverUpdate[];
+  gone?: string[];
 }
+declare function surfaceIdOf(node: UiNode): string | undefined;
 type RendererBackend = 'canvas2d' | 'webgpu';
 interface UiRenderer {
   readonly backend: RendererBackend;
@@ -10837,6 +10844,7 @@ export {
   SurfaceFrameUpdate,
   SurfaceHoverRoot,
   SurfaceHoverUpdate,
+  surfaceIdOf,
   SurfaceLayerUpdate,
   SurfaceListUpdate,
   TextLine,

@@ -477,6 +477,10 @@ directly and prevents the default from the real answer, with nothing
 cached and nothing stale. Everything else on this page behaves the
 same in both configurations.
 
+A list can also be scrolled by the page itself, on every frame the
+display draws, rather than by the worker: see
+[Scrolling on the page](/layout/page-scroll).
+
 ## Next
 
 [Sticky positioning](/layout/sticky) is the other half of a scroll

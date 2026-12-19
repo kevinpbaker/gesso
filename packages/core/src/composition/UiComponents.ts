@@ -150,10 +150,62 @@ export function Column(first: ColumnProps | UiChild = {}, ...rest: UiChild[]): U
 
 /**
  * Creates a ScrollView element.
+ *
+ * With \`pageScroll\`, the page scrolls it, on its own frame, rather than
+ * the render worker: a trackpad's scroll moves on every frame the display
+ * shows, whatever the worker is doing. The view becomes a \`surface\` (an
+ * id of its own unless it names one) and its children are put in a column
+ * that is its \`surfaceContent\`, which takes the view's direction, gaps,
+ * alignment and padding. Its offset, \`scrollIntoView\`, \`scrollPosition\`
+ * and hit tests work as they do without it. See \`surfaces/ScrollSurfaces\`
+ * in gesso-framework for what it asks of the content.
  */
 export function ScrollView(props: ScrollViewProps = {}, ...children: UiChild[]): UiElement {
-  return createElement(UiNodeType.ScrollView, props, children);
+  if (props.pageScroll !== true) {
+    if (props.pageScroll === undefined) {
+      return createElement(UiNodeType.ScrollView, props, children);
+    }
+    const { pageScroll: _off, ...plain } = props;
+    return createElement(UiNodeType.ScrollView, plain as UiProps, children);
+  }
+  const { pageScroll: _on, ...rest } = props;
+  const view: Record<string, unknown> = { surface: true, ...rest };
+  const content: Record<string, unknown> = { surfaceContent: true };
+  for (const name of PAGE_SCROLL_CONTENT_PROPS) {
+    if (name in view) {
+      content[name] = view[name];
+      delete view[name];
+    }
+  }
+  return createElement(UiNodeType.ScrollView, view as UiProps, [
+    createElement(UiNodeType.Column, content as UiProps, children)
+  ]);
 }
+
+/**
+ * What of a \`pageScroll\` view arranges its children, and so goes on the
+ * column that holds them: the content's box is at the view's top left, or
+ * the page's camera and the view's offset would not be one.
+ */
+const PAGE_SCROLL_CONTENT_PROPS = [
+  'direction',
+  'gap',
+  'rowGap',
+  'columnGap',
+  'x',
+  'y',
+  'flexWrap',
+  'alignContent',
+  'padding',
+  'paddingX',
+  'paddingY',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'paddingStart',
+  'paddingEnd'
+] as const;
 
 /**
  * Returns true when a value is a plain props record rather than a child.

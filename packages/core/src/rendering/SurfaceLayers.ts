@@ -1,3 +1,4 @@
+import type { UiNode } from '../graph/UiNode';
 import type { SurfaceListUpdate } from './canvas2d/DisplayList';
 import type { SurfaceHoverUpdate } from './canvas2d/SurfaceHover';
 
@@ -121,4 +122,31 @@ export interface SurfaceFrameUpdate {
    * when none did.
    */
   hovers?: SurfaceHoverUpdate[];
+  /**
+   * The surfaces whose box left the layout since the last update: the
+   * page draws them no more and leaves the wheel over where they were to
+   * the worker. Their tiles are in \`drops\`. Absent when none left.
+   */
+  gone?: string[];
+}
+
+const ownIds = new WeakMap<UiNode, string>();
+let ownIdCount = 0;
+
+/**
+ * The id of the surface a box is (the \`surface\` property): the one it
+ * names, or for \`true\` an id of its own, the same for as long as the
+ * node lives. Undefined when it is not a surface.
+ */
+export function surfaceIdOf(node: UiNode): string | undefined {
+  const surface = node.properties.get('surface') as string | true | undefined;
+  if (surface !== true) {
+    return surface;
+  }
+  let id = ownIds.get(node);
+  if (id === undefined) {
+    id = `gesso-surface-${++ownIdCount}`;
+    ownIds.set(node, id);
+  }
+  return id;
 }

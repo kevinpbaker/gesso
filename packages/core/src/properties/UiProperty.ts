@@ -1928,9 +1928,10 @@ export const UiProperties = {
    * descendant, under a camera it moves itself, so a pan or a zoom never
    * waits for this thread. What else the subtree paints is drawn on the
    * canvas, over them. Canvas2D in a render worker only; elsewhere it is
-   * an ordinary box. See \`surfaces/\` in gesso-framework.
+   * an ordinary box. See \`surfaces/\` in gesso-framework. \`true\` gives
+   * the box an id of its own (\`surfaceIdOf\`), as \`pageScroll\` does.
    */
-  surface: defineProperty<string | undefined>({
+  surface: defineProperty<string | true | undefined>({
     name: 'surface',
     defaultValue: undefined,
     inherited: false,

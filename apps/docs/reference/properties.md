@@ -231,7 +231,7 @@ Whether a node can be hit, focused, selected, or used at all.
 
 | Property | Default | Inherited | Invalidates | What it does |
 | -------- | ------- | --------- | ----------- | ------------ |
-| `cursor` | `unset` | no | Properties | CSS cursor shown over this node. Resolved on hover and applied to the canvas by the shell. |
+| `cursor` | `unset` | no | None | CSS cursor shown over this node. Resolved on hover and applied to the canvas by the shell. |
 | `selectable` | `unset` | no | Properties | Whether the pointer may select text in this subtree. Read up the ancestor chain, like `user-select`. |
 | `editingGroup` | `unset` | no | Properties | Makes the editables inside select as one, with edits over a selection across them going to `onEdit`. See text editing. |
 | `textInput` | `unset` | no | Properties | Makes the node a surface that keeps its own text: typed text, IME composition and the clipboard reach it as events through the editing proxy. See text editing. |

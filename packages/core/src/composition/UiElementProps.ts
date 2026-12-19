@@ -424,7 +424,14 @@ export type RowProps = FlexContainerProps;
 
 export type ColumnProps = FlexContainerProps;
 
-export type ScrollViewProps = FlexContainerProps;
+export type ScrollViewProps = FlexContainerProps & {
+  /**
+   * Scrolled by the page on its own frame rather than by the render
+   * worker; see \`ScrollView\`. Canvas2D in a render worker only: elsewhere
+   * it scrolls as any other.
+   */
+  readonly pageScroll?: boolean;
+};
 
 export type GridProps = ContainerProps &
   PropsOf<

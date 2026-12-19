@@ -239,6 +239,17 @@ describe('SurfaceHost wheel', () => {
     expect(wheel(95, 55).taken).toBe(false);
   });
 
+  it('takes no wheel over a surface that is gone, and takes it again when it comes back', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], gone: ['board'] });
+    expect(wheel(400, 300).taken).toBe(false);
+    host.apply({
+      surfaces: [{ id: 'board', x: 0, y: 0, width: 800, height: 600, background: null }],
+      layers: [],
+      drops: []
+    });
+    expect(wheel(400, 300).taken).toBe(true);
+  });
+
   it('pans again once the dialog is gone', () => {
     host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
     host.apply({ surfaces: [], layers: [], drops: [], covers: [] });

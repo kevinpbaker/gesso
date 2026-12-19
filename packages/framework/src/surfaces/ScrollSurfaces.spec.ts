@@ -99,3 +99,53 @@ describe('ScrollSurfaces', () => {
     expect(of(id, 'configure').length).toBe(configured);
   });
 });
+
+describe('pageScroll', () => {
+  it('makes the view a surface of its own, its rows in a column that takes its gaps and padding', () => {
+    let scroller: UiNode | null = null;
+    const rows = Array.from({ length: 40 }, () => Box({ width: 760, height: 100 }));
+    // Attaching replays the views of the tests before: only this one's.
+    commands.length = 0;
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        ScrollView(
+          {
+            width: 800,
+            height: 600,
+            pageScroll: true,
+            gap: 10,
+            padding: 20,
+            ref: (node: UiNode | null) => (scroller = node)
+          },
+          ...rows
+        )
+      )
+    );
+    drain(mounted);
+    const content = scroller!.firstChild!;
+    expect(content.properties.get('surfaceContent')).toBe(true);
+    expect(content.properties.get('gap')).toBe(10);
+    expect(content.properties.get('padding')).toBe(20);
+    expect(scroller!.properties.get('gap')).toBeUndefined();
+    const id = commands.find(command => command.kind === 'configure')!.id;
+    // 40 rows of 100 with 39 gaps of 10, and 20 above and below.
+    expect(commands.filter(command => command.id === id && command.kind === 'configure').at(-1)).toMatchObject({
+      bounds: { width: 800, height: 4000 + 390 + 40 }
+    });
+    surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y: -500, scale: 1 }, moving: true });
+    drain(mounted);
+    expect(mounted.runtime['engine'].recordFor(scroller!)!.scrollY).toBe(500);
+  });
+
+  it('keeps its id while the node lives, and gives each view one of its own', () => {
+    const views = [0, 1].map(() =>
+      ScrollView({ width: 400, height: 300, pageScroll: true }, Box({ width: 400, height: 1000 }))
+    );
+    commands.length = 0;
+    const mounted = mountRuntime(Column({ width: 400, height: 600 }, ...views));
+    drain(mounted);
+    const ids = new Set(commands.filter(command => command.kind === 'configure').map(command => command.id));
+    expect(ids.size).toBe(2);
+  });
+});

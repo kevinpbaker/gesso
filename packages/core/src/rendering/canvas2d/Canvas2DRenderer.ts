@@ -92,7 +92,7 @@ import {
   type KeptRaster
 } from './RasterCache';
 import type { UiKeptPicture } from '../UiKeptPicture';
-import type { SurfaceFrameUpdate, SurfaceLayerUpdate } from '../SurfaceLayers';
+import { surfaceIdOf, type SurfaceFrameUpdate, type SurfaceLayerUpdate } from '../SurfaceLayers';
 import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
 import { collectHoverBoxes, HoverMatrix, type SurfaceHoverRoot } from './SurfaceHover';
 import { pointerEventsOf } from '../../input/UiInteraction';
@@ -1776,7 +1776,7 @@ export class Canvas2DRenderer implements UiRenderer {
     let contentCull: readonly [number, number, number, number] | null = null;
     const outerSurface = this.surfaceId;
     const outerCamera = this.surfaceCamera;
-    const surface = node.properties.get('surface') as string | undefined;
+    const surface = surfaceIdOf(node);
     const opensSurface =
       surface !== undefined && this.rasters !== null && this.rasterDepth === 0 && this.groupDepth === 0;
     if (opensSurface) {
@@ -2016,6 +2016,7 @@ export class Canvas2DRenderer implements UiRenderer {
     };
     if (content === undefined) {
       this.surfaceContents.set(id, {
+        owner: node,
         node: null,
         camera: null,
         box: deviceBox,
@@ -2024,6 +2025,7 @@ export class Canvas2DRenderer implements UiRenderer {
         scaleSince: 0
       });
     } else {
+      content.owner = node;
       content.box = deviceBox;
       content.unit = m.a;
     }
@@ -2469,7 +2471,7 @@ export class Canvas2DRenderer implements UiRenderer {
         content = at.properties.get('surfaceContent') === true;
         continue;
       }
-      const id = at.properties.get('surface') as string | undefined;
+      const id = surfaceIdOf(at);
       if (id !== undefined) {
         return id;
       }
@@ -3914,12 +3916,58 @@ export class Canvas2DRenderer implements UiRenderer {
 
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
     this.leaveGoneLayers(layout, false);
+    this.leaveGoneSurfaces(layout);
     this.followUnwalkedLayers(layout);
     this.orderLayers(layout);
     this.settleLeftLayers(layout);
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
+  }
+
+  /**
+   * Lets go of each surface whose box left the layout: its tiles and its
+   * floor are dropped from the page, and the page is told it is gone, so
+   * it draws it no more and takes no wheel where it was. Before, a list
+   * scrolled by the page, on a page an app closed, stayed drawn under
+   * what replaced it, and took the wheels over it.
+   */
+  private leaveGoneSurfaces(layout: LayoutReader): void {
+    for (const [id, content] of this.surfaceContents) {
+      if (layout.recordFor?.(content.owner) !== undefined) {
+        continue;
+      }
+      this.surfaceContents.delete(id);
+      this.surfaceBoxes.delete(id);
+      this.surfaceCameras.delete(id);
+      for (const sets of [this.surfaceTiles, this.surfaceLiveTiles]) {
+        const set = sets.get(id);
+        if (set !== undefined) {
+          this.dropTiles(set);
+          sets.delete(id);
+        }
+      }
+      const floor = this.surfaceFloors.get(id);
+      if (floor !== undefined) {
+        this.dropTileMap(floor.tiles);
+        this.dropFloorOutgoing(floor);
+        this.surfaceFloors.delete(id);
+      }
+      for (const kept of [
+        this.surfaceLiveRoots,
+        this.surfaceHoverRoots,
+        this.surfaceHovers,
+        this.surfaceLiveInk,
+        this.surfaceLiveLists,
+        this.surfaceLiveInkShown,
+        this.cutsDue
+      ]) {
+        kept.delete(id);
+      }
+      this.surfacesMoving.delete(id);
+      const update = this.pendingSurfaces();
+      (update.gone ??= []).push(id);
+    }
   }
 
   /**
@@ -5787,6 +5835,8 @@ interface SurfaceMatrix {
 
 /** A surface's content as the walk found it. */
 interface SurfaceContent {
+  /** The box that is the surface: once it leaves the layout, so does the surface (\`leaveGoneSurfaces\`). */
+  owner: UiNode;
   node: UiNode | null;
   camera: SurfaceMatrix | null;
   /** The surface's box, in device pixels. */

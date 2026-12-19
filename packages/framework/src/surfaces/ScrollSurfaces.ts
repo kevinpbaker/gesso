@@ -1,4 +1,4 @@
-import { scrollBounds, type LayoutRecord, type UiNode } from 'gesso-core';
+import { scrollBounds, surfaceIdOf, type LayoutRecord, type UiNode } from 'gesso-core';
 import type { Subscription } from 'rxjs';
 
 import type { SurfaceAxis, SurfaceBounds } from './SurfaceProtocol';
@@ -51,7 +51,7 @@ export class ScrollSurfaces {
   sync(layout: ScrollSurfaceLayout): void {
     const pass = ++this.pass;
     for (const node of layout.scrollContainers()) {
-      const id = node.properties.get('surface');
+      const id = surfaceIdOf(node);
       const record = layout.recordFor(node);
       if (typeof id !== 'string' || record === undefined || !record.scrollable) {
         continue;

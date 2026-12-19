@@ -151,4 +151,20 @@ describe('a scroll container that is a surface', () => {
     const update = renderer.takeSurfaceUpdate!(engine);
     expect(update?.surfaces.find(box => box.id === 'list')?.background).toBe('#123456');
   });
+
+  it('tells the page the surface is gone once its box leaves, and drops its tiles', () => {
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    const tiles = tileRows().length;
+    expect(tiles).toBeGreaterThan(0);
+    graph.removeNode(list);
+    frame();
+    const update = renderer.takeSurfaceUpdate!(engine);
+    expect(update?.gone).toEqual(['list']);
+    expect(update?.drops.length).toBeGreaterThanOrEqual(tiles);
+    // Once: the next update says nothing of it.
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.gone).toBeUndefined();
+  });
 });
