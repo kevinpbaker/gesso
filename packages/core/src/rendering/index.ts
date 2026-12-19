@@ -53,6 +53,7 @@ export type {
   PaintFillRule,
   PaintLineCap,
   PaintLineJoin,
+  PaintBlendMode,
   PaintMaskMode,
   PaintTextAlign,
   PaintTextStyle,

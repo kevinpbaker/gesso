@@ -104,6 +104,12 @@ export interface PaintSurface {
   /** Multiplies into the opacity already in force, as a node's does. */
   alpha(value: number): void;
   /**
+   * How what is drawn after it mixes with what is under it, as CSS's
+   * `mix-blend-mode` and a design tool's layer blend do: `normal` lays
+   * it over. Scoped by `save` and `restore` like every other style value.
+   */
+  blend(mode: PaintBlendMode): void;
+  /**
    * Blurs everything drawn after it, by a radius (CSS's standard
    * deviation) in the current coordinates, so a blur under a `scale`
    * scales with what it blurs. The transform in force at the call is
@@ -187,6 +193,25 @@ export type PaintTextAlign = 'left' | 'center' | 'right';
  * black hides it. `alpha` is the mask's alpha alone, whatever its colour.
  */
 export type PaintMaskMode = 'luminance' | 'alpha';
+
+/** The ways a drawing mixes with what is under it: CSS's blend modes, which a canvas's composite operation takes by name. */
+export type PaintBlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity';
 
 /** The little of a text style a single painted line can carry. */
 export interface PaintTextStyle {

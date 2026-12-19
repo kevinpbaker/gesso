@@ -10,6 +10,7 @@ import type {
   PaintFillRule,
   PaintLineCap,
   PaintLineJoin,
+  PaintBlendMode,
   PaintMaskMode,
   PaintSurface,
   PaintTextStyle
@@ -594,6 +595,11 @@ export class PaintTarget implements PaintSurface {
 
   alpha(value: number): void {
     this.ctx.globalAlpha *= value;
+  }
+
+  /** A canvas takes CSS's blend modes by name as its composite operation; `normal` is its `source-over`. */
+  blend(mode: PaintBlendMode): void {
+    this.ctx.globalCompositeOperation = mode === 'normal' ? 'source-over' : mode;
   }
 
   /**

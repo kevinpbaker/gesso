@@ -475,6 +475,7 @@ export class RecordingPaintContext implements PaintContext2D {
   lineJoin: PaintLineJoin = 'miter';
   miterLimit = 10;
   globalAlpha = 1;
+  globalCompositeOperation = 'source-over';
   filter = 'none';
   fillStyle: string | PaintGradient = '#000';
   strokeStyle: string | PaintGradient = '#000';

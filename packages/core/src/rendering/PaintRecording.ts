@@ -7,6 +7,7 @@ import type {
   PaintFillRule,
   PaintLineCap,
   PaintLineJoin,
+  PaintBlendMode,
   PaintMaskMode,
   PaintSurface,
   PaintTextStyle
@@ -91,6 +92,7 @@ export type PaintOp =
   | { readonly op: 'miterLimit'; readonly limit: number }
   | { readonly op: 'lineDash'; readonly segments: readonly number[]; readonly offset: number }
   | { readonly op: 'alpha'; readonly value: number }
+  | { readonly op: 'blend'; readonly mode: PaintBlendMode }
   | { readonly op: 'blur'; readonly radius: number }
   | {
       readonly op: 'beginMaskedLayer';
@@ -261,6 +263,10 @@ export class PaintRecorder implements PaintSurface {
     this.recorded.push({ op: 'alpha', value });
   }
 
+  blend(mode: PaintBlendMode): void {
+    this.recorded.push({ op: 'blend', mode });
+  }
+
   blur(radius: number): void {
     this.recorded.push({ op: 'blur', radius });
   }
@@ -395,6 +401,9 @@ export function replayPaint(recording: PaintRecording, surface: PaintSurface): v
         break;
       case 'alpha':
         surface.alpha(op.value);
+        break;
+      case 'blend':
+        surface.blend(op.mode);
         break;
       case 'blur':
         surface.blur(op.radius);
