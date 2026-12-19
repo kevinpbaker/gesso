@@ -1501,9 +1501,18 @@ export class Canvas2DRenderer implements UiRenderer {
    * Something drawn now that follows the clock rather than a property:
    * a scroll layer or a kept subtree will not keep it, and the next
    * frame draws it again wherever it landed on the surface.
+   *
+   * \`freezable\`: something a lift's picture may hold as it is for the
+   * length of an entrance or an exit (a caret, a scrollbar thumb as it
+   * fades), as a panel on the move is not read closely. Drawn at rest
+   * for a lift (\`drawAtRest\`), it is not counted.
    */
-  private noteVolatile(ctx: Canvas2DContext, rec: { x: number; y: number; width: number; height: number }): void {
-    if (this.tileMode) {
+  private noteVolatile(
+    ctx: Canvas2DContext,
+    rec: { x: number; y: number; width: number; height: number },
+    freezable = false
+  ): void {
+    if (this.tileMode || (freezable && this.restingNode !== null)) {
       return;
     }
     this.volatileDraws++;
@@ -5449,7 +5458,7 @@ export class Canvas2DRenderer implements UiRenderer {
     if (model.focused) {
       // The caret blinks with the clock. Its field's box, which the
       // field's own clip holds it in wherever its text has scrolled.
-      this.noteVolatile(ctx, rec);
+      this.noteVolatile(ctx, rec, true);
     }
     const layout = new EditableLayout(model, this.contentBox, paint, context.text);
     // A run's own background goes under the selection, as a CSS inline
@@ -5927,7 +5936,7 @@ export class Canvas2DRenderer implements UiRenderer {
         continue;
       }
       const { x, y, width, height } = bar.thumb;
-      this.noteVolatile(ctx, bar.thumb);
+      this.noteVolatile(ctx, bar.thumb, true);
       traceRoundedRect(ctx, x, y, width, height, SCROLLBAR_THICKNESS / 2);
       ctx.fill();
     }

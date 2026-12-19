@@ -7,6 +7,7 @@ import type { UiNode } from '../../graph/UiNode';
 import { LayoutEngine } from '../../layout/LayoutEngine';
 import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
+import { editorFor } from '../../editing/UiEditable';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { setMotionLift, type MotionLift } from '../MotionLift';
 import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
@@ -190,6 +191,21 @@ describe('a node lifted to the page', () => {
     const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
     expect(lift!.bitmap).toBeUndefined();
     expect(lift!.color).toBe('#123456');
+  });
+
+  it("holds a focused field's caret as it is, for the length of a move", () => {
+    const field = graph.createNode('field', UiNodeType.EditableText);
+    field.setProperty('value', 'Jun');
+    graph.appendChild(panel, field);
+    engine.layout(root, constraints);
+    const model = editorFor(field);
+    model.select(3);
+    model.focused = true;
+    setMotionLift(panel, LIFT);
+    main.calls.length = 0;
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.lifts![0]!.bitmap).toBeDefined();
+    expect(filled(main, '#123456')).toBe(false);
   });
 
   it('stays on the canvas where a clip cuts it', () => {
