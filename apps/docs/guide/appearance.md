@@ -91,10 +91,10 @@ Light and dark is one axis of an appearance. `UiTheme` carries two
 more, and they combine with it rather than forking it:
 
 ```ts
-const theme = derive([scheme, settings.density, settings.contrast], (dark, density, contrast) => {
-  const base = dark ? appDarkTheme : appLightTheme;
-  const packed = withDensity(base, density);
-  return contrast === 'high' ? withContrast(packed, 'high') : packed;
+const theme = computed(() => {
+  const base = scheme.value ? appDarkTheme : appLightTheme;
+  const packed = withDensity(base, settings.density.value);
+  return settings.contrast.value === 'high' ? withContrast(packed, 'high') : packed;
 });
 ```
 
@@ -113,8 +113,8 @@ forced colours, which a canvas doesn't get from the browser), and
 `standard` otherwise. Following it is one more input to the theme:
 
 ```ts
-const theme = derive([shell.colorScheme, shell.contrast], (scheme, contrast) =>
-  withContrast(scheme === 'dark' ? appDarkTheme : appLightTheme, contrast)
+const theme = computed(() =>
+  withContrast(shell.colorScheme.value === 'dark' ? appDarkTheme : appLightTheme, shell.contrast.value)
 );
 ```
 

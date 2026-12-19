@@ -89,7 +89,7 @@ const standIn = (
 );
 ```
 
-Segue did this by hand before the library had it, and the shape of the
+Tidepool did this by hand before the library had it, and the shape of the
 workaround says what the component is for: `rows.tsx` exports its
 `ROW_HEIGHT` for no purpose other than letting `RowSkeleton` occupy
 exactly the same box as the real row. Keep that discipline. Declare the

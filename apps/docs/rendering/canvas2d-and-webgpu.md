@@ -349,7 +349,7 @@ has been looked at, and every reading was taken on Chromium.
 
 **Take the default unless you have a reason.** `'canvas2d'` paints
 immediately, cannot lose a device, and runs the same everywhere. On
-Chromium on Linux, in the render worker, the Segue demo's first painted
+Chromium on Linux, in the render worker, the Tidepool demo's first painted
 frame landed at 598 and 689 ms under `'auto'` against 428 and 508 ms
 pinned to Canvas2D, so the adapter and the pipelines cost something like
 130 to 180 ms of cold start. Until that frame the canvas is empty rather
@@ -361,7 +361,7 @@ is at parity or better. On a screen dense with pictures it is currently
 behind, and by enough to feel while scrolling: Canvas2D keeps a copy of
 each still at the size it is drawn, and the WebGPU texture cache uploads
 one at the source's own size, so an image shown much smaller than it was
-decoded is sampled down on every frame with no mip chain under it. Segue
+decoded is sampled down on every frame with no mip chain under it. Tidepool
 noticed it first, on a home screen holding around ninety covers.
 
 **WebGPU is not currently a speed win on these screens.** Measured in the

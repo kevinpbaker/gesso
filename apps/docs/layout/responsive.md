@@ -185,7 +185,7 @@ const frameSize = new UiContainerSizeSource();
 
 ## In an application
 
-Segue's home screen shows four shelves under 720 px, six under 1180, and
+Tidepool's home screen shows four shelves under 720 px, six under 1180, and
 all eight above it. A shelf is a row that scrolls sideways, so eight of
 them stacked in a window the width of a phone is a wall to scroll past
 rather than a page to take in.

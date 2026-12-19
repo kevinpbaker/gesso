@@ -16,8 +16,8 @@
  * A key with no format is written with digits and thousands separators.
  * `words` writes it in words, and `Words` capitalises the first, for a
  * figure that opens a sentence. The markers are HTML comments, which
- * GitHub drops and VitePress keeps out of the page, so neither renders
- * them.
+ * GitHub drops and VitePress and Vue keep out of the page, so none of
+ * them renders them.
  *
  * `tests` and `test-files` are floors, rounded down to the hundred, and
  * the prose around them says "more than". Nearly every commit adds a
@@ -71,23 +71,29 @@ import { textCases } from '../packages/core/src/layout/textConformance/cases.ts'
 
 const root = join(import.meta.dirname, '..');
 
-/** The pages that may carry figures: the README and every page of the site. */
+/**
+ * The pages that may carry figures: the README, every page of the site,
+ * and the theme's Vue templates, which are pages too: the home page is
+ * `HomePage.vue`, not markdown. A production build drops template comments,
+ * so the same marker works there.
+ */
 function pages(): string[] {
   const found = [join(root, 'README.md')];
-  const walk = (dir: string): void => {
+  const walk = (dir: string, extension: string): void => {
     for (const entry of readdirSync(dir)) {
       if (entry === 'node_modules' || entry.startsWith('.')) {
         continue;
       }
       const path = join(dir, entry);
       if (statSync(path).isDirectory()) {
-        walk(path);
-      } else if (entry.endsWith('.md')) {
+        walk(path, extension);
+      } else if (entry.endsWith(extension)) {
         found.push(path);
       }
     }
   };
-  walk(join(root, 'apps/docs'));
+  walk(join(root, 'apps/docs'), '.md');
+  walk(join(root, 'apps/docs/.vitepress/theme'), '.vue');
   return found;
 }
 

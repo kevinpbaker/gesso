@@ -37,19 +37,18 @@ prop. Read `.value` only in a handler, where the current value is what
 you want. A `.value` read in the body is a snapshot, and the framework
 warns once if that snapshot goes stale.
 
-`derive` is the shape most bindings take, several inputs projected into
-one value and emitted only when it changes:
+`computed` is the shape most bindings take, one value worked out from
+several inputs and emitted only when it changes:
 
 ```ts
-const playing = derive(
-  [queue.view.playlistId, audio.state],
-  (id, state) => id === card.id && state.status === 'playing'
-);
+const playing = computed(read => queue.view.playlistId.value === card.id && read(audio.state).status === 'playing');
 ```
 
-It is `combineLatest`, `map` and `distinctUntilChanged` in one call,
-with `{ equal: 'structural' }` for a projection that builds a fresh
-object of the same shape each time.
+A cell is read with `.value`. Anything else is read through the `read`
+the function is given. The cells and streams the function reads are its
+sources, so there is no list of sources to keep in step with the
+expression. Pass `{ equal: 'structural' }` for a result that builds a
+fresh object of the same shape each time.
 
 ## Sending outputs
 

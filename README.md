@@ -12,7 +12,7 @@
 
 **Fast.** Gesso draws the whole interface from a worker, so your code can work as hard as it likes and the app never drops a frame.<br>
 **AI first.** Every Gesso app is an MCP server with nothing more written. Your users' own AI reads the screen and uses the app.<br>
-**Runs anywhere.** One codebase ships to any web host, or as a native app on Mac, Windows and Linux through Electrobun.
+**Runs anywhere.** One codebase ships to any web host, or as a native app on Mac and Linux through Electrobun. A Windows build compiles but has not yet been run.
 
 ```bash
 pnpm create gesso-app my-app
@@ -38,9 +38,9 @@ Four applications, each drawn entirely by Gesso. Open any of them in a browser.
 
 [![Mockz: the sample design Harbor, a shared support inbox, with its conversation screen at desktop size on the board](brand/showcase/mockz.png)](https://design.mockz.app/?repo=kevinpbaker/mockz-sample)
 
-**[Gesso Sheets](https://gesso-sheets.vercel.app/)**: a spreadsheet. Formulas that spill, charts and scenarios across a workbook of five sheets.
+**[Tessera](https://gesso-sheets.vercel.app/)**: a spreadsheet. Formulas that spill, charts and scenarios across a workbook of five sheets.
 
-[![Gesso Sheets: a sales dashboard of formulas, a line chart and a bar chart](brand/showcase/sheets.png)](https://gesso-sheets.vercel.app/)
+[![Tessera: a sales dashboard of formulas, a line chart and a bar chart](brand/showcase/sheets.png)](https://gesso-sheets.vercel.app/)
 
 **[gessologic](https://gesso-logic.vercel.app/)**: a logic simulator. On screen, an 8-bit CPU of 8,559 gates plays Pong at 18 kHz while you rewire it, and neither the game nor the editor drops a frame.
 
@@ -104,12 +104,12 @@ pnpm create gesso-app my-app                          # the web
 pnpm create gesso-app my-app --template electrobun    # a native desktop app
 ```
 
-| Target      | How                                                                                           | Status                         |
-| ----------- | --------------------------------------------------------------------------------------------- | ------------------------------ |
-| **Web**     | `vite build` writes static files. Any host serves them: Vercel, Cloudflare, Netlify, a bucket | Shipping: the three apps above |
-| **macOS**   | [Electrobun](https://electrobun.dev), in the system's own WKWebView                           | Runs                           |
-| **Linux**   | Electrobun, in WebKitGTK                                                                      | Runs                           |
-| **Windows** | Electrobun, in WebView2                                                                       | Builds; not yet run            |
+| Target      | How                                                                                           | Status                        |
+| ----------- | --------------------------------------------------------------------------------------------- | ----------------------------- |
+| **Web**     | `vite build` writes static files. Any host serves them: Vercel, Cloudflare, Netlify, a bucket | Shipping: the four apps above |
+| **macOS**   | [Electrobun](https://electrobun.dev), in the system's own WKWebView                           | Runs                          |
+| **Linux**   | Electrobun, in WebKitGTK                                                                      | Runs                          |
+| **Windows** | Electrobun, in WebView2                                                                       | Builds; not yet run           |
 
 A desktop app is the same components and the same channels. `gesso-electrobun` keeps the application's state in the main process, so every window shows the same state, a second window included. The window is the platform's own webview, not a bundled Chromium, so the app stays small. [Gesso on Electrobun](apps/docs/structure/gesso-on-electrobun.md) goes from nothing to a native window.
 
@@ -303,7 +303,7 @@ The documentation site under [`apps/docs`](apps/docs) is the reference. This is 
 | Area                         | The short version                                                                                                                                                                                                                                                                                                                                                                                                                           | Read more                                                                                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Layout**                   | Flexbox in full: `stretch` by default, automatic minimum size, CSS §9.7 freeze-and-redistribute, wrap, reverse, RTL, `margin: auto`, `aspectRatio`. CSS Grid with typed tracks (`fr()`, `minmax()`, `repeat()`). `absolute`, `relative` and `sticky` positioning, anchored overlays that flip to stay on screen, `overflow` on any container. Lengths are tagged values, never strings: `columns: '1fr 1fr'` throws and names the property. | [Flex](apps/docs/layout/flex.md) · [Grid](apps/docs/layout/grid.md) · [Positioning](apps/docs/layout/positioning-and-overlays.md) · [Scrolling](apps/docs/layout/overflow-and-scrolling.md) |
-| **Text**                     | One paragraph algorithm shared by the engine and both renderers. Word and character wrapping, `maxLines`, ellipsis, hanging spaces, fit-content width, real baselines. Line breaks checked against Chrome in seven scripts, including CJK, Arabic, Hebrew, Devanagari and Thai.                                                                                                                                                             | [Text](apps/docs/guide/text.md) · [Rich text](apps/docs/guide/rich-text.md) · [Fonts](apps/docs/appearance/fonts.md)                                                                        |
+| **Text**                     | One paragraph algorithm shared by the engine and both renderers. Word and character wrapping, `maxLines`, ellipsis, hanging spaces, fit-content width, real baselines. Line breaks checked against Chrome in seven Noto faces: Latin, CJK, Arabic, Hebrew, Devanagari, Thai and colour emoji.                                                                                                                                               | [Text](apps/docs/guide/text.md) · [Rich text](apps/docs/guide/rich-text.md) · [Fonts](apps/docs/appearance/fonts.md)                                                                        |
 | **Virtualization**           | `LazyColumn({ count: 100_000, estimatedExtent: 28 }, i => Row(...))` mounts the visible rows plus an overscan band. Anchoring keeps the row under your eye still when estimates get corrected above it.                                                                                                                                                                                                                                     | [Virtualization](apps/docs/layout/virtualization.md)                                                                                                                                        |
 | **Explainability**           | `engine.explain(node)` returns constraints received, sizes measured, and per-axis `decidedBy` in human sentences. A change is laid out from the nearest relayout boundary, not the root, and the inspector shows which.                                                                                                                                                                                                                     | [Asking the engine why](apps/docs/layout/explain.md) · [Inspecting a node](apps/docs/tooling/inspecting-a-node.md)                                                                          |
 | **Typed authoring**          | Every factory is typed from the property registry, so a prop's type is by construction the type layout and paint read. `Row({ y: 'middle' })` is a compile error. Components are classes or functions; JSX is optional and compiles to the same calls with the same types.                                                                                                                                                                  | [Your first component](apps/docs/guide/counter.md) · [Components run once](apps/docs/guide/components-run-once.md) · [Cells and bindings](apps/docs/guide/cells-and-bindings.md)            |
@@ -331,16 +331,18 @@ pnpm create gesso-app my-app --template electrobun    # the same app in a native
 
 ### Packages
 
-| Package             | Directory                   | What it is                                                                                               |
-| ------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `gesso-core`        | `packages/core`             | The retained graph, layout, text, the two renderers, input, theming. Knows nothing about components.     |
-| `gesso-framework`   | `packages/framework`        | Components, cells, the frame runtime, channels, routing, the worker barrier.                             |
-| `gesso-components`  | `packages/components`       | The component library: five tiers, one contract.                                                         |
-| `gesso-testing`     | `packages/testing`          | `renderTest`: mount a component with no browser and query it as a screen reader would.                   |
-| `gesso-devtools`    | `packages/devtools`         | The error overlay, node inspector, frame profiler and action log.                                        |
-| `gesso-vite-plugin` | `packages/vite-plugin`      | Finds an application's worker entries and writes the constructions and hot-replacement wiring. Optional. |
-| `gesso-electrobun`  | `packages/electrobun`       | Runs an application in an Electrobun window, with its stores in the main process.                        |
-| `create-gesso-app`  | `packages/create-gesso-app` | The scaffold. Two templates: a browser project and a native window.                                      |
+| Package             | Directory                   | What it is                                                                                                                                                                   |
+| ------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gesso-core`        | `packages/core`             | The retained graph, layout, text, the two renderers, input, theming. Knows nothing about components.                                                                         |
+| `gesso-framework`   | `packages/framework`        | Components, cells, the frame runtime, channels, routing, the worker barrier.                                                                                                 |
+| `gesso-components`  | `packages/components`       | The component library: five tiers, one contract.                                                                                                                             |
+| `gesso-testing`     | `packages/testing`          | `renderTest`: mount a component with no browser and query it as a screen reader would.                                                                                       |
+| `gesso-devtools`    | `packages/devtools`         | The error overlay, node inspector, frame profiler and action log.                                                                                                            |
+| `gesso-vite-plugin` | `packages/vite-plugin`      | Finds an application's worker entries and writes the constructions and hot-replacement wiring. Optional.                                                                     |
+| `gesso-electrobun`  | `packages/electrobun`       | Runs an application in an Electrobun window, with its stores in the main process.                                                                                            |
+| `gesso-react`       | `packages/react`            | Mounts a Gesso app inside a React app, one panel at a time: a component for the surface and a hook for the channels it reads.                                                |
+| `gesso-sync`        | `packages/sync`             | Collaborative channels: a Yjs document in the application worker, projected to the view as plain data, with presence, reconnect, offline storage and undo of your own edits. |
+| `create-gesso-app`  | `packages/create-gesso-app` | The scaffold. Two templates: a browser project and a native window.                                                                                                          |
 
 `gesso-core` and `gesso-framework` each carry a second entry, `./testing`, holding the doubles their own suites use; nothing an application builds against reaches through it. Cross-package imports go through a package's root entry, never a deep path, so the committed API reports review the whole surface.
 
@@ -348,7 +350,7 @@ pnpm create gesso-app my-app --template electrobun    # the same app in a native
 
 Gesso is an active research project: a serious attempt at building a small, deterministic UI runtime from first principles. The runtime is functional and heavily tested, on the evidence in the table above rather than on assertion.
 
-It is also published. All eight packages are on npm at **0.9.0**: `gesso-core`, `gesso-framework`, `gesso-components`, `gesso-testing`, `gesso-devtools`, `gesso-vite-plugin`, `gesso-electrobun` and `create-gesso-app`. `pnpm create gesso-app my-app` scaffolds a working project from them right now.
+It is also published. All ten packages are on npm at **0.12.0**: `gesso-core`, `gesso-framework`, `gesso-components`, `gesso-testing`, `gesso-devtools`, `gesso-vite-plugin`, `gesso-electrobun`, `gesso-react`, `gesso-sync` and `create-gesso-app`. `pnpm create gesso-app my-app` scaffolds a working project from them right now.
 
 Pre-1.0 means the API still moves. What that buys you is that it moves in the open: every package's public surface is committed as an API report, so an addition or a removal shows up as a diff in review, and every release is a changeset that says in the package's `CHANGELOG.md` what changed and why.
 

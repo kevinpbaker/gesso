@@ -1,6 +1,6 @@
 import { Subject, map, merge } from 'rxjs';
 
-import { derive, input, into, type Inputs } from 'gesso-framework';
+import { computed, input, into, type Inputs } from 'gesso-framework';
 
 // #region declare
 interface RowInputs {
@@ -15,7 +15,8 @@ interface RowInputs {
 }
 
 export function Row(inputs: Inputs<RowInputs>) {
-  const weight = derive([input(inputs.emphasis, 'normal')], emphasis => (emphasis === 'strong' ? 700 : 400));
+  const emphasis = input(inputs.emphasis, 'normal');
+  const weight = computed(() => (emphasis.value === 'strong' ? 700 : 400));
   // #endregion declare
   // #region emit
   return (

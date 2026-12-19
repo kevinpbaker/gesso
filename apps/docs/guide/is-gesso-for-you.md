@@ -16,9 +16,9 @@ thousand rows and a filter that narrows them as you type. On the web all
 of that shares one thread with layout and paint, and the person watches
 them take turns. Gesso puts the interface on a render worker and the
 application on a worker of its own, so nothing you compute can delay a
-frame or a keystroke. That is measured, not claimed: the main thread was busy-looped for five
-seconds with a click delivered during it, and the render worker's worst
-frame gap did not move.
+frame or a keystroke. That is measured, not claimed: the
+[demo on Why Gesso](/guide/why-gesso) busy-loops the main thread for three
+seconds, and the copy in the render worker does not miss a 40 ms tick.
 
 If your screen is mostly still, with occasional interaction, the single
 thread was never your problem. The DOM is the better tool there and this
@@ -60,10 +60,12 @@ canvas while it scrolls, and islands are checked in Chrome only so far.
   that arrangement, and what has and has not been run on it.
 - **Dashboards and consoles over live data.** Tens of events a second
   indexed on the application worker while the render worker scrolls a
-  virtualised list and draws a filter narrowing as it is typed. The
-  flagship, a firehose reader over Bluesky and Wikimedia, is this.
+  virtualised list and draws a filter narrowing as it is typed.
 - **Editors and simulations.** Anything where the work is the point and
-  the frames must not know about it.
+  the frames must not know about it. Mockz, a design tool,
+  [Calcwright](https://calcwright.app), an engineering worksheet, and
+  [gessologic](https://gesso-logic.vercel.app/), a logic simulator whose
+  CPU plays Pong while you rewire it, are this.
 
 ## What to use instead
 
@@ -77,8 +79,9 @@ canvas while it scrolls, and islands are checked in Chrome only so far.
 
 ## What is proven, and what is not
 
-Every claim on the [landing page](/) is produced by a script in the
-repository, and the table there links each figure to its script. The
+Every figure Gesso claims is produced by a script in the repository, and
+[What is measured](/guide/why-gesso#what-is-measured) names the script
+behind each one. The
 honest limits are on [What Gesso is](/guide/what-is-gesso#before-you-build-on-it):
 Firefox and Safari are checked less than Chrome, no screen reader has
 been run against it, and Windows desktop has not run this code. Read

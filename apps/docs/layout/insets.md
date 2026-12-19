@@ -11,7 +11,7 @@ the application itself is floating over its own content.
 
 A screen that keeps its last row clear of all three should not have to
 know which of the three it is clearing. Before this, every scrolling
-screen in Segue knew about exactly one of them by name, and about the
+screen in Tidepool knew about exactly one of them by name, and about the
 height of the bar that caused it.
 
 ## The registry
@@ -140,7 +140,7 @@ that drive a fake `visualViewport`.
 
 ## In an application
 
-Segue's now-playing bar publishes the eighty-eight pixels it occupies,
+Tidepool's now-playing bar publishes the eighty-eight pixels it occupies,
 and seven screens keep clear of it with `pageInset(base)`. None of them
 names the bar's height and none of them asks whether anything is
 playing, which is what all seven did before.

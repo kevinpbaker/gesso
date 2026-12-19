@@ -56,7 +56,7 @@ frame. One file per key, named by the key.
 ```ts
 import { OpfsStorage, persisted } from 'gesso-framework/worker';
 
-const memory = persisted(new OpfsStorage({ directory: 'segue' }), 'queue', { initial: NOTHING });
+const memory = persisted(new OpfsStorage({ directory: 'tidepool' }), 'queue', { initial: NOTHING });
 ```
 
 **`IndexedDbStorage`** sits beside it rather than instead of it. It is

@@ -110,9 +110,9 @@ derive the high one from it, which is what an application following the
 operating system's setting does anyway.
 
 ```ts
-const theme = derive([scheme, wantsContrast], (dark, high) => {
-  const base = dark ? appDarkTheme : appLightTheme;
-  return high ? withContrast(base, 'high') : base;
+const theme = computed(() => {
+  const base = scheme.value === 'dark' ? appDarkTheme : appLightTheme;
+  return wantsContrast.value ? withContrast(base, 'high') : base;
 });
 
 // A palette with grounds of its own says which they are.
@@ -323,7 +323,7 @@ comparison is worth knowing:
 ## Token groups of your own
 
 A palette name and a type role cover colour and text. An application
-always has more than that: Segue has the width its content column is
+always has more than that: Tidepool has the width its content column is
 held to and the height of its now-playing bar, and both used to be
 module level constants, which is a theme no provider can change and no
 appearance toggle can reach.
@@ -331,17 +331,17 @@ appearance toggle can reach.
 `defineThemeExtension` turns such a module into part of the theme:
 
 ```ts
-export interface SegueMetrics {
+export interface TidepoolMetrics {
   readonly columnWidth: number;
   readonly barHeight: number;
 }
 
-export const segueMetrics = defineThemeExtension<SegueMetrics>({
-  name: 'segue.metrics',
+export const tidepoolMetrics = defineThemeExtension<TidepoolMetrics>({
+  name: 'tidepool.metrics',
   defaults: { columnWidth: 600, barHeight: 88 }
 });
 
-const theme = withThemeExtension(lightTheme, segueMetrics, {
+const theme = withThemeExtension(lightTheme, tidepoolMetrics, {
   columnWidth: 600,
   barHeight: 88
 });
@@ -352,7 +352,7 @@ editor completes the token names and `metrics.barHieght` is a compile
 error:
 
 ```ts
-const metrics = themeExtension(theme, segueMetrics);
+const metrics = themeExtension(theme, tidepoolMetrics);
 <box height={metrics.barHeight} />;
 ```
 
@@ -379,7 +379,7 @@ from the theme is frozen at the defaults.
 has, a cell plus the modifier that fills it:
 
 ```tsx
-const tokens = themeTokenCell(segueMetrics);
+const tokens = themeTokenCell(tidepoolMetrics);
 
 <box modifiers={[tokens.modifier]} height={tokens.select(m => m.barHeight)} />;
 ```

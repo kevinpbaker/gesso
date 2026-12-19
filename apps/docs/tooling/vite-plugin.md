@@ -121,7 +121,7 @@ through a variable holding the URL, which is exactly why this text has
 to be emitted into your module rather than living inside the framework.
 
 `workerName` is passed through to both workers. It is how a worker
-reads a flag that only the page's URL carries: Segue's `?still` mode and
+reads a flag that only the page's URL carries: Tidepool's `?still` mode and
 the playground's are the same trick, and the worker asks its own `name`.
 
 Into the render worker entry, in development only:

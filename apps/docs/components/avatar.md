@@ -50,8 +50,8 @@ colour prop, here or anywhere else in the library.
 ```
 
 `src` takes a list as well as a string, because that is the shape an
-account usually arrives in: Audius returns several sizes of the same
-face, and Segue's header held exactly that list with an emptiness check
+account usually arrives in: Harbor returns several sizes of the same
+face, and Tidepool's header held exactly that list with an emptiness check
 written around it by hand. A list is tried in order, as
 [Image](/components/image) tries one, and a list of nothing but blanks
 counts as no picture rather than as a fetch that can only fail.

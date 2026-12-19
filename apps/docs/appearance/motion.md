@@ -236,7 +236,7 @@ land on the last stop, unless `reducedMotion: 'keep'`.
 ### Turning in depth: `rotateY` and `perspective`
 
 A state can turn a node about its vertical axis, as CSS's `rotateY`,
-and say how far the eye is, as its `perspective()`. HighGuide's spinner
+and say how far the eye is, as its `perspective()`. Tidepool's spinner
 is `perspective(224px) rotateY(…)` in keyframes:
 
 ```ts

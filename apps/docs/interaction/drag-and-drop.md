@@ -7,7 +7,7 @@ description: 'Somewhere to put a drag down: typed payloads, drop zones that show
 `draggable` moves a node's transform and stops. That is enough for a
 card that goes back where it was and nothing at all for a card that goes
 somewhere, so every application that needed a drag to _mean_ something
-wrote its own hit testing over its own coordinates. Segue's queue did,
+wrote its own hit testing over its own coordinates. Tidepool's queue did,
 over a row-height constant and a rounded division that were only correct
 for rows of one fixed height.
 

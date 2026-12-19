@@ -86,9 +86,9 @@ its sibling changed.
 
 **A change costs what it changes.** A value written into a bound
 property marks that property on that node. What follows is proportional
-to the change rather than to the tree: a text change deep in a
-10,000-node tree re-measures three nodes, and CI asserts it stays that
-way.
+to the change rather than to the tree: a text change deep in a tree of
+10,502 nodes re-measures fewer than 20 of them, and CI fails the build
+if it measures more.
 
 ## Built for agents
 

@@ -160,7 +160,10 @@
           <div class="figure figure-parts">
             <span /><span /><span class="fill-brand" /><span /> <span /><span class="fill-linen" /><span /><span />
           </div>
-          <h3>Thirty-nine components</h3>
+          <h3>
+            <!-- proof:components Words -->Fifty-eight<!-- /proof -->
+            components
+          </h3>
           <p>
             Inputs, overlays, tables, trees and media. Every one themed, keyboard operable, and announced to assistive
             technology without you doing anything.
@@ -192,7 +195,9 @@
             its file is saved, and the designs are Gesso TSX your developers can build from.
           </p>
           <div class="card-links">
-            <a class="card-link card-link-out" href="https://mockz.app/" target="_blank" rel="noopener"> Open Mockz </a>
+            <a class="card-link card-link-out" href="https://design.mockz.app/" target="_blank" rel="noopener">
+              Open Mockz
+            </a>
             <a class="source-link" href="https://github.com/kevinpbaker/mockz" target="_blank" rel="noopener">
               Source
             </a>
@@ -247,7 +252,7 @@
             <span>=SUM(A1:A200000)</span>
             <span>recalculates <em>while frozen</em></span>
           </div>
-          <h3>gessosheet</h3>
+          <h3>Tessera</h3>
           <p>
             A spreadsheet you would keep a budget in. Block the main thread for five seconds and the formula engine
             finishes recalculating behind the freeze.
@@ -283,8 +288,9 @@
           </div>
           <LiveExample id="counter" height="180" />
           <p class="panel-foot">
-            Neither version names a colour. <code>primary</code> is a theme token, resolved when it is painted, which is
-            why the counter follows this page's light and dark toggle.
+            The sample names no colour. <code>title</code> is a text style looked up in the theme, and the button takes
+            its colours from the theme too, both resolved when they are painted, which is why the counter follows this
+            page's light and dark toggle.
           </p>
         </div>
       </div>
@@ -362,7 +368,7 @@
         </svg>
         <h2>A running project in about five minutes</h2>
         <p class="lede">The scaffold writes the worker, the shell and the first component, then gets out of the way.</p>
-        <p class="command"><span class="prompt">$</span>pnpm create:app my-app</p>
+        <p class="command"><span class="prompt">$</span>pnpm create gesso-app my-app</p>
         <div class="actions">
           <a class="button button-primary" href="/guide/installation">
             Get started

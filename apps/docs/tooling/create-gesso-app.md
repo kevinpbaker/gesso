@@ -25,18 +25,23 @@ installs them from the registry like any other dependency.
 | `--force`           | Write into a directory that already has files in it                   |
 | `--local`           | Install the packages out of a Gesso checkout rather than the registry |
 | `--no-build`        | With `--local`, pack without rebuilding the packages first            |
+| `-h`, `--help`      | Print the usage text                                                  |
 
 ## What it writes
 
 ```text
 AGENTS.md           the framework's rules, for a coding agent
 CLAUDE.md           one line pointing Claude Code at AGENTS.md
+README.md           the project's commands, and what each file is for
+package.json        the dependencies, and the dev, build, preview and typecheck scripts
+.gitignore          node_modules, dist, *.local and .DS_Store
 index.html          a host element with a size, and nothing else
 tsconfig.json       bundler resolution, and the two lines that buy JSX
 vite.config.ts      one plugin: gesso-vite-plugin
 src/main.ts         the main thread: create the app, mount into #app
-src/worker.ts       the render worker: name the root component
+src/worker.ts       the render worker: name the root component, feed the channel
 src/App.tsx         the screen
+src/clicks.ts       the `clicks` channel: the count, and what can be asked of it
 ```
 
 Four of those are worth knowing about even if you write them yourself.
@@ -44,9 +49,13 @@ Four of those are worth knowing about even if you write them yourself.
 **`src/main.ts` names no worker.**
 
 ```ts
-const app = createApp();
-app.mount(document.querySelector('#app')!);
+const app = createApp({ pageKeys: true });
+app.mount(host);
 ```
+
+`host` is the `#app` element, which `main.ts` looks up first. `pageKeys:
+true` sends a key pressed before anything is clicked to the app, because
+the app is the whole page.
 
 [`gesso-vite-plugin`](/tooling/vite-plugin) finds `worker.ts` beside
 it and writes the construction, which has to appear literally as `new
@@ -58,7 +67,10 @@ over the app when the worker throws, and replaces the screen when you
 save `App.tsx` instead of reloading the page. Writing the construction
 yourself still works, and the plugin then leaves it alone.
 
-**`src/worker.ts` is one line.** `renderRoot(App)`. The root component
+**`src/worker.ts` names the root and feeds the channel.** It calls
+`renderRoot(App)`, then `useChannel(Clicks, ...)` to give the `clicks`
+channel its data, and `useAgentConfirm(agentConfirmDialog())` so that an
+agent's reset is put to you in a dialog on the screen. The root component
 cannot be passed from the main thread, because a class reference does
 not survive `postMessage`: it has to already be inside the worker that
 renders it, which is why the two configurations are two shapes of
@@ -97,7 +109,7 @@ ran it. Rerun the scaffold over it, or repack by hand, to move it
 forward.
 
 **pnpm and npm both work.** `pnpm pack` rewrites `workspace:^` into
-`^0.1.0`, so the packed `gesso-framework` asks for `gesso-core@^0.1.0`
+`^0.12.0`, so the packed `gesso-framework` asks for `gesso-core@^0.12.0`
 and an installer left alone resolves that off the registry rather than
 from the tarball beside it, which is a different copy than the one you
 packed.

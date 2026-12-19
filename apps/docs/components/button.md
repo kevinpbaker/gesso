@@ -10,13 +10,13 @@ about, and it stays exactly what it was; what the component adds is
 everything an application otherwise writes at each call site.
 
 ```tsx
-<Button label="Sign in with Audius" onClick={signIn} />
+<Button label="Sign in with Harbor" onClick={signIn} />
 ```
 
 That one line is padding, a corner radius, a pair of palette tokens, a
 hover, a press, a focus ring, a pointer cursor, an accessible name and
 the words on the face of the button. Written out on the element it was
-ten props and a nested `<text>`, and Segue had thirty-nine of them.
+ten props and a nested `<text>`, and Tidepool had thirty-nine of them.
 
 ## One label
 
@@ -40,7 +40,7 @@ needs to know before pressing:
 ```tsx
 <Button
   label="Continue in this tab"
-  description="Opens Audius's own sign-in page as a full-page navigation, which no blocker can stop"
+  description="Opens Harbor's own sign-in page as a full-page navigation, which no blocker can stop"
   onClick={redirect}
 />
 ```
@@ -198,5 +198,5 @@ the padding, the radius and the type role, a variant remapped onto
 different palette tokens, a theme naming how far a filled button dims,
 and a button under no provider drawing exactly the stock values.
 The component has no live example on this site yet, so nothing on this
-page was watched in a browser; Segue's sign-in dialog is where it was
+page was watched in a browser; Tidepool's sign-in dialog is where it was
 first used.
