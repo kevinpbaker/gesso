@@ -19,6 +19,10 @@ import { defineModifier, type UiModifier } from './UiModifier';
  * it is the same frame in every case that matters, because a node
  * mounted into a live tree is laid out on the frame that mounted it.
  *
+ * A key that comes before that layout focuses the node first, and is
+ * sent to it: a person who clicks to place a field and types at once is
+ * quicker than the frame, and the keys would go to the root.
+ *
  * It fires once. A node that is autofocused, loses focus to something
  * the person clicked, and is then laid out again does not steal the
  * focus back; that would make an autofocus a focus trap.
@@ -32,11 +36,15 @@ const kind = defineModifier<FocusOptions>({
   name: 'autoFocus',
   attach(host, options) {
     let done = false;
+    // A key typed before the first layout focuses the node first and is its: a person types as soon as a field is
+    // placed, quicker than a frame.
+    const keyFirst = host.focusOnKey(options);
     host.onFlowLayout(() => {
       if (done) {
         return;
       }
       done = true;
+      keyFirst();
       host.focus(options);
     });
   }

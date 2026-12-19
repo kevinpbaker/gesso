@@ -146,6 +146,8 @@ export class UiKeyboardController {
     }
     const follows = textFollows ?? this.editing?.textFromKeys === false;
     const event = new UiKeyboardEvent(UiEventType.KeyDown, key, modifiers, follows, code);
+    // A node waiting for its first layout to take focus takes it now, so the key is its.
+    this.focusManager.settleAwaiting();
     const focused = this.focusManager.focusedNode;
     const target = focused ?? this.root();
     this.dispatcher.dispatch(event, target);

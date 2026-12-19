@@ -200,6 +200,14 @@ export interface UiModifierHost {
    * says otherwise.
    */
   focus(options?: FocusOptions): void;
+  /**
+   * Moves keyboard focus to the node as the next key comes, before the
+   * key is sent, if the node is in the tree by then: for a node that
+   * takes focus later (at its first layout) and must not lose the keys
+   * typed before. Once only; removed on detach. Returns what takes it
+   * back.
+   */
+  focusOnKey(options?: FocusOptions): () => void;
   /** Whether the node currently holds keyboard focus. */
   isFocused(): boolean;
   /**

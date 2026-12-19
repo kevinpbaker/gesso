@@ -841,7 +841,8 @@ export class GessoRuntime {
         focus: (node, options) => {
           this.focusManager.focus(node, 'program', options);
         },
-        onFocusChange: (node, listener) => this.focusNotifier.add(node, listener)
+        onFocusChange: (node, listener) => this.focusNotifier.add(node, listener),
+        awaitKey: (node, take) => this.focusManager.awaitKey(node, take)
       },
       environment: {
         read: (node, key) => (node.environment ?? this.graph.buildNodeEnvironment(node)).get(key),

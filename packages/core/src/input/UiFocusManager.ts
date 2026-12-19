@@ -124,6 +124,8 @@ export class UiFocusManager {
   /** Whether a scope waits for its root to be in the tree, to say then that it confines (`onScopeChange`). */
   private scopeWaits = false;
   private isBound: ((node: UiNode) => boolean) | null = null;
+  /** What runs as the next key comes, for each node that waits for one (`awaitKey`). */
+  private readonly awaiting = new Map<UiNode, () => void>();
   /** The field of each editing group that last had focus, where Tab back into the group lands. */
   private readonly groupEntries = new WeakMap<UiNode, UiNode>();
   /**
@@ -141,6 +143,37 @@ export class UiFocusManager {
     private readonly dispatcher: UiInputDispatcher
   ) {
     this.root = root;
+  }
+
+  /**
+   * Has `take` run as the next key comes, before the key is sent, if
+   * `node` is in the tree by then. It is how a node that takes focus at
+   * its first layout (`autoFocus`) gets the keys typed before that
+   * frame: a person who clicks to place a text field and types at once
+   * is quicker than the frame, and the keys went to the root. Once
+   * only. Returns what takes it back, as a node's first layout does.
+   */
+  awaitKey(node: UiNode, take: () => void): () => void {
+    this.awaiting.set(node, take);
+    return () => {
+      if (this.awaiting.get(node) === take) {
+        this.awaiting.delete(node);
+      }
+    };
+  }
+
+  /** Runs what waits for a key (`awaitKey`) for each node in the tree; the keyboard controller's, before a key. */
+  settleAwaiting(): void {
+    if (this.awaiting.size === 0) {
+      return;
+    }
+    const waiting = [...this.awaiting];
+    this.awaiting.clear();
+    for (const [node, take] of waiting) {
+      if (this.isAttached(node)) {
+        take();
+      }
+    }
   }
 
   /** The root used for focus-order traversal. Clears any active scope. */

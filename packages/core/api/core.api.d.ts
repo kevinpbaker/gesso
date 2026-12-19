@@ -519,9 +519,12 @@ declare class UiFocusManager {
   private fellBackIn;
   private scopeWaits;
   private isBound;
+  private readonly awaiting;
   private readonly groupEntries;
   edgeExit: ((direction: 1 | -1) => void) | null;
   constructor(root: UiNode, dispatcher: UiInputDispatcher);
+  awaitKey(node: UiNode, take: () => void): () => void;
+  settleAwaiting(): void;
   setRoot(root: UiNode): void;
   setFocusBounds(isBound: ((node: UiNode) => boolean) | null): void;
   get focusedNode(): UiNode | null;
@@ -580,6 +583,7 @@ interface UiModifierHost {
   environment<T>(key: UiEnvironmentKey<T>, of?: UiNode): T;
   onEnvironment(listener: () => void, of?: UiNode): void;
   focus(options?: FocusOptions): void;
+  focusOnKey(options?: FocusOptions): () => void;
   isFocused(): boolean;
   isFocusVisible(): boolean;
   onFocusChange(listener: (focused: boolean) => void): void;
@@ -625,6 +629,7 @@ interface UiModifierFocus {
   isFocusVisible(node: UiNode): boolean;
   focus(node: UiNode, options?: FocusOptions): void;
   onFocusChange(node: UiNode, listener: (focused: boolean) => void): () => void;
+  awaitKey?(node: UiNode, take: () => void): () => void;
 }
 interface UiModifierEnvironment {
   read<T>(node: UiNode, key: UiEnvironmentKey<T>): T;

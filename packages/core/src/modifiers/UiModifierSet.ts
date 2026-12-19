@@ -87,6 +87,8 @@ export interface UiModifierFocus {
   isFocusVisible(node: UiNode): boolean;
   focus(node: UiNode, options?: FocusOptions): void;
   onFocusChange(node: UiNode, listener: (focused: boolean) => void): () => void;
+  /** Has `take` run as the next key comes, if `node` is in the tree by then; see `UiFocusManager.awaitKey`. */
+  awaitKey?(node: UiNode, take: () => void): () => void;
 }
 
 /** Where a modifier's environment access comes from. */
@@ -468,6 +470,16 @@ class Host implements UiModifierHost {
       return;
     }
     focus.focus(this.node, options);
+  }
+
+  focusOnKey(options?: FocusOptions): () => void {
+    const focus = this.services.focus;
+    if (focus?.awaitKey === undefined) {
+      return () => {};
+    }
+    const cancel = focus.awaitKey(this.node, () => focus.focus(this.node, options));
+    this.own(cancel);
+    return cancel;
   }
 
   isFocused(): boolean {

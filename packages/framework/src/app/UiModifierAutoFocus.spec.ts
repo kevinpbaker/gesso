@@ -54,6 +54,42 @@ describe('autoFocus', () => {
     expect(focusedLabel(mounted.runtime)).toBe('Later');
   });
 
+  it('takes the keys typed before its first frame: it is focused as the first of them arrives', () => {
+    const show = new BehaviorSubject<UiChild[]>([]);
+    const mounted = mountRuntime(Column({}, Button({ label: 'First' }), Box({}, show)));
+    mounted.frame();
+    const keys: string[] = [];
+    show.next([
+      Box({
+        label: 'Field',
+        focusable: true,
+        modifiers: [autoFocus()],
+        onKeyDown: (event: { key: string }) => {
+          keys.push(event.key);
+        }
+      })
+    ]);
+    // A person clicks to place a text box and types straight away: the keys come before the frame that lays it out.
+    mounted.runtime.input.keyboard.keyDown('a');
+    mounted.runtime.input.keyboard.keyDown('b');
+
+    expect(focusedLabel(mounted.runtime)).toBe('Field');
+    expect(keys).toEqual(['a', 'b']);
+    mounted.frame();
+    expect(focusedLabel(mounted.runtime)).toBe('Field');
+  });
+
+  it('does not take a key once it is gone', () => {
+    const show = new BehaviorSubject<UiChild[]>([]);
+    const mounted = mountRuntime(Column({}, Button({ label: 'First' }), Box({}, show)));
+    mounted.frame();
+    show.next([Box({ label: 'Field', focusable: true, modifiers: [autoFocus()] })]);
+    show.next([]);
+    mounted.runtime.input.keyboard.keyDown('a');
+
+    expect(focusedLabel(mounted.runtime)).toBeUndefined();
+  });
+
   it('leaves a node that cannot take focus alone', () => {
     const mounted = mountRuntime(
       Column({}, Button({ label: 'First' }), Text({ text: 'a label', modifiers: [autoFocus()] }))
