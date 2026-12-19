@@ -1,7 +1,7 @@
 import { BehaviorSubject, type Observable } from 'rxjs';
 import type { UiNode } from 'gesso-core';
 
-import { islandGeometry, overlayCovers, type IslandGeometrySource } from './islandGeometry';
+import { coversSparing, islandGeometry, type IslandGeometrySource } from './islandGeometry';
 import type {
   IslandMount,
   IslandPlacement,
@@ -200,9 +200,19 @@ export class IslandService {
     }
   }
 
-  /** The boxes the overlay layers' entries cover on the screen; see `overlayCovers`. */
-  covers(source: IslandGeometrySource, viewport: IslandRect): IslandRect[] {
-    return overlayCovers(source, viewport, this.layers);
+  /**
+   * The boxes the overlay layers' entries cover on the screen; see
+   * `overlayCovers`. Each names the `surfaces` it is not over (`spares`):
+   * those drawn in its layer or one above it, such as a list scrolled by
+   * the page on a page an app draws over its board, which takes the wheel
+   * though it lies under the page's cover.
+   */
+  covers(
+    source: IslandGeometrySource,
+    viewport: IslandRect,
+    surfaces: ReadonlyMap<string, UiNode> = NO_SURFACES
+  ): (IslandRect & { spares?: readonly string[] })[] {
+    return coversSparing(source, viewport, this.layers, surfaces);
   }
 
   /**
@@ -356,3 +366,5 @@ function placementKey(placement: IslandPlacement): string {
     ...placement.cuts.map(rect)
   ].join('|');
 }
+
+const NO_SURFACES: ReadonlyMap<string, UiNode> = new Map();

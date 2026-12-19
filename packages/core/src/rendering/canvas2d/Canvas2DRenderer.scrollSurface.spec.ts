@@ -144,4 +144,11 @@ describe('a scroll container that is a surface', () => {
     expect(tileRows()[0]).toBeGreaterThanOrEqual(1);
     expect(tileRows()).toContain(7);
   });
+
+  it('tells the page the background it sits on, having none of its own', () => {
+    root.setProperty('backgroundColor', '#123456');
+    frame();
+    const update = renderer.takeSurfaceUpdate!(engine);
+    expect(update?.surfaces.find(box => box.id === 'list')?.background).toBe('#123456');
+  });
 });

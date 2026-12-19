@@ -2257,8 +2257,10 @@ export class GessoRuntime {
     if (this.surfacesShown) {
       const covers = this.services
         .get(IslandService)
-        .covers(this.engine, { x: 0, y: 0, width: this.width, height: this.height });
-      const key = covers.map(cover => `${cover.x},${cover.y},${cover.width},${cover.height}`).join('|');
+        .covers(this.engine, { x: 0, y: 0, width: this.width, height: this.height }, this.scrollSurfaces.nodes());
+      const key = covers
+        .map(cover => `${cover.x},${cover.y},${cover.width},${cover.height},${cover.spares?.join(',') ?? ''}`)
+        .join('|');
       if (key !== this.coversSent) {
         this.coversSent = key;
         update = { ...(update ?? { surfaces: [], layers: [], drops: [], transfer: [] }), covers };

@@ -78,6 +78,15 @@ export class ScrollSurfaces {
     }
   }
 
+  /** The surface scroll containers in step, by surface id. */
+  nodes(): ReadonlyMap<string, UiNode> {
+    const nodes = new Map<string, UiNode>();
+    for (const [node, synced] of this.synced) {
+      nodes.set(synced.view.id, node);
+    }
+    return nodes;
+  }
+
   dispose(): void {
     for (const synced of this.synced.values()) {
       synced.subscription.unsubscribe();

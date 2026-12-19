@@ -1780,7 +1780,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const opensSurface =
       surface !== undefined && this.rasters !== null && this.rasterDepth === 0 && this.groupDepth === 0;
     if (opensSurface) {
-      this.openSurface(draw, rec, paint, surface);
+      this.openSurface(draw, node, rec, paint, surface);
     } else if (
       !this.tileMode &&
       this.surfaceId !== null &&
@@ -1985,18 +1985,21 @@ export class Canvas2DRenderer implements UiRenderer {
    * A surface's box: cleared on the canvas, so what the page draws under
    * it shows, and sent with the background the page fills it with.
    */
-  private openSurface(draw: Canvas2DContext, rec: LayoutRecord, paint: PaintState, id: string): void {
+  private openSurface(draw: Canvas2DContext, node: UiNode, rec: LayoutRecord, paint: PaintState, id: string): void {
     const box = this.snappedBox(draw, rec);
     draw.clearRect(box.x, box.y, box.width, box.height);
     const m = draw.getTransform!();
     const dpr = this.surface.dpr;
+    // A scroll box seldom has a background of its own: what was under it on the canvas is cleared, and the page
+    // draws the one it sat on instead, or a board under its page showed through.
+    const background = paint.backgroundColor ?? (rec.scrollable ? backgroundUnder(node) : undefined);
     const sent = {
       id,
       x: (m.a * box.x + m.e) / dpr,
       y: (m.d * box.y + m.f) / dpr,
       width: (m.a * box.width) / dpr,
       height: (m.d * box.height) / dpr,
-      background: paint.backgroundColor === undefined ? null : colorToCss(paint.backgroundColor)
+      background: background === undefined ? null : colorToCss(background)
     };
     const key = `${sent.x}|${sent.y}|${sent.width}|${sent.height}|${sent.background}`;
     if (this.surfaceBoxes.get(id) !== key) {
@@ -6987,4 +6990,15 @@ function scrollAhead(content: UiNode, view: ContentRect, context: RenderContext)
     right: Math.min(Math.max(view.right, rec.contentWidth), view.right + alongX),
     bottom: Math.min(Math.max(view.bottom, rec.contentHeight), view.bottom + alongY)
   };
+}
+
+/** The background of the nearest box above a node that has one; undefined when none does. */
+function backgroundUnder(node: UiNode): PaintState['backgroundColor'] {
+  for (let up = node.parent; up !== null; up = up.parent) {
+    const color = paintStateOf(up).backgroundColor;
+    if (color !== undefined) {
+      return color;
+    }
+  }
+  return undefined;
 }

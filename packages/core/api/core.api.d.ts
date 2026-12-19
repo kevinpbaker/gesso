@@ -4019,6 +4019,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private surfaceOf;
   private renderSurfaceTiles;
   private renderTileSet;
+  private paintAhead;
   private renderLiveTiles;
   private relevel;
   private paintTiles;

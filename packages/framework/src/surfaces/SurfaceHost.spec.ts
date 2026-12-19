@@ -226,6 +226,19 @@ describe('SurfaceHost wheel', () => {
     expect(wheel(20, 20).taken).toBe(true);
   });
 
+  it('takes a wheel over a surface drawn in the overlay that covers the board', () => {
+    host.command({ kind: 'configure', id: 'list', gestures: 'camera', minScale: 1, maxScale: 1, dots: null });
+    host.apply({
+      surfaces: [{ id: 'list', x: 100, y: 60, width: 600, height: 480, background: null }],
+      layers: [],
+      drops: [],
+      covers: [{ x: 90, y: 50, width: 620, height: 500, spares: ['list'] }]
+    });
+    expect(wheel(400, 300).taken).toBe(true);
+    // Over the overlay, off the list: the board under it is covered.
+    expect(wheel(95, 55).taken).toBe(false);
+  });
+
   it('pans again once the dialog is gone', () => {
     host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
     host.apply({ surfaces: [], layers: [], drops: [], covers: [] });

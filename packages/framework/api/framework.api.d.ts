@@ -1319,6 +1319,7 @@ interface SurfaceCover {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  readonly spares?: readonly string[];
 }
 type SurfaceCommand = ({
   readonly kind: 'configure';
@@ -1973,7 +1974,9 @@ declare class IslandService {
   attach(node: UiNode, spec: IslandSpec, props: unknown): IslandHandle;
   submitForm(name: string): void;
   markLayer(node: UiNode, on: boolean): void;
-  covers(source: IslandGeometrySource, viewport: IslandRect): IslandRect[];
+  covers(source: IslandGeometrySource, viewport: IslandRect, surfaces?: ReadonlyMap<string, UiNode>): (IslandRect & {
+    spares?: readonly string[];
+  })[];
   collect(source: IslandGeometrySource, viewport: IslandRect, focused: UiNode | null): IslandUpdate | null;
   receive(message: IslandShellMessage): void;
   dispose(): void;

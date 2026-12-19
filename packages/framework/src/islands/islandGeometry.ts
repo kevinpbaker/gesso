@@ -199,6 +199,39 @@ export function overlayCovers(
   return covers;
 }
 
+/**
+ * The overlay layers' covers (\`overlayCovers\`), each naming the
+ * \`surfaces\` drawn in its layer or one above it (\`spares\`): a cover is
+ * not over those, and they take the wheel under it. A surface in no layer
+ * is under them all.
+ */
+export function coversSparing(
+  source: IslandGeometrySource,
+  viewport: IslandRect,
+  layers: Iterable<UiNode>,
+  surfaces: ReadonlyMap<string, UiNode>
+): (IslandRect & { spares?: readonly string[] })[] {
+  const order = [...layers];
+  if (surfaces.size === 0) {
+    return overlayCovers(source, viewport, order);
+  }
+  const layerOf = new Map<string, number>();
+  for (const [id, node] of surfaces) {
+    for (let up: UiNode | null = node; up !== null; up = up.parent) {
+      const at = order.indexOf(up);
+      if (at !== -1) {
+        layerOf.set(id, at);
+        break;
+      }
+    }
+  }
+  return order.flatMap((layer, at) => {
+    const spares = [...layerOf].filter(([, of]) => of >= at).map(([id]) => id);
+    const rects = overlayCovers(source, viewport, [layer]);
+    return spares.length === 0 ? rects : rects.map(rect => ({ ...rect, spares }));
+  });
+}
+
 /** Whether a node draws nothing of itself or what is in it: `visible: false`, or no opacity. */
 function hidden(node: UiNode): boolean {
   if (node.properties.get('visible') === false) {

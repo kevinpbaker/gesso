@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { UiNodeType, type UiNode } from 'gesso-core';
-import { intersect, islandGeometry, overlayCovers, subtractRects, type IslandGeometrySource } from './islandGeometry';
+import {
+  coversSparing,
+  intersect,
+  islandGeometry,
+  overlayCovers,
+  subtractRects,
+  type IslandGeometrySource
+} from './islandGeometry';
 import type { IslandRect } from './IslandProtocol';
 
 /**
@@ -252,5 +259,25 @@ describe('subtractRects', () => {
   it('is empty when a hole covers it, and whole when none touches it', () => {
     expect(subtractRects(rect(0, 0, 10, 10), [rect(-5, -5, 30, 30)])).toEqual([]);
     expect(subtractRects(rect(0, 0, 10, 10), [rect(20, 20, 5, 5)])).toEqual([rect(0, 0, 10, 10)]);
+  });
+});
+
+describe('coversSparing', () => {
+  it('names the surfaces in a layer or above it, which its covers are not over', () => {
+    const board = node('board', VIEWPORT);
+    const list = node('list', rect(100, 100, 600, 400));
+    const page = node('page', rect(50, 50, 700, 500), [list]);
+    const pageLayer = node('page-layer', VIEWPORT, [page], { props: { hitTestable: false } });
+    const dialog = node('dialog', rect(200, 200, 300, 200));
+    const dialogLayer = node('dialog-layer', VIEWPORT, [dialog], { props: { hitTestable: false } });
+    const surfaces = new Map([
+      ['board', as(board)],
+      ['list', as(list)]
+    ]);
+    expect(coversSparing(source(), VIEWPORT, [as(pageLayer), as(dialogLayer)], surfaces)).toEqual([
+      // The page covers the board, not the list on it; the dialog over the page covers both.
+      { ...rect(50, 50, 700, 500), spares: ['list'] },
+      rect(200, 200, 300, 200)
+    ]);
   });
 });

@@ -98,6 +98,8 @@ export interface SurfaceCover {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /** The surfaces drawn in its layer or one above it, which it is not over: they take the wheel there. */
+  readonly spares?: readonly string[];
 }
 
 /** What the worker asks of the page. */

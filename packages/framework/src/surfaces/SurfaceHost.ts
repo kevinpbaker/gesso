@@ -467,11 +467,8 @@ export class SurfaceHost {
     const origin = this.canvas.getBoundingClientRect();
     const x = clientX - origin.left;
     const y = clientY - origin.top;
-    for (const cover of this.covers) {
-      if (x >= cover.x && y >= cover.y && x < cover.x + cover.width && y < cover.y + cover.height) {
-        return null;
-      }
-    }
+    // The newest of those under the point that no cover is over: one drawn in an overlay is above its board.
+    let found: { surface: HostSurface; x: number; y: number } | null = null;
     for (const surface of this.surfaces.values()) {
       const box = surface.box;
       if (
@@ -480,12 +477,20 @@ export class SurfaceHost {
         x >= box.x &&
         y >= box.y &&
         x < box.x + box.width &&
-        y < box.y + box.height
+        y < box.y + box.height &&
+        !this.covers.some(
+          cover =>
+            x >= cover.x &&
+            y >= cover.y &&
+            x < cover.x + cover.width &&
+            y < cover.y + cover.height &&
+            !(cover.spares?.includes(surface.id) ?? false)
+        )
       ) {
-        return { surface, x: x - box.x, y: y - box.y };
+        found = { surface, x: x - box.x, y: y - box.y };
       }
     }
-    return null;
+    return found;
   }
 
   private onWheel(event: WheelEvent): void {
