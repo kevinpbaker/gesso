@@ -5,10 +5,10 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { BANNER_HEIGHT, COVER_SIZE, SharedElementStage } from './SharedElementExample';
+import { HERO_HEIGHT, MugScreens, THUMB_SIZE } from './SharedElementExample';
 
 /**
- * Where the cover is actually drawn, which is not where it is laid out.
+ * Where the photo is actually drawn, which is not where it is laid out.
  *
  * The morph is a translation and a scale about the node's centre, so
  * the box a person sees is the layout box scaled about its middle and
@@ -31,7 +31,7 @@ function paintedBox(ui: Rendered, node: UiNode): LayoutBox {
   };
 }
 
-/** The cover on the arriving screen: the one laid out at `height`. */
+/** The photo on the arriving screen: the one laid out at `height`. */
 function coverAt(ui: Rendered, height: number): UiNode {
   const found = ui.getAllByRole('image').find(node => Math.round(ui.getLayout(node).height) === height);
   expect(found).toBeDefined();
@@ -55,26 +55,26 @@ function drain(ui: Rendered, limit = 400): number {
   return frames;
 }
 
-const mount = () => renderTest(createComponent(SharedElementStage, {}), { width: 480, height: 340 });
+const mount = () => renderTest(createComponent(MugScreens, {}), { width: 360, height: 340 });
 
 /**
- * The claim is that the cover travels between two layouts rather than
+ * The claim is that the photo travels between two layouts rather than
  * cutting from one to the other, so the spec measures the box it is
  * painted in on the frames in between.
  */
 describe('the docs shared element example', () => {
-  it('starts the arriving cover from the box the departing one was standing in', () => {
+  it('starts the arriving photo from the box the departing one was standing in', () => {
     const ui = mount();
     drain(ui);
-    const small = ui.getLayout(coverAt(ui, COVER_SIZE));
+    const small = ui.getLayout(coverAt(ui, THUMB_SIZE));
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Open Aurora' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'View' }));
     ui.frame();
 
     // The banner is laid out at its full size on this very frame, and
     // drawn at the small cover's box instead: a FLIP, on the live node.
-    const banner = coverAt(ui, BANNER_HEIGHT);
-    expect(ui.getLayout(banner).height).toBe(BANNER_HEIGHT);
+    const banner = coverAt(ui, HERO_HEIGHT);
+    expect(ui.getLayout(banner).height).toBe(HERO_HEIGHT);
 
     const painted = paintedBox(ui, banner);
     expect(painted.x).toBeCloseTo(small.x, 1);
@@ -86,11 +86,11 @@ describe('the docs shared element example', () => {
   it('interpolates the box between the two layouts and then lets go', () => {
     const ui = mount();
     drain(ui);
-    const small = ui.getLayout(coverAt(ui, COVER_SIZE));
+    const small = ui.getLayout(coverAt(ui, THUMB_SIZE));
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Open Aurora' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'View' }));
     ui.frame();
-    const banner = coverAt(ui, BANNER_HEIGHT);
+    const banner = coverAt(ui, HERO_HEIGHT);
     const large = ui.getLayout(banner);
 
     // A handful of frames in, the cover is neither box.
@@ -113,29 +113,29 @@ describe('the docs shared element example', () => {
   it('morphs back the other way, because the name is claimed rather than diffed', () => {
     const ui = mount();
     drain(ui);
-    const small = ui.getLayout(coverAt(ui, COVER_SIZE));
+    const small = ui.getLayout(coverAt(ui, THUMB_SIZE));
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Open Aurora' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'View' }));
     drain(ui);
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Back' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Back to mugs' }));
     ui.frame();
 
     // The arriving list cover starts from the banner's box, which is
     // the direction a diff of the tree could not have given: the
     // reconciler builds the new children before removing the old.
-    const cover = coverAt(ui, COVER_SIZE);
-    expect(paintedBox(ui, cover).height).toBeGreaterThan(COVER_SIZE);
+    const cover = coverAt(ui, THUMB_SIZE);
+    expect(paintedBox(ui, cover).height).toBeGreaterThan(THUMB_SIZE);
 
     drain(ui);
     expect(cover.properties.has('transform')).toBe(false);
     expectBox(paintedBox(ui, cover), small);
   });
 
-  it('hides the departing cover the moment the name changes hands', () => {
+  it('hides the departing photo the moment the name changes hands', () => {
     const ui = mount();
     drain(ui);
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Open Aurora' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'View' }));
     ui.frame();
 
     // Two covers are in the tree while the screens overlap, and only
@@ -144,7 +144,7 @@ describe('the docs shared element example', () => {
     // drawn over exactly its box.
     const covers = ui.getAllByRole('image');
     expect(covers).toHaveLength(2);
-    const departing = coverAt(ui, COVER_SIZE);
+    const departing = coverAt(ui, THUMB_SIZE);
     expect(departing.properties.get('opacity')).toBe(0);
   });
 });

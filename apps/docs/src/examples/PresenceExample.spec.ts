@@ -5,7 +5,7 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { NOTES, PresenceStage } from './PresenceExample';
+import { NOTICES, OrderNotices } from './PresenceExample';
 
 /**
  * The layer `Presence` wraps a child in, which is the node the motion
@@ -36,7 +36,7 @@ function drain(ui: Rendered, limit = 400): number {
   return frames;
 }
 
-const mount = () => renderTest(createComponent(PresenceStage, {}), { width: 560, height: 300 });
+const mount = () => renderTest(createComponent(OrderNotices, {}), { width: 360, height: 240 });
 
 /**
  * The claim this page makes is about a node that has logically left:
@@ -48,7 +48,7 @@ describe('the docs presence example', () => {
   it('keeps a dismissed notice in the tree until its exit has finished', () => {
     const ui = mount();
     drain(ui);
-    const title = ui.getByText(NOTES.saved.title);
+    const title = ui.getByText(NOTICES.shipped.title);
 
     ui.fireEvent.click(ui.getByRole('button', { name: 'Dismiss' }));
     ui.frame();
@@ -56,30 +56,30 @@ describe('the docs presence example', () => {
 
     // Nothing asks for this child any more, and it is still here: the
     // same node, not a copy of it, being animated out.
-    expect(ui.queryByText(NOTES.saved.title)).toBe(title);
+    expect(ui.queryByText(NOTICES.shipped.title)).toBe(title);
     expect(transformOf(layerOf(title))!.scaleX).toBeLessThan(1);
 
     const frames = drain(ui);
     expect(frames).toBeGreaterThan(4);
-    expect(ui.queryByText(NOTES.saved.title)).toBeNull();
+    expect(ui.queryByText(NOTICES.shipped.title)).toBeNull();
   });
 
   it('holds both notices on screen while one replaces the other', () => {
     const ui = mount();
     drain(ui);
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Show offline' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Refund' }));
     ui.frame();
 
     // A different key is a swap rather than a change, so the two
     // overlap for the length of the transition instead of the first
     // one disappearing on the frame the second is asked for.
-    expect(ui.queryByText(NOTES.saved.title)).not.toBeNull();
-    expect(ui.queryByText(NOTES.offline.title)).not.toBeNull();
+    expect(ui.queryByText(NOTICES.shipped.title)).not.toBeNull();
+    expect(ui.queryByText(NOTICES.refunded.title)).not.toBeNull();
 
     drain(ui);
-    expect(ui.queryByText(NOTES.saved.title)).toBeNull();
-    expect(ui.queryByText(NOTES.offline.title)).not.toBeNull();
+    expect(ui.queryByText(NOTICES.shipped.title)).toBeNull();
+    expect(ui.queryByText(NOTICES.refunded.title)).not.toBeNull();
   });
 
   it('moves the arriving notice with the transform translation, about its own centre', () => {
@@ -88,10 +88,10 @@ describe('the docs presence example', () => {
     ui.fireEvent.click(ui.getByRole('button', { name: 'Dismiss' }));
     drain(ui);
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Show saved' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Mark as shipped' }));
     ui.frame();
 
-    const layer = layerOf(ui.getByText(NOTES.saved.title));
+    const layer = layerOf(ui.getByText(NOTICES.shipped.title));
     const box = ui.getLayout(layer);
     const written = transformOf(layer)!;
 

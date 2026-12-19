@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { IconRasterizer, type IconCanvas, type IconContext, type UiImage } from 'gesso-core';
-import { createComponent } from 'gesso-framework';
+import {
+  darkTheme,
+  IconRasterizer,
+  lightTheme,
+  percent,
+  type IconCanvas,
+  type IconContext,
+  type UiChild,
+  type UiImage,
+  type UiTheme
+} from 'gesso-core';
+import { createComponent, internalState } from 'gesso-framework';
+import { jsx } from 'gesso-framework/jsx-runtime';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { MediaIcons } from './MediaIconsExample';
+import { OrderTracking } from './MediaIconsExample';
 
 /**
  * What the icons page claims, measured.
@@ -38,9 +49,19 @@ function recordingRasterizer(): { rasterizer: IconRasterizer; fills: string[]; s
   return { rasterizer: new IconRasterizer({ createCanvas }), fills, strokes };
 }
 
+/**
+ * The card under a theme the spec can change, as an app's appearance
+ * setting would change it.
+ */
+const theme = internalState<UiTheme>(lightTheme);
+function UnderTheme(): UiChild {
+  return jsx('box', { theme, width: percent(100), height: percent(100), children: jsx(OrderTracking, {}) });
+}
+
 async function mountExample() {
+  theme.value = lightTheme;
   const { rasterizer, fills, strokes } = recordingRasterizer();
-  const ui = renderTest(createComponent(MediaIcons, {}), { width: 520, height: 320, media: { rasterizer } });
+  const ui = renderTest(createComponent(UnderTheme, {}), { width: 360, height: 300, media: { rasterizer } });
   await ui.settle();
   return { ui, rasterizer, fills, strokes };
 }
@@ -58,39 +79,29 @@ describe('the docs icons example', () => {
   });
 
   it('rasterises once per distinct icon, not once per node', async () => {
-    const { rasterizer, fills, strokes } = await mountExample();
+    const { rasterizer, strokes } = await mountExample();
 
-    // Five icons are on screen. The check mark appears twice at one
-    // size in one colour, and one of the two carries a name, which is
-    // not part of what a raster is keyed on.
-    expect(strokes).toHaveLength(2);
-    // The pair below differ only in `fillRule`, which is part of the
-    // key, so one path is two rasters.
-    expect(fills).toHaveLength(2);
-    expect(rasterizer.size).toBe(4);
+    // Four icons; the two check marks agree on path, size and colour.
+    expect(strokes).toHaveLength(3);
+    expect(rasterizer.size).toBe(3);
   });
 
-  it('draws every icon again when the theme under it changes', async () => {
-    const { ui, fills, strokes } = await mountExample();
+  it('draws every icon again when the theme above it changes', async () => {
+    const { ui, strokes } = await mountExample();
     const before = [...strokes];
 
-    ui.fireEvent.click(ui.getByRole('button'));
+    theme.value = darkTheme;
+    ui.frame();
     await ui.settle();
 
-    // A raster has its colour baked in, so a card that turns dark
-    // cannot resolve the same palette name at paint: every icon under
-    // it is drawn again, in the other palette's value.
-    expect(strokes).toHaveLength(4);
-    expect(fills).toHaveLength(4);
-    expect(strokes[2]).not.toBe(before[0]);
-    expect(strokes[2]).toBe(strokes[3]);
+    expect(strokes).toHaveLength(6);
+    expect(strokes.slice(3)).not.toEqual(before);
   });
 
-  it('names the icon that was given a label and leaves the rest decorative', async () => {
+  it('keeps decorative icons out of the semantics tree', async () => {
     const { ui } = await mountExample();
 
-    const named = ui.getAllByRole('image');
-    expect(named).toHaveLength(1);
-    expect(ui.getSemantics(named[0]!)).toMatchObject({ role: 'image', label: 'Done' });
+    expect(ui.queryByRole('image')).toBeNull();
+    expect(ui.getByText('On its way')).toBeDefined();
   });
 });

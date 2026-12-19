@@ -12,18 +12,18 @@ its own and hoping they agree.
 
 ## One shared track
 
-The table below is two tracks wide. The first is `auto`, so it is as
-wide as the widest label in the grid, not the widest label in its own
-row. Press the button to lengthen the middle label and watch every
-value move, including the two rows that did not change:
+The product details below are two tracks wide. The first is `auto`, so
+it is as wide as the widest label in the whole grid, not in its own row.
+Turn on **Full labels**: the price label gets longer, and every value
+moves, including the two rows whose labels did not change.
 
 <LiveExample id="grid" height="320" />
 
 <<< @/src/examples/GridExample.tsx#table
 
-Three rows of `<row>` could not do that. Each would size its own label
-from its own content, and lining them up would mean choosing a width by
-hand and revisiting it whenever the copy changed.
+Three `<row>`s could not do that. Each would size its own label, and
+lining them up would mean choosing a width by hand and changing it
+whenever the copy changed.
 
 ## Tracks
 
@@ -116,8 +116,8 @@ cells before auto-placement starts filling around it.
 The cursor only ever moves forward. An item too wide for what is left of
 a row starts the next one and leaves the cells it skipped empty, which
 is what makes a span shift its neighbours down without either of them
-saying anything. The note in the example is a plain `columnSpan={2}` and
-needs no container of its own.
+saying anything. The note under the product details is a plain
+`columnSpan={2}` and needs no container of its own.
 
 ## Gaps, alignment and distribution
 
@@ -175,29 +175,26 @@ margins are not distributed into the parent's tracks.
 
 ## When to reach for grid
 
-Grid earns its keep when something has to line up across a boundary that
-a single container does not own:
+Use a grid when something has to line up across a boundary that one
+container does not own:
 
-- **Cells aligned down a column across several rows.** The example
-  above. This is the case nesting cannot do without hard-coded widths.
-- **An item that covers more than one cell.** A header across the full
-  width, a hero tile two columns wide, a sidebar spanning three rows.
-  In nested rows and columns each of those needs a container invented
-  for it.
-- **A fixed shape.** A dashboard of twelve tiles, a form of label and
-  field pairs, a calendar. The tracks say the shape once, and adding a
-  child does not mean adding markup.
+- **Cells aligned down a column across several rows**, as in the
+  example. Nested rows cannot do this without widths chosen by hand.
+- **An item that covers more than one cell**: a header across the full
+  width, a tile two columns wide. Nested rows and columns need a
+  container invented for each.
+- **A fixed shape**, such as a dashboard of tiles, a form of label and
+  field pairs, or a calendar. The tracks state the shape once.
 
-A `<row>` or a `<column>` is still the right answer for a single axis
-with nothing to align across it: a toolbar, a button pair, a stack of
-cards. So is a bag of items that should flow onto as many lines as they
-need, which is [`flexWrap`](/layout/flex) rather than a grid, because
-the tracks here are the ones you declare.
+A `<row>` or a `<column>` is still right for one axis with nothing to
+align across it: a toolbar, a pair of buttons, a stack of cards. Items
+that should flow onto as many lines as they need want
+[`flexWrap`](/layout/flex), because a grid's tracks are the ones you
+declare.
 
 ## What is not here
 
-The grid algorithm is a subset of CSS Grid, and the missing parts have
-answers rather than workarounds:
+The grid is a subset of CSS Grid. Each missing part has an answer:
 
 | Not supported         | What to do instead                                                          |
 | --------------------- | --------------------------------------------------------------------------- |
@@ -209,18 +206,14 @@ answers rather than workarounds:
 ## What the numbers were checked against
 
 The grid cases in the layout conformance suite are compared box for box
-against headless Chrome: fixed, percentage, `auto`, `fr` and `minmax`
-tracks, `repeat('auto-fit')` and `repeat('auto-fill')`, implicit tracks in both flow directions, explicit placement,
-spans that wrap onto the next row, alignment inside cells, track
-distribution, and margins and padding around it all. Chrome 152
-generated the current expectations, and it is the only browser they were
-taken from.
-
-Layout does not change with the renderer. Boxes are computed once by the
-layout engine and both Canvas2D and WebGPU read the result, so a track
-is the same width whichever one is drawing.
+with headless Chrome: every kind of track, automatic repeats,
+implicit tracks in both directions, explicit placement, spans that wrap,
+alignment, track distribution, and margins and padding. Boxes are
+computed once by the layout engine, so a track is the same width in
+Canvas2D and WebGPU.
 
 ## Next
 
-[Flex in full](/layout/flex) is the one-dimensional half, and the one to
-read when a screen turns out not to need tracks after all.
+[Custom layouts](/layout/custom-layouts) is for the shapes neither flex
+nor grid can make, such as a masonry wall: a short function over the
+children's sizes.

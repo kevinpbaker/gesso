@@ -58,9 +58,12 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Insets', link: '/layout/insets' },
         { text: 'Right to left', link: '/layout/right-to-left' },
         { text: 'Overflow and scrolling', link: '/layout/overflow-and-scrolling' },
+        { text: 'The wheel and touch', link: '/layout/scroll-input' },
+        { text: 'Keeping your place', link: '/layout/keeping-place' },
         { text: 'Scrolling on the page', link: '/layout/page-scroll' },
         { text: 'Sticky positioning', link: '/layout/sticky' },
-        { text: 'Positioning and overlays', link: '/layout/positioning-and-overlays' },
+        { text: 'Positioning a box', link: '/layout/positioning' },
+        { text: 'Overlays and anchored placement', link: '/layout/positioning-and-overlays' },
         { text: 'Virtualization', link: '/layout/virtualization' },
         { text: 'Asking the engine why', link: '/layout/explain' }
       ]
@@ -76,6 +79,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Shortcuts', link: '/interaction/shortcuts' },
         { text: 'Focus and traps', link: '/interaction/focus-and-traps' },
         { text: 'Text editing and IME', link: '/interaction/text-editing-and-ime' },
+        { text: 'Building an editor', link: '/interaction/building-an-editor' },
         { text: 'Selection', link: '/interaction/selection' },
         { text: 'Find', link: '/interaction/find' },
         { text: 'Modifiers', link: '/interaction/modifiers' },
@@ -100,7 +104,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       items: [
         { text: 'Images and the resolver', link: '/media/images-and-the-resolver' },
         { text: 'Icons', link: '/media/icons' },
-        { text: 'Video', link: '/media/video' }
+        { text: 'Video on a canvas', link: '/media/video' }
       ]
     },
     {

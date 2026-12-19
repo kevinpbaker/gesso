@@ -10,8 +10,9 @@ the parent, the stretch at placement, the node's own clamp while it was
 measured, and the relayout flags decided a frame earlier. `explain`
 collects them.
 
-The title in the card below is not there. It is still a node, still in
-the tree, still measured, and it is zero pixels wide:
+The product name in the row below is not there: the stock badge beside
+it takes the whole row. The name is still a node, still in the tree,
+still measured, and it is zero pixels wide:
 
 <LiveExample id="explain" height="280" />
 
@@ -21,20 +22,20 @@ the tree, still measured, and it is zero pixels wide:
 
 `runtime.explain(node)` returns a `LayoutExplanation`, and
 `formatExplanation` prints it, one fact per line. Asked about that
-title, mounted in the 420 by 260 viewport its spec uses, it says this:
+name, mounted in the 420 by 260 viewport its spec uses, it says this:
 
 ```text
-text 'root:0:0:0:1' · 0 × 28 at (330, 79.6)
-width  0       flex item of row 'root:0:0:0': base 124.8 from its max-content width; shrank to 0 (flexShrink 1: the items' base sizes exceed the content box of row 'root:0:0:0', so they give up space); its automatic minimum is 0: a scroll container or clipped text has none, so it may shrink to nothing; its content would need 70.2; the extra 70.2 is clipped
-height 28      stretched across row 'root:0:0:0': 28; its content would need 31.2; the extra 3.2 is clipped
+text 'root:0:0:0:1' · 0 × 28 at (330, 97)
+width  0       flex item of row 'root:0:0:0': base 100.8 from its max-content width; shrank to 0 (flexShrink 1: the items' base sizes exceed the content box of row 'root:0:0:0', so they give up space); its automatic minimum is 0: a scroll container or clipped text has none, so it may shrink to nothing; its content would need 67.2; the extra 67.2 is clipped
+height 28      stretched across row 'root:0:0:0': 28; its content would need 40; the extra 12 is clipped
 constraints from row 'root:0:0:0': width 0 (tight) · height 28 (tight)
 padding 0 · margin 0 · content box 0 × 28
 relayout: not a boundary · content matters to the parent · a change here is laid out from row 'root:0:0:0' (1 level up)
 state: measured · placed · position static
 ```
 
-Read the width line and the bug is over. The title is a flex item; it
-wanted 124.8 pixels; the row had nothing left to give it; and the
+Read the width line and the bug is over. The name is a flex item; it
+wanted 100.8 pixels; the row had nothing left to give it; and the
 reason it went all the way to zero rather than stopping somewhere is
 that clipped text has no automatic minimum. Press the button in the
 example and the badge starts giving up space of its own, so the same
@@ -100,9 +101,10 @@ marking anything.
 `gesso-testing` exposes both forms on a mounted tree:
 
 ```ts
-const ui = renderTest(createComponent(Card, {}));
-ui.explain(node); // the LayoutExplanation
-ui.explainText(node); // the same, printed
+const ui = renderTest(createComponent(Vanished, {}));
+const name = ui.getByLabel('title');
+ui.explain(name); // the LayoutExplanation
+ui.explainText(name); // the same, printed
 ```
 
 The matchers are where it earns its keep. A `toHaveBox` that misses
@@ -110,10 +112,10 @@ prints the explanation under the numbers, so the answer is already on
 screen when you go looking for it:
 
 ```text
-Expected 'root:0:0:0:1' to have width 120, but its box is {"x":330,"y":79.6,"width":0,"height":28}.
+Expected 'root:0:0:0:1' to have width 120, but its box is {"x":330,"y":97,"width":0,"height":28}.
 
 Why:
-text 'root:0:0:0:1' · 0 × 28 at (330, 79.6)
+text 'root:0:0:0:1' · 0 × 28 at (330, 97)
 …
 ```
 
@@ -155,14 +157,13 @@ nothing, so the box came out at its content width with no message
 anywhere.
 
 Element props are now checked against the property registry as the
-graph is built, and an unregistered one throws, naming the closest
-registered name when there is one: `widht` suggests `width`, `colour`
+graph is built. An unregistered one is dropped, with one console warning
+that names the closest registered name when there is one: `widht` suggests `width`, `colour`
 suggests `color`, and an adjacent transposition counts as a single
-edit. A prop starting with `on` whose value is not a function is
-rejected too, where before it was stored and ignored.
+edit. A prop starting with `on` whose value is not a function throws.
 
-The practical consequence is that ad-hoc data cannot be smuggled onto a
-node through a prop any more. Register a property definition for it, or
+The practical consequence is that ad-hoc data cannot ride on a node
+through a prop: the node is drawn without it. Register a property definition for it, or
 keep it somewhere other than the tree.
 
 ## What was checked
@@ -175,9 +176,8 @@ and a grown main axis. The testing library's specs cover the matcher
 handing back the explanation, and the inspector's cover the painting.
 
 The spec beside the example on this page pins the printed readout line
-for line, the sentences changing when the cause changes, the number the
-example draws on its own canvas, and the failure message a missed
-`toHaveBox` produces.
+for line, the sentences changing when the cause changes, and the
+failure message a missed `toHaveBox` produces.
 
 ## Next
 

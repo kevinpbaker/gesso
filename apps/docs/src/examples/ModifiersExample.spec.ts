@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import { map } from 'rxjs/operators';
 
-import { UiVisualState, type LayoutBox, type UiNode, type UiVisualStateSet } from 'gesso-core';
-import { createComponent } from 'gesso-framework';
+import {
+  Box,
+  Column,
+  defineModifier,
+  UiVisualState,
+  type LayoutBox,
+  type UiNode,
+  type UiVisualStateSet
+} from 'gesso-core';
+import { createComponent, internalState } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { ModifierSurface } from './ModifiersExample';
+import { AssignTeam, TEAM } from './ModifiersExample';
 
-const SIZE = { width: 460, height: 360 };
+const SIZE = { width: 460, height: 480 };
 
-function surface(): Rendered {
-  return renderTest(createComponent(ModifierSurface, {}), SIZE);
+function mount(): Rendered {
+  return renderTest(createComponent(AssignTeam, {}), SIZE);
 }
 
 /** The middle of a node's box, in the coordinates a pointer arrives in. */
@@ -19,103 +28,117 @@ function centreOf(ui: Rendered, node: UiNode): { x: number; y: number } {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-/** The element the three modifiers are attached to. */
-function target(ui: Rendered): UiNode {
-  return ui.getByText('Hover, press, or Tab to me').parent as UiNode;
-}
-
-/** What one of the readout lines currently says. */
-function readout(ui: Rendered, prefix: RegExp): string {
-  return String(ui.getByText(prefix).getProperty('text'));
-}
-
 /** The visual states published on the node, as plain strings. */
 function states(node: UiNode): string[] {
   return [...((node.getProperty('visualState') as UiVisualStateSet | undefined) ?? [])];
 }
 
+function click(ui: Rendered, point: { x: number; y: number }): void {
+  ui.fireEvent.pointerDown(point.x, point.y);
+  ui.fireEvent.pointerUp(point.x, point.y);
+  ui.frame();
+}
+
 /**
- * The page's two claims, measured.
- *
- * The first is the override cascade: a modifier writes over what the
- * element declared, and giving up the write brings the declared value
- * back rather than a default. The second is the argument comparison:
- * arguments are compared by value, so an object built inside the render
- * that holds the same handler survives the render, and one holding a
- * handler written inline is a detach and an attach.
+ * The page's claims, measured: the cascade writes over the declared
+ * value and hands it back, a binding that emits meanwhile updates what
+ * is handed back, the ring is a decoration only while focused, a press
+ * outside lets the choice go, and arguments are compared by value.
  */
 describe('the docs modifiers example', () => {
   it('writes over the declared background while hovered, and hands it back on leave', () => {
-    const ui = surface();
-    const node = target(ui);
-    expect(node.getProperty('backgroundColor')).toBe('controlBackground');
+    const ui = mount();
+    const row = ui.getByRole('button', { name: TEAM[1].name });
+    expect(row.getProperty('backgroundColor')).toBe('surface');
 
-    const point = centreOf(ui, node);
+    const point = centreOf(ui, row);
     ui.fireEvent.pointerMove(point.x, point.y);
     ui.frame();
-    expect(node.getProperty('backgroundColor')).toBe('controlBackgroundHovered');
-    expect(states(node)).toEqual([UiVisualState.Hovered]);
+    expect(row.getProperty('backgroundColor')).toBe('controlBackgroundHovered');
+    expect(states(row)).toEqual([UiVisualState.Hovered]);
 
-    // A press writes over the hover, because `pressed` is applied on
-    // top of `hovered` rather than instead of it.
+    // `pressed` is applied over `hovered`, not instead of it.
     ui.fireEvent.pointerDown(point.x, point.y);
     ui.frame();
-    expect(node.getProperty('backgroundColor')).toBe('controlBackgroundPressed');
-    expect(states(node)).toEqual([UiVisualState.Hovered, UiVisualState.Pressed]);
+    expect(row.getProperty('backgroundColor')).toBe('controlBackgroundPressed');
+    expect(states(row)).toEqual([UiVisualState.Hovered, UiVisualState.Pressed]);
 
+    // The release is a click, so the declared binding now says
+    // selectionBackground while the override still wins.
     ui.fireEvent.pointerUp(point.x, point.y);
-    // The example's own padding, which is outside the box entirely.
-    ui.fireEvent.pointerMove(2, 2);
     ui.frame();
+    expect(row.getProperty('backgroundColor')).toBe('controlBackgroundHovered');
 
-    // Not a default, and not transparent: the value the element
-    // declared, restored through the same cascade that overrode it.
-    expect(node.getProperty('backgroundColor')).toBe('controlBackground');
-    expect(states(node)).toEqual([UiVisualState.Normal]);
+    // Off the row, into the page's padding: the declared value comes
+    // back, and it is the one the binding emitted during the override.
+    ui.fireEvent.pointerMove(2, SIZE.height - 2);
+    ui.frame();
+    expect(row.getProperty('backgroundColor')).toBe('selectionBackground');
+    expect(states(row)).toEqual([UiVisualState.Normal]);
+    expect(ui.getByText(`Assigned to ${TEAM[1].name}, ${TEAM[1].role}`)).toBeDefined();
   });
 
-  it('decorates the node while it holds focus, and only then', () => {
-    const ui = surface();
-    const node = target(ui);
-    expect(node.decorations).toBeNull();
+  it('adds the ring to the row only while it holds focus', () => {
+    const ui = mount();
+    const row = ui.getByRole('button', { name: TEAM[0].name });
+    // The bottom border is a decoration too, so count shapes.
+    const resting = row.decorations?.length ?? 0;
+    expect(resting).toBeGreaterThan(0);
 
     ui.fireEvent.tab();
     ui.frame();
-    expect(node.decorations).not.toBeNull();
+    expect(row).toHaveFocus();
+    expect(row.decorations!.length).toBeGreaterThan(resting);
 
     ui.fireEvent.blur();
     ui.frame();
-    expect(node.decorations).toBeNull();
+    expect(row.decorations!.length).toBe(resting);
   });
 
-  it('reports the measured box, which is the box layout gave the node', () => {
-    const ui = surface();
-    const box = ui.getLayout(target(ui));
+  it('lets the choice go when a press lands outside the list', () => {
+    const ui = mount();
+    click(ui, centreOf(ui, ui.getByRole('button', { name: TEAM[3].name })));
+    expect(ui.getByText(`Assigned to ${TEAM[3].name}, ${TEAM[3].role}`)).toBeDefined();
 
-    expect(readout(ui, /^measured /)).toBe(`measured ${Math.round(box.width)} x ${Math.round(box.height)}`);
+    click(ui, centreOf(ui, ui.getByText('Assign this conversation')));
+    expect(ui.getByText('Nobody assigned')).toBeDefined();
   });
 
-  it('re-attaches the modifier whose handler was written in the render, and neither of the others', () => {
-    const ui = surface();
-    expect(readout(ui, /^shared value: /)).toBe('shared value: attached 1');
-    expect(readout(ui, /^equal object: /)).toBe('equal object: attached 1');
-    expect(readout(ui, /^new callback: /)).toBe('new callback: attached 1');
-
-    const point = centreOf(ui, ui.getByRole('button', { name: 'Render again' }));
-    for (let press = 0; press < 4; press++) {
-      ui.fireEvent.pointerDown(point.x, point.y);
-      ui.fireEvent.pointerUp(point.x, point.y);
+  it('re-attaches a modifier whose callback is written in the render, and not one with equal arguments', () => {
+    const counted = defineModifier<{ readonly seen: () => void }>({
+      name: 'counted',
+      attach(_host, args) {
+        args.seen();
+      }
+    });
+    const counts = { shared: 0, equal: 0, fresh: 0 };
+    const shared = { seen: () => counts.shared++ };
+    const countEqual = (): void => {
+      counts.equal++;
+    };
+    const renders = internalState(0);
+    function Rows() {
+      return Column(
+        renders.pipe(
+          map(() =>
+            Column(
+              Box({ modifiers: [counted(shared)] }),
+              Box({ modifiers: [counted({ seen: countEqual })] }),
+              Box({ modifiers: [counted({ seen: () => counts.fresh++ })] })
+            )
+          )
+        )
+      );
+    }
+    const ui = renderTest(createComponent(Rows, {}), SIZE);
+    for (let render = 0; render < 4; render++) {
+      renders.value++;
       ui.frame();
     }
 
-    // Four renders later: the shared arguments matched on identity and
-    // the fresh but equal object matched on its contents, so neither
-    // modifier was touched. The third box built a new function every
-    // render, which is a new argument whatever object carries it, and a
-    // kind with no `update` answers that by detaching and attaching
-    // again.
-    expect(readout(ui, /^shared value: /)).toBe('shared value: attached 1');
-    expect(readout(ui, /^equal object: /)).toBe('equal object: attached 1');
-    expect(readout(ui, /^new callback: /)).toBe('new callback: attached 5');
+    // A shared value matches on identity and an equal object on its
+    // contents; a new function is a new argument, and a kind with no
+    // `update` answers that by detaching and attaching again.
+    expect(counts).toEqual({ shared: 1, equal: 1, fresh: 5 });
   });
 });

@@ -1,103 +1,66 @@
-import { map } from 'rxjs/operators';
-
 import { fade, percent, scaleFrom, slideUp, type UiChild } from 'gesso-core';
-import { internalState, Presence, type ComponentContext, type Inputs } from 'gesso-framework';
-import { HOVER_CONTROL } from './interaction';
+import { Alert, Button } from 'gesso-components';
+import { computed, internalState, Presence, type Inputs } from 'gesso-framework';
 
-export const NOTES = {
-  saved: {
-    title: 'Draft saved',
-    body: 'Everything up to the last keystroke is on the server.',
-    accent: 'primary'
+import { findCustomer, formatMoney, juniper, type Order } from './sample';
+
+export const ORDER: Order = juniper.orders.find(order => order.status === 'Packed')!;
+const CUSTOMER = findCustomer(ORDER.customerId);
+
+/** The two notices the order screen can show, by key. */
+export const NOTICES = {
+  shipped: {
+    title: `Order ${ORDER.id} shipped`,
+    message: `${CUSTOMER?.name} gets the tracking link by email.`,
+    tone: 'accent'
   },
-  offline: {
-    title: 'Working offline',
-    body: 'Changes are kept locally and sent when the connection returns.',
-    accent: 'danger'
+  refunded: {
+    title: `${formatMoney(ORDER.totalCents)} refunded`,
+    message: `The refund for ${ORDER.id} reaches ${CUSTOMER?.name}'s card in 3 to 5 days.`,
+    tone: 'neutral'
   }
 } as const;
 
-export type NoteId = keyof typeof NOTES;
-
-function Note(inputs: Inputs<{ id: NoteId }>, _ctx: ComponentContext): UiChild {
-  const note = NOTES[inputs.id.value];
-  return (
-    <row
-      gap={10}
-      padding={14}
-      width={percent(100)}
-      borderRadius={10}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="surface">
-      <box width={4} borderRadius={2} backgroundColor={note.accent} flexShrink={0} />
-      <column gap={4} flexGrow={1}>
-        <text text={note.title} fontSize={14} fontWeight={600} color="text" />
-        <text text={note.body} fontSize={12} color="textMuted" />
-      </column>
-    </row>
-  );
-}
+export type NoticeId = keyof typeof NOTICES;
 
 // #region presence
 /**
- * One slot that holds a notice, or nothing.
- *
- * `Presence` renders the children it is given and goes on rendering
- * the ones it is no longer given, until their exit reports that it is
- * finished. A child that stops appearing in the list is therefore
- * still on screen for as long as it takes to leave, and the ordinary
- * removal happens afterwards.
- *
- * The children are keyed, which is how a swap is told from a change:
- * a different key is a child leaving and another arriving, and both
- * are on screen together for the length of the transition.
+ * The slot the order screen's notices appear in. `Presence` renders
+ * the keyed children it is given, and goes on rendering one it is no
+ * longer given until that child's exit has finished. A new key is one
+ * notice leaving and another arriving, so both are on screen while
+ * they cross.
  */
-function Slot(inputs: Inputs<{ shown: NoteId | null }>, _ctx: ComponentContext): UiChild {
+function NoticeSlot(inputs: Inputs<{ shown: NoticeId | null }>): UiChild {
+  const notice = computed(() => {
+    const id = inputs.shown.value;
+    return id === null ? [] : [<Alert key={id} {...NOTICES[id]} />];
+  });
   return (
-    <box width={320} height={96}>
-      <Presence enter={[fade, slideUp(12)]} exit={[fade, scaleFrom(0.96)]} timing={{ duration: 220 }}>
-        {inputs.shown.pipe(map(id => (id === null ? [] : [<Note key={id} id={id} />])))}
+    <box width={percent(100)} height={84}>
+      <Presence enter={[fade, slideUp(12)]} exit={[fade, scaleFrom(0.96)]} timing={{ duration: 'normal' }}>
+        {notice}
       </Presence>
     </box>
   );
 }
 // #endregion presence
 
-export function PresenceStage(_inputs: Inputs<{}>, _ctx: ComponentContext): UiChild {
-  const shown = internalState<NoteId | null>('saved');
-
+/** One packed order, its actions, and the notice each action leaves. */
+export function OrderNotices(): UiChild {
+  const shown = internalState<NoticeId | null>('shipped');
   return (
-    <column gap={14} x="center" y="center" width={percent(100)} height={percent(100)} padding={20}>
-      <Slot shown={shown} />
-      <row gap={10}>
-        <Control label="Show saved" onPress={() => (shown.value = 'saved')} />
-        <Control label="Show offline" onPress={() => (shown.value = 'offline')} />
-        <Control label="Dismiss" onPress={() => (shown.value = null)} />
+    <column gap={14} padding={16} width={percent(100)} height={percent(100)}>
+      <row y="center" gap={8}>
+        <text text={`Order ${ORDER.id}`} textStyle="title" flexGrow={1} />
+        <text text={formatMoney(ORDER.totalCents)} textStyle="label" color="textMuted" />
       </row>
-      <text
-        text="Both presets are named for where an element comes from. Reduced motion turns each of them into an immediate write, so a notice appears and disappears without moving."
-        fontSize={11}
-        color="textMuted"
-        textAlign="center"
-        maxWidth={420}
-      />
+      <NoticeSlot shown={shown} />
+      <row gap={8} flexWrap="wrap">
+        <Button label="Mark as shipped" variant="filled" tone="accent" onClick={() => (shown.value = 'shipped')} />
+        <Button label="Refund" variant="outlined" onClick={() => (shown.value = 'refunded')} />
+        <Button label="Dismiss" variant="plain" onClick={() => (shown.value = null)} />
+      </row>
     </column>
-  );
-}
-
-function Control(inputs: Inputs<{ label: string; onPress: () => void }>, _ctx: ComponentContext): UiChild {
-  return (
-    <button
-      onClick={() => inputs.onPress.value()}
-      padding={8}
-      borderRadius={6}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="background"
-      cursor="pointer"
-      modifiers={[HOVER_CONTROL]}>
-      <text text={inputs.label} fontSize={12} color="text" />
-    </button>
   );
 }

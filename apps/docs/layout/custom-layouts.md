@@ -4,23 +4,24 @@ description: A node whose children an application measures and places itself, in
 
 # Custom layouts
 
-A masonry wall, a radial dial, a timeline and a tag cloud have one thing
-in common: none of them is expressible in flex or in grid, and all of
-them are a short function over the children's sizes. The `layout` prop
-is where that function goes.
+A masonry wall, a radial dial, a timeline and a tag cloud cannot be
+made with flex or grid, and each is a short function over the
+children's sizes. The `layout` prop is where that function goes: give
+any container a layout protocol, and it measures and places the
+container's children instead of the engine's own flex.
 
-```tsx
-<box layout={masonry({ columns: 3, gap: 16, minColumnWidth: 220 })}>
-  {items.map(item => (
-    <Tile key={item.id} item={item} />
-  ))}
-</box>
-```
+The support board below is a masonry wall in about twenty lines. It
+makes as many columns as fit, at least 150 px each, and puts each
+conversation at the bottom of the shortest column. Narrow the page and
+it has fewer columns.
 
-There is no `<Masonry>` element. A custom layout is a value, so a
-container becomes a masonry the way it becomes a scroller: by naming the
-behaviour it should have. It works on any container, and it replaces
-whatever that container would otherwise have done with its children.
+<LiveExample id="customlayout" height="360" />
+
+<<< @/src/examples/CustomLayoutExample.tsx#masonry
+
+There is no `<Masonry>` element. A protocol is a value, so a container
+becomes a masonry wall the way it becomes a scroller, by naming the
+behaviour: `<box layout={masonry}>`.
 
 ## The protocol
 
@@ -51,41 +52,12 @@ Each child arrives as a handle with four things on it:
 
 `size` and `position` read back what the last call to each returned.
 
-A whole masonry is twenty lines of that:
-
-```ts
-export const masonry: UiLayoutProtocol = {
-  name: 'masonry',
-  layout(children, constraints) {
-    const available = isFinite(constraints.maxWidth) ? constraints.maxWidth : 0;
-    const width = (available - GAP * (COLUMNS - 1)) / COLUMNS;
-    const heights = Array.from({ length: COLUMNS }, () => 0);
-    for (const child of children) {
-      let shortest = 0;
-      for (let column = 1; column < COLUMNS; column++) {
-        if (heights[column] < heights[shortest]) {
-          shortest = column;
-        }
-      }
-      const size = child.measure(new Constraints(width, width, 0, Infinity));
-      child.place(shortest * (width + GAP), heights[shortest]);
-      heights[shortest] += size.height + GAP;
-    }
-    return { width: available, height: Math.max(0, ...heights) - GAP };
-  }
-};
-```
-
-The running version, which also decides its own column count from the
-width it is given, is `apps/playground/src/examples/layout/masonry.ts`,
-and the page it is on is the playground's **Layout** example.
-
 ## Hold the protocol still
 
 `layout` is an ordinary property, so its value is compared with
-`Object.is` like every other. A fresh object per render marks the node
-dirty on every frame. Build it once at module scope, or memoise it on
-the parameters it closes over:
+`Object.is`. A fresh object on every render marks the node dirty on
+every frame. Build it once at module scope, as the example does, or
+memoise it on the parameters it closes over:
 
 ```ts
 const cache = new Map<string, UiLayoutProtocol>();
@@ -148,33 +120,23 @@ know which way it is being mirrored reads `context.direction`. See
 
 ## An explain of its own
 
-The engine can say why a box is the size it is because it decided;
-for a custom layout it did not. `explain` is where a protocol says the
-things the boxes do not:
+The engine can say why a box is the size it is because it decided. For
+a custom layout it did not, so `explain` is where a protocol says what
+the boxes do not. The example's two sentences are printed under the
+board's own reasons, here at 660 px wide:
 
-```ts
-explain(children, size) {
-  return [
-    `${count} columns of ${width} px, ${gap} px apart`,
-    `${children.length} items, ${counts.join(' / ')} per column`,
-    `column ${tallest + 1} is the tallest at ${size.height} px`
-  ];
-}
-```
-
-`formatExplanation` prints those under the node's own two axes, and the
-playground's inspector shows them for whatever the pointer is over:
-
-```
-layout 'masonry' over 12 children
-  3 columns of 281.7 px, 16 px apart
-  12 items, 5 / 4 / 3 per column
-  column 1 is the tallest at 701.6 px; the shortest ends 120 px above the bottom
+```text
+box 'root:0:0:0' · 628 × 388 at (16, 16)
+width  628     stretched across scroll-view 'root:0:0': 628
+height 388     scroll-view 'root:0:0' fixed the height at 388
+layout 'masonry' over 8 children
+  3 columns, 12 px apart
+  8 cards, each in the shortest column
 ```
 
 A child of a custom layout gets an explanation too, and it names the
-layout that decided it: `the 'masonry' layout on box 'wall' measured it
-at 281.67`.
+layout that decided it: `the 'masonry' layout on box 'root:0:0:0'
+measured it at 201.33`.
 
 `explain` is called after a pass and never during one, and its handles
 refuse both `measure` and `place`. A question that moved boxes would be
@@ -183,3 +145,8 @@ a second layout nothing had asked for. Read `child.size` and
 
 See [asking the engine why](/layout/explain) for the rest of what an
 explanation carries.
+
+## Next
+
+[Layouts that change with the room they have](/layout/responsive)
+switches properties or whole subtrees at the widths that matter.

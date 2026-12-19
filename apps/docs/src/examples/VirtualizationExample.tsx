@@ -1,62 +1,57 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { LazyColumn, percent, type UiChild } from 'gesso-core';
+import { Button, SegmentedControl } from 'gesso-components';
+import { internalState } from 'gesso-framework';
 
-import { LazyColumn, percent, scrollPosition } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { formatMoney } from './sample';
 
-import { HOVER_CONTROL } from './interaction';
+/** The height every row is, and the estimate the window is given. */
+export const ROW = 28;
+export const STARTING_ROWS = 50000;
 
-/** The height every row actually is, and the estimate the window is given. */
-const ROW = 28;
-const STARTING_ROWS = 50000;
+const STATUSES = ['Captured', 'Captured', 'Captured', 'Captured', 'Refunded', 'Declined'] as const;
+
+/** Payment number `n` in the payments API's log, worked out from `n` alone, so no array of 50,000 exists. */
+export function payment(n: number): { label: string; amount: string; status: string } {
+  const cents = 1800 + ((n * 7919) % 160) * 50;
+  return {
+    label: `Payment ${(n + 1).toLocaleString('en-US')}`,
+    amount: formatMoney(cents),
+    status: STATUSES[(n * 31) % STATUSES.length]
+  };
+}
 
 // #region lazy
 /**
- * Fifty thousand rows, of which about a dozen exist.
- *
- * `LazyColumn` is a `ScrollView` whose children are produced by a
- * window: a spacer standing in for the rows above, the rows in view
- * plus an overscan band, and a spacer for the rows below. Every other
- * ScrollView property still applies, which is why this one takes a
- * height, a background and a bound `scrollY` like any other.
- *
- * Three things about it are worth reading off the code.
- *
- *  - **`renderRow` is a function of the index, not a list of children.**
- *    It is called once per mounted row, so nothing is built for a row
- *    nobody can see. That is the whole of the saving.
- *  - **`count` is bound.** The `lazySource` modifier feeds the window
- *    the count, so "Add 10,000" changes a cell and the list follows,
- *    dropping the measurements of rows that no longer exist.
- *  - **`revision` says the indices mean something new.** Reversing the
- *    order does not move a row anywhere; it changes what row 12 *is*.
- *    The mounted rows are rendered again in place, keys unchanged, so
- *    the list does not jump.
+ * The payments API's log: fifty thousand rows, of which about a dozen
+ * exist. `renderRow` is called once per mounted row, with its index.
+ * `count` is bound, so loading more changes a cell and the list
+ * follows. `revision` says that what an index means has changed: when
+ * the order flips, the mounted rows are rendered again where they are.
  */
-export function Feed(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function PaymentLog(): UiChild {
   const count = internalState(STARTING_ROWS);
-  const newestFirst = internalState(false);
-  const at = internalState(0);
+  const order = internalState<'oldest' | 'newest'>('oldest');
 
-  const renderRow = (index: number) => {
-    const ordinal = newestFirst.value ? count.value - 1 - index : index;
+  const renderRow = (index: number): UiChild => {
+    const entry = payment(order.value === 'newest' ? count.value - 1 - index : index);
     return (
-      <row height={ROW} paddingLeft={10} paddingRight={10} x="space-between" y="center">
-        <text text={`Entry ${ordinal.toLocaleString('en-US')}`} fontSize={12} color="text" />
-        <text text={`row ${index.toLocaleString('en-US')}`} fontSize={11} color="textMuted" />
+      <row height={ROW} paddingX={10} gap={8} y="center">
+        <text text={entry.label} textStyle="bodySmall" flex={1} />
+        <text text={entry.amount} textStyle="bodySmall" />
+        <text text={entry.status} textStyle="bodySmall" color="textMuted" width={72} />
       </row>
     );
   };
 
   const list = LazyColumn(
     {
+      role: 'list',
+      label: 'Payments',
       width: percent(100),
       height: 220,
       count,
-      revision: newestFirst,
+      revision: order,
       estimatedExtent: ROW,
-      scrollY: at,
-      modifiers: [scrollPosition({ onChange: offset => (at.value = offset.y) })],
       padding: 4,
       borderWidth: 1,
       borderColor: 'border',
@@ -66,39 +61,23 @@ export function Feed(_inputs: Inputs<{}>, _ctx: ComponentContext) {
     renderRow
   );
 
-  const caption = combineLatest([count, at]).pipe(
-    map(
-      ([rows, offset]) => `${rows.toLocaleString('en-US')} rows, ${Math.round(offset).toLocaleString('en-US')} px down`
-    )
-  );
-
   return (
     <column gap={12} padding={16} width={percent(100)} height={percent(100)}>
       {list}
-      <row gap={8} y="center">
-        <Control label="Reverse the order" onPress={() => (newestFirst.value = !newestFirst.value)} />
-        <Control label="Add 10,000" onPress={() => (count.value += 10000)} />
-        <text text={caption} fontSize={12} color="textMuted" />
+      <row gap={12} y="center" flexWrap="wrap">
+        <SegmentedControl
+          label="Order"
+          size="small"
+          options={[
+            { value: 'oldest', label: 'Oldest first' },
+            { value: 'newest', label: 'Newest first' }
+          ]}
+          value={order}
+          onChange={next => (order.value = next as 'oldest' | 'newest')}
+        />
+        <Button label="Load 10,000 more" variant="outlined" size="small" onClick={() => (count.value += 10000)} />
       </row>
     </column>
   );
 }
 // #endregion lazy
-
-/** One control, so the hover and the padding are written once. */
-function Control(inputs: Inputs<{ label: string; onPress: () => void }>, _ctx: ComponentContext) {
-  return (
-    <button
-      label={inputs.label}
-      onClick={() => inputs.onPress.value()}
-      padding={8}
-      borderRadius={6}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="background"
-      cursor="pointer"
-      modifiers={[HOVER_CONTROL]}>
-      <text text={inputs.label} fontSize={12} color="text" />
-    </button>
-  );
-}

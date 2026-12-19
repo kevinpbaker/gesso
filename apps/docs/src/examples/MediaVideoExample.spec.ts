@@ -1,98 +1,88 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { UiNode, UiVideoSurface } from 'gesso-core';
+import { isVideoSurface, type UiNode, type UiVideoSurface } from 'gesso-core';
 import { createComponent } from 'gesso-framework';
-import { renderTest } from 'gesso-testing';
+import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { FRAME_MS, GeneratedVideoResolver, MediaVideo } from './MediaVideoExample';
+import { CLIP, FRAME_MS, MugWithCart, WheelClipResolver } from './MediaVideoExample';
 
 /**
- * What the video page claims, measured.
- *
- * Node has no `VideoDecoder` and no `OffscreenCanvas`, so what is
- * exercised here is everything above the decoder: the resolver's
- * sharing, the surface reaching both nodes, the position the animation
- * driver writes, and the release when a node leaves. The pictures
- * themselves are a browser's job, and the page says so.
+ * The Video on a canvas page claims: two elements on one source draw
+ * one playback and one surface; the picture moves at the clip's own
+ * frame rate, a frame per interval; and an element that leaves releases
+ * its hold while the other plays on. Node has no `VideoDecoder` and no
+ * `OffscreenCanvas`, so this measures everything above the decoder.
  */
 
-/** Promises only, because the playback here reaches the modifier through microtasks. */
-async function flush(): Promise<void> {
-  for (let index = 0; index < 10; index++) {
-    await Promise.resolve();
-  }
+function mount(resolver: WheelClipResolver): Rendered {
+  return renderTest(createComponent(MugWithCart, {}), {
+    width: 360,
+    height: 300,
+    media: { videoResolver: resolver }
+  });
 }
 
-function videoNodes(nodes: readonly UiNode[]): UiNode[] {
-  return nodes.filter(node => node.properties.get('video') !== undefined);
+/** Every surface on screen, in tree order. */
+function surfaces(ui: Rendered): UiVideoSurface[] {
+  return ui
+    .allNodes()
+    .map((node: UiNode) => node.properties.get('video'))
+    .filter(isVideoSurface);
 }
 
-describe('the docs video example', () => {
-  it('gives two views one playback, and one surface between them', async () => {
-    const resolver = new GeneratedVideoResolver();
-    const ui = renderTest(createComponent(MediaVideo, { resolver }), { width: 560, height: 300 });
-    await flush();
-    ui.frame(0);
+describe('the docs video-on-a-canvas example', () => {
+  it('gives both elements one playback and one surface', async () => {
+    const resolver = new WheelClipResolver();
+    const ui = mount(resolver);
+    await ui.settle();
 
-    // Two elements asked; the resolver handed both the playback it
-    // already had, which is what makes a video survive a route change.
     expect(resolver.resolves).toBe(2);
-    const showing = videoNodes(ui.allNodes());
-    expect(showing).toHaveLength(2);
-    expect(showing[0]!.properties.get('video')).toBe(showing[1]!.properties.get('video'));
+    const [product, cart] = surfaces(ui);
+    expect(product).toBeDefined();
+    expect(cart).toBe(product);
   });
 
-  it('advances the picture from the animation driver, a frame at a time', async () => {
+  it('presents one new picture per frame interval of the clip', async () => {
     vi.useFakeTimers();
     try {
-      const resolver = new GeneratedVideoResolver();
-      const ui = renderTest(createComponent(MediaVideo, { resolver }), { width: 560, height: 300 });
-      await flush();
-      ui.frame(0);
-      const surface = videoNodes(ui.allNodes())[0]!.properties.get('video') as UiVideoSurface;
+      const resolver = new WheelClipResolver();
+      const ui = mount(resolver);
+      await vi.advanceTimersByTimeAsync(0);
+      const surface = surfaces(ui)[0]!;
       const first = surface.version;
 
-      // Four of the clip's own frame intervals. Nothing in the playback
-      // runs on a clock: the position is written by a tween, and the
-      // frame due at it is the one presented.
       for (let step = 1; step <= 4; step++) {
-        vi.advanceTimersByTime(FRAME_MS);
+        await vi.advanceTimersByTimeAsync(FRAME_MS);
         ui.frame(step * FRAME_MS);
       }
 
-      // The tween is paced by the rate the playback reports, so four
-      // intervals of the clock are four intervals of the clip: not
-      // one frame per rendered frame, and not one per millisecond.
-      expect(resolver.playback!.positionMs).toBeCloseTo(4 * FRAME_MS, 5);
-      expect(surface.version).toBe(first + 4);
+      // One new picture for each interval after the first: the tween
+      // starts on the frame that is already showing.
+      expect(surface.version - first).toBe(3);
+      expect(resolver.playbackFor(CLIP)!.positionMs).toBeCloseTo(3 * FRAME_MS, 5);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('releases the playback when a view leaves, and the other one keeps playing', async () => {
+  it('releases the cart line’s hold when it is removed, and the product clip plays on', async () => {
     vi.useFakeTimers();
     try {
-      const resolver = new GeneratedVideoResolver();
-      const ui = renderTest(createComponent(MediaVideo, { resolver }), { width: 560, height: 300 });
-      await flush();
-      ui.frame(0);
+      const resolver = new WheelClipResolver();
+      const ui = mount(resolver);
+      await vi.advanceTimersByTimeAsync(0);
       expect(resolver.releases).toBe(0);
 
-      ui.fireEvent.click(ui.getByRole('button'));
+      ui.fireEvent.click(ui.getByRole('button', { name: 'Remove' }));
       ui.frame(FRAME_MS);
 
-      // `host.own` runs the release inside `removeSubtree`, so the hold
-      // goes with the node rather than outliving it.
       expect(resolver.releases).toBe(1);
-      const left = videoNodes(ui.allNodes());
-      expect(left).toHaveLength(1);
-
-      const surface = left[0]!.properties.get('video') as UiVideoSurface;
+      expect(surfaces(ui)).toHaveLength(1);
+      const surface = surfaces(ui)[0]!;
       const before = surface.version;
       for (let step = 2; step <= 5; step++) {
-        vi.advanceTimersByTime(FRAME_MS);
+        await vi.advanceTimersByTimeAsync(FRAME_MS);
         ui.frame(step * FRAME_MS);
       }
       expect(surface.version).toBeGreaterThan(before);

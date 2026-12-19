@@ -1,148 +1,109 @@
-import { map } from 'rxjs/operators';
+import { focusRing, percent, type UiChild, type UiSemanticState } from 'gesso-core';
+import { Icon } from 'gesso-components';
+import { computed, Each, internalState } from 'gesso-framework';
 
-import { percent } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { formatMoney, juniper, type Product } from './sample';
 
-import { HOVER_CONTROL } from './interaction';
+/** The bowls on the shop's shelf, in catalogue order. */
+export const BOWLS: readonly Product[] = juniper.products.filter(product => product.category === 'Bowls');
+
+const STAR = 'M12 2.5 L14.9 8.6 L21.5 9.4 L16.6 13.9 L17.9 20.5 L12 17.2 L6.1 20.5 L7.4 13.9 L2.5 9.4 L9.1 8.6 Z';
+
+const RING = focusRing();
 
 /**
- * Where a press, a hover and a key each end up.
- *
- * Every readout on this screen is written by an ordinary event
- * handler, so what the reader sees is the routing itself rather than a
- * description of it.
+ * The shop's bowl shelf: a list with one tab stop, rows that light up
+ * under the pointer, and a small star on each row that saves a bowl
+ * for later without choosing it.
  */
-export function PointerSurface(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const press = internalState('nothing yet');
-  const hover = internalState('nothing');
-  const focus = internalState('nothing');
-  const key = internalState('none');
-  const steps = internalState(0);
+export function BowlShelf(): UiChild {
+  const chosenId = internalState(BOWLS[0].id);
+  const hoveredId = internalState('');
+  const starred = internalState<readonly string[]>([]);
+  const isStarred = (bowl: Product) => starred.value.includes(bowl.id);
+  const chosen = computed(() => BOWLS.find(bowl => bowl.id === chosenId.value) ?? BOWLS[0]);
 
-  // #region targets
+  const step = (by: number) => {
+    const index = BOWLS.findIndex(bowl => bowl.id === chosenId.value);
+    chosenId.value = BOWLS[Math.min(BOWLS.length - 1, Math.max(0, index + by))].id;
+  };
+
+  // #region row
   /**
-   * One handler, on the panel, and two children that answer to the hit
-   * tester differently.
-   *
-   * The panel reports whether the press landed on the panel itself or
-   * on something inside it, which is the difference between
-   * `event.target` (the node the hit test found) and
-   * `event.currentTarget` (the node whose listener is running). A press
-   * on the first chip lands on the label inside it and bubbles up to
-   * here. A press on the second lands on the panel, because
-   * `pointerEvents="none"` takes that box and everything under it out
-   * of hit testing entirely, and the panel is the next thing under the
-   * point.
-   *
-   * `onPointerEnter` and `onPointerLeave` are target-only, as the DOM's
-   * are: they fire on the boundary of the panel's subtree, so moving
-   * between the two chips does not leave and re-enter it.
+   * One bowl. The row's own handlers hear a press on any of its
+   * children, because the press bubbles up from the text the hit test
+   * found. The star stops its press, so starring a bowl does not also
+   * choose it, and `hitSlop` gives a 20 pixel star a 44 pixel target.
    */
-  const panel = (
+  const row = (bowl: Product) => (
     <row
-      gap={10}
-      padding={12}
+      gap={8}
+      paddingX={10}
+      paddingY={8}
       y="center"
-      borderRadius={10}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="surface"
-      onPointerEnter={() => (hover.value = 'the panel')}
-      onPointerLeave={() => (hover.value = 'nothing')}
-      onPointerDown={event => {
-        const what = event.target === event.currentTarget ? 'the panel' : 'a child of it';
-        press.value = `${what} at ${Math.round(event.x)}, ${Math.round(event.y)}`;
-      }}>
-      <box padding={8} borderRadius={6} backgroundColor="controlBackground">
-        <text text="a chip" fontSize={12} color="text" />
-      </box>
-      <box padding={8} borderRadius={6} backgroundColor="controlBackground" pointerEvents="none">
-        <text text="pointerEvents none" fontSize={12} color="textMuted" />
-      </box>
-    </row>
-  );
-  // #endregion targets
-
-  // #region stops
-  /**
-   * Three tab stops, in the order they are written.
-   *
-   * The two buttons are focusable because a `<button>` is; the box is
-   * focusable because it says so. Nothing else here is a tab stop, and
-   * the panel above takes presses without ever taking focus.
-   *
-   * The arrow keys are handled on the box, which only ever sees them
-   * while it holds focus: a key is dispatched to the focused node and
-   * bubbles from there, so the button beside it hears the same press
-   * and the box does not.
-   */
-  const stops = (
-    <row gap={10} y="center">
+      cursor="pointer"
+      backgroundColor={computed(() =>
+        bowl.id === chosenId.value
+          ? 'selectionBackground'
+          : bowl.id === hoveredId.value
+            ? 'controlBackgroundHovered'
+            : 'surface'
+      )}
+      onClick={() => (chosenId.value = bowl.id)}
+      onPointerEnter={() => (hoveredId.value = bowl.id)}
+      onPointerLeave={() => (hoveredId.value = hoveredId.value === bowl.id ? '' : hoveredId.value)}>
+      <text text={bowl.name} flexGrow={1} maxLines={1} />
+      <text text={formatMoney(bowl.priceCents)} textStyle="bodySmall" color="textMuted" />
       <button
-        label="First"
-        padding={8}
-        borderRadius={6}
-        borderWidth={1}
-        borderColor="border"
-        backgroundColor="background"
-        cursor="pointer"
-        modifiers={[HOVER_CONTROL]}
-        onFocus={() => (focus.value = 'First')}
-        onBlur={() => (focus.value = 'nothing')}>
-        <text text="First" fontSize={12} color="text" />
-      </button>
-      <button
-        label="Second"
-        padding={8}
-        borderRadius={6}
-        borderWidth={1}
-        borderColor="border"
-        backgroundColor="background"
-        cursor="pointer"
-        modifiers={[HOVER_CONTROL]}
-        onFocus={() => (focus.value = 'Second')}
-        onBlur={() => (focus.value = 'nothing')}>
-        <text text="Second" fontSize={12} color="text" />
-      </button>
-      <box
-        focusable
-        cursor="pointer"
-        padding={8}
-        borderRadius={6}
-        borderWidth={1}
-        borderColor="border"
-        backgroundColor="background"
-        onFocus={() => (focus.value = 'the stepper')}
-        onBlur={() => (focus.value = 'nothing')}
-        onKeyDown={event => {
-          if (event.key === 'ArrowRight') {
-            steps.value++;
-          } else if (event.key === 'ArrowLeft') {
-            steps.value--;
-          }
+        label={`Star ${bowl.name}`}
+        width={20}
+        height={20}
+        hitSlop={12}
+        states={computed(() => (isStarred(bowl) ? (['pressed'] as UiSemanticState[]) : []))}
+        modifiers={[RING]}
+        onClick={event => {
+          event.stopPropagation();
+          const list = starred.value;
+          starred.value = list.includes(bowl.id) ? list.filter(id => id !== bowl.id) : [...list, bowl.id];
         }}>
-        <text text={steps.pipe(map(count => `steps: ${count}`))} fontSize={12} color="text" />
-      </box>
+        <Icon
+          path={STAR}
+          size={20}
+          style={computed(() => (isStarred(bowl) ? 'fill' : 'stroke'))}
+          color={computed(() => (isStarred(bowl) ? 'controlAccent' : 'textMuted'))}
+        />
+      </button>
     </row>
   );
-  // #endregion stops
+  // #endregion row
 
   return (
-    <column
-      gap={12}
-      padding={20}
-      width={percent(100)}
-      height={percent(100)}
-      // Keys bubble, so one listener up here hears whatever the focused
-      // node did not stop.
-      onKeyDown={event => (key.value = event.key)}>
-      {panel}
-      {stops}
-      <column gap={4}>
-        <text text={press.pipe(map(what => `pressed ${what}`))} fontSize={12} color="textMuted" />
-        <text text={hover.pipe(map(what => `hovering ${what}`))} fontSize={12} color="textMuted" />
-        <text text={focus.pipe(map(what => `focus is on ${what}`))} fontSize={12} color="textMuted" />
-        <text text={key.pipe(map(name => `last key: ${name}`))} fontSize={12} color="textMuted" />
+    <column gap={12} padding={16} width={percent(100)} height={percent(100)} backgroundColor="background">
+      <column
+        focusable
+        label="Bowls"
+        borderRadius={8}
+        borderWidth={1}
+        borderColor="border"
+        overflow="hidden"
+        modifiers={[RING]}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            step(event.key === 'ArrowDown' ? 1 : -1);
+          }
+        }}>
+        <Each of={BOWLS} by={bowl => bowl.id}>
+          {row}
+        </Each>
+      </column>
+      <column gap={2}>
+        <text text={computed(() => chosen.value.name)} textStyle="label" />
+        <text
+          text={computed(() => `${chosen.value.glaze} glaze, ${chosen.value.stock} on the shelf`)}
+          textStyle="bodySmall"
+          color="textMuted"
+        />
       </column>
     </column>
   );

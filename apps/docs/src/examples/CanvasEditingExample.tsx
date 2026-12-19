@@ -1,6 +1,3 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
-
 import type { PaintSurface, UiChild } from 'gesso-core';
 import {
   CanvasEditor,
@@ -12,7 +9,7 @@ import {
   type CanvasRect,
   type CanvasShape
 } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, internalState } from 'gesso-framework';
 
 /**
  * A small drawing editor on the canvas editing kit. The application
@@ -69,7 +66,7 @@ function describe(s: Shape, index: number): CanvasShape {
 // #endregion model
 
 // #region editor
-export function ShapeEditor(_inputs: Inputs<object>, _ctx: ComponentContext): UiChild {
+export function ShapeEditor(): UiChild {
   const shapes = internalState<readonly Shape[]>(START);
   const selection = internalState<readonly string[]>([]);
   const tool = internalState<string | null>(null);
@@ -129,17 +126,16 @@ export function ShapeEditor(_inputs: Inputs<object>, _ctx: ComponentContext): Ui
     }
   };
 
-  const tools = tool.pipe(
-    map(current => [
-      { value: 'choose', label: 'Choose and move', shortcut: 'V', pressed: current === null },
-      { value: 'rect', label: 'Rectangle', shortcut: 'R', pressed: current === 'rect', separator: true },
-      { value: 'line', label: 'Line', shortcut: 'L', pressed: current === 'line' }
-    ])
-  );
+  const tools = computed(() => [
+    { value: 'choose', label: 'Choose and move', shortcut: 'V', pressed: tool.value === null },
+    { value: 'rect', label: 'Rectangle', shortcut: 'R', pressed: tool.value === 'rect', separator: true },
+    { value: 'line', label: 'Line', shortcut: 'L', pressed: tool.value === 'line' }
+  ]);
 
-  const chosen = combineLatest([shapes, selection]).pipe(map(([all, ids]) => all.filter(s => ids.includes(s.id))));
-  const widthOf = chosen.pipe(map(list => sharedValue(list.map(s => Math.round(Math.abs(s.w))))));
-  const heightOf = chosen.pipe(map(list => sharedValue(list.map(s => Math.round(Math.abs(s.h))))));
+  const chosen = computed(() => shapes.value.filter(s => selection.value.includes(s.id)));
+  const widthOf = computed(() => sharedValue(chosen.value.map(s => Math.round(Math.abs(s.w)))));
+  const heightOf = computed(() => sharedValue(chosen.value.map(s => Math.round(Math.abs(s.h)))));
+  const nothingChosen = computed(() => selection.value.length === 0);
   const resizeChosen = (key: 'w' | 'h', next: (old: number) => number) => {
     shapes.value = shapes.value.map(s =>
       selection.value.includes(s.id) ? { ...s, [key]: Math.sign(s[key] || 1) * Math.max(1, next(Math.abs(s[key]))) } : s
@@ -160,7 +156,7 @@ export function ShapeEditor(_inputs: Inputs<object>, _ctx: ComponentContext): Ui
           width={420}
           height={260}
           label="Shapes"
-          shapes={shapes.pipe(map(all => all.map(describe)))}
+          shapes={computed(() => shapes.value.map(describe))}
           selection={selection}
           onSelectionChange={(ids: readonly string[]) => (selection.value = ids)}
           tool={tool}
@@ -170,9 +166,10 @@ export function ShapeEditor(_inputs: Inputs<object>, _ctx: ComponentContext): Ui
           <paint
             width={420}
             height={260}
-            paint={shapes.pipe(
-              map(all => ({ inputs: [all], draw: (surface: PaintSurface) => drawShapes(surface, all) }))
-            )}
+            paint={computed(() => {
+              const all = shapes.value;
+              return { inputs: [all], draw: (surface: PaintSurface) => drawShapes(surface, all) };
+            })}
           />
         </CanvasEditor>
       </box>
@@ -183,9 +180,9 @@ export function ShapeEditor(_inputs: Inputs<object>, _ctx: ComponentContext): Ui
             short="W"
             flexGrow={1}
             flexBasis={0}
-            value={widthOf.pipe(map(s => s.value ?? 0))}
-            mixed={widthOf.pipe(map(s => s.mixed))}
-            disabled={selection.pipe(map(ids => ids.length === 0))}
+            value={computed(() => widthOf.value.value ?? 0)}
+            mixed={computed(() => widthOf.value.mixed)}
+            disabled={nothingChosen}
             onCommit={(v: number) => resizeChosen('w', () => v)}
             onNudge={(d: number) => resizeChosen('w', old => old + d)}
           />
@@ -194,9 +191,9 @@ export function ShapeEditor(_inputs: Inputs<object>, _ctx: ComponentContext): Ui
             short="H"
             flexGrow={1}
             flexBasis={0}
-            value={heightOf.pipe(map(s => s.value ?? 0))}
-            mixed={heightOf.pipe(map(s => s.mixed))}
-            disabled={selection.pipe(map(ids => ids.length === 0))}
+            value={computed(() => heightOf.value.value ?? 0)}
+            mixed={computed(() => heightOf.value.mixed)}
+            disabled={nothingChosen}
             onCommit={(v: number) => resizeChosen('h', () => v)}
             onNudge={(d: number) => resizeChosen('h', old => old + d)}
           />

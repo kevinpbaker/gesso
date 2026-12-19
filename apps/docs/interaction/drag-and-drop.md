@@ -1,19 +1,38 @@
 ---
-description: 'Somewhere to put a drag down: typed payloads, drop zones that show their state, a list that reorders as the carried row crosses it, auto-scroll, and the shape a file dragged in from the desktop arrives in.'
+description: 'Make a drag mean something: carry a typed payload to a drop zone, reorder a list as a row crosses it, scroll a list at its edge, and take files dragged in from the desktop.'
 ---
 
 # Drag and drop
 
-`draggable` moves a node's transform and stops. That is enough for a
-card that goes back where it was and nothing at all for a card that goes
-somewhere, so every application that needed a drag to _mean_ something
-wrote its own hit testing over its own coordinates. Tidepool's queue did,
-over a row-height constant and a rounded division that were only correct
-for rows of one fixed height.
+`draggable` moves a node and nothing else. To make a drag land somewhere, add three modifiers: `dragSource` says what is carried, `dropTarget` marks where it can go, and `reorderable` turns the rows of a list into both. They share one drag session per app, so a zone never does its own hit testing.
 
-Three modifiers replace that, over one session per graph.
+The shipping desk's packing queue below reorders as you drag. Focus a row and press Alt with an arrow key to move it from the keyboard.
 
-## What is being carried
+<LiveExample id="packingqueue" height="290" />
+
+<<< @/src/examples/PackingQueueExample.tsx#queue
+
+## A list that reorders
+
+`reorderable` goes on each row, with the list's name, the row's index and an `onMove(from, to)` that changes your data:
+
+| Option         | What it does                                                       |
+| -------------- | ------------------------------------------------------------------ |
+| `list`         | Names the list, so a row cannot be dropped into a different list   |
+| `index`        | Where the row sits now                                             |
+| `onMove`       | Moves the row in your data                                         |
+| `axis`         | `'y'` (default), `'x'` or `'both'`                                 |
+| `start`        | `'press'` (default) or `'longPress'`, for a list that also scrolls |
+| `dragging`     | Properties written on the row while it is carried                  |
+| `onDragChange` | Hears the row picked up and put down                               |
+
+The order commits **as the carried row crosses each row**, not when you let go. The screen always shows the real order, there is no second "preview" order to keep in step, and a drag given up half way leaves a coherent list. Take the index from `Each`'s second argument, as the example does, so a row that moves is built again with its new index.
+
+The carried row is placed from its own layout box and the point where you took hold of it, so it stays under the pointer after each reorder, whatever the row heights. A crossing waits for the layout it caused, so two moves in one frame cannot decide against stale boxes. Put [`animateLayout`](/appearance/motion) on rows to slide them into their new places.
+
+`reorderable` has no keyboard path of its own. Give each row a key handler, as the example does with Alt and the arrow keys, so a person without a pointer can reorder too.
+
+## What is carried
 
 A payload is a type and some data:
 
@@ -24,225 +43,90 @@ interface UiDragPayload {
 }
 ```
 
-`type` is the application's own vocabulary, `'queue/track'` or
-`'board/card'`, and a drop target says which types it accepts. Matching
-on a string rather than on a class is not laziness: a file dragged in
-from the desktop arrives as a message that crossed the worker barrier,
-and a message cannot carry a prototype. Making the ordinary case plain
-data is what lets the extraordinary one use the same road.
+`type` is your app's own word, such as `'packing/order'`. A drop zone says which types it takes. A string type, not a class, lets a file from the desktop arrive the same way: it crosses the worker boundary as a message, and a message cannot carry a prototype.
 
-## A source, and a target
+## A source and a zone
 
-```ts
-<box
+```tsx
+<row
   modifiers={[
     draggable({ keepOffset: false, dragging: { opacity: 0.7 } }),
-    dragSource({ payload: { type: 'board/card', data: card.id } })
+    dragSource({ payload: { type: 'packing/order', data: order.id } })
   ]}>
-```
+  ...
+</row>
 
-Two modifiers, because they are two jobs. `draggable` moves a node and
-knows nothing about what it is; `dragSource` knows what is being carried
-and moves nothing. Splitting them is also what lets a drag source be
-something that does not move at all, like a swatch that stays put while
-a colour is carried off it.
-
-```ts
 <column
   modifiers={[
     dropTarget({
-      accepts: 'board/card',
-      onDrop: payload => move(String(payload.data), 'done'),
-      over: { borderColor: 'accent', backgroundColor: 'surfaceRaised' }
+      accepts: 'packing/order',
+      onDrop: payload => markPacked(String(payload.data)),
+      over: { borderColor: 'controlAccent', backgroundColor: 'controlBackgroundHovered' }
     })
   ]}>
+  ...
+</column>
 ```
 
-`accepts` takes a type, a list of types, or a predicate for a zone whose
-answer depends on the data. `onDrop` returns what the drop did
-(`'move'`, `'copy'`, `'link'`), which the source hears; returning
-nothing means `'move'`, which is what almost every drop is.
+They are two modifiers because they are two jobs. `draggable` moves a node and knows nothing about what it is. `dragSource` knows what is carried and moves nothing, so a colour swatch can stay where it is while its colour is carried off.
 
-`over` is the state a drop zone has to show. It is written by the
-modifier rather than left to the application because the state is the
-modifier's: an application cannot see "something I would take is over
-me" without keeping a second copy of the drag.
+`dropTarget` takes these options:
 
-The zone reports `layoutBox()`, which is where the node is _seen_, so a
-row scrolled half off the top of a list is half a drop target, exactly
-as it looks.
+| Option                         | What it does                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `accepts`                      | A type, a list of types, or a function of the payload                         |
+| `onDrop(payload, at)`          | Takes the drop. Return `'move'`, `'copy'` or `'link'`; nothing means `'move'` |
+| `over`                         | Properties the zone shows while a payload it accepts is over it               |
+| `onEnter`, `onOver`, `onLeave` | Hear the payload arrive, move and go                                          |
+| `autoScroll`                   | Scrolls the zone when a drag is held near its edge (below)                    |
+
+`over` belongs to the modifier because only the drag session knows that "something this zone would take is over it". The zone's box is where it is seen, so a row scrolled half out of view is half a target.
 
 ### Which zone wins
 
-The deepest zone whose box contains the point and that accepts the
-payload, breaking a tie by registration order. Depth rather than paint
-order, because a drop target is a region rather than a drawing: a row
-inside a list is inside the list, and dropping on the row is the more
-specific answer. A zone that will not take the payload is passed over
-rather than blocking the one behind it, so a page of mixed zones behaves
-the way a person expects.
+The deepest zone that holds the point and accepts the payload wins. A tie goes to the zone registered first. Depth, not paint order, decides, because a row inside a list is the more exact answer than the list. A zone that does not accept the payload is passed over, so it never blocks the zone behind it.
 
 ## The drop reports back
 
+`dragSource` takes an `onEnd(result, velocity)`. `result` is `{ node, effect }`: the zone that took the drop and what it did. It is `null` when the drag was let go over nothing that would take it, which is the case where the source puts its node back. `velocity` is in pixels per second, the unit a spring's `velocity` takes:
+
 ```ts
 dragSource({
-  payload: () => ({ type: 'board/card', data: card.id }),
+  payload: () => ({ type: 'packing/order', data: order.id }),
   onEnd: (result, velocity) => {
     if (result === null) {
-      // Let go over nothing that would take it: spring it home at the
-      // speed it was travelling.
-      spring(offset, 0, { velocity: velocity.y });
+      slideBack(order.id, velocity);
     }
   }
 });
 ```
 
-`result` is null when the drag was let go over nothing, which is the
-case the source has to handle by putting the node back. `velocity` is
-pixels per second, from the gesture that ended, ready for the spring
-that catches it.
-
-## Swiped away
-
-`swipeToDismiss` is `draggable` with a release that decides: a toast
-flicked aside, a sheet pushed back to its edge.
+## Scrolling at the edge
 
 ```ts
-Row({
-  modifiers: [swipeToDismiss({ direction: 'right', fade: true, onDismiss: () => (open.value = false) })]
-});
+dropTarget({ accepts: 'packing/order', onDrop: markPacked, autoScroll: { edge: 40, speed: 700 } });
 ```
 
-Past `distance` (half the element's size along the swipe), or flicked
-faster than `velocity` (500 pixels a second), the element leaves by its
-edge on the clock where it is drawn, over `duration` on `easing`
-(`normal` and `accelerate`), and `onDismiss` is told. Return `false`
-from it to keep the element after all, and it springs back. Short of
-both thresholds a `spring` (`snappy`) brings it back from the velocity
-the finger left it with. A drag the wrong way gives a fifth of the
-pointer's travel and never dismisses. `onSwipe` hears the distance as it
-is dragged, sprung and sent off, for a dim that fades with it, and
-`fade` fades the element itself.
+On a scroll container, a drag held within `edge` pixels of an edge (default 48) scrolls it, up to `speed` pixels per second (default 900). It runs on a timer, because a person holds the row still at the edge and waits, and a still pointer sends no events. It follows the pointer inside the zone, not the zone winning the drop, so a list whose rows are zones of their own still scrolls.
 
-It moves the element through a motion layer of its own, so it adds to
-an entrance or an exit the element also has. `Drawer` and `Toast` take
-it as a `swipeToDismiss` prop.
+## Files from the desktop
 
-A bottom sheet whose content scrolls is dragged by the band at its top
-only. Give the swipe a `handle` name and mark that band with
-`dragHandle` and the same name: a swipe begins only there, and still
-moves and dismisses the whole sheet. One that starts on the content is
-left to the scroller under it. `draggable` takes `handle` too.
-
-```ts
-Column(
-  { modifiers: [swipeToDismiss({ direction: 'down', handle: 'grip', onDismiss: close })] },
-  Box({ height: 12, modifiers: [dragHandle('grip')] }),
-  ScrollView({ flex: 1 }, content)
-);
-```
-
-## A list that reorders
-
-```ts
-reorderable({ list: 'queue', index, onMove: (from, to) => queue.move(from, to) });
-```
-
-One modifier on the row rather than a component around the list, because
-a reorderable list is not a widget: it is a list whose rows happen to be
-draggable, and every application's rows look different. The row is a
-drag source and a drop target at once over the same session, so a row
-that hears an accepted payload enter it knows both indices and calls
-`onMove` immediately.
-
-The order commits **as the drag crosses each row**, not at the end. What
-is on screen is then always the real order rather than a preview of one,
-there is no second "committed" order to keep in step, and a drag
-abandoned half way leaves something coherent behind. Put
-[`animateLayout`](/appearance/motion) on the rows that are not being
-carried and the FLIP is the framework's.
-
-The carried row is placed from its own layout box, not from how far the
-pointer has moved. The obvious way, translating by the pointer's travel,
-works until the first reorder, at which point the row has _also_ been
-moved by the layout and the two movements add up, so the row runs away
-from the finger at twice the speed. Holding the grab point instead makes
-the placement `pointer - grab - layoutBox().y`, recomputed on every move
-and on every layout, which corrects itself on the frame the reorder
-happens and needs no row-height constant.
-
-A crossing waits for the layout it caused. Two pointer moves inside one
-frame would otherwise have the second decided against boxes the first
-has already invalidated.
-
-## Auto-scroll
-
-```ts
-dropTarget({ accepts: 'gesso/reorder', onDrop: () => 'move', autoScroll: { edge: 40, speed: 700 } });
-```
-
-On a scroll container, a drag held near an edge scrolls it, whether or
-not this zone is the one that would take the drop. A list whose rows are
-drop targets of their own is never the winner while the pointer is over
-a row, and it still has to scroll when a card is held at its edge, so
-auto-scroll follows the pointer being inside the zone rather than the
-zone winning. A zone written by hand gets the same signal through the
-optional `hover(state)` on `UiDropZone`, called for every accepting zone
-under the pointer and with `null` once it leaves. It has to be
-driven by a timer rather than by pointer movement, because the gesture a
-person makes is to hold the card still at the top of the list and wait,
-which produces no pointer events at all. Without it the only rows a
-long list can reach are the ones already on screen.
-
-## Files dragged in from the desktop
-
-A file drop arrives from the shell as plain data, in the same four
-phases a drag inside the application goes through:
-
-```ts
-interface UiFileDropMessage {
-  readonly type: 'fileDrop';
-  readonly phase: 'enter' | 'over' | 'leave' | 'drop';
-  readonly x: number;
-  readonly y: number;
-  readonly files: readonly UiDroppedFile[];
-}
-
-interface UiDroppedFile {
-  readonly name: string;
-  readonly mediaType: string;
-  readonly size: number;
-  readonly lastModified: number;
-  readonly bytes?: ArrayBuffer;
-}
-```
-
-Every field is plain data, because recognition belongs in the render
-worker and the shell is holding a `File` object it cannot send. The
-bytes are an `ArrayBuffer` so a large file is transferred rather than
-copied, and they are optional because the platform lets a page read only
-the names and types until the drop actually happens.
-
-`UiDragSession.applyFileDrop` turns the message into an ordinary drag,
-so a zone written for the payload type `gesso/files` is a zone like any
-other and never learns where the drag came from:
+Both browser shells, `createApp` and `createSyncApp`, turn a file dragged onto the canvas into an ordinary drag with the type `gesso/files`. A zone for files is a zone like any other:
 
 ```ts
 dropTarget({
   accepts: 'gesso/files',
   onDrop: payload => {
     for (const file of payload.data as readonly UiDroppedFile[]) {
-      importFile(file);
+      importPhoto(file);
     }
     return 'copy';
   }
 });
 ```
 
-Both browser shells post the message: `createApp`'s worker shell and
-`createSyncApp`'s single-thread one listen for `dragenter`, `dragover`,
-`dragleave` and `drop` on the canvas, for drags that carry files and
-no others. While a drag is in flight the browser lets a page see each
-file's type and nothing more, so `name` is empty and `bytes` absent
-until the drop, when the files arrive whole; the worker shell
-transfers their buffers rather than copying them.
+Each `UiDroppedFile` has `name`, `mediaType`, `size`, `lastModified` and an optional `bytes` (`ArrayBuffer`). While the drag is in flight the browser shows only each file's type, so `name` is empty and `bytes` is absent until the drop. The worker shell transfers the buffers instead of copying them.
+
+## Next
+
+[Canvas editing](/interaction/canvas-editing) moves, resizes and rotates shapes on a board. To dismiss a sheet or a toast with a swipe, see [touch and gestures](/interaction/touch-and-gestures#swipe-to-dismiss).

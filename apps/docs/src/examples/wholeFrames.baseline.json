@@ -99,6 +99,14 @@
     "type": 1,
     "wheel": 0
   },
+  "ClassKeysExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 8,
+    "arrows": 0,
+    "type": 0,
+    "wheel": 0
+  },
   "ComboboxExample": {
     "idle": 0,
     "hover": 0,
@@ -122,6 +130,13 @@
     "wheel": 0
   },
   "CounterExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "CustomLayoutExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
@@ -213,6 +228,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "FontsExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "FormExample": {
     "idle": 0,
     "hover": 0,
@@ -223,12 +245,19 @@
   },
   "GesturesExample": {
     "idle": 0,
+    "hover": 1,
+    "tab": 1,
+    "arrows": 46,
+    "wheel": 3
+  },
+  "GridExample": {
+    "idle": 0,
     "hover": 0,
     "tab": 0,
     "arrows": 0,
     "wheel": 0
   },
-  "GridExample": {
+  "HoldToConfirmExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
@@ -263,7 +292,21 @@
     "arrows": 0,
     "wheel": 0
   },
+  "InsetsExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 46,
+    "wheel": 6
+  },
   "InspectorExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "KeepingPlaceExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
@@ -373,7 +416,7 @@
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 0,
+    "arrows": 37,
     "wheel": 0
   },
   "NavigationRailExample": {
@@ -396,6 +439,13 @@
     "tab": 5,
     "arrows": 0,
     "wheel": 6
+  },
+  "PackingQueueExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
   },
   "PageScrollExample": {
     "idle": 0,
@@ -433,17 +483,32 @@
     "wheel": 4
   },
   "PositionExample": {
-    "idle": 1,
-    "hover": 1,
-    "tab": 1,
-    "arrows": 46,
-    "wheel": 1
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "PositioningExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
   },
   "PresenceExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
     "arrows": 0,
+    "wheel": 0
+  },
+  "ProductNotesExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "type": 0,
     "wheel": 0
   },
   "ProgressBarExample": {
@@ -512,6 +577,13 @@
     "arrows": 0,
     "wheel": 6
   },
+  "ResponsiveExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 2,
+    "wheel": 0
+  },
   "RestylingExample": {
     "idle": 0,
     "hover": 0,
@@ -543,6 +615,13 @@
     "type": 0,
     "wheel": 0
   },
+  "RightToLeftExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "RoutingExample": {
     "idle": 0,
     "hover": 0,
@@ -564,12 +643,19 @@
     "arrows": 0,
     "wheel": 0
   },
-  "ScrollingExample": {
+  "ScrollInputExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 0,
-    "wheel": 0
+    "arrows": 46,
+    "wheel": 2
+  },
+  "ScrollingExample": {
+    "idle": 0,
+    "hover": 1,
+    "tab": 1,
+    "arrows": 46,
+    "wheel": 6
   },
   "SegmentedControlExample": {
     "idle": 0,
@@ -658,10 +744,10 @@
   },
   "StickyExample": {
     "idle": 0,
-    "hover": 0,
-    "tab": 0,
-    "arrows": 0,
-    "wheel": 0
+    "hover": 1,
+    "tab": 1,
+    "arrows": 46,
+    "wheel": 6
   },
   "StructureExample": {
     "idle": 0,

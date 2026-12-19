@@ -1,18 +1,28 @@
-import { map } from 'rxjs/operators';
-
 import {
   lightColors,
   lightTheme,
   parseColor,
   percent,
+  type UiChild,
   type UiColor,
-  type UiColors,
-  type UiTextStyle,
   type UiTheme,
-  type UiTypography
+  type UiThemeTypography
 } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
-import { HOVER_CONTROL } from './interaction';
+import { Button, SegmentedControl } from 'gesso-components';
+import { computed, internalState } from 'gesso-framework';
+
+import { formatMoney, formatTime, formatWeekday, juniper, type Product, type StudioClass } from './sample';
+
+// #region declare
+// One colour the shipped palette has no name for. Declaring it makes
+// `backgroundColor="highlight"` type, and makes every palette below
+// check its value as a colour.
+declare module 'gesso-core' {
+  interface UiColorExtensions {
+    readonly highlight: unknown;
+  }
+}
+// #endregion declare
 
 /** A hex string as the `UiColor` a palette holds. */
 function hex(value: string): UiColor {
@@ -23,198 +33,190 @@ function hex(value: string): UiColor {
   return color;
 }
 
-/** `amount` of `b` mixed into `a`, per channel. */
-function mix(a: UiColor, b: UiColor, amount: number): UiColor {
+/** The shipped scale, every role in one ink. Text that names no colour takes it from here. */
+function inked(color: UiColor): UiThemeTypography {
+  const scale = lightTheme.typography;
   return {
-    r: a.r + (b.r - a.r) * amount,
-    g: a.g + (b.g - a.g) * amount,
-    b: a.b + (b.b - a.b) * amount,
-    a: a.a
+    body: { ...scale.body, color },
+    bodyLarge: { ...scale.bodyLarge, color },
+    bodySmall: { ...scale.bodySmall, color },
+    headline: { ...scale.headline, color },
+    title: { ...scale.title, color },
+    label: { ...scale.label, color }
   };
 }
 
-// #region palette
-/**
- * A palette of the application's own, with one name the shipped set
- * does not have.
- *
- * `UiColors` is an interface, so a palette that adds to it is still a
- * palette, and `backgroundColor="accentSoft"` resolves because a token
- * is looked up on whatever palette the node inherits rather than on a
- * fixed list of names.
- */
-export interface DocsColors extends UiColors {
-  readonly accentSoft: UiColor;
-}
-
-interface PaletteSpec {
+interface Swatch {
   readonly background: string;
   readonly surface: string;
   readonly border: string;
   readonly text: string;
+  readonly textMuted: string;
   readonly primary: string;
-  readonly accentSoft: string;
+  readonly highlight: string;
 }
 
+// #region palette
 /**
- * The whole theme from one palette spec.
- *
- * Spreading `lightColors` first fills in the tokens this example does
- * not name, so the shape stays complete; the control tokens are then
- * derived from the same four colours, which is what makes a checkbox or
- * a text field follow this palette without naming a colour of its own.
- *
- * The type scale carries the palette's text colour, because text that
- * names no colour takes it from the scale rather than from the palette.
+ * A whole theme from seven colours. Spreading `lightColors` first keeps
+ * the palette complete; the control tokens are set from the same
+ * colours, which is what makes a `Button` or a `SegmentedControl`
+ * follow the palette without a colour prop.
  */
-function themeFor(spec: PaletteSpec): UiTheme {
-  const surface = hex(spec.surface);
-  const text = hex(spec.text);
-  const primary = hex(spec.primary);
-  const colors: DocsColors = {
-    ...lightColors,
-    background: hex(spec.background),
-    surface,
-    border: hex(spec.border),
-    text,
-    textMuted: mix(surface, text, 0.62),
-    primary,
-    accentSoft: hex(spec.accentSoft),
-    controlBackground: surface,
-    controlBackgroundHovered: mix(surface, text, 0.08),
-    controlBackgroundPressed: mix(surface, text, 0.16),
-    controlBorder: hex(spec.border),
-    controlForeground: text,
-    controlAccent: primary,
-    focusRing: primary
+function shopTheme(swatch: Swatch): UiTheme {
+  const surface = hex(swatch.surface);
+  const text = hex(swatch.text);
+  const primary = hex(swatch.primary);
+  return {
+    ...lightTheme,
+    colors: {
+      ...lightColors,
+      background: hex(swatch.background),
+      surface,
+      border: hex(swatch.border),
+      text,
+      textMuted: hex(swatch.textMuted),
+      primary,
+      highlight: hex(swatch.highlight),
+      controlBackground: surface,
+      controlBackgroundHovered: hex(swatch.border),
+      controlBorder: hex(swatch.border),
+      controlForeground: text,
+      controlAccent: primary,
+      selectionBackground: hex(swatch.highlight),
+      selectionForeground: text,
+      focusRing: primary
+    },
+    typography: inked(text)
   };
-  return { ...lightTheme, colors, typography: recolored(lightTheme.typography, text) };
 }
 // #endregion palette
 
-/** The shipped scale in one colour. Replacing the scale itself is the type page's subject. */
-function recolored(scale: UiTypography, color: UiColor): UiTypography {
-  const paint = (style: UiTextStyle): UiTextStyle => ({ ...style, color });
-  return {
-    body: paint(scale.body),
-    bodyLarge: paint(scale.bodyLarge),
-    bodySmall: paint(scale.bodySmall),
-    headline: paint(scale.headline),
-    title: paint(scale.title),
-    label: paint(scale.label)
-  };
-}
+/** The shop's two palettes, built once so each keeps its identity. */
+export const SHOP_THEMES = {
+  clay: shopTheme({
+    background: '#f4eee7',
+    surface: '#fffaf4',
+    border: '#e2d4c4',
+    text: '#2d221b',
+    textMuted: '#76665a',
+    primary: '#a4532e',
+    highlight: '#f6e1d2'
+  }),
+  kiln: shopTheme({
+    background: '#1d1916',
+    surface: '#2a2420',
+    border: '#4a3f37',
+    text: '#f3e9df',
+    textMuted: '#b8a99c',
+    primary: '#e59a62',
+    highlight: '#4a3324'
+  })
+} as const;
 
-/** The two the button rotates between, built once so their identity is stable. */
-export const APP_THEMES: readonly { readonly name: string; readonly theme: UiTheme }[] = [
-  {
-    name: 'Harbour',
-    theme: themeFor({
-      background: '#eef3f8',
-      surface: '#ffffff',
-      border: '#c8d7e4',
-      text: '#12212e',
-      primary: '#1668a8',
-      accentSoft: '#d8e8f5'
-    })
-  },
-  {
-    name: 'Ember',
-    theme: themeFor({
-      background: '#211c19',
-      surface: '#2c2521',
-      border: '#4a3d35',
-      text: '#f6ece2',
-      primary: '#e08a3c',
-      accentSoft: '#3f2d1f'
-    })
-  }
-];
-
-/** The theme the right-hand card provides for itself, whatever is above it. */
-export const SCOPED_THEME: UiTheme = themeFor({
-  background: '#eef2ea',
-  surface: '#f7faf4',
-  border: '#cad6c1',
-  text: '#1b2a1c',
+/** The class card's own palette: the studio's green, whatever the shop around it uses. */
+export const STUDIO_THEME: UiTheme = shopTheme({
+  background: '#e9f0e6',
+  surface: '#f6faf3',
+  border: '#c9d8c0',
+  text: '#1b2a1d',
+  textMuted: '#55685a',
   primary: '#2f7d4f',
-  accentSoft: '#dcead8'
+  highlight: '#d7ead2'
 });
 
+const MUG: Product = juniper.products.find(product => product.name === 'Speckled mug')!;
+const GLAZING: StudioClass = juniper.classes.find(lesson => lesson.kind === 'Glazing')!;
+
 // #region card
-/**
- * A card that names tokens and no colours.
- *
- * `surface`, `border`, `primary` and `accentSoft` are resolved at paint
- * against whatever theme the node inherits, so this component is the
- * same component under every palette on the page.
- */
-function Card(inputs: Inputs<{ heading: string; body: string }>, _ctx: ComponentContext) {
+/** A product card that names tokens and no colours, so any theme above it decides how it looks. */
+function ProductCard(): UiChild {
   return (
     <column
-      width={200}
+      flexGrow={1}
+      flexBasis={0}
       gap={8}
       padding={14}
-      borderRadius={10}
+      borderRadius="medium"
       borderWidth={1}
       borderColor="border"
       backgroundColor="surface">
-      <text text={inputs.heading} fontSize={15} fontWeight={600} color="text" />
-      <text text={inputs.body} fontSize={12} />
-      <box padding={6} borderRadius={6} backgroundColor="accentSoft">
-        <text text="accentSoft" fontSize={11} color="primary" />
-      </box>
+      <text text={MUG.name} textStyle="title" />
+      <text text={`${MUG.glaze} glaze`} textStyle="bodySmall" color="textMuted" />
+      <row gap={8} y="center">
+        <text text={formatMoney(MUG.priceCents)} textStyle="label" />
+        <box paddingX={6} paddingY={2} borderRadius="small" backgroundColor="highlight">
+          <text text={`${MUG.stock} in stock`} textStyle="bodySmall" color="primary" />
+        </box>
+      </row>
+      <Button label="Add to cart" variant="filled" tone="accent" />
     </column>
   );
 }
 // #endregion card
 
+/** The next glazing class, set in the same tokens as the product card. */
+function ClassCard(): UiChild {
+  return (
+    <column
+      flexGrow={1}
+      flexBasis={0}
+      gap={8}
+      padding={14}
+      borderRadius="medium"
+      borderWidth={1}
+      borderColor="border"
+      backgroundColor="surface">
+      <text text={GLAZING.title} textStyle="title" maxLines={1} textOverflow="ellipsis" />
+      <text
+        text={`${formatWeekday(GLAZING.startsAt)} ${formatTime(GLAZING.startsAt)}`}
+        textStyle="bodySmall"
+        color="textMuted"
+      />
+      <row gap={8} y="center">
+        <box paddingX={6} paddingY={2} borderRadius="small" backgroundColor="highlight">
+          <text text={`${GLAZING.seats - GLAZING.booked} seats left`} textStyle="bodySmall" color="primary" />
+        </box>
+      </row>
+      <Button label="Book a seat" variant="filled" tone="accent" />
+    </column>
+  );
+}
+
 // #region provide
 /**
- * One provider above two cards, and a second provider around one of
- * them.
- *
- * The outer column provides `theme` and `textStyle`, so everything
- * below it, including the column itself, resolves against the chosen
- * palette. The box around the right-hand card provides a theme of its
- * own, which is what makes the environment scoped rather than global:
- * the nearest provider above a node wins, and the button below swaps
- * only the outer one.
+ * The shop's front page with a palette picker. The column provides the
+ * chosen theme to everything below it; the box around the class card
+ * provides one of its own, and the nearest provider wins.
  */
-export function Themes(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const index = internalState(0);
-  const chosen = index.pipe(map(value => APP_THEMES[value % APP_THEMES.length]!));
-  const theme = chosen.pipe(map(entry => entry.theme));
+export function ShopThemes(): UiChild {
+  const palette = internalState<keyof typeof SHOP_THEMES>('clay');
+  const theme = computed(() => SHOP_THEMES[palette.value]);
 
   return (
     <column
       theme={theme}
-      textStyle={theme.pipe(map(value => value.typography.body))}
+      textStyle="body"
       backgroundColor="background"
       width={percent(100)}
       height={percent(100)}
-      x="center"
-      y="center"
       gap={14}
-      padding={20}>
+      padding={16}>
+      <SegmentedControl
+        label="Shop palette"
+        options={[
+          { value: 'clay', label: 'Clay' },
+          { value: 'kiln', label: 'Kiln' }
+        ]}
+        value={palette}
+        onChange={value => (palette.value = value as keyof typeof SHOP_THEMES)}
+      />
       <row gap={12} y="start">
-        <Card heading="Inherited" body="This card takes the palette provided above it." />
-        <box theme={SCOPED_THEME} textStyle={SCOPED_THEME.typography.body}>
-          <Card heading="Scoped" body="This card provides a palette for itself." />
+        <ProductCard />
+        <box flexGrow={1} flexBasis={0} theme={STUDIO_THEME} textStyle="body">
+          <ClassCard />
         </box>
       </row>
-      <button
-        onClick={() => index.value++}
-        padding={8}
-        borderRadius={6}
-        borderWidth={1}
-        borderColor="border"
-        backgroundColor="controlBackground"
-        cursor="pointer"
-        label="Swap the palette above both cards"
-        modifiers={[HOVER_CONTROL]}>
-        <text text={chosen.pipe(map(entry => `Palette: ${entry.name}`))} fontSize={12} color="text" />
-      </button>
     </column>
   );
 }

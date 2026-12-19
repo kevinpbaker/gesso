@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { TypeScale } from './TypographyExample';
+import { ReadingFont } from './TypographyExample';
 
 /** The render worker behind `<LiveExample id="typography" />`. */
-renderRoot(exampleRoot(createComponent(TypeScale, {})));
+renderRoot(exampleRoot(createComponent(ReadingFont, {})));

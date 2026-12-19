@@ -4,11 +4,19 @@ description: Logical padding and margin, and what mirrors when a subtree reads r
 
 # Right to left
 
-An inset named on one horizontal edge is nearly always logical rather
-than physical: the space before a leading icon, the indent of a nested
-row, the gutter a list keeps against the side it starts at. Written as
-`paddingLeft`, all three are wrong the moment the application runs in
-Arabic, and nothing marks them as the edge that should have moved.
+Under `textDirection="rtl"`, everything the box model decides mirrors:
+rows run right to left, `start` is the right edge, and `paddingStart`
+and `marginStart` land on the right. Write a screen once with logical
+edges, and it reads correctly in Arabic and Hebrew with no second copy.
+
+Choose العربية below. The same card, written once, mirrors whole: the
+round swatch moves to the right, 16 px in because that is its
+`paddingStart`, the status moves to the left, and the product names stay
+in Latin script inside the Arabic.
+
+<LiveExample id="righttoleft" height="300" />
+
+<<< @/src/examples/RightToLeftExample.tsx#card
 
 ## Logical edges
 
@@ -135,11 +143,12 @@ under [text editing](/interaction/text-editing-and-ime#limits).
 
 ## What does not mirror yet
 
-This is the box half of internationalisation. The text half is a
-separate workstream: message formatting with plurals, a locale cell, and
-`Intl`-backed dates and numbers are not here yet, and neither is an
-icon that knows it should be flipped.
+This is the box half of internationalisation. Message formatting with
+plurals, a locale cell, and `Intl` dates and numbers are not here yet,
+and neither is an icon that knows it should be flipped.
 
-The playground's **Layout** example has a **Mirror** switch, which
-swaps the theme for its mirrored twin at runtime. Everything in the
-table above moves; nothing on the page is written twice.
+## Next
+
+[Overflow and scrolling](/layout/overflow-and-scrolling) covers content
+bigger than its box, including a scroll container that starts at its
+right edge.

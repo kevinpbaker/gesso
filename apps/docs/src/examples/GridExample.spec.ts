@@ -4,19 +4,16 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { GridTable } from './GridExample';
+import { formatMoney, juniper } from './sample';
+import { GridProduct, NOTE } from './GridExample';
 
-const VALUES = [
-  'Canvas2D or WebGPU, chosen at startup',
-  'One measurer for layout, paint and the caret',
-  'The whole tree in a render worker'
-] as const;
+const MUG = juniper.products.find(product => product.name === 'Speckled mug')!;
 
-const NOTE = /the track is shared/;
+const VALUES = [MUG.glaze, formatMoney(MUG.priceCents), `${MUG.stock} on the shelf`] as const;
 const COLUMN_GAP = 16;
 
 function mount(): Rendered {
-  return renderTest(createComponent(GridTable, {}), { width: 620, height: 320 });
+  return renderTest(createComponent(GridProduct, {}), { width: 620, height: 320 });
 }
 
 const valueXs = (ui: Rendered) => VALUES.map(text => ui.getLayout(ui.getByText(text)).x);
@@ -30,7 +27,7 @@ const valueXs = (ui: Rendered) => VALUES.map(text => ui.getLayout(ui.getByText(t
 describe('the docs grid example', () => {
   it('starts every value at the same line, one label track and a gap in', () => {
     const ui = mount();
-    const label = ui.getLayout(ui.getByText('Renderer'));
+    const label = ui.getLayout(ui.getByText('Glaze'));
     const [first, second, third] = valueXs(ui);
 
     expect([second, third]).toEqual([first, first]);
@@ -41,12 +38,12 @@ describe('the docs grid example', () => {
 
   it('moves every value, in every row, when one label gets longer', () => {
     const ui = mount();
-    const before = { track: ui.getLayout(ui.getByText('Renderer')).width, values: valueXs(ui) };
+    const before = { track: ui.getLayout(ui.getByText('Glaze')).width, values: valueXs(ui) };
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Longer label' }));
+    ui.fireEvent.click(ui.getByRole('switch', { name: 'Full labels' }));
     ui.frame();
 
-    const after = { track: ui.getLayout(ui.getByText('Renderer')).width, values: valueXs(ui) };
+    const after = { track: ui.getLayout(ui.getByText('Glaze')).width, values: valueXs(ui) };
 
     // The label that changed is the middle row's, and the other two
     // rows move with it, because the track they share got wider.
@@ -59,7 +56,7 @@ describe('the docs grid example', () => {
 
   it('runs the note across both tracks and the gap between them', () => {
     const ui = mount();
-    const label = ui.getLayout(ui.getByText('Renderer'));
+    const label = ui.getLayout(ui.getByText('Glaze'));
     const value = ui.getLayout(ui.getByText(VALUES[0]));
     const note = ui.getLayout(ui.getByText(NOTE));
 

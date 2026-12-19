@@ -1,101 +1,72 @@
-import { map } from 'rxjs/operators';
+import { percent, type UiChild } from 'gesso-core';
+import { Each, type Inputs } from 'gesso-framework';
 
-import { percent } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
-import { HOVER_CONTROL } from './interaction';
+import { formatMoney, juniper, type Product, type ProductCategory } from './sample';
 
-/** Three groups of four, so the list is three times the height it shows. */
-const REGIONS = [
-  { title: 'Coast', places: ['Tofino', 'Ucluelet', 'Sooke', 'Bamfield'] },
-  { title: 'Interior', places: ['Kamloops', 'Vernon', 'Osoyoos', 'Lillooet'] },
-  { title: 'Rockies', places: ['Banff', 'Jasper', 'Canmore', 'Field'] }
-] as const;
+/** The shop's products, grouped by category in shelf order. */
+export const SHELVES: readonly { category: ProductCategory; products: readonly Product[] }[] = (
+  ['Mugs', 'Bowls', 'Plates', 'Planters', 'Glazes'] as const
+).map(category => ({ category, products: juniper.products.filter(product => product.category === category) }));
+
+/** One product row, at a fixed height so the spec's arithmetic is checkable. */
+export const ROW_HEIGHT = 36;
+export const HEADER_HEIGHT = 28;
 
 // #region section
 /**
- * One group of rows under a header that stays with them.
- *
- * `position="sticky"` with `top={0}` keeps the header at the top edge
- * of the nearest scroll container above it, which here is the list and
- * not the page. The header is in flow the whole time: it takes its
- * space among the rows, and the shift that holds it at the edge is
- * applied after layout rather than by it.
- *
- * What bounds the shift is this `column`. A sticky node never leaves
- * its own parent's box, so when the group scrolls away the header goes
- * with it and the next group's header takes the edge. That is the
- * difference between a sticky header and a fixed one, and it is the
- * reason each group's header lives inside the group.
- *
- * The header is a heading, and stays one while it is stuck: the
- * accessibility mirror reports the rectangle it is seen in, so a screen
- * reader's cursor lands on the header where the eye finds it.
+ * One category under a header that stays with it. `position="sticky"`
+ * and `top={0}` hold the header at the top of the nearest scroll
+ * container, the list. The header lives inside this `column`, and a
+ * sticky node never leaves its parent's box, so when the category
+ * scrolls away its header goes with it and the next one takes the edge.
  */
-function Region(
-  inputs: Inputs<{ title: string; places: readonly string[]; onPick: (place: string) => void }>,
-  _ctx: ComponentContext
-) {
+function Shelf(inputs: Inputs<{ category: ProductCategory; products: readonly Product[] }>): UiChild {
   return (
     <column>
-      <box
+      <row
         position="sticky"
         top={0}
-        height={28}
+        height={HEADER_HEIGHT}
+        paddingX={10}
+        x="space-between"
         y="center"
-        paddingLeft={10}
         backgroundColor="surface"
-        borderWidth={1}
-        borderColor="border"
         role="heading"
         level={2}
-        label={inputs.title}>
-        <text text={inputs.title} fontSize={11} fontWeight={600} color="textMuted" />
-      </box>
-      {inputs.places.value.map(place => (
-        <button
-          key={place}
-          label={place}
-          onClick={() => inputs.onPick.value(place)}
-          height={36}
-          paddingLeft={10}
-          // A list row, so the place name starts at the left rather than centring.
-          x="start"
-          y="center"
-          backgroundColor="background"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text={place} fontSize={13} color="text" />
-        </button>
-      ))}
+        label={inputs.category}>
+        <text text={inputs.category} textStyle="label" />
+        <text text={`${inputs.products.value.length} items`} textStyle="bodySmall" color="textMuted" />
+      </row>
+      <Each of={inputs.products} by={product => product.id}>
+        {product => (
+          <row role="listitem" label={product.name} height={ROW_HEIGHT} paddingX={10} x="space-between" y="center">
+            <text text={product.name} textStyle="body" />
+            <text text={formatMoney(product.priceCents)} textStyle="bodySmall" color="textMuted" />
+          </row>
+        )}
+      </Each>
     </column>
   );
 }
 // #endregion section
 
-export function StickyList(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const picked = internalState('nothing yet');
-
+/** The shop's catalogue, a category at a time. */
+export function Catalogue(): UiChild {
   return (
-    <column gap={12} padding={20} width={percent(100)} height={percent(100)} y="center">
+    <column padding={16} width={percent(100)} height={percent(100)}>
       <scrollview
-        height={200}
+        flexGrow={1}
         width={percent(100)}
-        borderRadius={10}
+        borderRadius={8}
         borderWidth={1}
         borderColor="border"
         backgroundColor="background"
         role="list"
-        label="Places">
-        {REGIONS.map(region => (
-          <Region
-            key={region.title}
-            title={region.title}
-            places={region.places}
-            onPick={place => (picked.value = place)}
-          />
-        ))}
+        label="Catalogue">
+        <Each of={SHELVES} by={shelf => shelf.category}>
+          {shelf => <Shelf category={shelf.category} products={shelf.products} />}
+        </Each>
       </scrollview>
-      <text text={picked.pipe(map(place => `Picked: ${place}`))} fontSize={12} color="textMuted" />
     </column>
   );
 }

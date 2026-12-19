@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { FlexBar } from './FlexExample';
+import { FlexCartLine } from './FlexExample';
 
 /** The render worker behind `<LiveExample id="flex" />`. */
-renderRoot(exampleRoot(createComponent(FlexBar, {})));
+renderRoot(exampleRoot(createComponent(FlexCartLine, {})));

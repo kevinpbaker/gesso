@@ -14,15 +14,17 @@ It is one property and one inset:
 <box position="sticky" top={0}>
 ```
 
-`position` also takes `static` (the default), `relative` and
-`absolute`. This page is only about `sticky`, and it assumes
-[overflow and scrolling](/layout/overflow-and-scrolling), since a
-sticky node with nothing to stick inside it does nothing at all.
+`position` also takes `static`, `relative` and `absolute`, which
+[positioning a box](/layout/positioning) covers. A sticky node sticks
+inside a scroll container (see
+[overflow and scrolling](/layout/overflow-and-scrolling)); with none
+above it, it does nothing.
 
 ## Headers that hold, and then leave
 
-Scroll the list, and watch the group headers hand the top edge to one
-another:
+Scroll the catalogue below. Each category's header holds at the top of
+the list while its products pass under it, then leaves with the last of
+them and hands the edge to the next category:
 
 <LiveExample id="sticky" height="340" />
 
@@ -51,8 +53,8 @@ column do.
 the element that contains it, so when that element scrolls away the node
 goes with it and the next one takes the edge. That is the whole
 difference between a sticky header and a fixed one, and it is why each
-group's header in the example lives inside the group rather than beside
-it:
+category's header in the example lives inside the category's column
+rather than beside it:
 
 ```tsx
 <column>
@@ -118,20 +120,14 @@ sticky node to fall out of step with.
 
 ## What was checked
 
-The engine's sticky cases were compared against Chrome: the same trees
-in a browser, with the same `scrollTop`, agreeing with Gesso's visible
-boxes to within a tenth of a pixel, for `top`, `bottom` and `left`
-insets and for nested scroll containers. Engine specs cover an overlay
-anchored to a sticky header, and one anchored to a button inside such a
-header, following it to the scrollport edge and back when it lets go. A
-parity spec runs a scrolled list with a sticky header through both
-renderers and compares the draws, and the same tree was checked by
-screenshot on the WebGPU worker route in Chromium. No other browser has
-been measured.
+The engine's sticky cases were compared with Chrome: the same trees, at
+the same `scrollTop`, agree with Gesso's visible boxes to within a
+tenth of a pixel, for `top`, `bottom` and `left` insets, and for a sticky
+box that leaves with its parent. A parity spec draws a scrolled list with a sticky
+header through both renderers and compares the draws. Chrome is the
+only browser measured.
 
 ## Next
 
-Back to [overflow and scrolling](/layout/overflow-and-scrolling) for the
-container a sticky node lives in, or on to
-[light and dark](/guide/appearance) for where the colours these
-examples inherit come from.
+[Positioning a box](/layout/positioning) takes a node out of flow
+altogether and places it against a containing block.

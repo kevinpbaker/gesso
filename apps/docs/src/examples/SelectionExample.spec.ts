@@ -5,11 +5,22 @@ import { createComponent, type ShellRequest } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { ARTICLE, SelectableArticle } from './SelectionExample';
+import { authorOf, MESSAGES, SupportThread, THREAD } from './SelectionExample';
 
-const SIZE = { width: 520, height: 360 };
+/** The selectable text, top to bottom. */
+const HEADING = THREAD.subject;
+const AUTHOR = authorOf(MESSAGES[0].authorId);
+const FIRST = MESSAGES[0].body;
+const SECOND = MESSAGES[1].body;
+const CHROME = [THREAD.status, ...THREAD.tags].join(' · ');
+const BUTTON = `Copy ${THREAD.orderId}`;
+const SECOND_AUTHOR = authorOf(MESSAGES[1].authorId);
+/** What a selection over the whole thread copies: one newline between nodes, the status line left out. */
+const EVERYTHING = [HEADING, AUTHOR, FIRST, SECOND_AUTHOR, SECOND].join('\n');
 
-const mount = () => renderTest(createComponent(SelectableArticle, {}), SIZE);
+const SIZE = { width: 520, height: 420 };
+
+const mount = () => renderTest(createComponent(SupportThread, {}), SIZE);
 
 /** The first character of a node's first line, where a drag starts. */
 function startOf(ui: Rendered, node: UiNode): { x: number; y: number } {
@@ -46,21 +57,21 @@ function dragBetween(ui: Rendered, from: UiNode, to: UiNode): void {
 describe('the docs selection example', () => {
   it('carries one selection across three text nodes', () => {
     const ui = mount();
-    const heading = ui.getByText(ARTICLE.heading);
-    const first = ui.getByText(ARTICLE.first);
-    const second = ui.getByText(ARTICLE.second);
+    const heading = ui.getByText(HEADING);
+    const first = ui.getByText(FIRST);
+    const second = ui.getByText(SECOND);
 
     dragBetween(ui, heading, second);
 
     // The first node from the press, every node between it and the
     // last one whole, and the last one up to where the pointer stopped.
-    expect(selectionRangeOf(heading)).toEqual({ start: 0, end: ARTICLE.heading.length });
-    expect(selectionRangeOf(first)).toEqual({ start: 0, end: ARTICLE.first.length });
-    expect(selectionRangeOf(second)).toEqual({ start: 0, end: ARTICLE.second.length });
+    expect(selectionRangeOf(heading)).toEqual({ start: 0, end: HEADING.length });
+    expect(selectionRangeOf(first)).toEqual({ start: 0, end: FIRST.length });
+    expect(selectionRangeOf(second)).toEqual({ start: 0, end: SECOND.length });
 
     // One newline joins one node's text to the next, which is the
     // paragraph break a reader expects when they paste it.
-    expect(ui.runtime.input.selection.selectedText()).toBe(`${ARTICLE.heading}\n${ARTICLE.first}\n${ARTICLE.second}`);
+    expect(ui.runtime.input.selection.selectedText()).toBe(EVERYTHING);
   });
 
   it('sends the selected text to the shell on the copy shortcut', () => {
@@ -68,48 +79,46 @@ describe('the docs selection example', () => {
     const requests: ShellRequest[] = [];
     ui.runtime.onShellRequest(request => requests.push(request));
 
-    dragBetween(ui, ui.getByText(ARTICLE.heading), ui.getByText(ARTICLE.second));
+    dragBetween(ui, ui.getByText(HEADING), ui.getByText(SECOND));
     ui.fireEvent.keyDown('c', { ctrl: true });
 
     // A component's `copyText` and the copy shortcut make the same
     // request; the shell is the only thread that can answer it.
-    expect(requests).toEqual([
-      { type: 'clipboard', id: 1, text: `${ARTICLE.heading}\n${ARTICLE.first}\n${ARTICLE.second}` }
-    ]);
+    expect(requests).toEqual([{ type: 'clipboard', id: 1, text: EVERYTHING }]);
   });
 
-  it('sends the heading when the button asks the shell for it', () => {
+  it('sends the order number when the button asks the shell for it', () => {
     const ui = mount();
     const requests: ShellRequest[] = [];
     ui.runtime.onShellRequest(request => requests.push(request));
 
-    ui.fireEvent.click(ui.getByLabel('Copy the heading'));
+    ui.fireEvent.click(ui.getByRole('button', { name: BUTTON }));
     ui.frame();
 
-    expect(requests).toEqual([{ type: 'clipboard', id: 1, text: ARTICLE.heading }]);
-    expect(ui.getByText('Sent to the clipboard')).toBeDefined();
+    expect(requests).toEqual([{ type: 'clipboard', id: 1, text: THREAD.orderId }]);
+    expect(ui.getByText('Copied')).toBeDefined();
   });
 
-  it('leaves the opted-out caption and the button label out of select all', () => {
+  it('leaves the opted-out status line and the button label out of select all', () => {
     const ui = mount();
-    const caption = ui.getByText(ARTICLE.caption);
-    const buttonLabel = ui.getByText('Copy the heading');
+    const caption = ui.getByText(CHROME);
+    const buttonLabel = ui.getByText(BUTTON);
 
     ui.fireEvent.keyDown('a', { ctrl: true });
     ui.frame();
 
-    expect(selectionRangeOf(ui.getByText(ARTICLE.heading))).toEqual({ start: 0, end: ARTICLE.heading.length });
-    expect(selectionRangeOf(ui.getByText(ARTICLE.second))).toEqual({ start: 0, end: ARTICLE.second.length });
+    expect(selectionRangeOf(ui.getByText(HEADING))).toEqual({ start: 0, end: HEADING.length });
+    expect(selectionRangeOf(ui.getByText(SECOND))).toEqual({ start: 0, end: SECOND.length });
     // `selectable={false}`, and a `<button>` opting its own label out,
     // keep both of these out of the corpus entirely.
     expect(selectionRangeOf(caption)).toBeUndefined();
     expect(selectionRangeOf(buttonLabel)).toBeUndefined();
-    expect(ui.runtime.input.selection.selectedText()).toBe(`${ARTICLE.heading}\n${ARTICLE.first}\n${ARTICLE.second}`);
+    expect(ui.runtime.input.selection.selectedText()).toBe(EVERYTHING);
   });
 
   it('takes a word on the second press and drops everything on Escape', () => {
     const ui = mount();
-    const heading = ui.getByText(ARTICLE.heading);
+    const heading = ui.getByText(HEADING);
     const at = startOf(ui, heading);
 
     ui.fireEvent.pointerDown(at.x, at.y);
@@ -118,8 +127,8 @@ describe('the docs selection example', () => {
     ui.fireEvent.pointerUp(at.x, at.y);
     ui.frame();
 
-    // 'Selection on a canvas': the word under the press, not the line.
-    expect(selectionRangeOf(heading)).toEqual({ start: 0, end: 'Selection'.length });
+    // The word under the press, not the line.
+    expect(selectionRangeOf(heading)).toEqual({ start: 0, end: HEADING.split(' ')[0].length });
 
     ui.fireEvent.keyDown('Escape');
     ui.frame();

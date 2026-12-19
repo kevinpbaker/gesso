@@ -1,22 +1,30 @@
 ---
-description: A floating bar publishes the room it occupies and a screen keeps clear of it, along with the safe area and the soft keyboard.
+description: Keep content clear of what floats over it, whether that is a bar of your own, the soft keyboard or the screen's safe area.
 ---
 
 # Insets
 
-Three quite different things end up on the same four numbers, and that
-is the point of having them: the platform's safe area (a notch, a home
-indicator, a window's rounded corner), the soft keyboard, and whatever
-the application itself is floating over its own content.
+Three different things can cover the edge of a screen: a bar the app
+floats over its own content, the soft keyboard, and the platform's safe
+area (a notch, a home indicator, a window's rounded corner). An inset
+registry puts all three on the same four numbers, one per edge. Whatever
+covers an edge publishes the room it takes, and a screen keeps clear of
+the total without knowing what covers it.
 
-A screen that keeps its last row clear of all three should not have to
-know which of the three it is clearing. Before this, every scrolling
-screen in Tidepool knew about exactly one of them by name, and about the
-height of the bar that caused it.
+The catalogue below has a cart bar over its bottom edge. The bar
+publishes its 56 px, and the list keeps 16 px plus that room clear at
+its end, so the last product is never under the bar. Press "Empty cart":
+the bar leaves and the list gives the room back. Add a product and it
+comes back.
+
+<LiveExample id="insets" height="320" />
+
+<<< @/src/examples/InsetsExample.tsx#bar
 
 ## The registry
 
-An application provides one on its root:
+An app provides one `UiInsetRegistry` on its root, with the `insets`
+prop:
 
 ```tsx
 const insets = new UiInsetRegistry();
@@ -24,100 +32,97 @@ const insets = new UiInsetRegistry();
 <box width={percent(100)} height={percent(100)} insets={insets}>
 ```
 
-Per application rather than per module, for the same reason the theme
-is: an inset is "what is over the content in this window", and a runtime
-with two windows in it has one of these per window.
+It is one per app rather than one per module, for the same reason the
+theme is: an inset says what is over the content in this window, and a
+runtime with two windows has a registry for each. The example provides
+its own on its screen, which works the same way.
 
 ## Publishing
 
-Anything drawn over the content instead of in it says so:
+Anything drawn over the content rather than in it says so with
+`publishInset`:
 
 ```tsx
-<row position="absolute" left={0} right={0} bottom={0} height={72} modifiers={[publishInset({ edge: 'bottom' })]}>
+<row position="absolute" left={0} right={0} bottom={0} height={56} modifiers={[publishInset({ edge: 'bottom' })]}>
 ```
 
 It publishes its own measured height on a horizontal edge and its width
-on a vertical one; pass `extent` when the node's own box is not the
-answer. The contribution is republished whenever the box changes, so a
-bar that grows moves the content with it, and retracted when the
-modifier detaches, so a bar inside a `Presence` gives the room back as
-it leaves.
+on a vertical one. Pass `extent` when the node's own box is not the
+answer. The contribution is published again whenever the box changes, so
+a bar that grows moves the content with it, and it is withdrawn when the
+modifier detaches, so a bar that leaves gives its room back.
 
 Hold the modifier list still. A modifier's arguments are compared by
 identity, so an inline `[publishInset({ edge: 'bottom' })]` detaches and
-re-attaches on every render:
+attaches again on every render. The example keeps its lists at module
+scope.
 
-```ts
-const PUBLISHES_ITS_ROOM = [publishInset({ edge: 'bottom' })];
-```
+## Keeping clear
 
-## Reading
-
-A scrolling page keeps clear of whatever is in the registry:
+A scrolling page keeps clear of whatever is in the registry with
+`insetPadding`:
 
 ```tsx
-<column modifiers={[insetPadding({ bottom: 40 })]}>
+<scrollview modifiers={[insetPadding({ bottom: 16 })]}>
 ```
 
-That is forty pixels plus however much the bars, the keyboard and the
-platform's safe area are currently taking at the bottom, and it follows
-all three as they change. Only the edges named are written, so it
-composes with an element that sets `paddingX` itself.
+That is 16 px plus whatever the bars, the keyboard and the safe area
+take at the bottom now, and it follows all three as they change. Only
+the edges you name are written, so it works beside a `paddingX` the
+element sets itself.
 
-The edges are physical rather than logical, because these are physical
-facts: a soft keyboard is at the bottom of the screen in every language,
-and a notch does not move when the reading does.
+Two more modifiers take the same edges for something that floats itself:
 
-A sheet that floats a little above the bottom of the screen keeps that
-gap above the home indicator and the keyboard with `insetMargin`, or,
-when it is positioned, `insetOffset`. They take the same edges and write
-`marginBottom` or `bottom` in place of `paddingBottom`: CSS's
-`calc(1.5rem + env(safe-area-inset-bottom))`.
+| Modifier       | Writes             | For                                                                    |
+| -------------- | ------------------ | ---------------------------------------------------------------------- |
+| `insetPadding` | `paddingTop`, …    | A page or a list whose content must stay clear                         |
+| `insetMargin`  | `marginTop`, …     | A sheet that floats a little above the home indicator and the keyboard |
+| `insetOffset`  | `top`, `bottom`, … | A positioned node, such as a floating button, kept the same gap clear  |
 
-```tsx
-<column position="absolute" modifiers={[insetOffset({ bottom: 24 })]}>
-```
+`insetOffset({ bottom: 24 })` is CSS's `calc(24px +
+env(safe-area-inset-bottom))`.
 
-## Contributions compose by maximum, not by sum
+The edges are physical, not logical, because these are physical facts: a
+soft keyboard is at the bottom of the screen in every language, and a
+notch does not move when the reading direction does.
+
+## Two on one edge: the larger wins
 
 Two things over the same edge overlap far more often than they stack. A
 bar drawn across the home indicator already covers the safe area under
-it, and a soft keyboard that pushes a bar up covers the bar too. Adding
-them would push the content clear of a strip nothing is occupying, and
-nobody would notice until the keyboard was open on a phone.
+it, and a keyboard that pushes a bar up covers the bar too. Adding them
+would keep the content clear of a strip that nothing covers.
 
-So each edge takes the largest contribution on it. A publisher whose bar
-genuinely sits on top of another one publishes the total it occupies,
-because it is the only thing that knows.
+So each edge takes the largest contribution on it. A bar that really
+sits on top of another one publishes the total it covers, because only
+it knows that.
 
-## The platform's own insets
+## The keyboard and the safe area
 
-The safe area and the soft keyboard come from `visualViewport` and from
-`env(safe-area-inset-*)`, both of which need a window. That makes them
-shell-side, and the framework's shell does the reading for you: on
-mount, `GessoApp` and `WorkerApp` both call `observeViewportInsets`,
-and what crosses the thread boundary is four numbers in a
-`viewportInsets` message. The runtime publishes them into the registry
-the root provides, as one more contributor beside your bars, so the
-`insetPadding` above keeps clear of the keyboard with no further code.
+The safe area and the soft keyboard come from the browser's
+`visualViewport` and `env(safe-area-inset-*)`, which only the main
+thread can read. The framework reads them for you: on mount, `GessoApp`
+and `WorkerApp` call `observeViewportInsets`, which sends four numbers
+to the runtime, and the runtime publishes them into the registry on the
+root as one more contributor. So an `insetPadding` keeps clear of the
+keyboard with no more code.
 
-The raw numbers are also on `ShellService`, as a read-only cell for the
-application that provides its registry somewhere other than the root,
-or wants the platform's contribution apart from its own bars':
+The same four numbers are on `ShellService`, as a cell, for an app that
+provides its registry somewhere other than the root, or wants the
+platform's share apart from its own bars:
 
 ```ts
 const platform = ctx.inject(ShellService).viewportInsets;
 ```
 
-`observeViewportInsets` reports once immediately as well as on change,
-for the same reason `observeMediaQuery` does: a keyboard that is already
-open, and a phone whose notch has been there all along, send no event.
-Where there is no `visualViewport` it reports zeroes once and stops,
-which is the honest answer on a desktop window with no notch.
+`observeViewportInsets` reports once at the start as well as on each
+change, because a keyboard that is already open and a notch that was
+always there send no event. Where there is no `visualViewport`, it
+reports zeros once and stops.
 
-The safe area is read off four custom properties on the document
-element, because `env()` is only legal in CSS. A page that wants them
-declares them in its own stylesheet:
+The safe area is read from four custom properties on the document
+element, because `env()` works only in CSS. Declare them in the page's
+stylesheet:
 
 ```css
 :root {
@@ -128,23 +133,13 @@ declares them in its own stylesheet:
 }
 ```
 
-An application that has not declared them gets zeroes rather than a
-failure.
+Without them the safe area is zero, not an error.
 
-Nothing in `observeViewportInsets` reads a Gesso object, which is the
-thread model's rule: the shell holds what only it can hold and
-posts plain data, and every decision about the data is taken on the far
-side. Whether a real notch or a real keyboard reports what the reader
-expects has not been checked on a device; the route is covered by specs
-that drive a fake `visualViewport`.
+**Not checked on a device.** Specs drive this path with a fake
+`visualViewport`; no one has yet checked that a real notch or keyboard
+reports what you expect.
 
-## In an application
+## Next
 
-Tidepool's now-playing bar publishes the eighty-eight pixels it occupies,
-and seven screens keep clear of it with `pageInset(base)`. None of them
-names the bar's height and none of them asks whether anything is
-playing, which is what all seven did before.
-
-The playground's **Layout** example is the same thing with a switch on
-it: hide the bar and the page's `paddingBottom` goes from 112 to 40,
-which the layout inspector shows as `set by insetPadding`.
+[Right to left](/layout/right-to-left) covers the edges that are
+logical: padding and margin that follow the reading direction.

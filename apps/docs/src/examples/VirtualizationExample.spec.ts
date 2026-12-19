@@ -5,16 +5,14 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Feed } from './VirtualizationExample';
+import { payment, PaymentLog, ROW, STARTING_ROWS } from './VirtualizationExample';
 
 const SIZE = { width: 460, height: 340 };
-const ROW = 28;
-const STARTING_ROWS = 50000;
 /** The window is the 220 px viewport plus three rows of overscan each side. */
 const WINDOW_CEILING = 20;
 
 function example(): Rendered {
-  return renderTest(createComponent(Feed, {}), SIZE);
+  return renderTest(createComponent(PaymentLog, {}), SIZE);
 }
 
 /** The lazy list itself. */
@@ -68,10 +66,15 @@ function wheel(ui: Rendered, deltaY: number): void {
   ui.frame();
 }
 
-function press(ui: Rendered, name: string): void {
-  ui.fireEvent.click(ui.getByRole('button', { name }));
+function press(ui: Rendered, role: 'button' | 'radio', name: string): void {
+  ui.fireEvent.click(ui.getByRole(role, { name }));
   ui.frame();
   ui.frame();
+}
+
+/** How far down the list is, as the engine settled it. */
+function offset(ui: Rendered): number {
+  return ui.explain(list(ui)).scroll?.scrollY ?? 0;
 }
 
 /**
@@ -118,15 +121,15 @@ describe('the docs virtualization example', () => {
     // were mounted at the top survived the trip.
     expect(after[0]).toBeGreaterThan(650);
     expect(after.some(index => before.includes(index))).toBe(false);
-    expect(ui.textOf()).toContain('50,000 rows, 20,000 px down');
+    expect(offset(ui)).toBe(20000);
   });
 
   it('follows a count that changes', () => {
     const ui = example();
 
-    press(ui, 'Add 10,000');
+    press(ui, 'button', 'Load 10,000 more');
 
-    expect(ui.textOf()).toContain('60,000 rows, 0 px down');
+    expect(offset(ui)).toBe(0);
     expect(ui.explain(list(ui)).scroll?.contentHeight).toBeCloseTo((STARTING_ROWS + 10000) * ROW + 8, 0);
     expect(mounted(ui).length).toBeLessThan(WINDOW_CEILING);
   });
@@ -136,11 +139,12 @@ describe('the docs virtualization example', () => {
     wheel(ui, 20000);
     const before = mounted(ui);
 
-    press(ui, 'Reverse the order');
+    press(ui, 'radio', 'Newest first');
 
     // The same indices in the same places, drawing different data.
     expect(mounted(ui)).toEqual(before);
-    expect(ui.textOf()).toContain('50,000 rows, 20,000 px down');
-    expect(ui.textOf()).toContain(`Entry ${(STARTING_ROWS - 1 - before[0]!).toLocaleString('en-US')}`);
+    expect(offset(ui)).toBe(20000);
+    expect(ui.textOf()).toContain(payment(STARTING_ROWS - 1 - before[0]!).label);
+    expect(ui.textOf()).not.toContain(payment(before[0]!).label);
   });
 });

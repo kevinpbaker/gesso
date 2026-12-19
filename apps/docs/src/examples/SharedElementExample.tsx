@@ -1,64 +1,42 @@
-import { map } from 'rxjs/operators';
-
 import { fade, percent, sharedElement, type UiChild } from 'gesso-core';
-import { internalState, Presence, type ComponentContext, type Inputs } from 'gesso-framework';
-import { HOVER_CONTROL } from './interaction';
+import { Button } from 'gesso-components';
+import { computed, internalState, Presence, type Inputs } from 'gesso-framework';
 
-/** The name both covers answer to. It names a thing, not a place. */
-export const COVER = 'docs-cover';
+import { formatMoney, juniper, type Product } from './sample';
 
-export const COVER_SIZE = 72;
-export const BANNER_HEIGHT = 132;
+export const MUG: Product = juniper.products.find(product => product.name === 'Speckled mug')!;
 
-const SUMMARY =
-  'Nine field recordings made between March and June, ordered by the hour they were taken rather than by place.';
+/** The name both photos answer to. It names the product, so it carries the product's id. */
+export const PHOTO = `product-photo-${MUG.id}`;
+
+export const THUMB_SIZE = 64;
+export const HERO_HEIGHT = 132;
 
 // #region list
 /**
- * The list, whose cover is the element the next screen continues from.
- *
- * Nothing here knows a transition exists. The modifier claims a name,
- * and reports the box this element is seen in whenever the layout
- * moves it.
+ * The shop's list of mugs. The photo claims a name; nothing else on
+ * this screen knows that a transition exists.
  */
-function Summary(inputs: Inputs<{ onOpen: () => void }>, _ctx: ComponentContext): UiChild {
+function MugList(inputs: Inputs<{ onOpen: () => void }>): UiChild {
   return (
-    <column gap={12} padding={20} width={percent(100)}>
-      <text text="Collections" fontSize={12} fontWeight={600} color="textMuted" />
-      <row
-        gap={12}
-        y="center"
-        padding={10}
-        borderRadius={10}
-        borderWidth={1}
-        borderColor="border"
-        backgroundColor="surface">
+    <column gap={12} padding={16} width={percent(100)}>
+      <text text="Mugs" textStyle="title" />
+      <row gap={12} y="center" padding={10} borderRadius="medium" backgroundColor="surface">
         <box
-          width={COVER_SIZE}
-          height={COVER_SIZE}
-          borderRadius={8}
+          width={THUMB_SIZE}
+          height={THUMB_SIZE}
+          borderRadius="small"
           backgroundColor="primary"
           role="image"
-          label="Aurora cover"
+          label={`${MUG.name} photo`}
           flexShrink={0}
-          modifiers={[sharedElement({ name: COVER })]}
+          modifiers={[sharedElement({ name: PHOTO })]}
         />
-        <column gap={3} flexGrow={1}>
-          <text text="Aurora" fontSize={15} fontWeight={600} color="text" />
-          <text text="Nine recordings" fontSize={12} color="textMuted" />
+        <column gap={2} flexGrow={1} flexShrink={1}>
+          <text text={MUG.name} textStyle="label" />
+          <text text={formatMoney(MUG.priceCents)} textStyle="bodySmall" color="textMuted" />
         </column>
-        <button
-          onClick={() => inputs.onOpen.value()}
-          padding={8}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          backgroundColor="background"
-          cursor="pointer"
-          label="Open Aurora"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Open" fontSize={12} color="text" />
-        </button>
+        <Button label="View" variant="outlined" size="small" onClick={() => inputs.onOpen.value()} />
       </row>
     </column>
   );
@@ -66,40 +44,26 @@ function Summary(inputs: Inputs<{ onOpen: () => void }>, _ctx: ComponentContext)
 // #endregion list
 
 // #region detail
-/**
- * The screen it opens into. Same name, a different box.
- *
- * The arriving element asks the registry where the element holding
- * this name was standing, and springs from that box onto its own. The
- * departing element yields the moment the name changes hands, so there
- * are never two of the same thing on screen.
- */
-function Detail(inputs: Inputs<{ onBack: () => void }>, _ctx: ComponentContext): UiChild {
+/** The product page. The same name on a bigger box is the whole declaration. */
+function MugPage(inputs: Inputs<{ onBack: () => void }>): UiChild {
   return (
-    <column gap={12} padding={20} width={percent(100)}>
+    <column gap={10} padding={16} width={percent(100)}>
       <box
         width={percent(100)}
-        height={BANNER_HEIGHT}
-        borderRadius={12}
+        height={HERO_HEIGHT}
+        borderRadius="medium"
         backgroundColor="primary"
         role="image"
-        label="Aurora cover"
-        modifiers={[sharedElement({ name: COVER })]}
+        label={`${MUG.name} photo`}
+        modifiers={[sharedElement({ name: PHOTO })]}
       />
-      <text text="Aurora" fontSize={20} fontWeight={600} color="text" />
-      <text text={SUMMARY} fontSize={12} color="textMuted" />
+      <row y="center" gap={8}>
+        <text text={MUG.name} textStyle="title" flexGrow={1} />
+        <text text={formatMoney(MUG.priceCents)} textStyle="bodyLarge" />
+      </row>
+      <text text={`Wheel-thrown in our ${MUG.glaze.toLowerCase()} glaze.`} color="textMuted" />
       <row>
-        <button
-          onClick={() => inputs.onBack.value()}
-          padding={8}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          backgroundColor="background"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text text="Back" fontSize={12} color="text" />
-        </button>
+        <Button label="Back to mugs" variant="plain" size="small" onClick={() => inputs.onBack.value()} />
       </row>
     </column>
   );
@@ -108,27 +72,21 @@ function Detail(inputs: Inputs<{ onBack: () => void }>, _ctx: ComponentContext):
 
 // #region swap
 /**
- * The screen change itself.
- *
- * `exit` and no `enter`, deliberately: a screen's opacity is inherited
- * by everything inside it, and the morphing cover is inside the
- * arriving screen, so fading that screen in would fade the morph with
- * it. The departing screen may fade, because nothing is morphing out
- * of it.
+ * The screen change. `exit` and no `enter`: the photo is inside the
+ * arriving screen, so fading that screen in would fade the photo with
+ * it. The departing screen may fade, because nothing morphs out of it.
  */
-export function SharedElementStage(_inputs: Inputs<{}>, _ctx: ComponentContext): UiChild {
-  const view = internalState<'list' | 'detail'>('list');
-
+export function MugScreens(): UiChild {
+  const screen = internalState<'list' | 'product'>('list');
+  const shown = computed(() =>
+    screen.value === 'list'
+      ? [<MugList key="list" onOpen={() => (screen.value = 'product')} />]
+      : [<MugPage key="product" onBack={() => (screen.value = 'list')} />]
+  );
   return (
     <box width={percent(100)} height={percent(100)} backgroundColor="background">
-      <Presence exit={fade} timing={{ duration: 220 }}>
-        {view.pipe(
-          map(current =>
-            current === 'list'
-              ? [<Summary key="list" onOpen={() => (view.value = 'detail')} />]
-              : [<Detail key="detail" onBack={() => (view.value = 'list')} />]
-          )
-        )}
+      <Presence exit={fade} timing={{ duration: 'normal' }}>
+        {shown}
       </Presence>
     </box>
   );

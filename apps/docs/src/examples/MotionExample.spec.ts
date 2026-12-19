@@ -5,19 +5,17 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { MotionBoard } from './MotionExample';
+import { OPEN_ORDER, PackingScreen, TO_SHIP } from './MotionExample';
 
-/** The translation the FLIP writes, which is the transform's `translateY`. */
+/** The translation `animateLayout` writes. */
 function offsetY(node: UiNode): number {
   const transform = node.properties.get('transform') as { translateY?: number } | undefined;
   return transform?.translateY ?? 0;
 }
 
-function heightOf(node: UiNode): number {
-  return node.properties.get('height') as number;
-}
+const heightOf = (node: UiNode) => node.properties.get('height') as number;
 
-/** Runs frames while anything is still asking for one, and counts them. */
+/** Runs frames while anything still asks for one, and counts them. */
 function drain(ui: Rendered, limit = 400): number {
   let frames = 0;
   while (ui.clock.isPending && frames < limit) {
@@ -27,87 +25,65 @@ function drain(ui: Rendered, limit = 400): number {
   return frames;
 }
 
-const mount = () => renderTest(createComponent(MotionBoard, {}), { width: 640, height: 360 });
+const mount = () => renderTest(createComponent(PackingScreen, {}), { width: 360, height: 400 });
+
+/** The row of an order in the queue. */
+const rowOf = (ui: Rendered, order: (typeof TO_SHIP)[number]) => ui.getByText(order.id).parent!;
 
 /**
- * The page's claim is that an animated property is not written once: it
- * is written on every frame between where it was and where it is going.
- * So the spec measures the frames in between, not the end state, which
- * a jump would reach just as well.
+ * The Motion page claims: a property with a `transition` passes through
+ * values nobody wrote on its way to the new one, and `animateLayout`
+ * draws a row that changed places back where it was and lets it go,
+ * while a row that did not change places is not animated.
  */
 describe('the docs motion example', () => {
-  it('moves a transitioned property through values it was never told to take', () => {
+  it('moves a transitioned height and opacity through values between', () => {
     const ui = mount();
-    const card = ui.getByText('A property that travels').parent!;
-    const collapsed = heightOf(card);
+    const card = ui.getByText(`Order ${OPEN_ORDER.id}`).parent!.parent!.parent!;
+    const details = ui.getByText(/^Ships to /).parent!;
+    const closed = heightOf(card);
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Open the card' }));
-    // Two frames: an animation takes its start time from its first
-    // tick rather than from the moment it was asked for, so the first
-    // frame is time zero and the second is the first one that moved.
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Details' }));
     ui.frame();
     ui.frame();
 
-    // The card is neither where it was nor where it is going, which is
-    // the whole difference from a jump.
-    const midway = heightOf(card);
-    expect(midway).toBeGreaterThan(collapsed);
-    expect(midway).toBeLessThan(140);
+    expect(heightOf(card)).toBeGreaterThan(closed);
+    expect(heightOf(card)).toBeLessThan(128);
+    expect(details.properties.get('opacity') as number).toBeGreaterThan(0);
+    expect(details.properties.get('opacity') as number).toBeLessThan(1);
 
-    // And it takes more than a frame or two to arrive.
     expect(drain(ui)).toBeGreaterThan(4);
-    expect(heightOf(card)).toBe(140);
+    expect(heightOf(card)).toBe(128);
+    expect(details.properties.get('opacity')).toBe(1);
   });
 
-  it('fades the detail rather than switching it on', () => {
+  it('draws a row that changed places back where it was, then lets it go', () => {
     const ui = mount();
-    const detail = ui.getByText(/The height is a bound prop/);
-    expect(detail.properties.get('opacity')).toBe(0);
+    const sorted = [...TO_SHIP].sort((x, y) => y.totalCents - x.totalCents);
+    const moving = sorted.find((order, index) => TO_SHIP.indexOf(order) !== index)!;
+    const row = rowOf(ui, moving);
+    const before = ui.getLayout(row).y;
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Open the card' }));
-    ui.frame();
-    ui.frame();
-
-    const opacity = detail.properties.get('opacity') as number;
-    expect(opacity).toBeGreaterThan(0);
-    expect(opacity).toBeLessThan(1);
-
-    drain(ui);
-    expect(detail.properties.get('opacity')).toBe(1);
-  });
-
-  it('draws a reordered row back where it was, then springs it home', () => {
-    const ui = mount();
-    const inbox = ui.getByText('Inbox').parent!;
-    const top = ui.getLayout(inbox).y;
-
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Move the top row down' }));
+    ui.fireEvent.click(ui.getByRole('radio', { name: 'Largest' }));
     ui.frame();
 
-    // Layout has already put the row at the bottom, and the modifier
-    // has drawn it back up to where it was: the box moved, the pixels
-    // have not yet.
-    expect(ui.getLayout(inbox).y).toBeGreaterThan(top);
-    expect(offsetY(inbox)).toBeLessThan(-10);
+    // Layout has moved the box; the modifier draws it back where it was.
+    const after = ui.getLayout(row).y;
+    expect(after).not.toBe(before);
+    expect(offsetY(row)).toBeCloseTo(before - after, 0);
 
-    // Home, with the override handed back rather than left at an
-    // identity translation, so the node has no transform at all.
     expect(drain(ui)).toBeGreaterThan(4);
-    expect(inbox.properties.has('transform')).toBe(false);
+    expect(row.properties.has('transform')).toBe(false);
   });
 
-  it('does not animate a row that did not change places', () => {
+  it('does not animate the rows when the card above them grows', () => {
     const ui = mount();
-    const inbox = ui.getByText('Inbox').parent!;
+    const row = rowOf(ui, TO_SHIP[0]!);
 
-    // Opening the card grows a neighbour of the list, not the list, so
-    // nothing here should move at all. A row that followed the layout
-    // rather than absorbing it is the correct behaviour, and a row
-    // held still while its surroundings grew is the bug it replaced.
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Open the card' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Details' }));
     ui.frame();
-    expect(offsetY(inbox)).toBe(0);
+    expect(offsetY(row)).toBe(0);
     drain(ui);
-    expect(offsetY(inbox)).toBe(0);
+    expect(offsetY(row)).toBe(0);
   });
 });

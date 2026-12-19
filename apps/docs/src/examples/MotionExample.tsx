@@ -1,57 +1,58 @@
-import { map } from 'rxjs/operators';
-
 import { animateLayout, percent, spring, type UiChild } from 'gesso-core';
-import { AnimationService, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
-import { HOVER_CONTROL } from './interaction';
+import { Button, SegmentedControl } from 'gesso-components';
+import { computed, Each, internalState } from 'gesso-framework';
 
-const FOLDERS = ['Inbox', 'Drafts', 'Sent', 'Archive'] as const;
+import { findCustomer, formatMoney, juniper, type Order } from './sample';
 
-/**
- * One modifier value, shared by every row.
- *
- * A modifier that has just attached has no previous box to animate
- * from, so this one only moves anything if it survives the list's
- * re-render. Arguments are compared by value and these are plain
- * options, so they would survive written inside the list as well; one
- * value shared by every row says the timing once and saves building it
- * per row.
- */
-const FLIP = animateLayout({ spring: 'snappy' });
+/** The four newest orders still to ship, newest first, and the one the card shows. */
+export const TO_SHIP: readonly Order[] = juniper.orders
+  .filter(order => order.status === 'Paid' || order.status === 'Packed')
+  .sort((a, b) => b.number - a.number)
+  .slice(0, 4);
+export const OPEN_ORDER: Order = TO_SHIP[0]!;
 
-const DETAIL =
-  'The height is a bound prop. Nothing in this card starts an animation; the transition says how the prop travels.';
+const CLOSED_HEIGHT = 58;
+const OPEN_HEIGHT = 128;
 
 // #region transition
 /**
- * A card that opens, without a line of animation code in it.
- *
- * `height` and the detail's `opacity` are ordinary bound props: they
- * take the value the state says, and taking the `transition` away
- * leaves a working card that jumps. `transition` names the properties
- * it animates and says how each one travels, a bare number being
- * milliseconds and `spring()` being the longer form.
+ * An order card that opens. `height` and the details' `opacity` are
+ * ordinary bound props; `transition` says how each one travels to a
+ * new value. Take it away and the card still works, and jumps.
  */
-function Panel(inputs: Inputs<{ open: boolean }>, _ctx: ComponentContext): UiChild {
+function OrderCard(): UiChild {
+  const open = internalState(false);
+  const customer = findCustomer(OPEN_ORDER.customerId);
   return (
     <column
-      width={260}
       gap={8}
-      padding={14}
+      padding={12}
       overflow="hidden"
-      borderRadius={10}
+      borderRadius="medium"
       borderWidth={1}
       borderColor="border"
       backgroundColor="surface"
-      height={inputs.open.pipe(map(on => (on ? 140 : 64)))}
+      height={computed(() => (open.value ? OPEN_HEIGHT : CLOSED_HEIGHT))}
       transition={{ height: spring('gentle') }}>
-      <text text="A property that travels" fontSize={14} fontWeight={600} color="text" />
-      <text
-        text={DETAIL}
-        fontSize={12}
-        color="textMuted"
-        opacity={inputs.open.pipe(map(on => (on ? 1 : 0)))}
-        transition={{ opacity: 180 }}
-      />
+      <row gap={8} y="center">
+        <column flexGrow={1}>
+          <text text={`Order ${OPEN_ORDER.id}`} textStyle="label" />
+          <text text={customer?.name ?? ''} textStyle="bodySmall" color="textMuted" />
+        </column>
+        <Button
+          label={computed(() => (open.value ? 'Hide details' : 'Details'))}
+          variant="plain"
+          size="small"
+          onClick={() => (open.value = !open.value)}
+        />
+      </row>
+      <column gap={2} opacity={computed(() => (open.value ? 1 : 0))} transition={{ opacity: 'normal' }}>
+        <text text={`Ships to ${customer?.city}, ${customer?.country}`} textStyle="bodySmall" />
+        <text
+          text={`${OPEN_ORDER.status}, ${OPEN_ORDER.lines.length} lines, ${formatMoney(OPEN_ORDER.totalCents)}`}
+          textStyle="bodySmall"
+        />
+      </column>
     </column>
   );
 }
@@ -59,91 +60,65 @@ function Panel(inputs: Inputs<{ open: boolean }>, _ctx: ComponentContext): UiChi
 
 // #region flip
 /**
- * Four rows that animate when they change places, and only then.
- *
- * Nothing declares where a row moves from: the layout does. The
- * modifier keeps the box the row had last frame, draws it back there
- * and springs it home. It absorbs a move only when the row genuinely
- * changed places, so a neighbour resizing is followed rather than
- * animated.
+ * One modifier value, shared by every row. A row that changes places
+ * is drawn back where it was and springs home; layout decides where
+ * that is, so nothing else has to.
  */
-function Folders(inputs: Inputs<{ order: readonly string[] }>, _ctx: ComponentContext): UiChild {
+const SETTLE = animateLayout({ spring: 'snappy' });
+
+function ShippingQueue(): UiChild {
+  const sort = internalState('newest');
+  const rows = computed(() =>
+    sort.value === 'largest' ? [...TO_SHIP].sort((a, b) => b.totalCents - a.totalCents) : TO_SHIP
+  );
   return (
-    <column gap={8} width={200}>
-      {inputs.order.pipe(
-        map(names =>
-          names.map(name => (
-            <row
-              key={name}
-              modifiers={[FLIP]}
-              gap={8}
-              y="center"
-              padding={10}
-              borderRadius={8}
-              borderWidth={1}
-              borderColor="border"
-              backgroundColor="surface">
-              <box width={6} height={6} borderRadius={3} backgroundColor="primary" flexShrink={0} />
-              <text text={name} fontSize={13} color="text" />
-            </row>
-          ))
-        )
-      )}
+    <column gap={8}>
+      <row y="center" gap={8}>
+        <text text="To ship" textStyle="title" flexGrow={1} />
+        <SegmentedControl
+          label="Sort"
+          size="small"
+          options={[
+            { value: 'newest', label: 'Newest' },
+            { value: 'largest', label: 'Largest' }
+          ]}
+          value={sort}
+          onChange={value => (sort.value = value)}
+        />
+      </row>
+      <Each of={rows} by={order => order.id}>
+        {order => (
+          <row
+            modifiers={[SETTLE]}
+            gap={8}
+            y="center"
+            paddingX={12}
+            paddingY={8}
+            borderRadius="medium"
+            backgroundColor="surface">
+            <text text={order.id} textStyle="label" width={56} />
+            <text
+              text={findCustomer(order.customerId)?.name ?? ''}
+              flexGrow={1}
+              flexShrink={1}
+              maxLines={1}
+              textOverflow="ellipsis"
+            />
+            <text text={formatMoney(order.totalCents)} fontVariantNumeric="tabular-nums" />
+          </row>
+        )}
+      </Each>
     </column>
   );
 }
 // #endregion flip
 
-export function MotionBoard(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
-  const open = internalState(false);
-  const order = internalState<readonly string[]>([...FOLDERS]);
-  // #region reduced
-  // The preference is a fact about the person, not about a region of
-  // the tree, so it is read from a service rather than resolved
-  // against a node. Bindable, so a component can decide not to draw a
-  // decorative movement at all instead of running one that snaps.
-  const animations = ctx.inject(AnimationService);
-  const notice = animations.reducedMotion.pipe(
-    map(reduced =>
-      reduced
-        ? 'Reduced motion is on, so every animation here writes its target at once.'
-        : 'Reduced motion is off. Turn it on in your system settings and these controls still work; nothing moves.'
-    )
-  );
-  // #endregion reduced
-
-  const rotate = (): void => {
-    const [first, ...rest] = order.value;
-    order.value = first === undefined ? order.value : [...rest, first];
-  };
-
+/** The shop's shipping screen: the newest order, and the queue to ship. */
+export function PackingScreen(): UiChild {
   return (
-    <column gap={14} x="center" y="center" width={percent(100)} height={percent(100)} padding={20}>
-      <row gap={16} y="start">
-        <Panel open={open} />
-        <Folders order={order} />
-      </row>
-      <row gap={10}>
-        <Control label="Open the card" onPress={() => (open.value = !open.value)} />
-        <Control label="Move the top row down" onPress={rotate} />
-      </row>
-      <text text={notice} fontSize={11} color="textMuted" textAlign="center" maxWidth={420} />
+    <column gap={16} padding={16} width={percent(100)} height={percent(100)}>
+      <OrderCard />
+      <ShippingQueue />
     </column>
-  );
-}
-
-function Control(inputs: Inputs<{ label: string; onPress: () => void }>, _ctx: ComponentContext): UiChild {
-  return (
-    <button
-      onClick={() => inputs.onPress.value()}
-      padding={8}
-      borderRadius={6}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="background"
-      cursor="pointer"
-      modifiers={[HOVER_CONTROL]}>
-      <text text={inputs.label} fontSize={12} color="text" />
-    </button>
   );
 }

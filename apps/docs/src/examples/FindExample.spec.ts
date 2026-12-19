@@ -5,18 +5,30 @@ import { createComponent, FindService, FocusService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { FindablePage, PAGE } from './FindExample';
+import { CARE, CareGuide } from './FindExample';
+
+const WORD = 'glaze';
+
+/** How many times a word is in a string, ignoring case, without overlaps. */
+function count(text: string, word: string): number {
+  return text.toLowerCase().split(word.toLowerCase()).length - 1;
+}
+
+/** Every match the page's selectable text holds: the heading and the three paragraphs. */
+const EXPECTED = [CARE.heading, ...CARE.paragraphs].reduce((sum, text) => sum + count(text, WORD), 0);
+const FIRST = CARE.paragraphs[0];
+const SECOND = CARE.paragraphs[1];
 
 const SIZE = { width: 520, height: 360 };
 
-const mount = () => renderTest(createComponent(FindablePage, {}), SIZE);
+const mount = () => renderTest(createComponent(CareGuide, {}), SIZE);
 
 /** The reactive face of the session, which is what the bar binds to. */
 const service = (ui: Rendered) => ui.runtime.services.get(FindService);
 
 /** Opens a session the way the button does, then types into the bar's field. */
 function search(ui: Rendered, query: string): void {
-  ui.fireEvent.click(ui.getByLabel('Search this page'));
+  ui.fireEvent.click(ui.getByRole('button', { name: 'Find on this page' }));
   ui.frame();
   ui.fireEvent.type(query);
   ui.frame();
@@ -32,7 +44,7 @@ describe('the docs find example', () => {
     const ui = mount();
     expect(service(ui).open.value).toBe(false);
 
-    ui.fireEvent.click(ui.getByLabel('Search this page'));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Find on this page' }));
     ui.frame();
 
     expect(service(ui).open.value).toBe(true);
@@ -41,58 +53,59 @@ describe('the docs find example', () => {
     expect(ui.runtime.services.get(FocusService).focused.value).toBe(ui.getByRole('searchbox'));
   });
 
-  it('finds every match in the app text and none in the opted-out line', () => {
+  it('finds every match in the page text and none in the opted-out line', () => {
     const ui = mount();
-    search(ui, 'canvas');
+    search(ui, WORD);
 
-    // "canvas" is in both paragraphs and in the line that sets
-    // `selectable={false}`, which is not part of the corpus.
-    expect(service(ui).matchCount.value).toBe(2);
-    expect(matchRangesOf(ui.getByText(PAGE.first))).toHaveLength(1);
-    expect(matchRangesOf(ui.getByText(PAGE.second))).toHaveLength(1);
-    expect(matchRangesOf(ui.getByText(PAGE.excluded))).toBeUndefined();
+    // "Glazes" in the section line would be a match, but the line sets
+    // `selectable={false}`, which takes it out of the corpus.
+    expect(count(CARE.section, WORD)).toBe(1);
+    expect(service(ui).matchCount.value).toBe(EXPECTED);
+    expect(matchRangesOf(ui.getByText(FIRST))).toHaveLength(count(FIRST, WORD));
+    expect(matchRangesOf(ui.getByText(CARE.section))).toBeUndefined();
   });
 
   it('makes the active match a real selection, and moves it with Enter', () => {
     const ui = mount();
-    search(ui, 'canvas');
+    search(ui, WORD);
 
-    const first = ui.getByText(PAGE.first);
-    const second = ui.getByText(PAGE.second);
-    const at = PAGE.first.indexOf('canvas');
+    const first = ui.getByText(FIRST);
+    const second = ui.getByText(SECOND);
+    const at = FIRST.indexOf(WORD);
     expect(service(ui).activeMatch.value).toBe(1);
-    expect(selectionRangeOf(first)).toEqual({ start: at, end: at + 'canvas'.length });
-    expect(ui.getByText('1 of 2')).toBeDefined();
+    expect(selectionRangeOf(first)).toEqual({ start: at, end: at + WORD.length });
+    expect(ui.getByText(`1 of ${EXPECTED}`)).toBeDefined();
 
     // Enter is the app's in a single-line field, so the bar takes it.
-    ui.fireEvent.keyDown('Enter');
-    ui.frame();
+    // Step past the first paragraph's matches into the second.
+    for (let step = 0; step < count(FIRST, WORD); step++) {
+      ui.fireEvent.keyDown('Enter');
+      ui.frame();
+    }
 
-    expect(service(ui).activeMatch.value).toBe(2);
     expect(selectionRangeOf(first)).toBeUndefined();
-    expect(selectionRangeOf(second)).toEqual({
-      start: PAGE.second.indexOf('canvas'),
-      end: PAGE.second.indexOf('canvas') + 'canvas'.length
-    });
-    expect(ui.getByText('2 of 2')).toBeDefined();
+    expect(selectionRangeOf(second)).toEqual({ start: SECOND.indexOf(WORD), end: SECOND.indexOf(WORD) + WORD.length });
 
-    // Two matches, so the next step wraps back to the first.
-    ui.fireEvent.click(ui.getByLabel('Next match'));
+    // Back to the first match, then one more step back wraps to the last.
+    for (let step = 0; step < count(FIRST, WORD); step++) {
+      ui.fireEvent.click(ui.getByLabel('Previous match'));
+    }
     ui.frame();
     expect(service(ui).activeMatch.value).toBe(1);
-
     ui.fireEvent.click(ui.getByLabel('Previous match'));
     ui.frame();
-    expect(service(ui).activeMatch.value).toBe(2);
+    expect(service(ui).activeMatch.value).toBe(EXPECTED);
   });
 
   it('ignores case unless it is asked not to', () => {
     const ui = mount();
-    search(ui, 'CANVAS');
-    expect(service(ui).matchCount.value).toBe(2);
+    search(ui, WORD.toUpperCase());
+    expect(service(ui).matchCount.value).toBe(EXPECTED);
 
-    // `matchCase` is the engine's option; the bar does not offer it.
-    expect(ui.runtime.input.find.search('CANVAS', { matchCase: true })).toBe(0);
+    // The bar's Aa toggle sets `matchCase`, and the search runs again.
+    ui.fireEvent.click(ui.getByLabel('Match case'));
+    ui.frame();
+    expect(service(ui).matchCount.value).toBe(0);
   });
 
   it('says so when a query matches nothing', () => {
@@ -106,8 +119,8 @@ describe('the docs find example', () => {
 
   it('closes on Escape and leaves the last match selected', () => {
     const ui = mount();
-    search(ui, 'canvas');
-    const first = ui.getByText(PAGE.first);
+    search(ui, WORD);
+    const first = ui.getByText(FIRST);
 
     ui.fireEvent.keyDown('Escape');
     ui.frame();
@@ -116,9 +129,6 @@ describe('the docs find example', () => {
     // The highlights go with the session; the selection stays, as it
     // does when a browser's find bar closes.
     expect(matchRangesOf(first)).toBeUndefined();
-    expect(selectionRangeOf(first)).toEqual({
-      start: PAGE.first.indexOf('canvas'),
-      end: PAGE.first.indexOf('canvas') + 'canvas'.length
-    });
+    expect(selectionRangeOf(first)).toEqual({ start: FIRST.indexOf(WORD), end: FIRST.indexOf(WORD) + WORD.length });
   });
 });

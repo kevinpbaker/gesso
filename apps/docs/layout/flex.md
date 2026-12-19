@@ -7,8 +7,26 @@ description: Direction, the two axes, grow and shrink and basis, wrapping, and t
 [Layout basics](/guide/layout-basics) covers the shape of the model:
 `<row>`, `<column>` and `<box>`, the `x` and `y` props, typed lengths,
 and the fact that the cross axis stretches by default. This page is the
-rest of flexbox: what decides an item's main size, what happens when the
-items do not fit, and where the model parts company with CSS.
+rest of flexbox: an item's main size is its basis, then grown or shrunk
+by its share of the space; an item never shrinks below its content, so
+a line that cannot fit overflows or wraps. The page ends with where the
+model parts company with CSS.
+
+## Four items, four rules
+
+The cart line below has a different sizing rule on each item. Choose a
+width to narrow it, and turn **Wrap** on:
+
+<LiveExample id="flex" height="260" />
+
+<<< @/src/examples/FlexExample.tsx#line
+
+At 520 px the name and the glaze split the leftover exactly two to one.
+At 360 px there is not enough: the photo refuses to shrink, the name and
+the glaze stop at their longest words, and the price gives up part of
+its 160 px basis. At 260 px even that is not enough, so the line
+overflows rather than crushing the words. Turn wrapping on and the price
+takes a line of its own, back at its full basis.
 
 ## The element is the axis
 
@@ -27,26 +45,9 @@ it is read for one thing: a value ending in `-reverse`
 alignment, item order and auto margins all mirror with it. Setting
 `direction="column"` on a `<row>` does nothing; write a `<column>`.
 
-A `<scrollview>` is the third container that lays its children out in a
-line, and it is the exception on both counts: its axis does come from
-`direction`, defaulting to a column, and its items never flex. A
-viewport exists in order to overflow, so a scroll container hands each
-child the size it asked for and lets the content run past the edge.
-
-## Four items, four rules
-
-The row below is 520 px wide. Press **Width** to narrow it to 400 and
-then 300, and **Wrap** to turn `flexWrap` on:
-
-<LiveExample id="flex" height="260" />
-
-<<< @/src/examples/FlexExample.tsx#bar
-
-At 520 px the two `flex` items split the leftover exactly one to two. At
-300 px there is no leftover: `fixed 96` refuses to shrink, `basis 140`
-gives up what it can, and the items still do not fit, so the row
-overflows rather than crushing them. Turn wrapping on and the last item
-takes a line of its own.
+A `<scrollview>` also lays its children out in a line, but its axis
+comes from `direction` and its items never flex: see
+[overflow and scrolling](/layout/overflow-and-scrolling).
 
 ## Main size: basis, then grow or shrink
 
@@ -72,28 +73,22 @@ and `flex={2}` come out exactly one to two whatever they contain.
 so the growth is added on top of content that differs per item, and the
 ratio you get is not the ratio you wrote.
 
-A basis taken from content is also read again whenever that content
-changes, however deep the change is: rows arriving in a list inside a
-`flexGrow={1}` region change the region's basis, and with it how the
-column shares its height with a header beside it, so the layout runs
-from the column rather than stopping inside. A region meant to fill
-what's left, such as an application's main pane, wants `flex={1}`. Its
-basis is zero, nothing inside it is read, and the header keeps its
-height however long the list gets. A line's only item that grows and
-shrinks to fill a line of definite size, with a minimum of its own
-(`minWidth={0}`), is the same: no base could change its size, so its
-content isn't read either.
+A basis taken from content is read again whenever that content
+changes, however deep: rows arriving in a list inside a `flexGrow={1}`
+region change how its column shares height with a header. A region meant
+to fill what is left, such as an app's main pane, wants `flex={1}`: its
+basis is zero, so nothing inside it is read, and the header keeps its
+height however long the list gets.
 
 Shrinking is weighted rather than even: an item's share of the overflow
 is scaled by its basis, so a wide item gives up more pixels than a
 narrow one at the same factor. `flexShrink={0}` opts out entirely, which
-is what keeps the third item in the example at 96 px however narrow the
-row gets.
+is what keeps the photo in the example at 44 px however narrow the line
+gets.
 
-Clamping is resolved in a loop rather than in one pass. An item whose
-`minWidth`, `maxWidth` or automatic minimum fought the distribution is
-frozen at the clamp, and the space it could not take is offered to the
-items that can still move, until nothing is left to redistribute.
+Clamping runs in a loop: an item that hits its `minWidth`, `maxWidth`
+or automatic minimum is frozen there, and the space it could not take
+goes to the items that can still move.
 
 ## Nothing shrinks below its content
 
@@ -179,23 +174,13 @@ value does. Three things that page does not say:
 
 ## What the numbers were checked against
 
-The engine is compared box for box against headless Chrome, on a couple
-of hundred generated fixtures that run as part of the ordinary test
-suite. Flex carries most of them: grow and shrink weightings,
-redistribution after a clamp, wrapping and `alignContent`, reverse and
-right-to-left rows, auto margins, percentages and aspect ratios. Chrome
-152 generated the current expectations, and it is the only browser they
-were taken from.
-
-One disagreement is recorded rather than fixed: a container that
+The engine is compared box for box with headless Chrome on a couple
+of hundred generated fixtures, most of them flex: grow and shrink,
+redistribution after a clamp, wrapping, `alignContent`, reverse and
+right-to-left rows, auto margins, percentages and aspect ratios. One
+disagreement is recorded rather than fixed: a container that
 shrink-wraps its items counts their `flexBasis` toward its own size,
-where Chrome sizes it from item content and ignores the basis. Browsers
-do not agree with each other on that case either.
-
-None of this changes with the renderer. Boxes are computed once by the
-layout engine, and Canvas2D and WebGPU both read the result; both also
-measure text through the same measurer, so a line breaks in the same
-place and an item is the same width either way.
+where Chrome ignores it. Browsers disagree with each other there too.
 
 ## Next
 

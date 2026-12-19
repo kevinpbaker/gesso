@@ -1,124 +1,80 @@
 import { describe, expect, it } from 'vitest';
 
-import type { LayoutBox, UiNode } from 'gesso-core';
 import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { FocusTrapSurface } from './FocusTrapExample';
+import { RefundOrder } from './FocusTrapExample';
 
-const SIZE = { width: 460, height: 340 };
-
-function surface(): Rendered {
-  return renderTest(createComponent(FocusTrapSurface, {}), SIZE);
-}
-
-/** The middle of a node's box, in the coordinates a pointer arrives in. */
-function centreOf(ui: Rendered, node: UiNode): { x: number; y: number } {
-  const box: LayoutBox = ui.getLayout(node);
-  return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+function order(): Rendered {
+  return renderTest(createComponent(RefundOrder, {}), { width: 420, height: 300 });
 }
 
 /**
- * A whole press on a button, through the hit tester.
- *
- * The coordinate path rather than `click(node)`, because focus on press
- * is what records the control a trap will restore to, and a click
- * dispatched straight at the node never moves focus at all.
+ * A whole press on a button, through the hit tester, because focus on
+ * press is what records the control a trap restores.
  */
 function pressButton(ui: Rendered, name: string): void {
-  const point = centreOf(ui, ui.getByRole('button', { name }));
-  ui.fireEvent.pointerDown(point.x, point.y);
-  ui.fireEvent.pointerUp(point.x, point.y);
+  const box = ui.getLayout(ui.getByRole('button', { name }));
+  ui.fireEvent.pointerDown(box.x + box.width / 2, box.y + box.height / 2);
+  ui.fireEvent.pointerUp(box.x + box.width / 2, box.y + box.height / 2);
   ui.frame();
 }
 
-/** What one of the readout lines currently says. */
-function readout(ui: Rendered, prefix: RegExp): string {
-  return String(ui.getByText(prefix).getProperty('text'));
-}
-
-/** Who holds focus, by the accessible name the readout prints. */
-function focused(ui: Rendered): string {
-  return readout(ui, /^focus is on /).replace('focus is on ', '');
+function focusedLabel(ui: Rendered): unknown {
+  return ui.runtime.input.focus.focusedNode?.getProperty('label');
 }
 
 /**
- * The page's claim, measured: a trap confines Tab to its subtree,
- * refuses focus from outside it, and hands the keyboard back to the
- * control that opened it.
- *
- * Tab goes through the focus manager and the presses go through the hit
- * tester, so nothing here would pass while the dialog was unreachable.
+ * The page claims the trap keeps Tab inside the panel, refuses focus
+ * outside it, `autoFocus()` puts the caret in the field, and closing
+ * hands focus back to the control that opened it.
  */
-describe('the docs focus trap example', () => {
-  it('opens with the caret in the autofocused field, not on the first stop', () => {
-    const ui = surface();
-    expect(focused(ui)).toBe('nothing');
+describe('the docs refund panel', () => {
+  it('puts the caret in the reason field when the panel opens', () => {
+    const ui = order();
+    pressButton(ui, 'Refund');
+    ui.frame();
 
-    pressButton(ui, 'Rename');
-
-    // The trap was taken from a ref, before the panel had children, and
-    // the runtime settled focus into it on the same frame. `autoFocus`
-    // then chose the field over the scope's first focusable.
-    expect(focused(ui)).toBe('Note name');
-    expect(readout(ui, /^the keyboard /)).toBe('the keyboard is trapped');
+    expect(ui.getByRole('textbox', { name: 'Reason' })).toHaveFocus();
   });
 
-  it('wraps Tab inside the dialog and never reaches the page behind it', () => {
-    const ui = surface();
-    pressButton(ui, 'Rename');
+  it('keeps Tab inside the panel and refuses focus outside it', () => {
+    const ui = order();
+    pressButton(ui, 'Refund');
+    ui.frame();
 
-    const visited: string[] = [];
+    const stops: unknown[] = [];
     for (let step = 0; step < 4; step++) {
       ui.fireEvent.tab();
       ui.frame();
-      visited.push(focused(ui));
+      stops.push(focusedLabel(ui));
     }
+    expect(stops).toEqual(['Confirm refund', 'Cancel', 'Reason', 'Confirm refund']);
 
-    expect(visited).toEqual(['Save', 'Cancel', 'Note name', 'Save']);
-    expect(visited).not.toContain('Rename');
-    expect(visited).not.toContain('Elsewhere');
+    ui.fireEvent.focus(ui.getByRole('button', { name: 'Print label' }));
+    expect(focusedLabel(ui)).toBe('Confirm refund');
   });
 
-  it('refuses focus asked for from outside the trap', () => {
-    const ui = surface();
-    pressButton(ui, 'Rename');
-
-    const outside = ui.getByRole('button', { name: 'Elsewhere' });
-    expect(ui.fireEvent.focus(outside)).toBe(false);
+  it('hands focus back to the opener when the panel closes', () => {
+    const ui = order();
+    pressButton(ui, 'Refund');
     ui.frame();
-    expect(focused(ui)).toBe('Note name');
-  });
-
-  it('rings whatever holds focus, and only that', () => {
-    const ui = surface();
-    pressButton(ui, 'Rename');
-    const save = ui.getByRole('button', { name: 'Save' });
-    expect(save.decorations).toBeNull();
-
-    ui.fireEvent.tab();
-    ui.frame();
-
-    expect(focused(ui)).toBe('Save');
-    expect(save.decorations).not.toBeNull();
-  });
-
-  it('returns focus to the control that opened it', () => {
-    const ui = surface();
-    pressButton(ui, 'Rename');
-    expect(focused(ui)).toBe('Note name');
-
-    // Pressing Cancel focuses Cancel on the way in, and releasing the
-    // trap restores the node that held focus when it was taken.
     pressButton(ui, 'Cancel');
-
-    expect(focused(ui)).toBe('Rename');
-    expect(readout(ui, /^the keyboard /)).toBe('the keyboard is free');
-
-    // And the page's own stops are reachable again.
-    ui.fireEvent.tab();
     ui.frame();
-    expect(focused(ui)).toBe('Elsewhere');
+
+    expect(ui.queryByRole('dialog')).toBeNull();
+    expect(ui.getByRole('button', { name: 'Refund' })).toHaveFocus();
+  });
+
+  it('refunds the order', () => {
+    const ui = order();
+    pressButton(ui, 'Refund');
+    ui.frame();
+    ui.fireEvent.type('Cracked in the post');
+    pressButton(ui, 'Confirm refund');
+    ui.frame();
+
+    expect(ui.getByText(/, Refunded$/)).toBeDefined();
   });
 });

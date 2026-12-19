@@ -1,115 +1,61 @@
-import { map } from 'rxjs/operators';
-
-import { percent, videoSource, type UiVideoSurface, type VideoPlayback, type VideoResolver } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { percent, type UiChild, type UiVideoSurface, type VideoPlayback, type VideoResolver } from 'gesso-core';
+import { Button, Video } from 'gesso-components';
+import { internalState, Show } from 'gesso-framework';
 
 import { isStill } from '../still';
-import { HOVER_CONTROL } from './interaction';
+import { formatMoney, juniper, type Product } from './sample';
 
-/** The clip is generated, so the name is not a URL. Any string a resolver understands will do. */
-export const SOURCE = 'generated:sweep';
+export const MUG: Product = juniper.products.find(product => product.name === 'Speckled mug')!;
 
-export const FRAME_COUNT = 24;
-/** Twelve frames a second, which is what the playback reports as its own rate. */
+/** The clip's name. A resolver may read any string it likes as a source; this one is a file name. */
+export const CLIP = 'speckled-mug-wheel.mp4';
+
+const FRAME_COUNT = 24;
+/** Twelve frames a second: what the playback reports as `frameDurationMs`. */
 export const FRAME_MS = 1000 / 12;
-export const WIDTH = 320;
-export const HEIGHT = 180;
-
-/** Mutable from in here, readonly to the renderers, which is what `UiVideoSurface` is for. */
-class GeneratedSurface implements UiVideoSurface {
-  frame: ImageBitmap | null = null;
-  version = 0;
-  constructor(
-    readonly width: number,
-    readonly height: number
-  ) {}
-}
-
-/**
- * Twenty-four frames drawn with `OffscreenCanvas`, in whichever thread
- * the runtime lives in.
- *
- * A browser has one; node does not, and there the array comes back
- * empty and the surface carries a null frame. Everything else about the
- * playback still works, which is what lets the spec beside this file
- * measure the pacing without a decoder.
- */
-async function drawFrames(): Promise<ImageBitmap[]> {
-  if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function') {
-    return [];
-  }
-  const frames: ImageBitmap[] = [];
-  for (let index = 0; index < FRAME_COUNT; index++) {
-    const canvas = new OffscreenCanvas(WIDTH, HEIGHT);
-    const ctx = canvas.getContext('2d');
-    if (ctx === null) {
-      return frames;
-    }
-    const turn = index / FRAME_COUNT;
-    const gradient = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
-    gradient.addColorStop(0, '#0f172a');
-    gradient.addColorStop(1, '#1d4ed8');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(
-      WIDTH / 2 + Math.cos(turn * Math.PI * 2) * 92,
-      HEIGHT / 2 + Math.sin(turn * Math.PI * 2) * 46,
-      18,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, HEIGHT - 8, WIDTH * ((index + 1) / FRAME_COUNT), 8);
-    ctx.font = '600 20px sans-serif';
-    ctx.fillText(`frame ${index + 1} / ${FRAME_COUNT}`, 14, 32);
-    frames.push(await createImageBitmap(canvas));
-  }
-  return frames;
-}
+const WIDTH = 320;
+const HEIGHT = 180;
 
 // #region playback
+/** The surface as its producer sees it: one object for the whole clip, a new frame and version each time. */
+interface MutableSurface {
+  frame: ImageBitmap | null;
+  version: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
- * A playback that draws its own pictures.
- *
- * `VideoPlayback` is an interface, and this implements the whole of it:
- * a surface whose identity never changes, a version that counts frames,
- * a duration, the rate the picture can change at, where the playback
- * has got to, and `present`, which shows the frame due at a position
- * and says whether that changed anything.
- *
- * `present` is a pure function of the position: nothing in here runs on
- * a clock. Whoever holds time decides when a frame is due, which in an
- * application is the animation driver, through `videoSource`.
+ * A clip drawn on the spot instead of decoded: the mug turning on the
+ * wheel. It meets the whole `VideoPlayback` contract that a decoder
+ * meets, so everything above it is the framework's own machinery.
  */
-class GeneratedPlayback implements VideoPlayback {
-  readonly surface = new GeneratedSurface(WIDTH, HEIGHT);
+class WheelPlayback implements VideoPlayback {
   readonly width = WIDTH;
   readonly height = HEIGHT;
   readonly duration = (FRAME_COUNT * FRAME_MS) / 1000;
   readonly frameDurationMs = FRAME_MS;
+  positionMs = 0;
 
-  private frames: ImageBitmap[] = [];
+  private readonly mutable: MutableSurface = { frame: null, version: 0, width: WIDTH, height: HEIGHT };
+  private readonly canvas = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(WIDTH, HEIGHT);
   private index = -1;
-  private position = 0;
 
-  get positionMs(): number {
-    return this.position;
+  get surface(): UiVideoSurface {
+    return this.mutable;
   }
 
+  /** Shows the frame due at a position, and says whether the picture changed. Nothing here runs on a clock. */
   present(positionMs: number): boolean {
-    this.position = Math.max(0, positionMs);
-    const next = Math.floor(this.position / FRAME_MS) % FRAME_COUNT;
+    this.positionMs = Math.max(0, positionMs);
+    const next = Math.floor(this.positionMs / FRAME_MS) % FRAME_COUNT;
     if (next === this.index) {
-      // The position moved inside one frame's worth of time, so there
-      // is nothing new to draw and nothing to ask a frame for.
       return false;
     }
     this.index = next;
-    this.surface.frame = this.frames[next] ?? null;
-    this.surface.version++;
+    this.mutable.frame?.close();
+    this.mutable.frame = this.draw(next);
+    this.mutable.version++;
     return true;
   }
 
@@ -117,137 +63,110 @@ class GeneratedPlayback implements VideoPlayback {
     return () => {};
   }
 
-  async load(): Promise<void> {
-    this.frames = await drawFrames();
+  private draw(index: number): ImageBitmap | null {
+    const context = this.canvas?.getContext('2d') ?? null;
+    if (this.canvas === null || context === null) {
+      return null;
+    }
+    const turn = (index / FRAME_COUNT) * Math.PI * 2;
+    context.fillStyle = 'hsl(28 18% 24%)';
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+    context.fillStyle = 'hsl(30 6% 58%)';
+    context.beginPath();
+    context.ellipse(160, 150, 112, 18, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = 'hsl(38 30% 82%)';
+    context.fillRect(112, 58, 96, 88);
+    context.fillStyle = 'hsl(30 20% 32%)';
+    for (let speck = 0; speck < 14; speck++) {
+      const x = 160 + Math.sin(turn + speck * 0.9) * 44;
+      if (Math.cos(turn + speck * 0.9) > 0) {
+        context.fillRect(x, 66 + ((speck * 23) % 72), 3, 3);
+      }
+    }
+    const handle = Math.sin(turn);
+    if (Math.cos(turn) > -0.2) {
+      context.strokeStyle = 'hsl(38 30% 76%)';
+      context.lineWidth = 8;
+      context.beginPath();
+      context.ellipse(160 + handle * 58, 100, 12 * Math.abs(Math.cos(turn)) + 2, 22, 0, 0, Math.PI * 2);
+      context.stroke();
+    }
+    return this.canvas.transferToImageBitmap();
   }
 }
 
 /**
- * A resolver over that playback, with `VideoResolver`'s shape.
- *
- * One playback per source, handed to everyone who asks: that is what
- * makes two elements on one clip watch one decode, and it is the same
- * guarantee `DefaultVideoResolver` makes for a file.
+ * One playback per source, for every element that names it: the
+ * guarantee `DefaultVideoResolver` makes for a file. The counts are
+ * for the spec.
  */
-export class GeneratedVideoResolver implements VideoResolver {
-  /** How many elements have asked, and how many have let go. */
+export class WheelClipResolver implements VideoResolver {
   resolves = 0;
   releases = 0;
+  private readonly playbacks = new Map<string, WheelPlayback>();
 
-  private entry: Promise<VideoPlayback> | null = null;
-  private started: GeneratedPlayback | null = null;
-
-  resolve(_source: string): Promise<VideoPlayback> {
+  resolve(source: string): Promise<VideoPlayback> {
     this.resolves++;
-    if (this.entry === null) {
-      const playback = new GeneratedPlayback();
-      this.started = playback;
-      this.entry = playback.load().then(() => playback);
+    let playback = this.playbacks.get(source);
+    if (playback === undefined) {
+      playback = new WheelPlayback();
+      this.playbacks.set(source, playback);
     }
-    return this.entry;
+    return Promise.resolve(playback);
   }
 
   release(_source: string): void {
+    // Kept, as the default resolver keeps a released playback: a
+    // source that loses its last holder is often about to get another.
     this.releases++;
   }
 
   dispose(): void {
-    this.entry = null;
-    this.started = null;
+    this.playbacks.clear();
   }
 
-  /** The playback itself, for the spec: an app has no reason to reach for it. */
-  get playback(): VideoPlayback | null {
-    return this.started;
+  /** The playback for a source, for the spec. An application has no reason to reach for it. */
+  playbackFor(source: string): VideoPlayback | undefined {
+    return this.playbacks.get(source);
   }
 }
 // #endregion playback
 
 // #region views
 /**
- * Two views of one playback, and a button that takes the second away.
- *
- * Both boxes carry a `videoSource` on the same source, so the resolver
- * hands both the same playback and both draw the same surface. That is
- * why the small one is never a frame behind: there is one picture, and
- * `objectFit` is all that differs between them.
- *
- * Removing the second view releases its hold. The modifier registers
- * the release with `host.own`, so it runs inside `removeSubtree` rather
- * than waiting for anything to notice, and the view that is left keeps
- * playing.
+ * A product page and the cart below it. Both `Video`s name one clip, so
+ * they draw one playback; removing the cart line releases its hold and
+ * the product clip plays on.
  */
-export function MediaVideo(inputs: Inputs<{ resolver?: VideoResolver }>, _ctx: ComponentContext) {
-  const resolver = inputs.resolver.value ?? new GeneratedVideoResolver();
-  const status = internalState<'loading' | 'playing' | 'failed'>('loading');
-  const second = internalState(true);
-
-  // `autoplay` is left out of an ordinary app, and the clip plays.
-  // `isStill` is this site's screenshot flag: not autoplaying is what
-  // holds a video on its first frame, and both views take the same
-  // answer because they share one playback.
-  const playing = !isStill();
-
-  const main = videoSource({
-    resolver,
-    source: SOURCE,
-    loop: true,
-    autoplay: playing,
-    onState: next => (status.value = next)
-  });
-  const thumbnail = videoSource({ resolver, source: SOURCE, loop: true, autoplay: playing });
+export function MugWithCart(): UiChild {
+  const inCart = internalState(true);
+  // `isStill` is this site's screenshot flag. In an app, leave
+  // `autoplay` out: a `Video` loops and plays by default.
+  const autoplay = !isStill();
 
   return (
-    <column gap={14} x="center" y="center" width={percent(100)} height={percent(100)} padding={20}>
-      <row gap={14} y="center">
-        <box
-          width={280}
-          height={158}
-          borderRadius={10}
-          objectFit="cover"
-          backgroundColor="controlBackground"
-          modifiers={[main]}
-          role="image"
-          label="A generated clip, playing"
-        />
-        {second.pipe(
-          map(shown =>
-            shown
-              ? [
-                  <box
-                    key="thumbnail"
-                    width={110}
-                    height={158}
-                    borderRadius={10}
-                    objectFit="contain"
-                    backgroundColor="controlBackground"
-                    modifiers={[thumbnail]}
-                  />
-                ]
-              : []
-          )
+    <column gap={14} padding={16} width={percent(100)} height={percent(100)}>
+      <Video
+        src={CLIP}
+        alt={`${MUG.name}, turning on the wheel`}
+        width={percent(100)}
+        height={150}
+        borderRadius={8}
+        autoplay={autoplay}
+      />
+      <Show when={inCart}>
+        {() => (
+          <row gap={12} y="center" padding={8} borderRadius="medium" backgroundColor="surface">
+            <Video src={CLIP} width={64} height={40} borderRadius={6} autoplay={autoplay} />
+            <column gap={2} flexGrow={1} flexShrink={1}>
+              <text text={MUG.name} textStyle="label" />
+              <text text={`1 × ${formatMoney(MUG.priceCents)}`} textStyle="bodySmall" color="textMuted" />
+            </column>
+            <Button label="Remove" variant="plain" size="small" onClick={() => (inCart.value = false)} />
+          </row>
         )}
-      </row>
-
-      <row gap={12} y="center">
-        <button
-          label="Add or remove the second view"
-          onClick={() => (second.value = !second.value)}
-          padding={8}
-          borderRadius={6}
-          borderWidth={1}
-          borderColor="border"
-          backgroundColor="background"
-          cursor="pointer"
-          modifiers={[HOVER_CONTROL]}>
-          <text
-            text={second.pipe(map(shown => (shown ? 'Remove the second view' : 'Add a second view')))}
-            fontSize={12}
-            color="text"
-          />
-        </button>
-        <text text={status.pipe(map(state => `state: ${state}`))} fontSize={12} color="textMuted" />
-      </row>
+      </Show>
     </column>
   );
 }
