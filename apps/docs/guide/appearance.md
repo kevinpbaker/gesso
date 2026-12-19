@@ -1,75 +1,65 @@
 ---
-description: Why a canvas inherits no appearance from the page, how the shell reports light or dark, and how a component follows it.
+description: Make an application follow light and dark, let a host or the application choose the appearance, and add density and contrast.
 ---
 
 # Light and dark
 
 A Gesso application draws into a canvas, so it inherits nothing from the
 page around it: no stylesheet reaches it, and `prefers-color-scheme`
-changes no colour it paints. The appearance has to be _told_ to it, and
-the shell is the only part of an application with a window to ask.
+changes no colour it paints. The shell reports the appearance, and the
+application maps it onto a theme.
 
-<LiveExample id="appearance" height="240" />
+<LiveExample id="appearance" height="320" />
 
-Use the appearance toggle in this site's navigation bar. The canvas
-above follows it, and it is following the page's toggle rather than
-your operating system's setting, which is the distinction the API exists
-for.
+Use the appearance toggle in this site's navigation bar. The order card
+changes with it, because the canvas follows the page's toggle, not your
+operating system's setting. That difference is what the API is for.
 
 ## Reading it in a component
 
-The shell reports the appearance and `ShellService` carries it, as an
-Observable a component injects. Every example on this site is mounted
-inside the root below. That is why the counter on
-[your first component](/guide/counter), which sets no colours at all,
-is legible in both appearances:
+`ShellService.colorScheme` is a cell holding `'light'` or `'dark'`,
+which the shell keeps current. A theme is a `computed` over it:
 
-<<< @/src/examples/ExampleRoot.tsx#theme
+<<< @/src/examples/AppearanceExample.tsx#theme
 
 `theme` is an environment value: provided at one node and inherited by
-everything below it. And because it is an ordinary prop that accepts an
-Observable, mapping the scheme onto a theme _is_ the binding. Switching
-appearance writes new colours onto the nodes that are already there. No
-component function runs again and nothing is rebuilt, which is why a
-large screen changes appearance in one frame.
+everything below it. Because it is an ordinary prop that accepts a cell,
+mapping the scheme onto a theme is the binding. A change of appearance
+writes new colours onto the nodes that are already there. No component
+function runs again and nothing is rebuilt, so a large screen changes
+appearance in one frame.
 
-`lightTheme` and `darkTheme` ship with `gesso-core`. They are a
-starting point, not a policy: the framework reports which of the two
-appearances the platform is in and has no opinion beyond that, so an
-application with its own palette maps the same signal onto that
-instead.
+`textStyle` goes with it. A theme's palette answers colour tokens such
+as `backgroundColor="surface"`, but text that names no colour takes it
+from the type scale in the environment. A root that provides only
+`theme` leaves unstyled text in the default black.
 
-This site is one of those applications, which is why the pair above is
-`brandLightTheme` and `brandDarkTheme` rather than the two that ship
-with the package. They answer the same token names in Gesso's own five
-colours, so the canvas on this page is painted out of the same palette
-as the prose beside it. A palette is an ordinary value in application
-code: `src/examples/brandTheme.ts` is the whole of it, and swapping
-which one the line above reaches for is the whole of adopting it.
+`lightTheme` and `darkTheme` ship with `gesso-core` as a starting point.
+The framework reports which appearance the platform is in and has no
+opinion beyond that, so an application with its own palette maps the
+same signal onto that. This site does: `brandLightTheme` and
+`brandDarkTheme` answer the same token names in the site's own colours,
+and `src/examples/brandTheme.ts` is the whole of them.
 
 ## Telling the shell what to report
 
-By default a shell follows `prefers-color-scheme` and reports what it
-says. A host with a control of its own overrides that:
+By default the shell follows `prefers-color-scheme`. A host with a
+control of its own overrides it:
 
 ```ts
 const app = createApp({
-  renderWorker: () => new Worker(new URL('./app.render.worker.ts', import.meta.url), { type: 'module' }),
   colorScheme: 'dark' // 'auto' (the default), 'light', or 'dark'
 });
 
-// …and later, when the reader changes their mind:
+// Later, when the person changes their mind:
 app.setColorScheme('light');
 ```
 
-This page does exactly that: it passes VitePress's current appearance
-when the example is created, and calls `setColorScheme` whenever the
-toggle moves. Passing it up front rather than correcting it after
-mounting is what keeps the first frame from flashing the appearance the
-reader did not choose.
-
-`GessoApp` and `createSyncApp(Root)` take the same option and the same
-method, so the single-thread configuration behaves identically.
+This page does exactly that. It passes the site's current appearance
+when the example is created, and calls `setColorScheme` when the toggle
+moves. Passing it at creation keeps the first frame from showing the
+appearance the reader did not choose. `GessoApp` and `createSyncApp`
+take the same option and method.
 
 When the control is the application's own, drawn on the canvas, the
 application tells the shell instead, from whichever thread it runs on:
@@ -79,55 +69,38 @@ ctx.inject(ShellService).preferColorScheme('dark'); // or 'light', or 'auto'
 ```
 
 The shell does what `setColorScheme` would, and `colorScheme` reports
-the answer. Together with the option above, that is how a stored
-setting reaches the first frame: the host reads it before mounting and
-passes it as `colorScheme`, and the application calls
-`preferColorScheme` when the person changes it, `auto` included, which
-the host's override could otherwise never be taken back to.
+the answer. That is how a stored setting reaches the first frame: the
+host reads it before mounting and passes it as `colorScheme`, and the
+application calls `preferColorScheme` when the person changes it.
 
-## The other two settings
+## Density and contrast
 
-Light and dark is one axis of an appearance. `UiTheme` carries two
-more, and they combine with it rather than forking it:
+`UiTheme` carries two more settings, and they combine with light and
+dark instead of forking it:
 
 ```ts
 const theme = computed(() => {
-  const base = scheme.value ? appDarkTheme : appLightTheme;
-  const packed = withDensity(base, settings.density.value);
-  return settings.contrast.value === 'high' ? withContrast(packed, 'high') : packed;
+  const base = shell.colorScheme.value === 'dark' ? appDarkTheme : appLightTheme;
+  return withContrast(withDensity(base, settings.density.value), shell.contrast.value);
 });
 ```
 
-`withDensity` scales the spacing scale and nothing else, so a compact
-setting tightens every box on the screen and leaves the type alone.
-`withContrast` raises every foreground until it clears a 7:1 ratio
-against the surface it is drawn on, which is what a person who has
-turned the operating system's high contrast setting on is asking for.
-Both are described in [themes and the
-environment](/appearance/themes-and-the-environment).
+- `withDensity` scales the spacing and nothing else, so a compact
+  setting tightens every box and leaves the type alone.
+- `withContrast` raises every foreground until it clears a 7:1 ratio
+  against the surface it is drawn on, when given `'high'`.
 
-What the operating system asks for is reported, as the colour scheme
-is: `shell.contrast` is `high` while the person has turned up contrast
-(`prefers-contrast: more`) or turned on a contrast theme (Windows'
-forced colours, which a canvas doesn't get from the browser), and
-`standard` otherwise. Following it is one more input to the theme:
+`shell.contrast` is `'high'` while the person has turned up contrast in
+the operating system (`prefers-contrast: more`, or Windows' forced
+colours) and `'standard'` otherwise. Density has no platform setting.
+[Themes and the environment](/appearance/themes-and-the-environment)
+covers both in full.
 
-```ts
-const theme = computed(() =>
-  withContrast(shell.colorScheme.value === 'dark' ? appDarkTheme : appLightTheme, shell.contrast.value)
-);
-```
+## A setting of your own
 
-Density has no platform setting to follow, and whether an application
-offers its own control for either, and where it remembers it, is the
-application's, for the reason the section below gives.
-
-## An app with its own setting
-
-An application that wants its own light/dark/auto control keeps that
-choice as application state, on a channel or in a store like any other
-preference that outlives a screen, and combines it with what the shell
-reports:
+An application that offers its own light, dark and auto control keeps
+that choice as application state, on a channel or in a store, and
+combines it with what the shell reports:
 
 ```ts
 const scheme = computed(() =>
@@ -135,7 +108,12 @@ const scheme = computed(() =>
 );
 ```
 
-The framework deliberately does not do this for you. Remembering a
-person's choice is application state, and where it is stored, whether
-that is a file, a database, or `localStorage` behind a shell request, is
-the application's decision.
+The framework does not store the choice for you, because where a
+preference lives (a file, a database, or storage behind a shell request)
+is the application's decision. [An appearance
+setting](/recipes/appearance-setting) builds the whole screen.
+
+## Next
+
+[Translating](/guide/translating) puts the application's words, numbers
+and dates in the person's language, and switches it while the app runs.

@@ -25,9 +25,9 @@ important the value is; it is whether it crosses a thread.
 <LiveExample id="state" height="300" />
 
 Two panels, no props between them. Pressing `+` sends a command to the
-basket and the summary is redrawn by the patch that comes back.
-Clicking a name writes a service, and the summary reads the same
-object.
+basket, and the summary is redrawn by the patch that comes back.
+Pressing a product's name writes a service, and the summary reads the
+same object.
 
 ## A service is a class the runtime hands out
 
@@ -35,23 +35,23 @@ Register it once, where the app is created, and inject it wherever it
 is wanted:
 
 ```ts
-renderRoot(AppRoot).useService(Highlight);
+renderRoot(AppRoot).useService(Selection);
 ```
 
 <<< @/src/examples/StateExample.tsx#service
 
-`internalState` is not tied to a component. It is a `BehaviorSubject`
-with a `.value` setter, so a service can hold one and a binding can
-read it directly, which is how the runtime's own services expose state.
+`internalState` is not tied to a component, so a service can hold one
+and a binding can read it directly. The runtime's own services expose
+state the same way.
 
 A component asks for the class and gets the instance:
 
 ```ts
-const highlight = ctx.inject(Highlight);
+const selection = ctx.inject(Selection);
 ```
 
 A class component uses the decorator form instead, which is the same
-registry: `@Inject(Highlight) highlight!: Highlight`.
+registry: `@Inject(Selection) selection!: Selection`.
 
 The runtime registers its own services the same way, so `ctx.inject`
 reaches overlays, focus, find, media, animation, the router, and
@@ -67,9 +67,9 @@ A service is right when all of these hold:
 - Losing it on a reload is correct rather than a bug.
 - Nothing outside the running UI is authoritative about it.
 
-Which selection is active, which overlay is open, which panel is
-expanded, a draft the reader has not committed: view state. Putting it
-in a service costs nothing and reads as an ordinary object.
+Which product is selected, which overlay is open, which panel is
+expanded, a draft the reader has not committed: that is view state, and
+a service holds it at no cost.
 
 A change to a service's own code does not survive a hot replacement
 either. The instance does, so the value it holds is kept, but its
@@ -85,10 +85,9 @@ value every key holds before anything has been sent.
 
 <<< @/src/examples/StateExample.tsx#contract
 
-The module holding it has no implementation in it, which is the point.
-Both threads import the token; only one of them imports the code
-behind it, so an app's api client, its repository and its domain
-models never reach the render worker.
+Both threads import the token, and only one imports the code behind
+it, so an app's api client and domain models never reach the render
+worker.
 
 ### The side that owns the data
 
@@ -104,9 +103,7 @@ is the entire seam:
 
 Above that line there is no framework import: plain classes and plain
 RxJS, testable with bare vitest. The framework defines the barrier and
-has no opinion at all about what is behind it. An api layer, a
-repository, a domain model and a view model is one arrangement; a
-single subject is another; nothing here can tell the difference.
+has no opinion about what is behind it.
 
 ### The side that reads it
 
@@ -116,10 +113,8 @@ forwards commands:
 
 <<< @/src/examples/StateExample.tsx#read
 
-Every view key is an `InputCell`, exactly like a prop. A component
-reads it, binds it, and cannot write it, and it makes no difference to
-the component whether the value came from a parent or from across a
-barrier. The class form is `@Channel(Basket) basket!: ChannelReplica<BasketView, BasketCommands>`.
+Every view key is an `InputCell`, exactly like an input. A component
+reads it, binds it and computes from it, and cannot write it. The class form is `@Channel(Basket) basket!: ChannelReplica<BasketView, BasketCommands>`.
 
 To change something, send a command:
 
@@ -168,40 +163,26 @@ that looks like it did would be lying about the thread model.
 
 ## Limits worth knowing before the first channel
 
-- **Only plain data crosses.** Primitives, arrays and plain objects. A
-  `Date`, a `Map`, a `Set` or a class instance compares by reference,
-  so it would report a change on every update and rebuild the subtree
-  bound to it forever. The first value of each key is checked and the
-  channel reports an error naming the key and the path inside it.
-  Flatten it in the layer that owns it. A `SharedArrayBuffer` is the
-  exception: it is shared memory, compared by identity, and crosses
-  without being copied.
-- **Declare keys finely.** A key holding a large array is re-diffed
-  whenever it changes. The differ trims a common prefix and suffix, so
-  an append or an edit in place stays small, while a re-sort degrades
-  to replacing the middle. Two keys that change for different reasons
-  are two keys.
-- **There is no undefined window, and no implied loading state.** The
-  token's initial value is what the screen draws until the first patch,
-  so a channel that is still loading says so in its own shape, with a
-  `status` key, rather than leaving the view to infer it from an
-  absence.
-- **A service is per runtime and per thread.** There is exactly one
-  instance, it is reachable only from components in that runtime, and
-  it goes away with the app. Nothing about it is shared with another
-  thread.
+- **A service is per runtime and per thread.** There is one instance,
+  only components in that runtime reach it, and it goes away with the
+  app.
 - **Channels are registered before the runtime starts.** Registering
-  one afterwards throws, and so does asking for a channel that was
-  never registered.
+  one afterwards throws, and so does asking for one that was never
+  registered.
+- **The token's initial value is the loading state.** The screen draws
+  it until the first patch, so a channel that is still loading says so
+  in its own shape, with a `status` key.
+- **Only plain data crosses, and keys should be fine-grained.** What
+  may cross, what it costs to diff a large key, and the rest of the
+  channel's limits are in [Channels and the
+  barrier](/structure/channels-and-the-barrier#only-plain-data-crosses).
 
 This page's example registers its channel with a `source`, so its data
-lives in the render worker beside the components, and everything above
-was measured in that configuration. The two-worker arrangement changes
-the registration line and nothing else in these files, which is a
-property of the API rather than something this page measured.
+lives in the render worker beside the components. The two-worker
+arrangement changes the registration line and nothing else in these
+files.
 
 ## Next
 
-[The action log](/tooling/the-action-log) records every command and
-every patch crossing a channel, which is the fastest way to see the
-round trip above as a timeline.
+[The component context](/guide/component-context) is the next Essentials page: everything a component body can ask the framework for, services and channels included. To watch the round trip above as
+a timeline, open [the action log](/tooling/the-action-log).

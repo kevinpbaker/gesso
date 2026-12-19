@@ -37,6 +37,9 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Using components', link: '/guide/using-components' },
         { text: 'Forms', link: '/guide/forms' },
         { text: 'State and services', link: '/guide/state-and-services' },
+        { text: 'The component context', link: '/guide/component-context' },
+        { text: 'Cells at scale', link: '/guide/cells-at-scale' },
+        { text: 'State for prototypes', link: '/guide/prototype-state' },
         { text: 'Light and dark', link: '/guide/appearance' },
         { text: 'Translating', link: '/guide/translating' },
         { text: 'Workers', link: '/guide/workers' },
@@ -139,7 +142,6 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       collapsed: true,
       items: [
         { text: 'Why Gesso', link: '/guide/why-gesso' },
-        { text: 'Is Gesso for your project?', link: '/guide/is-gesso-for-you' },
         { text: 'Built for AI agents', link: '/guide/built-for-agents' }
       ]
     }

@@ -54,53 +54,53 @@ describe('the docs rich text example', () => {
       // Each of these throws if two nodes carry the block's text, so
       // finding all four is the assertion that a block is one node.
       const blocks = [
-        ui.getByText('Rich text'),
-        ui.getByText(/A paragraph is one node/),
-        ui.getByText('What a run may change'),
-        ui.getByText(/Its family, size, weight/)
+        ui.getByText('Caring for your stoneware'),
+        ui.getByText(/Every piece is fired/),
+        ui.getByText('When something chips'),
+        ui.getByText(/A chip on a rim/)
       ];
       expect(blocks.every(node => node.type === UiNodeType.Text)).toBe(true);
       expect(blocks.every(node => node.properties.get('spans') !== undefined)).toBe(true);
       expect(blocks.every(node => node.properties.get('text') === undefined)).toBe(true);
-      // Six runs in the first paragraph, and still one node with no
+      // Five runs in the first paragraph, and still one node with no
       // children: a run is a shape of a paragraph, not a node in it.
-      expect((blocks[1].properties.get('spans') as readonly unknown[]).length).toBeGreaterThan(5);
+      expect((blocks[1].properties.get('spans') as readonly unknown[]).length).toBeGreaterThan(4);
       expect(blocks.every(node => node.firstChild === null)).toBe(true);
     });
 
     it('lays every paragraph out on more than one line, from its runs', () => {
       const ui = renderTest(createComponent(RichText, {}), { width: 620, height: 720 });
-      const body = ui.getByText(/A paragraph is one node/);
+      const body = ui.getByText(/Every piece is fired/);
       const box = ui.getLayout(body);
       expect(box.width).toBeGreaterThan(0);
-      // The body is long enough to wrap in a 520px card, and it wrapped
+      // The paragraph is long enough to wrap in a 520px card, and it wrapped
       // against the runs' own widths.
       expect(box.height).toBeGreaterThan(30);
     });
 
     it('is one selectable string per block, runs and all', () => {
       const ui = renderTest(createComponent(RichText, {}), { width: 620, height: 720 });
-      const body = ui.getByText(/A paragraph is one node/);
+      const body = ui.getByText(/Every piece is fired/);
       const text = selectableTextOf(body);
       expect(text).toBe(textContentOf(body));
       // The words either side of a run are in the same string as the
       // run, which is what lets a drag cross it.
-      expect(text).toContain('may be bold, or italic');
-      expect(text).toContain('or a link you can press');
+      expect(text).toContain('fired to cone 6, so it is safe');
+      expect(text).toContain('and our glaze guide shows each one');
     });
 
     it('is found by a search that crosses a run boundary', () => {
       const ui = renderTest(createComponent(RichText, {}), { width: 620, height: 720 });
-      // 'a link you can' spans the prose before the run, the run, and
+      // 'our glaze guide shows' spans the prose before the run, the run, and
       // the prose after it.
-      expect(ui.getByText(/a link you can press/)).toBeDefined();
+      expect(ui.getByText(/our glaze guide shows/)).toBeDefined();
     });
 
     it('reads as prose with links in it', () => {
       const ui = renderTest(createComponent(RichText, {}), { width: 620, height: 720 });
       const records = [...ui.semanticsTree().values()];
       const links = records.filter(record => record.role === 'link');
-      expect(links.map(record => record.label)).toEqual(['link', 'link', 'accessibility mirror']);
+      expect(links.map(record => record.label)).toEqual(['glaze guide', 'support', 'returns policy']);
       // The paragraph holding them is named by what it contains rather
       // than by a label, so its words are not read twice.
       const paragraphs = records.filter(record => record.role === 'paragraph');
@@ -111,11 +111,11 @@ describe('the docs rich text example', () => {
     it('reads the prose between two links as its own record, in order', () => {
       const ui = renderTest(createComponent(RichText, {}), { width: 620, height: 720 });
       const labels = [...ui.semanticsTree().values()]
-        .filter(record => record.parent !== null && record.role !== 'status')
+        .filter(record => record.parent !== null)
         .map(record => record.label);
-      const index = labels.indexOf('accessibility mirror');
+      const index = labels.indexOf('returns policy');
       expect(index).toBeGreaterThan(0);
-      expect(labels[index - 1]).toMatch(/find-in-page and to the $/);
+      expect(labels[index - 1]).toMatch(/replace the piece or refund it\. Read the $/);
     });
   });
 });

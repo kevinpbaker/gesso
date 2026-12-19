@@ -1,9 +1,11 @@
-import { BehaviorSubject, combineLatest, type Observable } from 'rxjs';
+import { BehaviorSubject, type Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-import { percent } from 'gesso-core';
-import { channel, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
-import { HOVER_CONTROL } from './interaction';
+import { percent, type UiChild } from 'gesso-core';
+import { Button } from 'gesso-components';
+import { channel, computed, Each, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+
+import { formatMoney, juniper, type Product } from './sample';
 
 // #region contract
 /** One line of the basket, already shaped for the screen. */
@@ -26,42 +28,33 @@ export interface BasketCommands {
 }
 
 /**
- * The barrier, declared once and imported by both sides.
- *
- * A token is a name, a shape and an initial value, and no
- * implementation at all, so the module holding it has nothing in it to
- * bundle. The initial value is what the screen shows before the first
- * patch, which is why a view key is never `undefined`.
+ * The barrier, declared once and imported by both sides: a name, a
+ * shape and an initial value, with no implementation. The initial
+ * value is what the screen shows before the first patch.
  */
 export const Basket = channel<BasketView, BasketCommands>('docs-basket', { lines: [], total: '$0.00' });
 // #endregion contract
 
-const CATALOGUE = [
-  { id: 'brush', name: 'Sable brush', price: 12 },
-  { id: 'primer', name: 'Gesso primer', price: 9 },
-  { id: 'panel', name: 'Birch panel', price: 24 }
-] as const;
+/** Three things from Juniper's shelf. */
+export const CATALOGUE: readonly Product[] = ['Speckled mug', 'Fog bowl', 'Moss planter'].map(name =>
+  juniper.products.find(product => product.name === name)!
+);
 
 // #region app
 /**
  * The application behind the channel: plain classes and plain RxJS,
  * with no framework import and nothing that knows a screen exists.
- *
- * Formatting `total` here rather than in the view is deliberate. The
- * layer holding the numbers is the last one with the whole value in
- * hand, and a string costs one small patch where a recomputed number
- * would cost the same patch plus a `map` on every binding that reads
- * it.
+ * It formats `total` because it is the layer with the numbers in hand.
  */
 export class BasketModel {
-  private readonly counts = new BehaviorSubject<Readonly<Record<string, number>>>({ brush: 1 });
+  private readonly counts = new BehaviorSubject<Readonly<Record<string, number>>>({ [CATALOGUE[0].id]: 1 });
 
   readonly lines: Observable<readonly BasketLine[]> = this.counts.pipe(
     map(counts => CATALOGUE.map(item => ({ id: item.id, name: item.name, quantity: counts[item.id] ?? 0 })))
   );
 
   readonly total: Observable<string> = this.counts.pipe(
-    map(counts => `$${CATALOGUE.reduce((sum, item) => sum + item.price * (counts[item.id] ?? 0), 0).toFixed(2)}`)
+    map(counts => formatMoney(CATALOGUE.reduce((sum, item) => sum + item.priceCents * (counts[item.id] ?? 0), 0)))
   );
 
   add(id: string): void {
@@ -77,11 +70,7 @@ export class BasketModel {
 // #endregion app
 
 // #region source
-/**
- * What the owning side supplies: one Observable per view key, one
- * handler per command. Registering it is the only place the two halves
- * of this file meet.
- */
+/** What the owning side supplies: one Observable per view key, one handler per command. */
 export function basketSource() {
   const basket = new BasketModel();
   return {
@@ -96,67 +85,49 @@ export function basketSource() {
 
 // #region service
 /**
- * Which line the reader is looking at.
- *
- * View state: it never leaves this thread, nothing outside the screen
- * cares about it, and it does not survive a reload. So it is a plain
- * class the runtime constructs once and hands to whoever injects it,
- * and `internalState` outside a component is only a `BehaviorSubject`
- * with a `.value` setter.
+ * Which product the reader is looking at. View state: it never leaves
+ * this thread and does not survive a reload, so it is a plain class the
+ * runtime constructs once and hands to whoever injects it.
  */
-export class Highlight {
-  readonly id = internalState<string | null>(null);
+export class Selection {
+  readonly productId = internalState<string | null>(null);
 }
 // #endregion service
 
 // #region send
 /**
- * One line, holding both kinds of state at once.
- *
- * The name button writes the service directly, because the value stays
- * here. The two step buttons send a command, because the quantity
- * belongs to whoever owns the basket.
+ * One line, holding both kinds of state. Its name writes the service,
+ * because the selection stays here. The steppers send a command,
+ * because the quantity belongs to whoever owns the basket.
  */
-function Line(inputs: Inputs<{ line: BasketLine }>, ctx: ComponentContext) {
+function Line(inputs: Inputs<{ line: BasketLine }>, ctx: ComponentContext): UiChild {
   const basket = ctx.channel(Basket);
-  const highlight = ctx.inject(Highlight);
-
-  const background = combineLatest([inputs.line, highlight.id]).pipe(
-    map(([line, id]) => (line.id === id ? 'controlBackground' : 'transparent'))
-  );
+  const selection = ctx.inject(Selection);
+  const line = inputs.line;
 
   return (
     <row gap={8} y="center">
-      <button
-        label={inputs.line.pipe(map(line => `Look at ${line.name}`))}
-        onClick={() => (highlight.id.value = inputs.line.value.id)}
-        flex={1}
-        // A list row, so its name starts at the left like the others rather than centring.
-        x="start"
-        padding={6}
-        borderRadius={6}
-        backgroundColor={background}
-        cursor="pointer"
-        modifiers={[HOVER_CONTROL]}>
-        <text text={inputs.line.pipe(map(line => line.name))} fontSize={13} color="text" />
-      </button>
-      <text
-        text={inputs.line.pipe(map(line => String(line.quantity)))}
-        fontSize={13}
-        color="textMuted"
-        width={18}
-        textAlign="center"
+      <Button
+        label={computed(() => line.value.name)}
+        variant={computed(() => (selection.productId.value === line.value.id ? 'tonal' : 'plain'))}
+        onClick={() => (selection.productId.value = line.value.id)}
       />
-      <Step
-        label={inputs.line.pipe(map(line => `One fewer ${line.name}`))}
-        glyph="−"
-        onPress={() => basket.send.remove(inputs.line.value.id)}
-      />
-      <Step
-        label={inputs.line.pipe(map(line => `One more ${line.name}`))}
-        glyph="+"
-        onPress={() => basket.send.add(inputs.line.value.id)}
-      />
+      <box flexGrow={1} />
+      <Button
+        label={computed(() => `One fewer ${line.value.name}`)}
+        size="small"
+        variant="outlined"
+        onClick={() => basket.send.remove(line.value.id)}>
+        <text text="−" textStyle="label" />
+      </Button>
+      <text text={computed(() => String(line.value.quantity))} textStyle="body" width={20} textAlign="center" />
+      <Button
+        label={computed(() => `One more ${line.value.name}`)}
+        size="small"
+        variant="outlined"
+        onClick={() => basket.send.add(line.value.id)}>
+        <text text="+" textStyle="label" />
+      </Button>
     </row>
   );
 }
@@ -164,79 +135,51 @@ function Line(inputs: Inputs<{ line: BasketLine }>, ctx: ComponentContext) {
 
 // #region read
 /**
- * The second screen. It reads the same two view keys and the same
- * service as the first, and knows where neither of them lives.
- *
- * `basket.view.total` is an `InputCell`, so it binds like any prop.
- * `items` is derived from `lines` and is therefore not stored
- * anywhere, and `looking` is one expression over a view key and a
- * service.
+ * The second panel. It reads the same view keys and the same service as
+ * the first, and knows where neither of them lives. A view key is an
+ * input cell, so it binds and computes like any input.
  */
-function Summary(_inputs: Inputs<{}>, ctx: ComponentContext) {
+function Summary(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
   const basket = ctx.channel(Basket);
-  const highlight = ctx.inject(Highlight);
-
-  const items = basket.view.lines.pipe(map(lines => lines.reduce((sum, line) => sum + line.quantity, 0)));
-  const looking = combineLatest([basket.view.lines, highlight.id]).pipe(
-    map(([lines, id]) => lines.find(line => line.id === id)?.name ?? 'nothing yet')
-  );
+  const selection = ctx.inject(Selection);
+  const items = computed(() => basket.view.lines.value.reduce((sum, line) => sum + line.quantity, 0));
+  const chosen = computed(() => CATALOGUE.find(product => product.id === selection.productId.value));
 
   return (
-    <column
-      gap={8}
-      width={170}
-      padding={14}
-      borderRadius={10}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="surface">
-      <text text="Summary" fontSize={13} fontWeight={600} color="text" />
-      <text text={basket.view.total} fontSize={22} fontWeight={600} color="text" />
-      <text text={items.pipe(map(count => `${count} in the basket`))} fontSize={12} color="textMuted" />
-      <text text={looking.pipe(map(name => `Looking at ${name}`))} fontSize={12} color="textMuted" />
+    <column gap={6} flexGrow={1} flexBasis={150} padding={14} borderRadius={10} backgroundColor="surfaceSunken">
+      <text text={basket.view.total} textStyle="headline" />
+      <text text={computed(() => `${items.value} in the basket`)} textStyle="bodySmall" color="textMuted" />
+      <text
+        text={computed(() =>
+          chosen.value === undefined
+            ? 'Choose a product to see its details.'
+            : `${chosen.value.name}: ${chosen.value.glaze} glaze, ${chosen.value.stock} in stock`
+        )}
+        textStyle="bodySmall"
+      />
     </column>
   );
 }
 // #endregion read
 
-/** A small square button, so a line reads as what it is. */
-function Step(inputs: Inputs<{ label: string; glyph: string; onPress: () => void }>, _ctx: ComponentContext) {
-  return (
-    <button
-      label={inputs.label}
-      onClick={() => inputs.onPress.value()}
-      width={26}
-      height={26}
-      x="center"
-      y="center"
-      borderRadius={6}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="background"
-      cursor="pointer"
-      modifiers={[HOVER_CONTROL]}>
-      <text text={inputs.glyph} fontSize={14} color="text" />
-    </button>
-  );
-}
-
 /** Two panels, one basket. Neither panel passes anything to the other. */
-export function StateScreen(_inputs: Inputs<{}>, ctx: ComponentContext) {
+export function StateScreen(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
   const basket = ctx.channel(Basket);
-  const lines = basket.view.lines.pipe(map(rows => rows.map(line => <Line key={line.id} line={line} />)));
 
   return (
-    <row gap={16} padding={20} y="start" width={percent(100)} height={percent(100)}>
+    <row gap={16} padding={16} y="start" flexWrap="wrap" width={percent(100)} height={percent(100)}>
       <column
-        gap={10}
-        flex={1}
-        padding={14}
+        gap={6}
+        flexGrow={2}
+        flexBasis={260}
+        padding={12}
         borderRadius={10}
         borderWidth={1}
-        borderColor="border"
+        borderColor="borderSubtle"
         backgroundColor="surface">
-        <text text="Basket" fontSize={13} fontWeight={600} color="text" />
-        {lines}
+        <Each of={basket.view.lines} by="id">
+          {line => <Line line={line} />}
+        </Each>
       </column>
       <Summary />
     </row>

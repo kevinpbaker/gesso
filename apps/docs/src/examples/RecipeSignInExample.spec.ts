@@ -2,11 +2,12 @@ import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createChannelRegistry, createComponent, RouterService, ServiceRegistry, ShellService } from 'gesso-framework';
+import { Button } from 'gesso-components';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
 import { Session, type SessionStatus, type SignedInUser } from './RecipeSignInAuth';
-import { AuthCallback, SignInButton } from './RecipeSignInExample';
+import { AccountPanel, AuthCallback, SignInButton } from './RecipeSignInExample';
 
 /** The session channel served by a stand-in for the application worker. */
 function sessionStandIn(urls: { popup: string; page: string } | null) {
@@ -101,6 +102,53 @@ describe('the sign-in recipe’s screens', () => {
     await vi.waitFor(() => expect(completed).toEqual([['abc', 'xyz']]));
     expect(navigate).toHaveBeenCalledWith('/', { replace: true });
     expect(ui.getByText('Signing you in…')).toBeDefined();
+    channels.dispose();
+  });
+
+  it('shows the account panel for each status, with who is signed in and never a token', async () => {
+    const { source } = sessionStandIn(null);
+    let signedOut = 0;
+    source.commands.signOut = () => void signedOut++;
+    const channels = createChannelRegistry([{ token: Session, source }]);
+    const signIn = createComponent(Button, { label: 'Sign in' });
+    const ui = renderTest(createComponent(AccountPanel, { signIn }), {
+      width: 340,
+      height: 220,
+      channels: channels.registry
+    });
+
+    await vi.waitFor(() => {
+      ui.frame();
+      expect(ui.getByRole('button', { name: 'Sign in' })).toBeDefined();
+    });
+
+    source.view.status.next('exchanging');
+    await vi.waitFor(() => {
+      ui.frame();
+      expect(ui.textOf()).toContain('Signing you in…');
+    });
+    expect(ui.queryByRole('button', { name: 'Sign in' })).toBeNull();
+
+    source.view.user.next({ name: 'Marisol Vega', email: 'marisol@juniper.example.com' });
+    source.view.status.next('signedIn');
+    await vi.waitFor(() => {
+      ui.frame();
+      expect(ui.textOf()).toContain('Marisol Vega');
+    });
+    expect(ui.textOf()).toContain('marisol@juniper.example.com');
+    expect(ui.textOf()).not.toContain('Signing you in…');
+
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Sign out' }));
+    await vi.waitFor(() => expect(signedOut).toBe(1));
+
+    source.view.user.next(null);
+    source.view.error.next('The sign-in was refused.');
+    source.view.status.next('failed');
+    await vi.waitFor(() => {
+      ui.frame();
+      expect(ui.textOf()).toContain('The sign-in was refused.');
+    });
+    expect(ui.getByRole('button', { name: 'Sign in' })).toBeDefined();
     channels.dispose();
   });
 });

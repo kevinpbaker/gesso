@@ -15,23 +15,24 @@ Both of those are addressed by widening what gets reported rather than
 by catching more. This page is what gets reported, from where, and what
 each kind costs the application that is still running.
 
-## The five sources
+## The six sources
 
-Every error the runtime reports carries one of five sources, because
+Every error the runtime reports carries one of six sources, because
 what threw matters less than what is now broken:
 
-| Source     | Where it came from                               | What it cost                                                                 |
-| ---------- | ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `listener` | One of your event handlers threw                 | Whatever the handler was for. The event still reached the rest of the tree.  |
-| `uncaught` | Nothing caught it, outside any message           | If it was a frame, that frame's work is gone and the surface can stay stale. |
-| `message`  | Handling a message from the shell                | That input or that resize was dropped. The app is otherwise intact.          |
-| `renderer` | The backend refused to draw                      | Nothing is painting. Layout and state are fine.                              |
-| `channel`  | A command or a view on the far side of a barrier | The view is intact; the data behind it stopped arriving.                     |
+| Source     | Where it came from                               | What it cost                                                                  |
+| ---------- | ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `listener` | One of your event handlers threw                 | Whatever the handler was for. The event still reached the rest of the tree.   |
+| `uncaught` | Nothing caught it, outside any message or frame  | Depends on what threw. A worker script that never loaded draws nothing.       |
+| `message`  | Handling a message from the shell                | That input or that resize was dropped. The app is otherwise intact.           |
+| `frame`    | A frame threw                                    | That frame was abandoned and the clock kept running; it may not be on screen. |
+| `renderer` | The backend refused to draw                      | Nothing is painting. Layout and state are fine.                               |
+| `channel`  | A command or a view on the far side of a barrier | The view is intact; the data behind it stopped arriving.                      |
 
 They reach the shell through `onError`, which both configurations take,
 and whose default implementation prints the source along with the
 message. That default is worth knowing about: an application with no
-devtools wired still says which of the five it was.
+devtools wired still says which of the six it was.
 
 ## In an event listener
 
@@ -54,9 +55,9 @@ The spec beside that file is what pins both halves:
 
 <<< @/src/examples/ErrorPathsExample.spec.ts#listener-spec
 
-## During a frame, and outside a message
+## During a message, a frame, and outside both
 
-The runtime is entered two ways, and there is a seam on each.
+The runtime is entered three ways, and each has its own seam.
 
 Anything that throws while the runtime is handling a message from the
 shell is caught there and reported as `message`. That covers an input,
@@ -64,20 +65,19 @@ a resize, and the very first build of the tree, which happens inside
 `init`: a root component whose `render` throws reports as `message`,
 because nothing was half-applied.
 
+A frame that throws is reported as `frame`. The scheduler catches it and
+keeps the clock running, so the application goes on drawing. The work
+that frame was doing is lost: the scheduler drained the dirty set before
+it ran, so nothing is left to redraw. After the first frame that throws,
+the runtime asks for one repaint, and only one, so a frame that throws
+every time is not drawn again at the display's rate. A subtree that keeps
+throwing stays stale until something dirties its nodes again.
+
 Everything else needs a listener rather than a `try`, so the render
 worker installs `error` and `unhandledrejection` on its own global
-scope and reports what they catch as `uncaught`. A frame the clock
-paced itself, a callback the animation driver ran, an `async` method on
-a service that rejected with nobody awaiting it: none of those has a
-message handler above them, and before those two listeners existed they
-reached nothing at all.
-
-A frame is the serious case whichever of the two labels it lands under,
-and the reason is in the scheduler. It drains the dirty set before
-running the frame, so the work that was in progress when the exception
-unwound it is gone. Nothing retries the frame and nothing isolates the
-subtree, so the surface can stay stale until something dirties those
-nodes again.
+scope and reports what they catch as `uncaught`. A callback the
+animation driver ran, or an `async` method on a service that rejected
+with nobody awaiting it, has no message handler or frame above it.
 
 ## In a service or a store
 
@@ -132,7 +132,7 @@ worth checking the worker's console for.
 ## Seeing them
 
 `gesso-devtools` mounts an error overlay over the application: the
-message, a sentence saying which of the five sources it came from and
+message, a sentence saying which of the six sources it came from and
 what that costs, the original source line with a caret under the column,
 and every stack frame mapped back through the source maps. The node is
 named as a path through your own components, `App > TrackScreen >

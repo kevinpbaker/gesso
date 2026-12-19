@@ -4,15 +4,12 @@ description: What a shipped Gesso application does with a failure the overlay wo
 
 # Reporting errors in production
 
-The [error overlay](/structure/errors-and-the-overlay) is a development
-tool, and [the plugin](/tooling/vite-plugin) wires it in only while the
-dev server is running. A production build contains no reference to
-`gesso-devtools` at all.
-
-That leaves a question a shipped application has to answer, and the
-answer is one function. `onError` is the whole of it, in both
-configurations. In a dev server the plugin calls the overlay as well as
-yours, so the same code runs in development and in production:
+A shipped application hears every failure the render worker reports in
+one place: the `onError` option of `createApp`. Send what it hears to your
+error service. The [error overlay](/structure/errors-and-the-overlay) is
+for development only, and in a dev server [the plugin](/tooling/vite-plugin)
+calls it as well as your reporter, so the same code runs in development
+and in production:
 
 ```ts
 createApp({
@@ -24,8 +21,11 @@ createApp({
 
 ## The shape
 
+The option is declared like this, and `RuntimeErrorSource` is exported from
+`gesso-framework`:
+
 ```ts
-type ErrorReporter = (message: string, stack: string | undefined, source: RuntimeErrorSource) => void;
+onError?: (message: string, stack: string | undefined, source: RuntimeErrorSource) => void;
 ```
 
 `stack` is a string and not an `Error`, because the failure happened on
@@ -37,19 +37,27 @@ for you, and the one browser copy that does surface at the parent
 arrives with no stack and no source.
 
 `source` is the useful field, because what threw matters less than what
-is now broken:
+is now broken. It is one of the
+[six sources](/reference/render-worker-protocol#the-six-error-sources):
 
-| `source`   | What is broken now                                               |
-| ---------- | ---------------------------------------------------------------- |
-| `listener` | One handler did not run. The event reached the rest of the tree. |
-| `message`  | One input, resize or the first build of the tree was dropped.    |
-| `uncaught` | A frame did not finish; the surface may show a stale picture.    |
-| `renderer` | Nothing is painting. Layout and state are intact.                |
-| `channel`  | The view is intact and the data behind it has stopped arriving.  |
+| `source`   | What is broken now                                                               |
+| ---------- | -------------------------------------------------------------------------------- |
+| `listener` | One handler did not run. The event reached the rest of the tree.                 |
+| `message`  | One input, resize or the first build of the tree was dropped.                    |
+| `frame`    | One frame was abandoned. The app is still drawing, but that change may not show. |
+| `uncaught` | Something no message drove threw, or a worker script never loaded.               |
+| `renderer` | Nothing is painting. Layout and state are intact.                                |
+| `channel`  | The view is intact and the data behind it has stopped arriving.                  |
 
 Treat `renderer` and `uncaught` as the two worth waking somebody for:
-they are where the person is looking at a picture that is no longer
-true. A `listener` report is a bug like any other.
+the first means the person sees a picture that is no longer true, and
+the second can mean a worker that never started. A `frame` that repeats
+every frame is a bug the person can see, so alert on its rate. A
+`listener` report is a bug like any other.
+
+To report from the render worker instead, for example to send the report
+with a `fetch` from there, `renderRoot(App).onError(error => ...)` hears
+the same errors, each as one object with `message`, `stack` and `source`.
 
 ## Give the frames somewhere to land
 
@@ -80,9 +88,10 @@ whatever you send reports to has to as well, or it will stop at the
 ## What a reporter should not do
 
 **Do not rethrow.** The runtime has already decided what a failure
-costs, and every one of the five sources is a place where it kept the
-application running deliberately. A reporter that throws turns a handler
-that did not run into an application that stopped.
+costs, and for most sources it kept the application running on purpose.
+`onError` is called from the shell's message handler, so a reporter that
+throws only adds a second error, on the main thread, that nothing
+reports.
 
 **Do not draw the overlay.** It is a development tool with a development
 tool's trades: it fetches source maps, keeps every distinct error of the

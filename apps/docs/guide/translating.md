@@ -1,5 +1,5 @@
 ---
-description: 'Translating an application: ICU messages in typed catalogs, a language that changes while the app runs, numbers and dates the way each language writes them, and the built-in components in the same language.'
+description: 'Translate an application: ICU messages in typed catalogs, a language that changes while the app runs, numbers and dates the way each language writes them, and the built-in components in the same language.'
 ---
 
 # Translating
@@ -7,55 +7,32 @@ description: 'Translating an application: ICU messages in typed catalogs, a lang
 An application's words live in catalogs, one per language, and the
 screen shows them in the person's language. The language can change
 while the app runs: every string on screen re-formats where it stands,
-and nothing remounts. Numbers, money and dates follow the language too,
-and so do the words the built-in components say on their own.
+and nothing remounts. Numbers, money, dates and the words the built-in
+components say follow the language too.
 
-Everything here runs on the render worker, beside the text it becomes.
+<LiveExample id="translating" height="300" />
+
+Switch the language. The title, the date, the plural and the total all
+change in one frame, on the nodes that were already there. Everything
+here runs on the render worker, beside the text it becomes.
 
 ## Catalogs
 
 A catalog maps message ids to [ICU MessageFormat](https://unicode-org.github.io/icu/userguide/format_parse/messages/)
-strings. The source catalog, usually English, declares every id:
+strings. The source catalog, usually English, declares every id, and
+every other language has the same ids:
 
-```ts
-// messages/en.ts
-import { defineMessages } from 'gesso-framework';
+<<< @/src/examples/TranslatingExample.tsx#catalogs
 
-export const en = defineMessages({
-  'cart.items': '{count, plural, =0 {Your cart is empty} one {# item} other {# items}}',
-  'cart.total': 'Total: {total, number, ::currency/CAD}',
-  'order.placed': 'Placed on {when, date, medium}',
-  greeting: 'Hello, {name}'
-});
-```
-
-`defineMessages` compiles each message as the module loads, so a
-broken message fails where it is written, not when a screen first
-shows it.
-
-Every other language has the same ids, and the source's type says so:
-
-```ts
-// messages/fr.ts
-import type { Translations } from 'gesso-framework';
-import type { en } from './en';
-
-export const fr = {
-  'cart.items': '{count, plural, =0 {Votre panier est vide} one {# article} other {# articles}}',
-  'cart.total': 'Total : {total, number, ::currency/CAD}',
-  'order.placed': 'Passée le {when, date, medium}',
-  greeting: 'Bonjour, {name}'
-} satisfies Translations<typeof en>;
-```
-
+`defineMessages` compiles each message as the module loads, so a broken
+message fails where it is written, not when a screen first shows it.
 An id added to the source and not yet translated is a type error in
-every language that lacks it. A language that is translated a piece at
-a time is typed `Partial<Translations<typeof en>>`, and its missing ids
-show the source.
+every language that lacks it, through `satisfies Translations<typeof en>`.
+A language translated a piece at a time is typed
+`Partial<Translations<typeof en>>`, and its missing ids show the source.
 
 Catalogs are plain ICU strings in plain objects, so translation tools
-that read and write ICU JSON (Crowdin, Lokalise, Phrase and others) can
-work with them directly.
+that read and write ICU JSON can work with them directly.
 
 ## What a message can say
 
@@ -84,53 +61,18 @@ formatted in UTC so it shows as the same day wherever the person is.
 
 ## Putting it on screen
 
-`createI18n` takes the catalogs, and the root provides the result to
-everything under it:
+`createI18n` takes the catalogs, the root provides the result with
+`provideI18n`, and a component below reads it with `i18nFrom(ctx)`:
 
-```tsx
-// app.render.worker.ts
-import { createI18n, provideI18n } from 'gesso-framework';
-import { en } from './messages/en';
-import { fr } from './messages/fr';
+<<< @/src/examples/TranslatingExample.tsx#summary
 
-const i18n = createI18n({
-  source: en,
-  locales: {
-    fr,
-    ar: () => import('./messages/ar').then(module => module.ar)
-  }
-});
-
-function App(_inputs: unknown, ctx: ComponentContext) {
-  return (
-    <column provide={[provideI18n(i18n)]} textDirection={i18n.direction}>
-      <Shop />
-    </column>
-  );
-}
-```
-
-A component reads it with `i18nFrom(ctx)`:
-
-```tsx
-function CartSummary(_inputs: unknown, ctx: ComponentContext) {
-  const t = i18nFrom(ctx);
-  const cart = ctx.channel(Cart);
-
-  return (
-    <column gap={4}>
-      <text text={t.message('cart.items', { count: cart.view.count })} />
-      <text text={t.message('cart.total', { total: cart.view.total })} />
-    </column>
-  );
-}
-```
-
-`message` returns a cell. Components run once, so a string that has
-to change is a cell the text is bound to. An argument given as a cell,
-such as a channel's view key, is followed, so the text re-formats as
-the count changes. The ids are typed from the source catalog, so a
-misspelled id is a type error.
+`message` returns a cell. Components run once, so a string that has to
+change is a cell the text is bound to. An argument given as a cell, such
+as a channel's view key, is followed, so the text re-formats when the
+count changes. Through `i18nFrom`, ids are plain strings and a missing
+one is reported at run time. Call `message` on the object `createI18n`
+returned and the ids are typed from the source catalog, so a misspelled
+id is a type error.
 
 The other formatters return cells too:
 
@@ -156,11 +98,8 @@ platform's `languagechange` event.
 
 ### Switching while the app runs
 
-```ts
-await i18n.setLocale('fr-CA');
-```
-
-The new language's catalogs load first, by `import()` where a loader
+`i18n.setLocale('fr-CA')`, as the picker above calls it, returns a
+promise. The new language's catalogs load first, by `import()` where a loader
 is given. The language on screen stays until they arrive, so nothing
 flashes in the source language on the way. Then every bound string
 re-formats in one frame. `i18n.loading` holds the language being
@@ -182,7 +121,7 @@ by the source language's rules, so a French screen still reads
 ## Right to left
 
 `i18n.direction` is `'ltr'` or `'rtl'` for the language on screen.
-Bound to the root's `textDirection`, as in the example above, it
+Bound to the root's `textDirection`, it
 mirrors the app when the language changes to Arabic or Hebrew. Text
 shaping and bidirectional order were already there (see
 [text in both directions](/layout/right-to-left#text-in-both-directions)).
@@ -219,9 +158,7 @@ A word that a component takes as an input, such as `Pagination`'s
 `label` or `Tour`'s `doneLabel`, is still yours to give, and what you
 give wins. `DatePicker` names its days and months in the language of
 the `I18n` it is placed under, unless its `locale` input says
-otherwise.
-
-Gesso ships the English catalog only.
+otherwise. Gesso ships the English catalog only.
 
 ## Messages from the data layer
 
@@ -261,3 +198,8 @@ export or a notification, `gesso-framework/worker` has
 - **Checked in node only.** The specs format en, en-CA, fr, fr-CA, ar,
   he and ru with node's ICU data. Browsers carry their own ICU, and a
   browser with less locale data can format some languages differently.
+
+## Next
+
+[Workers](/guide/workers) explains what runs on the render worker, where
+these strings are formatted, and what the main thread still does.

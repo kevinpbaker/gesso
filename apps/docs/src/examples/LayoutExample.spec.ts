@@ -7,19 +7,15 @@ import 'gesso-testing/matchers';
 
 import { Layout } from './LayoutExample';
 
-/** The three tiles inside the row, in document order. */
-function tiles(ui: Rendered): UiNode[] {
-  const found: UiNode[] = [];
-  const visit = (node: UiNode): void => {
-    if (node.type === UiNodeType.Box && node.getProperty('borderRadius') === 4) {
-      found.push(node);
+/** The three product cards on the shelf, in document order. */
+function cards(ui: Rendered): UiNode[] {
+  return ['Fog mug', 'Noodle bowl', 'Side plate'].map(name => {
+    const card = ui.getByText(name).parent;
+    if (card === null || card.type !== UiNodeType.Column) {
+      throw new Error(`${name} is not inside a card`);
     }
-    for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-      visit(child);
-    }
-  };
-  visit(ui.runtime.debugRoot());
-  return found;
+    return card;
+  });
 }
 
 /**
@@ -28,43 +24,41 @@ function tiles(ui: Rendered): UiNode[] {
  * reader can check against the picture.
  */
 describe('the docs layout example', () => {
-  it('packs the tiles at the start, one gap apart', () => {
-    const ui = renderTest(createComponent(Layout, {}), { width: 480, height: 260 });
-    const [first, second, third] = tiles(ui);
+  it('packs the cards at the start, one gap apart', () => {
+    const ui = renderTest(createComponent(Layout, {}), { width: 340, height: 260 });
+    const [first, second, third] = cards(ui);
 
-    expect(ui.getLayout(second!).x - ui.getLayout(first!).x).toBe(82); // 72 wide + 10 gap
-    expect(ui.getLayout(third!).x - ui.getLayout(second!).x).toBe(82);
+    expect(ui.getLayout(second!).x - ui.getLayout(first!).x).toBe(96); // 88 wide + 8 gap
+    expect(ui.getLayout(third!).x - ui.getLayout(second!).x).toBe(96);
   });
 
   it('stretches them to the row’s content height, because none of them chose one', () => {
-    const ui = renderTest(createComponent(Layout, {}), { width: 480, height: 260 });
+    const ui = renderTest(createComponent(Layout, {}), { width: 340, height: 260 });
 
-    // The row is 110 tall with 12 of padding on each side.
-    expect(tiles(ui).map(node => ui.getLayout(node).height)).toEqual([86, 86, 86]);
+    // The row is 120 tall with 10 of padding on each side.
+    expect(cards(ui).map(node => ui.getLayout(node).height)).toEqual([100, 100, 100]);
   });
 
-  it('centres them along the row when x is pressed', () => {
+  it('centres them along the row when x is center', () => {
     const ui = renderTest(createComponent(Layout, {}), { width: 480, height: 260 });
-    const [x] = ui.getAllByRole('button');
 
-    ui.fireEvent.click(x!); // start -> center
+    ui.fireEvent.click(ui.getAllByLabel('center')[0]!);
     ui.frame();
 
-    const [first, , third] = tiles(ui);
+    const [first, , third] = cards(ui);
     const leading = ui.getLayout(first!).x;
     const trailing = 480 - (ui.getLayout(third!).x + ui.getLayout(third!).width);
     expect(Math.abs(leading - trailing)).toBeLessThan(1);
   });
 
-  it('lets each tile fall back to its content height once y stops stretching', () => {
-    const ui = renderTest(createComponent(Layout, {}), { width: 480, height: 260 });
-    const y = ui.getAllByRole('button')[1];
+  it('lets each card fall back to its content height once y stops stretching', () => {
+    const ui = renderTest(createComponent(Layout, {}), { width: 340, height: 260 });
 
-    ui.fireEvent.click(y!); // stretch -> start
+    ui.fireEvent.click(ui.getAllByLabel('start')[1]!);
     ui.frame();
 
-    for (const height of tiles(ui).map(node => ui.getLayout(node).height)) {
-      expect(height).toBeLessThan(86);
+    for (const height of cards(ui).map(node => ui.getLayout(node).height)) {
+      expect(height).toBeLessThan(100);
     }
   });
 });

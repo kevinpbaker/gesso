@@ -1,5 +1,6 @@
+import { percent, type UiChild } from 'gesso-core';
 import { Button } from 'gesso-components';
-import { computed, RouterService, ShellService, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, RouterService, ShellService, Show, type ComponentContext, type Inputs } from 'gesso-framework';
 
 import { Session } from './RecipeSignInAuth';
 
@@ -56,3 +57,45 @@ export function AuthCallback(_inputs: Inputs<object>, ctx: ComponentContext) {
   return <text text="Signing you in…" textStyle="body" />;
 }
 // #endregion callback
+
+// #region panel
+/**
+ * The studio admin's account panel: what the screen shows for each
+ * status. It reads who is signed in and never a token. `signIn` is the
+ * button, `<SignInButton />` in an app.
+ */
+export function AccountPanel(inputs: Inputs<{ signIn: UiChild }>, ctx: ComponentContext): UiChild {
+  const session = ctx.channel(Session);
+  const { status, user, error } = session.view;
+  const signedOut = computed(() => status.value !== 'signedIn' && status.value !== 'exchanging');
+
+  return (
+    <column gap={12} padding={24} width={percent(100)} height={percent(100)} x="start">
+      <text text="Juniper studio admin" textStyle="title" />
+      <Show when={signedOut}>
+        {() => (
+          <column gap={12} x="start">
+            <text text="Sign in with your studio account to see orders and stock." textStyle="body" color="textMuted" />
+            <Show when={error}>
+              {() => <text text={computed(() => error.value ?? undefined)} textStyle="bodySmall" color="danger" />}
+            </Show>
+            {inputs.signIn}
+          </column>
+        )}
+      </Show>
+      <Show when={computed(() => status.value === 'exchanging')}>
+        {() => <text text="Signing you in…" textStyle="body" color="textMuted" />}
+      </Show>
+      <Show when={user}>
+        {() => (
+          <column gap={4} x="start">
+            <text text={computed(() => user.value?.name)} textStyle="bodyLarge" />
+            <text text={computed(() => user.value?.email)} textStyle="bodySmall" color="textMuted" />
+            <Button label="Sign out" variant="outlined" marginTop={8} onClick={() => session.send.signOut()} />
+          </column>
+        )}
+      </Show>
+    </column>
+  );
+}
+// #endregion panel

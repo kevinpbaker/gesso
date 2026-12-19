@@ -4,40 +4,40 @@ description: Wrapping, clamping and ellipsis; how a paragraph sizes its box; and
 
 # Text
 
-Text is the input to most layout decisions. A `<text>` element is not a
-rectangle with a string in it. It is measured, broken into lines, and
-sized by what it says, and the box around it is decided by that.
+A `<text>` element is measured, broken into lines, and sized by what it
+says, and the box around it is decided by that. Text is the input to
+most layout decisions, so knowing how a paragraph sizes its box explains
+most layout surprises.
 
-The card below is 420 px wide. Press the button to narrow it and watch
-which parts answer:
+Choose a width for the product card below and watch which parts answer:
 
-<LiveExample id="text" height="360" />
+<LiveExample id="text" height="380" />
 
 <<< @/src/examples/TextExample.tsx#card
 
-The body re-wraps and gets taller. The title, clamped to two lines, does
-not: it drops what will not fit and ends in an ellipsis. Both are the
-same element with different props.
+The description wraps again and gets taller. The title, clamped to two
+lines, does not: it drops what does not fit and ends in an ellipsis. The
+price and its stock note stay on one baseline. All three are the same
+element with different props.
 
 ## Styling
 
+Give text a role from the type scale, and a colour from the theme:
+
 ```tsx
-<text
-  text="Ready"
-  fontSize={16}
-  fontWeight={600}
-  fontFamily="Inter, system-ui"
-  color="text"
-  textAlign="center"
-  lineHeight={1.4}
-  letterSpacing={0.2}
-/>
+<text text="Serving bowl" textStyle="title" />
+<text text="12 in stock" textStyle="bodySmall" color="textMuted" />
 ```
 
-`color` takes a theme token as readily as a value, which is why nothing
-in these examples names a hex code. Text that sets neither size nor
-colour inherits both from the type scale in the environment. See
-[light and dark](/guide/appearance) for what provides that.
+The roles are `headline`, `title`, `bodyLarge`, `body`, `bodySmall` and
+`label`. A role sets the size, the weight, the line height and the
+tracking together, so the screen stays on one scale. Text that names no
+role or colour inherits both from the environment, which is why
+[light and dark](/guide/appearance) can change every string at once.
+
+When one line must differ from its role, the individual props override
+it: `fontSize`, `fontWeight`, `fontFamily`, `lineHeight`,
+`letterSpacing`, `textAlign` and `color`.
 
 ## Wrapping, clamping, ellipsis
 
@@ -80,22 +80,20 @@ they explain most surprises:
   much", text takes what it needs, and content that does not fit
   overflows exactly as it would in a browser.
 
-Flex sizing then runs twice around this: items are measured at their
-max-content width to resolve the main axis, and any item whose width
-changed is measured again at the width it ended up with. That second
-pass is what makes a wrapped paragraph's height right instead of
-approximately right.
+Flex sizing measures each item at its max-content width, then measures
+again any item whose width changed. That second pass is what makes a
+wrapped paragraph's height right.
 
 ## Baseline alignment
 
 `y="baseline"` on a row puts its children on a shared text baseline
 rather than on their box edges or centres, which is the only way a
-22-pixel number and a 12-pixel label look like they belong on one line:
+24-pixel price and a 12-pixel note look like they belong on one line:
 
 ```tsx
 <row gap={8} y="baseline">
-  <text text="1,284" fontSize={22} fontWeight={600} />
-  <text text="words measured" fontSize={12} color="textMuted" />
+  <text text="$64.00" textStyle="headline" />
+  <text text="12 in stock" textStyle="bodySmall" color="textMuted" />
 </row>
 ```
 
@@ -106,8 +104,7 @@ sit in a baseline-aligned row without falling out of it.
 ## One measurer
 
 Layout, both renderers and the editing caret all break lines through the
-same `layoutParagraph`. That is a correctness property rather than an
-implementation note: a line cannot wrap in one place for layout and
+same `layoutParagraph`, so a line cannot wrap in one place for layout and
 another for paint, and a caret cannot land between two characters that
 the renderer drew somewhere else.
 
@@ -118,8 +115,9 @@ paragraphs on every keystroke is doing real work, and the frame profiler
 will say so.
 
 Text you can _edit_, with a caret, a selection and composition from an
-IME, is a different subject from text you lay out, and lives in
-`EditableText` and the `TextInput` component rather than in these props.
+IME, is a different subject: see [text editing and
+IME](/interaction/text-editing-and-ime) and the
+[`TextInput`](/components/text-input) component.
 
 ## Language
 
@@ -170,7 +168,7 @@ it, and the engines that do have it then agree with the font.
 
 A person who has set their browser's text size larger than the usual 16
 gets every size in the application drawn that much larger: at 20, a
-`fontSize={14}` label is drawn at 17.5, its line height and letter
+14-pixel label is drawn at 17.5, its line height and letter
 spacing with it, and so is every run of a paragraph. The shell reads
 the setting when the application starts and again whenever the window
 comes back to the front, and the tree is laid out at the new size, as a
@@ -186,5 +184,5 @@ holds its subtree at 1. An application that wants none of it passes
 
 ## Next
 
-[Light and dark](/guide/appearance) is where the type scale and the
-colours these examples inherit actually come from.
+[Rich text](/guide/rich-text) puts bold, italic, code and links inside one
+paragraph, which these props cannot do alone.

@@ -19,7 +19,10 @@ order, gives it a semantics record and clips it to its scroll
 container. The main thread owns the element: it makes the element and
 puts it over the box on every frame.
 
-Try it in the playground: **Examples, DOM islands**.
+The live examples on this site cannot show one, because an island needs
+the shell to register it and their shell registers none. Try it in the
+playground instead: **Examples, DOM islands** has a sign-in form a
+password manager fills.
 
 ## A native field
 
@@ -160,10 +163,9 @@ Limits:
 
 ## The lag while it moves
 
-The element is one frame behind its box while the box moves. The
-canvas reaches the screen from the render worker. The element reaches
-the screen from the main thread, which applies the placement on its
-next frame. These two paths do not synchronize.
+The element is one frame behind its box while the box moves, because
+the canvas reaches the screen from the render worker and the element
+from the main thread, and the two paths do not synchronize.
 
 Measured in headless Chrome with `pnpm check:islands`, which CI runs on every push:
 
@@ -172,23 +174,20 @@ Measured in headless Chrome with `pnpm check:islands`, which CI runs on every pu
 | 20 px every 16 ms | 6 px             | 6 px median, 8 px worst   |
 | 80 px every 16 ms | 26 px            | 25 px median, 31 px worst |
 
-In each case the element is 1.0 frame behind. When the box stops, the
-element is exactly over it on the next frame. A browser that composites
-on a real display can show a different number.
+In each case the element is 1.0 frame behind, and exactly over its box
+on the frame after it stops. A real display can show a different
+number.
 
 Two things reduce the lag:
 
-- **Placements leave before paint.** The runtime sends them after
-  layout and before it draws, so they reach the main thread as early in
-  the frame as possible.
+- **Placements leave before paint**, so they reach the main thread as
+  early in the frame as possible.
 - **Stand-ins.** With `standIn: 'moving'`, the shell hides the element
   while its box moves, and the canvas draws the island's children in
   its place. The element comes back on the first still frame.
-  `standIn: 'unfocused'` also hides the element when it does not have
-  the focus. `NativeInput` uses `unfocused`. Only the field that you
-  type in shows its DOM text, and the canvas draws every other field in
-  the same font. While a form scrolls, no field moves away from its
-  frame.
+  `standIn: 'unfocused'` also hides it without focus. `NativeInput`
+  uses `unfocused`, so only the field you type in shows its DOM text,
+  and no field drifts from its frame while a form scrolls.
 
 For an element that the canvas cannot draw (a map, a video call), the
 lag stays. Keep such islands out of fast-scrolling content if you can.
@@ -218,3 +217,8 @@ lag stays. Keep such islands out of fast-scrolling content if you can.
   (a whole form from another vendor) gets the focus as one stop.
 - The size of the island comes from the layout, not from the element.
   An element that needs to size itself is not supported yet.
+
+## Next
+
+[Testing](/guide/testing) mounts a component with no browser and queries
+it by role and name, as an assistive technology does.

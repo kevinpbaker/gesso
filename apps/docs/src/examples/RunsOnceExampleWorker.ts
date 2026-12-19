@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { RunsOnce } from './RunsOnceExample';
+import { StockCheck } from './RunsOnceExample';
 
 /** The render worker behind `<LiveExample id="runsonce" />`. */
-renderRoot(exampleRoot(createComponent(RunsOnce, {})));
+renderRoot(exampleRoot(createComponent(StockCheck, {})));

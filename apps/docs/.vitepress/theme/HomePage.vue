@@ -29,8 +29,7 @@
  *
  * The prose here is the pitch and stops there. The conformance figures,
  * the framework comparison and the list of what has not been proven
- * live on `/guide/why-gesso` and `/guide/is-gesso-for-you`, which this
- * page links to.
+ * live on `/guide/why-gesso`, which this page links to.
  */
 import { defineClientComponent } from 'vitepress';
 
@@ -347,8 +346,8 @@ const HeroBlockButton = defineClientComponent(() => import('./HeroBlockButton.vu
         </div>
       </div>
       <div class="fit-links">
-        <a class="card-link" href="/guide/is-gesso-for-you">Is Gesso for your project?</a>
-        <a class="card-link" href="/guide/why-gesso">How it compares</a>
+        <a class="card-link" href="/guide/why-gesso#who-it-is-for">Is Gesso for your project?</a>
+        <a class="card-link" href="/guide/why-gesso#how-it-compares">How it compares</a>
       </div>
     </section>
 
@@ -423,7 +422,7 @@ const HeroBlockButton = defineClientComponent(() => import('./HeroBlockButton.vu
         <div>
           <p class="colophon-head">Decide</p>
           <a href="/guide/why-gesso">How it compares</a>
-          <a href="/guide/is-gesso-for-you">Is Gesso for you?</a>
+          <a href="/guide/why-gesso#who-it-is-for">Is Gesso for you?</a>
           <a href="/reference/api">API index</a>
         </div>
       </div>

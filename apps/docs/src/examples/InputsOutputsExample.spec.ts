@@ -5,115 +5,77 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { List, Row } from './InputsOutputsExample';
+import { ProductRow, SHELF, Shelf } from './InputsOutputsExample';
+import type { Product } from './sample';
 
-const SIZE = { width: 320, height: 200 };
-
-/** The centre of a node, which is where a pointer has to be to hover it. */
-function centreOf(ui: ReturnType<typeof renderTest>, name: string): { x: number; y: number } {
-  const box = ui.getLayout(ui.getByRole('button', { name }));
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
+const SIZE = { width: 360, height: 320 };
+const [MUG, BOWL] = SHELF;
 
 /**
- * The page's four claims, one test each.
- *
- * An input is a cell fed from whatever the parent passed, so a value
- * and an Observable are the same thing to the component; an optional
- * input takes a default that keeps following its source; an output is
- * fired with `emit` and reaches the parent's handler, or nobody when
- * the parent passed nothing; and `into(subject)` turns an output into
- * a stream a parent can merge.
+ * The page's claims, one test each: an input follows the Observable a
+ * parent passed, an optional input holds its default until its source
+ * speaks, `emit` reaches the parent's handler or nobody, and
+ * `into(subject)` turns many rows' outputs into one stream.
  */
 describe('the docs inputs and outputs example', () => {
   it('follows the Observable the parent passed, rather than reading it once', () => {
-    const title = new BehaviorSubject('Alpha');
-    const ui = renderTest(createComponent(Row, { title, onPick: () => {} }), SIZE);
+    const product = new BehaviorSubject<Product>(MUG);
+    const ui = renderTest(createComponent(ProductRow, { product, onAdd: () => {} }), SIZE);
 
-    expect(ui.getByText('Alpha')).toBeDefined();
+    expect(ui.getByText('Speckled mug')).toBeDefined();
 
-    title.next('Beta');
+    product.next(BOWL);
     ui.frame();
 
-    // The body ran once, at mount. What changed is the cell behind the
-    // binding, which is the whole of what a parent passing an
-    // Observable buys.
-    expect(ui.getByText('Beta')).toBeDefined();
-    expect(ui.queryByText('Alpha')).toBeNull();
+    expect(ui.getByText('Fog bowl')).toBeDefined();
+    expect(ui.queryByText('Speckled mug')).toBeNull();
   });
 
   it('holds the default for an optional input, and gives it up when the source speaks', () => {
-    const emphasis = new BehaviorSubject<'normal' | 'strong' | undefined>(undefined);
-    const ui = renderTest(createComponent(Row, { title: 'Alpha', emphasis, onPick: () => {} }), SIZE);
+    const inBasket = new BehaviorSubject<number | undefined>(undefined);
+    const ui = renderTest(createComponent(ProductRow, { product: MUG, inBasket, onAdd: () => {} }), SIZE);
 
-    // `input(inputs.emphasis, 'normal')`: undefined is not a value the
-    // derivation ever sees, so the first frame draws the default.
-    expect(ui.getByText('Alpha').getProperty('fontWeight')).toBe(400);
+    expect(ui.getByText('$32.00')).toBeDefined();
 
-    emphasis.next('strong');
+    inBasket.next(2);
     ui.frame();
 
-    // The default kept following the source rather than replacing it.
-    expect(ui.getByText('Alpha').getProperty('fontWeight')).toBe(700);
+    expect(ui.getByText('$32.00 · 2 in basket')).toBeDefined();
   });
 
-  it('reaches the parent’s handlers with emit', () => {
-    const picked: string[] = [];
-    let hovers = 0;
+  it('reaches the parent’s handler with emit', () => {
+    const added: string[] = [];
     const ui = renderTest(
-      createComponent(Row, {
-        title: 'Alpha',
-        onPick: (title: string) => picked.push(title),
-        onHover: () => (hovers += 1)
-      }),
+      createComponent(ProductRow, { product: MUG, onAdd: product => added.push(product.name) }),
       SIZE
     );
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Alpha' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Add Speckled mug' }));
     ui.frame();
 
-    // `emit(inputs.title.value)`: the handler is called with the value
-    // the cell holds now, which is what a `.value` read in a handler is
-    // for.
-    expect(picked).toEqual(['Alpha']);
-
-    const centre = centreOf(ui, 'Alpha');
-    ui.fireEvent.pointerMove(centre.x, centre.y);
-    ui.frame();
-
-    expect(hovers).toBe(1);
+    expect(added).toEqual(['Speckled mug']);
   });
 
   it('emits into nobody when the parent passed no handler', () => {
-    const ui = renderTest(createComponent(Row, { title: 'Alpha', onPick: () => {} }), SIZE);
-    const centre = centreOf(ui, 'Alpha');
+    const ui = renderTest(createComponent(ProductRow, { product: MUG } as never), SIZE);
 
-    // `onHover` was not passed, and the component fires it anyway. The
-    // page says that is fine, so the test is that nothing throws and
-    // the row is still there afterwards.
     expect(() => {
-      ui.fireEvent.pointerMove(centre.x, centre.y);
+      ui.fireEvent.click(ui.getByRole('button', { name: 'Add Speckled mug' }));
       ui.frame();
     }).not.toThrow();
-    expect(ui.getByText('Alpha')).toBeDefined();
   });
 
-  it('lets a parent merge many rows’ outputs into one stream', () => {
-    const ui = renderTest(createComponent(List, {}), SIZE);
+  it('gathers every row’s output into one stream for the parent', () => {
+    const ui = renderTest(createComponent(Shelf, {}), SIZE);
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Beta' }));
+    expect(ui.getByText('Your basket is empty')).toBeDefined();
+
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Add Speckled mug' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Add Speckled mug' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Add Fog bowl' }));
     ui.frame();
 
-    // `into(picked)` on three rows, one Subject, one caption: the
-    // parent hears which row it was without holding a handler per row.
-    expect(ui.getByText('picked Beta')).toBeDefined();
-
-    const centre = centreOf(ui, 'Gamma');
-    ui.fireEvent.pointerMove(centre.x, centre.y);
-    ui.frame();
-
-    // The second output, merged into the same stream, so the caption
-    // is the last thing that happened rather than the last pick.
-    expect(ui.getByText('hovering')).toBeDefined();
+    expect(ui.getByText('3 items · $106.00')).toBeDefined();
+    expect(ui.getByText('$32.00 · 2 in basket')).toBeDefined();
   });
 });

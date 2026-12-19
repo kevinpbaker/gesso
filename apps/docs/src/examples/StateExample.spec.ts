@@ -4,12 +4,12 @@ import { createChannelRegistry, createComponent, ServiceRegistry } from 'gesso-f
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Basket, basketSource, Highlight, StateScreen } from './StateExample';
+import { Basket, basketSource, Selection, StateScreen } from './StateExample';
 
 /** Mounts the example with its service registered and its channel attached. */
 function mount(): { ui: Rendered; dispose: () => void } {
   const services = new ServiceRegistry();
-  services.register(Highlight);
+  services.register(Selection);
   const channels = createChannelRegistry([{ token: Basket, source: basketSource() }]);
   const ui = renderTest(createComponent(StateScreen, {}), {
     width: 640,
@@ -37,27 +37,27 @@ describe('the docs state example', () => {
     expect(ui.getByText('$0.00')).toBeDefined();
 
     // The basket's own first emission, as patches.
-    await ui.findByText('$12.00');
+    await ui.findByText('$32.00');
 
     dispose();
   });
 
   it('lets a command in one panel redraw the other', async () => {
     const { ui, dispose } = mount();
-    await ui.findByText('$12.00');
+    await ui.findByText('$32.00');
 
-    ui.fireEvent.click(ui.getByLabel('One more Birch panel'));
+    ui.fireEvent.click(ui.getByLabel('One more Moss planter'));
     ui.frame();
 
     // A command is fire and forget, not a write: nothing can have
     // changed in the same turn, because the message has not been
     // delivered yet.
-    expect(ui.queryByText('$36.00')).toBeNull();
-    expect(ui.getByText('$12.00')).toBeDefined();
+    expect(ui.queryByText('$80.00')).toBeNull();
+    expect(ui.getByText('$32.00')).toBeDefined();
 
     // The round trip: the command reaches the basket, the basket's new
     // total is diffed, and the patch redraws a panel that sent nothing.
-    await ui.findByText('$36.00');
+    await ui.findByText('$80.00');
     expect(ui.getByText('2 in the basket')).toBeDefined();
 
     dispose();
@@ -65,14 +65,14 @@ describe('the docs state example', () => {
 
   it('shares view state between the panels through the service, with no patch', async () => {
     const { ui, dispose } = mount();
-    await ui.findByText('$12.00');
+    await ui.findByText('$32.00');
 
-    ui.fireEvent.click(ui.getByLabel('Look at Birch panel'));
+    ui.fireEvent.click(ui.getByLabel('Fog bowl'));
     ui.frame();
 
     // One frame, no await: a service write crosses nothing, so the
     // second panel has it as soon as the frame that follows the click.
-    expect(ui.getByText('Looking at Birch panel')).toBeDefined();
+    expect(ui.getByText(/^Fog bowl: Fog glaze, \d+ in stock$/)).toBeDefined();
 
     dispose();
   });

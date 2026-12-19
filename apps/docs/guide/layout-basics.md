@@ -1,14 +1,22 @@
 ---
-description: Rows, columns and boxes; the two alignment props; typed lengths; and the sizing rules that decide who grows.
+description: Lay out rows, columns and boxes, place children with x and y, size them with typed lengths, and decide who grows.
 ---
 
 # Layout basics
 
-Gesso's layout borrows CSS's model and most of CSS's names, so a box
-that would be 240 px wide in a browser is 240 px wide here, and the
-engine is checked against Chrome on a few hundred generated fixtures. What is
-different is that the names are typed, and there is no cascade: a
-property is set on an element, and that is where it comes from.
+Gesso's layout uses CSS's model and most of CSS's names, so a box that
+is 240 px wide in a browser is 240 px wide here. The engine is checked
+against Chrome on <!-- proof:layout-cases -->280<!-- /proof --> generated
+cases. The difference is
+that the names are typed and there is no cascade: a property comes from
+the element it is set on.
+
+<LiveExample id="layout" height="280" />
+
+Choose a value for `x` and `y`. `x` places the three cards along the
+row, and `y` places them across it.
+
+<<< @/src/examples/LayoutExample.tsx#row
 
 ## Three containers
 
@@ -19,8 +27,6 @@ property is set on an element, and that is where it comes from.
 | `<box>`    | Stacked on top of each other, aligned within the box |
 
 `<box>` is also the plain rectangle: a background, a border and a size.
-The same element is exported as `Stack` for when layering is what you
-mean.
 
 ## `x` and `y` place everything
 
@@ -29,118 +35,80 @@ per-child overrides:
 
 - **`x`** places children horizontally.
 - **`y`** places children vertically.
-- **`selfX` / `selfY`** let one child override its parent on that axis.
+- **`selfX`** and **`selfY`** let one child override its parent on that
+  axis.
 
-They are named for the screen rather than for the axis, so they mean the
-same thing on a row as on a column. On a `row`, `x` distributes along
-the main axis (`start`, `center`, `end`, `space-between`, and the rest)
-and `y` places across it. On a `column` they swap roles without swapping
-names.
+They are named for the screen, not for the axis, so they mean the same
+thing on a row and on a column. On a `row`, `x` places along the main
+axis (`start`, `center`, `end`, `space-between` and the rest), and `y`
+places across it. On a `column`, they swap roles and keep their names.
 
-Press either button. `x` walks the distributions, `y` walks the
-cross-axis values:
-
-<LiveExample id="layout" height="260" />
-
-<<< @/src/examples/LayoutExample.tsx#row
-
-**The cross axis defaults to `stretch`**, matching CSS. Stretch gives a
+**The cross axis defaults to `stretch`**, as in CSS. Stretch gives a
 child the container's cross size _only when the child has not chosen
-one_: the tiles above have no `height`, so they fill the row, and the
-moment one takes a `height` it keeps it under every value of `y`. This
-is the single most common surprise in the model, which is why the
-example is built to show it.
+one_. The cards above have no `height`, so they fill the row. Give one a
+`height` and it keeps that height under every value of `y`. This is the
+most common surprise in the model.
 
 ## Lengths are values, not strings
 
-A number is pixels. Anything else is a tagged value you import:
+A number is pixels. Anything else is a tagged value that you import:
 
 ```tsx
 import { auto, percent } from 'gesso-core';
 
-<box width={240} />            // 240 px
-<box width={percent(50)} />    // half the parent's content box
+<box width={240} />              // 240 px
+<box width={percent(50)} />      // half the parent's content box
 <box width={percent(100, 32)} /> // the parent's content box plus 32, CSS's calc(100% + 32px)
-<box width={auto} />           // sized by content
+<box width={auto} />             // sized by its content
 ```
 
-There is no `"50%"`. A string where a length belongs throws at layout
-and names the property, because the alternative is a hot path that
-parses strings on every measure. The one exception is `'auto'`, which
-is the same as the `auto` constant. Percentages resolve against the
-parent's definite content box, and behave as `auto` when it has none.
-`percent(value, offset)` adds `offset` pixels once the percentage is
-resolved, which covers the `calc()` a layout most often needs: an
-element that overhangs its parent by a fixed amount.
+There is no `"50%"`. A string where a length belongs throws at layout and
+names the property, because parsing strings on every measure is slow.
+The one exception is `'auto'`, which is the same as the `auto` constant.
+A percentage resolves against the parent's definite content box, and
+acts as `auto` when there is none.
 
 ## Space
 
-`gap` between children, `padding` inside a container, `margin` outside a
-child, all in pixels. Both `padding` and `margin` come with an axis and
-four sides:
-
-```tsx
-<column gap={12} paddingX={24} paddingY={16}>
-```
-
-`paddingX` is the left and right of the box, `paddingY` the top and
-bottom, and `marginX` and `marginY` are the same outside it. Nearly
-every box is padded more on one axis than the other, so those two are
-the pair to reach for; `padding` on its own is for the box that really
-is padded equally.
-
-The four sides are still there for the inset that is genuinely on one
-edge, and the most specific value wins: a side beats its axis, and an
-axis beats the shorthand. So
+`gap` goes between children, `padding` inside a container and `margin`
+outside a child, all in pixels. `paddingX` and `paddingY` set one axis,
+and the four sides set one edge. The most specific value wins:
 
 ```tsx
 <row padding={8} paddingX={16} paddingLeft={0}>
 ```
 
-is nothing on the left, sixteen on the right, and eight top and bottom.
-What has gone is the pair: `paddingLeft={24} paddingRight={24}` says
-one thing twice, and `paddingX={24}` is that thing.
+That is nothing on the left, 16 on the right, and 8 at the top and
+bottom. For one horizontal edge, prefer `paddingStart` and `paddingEnd`,
+which follow the reading direction; see [right to
+left](/layout/right-to-left). `margin` takes `auto`, which pushes one
+child to the far end of a row.
 
-`padding` is a number and nothing else. It does not take a tuple or an
-object, deliberately.
-
-For a single horizontal edge, reach for `paddingStart` and `paddingEnd`
-rather than `paddingLeft` and `paddingRight`. They name the edge the
-reading starts and ends at, so an indent stays an indent when the
-application runs right to left, and they resolve between the axis and
-the physical sides. See [right to left](/layout/right-to-left).
-
-A row and a column can also space their axes apart independently with
-`rowGap` and `columnGap`. `margin` takes `auto` on either axis, which is
-still the shortest way to push one child to the far end of a row.
-
-The numbers themselves belong in a theme rather than in the markup.
-`theme.spacing` is an eight step scale on the same names as the shape
-scale, so a screen written from it reads `paddingX={theme.spacing.large}`
-and a compact density shrinks every box on the page at once. See
-[themes and the environment](/appearance/themes-and-the-environment).
+The numbers belong in a theme, not in the markup: `theme.spacing` is a
+scale, so a compact density shrinks every box at once. See [themes and
+the environment](/appearance/themes-and-the-environment).
 
 ## Who grows
 
 Sizing follows flexbox, including the parts people forget:
 
-- `flexGrow` takes a share of the space left over; `flexShrink` gives
-  back a share of the overflow; `flex={1}` is the usual shorthand for
-  both.
-- **A flex item never shrinks below its content.** An item's automatic
+- `flexGrow` takes a share of the space left over, `flexShrink` gives
+  back a share of the overflow, and `flex={1}` sets both.
+- **A flex item does not shrink below its content.** Its automatic
   minimum is the smaller of its declared size and its min-content size,
-  which is the longest word or the widest summed row. That is what stops
-  a column of cards being crushed to nothing by a tall sibling. Set
-  `minWidth`/`minHeight` explicitly to overrule it; scroll containers
-  and clipped text have no automatic minimum by design.
-- Space a clamped item cannot take is redistributed to the others,
-  rather than being lost.
+  which is the longest word or the widest row. Set `minWidth` or
+  `minHeight` to overrule it. Scroll containers and clipped text have no
+  automatic minimum.
+- Space that a clamped item cannot take goes to the others, and is not
+  lost.
+
+[Flex in full](/layout/flex) has the rest of the model.
 
 ## When a box is the wrong size
 
-Ask the engine rather than guessing. Every runtime can explain any
-node's size: the rule that fixed each axis, the constraints it was
-given, and the ancestor a change would be laid out from.
+Ask the engine. Every runtime can explain any node's size: the rule that
+fixed each axis, the constraints it was given, and the ancestor that a
+change would be laid out from.
 
 ```ts
 formatExplanation(runtime.explain(node));
@@ -148,11 +116,9 @@ formatExplanation(runtime.explain(node));
 //  a scroll container or clipped text has none"
 ```
 
-The same explanation is what `gesso-testing`'s `toHaveBox` prints when
-an assertion misses, so a failing layout test tells you why rather than
-only what.
+[Asking the engine why](/layout/explain) shows how to read the answer.
 
 ## Next
 
-[Text](/guide/text) is the other half of layout: wrapping, clamping, and
-what a paragraph does to the box around it.
+[Inputs and outputs](/guide/inputs-and-outputs) starts the Essentials:
+how a component takes values from its parent and sends events back.

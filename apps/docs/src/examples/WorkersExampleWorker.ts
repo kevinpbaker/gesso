@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { ShellNeeds } from './WorkersExample';
+import { ReplyComposer } from './WorkersExample';
 
 /**
  * The render worker behind `<LiveExample id="workers" />`.
@@ -9,4 +9,4 @@ import { ShellNeeds } from './WorkersExample';
  * the root, and hand it to `renderRoot`. The page around it is the
  * shell.
  */
-renderRoot(exampleRoot(createComponent(ShellNeeds, {})));
+renderRoot(exampleRoot(createComponent(ReplyComposer, {})));

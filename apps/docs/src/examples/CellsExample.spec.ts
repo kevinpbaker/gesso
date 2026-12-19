@@ -8,32 +8,37 @@ import { Cells } from './CellsExample';
 
 /**
  * Three claims, one per kind of value: own state changes one line and
- * not the other, a prop from the parent changes both, and the derived
+ * not the other, an input from the parent changes both, and the derived
  * total follows either without being stored anywhere.
  */
 describe('the docs cells example', () => {
-  it('keeps each line’s own quantity to itself', () => {
-    const ui = renderTest(createComponent(Cells, {}), { width: 460, height: 300 });
-    const [more] = ui.getAllByRole('button').filter(node => ui.querySemantics(node)?.label === 'More');
+  it('opens on one of each, priced in dollars', () => {
+    const ui = renderTest(createComponent(Cells, {}), { width: 340, height: 300 });
 
-    ui.fireEvent.click(more);
-    ui.frame();
-
-    // The first line moved to two; the second is still one, so the two
-    // cells are genuinely separate.
-    expect(ui.getAllByText('$25.00')).toHaveLength(1);
-    expect(ui.getAllByText('$12.50')).toHaveLength(1);
+    expect(ui.getByText('Speckled mug')).toBeDefined();
+    expect(ui.getByText('$32.00')).toBeDefined();
+    expect(ui.getByText('Fog bowl')).toBeDefined();
+    expect(ui.getByText('$42.00')).toBeDefined();
   });
 
-  it('follows a prop the parent changes, on both lines at once', () => {
-    const ui = renderTest(createComponent(Cells, {}), { width: 460, height: 300 });
-
-    expect(ui.getAllByText('$12.50')).toHaveLength(2);
-
-    ui.fireEvent.click(ui.getByLabel('Switch currency'));
+  it('keeps each line’s own quantity to itself', () => {
+    const ui = renderTest(createComponent(Cells, {}), { width: 340, height: 300 });
+    ui.fireEvent.click(ui.getByLabel('Increase Speckled mug quantity'));
     ui.frame();
 
-    expect(ui.getAllByText('€11.50')).toHaveLength(2);
-    expect(ui.getByText('Showing EUR, switch')).toBeDefined();
+    // The mug line moved to two; the bowl line is still one, so the two
+    // cells are separate.
+    expect(ui.getByText('$64.00')).toBeDefined();
+    expect(ui.getByText('$42.00')).toBeDefined();
+  });
+
+  it('follows an input the parent changes, on both lines at once', () => {
+    const ui = renderTest(createComponent(Cells, {}), { width: 340, height: 300 });
+
+    ui.fireEvent.click(ui.getByLabel('EUR'));
+    ui.frame();
+
+    expect(ui.getByText('€29.44')).toBeDefined();
+    expect(ui.getByText('€38.64')).toBeDefined();
   });
 });

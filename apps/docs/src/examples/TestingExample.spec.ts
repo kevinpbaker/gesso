@@ -5,7 +5,7 @@ import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { TicketRow } from './TestingExample';
+import { OrderLine } from './TestingExample';
 // #endregion imports
 
 // #region mount
@@ -16,7 +16,7 @@ import { TicketRow } from './TestingExample';
  * text with the deterministic measurer, and runs the first frame, so
  * the tree is built, laid out and described before the first query.
  */
-const mount = () => renderTest(createComponent(TicketRow, {}), { width: 420, height: 220 });
+const mount = () => renderTest(createComponent(OrderLine, {}), { width: 420, height: 220 });
 // #endregion mount
 
 /**
@@ -33,7 +33,7 @@ describe('the docs testing example', () => {
   it('is reachable by role and name, and nothing else is announced', () => {
     const ui = mount();
 
-    expect(ui.getByRole('button', { name: 'One more ticket' })).toHaveSemantics({ role: 'button' });
+    expect(ui.getByRole('button', { name: 'One more mug' })).toHaveSemantics({ role: 'button' });
     expect(ui.getByRole('checkbox', { name: 'Gift wrap this order' })).toHaveSemantics({ states: [] });
 
     // The glyph is not the name. A query for it finds nothing, which is
@@ -42,18 +42,18 @@ describe('the docs testing example', () => {
 
     // `getByText` reads what a node draws, so it finds the summary line
     // that has no role of its own.
-    expect(ui.getByText('1 ticket')).toBeDefined();
+    expect(ui.getByText('1 × Speckled mug · $32.00')).toBeDefined();
   });
   // #endregion roles
 
   // #region click
-  it('counts up when the stepper is clicked', () => {
+  it('counts up when the stepper is pressed', () => {
     const ui = mount();
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'One more ticket' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'One more mug' }));
     ui.frame();
 
-    expect(ui.getByText('2 tickets')).toBeDefined();
+    expect(ui.getByText('2 × Speckled mug · $64.00')).toBeDefined();
   });
   // #endregion click
 
@@ -68,19 +68,19 @@ describe('the docs testing example', () => {
 
     expect(gift).toHaveFocus();
     expect(gift).toHaveSemantics({ states: ['checked'] });
-    expect(ui.getByText('1 ticket, gift wrapped')).toBeDefined();
+    expect(ui.getByText('1 × Speckled mug · $32.00, gift wrapped')).toBeDefined();
   });
   // #endregion keyboard
 
   // #region disabled
   it('stops at zero, and is announced as unavailable rather than going quiet', () => {
     const ui = mount();
-    const fewer = ui.getByRole('button', { name: 'One fewer ticket' });
+    const fewer = ui.getByRole('button', { name: 'One fewer mug' });
 
     ui.fireEvent.click(fewer);
     ui.frame();
 
-    expect(ui.getByText('0 tickets')).toBeDefined();
+    expect(ui.getByText('0 × Speckled mug · $0.00')).toBeDefined();
     expect(fewer).toHaveSemantics({ disabled: true });
 
     // Disabled means inert, not merely grey: the click does not reach
@@ -88,14 +88,14 @@ describe('the docs testing example', () => {
     ui.fireEvent.click(fewer);
     ui.frame();
 
-    expect(ui.getByText('0 tickets')).toBeDefined();
+    expect(ui.getByText('0 × Speckled mug · $0.00')).toBeDefined();
   });
   // #endregion disabled
 
   // #region layout
   it('holds the count in a fixed width, so the row does not move as the number grows', () => {
     const ui = mount();
-    const more = ui.getByRole('button', { name: 'One more ticket' });
+    const more = ui.getByRole('button', { name: 'One more mug' });
     const before = ui.getLayout(more).x;
 
     expect(ui.getByText('1')).toHaveBox({ width: 36 });
@@ -128,12 +128,12 @@ describe('the docs testing example', () => {
         'Nothing matches role "switch".',
         '',
         'The semantics tree has:',
-        '  (no role) · "Tickets"',
-        '  button · "One fewer ticket"',
+        '  (no role) · "Speckled mug"',
+        '  button · "One fewer mug"',
         '  (no role) · "1"',
-        '  button · "One more ticket"',
+        '  button · "One more mug"',
         '  checkbox · "Gift wrap this order"',
-        '  (no role) · "1 ticket"'
+        '  (no role) · "1 × Speckled mug · $32.00"'
       ].join('\n')
     );
     expect(message).toContain('The node tree is:\nbox#root:0 [0,0 420×220]');
@@ -150,10 +150,10 @@ describe('the docs testing example', () => {
     }
 
     expect(message).toContain(
-      `Expected 'root:0:0:0:2' to have width 24, but its box is {"x":124.4,"y":22,"width":36,"height":16.8}.`
+      `Expected 'root:0:0:0:2' to have width 24, but its box is {"x":328.8,"y":18,"width":36,"height":20}.`
     );
     // The explanation starts by naming the node and its border box, the
     // line the page quotes under `Why:`.
-    expect(message).toContain("Why:\ntext 'root:0:0:0:2' · 36 × 16.8 at (124.4, 22)");
+    expect(message).toContain("Why:\ntext 'root:0:0:0:2' · 36 × 20 at (328.8, 18)");
   });
 });

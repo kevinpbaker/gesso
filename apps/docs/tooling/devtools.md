@@ -73,17 +73,13 @@ why it is passed by reference above. `captureWindowErrors()` adds the
 main thread's own uncaught errors, and returns the function that
 detaches them again.
 
-Every error carries a source, and the overlay says what each one costs
-the application that is still running:
-
-| Source     | What it means                                                                    |
-| ---------- | -------------------------------------------------------------------------------- |
-| `message`  | A component threw while handling a message from the shell                        |
-| `uncaught` | Nothing caught it: it happened during a frame, so what is on screen may be stale |
-| `renderer` | The backend could not draw                                                       |
-| `listener` | An event handler threw; the rest of the frame was unaffected                     |
-| `channel`  | A command or a projection failed on the other side of a barrier                  |
-| `window`   | The host page threw, outside any Gesso code                                      |
+Every error the worker reports carries one of the
+[six sources](/reference/render-worker-protocol#the-six-error-sources):
+`message`, `frame`, `uncaught`, `renderer`, `channel` or `listener`. The
+overlay labels each error with its source and says under the message what
+that source costs the running application. It adds one label of its own,
+`main thread`, for an error that `captureWindowErrors()` caught on the
+host page, outside any Gesso code.
 
 Stacks are mapped through the source maps the overlay decodes itself,
 and the failing line is quoted with a caret under the column.
@@ -117,3 +113,8 @@ reports a node and cannot edit it; the action log can put the view back
 to an earlier moment but cannot rewind the store that produced it; the
 profiler measures and does not sample a stack. Each page below says
 where its own limits are.
+
+## Next
+
+[Inspecting a node](/tooling/inspecting-a-node): the first of the four
+tools in depth, and how it tells you who decided each of a node's values.

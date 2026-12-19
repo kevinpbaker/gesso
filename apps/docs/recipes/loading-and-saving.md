@@ -1,229 +1,92 @@
 ---
-description: 'A screen that loads, fails, retries and saves: a keyed request, an optimistic write, and the five status words every screen uses.'
+description: 'Build a product page that shows a skeleton while it loads, a retry when it fails, and a save that shows on the press, with resource and mutate.'
 ---
 
 # Loading, failing, and saving
 
-Loading, failure, cancellation and optimism are the shape of almost
-every screen, and they are the part most applications write out by
-hand on each one. Two helpers cover it: `resource` for a request, and
-`mutate` for a write. Neither is required, and the last section says
-what an application that wants none of it keeps.
+A screen that loads one record and saves a change to it has five states, and most applications write them out by hand on every screen. `resource` covers the request (a status, a value, an error and a retry), and `mutate` covers the save (the change shows on the press and is put back if the server refuses). This recipe builds Juniper Ceramics' product page with both.
 
-Both live in `gesso-framework/worker`, the entry an application
-worker imports. It carries the cells, the barrier and these two
-helpers, and none of the runtime, the components or the renderers, so
-importing it in a data layer costs nothing and leaves that layer
-testable in bare vitest.
+<LiveExample id="recipeloading" height="240" />
 
-## One vocabulary for a request
+Choose a product to load it. The Moss planter's first request fails, so you can see the failure and the retry. Put a product in the shop window to save a change.
 
-A request is in one of five states, and they are named once so
-screens stop inventing their own:
+## The data class
 
-| Status    | Means                                                                   |
-| --------- | ----------------------------------------------------------------------- |
-| `idle`    | nothing has been asked for                                              |
-| `loading` | a request is out and there is nothing to show                           |
-| `ready`   | there is a value, whether or not a refresh is still in the air          |
-| `missing` | the answer was that there is no such thing                              |
-| `failed`  | the request could not be answered, and there is nothing to fall back on |
+The page's data is one class. It imports only `gesso-framework/worker`, the entry an application worker imports, so in a real app it runs on the [application worker](/structure/channels-and-the-barrier) and a test can run it in node:
 
-Two of those need saying out loud. A refresh running behind a value
-that is already on screen is `ready`, not `loading`: what the reader
-is looking at is real, and covering it with a spinner would be a lie.
-And `missing` and `failed` are reported only when there is nothing to
-fall back on, so a refresh that fails over a page you already have
-leaves the page there and stays `ready`, with the error still readable
-on `error`.
+<<< @/src/examples/RecipeLoadingStore.ts#request
 
-There is no `empty`. A list that loaded and holds no rows is `ready`
-with an empty array: that is a judgement about the value, and the
-screen that cares makes it.
+The key, `selected`, says what to fetch, and writing it is what asks. Every value the key takes is a request, and an answer is kept only if its request is still the current one. If you open the mug, then the bowl before the mug answers, the page ends on the bowl.
 
-## The request
+A `null` key means nothing is asked for: the status is `idle`, with no value and no fetch. `settled` is the request in the air as a promise, so `open` reads like an ordinary async method.
+
+## The five statuses {#one-vocabulary-for-a-request}
+
+A request is always in one of five statuses, named once so that screens do not invent their own:
+
+| Status    | Means                                                                    |
+| --------- | ------------------------------------------------------------------------ |
+| `idle`    | nothing is asked for                                                     |
+| `loading` | a request is out and there is nothing to show                            |
+| `ready`   | there is a value, whether or not a refresh is still out                  |
+| `missing` | the fetch resolved `null`: there is no such thing                        |
+| `failed`  | the request could not be answered, and there is no value to fall back on |
+
+A refresh behind a value that is already on screen is `ready`, not `loading`, because what the person sees is real. For the same reason, a refresh that fails over a value keeps the value and stays `ready`, with the message still on `error`. There is no `empty` status: a list that loaded with no rows is `ready` with an empty array.
+
+## A key that waits for typing
+
+A search field is a key too, but a request per keystroke is wasted work. Make the key a `debounced` cell, and the request goes out once the person stops typing:
 
 ```ts
-import { internalState, resource } from 'gesso-framework/worker';
-
-export class Pages {
-  private readonly ref = internalState<PageRef | null>(null);
-
-  readonly page = resource(this.ref, ref => this.api.page(ref.handle, ref.slug));
-
-  show(ref: PageRef | null): Promise<void> {
-    this.ref.value = ref;
-    return this.page.settled;
-  }
-}
+readonly query = internalState('');
+readonly results = resource(debounced(this.query, 200), query => this.api.search(query));
 ```
 
-The key says what to fetch and writing it is what asks. Every value
-the key emits is a request, and an answer is published only if its
-request is still the current one, so opening a page, going back and
-opening another before the first answers does not end with the first
-answer on screen. That guard is the generation counter every screen
-that loads anything used to keep by hand.
+`debounced` and `throttled` are cells, not pipes, so a `computed` or a `resource` follows one as it follows any other cell. `debounced` waits until the value stops changing, for something a person has finished saying. `throttled` lets the first value through at once and the last one at the end of each window, for something that is always changing, such as a scroll position.
 
-A `null` key is "nothing is being asked for": `idle`, no value, and no
-fetch. A fetch that resolves `null` is `missing`. `settled` is the
-request in the air as a promise, so a method that writes the key and
-returns it reads like an ordinary async call.
+## One `Show` per status
 
-## A skeleton
+The screen reads `status`, `value` and `error` from the resource, and shows one thing for each status:
 
-```tsx
-<Show when={computed(() => pages.view.status.value === 'loading')}>{() => <Skeleton lines={6} />}</Show>
-```
+<<< @/src/examples/RecipeLoadingExample.tsx#states
 
-One call, and it is the reason the status names are chosen once: the
-screen compares against a word the framework defined rather than one
-this screen invented. Read [lists and conditionals](/guide/lists-and-conditionals)
-for what `Show` costs.
+The skeleton is a [`SkeletonText`](/components/skeleton) with three lines. `error` is a string, not an `Error`, because a message is what a screen shows and what crosses the barrier between threads.
 
-If the page is one that has been seen before, the skeleton never
-appears at all. Give the resource a `peek` and it shows what is
-already held, synchronously, and marks it `ready` while the request
-runs behind it:
+`retry()` asks again for the same key. Unlike a new key, it does not clear what is on screen first: a person who presses retry wants the thing they see brought up to date, and a blank page would be a worse answer than a stale one.
+
+To skip the skeleton for a product the app has already seen, give the resource a `peek`. It shows what the store holds at once, marked `ready`, while the request runs behind it:
 
 ```ts
-readonly page = resource(this.ref, ref => this.fetch(ref), {
-  peek: ref => this.store.get(pathOf(ref))
+readonly product = resource(this.selected, id => this.api.product(id), {
+  peek: id => this.store.get(id)
 });
 ```
 
-That is the whole of the store-first rule: a page opened twice is
-instant the second time and correct a moment later, and Back is never
-a spinner.
+A page opened twice is then instant the second time and correct a moment later, and Back never shows a skeleton.
 
-## A failure, with retry
+## A save that shows on the press {#an-optimistic-like}
 
-```tsx
-<Show when={computed(() => pages.view.status.value === 'failed')}>
-  {() => <Button label="Try again" onClick={() => pages.send.retry()} />}
-</Show>
-```
+The shop window switch is a `mutate` over a cell of product ids:
 
-`retry()` asks again for the same key and, unlike a new key, does not
-blank what is on screen first: somebody pressing retry is asking for
-the thing they can see to be brought up to date, and clearing it would
-be a worse answer than the stale one.
+<<< @/src/examples/RecipeLoadingStore.ts#save
 
-The message is on `error`, as a string rather than an `Error`, because
-a message is what a screen shows and what crosses the barrier.
+`feature.run(id)` is the press. It runs `toggled` and writes the cell first, so the switch changes on the press and not one round trip later. Then the commit goes to the shop. If the commit rejects, or resolves `false`, the cell goes back to what it held before.
 
-## An optimistic like
+**The rollback is guarded.** It happens only while the cell still holds exactly what the press wrote. Without the guard, a slow refusal of the first press would undo a second press made since, and the switch would end up saying the opposite of the last thing the person did. That is why `mutate` takes the cell as its first argument: with only the two functions, it could undo its change but could not tell whether undoing it is still right.
 
-```ts
-import { internalState, mutate } from 'gesso-framework/worker';
+`pending` counts the saves in flight, and the screen shows "Saving…" while it is above zero:
 
-const toggled = (list: readonly string[], id: string): readonly string[] =>
-  list.includes(id) ? list.filter(entry => entry !== id) : [...list, id];
+<<< @/src/examples/RecipeLoadingExample.tsx#toggle
 
-export class Library {
-  private readonly ids = internalState<readonly string[]>([]);
+It is a count, not a flag, because two presses are two saves, and a flag cleared by the first would say the second had finished.
 
-  readonly like = mutate(this.ids, toggled, (id, applied) => this.api.favourite(id, applied.includes(id)));
-}
-```
+## What you would write instead
 
-`like.run(id)` is the press. The cell changes first, so the heart
-fills on the press and not a round trip later; the commit runs behind
-it; and a commit that rejects, or resolves `false`, puts the change
-back.
+None of this is required. `serveChannels` takes plain Observables from anywhere, and a resource is one way to make one. Without `resource`, a screen keeps a request counter, a status field and a pair of guards. Without `mutate`, it writes an optimistic change, a rollback and a comparison. These two helpers are those, named. Use them when a screen has that shape.
 
-**The rollback is guarded, and that is the part worth copying.** It
-happens only while the cell still holds exactly what was applied.
-Without it a slow rejection fights a fast second press and the set
-ends up saying the opposite of the last thing anybody did. It is why
-the cell is the first argument: a mutation handed only two functions
-can undo its own change but cannot tell whether undoing it is still
-the right thing to do.
+To send a field's edits through a channel, see [a field the application owns](/guide/forms#a-field-the-application-owns). To declare a channel's view and commands in one object, see [`defineChannel`](/structure/channels-and-the-barrier).
 
-`like.pending` counts the writes in flight, which is what a saving
-line reads. A count and not a flag: two presses are two writes, and a
-flag cleared by the first would say the second had finished.
+## Next
 
-## A search field that does not reach the router on every keystroke
-
-```ts
-const query = internalState('');
-const term = debounced(query, 200);
-const results = computed(() => index.search(term.value));
-```
-
-`debounced` and `throttled` are cells, not pipes, so a `computed`
-follows one exactly as it follows anything else. `debounced` is for
-something a person has finished saying; `throttled`, which lets the
-first value through at once and the last of a burst through at the end
-of the window, is for something continuously true such as a scroll
-position.
-
-## A channel declared once
-
-A channel can be declared as one object, with the view keys and their
-initial values written where the view's type is:
-
-```ts
-export const Library = defineChannel('library', {
-  view: {
-    rows: [] as readonly ShelfItem[],
-    filter: '',
-    pending: 0
-  },
-  commands: {} as {
-    setFilter(filter: string): void;
-    move(from: number, to: number): void;
-  }
-});
-
-export type LibraryView = ViewOf<typeof Library>;
-```
-
-The object is the type, so a key added to the view and forgotten in
-the initial literal is no longer possible. A field whose initial value
-is narrower than the type it holds says so with an `as`, which is what
-`[] as readonly ShelfItem[]` is doing.
-
-`channel<View, Commands>(name, initial)` is unchanged and not
-deprecated. An application with interfaces it wants to keep, because
-something else shares them or because the initial values are built
-elsewhere, has nothing to migrate.
-
-**A command carries as many arguments as it declares.** `move(from, to)`
-is written the way anyone would write it. It used to carry one
-payload, so a second argument was dropped on the floor with a warning
-and commands were written `move({ from, to })` and taken apart again
-on the other side.
-
-## A form field backed by the barrier
-
-A screen's fields are almost never a component's own state. They are
-the application's, they survive the screen, and they are on a channel,
-which means the value is read from a key and written with a command.
-`bind` takes that pair:
-
-```tsx
-<TextInput {...bind(library.view.filter, library.send.setFilter)} />
-```
-
-The key stays read-only, as an input is, and the round trip through
-the application thread is visible at the call site rather than hidden
-by a helper pretending the key is writable. `bind(cell)` over an
-`internalState` is unchanged, for the case where the value really is
-the component's own.
-
-## None of this is required
-
-The framework does not own your data architecture and these helpers do
-not change that ([channels and the barrier](/structure/channels-and-the-barrier)
-is the contract is why). `serveChannels` takes
-plain Observables from wherever they came from. A resource is one way
-to produce one, a subject is another, and the barrier cannot tell the
-difference.
-
-What you would write instead of a `resource` is a counter, a status
-field and a pair of guards, and instead of a `mutate` an optimistic
-write, a rollback and a comparison. These are those, named. Reach for
-them when the screen is the shape they describe, and leave them alone
-when it is not.
+[Signing in](/recipes/signing-in): a screen whose request and tokens stay on the application worker, and only who is signed in reaches the screen.

@@ -1,32 +1,29 @@
-import { map } from 'rxjs/operators';
-
-import { percent, type UiTextSpan } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { percent, type UiChild, type UiTextSpan } from 'gesso-core';
+import { Each, ShellService, type ComponentContext, type Inputs } from 'gesso-framework';
 
 /**
- * A markdown document drawn as one paragraph node per block.
+ * Juniper's care guide, written in markdown and drawn as one paragraph
+ * node per block.
  *
- * This is the shape rich text is for. Every block below is a single
- * `<text>` element with a `spans` array: the runs' texts concatenated
- * are the paragraph, so the whole document selects, copies and is found
- * by find-in-page exactly as plain text is, and a run only decides what
- * its stretch is drawn in.
+ * Every block below is a single `<text>` element with a `spans` array:
+ * the runs' texts concatenated are the paragraph, so the whole guide
+ * selects, copies and is found by find-in-page exactly as plain text
+ * is, and a run only decides what its stretch is drawn in.
  */
-const DOCUMENT = `# Rich text
+export const CARE_GUIDE = `# Caring for your stoneware
 
-A paragraph is one node. Inside it, a run may be **bold**, or *italic*,
-or \`monospaced\`, or a [link](https://gesso.dev/guide/rich-text) you can
-press. Runs are measured one by one and the line is broken from all of
-them together, so **a long bold phrase** wraps where its own width says
-it should.
+Every piece is fired to **cone 6**, so it is safe in the dishwasher, the
+microwave and the oven. Let a bowl warm up *slowly* before a hot oven,
+and never move it straight from the freezer. The glaze code, such as
+\`SO-12\`, is under the base, and our [glaze guide](https://juniper.example/glazes)
+shows each one.
 
-## What a run may change
+## When something chips
 
-Its family, size, weight, style, colour and background; whether it is
-underlined or *struck through*; and whether it is a [link](https://gesso.dev/reference).
-What a run may not change is the text: there is one string, and every
-offset in it means the same thing to layout, to selection, to
-find-in-page and to the [accessibility mirror](https://gesso.dev/access).`;
+A chip on a rim is covered for a year. Send a photo and your order
+number to [support](https://juniper.example/support), and we replace the
+piece or refund it. Read the [returns policy](https://juniper.example/returns)
+before you send anything back.`;
 
 // #region blocks
 /** A block of the document: a heading at some level, or a paragraph. */
@@ -77,7 +74,7 @@ function inlineSpans(text: string, onLink: (href: string) => void): UiTextSpan[]
     } else if (italic !== undefined) {
       spans.push({ text: italic, fontStyle: 'italic' });
     } else if (code !== undefined) {
-      spans.push({ text: code, fontFamily: 'monospace', color: 'text', backgroundColor: 'background' });
+      spans.push({ text: code, fontFamily: 'monospace', backgroundColor: 'surfaceSunken' });
     } else {
       spans.push({
         text: label,
@@ -97,54 +94,43 @@ function inlineSpans(text: string, onLink: (href: string) => void): UiTextSpan[]
 
 // #region document
 /**
- * One `<text>` per block, and nothing else.
- *
- * A heading is the same element as a paragraph with a larger size and
- * a heavier weight; the runs inside it are the runs inside any other
- * block. There is no rich-text component here, because there does not
- * need to be one.
+ * One `<text>` per block, and nothing else. A heading is the same
+ * element as a paragraph with another role from the type scale.
  */
-function Document(inputs: Inputs<{ blocks: MarkdownBlock[] }>, _ctx: ComponentContext) {
+function Document(inputs: Inputs<{ blocks: readonly MarkdownBlock[] }>): UiChild {
   return (
     <column gap={12} width={percent(100)}>
-      {inputs.blocks.pipe(
-        map(blocks =>
-          blocks.map((block, index) => (
-            <text
-              key={`block-${index}`}
-              spans={block.spans}
-              fontSize={block.level === 1 ? 22 : block.level === 2 ? 17 : 13}
-              fontWeight={block.level === 0 ? 400 : 600}
-              color="text"
-              width={percent(100)}
-            />
-          ))
-        )
-      )}
+      <Each of={inputs.blocks} by={(_block, index) => index}>
+        {block => (
+          <text
+            spans={block.spans}
+            textStyle={block.level === 1 ? 'title' : block.level === 2 ? 'bodyLarge' : 'body'}
+            fontWeight={block.level === 0 ? undefined : 600}
+            width={percent(100)}
+          />
+        )}
+      </Each>
     </column>
   );
 }
 // #endregion document
 
-export function RichText(_inputs: Inputs<{}>, _ctx: ComponentContext) {
-  const pressed = internalState('Press a link.');
-  const blocks = markdownBlocks(DOCUMENT, href => {
-    pressed.value = `Followed ${href}`;
-  });
+export function RichText(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
+  const shell = ctx.inject(ShellService);
+  const blocks = markdownBlocks(CARE_GUIDE, href => shell.openUrl(href));
 
   return (
-    <column gap={12} x="center" width={percent(100)} height={percent(100)} padding={20}>
+    <column x="center" width={percent(100)} height={percent(100)} padding={16}>
       <column
-        width={520}
+        width={percent(100)}
+        maxWidth={520}
         padding={20}
-        gap={12}
         borderRadius={10}
         borderWidth={1}
-        borderColor="border"
+        borderColor="borderSubtle"
         backgroundColor="surface">
         <Document blocks={blocks} />
       </column>
-      <text text={pressed} fontSize={12} color="textMuted" role="status" live="polite" />
     </column>
   );
 }

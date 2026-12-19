@@ -1,35 +1,34 @@
 ---
-description: 'Runs of style inside one paragraph: bold, italic, code, colour, underline and inline links, all in a single text element.'
+description: 'Put bold, italic, code, colour, underline and links inside one paragraph, as runs of a single text element.'
 ---
 
 # Rich text
 
-A `<text>` element takes either a string or a list of runs. The runs are
-what make prose possible: a word in bold, a phrase in italic, a snippet
-in a monospaced face, a link the reader can press, all inside one
-paragraph that breaks its lines from all of them together.
+A `<text>` element takes either a string or a list of runs. A run is a
+stretch of the paragraph with its own style: a word in bold, a phrase in
+italic, a code in a monospaced face, a link the reader can press. The
+paragraph breaks its lines from all of its runs together.
 
-<LiveExample id="richtext" height="420" />
+<LiveExample id="richtext" height="440" />
 
-Everything on that card is four `<text>` elements: no component, and
-no node per word. Runs are enough to read markdown. To edit it, the
-library has [RichTextEditor](/components/rich-text-editor), which is
-built from the same runs, and its read-only twin `RichTextView`.
+That care guide is four `<text>` elements: no component, and no node per
+word. Runs are enough to read markdown. To edit it, use
+[RichTextEditor](/components/rich-text-editor), which is built from the
+same runs.
 
 ## Runs
 
 `spans` replaces `text`. Each run carries its own text and the style
-fields it overrides; anything it does not set it inherits from the
-element, and the element from its environment, exactly as it always
-did.
+fields it overrides. A field it does not set comes from the element, and
+the element's from its environment.
 
 ```tsx
 <text
   spans={[
-    { text: 'Read the ' },
-    { text: 'guide', color: 'primary', textDecoration: 'underline', link: { href: '/guide' } },
-    { text: ' before you ' },
-    { text: 'ship', fontWeight: 700 },
+    { text: 'Fired to ' },
+    { text: 'cone 6', fontWeight: 700 },
+    { text: ', so it is safe in the oven. See the ' },
+    { text: 'glaze guide', color: 'primary', textDecoration: 'underline', link: { href: '/glazes' } },
     { text: '.' }
   ]}
 />
@@ -50,49 +49,15 @@ did.
 | `textDecorationColor`                       | The lines' own colour, a value or a theme token    |
 | `link`                                      | Makes the run pressable; see below                 |
 
-The first eight change how wide the run measures, so a paragraph is
-laid out again when one of them changes. The rest do not: a run that
-changed only its colour, its background (its padding and radius
-included), its underline (its style and colour included) or its handler
-is repainted from the lines the layout already found.
-
-## Spelling and review marks
-
-`textDecorationStyle` draws a decoration line `wavy`, `dotted` or
-`dashed` instead of `solid`, and `textDecorationColor` gives it a
-colour of its own; unset, the line takes the run's text colour. Both
-are paint only, so marking a word costs a repaint and no layout. They
-are how an editor marks a misspelling, a grammar hint or a QA finding
-without changing the text:
-
-```tsx
-<editabletext
-  value={'Teh quick fox'}
-  spans={[
-    { text: 'Teh', textDecoration: 'underline', textDecorationStyle: 'wavy', textDecorationColor: 'danger' },
-    { text: ' quick ' },
-    { text: 'fox', textDecoration: 'underline', textDecorationStyle: 'dotted', textDecorationColor: 'primary' }
-  ]}
-  spellCheck={false}
-/>
-```
-
-Both are text props as well, inherited like `textDecoration`, for a
-whole element underlined one way. A run's own style and colour win
-over the element's; the colour then falls back to the run's text
-colour, then to the element's.
-
-A dotted, dashed or wavy pattern is laid from the paragraph's edge, not
-from each run's start, so two marked runs side by side continue one
-pattern. The lines are drawn from the font size, not the font's own
-underline metrics, which a canvas cannot read: a wave is about a fifth
-of the font size tall and hangs from where a solid underline sits.
+The ten fields in the first six rows change how wide the run measures,
+so a change to one lays the paragraph out again. A run that changed only
+its colour, its background or its decoration is repainted from the lines
+that layout already found.
 
 ## One string, whatever the runs
 
-This is the rule everything else follows from. **The runs' texts
-concatenated are the paragraph**, so an offset into it means the same
-thing to every layer:
+**The runs' texts, joined, are the paragraph.** An offset into it means
+the same thing to every layer:
 
 - the line breaker measures each run in its own font and breaks the
   line from all of them,
@@ -100,61 +65,81 @@ thing to every layer:
 - find-in-page matches text that starts in one run and ends in another,
 - and the accessibility mirror reads the paragraph as prose.
 
-A run is a shape of a paragraph rather than a node inside it, which is
-why none of that needed a second tree.
+A run is a shape of a paragraph, not a node inside it, which is why none
+of that needs a second tree.
 
 ## Inline links
 
 A run with a `link` is pressable. It shows a pointer cursor, lights up
 under the pointer with a wash of its own colour and an underline, and
 runs `onClick` when a press is released where it landed. A press that
-drags is a selection instead, as it is on a page.
+drags selects instead, as it does on a page.
 
 ```tsx
-{ text: 'the reference', color: 'primary', link: { href: '/reference', onClick: open, label: 'the API reference' } }
+{ text: 'here', color: 'primary', link: { href: '/returns', onClick: openReturns, label: 'the returns policy' } }
 ```
 
-`label` names the run for a screen reader when its own words would not:
-"here" and "read more" are links nobody can use out of context. `href`
-is carried for the application's own use; the runtime never navigates
-to it.
+`label` names the run for a screen reader when its own words do not:
+"here" and "read more" mean nothing out of context. `href` is for the
+application's own use, and the runtime never navigates to it. The care
+guide above passes each link's `href` to `ShellService.openUrl`, because
+a worker has no window to open.
 
 In the accessibility mirror the paragraph becomes a `paragraph` whose
 children are the prose and the links in reading order, so a screen
-reader reaches the link the way it reaches one in a page rather than
-hearing its words go past inside a sentence.
+reader reaches each link as it would on a page.
+
+## Review marks and chips
+
+`textDecorationStyle` draws the line `wavy`, `dotted` or `dashed`, and
+`textDecorationColor` gives it its own colour. Both are paint only, so
+marking a misspelling or a review comment costs a repaint and no layout:
+
+```tsx
+{ text: 'Teh', textDecoration: 'underline', textDecorationStyle: 'wavy', textDecorationColor: 'danger' }
+```
+
+A pattern is laid from the paragraph's edge, so two marked runs side by
+side continue one pattern. A canvas cannot read a font's underline
+metrics, so the line is placed from the font size.
+
+`backgroundRadius` and `backgroundPadding` turn a run's background into
+a chip. Padding is one number, or `{ x, y }`; a negative value shrinks
+the chip inside a tall line. Padding moves nothing: the run is measured,
+broken and hit as before, so leave a space beside a chip or its padding
+overlaps the next character. Padding is held to 8 pixels. A run broken
+across two lines is two chips, as CSS's `box-decoration-break: clone`
+draws it.
 
 ## A markdown document
 
-The example above is a markdown reader in forty lines. Blocks become
-elements and inline markers become runs:
+The example is a markdown reader in about sixty lines. Blocks become elements
+and inline markers become runs:
 
 <<< @/src/examples/RichTextExample.tsx#blocks
 
-And the document is one element per block, with a heading differing
-from a paragraph only in size and weight:
+The document is one element per block. A heading differs from a
+paragraph only in its role from the type scale:
 
 <<< @/src/examples/RichTextExample.tsx#document
 
 ## The line box
 
-A run inherits the paragraph's line height as a length, so a run
-smaller than the paragraph does not change the line and a run larger
-than it grows the line around its own box, which is what CSS does with
-the same two inline boxes.
+A run takes the paragraph's line height as a length. A run smaller than
+the paragraph does not change the line, and a run larger than it grows
+the line around its own box, as CSS does.
 
-Where Gesso differs from a browser is that **every line of a paragraph
-gets the tallest line's box**. A paragraph is its line count times one
-line height here, and both renderers step by that. Keep a run's size
-close to its paragraph's and the two agree exactly; the fixture that
-pins the difference is `runs/a-taller-run-grows-only-its-own-line`.
+Gesso differs from a browser in one way: **every line of a paragraph
+gets the tallest line's box**, so a paragraph is its line count times one
+line height. Keep a run's size close to its paragraph's and the two
+agree exactly. The fixture `runs/a-taller-run-grows-only-its-own-line`
+pins the difference.
 
-## Runs in a field being typed into
+## Runs in a field
 
-`<editabletext>` takes `spans` too, and there it means something
-narrower. A `<text>` gets its paragraph _from_ its runs; a field's
-paragraph belongs to the thing the user is typing, so its runs only
-describe that text rather than supplying it.
+`<editabletext>` takes `spans` too, with a narrower meaning. A `<text>`
+gets its paragraph from its runs. A field's paragraph is what the person
+is typing, so its runs only describe that text:
 
 ```tsx
 <editabletext
@@ -163,87 +148,56 @@ describe that text rather than supplying it.
 />
 ```
 
-**The runs' texts concatenated have to equal `value`.** When they do
-not, the field draws its text plainly and ignores them. That is not a
-nicety: every offset a field works in (the caret, the selection, the
-hit test that turns a click into a text position) is an offset into
-the string the model holds, so runs describing a different string
-would put the glyphs where the caret does not agree with them, and the
-field would look subtly and unfixably wrong. A frame of plain colour
-while the application catches up is the better failure.
+**The runs' texts, joined, must equal `value`.** When they do not, the
+field draws its text plainly and ignores them. Every offset a field uses
+(the caret, the selection, the hit test) is an offset into `value`, so
+runs that describe another string would put glyphs where the caret does
+not agree with them. One frame of plain text while the application
+catches up is the better failure.
 
-Everything else about a field is unchanged: it still scrolls its own
-text, still shows a placeholder, still carries a caret and a
-selection.
-
-## Hidden runs
+### Hidden runs
 
 A run with `hidden: true` stays in the text and leaves the picture: it
-takes no room, the line breaker counts it as nothing, and neither
-renderer draws it. Its characters keep their offsets, so a selection,
-a copy, find-in-page and undo all still see them. It is how a markdown
-editor draws `**bold**` as a bold word while the asterisks stay in the
-string being typed, which the rule above insists on.
-[RichTextEditor](/components/rich-text-editor) is that editor.
+takes no room and neither renderer draws it. Its characters keep their
+offsets, so selection, copy, find-in-page and undo still see them. This
+is how a markdown editor shows `**bold**` as a bold word while the
+asterisks stay in the string.
 
 ```tsx
 <editabletext
-  value="**bold** text"
+  value="**Fog** bowl"
   spans={[
     { text: '**', hidden: true },
-    { text: 'bold', fontWeight: 700 },
+    { text: 'Fog', fontWeight: 700 },
     { text: '**', hidden: true },
-    { text: ' text' }
+    { text: ' bowl' }
   ]}
 />
 ```
 
-In a field, the caret treats each stretch of hidden text (runs that
-touch count as one) as a unit it cannot stop inside, so every key moves
-something you can see:
+In a field, each stretch of hidden text (runs that touch count as one)
+is a unit the caret cannot stop inside, so every key moves something you
+can see:
 
-- **Arrows** cross one visible character, or with the word modifier one
-  visible word, and the hidden text in the way. They stop on the side
-  of any hidden text there nearest where they started: from the end of
-  `**bold**`, Left stops between `l` and `d`; from just after the `d`,
-  Right goes over the markers and on. Where nothing visible is left in
-  that direction the caret goes past the hidden text to the end, and
-  in an editing group it goes on to the next field.
-- **Backspace and Delete** remove the visible character or word next to
-  the caret and keep hidden text at either end of it: Backspace at the
-  end of `**bold**` leaves `**bol**`. Hidden text strictly inside what
-  they remove goes with it. A selection is deleted exactly as selected,
-  hidden text included. Where nothing visible is left in that
-  direction they delete nothing.
-- **A press** lands on the nearest boundary as always. Where hidden
-  text sits there, both its ends are drawn at one x, so the side of the
-  press decides: before the boundary (left of it, in left-to-right
-  text) is before the hidden text, past it is after. A double click
-  selects the word as drawn, with hidden text inside the word included
-  and hidden text round it left out.
-- **The selection highlight** skips hidden text, which has no width to
-  highlight; `selectedText` and a copy still include it.
-- **An offset the application sets** with a selection is kept as given,
-  even inside hidden text, since the application may be about to show
-  that text. The next move steps out of it.
-- **An IME** composes at the caret as usual. While it composes the
-  application has not been told about the new characters, so its runs
-  describe the text without them; rather than dropping the runs and
-  showing every hidden marker until the commit, the field moves them
-  to make room. The composing text joins the visible run it is typed
-  at the end of or inside, and is never made hidden.
+| Input                | What it does near hidden text                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Left and Right       | Cross one visible character or word and the hidden text in the way, stopping on the near side of it   |
+| Backspace and Delete | Remove the visible character or word and keep hidden text at either end; a selection goes as selected |
+| A press              | Lands before or after the hidden text by which side of the boundary it hit                            |
+| A double click       | Selects the word as drawn, with hidden text inside the word and not round it                          |
+| The selection        | Is highlighted without the hidden text; a copy still includes it                                      |
+| An offset you set    | Is kept, even inside hidden text; the next move steps out                                             |
+| An IME               | Composes at the caret, joins the visible run it is typed into, and is never hidden                    |
 
-The accessibility mirror, and the editing proxy a screen reader reads a
-field through, still have the whole text, hidden runs included: a
-screen reader hears `**bold**` with its asterisks. That is a known
-limitation, not a decision.
+The accessibility mirror and the editing proxy still have the whole
+text, so a screen reader hears the asterisks. That is a known
+limitation.
 
-## Atomic runs
+### Atomic runs
 
 A run with `atomic: true` is drawn like any other, but in a field the
 caret treats it as one character. It is for text a person places but
-must never break: a tag in a translation, a mention, a reference to a
-cell.
+must never break: a tag in a translation, a mention, a cell reference.
 
 ```tsx
 const chip = {
@@ -255,59 +209,38 @@ const chip = {
 } as const;
 
 <editabletext
-  value={'Click <b>Save</b> now'}
-  spans={[{ text: 'Click ' }, { text: '<b>', ...chip }, { text: 'Save' }, { text: '</b>', ...chip }, { text: ' now' }]}
+  value={'Order <ref>#4821</ref> has shipped'}
+  spans={[
+    { text: 'Order ' },
+    { text: '<ref>', ...chip },
+    { text: '#4821' },
+    { text: '</ref>', ...chip },
+    { text: ' has shipped' }
+  ]}
 />;
 ```
 
-- **Arrows** cross an atomic run in one step, by character and by
-  word.
-- **Backspace and Delete** remove it whole. A word delete that would
-  end inside one takes all of it.
-- **A press or an up or down move** that lands inside one goes to its
-  nearer end, and a double click on a word next to one takes the whole
-  run with it. So the caret is never inside, and nothing can be typed
-  into it.
-- **Runs that touch stay separate**, unlike hidden runs: two chips side
-  by side are two units, with a caret position between them.
-- **An IME** composes beside an atomic run, never into it: the
-  composing text does not join the run, as it would join a plain one.
-- **An offset the application sets** is kept as given, as for hidden
-  text; the next move steps out.
+| Input                       | What it does with an atomic run                                     |
+| --------------------------- | ------------------------------------------------------------------- |
+| Arrows                      | Cross it in one step, by character and by word                      |
+| Backspace and Delete        | Remove it whole, also when a word delete would end inside it        |
+| A press, or Up and Down     | Land on its nearer end; a double click beside it takes it whole     |
+| Two atomic runs that touch  | Stay two units, with a caret position between them                  |
+| An IME                      | Composes beside it, never into it                                   |
+| An offset you set           | Is kept as given; the next move steps out                           |
+| A selection over part of it | Is deleted as selected; widen to whole runs yourself if you need to |
 
-A selection that covers part of an atomic run is deleted as selected,
-so an application that needs whole runs (a translation tool removing
-tags) widens what it reads back to whole runs itself. On a `<text>`,
-`atomic` does nothing.
-
-## Chips
-
-A run's background fills its line box, a bare rectangle tight to the
-glyphs on either side. Two paint-only fields make it a chip:
-
-- **`backgroundRadius`** rounds its corners, in pixels.
-- **`backgroundPadding`** grows it past the run: one number for every
-  side, or `{ x, y }` for across and down apart. Negative shrinks it,
-  which is how a chip sits inside a tall line rather than filling it
-  (`y: -2` on a 20-pixel line).
-
-Padding moves nothing. The run is measured, broken and hit as before,
-and every caret position is where it was, so **horizontal padding
-overlaps the text either side unless that text leaves room**: a space
-beside the chip, or the chip's own text written with room inside it
-(`' <b> '`). Padding is held to 8 pixels either way, the furthest past
-its box a node's paint is redrawn, and a field's edge clips a chip that
-grows past it. A link with a chip's shape lights up in that shape under
-the pointer.
-
-A run broken across two lines is two chips, each rounded, as CSS's
-`box-decoration-break: clone` draws it.
+On a `<text>`, `atomic` does nothing.
 
 ## What is not here
 
-Justified text and hyphenation are still deferred. Font features
-beyond the ones in the table above are not reachable: a canvas font
-string carries style, variant, weight, size and family and nothing
-else, so `tnum` and `liga` cannot be asked for from here. A variable
-font's `wght` is reached through a numeric `fontWeight` and its `wdth`
-through `fontStretch`.
+Justified text and hyphenation are not built yet. Font features beyond
+the table above are out of reach: a canvas font string carries style,
+variant, weight, size and family only, so `tnum` and `liga` cannot be
+asked for. A variable font's `wght` is reached through a numeric
+`fontWeight`, and its `wdth` through `fontStretch`.
+
+## Next
+
+[Using components](/guide/using-components) builds a screen from the
+library's ready-made controls instead of from elements.

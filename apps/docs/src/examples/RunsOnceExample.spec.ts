@@ -1,46 +1,51 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { resetBodyCount, RunsOnce } from './RunsOnceExample';
+import { StockCheck } from './RunsOnceExample';
 
 /**
- * The page claims a number: four component bodies, however many times
- * the readings change. So the spec asserts that number rather than
- * something adjacent to it.
+ * The page claims that a sale changes the numbers and badges inside
+ * rows that already exist, and builds no row again. So the spec holds
+ * on to the nodes from before the sale and asserts they are the nodes
+ * after it.
  */
 describe('the docs runs-once example', () => {
-  beforeEach(() => {
-    resetBodyCount();
+  it('opens on the stock the sample data has', () => {
+    const ui = renderTest(createComponent(StockCheck, {}), { width: 340, height: 300 });
+
+    expect(ui.getByText('Speckled mug')).toBeDefined();
+    expect(ui.getByText('33 on hand')).toBeDefined();
+    expect(ui.getByText('4 on hand')).toBeDefined();
+    expect(ui.getByText('1 on hand')).toBeDefined();
+    expect(ui.getAllByText('Low')).toHaveLength(2);
   });
 
-  it('runs one body per component, and none of them again when a value changes', () => {
-    const ui = renderTest(createComponent(RunsOnce, {}), { width: 460, height: 300 });
+  it('writes a sale into the nodes that are already on screen', () => {
+    const ui = renderTest(createComponent(StockCheck, {}), { width: 340, height: 300 });
+    const name = ui.getByText('Serving bowl');
+    const count = ui.getByText('1 on hand');
 
-    // The root and its three readings.
-    expect(ui.getByText('4 component bodies run')).toBeDefined();
-    expect(ui.getByText('0 property updates')).toBeDefined();
+    ui.fireEvent.click(ui.getByLabel('Sell one of each'));
+    ui.frame();
 
-    for (let press = 0; press < 5; press++) {
-      ui.fireEvent.click(ui.getByRole('button'));
+    expect(ui.getByText('0 on hand')).toBe(count);
+    expect(ui.getByText('Serving bowl')).toBe(name);
+    expect(ui.getByText('Out of stock')).toBeDefined();
+    expect(ui.getByText('32 on hand')).toBeDefined();
+  });
+
+  it('stops at zero', () => {
+    const ui = renderTest(createComponent(StockCheck, {}), { width: 340, height: 300 });
+
+    for (let press = 0; press < 3; press++) {
+      ui.fireEvent.click(ui.getByLabel('Sell one of each'));
       ui.frame();
     }
 
-    expect(ui.getByText('15 property updates')).toBeDefined();
-    expect(ui.getByText('4 component bodies run')).toBeDefined();
-  });
-
-  it('writes the new number into the row that was already there', () => {
-    const ui = renderTest(createComponent(RunsOnce, {}), { width: 460, height: 300 });
-    const before = ui.getByText('12.40');
-
-    ui.fireEvent.click(ui.getByRole('button'));
-    ui.frame();
-
-    // The same node, holding a different number: a property update, not
-    // a row that was thrown away and built again.
-    expect(ui.getByText('12.75')).toBe(before);
+    expect(ui.getByText('0 on hand')).toBeDefined();
+    expect(ui.getByText('1 on hand')).toBeDefined();
   });
 });

@@ -1,19 +1,12 @@
 ---
-description: Set up a project against the Gesso packages, and choose between the worker and single-thread configurations.
+description: Set up a Gesso project with the scaffold or by hand, and check that it draws.
 ---
 
 # Installation
 
-An application starts from three Gesso packages and a bundler that
-understands workers. A Gesso project is an ordinary Vite project that happens to draw its interface
-into a canvas, with no build step of its own and one optional plugin:
-[`gesso-vite-plugin`](/tooling/vite-plugin) writes the worker
-construction, the hot-replacement wiring and the development error
-overlay, all of which you can also write yourself.
-
-The quickest way to get one is the scaffold,
-[create-gesso-app](/tooling/create-gesso-app), which writes every file
-on this page for you:
+A Gesso project is an ordinary Vite project that draws its interface
+into a canvas. It needs three Gesso packages, RxJS, and one optional
+Vite plugin. The scaffold writes every file on this page for you.
 
 ```bash
 pnpm create gesso-app my-app
@@ -22,8 +15,18 @@ pnpm install
 pnpm dev
 ```
 
-Read on if you want to know what those files are and why, or to set a
-project up by hand.
+The page then shows a screen drawn by a render worker. This is the
+smallest screen that proves the setup works:
+
+<LiveExample id="installcheck" height="120" />
+
+<<< @/src/examples/InstallCheckExample.tsx#app
+
+The elements need no import. They are intrinsic, resolved by
+`jsxImportSource`, the same way `<div>` needs no import in React.
+
+Read on to see what the scaffold writes, or to set a project up by hand.
+[create-gesso-app](/tooling/create-gesso-app) has the scaffold's options.
 
 ## The packages
 
@@ -36,16 +39,9 @@ project up by hand.
 | `gesso-devtools`    | The error overlay and the inspector, in development only                     |
 | `gesso-testing`     | `renderTest` and its queries, for testing a component with no browser at all |
 
-`gesso-core` and `gesso-framework` are what an application always
-needs. `rxjs` is a peer of both: an Observable is the binding, so it is
-your dependency as much as theirs. The other packages are for one job
-each: [`gesso-react`](/structure/embedding) mounts Gesso inside a React
-app, [`gesso-sync`](/structure/collaboration) lets people edit together,
-[`gesso-electrobun`](/structure/gesso-on-electrobun) makes a desktop
-app, and [`create-gesso-app`](/tooling/create-gesso-app) is the
-scaffold.
-
-This is the scaffold's `package.json`:
+`gesso-core` and `gesso-framework` are what every application needs.
+`rxjs` is a peer of both: a binding is an Observable, so RxJS is your
+dependency as much as theirs. This is the scaffold's `package.json`:
 
 ```json
 {
@@ -72,13 +68,15 @@ This is the scaffold's `package.json`:
 ```
 
 Add `gesso-testing` and `vitest` when you write tests. The packages are
-0.x, so a caret range stays on one minor version: move to a new minor
-on purpose.
+0.x, so a caret range stays on one minor version: move to a new minor on
+purpose.
 
 ## Vite
 
-One plugin. Take it out and the application still runs, with the
-worker construction written in `main.ts` instead.
+One plugin. It writes the render worker's construction, the
+hot-replacement wiring and the development error overlay. Take it out
+and the application still runs, with the worker construction written in
+`main.ts`. [The Vite plugin](/tooling/vite-plugin) has the details.
 
 ```ts
 // vite.config.ts
@@ -92,10 +90,9 @@ export default defineConfig({
 
 ## TypeScript
 
-Nothing exotic. `moduleResolution: "bundler"` is the line that has to be
-right, because the packages ship `exports` maps. The two `jsx` lines let
-you write elements as markup, which is how this site's examples are
-written.
+`moduleResolution: "bundler"` is the line that must be right, because
+the packages ship `exports` maps. The two `jsx` lines let you write
+elements as markup.
 
 ```json
 {
@@ -117,9 +114,8 @@ written.
 }
 ```
 
-JSX here is a spelling, not a runtime. It compiles onto the element
-factories and produces the identical tree, so these two lines are the
-whole of the difference:
+JSX here is a spelling, not a runtime. It compiles to the element
+factories and gives the same tree, so these two are the same:
 
 ```tsx
 <row gap={8} y="center">
@@ -131,14 +127,10 @@ whole of the difference:
 Row({ gap: 8, y: 'center' }, Text({ text: 'Ready' }));
 ```
 
-Drop the `jsx` lines and the second form still works. Nothing in the
-framework requires JSX, and there is no runtime cost either way. The
-documentation uses markup because nested layout reads better as markup.
-
 ## A host to draw into
 
-The canvas is sized to its host element, so the host needs a size. This
-is the whole of the HTML a Gesso application needs:
+The canvas takes the size of its host element, so the host needs a size.
+This is all the HTML a Gesso application needs:
 
 ```html
 <!doctype html>
@@ -152,6 +144,7 @@ is the whole of the HTML a Gesso application needs:
       body {
         margin: 0;
         height: 100%;
+        overscroll-behavior: none;
       }
       #app {
         width: 100vw;
@@ -166,74 +159,35 @@ is the whole of the HTML a Gesso application needs:
 </html>
 ```
 
-## Two configurations
+## Two entry files
 
-**The worker route is the one to build on.** Components, layout, paint
-and input all run in a render worker; the main thread creates the
-canvas, forwards events and does nothing else, so main-thread work
-cannot delay a frame.
+The main thread creates the canvas, forwards events, and does nothing
+else:
 
 ```ts
-// main.ts: the main thread's entire job
+// main.ts
 import { createApp } from 'gesso-framework';
 
 createApp().mount('#app');
 ```
 
+The render worker draws everything the person sees:
+
 ```ts
-// worker.ts: everything the person sees
+// worker.ts
 import { renderRoot } from 'gesso-framework';
 import { App } from './App';
 
 renderRoot(App);
 ```
 
-`gesso-vite-plugin` finds `worker.ts` beside `main.ts` and writes the
-`new Worker(new URL(...))` construction, the only form a bundler emits
-a chunk for. Without the plugin, write it yourself:
+A component cannot cross `postMessage`, so the worker names the root
+itself. `gesso-vite-plugin` finds `worker.ts` beside `main.ts` and writes
+the `new Worker(...)` construction for you. [Workers](/guide/workers)
+explains what runs where, how to write that construction by hand, and
+when to mount on one thread with `createSyncApp` instead.
 
-```ts
-createApp({
-  renderWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-}).mount('#app');
-```
+## Next
 
-A component cannot cross `postMessage`, which is why the root is named
-inside the worker rather than passed to it. That one constraint is the
-reason for the second file.
-
-**Single-thread** mounts the same tree on the calling thread:
-
-```ts
-import { createSyncApp } from 'gesso-framework';
-import { App } from './App';
-
-createSyncApp(App).mountSync('#app');
-```
-
-Use it for tests, for headless rendering, and where `OffscreenCanvas` is
-not available. It is not the default for an interactive application,
-because everything the framework does is then competing with everything
-else on the main thread.
-
-Both configurations run the identical runtime, so a screen written for
-one runs unchanged on the other.
-
-## Check it works
-
-Draw something with no state in it at all:
-
-```tsx
-// App.tsx
-export const App = (
-  <column gap={8} padding={24}>
-    <text text="Hello from a worker" />
-  </column>
-);
-```
-
-There is no import: the elements are intrinsic, resolved by
-`jsxImportSource`, the same way `<div>` needs no import in React.
-
-`pnpm dev`, and the text is on a canvas. [Your first
-component](/guide/counter) is the next ten minutes.
+[Your first component](/guide/counter) adds state and a click to this
+screen.
