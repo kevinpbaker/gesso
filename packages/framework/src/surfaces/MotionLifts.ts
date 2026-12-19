@@ -84,6 +84,22 @@ export class MotionLifts {
     }
   }
 
+  /**
+   * Marks each lifted node whose motion has ended, so the frame that puts
+   * it back is drawn. That frame runs only for what is dirty, and a last
+   * tick can write nothing new: a retargeted motion that eased its final
+   * hundredth of a pixel away wrote the value it had, no frame came, and
+   * the page held the lift over the landed node for good. Called after the
+   * tick, before the frame's dirt is collected.
+   */
+  markEnded(driver: MotionDriver): void {
+    for (const node of this.lifted) {
+      if (!nodeMoving(node, driver)) {
+        this.changed(node);
+      }
+    }
+  }
+
   /** Puts every lift back. */
   dispose(): void {
     for (const node of this.lifted) {

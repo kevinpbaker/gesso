@@ -4393,6 +4393,8 @@ export class GessoRuntime {
     // just now must not arm a frame nothing will use, and one that
     // started during it must.
     this.scheduleAnimationTick(time);
+    // A lifted node whose motion the tick just ended is put back on this frame, even if the tick wrote nothing.
+    this.motionLifts.markEnded(this.animations);
 
     this.phaseTimings.patches = this.timePhase(
       () => this.replicas.some(replica => replica.hasPendingPatches),

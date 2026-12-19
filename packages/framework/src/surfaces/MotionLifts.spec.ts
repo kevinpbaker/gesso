@@ -46,7 +46,7 @@ describe('MotionLifts', () => {
       }
       return child!;
     };
-    return { animations, sync, node, changed };
+    return { animations, sync, node, changed, markEnded: () => lifts.markEnded(animations) };
   }
 
   const at = (left: number, top: number, more: Partial<BoxProps> = {}): BoxProps => ({
@@ -68,6 +68,23 @@ describe('MotionLifts', () => {
     animations.advance(1000);
     sync(1000);
     expect(motionLiftOf(node(0))).toBeUndefined();
+  });
+
+  it('marks a lifted box whose motion has ended, so the frame that puts it back is drawn', () => {
+    const { animations, sync, node, changed, markEnded } = scene(enter => [
+      Box({ ...at(0, 0), modifiers: enter(fade) })
+    ]);
+    animations.advance(50);
+    sync(50);
+    changed.length = 0;
+    // Still moving: nothing to mark.
+    animations.advance(100);
+    markEnded();
+    expect(changed).toEqual([]);
+    // Ended by the tick, before any frame has synced: marked, so a frame comes even if the tick wrote nothing.
+    animations.advance(1000);
+    markEnded();
+    expect(changed).toEqual([node(0)]);
   });
 
   it('leaves it to the worker where a box painted after it lies anywhere its motion takes it', () => {
