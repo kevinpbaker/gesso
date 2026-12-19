@@ -5,6 +5,7 @@ import { Button, DataTable, type DataColumn, type DataTableSort } from 'gesso-co
 import { computed, Each, internalState, Show, type ComponentContext, type Inputs } from 'gesso-framework';
 
 import { isStill, stillNow } from '../still';
+import { seeded } from './sample/seeded';
 
 /** One request in the log. */
 export interface ApiRequest {
@@ -28,21 +29,6 @@ const STEP_MS = 400;
 const ARRIVAL_MS = 350;
 /** Readings a sparkline holds. */
 const POINTS = 40;
-
-/**
- * A small seeded generator, so the log reads the same on every load
- * and a spec can name what is in it.
- */
-function seeded(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const ENDPOINTS: readonly { method: ApiRequest['method']; path: () => string; base: number; weight: number }[] = [
   { method: 'GET', path: () => `/customers/cus_${token(6)}`, base: 38, weight: 18 },
