@@ -25,19 +25,38 @@ The view becomes a surface (the `surface` property): the page draws its backgrou
 - **The tiles** are painted a view further along each way the list scrolls while it holds still, so what comes into view was painted before it was asked for.
 - **The scrollbar** is drawn by the page, so it moves on the frame the content does.
 
-Its children are put in a column that is the surface's content, and that column takes the view's `direction`, gaps, `x` and `y` alignment and padding. Write the view as you would without it.
+Its children are put in a column (a row, for a view that scrolls sideways) that is the surface's content, and that box takes the view's `direction`, gaps, `x` and `y` alignment and padding. Write the view as you would without it.
+
+The page draws the view where the worker would: over what is painted before it and under what is painted after it, and inside every box that clips it, rounded corners included.
+
+## When the worker scrolls it after all
+
+The page takes every wheel over the view and moves its content whole. Some content needs the worker's own scrolling, so a `pageScroll` view goes back to the worker on its own while any of these is in it:
+
+- another scroll view, or a text field that scrolls its text, which would take no wheel of its own;
+- a box with an `onWheel` listener (the view's own included), which would not hear the wheel;
+- a `sticky` box, which would move with the rows rather than hold;
+- a view that scrolls from the right, in a right-to-left layout.
+
+Once it is gone, the page scrolls the view again. Nothing changes for the app either way.
+
+## Making it the default
+
+Call `pageScrollByDefault(true)` in the render worker, before the first view is built, and every scroll view after it is a `pageScroll` view. Give one `pageScroll={false}` to keep it in the worker.
+
+```ts
+import { pageScrollByDefault } from 'gesso-core';
+import { createComponent, renderRoot } from 'gesso-framework';
+
+import { App } from './App';
+
+pageScrollByDefault(true);
+renderRoot(createComponent(App, {}));
+```
 
 ## Where it works
 
 The page scrolls the view when Gesso draws with Canvas2D in a render worker, which is the default in a browser. With the runtime on the main thread, or drawing with WebGPU, there is no page to scroll it, and the view scrolls in the worker as any other.
-
-## Limits
-
-These do not work yet inside a `pageScroll` view, and the view scrolls without them:
-
-- a `sticky` row holds still in the worker's layout, but the page's tiles move it with the rest;
-- a rounded corner on the view does not clip its content;
-- a scroll view inside it takes no wheel of its own, since the page takes every wheel over the list.
 
 ## Next
 

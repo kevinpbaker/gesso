@@ -1,7 +1,7 @@
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { Box, Column, ScrollView, surfaceIdOf, type UiNode } from 'gesso-core';
+import { Box, Column, pageScrollByDefault, ScrollView, surfaceIdOf, type UiNode } from 'gesso-core';
 
 import { mountRuntime, type MountedRuntime } from '../app/RuntimeTestUtils';
 import type { SurfaceCommand } from './SurfaceProtocol';
@@ -198,5 +198,37 @@ describe('pageScroll where the page cannot scroll it', () => {
       maxScale: 1,
       bounds: { width: 800, height: 600 }
     });
+  });
+});
+
+describe('pageScroll along a row, and by default', () => {
+  afterEach(() => pageScrollByDefault(false));
+
+  it('scrolls a row sideways as far as its content goes', () => {
+    commands.length = 0;
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        ScrollView(
+          { direction: 'horizontal', width: 400, height: 100, gap: 10, pageScroll: true },
+          Box({ width: 3000, height: 100 }),
+          Box({ width: 50, height: 100 })
+        )
+      )
+    );
+    drain(mounted);
+    expect(commands.filter(command => command.kind === 'configure').at(-1)).toMatchObject({
+      axis: 'x',
+      bounds: { width: 3060, height: 100 }
+    });
+  });
+
+  it('makes every scroll view after it page-scrolled, but one that says no', () => {
+    pageScrollByDefault(true);
+    const on = ScrollView({ width: 400, height: 300 }, Box({ width: 400, height: 1000 }));
+    const off = ScrollView({ width: 400, height: 300, pageScroll: false }, Box({ width: 400, height: 1000 }));
+    expect(on.props['surface']).toBe(true);
+    expect(off.props['surface']).toBeUndefined();
+    expect('pageScroll' in off.props).toBe(false);
   });
 });

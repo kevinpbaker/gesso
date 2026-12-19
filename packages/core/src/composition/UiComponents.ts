@@ -161,7 +161,7 @@ export function Column(first: ColumnProps | UiChild = {}, ...rest: UiChild[]): U
  * in gesso-framework for what it asks of the content.
  */
 export function ScrollView(props: ScrollViewProps = {}, ...children: UiChild[]): UiElement {
-  if (props.pageScroll !== true) {
+  if (!(props.pageScroll ?? pageScrollDefault)) {
     if (props.pageScroll === undefined) {
       return createElement(UiNodeType.ScrollView, props, children);
     }
@@ -174,12 +174,28 @@ export function ScrollView(props: ScrollViewProps = {}, ...children: UiChild[]):
   for (const name of PAGE_SCROLL_CONTENT_PROPS) {
     if (name in view) {
       content[name] = view[name];
-      delete view[name];
+      if (name !== 'direction') {
+        delete view[name];
+      }
     }
   }
+  // Its direction stays on the view too, which scrolls along it: the content is as long as its rows that way.
+  const across = typeof view['direction'] === 'string' && /^(row|horizontal)/.test(view['direction']);
   return createElement(UiNodeType.ScrollView, view as UiProps, [
-    createElement(UiNodeType.Column, content as UiProps, children)
+    createElement(across ? UiNodeType.Row : UiNodeType.Column, content as UiProps, children)
   ]);
+}
+
+let pageScrollDefault = false;
+
+/**
+ * Makes \`pageScroll\` the default for every scroll view created after it,
+ * or no longer. Call it before the first is built, in the render worker:
+ * a view with \`pageScroll={false}\` still scrolls in the worker, and one
+ * the page cannot scroll falls back to it on its own (\`ScrollSurfaces\`).
+ */
+export function pageScrollByDefault(on: boolean): void {
+  pageScrollDefault = on;
 }
 
 /**

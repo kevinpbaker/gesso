@@ -464,6 +464,8 @@ declare class UiInputDispatcher {
   private errorReporter;
   onListenerError(reporter: UiListenerErrorReporter | null): void;
   private readonly typeCount;
+  private readonly wheelNodes;
+  wheelListeners(): ReadonlySet<UiNode>;
   addEventListener(node: UiNode, type: UiEventType, listener: UiEventListener, options?: UiEventListenerOptions): void;
   removeEventListener(node: UiNode, type: UiEventType, listener: UiEventListener, options?: UiEventListenerOptions): void;
   hasListeners(type: UiEventType): boolean;
@@ -1891,6 +1893,7 @@ declare function Row(props: RowProps, ...children: UiChild[]): UiElement;
 declare function Column(...children: UiChild[]): UiElement;
 declare function Column(props: ColumnProps, ...children: UiChild[]): UiElement;
 declare function ScrollView(props?: ScrollViewProps, ...children: UiChild[]): UiElement;
+declare function pageScrollByDefault(on: boolean): void;
 type LazyListProps = ScrollViewProps & Omit<LazyListOptions, 'key'> & {
   itemKey?: LazyListOptions['key'];
   windowRef?: (window: UiVirtualWindow) => void;
@@ -3949,6 +3952,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private tileGeometry;
   private drawingLive;
   private readonly surfacesMoving;
+  private readonly clipStack;
+  private readonly surfacesWalked;
+  private surfaceOrder;
   private tileContent;
   private readonly deferredLayers;
   private readonly uncutLayers;
@@ -4018,6 +4024,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private handOffHidden;
   private releaseTileHolds;
   private pendingSurfaces;
+  private pageClip;
   private surfaceOf;
   private renderSurfaceTiles;
   private renderTileSet;
@@ -4057,6 +4064,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
+  private sendSurfaceOrder;
   private leaveGoneSurfaces;
   private leaveGoneLayers;
   private leaveLayer;
@@ -5366,6 +5374,7 @@ export {
   offsetAtX,
   offsetForVerticalMove,
   overrideSources,
+  pageScrollByDefault,
   Paint,
   PaintBoxShadow,
   PaintElementProps,
@@ -5807,6 +5816,7 @@ export {
 };
 // ==== index.d.ts ====
 import {
+  allowOwnSurface,
   AnimatedCell,
   assertTransitionMap,
   auto,
@@ -5822,6 +5832,7 @@ import {
   CapturedFrame,
   CharacterCountTextMeasurer,
   clampSize,
+  clipsThatCut,
   collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
@@ -5906,6 +5917,7 @@ import {
   linear,
   linearGradient,
   MAX_GRADIENT_STOPS,
+  mergeSurfaceOrder,
   minmax,
   MinMaxTrack,
   MovedFrom,
@@ -5977,6 +5989,7 @@ import {
   steps,
   SubtreeBounds,
   SurfaceBoxUpdate,
+  SurfaceClip,
   SurfaceFrameUpdate,
   SurfaceHoverRoot,
   SurfaceHoverUpdate,
@@ -6485,6 +6498,7 @@ import {
   offsetAtX,
   offsetForVerticalMove,
   overrideSources,
+  pageScrollByDefault,
   Paint,
   PaintBoxShadow,
   PaintElementProps,
@@ -6939,6 +6953,7 @@ export {
   accumulatedOffsetTo,
   adjacentField,
   AlignContent,
+  allowOwnSurface,
   animateLayout,
   AnimationDriver,
   applyCanvasTextStyle,
@@ -7002,6 +7017,7 @@ export {
   clickOutside,
   CLIP_STRIDE_BYTES,
   CLIP_STRIDE_FLOATS,
+  clipsThatCut,
   clockOf,
   closestPropertyName,
   collectHoverBoxes,
@@ -7251,6 +7267,7 @@ export {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mergeSurfaceOrder,
   minmax,
   motion,
   MOTION_CHANNELS,
@@ -7284,6 +7301,7 @@ export {
   offsetBorderRadius,
   offsetForVerticalMove,
   overrideSources,
+  pageScrollByDefault,
   Paint,
   PaintPictureCache,
   paintPictures,
@@ -7710,6 +7728,7 @@ export {
   type StackProps,
   type SubtreeBounds,
   type SurfaceBoxUpdate,
+  type SurfaceClip,
   type SurfaceFrameUpdate,
   type SurfaceHoverRoot,
   type SurfaceHoverUpdate,
@@ -10000,6 +10019,8 @@ declare class LayoutEngine {
   private textScrollAdjustment;
   revealScrollbars(node: UiNode): boolean;
   scrollContainers(): Iterable<UiNode>;
+  textScrollContainers(): Iterable<UiNode>;
+  stickyBoxes(): Iterable<UiNode>;
   private litRecord;
   nextScrollbarChange(now: number): number | undefined;
   scrollbarsShowing(now: number): UiNode[];
@@ -10471,7 +10492,22 @@ interface SurfaceBoxUpdate {
   readonly width: number;
   readonly height: number;
   readonly background: string | null;
+  readonly clips?: readonly SurfaceClip[];
 }
+interface SurfaceClip {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly radius: readonly [number, number, number, number];
+}
+declare function clipsThatCut(box: {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}, clips: readonly SurfaceClip[]): SurfaceClip[];
+declare function mergeSurfaceOrder(previous: readonly string[], walked: readonly string[]): string[];
 interface SurfaceLayerUpdate {
   readonly id: number;
   readonly surface: string;
@@ -10516,7 +10552,9 @@ interface SurfaceFrameUpdate {
   lists?: SurfaceListUpdate[];
   hovers?: SurfaceHoverUpdate[];
   gone?: string[];
+  order?: string[];
 }
+declare function allowOwnSurface(node: UiNode, allow: boolean): boolean;
 declare function surfaceIdOf(node: UiNode): string | undefined;
 type RendererBackend = 'canvas2d' | 'webgpu';
 interface UiRenderer {
@@ -10669,6 +10707,7 @@ declare class WebGPURenderer implements UiRenderer {
   private ensureBuffer;
 }
 export {
+  allowOwnSurface,
   AnimatedCell,
   assertTransitionMap,
   auto,
@@ -10685,6 +10724,7 @@ export {
   CapturedFrame,
   CharacterCountTextMeasurer,
   clampSize,
+  clipsThatCut,
   collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
@@ -10770,6 +10810,7 @@ export {
   linear,
   linearGradient,
   MAX_GRADIENT_STOPS,
+  mergeSurfaceOrder,
   minmax,
   MinMaxTrack,
   MovedFrom,
@@ -10841,6 +10882,7 @@ export {
   steps,
   SubtreeBounds,
   SurfaceBoxUpdate,
+  SurfaceClip,
   SurfaceFrameUpdate,
   SurfaceHoverRoot,
   SurfaceHoverUpdate,

@@ -1310,6 +1310,7 @@ interface SurfaceShellUpdate {
   readonly lists?: readonly SurfaceListUpdate[];
   readonly hovers?: readonly SurfaceHoverUpdate[];
   readonly gone?: readonly string[];
+  readonly order?: readonly string[];
   readonly inputSeq?: number;
   readonly covers?: readonly SurfaceCover[];
 }
