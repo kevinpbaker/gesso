@@ -68,6 +68,16 @@ describe('PaintPictureCache', () => {
     expect(canvases.last.calls.map(call => call.name)).toContain('stroke');
   });
 
+  it('makes a picture too wide for a bitmap smaller on both sides, so it is drawn where it was painted', () => {
+    // 6000 logical pixels at 2x is 12000 across, past the 8192 a side may be: capped on that side alone, it was
+    // stretched back over its box, and what it drew moved right by a twentieth of its width.
+    const node = paintNode({ width: 6000, height: 40, paint: stroke });
+    const picture = pictures.pictureFor(node, h.record(node), 2);
+    expect(picture!.width).toBe(8192);
+    expect(picture!.height).toBe(Math.round(40 * 2 * (8192 / 12000)));
+    expect(canvases.last.calls[0]).toEqual({ name: 'scale', args: [2 * (8192 / 12000), 2 * (8192 / 12000)] });
+  });
+
   it('makes a picture ahead of its first draw, which then only copies it', () => {
     // A plot below the fold, made between frames: the frame it scrolls
     // into view in runs no painter.

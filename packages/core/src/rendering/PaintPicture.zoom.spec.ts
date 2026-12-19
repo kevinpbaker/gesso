@@ -182,6 +182,15 @@ describe('painted pictures under a zoom', () => {
     expect(paintPictures.stats.recorded).toBe(1);
   });
 
+  it('replays a picture wider than a bitmap may be, at the device scale too, and keeps no bitmap of it', () => {
+    // 5000 logical pixels at 2x is 10000 across: a bitmap capped at 8192 was a picture stretched out of place.
+    set(picture, 'width', 5000);
+    frame();
+    expect(canvases.bitmaps).toHaveLength(0);
+    expect(paintPictures.stats.replayed).toBe(1);
+    expect(callsOf(context, 'stroke')).toHaveLength(1);
+  });
+
   it('makes a picture smaller than the device scale when zoomed out', () => {
     zoom(0.5);
     frame();

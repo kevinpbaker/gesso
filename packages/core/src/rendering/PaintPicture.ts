@@ -28,7 +28,8 @@ export type { PaintCanvas, PaintCanvasFactory } from './PaintTarget';
  * wide display at two device pixels is already four thousand across,
  * and a node that a bug sized at a hundred thousand would ask for a
  * forty gigabyte bitmap. The cap turns that into a picture that is
- * merely wrong instead of a tab that dies.
+ * merely soft instead of a tab that dies: made smaller on both sides,
+ * and on Canvas2D replayed from its recording instead, which is sharp.
  */
 const MAX_PICTURE_SIDE = 8192;
 
@@ -586,7 +587,13 @@ export class PaintPictureCache {
       scale,
       seenScale: target,
       seenAt: now,
-      direct: scale > deviceScale && pixels > Math.min(MAX_ZOOMED_PICTURE_PIXELS, this.surfacePixels),
+      // Also at or below the device scale when a side is past what a bitmap may be: capped, it was the picture shrunk
+      // on that side alone and stretched back over its box, so a board's arrows painted across it missed what they
+      // join by a twentieth of its width.
+      direct:
+        (scale > deviceScale && pixels > Math.min(MAX_ZOOMED_PICTURE_PIXELS, this.surfacePixels)) ||
+        Math.round(key.box.width * scale) > MAX_PICTURE_SIDE ||
+        Math.round(key.box.height * scale) > MAX_PICTURE_SIDE,
       base: deviceScale,
       pixels: 0,
       used: this.frame,
@@ -651,8 +658,16 @@ export class PaintPictureCache {
     if (recording.ops.length === 0) {
       return null;
     }
-    const width = Math.min(MAX_PICTURE_SIDE, Math.max(1, Math.round(box.width * box.scale)));
-    const height = Math.min(MAX_PICTURE_SIDE, Math.max(1, Math.round(box.height * box.scale)));
+    // Past the cap on either side, made smaller on both, so it is softer but drawn where it was painted: the bitmap is
+    // stretched over the box as a whole. Canvas2D replays such a picture instead (`remember`); WebGPU has only this.
+    const fit = Math.min(
+      1,
+      MAX_PICTURE_SIDE / Math.max(1, box.width * box.scale),
+      MAX_PICTURE_SIDE / Math.max(1, box.height * box.scale)
+    );
+    const scale = box.scale * fit;
+    const width = Math.min(MAX_PICTURE_SIDE, Math.max(1, Math.round(box.width * scale)));
+    const height = Math.min(MAX_PICTURE_SIDE, Math.max(1, Math.round(box.height * scale)));
     const canvas = this.createCanvas(width, height);
     const ctx = canvas?.context() ?? null;
     if (canvas === null || ctx === null) {
@@ -663,7 +678,7 @@ export class PaintPictureCache {
     // here puts it in the bitmap's physical ones, which is the same
     // trick `IconRasterizer` plays with the viewBox: nothing below
     // this line has to know what a device pixel ratio is.
-    ctx.scale(box.scale, box.scale);
+    ctx.scale(scale, scale);
     replayPaint(
       recording,
       new PaintTarget(ctx, resolverFor(node), { create: this.createCanvas, bounds: { x: 0, y: 0, width, height } })
