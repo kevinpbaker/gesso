@@ -200,7 +200,7 @@ A figure in this README is written by a script, and CI fails when the repository
 | The main thread stays small     | The shell is under its <!-- proof:shell-budget-kb -->20<!-- /proof --> kB budget, and holds no Canvas2D call                            | `pnpm check:bundle`        |
 | The packages work as published  | Each package is packed, installed into a fresh Vite app, typechecked, built and clicked in Chrome                                       | `pnpm check:install`       |
 | This README's code compiles     | Every code block above is typechecked under `strict` against the packages                                                               | `pnpm readme:check`        |
-| It stays this way               | More than <!-- proof:tests -->9,600<!-- /proof --> tests in more than <!-- proof:test-files -->700<!-- /proof --> files, on every push  | `pnpm test:run`            |
+| It stays this way               | More than <!-- proof:tests -->9,800<!-- /proof --> tests in more than <!-- proof:test-files -->700<!-- /proof --> files, on every push  | `pnpm test:run`            |
 
 Not claimed: no screen reader has been run against Gesso, and the worker figures above are Chrome's alone. [PROOF.md](PROOF.md) lists every claim, which ones are checked by hand, and which CI jobs are switched off and why.
 
