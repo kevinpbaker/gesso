@@ -3926,6 +3926,7 @@ declare class GessoRuntime {
   private hitTester;
   private readonly layoutNotifier;
   private readonly smoothScroller;
+  private readonly scrollSurfaces;
   private readonly scrollSnapper;
   private readonly holds;
   private visible;

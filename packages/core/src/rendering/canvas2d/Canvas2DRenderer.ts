@@ -1777,7 +1777,9 @@ export class Canvas2DRenderer implements UiRenderer {
     const outerSurface = this.surfaceId;
     const outerCamera = this.surfaceCamera;
     const surface = node.properties.get('surface') as string | undefined;
-    if (surface !== undefined && this.rasters !== null && this.rasterDepth === 0 && this.groupDepth === 0) {
+    const opensSurface =
+      surface !== undefined && this.rasters !== null && this.rasterDepth === 0 && this.groupDepth === 0;
+    if (opensSurface) {
       this.openSurface(draw, rec, paint, surface);
     } else if (
       !this.tileMode &&
@@ -1856,7 +1858,13 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     if (contentStill) {
       // Nothing to walk; see above.
-    } else if (!rec.scrollable || this.tileMode || !this.renderScrolledThroughLayer(node, rec, context, draw)) {
+    } else if (
+      !rec.scrollable ||
+      this.tileMode ||
+      // A scroll box that is a surface: its content is the page's to show, not a layer's here.
+      opensSurface ||
+      !this.renderScrolledThroughLayer(node, rec, context, draw)
+    ) {
       if (rec.scrollable) {
         draw.save();
         draw.translate(-snapScroll(rec.scrollX, this.surface.dpr), -snapScroll(rec.scrollY, this.surface.dpr));

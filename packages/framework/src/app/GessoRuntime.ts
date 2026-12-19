@@ -150,6 +150,8 @@ import {
   mediaLoadingNodes
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
+import { ScrollSurfaces } from '../surfaces/ScrollSurfaces';
+import { surfaces } from '../surfaces/SurfaceRegistry';
 import { createComponent } from '../createComponent';
 import { OverlayLayer } from '../overlay/OverlayLayer';
 import { OverlayService } from '../overlay/OverlayService';
@@ -583,6 +585,10 @@ export class GessoRuntime {
   private readonly layoutNotifier: LayoutNotifier;
   /** Animates a wheel scroll; see `SmoothScroller`. */
   private readonly smoothScroller: SmoothScroller;
+  /** Scroll containers the page scrolls, as surfaces; see `ScrollSurfaces`. */
+  private readonly scrollSurfaces = new ScrollSurfaces(surfaces, node =>
+    this.graph.markDirty(node, DirtyFlags.Transform)
+  );
   /** Brings a container with a `scrollSnapType` to rest on a snap point; see `ScrollSnapper`. */
   private readonly scrollSnapper: ScrollSnapper;
   /** What `ScrollService.keepInPlace` holds where it is on screen (see `settleLayout`). */
@@ -3104,6 +3110,7 @@ export class GessoRuntime {
 
   dispose(): void {
     this.disposed = true;
+    this.scrollSurfaces.dispose();
     this.routerTitle?.unsubscribe();
     this.routerTitle = null;
     this.findBar?.unsubscribe();
@@ -5228,6 +5235,7 @@ export class GessoRuntime {
           changes
         })
     );
+    this.scrollSurfaces.sync(this.engine);
     this.updateHolds(frame, laidOut, moved);
     this.updatePictures(frame);
     this.sendSurfaces();
