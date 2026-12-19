@@ -96,7 +96,13 @@ export class SurfaceHost {
     this.listCanvas.setAttribute('aria-hidden', 'true');
     host.insertBefore(this.listCanvas, canvas);
     this.lists = this.listCanvas.getContext('2d');
-    this.liftCanvas = new LiftCanvas(host, canvas);
+    this.liftCanvas = new LiftCanvas(host, canvas, {
+      view: id => {
+        const surface = this.surfaces.get(id);
+        return surface?.box == null ? undefined : { box: surface.box, ...surface.camera };
+      },
+      settling: () => this.uploads.pending
+    });
     this.gl = this.glCanvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
@@ -916,6 +922,7 @@ export class SurfaceHost {
   private draw(): void {
     this.report();
     this.drain();
+    this.liftCanvas.surfacesMoved();
     if (this.uploads.pending) {
       this.requestDraw();
     }

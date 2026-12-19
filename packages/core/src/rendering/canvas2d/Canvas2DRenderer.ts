@@ -628,6 +628,15 @@ export class Canvas2DRenderer implements UiRenderer {
   private surfaceOrder: string[] = [];
   /** Nodes lifted to the page while they move (\`setMotionLift\`), by id: what was last sent of each. */
   private readonly pageLifts = new Map<string, PageLiftSent>();
+  /** Of each surface content, the nodes lifted when its tiles were last brought up to date (\`tileLiftsOf\`). */
+  private readonly tileLifts = new WeakMap<UiNode, ReadonlySet<UiNode>>();
+  /** The clips around what is walked in a surface's content, in its units (\`contentClip\`). */
+  private readonly contentClipStack: SurfaceClip[] = [];
+  /**
+   * \`unseenDepth\` just inside the surface content being walked: the empty
+   * clip the content is walked under, and nothing else unseen. -1 outside one.
+   */
+  private contentUnseen = -1;
   /** The lifted nodes in the order they are painted, as last sent (\`SurfaceFrameUpdate.liftOrder\`). */
   private pageLiftOrder: string[] = [];
   /** The node drawn at rest for its lift's picture: its own transform and opacity are the page's. */
@@ -1634,7 +1643,12 @@ export class Canvas2DRenderer implements UiRenderer {
     if (cull && !this.extentVisible(node, rec)) {
       return;
     }
-    if (this.rasterDepth === 0 && this.restingNode === null) {
+    if (this.tileMode) {
+      // The page draws it over the tiles while it is lifted: in them as well, it would show twice.
+      if (this.liftedOverTiles(node)) {
+        return;
+      }
+    } else if (this.rasterDepth === 0 && this.restingNode === null) {
       const lift = motionLiftOf(node);
       if (lift !== undefined) {
         if (this.liftToPage(node, rec, lift, context, ctx)) {
@@ -1793,6 +1807,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const cullChildren = cull && (mapped || (!paint.hasTransform && !sticky));
     let covered: CoveredClip | null = null;
     let clipPushed = false;
+    let contentClipPushed = false;
     if (rec.clips) {
       // overflow hidden/scroll/auto and ScrollView: children and the
       // node's own text are clipped to the box (following its corner
@@ -1824,10 +1839,15 @@ export class Canvas2DRenderer implements UiRenderer {
       if (this.rasters !== null && !this.tileMode && this.surfaceCamera === null && draw.getTransform !== undefined) {
         this.clipStack.push(this.pageClip(draw, clip));
         clipPushed = true;
+      } else if (!this.tileMode && this.surfaceCamera !== null && draw.getTransform !== undefined) {
+        // In a surface's content, in its units: a lift there is cut by them where the page's camera puts them.
+        this.contentClipStack.push(this.contentClip(draw, clip, this.surfaceCamera));
+        contentClipPushed = true;
       }
     }
     const liftedBefore = this.liftedPass.length;
     let emptyClip = false;
+    let contentUnseen = -1;
     let contentStill = false;
     let contentCull: readonly [number, number, number, number] | null = null;
     const outerSurface = this.surfaceId;
@@ -1911,6 +1931,8 @@ export class Canvas2DRenderer implements UiRenderer {
       draw.clip();
       emptyClip = true;
       this.unseenDepth++;
+      contentUnseen = this.contentUnseen;
+      this.contentUnseen = this.unseenDepth;
     }
     if (contentStill) {
       // Nothing to walk; see above.
@@ -1940,6 +1962,7 @@ export class Canvas2DRenderer implements UiRenderer {
     if (emptyClip) {
       draw.restore();
       this.unseenDepth--;
+      this.contentUnseen = contentUnseen;
     }
     this.surfaceId = outerSurface;
     this.surfaceCamera = outerCamera;
@@ -1976,6 +1999,9 @@ export class Canvas2DRenderer implements UiRenderer {
       draw.restore();
       if (clipPushed) {
         this.clipStack.pop();
+      }
+      if (contentClipPushed) {
+        this.contentClipStack.pop();
       }
       if (covered !== null) {
         // Before anything outside the clip is drawn over the corners.
@@ -2540,6 +2566,35 @@ export class Canvas2DRenderer implements UiRenderer {
         number,
         number
       ]
+    };
+  }
+
+  /**
+   * Whether a layer the page holds of a surface (\`keepPicture\`) lies in a
+   * node's subtree: lifted, the node would leave it standing where it was.
+   */
+  private holdsLayer(node: UiNode): boolean {
+    for (const layer of this.surfaceLayers.keys()) {
+      for (let at: UiNode | null = layer; at !== null; at = at.parent) {
+        if (at === node) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** A clip in a surface's content units, as \`pageClip\` gives one on the page: under the worker's camera taken off. */
+  private contentClip(draw: Canvas2DContext, clip: OverflowClip, camera: SurfaceMatrix): SurfaceClip {
+    const m = draw.getTransform!();
+    const r = clip.radius;
+    const sx = m.a / camera.a;
+    return {
+      x: (m.a * clip.x + m.e - camera.e) / camera.a - camera.originX,
+      y: (m.d * clip.y + m.f - camera.f) / camera.d - camera.originY,
+      width: (m.a * clip.width) / camera.a,
+      height: (m.d * clip.height) / camera.d,
+      radius: [r.topLeft * sx, r.topRight * sx, r.bottomRight * sx, r.bottomLeft * sx]
     };
   }
 
@@ -3738,12 +3793,13 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const layout = context.layout;
     const rects: ContentRect[] = [];
+    const lifts = live ? null : this.tileLiftsOf(content, layout, rects);
     const deferred = new Set<UiNode>();
     /** Plain fills whose move or resize is pushed as their edges; their paint change on this frame is in that. */
     const edged = new Set<UiNode>();
     if (movedHere !== undefined) {
       for (const [node, from] of movedHere.nodes) {
-        if (node === content || inLive(node, content, from.parent) !== live) {
+        if (node === content || inLive(node, content, from.parent) !== live || stillLifted(node, lifts)) {
           continue;
         }
         let was: ContentRect | undefined;
@@ -3792,7 +3848,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         continue;
       }
-      if (inLive(node, content) !== live || edged.has(node)) {
+      if (inLive(node, content) !== live || edged.has(node) || stillLifted(node, lifts)) {
         continue;
       }
       // Kept up to date on every change, so a later move compares with what it filled last.
@@ -3814,6 +3870,59 @@ export class Canvas2DRenderer implements UiRenderer {
       this.settleLayerMoves(content, layout, deferred, rects);
     }
     return rects;
+  }
+
+  /**
+   * Whether the page draws a node over the tiles: lifted, and still moving
+   * as it was. One whose motion ended is painted on them from this frame,
+   * the frame whose walk lets go of it, so the page has both at once.
+   */
+  private liftedOverTiles(node: UiNode): boolean {
+    const id = pageLiftIds.get(node);
+    return id !== undefined && this.pageLifts.get(id)?.node === node && motionLiftOf(node) !== undefined;
+  }
+
+  /**
+   * The nodes of a content the page draws over its tiles (\`liftToPage\`)
+   * now and when its tiles were last brought up to date: what they hold
+   * nothing of, whatever changes in them. One lifted or let go of since is
+   * pushed to \`rects\` where it is, for its tiles to be painted without it,
+   * or with it again.
+   */
+  private tileLiftsOf(content: UiNode, layout: RenderContext['layout'], rects: ContentRect[]): ReadonlySet<UiNode> {
+    const now = new Set<UiNode>();
+    for (const sent of this.pageLifts.values()) {
+      if (!this.liftedOverTiles(sent.node)) {
+        continue;
+      }
+      for (let at = sent.node.parent; at !== null; at = at.parent) {
+        if (at === content) {
+          now.add(sent.node);
+          break;
+        }
+      }
+    }
+    const before = this.tileLifts.get(content);
+    const held = new Set<UiNode>();
+    for (const node of now) {
+      if (before?.has(node) === true) {
+        held.add(node);
+      }
+    }
+    for (const node of [...now, ...(before ?? [])]) {
+      if (!held.has(node) && layout.recordFor(node) !== undefined) {
+        const rect = contentRect(node, content, layout);
+        if (rect != null) {
+          this.pushChange(rects, node, rect, layout.recordFor(node));
+        }
+      }
+    }
+    if (now.size === 0) {
+      this.tileLifts.delete(content);
+    } else {
+      this.tileLifts.set(content, now);
+    }
+    return held;
   }
 
   /**
@@ -4006,8 +4115,9 @@ export class Canvas2DRenderer implements UiRenderer {
    * Lifts a node to the page (\`setMotionLift\`): sends its picture, drawn
    * at rest, with its motion, and leaves it off this canvas. False where it
    * cannot be placed on the page as it is here (turned or skewed, inside an
-   * opacity group, a scroll layer or a surface, cut by a clip, or with
-   * pixels that change unannounced), which draws it here as before.
+   * opacity group or a scroll layer, holding a surface's layer, or with
+   * pixels that change unannounced), which draws it here as before. One in
+   * a surface's content is sent in its units, for the page's camera.
    */
   private liftToPage(
     node: UiNode,
@@ -4017,14 +4127,16 @@ export class Canvas2DRenderer implements UiRenderer {
     ctx: Canvas2DContext
   ): boolean {
     const m = ctx.getTransform?.();
+    const camera = this.surfaceCamera;
     if (
       m === undefined ||
       this.rasters === null ||
       this.tileMode ||
-      this.surfaceCamera !== null ||
       this.layerDepth > 0 ||
       this.groupDepth > 0 ||
-      this.unseenDepth > 0 ||
+      // In a surface's content, unseen only by the clip it is walked under: the page draws it there.
+      this.unseenDepth > (camera === null ? 0 : this.contentUnseen) ||
+      (camera !== null && this.holdsLayer(node)) ||
       rec.stickyOffsetX !== 0 ||
       rec.stickyOffsetY !== 0 ||
       Math.abs(m.b) > 1e-9 ||
@@ -4056,14 +4168,24 @@ export class Canvas2DRenderer implements UiRenderer {
     const box = { x: rec.x, y: rec.y, width: rec.width, height: rec.height };
     // Everywhere it goes while the page plays it: the clips it may cross there are the page's to apply.
     const reach = motionLiftReach(lift, box, extent, (context.now ?? performance.now()) + performance.timeOrigin);
+    // On the page, or in a surface's content units, which the page's camera places as it scrolls.
+    const base =
+      camera === null
+        ? { a: m.a / dpr, d: m.d / dpr, e: m.e / dpr, f: m.f / dpr }
+        : {
+            a: m.a / camera.a,
+            d: m.d / camera.d,
+            e: (m.e - camera.e) / camera.a - camera.originX,
+            f: (m.f - camera.f) / camera.d - camera.originY
+          };
     const clips = clipsThatCut(
       {
-        x: (m.a * reach.x + m.e) / dpr,
-        y: (m.d * reach.y + m.f) / dpr,
-        width: (m.a * reach.width) / dpr,
-        height: (m.d * reach.height) / dpr
+        x: base.a * reach.x + base.e,
+        y: base.d * reach.y + base.f,
+        width: base.a * reach.width,
+        height: base.d * reach.height
       },
-      this.clipStack
+      camera === null ? this.clipStack : this.contentClipStack
     );
     const id = pageLiftId(node);
     const sent = this.pageLifts.get(id);
@@ -4082,7 +4204,8 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const update: SurfaceLiftUpdate = {
       id,
-      base: { a: m.a / dpr, d: m.d / dpr, e: m.e / dpr, f: m.f / dpr },
+      ...(camera === null ? {} : { surface: this.surfaceId! }),
+      base,
       opacity: ctx.globalAlpha,
       box,
       extent,
@@ -6837,6 +6960,19 @@ function overlaps(a: ContentRect, b: ContentRect): boolean {
 function insideSurfaceContent(node: UiNode): boolean {
   for (let up = node.parent; up !== null; up = up.parent) {
     if (up.properties.get('surfaceContent') === true) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a node is in, or is, one lifted since its tiles were last brought up to date: they hold nothing of it. */
+function stillLifted(node: UiNode, lifts: ReadonlySet<UiNode> | null): boolean {
+  if (lifts === null || lifts.size === 0) {
+    return false;
+  }
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (lifts.has(at)) {
       return true;
     }
   }

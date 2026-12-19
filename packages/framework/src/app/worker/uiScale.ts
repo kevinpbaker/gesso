@@ -225,18 +225,23 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
     ...(update.lifts === undefined
       ? {}
       : {
-          lifts: update.lifts.map(lift => ({
-            ...lift,
-            base: { a: lift.base.a * s, d: lift.base.d * s, e: lift.base.e * s, f: lift.base.f * s },
-            ...(lift.clips === undefined
-              ? {}
+          // One in a surface is in its content units, which the page's camera places: as they are.
+          lifts: update.lifts.map(lift =>
+            lift.surface !== undefined
+              ? lift
               : {
-                  clips: lift.clips.map(clip => ({
-                    ...boxOut(clip, s),
-                    radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
-                  }))
-                })
-          }))
+                  ...lift,
+                  base: { a: lift.base.a * s, d: lift.base.d * s, e: lift.base.e * s, f: lift.base.f * s },
+                  ...(lift.clips === undefined
+                    ? {}
+                    : {
+                        clips: lift.clips.map(clip => ({
+                          ...boxOut(clip, s),
+                          radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
+                        }))
+                      })
+                }
+          )
         }),
     ...(update.hovers === undefined
       ? {}

@@ -10,6 +10,7 @@ import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
 import { allowOwnSurface } from '../SurfaceLayers';
+import { setMotionLift } from '../MotionLift';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 
@@ -26,9 +27,11 @@ describe('a scroll container that is a surface', () => {
   let root: UiNode;
   let list: UiNode;
   let frameId: number;
+  let canvases: RecordingCanvasContext[];
   const constraints = Constraints.tight(400, 300);
 
   beforeEach(() => {
+    canvases = [];
     vi.stubGlobal(
       'OffscreenCanvas',
       class {
@@ -38,6 +41,7 @@ describe('a scroll container that is a surface', () => {
           public height: number
         ) {
           Object.assign(this.context, { canvas: this, filter: 'none' });
+          canvases.push(this.context);
         }
         getContext(): RecordingCanvasContext {
           return this.context;
@@ -99,6 +103,66 @@ describe('a scroll container that is a surface', () => {
       renderer as unknown as { surfaceContents: Map<string, { camera: { e: number; f: number } }> }
     ).surfaceContents.get('list')!.camera;
   }
+
+  it('lifts a moving row to the page in its content units, and leaves it off its tiles until it lands', () => {
+    const rowAt = (index: number) => {
+      let at = list.firstChild!.firstChild!;
+      for (let i = 0; i < index; i++) {
+        at = at.nextSibling!;
+      }
+      return at;
+    };
+    const row = rowAt(3);
+    row.setProperty('backgroundColor', '#0000ff');
+    list.setProperty('scrollY', 100);
+    graph.markDirty(list, DirtyFlags.Transform);
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    const slide = {
+      kind: 'tween',
+      startedAt: 0,
+      delay: 0,
+      from: 0,
+      to: 40,
+      duration: 100,
+      easing: 'linear',
+      repeat: false
+    } as const;
+    setMotionLift(row, {
+      pivotX: 200,
+      pivotY: 25,
+      layers: [{ opacity: 1, x: slide, y: 0, scaleX: 1, scaleY: 1, rotate: 0 }]
+    });
+    row.setProperty('transform', { x: 0, y: 0, translateX: 10, scaleX: 1, scaleY: 1 });
+    graph.markDirty(row, DirtyFlags.Paint);
+    frame();
+    const lift = renderer.takeSurfaceUpdate!(engine)!.lifts![0]!;
+    // Where the content puts it, whatever the scroll: the page's camera places that.
+    expect(lift).toMatchObject({ surface: 'list', base: { a: 1, d: 1, e: 0, f: 0 } });
+    const clear = () => {
+      for (const each of canvases) {
+        each.calls.length = 0;
+      }
+    };
+    const blue = () =>
+      canvases.some(each => each.calls.some(call => call.name === 'set:fillStyle' && call.args[0] === '#00f'));
+    clear();
+    // A change beside it paints its tiles again: without it.
+    rowAt(2).setProperty('backgroundColor', '#ffff00');
+    graph.markDirty(rowAt(2), DirtyFlags.Paint);
+    frame();
+    expect(canvases.some(each => each.calls.some(call => call.args[0] === '#ff0'))).toBe(true);
+    expect(blue()).toBe(false);
+    // Its motion ends: on the frame the page lets go of it, its tiles have it again.
+    clear();
+    setMotionLift(row, null);
+    row.setProperty('transform', undefined);
+    graph.markDirty(row, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.liftsGone).toEqual([lift.id]);
+    expect(blue()).toBe(true);
+  });
 
   it('takes its offset for the camera on every frame of a scroll', () => {
     frame();

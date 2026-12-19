@@ -71,6 +71,13 @@ export interface LiftRect {
 export interface SurfaceLiftUpdate {
   readonly id: string;
   /**
+   * The surface it lies in (a \`pageScroll\` view): then \`base\` and
+   * \`clips\` are in that surface's content units, which the page's camera
+   * places as it scrolls, and the surface's box clips it. Absent, they are
+   * on the page.
+   */
+  readonly surface?: string;
+  /**
    * The node's parent's layout pixels on the page: CSS pixels across (\`a\`)
    * and down (\`d\`) per layout pixel, and where its origin is (\`e\`, \`f\`).
    * A lift is only ever moved and scaled from there, never turned.

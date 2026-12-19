@@ -161,12 +161,15 @@ draws it again. You write nothing for this.
 The page plays opacity, `x`, `y`, scale and `rotate`, eased by a named
 curve, a `cubic-bezier` or a spring, on a slowed or sped-up clock too.
 Clips that cut it are applied on the page, rounded corners and all.
+Inside a [`pageScroll`](/layout/page-scroll) view, it moves with the
+view as the page scrolls it.
 
 Some motion stays with the worker:
 
 - something the worker paints later covers the path it moves along;
 - it moves inside another node that moves;
-- it is inside a scroll view, an opacity group or a `pageScroll` view;
+- it is inside a scroll view that is not a `pageScroll` view, or inside an opacity group;
+- it is inside a `pageScroll` view and holds a picture kept with `keepPicture`;
 - it turns in depth (`rotateY`), or its curve is only a function;
 - it shows a playing video, or something in it moves of its own accord.
 

@@ -4,6 +4,29 @@ import { composeLift, poseMatrix, type LiftPose, type SurfaceClip, type SurfaceL
 interface PageLift {
   update: SurfaceLiftUpdate;
   bitmap: ImageBitmap | null;
+  /** Let go of by the worker, but kept until the surface's tiles that show it again are up (\`LiftSurfaces.settling\`). */
+  leaving: boolean;
+}
+
+/** Where a surface is on the page, for a lift in it (\`SurfaceLiftUpdate.surface\`). */
+export interface LiftSurfaces {
+  /** Its box and clips in CSS pixels, and its camera; undefined when the page shows no such surface. */
+  view(id: string):
+    | {
+        readonly box: {
+          readonly x: number;
+          readonly y: number;
+          readonly width: number;
+          readonly height: number;
+          readonly clips?: readonly SurfaceClip[];
+        };
+        readonly x: number;
+        readonly y: number;
+        readonly scale: number;
+      }
+    | undefined;
+  /** Whether what the worker sent of the surfaces is not all up yet: a lift let go of waits for it. */
+  settling(): boolean;
 }
 
 /**
@@ -23,7 +46,11 @@ export class LiftCanvas {
   private frame = 0;
   private shown = false;
 
-  constructor(host: HTMLElement, above: HTMLCanvasElement) {
+  constructor(
+    host: HTMLElement,
+    above: HTMLCanvasElement,
+    private readonly surfaces: LiftSurfaces = { view: () => undefined, settling: () => false }
+  ) {
     this.canvas = document.createElement('canvas');
     this.canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2';
     this.canvas.setAttribute('aria-hidden', 'true');
@@ -41,8 +68,13 @@ export class LiftCanvas {
       return;
     }
     for (const id of gone ?? []) {
-      this.lifts.get(id)?.bitmap?.close();
-      this.lifts.delete(id);
+      const lift = this.lifts.get(id);
+      if (lift?.update.surface !== undefined && this.surfaces.settling()) {
+        lift.leaving = true;
+      } else {
+        lift?.bitmap?.close();
+        this.lifts.delete(id);
+      }
     }
     for (const update of lifts ?? []) {
       const held = this.lifts.get(update.id);
@@ -51,13 +83,28 @@ export class LiftCanvas {
       }
       this.lifts.set(update.id, {
         update,
-        bitmap: update.bitmap ?? (update.color === undefined ? (held?.bitmap ?? null) : null)
+        bitmap: update.bitmap ?? (update.color === undefined ? (held?.bitmap ?? null) : null),
+        leaving: false
       });
     }
     if (order !== undefined) {
       this.order = order;
     }
     this.requestDraw();
+  }
+
+  /** The page's camera moved a surface: a lift in it moves with it, on this frame. */
+  surfacesMoved(): void {
+    for (const lift of this.lifts.values()) {
+      if (lift.update.surface !== undefined) {
+        cancelAnimationFrame(this.frame);
+        this.frame = 0;
+        if (this.draw(performance.timeOrigin + performance.now())) {
+          this.requestDraw();
+        }
+        return;
+      }
+    }
   }
 
   dispose(): void {
@@ -100,23 +147,54 @@ export class LiftCanvas {
     }
     this.shown = false;
     let moving = false;
+    const settling = this.surfaces.settling();
     for (const lift of this.inOrder()) {
       const { update, bitmap } = lift;
+      if (lift.leaving && !settling) {
+        bitmap?.close();
+        this.lifts.delete(update.id);
+        continue;
+      }
+      moving ||= lift.leaving;
       const pose = composeLift(update.motion, wall);
       moving ||= pose.moving;
+      // In a surface: where the page's camera has its content now, inside its box.
+      const surface = update.surface === undefined ? null : this.surfaces.view(update.surface);
+      if (surface === undefined) {
+        continue;
+      }
       const alpha = update.opacity * pose.opacity;
       if (!(alpha > 0) || (bitmap === null && update.color === undefined)) {
         continue;
       }
-      const clipped = update.clips !== undefined && update.clips.length > 0;
+      const place: Matrix =
+        surface === null
+          ? [1, 0, 0, 1, 0, 0]
+          : [
+              surface.scale,
+              0,
+              0,
+              surface.scale,
+              Math.round((surface.box.x + surface.x) * dpr) / dpr,
+              Math.round((surface.box.y + surface.y) * dpr) / dpr
+            ];
+      const clipped = surface !== null || (update.clips !== undefined && update.clips.length > 0);
       if (clipped) {
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        for (const clip of update.clips!) {
+        if (surface !== null) {
+          const { x: left, y: top, width: across, height: down } = surface.box;
+          clipTo(ctx, { x: left, y: top, width: across, height: down, radius: [0, 0, 0, 0] });
+          for (const clip of surface.box.clips ?? []) {
+            clipTo(ctx, clip);
+          }
+          ctx.setTransform(place[0] * dpr, 0, 0, place[3] * dpr, place[4] * dpr, place[5] * dpr);
+        }
+        for (const clip of update.clips ?? []) {
           clipTo(ctx, clip);
         }
       }
-      const [a, b, c, d, e, f] = liftMatrix(update, pose);
+      const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
       ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr);
       ctx.globalAlpha = Math.min(1, alpha);
       const { x, y, width: w, height: h } = update.extent;
@@ -160,6 +238,19 @@ export function liftMatrix(
 }
 
 /** Narrows the canvas's clip to a box, its corners rounded as the worker rounds them. */
+type Matrix = [number, number, number, number, number, number];
+
+function times([a1, b1, c1, d1, e1, f1]: Matrix, [a2, b2, c2, d2, e2, f2]: Matrix): Matrix {
+  return [
+    a1 * a2 + c1 * b2,
+    b1 * a2 + d1 * b2,
+    a1 * c2 + c1 * d2,
+    b1 * c2 + d1 * d2,
+    a1 * e2 + c1 * f2 + e1,
+    b1 * e2 + d1 * f2 + f1
+  ];
+}
+
 function clipTo(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {
   const { x, y, width, height } = clip;
   const [tl, tr, br, bl] = clip.radius;

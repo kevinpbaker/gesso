@@ -3950,6 +3950,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly surfacesWalked;
   private surfaceOrder;
   private readonly pageLifts;
+  private readonly tileLifts;
+  private readonly contentClipStack;
+  private contentUnseen;
   private pageLiftOrder;
   private restingNode;
   private tileContent;
@@ -4022,6 +4025,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private releaseTileHolds;
   private pendingSurfaces;
   private pageClip;
+  private holdsLayer;
+  private contentClip;
   private surfaceOf;
   private renderSurfaceTiles;
   private renderTileSet;
@@ -4051,6 +4056,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private cutOutLayer;
   private inks;
   private contentChanges;
+  private liftedOverTiles;
+  private tileLiftsOf;
   private movesOnlyLayers;
   private holdsOnlyLayers;
   private deferLayerMove;
@@ -10655,6 +10662,7 @@ interface LiftRect {
 }
 interface SurfaceLiftUpdate {
   readonly id: string;
+  readonly surface?: string;
   readonly base: {
     readonly a: number;
     readonly d: number;
