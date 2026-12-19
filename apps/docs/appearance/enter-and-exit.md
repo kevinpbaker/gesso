@@ -73,15 +73,16 @@ while its fade is aimed somewhere new. For more than two stops, give
 
 `Presence` from `gesso-framework` holds keyed children in a stack:
 
-| Prop          | Type                   | Default      | What it does                                                |
-| ------------- | ---------------------- | ------------ | ----------------------------------------------------------- |
-| `children`    | `UiChild \| UiChild[]` | none         | Keyed children; one that stops appearing is animated out    |
-| `enter`       | `MotionStateInput`     | none         | Where a child starts; without it, a child just appears      |
-| `exit`        | `MotionStateInput`     | none         | Where a child goes; without it, a child just goes           |
-| `timing`      | `MotionTiming`         | none         | One timing for both directions                              |
-| `mode`        | `'together' \| 'wait'` | `'together'` | Whether the arriving child waits for the departing one      |
-| `initial`     | `boolean`              | `true`       | `false`: the first children are shown without their `enter` |
-| `exitTimeout` | `number`               | `2000`       | The longest a child may take to leave, in ms                |
+| Prop               | Type                   | Default      | What it does                                                      |
+| ------------------ | ---------------------- | ------------ | ----------------------------------------------------------------- |
+| `children`         | `UiChild \| UiChild[]` | none         | Keyed children; one that stops appearing is animated out          |
+| `enter`            | `MotionStateInput`     | none         | Where a child starts; without it, a child just appears            |
+| `exit`             | `MotionStateInput`     | none         | Where a child goes; without it, a child just goes                 |
+| `timing`           | `MotionTiming`         | none         | One timing for both directions                                    |
+| `mode`             | `'together' \| 'wait'` | `'together'` | Whether the arriving child waits for the departing one            |
+| `holdUntilEntered` | `boolean`              | `false`      | `true`: the departing child stays still until the arrivals are in |
+| `initial`          | `boolean`              | `true`       | `false`: the first children are shown without their `enter`       |
+| `exitTimeout`      | `number`               | `2000`       | The longest a child may take to leave, in ms                      |
 
 The key is the child's identity. A new key is one child leaving and
 another arriving. A child that comes back before it has finished
@@ -91,6 +92,11 @@ leaving keeps its node, and with it its state and scroll position.
   one has gone. Do not use it with
   [shared elements](/appearance/shared-elements), which measure the
   element that is still there.
+- **`holdUntilEntered: true`** keeps the departing child still, with no
+  `exit`, until every arriving child has finished its `enter`; then it
+  goes. Use it for a crossfade: an `enter` of `fade` over a child that
+  stays opaque. Fading both at once lets what is behind them show
+  through halfway.
 - **`initial: false`** suits a screen that opens with its sheet already
   up: the first children are on show, not arriving.
 - **`exitTimeout`** removes a child whose exit never ends, so a broken

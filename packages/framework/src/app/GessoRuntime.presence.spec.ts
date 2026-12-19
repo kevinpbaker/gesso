@@ -252,6 +252,63 @@ describe('Presence', () => {
     expect(textsIn(rootOf(mounted))).toEqual(['a']);
   });
 
+  it('holds the departing child still until the arriving one has entered, with holdUntilEntered', () => {
+    /** The layer a text is drawn in, which is what the Presence moves. */
+    const layerOf = (text: string): UiNode => {
+      const stack: UiNode[] = [rootOf(mounted)];
+      while (stack.length > 0) {
+        const current = stack.pop()!;
+        if (current.properties.get('text') === text) {
+          return current.parent!;
+        }
+        for (let child = current.firstChild; child !== null; child = child.nextSibling) {
+          stack.push(child);
+        }
+      }
+      throw new Error(`no ${text}`);
+    };
+    const shown = internalState<string | null>('first');
+    const mounted = mountRuntime(
+      Column(
+        { width: 200, height: 200 },
+        createComponent(Presence, {
+          enter: fade,
+          holdUntilEntered: true,
+          timing: { duration: 200, easing: linear },
+          children: shown.pipe(map(text => (text === null ? [] : [Text({ key: text, text })])))
+        })
+      )
+    );
+    drain(mounted);
+    shown.value = 'second';
+    mounted.frame(1000);
+    mounted.frame(1100);
+    // Halfway: the one arriving is half in, and the one under it has not
+    // faded at all, so nothing behind them shows through.
+    expect(textsIn(rootOf(mounted))).toEqual(['first', 'second']);
+    expect(opacityOf(layerOf('first'))).toBe(1);
+    expect(opacityOf(layerOf('second'))).toBeGreaterThan(0.2);
+    expect(opacityOf(layerOf('second'))).toBeLessThan(0.8);
+    drain(mounted);
+    expect(textsIn(rootOf(mounted))).toEqual(['second']);
+
+    // Swapped again before the last one is in: both wait for the newest.
+    shown.value = 'third';
+    mounted.frame(5000);
+    mounted.frame(5100);
+    shown.value = 'fourth';
+    mounted.frame(5120);
+    expect(textsIn(rootOf(mounted))).toEqual(['fourth', 'second', 'third']);
+    drain(mounted);
+    expect(textsIn(rootOf(mounted))).toEqual(['fourth']);
+
+    // With nothing arriving there is nothing to wait for.
+    shown.value = null;
+    mounted.frame();
+    expect(textsIn(rootOf(mounted))).toEqual([]);
+    expect(mounted.clock.isPending).toBe(false);
+  });
+
   it('stops holding anything once the exit is done, however many swaps', () => {
     const shown = internalState(0);
     const mounted = mountRuntime(

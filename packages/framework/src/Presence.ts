@@ -96,6 +96,18 @@ export interface PresenceProps {
    */
   mode?: 'together' | 'wait';
   /**
+   * `true` — a departing child does not move: it stays as it is until
+   * every child that arrived with or after it has finished its `enter`,
+   * and then goes, with no `exit` played. A crossfade over a page that
+   * stays still: fading both out and in at once lets whatever is behind
+   * them show through halfway, and the page brightens or darkens there.
+   * With nothing arriving, the departing child goes at once.
+   *
+   * Read each time the children change, so a player can set it with
+   * the move it is about to make.
+   */
+  holdUntilEntered?: boolean;
+  /**
    * Which is painted over the other while both are on screen.
    *
    * `under` (the default): the departing child is under the one
@@ -146,7 +158,7 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
     children: inputs.children,
     // `getValue`, not `.value`: this is read again on every change of
     // the children, so it is never a snapshot of the first `exit`.
-    hasExit: () => inputs.exit.getValue() !== undefined,
+    hasExit: () => inputs.exit.getValue() !== undefined || inputs.holdUntilEntered.getValue() === true,
     mode: () => inputs.mode.getValue(),
     exitTimeout: () => inputs.exitTimeout.getValue(),
     // Departing children first, drawn in that order unless `leaving` is `over`.
@@ -158,6 +170,56 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
   // asked for again is a new entry, so it enters as any other.
   const skipEnter = inputs.initial.getValue() === false;
   let firstEntries: WeakSet<KeptEntry> | undefined;
+
+  // `holdUntilEntered`: what has not finished entering yet, and what
+  // left while the option was on and waits for those. A held child goes
+  // once nothing is still entering; it is told so by the last arrival's
+  // enter settling, or, with nothing arriving, by its own motion, which
+  // has nowhere to go and settles at once.
+  const seen = new WeakSet<KeptEntry>();
+  const entering = new Set<KeptEntry>();
+  const held = new WeakSet<KeptEntry>();
+  const heldOn = new Set<KeptEntry>();
+  const entered = (entry: KeptEntry): void => {
+    if (!entering.delete(entry) || entering.size > 0) {
+      return;
+    }
+    for (const waiting of [...heldOn]) {
+      heldOn.delete(waiting);
+      kept.settle(waiting);
+    }
+  };
+  const track = (entries: readonly KeptEntry[]): void => {
+    for (const entry of entries) {
+      if (!seen.has(entry)) {
+        seen.add(entry);
+        if (!entry.leaving) {
+          entering.add(entry);
+        }
+      }
+      if (entry.leaving) {
+        entering.delete(entry);
+        if (!held.has(entry) && inputs.holdUntilEntered.getValue() === true) {
+          held.add(entry);
+          heldOn.add(entry);
+        }
+      } else if (held.has(entry)) {
+        // Back before it went: on show again, and at rest, as it never moved.
+        held.delete(entry);
+        heldOn.delete(entry);
+      }
+    }
+    for (const entry of [...entering]) {
+      if (!entries.includes(entry)) {
+        entering.delete(entry);
+      }
+    }
+    for (const entry of [...heldOn]) {
+      if (!entries.includes(entry)) {
+        heldOn.delete(entry);
+      }
+    }
+  };
 
   const layerFor = (entry: KeptEntry): UiChild =>
     Box(
@@ -184,8 +246,17 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
           motion({
             ...(entry.leaving ? (inputs.exitTiming.getValue() ?? inputs.timing.getValue()) : inputs.timing.getValue()),
             initial: skipEnter && firstEntries?.has(entry) === true ? undefined : inputs.enter.getValue(),
-            state: entry.leaving ? (inputs.exit.getValue() ?? null) : null,
-            onSettled: entry.leaving ? () => kept.settle(entry) : undefined
+            state: entry.leaving && !held.has(entry) ? (inputs.exit.getValue() ?? null) : null,
+            onSettled: !entry.leaving
+              ? () => entered(entry)
+              : held.has(entry)
+                ? () => {
+                    if (entering.size === 0) {
+                      heldOn.delete(entry);
+                      kept.settle(entry);
+                    }
+                  }
+                : () => kept.settle(entry)
           })
         ]
       },
@@ -195,6 +266,7 @@ export function Presence(inputs: Inputs<PresenceProps>, ctx: ComponentContext): 
   const layers = kept.entries.pipe(
     map(entries => {
       firstEntries ??= new WeakSet(entries);
+      track(entries);
       const ordered =
         inputs.leaving.getValue() === 'over'
           ? [...entries.filter(entry => !entry.leaving), ...entries.filter(entry => entry.leaving)]

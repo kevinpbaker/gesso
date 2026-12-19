@@ -2820,6 +2820,7 @@ interface PresenceProps {
   initial?: boolean;
   exit?: MotionStateInput;
   mode?: 'together' | 'wait';
+  holdUntilEntered?: boolean;
   leaving?: 'under' | 'over';
   timing?: MotionTiming;
   exitTiming?: MotionTiming;
