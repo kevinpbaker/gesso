@@ -102,8 +102,10 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
       return;
     }
     // Out the way it came, faster, then hidden. A press on the backdrop
-    // closes through the layer and goes at once.
+    // closes through the layer and goes at once. Fading, it lets presses
+    // through: the click right after an Escape is the page's.
     leaving = true;
+    overlay.leave(true);
     animations.animate(enter, 0, { duration: 'fast', easing: 'accelerate', clock }).subscribe({
       // Completion also means superseded: an opening that turned it
       // round ends this animation too, and must not lose the entry.
@@ -249,6 +251,7 @@ export function Dialog(inputs: Inputs<DialogProps>, ctx: ComponentContext): UiCh
     if (isOpen === true && overlay.isOpen() && leaving) {
       // Opened again while it was leaving: it turns round where it is.
       leaving = false;
+      overlay.leave(false);
       animations.animate(enter, 1, { duration: 'slow', easing: 'decelerate', clock });
     } else if (isOpen === true && !overlay.isOpen()) {
       if (mounted) openDialog();

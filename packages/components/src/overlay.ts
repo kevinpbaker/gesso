@@ -24,6 +24,8 @@ export interface OverlayHandle {
   readonly open: Observable<boolean>;
   isOpen(): boolean;
   show(content: UiChild, options?: OverlayOptions): void;
+  /** Lets presses through the entry while it fades out (`OverlayEntry.leaving`), or takes them again when it turns round. */
+  leave(leaving: boolean): void;
   hide(): void;
 }
 
@@ -85,6 +87,7 @@ export function useOverlay(ctx: ComponentContext, name: string): OverlayHandle {
       const entry: OverlayEntry = { id, content, ...options };
       overlays.open(entry);
     },
+    leave: leaving => overlays.update(id, { leaving }),
     hide: () => overlays.close(id)
   };
 }

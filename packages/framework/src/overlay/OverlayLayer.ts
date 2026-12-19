@@ -105,7 +105,8 @@ export class OverlayLayer extends Component {
               // colour of the palette the dialog was opened in.
               ...inheritedFrom(environment),
               modifiers: followEnvironment(environment, null),
-              ...(dismiss
+              ...(entry.leaving === true ? { pointerEvents: 'none' as const } : {}),
+              ...(dismiss && entry.leaving !== true
                 ? {
                     onPointerDown: () => this.overlays.close(entry.id),
                     // A wheel over the backdrop is the user scrolling away;
@@ -135,6 +136,8 @@ export class OverlayLayer extends Component {
             // draws takes presses, and the anchor under the rest of it
             // keeps its own, as a spotlight's target does.
             ...(entry.placement === 'over' && entry.anchor != null ? { hitTestable: false } : {}),
+            // Leaving, it is only a picture fading: what is under it takes the press.
+            ...(entry.leaving === true ? { pointerEvents: 'none' as const } : {}),
             ...centering(entry),
             ...physicalEdges(entry, readsRightToLeft(environment)),
             ...inheritedFrom(environment),

@@ -231,6 +231,17 @@ describe('Dialog over the page', () => {
       expect(open.value).toBe(!dismissible);
     });
   }
+
+  it('lets the press right after it is closed through while it fades, to the page it uncovers', () => {
+    const open = new BehaviorSubject(false);
+    const { ui, presses } = page(open, true);
+    const next = ui.getLayout(ui.getByLabel('Next'));
+    // Closed, as Escape closes it, and pressed at once: it is still fading out over the panel.
+    open.next(false);
+    ui.frame();
+    pressAt(ui, next.x + next.width / 2, next.y + next.height - 5);
+    expect(presses()).toBe(1);
+  });
 });
 
 describe("Dialog's scrim", () => {

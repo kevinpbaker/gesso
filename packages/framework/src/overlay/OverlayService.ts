@@ -197,6 +197,13 @@ export interface OverlayEntry {
    * theme across.
    */
   readonly environment?: UiNode | null;
+  /**
+   * On its way out, fading before it is closed: neither it nor its
+   * backdrop takes a press or the wheel, so the press that comes right
+   * after an Escape reaches the page it uncovers, as it will once the
+   * entry is gone, rather than a dialog no longer there to use.
+   */
+  readonly leaving?: boolean;
   readonly onClose?: () => void;
 }
 
@@ -217,6 +224,12 @@ export class OverlayService {
   open(entry: OverlayEntry): void {
     const others = this.entries.value.filter(existing => existing.id !== entry.id);
     this.entries.value = [...others, entry];
+  }
+  /** Changes an open entry where it is among the others, its order kept: a dialog leaving lets presses through. */
+  update(id: string, change: Partial<Omit<OverlayEntry, 'id'>>): void {
+    if (this.isOpen(id)) {
+      this.entries.value = this.entries.value.map(entry => (entry.id === id ? { ...entry, ...change } : entry));
+    }
   }
   close(id: string): void {
     const closing = this.entries.value.find(entry => entry.id === id);
