@@ -108,4 +108,40 @@ describe('a scroll container that is a surface', () => {
       expect(camera()).toMatchObject({ e: 0, f: -y });
     }
   });
+
+  function tileRows(): number[] {
+    const set = (
+      renderer as unknown as {
+        surfaceTiles: Map<string, { tiles: Map<string, { iy: number; layerId: number | null }> }>;
+      }
+    ).surfaceTiles.get('list')!;
+    return [...new Set([...set.tiles.values()].filter(tile => tile.layerId !== null).map(tile => tile.iy))].sort(
+      (a, b) => a - b
+    );
+  }
+
+  it('paints a view further down while it holds still, before the page scrolls there', () => {
+    frame();
+    frame();
+    // The view is rows 0 and 1 of tiles 256 tall (0 to 300); a view further is 300 to 600, row 2.
+    expect(tileRows()).toEqual([0, 1, 2]);
+  });
+
+  it('paints a view up and down from where it was scrolled to, and lets the top go', () => {
+    frame();
+    list.setProperty('scrollY', 1000);
+    graph.markDirty(list, DirtyFlags.Transform);
+    frame();
+    frame();
+    // The view is 1000 to 1300, rows 3 to 5; a view up and down, 700 to 1600, rows 2 to 6. Row 0 is let go only
+    // past four rows from that.
+    expect(tileRows()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    list.setProperty('scrollY', 1700);
+    graph.markDirty(list, DirtyFlags.Transform);
+    frame();
+    frame();
+    // 1400 to 2000 and on, to the content's end at 2000: rows 5 to 7, and none before row 1.
+    expect(tileRows()[0]).toBeGreaterThanOrEqual(1);
+    expect(tileRows()).toContain(7);
+  });
 });

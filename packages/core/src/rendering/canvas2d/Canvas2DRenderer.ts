@@ -2512,7 +2512,8 @@ export class Canvas2DRenderer implements UiRenderer {
         node,
         context,
         view,
-        changed === 'all' || cuts === undefined ? changed : [...changed, ...cuts]
+        changed === 'all' || cuts === undefined ? changed : [...changed, ...cuts],
+        scrollAhead(node, view, context)
       );
       this.handOffHidden(id, camera);
       const roots = this.liveRoots(id, node, context);
@@ -2534,7 +2535,8 @@ export class Canvas2DRenderer implements UiRenderer {
     node: UiNode,
     context: RenderContext,
     view: ContentRect,
-    changed: ContentRect[] | 'all'
+    changed: ContentRect[] | 'all',
+    ahead: ContentRect | null = null
   ): void {
     const camera = this.surfaceContents.get(id)!.camera!;
     let set = this.surfaceTiles.get(id);
@@ -2587,8 +2589,79 @@ export class Canvas2DRenderer implements UiRenderer {
       }
     }
     this.paintTiles(id, node, context, set, todo, view);
-    // Tiles well out of view are let go; coming back paints them again.
-    this.dropOutside(set, x0 - 4, y0 - 4, x1 + 4, y1 + 4);
+    if (ahead === null) {
+      // Tiles well out of view are let go; coming back paints them again.
+      this.dropOutside(set, x0 - 4, y0 - 4, x1 + 4, y1 + 4);
+      return;
+    }
+    this.paintAhead(id, node, context, set, view, ahead);
+    this.dropOutside(
+      set,
+      Math.floor(ahead.left / span) - 4,
+      Math.floor(ahead.top / span) - 4,
+      Math.floor(ahead.right / span) + 4,
+      Math.floor(ahead.bottom / span) + 4
+    );
+  }
+
+  /**
+   * Paints a scroll surface's tiles past its view, nearest first, while
+   * its camera holds still: the page scrolls on its own frame, ahead of
+   * this thread, and what comes into view there was painted before it was
+   * asked for, rather than shown as the floor until this thread hears of
+   * the scroll. A few a frame (\`PAINT_AHEAD\`): each is an upload on the
+   * page, which in WebKit costs a frame most of a tile's time. Not while
+   * the camera moves, when the page uploads what comes into view, nor
+   * while a zoom's old tiles still show.
+   */
+  private paintAhead(
+    id: string,
+    node: UiNode,
+    context: RenderContext,
+    set: SurfaceTileSet,
+    view: ContentRect,
+    ahead: ContentRect
+  ): void {
+    if (this.surfacesMoving.has(id) || set.outgoing.length > 0) {
+      return;
+    }
+    const span = TILE / set.level;
+    const cx = (view.left + view.right) / 2 / span - 0.5;
+    const cy = (view.top + view.bottom) / 2 / span - 0.5;
+    const vx0 = Math.floor(view.left / span);
+    const vy0 = Math.floor(view.top / span);
+    const vx1 = Math.floor(view.right / span);
+    const vy1 = Math.floor(view.bottom / span);
+    const due: { tile: SurfaceTile; away: number }[] = [];
+    for (let iy = Math.floor(ahead.top / span); iy <= Math.floor(ahead.bottom / span); iy++) {
+      for (let ix = Math.floor(ahead.left / span); ix <= Math.floor(ahead.right / span); ix++) {
+        if (ix >= vx0 && ix <= vx1 && iy >= vy0 && iy <= vy1) {
+          continue;
+        }
+        const key = `${ix},${iy}`;
+        let tile = set.tiles.get(key);
+        if (tile === undefined) {
+          tile = { ix, iy, layerId: null, stale: true, dirty: null };
+          set.tiles.set(key, tile);
+        }
+        if (tile.stale || tile.dirty !== null) {
+          due.push({ tile, away: (ix - cx) ** 2 + (iy - cy) ** 2 });
+        }
+      }
+    }
+    due.sort((a, b) => a.away - b.away);
+    for (let k = 0; k < due.length; k++) {
+      if (k === PAINT_AHEAD) {
+        this.tilesWanted = true;
+        return;
+      }
+      const { tile } = due[k]!;
+      if (tile.layerId === null || tile.stale || tile.empty === true) {
+        this.paintTile(id, node, context, set.level, tile, null);
+      } else {
+        this.paintTilePart(id, node, context, set.level, tile, null);
+      }
+    }
   }
 
   /**
@@ -5815,6 +5888,10 @@ const SHOWN_HANDOFF_MS = 250;
  * where its pixels are made, which the frame that sends them waits for, in WebKit as long as 8 ms a tile.
  */
 const PAINT_WHILE_MOVING = 8;
+/** How many tiles past a scroll surface's view a frame paints while its camera holds still; see \`paintAhead\`. */
+const PAINT_AHEAD = 4;
+/** How far past its view a scroll surface's tiles are painted and kept, in views, along each way it scrolls. */
+const SCROLL_AHEAD_VIEWS = 1;
 /** As many, while the camera holds still and old tiles still show. */
 const PAINT_WHILE_REPLACING = 24;
 const PAINT_WHILE_MOVING_MS = 8;
@@ -6886,4 +6963,28 @@ function canvasDrawnInto(ctx: Canvas2DContext): CanvasHost | null {
   return canvas !== undefined && canvas !== null && typeof canvas.width === 'number' && canvas.width > 0
     ? canvas
     : null;
+}
+
+/**
+ * What of a scroll surface's content is painted past its view
+ * (\`paintAhead\`): a view further along each way its container scrolls,
+ * kept inside the content. Null for a surface that is not a scroll
+ * container's (a board), whose tiles are painted over the view alone.
+ */
+function scrollAhead(content: UiNode, view: ContentRect, context: RenderContext): ContentRect | null {
+  const owner = content.parent;
+  const rec = owner === null ? undefined : context.layout.recordFor?.(owner);
+  if (rec === undefined || !rec.scrollable) {
+    return null;
+  }
+  const width = view.right - view.left;
+  const height = view.bottom - view.top;
+  const alongX = rec.contentWidth > rec.width ? width * SCROLL_AHEAD_VIEWS : 0;
+  const alongY = rec.contentHeight > rec.height ? height * SCROLL_AHEAD_VIEWS : 0;
+  return {
+    left: Math.max(0, view.left - alongX),
+    top: Math.max(0, view.top - alongY),
+    right: Math.min(Math.max(view.right, rec.contentWidth), view.right + alongX),
+    bottom: Math.min(Math.max(view.bottom, rec.contentHeight), view.bottom + alongY)
+  };
 }
