@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canPan, limitCamera, panOnAxis } from './SurfaceLimits';
+import { canPan, limitCamera, panOnAxis, scrollThumbs } from './SurfaceLimits';
 import type { SurfaceOptions } from './SurfaceProtocol';
 
 const board: SurfaceOptions = { gestures: 'camera', minScale: 0.1, maxScale: 8, dots: null };
@@ -72,5 +72,29 @@ describe('canPan', () => {
 
   it('always pans a board', () => {
     expect(canPan({ x: 1e6, y: -1e6, scale: 1 }, box, board, 0, -40)).toBe(true);
+  });
+});
+
+describe('scrollThumbs', () => {
+  it('puts the thumb down the right edge, as long as the view is of the content', () => {
+    // A track of 596 (2 kept at each end); the view is 600 of 2000, so the thumb is 596 * 0.3 long.
+    expect(scrollThumbs({ x: 0, y: 0, scale: 1 }, box, list)).toEqual([{ x: 792, y: 2, width: 6, height: 178.8 }]);
+  });
+
+  it('moves the thumb along the track as the content scrolls, to its end at the end', () => {
+    const [end] = scrollThumbs({ x: 0, y: -1400, scale: 1 }, box, list);
+    expect(end!.y + end!.height).toBeCloseTo(598, 9);
+    const [half] = scrollThumbs({ x: 0, y: -700, scale: 1 }, box, list);
+    expect(half!.y).toBeCloseTo(2 + (596 - 178.8) / 2, 9);
+  });
+
+  it('keeps a thumb for a long content no shorter than 24', () => {
+    const [thumb] = scrollThumbs({ x: 0, y: 0, scale: 1 }, box, { ...list, bounds: { width: 800, height: 100000 } });
+    expect(thumb!.height).toBe(24);
+  });
+
+  it('draws none for a content that fits, or a board', () => {
+    expect(scrollThumbs({ x: 0, y: 0, scale: 1 }, box, { ...list, bounds: { width: 800, height: 600 } })).toEqual([]);
+    expect(scrollThumbs({ x: 0, y: 0, scale: 1 }, box, board)).toEqual([]);
   });
 });

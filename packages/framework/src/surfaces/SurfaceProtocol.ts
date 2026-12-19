@@ -65,6 +65,12 @@ export interface SurfaceOptions {
    * null, the camera pans without end, as a board's.
    */
   readonly bounds?: SurfaceBounds | null;
+  /**
+   * With \`bounds\`: the page draws the content's scrollbars while it pans
+   * and a moment after, as the worker draws a scroll container's, so they
+   * move on the frame the content does. Absent, none.
+   */
+  readonly scrollbars?: boolean;
 }
 
 /** One frame's change to the layers, as `SurfaceFrameUpdate` without its transfer list. */

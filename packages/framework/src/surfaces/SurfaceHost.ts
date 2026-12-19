@@ -11,7 +11,7 @@ import type {
 import { cameraMoved, pageTimers, reportCameras, type ReportedSurface } from './SurfaceCameraReports';
 import { PageHover, PROVISIONAL_MS, type HoverOutline } from './PageHover';
 import { PanResampler } from './PanResampler';
-import { canPan, limitCamera, panOnAxis } from './SurfaceLimits';
+import { canPan, limitCamera, panOnAxis, scrollThumbs, THUMB_THICKNESS } from './SurfaceLimits';
 import { SurfaceUploads } from './SurfaceUploads';
 import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 
@@ -701,6 +701,9 @@ export class SurfaceHost {
    * between pixels is resampled, which blurs small text.
    */
   private moved(surface: HostSurface): void {
+    if (surface.options.scrollbars === true) {
+      surface.scrollbarsUntil = performance.now() + SCROLLBARS_LINGER_MS;
+    }
     cameraMoved(surface, this.post, pageTimers, camera => {
       const box = surface.box;
       const dpr = window.devicePixelRatio || 1;
@@ -744,7 +747,8 @@ export class SurfaceHost {
         pan: new PanResampler(),
         zoom: new PanResampler(),
         zoomAbout: { x: 0, y: 0 },
-        wheelAt: -Infinity
+        wheelAt: -Infinity,
+        scrollbarsUntil: 0
       };
       this.surfaces.set(id, surface);
     }
@@ -1102,7 +1106,12 @@ export class SurfaceHost {
   /** Draws each surface's display list over its tiles, under its camera and inside its box. */
   private drawLists(dpr: number, width: number, height: number): void {
     const ctx = this.lists;
-    if (ctx === null || (this.listOps.size === 0 && this.listHoverOps.size === 0 && !this.listsShown)) {
+    const now = performance.now();
+    const thumbs = [...this.surfaces.values()].filter(surface => surface.scrollbarsUntil > now);
+    if (
+      ctx === null ||
+      (this.listOps.size === 0 && this.listHoverOps.size === 0 && thumbs.length === 0 && !this.listsShown)
+    ) {
       return;
     }
     if (this.listCanvas.width !== width || this.listCanvas.height !== height) {
@@ -1142,6 +1151,34 @@ export class SurfaceHost {
       ctx.restore();
       this.listsShown = true;
     }
+    for (const surface of thumbs) {
+      this.drawScrollbars(ctx, surface, now, dpr);
+    }
+  }
+
+  /**
+   * A surface's scrollbars, over its content, at its camera: shown while it
+   * pans and \`SCROLLBARS_LINGER_MS\` after, the last \`SCROLLBARS_FADE_MS\`
+   * of it fading, as the worker shows a scroll container's.
+   */
+  private drawScrollbars(ctx: CanvasRenderingContext2D, surface: HostSurface, now: number, dpr: number): void {
+    const box = surface.box;
+    if (box === null) {
+      return;
+    }
+    const alpha = Math.min(1, (surface.scrollbarsUntil - now) / SCROLLBARS_FADE_MS) * 0.55;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, box.x * dpr, box.y * dpr);
+    ctx.fillStyle = `rgba(128,128,128,${alpha.toFixed(3)})`;
+    for (const thumb of scrollThumbs(surface.camera, box, surface.options)) {
+      ctx.beginPath();
+      ctx.roundRect(thumb.x, thumb.y, thumb.width, thumb.height, THUMB_THICKNESS / 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    this.listsShown = true;
+    // Drawn again on the frames it fades on, and once more to clear it.
+    this.requestDraw();
   }
 }
 
@@ -1204,6 +1241,8 @@ interface HostSurface extends ReportedSurface {
   zoomAbout: { x: number; y: number };
   /** When it last took a wheel (see `takesWheel`); -Infinity once it left one to the worker. */
   wheelAt: number;
+  /** Until when its scrollbars show, on \`performance.now\`'s clock (\`SurfaceOptions.scrollbars\`). */
+  scrollbarsUntil: number;
 }
 
 interface HostLayer {
@@ -1297,6 +1336,10 @@ const WHEEL_ZOOM_RATE = 0.01;
  * and goes on to it though it hit an edge.
  */
 const WHEEL_LATCH_MS = 150;
+
+/** How long a surface's scrollbars show after its camera last moved, and the last part of it they fade over. */
+const SCROLLBARS_LINGER_MS = 1200;
+const SCROLLBARS_FADE_MS = 350;
 
 /** Whether a surface zooms at all: one whose scale is fixed (a scroll box) leaves pinches and ctrl-wheels to the worker. */
 function zooms(options: SurfaceOptions): boolean {

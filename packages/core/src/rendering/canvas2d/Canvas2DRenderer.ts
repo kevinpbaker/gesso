@@ -1935,7 +1935,8 @@ export class Canvas2DRenderer implements UiRenderer {
         true
       );
     }
-    if (rec.scrollable || rec.textScrollbars) {
+    // A scroll box that is a surface has its scrollbars drawn by the page, which moves them with the content.
+    if ((rec.scrollable || rec.textScrollbars) && !opensSurface) {
       this.paintScrollbars(draw, rec, context.now ?? performance.now());
     }
 

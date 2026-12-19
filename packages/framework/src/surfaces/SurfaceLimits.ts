@@ -57,3 +57,62 @@ const EDGE_SLACK = 0.5;
 function clampTo(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
+
+/** A scrollbar's thumb in a surface's box, in CSS pixels from its top left. */
+export interface ThumbBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A thumb's width, and how far it is kept from the box's edges: as the worker draws a scroll container's. */
+export const THUMB_THICKNESS = 6;
+const THUMB_INSET = 2;
+const THUMB_LEAST = 24;
+/** How little past its box the content reaches before a bar is drawn for it. */
+const LEAST_OVERFLOW = 0.5;
+
+/**
+ * The thumbs of a bounded surface's scrollbars at its camera, as the
+ * worker places a scroll container's (\`scrollbarThumbs\` in gesso-core):
+ * down the right edge, across the bottom, as long as the view is of the
+ * content and no shorter than \`THUMB_LEAST\`. None along a way the
+ * content does not pass the box.
+ */
+export function scrollThumbs(camera: SurfaceCamera, box: LimitBox, options: SurfaceOptions): ThumbBox[] {
+  const bounds = options.bounds;
+  if (bounds == null) {
+    return [];
+  }
+  const thumbs: ThumbBox[] = [];
+  const along = (viewport: number, content: number, offset: number): { at: number; length: number } | null => {
+    if (content - viewport <= LEAST_OVERFLOW || viewport <= 0) {
+      return null;
+    }
+    const track = viewport - THUMB_INSET * 2;
+    const length = Math.min(track, Math.max(THUMB_LEAST, (track * viewport) / content));
+    const range = content - viewport;
+    const at = THUMB_INSET + (Math.max(0, track - length) * clampTo(offset, 0, range)) / range;
+    return { at, length };
+  };
+  const down = along(box.height, bounds.height * camera.scale, -camera.y);
+  if (down !== null) {
+    thumbs.push({
+      x: box.width - THUMB_INSET - THUMB_THICKNESS,
+      y: down.at,
+      width: THUMB_THICKNESS,
+      height: down.length
+    });
+  }
+  const across = along(box.width, bounds.width * camera.scale, -camera.x);
+  if (across !== null) {
+    thumbs.push({
+      x: across.at,
+      y: box.height - THUMB_INSET - THUMB_THICKNESS,
+      width: across.length,
+      height: THUMB_THICKNESS
+    });
+  }
+  return thumbs;
+}

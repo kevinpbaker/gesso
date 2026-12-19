@@ -112,12 +112,13 @@ export class ScrollSurfaces {
   private configure(synced: Synced, record: LayoutRecord, rangeX: number, rangeY: number): void {
     const axis: SurfaceAxis = rangeX > 0 && rangeY > 0 ? 'both' : rangeX > 0 ? 'x' : 'y';
     const bounds: SurfaceBounds = { width: record.width + rangeX, height: record.height + rangeY };
-    const key = `${axis}|${bounds.width}|${bounds.height}`;
+    const scrollbars = !record.hidesScrollbars;
+    const key = `${axis}|${bounds.width}|${bounds.height}|${scrollbars}`;
     if (key === synced.configured) {
       return;
     }
     synced.configured = key;
-    synced.view.configure({ gestures: 'camera', minScale: 1, maxScale: 1, dots: null, axis, bounds });
+    synced.view.configure({ gestures: 'camera', minScale: 1, maxScale: 1, dots: null, axis, bounds, scrollbars });
   }
 }
 

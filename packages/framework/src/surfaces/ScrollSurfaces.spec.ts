@@ -59,7 +59,8 @@ describe('ScrollSurfaces', () => {
       minScale: 1,
       maxScale: 1,
       axis: 'y',
-      bounds: { width: 800, height: 10000 }
+      bounds: { width: 800, height: 10000 },
+      scrollbars: true
     });
   });
 

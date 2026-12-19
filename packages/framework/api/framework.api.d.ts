@@ -1301,6 +1301,7 @@ interface SurfaceOptions {
   readonly dots: SurfaceDots | null;
   readonly axis?: SurfaceAxis;
   readonly bounds?: SurfaceBounds | null;
+  readonly scrollbars?: boolean;
 }
 interface SurfaceShellUpdate {
   readonly surfaces: readonly SurfaceBoxUpdate[];
