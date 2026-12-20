@@ -10712,6 +10712,7 @@ interface SurfaceLiftUpdate {
     readonly x: number;
     readonly y: number;
   };
+  readonly keepsLanding?: true;
   readonly color?: string;
   readonly clips?: readonly SurfaceClip[];
   readonly within?: string;

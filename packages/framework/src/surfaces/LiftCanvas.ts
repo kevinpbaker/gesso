@@ -87,8 +87,7 @@ export class LiftCanvas {
         held?.bitmap?.close();
       }
       // Held while what it was cut for holds: the same picture, still clipped.
-      const landing =
-        update.landing ?? (update.bitmap === undefined && update.clips !== undefined ? (held?.landing ?? null) : null);
+      const landing = update.landing ?? (update.keepsLanding === true ? (held?.landing ?? null) : null);
       if (held?.landing != null && held.landing !== landing) {
         held.landing.close();
       }

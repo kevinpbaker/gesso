@@ -186,6 +186,14 @@ export interface SurfaceLiftUpdate {
    * screen's grid, turned as the frame turns it, not in layout pixels.
    */
   readonly landingAt?: { readonly x: number; readonly y: number };
+  /**
+   * Sent again without a new picture, the landing picture sent before
+   * still holds: what it was cut for stands. Absent with no \`landing\`,
+   * the page lets go of the one it has. Held only for clips, a turned
+   * lift's was dropped by any update without a picture, and Play's tag
+   * landed through its map, 45 levels off along its edges, in CI.
+   */
+  readonly keepsLanding?: true;
   /** A plain fill instead of a picture: a scrim. */
   readonly color?: string;
   /**

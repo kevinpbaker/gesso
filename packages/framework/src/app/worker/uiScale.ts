@@ -256,7 +256,9 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
                         }))
                       }),
                   // Drawn on the worker's device pixels, which are not the page's when scaled: drawn through its map.
-                  ...(lift.landingAt === undefined || s === 1 ? {} : { landing: undefined, landingAt: undefined })
+                  ...(lift.landingAt === undefined || s === 1
+                    ? {}
+                    : { landing: undefined, landingAt: undefined, keepsLanding: undefined })
                 }
           )
         }),

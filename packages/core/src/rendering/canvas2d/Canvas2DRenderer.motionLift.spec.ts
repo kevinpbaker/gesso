@@ -359,6 +359,27 @@ describe('a node lifted to the page', () => {
     expect(filled(main, '#123456')).toBe(false);
   });
 
+  it('says its landing picture still holds when it is sent again without a new picture', () => {
+    holdPanel({
+      transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: Math.PI / 6 }
+    });
+    setMotionLift(panel, LIFT);
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    // Its motion described again, a little later: sent again, its picture as it was.
+    setMotionLift(panel, {
+      ...LIFT,
+      layers: [{ ...LIFT.layers[0]!, opacity: { ...(LIFT.layers[0]!.opacity as object), startedAt: 1010 } as never }]
+    });
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.bitmap).toBeUndefined();
+    expect(lift!.landing).toBeUndefined();
+    expect(lift!.keepsLanding).toBe(true);
+    expect(lift!.landingAt).toBeDefined();
+  });
+
   it('is drawn on the canvas under a clip a turn put askew', () => {
     holdPanel({
       overflow: 'hidden',

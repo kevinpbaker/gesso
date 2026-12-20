@@ -4483,6 +4483,9 @@ export class Canvas2DRenderer implements UiRenderer {
               landingBox
             )) ?? undefined;
     }
+    // The landing picture sent before, still right: what it was cut for stands, and its picture is not drawn again.
+    const keepsLanding =
+      landing === undefined && bitmap === undefined && restKey !== undefined && sent?.restKey === restKey;
     const update: SurfaceLiftUpdate = {
       id,
       ...(camera === null ? {} : { surface: this.surfaceId! }),
@@ -4494,7 +4497,11 @@ export class Canvas2DRenderer implements UiRenderer {
       ...(clips.length === 0 ? {} : { clips }),
       ...(color === undefined ? {} : { color }),
       ...(within === null ? {} : { within: within.id }),
-      ...(within === null || within.clipsWithin.length === 0 ? {} : { clipsWithin: within.clipsWithin })
+      ...(within === null || within.clipsWithin.length === 0 ? {} : { clipsWithin: within.clipsWithin }),
+      ...(keepsLanding ? { keepsLanding } : {}),
+      ...((landing !== undefined || keepsLanding) && landingBox !== null
+        ? { landingAt: { x: landingBox.x, y: landingBox.y } }
+        : {})
     };
     const key = JSON.stringify(update);
     if (bitmap !== undefined || sent === undefined || sent.key !== key) {
@@ -4502,8 +4509,7 @@ export class Canvas2DRenderer implements UiRenderer {
       (pending.lifts ??= []).push({
         ...update,
         ...(bitmap === undefined ? {} : { bitmap }),
-        ...(landing === undefined ? {} : { landing }),
-        ...(landing === undefined || landingBox === null ? {} : { landingAt: { x: landingBox.x, y: landingBox.y } })
+        ...(landing === undefined ? {} : { landing })
       });
       if (bitmap !== undefined) {
         pending.transfer.push(bitmap);
@@ -4520,7 +4526,7 @@ export class Canvas2DRenderer implements UiRenderer {
       scaleY,
       turned,
       color,
-      restKey: landing === undefined ? (bitmap === undefined ? sent?.restKey : undefined) : restKey,
+      restKey: landing !== undefined || keepsLanding ? restKey : undefined,
       nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : [])
     });
     return within !== null || this.sendNested(node, id, m, camera, clips, context);
