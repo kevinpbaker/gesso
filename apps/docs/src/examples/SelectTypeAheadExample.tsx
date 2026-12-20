@@ -1,6 +1,6 @@
 import { percent, type UiChild } from 'gesso-core';
 import { Select, type SelectOption } from 'gesso-components';
-import { computed, internalState } from 'gesso-framework';
+import { internalState } from 'gesso-framework';
 
 import { juniper } from './sample';
 
@@ -21,10 +21,6 @@ const PRODUCTS: readonly SelectOption[] = juniper.products.map(product => ({ val
 export function TypeAhead(): UiChild {
   const glaze = internalState('Celadon');
   const product = internalState('');
-  const summary = computed(() => {
-    const chosen = PRODUCTS.find(option => option.value === product.value);
-    return chosen ? `${chosen.label} in ${glaze.value}` : `No product chosen, glazed ${glaze.value}`;
-  });
 
   return (
     <column gap={14} padding={20} width={percent(100)} height={percent(100)} backgroundColor="background">
@@ -36,7 +32,6 @@ export function TypeAhead(): UiChild {
         value={product}
         onChange={next => (product.value = next)}
       />
-      <text text={summary} textStyle="bodySmall" color="textMuted" />
     </column>
   );
 }

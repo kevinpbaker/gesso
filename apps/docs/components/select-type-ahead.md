@@ -13,8 +13,8 @@ to the page's shortcuts instead.
 
 <<< @/src/examples/SelectTypeAheadExample.tsx#type-ahead
 
-Tab onto either select and type; the paragraphs below walk through
-what each letter does to these two lists.
+Tab onto either select and type. The table below gives what each
+key does to these two lists.
 
 ## The search
 
@@ -27,23 +27,30 @@ closing the list ends it too.
 The search runs from the current option onward and wraps at the end of
 the list. The current option is the highlight while the list is open
 and the value while it is closed. A search one character long starts
-after it, so typing the same letter again walks every option that
-starts with it. Take the Glaze list above: Ash white, Celadon, Fog, Moss,
-Shino, Speckled oat and Tenmoku. With Shino chosen, `s` moves to
-Speckled oat and `s` again back to Shino. A longer search starts on
-the current option, so with Celadon chosen, `s` lands on Shino and
-`s` then `h` stays there rather than skipping past it, while `s` then
-`p` goes on to Speckled oat. A letter repeated that
-no label starts with as typed, `ss` here, is still that walk. A list
-opened with nothing chosen counts from before its first option, so `s`
-lands on Shino, as it does while closed.
+after the current option, and a longer one starts on it.
 
-While a search is under way a space is part of it, so typing
-`tall p` into Product reaches Tall planter past Tall latte mug rather than choosing
-Tall latte mug at the space. With no search running, `Space` opens the
-list or chooses, as [the keyboard tables](/components/select#behaviour)
-say. While closed, a space that would make
-a search match nothing opens the list after all.
+The Glaze list above holds Ash white, Celadon, Fog, Moss, Shino,
+Speckled oat and Tenmoku. Each row is typed into the closed list after
+a pause:
+
+| Glaze before | Keys    | Glaze after  | Why                                                             |
+| ------------ | ------- | ------------ | --------------------------------------------------------------- |
+| Celadon      | `s`     | Shino        | One character searches after the current option                 |
+| Shino        | `s`     | Speckled oat | So the same letter again walks the options that start with it   |
+| Speckled oat | `s`     | Shino        | The walk wraps at the end of the list                           |
+| Celadon      | `s` `h` | Shino        | A longer search starts on the current option, so it stays       |
+| Celadon      | `s` `p` | Speckled oat | `sp` matches only Speckled oat                                  |
+| Celadon      | `s` `s` | Speckled oat | No label starts with `ss`, so a repeated letter is still a walk |
+
+A list opened with nothing chosen counts from before its first option,
+so `s` lands on Shino, as it does while closed.
+
+While a search is under way a space is part of it, so typing `tall p`
+into Product reaches Tall planter past Tall latte mug rather than
+choosing Tall latte mug at the space. With no search running, `Space`
+opens the list or chooses, as [the keyboard
+tables](/components/select#behaviour) say. While closed, a space that
+would make a search match nothing opens the list after all.
 
 Closed, a search commits the value outright without ever drawing the
 list, a step at a time: `s` then `p` chooses Shino and then Speckled

@@ -41,7 +41,6 @@ describe('the docs type-ahead example', () => {
     const ui = mount();
     expect(shows(ui, 'Glaze')).toBe('Celadon');
     expect(shows(ui, 'Product')).toBe('');
-    expect(ui.getByText('No product chosen, glazed Celadon')).toBeDefined();
   });
 
   it('lands on Shino from Celadon, and the same letter again walks on', () => {
@@ -69,11 +68,16 @@ describe('the docs type-ahead example', () => {
     expect(shows(ui, 'Glaze')).toBe('Speckled oat');
   });
 
+  it('walks on to Speckled oat for `ss`, which no label starts with', () => {
+    const ui = mount();
+    typeInto(ui, 'Glaze', 's', 's');
+    expect(shows(ui, 'Glaze')).toBe('Speckled oat');
+  });
+
   it('reads a space mid-search as part of it, so `tall p` reaches Tall planter', () => {
     const ui = mount();
     typeInto(ui, 'Product', 't', 'a', 'l', 'l', ' ', 'p');
     expect(shows(ui, 'Product')).toBe('Tall planter');
     expect(isOpen(ui)).toBe(false);
-    expect(ui.getByText('Tall planter in Celadon')).toBeDefined();
   });
 });
