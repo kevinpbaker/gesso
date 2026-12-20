@@ -1553,6 +1553,7 @@ declare const UiProperties: {
   readonly surfaceContent: UiPropertyDefinition<boolean>;
   readonly surfaceLive: UiPropertyDefinition<boolean>;
   readonly pageMotion: UiPropertyDefinition<boolean>;
+  readonly staged: UiPropertyDefinition<boolean>;
   readonly surfaceHover: UiPropertyDefinition<UiSurfaceHover | undefined>;
   readonly surfaceHoverOverlay: UiPropertyDefinition<boolean>;
   readonly holdUnseen: UiPropertyDefinition<UiHoldUnseen | undefined>;
@@ -1642,7 +1643,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'placementFallbacks' | 'anchorOffset' | 'anchorWidth'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'pageMotion' | 'surfaceHover' | 'surfaceHoverOverlay'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'pageMotion' | 'staged' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'textShadows' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'inert' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
@@ -1686,6 +1687,7 @@ declare class UiGraphBuilder {
   private readonly graph;
   private readonly refs;
   private readonly reconciledFrom;
+  private readonly staging;
   private readonly modifiers;
   private nextChildrenBindingId;
   private reconcileDepth;
@@ -1711,6 +1713,7 @@ declare class UiGraphBuilder {
   private reconcile;
   private reconcileObservableChild;
   private reconcileComponentChild;
+  private mountComponent;
   private removeSubtree;
   private reconcileRef;
   private matchNode;
@@ -1880,6 +1883,8 @@ declare function Column(...children: UiChild[]): UiElement;
 declare function Column(props: ColumnProps, ...children: UiChild[]): UiElement;
 declare function ScrollView(props?: ScrollViewProps, ...children: UiChild[]): UiElement;
 declare function pageScrollByDefault(on: boolean): void;
+declare const STAGED_BUILD_MS = 8;
+declare function stagedBuildsPending(): number;
 type LazyListProps = ScrollViewProps & Omit<LazyListOptions, 'key'> & {
   itemKey?: LazyListOptions['key'];
   windowRef?: (window: UiVirtualWindow) => void;
@@ -5652,6 +5657,8 @@ export {
   squareBorderDashes,
   Stack,
   StackProps,
+  STAGED_BUILD_MS,
+  stagedBuildsPending,
   stagger,
   statesEqual,
   SvgDocument,
@@ -6818,6 +6825,8 @@ import {
   squareBorderDashes,
   Stack,
   StackProps,
+  STAGED_BUILD_MS,
+  stagedBuildsPending,
   stagger,
   statesEqual,
   SvgDocument,
@@ -7604,6 +7613,8 @@ export {
   springIn,
   squareBorderDashes,
   Stack,
+  STAGED_BUILD_MS,
+  stagedBuildsPending,
   stagger,
   statesEqual,
   steps,

@@ -492,6 +492,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Paint',
     note: "False keeps this node's motion, and the motion of everything in it, on the render worker, where by default the page plays it on its own frame."
   },
+  staged: {
+    group: 'Paint',
+    note: 'True builds a large subtree over several tasks, 8 ms at a time, and draws none of it until all of it is built. Lazy list items and `EmbeddedScreen` are staged.'
+  },
   surfaceLive: {
     group: 'Paint',
     note: 'In a `surfaceContent`: drawn over the surface rather than into its tiles, for what answers the pointer at once, such as an outline.'

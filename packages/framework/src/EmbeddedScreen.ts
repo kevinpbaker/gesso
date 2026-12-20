@@ -116,6 +116,8 @@ export function EmbeddedScreen(inputs: Inputs<EmbeddedScreenProps>, ctx: Compone
           width: percent(100),
           height: percent(100),
           overflow: 'hidden',
+          // A screen that takes long to build is built over several tasks, and not drawn half built.
+          staged: true,
           containerSize: size,
           modifiers: [sizeContainer({ source: size })],
           provide: inputs.device.pipe(

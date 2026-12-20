@@ -132,6 +132,35 @@ another build, call `watchSlowTasks(true)`, or give a threshold,
 set `globalThis.__GESSO_SLOW_TASKS__ = false` before your first element
 is made.
 
+## Big builds, over several tasks
+
+A component's body runs when it mounts, so a large subtree is built in
+one task: a screen of a hundred components, or a page of list rows that
+each draw a chart. Inside a `staged` node, Gesso spreads that work over
+several tasks:
+
+```tsx
+<column staged>
+  <Report />
+</column>
+```
+
+- A task builds for 8 ms (`STAGED_BUILD_MS`). A component that mounts
+  in a staged node after that waits for a later task.
+- The waiting components are built in slices of 8 ms. Input and frames
+  run between the slices.
+- The staged node is not drawn while anything in it waits. It is not hit
+  by a pointer, it cannot have focus, and the semantics tree does not
+  show it. You see it when it is whole, never half built.
+- Once a staged node is shown whole, a later update in it is built at
+  once, so an update does not hide a screen that is on view.
+
+Every lazy list item and every `EmbeddedScreen` is staged. A subtree
+that builds in less than 8 ms is built in one task, as before.
+`renderFrame` waits for the waiting components (`stagedBuildsPending`).
+Specs turn staging off (`globalThis.__GESSO_STAGED_BUILDS__ = false`),
+so that a slow machine cannot split a build that a spec asserts on.
+
 ## Budgets, rather than watching
 
 A number in a strip needs someone to look at it. A number in a spec

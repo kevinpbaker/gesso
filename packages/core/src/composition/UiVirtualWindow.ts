@@ -553,7 +553,8 @@ export class UiVirtualWindow {
    */
   private wrap(index: number, item: UiChild): UiElement {
     const key = this.recycle ? `lazy:slot:${this.slotOf.get(index)!}` : `lazy:${String(this.keyOf(index))}`;
-    const props = { key, [VIRTUAL_INDEX_PROP]: index };
+    // Staged: a row that takes long to build is built over several tasks, and not drawn half built.
+    const props = { key, [VIRTUAL_INDEX_PROP]: index, staged: true };
     if (this.grid !== undefined) {
       return markRow(item, props, `Row ${index} of`);
     }

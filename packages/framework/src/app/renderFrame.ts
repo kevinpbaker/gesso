@@ -6,6 +6,7 @@ import {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  stagedBuildsPending,
   nextMediaLoad,
   provided,
   type CanvasHost,
@@ -334,7 +335,9 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
   }
   try {
     runtime.start();
-    const awaitingValues = () => options.awaitFirstValues === true && runtime.childrenAwaitingFirstValue() > 0;
+    // A staged part of the tree still being built (UiStaging) is waited for as data on its way is.
+    const awaitingValues = () =>
+      stagedBuildsPending() > 0 || (options.awaitFirstValues === true && runtime.childrenAwaitingFirstValue() > 0);
     let now = 0;
     // The thread's loads are counted together, so a frame drawn beside
     // another waits for both; it names only its own.

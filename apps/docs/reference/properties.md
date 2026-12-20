@@ -4,7 +4,7 @@ description: "Every property in the core registry: what it defaults to, whether 
 
 # Properties
 
-Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 198 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
+Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 199 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
 
 Every element accepts every property, because a property is a slot on a node rather than something an element declares. A property that nothing sets costs nothing: it is not stored, and it resolves to its default.
 
@@ -153,6 +153,7 @@ Fills, borders, shadows and everything else that changes pixels without changing
 | `surfaceContent` | `false` | no | Paint | The child of a `surface` that the page's camera moves; it lays out in surface units. |
 | `surfaceLive` | `false` | no | Paint | In a `surfaceContent`: drawn over the surface rather than into its tiles, for what answers the pointer at once, such as an outline. |
 | `pageMotion` | `true` | no | Paint | False keeps this node's motion, and the motion of everything in it, on the render worker, where by default the page plays it on its own frame. |
+| `staged` | `false` | no | None | True builds a large subtree over several tasks, 8 ms at a time, and draws none of it until all of it is built. Lazy list items and `EmbeddedScreen` are staged. |
 | `holdUnseen` | `unset` | no | Properties | Holds the subtree as it last was while it is out of view, or with `belowScale` drawn smaller than that share of its size: changes inside wait, and it catches up the frame it can be read again. For a board of many live screens. |
 | `keepPicture` | `false` | no | Paint, Layout | On a `rasterize` subtree: shows its last picture and keeps its size, so its children can be unmounted and the memory they hold let go. Stretched under a zoom and not sharpened; turn it off to draw it again. |
 | `pictureListener` | `unset` | no | Properties | On a `rasterize` subtree: told `current` when its kept pixels show it as it is now, `outdated` when they stop, and `gone` when nothing is kept. Wait for `current` before `keepPicture` unmounts the children. Canvas2D only. |

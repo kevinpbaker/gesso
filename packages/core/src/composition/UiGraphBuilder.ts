@@ -41,6 +41,7 @@ import {
 } from '../animation';
 import { NodeTransitions } from '../graph/UiPropertyTransitions';
 import { slowTaskWatching } from '../scheduler/SlowTaskWatch';
+import { UiStaging } from './UiStaging';
 
 /**
  * Property reserved for reconciliation identity.
@@ -272,6 +273,8 @@ export class UiGraphBuilder {
    * four that scrolled in cost a 165 Hz frame its budget.
    */
   private readonly reconciledFrom = new WeakMap<UiNode, UiElement | ComponentLikeElement>();
+  /** Component mounts inside `staged` nodes put off to a later task. */
+  private readonly staging: UiStaging;
   private readonly modifiers = new Map<UiNode, UiModifierSet>();
   private nextChildrenBindingId = 0;
 
@@ -318,6 +321,7 @@ export class UiGraphBuilder {
     this.modifierEnvironment = options.environment;
     this.animations = options.animations;
     this.sharedElements = options.sharedElements;
+    this.staging = new UiStaging(graph, (anchor, element) => this.mountComponent(anchor, element));
   }
 
   /**
@@ -374,10 +378,12 @@ export class UiGraphBuilder {
       this.removedInPass = 0;
     }
     this.reconcileDepth++;
+    this.staging.enter(parent);
     let result: { nodes: UiNode[]; changed: boolean };
     try {
       result = this.reconcile(parent, present);
     } finally {
+      this.staging.leave();
       this.reconcileDepth--;
       this.reconciling.delete(parent);
     }
@@ -624,17 +630,26 @@ export class UiGraphBuilder {
       }
     }
 
+    // A first mount, or one still waiting, inside a staged node this task
+    // has built long enough in: its body runs in a later task (UiStaging).
+    if (!this.staging.defer(anchor, element, this.reconciledFrom.has(anchor))) {
+      this.mountComponent(anchor, element);
+    }
+    this.reconciledFrom.set(anchor, element);
+    return anchor;
+  }
+
+  /** Runs a component's body into its anchor and reconciles what it renders. */
+  private mountComponent(anchor: UiNode, element: ComponentLikeElement): void {
     // Timed while slow tasks are watched (development): a component
     // that builds for 300 ms is named in the report, not just its frame.
     const watch = slowTaskWatching.watch;
     watch?.beginSpan('component', element.tag, element.source);
     try {
-      this.reconcileChildren(anchor, [resolver.resolve(element, anchorId, anchor)]);
+      this.reconcileChildren(anchor, [this.components!.resolve(element, anchor.id, anchor)]);
     } finally {
       watch?.endSpan();
     }
-    this.reconciledFrom.set(anchor, element);
-    return anchor;
   }
 
   /**
@@ -806,6 +821,9 @@ export class UiGraphBuilder {
     try {
       this.reconcileProps(node, definition.props, parent, definition.source);
       this.reconcileChildren(node, definition.children);
+      if (definition.props.staged === true) {
+        this.staging.built(node);
+      }
     } catch (error) {
       // A value refused partway through (a length that is not one): the
       // half-built node goes, or the next build of the same element

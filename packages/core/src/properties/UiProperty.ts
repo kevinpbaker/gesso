@@ -1981,6 +1981,21 @@ export const UiProperties = {
   }),
 
   /**
+   * True lets what this node holds be built over several tasks when it
+   * is large, and draws none of it until all of it is built. A component
+   * that mounts in it after the task has built for 8 ms
+   * (`STAGED_BUILD_MS`) waits for a later task, and the node is hidden
+   * until the last one has run. Once shown whole, what mounts in it later
+   * mounts at once. Every lazy list item and `EmbeddedScreen` is staged.
+   */
+  staged: defineProperty<boolean>({
+    name: 'staged',
+    defaultValue: false,
+    inherited: false,
+    affects: DirtyFlags.None
+  }),
+
+  /**
    * In a `surfaceContent`: the page answers hover over what this node
    * holds itself (the node is not outlined, only what is in it). It is
    * sent the boxes a pointer can land on, as the hit test finds them,

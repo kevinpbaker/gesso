@@ -47,6 +47,7 @@ export {
   pageScrollByDefault
 } from './UiComponents';
 export { UiGraphBuilder, type UiUnknownProp } from './UiGraphBuilder';
+export { STAGED_BUILD_MS, stagedBuildsPending } from './UiStaging';
 export { LazyColumn, LazyGrid, LazyRow, type LazyGridProps, type LazyListProps } from './UiLazyList';
 export { Responsive, type ResponsiveProps } from './UiResponsive';
 export {
