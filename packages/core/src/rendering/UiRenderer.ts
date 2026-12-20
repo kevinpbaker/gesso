@@ -133,5 +133,11 @@ export interface UiRenderer {
   /** The page lost the layers it held; they are sent again. */
   surfaceReset?(): void;
   takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;
+  /**
+   * Whether the last \`render\` drew on the canvas: false for a frame whose
+   * changes were all elsewhere (a surface's tiles, a lift on the page), so
+   * a page showing the canvas's frames keeps the picture it has.
+   */
+  readonly canvasDrawn?: boolean;
   dispose(): void;
 }

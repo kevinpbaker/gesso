@@ -136,6 +136,11 @@ export class FrameDamage {
    * layers are all walked is the renderer's (its zoom, its rest).
    */
   readonly reached: LayerRect[] = [];
+  /**
+   * Whether the last frame drawn in part changes a pixel of the canvas:
+   * false when it only walks through what the page draws.
+   */
+  drawsCanvas = true;
   /** Nodes the next frame draws again though nothing in them changed (see `alsoDraw`). */
   private extra: readonly UiNode[] = [];
   /** Where the last frame drew something that follows the clock, in device pixels. */
@@ -286,11 +291,14 @@ export class FrameDamage {
     }
     // Drawn by the page: one pixel for the walk to pass through, and
     // where it lies for the walk to reach.
+    const passes = new Set<LayerRect>();
     const through = (node: UiNode, rect: LayerRect): LayerRect => {
       if (node.properties.get('surfaceContent') !== true) {
         this.reached.push(rect);
       }
-      return walkedThrough(rect);
+      const pixel = walkedThrough(rect);
+      passes.add(pixel);
+      return pixel;
     };
     for (const node of extra) {
       if (node === root) {
@@ -365,8 +373,26 @@ export class FrameDamage {
       if (node === root) {
         return null;
       }
+      // Scrolled, and what it scrolls is all drawn by the page, which moves it: the frame draws none of it again.
+      // A page-owned scroll view drew its whole box on every frame of a scroll, and a frame drawn whole is
+      // copied whole to the page (`presentFrames`): Mockz's flows view dropped up to 136 frames a scroll.
+      // Its content is walked through for the camera its tiles are painted at.
       const elsewhere = this.elsewhere(node);
-      const rect = this.surfaceRect(node, root, context);
+      const scrolledElsewhere =
+        !elsewhere &&
+        (flags & ~(DirtyFlags.Semantics | DirtyFlags.Children | DirtyFlags.Transform)) === 0 &&
+        (movesComplete || (flags & DirtyFlags.Children) === 0) &&
+        this.holdsOnlyElsewhere(node);
+      for (let child = scrolledElsewhere ? node.firstChild : null; child !== null; child = child.nextSibling) {
+        const rect = this.surfaceRect(child, root, context);
+        if (rect === null) {
+          return null;
+        }
+        if (rect !== undefined) {
+          add(through(child, rect));
+        }
+      }
+      const rect = scrolledElsewhere ? undefined : this.surfaceRect(node, root, context);
       if (rect === null) {
         return null;
       }
@@ -392,7 +418,24 @@ export class FrameDamage {
         }
       }
     }
-    return area > this.width * this.height * MOSTLY ? null : rects;
+    if (area > this.width * this.height * MOSTLY) {
+      return null;
+    }
+    this.drawsCanvas = rects.some(rect => !passes.has(rect));
+    return rects;
+  }
+
+  /** Whether a node has children, all of them drawn by the page (`elsewhere`). */
+  private holdsOnlyElsewhere(node: UiNode): boolean {
+    if (node.firstChild === null) {
+      return false;
+    }
+    for (let child: UiNode | null = node.firstChild; child !== null; child = child.nextSibling) {
+      if (!this.elsewhere(child)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** Drawn by the page (`drawnElsewhere`), and not lifted out of it over the rest. */

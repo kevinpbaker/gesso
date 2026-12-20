@@ -2239,11 +2239,11 @@ export class GessoRuntime {
    * each one with its change (\`init.present\`). What is made for the
    * surfaces between frames still goes to \`onSurfaces\`.
    */
-  onPresent(listener: ((update: SurfaceRuntimeUpdate | null) => void) | null): void {
+  onPresent(listener: ((update: SurfaceRuntimeUpdate | null, canvasDrawn: boolean) => void) | null): void {
     this.presentListener = listener;
   }
 
-  private presentListener: ((update: SurfaceRuntimeUpdate | null) => void) | null = null;
+  private presentListener: ((update: SurfaceRuntimeUpdate | null, canvasDrawn: boolean) => void) | null = null;
 
   /** The page lost its surfaces' layers (a GPU context reset): sent again on the next frame. */
   surfaceReset(): void {
@@ -2264,8 +2264,10 @@ export class GessoRuntime {
   /** Sends what changed for the surfaces; \`drawn\`, at the end of a frame, to the presenter when there is one. */
   private sendSurfaces(drawn: boolean): void {
     const present = drawn ? this.presentListener : null;
+    // A frame that drew nothing on the canvas (a pan, which moves the page's camera and the tiles) leaves its picture.
+    const canvasDrawn = this.renderer.canvasDrawn !== false;
     if (this.surfaceListener === null || this.renderer.takeSurfaceUpdate === undefined) {
-      present?.(null);
+      present?.(null, canvasDrawn);
       return;
     }
     let update: SurfaceRuntimeUpdate | null = this.renderer.takeSurfaceUpdate(this.engine);
@@ -2287,7 +2289,7 @@ export class GessoRuntime {
       }
     }
     if (present !== null) {
-      present(update);
+      present(update, canvasDrawn);
     } else if (update !== null) {
       this.surfaceListener(update);
     }

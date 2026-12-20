@@ -57,10 +57,19 @@ export class FramePresenter {
     private readonly opaque = false
   ) {}
 
-  /** A frame drawn, with what it changed for the surfaces. */
-  frame(surfaces: PresentedSurfaces | null): void {
+  /**
+   * A frame drawn, with what it changed for the surfaces; \`canvasDrawn\`
+   * false when it drew nothing on the canvas, whose picture the page has.
+   */
+  frame(surfaces: PresentedSurfaces | null, canvasDrawn = true): void {
     if (surfaces !== null) {
       this.held.push(surfaces);
+    }
+    if (!canvasDrawn && !this.owed) {
+      // The page's picture is this frame's: no copy, its changes alone. Copied whole on each frame of a pan, which
+      // moves only the page's camera and the tiles, Mockz's pans dropped up to 136 frames where they had dropped none.
+      this.sendHeld();
+      return;
     }
     if (this.inFlight >= IN_FLIGHT) {
       this.owed = true;

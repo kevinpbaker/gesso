@@ -107,6 +107,25 @@ describe('FramePresenter', () => {
     expect(sent.map(each => names(each.message))).toEqual([['tiles'], ['a'], ['more']]);
   });
 
+  it('sends the changes of a frame that drew nothing on the canvas alone, with no copy', () => {
+    const { sent, drawn, presenter, change } = setup();
+    presenter.frame(change('tiles'), false);
+    expect(drawn).toHaveLength(0);
+    expect(sent.map(each => each.message.type)).toEqual(['surfaces']);
+  });
+
+  it('holds the changes of a frame that drew nothing behind a picture owed', () => {
+    const { canvas, sent, presenter, change, names } = setup();
+    for (const name of ['a', 'b', 'c', 'd']) {
+      presenter.frame(change(name));
+    }
+    presenter.frame(change('pan'), false);
+    expect(sent).toHaveLength(3);
+    canvas.frame = 9;
+    presenter.shown();
+    expect(names(sent[3]!.message)).toEqual(['d', 'pan']);
+  });
+
   it('sends the changes of a frame with no canvas to copy without a picture', () => {
     const { canvas, sent, presenter, change } = setup();
     canvas.width = 0;

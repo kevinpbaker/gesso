@@ -708,6 +708,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private nesting: Nesting | null = null;
   /** The clips around what is walked on the page, as the frame applies them, for a lift's landing picture. */
   private readonly restClips: RestClip[] = [];
+  /** See \`UiRenderer.canvasDrawn\`. */
+  canvasDrawn = true;
   /** The clips of a surface's content around what is drawn, in the walk's pixels: a lift's there cut its landing. */
   private readonly contentRestClips: RestClip[] = [];
   /**
@@ -1431,6 +1433,8 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   render(root: UiNode, context: RenderContext): void {
+    // Until a walk draws on it, or a frame is drawn whole; one that threw part way drew who knows what.
+    this.canvasDrawn = true;
     // Empty after every walk; a walk that threw part way left what it was inside.
     this.clipStack.length = 0;
     this.childIndex.observe(context.changes, context.layout);
@@ -1490,6 +1494,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // Before the tiles are painted: where a layer that stays a while lay, they cut it out on this frame.
     this.leaveGoneLayers(context.layout, true);
     const damage = this.damage.begin(root, frameContext, dpr, width, height);
+    this.canvasDrawn = damage === null || this.damage.drawsCanvas;
     // What waits to be drawn sharp waits on through a frame for something else, which does not reach it: a caret
     // that blinked while a board was drawn sharp left the rest of it blurred. Not while the page moves a camera,
     // whose stop asks for all of it (\`surfaceMoving\`).

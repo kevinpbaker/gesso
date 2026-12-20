@@ -174,6 +174,21 @@ describe('a scroll container that is a surface', () => {
     }
   });
 
+  it('draws none of the canvas again on a frame of a scroll, which the page shows', () => {
+    frame();
+    frame();
+    for (let y = 10; y <= 100; y += 10) {
+      list.setProperty('scrollY', y);
+      graph.markDirty(list, DirtyFlags.Transform);
+      frame();
+      expect(renderer.canvasDrawn).toBe(false);
+    }
+    list.setProperty('backgroundColor', '#0000ff');
+    graph.markDirty(list, DirtyFlags.Paint);
+    frame();
+    expect(renderer.canvasDrawn).toBe(true);
+  });
+
   function tileRows(): number[] {
     const set = (
       renderer as unknown as {

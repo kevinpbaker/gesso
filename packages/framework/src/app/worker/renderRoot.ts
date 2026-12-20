@@ -1093,13 +1093,13 @@ export class RenderWorkerApp {
       this.runtime.onSurfaces(({ transfer, ...update }) => {
         presenter.between({ update: { ...update, inputSeq: this.inputSeq }, transfer });
       });
-      this.runtime.onPresent(drawn => {
+      this.runtime.onPresent((drawn, canvasDrawn) => {
         if (drawn === null) {
-          presenter.frame(null);
+          presenter.frame(null, canvasDrawn);
           return;
         }
         const { transfer, ...update } = drawn;
-        presenter.frame({ update: { ...update, inputSeq: this.inputSeq }, transfer });
+        presenter.frame({ update: { ...update, inputSeq: this.inputSeq }, transfer }, canvasDrawn);
       });
     }
     surfaces.attach(command => this.host.postMessage({ type: 'surfaceCommand', command }));
