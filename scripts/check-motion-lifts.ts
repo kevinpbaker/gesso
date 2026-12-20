@@ -323,12 +323,16 @@ async function main(): Promise<void> {
       async () => ((await fetch(`http://localhost:${PORT}/`)).ok ? true : undefined),
       30_000
     );
+    const headed = process.env.LIFT_CHECK_HEADLESS !== '1';
     const opened = await openPage(chrome, {
       url: `http://localhost:${PORT}/`,
       devtoolsPort: DEVTOOLS_PORT,
       windowSize: [1280, 860],
       profileDir: profile,
-      headed: process.env.LIFT_CHECK_HEADLESS !== '1'
+      headed,
+      // The page draws its surfaces with WebGL. On a runner with no GPU, Chrome makes no WebGL context unless it
+      // may fall back to SwiftShader, and the page stage drew nothing: CI timed out waiting for the device.
+      flags: headed ? [] : ['--enable-unsafe-swiftshader']
     });
     browser = opened.browser;
     const devtools = opened.devtools;
