@@ -1,7 +1,8 @@
 export { Canvas2DRenderer, traceRoundedRect } from './canvas2d/Canvas2DRenderer';
 export type { Canvas2DRendererOptions } from './canvas2d/Canvas2DRenderer';
 export type { Canvas2DContext } from './canvas2d/Canvas2DContext';
-export type { LayerCanvasFactory, ScrollLayerStats } from './canvas2d/ScrollLayers';
+export type { LayerCanvasFactory } from './canvas2d/LayerCanvas';
+export type { ScrollLayerStats } from './canvas2d/ScrollLayers';
 export type { FrameDamageStats } from './FrameDamage';
 export { CanvasSurface, createCanvasSurface } from './canvas2d/CanvasSurface';
 export type { CanvasSurfaceOptions } from './canvas2d/CanvasSurface';

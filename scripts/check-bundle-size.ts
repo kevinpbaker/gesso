@@ -63,16 +63,25 @@ const SHELL_BUDGET = 20_000;
 /**
  * The ceiling for a render worker that draws one `Text`, gzipped.
  *
- * About 238 kilobytes today. The headroom is for the engine growing a
+ * About 246 kilobytes today. The headroom is for the engine growing a
  * feature, and is half of what the agent's tools or the WebGPU
  * renderer weigh, so either coming back fails on this as well as by
  * name (`ON_DEMAND_MARKERS`).
+ *
+ * It reached 254 when motion learned to play on the page's frame
+ * (2026-12-19). Scroll layers and kept pixels, about eight of those
+ * kilobytes, now load after the first frame instead of before it
+ * (`loadCanvas2DAfterFirstFrame`): a container has a layer from its
+ * second scroll at the earliest, and kept pixels pay off only on the
+ * frames after the one that keeps them. Moving \`MotionLifts\` out as
+ * well saved nothing: the bundler made shared chunks of what it has in
+ * common with the agent's tools, and their imports cost what it saved.
  */
 const WORKER_BUDGET = 250_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
- * application's is. About 285 kilobytes today, and some 12 more with the
+ * application's is. About 287 kilobytes today, and some 12 more with the
  * agent's tools in it. The headroom is half of those tools, as for
  * `WORKER_BUDGET`.
  *
@@ -94,7 +103,8 @@ const INSTALLED_WORKER_BUDGET = 291_000;
 const ON_DEMAND_MARKERS: readonly (readonly [part: string, marker: string])[] = [
   ['the WebGPU renderer', 'createRenderPipeline'],
   ['the video decoder', 'EncodedVideoChunk'],
-  ["the agent's tools", 'ui_snapshot']
+  ["the agent's tools", 'ui_snapshot'],
+  ['the scroll layers', 'isContextLost']
 ];
 
 /** The same when installed, less the renderer (`INSTALLED_WORKER_BUDGET`). */

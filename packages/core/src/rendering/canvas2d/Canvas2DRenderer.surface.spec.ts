@@ -14,7 +14,7 @@ import { FakeCanvasHost, FakePaintCanvases, RecordingCanvasContext, type Recorde
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 import { DisplayListRecorder, replayDisplayList, type DisplayOp } from './DisplayList';
-import { REST_MS, settledStep } from './RasterCache';
+import { REST_MS, settledStep } from './KeptScale';
 
 /**
  * A surface's content is the page's to show: the canvas walks it for its

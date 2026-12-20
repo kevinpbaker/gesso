@@ -8,7 +8,8 @@ import type { Canvas2DContext } from './Canvas2DContext';
 import { OFFSCREEN_RASTER, type CanvasHost } from './CanvasSurface';
 import { boundingRect, damageGroups } from '../FrameDamage';
 import { PreciseContext } from './PreciseContext';
-import type { LayerCanvasFactory } from './ScrollLayers';
+import type { LayerCanvasFactory } from './LayerCanvas';
+import { STEPS_PER_OCTAVE } from './KeptScale';
 
 /**
  * Subtrees kept as pixels, for a node marked `rasterize`, and copied
@@ -1722,32 +1723,6 @@ function sameScale(kept: number, drawn: number): boolean {
 }
 
 /**
- * The scale a surface's layers and tiles are kept at once a zoom settles
- * at \`scale\`: the nearest of \`STEPS_PER_OCTAVE\` steps an octave, counted
- * from \`unit\`, the scale of a zoom of 1, which is always a step itself.
- *
- * A board's zoom settles wherever a pinch or a wheel leaves it, and
- * kept at that exact scale, every frame on screen and every tile was drawn
- * again at each settle: a zoom in small steps drew the board again on
- * each, which saturated the worker. In steps, a settle in the step the
- * pixels were kept at draws nothing. The page shows them at most an
- * eighth of an octave larger or smaller than they were drawn, sampled
- * from their own pixels, not a softer mipmap (\`SurfaceHost\`), which
- * leaves text sharp.
- */
-export function settledStep(scale: number, unit: number): number {
-  // While it moves; once it rests, a surface's pixels are drawn at the scale itself (\`REST_MS\`).
-  if (!(scale > 0) || !(unit > 0)) {
-    return scale;
-  }
-  const steps = Math.round(Math.log2(scale / unit) * STEPS_PER_OCTAVE);
-  return unit * Math.pow(2, steps / STEPS_PER_OCTAVE);
-}
-
-/** The steps an octave of zoom a surface's kept pixels are drawn at; see \`settledStep\`. */
-export const STEPS_PER_OCTAVE = 4;
-
-/**
  * Marks where a frame's changes put kept subtrees out of date, for
  * \`RasterCache.beginFrame\`: a box for each change inside one, where it
  * paints, and where each moved node was and is; the whole of one when
@@ -1872,14 +1847,6 @@ const REPAIR_REACH = 16;
 function sameStep(kept: number, step: number): boolean {
   return Math.abs(Math.log2(kept / step)) <= 0.5 / STEPS_PER_OCTAVE + 1e-9;
 }
-
-/**
- * How long a surface's zoom holds still, the page no longer moving it,
- * before its layers and tiles are drawn again at the scale it rests at
- * (see \`settledStep\`): past the pauses of a zoom made in steps, so it
- * is done once, when the zoom is done.
- */
-export const REST_MS = 500;
 
 /** What an ancestor's dirt can say about how its descendants look. */
 const INHERITED = DirtyFlags.Properties | DirtyFlags.Environment;

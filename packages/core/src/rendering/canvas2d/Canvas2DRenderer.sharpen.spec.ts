@@ -13,7 +13,7 @@ import type { SurfaceFrameUpdate } from '../SurfaceLayers';
 import { FakeCanvasHost, RecordingCanvasContext, type RecordedCall } from '../RenderTestUtils';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
-import { REST_MS } from './RasterCache';
+import { REST_MS } from './KeptScale';
 
 const WIDTH = 400;
 const HEIGHT = 300;

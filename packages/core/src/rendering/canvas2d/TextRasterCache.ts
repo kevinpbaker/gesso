@@ -5,7 +5,7 @@ import type { UiColor } from '../../properties/UiColor';
 import { colorToCss, type PaintState } from '../PaintState';
 import { drawText, layoutTextLines } from '../TextRenderer';
 import type { Canvas2DContext } from './Canvas2DContext';
-import type { LayerCanvasFactory } from './ScrollLayers';
+import type { LayerCanvasFactory } from './LayerCanvas';
 import { OFFSCREEN_RASTER } from './CanvasSurface';
 
 /**

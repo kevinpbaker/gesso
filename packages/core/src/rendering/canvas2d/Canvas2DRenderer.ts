@@ -75,7 +75,7 @@ import {
   type CoveredClipScratch,
   type PixelContext
 } from './CoveredClip';
-import { offscreenLayerCanvas, placeLayer, SCROLL_LAYER_OVERSCAN, ScrollLayerCache } from './ScrollLayers';
+import { offscreenLayerCanvas, SCROLL_LAYER_OVERSCAN } from './LayerCanvas';
 import { TextRasterCache } from './TextRasterCache';
 import { ChildIndex, indexRange } from '../ChildIndex';
 import {
@@ -88,17 +88,8 @@ import {
   type SurfaceTile,
   type TileOrigin
 } from './SurfaceTiles';
-import {
-  keptCut,
-  RasterCache,
-  REST_MS,
-  settledStep,
-  type BandPainter,
-  type KeptBox,
-  type KeptPainter,
-  type KeptPart,
-  type KeptRaster
-} from './RasterCache';
+import type { BandPainter, KeptBox, KeptPainter, KeptPart, KeptRaster, RasterCache } from './RasterCache';
+import { REST_MS, settledStep } from './KeptScale';
 import type { UiKeptPicture } from '../UiKeptPicture';
 import {
   clipsThatCut,
@@ -126,7 +117,34 @@ import {
   type UiTransform
 } from '../../properties/UiTransform';
 import { type BorderDashes, borderDashes, squareBorderDashes } from '../../properties/UiBorderStyle';
-import type { LayerCanvasFactory, LayerPlacement, LayerRect, ScrollLayer, ScrollLayerStats } from './ScrollLayers';
+import type { LayerCanvasFactory } from './LayerCanvas';
+import type { LayerPlacement, LayerRect, ScrollLayer, ScrollLayerCache, ScrollLayerStats } from './ScrollLayers';
+
+type AfterFirstFrame = typeof import('./Canvas2DAfterFirstFrame');
+
+/** What a renderer needs only after its first frame, once it has loaded; see \`loadCanvas2DAfterFirstFrame\`. */
+let afterFirstFrame: AfterFirstFrame | undefined;
+let loadingAfterFirstFrame: Promise<void> | undefined;
+
+/**
+ * Loads what a Canvas2D renderer needs only after its first frame:
+ * scroll layers, which a container is given on its second scroll at the
+ * earliest, and kept pixels (\`rasterize\`), which pay for themselves
+ * on the frames after the one that keeps them. A renderer asks for it
+ * once it has drawn a frame, and draws every container and every
+ * \`rasterize\` subtree directly until it is here; one made after it
+ * has loaded has it from its first frame, which is what specs await it
+ * for.
+ *
+ * **Why.** A render worker loads and evaluates all of its code before
+ * its first frame (\`check-bundle-size.ts\`), and these took a worker
+ * drawing one \`Text\` past its budget.
+ */
+export function loadCanvas2DAfterFirstFrame(): Promise<void> {
+  return (loadingAfterFirstFrame ??= import('./Canvas2DAfterFirstFrame').then(loaded => {
+    afterFirstFrame = loaded;
+  }));
+}
 
 export interface Canvas2DRendererOptions {
   /**
@@ -149,6 +167,7 @@ export interface Canvas2DRendererOptions {
    * what changed, which only the runtime supplies, so a caller drawing
    * frames of its own is unaffected either way. False draws every
    * frame from scratch, as before layers existed. See `ScrollLayers.ts`.
+   * Their code loads after the first frame (\`loadCanvas2DAfterFirstFrame\`).
    */
   scrollLayers?: boolean;
   /**
@@ -188,6 +207,7 @@ export interface Canvas2DRendererOptions {
   /**
    * Whether a node marked \`rasterize\` keeps its subtree as pixels.
    * Defaults to true; false draws it every frame. See \`RasterCache.ts\`.
+   * Its code loads after the first frame (\`loadCanvas2DAfterFirstFrame\`).
    */
   rasterCache?: boolean;
   /**
@@ -374,8 +394,11 @@ export class Canvas2DRenderer implements UiRenderer {
    * Drained after the walk; see `render`.
    */
   private readonly liftedPass: UiNode[] = [];
-  /** Scroll containers' content held as pixels; see `ScrollLayers.ts`. */
-  private readonly layers: ScrollLayerCache;
+  /**
+   * Scroll containers' content held as pixels; see \`ScrollLayers.ts\`. Null until the code for them has loaded
+   * (\`loadCanvas2DAfterFirstFrame\`), and every container is drawn directly until then.
+   */
+  private layers: ScrollLayerCache | null;
   /**
    * How deep inside a layer's walk the traversal is. A layer is drawn
    * onto the frame, never onto another layer: an inner container that
@@ -450,11 +473,7 @@ export class Canvas2DRenderer implements UiRenderer {
 
   constructor(private readonly options: Canvas2DRendererOptions) {
     this.scaledImages = new ScaledImageCache(undefined, options.stillFrames === true ? 1 : undefined);
-    this.layers = new ScrollLayerCache(
-      options.createLayerCanvas ?? offscreenLayerCanvas,
-      options.scrollLayerSettleFrames,
-      canvas => this.gpuContext(canvas)
-    );
+    this.layers = null;
     // On an opaque surface text is drawn straight onto it, where the
     // browser may give it subpixel antialiasing; a copy from a kept
     // canvas, which is transparent, would be grayscale.
@@ -463,11 +482,25 @@ export class Canvas2DRenderer implements UiRenderer {
     this.overscan = Math.max(0, options.scrollLayerOverscan ?? SCROLL_LAYER_OVERSCAN);
     this.textCache =
       (options.textCache ?? !opaque) ? new TextRasterCache(options.createLayerCanvas ?? offscreenLayerCanvas) : null;
-    this.rasters =
-      options.rasterCache === false
-        ? null
-        : new RasterCache(options.createLayerCanvas ?? offscreenLayerCanvas, options.rasterSettleMs);
-    if (this.rasters !== null) {
+    this.useAfterFirstFrame();
+  }
+
+  /** Puts to work what loads after the first frame (\`loadCanvas2DAfterFirstFrame\`), once it is here. */
+  private useAfterFirstFrame(): void {
+    const loaded = afterFirstFrame;
+    if (loaded === undefined) {
+      return;
+    }
+    this.layers ??= new loaded.ScrollLayerCache(
+      this.options.createLayerCanvas ?? offscreenLayerCanvas,
+      this.options.scrollLayerSettleFrames,
+      canvas => this.gpuContext(canvas)
+    );
+    if (this.rasters === null && this.options.rasterCache !== false) {
+      this.rasters = new loaded.RasterCache(
+        this.options.createLayerCanvas ?? offscreenLayerCanvas,
+        this.options.rasterSettleMs
+      );
       // The page holds a copy of each layer it shows; one the cache let go of
       // goes from there too, or the page's memory grows with every frame seen.
       this.rasters.onDrop = node => this.dropLayer(node);
@@ -506,8 +539,12 @@ export class Canvas2DRenderer implements UiRenderer {
     return this.rasters?.takeLost();
   }
 
-  /** Subtrees marked \`rasterize\` kept as pixels; see \`RasterCache.ts\`. */
-  private readonly rasters: RasterCache | null;
+  /**
+   * Subtrees marked \`rasterize\` kept as pixels; see \`RasterCache.ts\`. Null with
+   * \`Canvas2DRendererOptions.rasterCache\` false, and until the code for it has loaded
+   * (\`loadCanvas2DAfterFirstFrame\`): every such subtree is drawn directly until then.
+   */
+  private rasters: RasterCache | null = null;
   /** How deep inside a kept subtree's own walk the traversal is. One is not kept inside another. */
   private rasterDepth = 0;
   /**
@@ -783,7 +820,9 @@ export class Canvas2DRenderer implements UiRenderer {
       whole = true;
     }
     // A scroll container held still long enough, drawn directly where it lies.
-    drawn.push(...this.layers.restingBy(now));
+    if (this.layers !== null) {
+      drawn.push(...this.layers.restingBy(now));
+    }
     if (whole) {
       this.damage.invalidate();
     } else {
@@ -812,7 +851,7 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.softDue !== undefined) {
       floor = Math.min(floor ?? Infinity, this.softDue);
     }
-    const resting = this.layers.restDue;
+    const resting = this.layers?.restDue;
     if (resting !== undefined) {
       floor = Math.min(floor ?? Infinity, resting);
     }
@@ -1120,11 +1159,15 @@ export class Canvas2DRenderer implements UiRenderer {
    * refused at once, as in a frame.
    */
   private buildLayerAhead(layout: LayoutReader, deadline: number, clock: () => number): boolean {
+    const layers = this.layers;
+    if (layers === null) {
+      return false;
+    }
     const context = this.lastContext;
     const candidates = this.layerCandidates;
     let room = this.surface.physicalWidth * this.surface.physicalHeight * (1 + 2 * this.overscan);
     for (const node of this.layersAhead) {
-      const layer = this.layers.get(node);
+      const layer = layers.get(node);
       if (layer === undefined) {
         // Dropped before it served a scroll.
         this.aheadUnused.set(node, (this.aheadUnused.get(node) ?? 0) + 1);
@@ -1141,13 +1184,13 @@ export class Canvas2DRenderer implements UiRenderer {
         ([node, { rec }]) =>
           layout.recordFor(node) === rec &&
           (this.aheadUnused.get(node) ?? 0) < MAX_UNUSED_AHEAD &&
-          this.layers.mayBuildAhead(node)
+          layers.mayBuildAhead(node)
       )
       .sort((a, b) => b[1].placement.width * b[1].placement.height - a[1].placement.width * a[1].placement.height);
     for (const [node, { placement, rec }] of wanted) {
       const band = this.bandFor(rec, placement);
       const area = placement.width * (placement.height + 2 * band);
-      if (area > room || !this.layers.mayBuildAhead(node)) {
+      if (area > room || !layers.mayBuildAhead(node)) {
         candidates.delete(node);
         continue;
       }
@@ -1155,7 +1198,7 @@ export class Canvas2DRenderer implements UiRenderer {
         return true;
       }
       candidates.delete(node);
-      const layer = this.layers.create(node, placement, rec, band);
+      const layer = layers.create(node, placement, rec, band);
       if (layer === null) {
         continue;
       }
@@ -1165,7 +1208,7 @@ export class Canvas2DRenderer implements UiRenderer {
       const liftedBefore = this.liftedPass.length;
       const liftsBefore = this.liftsInLayers;
       this.paintLayer(layer, null, node, rec, context);
-      this.layers.remember(layer, node, context.layout);
+      layers.remember(layer, node, context.layout);
       // Not composited yet: the next frame that reaches it brings it up
       // to date and copies it, as for any layer a frame left standing.
       layer.used = false;
@@ -1176,7 +1219,7 @@ export class Canvas2DRenderer implements UiRenderer {
       ) {
         // Something in it follows the clock, or is drawn outside it.
         this.liftedPass.length = liftedBefore;
-        this.layers.refuse(node);
+        layers.refuse(node);
         this.layersAhead.delete(node);
       }
     }
@@ -1196,16 +1239,17 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private fillBands(layout: LayoutReader, deadline: number, clock: () => number): boolean {
     const context = this.lastContext;
-    if (context === null || this.disposed || !this.layers.idle) {
+    const layers = this.layers;
+    if (context === null || this.disposed || layers === null || !layers.idle) {
       return false;
     }
-    for (const [node, layer] of this.layers.unfilled()) {
+    for (const [node, layer] of layers.unfilled()) {
       const rec = layout.recordFor(node);
       if (rec === undefined) {
         continue;
       }
       const rows = Math.max(1, Math.ceil(layer.viewHeight / BAND_STEPS));
-      for (let band = this.layers.nextBand(layer, rows); band !== null; band = this.layers.nextBand(layer, rows)) {
+      for (let band = layers.nextBand(layer, rows); band !== null; band = layers.nextBand(layer, rows)) {
         if (clock() >= deadline) {
           return true;
         }
@@ -1217,14 +1261,14 @@ export class Canvas2DRenderer implements UiRenderer {
         const liftedBefore = this.liftedPass.length;
         const liftsBefore = this.liftsInLayers;
         this.paintLayer(layer, [band], node, rec, context);
-        this.layers.painted(layer, band);
+        layers.painted(layer, band);
         if (
           this.volatileDraws !== volatileBefore ||
           this.liftedPass.length !== liftedBefore ||
           this.liftsInLayers !== liftsBefore
         ) {
           this.liftedPass.length = liftedBefore;
-          this.layers.refuse(node);
+          layers.refuse(node);
           break;
         }
       }
@@ -1284,11 +1328,11 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** What the scroll layers did since the last reset. For budget specs. */
   get scrollLayerStats(): ScrollLayerStats {
-    return this.layers.stats;
+    return this.layers?.stats ?? { built: 0, composited: 0, shifted: 0, copied: 0, dropped: 0 };
   }
 
   resetScrollLayerStats(): void {
-    this.layers.resetStats();
+    this.layers?.resetStats();
   }
 
   private get surface(): CanvasSurface {
@@ -1306,13 +1350,13 @@ export class Canvas2DRenderer implements UiRenderer {
 
   resize(width: number, height: number, dpr: number): void {
     this.surface.setLogicalSize(width, height, dpr);
-    this.layers.dropAll();
+    this.layers?.dropAll();
     this.damage.invalidate();
   }
 
   /** A restored scroll layer reads as healthy and holds nothing. */
   surfaceRestored(): void {
-    this.layers.dropAll();
+    this.layers?.dropAll();
     this.textCache?.dropAll();
     this.rasters?.dropAll();
     this.groups.length = 0;
@@ -1321,7 +1365,7 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** See `UiRenderer.surfaceShown`. Kept subtrees are checked one by one rather than all let go. */
   surfaceShown(): void {
-    this.layers.dropAll();
+    this.layers?.dropAll();
     this.textCache?.dropAll();
     this.rasters?.dropTakenBack();
     this.groups.length = 0;
@@ -1347,7 +1391,7 @@ export class Canvas2DRenderer implements UiRenderer {
   dispose(): void {
     this.disposed = true;
     this.scaledImages.dispose();
-    this.layers.dropAll();
+    this.layers?.dropAll();
     this.textCache?.dropAll();
     this.rasters?.dropAll();
     this.groups.length = 0;
@@ -1362,6 +1406,11 @@ export class Canvas2DRenderer implements UiRenderer {
       this.renderFrame(root, context);
     } finally {
       this.indexing = false;
+    }
+    if (loadingAfterFirstFrame === undefined) {
+      loadCanvas2DAfterFirstFrame().catch(() => {
+        // Not to be had (offline, say): every subtree is drawn directly, as with \`scrollLayers\` and \`rasterCache\` off.
+      });
     }
   }
 
@@ -1388,6 +1437,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // damage and the layers read the changes: what the surface or a
     // layer kept of it is a direct draw, which a whole frame would now
     // draw as a copy (see `TextRasterCache`).
+    this.useAfterFirstFrame();
     const frameContext = withRepainted(context, this.textCache?.beginFrame());
     this.lastContext = frameContext;
     this.lastRenderAt = performance.now();
@@ -1440,7 +1490,7 @@ export class Canvas2DRenderer implements UiRenderer {
     );
     paintPictures.beginFrame(width * height);
     this.notePageLiftChanges(frameContext.changes);
-    this.layers.beginFrame(this.scrollLayersOn ? frameContext.changes : undefined, dpr, width, height);
+    this.layers?.beginFrame(this.scrollLayersOn ? frameContext.changes : undefined, dpr, width, height);
     if (damage === null) {
       this.beginFrame(ctx);
       this.walk(root, frameContext, ctx, 0, 0, this.surface.logicalWidth, this.surface.logicalHeight, false);
@@ -1459,7 +1509,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     // A layer not reached by a frame drawn in part was not drawn over
     // either, so it still holds what is on the surface.
-    this.layers.endFrame(damage !== null);
+    this.layers?.endFrame(damage !== null);
     // Text kept for a node not drawn lately is let go, and a frame drawn
     // in part draws only a little of it, so only a whole frame lets go.
     if (damage === null) {
@@ -2313,7 +2363,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const width = (kept.canvasWidth / kept.scaleX) * kx;
     const height = (kept.canvasHeight / kept.scaleY) * ky;
     // A box smaller now than what is kept of it shows only what lies in it (\`keptCut\`).
-    const cutOf = keptCut(kept, rec);
+    const cutOf = afterFirstFrame!.keptCut(kept, rec);
     const cut = cutOf === null ? undefined : { width: cutOf.width * kx, height: cutOf.height * ky };
     let layer = this.surfaceLayers.get(node);
     if (layer === undefined) {
@@ -5815,7 +5865,7 @@ export class Canvas2DRenderer implements UiRenderer {
     ctx: Canvas2DContext
   ): boolean {
     const layers = this.layers;
-    if (!layers.active) {
+    if (layers === null || !layers.active) {
       return false;
     }
     if (this.layerDepth > 0) {
@@ -5829,7 +5879,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const height = this.surface.physicalHeight;
     const placement =
       rec.clips && node.type !== UiNodeType.EditableText && node.firstChild !== null
-        ? placeLayer(ctx, rec, dpr, width, height)
+        ? afterFirstFrame!.placeLayer(ctx, rec, dpr, width, height)
         : null;
     let layer = layers.get(node);
     if (placement === null) {

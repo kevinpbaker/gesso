@@ -3710,13 +3710,6 @@ declare class CanvasSurface {
 }
 declare function createCanvasSurface(host: CanvasHost, options?: CanvasSurfaceOptions): CanvasSurface;
 type LayerCanvasFactory = (width: number, height: number) => CanvasHost | null;
-interface ScrollLayerStats {
-  built: number;
-  composited: number;
-  shifted: number;
-  copied: number;
-  dropped: number;
-}
 declare class TextRasterCache {
   private readonly createCanvas;
   private readonly entries;
@@ -3850,6 +3843,13 @@ interface KeptRaster {
   readonly version: number;
   partsSince(version: number): readonly KeptPart[] | null;
 }
+interface ScrollLayerStats {
+  built: number;
+  composited: number;
+  shifted: number;
+  copied: number;
+  dropped: number;
+}
 interface Canvas2DRendererOptions {
   surface: CanvasSurface;
   scrollLayers?: boolean;
@@ -3880,7 +3880,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly cullStack;
   private readonly scaledImages;
   private readonly liftedPass;
-  private readonly layers;
+  private layers;
   private layerDepth;
   private backdrop;
   private volatileDraws;
@@ -3902,13 +3902,14 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly scrollLayersOn;
   private readonly overscan;
   constructor(options: Canvas2DRendererOptions);
+  private useAfterFirstFrame;
   pictureVersion(node: UiNode): number | undefined;
   takeLiftRefusals(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
   pictureOf(node: UiNode): UiKeptPicture | null;
   pictureRevision(): number | undefined;
   pictureKept(node: UiNode): boolean;
   takeLostPictures(): ReadonlySet<UiNode> | undefined;
-  private readonly rasters;
+  private rasters;
   private rasterDepth;
   private surfaceId;
   private surfaceCamera;

@@ -14,7 +14,8 @@ import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 import type { CanvasHost } from './CanvasSurface';
 import { LayoutRecord } from '../../layout/LayoutRecord';
-import { RasterCache, SETTLE_MS, settledStep } from './RasterCache';
+import { RasterCache, SETTLE_MS } from './RasterCache';
+import { settledStep } from './KeptScale';
 
 /** A recording context that keeps its transform, as a real one does: a kept subtree is placed by reading it. */
 class TransformingContext extends RecordingCanvasContext {

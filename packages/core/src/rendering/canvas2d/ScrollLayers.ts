@@ -7,6 +7,7 @@ import { snapScroll } from '../ScrollSnap';
 import { SPILL } from '../FrameDamage';
 import type { Canvas2DContext } from './Canvas2DContext';
 import { OFFSCREEN_RASTER, type CanvasHost } from './CanvasSurface';
+import type { LayerCanvasFactory } from './LayerCanvas';
 
 /**
  * Scroll layers: a scroll container's content kept as pixels, so that
@@ -90,21 +91,6 @@ import { OFFSCREEN_RASTER, type CanvasHost } from './CanvasSurface';
  * scrolling: that is a layout change, and it moves boxes.
  */
 
-/** Makes a layer canvas, or null where none can be had. Injectable for specs. */
-export type LayerCanvasFactory = (width: number, height: number) => CanvasHost | null;
-
-/**
- * An `OffscreenCanvas` where there is one. Where there is not, no
- * layer is made and every frame is drawn directly, which is the
- * behaviour a host without one had anyway.
- */
-export function offscreenLayerCanvas(width: number, height: number): CanvasHost | null {
-  if (typeof OffscreenCanvas !== 'function') {
-    return null;
-  }
-  return new OffscreenCanvas(width, height) as unknown as CanvasHost;
-}
-
 /**
  * How far from a whole device pixel a translation may be and still be
  * treated as whole. Floating point makes a scroll of ten pixels come
@@ -139,26 +125,6 @@ const MAX_LAYERS = 4;
  * frames running is one a layer will be kept for.
  */
 export const SCROLL_LAYER_SETTLE_FRAMES = 3;
-
-/**
- * How tall each band painted ahead above and below a layer's viewport
- * is, as a share of the viewport's height. See "What it paints ahead"
- * above.
- *
- * **Why.** A strip a scroll uncovers was painted inside the frame that
- * uncovered it: on a long Calcwright sheet 56 to 64 ms a pass, spread
- * over the frames, most of it text drawn and pictures copied the first
- * time each came into view. No cache removes a first time; painting
- * the rows before they are shown moves it out of the frame, into the
- * gap after it.
- *
- * **How much.** Each band costs a quarter of the viewport's pixels
- * twice over (the front canvas and the back one a shift copies into),
- * and a shift copies the bands too. A quarter of a screen is many
- * frames of an ordinary scroll, and the gap after each frame paints
- * more rows than that frame used.
- */
-export const SCROLL_LAYER_OVERSCAN = 0.25;
 
 /**
  * How long a container holds still, not scrolled, before a frame draws

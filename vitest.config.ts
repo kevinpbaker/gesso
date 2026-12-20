@@ -17,6 +17,7 @@ export default defineConfig({
     // workspace package, so its imports of the `gesso-*` packages resolve to nothing
     // here — they are meant to resolve to installed tarballs, which is
     // exactly what `pnpm check:install` sets up and runs them in.
-    exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', 'examples/**']
+    exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', 'examples/**'],
+    setupFiles: ['./vitest.setup.ts']
   }
 });
