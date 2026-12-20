@@ -32,6 +32,12 @@
  *     the one drawn after the window is resized, which draws everything
  *     again from nothing.
  *
+ * Then, on the stages the worker scrolls, it scrolls the stage a few
+ * pixels a frame, through a scroll layer, and the frame it stops on
+ * must match the one drawn directly once it has rested: a layer drawn
+ * on the processor smoothed every rounded edge differently from the
+ * GPU frame, up to 84 levels on 370 pixels.
+ *
  * Headed by default: a headless frame has no GPU, so the worker's frame
  * is smoothed as the processor smooths, and a lift drawn the wrong way
  * for where it lands would match it.
@@ -91,6 +97,10 @@ const NOISE = 16;
 const MAX_HANDOVER_DIFFERING = Number(process.env.LIFT_CHECK_MAX_DIFFERING ?? '80');
 /** At most this many levels apart between a resting frame and a fresh one: both are the worker's. */
 const MAX_REST_DIFFERENCE = 4;
+/** At most this many pixels more than \`NOISE\` apart between a frame copied from a scroll layer and one drawn directly. */
+const MAX_LAYER_DIFFERING = 8;
+/** Where a scroll through a layer stops, in CSS pixels down the stage. */
+const LAYER_STOPS = [7, 33, 64, 99] as const;
 
 interface Box {
   readonly left: number;
@@ -265,6 +275,40 @@ async function checkStage(
   }
 }
 
+/**
+ * Scrolls a stage the worker draws through a scroll layer, a few pixels a
+ * frame, and compares the frame it stops on, copied from the layer, with
+ * the one drawn directly once it rests (\`SCROLL_LAYER_REST_MS\`).
+ */
+async function checkScrollLayer(
+  devtools: DevTools,
+  stage: Stage,
+  scrollTo: (y: number) => Promise<unknown>,
+  failures: string[]
+): Promise<void> {
+  for (const stop of LAYER_STOPS) {
+    // Frames a few apart, enough of them in a row to build a layer and copy it.
+    for (let step = 4; step >= 0; step--) {
+      await scrollTo(stop - step);
+      await sleep(25);
+    }
+    await sleep(60);
+    const copied = await shot(devtools);
+    await sleep(700);
+    const direct = await shot(devtools);
+    // Below the button, which does not scroll.
+    const seen = apart(copied, direct, { left: 0, top: 80, right: copied.width, bottom: copied.height });
+    console.log(`  ${stage} scrolled to ${stop}: the copy is ${describe(seen)} from the direct frame`);
+    if (seen.differing > MAX_LAYER_DIFFERING) {
+      failures.push(
+        `${stage} stage, scrolled to ${stop}: the frame copied from its scroll layer is ${describe(seen)} ` +
+          `from the one drawn directly (at most ${MAX_LAYER_DIFFERING} pixels)`
+      );
+    }
+  }
+  await scrollTo(0);
+}
+
 async function main(): Promise<void> {
   const chrome = findChrome();
   const profile = mkdtempSync(join(tmpdir(), 'gesso-motion-lifts-'));
@@ -292,10 +336,20 @@ async function main(): Promise<void> {
     for (const stage of STAGES.filter(each => only === undefined || only.includes(each))) {
       await devtools.send('Page.navigate', { url: `http://localhost:${PORT}/?stage=${stage}` });
       await checkStage(devtools, stage, keep, failures);
+      if (stage.startsWith('worker')) {
+        const worker = await devtools.workerSession(`lift-probe:${stage}`);
+        await checkScrollLayer(
+          devtools,
+          stage,
+          y => devtools.evaluateIn(worker, `globalThis.liftProbe.scrollTo(${y})`),
+          failures
+        );
+      }
     }
     if (failures.length === 0) {
       console.log(
-        `\nEvery push moved with the worker busy, landed where the page played it, and rested as a fresh frame draws.`
+        `\nEvery push moved with the worker busy, landed where the page played it, and rested as a fresh frame ` +
+          'draws; every scroll layer matched the direct frame.'
       );
     }
   } finally {

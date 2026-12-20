@@ -428,6 +428,8 @@ export class Canvas2DRenderer implements UiRenderer {
   /** Whether the frame's canvas, and the renderer's own, cut a clip's curve hard; unasked until a rounded clip needs to know. */
   private hardFrameClips: boolean | undefined;
   private hardLayerClips: boolean | undefined;
+  /** The renderer's own canvases drawn on the GPU, as the frame is (\`gpuContext\`): they clip as it does. */
+  private readonly onGpu = new WeakSet<object>();
   private readonly coveredScratch: CoveredClipScratch = { before: null, coverage: null, shape: null };
   /**
    * How many surface contents the walk is inside, walked for their
@@ -450,7 +452,8 @@ export class Canvas2DRenderer implements UiRenderer {
     this.scaledImages = new ScaledImageCache(undefined, options.stillFrames === true ? 1 : undefined);
     this.layers = new ScrollLayerCache(
       options.createLayerCanvas ?? offscreenLayerCanvas,
-      options.scrollLayerSettleFrames
+      options.scrollLayerSettleFrames,
+      canvas => this.gpuContext(canvas)
     );
     // On an opaque surface text is drawn straight onto it, where the
     // browser may give it subpixel antialiasing; a copy from a kept
@@ -4307,9 +4310,11 @@ export class Canvas2DRenderer implements UiRenderer {
     // hundreds of tiles drawn at once; this is a screen or two (\`MAX_LIFT_PIXELS\`), once a transition: a frame's
     // worth of a subtree the frame draws on the GPU every time it draws it. A node in a \`rasterize\` node lands in
     // its kept pixels, which are on the processor too.
-    const raw = (this.surfaceOf(node) === null && !inKept(node)
-      ? host?.getContext('2d')
-      : host?.getContext('2d', OFFSCREEN_RASTER)) as unknown as Canvas2DContext | null | undefined;
+    const raw = (host == null
+      ? null
+      : this.surfaceOf(node) === null && !inKept(node)
+        ? this.gpuContext(host)
+        : host.getContext('2d', OFFSCREEN_RASTER)) as unknown as Canvas2DContext | null | undefined;
     if (host == null || raw == null) {
       return null;
     }
@@ -4887,7 +4892,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * canvas: the frame's, and the ones the renderer makes for itself.
    */
   private clipsHardOn(raw: PixelContext): boolean {
-    if (raw.canvas === (this.surface.host as unknown)) {
+    if (raw.canvas === (this.surface.host as unknown) || this.onGpu.has(raw.canvas as object)) {
       if (this.hardFrameClips === undefined) {
         const probe = canvasLike(this.surface.host)?.getContext('2d') as unknown as Canvas2DContext | null | undefined;
         this.hardFrameClips = clipsHard(probe === undefined || probe === null ? null : pixelContext(probe));
@@ -4898,6 +4903,16 @@ export class Canvas2DRenderer implements UiRenderer {
       this.hardLayerClips = clipsHard(this.pixelCanvas(8, 8));
     }
     return this.hardLayerClips;
+  }
+
+  /**
+   * A context on the GPU for a canvas of the renderer's own that is copied
+   * to the frame, so that what it holds is smoothed as the frame smooths
+   * what it draws directly. The rest are on the processor (\`OFFSCREEN_RASTER\`).
+   */
+  private gpuContext(canvas: CanvasHost): Canvas2DContext | null {
+    this.onGpu.add(canvas);
+    return canvas.getContext('2d') as unknown as Canvas2DContext | null;
   }
 
   /** A canvas of the renderer's own, as its layers are made, with the pixel calls; null where there is none. */
@@ -5856,8 +5871,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.paintLayer(layer, null, node, rec, context);
     } else if (!layer.used) {
       if (layers.rests(layer, rec, context.now ?? this.lastRenderAt)) {
-        // Held still: drawn directly, as the frame's canvas draws its
-        // clips; see \`SCROLL_LAYER_REST_MS\`.
+        // Held still: drawn directly; see \`SCROLL_LAYER_REST_MS\`.
         return false;
       }
       // Brought up to date once a frame. A frame drawn in part walks

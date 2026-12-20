@@ -69,9 +69,14 @@ function screen(index: number): UiChild {
 function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
   // For the check, which reads it in this worker: what was drawn here that the page should have played.
   const inspection = ctx.inject(InspectionService);
-  (globalThis as { liftProbe?: unknown }).liftProbe = { takeLiftRefusals: () => inspection.takeLiftRefusals() };
   const shown = internalState(0);
   const scrolled = internalState(0);
+  (globalThis as { liftProbe?: unknown }).liftProbe = {
+    takeLiftRefusals: () => inspection.takeLiftRefusals(),
+    scrollTo: (y: number) => {
+      scrolled.value = y;
+    }
+  };
   return (
     <box width={percent(100)} height={percent(100)} backgroundColor="#f5f1ea">
       <scrollview

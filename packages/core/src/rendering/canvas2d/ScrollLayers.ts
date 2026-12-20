@@ -165,16 +165,17 @@ export const SCROLL_LAYER_OVERSCAN = 0.25;
  * it directly again rather than copying its layer, and asks for that
  * frame if none comes (see \`ScrollLayerCache.rests\`).
  *
- * **Why.** A layer's canvases are rasterised on the processor (see
- * \`OFFSCREEN_RASTER\`), where \`clip()\` is not antialiased, while the
- * frame's canvas is drawn on the GPU, where it is. A clip that falls
- * between device pixels inside the container is cut hard in the layer
- * and blended on the frame. While the content moves nobody can tell;
- * held still, the difference is a line along the edge. Mockz's Play
- * stage, a page scroll view holding a device frame at a fractional
- * scale, kept the layer through the transitions that did not lift
- * both screens, and the frame's 1px edge rested 30 to 70 levels off
- * the direct draw's (2026-12-19).
+ * **Why.** Whatever a copy gets wrong, it gets wrong only while the
+ * content moves. Drawn on the processor (\`OFFSCREEN_RASTER\`), a layer
+ * cut its clips hard and smoothed every rounded box's edge a little
+ * differently from the frame, which is drawn on the GPU: Mockz's Play
+ * stage, a device frame at a fractional scale, rested 30 to 70 levels
+ * off the direct draw along its edges, and while it scrolled its cards
+ * differed by up to 84 levels on 370 pixels (2026-12-19). A layer's
+ * canvases are on the GPU now, as the frame's is (the renderer's
+ * \`gpuContext\`), and match it to a level; a frame drawn directly at
+ * rest costs one frame a scroll, and is kept for what a copy may yet
+ * get wrong.
  *
  * **How long.** Past the pause between the frames of a paced trackpad
  * scroll, so a scroll still under way keeps copying, and short enough
@@ -340,7 +341,13 @@ export class ScrollLayerCache {
 
   constructor(
     private readonly createCanvas: LayerCanvasFactory,
-    private readonly settleFrames: number = SCROLL_LAYER_SETTLE_FRAMES
+    private readonly settleFrames: number = SCROLL_LAYER_SETTLE_FRAMES,
+    /**
+     * A layer canvas's context. The renderer's asks for one on the GPU, as
+     * the frame it is copied to is drawn: see \`SCROLL_LAYER_REST_MS\`.
+     */
+    private readonly contextOf: (canvas: CanvasHost) => Canvas2DContext | null | undefined = canvas =>
+      canvas.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined
   ) {}
 
   /** Whether layers may be used on this frame; false until `beginFrame` says so. */
@@ -632,8 +639,8 @@ export class ScrollLayerCache {
     const height = placement.height + 2 * band;
     const front = this.createCanvas(placement.width, height);
     const back = front === null ? null : this.createCanvas(placement.width, height);
-    const frontContext = front?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
-    const backContext = back?.getContext('2d', OFFSCREEN_RASTER) as Canvas2DContext | null | undefined;
+    const frontContext = front === null ? null : this.contextOf(front);
+    const backContext = back === null ? null : this.contextOf(back);
     if (front === null || back === null || !frontContext || !backContext) {
       return null;
     }

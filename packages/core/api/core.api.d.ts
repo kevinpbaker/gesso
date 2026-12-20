@@ -3896,6 +3896,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private groupDepth;
   private hardFrameClips;
   private hardLayerClips;
+  private readonly onGpu;
   private readonly coveredScratch;
   private unseenDepth;
   private readonly scrollLayersOn;
@@ -4099,6 +4100,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private openCovered;
   private closeCovered;
   private clipsHardOn;
+  private gpuContext;
   private pixelCanvas;
   private groupLayer;
   private renderChildren;

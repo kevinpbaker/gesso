@@ -30,6 +30,8 @@ class TransformingContext extends RecordingCanvasContext {
 
 interface FakeLayer extends CanvasHost {
   readonly context: TransformingContext;
+  /** The settings each \`getContext\` was asked with. */
+  readonly asked: unknown[];
 }
 
 /**
@@ -86,11 +88,16 @@ describe('scroll layers', () => {
       scrollLayerOverscan: options.overscan ?? 0,
       createLayerCanvas: (width, height) => {
         const layerContext = new TransformingContext();
+        const asked: unknown[] = [];
         const layer: FakeLayer = {
           width,
           height,
           context: layerContext,
-          getContext: () => layerContext as unknown as OffscreenCanvasRenderingContext2D
+          asked,
+          getContext: (_id, settings) => {
+            asked.push(settings);
+            return layerContext as unknown as OffscreenCanvasRenderingContext2D;
+          }
         };
         layers.push(layer);
         return layer;
@@ -238,6 +245,19 @@ describe('scroll layers', () => {
     expect(renderer.scrollLayerStats.built).toBe(0);
     expect(composites()).toEqual([]);
     setMotionLift(rows[1], null);
+  });
+
+  it('draws its layer on the GPU, as the frame it is copied to is drawn', () => {
+    // On the processor (\`OFFSCREEN_RASTER\`), every rounded edge in it was smoothed a little differently from the
+    // frame's: up to 84 levels on 370 pixels of a scrolling device frame.
+    setup();
+    frame();
+    scrollTo(10);
+    expect(renderer.scrollLayerStats.built).toBe(1);
+    expect(layers.length).toBeGreaterThan(0);
+    for (const layer of layers) {
+      expect(layer.asked).toEqual([undefined]);
+    }
   });
 
   it('refuses a standing layer before its walk when a node in it is lifted this frame', () => {
