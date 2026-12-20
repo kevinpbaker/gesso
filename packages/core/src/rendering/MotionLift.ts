@@ -124,6 +124,18 @@ export interface SurfaceLiftUpdate {
   readonly motion: MotionLift;
   /** Its picture, drawn at rest, when it changed; absent, the last one stands. */
   readonly bitmap?: ImageBitmap;
+  /**
+   * The picture again, cut by every clip around it as the worker's frame
+   * cuts each thing it draws, for once its motion has ended at rest (no
+   * move, scale or turn): the page draws it there instead of the picture
+   * through \`clips\`, and the frame that takes the lift back shows the same
+   * pixels. Sent with \`bitmap\` when a clip cuts it at rest, and kept with
+   * it until a new one comes. Cut once on the page instead, the picture's
+   * edges along a device's clip at Fit were up to 65 levels from the
+   * frame's, which cuts each layer of a screen on its own and, on the GPU,
+   * a rounded clip in quarters of a pixel.
+   */
+  readonly landing?: ImageBitmap;
   /** A plain fill instead of a picture: a scrim. */
   readonly color?: string;
   /**

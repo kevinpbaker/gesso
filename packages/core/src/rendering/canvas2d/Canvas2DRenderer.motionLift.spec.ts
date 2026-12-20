@@ -201,6 +201,31 @@ describe('a node lifted to the page', () => {
     expect(filled(main, '#123456')).toBe(false);
   });
 
+  it('is sent with a landing picture cut by the clips around it, when its motion ends at rest', () => {
+    // The page shows it once the motion ends, so the frame that takes the lift back shows the same pixels: cut once
+    // on the page instead, a device's edges at Fit were up to 65 levels from the frame's.
+    holdPanel({ overflow: 'hidden', borderRadius: 16 });
+    panel.setProperty('left', 220);
+    engine.layout(root, constraints);
+    setMotionLift(panel, LIFT);
+    frame();
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.clips).toBeDefined();
+    expect(lift!.landing).toBeDefined();
+    expect(lift!.bitmap).toBeDefined();
+  });
+
+  it('is sent with no landing picture when its motion ends away from where it rests', () => {
+    holdPanel({ overflow: 'hidden', borderRadius: 16 });
+    panel.setProperty('left', 220);
+    engine.layout(root, constraints);
+    setMotionLift(panel, { ...LIFT, layers: [{ ...LIFT.layers[0]!, x: 40 }] });
+    frame();
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.clips).toBeDefined();
+    expect(lift!.landing).toBeUndefined();
+  });
+
   /** Puts the panel in a box of its own with \`props\`. */
   function holdPanel(props: Record<string, unknown>): void {
     const holder = graph.createNode('holder', UiNodeType.Box);

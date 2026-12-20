@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
-import { deviceClip, exactClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
+import { atRest, deviceClip, exactClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -75,6 +75,17 @@ describe('a lift on the page', () => {
         1200
       ).moving
     ).toBe(false);
+  });
+
+  it('shows its landing picture only once its motion has ended where it rests', () => {
+    const still = { opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0, moving: false };
+    expect(atRest(still)).toBe(true);
+    // Faded is still at rest: the page fades the landing picture as it would the other.
+    expect(atRest({ ...still, opacity: 0.5 })).toBe(true);
+    expect(atRest({ ...still, moving: true })).toBe(false);
+    expect(atRest({ ...still, x: -453.6 })).toBe(false);
+    expect(atRest({ ...still, scaleX: 0.96 })).toBe(false);
+    expect(atRest({ ...still, rotate: 0.1 })).toBe(false);
   });
 
   it('is copied onto whole device pixels at rest, and drawn through its map anywhere else', () => {

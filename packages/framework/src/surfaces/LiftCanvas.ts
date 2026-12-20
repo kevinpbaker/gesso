@@ -4,6 +4,8 @@ import { composeLift, poseMatrix, type LiftPose, type SurfaceClip, type SurfaceL
 interface PageLift {
   update: SurfaceLiftUpdate;
   bitmap: ImageBitmap | null;
+  /** The picture cut as the worker's frame cuts it, shown once its motion has ended at rest (\`SurfaceLiftUpdate.landing\`). */
+  landing: ImageBitmap | null;
   /** Let go of by the worker, but kept until the surface's tiles that show it again are up (\`LiftSurfaces.settling\`). */
   leaving: boolean;
 }
@@ -75,6 +77,7 @@ export class LiftCanvas {
         lift.leaving = true;
       } else {
         lift?.bitmap?.close();
+        lift?.landing?.close();
         this.lifts.delete(id);
       }
     }
@@ -83,9 +86,16 @@ export class LiftCanvas {
       if (update.bitmap !== undefined) {
         held?.bitmap?.close();
       }
+      // Held while what it was cut for holds: the same picture, still clipped.
+      const landing =
+        update.landing ?? (update.bitmap === undefined && update.clips !== undefined ? (held?.landing ?? null) : null);
+      if (held?.landing != null && held.landing !== landing) {
+        held.landing.close();
+      }
       this.lifts.set(update.id, {
         update,
         bitmap: update.bitmap ?? (update.color === undefined ? (held?.bitmap ?? null) : null),
+        landing,
         leaving: false
       });
     }
@@ -114,6 +124,7 @@ export class LiftCanvas {
     this.frame = 0;
     for (const lift of this.lifts.values()) {
       lift.bitmap?.close();
+      lift.landing?.close();
     }
     this.lifts.clear();
     this.canvas.remove();
@@ -154,6 +165,7 @@ export class LiftCanvas {
       const { update, bitmap } = lift;
       if (lift.leaving && !settling) {
         bitmap?.close();
+        lift.landing?.close();
         this.lifts.delete(update.id);
         continue;
       }
@@ -205,7 +217,13 @@ export class LiftCanvas {
       }
       const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
       const device: Matrix = [a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr];
-      if (corners.length === 0) {
+      if (lift.landing !== null && surface === null && atRest(pose)) {
+        // Landed where it rests: cut already, as the frame that takes it back cuts it.
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, alpha);
+        drawLift(ctx, update, lift.landing, device);
+        ctx.restore();
+      } else if (corners.length === 0) {
         if (clips.length > 0) {
           ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -428,6 +446,18 @@ function tracePath(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {
   ctx.arcTo(x, y + height, x, y, bl);
   ctx.arcTo(x, y, x + width, y, tl);
   ctx.closePath();
+}
+
+/** Whether a pose has ended where the node rests: no move, scale or turn. */
+export function atRest(pose: LiftPose): boolean {
+  return (
+    !pose.moving &&
+    Math.abs(pose.x) < 1e-6 &&
+    Math.abs(pose.y) < 1e-6 &&
+    Math.abs(pose.scaleX - 1) < 1e-6 &&
+    Math.abs(pose.scaleY - 1) < 1e-6 &&
+    Math.abs(pose.rotate) < 1e-9
+  );
 }
 
 /** A lift's picture, or its fill, through \`device\` (its parent's layout pixels to device pixels). */

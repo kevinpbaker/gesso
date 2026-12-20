@@ -4,6 +4,7 @@ import { snapScroll } from '../ScrollSnap';
 import { clipBorder, overflowClip, type OverflowClip } from '../OverflowClip';
 import { compareKeys, paintKey } from '../paintOrder';
 import {
+  composeLift,
   motionLiftOf,
   motionLiftReach,
   type MotionLift,
@@ -698,6 +699,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly tileLifts = new WeakMap<UiNode, ReadonlySet<UiNode>>();
   /** The clips around what is walked in a surface's content, in its units (\`contentClip\`). */
   private readonly contentClipStack: SurfaceClip[] = [];
+  /** The clips around what is walked on the page, as the frame applies them, for a lift's landing picture. */
+  private readonly restClips: RestClip[] = [];
   /**
    * \`unseenDepth\` just inside the surface content being walked: the empty
    * clip the content is walked under, and nothing else unseen. -1 outside one.
@@ -1952,6 +1955,8 @@ export class Canvas2DRenderer implements UiRenderer {
       // Kept only where a surface could open under it: not in a surface's content, whose walk is the tiles'.
       if (this.rasters !== null && !this.tileMode && this.surfaceCamera === null && draw.getTransform !== undefined) {
         this.clipStack.push(this.pageClip(draw, clip));
+        const m = draw.getTransform();
+        this.restClips.push({ m: [m.a, m.b, m.c, m.d, m.e, m.f], clip });
         clipPushed = true;
       } else if (!this.tileMode && this.surfaceCamera !== null && draw.getTransform !== undefined) {
         // In a surface's content, in its units: a lift there is cut by them where the page's camera puts them.
@@ -2113,6 +2118,7 @@ export class Canvas2DRenderer implements UiRenderer {
       draw.restore();
       if (clipPushed) {
         this.clipStack.pop();
+        this.restClips.pop();
       }
       if (contentClipPushed) {
         this.contentClipStack.pop();
@@ -4317,6 +4323,18 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       bitmap = drawn;
     }
+    // Cut as the frame cuts it, for once it has landed (\`SurfaceLiftUpdate.landing\`): drawn again when its
+    // picture is, or when the clips around it moved against it.
+    const restKey =
+      camera === null && color === undefined && clips.length > 0 && endsAtRest(lift)
+        ? restClipsKey(this.restClips, m.e, m.f)
+        : undefined;
+    let landing: ImageBitmap | undefined;
+    if (restKey !== undefined && (bitmap !== undefined || sent?.restKey !== restKey)) {
+      landing =
+        this.drawAtRest(node, context, m.a, m.d, left, top, width, height, fractionX, fractionY, this.restClips, m) ??
+        undefined;
+    }
     const update: SurfaceLiftUpdate = {
       id,
       ...(camera === null ? {} : { surface: this.surfaceId! }),
@@ -4331,12 +4349,27 @@ export class Canvas2DRenderer implements UiRenderer {
     const key = JSON.stringify(update);
     if (bitmap !== undefined || sent === undefined || sent.key !== key) {
       const pending = this.pendingSurfaces();
-      (pending.lifts ??= []).push(bitmap === undefined ? update : { ...update, bitmap });
+      (pending.lifts ??= []).push({
+        ...update,
+        ...(bitmap === undefined ? {} : { bitmap }),
+        ...(landing === undefined ? {} : { landing })
+      });
       if (bitmap !== undefined) {
         pending.transfer.push(bitmap);
       }
+      if (landing !== undefined) {
+        pending.transfer.push(landing);
+      }
     }
-    this.pageLifts.set(id, { node, key, stale: false, scaleX: m.a, scaleY: m.d, color });
+    this.pageLifts.set(id, {
+      node,
+      key,
+      stale: false,
+      scaleX: m.a,
+      scaleY: m.d,
+      color,
+      restKey: landing === undefined ? (bitmap === undefined ? sent?.restKey : undefined) : restKey
+    });
     return true;
   }
 
@@ -4356,7 +4389,9 @@ export class Canvas2DRenderer implements UiRenderer {
     width: number,
     height: number,
     fractionX: number,
-    fractionY: number
+    fractionY: number,
+    clips: readonly RestClip[] = [],
+    at?: { readonly e: number; readonly f: number }
   ): ImageBitmap | null {
     const host = offscreenLayerCanvas(width, height);
     // Drawn as what it stands in for is drawn: the page shows it in that place, and that takes it back on the frame
@@ -4375,6 +4410,28 @@ export class Canvas2DRenderer implements UiRenderer {
       return null;
     }
     const target = new PreciseContext(raw);
+    // Each clip around it where the frame applies it, on this canvas's grid: whole device pixels from the frame's.
+    const covers: CoveredClip[] = [];
+    if (clips.length > 0 && at !== undefined) {
+      const offsetX = Math.floor(at.e) + left;
+      const offsetY = Math.floor(at.f) + top;
+      target.save();
+      for (const { m, clip } of clips) {
+        target.setTransform(m[0], m[1], m[2], m[3], m[4] - offsetX, m[5] - offsetY);
+        const covered = borderRadiusIsZero(clip.radius) ? null : this.openCovered(target, clip);
+        if (covered !== null) {
+          covers.push(covered);
+          target.beginPath();
+          target.rect(clip.x, clip.y, clip.width, clip.height);
+        } else if (!borderRadiusIsZero(clip.radius)) {
+          traceRoundedRect(target, clip.x, clip.y, clip.width, clip.height, clip.radius);
+        } else {
+          target.beginPath();
+          target.rect(clip.x, clip.y, clip.width, clip.height);
+        }
+        target.clip();
+      }
+    }
     target.setTransform(scaleX, 0, 0, scaleY, fractionX - left, fractionY - top);
     this.restingNode = node;
     let kept: boolean;
@@ -4385,6 +4442,12 @@ export class Canvas2DRenderer implements UiRenderer {
       kept = this.keptPainter(node, context)(target, width, height);
     } finally {
       this.restingNode = null;
+      if (clips.length > 0 && at !== undefined) {
+        target.restore();
+        for (let index = covers.length - 1; index >= 0; index--) {
+          this.closeCovered(target, covers[index]!);
+        }
+      }
     }
     if (!kept) {
       return null;
@@ -7709,6 +7772,36 @@ interface PageLiftSent {
   scaleY: number;
   /** Its fill, when it is sent as one rather than as a picture. */
   color: string | undefined;
+  /** Where the clips around it stood against it when its landing picture was drawn; none sent, undefined. */
+  restKey: string | undefined;
+}
+
+/** A clip the frame applies, under the frame's device matrix then, for a lift's landing picture. */
+interface RestClip {
+  readonly m: readonly [number, number, number, number, number, number];
+  readonly clip: OverflowClip;
+}
+
+/** Where \`clips\` stand against a node drawn at device offset (\`e\`, \`f\`): its landing picture holds while this does. */
+function restClipsKey(clips: readonly RestClip[], e: number, f: number): string {
+  return JSON.stringify([
+    e - Math.floor(e),
+    f - Math.floor(f),
+    clips.map(({ m, clip }) => [m[0], m[1], m[2], m[3], m[4] - e, m[5] - f, clip])
+  ]);
+}
+
+/** Whether a lift's motion ends where it rests (no move, scale or turn): what its landing picture shows. */
+function endsAtRest(lift: MotionLift): boolean {
+  const end = composeLift(lift, Date.now() + 1e9);
+  return (
+    !end.moving &&
+    Math.abs(end.x) < 1e-6 &&
+    Math.abs(end.y) < 1e-6 &&
+    Math.abs(end.scaleX - 1) < 1e-6 &&
+    Math.abs(end.scaleY - 1) < 1e-6 &&
+    Math.abs(end.rotate) < 1e-9
+  );
 }
 
 /** Layout pixels drawn past a lift's extent on each side, for its antialiased edges. */
