@@ -1966,6 +1966,21 @@ export const UiProperties = {
   }),
 
   /**
+   * False keeps the motion of this node, and of every node in it, on the
+   * render worker. Motion the page can play (`motion`, `sharedElement`,
+   * an opacity `transition`) is played there by default, on the page's
+   * own frame, so a busy worker does not stall it; a node whose motion
+   * has to be drawn each frame by the worker (an editor that draws over
+   * it, a test that reads its pixels mid-motion) turns that off here.
+   */
+  pageMotion: defineProperty<boolean>({
+    name: 'pageMotion',
+    defaultValue: true,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
    * In a `surfaceContent`: the page answers hover over what this node
    * holds itself (the node is not outlined, only what is in it). It is
    * sent the boxes a pointer can land on, as the hit test finds them,

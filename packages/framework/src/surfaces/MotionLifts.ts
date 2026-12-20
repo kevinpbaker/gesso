@@ -159,7 +159,7 @@ function liftable(
   const wall = toWallClock(now);
   const candidates: Candidate[] = [];
   for (const node of moving) {
-    if (!under(node, root) || hidden(node, moving)) {
+    if (!under(node, root) || hidden(node, moving) || keptOnWorker(node)) {
       continue;
     }
     const lift = describeNodeMotion(node, driver, toWallClock);
@@ -280,6 +280,16 @@ function cutByAncestors(reach: LiftRect, node: UiNode, layout: MotionLiftLayout,
     seen = { x, y, width: right - x, height: bottom - y };
   }
   return seen;
+}
+
+/** Whether it, or a node it is in, says `pageMotion: false`: its motion is the worker's to draw. */
+function keptOnWorker(node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (at.properties.get('pageMotion') === false) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

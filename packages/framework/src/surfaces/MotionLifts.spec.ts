@@ -71,6 +71,20 @@ describe('MotionLifts', () => {
     expect(motionLiftOf(node(0))).toBeUndefined();
   });
 
+  it('leaves to the worker a box that says pageMotion false, or is in one that does', () => {
+    const { animations, sync, node } = scene(enter => [
+      Box({ ...at(0, 0), pageMotion: false, modifiers: enter(fade) }),
+      Box({ ...at(200, 0), pageMotion: false }, Box({ ...at(0, 0), modifiers: enter(fade) })),
+      Box({ ...at(400, 0), modifiers: enter(fade) })
+    ]);
+    animations.advance(50);
+    sync(50);
+    expect(motionLiftOf(node(0))).toBeUndefined();
+    expect(motionLiftOf(node(1).firstChild!)).toBeUndefined();
+    // The rest are played on the page, as by default.
+    expect(motionLiftOf(node(2))).toBeDefined();
+  });
+
   it('lifts a box on the frame it is mounted, its motion begun there, not on the next tick', () => {
     // Mounted by a reconcile after the frame's tick: not begun, its motion has no track the page can play.
     const { animations, sync, node } = scene(enter => [Box({ ...at(0, 0), modifiers: enter(fade) })]);

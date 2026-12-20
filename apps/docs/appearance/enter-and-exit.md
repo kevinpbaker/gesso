@@ -179,6 +179,7 @@ drawn again without it, and once it lands, with it.
 
 Some motion stays with the worker:
 
+- it, or a node it is in, has `pageMotion={false}`;
 - something the worker paints later covers the path it moves along;
 - it is inside an opacity group;
 - it moves inside a moving node that lies under a turn, or with an opacity group, a scroll layer or a turn between them;
@@ -187,6 +188,11 @@ Some motion stays with the worker:
 - it turns in depth (`rotateY`), or its curve is only a function;
 - it shows a playing video, or something in it moves of its own accord;
 - its picture would be over 4096 × 4096 device pixels.
+
+Give a node `pageMotion={false}` when the worker must draw its motion
+itself, frame by frame: an editor that draws over the moving node, or a
+check that reads its pixels mid-motion. It holds for everything in the
+node too.
 
 A text caret is held as it is while the node moves. The same idea for
 long lists is [`pageScroll`](/layout/page-scroll).

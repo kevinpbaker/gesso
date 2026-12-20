@@ -488,6 +488,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Paint',
     note: "The child of a `surface` that the page's camera moves; it lays out in surface units."
   },
+  pageMotion: {
+    group: 'Paint',
+    note: "False keeps this node's motion, and the motion of everything in it, on the render worker, where by default the page plays it on its own frame."
+  },
   surfaceLive: {
     group: 'Paint',
     note: 'In a `surfaceContent`: drawn over the surface rather than into its tiles, for what answers the pointer at once, such as an outline.'
