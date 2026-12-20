@@ -1,8 +1,8 @@
-import { percent } from 'gesso-core';
+import { percent, type UiChild } from 'gesso-core';
 import { Button } from 'gesso-components';
-import { type ComponentContext, type Inputs, computed, input, internalState } from 'gesso-framework';
+import { type Inputs, computed, input, internalState } from 'gesso-framework';
 
-export function Counter(inputs: Inputs<{ label?: string }>, _context: ComponentContext) {
+export function Counter(inputs: Inputs<{ label?: string }>): UiChild {
   const label = input(inputs.label, 'Count'); // inputs are cells; this one has a default
   const count = internalState(0);
   const caption = computed(() => `${label.value}: ${count.value}`);
