@@ -4,8 +4,9 @@ description: 'DOM islands: real elements over boxes in the layout, for native fi
 
 # DOM islands
 
-Gesso draws the whole interface on a canvas, and most of the time that
-is the point. Some things a canvas cannot be:
+A DOM island is a box in the layout that a real DOM element covers.
+Gesso draws the rest of the interface on a canvas, and islands are for
+the few things a canvas cannot be:
 
 - A field that a password manager fills, that the browser autofills or
   that a phone fills with a one-time code. These tools look for a real
@@ -13,16 +14,15 @@ is the point. Some things a canvas cannot be:
 - A map, a payment field, a code editor or a sign-in widget from
   another vendor. They come as DOM and expect to stay DOM.
 
-A DOM island is a box in the layout that a real DOM element covers. The
-render worker owns the box: it lays the box out, puts it in the Tab
+The render worker owns the box: it lays the box out, puts it in the Tab
 order, gives it a semantics record and clips it to its scroll
 container. The main thread owns the element: it makes the element and
 puts it over the box on every frame.
 
-The live examples on this site cannot show one, because an island needs
-the shell to register it and their shell registers none. Try it in the
-playground instead: **Examples, DOM islands** has a sign-in form a
-password manager fills.
+An island needs the shell to register it, and the shell behind the live
+examples on this site registers none, so this page has no live example.
+The playground has one: **Examples, DOM islands** is a sign-in form that
+a password manager fills.
 
 ## A native field
 
@@ -117,7 +117,7 @@ The render worker puts the island in the tree:
   of={StoreMap}
   props={{ lat, lng }}
   onEvent={event => stores.send.pick(event.picked)}
-  width="fill"
+  width={percent(100)}
   height={320}
   label="Store map"
 />
@@ -129,8 +129,8 @@ The render worker puts the island in the tree:
 - For a message that is not props ("fly to this store"), use an
   `islandController()`: give it to the island as `controller` and call
   `post(message)`. The element gets it in `receive`.
-- `elementIsland(create)` is a factory for an element that you make
-  once and do not update.
+- `elementIsland(create, update?)` is a factory for an element that you
+  make once, and tell nothing after unless you give it `update`.
 
 ## Where the element goes
 
@@ -167,7 +167,8 @@ The element is one frame behind its box while the box moves, because
 the canvas reaches the screen from the render worker and the element
 from the main thread, and the two paths do not synchronize.
 
-Measured in headless Chrome with `pnpm check:islands`, which CI runs on every push:
+Measured in headless Chrome with `pnpm check:islands`, which CI runs on
+every pull request and push to `main`:
 
 | Wheel input       | Scroll per frame | Element behind its box    |
 | ----------------- | ---------------- | ------------------------- |

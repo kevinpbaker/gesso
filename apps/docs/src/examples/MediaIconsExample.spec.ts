@@ -81,9 +81,16 @@ describe('the docs icons example', () => {
   it('rasterises once per distinct icon, not once per node', async () => {
     const { rasterizer, strokes } = await mountExample();
 
-    // Four icons; the two check marks agree on path, size and colour.
+    // Four icons; the two accent checks agree on path, size and colour.
     expect(strokes).toHaveLength(3);
     expect(rasterizer.size).toBe(3);
+  });
+
+  it('draws the same path in another colour as a raster of its own', async () => {
+    const { strokes } = await mountExample();
+
+    // The accent checks and truck share a colour; the muted check on Delivered has its own.
+    expect(new Set(strokes).size).toBe(2);
   });
 
   it('draws every icon again when the theme above it changes', async () => {

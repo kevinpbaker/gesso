@@ -33,6 +33,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       items: [
         { text: 'Inputs and outputs', link: '/guide/inputs-and-outputs' },
         { text: 'Text', link: '/guide/text' },
+        { text: 'Text in another language', link: '/guide/text-language' },
         { text: 'Rich text', link: '/guide/rich-text' },
         { text: 'Using components', link: '/guide/using-components' },
         { text: 'Forms', link: '/guide/forms' },
@@ -136,7 +137,8 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       items: [
         { text: 'Semantics', link: '/access/semantics' },
         { text: 'The mirror', link: '/access/the-mirror' },
-        { text: 'Keyboard operability', link: '/access/keyboard' }
+        { text: 'Keyboard operability', link: '/access/keyboard' },
+        { text: "The browser's text size", link: '/access/text-size' }
       ]
     },
     {
@@ -193,6 +195,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'RichTextEditor', link: '/components/rich-text-editor' },
         { text: 'Mentions, tags and slash commands', link: '/components/rich-text-completions' },
         { text: 'Markdown in the editor', link: '/components/rich-text-markdown' },
+        { text: 'RichTextView', link: '/components/rich-text-view' },
         { text: 'Slider', link: '/components/slider' },
         { text: 'RangeSlider', link: '/components/range-slider' },
         { text: 'NumberInput', link: '/components/number-input' },
@@ -284,6 +287,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'An appearance setting', link: '/recipes/appearance-setting' },
         { text: 'Loading, failing, and saving', link: '/recipes/loading-and-saving' },
         { text: 'Signing in', link: '/recipes/signing-in' },
+        { text: 'Staying signed in', link: '/recipes/staying-signed-in' },
         { text: 'A table over 100,000 rows', link: '/recipes/large-table' },
         { text: 'A virtualized feed', link: '/recipes/virtualized-feed' }
       ]

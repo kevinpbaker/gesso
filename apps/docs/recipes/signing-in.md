@@ -1,5 +1,5 @@
 ---
-description: 'Sign a person in with OAuth and PKCE in an app with no server of its own: a popup or a redirect, tokens kept and refreshed on the application worker, and a screen that sees only who is signed in.'
+description: 'Sign a person in with OAuth and PKCE in an app with no server of its own: a popup or a redirect, the code traded on the application worker, and a screen that sees only who is signed in.'
 ---
 
 # Signing in
@@ -8,7 +8,7 @@ This recipe signs a person in with OAuth 2.0 and PKCE, for an app that has no se
 
 <LiveExample id="recipesignin" height="280" />
 
-Press **Sign in**, then **Continue**. The example runs this recipe's `OAuthClient` against an identity provider in memory, because a documentation page has no real one to send you to. The dialog stands in for the provider's popup window. **Continue** posts a code and the state on a `BroadcastChannel`, as the popup page below does. The client checks the state, trades the code and the PKCE verifier for tokens, and the panel shows who signed in.
+Press **Sign in**, then **Continue**. The example runs this recipe's `OAuthClient`, account panel and `signIn` function against an identity provider in memory, because a documentation page has no real one to send you to. Its shell opens a dialog where yours opens the provider's popup window. **Continue** posts a code and the state on a `BroadcastChannel`, as the popup page below does. The client checks the state, trades the code and the PKCE verifier for tokens, and the panel shows who signed in.
 
 ## Choose this recipe, or a server
 
@@ -50,7 +50,7 @@ A browser opens a popup only while the click that asked for it is fresh. Hashing
 
 <<< @/src/examples/RecipeSignInExample.tsx#button
 
-`openPopup` answers whether the window opened. When a blocker said no, the page itself goes to the provider with `redirect`. Both urls carry the same `state` and challenge, and differ only in where the provider sends the person back, so register both redirect urls with the provider.
+`signIn` takes the shell as an argument, so the live example can hand it one whose popup is a dialog. `openPopup` answers whether the window opened. When a blocker said no, the page itself goes to the provider with `redirect`. Both urls carry the same `state` and challenge, and differ only in where the provider sends the person back, so register both redirect urls with the provider.
 
 ## Coming back through the popup
 
@@ -85,36 +85,9 @@ export const Callback = route({ path: '/auth/callback', component: AuthCallback 
 
 The route replaces the history entry at once, so the code is not left in the address bar, the history or a bookmark.
 
-## The exchange, the tokens and the refresh
+## The tokens after the sign-in
 
-<<< @/src/examples/RecipeSignInAuth.ts#client
-
-- **The state is checked before anything is sent.** An answer the app did not start (a stale tab, a forged link) is refused. A pending sign-in is used once, so the same answer twice is refused too.
-- **A refresh is shared.** Every caller that needs a token while a refresh runs waits for that refresh, so a provider that rotates refresh tokens sees each one used once.
-- **It refreshes early,** a minute before the token expires.
-- **A 401 gets one retry** after a refresh, because the server decides when a token has expired, and the device's clock can be wrong.
-- **A refresh that fails signs the person out** and prepares a new sign-in, so the screen always has a way forward.
-
-Everything that talks to your API goes through `authorizedFetch`, on the application worker. The client is served like any other source:
-
-<<< @/src/examples/RecipeSignInAuth.ts#serve
-
-```ts
-// app.worker.ts
-const auth = new OAuthClient({ /* … */ storage: new IndexedDbStorage(), remember: true });
-listenForPopup(auth);
-void auth.start();
-serveChannels([{ token: Session, source: sessionSource(auth) }]);
-```
-
-## Where the tokens live
-
-| `remember` | Access token  | Refresh token        | After a reload  |
-| ---------- | ------------- | -------------------- | --------------- |
-| `false`    | worker memory | worker memory        | signs in again  |
-| `true`     | worker memory | the `StorageAdapter` | stays signed in |
-
-The access token is never stored. Remembering the refresh token keeps the person signed in across reloads, at a cost: any script on the page can read IndexedDB. If that risk is too high, set `remember: false`, ask the provider for short-lived rotating refresh tokens, or use a server cookie.
+The client trades the code for an access token and a refresh token, keeps both on the application worker, and refreshes them before they run out. [Staying signed in](/recipes/staying-signed-in) covers the exchange, the refresh, calling your API with `authorizedFetch`, and whether to remember the person across reloads.
 
 ## Signing out
 
@@ -122,8 +95,8 @@ The access token is never stored. Remembering the refresh token keeps the person
 
 ## What this was checked against
 
-The specs beside the code run it in node against a fake identity provider: the PKCE challenge against RFC 7636's worked example, the state check, single use, a shared refresh, the retry after a 401, remembering, the popup, the redirect fallback and the callback route. Nothing here has run against a real provider or a real popup.
+The specs beside the code run it in node against a fake identity provider: the PKCE challenge against RFC 7636's worked example, the state check, single use, the popup, the redirect fallback and the callback route. Nothing here has run against a real provider or a real popup.
 
 ## Next
 
-[A table over 100,000 rows](/recipes/large-table): the next recipe, a screen whose cost stays with what is on screen.
+[Staying signed in](/recipes/staying-signed-in): what the client does with the tokens once the person is in.

@@ -1,4 +1,5 @@
 import { percent, type UiChild } from 'gesso-core';
+import { Each } from 'gesso-framework';
 
 import { findCustomer, formatMoney, juniper } from './sample';
 
@@ -22,14 +23,16 @@ export function OrderHistory(): UiChild {
       backgroundColor="surface"
       role="list"
       label="Order history">
-      {ORDERS.map(order => (
-        <row key={order.id} height={40} paddingX={12} gap={12} y="center" role="listitem">
-          <text text={order.id} textStyle="label" width={56} />
-          <text text={findCustomer(order.customerId)?.name ?? ''} textStyle="body" flex={1} maxLines={1} />
-          <text text={order.status} textStyle="bodySmall" color="textMuted" width={72} />
-          <text text={formatMoney(order.totalCents)} textStyle="body" width={80} textAlign="right" />
-        </row>
-      ))}
+      <Each of={ORDERS} by={order => order.id}>
+        {order => (
+          <row height={40} paddingX={12} gap={12} y="center" role="listitem">
+            <text text={order.id} textStyle="label" width={56} />
+            <text text={findCustomer(order.customerId)?.name ?? ''} textStyle="body" flex={1} maxLines={1} />
+            <text text={order.status} textStyle="bodySmall" color="textMuted" width={72} />
+            <text text={formatMoney(order.totalCents)} textStyle="body" width={80} textAlign="right" />
+          </row>
+        )}
+      </Each>
     </scrollview>
   );
 }

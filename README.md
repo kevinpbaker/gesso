@@ -208,18 +208,18 @@ Not claimed: no screen reader has been run against Gesso, and the worker figures
 
 All are on npm under MIT. `pnpm create gesso-app` installs the ones a new app needs.
 
-| Package             | What it is                                                                                                                                            |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gesso-framework`   | Components, cells, the frame runtime, channels, routing and the worker barrier                                                                        |
-| `gesso-core`        | The retained graph, layout, text, the two renderers, input and theming                                                                                |
-| `gesso-components`  | <!-- proof:components Words -->Fifty-eight<!-- /proof --> components under one contract: themed, keyboard operable, announced to assistive technology |
-| `gesso-testing`     | Mount a component with no browser and query it as a screen reader would                                                                               |
-| `gesso-devtools`    | The error overlay, node inspector, frame profiler and action log                                                                                      |
-| `gesso-vite-plugin` | Finds an app's worker entries and writes their wiring and hot replacement. Optional                                                                   |
-| `gesso-electrobun`  | Runs an app in an Electrobun window, with its state in the main process                                                                               |
-| `gesso-react`       | Mounts a Gesso app inside a React app, one panel at a time                                                                                            |
-| `gesso-sync`        | Collaborative channels over Yjs, with presence, offline storage and undo of your own edits                                                            |
-| `create-gesso-app`  | The scaffold, with a browser template and a native window template                                                                                    |
+| Package             | What it is                                                                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gesso-framework`   | Components, cells, the frame runtime, channels, routing and the worker barrier                                                                       |
+| `gesso-core`        | The retained graph, layout, text, the two renderers, input and theming                                                                               |
+| `gesso-components`  | <!-- proof:components Words -->Fifty-nine<!-- /proof --> components under one contract: themed, keyboard operable, announced to assistive technology |
+| `gesso-testing`     | Mount a component with no browser and query it as a screen reader would                                                                              |
+| `gesso-devtools`    | The error overlay, node inspector, frame profiler and action log                                                                                     |
+| `gesso-vite-plugin` | Finds an app's worker entries and writes their wiring and hot replacement. Optional                                                                  |
+| `gesso-electrobun`  | Runs an app in an Electrobun window, with its state in the main process                                                                              |
+| `gesso-react`       | Mounts a Gesso app inside a React app, one panel at a time                                                                                           |
+| `gesso-sync`        | Collaborative channels over Yjs, with presence, offline storage and undo of your own edits                                                           |
+| `create-gesso-app`  | The scaffold, with a browser template and a native window template                                                                                   |
 
 ## Status
 

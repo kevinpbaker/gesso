@@ -58,7 +58,7 @@ It also takes the [layout props](/components/#layout-is-yours) and
 `rootModifiers`, applied to its root.
 
 There is no `disabled` or `readOnly`. A document that is only read is
-[RichTextView](/components/rich-text-markdown#richtextview).
+[RichTextView](/components/rich-text-view).
 `completions` and `slashCommands` are read once, when the editor
 mounts, so a page that needs different sources builds a new editor.
 
@@ -146,7 +146,7 @@ the example works at 340 px wide.
 - For a line or a paragraph of plain text, with no formatting,
   [TextArea](/components/text-input) is lighter.
 - To show markdown without editing it, use
-  [RichTextView](/components/rich-text-markdown#richtextview), which
+  [RichTextView](/components/rich-text-view), which
   draws it with the same parser.
 
 ## Next

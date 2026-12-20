@@ -4,32 +4,39 @@ import { computed, RouterService, ShellService, Show, type ComponentContext, typ
 
 import { Session } from './RecipeSignInAuth';
 
+/** The two urls `OAuthClient.prepare` publishes before the click. */
+export interface SignInUrls {
+  readonly popup: string;
+  readonly page: string;
+}
+
 // #region button
+/** The two shell requests a sign-in makes. In an app, the `ShellService` itself. */
+export type SignInShell = Pick<ShellService, 'openPopup' | 'redirect'>;
+
 /**
  * Signs in through a popup, and through a full-page redirect where the
- * browser blocks the popup. The url was made before the click, because a
- * popup asked for after slow work is refused.
+ * browser blocks the popup. The urls were made before the click, because
+ * a popup asked for after slow work is refused.
  */
+export async function signIn(urls: SignInUrls | null, shell: SignInShell): Promise<void> {
+  if (urls === null) {
+    return;
+  }
+  const opened = await shell.openPopup({ url: urls.popup, name: 'sign-in', width: 480, height: 640 });
+  if (!opened) {
+    shell.redirect(urls.page);
+  }
+}
+
 export function SignInButton(_inputs: Inputs<object>, ctx: ComponentContext) {
   const session = ctx.channel(Session);
   const shell = ctx.inject(ShellService);
-
-  const signIn = async (): Promise<void> => {
-    const urls = session.view.signIn.value;
-    if (urls === null) {
-      return;
-    }
-    const opened = await shell.openPopup({ url: urls.popup, name: 'sign-in', width: 480, height: 640 });
-    if (!opened) {
-      shell.redirect(urls.page);
-    }
-  };
-
   return (
     <Button
       label="Sign in"
       disabled={computed(() => session.view.signIn.value === null)}
-      onClick={() => void signIn()}
+      onClick={() => void signIn(session.view.signIn.value, shell)}
     />
   );
 }

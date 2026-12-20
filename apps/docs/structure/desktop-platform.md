@@ -1,10 +1,16 @@
 ---
-description: 'What changes for a Gesso application inside an Electrobun window: the appearance the main process pushes, links that leave the app or open a new window, redirects, menus, and routes with no address bar.'
+description: 'What changes for a Gesso application inside an Electrobun window: the appearance the main process pushes, links that leave the app or open a new window, redirects and menus.'
 ---
 
 # The platform in a desktop window
 
 A shell written for a browser gets a few things wrong in a desktop window: the webview can misreport dark mode, a link has no browser to open in, and the window has no address bar or tabs. `gesso-electrobun` fixes each of these by having the main process tell the window, or by sending the window's request to the main process. This page assumes the files from [desktop windows](/structure/desktop-windows).
+
+<LiveExample id="desktopappearance" height="320" />
+
+<<< @/src/examples/DesktopAppearanceExample.tsx#window
+
+The example draws two windows of Juniper Stock in one canvas, the way [desktop windows](/structure/desktop-windows) does. Its Appearance setting stands in for the main process: change it and the stock window follows, while the packing slip, whose page asked for `light`, stays light.
 
 These requests and the appearance travel as `control` frames beside the channels, because they are the adapter's own traffic, not your application's data.
 
@@ -60,7 +66,7 @@ createDesktopApp({
 
 A Cmd-click or Ctrl-click on an in-app [Link](/components/link) asks the shell to open that route somewhere new (`ShellService.openRoute`). A window has no tabs, so somewhere new is another window at that route. Pass `onOpenRoute: url => bridge.openRoute(url)` to `createApp`. In the main process the default answer is `app.openWindow({ route: url })`; pass `onOpenRoute(url, window)` to `createDesktopApp` to decide otherwise. An `href` link always sends `openUrl`, however it is clicked.
 
-The new window learns its route from the page it loads. `open` is handed the window, whose `route` is the route or null. `withWindowRoute(viewUrl, route)` writes the route into the view url's fragment, and `windowRoute()` in the window reads it back before `createApp` starts its memory history there. A fragment, not a query, because the fragment never reaches Electrobun's `views://` handler. An `open` that ignores the route still works, and opens every window at the start.
+The new window learns its route from the page it loads. `open` is handed the window, whose `route` is the route or null. `withWindowRoute(viewUrl, route)` writes the route into the view url's fragment, and `windowRoute()` in the window reads it back before `createApp` starts its memory history there ([routing](/structure/routing) has the history modes). A fragment, not a query, because the fragment never reaches Electrobun's `views://` handler. An `open` that ignores the route still works, and opens every window at the start.
 
 ## A redirect that leaves the app
 
@@ -86,10 +92,6 @@ ApplicationMenu.setApplicationMenu(standardMenu('Juniper Stock'));
 ```
 
 Your own menus go in its second argument, between Edit and Window.
-
-## Routes without an address bar
-
-A window keeps its routes in memory: `history: { mode: 'memory', initialUrl: windowRoute() }`, as in the window's main thread on the previous page. Memory mode is complete: the router keeps its own stack, and Back and Forward walk it. [Routing](/structure/routing) has the three modes. The adapter does not set this, because the shell is yours to configure.
 
 ## Limits
 

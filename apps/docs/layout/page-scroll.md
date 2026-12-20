@@ -33,13 +33,13 @@ The page draws the view where the worker would: over what is painted before it a
 
 The page takes every wheel over the view and moves its content whole. Some content needs the worker's own scrolling, so a `pageScroll` view goes back to the worker on its own while any of these is in it:
 
-- another scroll view, or a text field that scrolls its text, which would take no wheel of its own;
+- another scroll view, or a text field that scrolls its text, with room to scroll, which would take no wheel of its own;
 - a box with an `onWheel` listener (the view's own included), which would not hear the wheel;
-- a `sticky` box, which would move with the rows rather than hold;
-- a view that scrolls from the right, in a right-to-left layout.
-- the view is in the content of another surface, such as a board, which a surface cannot open in.
+- a `sticky` box, which would move with the rows rather than hold.
 
-Once it is gone, the page scrolls the view again. Nothing changes for the app either way.
+A nested view or listener under `pointerEvents="none"` does not count, because no wheel can reach it. The view also stays in the worker when it scrolls from the right, in a right-to-left layout, and when it is in the content of another surface, such as a board, which a surface cannot open in.
+
+Once the cause is gone, the page scrolls the view again. Nothing changes for the app either way.
 
 ## Making it the default
 
@@ -57,7 +57,7 @@ renderRoot(createComponent(App, {}));
 
 ## Where it works
 
-The page scrolls the view when Gesso draws with Canvas2D in a render worker, which is the default in a browser. With the runtime on the main thread, or drawing with WebGPU, there is no page to scroll it, and the view scrolls in the worker as any other.
+The page scrolls the view when the runtime is in a render worker and draws with Canvas2D, which is the default in a browser. Only the Canvas2D renderer paints the tiles the page shows. With the runtime on the main thread there is no page to hand the view to, and with the WebGPU renderer the page gets no tiles for it. In both cases the view scrolls in the worker, as any other does.
 
 ## Next
 

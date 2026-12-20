@@ -39,8 +39,9 @@ The body runs once, so bind inputs instead of reading them. Pass the
 cell, or a `computed` over it, to a node's prop, as `name`, `price` and
 `note` do above. Read `.value` in a handler, where the current value is
 what you want: the Add button reads `inputs.product.value` when it is
-pressed. A `.value` read in the body is a snapshot, and the framework
-warns once if that snapshot goes stale. [Cells and
+pressed. A `.value` read in the body is a snapshot: [Components run
+once](/guide/components-run-once) explains why, and the warning you get
+when that snapshot goes stale. [Cells and
 bindings](/guide/cells-and-bindings) covers `computed` in full.
 
 ## Sending outputs
@@ -126,9 +127,6 @@ shop.send.setQuery)`.
 
 ## Where the framework helps you
 
-- A body that reads an input with `.value` and never hears it change
-  gets one warning, naming the component, the input and the field that
-  moved.
 - A `text` bound to something that is not text gets one warning.
 - The [node inspector](/tooling/inspecting-a-node) names the cell a
   bound property comes from, so you can trace a value on screen to the

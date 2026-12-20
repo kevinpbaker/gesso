@@ -343,6 +343,62 @@ function declarationKind(report: string, name: string): string | undefined {
   return undefined;
 }
 
+/** The markdown file behind a site-absolute link: `/guide/x` or `/components/`. */
+function pageFile(page: string): string {
+  return join(root, 'apps/docs', `${page.endsWith('/') ? `${page}index` : page}.md`);
+}
+
+/**
+ * The code a page shows a reader: its inline code spans, its code
+ * blocks, and the snippets it quotes with `<<< @/file#region`.
+ *
+ * An entry's page has to name the entry here, not only in running
+ * prose, because many names are also words (`to`, `select`, `Text`),
+ * and a page that says "text" has not taught `Text`. A quoted snippet
+ * counts because the reader sees it on the page; an example that only
+ * runs in a `<LiveExample>` does not, because its source is not shown.
+ */
+const pageCodeCache = new Map<string, string>();
+function pageCode(page: string): string {
+  const cached = pageCodeCache.get(page);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const docs = join(root, 'apps/docs');
+  const markdown = readFileSync(pageFile(page), 'utf8');
+  const quoted: string[] = [];
+  for (const match of markdown.matchAll(/^<<< *@\/([^\s#{[]+)(?:#([\w-]+))?/gm)) {
+    const file = join(docs, match[1]);
+    if (!existsSync(file)) {
+      fail(`${page} quotes ${match[1]}, which does not exist.`);
+      continue;
+    }
+    const source = readFileSync(file, 'utf8');
+    const region = match[2];
+    if (region === undefined) {
+      quoted.push(source);
+      continue;
+    }
+    const body = new RegExp(String.raw`#region ${region}\b[^\n]*\n([\s\S]*?)\n[^\n]*#endregion`).exec(source);
+    if (body === null) {
+      fail(`${page} quotes region "${region}" of ${match[1]}, which has no such region.`);
+      continue;
+    }
+    quoted.push(body[1]);
+  }
+  const fence = /^(```|~~~)[^\n]*\n([\s\S]*?)^\1[ \t]*$/gm;
+  const blocks = [...markdown.matchAll(fence)].map(match => match[2]);
+  const spans = [...markdown.replace(fence, '').matchAll(/`([^`\n]+)`/g)].map(match => match[1]);
+  const code = [...quoted, ...blocks, ...spans].join('\n');
+  pageCodeCache.set(page, code);
+  return code;
+}
+
+/** Whether `code` contains `name` as a whole identifier. */
+function namesIdentifier(code: string, name: string): boolean {
+  return new RegExp(String.raw`(?<![\w$])${name.replace(/\$/g, '\\$')}(?![\w$])`).test(code);
+}
+
 function apiPage(): string {
   const reports = new Map<SurfacePackage, string>();
   for (const pkg of PACKAGES) {
@@ -372,8 +428,13 @@ function apiPage(): string {
     if (exported.get(entry.package)?.has(entry.name) !== true) {
       fail(`\`${entry.name}\` is not exported by gesso-${entry.package}; the API report does not list it.`);
     }
-    if (entry.page !== undefined && !existsSync(join(root, 'apps/docs', `${entry.page}.md`))) {
+    if (!existsSync(pageFile(entry.page))) {
       fail(`\`${entry.name}\` links to ${entry.page}, which is not a page on this site.`);
+    } else if (!namesIdentifier(pageCode(entry.page), entry.name)) {
+      fail(
+        `\`${entry.name}\` links to ${entry.page}, which never names it in code. ` +
+          'Link a page that does, or take the entry off the index.'
+      );
     }
   }
 
@@ -384,7 +445,7 @@ function apiPage(): string {
     '',
     '# API index',
     '',
-    `Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists ${AUTHOR_SURFACE.length} names that applications use most, grouped by what they are for, and is not every export. Each name links to its page.`,
+    `Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists ${AUTHOR_SURFACE.length} names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.`,
     ''
   ];
 
@@ -403,9 +464,9 @@ function apiPage(): string {
       if (kind === undefined) {
         fail(`\`${entry.name}\` is exported by gesso-${entry.package} but its declaration was not found.`);
       }
-      const label = `\`${entry.name}\``;
-      const name = entry.page === undefined ? label : `[${label}](${entry.page})`;
-      lines.push(`| ${name} | ${kind ?? 'unknown'} | \`gesso-${entry.package}\` | ${entry.what} |`);
+      lines.push(
+        `| [\`${entry.name}\`](${entry.page}) | ${kind ?? 'unknown'} | \`gesso-${entry.package}\` | ${entry.what} |`
+      );
     }
     lines.push('');
   }
@@ -413,9 +474,9 @@ function apiPage(): string {
   lines.push(
     '## How this page is made',
     '',
-    'Do not edit this page. `pnpm docs:reference` generates it from the committed API reports in `packages/*/api/`. Those reports list everything the packages export, several hundred names, and most of them are machinery that an application never types. So the names on this page are chosen by hand in `apps/docs/src/reference/author-surface.ts`, starting from every name that the pages and examples on this site import. If a name you use is missing, add it to that file.',
+    'Do not edit this page. `pnpm docs:reference` generates it from the committed API reports in `packages/*/api/`. Those reports list everything the packages export, several hundred names, and most of them are machinery that an application never types. So the names on this page are chosen by hand in `apps/docs/src/reference/author-surface.ts`, starting from every name that the pages and examples on this site import. If a name you use is missing, add it to that file, with a link to a page that names it.',
     '',
-    "The generator fails if a name is not in its package's API report, or if a link does not go to a page on this site. **Kind** is how the API report declares the name, so `class` and `interface` come from the report. The descriptions are written by hand, in the same file.",
+    "The generator fails if a name is not in its package's API report, if a link does not go to a page on this site, or if that page never names the entry in code: an inline code span, a code block, or a snippet it quotes. A name that no page teaches is left off until one does. **Kind** is how the API report declares the name, so `class` and `interface` come from the report. The descriptions are written by hand, in the same file.",
     '',
     '## Next',
     '',

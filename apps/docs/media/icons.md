@@ -14,10 +14,13 @@ rules, see [Icon](/components/icon).
 
 <<< @/src/examples/MediaIconsExample.tsx#icons
 
-Each step of the order is one `Icon` with a palette colour. The two
-check marks agree on path, size and colour, so they are one bitmap. The
-spec beside the example counts three rasters for four icons, and counts
-them all again when the theme above the card changes.
+Each step of the order is one `Icon` with a palette colour. The checks
+on Paid and Packed agree on path, size and colour, so they are one
+bitmap. The check on Delivered is the same path in `textMuted`, so it is
+a second bitmap. Switch the site between light and dark and all three
+are drawn again in the new theme's colours. The spec beside the example
+counts three rasters for four icons, and three more after a theme
+change.
 
 ## What a raster is keyed on
 
@@ -101,7 +104,7 @@ renderRoot(AppRoot).useMedia({ rasterizer: new IconRasterizer({ scale: 3, capaci
 ```
 
 A rasteriser that you supply keeps the scale you gave it: the runtime
-does not change it, because you may share it between runtimes. A spec
+does not change it. A spec
 gives one to `renderTest` as `media: { rasterizer }`. The example's
 spec gives it a recording canvas, through the `createCanvas` option, so
 that it can count rasters without a GPU.

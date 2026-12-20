@@ -96,7 +96,8 @@ interface Pending {
 }
 
 const PENDING = 'auth:pending';
-const REFRESH = 'auth:refresh';
+/** Where a remembered refresh token is kept, in the `StorageAdapter`. */
+export const REFRESH = 'auth:refresh';
 /** Refresh this long before the access token expires, so a request never carries one that just did. */
 const EARLY_MS = 60_000;
 

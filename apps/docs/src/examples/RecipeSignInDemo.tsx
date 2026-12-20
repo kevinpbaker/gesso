@@ -12,6 +12,7 @@ import { percent } from 'gesso-core';
 
 import { isStill } from '../still';
 import { challengeOf, OAuthClient, Session } from './RecipeSignInAuth';
+import { signIn, type SignInShell } from './RecipeSignInExample';
 import { juniper } from './sample';
 
 /** The BroadcastChannel the stand-in popup answers on. The recipe's popup page uses `auth`. */
@@ -71,8 +72,9 @@ export function demoClient(provider: ReturnType<typeof demoProvider>): OAuthClie
 }
 
 /**
- * The sign-in button of the live example. Where `SignInButton` opens a
- * popup at the provider, this opens a dialog that stands in for it.
+ * The sign-in button of the live example. It runs the recipe's `signIn`
+ * with a stand-in for the shell, whose popup is a dialog, because a
+ * documentation page has no provider to open.
  */
 export function DemoSignInButton(
   inputs: Inputs<{ approve: (authorizeUrl: string) => { code: string; state: string } }>,
@@ -80,6 +82,13 @@ export function DemoSignInButton(
 ) {
   const session = ctx.channel(Session);
   const open = internalState(false);
+  const standIn: SignInShell = {
+    openPopup: () => {
+      open.value = true;
+      return Promise.resolve(true);
+    },
+    redirect: () => {}
+  };
 
   const continueAs = (): void => {
     const urls = session.view.signIn.value;
@@ -97,7 +106,7 @@ export function DemoSignInButton(
       <Button
         label="Sign in"
         disabled={computed(() => session.view.signIn.value === null)}
-        onClick={() => (open.value = true)}
+        onClick={() => void signIn(session.view.signIn.value, standIn)}
       />
       <Dialog
         open={open}

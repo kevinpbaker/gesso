@@ -8,9 +8,8 @@ import { findCustomer, formatShortDate, juniper, type Order } from './sample';
 export const CHECK = 'M4 12.5 L9.5 18 L20 6';
 export const TRUCK =
   'M2 6 H14 V16 H2 Z M14 10 H18.5 L22 13.5 V16 H14 M6 19 A1.5 1.5 0 1 0 6.01 19 M18 19 A1.5 1.5 0 1 0 18.01 19';
-export const HOUSE = 'M3 11 L12 4 L21 11 M5.5 9.5 V20 H18.5 V9.5 M10 20 V14 H14 V20';
 
-/** A shipped order, so two steps are done, one is under way and one is still to come. */
+/** A shipped order, so two steps are done, one is under way and one is still to come: a muted check. */
 export const ORDER: Order = juniper.orders.find(order => order.status === 'Shipped')!;
 
 interface Step {
@@ -23,14 +22,15 @@ export const STEPS: readonly Step[] = [
   { label: 'Paid', path: CHECK, state: 'done' },
   { label: 'Packed', path: CHECK, state: 'done' },
   { label: 'On its way', path: TRUCK, state: 'now' },
-  { label: 'Delivered', path: HOUSE, state: 'next' }
+  { label: 'Delivered', path: CHECK, state: 'next' }
 ];
 
 // #region icons
 /**
  * An order's progress. Each icon names a palette colour, which is baked
  * into its raster, so a theme change above the card draws them again.
- * The two check marks are one raster: same path, size and colour.
+ * The two accent checks are one raster: same path, size and colour. The
+ * muted check is the same path in another colour, so a raster of its own.
  */
 export function OrderTracking(): UiChild {
   return (

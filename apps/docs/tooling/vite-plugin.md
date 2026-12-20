@@ -33,7 +33,7 @@ createApp({ history: { mode: 'path' } }).mount('#app');
 renderRoot(AppRoot).useService(Feed);
 ```
 
-Without it, the same two files read:
+Without it, the shell constructs both workers itself:
 
 ```ts
 // main.ts
@@ -45,17 +45,16 @@ const app = createApp({
 app.mount('#app');
 ```
 
-```ts
-// RenderWorker.ts
-const app = renderRoot(AppRoot).useService(Feed);
-import.meta.hot?.accept('./AppRoot', module => {
-  app.reload(module.AppRoot, [module.Feed]);
-});
-```
+and the render worker needs the `import.meta.hot.accept` lines that
+[hot module replacement](/tooling/hot-module-replacement#the-two-lines-if-you-write-them)
+shows. None of those lines is a decision, and each fails without an
+error when it is wrong. The root component still has to be named in
+the render worker, because a component cannot cross a `postMessage`.
 
-None of those lines is a decision, and each fails without an error when
-it is wrong. The root component still has to be named in the render
-worker, because a component cannot cross a `postMessage`.
+The plugin is optional: nothing in `gesso-core` or `gesso-framework`
+imports a bundler or mentions Vite. Write those lines yourself and the
+app works the same, without the error overlay or the channel schemas
+until you wire them too.
 
 ## How it finds the entries
 
@@ -146,58 +145,33 @@ does instead.
 A channel's contract is types and comments, and both are gone when the
 module runs. The plugin reads each contract with TypeScript's checker
 and adds a `describeChannel` call to the module, so the token carries a
-JSON Schema of its view, commands and queries wherever it is imported.
-`channelSchema(token)` reads it back; see
-[channels and the barrier](/structure/channels-and-the-barrier).
+JSON Schema of its view, commands and queries wherever it is imported
+([channels and the barrier](/structure/channels-and-the-barrier) has
+`channelSchema`). The JSDoc becomes each description, and the tags an
+agent reads (`@destructive`, `@idempotent`, `@confirm`, `@hidden`) are
+on [agents and MCP](/structure/agents-and-mcp#from-the-contract).
 
-The JSDoc on the token, a view key, a command or a query becomes its
-description, `@param` describes a parameter, and four tags mark a
-command:
+The plugin also checks each contract:
 
-| Tag            | Means                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `@destructive` | It cannot be undone                                                                   |
-| `@idempotent`  | Sending it twice changes nothing more than sending it once                            |
-| `@confirm`     | A person approves it first. Text after the tag is the question to ask                 |
-| `@hidden`      | For the app's own components, not for an agent; also on a view key or a whole channel |
+- A value that cannot cross a channel (a `Date`, a `Map`, a class
+  instance, a function, an untyped `[]`) is a build warning naming its
+  path.
+- While the dev server runs, a contract that leaves an agent guessing,
+  such as commands with no JSDoc, is a warning in the terminal, once
+  per channel (`agentReadiness`).
 
-[Agents and MCP](/structure/agents-and-mcp) is how an agent uses the
-schema. Write the comments for a reader who has never seen the code.
-
-While the dev server runs, the plugin warns where a contract leaves an
-agent guessing, once per channel and again only when that changes:
-
-```text
-The channel Issues in src/issues/IssuesContract.ts is hard for an AI agent to use:
-  - 7 of its 11 commands have no JSDoc, so an agent reads only their names: setQuery, setWindow, update, clearSelection, undo, redo, reset. Write a sentence on each, for someone who has never seen the code.
-  - reset has no JSDoc, and its name says it may not be undone, so agents are offered it with no confirm. Mark it `@destructive @confirm`, or `@hidden` to keep it from agents.
-```
-
-A value that cannot cross a channel (a `Date`, a `Map`, a class
-instance, a function, an untyped `[]`) is a build warning naming its
-path. Bytes in a command are allowed, and an agent sends them as
-base64. Describing needs TypeScript 7 in the project; without it the
-plugin says so once and the app runs undescribed.
-
-A bundle Vite does not build, such as an Electrobun main process, is
-described ahead of time with the package's command:
-
-```bash
-gesso-channels src/shared/Counter.ts --out src/shared/channels.described.ts
-```
-
-`--check` fails instead of writing when that file is out of date.
+Describing needs TypeScript 7 in the project; without it the plugin
+says so once and the app runs undescribed. A bundle Vite does not
+build, such as an Electrobun main process, is described ahead of time
+with `gesso-channels`
+([agents on the desktop](/structure/agents-on-the-desktop#describing-the-contracts-ahead-of-time)).
 
 ## An endpoint for agents
 
-While the dev server runs, the plugin serves MCP at `/__gesso/mcp`, so
-an AI agent can read the open page's channels and send their commands.
-When the server starts it prints the lines that connect Claude Code,
-Codex and Gemini CLI. The same endpoint offers the project's own
-components and those of `gesso-components`, so an agent building a
-screen uses what is there.
+While the dev server runs, the plugin serves MCP at `/__gesso/mcp` and
+prints the lines that connect an agent to it.
 [Agents and MCP](/structure/agents-and-mcp#in-development-with-nothing-to-write)
-covers what the agent sees and does.
+covers what the agent sees and does there.
 
 ## Options
 
@@ -219,13 +193,6 @@ covers what the agent sees and does.
 | `agentGate`         | none           | Decides, per tool call, whether an agent's call may go ahead                           |
 | `agentReadiness`    | `true`         | Warn where a channel's contract leaves an agent guessing                               |
 | `catalog`           | `true`         | Offer the project's components to agents; `{ libraries: [...] }` names which libraries |
-
-## Without the plugin
-
-Nothing in `gesso-core` or `gesso-framework` imports a bundler or
-mentions Vite. Write the "without it" lines above yourself and the app
-works the same; you lose the overlay, the hot replacement and the
-channel schemas until you wire them yourself.
 
 ## Next
 

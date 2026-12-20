@@ -69,7 +69,7 @@ export function Shelf(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
         )}
       </Each>
       <Divider />
-      <text text={summary} textStyle="body" fontWeight={600} paddingTop={12} />
+      <text text={summary} textStyle="title" paddingTop={12} />
     </column>
   );
 }

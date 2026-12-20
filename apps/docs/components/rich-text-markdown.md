@@ -1,14 +1,22 @@
 ---
-description: 'How RichTextEditor holds each piece of markdown, shows its source, copies and pastes, and how RichTextView draws markdown read-only.'
+description: 'How RichTextEditor holds each piece of markdown, shows its source, and what it copies and pastes.'
 ---
 
 # Markdown in the editor
 
 The [RichTextEditor](/components/rich-text-editor) keeps markdown, not
-a document format of its own. This page says what it does with each
-piece of that markdown, how to see and edit the source, what the
-clipboard carries, and how [RichTextView](#richtextview) shows the
-result read-only.
+a document format of its own. Each piece of the markdown becomes a
+block or a styled run, and what fits neither stays as its exact source.
+This page says what the editor does with each piece, how to see and
+edit the source, and what the clipboard carries.
+
+<LiveExample id="richtextmarkdown" height="440" />
+
+<<< @/src/examples/RichTextMarkdownExample.tsx#markdown
+
+The heading, the bold words and the tasks are blocks and runs. The
+table is one block that shows its source. Press **Markdown** above the
+editor and the document is the same string it was loaded from.
 
 ## What the editor holds
 
@@ -79,27 +87,8 @@ a `controlBackground` fill, with the blocks' text in
 Combobox. Code, quotes and dividers use `surface`, `textMuted` and
 `border`.
 
-## RichTextView
-
-Markdown drawn read-only, with the same block parser and inline styles
-and without the markers the editor has to keep, so a comment reads as
-formatted text:
-
-```tsx
-<RichTextView value={comment.body} completions={COMPLETIONS} />
-```
-
-| Prop          | Type                                  | Default  | What it does                                                                               |
-| ------------- | ------------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
-| `value`       | `string`                              | required | The markdown to draw.                                                                      |
-| `completions` | `readonly RichTextCompletionSource[]` | none     | The sources the text was written with. Only their tokens are read, so a mention is a chip. |
-
-It is content rather than a control, so it draws in the page's ink,
-`text`, `textMuted`, `border` and `surface`, not the control tokens. It
-takes the layout props too. A task's box is a glyph, not a checkbox:
-nothing in it can be pressed.
-
 ## Next
 
-[Slider](/components/slider) picks a number by dragging, the next
-input in the list.
+<a id="richtextview"></a>[RichTextView](/components/rich-text-view)
+draws the markdown this editor saves, read-only, such as a comment
+under a conversation.

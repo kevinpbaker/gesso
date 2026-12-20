@@ -16,17 +16,21 @@
  *
  * The seed was mechanical: every name imported from a `gesso-*` package anywhere
  * under `apps/docs`, in a page, an example, or the site's own theme
- * components. That is 151 names. One more was added by hand,
- * `WorkerAppOptions`, because it is the argument `createApp` takes and
- * no page happens to name it. So the index covers what the site
- * actually teaches, and a name the docs never use is not in it.
+ * components. Importing a name is not teaching it, though: an example
+ * can use a type that no page ever mentions. So a name stays on the
+ * list only while a page names it, and links to that page. A name that
+ * no page names is left off until a page teaches it; the index is a
+ * way into the pages, not a second copy of the API reports.
  *
- * Two things are checked when `pnpm docs:reference` runs, and both fail
- * the build rather than printing a warning:
+ * Three things are checked when `pnpm docs:reference` runs, and all
+ * fail the build rather than printing a warning:
  *
  *   - every `name` here is exported by the package named in `package`,
  *     according to that package's committed API report
  *   - every `page` here resolves to a markdown file on this site
+ *   - that page names the entry in code: an inline code span, a code
+ *     block, or a snippet it quotes with `<<<`. A word in running prose
+ *     does not count, because `to`, `select` and `Text` are words too.
  *
  * `what` is written by hand and deliberately short. It is not the
  * TSDoc: the source comments explain a decision to someone changing the
@@ -47,8 +51,8 @@ export interface AuthorSurfaceEntry {
   readonly group: string;
   /** One short line, hand written, saying what it is for. */
   readonly what: string;
-  /** The page that teaches it, as a site-absolute link. */
-  readonly page?: string;
+  /** The page that teaches it, as a site-absolute link. The page must name it in code. */
+  readonly page: string;
 }
 
 /** A heading on the generated page, in the order the page reads. */
@@ -101,15 +105,16 @@ export const AUTHOR_SURFACE_GROUPS: readonly AuthorSurfaceGroup[] = [
   },
   {
     title: 'The node graph',
-    blurb: 'What an element becomes once it is mounted. Reached from a test or a devtool, not from a component.'
+    blurb: 'What an element becomes once it is mounted, as a `ref` callback, a test or a devtool receives it.'
   },
   {
     title: 'Semantics',
-    blurb: 'The accessibility record a node publishes, and the shapes it is patched with.'
+    blurb:
+      'The states a node declares to the accessibility mirror, and the batch that carries its changes to the shell.'
   },
   {
-    title: 'Input, selection and find',
-    blurb: 'Pointer events, and the text ranges selection and find leave behind on a node.'
+    title: 'Input',
+    blurb: 'What a pointer handler receives.'
   },
   {
     title: 'Media',
@@ -151,14 +156,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'framework',
     group: 'Starting an app',
     what: 'What `createApp` returns: mount it on an element, dispose it when the page leaves.',
-    page: '/guide/workers'
-  },
-  {
-    name: 'WorkerAppOptions',
-    package: 'framework',
-    group: 'Starting an app',
-    what: 'Everything the shell side is configured with: the worker, the renderer, the callbacks.',
-    page: '/guide/workers'
+    page: '/reference/render-worker-protocol'
   },
   {
     name: 'WorkerHandle',
@@ -167,28 +165,21 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     what: 'A worker a channel can open a port on, so several channels can share one.',
     page: '/structure/channels-and-the-barrier'
   },
-  {
-    name: 'ShellRequest',
-    package: 'framework',
-    group: 'Starting an app',
-    what: 'A request the worker sends across the barrier for the shell to carry out.',
-    page: '/structure/shell-services'
-  },
 
   // Components and state
   {
     name: 'createComponent',
     package: 'framework',
     group: 'Components and state',
-    what: 'Instantiates a component with its props. What JSX compiles to for a component tag.',
-    page: '/guide/components-run-once'
+    what: 'Makes a component element from a component and its props, without running it. A component tag in JSX compiles to it.',
+    page: '/guide/testing'
   },
   {
     name: 'ComponentContext',
     package: 'framework',
     group: 'Components and state',
     what: 'The second argument to a component: `inject`, `channel`, `onMount`, `onUnmount`, `effect`, `bounds` and `environment`.',
-    page: '/guide/components-run-once'
+    page: '/guide/component-context'
   },
   {
     name: 'Inputs',
@@ -212,13 +203,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/guide/cells-and-bindings'
   },
   {
-    name: 'InternalState',
-    package: 'framework',
-    group: 'Components and state',
-    what: 'The type `internalState` returns: a `BehaviorSubject` with a `value` you can read and write.',
-    page: '/guide/cells-and-bindings'
-  },
-  {
     name: 'computed',
     package: 'framework',
     group: 'Components and state',
@@ -230,7 +214,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'framework',
     group: 'Components and state',
     what: 'One field, or one projection, of a cell, as a cell. Structural by default.',
-    page: '/guide/lists-and-conditionals'
+    page: '/guide/cells-and-bindings'
   },
   {
     name: 'Each',
@@ -295,35 +279,21 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Elements',
     what: 'A rectangle with properties and children. The `<box>` intrinsic.',
-    page: '/guide/layout-basics'
+    page: '/access/semantics'
   },
   {
     name: 'Row',
     package: 'core',
     group: 'Elements',
     what: 'A box laid out along the x axis. The `<row>` intrinsic.',
-    page: '/guide/layout-basics'
-  },
-  {
-    name: 'Column',
-    package: 'core',
-    group: 'Elements',
-    what: 'A box laid out along the y axis. The `<column>` intrinsic.',
-    page: '/guide/layout-basics'
+    page: '/guide/installation'
   },
   {
     name: 'Text',
     package: 'core',
     group: 'Elements',
     what: 'A run of text, measured and broken into lines. The `<text>` intrinsic.',
-    page: '/guide/text'
-  },
-  {
-    name: 'Button',
-    package: 'core',
-    group: 'Elements',
-    what: 'A box that is focusable and hit-testable by default. The `<button>` intrinsic.',
-    page: '/interaction/pointer-and-keyboard'
+    page: '/guide/installation'
   },
   {
     name: 'LazyColumn',
@@ -338,8 +308,8 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'UiModifier',
     package: 'core',
     group: 'Modifiers',
-    what: 'A behaviour attached to an element, keyed so it survives a rebind.',
-    page: '/interaction/modifiers'
+    what: 'What a `modifiers` array holds: a modifier kind and its arguments, with an optional `key` to tell two of one kind apart.',
+    page: '/components/'
   },
   {
     name: 'defineModifier',
@@ -384,25 +354,11 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/interaction/touch-and-gestures'
   },
   {
-    name: 'DragOffset',
-    package: 'core',
-    group: 'Modifiers',
-    what: 'What `draggable` reports: the offset from where the drag began.',
-    page: '/interaction/touch-and-gestures'
-  },
-  {
     name: 'measure',
     package: 'core',
     group: 'Modifiers',
     what: "Reports the element's box into your `Subject` whenever it moves: where it is drawn, in pointer coordinates.",
-    page: '/layout/explain'
-  },
-  {
-    name: 'LayoutBox',
-    package: 'core',
-    group: 'Modifiers',
-    what: 'The box `measure` reports: `x`, `y`, `width` and `height`.',
-    page: '/layout/explain'
+    page: '/interaction/modifiers'
   },
   {
     name: 'scrollPosition',
@@ -430,7 +386,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Modifiers',
     what: 'Plays a video into the element, and reports its state and its transport through callbacks.',
-    page: '/media/video'
+    page: '/interaction/modifiers'
   },
   {
     name: 'tooltip',
@@ -481,7 +437,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Layout values',
     what: 'What the `x` and `y` alignment properties accept. `selfX` and `selfY` take `UiSelfAlignment`.',
-    page: '/layout/flex'
+    page: '/guide/layout-basics'
   },
   {
     name: 'UiFlexWrap',
@@ -495,7 +451,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Layout values',
     what: 'How an image or video fills its box: `fill`, `cover`, `contain`, `none`.',
-    page: '/media/images-and-the-resolver'
+    page: '/components/video-player'
   },
 
   // Colour, theme and type
@@ -514,13 +470,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/guide/appearance'
   },
   {
-    name: 'defaultSpacing',
-    package: 'core',
-    group: 'Colour, theme and type',
-    what: 'The spacing scale a theme carries: eight steps, from `none` to `huge`.',
-    page: '/appearance/themes-and-the-environment'
-  },
-  {
     name: 'withDensity',
     package: 'core',
     group: 'Colour, theme and type',
@@ -532,13 +481,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Colour, theme and type',
     what: 'The same theme with every foreground raised to a 7:1 ratio against its ground.',
-    page: '/appearance/themes-and-the-environment'
-  },
-  {
-    name: 'lengths',
-    package: 'core',
-    group: 'Colour, theme and type',
-    what: "Rems, inches, points and millimetres in pixels, for a theme's `units`: `lengths(theme.units).rem(1)`.",
     page: '/appearance/themes-and-the-environment'
   },
   {
@@ -563,6 +505,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/appearance/themes-and-the-environment'
   },
   {
+    name: 'controlTokens',
+    package: 'components',
+    group: 'Colour, theme and type',
+    what: 'The theme extension the controls draw with: corner radii, button tokens and field tokens. Change it with `withThemeExtension`.',
+    page: '/components/restyling'
+  },
+  {
     name: 'darkTheme',
     package: 'core',
     group: 'Colour, theme and type',
@@ -581,20 +530,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Colour, theme and type',
     what: 'The token set a palette has to fill: `background`, `surface`, `primary`, `text`, `textMuted`, `border` and the rest.',
-    page: '/appearance/themes-and-the-environment'
-  },
-  {
-    name: 'UiColor',
-    package: 'core',
-    group: 'Colour, theme and type',
-    what: 'A resolved colour: red, green, blue, alpha.',
-    page: '/appearance/themes-and-the-environment'
-  },
-  {
-    name: 'parseColor',
-    package: 'core',
-    group: 'Colour, theme and type',
-    what: 'Parses a CSS colour string into a `UiColor`.',
     page: '/appearance/themes-and-the-environment'
   },
   {
@@ -630,7 +565,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'framework',
     group: 'Colour, theme and type',
     what: 'The appearance signal the shell reports: `light` or `dark`.',
-    page: '/guide/appearance'
+    page: '/recipes/appearance-setting'
   },
 
   // Motion
@@ -672,13 +607,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
 
   // Services
   {
-    name: 'ServiceRegistry',
-    package: 'framework',
-    group: 'Services',
-    what: 'What `ctx.inject` looks in. One instance per app, populated at start.',
-    page: '/guide/state-and-services'
-  },
-  {
     name: 'ShellService',
     package: 'framework',
     group: 'Services',
@@ -714,13 +642,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/interaction/find'
   },
   {
-    name: 'MediaService',
-    package: 'framework',
-    group: 'Services',
-    what: 'Holds the resolvers an `Image`, an `Icon` and a `Video` load through, with one cache per runtime.',
-    page: '/media/images-and-the-resolver'
-  },
-  {
     name: 'RouterService',
     package: 'framework',
     group: 'Services',
@@ -734,13 +655,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'framework',
     group: 'Routing',
     what: 'Declares one route, with its path parameters typed from the path string.',
-    page: '/structure/routing'
-  },
-  {
-    name: 'RouteDefinition',
-    package: 'framework',
-    group: 'Routing',
-    what: 'What `route` returns, and what a router is configured with.',
     page: '/structure/routing'
   },
   {
@@ -764,13 +678,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     what: "What a layout route's component takes: `outlet`, the child route's screen to place in the layout.",
     page: '/structure/routing'
   },
-  {
-    name: 'createShellHistory',
-    package: 'framework',
-    group: 'Routing',
-    what: 'Binds the router to browser history, on the shell thread.',
-    page: '/structure/routing'
-  },
 
   // Channels and the barrier
   {
@@ -785,13 +692,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'framework',
     group: 'Channels and the barrier',
     what: 'The same token from one object, so the view keys and their initial values are written once.',
-    page: '/structure/channels-and-the-barrier'
-  },
-  {
-    name: 'ViewOf',
-    package: 'framework',
-    group: 'Channels and the barrier',
-    what: 'The view type of a token declared with `defineChannel`.',
     page: '/structure/channels-and-the-barrier'
   },
   {
@@ -816,31 +716,17 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/structure/channels-and-the-barrier'
   },
   {
-    name: 'createChannelRegistry',
-    package: 'framework',
-    group: 'Channels and the barrier',
-    what: 'Attaches every registered channel, wherever its data lives, and reports an error by channel name.',
-    page: '/structure/channels-and-the-barrier'
-  },
-  {
     name: 'serveChannels',
     package: 'framework',
     group: 'Channels and the barrier',
     what: 'Serves a set of channels from an application worker, and returns the teardown.',
-    page: '/structure/channels-and-the-barrier'
+    page: '/recipes/loading-and-saving'
   },
   {
     name: 'Patch',
     package: 'framework',
     group: 'Channels and the barrier',
     what: 'One change to a projected view, as it crosses the barrier.',
-    page: '/structure/channels-and-the-barrier'
-  },
-  {
-    name: 'diffProjection',
-    package: 'framework',
-    group: 'Channels and the barrier',
-    what: 'Turns an old and a new view into the patches between them.',
     page: '/structure/channels-and-the-barrier'
   },
   {
@@ -864,123 +750,32 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'The node graph',
     what: 'A mounted element: its properties, its layout record, and its children.',
-    page: '/tooling/inspecting-a-node'
-  },
-  {
-    name: 'UiNodeType',
-    package: 'core',
-    group: 'The node graph',
-    what: 'Which kind of element a node is.',
-    page: '/tooling/inspecting-a-node'
-  },
-  {
-    name: 'resolvePropertyByName',
-    package: 'core',
-    group: 'The node graph',
-    what: 'Reads one resolved property off a node, inheritance and defaults applied.',
-    page: '/tooling/inspecting-a-node'
-  },
-  {
-    name: 'createPaintState',
-    package: 'core',
-    group: 'The node graph',
-    what: 'Allocates the scratch record `resolvePaintState` fills.',
-    page: '/tooling/inspecting-a-node'
-  },
-  {
-    name: 'resolvePaintState',
-    package: 'core',
-    group: 'The node graph',
-    what: 'Resolves everything the painter needs for one node, into that record.',
-    page: '/tooling/inspecting-a-node'
-  },
-  {
-    name: 'UiVisualState',
-    package: 'core',
-    group: 'The node graph',
-    what: 'The state the `visualState` property holds: normal, hovered, pressed, focused, disabled, selected or dragged.',
-    page: '/interaction/modifiers'
-  },
-  {
-    name: 'UiVisualStateSet',
-    package: 'core',
-    group: 'The node graph',
-    what: 'The set of visual states a node currently holds.',
-    page: '/interaction/modifiers'
+    page: '/interaction/focus-and-traps'
   },
 
   // Semantics
-  {
-    name: 'UiSemanticsRecord',
-    package: 'core',
-    group: 'Semantics',
-    what: 'What one node publishes to the accessibility mirror.',
-    page: '/access/semantics'
-  },
   {
     name: 'UiSemanticsUpdate',
     package: 'core',
     group: 'Semantics',
     what: 'A batch of semantics changes crossing to the shell in one message.',
-    page: '/access/the-mirror'
-  },
-  {
-    name: 'UiSemanticsPatch',
-    package: 'core',
-    group: 'Semantics',
-    what: 'The change to one record inside that batch.',
-    page: '/access/the-mirror'
+    page: '/reference/render-worker-protocol'
   },
   {
     name: 'UiSemanticState',
     package: 'core',
     group: 'Semantics',
     what: 'What the `states` property accepts: `checked`, `expanded`, `busy`, and the rest.',
-    page: '/access/semantics'
+    page: '/access/keyboard'
   },
 
-  // Input, selection and find
+  // Input
   {
     name: 'UiPointerEvent',
     package: 'core',
-    group: 'Input, selection and find',
+    group: 'Input',
     what: 'A pointer event as it reaches a node: canvas-space `x` and `y`, buttons, modifiers and the device.',
-    page: '/interaction/pointer-and-keyboard'
-  },
-  {
-    name: 'UiPointerDevice',
-    package: 'core',
-    group: 'Input, selection and find',
-    what: 'Which device a contact is (`mouse`, `pen` or `touch`) and its `id` among simultaneous contacts.',
-    page: '/interaction/touch-and-gestures'
-  },
-  {
-    name: 'noKeyModifiers',
-    package: 'core',
-    group: 'Input, selection and find',
-    what: 'An empty modifier set, for a test or a synthesised key event.',
-    page: '/interaction/pointer-and-keyboard'
-  },
-  {
-    name: 'selectableTextNodes',
-    package: 'core',
-    group: 'Input, selection and find',
-    what: 'The text nodes under a root, in the order a selection walks them.',
-    page: '/interaction/selection'
-  },
-  {
-    name: 'selectionRangeOf',
-    package: 'core',
-    group: 'Input, selection and find',
-    what: 'The selected range on a node, if any of it is selected.',
-    page: '/interaction/selection'
-  },
-  {
-    name: 'matchRangesOf',
-    package: 'core',
-    group: 'Input, selection and find',
-    what: 'The ranges find has highlighted on a node.',
-    page: '/interaction/find'
+    page: '/components/menu'
   },
 
   // Media
@@ -989,7 +784,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Media',
     what: 'What the `image` property holds: a decoded `ImageBitmap`.',
-    page: '/media/images-and-the-resolver'
+    page: '/components/image'
   },
   {
     name: 'ImageResolver',
@@ -1013,13 +808,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/media/video'
   },
   {
-    name: 'isVideoSurface',
-    package: 'core',
-    group: 'Media',
-    what: 'Narrows a value to a video surface.',
-    page: '/media/video'
-  },
-  {
     name: 'VideoPlayback',
     package: 'core',
     group: 'Media',
@@ -1038,20 +826,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'core',
     group: 'Media',
     what: 'Turns icon path data into a bitmap at the size and scale it will be drawn.',
-    page: '/media/icons'
-  },
-  {
-    name: 'IconCanvas',
-    package: 'core',
-    group: 'Media',
-    what: 'The drawing surface a rasterizer needs, so it can run in a worker.',
-    page: '/media/icons'
-  },
-  {
-    name: 'IconContext',
-    package: 'core',
-    group: 'Media',
-    what: 'The 2D context of that surface, narrowed to what rasterizing uses.',
     page: '/media/icons'
   },
 
@@ -1106,11 +880,25 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/breadcrumb'
   },
   {
+    name: 'Button',
+    package: 'components',
+    group: 'Components',
+    what: 'The themed action control: one `label` that is both the words and the name, with `variant`, `tone` and `size`.',
+    page: '/components/button'
+  },
+  {
     name: 'Card',
     package: 'components',
     group: 'Components',
     what: 'A bordered surface with padding and an optional title, announced as a group.',
     page: '/components/card'
+  },
+  {
+    name: 'Chart',
+    package: 'components',
+    group: 'Components',
+    what: 'Line, area, bar and scatter charts of plain rows, with a tooltip, keyboard access to every point and a table view.',
+    page: '/components/chart'
   },
   {
     name: 'Checkbox',
@@ -1127,11 +915,25 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/chip'
   },
   {
-    name: 'DataTable',
+    name: 'Combobox',
     package: 'components',
     group: 'Components',
-    what: 'A sortable table over a row array, virtualized down the column.',
-    page: '/components/data-table'
+    what: 'A text field that filters a list as you type, for one value or several.',
+    page: '/components/combobox'
+  },
+  {
+    name: 'CommandPalette',
+    package: 'components',
+    group: 'Components',
+    what: 'Every command an application has, found by typing, with fuzzy ranking and group headings.',
+    page: '/components/command-palette'
+  },
+  {
+    name: 'ContextMenus',
+    package: 'components',
+    group: 'Components',
+    what: "Wraps the app root once and puts back the menus a browser opens on a right-click or the Menu key: cut, copy and paste over a field, a link's items, and a node's own menu.",
+    page: '/components/context-menus'
   },
   {
     name: 'DataColumn',
@@ -1141,11 +943,32 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/data-table'
   },
   {
+    name: 'DataGrid',
+    package: 'components',
+    group: 'Components',
+    what: 'A spreadsheet of any size: cells walked with the keyboard and edited in place, frozen rows and columns, ranges, copy and paste.',
+    page: '/components/data-grid'
+  },
+  {
+    name: 'DataTable',
+    package: 'components',
+    group: 'Components',
+    what: 'A sortable table over a row array, virtualized down the column.',
+    page: '/components/data-table'
+  },
+  {
     name: 'DataTableSort',
     package: 'components',
     group: 'Components',
     what: 'Which column the table is sorted by, and in which direction.',
     page: '/components/data-table'
+  },
+  {
+    name: 'DatePicker',
+    package: 'components',
+    group: 'Components',
+    what: 'A calendar date chosen from a month, kept as a `YYYY-MM-DD` string.',
+    page: '/components/date-picker'
   },
   {
     name: 'Dialog',
@@ -1160,6 +983,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     group: 'Components',
     what: 'A rule between things, horizontal or vertical.',
     page: '/components/divider'
+  },
+  {
+    name: 'Drawer',
+    package: 'components',
+    group: 'Components',
+    what: 'A panel that slides in from an edge of the window, modal or beside the page.',
+    page: '/components/drawer'
   },
   {
     name: 'FindBar',
@@ -1183,6 +1013,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/image'
   },
   {
+    name: 'KeyCap',
+    package: 'components',
+    group: 'Components',
+    what: 'A keyboard shortcut drawn as key caps.',
+    page: '/components/shortcut-sheet'
+  },
+  {
     name: 'LazyList',
     package: 'components',
     group: 'Components',
@@ -1204,6 +1041,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/menu'
   },
   {
+    name: 'MenuBar',
+    package: 'components',
+    group: 'Components',
+    what: 'Menu titles along a strip, one panel open at a time, with arrows that walk between menus.',
+    page: '/components/menu-bar'
+  },
+  {
     name: 'MenuItem',
     package: 'components',
     group: 'Components',
@@ -1218,6 +1062,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/meter'
   },
   {
+    name: 'NavigationRail',
+    package: 'components',
+    group: 'Components',
+    what: "An application's destinations down its side, the current one marked, with one tab stop.",
+    page: '/components/navigation-rail'
+  },
+  {
     name: 'NumberInput',
     package: 'components',
     group: 'Components',
@@ -1230,6 +1081,20 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     group: 'Components',
     what: 'The strip of page numbers under a paged list.',
     page: '/components/pagination'
+  },
+  {
+    name: 'PanelGroup',
+    package: 'components',
+    group: 'Components',
+    what: 'Three or more resizable panels, sized in pixels, that can fold away.',
+    page: '/components/panel-group'
+  },
+  {
+    name: 'Popover',
+    package: 'components',
+    group: 'Components',
+    what: 'A non-modal panel anchored to its trigger, closed by a click outside it.',
+    page: '/components/popover'
   },
   {
     name: 'ProgressBar',
@@ -1253,18 +1118,32 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/radio-group'
   },
   {
-    name: 'Select',
+    name: 'RangeSlider',
     package: 'components',
     group: 'Components',
-    what: 'A listbox in the overlay layer, opened from a closed control.',
-    page: '/components/select'
+    what: 'A low and a high value chosen from one range with two thumbs.',
+    page: '/components/range-slider'
   },
   {
-    name: 'SelectOption',
+    name: 'RichTextEditor',
     package: 'components',
     group: 'Components',
-    what: 'One option in that list.',
-    page: '/components/select'
+    what: 'Markdown edited as formatted text, kept as the markdown string the app stores.',
+    page: '/components/rich-text-editor'
+  },
+  {
+    name: 'RichTextView',
+    package: 'components',
+    group: 'Components',
+    what: 'Draws markdown as formatted text, read-only.',
+    page: '/components/rich-text-view'
+  },
+  {
+    name: 'ScrollArea',
+    package: 'components',
+    group: 'Components',
+    what: 'Scrolls content taller than its box, with fades that show there is more.',
+    page: '/components/scroll-area'
   },
   {
     name: 'SegmentedControl',
@@ -1279,6 +1158,27 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     group: 'Components',
     what: 'One segment: its value, its label and whether it can be chosen.',
     page: '/components/segmented-control'
+  },
+  {
+    name: 'Select',
+    package: 'components',
+    group: 'Components',
+    what: 'A listbox in the overlay layer, opened from a closed control.',
+    page: '/components/select'
+  },
+  {
+    name: 'SelectOption',
+    package: 'components',
+    group: 'Components',
+    what: 'One option in that list.',
+    page: '/components/select'
+  },
+  {
+    name: 'ShortcutSheet',
+    package: 'components',
+    group: 'Components',
+    what: 'Every live keyboard shortcut, listed from the shortcut registry with a filter.',
+    page: '/components/shortcut-sheet'
   },
   {
     name: 'Skeleton',
@@ -1316,6 +1216,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/split-pane'
   },
   {
+    name: 'StatusBar',
+    package: 'components',
+    group: 'Components',
+    what: 'Counts, progress and controls in a line along the bottom of an app window.',
+    page: '/components/status-bar'
+  },
+  {
     name: 'Switch',
     package: 'components',
     group: 'Components',
@@ -1323,11 +1230,11 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/switch'
   },
   {
-    name: 'Tabs',
+    name: 'TabBar',
     package: 'components',
     group: 'Components',
-    what: 'A tab strip and its panel, with arrow keys moving between tabs.',
-    page: '/components/tabs'
+    what: 'The documents an application has open, as tabs the person closes, reorders, renames and adds to.',
+    page: '/components/tab-bar'
   },
   {
     name: 'TabDefinition',
@@ -1337,17 +1244,24 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/tabs'
   },
   {
-    name: 'TextInput',
+    name: 'Tabs',
     package: 'components',
     group: 'Components',
-    what: 'A single-line field with selection, an IME path, and a caret.',
-    page: '/components/text-input'
+    what: 'A tab strip and its panel, with arrow keys moving between tabs.',
+    page: '/components/tabs'
   },
   {
     name: 'TextArea',
     package: 'components',
     group: 'Components',
     what: 'The same field over several lines.',
+    page: '/components/text-input'
+  },
+  {
+    name: 'TextInput',
+    package: 'components',
+    group: 'Components',
+    what: 'A single-line field with selection, an IME path, and a caret.',
     page: '/components/text-input'
   },
   {
@@ -1372,6 +1286,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/tooltip'
   },
   {
+    name: 'Tour',
+    package: 'components',
+    group: 'Components',
+    what: 'A guided walk through a screen that dims everything but one element and explains it in a card.',
+    page: '/components/tour'
+  },
+  {
     name: 'Tree',
     package: 'components',
     group: 'Components',
@@ -1386,11 +1307,32 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/tree'
   },
   {
+    name: 'UnitField',
+    package: 'components',
+    group: 'Components',
+    what: 'A number with a unit, typed, stepped or scrubbed, with a mixed state for a selection whose values differ.',
+    page: '/components/inspector'
+  },
+  {
     name: 'Video',
     package: 'components',
     group: 'Components',
     what: 'A video surface with controls, drawn into the canvas like anything else.',
     page: '/components/video'
+  },
+  {
+    name: 'VideoPlayer',
+    package: 'components',
+    group: 'Components',
+    what: 'A clip someone chooses to watch, with a transport that stays up and captions under the picture.',
+    page: '/components/video-player'
+  },
+  {
+    name: 'Viewport',
+    package: 'components',
+    group: 'Components',
+    what: 'Pans and zooms a surface larger than its box, while what is on it stays pressable.',
+    page: '/components/viewport'
   },
 
   // Testing
@@ -1399,13 +1341,6 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'testing',
     group: 'Testing',
     what: 'Renders a tree in node, with a canvas double, and returns queries over it.',
-    page: '/guide/testing'
-  },
-  {
-    name: 'Rendered',
-    package: 'testing',
-    group: 'Testing',
-    what: 'What `renderTest` returns: the queries, the root, and the frame control.',
     page: '/guide/testing'
   },
 
@@ -1443,7 +1378,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'devtools',
     group: 'Devtools',
     what: 'Shows an error from the worker over the canvas, with its stack.',
-    page: '/structure/errors-and-the-overlay'
+    page: '/tooling/devtools'
   },
   {
     name: 'connectDevtools',

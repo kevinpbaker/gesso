@@ -123,6 +123,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "ComponentContextExample": {
+    "idle": 0,
+    "hover": 1,
+    "tab": 1,
+    "arrows": 46,
+    "wheel": 3
+  },
   "ContextMenusExample": {
     "idle": 0,
     "hover": 0,
@@ -164,6 +171,13 @@
     "hover": 0,
     "tab": 0,
     "arrows": 2,
+    "wheel": 0
+  },
+  "DesktopAppearanceExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
     "wheel": 0
   },
   "DesktopWindowsExample": "not mounted alone: ReferenceError: tokens is not defined",
@@ -538,6 +552,14 @@
     "arrows": 0,
     "wheel": 0
   },
+  "PrototypeStateExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "type": 0,
+    "wheel": 0
+  },
   "PulseExample": {
     "idle": 0,
     "hover": 0,
@@ -590,6 +612,7 @@
     "wheel": 0
   },
   "RecipeSignInExample": "not mounted alone: SyntaxError: missing ) after argument list",
+  "RecipeSignInTokensExample": "not mounted alone: Error: Channel 'session' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
   "RecipeTableExample": {
     "idle": 0,
     "hover": 2,
@@ -635,12 +658,27 @@
     "arrows": 0,
     "wheel": 0
   },
+  "RichTextMarkdownExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "type": 0,
+    "wheel": 0
+  },
   "RichTextMentionsExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,
     "arrows": 0,
     "type": 0,
+    "wheel": 0
+  },
+  "RichTextViewExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
     "wheel": 0
   },
   "RightToLeftExample": {
@@ -827,6 +865,20 @@
     "type": 0,
     "wheel": 0
   },
+  "TextLanguageExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "TextSizeExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "ThemesExample": {
     "idle": 0,
     "hover": 0,
@@ -891,6 +943,13 @@
     "wheel": 0
   },
   "UndoExample": "not mounted alone: Error: Service 'UndoStack' is not registered. Registered services: AgentActivityService, AnimationService, AudioService, BackgroundWorkService, EditingService, FindService, FocusService, FontService, FrameService, InspectionService, IslandService, MediaService, OverlayService, RouterService, ScrollService, ShellService, TextService.",
+  "UptimeGridExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "UsingComponentsExample": {
     "idle": 0,
     "hover": 0,
