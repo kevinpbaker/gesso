@@ -21,7 +21,8 @@ import {
   type UiElement,
   type UiSourceLocation,
   isComponentLikeElement,
-  isObservable
+  isObservable,
+  isUiElement
 } from './UiElement';
 import type { UiNodeRef } from './UiElementProps';
 import type { UiProps } from './UiProps';
@@ -42,6 +43,7 @@ import {
 import { NodeTransitions } from '../graph/UiPropertyTransitions';
 import { slowTaskWatching } from '../scheduler/SlowTaskWatch';
 import { UiStaging } from './UiStaging';
+import { isPageScrollable, noteImplicitNode, pageScrollElement, pageScrollIsDefault } from './UiPageScroll';
 
 /**
  * Property reserved for reconciliation identity.
@@ -273,6 +275,8 @@ export class UiGraphBuilder {
    * four that scrolled in cost a 165 Hz frame its budget.
    */
   private readonly reconciledFrom = new WeakMap<UiNode, UiElement | ComponentLikeElement>();
+  /** Each page-scrollable element as it was last built, and whether it was page scrolled. */
+  private readonly pageScrolledElements = new WeakMap<UiElement, { on: boolean; element: UiElement }>();
   /** Component mounts inside `staged` nodes put off to a later task. */
   private readonly staging: UiStaging;
   private readonly modifiers = new Map<UiNode, UiModifierSet>();
@@ -427,7 +431,8 @@ export class UiGraphBuilder {
     let changed = false;
     let cursor: UiNode | null = parent.firstChild;
 
-    for (const [index, definition] of definitions.entries()) {
+    for (const [index, written] of definitions.entries()) {
+      const definition = isUiElement(written) && isPageScrollable(written) ? this.pageScrolled(written) : written;
       if (isObservable(definition)) {
         const fragment = this.reconcileObservableChild(parent, index, definition, matched, cursor);
         if (fragment !== undefined) {
@@ -815,9 +820,46 @@ export class UiGraphBuilder {
    * responsible for removing any stale node that already holds
    * the id.
    */
+  /**
+   * A page-scrollable view as it is built: page scrolled or not, by its
+   * own `pageScroll`, else the nearest `pageScrollDefault` above it, else
+   * `pageScrollByDefault`. Kept per element, so an element built again
+   * unchanged is the same element and is not reconciled again.
+   */
+  private pageScrolled(element: UiElement): UiElement {
+    const own = (element.props as { pageScroll?: boolean }).pageScroll;
+    const on = own ?? this.pageScrollDefaultAbove() ?? pageScrollIsDefault();
+    const kept = this.pageScrolledElements.get(element);
+    if (kept !== undefined && kept.on === on) {
+      return kept.element;
+    }
+    const built = pageScrollElement(element, on);
+    this.pageScrolledElements.set(element, { on, element: built });
+    return built;
+  }
+
+  /** The nearest `pageScrollDefault` above what is being built: through the nodes being built, then up the graph. */
+  private pageScrollDefaultAbove(): boolean | undefined {
+    const lineage = this.staging.lineage;
+    for (let at = lineage.length - 1; at >= 0; at--) {
+      const said = lineage[at]!.properties.get('pageScrollDefault');
+      if (typeof said === 'boolean') {
+        return said;
+      }
+    }
+    for (let at = lineage[0]?.parent ?? null; at !== null; at = at.parent) {
+      const said = at.properties.get('pageScrollDefault');
+      if (typeof said === 'boolean') {
+        return said;
+      }
+    }
+    return undefined;
+  }
+
   private createNode(parent: UiNode, definition: UiElement, index: number): UiNode {
     const id = this.createNodeId(parent, definition, index);
     const node = this.graph.createNode(id, definition.type);
+    noteImplicitNode(node, definition);
     try {
       this.reconcileProps(node, definition.props, parent, definition.source);
       this.reconcileChildren(node, definition.children);

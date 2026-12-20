@@ -1,5 +1,6 @@
 import { Box, Column, EditableText, Grid, Row, ScrollView, Text } from '../composition/UiComponents';
 import type { UiElement } from '../composition/UiElement';
+import { shownChildren } from '../composition/UiPageScroll';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
 import { DirtyFlags } from '../graph/DirtyFlags';
 import { UiGraph } from '../graph/UiGraph';
@@ -122,9 +123,9 @@ export function runTree(tree: Tree, edits: readonly Edit[], prepare: (engine: La
       graph.markDirty(root, DirtyFlags.Layout);
     } else {
       let at: UiNode = root;
+      // By the children as written: a page-scrolled view's are in the box the builder put them in.
       for (const index of edit.path) {
-        at = at.firstChild!;
-        for (let i = 0; i < index; i++) at = at.nextSibling!;
+        at = shownChildren(at)[index]!;
       }
       graph.updateProperty(at.id, edit.property, valueOf(edit.value), DirtyFlags.Layout | DirtyFlags.Content);
     }

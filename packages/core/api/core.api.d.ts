@@ -1553,6 +1553,7 @@ declare const UiProperties: {
   readonly surfaceContent: UiPropertyDefinition<boolean>;
   readonly surfaceLive: UiPropertyDefinition<boolean>;
   readonly pageMotion: UiPropertyDefinition<boolean>;
+  readonly pageScrollDefault: UiPropertyDefinition<boolean>;
   readonly staged: UiPropertyDefinition<boolean>;
   readonly surfaceHover: UiPropertyDefinition<UiSurfaceHover | undefined>;
   readonly surfaceHoverOverlay: UiPropertyDefinition<boolean>;
@@ -1643,7 +1644,7 @@ type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'min
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
 type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'placementFallbacks' | 'anchorOffset' | 'anchorWidth'>;
-type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'pageMotion' | 'staged' | 'surfaceHover' | 'surfaceHoverOverlay'>;
+type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'pageMotion' | 'pageScrollDefault' | 'staged' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'textShadows' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'inert' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
 type SemanticsProps = PropsOf<'role' | 'label' | 'description' | 'live' | 'states' | 'valueNow' | 'valueMin' | 'valueMax' | 'valueText' | 'posInSet' | 'setSize' | 'level' | 'rowIndex' | 'columnIndex' | 'rowCount' | 'columnCount' | 'activeDescendant' | 'controls' | 'autocomplete' | 'orientation' | 'agentConfirm'>;
@@ -1687,6 +1688,7 @@ declare class UiGraphBuilder {
   private readonly graph;
   private readonly refs;
   private readonly reconciledFrom;
+  private readonly pageScrolledElements;
   private readonly staging;
   private readonly modifiers;
   private nextChildrenBindingId;
@@ -1717,6 +1719,8 @@ declare class UiGraphBuilder {
   private removeSubtree;
   private reconcileRef;
   private matchNode;
+  private pageScrolled;
+  private pageScrollDefaultAbove;
   private createNode;
   private inOrder;
   private moveBefore;
@@ -1883,6 +1887,10 @@ declare function Column(...children: UiChild[]): UiElement;
 declare function Column(props: ColumnProps, ...children: UiChild[]): UiElement;
 declare function ScrollView(props?: ScrollViewProps, ...children: UiChild[]): UiElement;
 declare function pageScrollByDefault(on: boolean): void;
+declare function pageScrollIsDefault(): boolean;
+declare function isImplicitNode(node: UiNode): boolean;
+declare function shownParent(node: UiNode): UiNode | null;
+declare function shownChildren(node: UiNode): UiNode[];
 declare const STAGED_BUILD_MS = 8;
 declare function stagedBuildsPending(): number;
 type LazyListProps = ScrollViewProps & Omit<LazyListOptions, 'key'> & {
@@ -5341,6 +5349,7 @@ export {
   isContextMenuKey,
   isEditableNode,
   isImeKey,
+  isImplicitNode,
   isLayoutProtocol,
   isMotionKeyframes,
   isMotionRest,
@@ -5467,6 +5476,7 @@ export {
   onSlowTask,
   overrideSources,
   pageScrollByDefault,
+  pageScrollIsDefault,
   Paint,
   PaintBoxShadow,
   PaintElementProps,
@@ -5633,6 +5643,8 @@ export {
   shortcuts,
   ShortcutsOptions,
   ShownAsKey,
+  shownChildren,
+  shownParent,
   sizeContainer,
   SizeContainerArgs,
   sizeGridTracks,
@@ -6509,6 +6521,7 @@ import {
   isContextMenuKey,
   isEditableNode,
   isImeKey,
+  isImplicitNode,
   isLayoutProtocol,
   isMotionKeyframes,
   isMotionRest,
@@ -6635,6 +6648,7 @@ import {
   onSlowTask,
   overrideSources,
   pageScrollByDefault,
+  pageScrollIsDefault,
   Paint,
   PaintBoxShadow,
   PaintElementProps,
@@ -6801,6 +6815,8 @@ import {
   shortcuts,
   ShortcutsOptions,
   ShownAsKey,
+  shownChildren,
+  shownParent,
   sizeContainer,
   SizeContainerArgs,
   sizeGridTracks,
@@ -7345,6 +7361,7 @@ export {
   isEditableNode,
   isFrLength,
   isImeKey,
+  isImplicitNode,
   isLayoutProtocol,
   isMinMaxTrack,
   isMotionKeyframes,
@@ -7465,6 +7482,7 @@ export {
   onSlowTask,
   overrideSources,
   pageScrollByDefault,
+  pageScrollIsDefault,
   Paint,
   paintKey,
   PaintPictureCache,
@@ -7592,6 +7610,8 @@ export {
   shortcutKeyCaps,
   shortcuts,
   ShownAsKey,
+  shownChildren,
+  shownParent,
   sizeContainer,
   sizeGridTracks,
   slideDown,

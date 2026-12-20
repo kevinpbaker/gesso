@@ -492,6 +492,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     group: 'Paint',
     note: "False keeps this node's motion, and the motion of everything in it, on the render worker, where by default the page plays it on its own frame."
   },
+  pageScrollDefault: {
+    group: 'Paint',
+    note: 'False keeps the scroll views built under this node scrolled by the render worker, unless one sets `pageScroll` itself or a nearer node says otherwise. Unset, `pageScrollByDefault` decides (on).'
+  },
   staged: {
     group: 'Paint',
     note: 'True builds a large subtree over several tasks, 8 ms at a time, and draws none of it until all of it is built. Lazy list items and `EmbeddedScreen` are staged.'

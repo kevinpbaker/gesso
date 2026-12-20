@@ -127,8 +127,8 @@
     "idle": 0,
     "hover": 1,
     "tab": 1,
-    "arrows": 46,
-    "wheel": 3
+    "arrows": 1,
+    "wheel": 0
   },
   "ContextMenusExample": {
     "idle": 0,
@@ -266,8 +266,8 @@
     "idle": 0,
     "hover": 1,
     "tab": 1,
-    "arrows": 46,
-    "wheel": 3
+    "arrows": 1,
+    "wheel": 0
   },
   "GridExample": {
     "idle": 0,
@@ -315,8 +315,8 @@
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 46,
-    "wheel": 16
+    "arrows": 1,
+    "wheel": 0
   },
   "InspectorExample": {
     "idle": 0,
@@ -329,8 +329,8 @@
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 46,
-    "wheel": 6
+    "arrows": 1,
+    "wheel": 0
   },
   "IslandsExample": {
     "idle": 0,
@@ -529,7 +529,7 @@
     "hover": 1,
     "tab": 1,
     "arrows": 0,
-    "wheel": 6
+    "wheel": 0
   },
   "PositionExample": {
     "idle": 0,
@@ -735,8 +735,8 @@
     "idle": 0,
     "hover": 1,
     "tab": 1,
-    "arrows": 46,
-    "wheel": 15
+    "arrows": 1,
+    "wheel": 0
   },
   "SegmentedControlExample": {
     "idle": 0,

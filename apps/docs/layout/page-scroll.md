@@ -4,15 +4,15 @@ description: Make a long list scroll on the page's own frame, so a busy render w
 
 # Scrolling on the page
 
-A scroll view is scrolled by the render worker: each wheel step is laid out and drawn there, and a frame the worker is late with is a frame the list stands still. Give the view `pageScroll` and the page scrolls it instead, on every frame the display draws, while the worker paints the rows ahead of where it is going.
+A scroll view that the render worker scrolls lays out and draws each wheel step there, and a frame the worker is late with is a frame the list stands still. So by default the page scrolls every `ScrollView` instead, on every frame the display draws, while the worker paints the rows ahead of where it is going. `pageScroll={false}` keeps one view in the worker.
 
 <LiveExample id="pagescroll" height="360" />
 
 <<< @/src/examples/PageScrollExample.tsx#pagescroll
 
-## When to use it
+## What it changes
 
-Use it on a long list whose rows cost something to draw, such as pictures, charts or rich text, where a trackpad's scroll should feel as it does in any other app. A short list, or one whose rows are plain text, gains nothing: the worker keeps up with it already.
+It matters most on a long list whose rows cost something to draw, such as pictures, charts or rich text, where a trackpad's scroll should feel as it does in any other app.
 
 `pageScroll` changes who moves the content, not what the list is. Its offset, `scrollY`, `scrollIntoView`, `scrollPosition`, keyboard scrolling, hit tests and what a screen reader reads all work as they do without it. They follow the page a frame behind, which is what an offset read after a scroll was before.
 
@@ -26,6 +26,8 @@ The view becomes a surface (the `surface` property): the page draws its backgrou
 - **The scrollbar** is drawn by the page, so it moves on the frame the content does.
 
 Its children are put in a column (a row, for a view that scrolls sideways) that is the surface's content, and that box takes the view's `direction`, gaps, `x` and `y` alignment and padding. Write the view as you would without it.
+
+That box is the builder's, not yours, so the tree is shown without it. In the devtools tree, `InspectionService.nodesAt` and the nodes under the pointer, the view's children are directly under the view. Code that walks the nodes itself, with `firstChild`, `nextSibling` and `parent`, finds the box there. Use `shownChildren(node)` and `shownParent(node)` from gesso-core to walk as the tree is shown, or `isImplicitNode(node)` to pass over the box.
 
 The page draws the view where the worker would: over what is painted before it and under what is painted after it, and inside every box that clips it, rounded corners included.
 
@@ -41,19 +43,25 @@ A nested view or listener under `pointerEvents="none"` does not count, because n
 
 Once the cause is gone, the page scrolls the view again. Nothing changes for the app either way.
 
-## Making it the default
+## Turning it off
 
-Call `pageScrollByDefault(true)` in the render worker, before the first view is built, and every scroll view after it is a `pageScroll` view. Give one `pageScroll={false}` to keep it in the worker. It applies to every view built in that worker, so an app that loads code it does not own into the worker (a design tool's user projects, say) gives its own views `pageScroll` instead.
+The builder decides each view as it builds it, from the first of these that says anything:
 
-```ts
-import { pageScrollByDefault } from 'gesso-core';
-import { createComponent, renderRoot } from 'gesso-framework';
+1. the view's own `pageScroll`;
+2. the nearest ancestor with `pageScrollDefault`;
+3. `pageScrollByDefault`, which is on unless the render worker turns it off.
 
-import { App } from './App';
+`pageScrollDefault={false}` on a box keeps every view under it in the worker, except one with `pageScroll` of its own or under a nearer `pageScrollDefault`. Use it for a part of the app whose own code walks the views' children itself and is not ready for the box.
 
-pageScrollByDefault(true);
-renderRoot(createComponent(App, {}));
+```tsx
+<column pageScrollDefault={false}>
+  <Legacy />
+</column>
 ```
+
+A view keeps how it scrolls from when it was built: a `pageScrollDefault` changed later applies to the views built after it.
+
+`LazyColumn`, `LazyRow`, `LazyGrid` and `VirtualSheet` scroll in the worker whatever these say. They place their rows themselves.
 
 ## Where it works
 

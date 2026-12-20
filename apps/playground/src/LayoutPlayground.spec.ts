@@ -41,7 +41,8 @@ describe('LayoutPlayground integration', () => {
   describe('composition', () => {
     it('creates the expected graph from the definition', () => {
       const h = createHarness();
-      expect(h.playground.graph.size).toBe(150);
+      // One more than it writes: the box that holds a page-scrolled view's children.
+      expect(h.playground.graph.size).toBe(150 + 1);
       expect(h.playground.graph.requireNode('root:0').type).toBe('column');
       expect(h.playground.graph.requireNode('root:0:0').type).toBe('text');
       expect(h.playground.graph.requireNode('root:0:1').type).toBe('row');
@@ -320,7 +321,7 @@ describe('LayoutPlayground integration', () => {
       h.playground.rebuild(createDefinition(h.state));
       tick(h);
       const buildMs = performance.now() - start;
-      expect(h.playground.graph.size).toBe(1251);
+      expect(h.playground.graph.size).toBe(1251 + 1);
       expect(h.playground.createdFor('root:0:5:0')).toBe(1);
       expect(buildMs).toBeGreaterThanOrEqual(0);
     });

@@ -413,7 +413,9 @@ describe('what a scrolled frame reports to the mirror', () => {
     for (let i = 0; i < ROWS; i++) {
       rows.push(Box({ height: ROW_HEIGHT }, Text({ text: `Row number ${i}` })));
     }
-    return ScrollView({ width: 300, height: 100 }, ...rows);
+    // Scrolled by the render worker, whose every scrolled frame is the cost
+    // measured here. A page-scrolled one's boxes are swept once it settles.
+    return ScrollView({ width: 300, height: 100, pageScroll: false }, ...rows);
   }
 
   it('reports the rows on screen, not every row in the list', () => {

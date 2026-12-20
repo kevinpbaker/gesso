@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BehaviorSubject } from 'rxjs';
 
-import { Box, Button, Column, ScrollView, Text, type UiChild, type UiNode, autoFocus } from 'gesso-core';
+import { Box, Button, Column, ScrollView, Text, type UiChild, type UiNode, autoFocus, shownChildren } from 'gesso-core';
 import { mountRuntime } from './RuntimeTestUtils';
 import { FocusService } from './FocusService';
 
@@ -133,7 +133,7 @@ describe('autoFocus', () => {
       );
       const scroller = mounted.runtime.debugRoot().lastChild as UiNode;
       const scrollY = (): number => mounted.runtime.explain(scroller).scroll!.scrollY;
-      return { mounted, scrollY, region: scroller.firstChild!.firstChild! };
+      return { mounted, scrollY, region: shownChildren(scroller)[0]!.firstChild! };
     }
 
     it('reveals the node it focuses, as focus from code does', () => {

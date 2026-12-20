@@ -1981,6 +1981,20 @@ export const UiProperties = {
   }),
 
   /**
+   * Whether the scroll views under this node are scrolled by the page,
+   * unless one says otherwise with its own `pageScroll` or a nearer
+   * node does. Unset, `pageScrollByDefault` decides (on). Read as each
+   * view is built: a view already built keeps how it scrolls. Lazy
+   * lists and sheets scroll in the render worker whatever it says.
+   */
+  pageScrollDefault: defineProperty<boolean>({
+    name: 'pageScrollDefault',
+    defaultValue: true,
+    inherited: false,
+    affects: DirtyFlags.None
+  }),
+
+  /**
    * True lets what this node holds be built over several tasks when it
    * is large, and draws none of it until all of it is built. A component
    * that mounts in it after the task has built for 8 ms

@@ -149,7 +149,9 @@ import {
   type ScrollAnchor,
   writeOverrideProperty,
   clearOverrideProperty,
-  mediaLoadingNodes
+  mediaLoadingNodes,
+  isImplicitNode,
+  shownChildren
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { ScrollSurfaces } from '../surfaces/ScrollSurfaces';
@@ -1231,7 +1233,8 @@ export class GessoRuntime {
     this.buildRoot(options.root);
     this.input = this.createInput();
     this.services.get(InspectionService).attach({
-      nodesAt: (x, y, options) => this.hitTester.hitStack(x, y, options),
+      // A page scroll's content box is the builder's, not the application's: hits go past it, as in the tree.
+      nodesAt: (x, y, options) => this.hitTester.hitStack(x, y, options).filter(each => !isImplicitNode(each)),
       inspect: node => this.inspectNode(node),
       explain: node => this.engine.explain(node),
       box: node => {
@@ -1810,17 +1813,16 @@ export class GessoRuntime {
    * The runtime's own layout root and the overlay layer beside the app
    * root are left out: neither is something the application wrote,
    * and the layout root is exactly the node `beneathAtPointer` also
-   * hides for being nobody's intent.
+   * hides for being nobody's intent. So is a page scroll's content box,
+   * which the builder made (`isImplicitNode`).
    */
   snapshotTree(): UiTreeSnapshot {
     const root = this.debugRoot();
     let count = 0;
     const visit = (node: UiNode): UiTreeNode => {
       count++;
-      const children: UiTreeNode[] = [];
-      for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-        children.push(visit(child));
-      }
+      // A page scroll's content box is left out, its children listed under the view, as they were written.
+      const children = shownChildren(node).map(visit);
       const host = this.resolver.hostFor(node.id);
       const text = treeText(node.getProperty('text'));
       // Counted per node and added up by the panel towards the nearest
@@ -2786,7 +2788,7 @@ export class GessoRuntime {
     // and never what a person meant to press.
     return stack
       .slice(index + 1)
-      .filter(under => under !== this.root)
+      .filter(under => under !== this.root && !isImplicitNode(under))
       .map(under => {
         const owners = this.ownersOf(under);
         return {

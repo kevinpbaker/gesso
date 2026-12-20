@@ -1,7 +1,19 @@
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { Box, Column, pageScrollByDefault, ScrollView, surfaceIdOf, type UiNode } from 'gesso-core';
+import {
+  Box,
+  Column,
+  isImplicitNode,
+  pageScrollByDefault,
+  ScrollView,
+  shownChildren,
+  shownParent,
+  surfaceIdOf,
+  UiNodeType,
+  type UiNode
+} from 'gesso-core';
+import { InspectionService } from '../app/InspectionService';
 
 import { mountRuntime, type MountedRuntime } from '../app/RuntimeTestUtils';
 import type { SurfaceCommand } from './SurfaceProtocol';
@@ -273,7 +285,7 @@ describe('pageScroll where the page cannot scroll it', () => {
 });
 
 describe('pageScroll along a row, and by default', () => {
-  afterEach(() => pageScrollByDefault(false));
+  afterEach(() => pageScrollByDefault(true));
 
   it('scrolls a row sideways as far as its content goes', () => {
     commands.length = 0;
@@ -294,12 +306,94 @@ describe('pageScroll along a row, and by default', () => {
     });
   });
 
-  it('makes every scroll view after it page-scrolled, but one that says no', () => {
-    pageScrollByDefault(true);
-    const on = ScrollView({ width: 400, height: 300 }, Box({ width: 400, height: 1000 }));
-    const off = ScrollView({ width: 400, height: 300, pageScroll: false }, Box({ width: 400, height: 1000 }));
-    expect(on.props['surface']).toBe(true);
-    expect(off.props['surface']).toBeUndefined();
-    expect('pageScroll' in off.props).toBe(false);
+  /** The scroll views of a mounted tree, in document order, as built. */
+  function scrollViews(mounted: MountedRuntime): UiNode[] {
+    const found: UiNode[] = [];
+    const visit = (node: UiNode): void => {
+      if (node.type === UiNodeType.ScrollView) {
+        found.push(node);
+      }
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+        visit(child);
+      }
+    };
+    visit(mounted.runtime.debugRoot());
+    return found;
+  }
+
+  const paged = (view: UiNode): boolean => view.properties.get('surface') === true;
+
+  it('page-scrolls every scroll view by default, but one that says no', () => {
+    const mounted = mountRuntime(
+      Column(
+        {},
+        ScrollView({ width: 400, height: 300 }, Box({ width: 400, height: 1000 })),
+        ScrollView({ width: 400, height: 300, pageScroll: false }, Box({ width: 400, height: 1000 }))
+      )
+    );
+    expect(scrollViews(mounted).map(paged)).toEqual([true, false]);
+  });
+
+  it('page-scrolls none under a pageScrollDefault of false, unless one, or a nearer default, says so', () => {
+    const mounted = mountRuntime(
+      Column(
+        { pageScrollDefault: false },
+        ScrollView({ width: 400, height: 300 }, Box({ height: 1000 })),
+        ScrollView({ width: 400, height: 300, pageScroll: true }, Box({ height: 1000 })),
+        Column({ pageScrollDefault: true }, ScrollView({ width: 400, height: 300 }, Box({ height: 1000 })))
+      )
+    );
+    expect(scrollViews(mounted).map(paged)).toEqual([false, true, true]);
+  });
+
+  it('page-scrolls none, with pageScrollByDefault off, that says nothing', () => {
+    pageScrollByDefault(false);
+    const mounted = mountRuntime(
+      Column(
+        {},
+        ScrollView({ width: 400, height: 300 }, Box({ height: 1000 })),
+        Column({ pageScrollDefault: true }, ScrollView({ width: 400, height: 300 }, Box({ height: 1000 })))
+      )
+    );
+    expect(scrollViews(mounted).map(paged)).toEqual([false, true]);
+  });
+
+  it('decides a view a component builds later by the default above the component', () => {
+    const shown = new BehaviorSubject(false);
+    const Late = () =>
+      shown.pipe(map(on => (on ? [ScrollView({ width: 400, height: 300 }, Box({ height: 1000 }))] : [])));
+    const mounted = mountRuntime(Column({ pageScrollDefault: false }, Column({}, Late())));
+    shown.next(true);
+    mounted.frame();
+    expect(scrollViews(mounted).map(paged)).toEqual([false]);
+  });
+
+  it("leaves out the box that holds a view's children, wherever the tree is shown", () => {
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        ScrollView({ width: 400, height: 300 }, Box({ width: 400, height: 1000, label: 'tall' }))
+      )
+    );
+    mounted.frame();
+    const [view] = scrollViews(mounted);
+    const box = view!.firstChild!;
+    const tall = box.firstChild!;
+    expect(isImplicitNode(box)).toBe(true);
+    expect(shownChildren(view!)).toEqual([tall]);
+    expect(shownParent(tall)).toBe(view);
+
+    const inspection = mounted.runtime.services.get(InspectionService);
+    const hits = inspection.nodesAt(10, 10);
+    expect(hits).toContain(tall);
+    expect(hits).not.toContain(box);
+
+    const listed = (node: { id: string; children: readonly unknown[] }): string[] => [
+      node.id,
+      ...(node.children as { id: string; children: readonly unknown[] }[]).flatMap(listed)
+    ];
+    const ids = listed(mounted.runtime.snapshotTree().root);
+    expect(ids).toContain(tall.id);
+    expect(ids).not.toContain(box.id);
   });
 });

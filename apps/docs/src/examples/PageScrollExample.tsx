@@ -8,14 +8,13 @@ const ORDERS = [...juniper.orders].reverse();
 
 // #region pagescroll
 /**
- * The order history, scrolled by the page. A trackpad moves it on every
+ * The order history, scrolled by the page, as every scroll view is. A trackpad moves it on every
  * frame the display draws, even while the render worker is busy, and
  * its offset, hit tests and scrollbar follow as they do in any list.
  */
 export function OrderHistory(): UiChild {
   return (
     <scrollview
-      pageScroll
       width={percent(100)}
       height={320}
       gap={2}

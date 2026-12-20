@@ -1,6 +1,7 @@
 import { UiNodeType } from '../graph/UiNodeType';
 import { BUTTON_INTERACTION } from '../modifiers/interaction';
 import { createElement } from './UiFactory';
+import { pageScrollable } from './UiPageScroll';
 import {
   type UiChild,
   type UiElement,
@@ -151,77 +152,22 @@ export function Column(first: ColumnProps | UiChild = {}, ...rest: UiChild[]): U
 /**
  * Creates a ScrollView element.
  *
- * With \`pageScroll\`, the page scrolls it, on its own frame, rather than
- * the render worker: a trackpad's scroll moves on every frame the display
- * shows, whatever the worker is doing. The view becomes a \`surface\` (an
- * id of its own unless it names one) and its children are put in a column
- * that is its \`surfaceContent\`, which takes the view's direction, gaps,
- * alignment and padding. Its offset, \`scrollIntoView\`, \`scrollPosition\`
- * and hit tests work as they do without it. See \`surfaces/ScrollSurfaces\`
- * in gesso-framework for what it asks of the content.
+ * The page scrolls it, on its own frame, rather than the render worker:
+ * a trackpad's scroll moves on every frame the display shows, whatever
+ * the worker is doing. Its `pageScroll` turns that off or on for this
+ * view, `pageScrollDefault` on an ancestor for every view under it, and
+ * `pageScrollByDefault` for every view that says nothing. The builder
+ * makes the view a `surface` (an id of its own unless it names one)
+ * and puts its children in a box that is its `surfaceContent`, which
+ * takes the view's direction, gaps, alignment and padding. Its offset,
+ * `scrollIntoView`, `scrollPosition` and hit tests work as they do
+ * without it, and every walk that shows the tree skips the box
+ * (`UiPageScroll`). See `surfaces/ScrollSurfaces` in gesso-framework
+ * for what it asks of the content.
  */
 export function ScrollView(props: ScrollViewProps = {}, ...children: UiChild[]): UiElement {
-  if (!(props.pageScroll ?? pageScrollDefault)) {
-    if (props.pageScroll === undefined) {
-      return createElement(UiNodeType.ScrollView, props, children);
-    }
-    const { pageScroll: _off, ...plain } = props;
-    return createElement(UiNodeType.ScrollView, plain as UiProps, children);
-  }
-  const { pageScroll: _on, ...rest } = props;
-  const view: Record<string, unknown> = { surface: true, ...rest };
-  const content: Record<string, unknown> = { surfaceContent: true };
-  for (const name of PAGE_SCROLL_CONTENT_PROPS) {
-    if (name in view) {
-      content[name] = view[name];
-      if (name !== 'direction') {
-        delete view[name];
-      }
-    }
-  }
-  // Its direction stays on the view too, which scrolls along it: the content is as long as its rows that way.
-  const across = typeof view['direction'] === 'string' && /^(row|horizontal)/.test(view['direction']);
-  return createElement(UiNodeType.ScrollView, view as UiProps, [
-    createElement(across ? UiNodeType.Row : UiNodeType.Column, content as UiProps, children)
-  ]);
+  return createElement(UiNodeType.ScrollView, pageScrollable(props as UiProps), children);
 }
-
-let pageScrollDefault = false;
-
-/**
- * Makes \`pageScroll\` the default for every scroll view created after it,
- * or no longer. Call it before the first is built, in the render worker:
- * a view with \`pageScroll={false}\` still scrolls in the worker, and one
- * the page cannot scroll falls back to it on its own (\`ScrollSurfaces\`).
- */
-export function pageScrollByDefault(on: boolean): void {
-  pageScrollDefault = on;
-}
-
-/**
- * What of a \`pageScroll\` view arranges its children, and so goes on the
- * column that holds them: the content's box is at the view's top left, or
- * the page's camera and the view's offset would not be one.
- */
-const PAGE_SCROLL_CONTENT_PROPS = [
-  'direction',
-  'gap',
-  'rowGap',
-  'columnGap',
-  'x',
-  'y',
-  'flexWrap',
-  'alignContent',
-  'padding',
-  'paddingX',
-  'paddingY',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'paddingStart',
-  'paddingEnd'
-] as const;
 
 /**
  * Returns true when a value is a plain props record rather than a child.

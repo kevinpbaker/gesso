@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { Box, Column, EditableText, Grid, Row, ScrollView, Text } from '../composition/UiComponents';
 import type { UiElement } from '../composition/UiElement';
+import { shownChildren } from '../composition/UiPageScroll';
 import { UiGraphBuilder } from '../composition/UiGraphBuilder';
 import { DirtyFlags } from '../graph/DirtyFlags';
 import { UiGraph } from '../graph/UiGraph';
@@ -644,7 +645,7 @@ describe('LayoutEngine invalidation', () => {
         )
       );
       firstFrame(h);
-      const header = h.root.firstChild!.firstChild ?? h.root.firstChild!;
+      const header = shownChildren(h.root)[0]!.firstChild!;
       const before = h.engine.geometryVersion;
 
       // The list scrolls and the header stays at its top: a shift, held

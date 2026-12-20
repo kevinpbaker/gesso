@@ -145,6 +145,11 @@ export class UiStaging {
   }
 
   /** The builder starts reconciling what `parent` holds. */
+  /** The nodes whose children are being built, outermost first: the ancestors of what is built, linked or not. */
+  get lineage(): readonly UiNode[] {
+    return this.building;
+  }
+
   enter(parent: UiNode): void {
     this.building.push(parent);
   }
