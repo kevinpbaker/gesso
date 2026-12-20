@@ -9,6 +9,13 @@ the start of its label, open or closed. This page says how that search
 runs, so you can predict where a letter lands, and when a letter goes
 to the page's shortcuts instead.
 
+<LiveExample id="selecttypeahead" height="420" />
+
+<<< @/src/examples/SelectTypeAheadExample.tsx#type-ahead
+
+Tab onto either select and type; the paragraphs below walk through
+what each letter does to these two lists.
+
 ## The search
 
 Type-ahead follows the WAI-ARIA listbox pattern. Characters typed less
@@ -21,7 +28,7 @@ The search runs from the current option onward and wraps at the end of
 the list. The current option is the highlight while the list is open
 and the value while it is closed. A search one character long starts
 after it, so typing the same letter again walks every option that
-starts with it. Take a list of glazes: Ash white, Celadon, Fog, Moss,
+starts with it. Take the Glaze list above: Ash white, Celadon, Fog, Moss,
 Shino, Speckled oat and Tenmoku. With Shino chosen, `s` moves to
 Speckled oat and `s` again back to Shino. A longer search starts on
 the current option, so with Celadon chosen, `s` lands on Shino and
@@ -32,7 +39,7 @@ opened with nothing chosen counts from before its first option, so `s`
 lands on Shino, as it does while closed.
 
 While a search is under way a space is part of it, so typing
-`tall p` reaches Tall planter past Tall latte mug rather than choosing
+`tall p` into Product reaches Tall planter past Tall latte mug rather than choosing
 Tall latte mug at the space. With no search running, `Space` opens the
 list or chooses, as [the keyboard tables](/components/select#behaviour)
 say. While closed, a space that would make

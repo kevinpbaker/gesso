@@ -737,6 +737,13 @@
     "arrows": 2,
     "wheel": 0
   },
+  "SelectTypeAheadExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 2,
+    "wheel": 0
+  },
   "SelectionExample": {
     "idle": 0,
     "hover": 0,
