@@ -1102,6 +1102,9 @@ export class RenderWorkerApp {
     this.runtime.onEditingState(state => {
       this.host.postMessage({ type: 'editing', state });
     });
+    this.runtime.onSelectionText(text => {
+      this.host.postMessage({ type: 'selectionText', text });
+    });
     if (accessibility) {
       // Subscribing is what turns the geometry sweep on in the
       // runtime, so a shell without a mirror pays nothing for one.

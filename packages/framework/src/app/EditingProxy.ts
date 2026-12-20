@@ -599,6 +599,26 @@ export class EditingProxy {
     };
   }
 
+  /** The static text a drag selected, as the runtime last said; see `setSelectedText`. */
+  private selectedText = '';
+
+  /**
+   * Keeps the text selected on the canvas outside any field.
+   *
+   * A `copy` event, from the Edit menu or the page's own Cmd+C, has to
+   * be answered in the task that fires it. The selection is the
+   * runtime's, possibly a thread away, so the runtime says what it is
+   * as it changes, and `copy` reads it from here.
+   */
+  setSelectedText(text: string): void {
+    this.selectedText = text;
+  }
+
+  /** What a `copy` aimed at the canvas takes; empty when nothing is selected. */
+  get selection(): string {
+    return this.selectedText;
+  }
+
   private readonly onPaste = (event: Event): void => {
     const clipboard = (event as ClipboardEvent).clipboardData;
     event.preventDefault();
@@ -633,6 +653,21 @@ export class EditingProxy {
       this.onPaste(event);
     };
 
+    /**
+     * A copy while the canvas holds focus: the Edit menu, or Cmd+C. The
+     * browser aims it at the selection's node, not the focused one, and
+     * a canvas has no selection, so it arrives at the body; the listener
+     * is the document's and keys on the focus. The browser's own copy
+     * had nothing to take from a canvas, so it did nothing here. Answered
+     * from the text the runtime selected; nothing selected leaves the
+     * event alone.
+     */
+    const onCopy = (event: Event): void => {
+      if (this.doc.activeElement === this.canvas) {
+        answerCopy(event, this.selectedText);
+      }
+    };
+
     const onReposition = (): void => {
       if (this.state !== null) {
         this.position(this.state);
@@ -641,12 +676,30 @@ export class EditingProxy {
     this.view?.addEventListener('scroll', onReposition, { capture: true, passive: true });
     this.view?.addEventListener('resize', onReposition);
     this.canvas.addEventListener('paste', onCanvasPaste);
+    this.doc.addEventListener('copy', onCopy);
     return () => {
       this.canvas.removeEventListener('paste', onCanvasPaste);
+      this.doc.removeEventListener('copy', onCopy);
       this.view?.removeEventListener('scroll', onReposition, { capture: true });
       this.view?.removeEventListener('resize', onReposition);
     };
   }
+}
+
+/**
+ * Puts `text` on a `copy` event's clipboard and takes the event over, so
+ * the browser does not copy its own (empty) selection over it. Returns
+ * whether it did: with no text, or no clipboard data on the event, the
+ * event is left as it came.
+ */
+export function answerCopy(event: Event, text: string): boolean {
+  const clipboard = (event as ClipboardEvent).clipboardData;
+  if (text.length === 0 || clipboard === null || clipboard === undefined) {
+    return false;
+  }
+  clipboard.setData('text/plain', text);
+  event.preventDefault();
+  return true;
 }
 
 /**

@@ -196,6 +196,7 @@ class FakeEvent {
   metaKey = false;
   timeStamp = 0;
   defaultPrevented = false;
+  clipboardData: { getData(type: string): string; setData(type: string, value: string): void } | null = null;
 
   constructor(
     readonly type: string,
@@ -232,6 +233,20 @@ class FakeDocument {
   createTextNode(value: string): FakeText {
     return new FakeText(value);
   }
+  /** The document's own listeners, which a `copy` reaches when nothing is selected. */
+  private readonly events = new FakeElement(this, 'document');
+
+  addEventListener(type: string, listener: (event: FakeEvent) => void): void {
+    this.events.addEventListener(type, listener);
+  }
+
+  removeEventListener(type: string, listener: (event: FakeEvent) => void): void {
+    this.events.removeEventListener(type, listener);
+  }
+
+  dispatch(type: string, init: Partial<FakeEvent> = {}): FakeEvent {
+    return this.events.dispatch(type, init);
+  }
 }
 
 function record(id: string, overrides: Partial<UiSemanticsRecord> = {}): UiSemanticsRecord {
@@ -242,7 +257,10 @@ function update(overrides: Partial<UiSemanticsUpdate> = {}): UiSemanticsUpdate {
   return { patches: [], boxes: [], ...overrides };
 }
 
-function setup(editing: (EditingMirrorTarget & { described: UiSemanticsRecord | null }) | null = null) {
+function setup(
+  editing: (EditingMirrorTarget & { described: UiSemanticsRecord | null }) | null = null,
+  selectedText?: () => string
+) {
   const doc = new FakeDocument();
   const canvas = doc.createElement('canvas');
   doc.body.appendChild(canvas);
@@ -252,7 +270,8 @@ function setup(editing: (EditingMirrorTarget & { described: UiSemanticsRecord | 
   const sink: SemanticsMirrorSink = {
     action: action => void actions.push(action),
     keyDown: event => void keys.push(`down:${event.key}`),
-    keyUp: event => void keys.push(`up:${event.key}`)
+    keyUp: event => void keys.push(`up:${event.key}`),
+    ...(selectedText === undefined ? {} : { selectedText })
   };
   const mirror = new SemanticsMirror(
     canvas as unknown as HTMLCanvasElement,
@@ -591,6 +610,36 @@ describe('SemanticsMirror', () => {
 
     expect(elementFor('n1').dispatch('contextmenu', { timeStamp: 5000 }).defaultPrevented).toBe(true);
     expect(actions).toEqual([{ id: 'n1', action: 'showMenu' }]);
+  });
+
+  /**
+   * A mirrored element holds the page's focus under a screen reader, and
+   * a copy then lands on it and not on the canvas. It is answered with
+   * the text selected on the canvas, as a copy on the canvas is.
+   */
+  it('answers a copy on a mirrored element with the canvas selection, and leaves an empty one alone', () => {
+    let selected = 'Subject line';
+    const { doc, elementFor, apply } = setup(null, () => selected);
+    apply({ patches: [{ op: 'add', node: record('n1', { role: 'button', label: 'Save' }) }] });
+    const written: [string, string][] = [];
+    const clipboardData = {
+      getData: () => '',
+      setData: (type: string, value: string) => void written.push([type, value])
+    };
+
+    // The browser aims it at the body, not the focused element.
+    elementFor('n1').focus();
+    expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(true);
+    expect(written).toEqual([['text/plain', 'Subject line']]);
+
+    selected = '';
+    expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(false);
+    expect(written).toHaveLength(1);
+
+    // Focus on the canvas is the editing proxy's to answer.
+    selected = 'Subject line';
+    doc.activeElement = doc.body;
+    expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(false);
   });
 
   /**

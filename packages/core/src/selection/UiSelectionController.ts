@@ -97,6 +97,8 @@ export class UiSelectionController {
   private anchor: TextPoint | null = null;
   private focus: TextPoint | null = null;
   private dragging = false;
+  /** See `revision`. */
+  private changes = 0;
   /** Document order for the drag in progress; rebuilt on each press. */
   private order: UiNode[] = [];
   /** The nodes currently carrying a range, so they can be cleared. */
@@ -118,6 +120,15 @@ export class UiSelectionController {
   /** Whether anything is selected. */
   get hasSelection(): boolean {
     return this.painted.length > 0;
+  }
+
+  /**
+   * Counts every change to the selected ranges. A shell that mirrors the
+   * selected text compares it to see whether the text moved, instead of
+   * building the string each frame.
+   */
+  get revision(): number {
+    return this.changes;
   }
 
   /**
@@ -378,6 +389,7 @@ export class UiSelectionController {
       }
     }
     this.painted = [];
+    this.changes++;
   }
 
   /**
@@ -479,6 +491,7 @@ export class UiSelectionController {
     const last = Math.max(anchorIndex, focusIndex);
 
     const next: UiNode[] = [];
+    let changed = false;
     for (let i = first; i <= last; i++) {
       const node = this.order[i];
       // `sourceEnd`, not the drawn end: a node the range runs through,
@@ -492,15 +505,20 @@ export class UiSelectionController {
       }
       if (setSelectionRange(node, start, stop)) {
         this.host.markDirty(node, DirtyFlags.Paint);
+        changed = true;
       }
       next.push(node);
     }
     for (const node of this.painted) {
       if (!next.includes(node) && clearSelectionRange(node)) {
         this.host.markDirty(node, DirtyFlags.Paint);
+        changed = true;
       }
     }
     this.painted = next;
+    if (changed) {
+      this.changes++;
+    }
   }
 
   /**

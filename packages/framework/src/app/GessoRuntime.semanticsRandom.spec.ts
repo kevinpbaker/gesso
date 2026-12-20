@@ -127,7 +127,12 @@ class PageElement {
  * id and attributes, and its words and elements in the order they are read.
  */
 function page() {
-  const doc: Record<string, unknown> = { defaultView: { addEventListener() {}, removeEventListener() {} } };
+  const doc: Record<string, unknown> = {
+    defaultView: { addEventListener() {}, removeEventListener() {} },
+    // The mirror listens for a copy on the document.
+    addEventListener() {},
+    removeEventListener() {}
+  };
   doc['createElement'] = () => new PageElement(doc);
   doc['createTextNode'] = (value: string) => new PageText(value);
   doc['body'] = new PageElement(doc);

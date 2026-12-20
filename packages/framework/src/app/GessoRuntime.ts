@@ -584,6 +584,10 @@ export class GessoRuntime {
   /** The keyboard's scroller, asked ahead of a key whether it would move a pane. */
   private keyScroller: UiKeyboardScroller | null = null;
   private editingListener: ((state: EditingState | null) => void) | null = null;
+  private selectionTextListener: ((text: string) => void) | null = null;
+  /** The text last sent to `selectionTextListener`, and the selection revision it was built from. */
+  private lastSelectionText = '';
+  private lastSelectionRevision = 0;
   /**
    * The selection controller, reachable before `input` is assigned:
    * the graph's node-removed listener is installed in the constructor
@@ -2238,6 +2242,20 @@ export class GessoRuntime {
    */
   onEditingState(listener: ((state: EditingState | null) => void) | null): void {
     this.editingListener = listener;
+  }
+
+  /**
+   * Receives the text a drag over static text has selected, after any
+   * frame that changed it, and an empty string when nothing is selected.
+   *
+   * The browser's `copy` event (the Edit menu, the page's own Cmd+C)
+   * has to be answered on the main thread in the same task, and the
+   * selection lives here. The shell keeps this string for that event.
+   */
+  onSelectionText(listener: ((text: string) => void) | null): void {
+    this.selectionTextListener = listener;
+    this.lastSelectionText = '';
+    this.lastSelectionRevision = 0;
   }
 
   /**
@@ -5247,6 +5265,7 @@ export class GessoRuntime {
     // reported by the time it does. Layout has run, so the caret box
     // it carries is this frame's.
     this.sendEditingState();
+    this.sendSelectionText();
     this.sendIslands();
 
     // What the tree *means* changes far less often than where it sits,
@@ -5554,6 +5573,25 @@ export class GessoRuntime {
     }
     this.lastEditingState = state;
     this.editingListener?.(state);
+  }
+
+  /** Hands the listener the selected static text, when the selection changed. */
+  private sendSelectionText(): void {
+    const selection = this.selectionController;
+    if (
+      this.selectionTextListener === null ||
+      selection === null ||
+      selection.revision === this.lastSelectionRevision
+    ) {
+      return;
+    }
+    this.lastSelectionRevision = selection.revision;
+    const text = selection.selectedText();
+    if (text === this.lastSelectionText) {
+      return;
+    }
+    this.lastSelectionText = text;
+    this.selectionTextListener(text);
   }
 
   /**

@@ -3049,6 +3049,9 @@ declare class EditingProxy {
   private position;
   private mirror;
   private listen;
+  private selectedText;
+  setSelectedText(text: string): void;
+  get selection(): string;
   private readonly onPaste;
   private listenWindow;
 }
@@ -3101,6 +3104,7 @@ interface SemanticsMirrorSink {
   keyDown?(event: KeyboardEvent): void;
   keyUp?(event: KeyboardEvent): void;
   paste?(text: string, html: string | null): void;
+  selectedText?(): string;
 }
 interface EditingMirrorTarget {
   readonly active: boolean;
@@ -3413,6 +3417,10 @@ type RuntimeToShellMessage = {
 {
   type: 'editing';
   state: EditingState | null;
+} |
+{
+  type: 'selectionText';
+  text: string;
 } |
 {
   type: 'clipboard';
@@ -4015,6 +4023,9 @@ declare class GessoRuntime {
   private lastClaimedKeys;
   private keyScroller;
   private editingListener;
+  private selectionTextListener;
+  private lastSelectionText;
+  private lastSelectionRevision;
   private selectionController;
   private findController;
   private readonly focusManager;
@@ -4145,6 +4156,7 @@ declare class GessoRuntime {
   claimedKeys(): string[];
   private sendClaimedKeys;
   onEditingState(listener: ((state: EditingState | null) => void) | null): void;
+  onSelectionText(listener: ((text: string) => void) | null): void;
   onIslands(listener: ((update: IslandUpdate) => void) | null): void;
   onSurfaces(listener: ((update: SurfaceRuntimeUpdate) => void) | null): void;
   private surfaceListener;
@@ -4268,6 +4280,7 @@ declare class GessoRuntime {
   private scheduleScrollbarFade;
   private scheduleCaretBlink;
   private sendEditingState;
+  private sendSelectionText;
   private scheduleInspectorRepaint;
   private sendCursor;
   private cursorUnderPointer;

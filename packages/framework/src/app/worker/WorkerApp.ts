@@ -832,7 +832,8 @@ export class WorkerApp {
           action: action => this.post({ type: 'semanticsAction', action }),
           keyDown: event => this.forwardKeyDown(event),
           keyUp: event => this.forwardKeyUp(event),
-          paste: (text, html) => this.post({ type: 'paste', text, ...(html === null ? {} : { html }) })
+          paste: (text, html) => this.post({ type: 'paste', text, ...(html === null ? {} : { html }) }),
+          selectedText: () => this.proxy?.selection ?? ''
         },
         this.proxy
       );
@@ -1403,6 +1404,10 @@ export class WorkerApp {
     }
     if (message.type === 'editing') {
       this.proxy?.update(message.state);
+      return;
+    }
+    if (message.type === 'selectionText') {
+      this.proxy?.setSelectedText(message.text);
       return;
     }
     if (message.type === 'clipboard') {

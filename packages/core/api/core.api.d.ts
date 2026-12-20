@@ -2351,6 +2351,7 @@ declare class UiSelectionController {
   private anchor;
   private focus;
   private dragging;
+  private changes;
   private order;
   private painted;
   private lastPress;
@@ -2358,6 +2359,7 @@ declare class UiSelectionController {
   private hoveredLink;
   constructor(host: SelectionHost, hitTester: HitTester, options?: SelectionControllerOptions);
   get hasSelection(): boolean;
+  get revision(): number;
   get endNode(): UiNode | null;
   isSelectable(node: UiNode): boolean;
   pointerDown(node: UiNode | null, x: number, y: number, modifiers: UiKeyModifiers): boolean;

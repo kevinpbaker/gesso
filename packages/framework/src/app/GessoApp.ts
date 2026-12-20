@@ -574,6 +574,7 @@ export class GessoApp {
     });
     this.runtime.setTextInputSource('proxy');
     this.runtime.onEditingState(state => this.proxy?.update(state));
+    this.runtime.onSelectionText(text => this.proxy?.setSelectedText(text));
     // Sound, driven directly instead of over the protocol: the same
     // sink the worker configuration uses, which is the point of it not
     // knowing where its requests come from.
@@ -661,7 +662,8 @@ export class GessoApp {
         // A paste onto something that is not a text field lands here,
         // because the element holding focus while the app has it is
         // one of the mirror's and not the canvas.
-        paste: (text, html) => this.runtime.input.editing.paste(text, html)
+        paste: (text, html) => this.runtime.input.editing.paste(text, html),
+        selectedText: () => this.proxy?.selection ?? ''
       },
       this.proxy
     );

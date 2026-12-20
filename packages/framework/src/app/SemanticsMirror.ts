@@ -1,5 +1,6 @@
 import { isContextMenuKey, type UiSemanticsAction, type UiSemanticsRecord, type UiSemanticsUpdate } from 'gesso-core';
 import type { IslandMirrorLink, IslandMirrorTarget } from '../islands/IslandHost';
+import { answerCopy } from './EditingProxy';
 
 /**
  * How long after the Menu key or Shift+F10 a browser's `contextmenu` on
@@ -40,6 +41,12 @@ export interface SemanticsMirrorSink {
    * sees it.
    */
   paste?(text: string, html: string | null): void;
+  /**
+   * The static text selected on the canvas, for a copy while a mirrored
+   * element holds focus: the browser's `copy` lands on that element and
+   * not on the canvas, which would otherwise copy nothing.
+   */
+  selectedText?(): string;
 }
 
 /**
@@ -811,6 +818,16 @@ export class SemanticsMirror implements IslandMirrorLink {
     this.container.addEventListener('keydown', onKeyDown);
     this.container.addEventListener('keyup', onKeyUp);
     this.container.addEventListener('paste', onPaste);
+    // The document's, not the container's: the browser aims a copy at
+    // the selection's node, which is the body when nothing is selected,
+    // so a mirrored element that holds focus never hears it.
+    const onCopy = (event: ClipboardEvent): void => {
+      const active = this.doc.activeElement;
+      if (active !== null && this.container.contains(active)) {
+        answerCopy(event, this.sink.selectedText?.() ?? '');
+      }
+    };
+    this.doc.addEventListener('copy', onCopy);
     // A mirror element holds the page's focus under a screen reader, so
     // the Menu key or Shift+F10 would open the browser's menu for it.
     // The key reaches the app through `keyDown` above, which opens the
@@ -822,6 +839,7 @@ export class SemanticsMirror implements IslandMirrorLink {
       this.container.removeEventListener('keydown', onKeyDown);
       this.container.removeEventListener('keyup', onKeyUp);
       this.container.removeEventListener('paste', onPaste);
+      this.doc.removeEventListener('copy', onCopy);
       this.container.removeEventListener('contextmenu', onContextMenu);
     };
   }

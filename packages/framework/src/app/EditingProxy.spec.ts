@@ -140,6 +140,20 @@ class FakeDocument {
   hasFocus(): boolean {
     return this.focused;
   }
+  /** The document's own listeners, which a `copy` reaches when nothing is selected. */
+  private readonly events = new FakeElement(this, 'document');
+
+  addEventListener(type: string, listener: (event: FakeEvent) => void): void {
+    this.events.addEventListener(type, listener);
+  }
+
+  removeEventListener(type: string, listener: (event: FakeEvent) => void): void {
+    this.events.removeEventListener(type, listener);
+  }
+
+  dispatch(type: string, init: Partial<FakeEvent> = {}): FakeEvent {
+    return this.events.dispatch(type, init);
+  }
 }
 
 function createSink(): EditingProxySink & { calls: unknown[][] } {
@@ -377,6 +391,70 @@ describe('EditingProxy', () => {
     expect(canvas.dispatch('paste', { clipboardData }).defaultPrevented).toBe(true);
 
     expect(sink.calls.at(-1)).toEqual(['paste', 'a\tb\nc\td', null]);
+  });
+
+  /**
+   * The browser's copy over a canvas, from the Edit menu or the page's
+   * own Cmd+C, had nothing to take: a canvas has no selection of its
+   * own. The runtime says what static text is selected, and the proxy
+   * answers the event with it in the same task. A browser aims a copy
+   * at the selection's node, so with none it reaches the document.
+   */
+  describe('a copy aimed at the canvas', () => {
+    const board = () => {
+      const written: [string, string][] = [];
+      const clipboardData = {
+        getData: () => '',
+        setData: (type: string, value: string) => void written.push([type, value])
+      };
+      return { written, clipboardData };
+    };
+
+    it('copies the static text the runtime selected', () => {
+      const { proxy, doc } = setup();
+      proxy.update(null);
+      proxy.setSelectedText('Chip on the rim\nCamila Duarte');
+      const { written, clipboardData } = board();
+
+      expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(true);
+
+      expect(written).toEqual([['text/plain', 'Chip on the rim\nCamila Duarte']]);
+    });
+
+    it('leaves the event alone when nothing is selected, and again once it is cleared', () => {
+      const { proxy, doc } = setup();
+      proxy.update(null);
+      const { written, clipboardData } = board();
+      expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(false);
+
+      proxy.setSelectedText('word');
+      proxy.setSelectedText('');
+      expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(false);
+      expect(written).toEqual([]);
+    });
+
+    it('leaves a copy alone while something else on the page has focus', () => {
+      const { proxy, doc } = setup();
+      proxy.update(null);
+      proxy.setSelectedText('word');
+      doc.activeElement = doc.body;
+      const { written, clipboardData } = board();
+
+      expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(false);
+      expect(written).toEqual([]);
+    });
+
+    it('leaves a copy to the field while the field has focus', () => {
+      const { proxy, doc, textarea, state } = setup();
+      proxy.update(state());
+      proxy.setSelectedText('stale');
+      expect(doc.activeElement).toBe(textarea);
+      const { written, clipboardData } = board();
+
+      expect(doc.dispatch('copy', { clipboardData }).defaultPrevented).toBe(false);
+
+      expect(written).toEqual([]);
+    });
   });
 
   it('carries the HTML a paste had along with its text', () => {

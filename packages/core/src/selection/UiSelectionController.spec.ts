@@ -119,6 +119,25 @@ describe('UiSelectionController', () => {
       expect(s.controller.selectedText()).toBe('llo w');
     });
 
+    it('counts each change to the selection, and nothing that leaves it as it was', () => {
+      const s = scene();
+      const start = s.controller.revision;
+      s.press(s.first, 20, 5);
+      s.drag(70, 5);
+      const dragged = s.controller.revision;
+      expect(dragged).toBeGreaterThan(start);
+
+      // The same point again selects the same range.
+      s.drag(70, 5);
+      expect(s.controller.revision).toBe(dragged);
+
+      s.controller.clear();
+      expect(s.controller.revision).toBeGreaterThan(dragged);
+      const cleared = s.controller.revision;
+      s.controller.clear();
+      expect(s.controller.revision).toBe(cleared);
+    });
+
     it('selects backwards when the drag goes left', () => {
       const s = scene();
       s.press(s.first, 70, 5);

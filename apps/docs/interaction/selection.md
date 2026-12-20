@@ -55,7 +55,9 @@ A press inside a field, or focus moving into one, clears the canvas selection, s
 
 These keys are defaults, so they run after your `onKeyDown` handlers and only if none called `preventDefault()`. A focused field takes all three first, and an open [find](/interaction/find) session takes Escape.
 
-A render worker has no clipboard, so copy is a request the shell carries out on the main thread. The text is each selected node joined by one newline, the paragraph break a reader expects. Text cut short by `maxLines` or an ellipsis still holds its whole string: a selection that reaches the `…` copies the hidden text too, as a browser does, and never the `…` itself.
+The browser's own copy works too: Copy in the Edit menu, and ⌘C or Ctrl+C when the canvas has focus. The render worker tells the page what is selected each time it changes, and the page answers the `copy` event with that text in the same task. With nothing selected, the event is left alone.
+
+A render worker has no clipboard, so a copy from your own code is a request the shell carries out on the main thread. The text is each selected node joined by one newline, the paragraph break a reader expects. Text cut short by `maxLines` or an ellipsis still holds its whole string: a selection that reaches the `…` copies the hidden text too, as a browser does, and never the `…` itself.
 
 Your own code puts text on the clipboard with the same request, `ShellService.copyText`:
 

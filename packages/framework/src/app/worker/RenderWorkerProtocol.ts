@@ -473,6 +473,12 @@ export type RuntimeToShellMessage =
    */
   | { type: 'editing'; state: EditingState | null }
   /**
+   * The text selected by dragging over static text, empty when none is.
+   * The shell keeps it to answer the browser's `copy` event, which
+   * has to be answered in the task that fires it.
+   */
+  | { type: 'selectionText'; text: string }
+  /**
    * Put text on the clipboard (ShellService.copyText), or a PNG with
    * text beside it (ShellService.copyImage). `id` pairs it with the
    * `clipboardResult` that comes back, once.
