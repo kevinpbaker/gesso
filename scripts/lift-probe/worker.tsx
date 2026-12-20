@@ -29,7 +29,12 @@ const SCALE = 0.61;
  * (\`?stage=worker\`), which is drawn through a scroll layer once it has
  * scrolled for a few frames: the layer that held Play's screens.
  */
-const PAGE_SCROLL = !self.name.endsWith(':worker');
+const PAGE_SCROLL = !self.name.includes(':worker');
+/**
+ * The device marked \`rasterize\` (\`?stage=page-kept\`, \`worker-kept\`): kept
+ * pixels with the screens in them, which give way to the screens' lifts.
+ */
+const KEPT = self.name.endsWith('-kept');
 const WIDTH = 1000;
 const HEIGHT = 640;
 
@@ -78,7 +83,13 @@ function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
         width={percent(100)}
         height={percent(100)}>
         <column minWidth={percent(100)} x="center" paddingTop={96.3} paddingBottom={800}>
-          <box width={WIDTH * SCALE} height={HEIGHT * SCALE} flexShrink={0} borderRadius={12} backgroundColor="#ffffff">
+          <box
+            width={WIDTH * SCALE}
+            height={HEIGHT * SCALE}
+            flexShrink={0}
+            borderRadius={12}
+            backgroundColor="#ffffff"
+            rasterize={KEPT}>
             <box
               width={WIDTH}
               height={HEIGHT}

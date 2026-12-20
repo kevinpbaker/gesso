@@ -3813,6 +3813,7 @@ declare class RasterCache {
   send?: () => void): boolean;
   private copy;
   prepare(node: UiNode, rec: LayoutRecord, scale: number, x: number, y: number, paint: (target: Canvas2DContext, width: number, height: number) => boolean): boolean;
+  forget(node: UiNode): void;
   keptFor(node: UiNode): KeptRaster | undefined;
   pictureOf(node: UiNode): UiKeptPicture | null;
   currentVersion(node: UiNode): number | undefined;
@@ -3884,6 +3885,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private backdrop;
   private volatileDraws;
   private liftsInLayers;
+  private readonly liftChangedAbove;
+  private liftChangedFrame;
   private liftRefusals;
   private readonly damage;
   private liftedTop;
@@ -4015,6 +4018,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private resolvePaint;
   private beginFrame;
   private renderNode;
+  private keptGivesWayToLift;
   private drawKept;
   private openSurface;
   private drawLayer;

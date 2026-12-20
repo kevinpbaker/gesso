@@ -39,6 +39,7 @@
  *   pnpm check:motion-lifts
  *   LIFT_CHECK_HEADLESS=1 pnpm check:motion-lifts
  *   LIFT_CHECK_KEEP=/some/folder pnpm check:motion-lifts   (each frame it read, as raw RGBA)
+ *   LIFT_CHECK_STAGES=page,worker-kept pnpm check:motion-lifts   (only those stages)
  *   CHROME_BIN=/path/to/chrome pnpm check:motion-lifts
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -55,9 +56,10 @@ const PORT = 5211;
 const DEVTOOLS_PORT = 9371;
 /**
  * The stage the page scrolls, as Play's is, and one the worker draws, which
- * it draws through a scroll layer once it has scrolled a few frames.
+ * it draws through a scroll layer once it has scrolled a few frames. Each
+ * again with the device marked \`rasterize\`, whose kept pixels give way.
  */
-const STAGES = ['page', 'worker'] as const;
+const STAGES = ['page', 'worker', 'page-kept', 'worker-kept'] as const;
 type Stage = (typeof STAGES)[number];
 /** Enough pushes for a fault that comes every few to show: Play's came every third. */
 const PUSHES = 6;
@@ -176,7 +178,9 @@ async function redrawWhole(devtools: DevTools, width: number, height: number): P
   });
   await sleep(400);
   await devtools.send('Emulation.clearDeviceMetricsOverride');
-  await sleep(800);
+  // Past the second the two sizes have a \`rasterize\` node drawn directly (\`RasterCache\`'s churn), so it is
+  // kept again: kept pixels are drawn on the processor, the frame on the GPU, and smoothed a little differently.
+  await sleep(1600);
 }
 
 /** Pushes \`PUSHES\` times on one stage of the probe, adding what goes wrong to \`failures\`. */
@@ -284,7 +288,8 @@ async function main(): Promise<void> {
     });
     browser = opened.browser;
     const devtools = opened.devtools;
-    for (const stage of STAGES) {
+    const only = process.env.LIFT_CHECK_STAGES?.split(',');
+    for (const stage of STAGES.filter(each => only === undefined || only.includes(each))) {
       await devtools.send('Page.navigate', { url: `http://localhost:${PORT}/?stage=${stage}` });
       await checkStage(devtools, stage, keep, failures);
     }

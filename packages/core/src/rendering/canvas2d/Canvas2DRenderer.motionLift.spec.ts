@@ -183,14 +183,52 @@ describe('a node lifted to the page', () => {
     expect(renderer.takeLiftRefusals()).toEqual({});
   });
 
-  it('counts a node baked into the kept pixels of a rasterize node around it', () => {
-    holdPanel({ rasterize: true });
-    setMotionLift(panel, LIFT);
-    for (let drawn = 0; drawn < 4; drawn++) {
-      graph.markDirty(root, DirtyFlags.Paint);
+  describe('inside a rasterize node', () => {
+    beforeEach(() => {
+      holdPanel({ rasterize: true, backgroundColor: '#abcdef' });
+      for (let drawn = 0; drawn < 4; drawn++) {
+        graph.markDirty(root, DirtyFlags.Paint);
+        frame();
+      }
+      renderer.takeSurfaceUpdate!(engine);
+      renderer.takeLiftRefusals();
+    });
+
+    /** Lifts the panel as \`MotionLifts\` does: marked, so the frame takes it off the canvas. */
+    function lift(): void {
+      setMotionLift(panel, LIFT);
+      graph.markDirty(panel, DirtyFlags.Paint);
       frame();
     }
-    expect(renderer.takeLiftRefusals().rasterized).toBeGreaterThan(0);
+
+    it('goes to the page on the frame it is lifted, not baked into the kept pixels', () => {
+      lift();
+      expect(renderer.takeSurfaceUpdate!(engine)!.lifts).toHaveLength(1);
+      expect(renderer.takeLiftRefusals()).toEqual({});
+      expect(filled(main, '#123456')).toBe(false);
+    });
+
+    it('is left out of the pixels kept again on the next frame, and drawn in them once put back', () => {
+      lift();
+      renderer.takeSurfaceUpdate!(engine);
+      const clear = (): void => {
+        for (const context of [main, ...pictures]) {
+          context.calls.length = 0;
+        }
+      };
+      clear();
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+      expect(pictures.some(each => filled(each, '#abcdef'))).toBe(true);
+      expect([main, ...pictures].some(each => filled(each, '#123456'))).toBe(false);
+      clear();
+      setMotionLift(panel, null);
+      graph.markDirty(panel, DirtyFlags.Paint);
+      frame();
+      expect(renderer.takeSurfaceUpdate!(engine)!.liftsGone).toHaveLength(1);
+      expect(pictures.some(each => filled(each, '#123456'))).toBe(true);
+      expect(renderer.takeLiftRefusals()).toEqual({});
+    });
   });
 
   it('sends nothing more while nothing in it changes, and a new picture once something does', () => {

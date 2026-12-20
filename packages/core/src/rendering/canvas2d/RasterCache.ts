@@ -812,6 +812,18 @@ export class RasterCache {
   }
 
   /** What is kept for a node, for a surface's layer to show; undefined when nothing is. */
+  /**
+   * Lets go of what is kept for a node, so no frame can show it again:
+   * something in it now lifts out of it (\`setMotionLift\`), and the kept
+   * pixels have it baked in. Kept again from the next draw, without it.
+   */
+  forget(node: UiNode): void {
+    const entry = this.entries.get(node);
+    if (entry !== undefined) {
+      this.drop(node, entry);
+    }
+  }
+
   keptFor(node: UiNode): KeptRaster | undefined {
     return this.entries.get(node);
   }

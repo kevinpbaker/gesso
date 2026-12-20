@@ -400,6 +400,9 @@ export class Canvas2DRenderer implements UiRenderer {
    * the node goes to the page.
    */
   private liftsInLayers = 0;
+  /** The ancestors of the nodes lifted to the page that \`liftChangedFrame\` dirtied. */
+  private readonly liftChangedAbove = new Set<UiNode>();
+  private liftChangedFrame: UiFrame | null = null;
   /** Lifts drawn here instead, by why, since \`takeLiftRefusals\`. */
   private liftRefusals: Partial<Record<MotionLiftRefusal, number>> = {};
   /** What each frame draws again; see `FrameDamage.ts`. */
@@ -1697,6 +1700,12 @@ export class Canvas2DRenderer implements UiRenderer {
         this.landPageLift(node);
       }
     } else if (this.rasterDepth > 0 && this.restingNode === null && motionLiftOf(node) !== undefined) {
+      const id = pageLiftIds.get(node);
+      if (id !== undefined && this.pageLifts.has(id)) {
+        // The page has it: left out of the kept pixels, as the frame leaves it out. Put back, it is dirtied
+        // (\`MotionLifts\`), which draws the part of them it covers again.
+        return;
+      }
       this.countLiftRefusal('rasterized');
     }
     if (this.turning?.node !== node) {
@@ -1738,6 +1747,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.rasterDepth === 0 &&
       !sticky &&
       node.properties.get('rasterize') === true &&
+      !this.keptGivesWayToLift(node, context) &&
       (this.surfaceCamera !== null ? this.drawLayer(node, rec, context, ctx) : this.drawKept(node, rec, context, ctx))
     ) {
       return;
@@ -2093,6 +2103,21 @@ export class Canvas2DRenderer implements UiRenderer {
       ctx.restore();
       saves--;
     }
+  }
+
+  /**
+   * Whether a \`rasterize\` node is drawn directly this frame because a
+   * node in it was lifted to the page (\`setMotionLift\`) or changed while
+   * lifted: drawn directly, the walk lifts it. Its kept pixels, which have
+   * it baked in, are let go of, and kept again from the next frame without
+   * it (the fill leaves out a node the page has).
+   */
+  private keptGivesWayToLift(node: UiNode, context: RenderContext): boolean {
+    if (!this.liftChangedWithin(node, context)) {
+      return false;
+    }
+    this.rasters!.forget(node);
+    return true;
   }
 
   /**
@@ -4276,8 +4301,9 @@ export class Canvas2DRenderer implements UiRenderer {
     // (\`OFFSCREEN_RASTER\`). Drawn the other way, every edge and glyph in a pushed screen was smoothed a little
     // differently, up to 19 levels along a whole edge, and changed as it landed. What that rule keeps off the GPU is
     // hundreds of tiles drawn at once; this is a screen or two (\`MAX_LIFT_PIXELS\`), once a transition: a frame's
-    // worth of a subtree the frame draws on the GPU every time it draws it.
-    const raw = (this.surfaceOf(node) === null
+    // worth of a subtree the frame draws on the GPU every time it draws it. A node in a \`rasterize\` node lands in
+    // its kept pixels, which are on the processor too.
+    const raw = (this.surfaceOf(node) === null && !inKept(node)
       ? host?.getContext('2d')
       : host?.getContext('2d', OFFSCREEN_RASTER)) as unknown as Canvas2DContext | null | undefined;
     if (host == null || raw == null) {
@@ -4304,17 +4330,19 @@ export class Canvas2DRenderer implements UiRenderer {
     if (frame === undefined) {
       return false;
     }
-    for (const [node] of frame.entries()) {
-      if (motionLiftOf(node) === undefined) {
-        continue;
-      }
-      for (let at = node.parent; at !== null; at = at.parent) {
-        if (at === container) {
-          return true;
+    if (this.liftChangedFrame !== frame) {
+      // Once a frame, as every scroll layer and kept node standing asks.
+      this.liftChangedFrame = frame;
+      this.liftChangedAbove.clear();
+      for (const [node] of frame.entries()) {
+        if (motionLiftOf(node) !== undefined) {
+          for (let at = node.parent; at !== null && !this.liftChangedAbove.has(at); at = at.parent) {
+            this.liftChangedAbove.add(at);
+          }
         }
       }
     }
-    return false;
+    return this.liftChangedAbove.has(container);
   }
 
   /** Why a lifted node cannot go to the page from where the walk meets it, or null when it can. */
@@ -7603,6 +7631,16 @@ const LIFT_SPARE = 1;
 const MAX_LIFT_PIXELS = 4096 * 4096;
 
 const pageLiftIds = new WeakMap<UiNode, string>();
+
+/** Whether a node is drawn into the kept pixels of a \`rasterize\` node above it (\`RasterCache\`). */
+function inKept(node: UiNode): boolean {
+  for (let at = node.parent; at !== null; at = at.parent) {
+    if (at.properties.get('rasterize') === true) {
+      return true;
+    }
+  }
+  return false;
+}
 let pageLiftCount = 0;
 
 function pageLiftId(node: UiNode): string {
