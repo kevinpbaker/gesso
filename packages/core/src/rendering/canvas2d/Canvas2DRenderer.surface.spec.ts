@@ -890,6 +890,26 @@ describe('surfaceLive', () => {
     expect(tilesPerFrame.length).toBeGreaterThan(3);
   });
 
+  it("draws a change inside a scroll view's content as the board's, not on the canvas", () => {
+    // A page-scrolled view on a board stays on the worker, its content a \`surfaceContent\` box all the same.
+    const inner = graph.createNode('inner', UiNodeType.Box);
+    inner.setProperty('surfaceContent', true);
+    graph.appendChild(inner, box('leaf', '#00ff00'));
+    graph.appendChild(graph.getNode('content')!, inner);
+    graph.markDirty(graph.getNode('content')!, DirtyFlags.Children | DirtyFlags.Layout);
+    for (let count = 0; count < 20 && (count === 0 || renderer.nextRepaint() !== undefined); count++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+      sent();
+    }
+    renderer.resetDamageStats();
+    graph.updateProperty('leaf', 'backgroundColor', '#ffff00', DirtyFlags.Paint);
+    frame();
+    // A pixel for the walk to pass through, as for any change in the board's content. Drawn on the canvas instead,
+    // it went under the board's tiles, which kept the green: a design's brand row drawn half in Mockz (2026-12-20).
+    expect(renderer.damageStats).toEqual({ whole: 0, partial: 1, rects: 1, pixels: 1 });
+  });
+
   describe('while the page moves the camera', () => {
     /** Draws until no tile of the view is still to come, so a frame after it paints only what it changed. */
     function settle(): void {

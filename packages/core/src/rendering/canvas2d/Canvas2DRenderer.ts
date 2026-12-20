@@ -1706,19 +1706,27 @@ export class Canvas2DRenderer implements UiRenderer {
    * and is damaged as any node is.
    */
   private withSurfaceContents(damage: FrameDamage): FrameDamage {
+    // The `surfaceContent` box of a surface this frame hands to the page.
+    const handedOver = (node: UiNode): boolean => {
+      if (node.properties.get('surfaceContent') !== true) {
+        return false;
+      }
+      for (const surface of this.surfaceContents.values()) {
+        if (surface.node === node) {
+          return true;
+        }
+      }
+      return false;
+    };
     damage.drawnElsewhere = node => {
+      // The nearest content the page draws, past any that it does not: a scroll view's content inside a
+      // board's is a `surfaceContent` box too (page scroll by default), and stopping there drew what changed
+      // in it on this canvas, under the board's tiles, which kept what they held before.
       let content: UiNode | null = node;
-      while (content !== null && content.properties.get('surfaceContent') !== true) {
+      while (content !== null && !handedOver(content)) {
         content = content.parent;
       }
       if (content === null) {
-        return false;
-      }
-      let current = false;
-      for (const surface of this.surfaceContents.values()) {
-        current ||= surface.node === content;
-      }
-      if (!current) {
         return false;
       }
       if (content !== node) {
