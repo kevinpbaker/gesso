@@ -167,37 +167,12 @@ Limits:
 - A scaled ancestor scales the element's box but not its content.
   Rotation is not supported.
 
-## The lag while it moves
+## While it moves
 
-The element is one frame behind its box while the box moves, because
-the canvas reaches the screen from the render worker and the element
-from the main thread, and the two paths do not synchronize.
-
-Measured in headless Chrome with `pnpm check:islands`, which CI runs on
-every pull request and push to `main`:
-
-| Wheel input       | Scroll per frame | Element behind its box    |
-| ----------------- | ---------------- | ------------------------- |
-| 20 px every 16 ms | 6 px             | 6 px median, 8 px worst   |
-| 80 px every 16 ms | 26 px            | 25 px median, 31 px worst |
-
-In each case the element is 1.0 frame behind, and exactly over its box
-on the frame after it stops. A real display can show a different
-number.
-
-Two things reduce the lag:
-
-- **Placements leave before paint**, so they reach the main thread as
-  early in the frame as possible.
-- **Stand-ins.** With `standIn: 'moving'`, the shell hides the element
-  while its box moves, and the canvas draws the island's children in
-  its place. The element comes back on the first still frame.
-  `standIn: 'unfocused'` also hides it without focus. `NativeInput`
-  uses `unfocused`, so only the field you type in shows its DOM text,
-  and no field drifts from its frame while a form scrolls.
-
-For an element that the canvas cannot draw (a map, a video call), the
-lag stays. Keep such islands out of fast-scrolling content if you can.
+The element is one frame behind its box while the box moves, and
+exactly over it on the frame after it stops. [When an island
+moves](/guide/island-motion) has the measured lag and the stand-ins
+that hide it.
 
 ## Focus, keys and screen readers
 
@@ -227,5 +202,5 @@ lag stays. Keep such islands out of fast-scrolling content if you can.
 
 ## Next
 
-[Testing](/guide/testing) mounts a component with no browser and queries
-it by role and name, as an assistive technology does.
+[When an island moves](/guide/island-motion) shows how far an element
+trails its box while it scrolls, and how a stand-in hides the lag.

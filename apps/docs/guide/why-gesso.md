@@ -61,7 +61,7 @@ Read the right-hand columns of the comparison as the price. A canvas has nothing
 | A screen that must work without JavaScript | Server-rendered HTML                   | A canvas is script or nothing                                             |
 | A mostly still screen with light use       | the DOM                                | The shared thread was never the problem                                   |
 
-A sign-in or a payment step inside an application is fine: its fields can be [DOM islands](/guide/dom-islands), real `<input>` elements that a password manager fills. Each island is main-thread DOM, one frame behind the canvas while it scrolls, and islands are checked in Chrome only so far.
+A sign-in or a payment step inside an application is fine: its fields can be [DOM islands](/guide/dom-islands), real `<input>` elements that a password manager fills. Each island is main-thread DOM, [one frame behind the canvas](/guide/island-motion) while it scrolls, and islands are checked in Chrome only so far.
 
 ## Before you build on it
 
