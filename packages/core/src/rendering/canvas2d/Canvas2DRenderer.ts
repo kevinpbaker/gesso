@@ -4373,7 +4373,10 @@ export class Canvas2DRenderer implements UiRenderer {
     this.restingNode = node;
     let kept: boolean;
     try {
-      kept = this.keptPainter(node, context)(target, width / scaleX, height / scaleY);
+      // Its bounds in the canvas's own pixels, as kept pixels are drawn: what an opacity group may cover. In layout
+      // pixels, a picture drawn at more than one device pixel a layout pixel lost every group past them, as a
+      // faded button at a screen's right edge was lost from a pushed screen in Mockz's Play.
+      kept = this.keptPainter(node, context)(target, width, height);
     } finally {
       this.restingNode = null;
     }

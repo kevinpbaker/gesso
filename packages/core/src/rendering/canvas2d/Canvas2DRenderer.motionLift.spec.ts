@@ -158,6 +158,35 @@ describe('a node lifted to the page', () => {
     expect(picture.calls.some(call => call.name === 'set:globalAlpha' && call.args[0] !== 1)).toBe(false);
   });
 
+  it('keeps a faded child at the far edge of its picture, drawn at more than one device pixel a layout pixel', () => {
+    // At 2 device pixels a layout pixel the picture is 200 wide; bounded in layout pixels, an opacity group was
+    // only drawn in its first 100, and a faded button at a pushed screen's right edge was lost in Mockz's Play.
+    const button = graph.createNode('button', UiNodeType.Box);
+    button.setProperty('position', 'absolute');
+    button.setProperty('left', 70);
+    button.setProperty('top', 10);
+    button.setProperty('width', 25);
+    button.setProperty('height', 20);
+    button.setProperty('opacity', 0.5);
+    button.setProperty('backgroundColor', '#fedcba');
+    // A child makes its fade a group: drawn apart, then copied at its opacity.
+    const caption = graph.createNode('caption', UiNodeType.Box);
+    caption.setProperty('width', 10);
+    caption.setProperty('height', 10);
+    caption.setProperty('backgroundColor', '#0a0b0c');
+    graph.appendChild(button, caption);
+    graph.appendChild(panel, button);
+    engine.layout(root, constraints);
+    setMotionLift(panel, LIFT);
+    frame();
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.bitmap).toBeDefined();
+    expect(filled(main, '#fedcba')).toBe(false);
+    // Its group's canvas holds all of it, 50 device pixels wide, not one pixel of nothing.
+    const group = pictures.find(each => filled(each, '#fedcba')) as unknown as { canvas: { width: number } };
+    expect(group.canvas.width).toBeGreaterThanOrEqual(50);
+  });
+
   /** Puts the panel in a box of its own with \`props\`. */
   function holdPanel(props: Record<string, unknown>): void {
     const holder = graph.createNode('holder', UiNodeType.Box);
