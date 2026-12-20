@@ -5,8 +5,10 @@ import { clipBorder, overflowClip, type OverflowClip } from '../OverflowClip';
 import { compareKeys, paintKey } from '../paintOrder';
 import {
   composeLift,
+  holdsNestedLifts,
   motionLiftOf,
   motionLiftReach,
+  motionLiftWithin,
   type MotionLift,
   type MotionLiftRefusal,
   type SurfaceLiftUpdate
@@ -699,6 +701,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly tileLifts = new WeakMap<UiNode, ReadonlySet<UiNode>>();
   /** The clips around what is walked in a surface's content, in its units (\`contentClip\`). */
   private readonly contentClipStack: SurfaceClip[] = [];
+  /** While a lifted node holding others is drawn at rest, the ones its walk meets (\`noteNested\`). */
+  private nesting: Nesting | null = null;
   /** The clips around what is walked on the page, as the frame applies them, for a lift's landing picture. */
   private readonly restClips: RestClip[] = [];
   /**
@@ -1765,6 +1769,10 @@ export class Canvas2DRenderer implements UiRenderer {
       } else if (this.pageLifts.size > 0) {
         this.landPageLift(node);
       }
+    } else if (this.restingNode !== null && node !== this.restingNode && motionLiftWithin(node) === this.restingNode) {
+      // Lifted inside the node drawn at rest: left out of its picture, and sent from here with a picture of its own.
+      this.noteNested(node, ctx);
+      return;
     } else if (this.rasterDepth > 0 && this.restingNode === null && motionLiftOf(node) !== undefined) {
       const id = pageLiftIds.get(node);
       if (id !== undefined && this.pageLifts.has(id)) {
@@ -1925,6 +1933,7 @@ export class Canvas2DRenderer implements UiRenderer {
     let covered: CoveredClip | null = null;
     let clipPushed = false;
     let contentClipPushed = false;
+    let nestClipPushed = false;
     if (rec.clips) {
       // overflow hidden/scroll/auto and ScrollView: children and the
       // node's own text are clipped to the box (following its corner
@@ -1962,6 +1971,19 @@ export class Canvas2DRenderer implements UiRenderer {
         // In a surface's content, in its units: a lift there is cut by them where the page's camera puts them.
         this.contentClipStack.push(this.contentClip(draw, clip, this.surfaceCamera));
         contentClipPushed = true;
+      }
+      if (this.nesting !== null && draw.getTransform !== undefined) {
+        // Around a node lifted inside the one drawn at rest, in this picture's pixels (\`noteNested\`).
+        const m = draw.getTransform();
+        const r = clip.radius;
+        this.nesting.clips.push({
+          x: m.a * clip.x + m.e,
+          y: m.d * clip.y + m.f,
+          width: m.a * clip.width,
+          height: m.d * clip.height,
+          radius: [r.topLeft * m.a, r.topRight * m.a, r.bottomRight * m.a, r.bottomLeft * m.a]
+        });
+        nestClipPushed = true;
       }
     }
     const liftedBefore = this.liftedPass.length;
@@ -2122,6 +2144,9 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       if (contentClipPushed) {
         this.contentClipStack.pop();
+      }
+      if (nestClipPushed) {
+        this.nesting?.clips.pop();
       }
       if (covered !== null) {
         // Before anything outside the clip is drawn over the corners.
@@ -4270,6 +4295,41 @@ export class Canvas2DRenderer implements UiRenderer {
     if (refused !== null || m === undefined) {
       return this.refuseLift(node, refused ?? 'turned');
     }
+    // One lifted inside another is sent from that one's picture walk (\`motionLiftWithin\`): met here, that one is
+    // drawn on this canvas, and so is it. One that holds others is moved with them only unfaded.
+    if (motionLiftWithin(node) !== undefined || (holdsNestedLifts(node) && ctx.globalAlpha !== 1)) {
+      return this.refuseLift(node, 'nested');
+    }
+    return this.sendLift(node, rec, lift, context, m, ctx.globalAlpha, camera, null);
+  }
+
+  /**
+   * Sends a lift (\`liftToPage\`) whose parent's frame is \`m\` in device
+   * pixels: one lifted on its own, or one lifted inside another
+   * (\`within\`), moved with it on the page. False where the page cannot
+   * hold it, which draws it here.
+   */
+  private sendLift(
+    node: UiNode,
+    rec: LayoutRecord,
+    lift: MotionLift,
+    context: RenderContext,
+    m: {
+      readonly a: number;
+      readonly b: number;
+      readonly c: number;
+      readonly d: number;
+      readonly e: number;
+      readonly f: number;
+    },
+    opacity: number,
+    camera: SurfaceMatrix | null,
+    within: {
+      readonly id: string;
+      readonly clips: readonly SurfaceClip[];
+      readonly clipsWithin: readonly SurfaceClip[];
+    } | null
+  ): boolean {
     const dpr = this.surface.dpr;
     // On whole device pixels: the picture's grid is the screen's, so at rest it is drawn one pixel to one.
     const fractionX = m.e - Math.floor(m.e);
@@ -4300,33 +4360,65 @@ export class Canvas2DRenderer implements UiRenderer {
             e: (m.e - camera.e) / camera.a - camera.originX,
             f: (m.f - camera.f) / camera.d - camera.originY
           };
-    const clips = clipsThatCut(
-      {
-        x: base.a * reach.x + base.e,
-        y: base.d * reach.y + base.f,
-        width: base.a * reach.width,
-        height: base.d * reach.height
-      },
-      camera === null ? this.clipStack : this.contentClipStack
-    );
+    // Inside another lift, the clips around that one: they cut where it may go, which holds this one.
+    const clips =
+      within !== null
+        ? [...within.clips]
+        : clipsThatCut(
+            {
+              x: base.a * reach.x + base.e,
+              y: base.d * reach.y + base.f,
+              width: base.a * reach.width,
+              height: base.d * reach.height
+            },
+            camera === null ? this.clipStack : this.contentClipStack
+          );
     const id = pageLiftId(node);
     const sent = this.pageLifts.get(id);
     const color = liftFill(node, this.resolvePaint(node));
     let bitmap: ImageBitmap | undefined;
+    let nesting: Nesting | null = null;
     if (
       color === undefined &&
       (sent === undefined || sent.stale || sent.scaleX !== m.a || sent.scaleY !== m.d || sent.color !== undefined)
     ) {
-      const drawn = this.drawAtRest(node, context, m.a, m.d, left, top, width, height, fractionX, fractionY);
+      // The nodes lifted inside it are met in this walk, where it is at rest: each is sent from there.
+      nesting =
+        within === null && holdsNestedLifts(node)
+          ? {
+              offsetX: Math.floor(m.e) + left - m.e,
+              offsetY: Math.floor(m.f) + top - m.f,
+              clips: [],
+              groups: this.groupDepth,
+              // The picture walk's own (\`keptPainter\`).
+              layers: this.layerDepth + 1,
+              found: [],
+              refused: false
+            }
+          : null;
+      this.nesting = nesting;
+      let drawn: ImageBitmap | null;
+      try {
+        drawn = this.drawAtRest(node, context, m.a, m.d, left, top, width, height, fractionX, fractionY);
+      } finally {
+        this.nesting = null;
+      }
       if (drawn === null) {
         return this.refuseLift(node, 'volatile');
+      }
+      if (nesting?.refused === true) {
+        drawn.close();
+        for (const each of nesting.found) {
+          this.landPageLift(each.node);
+        }
+        return this.refuseLift(node, 'nested');
       }
       bitmap = drawn;
     }
     // Cut as the frame cuts it, for once it has landed (\`SurfaceLiftUpdate.landing\`): drawn again when its
     // picture is, or when the clips around it moved against it.
     const restKey =
-      camera === null && color === undefined && clips.length > 0 && endsAtRest(lift)
+      camera === null && within === null && color === undefined && clips.length > 0 && endsAtRest(lift)
         ? restClipsKey(this.restClips, m.e, m.f)
         : undefined;
     let landing: ImageBitmap | undefined;
@@ -4339,12 +4431,14 @@ export class Canvas2DRenderer implements UiRenderer {
       id,
       ...(camera === null ? {} : { surface: this.surfaceId! }),
       base,
-      opacity: ctx.globalAlpha,
+      opacity,
       box,
       extent,
       motion: lift,
       ...(clips.length === 0 ? {} : { clips }),
-      ...(color === undefined ? {} : { color })
+      ...(color === undefined ? {} : { color }),
+      ...(within === null ? {} : { within: within.id }),
+      ...(within === null || within.clipsWithin.length === 0 ? {} : { clipsWithin: within.clipsWithin })
     };
     const key = JSON.stringify(update);
     if (bitmap !== undefined || sent === undefined || sent.key !== key) {
@@ -4368,8 +4462,55 @@ export class Canvas2DRenderer implements UiRenderer {
       scaleX: m.a,
       scaleY: m.d,
       color,
-      restKey: landing === undefined ? (bitmap === undefined ? sent?.restKey : undefined) : restKey
+      restKey: landing === undefined ? (bitmap === undefined ? sent?.restKey : undefined) : restKey,
+      nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : [])
     });
+    return within !== null || this.sendNested(node, id, m, camera, clips, context);
+  }
+
+  /**
+   * Sends the nodes lifted inside a lifted node, as its last picture walk
+   * met them. Where the page cannot hold one, it lets go of them all and of
+   * the node, and false draws them here.
+   */
+  private sendNested(
+    node: UiNode,
+    id: string,
+    m: { readonly e: number; readonly f: number },
+    camera: SurfaceMatrix | null,
+    clips: readonly SurfaceClip[],
+    context: RenderContext
+  ): boolean {
+    const dpr = this.surface.dpr;
+    // From device pixels on the frame to where its lifts are sent: CSS pixels on the page, or the surface's units.
+    const toSent = (clip: SurfaceClip): SurfaceClip => {
+      const sx = camera?.a ?? dpr;
+      const sy = camera?.d ?? dpr;
+      return {
+        x: (clip.x + m.e - (camera?.e ?? 0)) / sx - (camera?.originX ?? 0),
+        y: (clip.y + m.f - (camera?.f ?? 0)) / sy - (camera?.originY ?? 0),
+        width: clip.width / sx,
+        height: clip.height / sy,
+        radius: clip.radius.map(each => each / sx) as [number, number, number, number]
+      };
+    };
+    const nested = this.pageLifts.get(id)?.nested ?? [];
+    for (const each of nested) {
+      const lift = motionLiftOf(each.node);
+      const rec = context.layout.recordFor(each.node);
+      // One put back or moved elsewhere changed the node: its picture is drawn again, with it, on the next frame.
+      if (lift === undefined || rec === undefined || motionLiftWithin(each.node) !== node) {
+        continue;
+      }
+      const at = { ...each.m, e: each.m.e + m.e, f: each.m.f + m.f };
+      const clipsWithin = each.clipsWithin.map(toSent);
+      if (!this.sendLift(each.node, rec, lift, context, at, each.opacity, camera, { id, clips, clipsWithin })) {
+        for (const other of nested) {
+          this.landPageLift(other.node);
+        }
+        return this.refuseLift(node, 'nested');
+      }
+    }
     return true;
   }
 
@@ -4453,6 +4594,38 @@ export class Canvas2DRenderer implements UiRenderer {
       return null;
     }
     return (host as unknown as OffscreenCanvas).transferToImageBitmap();
+  }
+
+  /**
+   * Notes a node lifted inside the one drawn at rest, where this walk meets
+   * it: its parent's frame and the clips since that one, on the page with
+   * that one at rest. Refused under a turn, an opacity group or a layer
+   * between them, which the page would not apply to it.
+   */
+  private noteNested(node: UiNode, ctx: Canvas2DContext): void {
+    const nesting = this.nesting;
+    if (nesting === null) {
+      return;
+    }
+    const m = ctx.getTransform?.();
+    if (
+      m === undefined ||
+      this.groupDepth > nesting.groups ||
+      this.layerDepth > nesting.layers ||
+      m.b !== 0 ||
+      m.c !== 0 ||
+      !(m.a > 0) ||
+      !(m.d > 0)
+    ) {
+      nesting.refused = true;
+      return;
+    }
+    nesting.found.push({
+      node,
+      m: { a: m.a, b: 0, c: 0, d: m.d, e: m.e + nesting.offsetX, f: m.f + nesting.offsetY },
+      opacity: ctx.globalAlpha,
+      clipsWithin: nesting.clips.map(clip => ({ ...clip, x: clip.x + nesting.offsetX, y: clip.y + nesting.offsetY }))
+    });
   }
 
   /** Whether this frame dirtied a node lifted to the page (\`setMotionLift\`) inside \`container\`. */
@@ -4579,7 +4752,11 @@ export class Canvas2DRenderer implements UiRenderer {
       lifted.set(sent.node, sent);
     }
     for (const [node] of changes.frame.entries()) {
-      // The lifted node's own changes are its motion's, which the page plays.
+      // The lifted node's own changes are its motion's, which the page plays. Of one lifted inside another, sent
+      // already, they leave that one's picture as it is.
+      if (motionLiftWithin(node) !== undefined && lifted.has(node)) {
+        continue;
+      }
       for (let at = node.parent; at !== null; at = at.parent) {
         const sent = lifted.get(at);
         if (sent !== undefined) {
@@ -7774,6 +7951,39 @@ interface PageLiftSent {
   color: string | undefined;
   /** Where the clips around it stood against it when its landing picture was drawn; none sent, undefined. */
   restKey: string | undefined;
+  /** The nodes lifted inside it, as its last picture walk met them: sent with it each frame. */
+  nested: readonly NestedLift[];
+}
+
+/** A node lifted inside another, as that one's picture walk met it (\`noteNested\`). */
+interface NestedLift {
+  readonly node: UiNode;
+  /** Its parent's frame in device pixels, from that of the one it is inside, at rest. */
+  readonly m: {
+    readonly a: number;
+    readonly b: number;
+    readonly c: number;
+    readonly d: number;
+    readonly e: number;
+    readonly f: number;
+  };
+  readonly opacity: number;
+  /** The clips between the two, in device pixels from that one's parent's frame, at rest: they move with it. */
+  readonly clipsWithin: readonly SurfaceClip[];
+}
+
+/** A picture walk that meets nodes lifted inside the node it draws. */
+interface Nesting {
+  /** The picture's pixel (0, 0), in device pixels from the frame of the node's parent. */
+  readonly offsetX: number;
+  readonly offsetY: number;
+  /** The clips the walk is under, in the picture's pixels: those between the node and one lifted inside it. */
+  readonly clips: SurfaceClip[];
+  /** How deep in opacity groups and layers the walk is at the node: deeper, one is between them. */
+  readonly groups: number;
+  readonly layers: number;
+  readonly found: NestedLift[];
+  refused: boolean;
 }
 
 /** A clip the frame applies, under the frame's device matrix then, for a lift's landing picture. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
-import { atRest, deviceClip, exactClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
+import { atRest, carried, deviceClip, exactClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -75,6 +75,21 @@ describe('a lift on the page', () => {
         1200
       ).moving
     ).toBe(false);
+  });
+
+  it('carries what lies inside it as it moves and scales, from where both rest', () => {
+    const outer = update({ pivotX: 100, pivotY: 60, layers: [] });
+    const still = { opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0, moving: false };
+    // At rest it moves nothing.
+    expect(carried(outer, still)).toEqual([1, 0, 0, 1, 0, 0]);
+    // Moved 10 of its parent's layout pixels: 20 CSS pixels at its base's scale of 2.
+    expect(carried(outer, { ...still, x: 10 })).toEqual([1, 0, 0, 1, 20, 0]);
+    // Halved about its pivot: the pivot's place on the page stays, the rest closes in on it.
+    const [a, b, c, d, e, f] = carried(outer, { ...still, scaleX: 0.5, scaleY: 0.5 });
+    const pivot = { x: 2 * (100 + 100) + 30, y: 2 * (60 + 60) + 40 };
+    expect(a * pivot.x + c * pivot.y + e).toBeCloseTo(pivot.x);
+    expect(b * pivot.x + d * pivot.y + f).toBeCloseTo(pivot.y);
+    expect([a, d]).toEqual([0.5, 0.5]);
   });
 
   it('shows its landing picture only once its motion has ended where it rests', () => {

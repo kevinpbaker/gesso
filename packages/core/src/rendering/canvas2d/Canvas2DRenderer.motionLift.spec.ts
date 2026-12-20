@@ -72,7 +72,7 @@ describe('a node lifted to the page', () => {
           return this.context;
         }
         transferToImageBitmap(): object {
-          return { width: this.width, height: this.height };
+          return { width: this.width, height: this.height, close: () => {} };
         }
       }
     );
@@ -156,6 +156,92 @@ describe('a node lifted to the page', () => {
     expect(picture).toBeDefined();
     // At rest: neither its fade nor its move is in the picture.
     expect(picture.calls.some(call => call.name === 'set:globalAlpha' && call.args[0] !== 1)).toBe(false);
+  });
+
+  describe('with one lifted inside it', () => {
+    const SLIDE: MotionLift = {
+      pivotX: 50,
+      pivotY: 25,
+      layers: [
+        {
+          opacity: 1,
+          x: {
+            kind: 'tween',
+            startedAt: 1000,
+            delay: 0,
+            from: 300,
+            to: 0,
+            duration: 150,
+            easing: 'linear',
+            repeat: false
+          },
+          y: 0,
+          scaleX: 1,
+          scaleY: 1,
+          rotate: 0
+        }
+      ]
+    };
+
+    beforeEach(() => {
+      setMotionLift(panel, SLIDE);
+      setMotionLift(label, LIFT, panel);
+      main.calls.length = 0;
+      frame();
+    });
+
+    it('sends that one from its picture walk, moved with it on the page, and leaves it out of its picture', () => {
+      const update = renderer.takeSurfaceUpdate!(engine)!;
+      expect(update.lifts).toHaveLength(2);
+      const outer = update.lifts!.find(each => each.within === undefined)!;
+      const inner = update.lifts!.find(each => each.within !== undefined)!;
+      expect(inner.within).toBe(outer.id);
+      // Where it is with the panel at rest.
+      expect(inner).toMatchObject({
+        base: { a: 1, d: 1, e: 0, f: 0 },
+        box: { x: 50, y: 40, width: 20, height: 10 },
+        opacity: 1,
+        motion: LIFT
+      });
+      expect(update.liftOrder).toEqual([outer.id, inner.id]);
+      expect(filled(main, '#123456')).toBe(false);
+      expect(filled(main, '#abcdef')).toBe(false);
+      const panelPicture = pictures.find(each => filled(each, '#123456'))!;
+      expect(filled(panelPicture, '#abcdef')).toBe(false);
+      // A plain box: sent as its fill.
+      expect(inner.color).toBe('#abcdef');
+    });
+
+    it('keeps sending that one while its picture holds, and draws its picture again with it once it is put back', () => {
+      renderer.takeSurfaceUpdate!(engine);
+      pictures.length = 0;
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+      const held = renderer.takeSurfaceUpdate!(engine);
+      expect(held?.liftsGone ?? []).toEqual([]);
+      expect(pictures).toHaveLength(0);
+      setMotionLift(label, null);
+      graph.markDirty(label, DirtyFlags.Paint);
+      frame();
+      const back = renderer.takeSurfaceUpdate!(engine)!;
+      expect(back.liftsGone).toHaveLength(1);
+      expect(filled(main, '#abcdef')).toBe(false);
+      const panelPicture = pictures.find(each => filled(each, '#123456'))!;
+      expect(filled(panelPicture, '#abcdef')).toBe(true);
+    });
+
+    it('draws that one on the canvas where the panel is drawn there', () => {
+      renderer.takeSurfaceUpdate!(engine);
+      setMotionLift(panel, null);
+      graph.markDirty(panel, DirtyFlags.Paint);
+      main.calls.length = 0;
+      frame();
+      const update = renderer.takeSurfaceUpdate!(engine)!;
+      expect(update.lifts ?? []).toEqual([]);
+      expect(update.liftsGone).toHaveLength(2);
+      expect(filled(main, '#123456')).toBe(true);
+      expect(filled(main, '#abcdef')).toBe(true);
+    });
   });
 
   it('keeps a faded child at the far edge of its picture, drawn at more than one device pixel a layout pixel', () => {

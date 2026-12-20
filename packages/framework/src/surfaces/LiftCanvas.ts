@@ -181,7 +181,12 @@ export class LiftCanvas {
       if (!(alpha > 0) || (bitmap === null && update.color === undefined)) {
         continue;
       }
-      const place: Matrix =
+      // Inside another lift: moved as that one is moved now, from where both rest.
+      const outer = update.within === undefined ? null : (this.lifts.get(update.within) ?? null);
+      if (update.within !== undefined && outer === null) {
+        continue;
+      }
+      const page0: Matrix =
         surface === null
           ? [1, 0, 0, 1, 0, 0]
           : [
@@ -192,6 +197,8 @@ export class LiftCanvas {
               Math.round((surface.box.x + surface.x) * dpr) / dpr,
               Math.round((surface.box.y + surface.y) * dpr) / dpr
             ];
+      const place =
+        outer === null ? page0 : times(page0, carried(outer.update, composeLift(outer.update.motion, wall)));
       // In device pixels, on whole ones: the worker clips to its boxes snapped to the pixel grid, and a clip a
       // fraction off it softened an edge pixel the worker draws hard, which moved when the lift landed.
       const clips: SurfaceClip[] = [];
@@ -211,9 +218,13 @@ export class LiftCanvas {
           add(clip, page);
         }
       }
-      const inside = times(page, place);
+      const inside = times(page, page0);
       for (const clip of update.clips ?? []) {
         add(clip, inside);
+      }
+      const carriedInside = times(page, place);
+      for (const clip of update.clipsWithin ?? []) {
+        add(clip, carriedInside);
       }
       const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
       const device: Matrix = [a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr];
@@ -354,6 +365,16 @@ export function liftMatrix(
   const [a1, b1, c1, d1, e1, f1] = poseMatrix(update.box, update.motion, pose);
   const { a, d, e, f } = update.base;
   return [a * a1, d * b1, a * c1, d * d1, a * e1 + e, d * f1 + f];
+}
+
+/**
+ * How a lift moves what lies inside it on the page at a pose, as a map
+ * from CSS pixels on the page with it at rest to CSS pixels on the page
+ * now: its \`liftMatrix\` after undoing its base.
+ */
+export function carried(update: SurfaceLiftUpdate, pose: LiftPose): Matrix {
+  const { a, d, e, f } = update.base;
+  return times(liftMatrix(update, pose), [1 / a, 0, 0, 1 / d, -e / a, -f / d]);
 }
 
 /** Narrows the canvas's clip to a box, its corners rounded as the worker rounds them. */

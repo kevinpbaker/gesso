@@ -31,6 +31,10 @@ export interface MotionLift {
 }
 
 const lifts = new WeakMap<UiNode, MotionLift>();
+/** Of a node lifted inside another lifted node, that one: the page moves it with it (\`setMotionLift\`'s \`within\`). */
+const liftsWithin = new WeakMap<UiNode, UiNode>();
+/** How many nodes lifted inside each lifted node. */
+const nestedCounts = new WeakMap<UiNode, number>();
 
 /**
  * Lifts a node to the page while its transform and opacity are moving, or
@@ -41,14 +45,42 @@ const lifts = new WeakMap<UiNode, MotionLift>();
  * framework); the renderer only refuses where it cannot place it.
  * Returns whether it changed.
  */
-export function setMotionLift(node: UiNode, lift: MotionLift | null): boolean {
+export function setMotionLift(node: UiNode, lift: MotionLift | null, within?: UiNode): boolean {
   const had = lifts.get(node);
+  const hadWithin = liftsWithin.get(node);
+  if (hadWithin !== undefined && (lift === null || hadWithin !== within)) {
+    liftsWithin.delete(node);
+    const count = (nestedCounts.get(hadWithin) ?? 1) - 1;
+    if (count > 0) {
+      nestedCounts.set(hadWithin, count);
+    } else {
+      nestedCounts.delete(hadWithin);
+    }
+  }
   if (lift === null) {
     lifts.delete(node);
     return had !== undefined;
   }
+  if (within !== undefined && hadWithin !== within) {
+    liftsWithin.set(node, within);
+    nestedCounts.set(within, (nestedCounts.get(within) ?? 0) + 1);
+  }
   lifts.set(node, lift);
-  return had === undefined || JSON.stringify(had) !== JSON.stringify(lift);
+  return had === undefined || hadWithin !== within || JSON.stringify(had) !== JSON.stringify(lift);
+}
+
+/**
+ * The lifted node a lifted node moves inside (\`setMotionLift\`'s \`within\`):
+ * the page plays the inner one's motion inside the outer one's. Undefined
+ * for a node lifted on its own.
+ */
+export function motionLiftWithin(node: UiNode): UiNode | undefined {
+  return liftsWithin.get(node);
+}
+
+/** Whether nodes inside a lifted node are lifted with it (\`motionLiftWithin\`). */
+export function holdsNestedLifts(node: UiNode): boolean {
+  return nestedCounts.has(node);
 }
 
 /**
@@ -67,7 +99,9 @@ export function setMotionLift(node: UiNode, lift: MotionLift | null): boolean {
  * - \`tiles\`: drawn as tiles, with no frame to leave it off;
  * - \`noPictures\`: the renderer keeps no pictures;
  * - \`tooLarge\`: its picture would be over \`MAX_LIFT_PIXELS\`;
- * - \`volatile\`: its pixels change unannounced (a caret, a video).
+ * - \`volatile\`: its pixels change unannounced (a caret, a video);
+ * - \`nested\`: met where the node it moves inside is drawn on this canvas, or holding one that is lifted
+ *   where the page cannot move it with it (under a fade, a turn, an opacity group or a layer between them).
  */
 export type MotionLiftRefusal =
   | 'layer'
@@ -81,7 +115,8 @@ export type MotionLiftRefusal =
   | 'tiles'
   | 'noPictures'
   | 'tooLarge'
-  | 'volatile';
+  | 'volatile'
+  | 'nested';
 
 /** The motion a node is lifted to the page with; see \`setMotionLift\`. */
 export function motionLiftOf(node: UiNode): MotionLift | undefined {
@@ -143,6 +178,18 @@ export interface SurfaceLiftUpdate {
    * all: the ones it may cross as it moves. Absent, nothing clips it.
    */
   readonly clips?: readonly SurfaceClip[];
+  /**
+   * The lift it moves inside (\`motionLiftWithin\`): its \`base\`, box,
+   * extent and clips are where they are with that one at rest, and the
+   * page moves them all with that one's motion, then plays its own. In
+   * a surface when that one is.
+   */
+  readonly within?: string;
+  /**
+   * The boxes between it and the lift it moves inside that clip it, as
+   * \`clips\` with that one at rest: they move with that one.
+   */
+  readonly clipsWithin?: readonly SurfaceClip[];
 }
 
 /** A lift's layers composed at a moment (\`composeLift\`): where it stands, and whether it is still moving. */

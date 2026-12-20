@@ -3961,6 +3961,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly pageLifts;
   private readonly tileLifts;
   private readonly contentClipStack;
+  private nesting;
   private readonly restClips;
   private contentUnseen;
   private pageLiftOrder;
@@ -4079,7 +4080,10 @@ declare class Canvas2DRenderer implements UiRenderer {
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
   private liftToPage;
+  private sendLift;
+  private sendNested;
   private drawAtRest;
+  private noteNested;
   private liftChangedWithin;
   private liftRefusalOf;
   private refuseLift;
@@ -5930,6 +5934,7 @@ import {
   gradientsEqual,
   hasDecorationPhase,
   hitSlopsEqual,
+  holdsNestedLifts,
   HOVER_BOX_STRIDE,
   HoverMatrix,
   HoverTransformer,
@@ -5971,6 +5976,7 @@ import {
   motionLiftOf,
   motionLiftReach,
   MotionLiftRefusal,
+  motionLiftWithin,
   motionOf,
   MovedFrom,
   NodeId,
@@ -7230,6 +7236,7 @@ export {
   highContrastColors,
   HighContrastOptions,
   hitSlopsEqual,
+  holdsNestedLifts,
   HOVER_BOX_STRIDE,
   hoverable,
   HoverMatrix,
@@ -7346,6 +7353,7 @@ export {
   motionKeyframesPlaying,
   motionLiftOf,
   motionLiftReach,
+  motionLiftWithin,
   motionNodes,
   motionOf,
   motionRunning,
@@ -10670,8 +10678,10 @@ interface MotionLift {
   readonly pivotY: number;
   readonly layers: readonly MotionLiftLayer[];
 }
-declare function setMotionLift(node: UiNode, lift: MotionLift | null): boolean;
-type MotionLiftRefusal = 'layer' | 'group' | 'rasterized' | 'live' | 'unseen' | 'heldLayer' | 'sticky' | 'turned' | 'tiles' | 'noPictures' | 'tooLarge' | 'volatile';
+declare function setMotionLift(node: UiNode, lift: MotionLift | null, within?: UiNode): boolean;
+declare function motionLiftWithin(node: UiNode): UiNode | undefined;
+declare function holdsNestedLifts(node: UiNode): boolean;
+type MotionLiftRefusal = 'layer' | 'group' | 'rasterized' | 'live' | 'unseen' | 'heldLayer' | 'sticky' | 'turned' | 'tiles' | 'noPictures' | 'tooLarge' | 'volatile' | 'nested';
 declare function motionLiftOf(node: UiNode): MotionLift | undefined;
 interface LiftRect {
   readonly x: number;
@@ -10696,6 +10706,8 @@ interface SurfaceLiftUpdate {
   readonly landing?: ImageBitmap;
   readonly color?: string;
   readonly clips?: readonly SurfaceClip[];
+  readonly within?: string;
+  readonly clipsWithin?: readonly SurfaceClip[];
 }
 interface LiftPose {
   readonly opacity: number;
@@ -11002,6 +11014,7 @@ export {
   gradientsEqual,
   hasDecorationPhase,
   hitSlopsEqual,
+  holdsNestedLifts,
   HOVER_BOX_STRIDE,
   HoverMatrix,
   HoverTransformer,
@@ -11043,6 +11056,7 @@ export {
   motionLiftOf,
   motionLiftReach,
   MotionLiftRefusal,
+  motionLiftWithin,
   motionOf,
   MovedFrom,
   NodeId,

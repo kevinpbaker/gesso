@@ -14,7 +14,8 @@
  *
  * `scripts/lift-probe/` is Mockz's Play stage cut down: a stage holding
  * a device at a fractional scale, rounded and clipped, whose screens a
- * `Presence` pushes. It runs twice, on a stage the page scrolls, as
+ * `Presence` pushes, a card in each fading in as it comes: a lift inside
+ * a lift. It runs twice, on a stage the page scrolls, as
  * Play's is, and on one the worker draws, which it draws through a
  * scroll layer once it has scrolled a few frames. Each press of "Push"
  * shows the other screen, scrolls the stage a pixel from the worker

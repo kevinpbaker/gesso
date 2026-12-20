@@ -1,4 +1,4 @@
-import { percent, transform, type UiChild } from 'gesso-core';
+import { fade, motion, percent, slideUp, transform, type UiChild } from 'gesso-core';
 import {
   computed,
   InspectionService,
@@ -15,7 +15,8 @@ import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './timing';
  * stage, cut down to what its transitions touch. A stage the page
  * scrolls (\`pageScroll\`) holds a device drawn at a fractional scale,
  * rounded and clipped, whose screens a \`Presence\` pushes one over the
- * other. Pressing "Push" in the corner shows the other screen, then
+ * other, a card in each fading in as it comes (one motion inside
+ * another). Pressing "Push" in the corner shows the other screen, then
  * holds this worker busy (\`STALL_MS\`) from a moment after: what moves
  * while it is busy, the page moves.
  *
@@ -59,7 +60,14 @@ function screen(index: number): UiChild {
       <row gap={24}>
         <box width={260} height={160} borderRadius={16} backgroundColor="#ffffff" />
         <box width={260} height={160} borderRadius={16} backgroundColor="#1d1d1d" />
-        <box width={260} height={160} borderRadius={80} backgroundColor="#f4d35e" />
+        {/* Moving inside the screen as it is pushed: the page moves it with the screen, then plays its own. */}
+        <box
+          width={260}
+          height={160}
+          borderRadius={80}
+          backgroundColor="#f4d35e"
+          modifiers={[motion({ initial: [fade, slideUp(40)], duration: PUSH_MS, easing: 'linear' })]}
+        />
       </row>
       <box width={percent(100)} height={120} borderRadius={12} backgroundColor="#00000055" />
     </column>

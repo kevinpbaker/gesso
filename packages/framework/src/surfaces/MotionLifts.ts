@@ -69,16 +69,16 @@ export class MotionLifts {
     toWallClock: (time: number) => number,
     now: number
   ): void {
-    const next = driver.isRunning ? liftable(root, driver, layout, toWallClock, now) : new Map<UiNode, MotionLift>();
+    const next = driver.isRunning ? liftable(root, driver, layout, toWallClock, now) : new Map<UiNode, Lifted>();
     for (const node of this.lifted) {
       if (!next.has(node) && setMotionLift(node, null)) {
         this.changed(node);
       }
     }
     this.lifted.clear();
-    for (const [node, lift] of next) {
+    for (const [node, { lift, within }] of next) {
       this.lifted.add(node);
-      if (setMotionLift(node, lift)) {
+      if (setMotionLift(node, lift, within)) {
         this.changed(node);
       }
     }
@@ -114,6 +114,14 @@ interface Candidate {
   readonly node: UiNode;
   readonly lift: MotionLift;
   readonly reach: LiftRect;
+  /** The moving node it lies in, nearest first: the page moves it with that one. */
+  readonly within?: UiNode;
+}
+
+/** A node the page plays, and the lifted node it moves inside. */
+interface Lifted {
+  readonly lift: MotionLift;
+  readonly within?: UiNode;
 }
 
 /** The moving nodes under `root` the page may play this frame, with their motion. */
@@ -123,7 +131,7 @@ function liftable(
   layout: MotionLiftLayout,
   toWallClock: (time: number) => number,
   now: number
-): Map<UiNode, MotionLift> {
+): Map<UiNode, Lifted> {
   const moving = new Set<UiNode>();
   for (const nodes of [motionNodes(), transitionNodes()]) {
     for (const node of nodes) {
@@ -135,14 +143,15 @@ function liftable(
   if (moving.size === 0) {
     return new Map();
   }
-  // A node inside another that moves is drawn in that one's frame, which the page would move from under it; and
-  // the outer one's picture would hold the inner one still. Neither is lifted.
-  const nested = new Set<UiNode>();
+  // A node inside another that moves is drawn in that one's frame: the page moves it with that one, then plays its
+  // own motion (\`motionLiftWithin\`). Where it cannot, the outer one's picture would hold the inner one still, and
+  // neither is lifted.
+  const outers = new Map<UiNode, UiNode>();
   for (const node of moving) {
     for (let at = node.parent; at !== null; at = at.parent) {
       if (moving.has(at)) {
-        nested.add(at);
-        nested.add(node);
+        outers.set(node, at);
+        break;
       }
     }
   }
@@ -150,7 +159,7 @@ function liftable(
   const wall = toWallClock(now);
   const candidates: Candidate[] = [];
   for (const node of moving) {
-    if (nested.has(node) || !under(node, root) || hidden(node)) {
+    if (!under(node, root) || hidden(node)) {
       continue;
     }
     const lift = describeNodeMotion(node, driver, toWallClock);
@@ -159,22 +168,77 @@ function liftable(
       continue;
     }
     const reach = motionLiftReach(lift, rec, extentOf(rec), wall);
-    const seen = cutByAncestors(onScreen(reach, layout.contentToScreen(node.parent, ways)), node, layout, ways);
-    if (seen !== null) {
+    const screen = onScreen(reach, layout.contentToScreen(node.parent, ways));
+    const seen = cutByAncestors(screen, node, layout, ways);
+    const within = outers.get(node);
+    if (within !== undefined) {
+      // Seen where the one it is inside takes it: measured where that one is now, a card in a screen pushed in from
+      // past the edge was out of sight, and the screen with it was left to the worker.
+      candidates.push({ node, lift, reach: seen ?? screen, within });
+    } else if (seen !== null) {
       candidates.push({ node, lift, reach: seen });
     }
   }
   // Weighed until it holds: a candidate given back to the worker is drawn on its canvas, under every lift.
-  let kept = candidates;
+  let kept = keepNested(candidates, outers);
   for (let round = 0; round < MAX_ROUNDS && kept.length > 0; round++) {
     const lifted = new Set(kept.map(each => each.node));
-    const clear = kept.filter(each => !paintedOver(each, root, lifted, layout, ways));
+    const clear = keepNested(
+      kept.filter(each => !paintedOver(each, root, lifted, layout, ways)),
+      outers
+    );
     if (clear.length === kept.length) {
       break;
     }
     kept = clear;
   }
-  return new Map(kept.map(each => [each.node, each.lift]));
+  return new Map(
+    kept.map(each => [
+      each.node,
+      each.within === undefined ? { lift: each.lift } : { lift: each.lift, within: each.within }
+    ])
+  );
+}
+
+/**
+ * The candidates whose nesting the page can play: a node inside a moving
+ * one only with that one lifted, moving it without turning or fading it (its
+ * clips move with it as boxes, and a fade would show each through the
+ * other); and a moving node only with every moving node inside it lifted,
+ * or its picture would hold them still.
+ */
+function keepNested(candidates: readonly Candidate[], outers: ReadonlyMap<UiNode, UiNode>): Candidate[] {
+  let kept = new Set(candidates);
+  const byNode = new Map(candidates.map(each => [each.node, each]));
+  for (;;) {
+    const next = new Set<Candidate>();
+    for (const each of kept) {
+      const outer = each.within === undefined ? undefined : byNode.get(each.within);
+      if (each.within !== undefined && (outer === undefined || !kept.has(outer) || !carries(outer.lift))) {
+        continue;
+      }
+      next.add(each);
+    }
+    // A moving node with one inside it that is not lifted: its picture would hold that one still.
+    for (const [inner, outer] of outers) {
+      const candidate = byNode.get(inner);
+      if (candidate === undefined || !next.has(candidate)) {
+        const holder = byNode.get(outer);
+        if (holder !== undefined) {
+          next.delete(holder);
+        }
+      }
+    }
+    if (next.size === kept.size) {
+      return candidates.filter(each => next.has(each));
+    }
+    kept = next;
+  }
+}
+
+/** Whether a lift moves what is inside it only by moving and scaling it: no turn, no fade. */
+function carries(lift: MotionLift): boolean {
+  return lift.layers.every(layer => layer.rotate === 0 && layer.opacity === 1);
 }
 
 /** Whether a node is under the root that is drawn: one being taken out of the tree is not. */

@@ -108,7 +108,9 @@ export type { SurfaceBoxUpdate, SurfaceClip, SurfaceFrameUpdate, SurfaceLayerUpd
 export { allowOwnSurface, clipsThatCut, surfaceIdOf } from './SurfaceLayers';
 export {
   composeLift,
+  holdsNestedLifts,
   motionLiftOf,
+  motionLiftWithin,
   motionLiftReach,
   poseMatrix,
   setMotionLift,

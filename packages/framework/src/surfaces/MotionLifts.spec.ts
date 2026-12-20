@@ -9,6 +9,7 @@ import {
   linear,
   motion,
   motionLiftOf,
+  motionLiftWithin,
   slideFrom,
   UiGraph,
   UiGraphBuilder,
@@ -156,7 +157,41 @@ describe('MotionLifts', () => {
     expect(layer.opacity).toMatchObject({ kind: 'tween', from: 1, to: 0 });
   });
 
-  it('lifts neither of two where one moves inside the other', () => {
+  it('lifts one moving inside another that only moves, with it: the page moves it with that one', () => {
+    const { animations, sync, node } = scene(enter => [
+      Box(
+        { ...at(0, 0), modifiers: enter(slideFrom('right', 300)) },
+        Box({ width: 20, height: 20, modifiers: enter(fade) })
+      )
+    ]);
+    animations.advance(10);
+    sync(10);
+    const outer = node(0);
+    expect(motionLiftOf(outer)).toBeDefined();
+    expect(motionLiftOf(outer.firstChild!)).toBeDefined();
+    expect(motionLiftWithin(outer.firstChild!)).toBe(outer);
+    expect(motionLiftWithin(outer)).toBeUndefined();
+  });
+
+  it('lifts one inside another that comes in from past the edge, though where that one is now it is out of sight', () => {
+    // A device that clips, as Play's does, and a screen pushed into it with a card fading in.
+    const { animations, sync, node } = scene(enter => [
+      Box(
+        { ...at(0, 0), width: 400, height: 300, overflow: 'hidden' },
+        Box(
+          { position: 'absolute', left: 0, top: 0, width: 400, height: 300, modifiers: enter(slideFrom('right', 400)) },
+          Box({ width: 20, height: 20, modifiers: enter(fade) })
+        )
+      )
+    ]);
+    animations.advance(1);
+    sync(1);
+    const screen = node(0).firstChild!;
+    expect(motionLiftOf(screen)).toBeDefined();
+    expect(motionLiftWithin(screen.firstChild!)).toBe(screen);
+  });
+
+  it('lifts neither of two where one moves inside another that fades', () => {
     const { animations, sync, node } = scene(enter => [
       Box({ ...at(0, 0), modifiers: enter(fade) }, Box({ width: 20, height: 20, modifiers: enter(fade) }))
     ]);
