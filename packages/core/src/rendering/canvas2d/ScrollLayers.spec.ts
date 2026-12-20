@@ -9,6 +9,7 @@ import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { propertyEffects } from '../../properties/UiPropertyRegistry';
 import { UiFrame } from '../../scheduler/UiFrame';
+import { setMotionLift } from '../MotionLift';
 import { callArgs, callsOf, FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
@@ -210,6 +211,33 @@ describe('scroll layers', () => {
     }
     scrollTo(SCROLL_LAYER_SETTLE_FRAMES * 2);
     expect(renderer.scrollLayerStats.built).toBe(1);
+  });
+
+  it('starts the count again on a frame that draws the container without a scroll', () => {
+    // Mockz's Play stage scrolled once a push and was drawn on every frame
+    // between; counted across them, the third push built a layer while its
+    // screens moved.
+    setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
+    frame();
+    for (let push = 1; push <= SCROLL_LAYER_SETTLE_FRAMES + 1; push++) {
+      scrollTo(push * 2);
+      expect(renderer.scrollLayerStats.built).toBe(0);
+      set(rows[1], 'backgroundColor', push % 2 === 0 ? '#abcdef' : '#fedcba');
+      frame();
+    }
+  });
+
+  it('refuses a layer whose walk meets a node the page would play, so the next frame lifts it', () => {
+    setMotionLift(rows[1], { pivotX: 100, pivotY: 15, layers: [] });
+    scrollTo(10);
+    const stats = renderer.scrollLayerStats;
+    expect(stats.built).toBe(1);
+    expect(stats.dropped).toBe(1);
+
+    scrollTo(20);
+    expect(renderer.scrollLayerStats.built).toBe(0);
+    expect(composites()).toEqual([]);
+    setMotionLift(rows[1], null);
   });
 
   describe('built ahead of the first scroll', () => {

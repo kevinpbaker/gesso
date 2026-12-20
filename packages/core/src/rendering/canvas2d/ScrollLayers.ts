@@ -50,7 +50,9 @@ import { OFFSCREEN_RASTER, type CanvasHost } from './CanvasSurface';
  *     device scale, with no rotation, skew or scale above it and no
  *     opacity in force, so a copy is exact rather than resampled;
  *   - nothing the layer drew depends on the clock (a caret, a fading
- *     scrollbar, a video frame) or escaped it (a lifted node).
+ *     scrollbar, a video frame) or escaped it (a lifted node), and
+ *     nothing in it is a node the page would play (\`setMotionLift\`),
+ *     which cannot be lifted from inside a layer.
  *
  * **What a frame redraws in it.** The strip a scroll brought into view
  * (the scroll as the frame draws it, snapped to a device pixel), and the
@@ -597,6 +599,12 @@ export class ScrollLayerCache {
       return false;
     }
     if ((frame.dirtyFlagsFor(node) & DirtyFlags.Transform) === 0) {
+      // Frames running: one drawn without a scroll starts the count again.
+      // Kept, a frame that scrolled the container once a push in Mockz's
+      // Play stage counted up over three pushes, and the third built a
+      // layer while its screens moved, which drew them here rather than
+      // lift them to the page.
+      this.streaks.delete(node);
       return false;
     }
     const streak = (this.streaks.get(node) ?? 0) + 1;

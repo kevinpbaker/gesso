@@ -386,6 +386,14 @@ export class Canvas2DRenderer implements UiRenderer {
    * not keep what it drew if it moved.
    */
   private volatileDraws = 0;
+  /**
+   * Bumped whenever a scroll layer's walk meets a node the page would play
+   * (\`setMotionLift\`), which it cannot from inside a layer and so draws
+   * here. A layer's walk compares it before and after, and refuses the
+   * layer if it moved, so the next frame draws the container directly and
+   * the node goes to the page.
+   */
+  private liftsInLayers = 0;
   /** What each frame draws again; see `FrameDamage.ts`. */
   private readonly damage = this.withSurfaceContents(new FrameDamage());
   /**
@@ -1134,12 +1142,17 @@ export class Canvas2DRenderer implements UiRenderer {
       this.layersAhead.add(node);
       const volatileBefore = this.volatileDraws;
       const liftedBefore = this.liftedPass.length;
+      const liftsBefore = this.liftsInLayers;
       this.paintLayer(layer, null, node, rec, context);
       this.layers.remember(layer, node, context.layout);
       // Not composited yet: the next frame that reaches it brings it up
       // to date and copies it, as for any layer a frame left standing.
       layer.used = false;
-      if (this.volatileDraws !== volatileBefore || this.liftedPass.length !== liftedBefore) {
+      if (
+        this.volatileDraws !== volatileBefore ||
+        this.liftedPass.length !== liftedBefore ||
+        this.liftsInLayers !== liftsBefore
+      ) {
         // Something in it follows the clock, or is drawn outside it.
         this.liftedPass.length = liftedBefore;
         this.layers.refuse(node);
@@ -1181,9 +1194,14 @@ export class Canvas2DRenderer implements UiRenderer {
         front.clearRect(band.x, band.y, band.width, band.height);
         const volatileBefore = this.volatileDraws;
         const liftedBefore = this.liftedPass.length;
+        const liftsBefore = this.liftsInLayers;
         this.paintLayer(layer, [band], node, rec, context);
         this.layers.painted(layer, band);
-        if (this.volatileDraws !== volatileBefore || this.liftedPass.length !== liftedBefore) {
+        if (
+          this.volatileDraws !== volatileBefore ||
+          this.liftedPass.length !== liftedBefore ||
+          this.liftsInLayers !== liftsBefore
+        ) {
           this.liftedPass.length = liftedBefore;
           this.layers.refuse(node);
           break;
@@ -4134,6 +4152,9 @@ export class Canvas2DRenderer implements UiRenderer {
   ): boolean {
     const m = ctx.getTransform?.();
     const camera = this.surfaceCamera;
+    if (this.layerDepth > 0) {
+      this.liftsInLayers++;
+    }
     if (
       m === undefined ||
       this.rasters === null ||
@@ -5702,6 +5723,7 @@ export class Canvas2DRenderer implements UiRenderer {
 
     const volatileBefore = this.volatileDraws;
     const liftedBefore = this.liftedPass.length;
+    const liftsBefore = this.liftsInLayers;
     if (layer === undefined) {
       if (!layers.wants(node)) {
         if (rec.contentHeight > rec.height + 0.5 || rec.contentWidth > rec.width + 0.5) {
@@ -5782,8 +5804,13 @@ export class Canvas2DRenderer implements UiRenderer {
     // whether the pixels can stand for the next one: not if any of them
     // follow the clock, and not if the walk met a lifted node, which is
     // drawn on the frame outside the layer and would be lost on the
-    // next frame that did not walk.
-    if (this.volatileDraws !== volatileBefore || this.liftedPass.length !== liftedBefore) {
+    // next frame that did not walk. Nor if it met a node the page would
+    // play, which the next frame, drawn directly, lifts to the page.
+    if (
+      this.volatileDraws !== volatileBefore ||
+      this.liftedPass.length !== liftedBefore ||
+      this.liftsInLayers !== liftsBefore
+    ) {
       layers.refuse(node);
     }
     return true;

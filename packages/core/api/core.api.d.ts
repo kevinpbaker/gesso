@@ -3882,6 +3882,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private layerDepth;
   private backdrop;
   private volatileDraws;
+  private liftsInLayers;
   private readonly damage;
   private liftedTop;
   private liftedDrawn;
