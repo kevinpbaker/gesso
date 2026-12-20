@@ -80,8 +80,14 @@ const SHELL_BUDGET = 20_000;
  * Raised to 251 when mirrored, askew-clipped, nested and `surfaceLive`
  * motion came to play on the page (2026-12-20), which took the worker
  * from 249.6 to 250.3.
+ *
+ * Raised to 252 when slow tasks came to be named and large builds to be
+ * split over tasks (`staged`), which took it from 250.3 to 251.7. The
+ * SVG painter, 6 of these kilobytes, is the next to load on demand: an
+ * `Image` can wait for it, but `svgPaint` returns a paint at once, and
+ * keeps it in `index.js` for an installed application.
  */
-const WORKER_BUDGET = 251_000;
+const WORKER_BUDGET = 252_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
@@ -96,9 +102,10 @@ const WORKER_BUDGET = 251_000;
  * files, the last two found only once the first had arrived, and on a
  * connection with a 40 ms round trip it was ready 20 ms later.
  *
- * Raised to 292 with `WORKER_BUDGET`, from 290.5 to 291.3 installed.
+ * Raised to 292 with `WORKER_BUDGET`, from 290.5 to 291.3 installed, and
+ * to 293 with it again, to 292.7.
  */
-const INSTALLED_WORKER_BUDGET = 292_000;
+const INSTALLED_WORKER_BUDGET = 293_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
