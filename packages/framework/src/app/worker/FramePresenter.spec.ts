@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { SurfaceShellUpdate } from '../../surfaces/SurfaceProtocol';
 import { FramePresenter, type FrameCopy } from './FramePresenter';
@@ -67,51 +67,44 @@ describe('FramePresenter', () => {
     expect(transfer).toEqual([(message as { bitmap: ImageBitmap }).bitmap, 'a']);
   });
 
-  it('sends one frame at a time: one drawn meanwhile waits, and a newer one takes its place with both changes', () => {
+  it('sends each frame as it is drawn, up to three unanswered', () => {
     const { canvas, sent, presenter, change, names } = setup();
-    presenter.frame(change('a'));
-    canvas.frame = 2;
-    presenter.frame(change('b'));
-    canvas.frame = 3;
-    presenter.frame(change('c'));
-    expect(sent).toHaveLength(1);
-    presenter.shown();
-    expect(sent).toHaveLength(2);
-    const last = sent[1]!.message as unknown as { bitmap: FakeBitmap };
-    expect(last.bitmap.frame).toBe(3);
-    expect(names(sent[1]!.message)).toEqual(['b', 'c']);
-    presenter.shown();
-    expect(sent).toHaveLength(2);
+    for (const name of ['a', 'b', 'c']) {
+      presenter.frame(change(name));
+      canvas.frame++;
+    }
+    expect(sent.map(each => names(each.message))).toEqual([['a'], ['b'], ['c']]);
   });
 
-  it('closes a waiting frame a newer one replaces', () => {
-    const { canvas, presenter, change } = setup();
-    presenter.frame(change('a'));
-    const bitmaps: FakeBitmap[] = [];
-    const spy = vi.spyOn(FramePresenter.prototype as unknown as { take(): ImageBitmap }, 'take');
-    canvas.frame = 2;
-    presenter.frame(null);
-    bitmaps.push(spy.mock.results[0]!.value as FakeBitmap);
-    canvas.frame = 3;
-    presenter.frame(null);
-    spy.mockRestore();
-    expect(bitmaps[0]!.closed).toBe(true);
-  });
-
-  it('sends a change between frames at once, and after a frame that waits only behind it', () => {
+  it('owes a page that falls behind the newest picture, sent on its next answer with every change since', () => {
     const { canvas, sent, presenter, change, names } = setup();
+    for (const name of ['a', 'b', 'c']) {
+      presenter.frame(change(name));
+    }
+    canvas.frame = 4;
+    presenter.frame(change('d'));
+    canvas.frame = 5;
+    presenter.frame(change('e'));
     presenter.between(change('tiles'));
-    expect(sent.map(each => each.message.type)).toEqual(['surfaces']);
-    presenter.frame(change('a'));
-    // In flight, nothing waiting: it follows the frame out now.
-    presenter.between(change('more'));
-    expect(sent.map(each => names(each.message))).toEqual([['tiles'], ['a'], ['more']]);
-    canvas.frame = 2;
-    presenter.frame(change('b'));
-    presenter.between(change('after'));
     expect(sent).toHaveLength(3);
+    canvas.frame = 6;
     presenter.shown();
-    expect(names(sent[3]!.message)).toEqual(['b', 'after']);
+    expect(sent).toHaveLength(4);
+    const last = sent[3]!.message as unknown as { bitmap: FakeBitmap };
+    // The canvas as it stands at the answer: every frame drawn since.
+    expect(last.bitmap.frame).toBe(6);
+    expect(names(sent[3]!.message)).toEqual(['d', 'e', 'tiles']);
+    presenter.shown();
+    expect(sent).toHaveLength(4);
+  });
+
+  it('sends a change between frames at once while no picture is owed', () => {
+    const { sent, presenter, change, names } = setup();
+    presenter.between(change('tiles'));
+    presenter.frame(change('a'));
+    presenter.between(change('more'));
+    expect(sent.map(each => each.message.type)).toEqual(['surfaces', 'present', 'surfaces']);
+    expect(sent.map(each => names(each.message))).toEqual([['tiles'], ['a'], ['more']]);
   });
 
   it('sends the changes of a frame with no canvas to copy without a picture', () => {
@@ -125,7 +118,6 @@ describe('FramePresenter', () => {
     const { canvas, copies, presenter } = setup();
     presenter.frame(null);
     canvas.width = 80;
-    presenter.shown();
     presenter.frame(null);
     expect(copies).toHaveLength(1);
     expect(copies[0]!.width).toBe(80);

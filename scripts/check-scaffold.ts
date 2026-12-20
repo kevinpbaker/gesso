@@ -65,19 +65,21 @@ if (template !== 'web' && template !== 'electrobun') {
 }
 
 /**
- * Whether the page has given its canvas away.
+ * Whether the render worker draws the canvas.
  *
- * The main thread cannot read this canvas back, and that is the
- * evidence rather than the obstacle: `getContext('2d')` on a canvas
- * whose control has been transferred throws, and it can only have been
- * transferred to the render worker. So the frames are compared as
+ * The main thread cannot draw on this canvas, and that is the evidence
+ * rather than the obstacle. With Canvas2D the page shows the worker's
+ * frames (\`presentFrames\`) through a \`bitmaprenderer\` context, so a 2D
+ * one is refused; otherwise its control was transferred, and
+ * \`getContext('2d')\` throws. Either way the frames are compared as
  * screenshots below, the way the route screenshot gate compares them.
  */
 const CANVAS_OWNERSHIP = `(() => {
   const canvas = document.querySelector('#app canvas');
   if (!canvas) return 'no canvas';
   try {
-    return canvas.getContext('2d') === null ? 'no context' : 'main thread';
+    if (canvas.getContext('2d') !== null) return 'main thread';
+    return canvas.getContext('bitmaprenderer') !== null ? 'worker' : 'no context';
   } catch (error) {
     return String(error.message).includes('transferred') ? 'worker' : 'threw: ' + error.message;
   }
@@ -486,7 +488,7 @@ async function main(): Promise<void> {
     if (ownership !== 'worker') {
       throw new Error(`The canvas is drawn on the ${ownership}, so the scaffold is not the worker configuration.`);
     }
-    console.log('  the canvas has been transferred, so the interface is being painted off the main thread');
+    console.log('  the render worker draws the canvas, so the interface is being painted off the main thread');
 
     const button = await waitFor(
       'the button to be laid out',

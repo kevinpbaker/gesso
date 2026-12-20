@@ -342,7 +342,7 @@ export type ShellToRuntimeMessage =
    * app exchanges nothing.
    */
   | { type: 'tick'; time: number }
-  /** The page has the last \`present\` the worker sent: the next may go (\`FramePresenter\`). */
+  /** The page has shown a \`present\` the worker sent (\`FramePresenter\`). */
   | { type: 'frameShown' }
   /**
    * The display's interval as the shell's \`requestAnimationFrame\` sees
@@ -606,8 +606,9 @@ export type RuntimeToShellMessage =
    * A frame for the page to show, when it shows them (\`init.present\`):
    * its picture, and the changes to the surfaces up to it, in order, which
    * the page applies in the same task, so they show on the same refresh.
-   * One at a time: the next waits for \`frameShown\`, and frames drawn
-   * meanwhile leave as the newest picture with all their changes.
+   * Each leaves as soon as it is drawn, up to three unanswered
+   * (\`frameShown\`); past that, the next answer takes the newest picture,
+   * with all the changes since.
    */
   | { type: 'present'; bitmap: ImageBitmap; surfaces: readonly SurfaceShellUpdate[] }
   /** A surface's camera moved, configured or dragged by the app; see \`SurfaceView\`. */

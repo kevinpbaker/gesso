@@ -28,18 +28,23 @@ export interface PresentedSurfaces {
  * The worker draws into a canvas it keeps (its pixels carried from frame to
  * frame, which the dirty rectangles draw over), so a frame leaves as a copy:
  * drawn whole into a second canvas and taken from it with
- * \`transferToImageBitmap\`, which costs no second copy. One frame is with the
- * page at a time. A frame drawn before the page has the last one waits, and
- * a newer one takes its place, its picture closed: the changes of both leave
- * with the newest picture, in order, so a page that falls behind shows fewer
- * frames and never a frame without its changes, or changes without their
- * frame.
+ * \`transferToImageBitmap\`, which costs no second copy.
+ *
+ * Up to \`IN_FLIGHT\` frames are with the page at once, each answered by
+ * \`frameShown\`. A frame leaves as soon as it is drawn: a worker that goes
+ * busy just after it cannot hear an answer, and a frame held for one kept
+ * Play's screen and its lifts from the page for as long as the worker was
+ * busy, the screen frozen half pushed. Past that, a page falling behind is
+ * owed a picture: the changes wait, and the next answer takes the canvas as
+ * it stands then, which has every frame drawn since, and sends it with all
+ * of them. So the page never shows a frame without its changes, or changes
+ * without their frame, and holds at most \`IN_FLIGHT\` pictures.
  */
 export class FramePresenter {
-  /** Whether a frame is with the page and not yet answered (\`frameShown\`). */
-  private inFlight = false;
-  /** The newest frame drawn while one was in flight. */
-  private waiting: ImageBitmap | null = null;
+  /** How many frames are with the page and not yet answered. */
+  private inFlight = 0;
+  /** Whether a frame was drawn that the page has not been sent: the next answer sends the canvas. */
+  private owed = false;
   /** The changes held back for the next frame, in order. */
   private held: PresentedSurfaces[] = [];
   private copy: FrameCopy | null = null;
@@ -57,51 +62,46 @@ export class FramePresenter {
     if (surfaces !== null) {
       this.held.push(surfaces);
     }
-    const bitmap = this.take();
-    if (bitmap === null) {
-      // No picture to send (a canvas of no size): its changes go with the next frame, or alone now.
-      if (!this.inFlight && this.waiting === null) {
-        this.sendHeld();
-      }
+    if (this.inFlight >= IN_FLIGHT) {
+      this.owed = true;
       return;
     }
-    if (this.inFlight) {
-      this.waiting?.close();
-      this.waiting = bitmap;
-      return;
-    }
-    this.send(bitmap);
+    this.present();
   }
 
   /** A change made for the surfaces between frames (tiles, layers drawn ahead). */
   between(surfaces: PresentedSurfaces): void {
     this.held.push(surfaces);
-    // Behind a frame that waits it waits too, after that frame's own changes; else it goes now, after any in flight.
-    if (this.waiting === null) {
+    // Behind a picture owed it waits too, after the changes of the frames drawn since; else it goes now.
+    if (!this.owed) {
       this.sendHeld();
     }
   }
 
-  /** The page has the frame in flight. */
+  /** The page has shown a frame. */
   shown(): void {
-    this.inFlight = false;
-    const waiting = this.waiting;
-    if (waiting !== null) {
-      this.waiting = null;
-      this.send(waiting);
+    this.inFlight = Math.max(0, this.inFlight - 1);
+    if (this.owed) {
+      this.owed = false;
+      this.present();
     }
   }
 
   dispose(): void {
-    this.waiting?.close();
-    this.waiting = null;
+    this.owed = false;
     this.held = [];
   }
 
-  private send(bitmap: ImageBitmap): void {
+  /** The canvas as it stands, with the changes held for it; alone when it has no size to copy. */
+  private present(): void {
+    const bitmap = this.take();
+    if (bitmap === null) {
+      this.sendHeld();
+      return;
+    }
     const held = this.held;
     this.held = [];
-    this.inFlight = true;
+    this.inFlight++;
     this.post({ type: 'present', bitmap, surfaces: held.map(each => each.update) }, [
       bitmap,
       ...held.flatMap(each => each.transfer)
@@ -139,3 +139,6 @@ export class FramePresenter {
     return this.copy.transferToImageBitmap();
   }
 }
+
+/** How many frames may be with the page unanswered before the next waits for an answer. */
+const IN_FLIGHT = 3;
