@@ -350,6 +350,50 @@ describe('UiWheelController', () => {
       }
     });
 
+    it('spreads a very slow scroll of whole-pixel steps over the frames between them', () => {
+      // A Mac trackpad moving slowly: a pixel every 35 to 60 ms. Too few for
+      // a line in 48 ms, each step landed as it came, and the page held still
+      // two or three frames, then hopped a pixel.
+      const { h, scroll, content } = setupVertical();
+      content.setProperty('height', 100_000);
+      h.layoutTree();
+      const controller = new UiWheelController(
+        h.createHitTester(),
+        h.dispatcher,
+        h.scrollSink,
+        () => h.root,
+        () => 0,
+        { pace: true }
+      );
+      // None closer than 40 ms, which a gesture outlived only once it had a line.
+      const gaps = [45, 55, 42, 60, 48, 50, 44];
+      const frameMs = 1000 / 60;
+      const moves: number[] = [];
+      let at = 0;
+      let next = 0;
+      for (let frame = frameMs; frame < 1500; frame += frameMs) {
+        // Each step reaches the page 8 ms after it happened.
+        while (at + 8 <= frame && at < 1200) {
+          controller.wheel(50, 50, 0, 1, noKeyModifiers(), UiWheelDeltaMode.Pixel, undefined, at);
+          at += gaps[next % gaps.length]!;
+          next++;
+        }
+        const before = scrollY(h, scroll);
+        controller.advance(frame);
+        moves.push(scrollY(h, scroll) - before);
+      }
+      expect(Math.min(...moves)).toBeGreaterThanOrEqual(0);
+      // A pixel every 49 ms on average is 0.34 a frame. From the third step,
+      // when a line is fitted, every frame moves some of it and none hops a
+      // whole pixel.
+      const underWay = moves.slice(10, 66);
+      expect(underWay.filter(move => move === 0)).toHaveLength(0);
+      expect(Math.max(...underWay)).toBeLessThan(0.8);
+      // And it ends within a pixel or two of where the steps add up to.
+      expect(scrollY(h, scroll)).toBeGreaterThanOrEqual(next);
+      expect(scrollY(h, scroll)).toBeLessThanOrEqual(next + 2);
+    });
+
     it('stops at the edge a flick runs into, without springing back off it', () => {
       // A flick up into the top: the prediction reaches past it, the list
       // stops at 0, and withdrawing the prediction must not move it down

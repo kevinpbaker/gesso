@@ -157,14 +157,14 @@
     "hover": 1,
     "tab": 2,
     "arrows": 0,
-    "wheel": 5
+    "wheel": 9
   },
   "DataTableExample": {
     "idle": 0,
     "hover": 1,
     "tab": 4,
     "arrows": 2,
-    "wheel": 4
+    "wheel": 6
   },
   "DatePickerExample": {
     "idle": 0,
@@ -288,7 +288,7 @@
     "hover": 6,
     "tab": 8,
     "arrows": 1,
-    "wheel": 6
+    "wheel": 16
   },
   "IconExample": {
     "idle": 0,
@@ -316,7 +316,7 @@
     "hover": 0,
     "tab": 0,
     "arrows": 46,
-    "wheel": 6
+    "wheel": 16
   },
   "InspectorExample": {
     "idle": 0,
@@ -351,7 +351,7 @@
     "hover": 1,
     "tab": 7,
     "arrows": 0,
-    "wheel": 6
+    "wheel": 16
   },
   "LinkExample": {
     "idle": 0,
@@ -457,7 +457,7 @@
     "hover": 1,
     "tab": 5,
     "arrows": 0,
-    "wheel": 6
+    "wheel": 16
   },
   "PackingQueueExample": {
     "idle": 0,
@@ -471,7 +471,7 @@
     "hover": 0,
     "tab": 0,
     "arrows": 46,
-    "wheel": 6
+    "wheel": 16
   },
   "PaginationExample": {
     "idle": 0,
@@ -514,7 +514,7 @@
     "hover": 1,
     "tab": 1,
     "arrows": 0,
-    "wheel": 4
+    "wheel": 6
   },
   "PositionExample": {
     "idle": 0,
@@ -618,7 +618,7 @@
     "hover": 2,
     "tab": 4,
     "arrows": 1,
-    "wheel": 6
+    "wheel": 16
   },
   "RemoteStockExample": "not mounted alone: Error: Channel 'docs-studio-stock' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
   "RenderersExample": {
@@ -721,7 +721,7 @@
     "hover": 1,
     "tab": 1,
     "arrows": 46,
-    "wheel": 6
+    "wheel": 15
   },
   "SegmentedControlExample": {
     "idle": 0,
@@ -813,7 +813,7 @@
     "hover": 1,
     "tab": 1,
     "arrows": 46,
-    "wheel": 6
+    "wheel": 16
   },
   "SwitchExample": {
     "idle": 0,

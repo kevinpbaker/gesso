@@ -605,7 +605,7 @@ export class UiWheelController {
       if (dy !== 0) paced.dirY = Math.sign(dy);
       paced.fresh = true;
       paced.samples.push({ t: this.eventTime, x: paced.totalX, y: paced.totalY });
-      while (paced.samples.length > 2 && paced.samples[0]!.t < this.eventTime - VELOCITY_WINDOW_MS) {
+      while (outlived(paced.samples, this.eventTime)) {
         paced.samples.shift();
       }
       // Applied on the next frame: see `advance`.
@@ -648,7 +648,8 @@ export class UiWheelController {
    * judder. Evening that out by waiting for steps puts the page behind
    * the hand. So this does what a browser does for its own scrolling: it
    * resamples the steps at the frame's time, reading a line fitted through
-   * the last `VELOCITY_WINDOW_MS` of them. Frames come out even, and
+   * the last `VELOCITY_WINDOW_MS` of them (or the last few, on a slow scroll: see
+   * `SLOW_WINDOW_MS`). Frames come out even, and
    * nothing trails.
    *
    * A gesture's first step, with no line yet, goes as it is. Once the
@@ -700,7 +701,7 @@ export class UiWheelController {
         last !== undefined &&
         first !== undefined &&
         since >= -1 &&
-        at - last.t < STALE_MS &&
+        at - last.t < staleAfter(samples) &&
         samples.length >= MIN_FIT_STEPS &&
         last.t - first.t >= 2
       ) {
@@ -782,7 +783,7 @@ export class UiWheelController {
       // Over once the steps are stale, not after a count of frames: a slow
       // scroll's steps come 20 ms apart, two frames at 165 Hz were less, and
       // each step began a gesture of its own and went unfitted.
-      if (settled && paced.quiet >= QUIET_FRAMES && (since < 0 || since >= STALE_MS)) {
+      if (settled && paced.quiet >= QUIET_FRAMES && (since < 0 || since >= endsAfter(samples))) {
         this.pacing.delete(container);
       }
     }
@@ -918,8 +919,32 @@ interface PacedScroll {
  * with no frame standing still and the page no further behind the hand.
  */
 const VELOCITY_WINDOW_MS = 48;
-/** How long after the last step its line is still trusted. */
+/**
+ * How far back the steps are fitted when that window holds too few: a slow
+ * scroll's. A Mac trackpad moving slowly sends a whole pixel every 35 to 60
+ * ms, so `VELOCITY_WINDOW_MS` never held the `MIN_FIT_STEPS` a line needs.
+ * Each step then landed as it came, and the page sat still for two or three
+ * frames and hopped a pixel, at an uneven 20 Hz, which read as lag. The
+ * last `MIN_FIT_STEPS` are kept for as long as this instead, so the line
+ * spreads a slow scroll's pixels over the frames between them.
+ */
+const SLOW_WINDOW_MS = 200;
+/**
+ * How long after the last step its line is still trusted, at the least: a
+ * flick's steps come every 7 to 17 ms. A slower gesture's line is trusted
+ * for `STALE_GAPS` of its own gaps between steps, up to `SLOW_STALE_MS`,
+ * so it carries the page across the gap to the next step rather than
+ * stopping short of it. See `staleAfter`.
+ */
 const STALE_MS = 40;
+/** How many of a gesture's gaps between steps its line outlasts the last step by. */
+const STALE_GAPS = 1.5;
+/**
+ * The longest a line is trusted after the last step, whatever the gaps:
+ * steps further apart than this are a hand that has nearly stopped, and land
+ * as they come.
+ */
+const SLOW_STALE_MS = 120;
 /**
  * How long before the frame the line is read. Each millisecond is one more
  * of lag and less of a guess: measured on recorded flicks, 12 left the
@@ -937,3 +962,41 @@ const SETTLED_PX = 0.25;
 const DEFAULT_FRAME_MS = 1000 / 60;
 /** Quiet frames, once settled, after which a gesture is over. */
 const QUIET_FRAMES = 2;
+
+/**
+ * Whether a gesture's oldest step is past fitting, as of a step at `now`:
+ * outside `VELOCITY_WINDOW_MS` while the window holds enough to fit, or
+ * outside `SLOW_WINDOW_MS` while it does not. Two are always kept.
+ */
+function outlived(samples: readonly { t: number }[], now: number): boolean {
+  if (samples.length <= 2) {
+    return false;
+  }
+  const age = now - samples[0]!.t;
+  return age > SLOW_WINDOW_MS || (age > VELOCITY_WINDOW_MS && samples.length > MIN_FIT_STEPS);
+}
+
+/**
+ * How long after its last step a gesture is over. A gesture too young to fit
+ * waits as long as a slow scroll's line would be trusted: ended at
+ * `STALE_MS`, a slow scroll's every step began a gesture of its own, and
+ * none lived to hold the steps a line needs.
+ */
+function endsAfter(samples: readonly { t: number }[]): number {
+  return samples.length < MIN_FIT_STEPS ? SLOW_STALE_MS : staleAfter(samples);
+}
+
+/**
+ * How long after its last step a gesture's line is trusted: `STALE_GAPS`
+ * of the mean gap between its steps, no less than `STALE_MS` and no more
+ * than `SLOW_STALE_MS`.
+ */
+function staleAfter(samples: readonly { t: number }[]): number {
+  const first = samples[0];
+  const last = samples[samples.length - 1];
+  if (first === undefined || last === undefined || samples.length < 2) {
+    return STALE_MS;
+  }
+  const gap = (last.t - first.t) / (samples.length - 1);
+  return Math.min(Math.max(STALE_GAPS * gap, STALE_MS), SLOW_STALE_MS);
+}
