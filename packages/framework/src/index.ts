@@ -242,6 +242,16 @@ export { observeColorScheme, type ColorScheme, type ColorSchemePreference } from
 export { observeMediaQuery } from './app/mediaQuery';
 export { FindService, type FindSource } from './app/FindService';
 export { MediaService, type MediaOptions } from './app/MediaService';
+export { definePictures, type PictureRegistry } from './pictures/definePictures';
+export { PictureChannel } from './pictures/PictureChannel';
+export {
+  PICTURE_MEMORY_BUDGET,
+  PictureService,
+  type PictureRequest,
+  type PictureTicket
+} from './pictures/PictureService';
+export type { PictureInputs } from './pictures/PictureProtocol';
+export { pictureRoot, servePictures, type PictureWorkerScope } from './pictures/pictureRoot';
 export {
   FontService,
   type FontFamilyDeclaration,

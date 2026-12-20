@@ -2251,6 +2251,7 @@ declare class FontService {
   private readonly waiting;
   private disposed;
   declare(families: readonly FontFamilyDeclaration[], host?: FontHost): void;
+  readonly declared: FontFamilyDeclaration[];
   private declareFamilies;
   get ready(): Promise<void>;
   statusOf(family: string): FontFamilyStatus;
@@ -2882,6 +2883,62 @@ declare class FindService {
   private end;
   private sync;
 }
+type PictureRegistry = Readonly<Record<string, ComponentType>>;
+declare function definePictures<T extends PictureRegistry>(pictures: T): T;
+declare class PictureChannel {
+  port: MessagePort | undefined;
+  load: (() => Promise<PictureRegistry>) | undefined;
+  pixelRatio: () => number;
+  colorScheme: () => ColorScheme;
+  fonts: () => readonly FontFamilyDeclaration[];
+  service: unknown;
+}
+type PictureInputs = Readonly<Record<string, unknown>>;
+interface PictureRequest {
+  readonly name: string;
+  readonly inputs: PictureInputs;
+  readonly version: string | number | undefined;
+  readonly width: number;
+  readonly height: number;
+  readonly theme: UiTheme | undefined;
+  readonly priority: number;
+}
+interface PictureTicket {
+  cancel(): void;
+  prioritize(priority: number): void;
+}
+declare const PICTURE_MEMORY_BUDGET: number;
+declare class PictureService {
+  private readonly host;
+  static of(channel: PictureChannel): PictureService;
+  private readonly entries;
+  private readonly byId;
+  private nextId;
+  private kept;
+  private readonly themes;
+  private nextTheme;
+  private sentFonts;
+  private local;
+  private warned;
+  constructor(host: PictureChannel);
+  get keptBytes(): number;
+  request(request: PictureRequest, deliver: (bitmap: ImageBitmap) => void): PictureTicket;
+  dispose(): void;
+  private keyOf;
+  private ask;
+  private send;
+  private localDrawer;
+  private reprioritize;
+  private release;
+  private keep;
+  private readonly received;
+  private landed;
+}
+interface PictureWorkerScope {
+  addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
+}
+declare function pictureRoot(pictures: PictureRegistry, scope?: PictureWorkerScope): void;
+declare function servePictures(pictures: PictureRegistry, port: MessagePort): void;
 declare class TextService {
   private measurer;
   setMeasurer(measurer: TextMeasurer | null): void;
@@ -3098,6 +3155,7 @@ type ShellToRuntimeMessage = {
   present?: true;
   textInput?: 'proxy' | 'keys';
   appPort?: MessagePort;
+  picturePort?: MessagePort;
   accessibility?: boolean;
   frameMetrics?: boolean;
   url?: string;
@@ -3493,6 +3551,8 @@ declare class RenderWorkerApp {
   private routes;
   private media;
   private fonts;
+  private pictures;
+  private picturePort;
   private root;
   private readonly uiScale;
   private readonly host;
@@ -3536,6 +3596,7 @@ declare class RenderWorkerApp {
   useRoutes(routes: RouterRoutes): this;
   useMedia(media: MediaOptions): this;
   useFonts(families: readonly FontFamilyDeclaration[]): this;
+  usePictures(load: () => Promise<PictureRegistry>): this;
   receive(message: ShellToRuntimeMessage): void;
   private underlay;
   private serveAgent;
@@ -3865,6 +3926,10 @@ interface GessoRuntimeOptions {
   textMeasurer?: TextMeasurer;
   media?: MediaOptions;
   fonts?: readonly FontFamilyDeclaration[];
+  pictures?: {
+    readonly port?: MessagePort | undefined;
+    readonly load?: (() => Promise<PictureRegistry>) | undefined;
+  };
   services?: ServiceRegistry;
   routes?: RouterRoutes;
   url?: string;
@@ -4382,6 +4447,7 @@ interface WorkerAppOptions {
   presentFrames?: boolean;
   onFrame?: (metrics: FrameMetrics) => void;
   appLogicWorker?: Worker | AppLogicEndpoint | (() => Worker) | URL | string;
+  pictureWorker?: (() => Worker) | URL | string;
   onOpenUrl?: (url: string) => void;
   onOpenRoute?: (url: string) => void;
   onRedirect?: (url: string) => void;
@@ -4406,6 +4472,7 @@ declare class WorkerApp {
   private readonly options;
   private renderWorker;
   private appLogicWorker;
+  private pictureWorker;
   private devtoolsListener;
   private consoleForwarding;
   private ownsAppLogicWorker;
@@ -4553,6 +4620,7 @@ export {
   debounced,
   Define,
   defineMessages,
+  definePictures,
   derive,
   DeriveOptions,
   describeStream,
@@ -4686,6 +4754,15 @@ export {
   PersistedState,
   pick,
   pickKeys,
+  PICTURE_MEMORY_BUDGET,
+  PictureChannel,
+  PictureInputs,
+  PictureRegistry,
+  PictureRequest,
+  pictureRoot,
+  PictureService,
+  PictureTicket,
+  PictureWorkerScope,
   Presence,
   PresenceProps,
   printPropValue,
@@ -4726,6 +4803,7 @@ export {
   SelectOptions,
   SemanticsMirror,
   SemanticsMirrorSink,
+  servePictures,
   setPerformanceMarks$1,
   sharedValue,
   SharedValues,
@@ -5254,6 +5332,7 @@ import {
   debounced,
   Define,
   defineMessages,
+  definePictures,
   derive,
   DeriveOptions,
   describeStream,
@@ -5387,6 +5466,15 @@ import {
   PersistedState,
   pick,
   pickKeys,
+  PICTURE_MEMORY_BUDGET,
+  PictureChannel,
+  PictureInputs,
+  PictureRegistry,
+  PictureRequest,
+  pictureRoot,
+  PictureService,
+  PictureTicket,
+  PictureWorkerScope,
   Presence,
   PresenceProps,
   printPropValue,
@@ -5427,6 +5515,7 @@ import {
   SelectOptions,
   SemanticsMirror,
   SemanticsMirrorSink,
+  servePictures,
   setPerformanceMarks,
   sharedValue,
   SharedValues,
@@ -5568,6 +5657,7 @@ export {
   Define,
   defineChannel,
   defineMessages,
+  definePictures,
   derive,
   describeAgentActivity,
   describeChannel,
@@ -5655,6 +5745,10 @@ export {
   PersistedState,
   pick,
   pickKeys,
+  PICTURE_MEMORY_BUDGET,
+  PictureChannel,
+  pictureRoot,
+  PictureService,
   portHandle,
   Presence,
   printPropValue,
@@ -5679,6 +5773,7 @@ export {
   SemanticsMirror,
   serve,
   serveChannels,
+  servePictures,
   servePorts,
   ServiceRegistry,
   setPerformanceMarks,
@@ -5832,6 +5927,11 @@ export {
   type PatchPath,
   type PersistedOptions,
   type PictureCanvas,
+  type PictureInputs,
+  type PictureRegistry,
+  type PictureRequest,
+  type PictureTicket,
+  type PictureWorkerScope,
   type PortHandshake,
   type PortHost,
   type PresenceProps,

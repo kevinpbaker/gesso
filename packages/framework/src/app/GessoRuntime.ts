@@ -168,6 +168,8 @@ import { ScrollService, type HeldInPlace } from './ScrollService';
 import { FocusService, isFocusBound } from './FocusService';
 import { MediaService, type MediaOptions } from './MediaService';
 import { FontService, type FontFamilyDeclaration } from './FontService';
+import { PictureChannel } from '../pictures/PictureChannel';
+import type { PictureRegistry } from '../pictures/definePictures';
 import { TextService } from './TextService';
 import { AnimationService } from './AnimationService';
 import { FrameService } from './FrameService';
@@ -365,6 +367,12 @@ export interface GessoRuntimeOptions {
    * draws in the fallback. See `FontService`.
    */
   fonts?: readonly FontFamilyDeclaration[];
+  /**
+   * Where its `Picture`s are drawn: `port`, a channel to a picture
+   * worker (`createApp({ pictureWorker })`), or else on this thread
+   * from the registry `load` gives (`renderRoot(App).usePictures`).
+   */
+  pictures?: { readonly port?: MessagePort | undefined; readonly load?: (() => Promise<PictureRegistry>) | undefined };
   /**
    * The runtime services this runtime's components may reach.
    *
@@ -1014,6 +1022,16 @@ export class GessoRuntime {
       this.services.register(FontService);
     }
     this.services.get(FontService).setListener(() => this.fontsChanged());
+    // And where its pictures are drawn, read by the picture code an application that shows one loads.
+    if (!this.services.has(PictureChannel)) {
+      this.services.register(PictureChannel);
+    }
+    const pictures = this.services.get(PictureChannel);
+    pictures.port ??= options.pictures?.port;
+    pictures.load ??= options.pictures?.load;
+    pictures.pixelRatio = () => this.pixelRatio;
+    pictures.colorScheme = () => this.services.get(ShellService).colorScheme.value;
+    pictures.fonts = () => this.services.get(FontService).declared;
     // And measurement, which is the same measurer layout uses: a
     // width an application asks for has to be the width the engine
     // would lay the text out at, cache and font-loading and all.
@@ -3235,6 +3253,8 @@ export class GessoRuntime {
     // Decoded bitmaps hold pixels; garbage collection is not prompt
     // about them, so they are closed rather than dropped.
     this.services.get(MediaService).dispose();
+    // And pictures, for the same reason, when this runtime showed any.
+    (this.services.get(PictureChannel).service as { dispose(): void } | undefined)?.dispose();
     this.services.get(FontService).dispose();
     this.graph.setEnvironmentChangedListener(null);
     this.graph.setDirtyListener(null);

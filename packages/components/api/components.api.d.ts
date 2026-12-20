@@ -47,6 +47,7 @@ import {
   NativeInputIslandProps,
   OverlayPlacement,
   OverlayRect,
+  PictureInputs,
   ReadableCell,
   ResourceStatus,
   RouteTarget
@@ -1869,6 +1870,17 @@ interface ProgressBarProps extends ControlLayoutProps {
   thickness?: number;
 }
 declare function ProgressBar(inputs: Inputs<ProgressBarProps>, ctx: ComponentContext): UiChild;
+interface PictureProps extends ControlLayoutProps {
+  ref?: UiNodeRef;
+  of: string;
+  inputs?: PictureInputs;
+  version?: string | number;
+  alt?: string;
+  objectFit?: ObjectFit;
+  borderRadius?: number;
+  placeholderColor?: UiColorValue;
+}
+declare function Picture(inputs: Inputs<PictureProps>, ctx: ComponentContext): UiChild;
 type BadgeTone = 'neutral' | 'accent' | 'danger';
 interface BadgeProps extends ControlLayoutProps {
   label?: string;
@@ -2341,6 +2353,7 @@ export {
   parseIsoDate,
   parseQuantity,
   pattern,
+  Picture,
   plainNodeOf,
   PlainView,
   pointInRect,
@@ -2532,6 +2545,7 @@ export {
   type PaletteColor,
   type PanelGroupPanel,
   type PanelGroupProps,
+  type PictureProps,
   type PlainAction,
   type PlainLimits,
   type PlainNode,

@@ -28,6 +28,7 @@ import { GessoRuntime, type RendererChoice } from '../GessoRuntime';
 import { ServiceRegistry } from '../../service/ServiceRegistry';
 import type { MediaOptions } from '../MediaService';
 import type { FontFamilyDeclaration } from '../FontService';
+import type { PictureRegistry } from '../../pictures/definePictures';
 import type { RouterRoutes } from '../../router/RouterService';
 import { FramePresenter, type FrameCopy } from './FramePresenter';
 import {
@@ -105,6 +106,10 @@ export class RenderWorkerApp {
   private routes: RouterRoutes | undefined;
   private media: MediaOptions | undefined;
   private fonts: readonly FontFamilyDeclaration[] | undefined;
+  /** The pictures, to draw here when the page started no picture worker; see `usePictures`. */
+  private pictures: (() => Promise<PictureRegistry>) | undefined;
+  /** The channel to the picture worker, from `init`. */
+  private picturePort: MessagePort | undefined;
   private root: FrameworkChild;
   /** The page's pixels and the application's, at the UI scale (`ShellService.setUiScale`). */
   private readonly uiScale = new UiScaleBoundary();
@@ -514,6 +519,23 @@ export class RenderWorkerApp {
   }
 
   /**
+   * Gives this worker the application's pictures (`definePictures`), to
+   * draw them itself when the page started no picture worker:
+   *
+   *   renderRoot(AppRoot).usePictures(() => import('./pictures').then(module => module.pictures));
+   *
+   * Loaded the first time a `Picture` is shown with no picture worker,
+   * and drawn a picture at a time between this worker's other tasks.
+   */
+  usePictures(load: () => Promise<PictureRegistry>): this {
+    if (this.runtime !== undefined) {
+      throw new Error('Pictures were registered after the runtime started.');
+    }
+    this.pictures = load;
+    return this;
+  }
+
+  /**
    * Handles one message from the shell.
    *
    * Exceptions are reported to the shell rather than left to vanish:
@@ -690,6 +712,7 @@ export class RenderWorkerApp {
       // one. Held before initialize, because the channels registered
       // without a worker of their own are opened over it there.
       this.appLogicWorker = message.appPort === undefined ? undefined : portHandle(message.appPort);
+      this.picturePort = message.picturePort;
       this.postFrames = message.frameMetrics !== false;
       const size = this.uiScale.pageResized(message);
       this.initialize(
@@ -1037,6 +1060,7 @@ export class RenderWorkerApp {
       url,
       media: this.media,
       fonts: this.fonts,
+      pictures: { port: this.picturePort, load: this.pictures },
       canvas,
       renderer,
       opaqueCanvas,

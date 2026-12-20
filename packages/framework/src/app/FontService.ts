@@ -122,7 +122,11 @@ export class FontService {
     }
   }
 
+  /** Every family declared here, in order: what a picture worker declares too (`PictureChannel`). */
+  readonly declared: FontFamilyDeclaration[] = [];
+
   private declareFamilies(families: readonly FontFamilyDeclaration[], host: FontHost): void {
+    this.declared.push(...families);
     const loads: Promise<void>[] = [];
     for (const declaration of families) {
       const { family, faces } = declaration;

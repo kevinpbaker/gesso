@@ -181,6 +181,20 @@ export interface WorkerAppOptions {
    */
   appLogicWorker?: Worker | AppLogicEndpoint | (() => Worker) | URL | string;
   /**
+   * Spawns a picture worker: the one that calls `pictureRoot()`, and
+   * draws the application's named pictures (`Picture`) off the render
+   * worker, so a board of a hundred pictures does not hold up input.
+   * Written as `renderWorker` is:
+   *
+   *   pictureWorker: () => new Worker(new URL('./app.picture.worker.ts', import.meta.url), { type: 'module' })
+   *
+   * The page gives it and the render worker each an end of one channel.
+   * Without it, the render worker draws pictures itself, a picture at a
+   * time between its other tasks, if it was given them
+   * (`renderRoot(App).usePictures`).
+   */
+  pictureWorker?: (() => Worker) | URL | string;
+  /**
    * Opens a url the application asked for, in place of a new tab.
    *
    * A page wants `window.open`, which is the default. A desktop window
@@ -465,6 +479,21 @@ function hasMessage(event: Event): boolean {
   return typeof message === 'string' && message !== '';
 }
 
+/**
+ * Spawns the picture worker and gives it its end of a channel to the
+ * render worker; the other end, returned, goes to the render worker in
+ * `init`. As for the application worker, the shell keeps neither end.
+ */
+export function startPictureWorker(spec: NonNullable<WorkerAppOptions['pictureWorker']>): {
+  worker: Worker;
+  renderPort: MessagePort;
+} {
+  const worker = typeof spec === 'function' ? spec() : new Worker(spec, { type: 'module' });
+  const channel = new MessageChannel();
+  worker.postMessage({ type: 'gesso:picturePort', port: channel.port2 }, [channel.port2]);
+  return { worker, renderPort: channel.port1 };
+}
+
 export function resolveAppLogic(spec: NonNullable<WorkerAppOptions['appLogicWorker']>): {
   endpoint: AppLogicEndpoint;
   owned: boolean;
@@ -489,6 +518,8 @@ export class WorkerApp {
 
   private renderWorker: Worker | undefined;
   private appLogicWorker: AppLogicEndpoint | undefined;
+  /** The picture worker this shell spawned (`pictureWorker`), terminated with it. */
+  private pictureWorker: Worker | undefined;
   private devtoolsListener: ((event: DevtoolsEvent) => void) | null = null;
   /** Whether a panel has asked for the workers' consoles, remembered across a remount. */
   private consoleForwarding = false;
@@ -724,6 +755,14 @@ export class WorkerApp {
       appPort = hub.port1;
       transfer.push(hub.port1);
     }
+    let picturePort: MessagePort | undefined;
+    const pictureSpec = this.options.pictureWorker;
+    if (pictureSpec !== undefined) {
+      const started = startPictureWorker(pictureSpec);
+      this.pictureWorker = started.worker;
+      picturePort = started.renderPort;
+      transfer.push(started.renderPort);
+    }
     worker.postMessage(
       {
         type: 'init',
@@ -739,6 +778,7 @@ export class WorkerApp {
         accessibility: this.options.accessibility !== false,
         frameMetrics: this.options.onFrame !== undefined,
         appPort,
+        ...(picturePort === undefined ? {} : { picturePort }),
         url,
         ...(this.options.tabExit === true ? { tabExit: true } : {})
       } as ShellToRuntimeMessage,
@@ -1272,6 +1312,8 @@ export class WorkerApp {
     }
     this.appLogicWorker = undefined;
     this.ownsAppLogicWorker = false;
+    this.pictureWorker?.terminate();
+    this.pictureWorker = undefined;
     if (this.canvas !== undefined && this.canvas.parentElement === this.host) {
       this.host?.removeChild(this.canvas);
     }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { openUrlWith, resolveAppLogic } from './WorkerApp';
+import { openUrlWith, resolveAppLogic, startPictureWorker } from './WorkerApp';
 import type { AppLogicEndpoint } from './WorkerApp';
 
 /**
@@ -124,5 +124,23 @@ describe('openUrlWith', () => {
     openUrlWith(undefined, 'https://example.test/b');
 
     expect(calls).toEqual([['https://example.test/b', '_blank', 'noopener,noreferrer']]);
+  });
+});
+
+describe('startPictureWorker', () => {
+  it('gives the picture worker one end of a channel and returns the other, for the render worker', () => {
+    const posted: { message: unknown; transfer: unknown[] }[] = [];
+    const worker = { postMessage: (message: unknown, transfer: unknown[]) => posted.push({ message, transfer }) };
+
+    const started = startPictureWorker(() => worker as unknown as Worker);
+
+    expect(started.worker).toBe(worker);
+    const [first] = posted;
+    const port = (first!.message as { type: string; port: MessagePort }).port;
+    expect(first!.message).toMatchObject({ type: 'gesso:picturePort' });
+    expect(first!.transfer).toEqual([port]);
+    expect(started.renderPort).not.toBe(port);
+    started.renderPort.close();
+    port.close();
   });
 });

@@ -957,7 +957,7 @@
     "arrows": 0,
     "wheel": 0
   },
-  "UndoExample": "not mounted alone: Error: Service 'UndoStack' is not registered. Registered services: AgentActivityService, AnimationService, AudioService, BackgroundWorkService, EditingService, FindService, FocusService, FontService, FrameService, InspectionService, IslandService, MediaService, OverlayService, RouterService, ScrollService, ShellService, TextService.",
+  "UndoExample": "not mounted alone: Error: Service 'UndoStack' is not registered. Registered services: AgentActivityService, AnimationService, AudioService, BackgroundWorkService, EditingService, FindService, FocusService, FontService, FrameService, InspectionService, IslandService, MediaService, OverlayService, PictureChannel, RouterService, ScrollService, ShellService, TextService.",
   "UptimeGridExample": {
     "idle": 0,
     "hover": 0,

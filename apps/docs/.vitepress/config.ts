@@ -106,7 +106,8 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       items: [
         { text: 'Images and the resolver', link: '/media/images-and-the-resolver' },
         { text: 'Icons', link: '/media/icons' },
-        { text: 'Video on a canvas', link: '/media/video' }
+        { text: 'Video on a canvas', link: '/media/video' },
+        { text: 'Pictures on a picture worker', link: '/media/pictures' }
       ]
     },
     {

@@ -191,6 +191,7 @@ export {
   type SpinnerProps,
   type ProgressBarProps
 } from './Media';
+export { Picture, type PictureProps } from './Picture';
 export { Badge, type BadgeProps, type BadgeTone } from './Badge';
 export { Avatar, type AvatarProps, type AvatarShape, type AvatarSize } from './Avatar';
 export {

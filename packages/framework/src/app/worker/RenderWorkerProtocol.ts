@@ -73,6 +73,8 @@ export type ShellToRuntimeMessage =
        * across the webviews this project targets.
        */
       appPort?: MessagePort;
+      /** The render worker's end of a channel to the picture worker, when the shell started one (`pictureWorker`). */
+      picturePort?: MessagePort;
       /**
        * Whether the shell has an accessibility mirror to feed. False
        * stops the runtime computing the geometry it would need, which
