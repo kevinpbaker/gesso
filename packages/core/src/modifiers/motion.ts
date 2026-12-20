@@ -378,6 +378,8 @@ export class MotionLayer {
   private generation = 0;
   private outstanding = 0;
   private onSettled: (() => void) | null = null;
+  /** Where the run in flight is going, for `carryOn`; null while keyframes play. */
+  private heading: ResolvedMotionState | null = null;
 
   /** `moved` hears every state the layer is put in, by a drive or a snap: what `swipeToDismiss` reports its distance from. */
   constructor(
@@ -437,6 +439,7 @@ export class MotionLayer {
     onDone?: () => void,
     velocity?: Partial<Record<MotionChannel, number>>
   ): void {
+    this.heading = target;
     this.runChannels(channel => {
       if (Math.abs(this.holder.state[channel] - target[channel]) < channelEpsilon(channel)) {
         return null;
@@ -451,6 +454,7 @@ export class MotionLayer {
    * reached their last. A repeating run never does.
    */
   playKeyframes(frames: MotionKeyframes, timing: MotionTiming, onDone?: () => void): void {
+    this.heading = null;
     const tracks = keyframeTracks(frames, this.holder.state);
     const motion = motionOf(this.host.node);
     const easingOf = (easing: MotionKeyframeTrackStop['easing']) =>
@@ -529,6 +533,34 @@ export class MotionLayer {
       // without a frame passing.
       this.report();
     }
+  }
+
+  /**
+   * Lets the run in flight go on when it is already going to `target`,
+   * with `onDone` told when it arrives instead of what was told before.
+   * False, and nothing changed, when no run is going there.
+   *
+   * Asked again for where it is going, an element carries on rather
+   * than starting over: a new run starts from the last value a frame
+   * wrote and takes the whole duration again. A `Presence` asks again
+   * each time one of its children settles, so a screen pushed on over
+   * 1200 ms whose old screen settled first slid on for up to 1200 ms
+   * more, and one whose render worker was busy as the push ended
+   * started the slide again from where the worker had last drawn it,
+   * after the page had already played it to the end.
+   */
+  carryOn(target: ResolvedMotionState, onDone?: () => void): boolean {
+    const heading = this.heading;
+    if (this.outstanding <= 0 || heading === null) {
+      return false;
+    }
+    for (const channel of MOTION_CHANNELS) {
+      if (Math.abs(heading[channel] - target[channel]) >= channelEpsilon(channel)) {
+        return false;
+      }
+    }
+    this.onSettled = onDone ?? null;
+    return true;
   }
 
   /** Drops the layer's contribution and its overrides. */
@@ -740,7 +772,11 @@ class MotionController {
       return;
     }
     playing.delete(this.args);
-    this.layer.animateTo(resolveMotionState(state), this.args, this.args.onSettled);
+    const target = resolveMotionState(state);
+    if (this.layer.carryOn(target, this.args.onSettled)) {
+      return;
+    }
+    this.layer.animateTo(target, this.args, this.args.onSettled);
   }
 }
 
