@@ -1,5 +1,7 @@
 import { nativeInputIsland, type RuntimeErrorSource, type WorkerAppOptions } from 'gesso-framework';
 
+import { trackingWidgetIsland } from '../../src/examples/trackingWidget';
+
 /** What a page knows about the application it is embedding. */
 export interface EmbeddedExample {
   readonly renderWorker: () => Worker;
@@ -87,7 +89,8 @@ export function reloadOnStaleWorker(
  *
  * `nativeInputIsland` is registered for every example, so a page can
  * show a `NativeInput`: a shell that does not name an island kind does
- * not load it, and the DOM islands page is the one that needs it.
+ * not load it, and the DOM islands page is the one that needs it. The
+ * tracking widget is the island motion page's element.
  */
 export function embeddedAppOptions(example: EmbeddedExample): WorkerAppOptions {
   return {
@@ -95,6 +98,6 @@ export function embeddedAppOptions(example: EmbeddedExample): WorkerAppOptions {
     colorScheme: example.colorScheme,
     onError: example.onError,
     history: { mode: 'memory' },
-    islands: [nativeInputIsland]
+    islands: [nativeInputIsland, trackingWidgetIsland]
   };
 }

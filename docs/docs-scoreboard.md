@@ -4,13 +4,13 @@ Every page scored cold against `docs/docs-standard.md` by read-only reviewers, f
 
 ## Summary
 
-- **Pages:** 169. **Average:** 9.5. **Passing (9 or 10):** 163.
-- **Scores:** 5: 4, 8: 2, 9: 58, 10: 105
-- **Inaccurate at the last scoring:** 5 pages, 3 of them fixed since.
+- **Pages:** 169. **Average:** 9.5. **Passing (9 or 10):** 164.
+- **Scores:** 5: 3, 8: 2, 9: 59, 10: 105
+- **Inaccurate at the last scoring:** 4 pages, 3 of them fixed since.
 
 | Section                                         | Pages | Average | Passing |
 | ----------------------------------------------- | ----- | ------- | ------- |
-| Guide                                           | 25    | 9.2     | 24      |
+| Guide                                           | 25    | 9.4     | 25      |
 | Layout and Interaction                          | 27    | 9.6     | 26      |
 | Appearance, Media, Structure, Access, Rendering | 32    | 9.4     | 30      |
 | Components                                      | 65    | 9.6     | 63      |
@@ -19,9 +19,9 @@ Every page scored cold against `docs/docs-standard.md` by read-only reviewers, f
 | Criterion missed    | Pages |
 | ------------------- | ----- |
 | 9. Said once        | 25    |
-| 4. Example shows it | 15    |
+| 4. Example shows it | 14    |
 | 1. One job          | 8     |
-| 5. Current idioms   | 8     |
+| 5. Current idioms   | 7     |
 | 3. Accurate         | 5     |
 | 7. Clear order      | 4     |
 | 6. Real-looking     | 3     |
@@ -52,7 +52,7 @@ Every page scored cold against `docs/docs-standard.md` by read-only reviewers, f
 | /guide/translating                       | Essentials  | 9     | 3               | In "Switching while the app runs", `setLocale('fr-CA')` is "as the picker above calls it", but TranslatingExample.tsx passes only `'en'`, `'fr'` or `'es'`: say "as the picker above calls it, with `'fr'`" (and write "behaviour", not "behavior", in "Right to left").                                                                                                                |
 | /guide/workers                           | Essentials  | 9     | 9               | Stop mounting ThreadDemo here (it is also on Why Gesso) and link to that page instead.                                                                                                                                                                                                                                                                                                  |
 | /guide/dom-islands                       | Topic       | 9     | 10              | Link `NativeInput` to its component page and the `island(...)` contract token and `auth.send` to the channels page, and source or reword the "scaled ancestor" limit: `IslandHost.ts:408-435` applies only the app's UI scale.                                                                                                                                                          |
-| /guide/island-motion                     | Topic       | 5     | 3, 4, 5         | Replace `backgroundColor="surfaceSunken"` in the stand-in snippet with `surface` (the default palette in `UiColors.ts` has no `surfaceSunken`), and add a live example of an island with `standIn="moving"` in a scroller.                                                                                                                                                              |
+| /guide/island-motion                     | Topic       | 9     | 3               | Fixed after the rescore; not rescored yet. Say that `onStandIn` reports `true` while the element moves, is covered or is hidden, and for a few frames after it shows (`STAND_IN_TAIL` in IslandService.ts), not only while it is hidden.                                                                                                                                                |
 | /guide/testing                           | Essentials  | 9     | 1               | Move the `serveForTest` channel testing section to State and services or its own page.                                                                                                                                                                                                                                                                                                  |
 | /guide/why-gesso                         | About       | 9     | 4               | Embed `<ThreadDemo />` under the lede (the page has no live example; the old fix "embed ThreadDemo" did not land), since the page's first claim is the one that demo proves.                                                                                                                                                                                                            |
 | /guide/built-for-agents                  | About Gesso | 9     | 4               | Add a live example that shows a channel command and the screen outline side by side.                                                                                                                                                                                                                                                                                                    |

@@ -169,9 +169,9 @@ Limits:
 
 ## While it moves
 
-The element is one frame behind its box while the box moves, and
-exactly over it on the frame after it stops. [When an island
-moves](/guide/island-motion) has the measured lag and the stand-ins
+The element is a frame or two behind its box while the box moves, and
+over it again a frame or two after it stops. [When an island
+moves](/guide/island-motion) explains the lag and the stand-ins
 that hide it.
 
 ## Focus, keys and screen readers
