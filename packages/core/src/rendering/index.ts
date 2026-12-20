@@ -116,6 +116,7 @@ export {
   type LiftRect,
   type MotionLiftChannel,
   type MotionLiftLayer,
+  type MotionLiftRefusal,
   type SurfaceLiftUpdate
 } from './MotionLift';
 export { compareKeys, paintKey, type PaintOrderSource } from './paintOrder';

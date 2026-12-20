@@ -20,6 +20,7 @@ import {
   LayoutReader,
   LayoutRecord,
   MotionLift,
+  MotionLiftRefusal,
   MovedFrom,
   NodeId,
   NodeProperty,
@@ -3883,6 +3884,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private backdrop;
   private volatileDraws;
   private liftsInLayers;
+  private liftRefusals;
   private readonly damage;
   private liftedTop;
   private liftedDrawn;
@@ -3897,6 +3899,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly overscan;
   constructor(options: Canvas2DRendererOptions);
   pictureVersion(node: UiNode): number | undefined;
+  takeLiftRefusals(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
   pictureOf(node: UiNode): UiKeptPicture | null;
   pictureRevision(): number | undefined;
   pictureKept(node: UiNode): boolean;
@@ -4070,6 +4073,10 @@ declare class Canvas2DRenderer implements UiRenderer {
   surfaceMoving(id: string, moving: boolean): void;
   private liftToPage;
   private drawAtRest;
+  private liftChangedWithin;
+  private liftRefusalOf;
+  private refuseLift;
+  private countLiftRefusal;
   private landPageLift;
   private leaveGonePageLifts;
   private notePageLiftChanges;
@@ -5955,6 +5962,7 @@ import {
   MotionLiftLayer,
   motionLiftOf,
   motionLiftReach,
+  MotionLiftRefusal,
   motionOf,
   MovedFrom,
   NodeId,
@@ -7688,6 +7696,7 @@ export {
   type MotionLift,
   type MotionLiftChannel,
   type MotionLiftLayer,
+  type MotionLiftRefusal,
   type MotionStagger,
   type MotionState,
   type MotionStateInput,
@@ -10654,6 +10663,7 @@ interface MotionLift {
   readonly layers: readonly MotionLiftLayer[];
 }
 declare function setMotionLift(node: UiNode, lift: MotionLift | null): boolean;
+type MotionLiftRefusal = 'layer' | 'group' | 'rasterized' | 'unseen' | 'heldLayer' | 'sticky' | 'turned' | 'tiles' | 'noPictures' | 'tooLarge' | 'volatile';
 declare function motionLiftOf(node: UiNode): MotionLift | undefined;
 interface LiftRect {
   readonly x: number;
@@ -10769,6 +10779,7 @@ interface UiRenderer {
   prepareAhead?(layout: LayoutReader, deadline: number): boolean | number;
   pictureVersion?(node: UiNode): number | undefined;
   pictureOf?(node: UiNode): UiKeptPicture | null;
+  takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
   pictureKept?(node: UiNode): boolean;
   pictureRevision?(): number | undefined;
   takeLostPictures?(): ReadonlySet<UiNode> | undefined;
@@ -11022,6 +11033,7 @@ export {
   MotionLiftLayer,
   motionLiftOf,
   motionLiftReach,
+  MotionLiftRefusal,
   motionOf,
   MovedFrom,
   NodeId,

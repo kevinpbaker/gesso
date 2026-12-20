@@ -1,3 +1,4 @@
+import type { MotionLiftRefusal } from './MotionLift';
 import type { UiKeptPicture } from './UiKeptPicture';
 import type { SurfaceFrameUpdate } from './SurfaceLayers';
 import type { UiNode } from '../graph/UiNode';
@@ -94,6 +95,13 @@ export interface UiRenderer {
    * has drawn). Null when none current are kept.
    */
   pictureOf?(node: UiNode): UiKeptPicture | null;
+
+  /**
+   * How many times since the last call a node lifted to the page was drawn
+   * here instead, by why (\`MotionLiftRefusal\`), and the count started
+   * again. A renderer that lifts nothing need not implement it.
+   */
+  takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
 
   /** Whether any pixels of a `rasterize` node are kept, up to date or not. */
   pictureKept?(node: UiNode): boolean;

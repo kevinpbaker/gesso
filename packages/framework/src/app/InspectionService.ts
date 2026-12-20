@@ -1,4 +1,4 @@
-import type { LayoutExplanation, UiKeptPicture, UiNode } from 'gesso-core';
+import type { LayoutExplanation, MotionLiftRefusal, UiKeptPicture, UiNode } from 'gesso-core';
 
 import type { UiNodeReport } from './NodeReport';
 
@@ -214,6 +214,20 @@ export class InspectionService {
     return this.host?.picture?.(node) ?? null;
   }
 
+  /**
+   * How many times since the last call a moving node the page would have
+   * played (\`setMotionLift\`) was drawn by the render worker instead, by
+   * why, and the count started again. Empty when none was, or on WebGPU.
+   *
+   * A moving node drawn by the worker stops when the worker is busy, so
+   * a transition that should play on the page and does not is what this
+   * finds: a screen pushed inside a \`rasterize\` node reads
+   * \`{ rasterized: n }\`.
+   */
+  takeLiftRefusals(): Readonly<Partial<Record<MotionLiftRefusal, number>>> {
+    return this.host?.takeLiftRefusals?.() ?? {};
+  }
+
   capture(node: UiNode, scale = 1): Promise<UiNodeCapture | string> {
     if (this.host?.capture === undefined) {
       return Promise.resolve('Nothing can be captured before the runtime has built its tree.');
@@ -243,6 +257,7 @@ export interface InspectionHost {
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
   picture?(node: UiNode): UiKeptPicture | null;
+  takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
 }
 
 /** A node as last drawn, as a PNG, and where in the window, in logical pixels. */

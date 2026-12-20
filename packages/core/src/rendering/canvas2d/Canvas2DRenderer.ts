@@ -3,7 +3,13 @@ import { snapBorderWidth, snapBox, snapsUnder, type SnapBox } from '../PixelSnap
 import { snapScroll } from '../ScrollSnap';
 import { clipBorder, overflowClip, type OverflowClip } from '../OverflowClip';
 import { compareKeys, paintKey } from '../paintOrder';
-import { motionLiftOf, motionLiftReach, type MotionLift, type SurfaceLiftUpdate } from '../MotionLift';
+import {
+  motionLiftOf,
+  motionLiftReach,
+  type MotionLift,
+  type MotionLiftRefusal,
+  type SurfaceLiftUpdate
+} from '../MotionLift';
 import type { UiNode } from '../../graph/UiNode';
 import type { LayoutRecord } from '../../layout/LayoutRecord';
 import type { Canvas2DContext, Canvas2DGradient } from './Canvas2DContext';
@@ -394,6 +400,8 @@ export class Canvas2DRenderer implements UiRenderer {
    * the node goes to the page.
    */
   private liftsInLayers = 0;
+  /** Lifts drawn here instead, by why, since \`takeLiftRefusals\`. */
+  private liftRefusals: Partial<Record<MotionLiftRefusal, number>> = {};
   /** What each frame draws again; see `FrameDamage.ts`. */
   private readonly damage = this.withSurfaceContents(new FrameDamage());
   /**
@@ -463,6 +471,13 @@ export class Canvas2DRenderer implements UiRenderer {
   /** See `UiRenderer.pictureVersion`. */
   pictureVersion(node: UiNode): number | undefined {
     return this.rasters?.currentVersion(node);
+  }
+
+  /** See \`UiRenderer.takeLiftRefusals\`. */
+  takeLiftRefusals(): Readonly<Partial<Record<MotionLiftRefusal, number>>> {
+    const taken = this.liftRefusals;
+    this.liftRefusals = {};
+    return taken;
   }
 
   /** See `UiRenderer.pictureOf`. */
@@ -1681,6 +1696,8 @@ export class Canvas2DRenderer implements UiRenderer {
       } else if (this.pageLifts.size > 0) {
         this.landPageLift(node);
       }
+    } else if (this.rasterDepth > 0 && this.restingNode === null && motionLiftOf(node) !== undefined) {
+      this.countLiftRefusal('rasterized');
     }
     if (this.turning?.node !== node) {
       const turn = parseTransform(node.properties.get('transform'));
@@ -4155,24 +4172,9 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.layerDepth > 0) {
       this.liftsInLayers++;
     }
-    if (
-      m === undefined ||
-      this.rasters === null ||
-      this.tileMode ||
-      this.layerDepth > 0 ||
-      this.groupDepth > 0 ||
-      // In a surface's content, unseen only by the clip it is walked under: the page draws it there.
-      this.unseenDepth > (camera === null ? 0 : this.contentUnseen) ||
-      (camera !== null && this.holdsLayer(node)) ||
-      rec.stickyOffsetX !== 0 ||
-      rec.stickyOffsetY !== 0 ||
-      Math.abs(m.b) > 1e-9 ||
-      Math.abs(m.c) > 1e-9 ||
-      !(m.a > 0) ||
-      !(m.d > 0)
-    ) {
-      this.landPageLift(node);
-      return false;
+    const refused = this.liftRefusalOf(node, rec, m, camera);
+    if (refused !== null || m === undefined) {
+      return this.refuseLift(node, refused ?? 'turned');
     }
     const dpr = this.surface.dpr;
     // On whole device pixels: the picture's grid is the screen's, so at rest it is drawn one pixel to one.
@@ -4189,8 +4191,7 @@ export class Canvas2DRenderer implements UiRenderer {
       height: height / m.d
     };
     if (width <= 0 || height <= 0 || width * height > MAX_LIFT_PIXELS) {
-      this.landPageLift(node);
-      return false;
+      return this.refuseLift(node, 'tooLarge');
     }
     const box = { x: rec.x, y: rec.y, width: rec.width, height: rec.height };
     // Everywhere it goes while the page plays it: the clips it may cross there are the page's to apply.
@@ -4224,8 +4225,7 @@ export class Canvas2DRenderer implements UiRenderer {
     ) {
       const drawn = this.drawAtRest(node, context, m.a, m.d, left, top, width, height, fractionX, fractionY);
       if (drawn === null) {
-        this.landPageLift(node);
-        return false;
+        return this.refuseLift(node, 'volatile');
       }
       bitmap = drawn;
     }
@@ -4296,6 +4296,71 @@ export class Canvas2DRenderer implements UiRenderer {
       return null;
     }
     return (host as unknown as OffscreenCanvas).transferToImageBitmap();
+  }
+
+  /** Whether this frame dirtied a node lifted to the page (\`setMotionLift\`) inside \`container\`. */
+  private liftChangedWithin(container: UiNode, context: RenderContext): boolean {
+    const frame = context.changes?.frame;
+    if (frame === undefined) {
+      return false;
+    }
+    for (const [node] of frame.entries()) {
+      if (motionLiftOf(node) === undefined) {
+        continue;
+      }
+      for (let at = node.parent; at !== null; at = at.parent) {
+        if (at === container) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Why a lifted node cannot go to the page from where the walk meets it, or null when it can. */
+  private liftRefusalOf(
+    node: UiNode,
+    rec: LayoutRecord,
+    m: ReturnType<NonNullable<Canvas2DContext['getTransform']>> | undefined,
+    camera: SurfaceMatrix | null
+  ): MotionLiftRefusal | null {
+    if (this.rasters === null) {
+      return 'noPictures';
+    }
+    if (this.tileMode) {
+      return 'tiles';
+    }
+    if (this.layerDepth > 0) {
+      return 'layer';
+    }
+    if (this.groupDepth > 0) {
+      return 'group';
+    }
+    // In a surface's content, unseen only by the clip it is walked under: the page draws it there.
+    if (this.unseenDepth > (camera === null ? 0 : this.contentUnseen)) {
+      return 'unseen';
+    }
+    if (camera !== null && this.holdsLayer(node)) {
+      return 'heldLayer';
+    }
+    if (rec.stickyOffsetX !== 0 || rec.stickyOffsetY !== 0) {
+      return 'sticky';
+    }
+    if (m === undefined || Math.abs(m.b) > 1e-9 || Math.abs(m.c) > 1e-9 || !(m.a > 0) || !(m.d > 0)) {
+      return 'turned';
+    }
+    return null;
+  }
+
+  /** Draws a lifted node here, from this frame, and counts why. */
+  private refuseLift(node: UiNode, why: MotionLiftRefusal): false {
+    this.countLiftRefusal(why);
+    this.landPageLift(node);
+    return false;
+  }
+
+  private countLiftRefusal(why: MotionLiftRefusal): void {
+    this.liftRefusals[why] = (this.liftRefusals[why] ?? 0) + 1;
   }
 
   /** Draws a lifted node on this canvas again, from this frame: the page lets go of it. */
@@ -5727,6 +5792,12 @@ export class Canvas2DRenderer implements UiRenderer {
     if (layer !== undefined && !layers.fits(layer, placement)) {
       layers.drop(node);
       layer = undefined;
+    }
+    if (layer !== undefined && this.liftChangedWithin(node, context)) {
+      // A node in it lifted to the page this frame, or changed while lifted: the layer's walk would draw it here,
+      // once, before refusing the layer below. Refused now, the frame draws the container directly and lifts it.
+      layers.refuse(node);
+      return false;
     }
 
     const volatileBefore = this.volatileDraws;

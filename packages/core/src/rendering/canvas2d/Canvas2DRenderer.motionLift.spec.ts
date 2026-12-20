@@ -158,6 +158,41 @@ describe('a node lifted to the page', () => {
     expect(picture.calls.some(call => call.name === 'set:globalAlpha' && call.args[0] !== 1)).toBe(false);
   });
 
+  /** Puts the panel in a box of its own with \`props\`. */
+  function holdPanel(props: Record<string, unknown>): void {
+    const holder = graph.createNode('holder', UiNodeType.Box);
+    holder.setProperty('width', 300);
+    holder.setProperty('height', 200);
+    for (const [name, value] of Object.entries(props)) {
+      holder.setProperty(name as never, value as never);
+    }
+    graph.detachNode(panel);
+    graph.appendChild(holder, panel);
+    graph.appendChild(root, holder);
+    engine.layout(root, constraints);
+  }
+
+  it('counts each time it is drawn on the canvas instead, by why', () => {
+    setMotionLift(panel, LIFT);
+    frame();
+    expect(renderer.takeLiftRefusals()).toEqual({});
+    holdPanel({ transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: 10 } });
+    frame();
+    expect(renderer.takeLiftRefusals()).toEqual({ turned: 1 });
+    // Taken, the count starts again.
+    expect(renderer.takeLiftRefusals()).toEqual({});
+  });
+
+  it('counts a node baked into the kept pixels of a rasterize node around it', () => {
+    holdPanel({ rasterize: true });
+    setMotionLift(panel, LIFT);
+    for (let drawn = 0; drawn < 4; drawn++) {
+      graph.markDirty(root, DirtyFlags.Paint);
+      frame();
+    }
+    expect(renderer.takeLiftRefusals().rasterized).toBeGreaterThan(0);
+  });
+
   it('sends nothing more while nothing in it changes, and a new picture once something does', () => {
     setMotionLift(panel, LIFT);
     frame();

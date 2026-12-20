@@ -51,6 +51,35 @@ export function setMotionLift(node: UiNode, lift: MotionLift | null): boolean {
   return had === undefined || JSON.stringify(had) !== JSON.stringify(lift);
 }
 
+/**
+ * Why the renderer drew a node lifted to the page (\`setMotionLift\`) on its
+ * own canvas instead, as \`UiRenderer.takeLiftRefusals\` counts them:
+ *
+ * - \`layer\`: inside a scroll layer's walk, which a copy would leave it out of;
+ * - \`group\`: inside an opacity group, which blends it with its neighbours;
+ * - \`rasterized\`: inside a \`rasterize\` node's kept pixels;
+ * - \`unseen\`: clipped out of sight where it is walked;
+ * - \`heldLayer\`: in a surface, where it holds a layer of its own;
+ * - \`sticky\`: stuck by \`position: sticky\`, which the page does not play;
+ * - \`turned\`: under a rotation or a skew, or a scale that is not positive;
+ * - \`tiles\`: drawn as tiles, with no frame to leave it off;
+ * - \`noPictures\`: the renderer keeps no pictures;
+ * - \`tooLarge\`: its picture would be over \`MAX_LIFT_PIXELS\`;
+ * - \`volatile\`: its pixels change unannounced (a caret, a video).
+ */
+export type MotionLiftRefusal =
+  | 'layer'
+  | 'group'
+  | 'rasterized'
+  | 'unseen'
+  | 'heldLayer'
+  | 'sticky'
+  | 'turned'
+  | 'tiles'
+  | 'noPictures'
+  | 'tooLarge'
+  | 'volatile';
+
 /** The motion a node is lifted to the page with; see \`setMotionLift\`. */
 export function motionLiftOf(node: UiNode): MotionLift | undefined {
   return lifts.get(node);

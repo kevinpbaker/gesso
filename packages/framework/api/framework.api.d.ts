@@ -1076,6 +1076,7 @@ import {
   markNow,
   measureSpan,
   MotionChannel,
+  MotionLiftRefusal,
   MotionStagger,
   MotionStateInput,
   MotionTiming,
@@ -2686,6 +2687,7 @@ declare class InspectionService {
   act(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
   pointer(phase: 'down' | 'move' | 'up', x: number, y: number): boolean;
   picture(node: UiNode): UiKeptPicture | null;
+  takeLiftRefusals(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
   capture(node: UiNode, scale?: number): Promise<UiNodeCapture | string>;
 }
 interface InspectionHost {
@@ -2715,6 +2717,7 @@ interface InspectionHost {
   act?(node: UiNode, action: 'click' | 'setValue', value?: string): boolean;
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
   picture?(node: UiNode): UiKeptPicture | null;
+  takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
 }
 interface UiNodeCapture {
   readonly png: Uint8Array;

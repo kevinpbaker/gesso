@@ -1,5 +1,12 @@
 import { percent, transform, type UiChild } from 'gesso-core';
-import { computed, internalState, Presence, renderRoot } from 'gesso-framework';
+import {
+  computed,
+  InspectionService,
+  internalState,
+  Presence,
+  renderRoot,
+  type ComponentContext
+} from 'gesso-framework';
 
 import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './timing';
 
@@ -54,7 +61,10 @@ function screen(index: number): UiChild {
   );
 }
 
-function Probe(): UiChild {
+function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
+  // For the check, which reads it in this worker: what was drawn here that the page should have played.
+  const inspection = ctx.inject(InspectionService);
+  (globalThis as { liftProbe?: unknown }).liftProbe = { takeLiftRefusals: () => inspection.takeLiftRefusals() };
   const shown = internalState(0);
   const scrolled = internalState(0);
   return (

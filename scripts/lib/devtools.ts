@@ -67,11 +67,22 @@ export class DevTools {
   private nextId = 1;
   private readonly pending = new Map<number, (result: unknown) => void>();
   private readonly socket: WebSocket;
+  /** The page's workers, by session, once \`attachWorkers\` has asked for them. */
+  private readonly workers: { sessionId: string; name: string }[] = [];
 
   constructor(socket: WebSocket) {
     this.socket = socket;
     socket.addEventListener('message', event => {
-      const message = JSON.parse(String(event.data)) as { id?: number; result?: unknown; error?: { message: string } };
+      const message = JSON.parse(String(event.data)) as {
+        id?: number;
+        result?: unknown;
+        error?: { message: string };
+        method?: string;
+        params?: { sessionId: string; targetInfo: { type: string; title: string } };
+      };
+      if (message.method === 'Target.attachedToTarget' && message.params?.targetInfo.type === 'worker') {
+        this.workers.push({ sessionId: message.params.sessionId, name: message.params.targetInfo.title });
+      }
       if (message.id !== undefined) {
         const resolve = this.pending.get(message.id);
         this.pending.delete(message.id);
@@ -97,7 +108,13 @@ export class DevTools {
    * unanswered forever, and without this the caller's own `waitFor`
    * never gets to time out either, because it is awaiting this promise.
    */
-  send(method: string, params: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<unknown> {
+  send(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs = 15_000,
+    /** A worker's session (\`attachWorkers\`), for a command to it rather than to the page. */
+    sessionId?: string
+  ): Promise<unknown> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -112,7 +129,7 @@ export class DevTools {
           resolve(result);
         }
       });
-      this.socket.send(JSON.stringify({ id, method, params }));
+      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId === undefined ? {} : { sessionId }) }));
     });
   }
 
@@ -129,6 +146,34 @@ export class DevTools {
       returnByValue: true,
       awaitPromise
     })) as {
+      result: { value: T };
+      exceptionDetails?: { text: string; exception?: { description?: string } };
+    };
+    if (reply.exceptionDetails !== undefined) {
+      const detail = reply.exceptionDetails;
+      throw new Error(`Evaluation threw: ${detail.exception?.description ?? detail.text}`);
+    }
+    return reply.result.value;
+  }
+
+  /**
+   * The session of the page's worker whose name is \`name\` (as \`new Worker\`
+   * was given it), attached to on the first call; waits for it to start.
+   */
+  async workerSession(name: string, timeoutMs = 15_000): Promise<string> {
+    if (this.workers.length === 0) {
+      await this.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    }
+    return await waitFor(
+      `the worker ${name}`,
+      async () => this.workers.findLast(worker => worker.name === name)?.sessionId,
+      timeoutMs
+    );
+  }
+
+  /** Evaluates an expression in a worker (\`workerSession\`) and returns its value. */
+  async evaluateIn<T>(sessionId: string, expression: string): Promise<T> {
+    const reply = (await this.send('Runtime.evaluate', { expression, returnByValue: true }, 15_000, sessionId)) as {
       result: { value: T };
       exceptionDetails?: { text: string; exception?: { description?: string } };
     };

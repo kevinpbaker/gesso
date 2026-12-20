@@ -1232,6 +1232,7 @@ export class GessoRuntime {
         }
       },
       picture: node => this.renderer.pictureOf?.(node) ?? null,
+      takeLiftRefusals: () => this.renderer.takeLiftRefusals?.() ?? {},
       capture: (node, scale) => {
         if (this.graph.getNode(node.id) !== node) {
           return Promise.resolve('That node is no longer on the screen.');

@@ -202,6 +202,10 @@ async function checkStage(
   const [width, height] = await devtools.evaluate<[number, number]>('[innerWidth, innerHeight]');
   // Once at rest before the first push: whatever started the page has settled.
   await sleep(1000);
+  const worker = await devtools.workerSession(`lift-probe:${stage}`);
+  const takeRefusals = (): Promise<Record<string, number>> =>
+    devtools.evaluateIn<Record<string, number>>(worker, 'globalThis.liftProbe.takeLiftRefusals()');
+  await takeRefusals();
   for (let push = 1; push <= PUSHES; push++) {
     const started = performance.now();
     const at = (ms: number): Promise<void> => sleep(Math.max(0, started + ms - performance.now()));
@@ -216,6 +220,7 @@ async function checkStage(
     // The worker free again, the screens put back and drawn by it, and past any rest.
     await at(STALL_AFTER_MS + STALL_MS + 900);
     const landed = await shot(devtools);
+    const refused = await takeRefusals();
     await redrawWhole(devtools, width, height);
     const fresh = await shot(devtools);
     if (keep !== undefined) {
@@ -229,8 +234,15 @@ async function checkStage(
     const rested = apart(landed, fresh, box);
     console.log(
       `  ${stage} push ${push}: moved ${(100 * moved.share).toFixed(1)}% while busy; ` +
-        `landed ${describe(handed)} from what was played; rests ${describe(rested)} from a fresh frame`
+        `landed ${describe(handed)} from what was played; rests ${describe(rested)} from a fresh frame; ` +
+        `refused ${JSON.stringify(refused)}`
     );
+    if (Object.keys(refused).length > 0) {
+      failures.push(
+        `${stage} stage, push ${push}: the worker drew what the page should have played, ${JSON.stringify(refused)} ` +
+          '(MotionLiftRefusal says why)'
+      );
+    }
     if (moved.share < MIN_MOVED) {
       failures.push(
         `${stage} stage, push ${push}: only ${(100 * moved.share).toFixed(1)}% of the device changed in 300 ms with the worker busy ` +

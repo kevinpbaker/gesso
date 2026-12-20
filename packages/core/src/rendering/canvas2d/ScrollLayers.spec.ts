@@ -240,6 +240,20 @@ describe('scroll layers', () => {
     setMotionLift(rows[1], null);
   });
 
+  it('refuses a standing layer before its walk when a node in it is lifted this frame', () => {
+    scrollTo(10);
+    expect(renderer.scrollLayerStats.built).toBe(1);
+    renderer.takeLiftRefusals();
+    // As MotionLifts does: the node lifted, and marked so the frame takes it off the canvas.
+    setMotionLift(rows[1], { pivotX: 100, pivotY: 15, layers: [] });
+    graph.markDirty(rows[1], DirtyFlags.Paint);
+    scrollTo(20);
+    // Drawn directly and lifted on this frame, not drawn once in the layer and lifted on the next.
+    expect(renderer.takeLiftRefusals()).toEqual({});
+    expect(composites()).toEqual([]);
+    setMotionLift(rows[1], null);
+  });
+
   describe('built ahead of the first scroll', () => {
     it('is built between frames, and the first scroll copies it and paints only its strip', () => {
       setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
