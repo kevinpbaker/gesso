@@ -4127,7 +4127,6 @@ declare class GessoRuntime {
   private motionOf;
   private componentAbove;
   private interactionOf;
-  private componentNameOf;
   private ownersOf;
   private propsOf;
   private environmentOf;

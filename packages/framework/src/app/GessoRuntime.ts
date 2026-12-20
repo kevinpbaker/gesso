@@ -1209,7 +1209,7 @@ export class GessoRuntime {
     this.stopSlowTasks = () => slowTaskWatching.listeners.delete(heard);
     // A picture in a report is named by the component that rendered it; a node of another runtime on the thread
     // has no host here and keeps its id.
-    slowTaskWatching.namer = node => this.componentNameOf(node);
+    slowTaskWatching.namer = node => this.ownersOf(node)[0]?.name;
     this.buildRoot(options.root);
     this.input = this.createInput();
     this.services.get(InspectionService).attach({
@@ -2861,17 +2861,6 @@ export class GessoRuntime {
       : {
           interaction: { ...(hovered === undefined ? {} : { hovered }), ...(pressed === undefined ? {} : { pressed }) }
         };
-  }
-
-  /** The nearest component that rendered the node, or undefined when none here did. */
-  private componentNameOf(node: UiNode): string | undefined {
-    for (let current: UiNode | null = node; current !== null; current = current.parent) {
-      const host = this.resolver.hostFor(current.id);
-      if (host !== undefined) {
-        return getComponentMetadata(host.component).tag;
-      }
-    }
-    return undefined;
   }
 
   private ownersOf(node: UiNode): UiOwnerReport[] {
