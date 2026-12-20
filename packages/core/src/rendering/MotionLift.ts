@@ -187,6 +187,20 @@ export interface SurfaceLiftUpdate {
    */
   readonly landingAt?: { readonly x: number; readonly y: number };
   /**
+   * Of a lift in a surface's content, where \`landing\` lies in the
+   * content's units: drawn on the surface's tiles' grid, at their level,
+   * and shown at rest by the page as a tile is, through the same sampling,
+   * over the tiles that leave it out. Drawn by the page's 2D canvas, the
+   * picture's edges at a MacBook's size were up to 42 levels from the
+   * tiles' along a screen's corners when Play's screen landed.
+   */
+  readonly landingTile?: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+  /**
    * Sent again without a new picture, the landing picture sent before
    * still holds: what it was cut for stands. Absent with no \`landing\`,
    * the page lets go of the one it has. Held only for clips, a turned

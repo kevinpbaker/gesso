@@ -1,4 +1,4 @@
-import { LiftCanvas } from './LiftCanvas';
+import { LiftCanvas, type TileLanding } from './LiftCanvas';
 import { replayDisplayList, type DisplayOp, type SurfaceBoxUpdate, type SurfaceClip } from 'gesso-core';
 
 import type {
@@ -61,6 +61,8 @@ export class SurfaceHost {
   private readonly layers = new Map<number, HostLayer>();
   /** The \`LAYER\` tier's layers in the order they are painted; null until asked again (\`layersInOrder\`). */
   private layerOrder: HostLayer[] | null = null;
+  /** The lifts' landing pictures shown among their surfaces' tiles, by lift; see \`LiftCanvas.landings\`. */
+  private readonly landingLayers = new Map<string, { bitmap: ImageBitmap; layer: HostLayer }>();
   /** What the worker sent that is not applied yet: a layer's change, or the id of one to drop. */
   private readonly uploads = new SurfaceUploads();
   private program: Programs | null = null;
@@ -101,7 +103,8 @@ export class SurfaceHost {
         const surface = this.surfaces.get(id);
         return surface?.box == null ? undefined : { box: surface.box, ...surface.camera };
       },
-      settling: () => this.uploads.pending
+      settling: () => this.uploads.pending,
+      requestDraw: () => this.requestDraw()
     });
     this.gl = this.glCanvas.getContext('webgl2', {
       alpha: true,
@@ -825,7 +828,7 @@ export class SurfaceHost {
       this.frame = requestAnimationFrame(time => {
         this.frame = 0;
         this.stepCameras(time);
-        this.draw();
+        this.draw(performance.timeOrigin + time);
       });
     }
   }
@@ -866,6 +869,59 @@ export class SurfaceHost {
     }
     this.unmipmap(gl, layer);
     bitmap.close();
+  }
+
+  /**
+   * A lift's landing picture as a layer of its surface, its pixels written
+   * into a texture of its own when they are new. The picture is the
+   * lift's (\`LiftCanvas\`), and is not closed here.
+   */
+  private landingLayer(gl: WebGL2RenderingContext, surface: string, landing: TileLanding): HostLayer | null {
+    let held = this.landingLayers.get(landing.id);
+    if (held === undefined) {
+      const texture = gl.createTexture();
+      if (texture === null) {
+        return null;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      sampleOwnPixels(gl);
+      held = { bitmap: landing.bitmap, layer: landingHostLayer(surface, texture) };
+      this.landingLayers.set(landing.id, held);
+      this.writeLanding(gl, held.layer, landing.bitmap);
+    } else if (held.bitmap !== landing.bitmap) {
+      held.bitmap = landing.bitmap;
+      this.writeLanding(gl, held.layer, landing.bitmap);
+    }
+    const layer = held.layer;
+    layer.x = landing.rect.x;
+    layer.y = landing.rect.y;
+    layer.width = landing.rect.width;
+    layer.height = landing.rect.height;
+    layer.opacity = landing.opacity;
+    return layer;
+  }
+
+  private writeLanding(gl: WebGL2RenderingContext, layer: HostLayer, bitmap: ImageBitmap): void {
+    gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    layer.textureWidth = bitmap.width;
+    layer.textureHeight = bitmap.height;
+    this.unmipmap(gl, layer);
+  }
+
+  /** Lets go of the textures of landings whose lifts are gone or hold another picture. */
+  private dropLandings(gl: WebGL2RenderingContext): void {
+    if (this.landingLayers.size === 0) {
+      return;
+    }
+    const held = this.liftCanvas.landingPictures();
+    for (const [id, landing] of this.landingLayers) {
+      if (held.get(id) !== landing.bitmap) {
+        gl.deleteTexture(landing.layer.texture);
+        this.landingLayers.delete(id);
+      }
+    }
   }
 
   /**
@@ -919,10 +975,11 @@ export class SurfaceHost {
     reportCameras(this.surfaces.values(), this.post);
   }
 
-  private draw(): void {
+  /** Draws the surfaces as they stand at \`wall\` (the wall clock), the lifts in them where their motion has them then. */
+  private draw(wall: number = performance.timeOrigin + performance.now()): void {
     this.report();
     this.drain();
-    this.liftCanvas.surfacesMoved();
+    this.liftCanvas.surfacesMoved(wall);
     if (this.uploads.pending) {
       this.requestDraw();
     }
@@ -1059,7 +1116,15 @@ export class SurfaceHost {
       drawTier(LAYER);
       this.drawTilesNewestFirst(gl, programs, shows, scale);
       drawTier(LIVE);
+      // Its lifts landed: their pictures over the tiles that leave them out, sampled as those are.
+      for (const landing of this.liftCanvas.landings(surface.id, wall)) {
+        const layer = this.landingLayer(gl, surface.id, landing);
+        if (layer !== null && this.placeQuad(gl, programs, layer)) {
+          this.drawLayer(gl, programs, layer, scale);
+        }
+      }
     }
+    this.dropLandings(gl);
     gl.disable(gl.SCISSOR_TEST);
   }
 
@@ -1282,6 +1347,30 @@ export class SurfaceHost {
  * and the stop's own snap lands where the last frame was drawn. The
  * camera itself keeps its fraction, so a slow drag still adds up.
  */
+/** A landing picture's layer (\`SurfaceHost.landingLayer\`): placed by its lift, shown whole. */
+function landingHostLayer(surface: string, texture: WebGLTexture): HostLayer {
+  return {
+    surface,
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    hidden: false,
+    opacity: 1,
+    cut: null,
+    clip: null,
+    order: 0,
+    placed: true,
+    texture,
+    textureWidth: 0,
+    textureHeight: 0,
+    mipmapped: false,
+    empty: false,
+    tier: LIVE,
+    pending: null
+  };
+}
+
 function drawnOrigin(
   box: { x: number; y: number },
   camera: { x: number; y: number },

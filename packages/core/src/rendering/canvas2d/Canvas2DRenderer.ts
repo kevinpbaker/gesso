@@ -708,6 +708,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private nesting: Nesting | null = null;
   /** The clips around what is walked on the page, as the frame applies them, for a lift's landing picture. */
   private readonly restClips: RestClip[] = [];
+  /** The clips of a surface's content around what is drawn, in the walk's pixels: a lift's there cut its landing. */
+  private readonly contentRestClips: RestClip[] = [];
   /**
    * \`unseenDepth\` just inside the surface content being walked: the empty
    * clip the content is walked under, and nothing else unseen. -1 outside one.
@@ -1995,6 +1997,8 @@ export class Canvas2DRenderer implements UiRenderer {
       } else if (!this.tileMode && this.surfaceCamera !== null && draw.getTransform !== undefined) {
         // In a surface's content, in its units: a lift there is cut by them where the page's camera puts them.
         this.contentClipStack.push(this.contentClip(draw, clip, this.surfaceCamera));
+        const m = draw.getTransform();
+        this.contentRestClips.push({ m: [m.a, m.b, m.c, m.d, m.e, m.f], clip });
         contentClipPushed = true;
       }
       if ((clipPushed || contentClipPushed) && turnedMatrix(draw.getTransform!())) {
@@ -2173,6 +2177,7 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       if (contentClipPushed) {
         this.contentClipStack.pop();
+        this.contentRestClips.pop();
       }
       if (nestClipPushed) {
         this.nesting?.clips.pop();
@@ -4452,16 +4457,34 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       bitmap = drawn;
     }
+    // Turned, on the screen's grid as the frame turns it: its own box of device pixels, drawn there one to one. In
+    // a surface, on its tiles' grid (\`landingTile\`).
+    const level = camera === null ? undefined : this.surfaceTiles.get(this.surfaceId!)?.level;
+    const landingBox =
+      camera !== null
+        ? // Only where the tiles are this walk's pixels (the camera at rest at their level): its clips are in these.
+          level !== undefined && Math.abs(level - camera.a) <= camera.a * 1e-6 && Math.abs(camera.a - camera.d) <= 1e-9
+          ? tileLandingBox(m, extent, camera)
+          : null
+        : turned
+          ? deviceBounds(m, extent)
+          : null;
     // Cut as the frame cuts it, for once it has landed (\`SurfaceLiftUpdate.landing\`): drawn again when its
     // picture is, or when the clips around it moved against it. Turned, though nothing cuts it: its picture is
-    // never one to one on the screen.
-    const restKey =
-      camera === null && within === null && color === undefined && (clips.length > 0 || turned) && endsAtRest(lift)
-        ? restClipsKey(this.restClips, m.e, m.f)
-        : undefined;
+    // never one to one on the screen. In a surface, always: the page draws its tiles, and the landing with them.
+    const lands =
+      within === null &&
+      color === undefined &&
+      endsAtRest(lift) &&
+      (camera !== null ? landingBox !== null : clips.length > 0 || turned);
+    const restClips = camera === null ? this.restClips : this.contentRestClips;
+    const restKey = lands
+      ? restClipsKey(restClips, m.e, m.f) +
+        (camera === null || landingBox === null
+          ? ''
+          : `|${landingBox.x - m.e},${landingBox.y - m.f},${landingBox.width}`)
+      : undefined;
     let landing: ImageBitmap | undefined;
-    // Turned, on the screen's grid as the frame turns it: its own box of device pixels, drawn there one to one.
-    const landingBox = turned ? deviceBounds(m, extent) : null;
     if (
       restKey !== undefined &&
       (bitmap !== undefined || sent?.restKey !== restKey) &&
@@ -4469,7 +4492,7 @@ export class Canvas2DRenderer implements UiRenderer {
     ) {
       landing =
         (landingBox === null
-          ? this.drawAtRest(node, context, picture, width, height, this.restClips, {
+          ? this.drawAtRest(node, context, picture, width, height, restClips, {
               x: Math.floor(m.e) + left,
               y: Math.floor(m.f) + top
             })
@@ -4479,7 +4502,7 @@ export class Canvas2DRenderer implements UiRenderer {
               [m.a, m.b, m.c, m.d, m.e - landingBox.x, m.f - landingBox.y],
               landingBox.width,
               landingBox.height,
-              this.restClips,
+              restClips,
               landingBox
             )) ?? undefined;
     }
@@ -4500,7 +4523,16 @@ export class Canvas2DRenderer implements UiRenderer {
       ...(within === null || within.clipsWithin.length === 0 ? {} : { clipsWithin: within.clipsWithin }),
       ...(keepsLanding ? { keepsLanding } : {}),
       ...((landing !== undefined || keepsLanding) && landingBox !== null
-        ? { landingAt: { x: landingBox.x, y: landingBox.y } }
+        ? camera === null
+          ? { landingAt: { x: landingBox.x, y: landingBox.y } }
+          : {
+              landingTile: {
+                x: (landingBox.x - camera.e) / across - camera.originX,
+                y: (landingBox.y - camera.f) / down - camera.originY,
+                width: landingBox.width / across,
+                height: landingBox.height / down
+              }
+            }
         : {})
     };
     const key = JSON.stringify(update);
@@ -8069,6 +8101,45 @@ function restClipsKey(clips: readonly RestClip[], e: number, f: number): string 
     clips.map(({ m, clip }) => [m[0], m[1], m[2], m[3], m[4] - e, m[5] - f, clip])
   ]);
 }
+
+/**
+ * Where a lift in a surface's content lands, in the walk's pixels (its
+ * tiles' level): the box its extent covers, from a corner that is on the
+ * tiles' grid a multiple of \`TILE_LANDING_ALIGN\` pixels from the content's
+ * origin, so its mipmaps sample as the tiles' do when the page shrinks it.
+ */
+function tileLandingBox(
+  m: {
+    readonly a: number;
+    readonly b: number;
+    readonly c: number;
+    readonly d: number;
+    readonly e: number;
+    readonly f: number;
+  },
+  extent: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  camera: SurfaceMatrix
+): { x: number; y: number; width: number; height: number } {
+  const bounds = deviceBounds(m, extent);
+  // The content's origin in the walk's pixels: the tiles' grid starts there.
+  const originX = camera.e + camera.originX * camera.a;
+  const originY = camera.f + camera.originY * camera.d;
+  const snap = (at: number, origin: number): number =>
+    origin + Math.floor((at - origin) / TILE_LANDING_ALIGN) * TILE_LANDING_ALIGN;
+  const x = snap(bounds.x, originX);
+  const y = snap(bounds.y, originY);
+  const right = bounds.x + bounds.width;
+  const bottom = bounds.y + bounds.height;
+  return {
+    x,
+    y,
+    width: Math.ceil((right - x) / TILE_LANDING_ALIGN) * TILE_LANDING_ALIGN,
+    height: Math.ceil((bottom - y) / TILE_LANDING_ALIGN) * TILE_LANDING_ALIGN
+  };
+}
+
+/** How far apart, in a tile's pixels, a landing's corner may fall on the tiles' grid: its mipmaps meet theirs. */
+const TILE_LANDING_ALIGN = 8;
 
 /** Whether a frame's map turns, skews or mirrors: a lift's picture under it is not on the screen's grid. */
 function turnedMatrix(m: { readonly a: number; readonly b: number; readonly c: number; readonly d: number }): boolean {

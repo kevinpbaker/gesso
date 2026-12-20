@@ -29,6 +29,21 @@ export interface LiftSurfaces {
     | undefined;
   /** Whether what the worker sent of the surfaces is not all up yet: a lift let go of waits for it. */
   settling(): boolean;
+  /**
+   * Asks for the surfaces' next frame, which draws this canvas too
+   * (\`surfacesMoved\`): while a lift in a surface plays, both are drawn
+   * at one time, so the frame it lands on shows its landing there
+   * (\`landings\`) and not here.
+   */
+  requestDraw?(): void;
+}
+
+/** A lift's landing picture, to show among its surface's tiles (\`SurfaceLiftUpdate.landingTile\`). */
+export interface TileLanding {
+  readonly id: string;
+  readonly bitmap: ImageBitmap;
+  readonly rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  readonly opacity: number;
 }
 
 /**
@@ -104,18 +119,66 @@ export class LiftCanvas {
     this.requestDraw();
   }
 
-  /** The page's camera moved a surface: a lift in it moves with it, on this frame. */
-  surfacesMoved(): void {
-    for (const lift of this.lifts.values()) {
-      if (lift.update.surface !== undefined) {
-        cancelAnimationFrame(this.frame);
-        this.frame = 0;
-        if (this.draw(performance.timeOrigin + performance.now())) {
-          this.requestDraw();
-        }
-        return;
+  /**
+   * The surfaces are drawn at \`wall\`: a lift in one is drawn now, where
+   * that frame has it, moved with the camera.
+   */
+  surfacesMoved(wall: number = performance.timeOrigin + performance.now()): void {
+    if (this.inSurfaces()) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      if (this.draw(wall)) {
+        this.requestDraw();
       }
     }
+  }
+
+  /**
+   * The landing pictures of a surface's lifts at rest at \`wall\`, for its
+   * frame to show over its tiles; one let go of until its tiles are up.
+   */
+  landings(surface: string, wall: number): TileLanding[] {
+    const settling = this.surfaces.settling();
+    const found: TileLanding[] = [];
+    for (const lift of this.inOrder()) {
+      const { update, landing } = lift;
+      if (update.surface !== surface || update.landingTile === undefined || landing === null) {
+        continue;
+      }
+      if (lift.leaving && !settling) {
+        continue;
+      }
+      const pose = composeLift(update.motion, wall);
+      if (atRest(pose)) {
+        found.push({
+          id: update.id,
+          bitmap: landing,
+          rect: update.landingTile,
+          opacity: update.opacity * pose.opacity
+        });
+      }
+    }
+    return found;
+  }
+
+  /** Each lift's landing picture for its surface's tiles, by lift: a texture made of another one is let go of. */
+  landingPictures(): Map<string, ImageBitmap> {
+    const held = new Map<string, ImageBitmap>();
+    for (const lift of this.lifts.values()) {
+      if (lift.update.landingTile !== undefined && lift.landing !== null) {
+        held.set(lift.update.id, lift.landing);
+      }
+    }
+    return held;
+  }
+
+  private inSurfaces(): boolean {
+    for (const lift of this.lifts.values()) {
+      if (lift.update.surface !== undefined) {
+        return true;
+      }
+    }
+    return false;
   }
 
   dispose(): void {
@@ -130,6 +193,12 @@ export class LiftCanvas {
   }
 
   private requestDraw(): void {
+    if (this.surfaces.requestDraw !== undefined && this.inSurfaces()) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.surfaces.requestDraw();
+      return;
+    }
     if (this.frame !== 0) {
       return;
     }
@@ -224,6 +293,10 @@ export class LiftCanvas {
       const carriedInside = times(page, place);
       for (const clip of update.clipsWithin ?? []) {
         add(clip, carriedInside);
+      }
+      if (update.landingTile !== undefined && lift.landing !== null && surface !== null && atRest(pose)) {
+        // Landed among its surface's tiles: the surface's frame shows it there (\`landings\`).
+        continue;
       }
       const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
       const device: Matrix = [a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr];

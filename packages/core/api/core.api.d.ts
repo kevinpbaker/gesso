@@ -3964,6 +3964,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private turnedClips;
   private nesting;
   private readonly restClips;
+  private readonly contentRestClips;
   private contentUnseen;
   private pageLiftOrder;
   private restingNode;
@@ -10711,6 +10712,12 @@ interface SurfaceLiftUpdate {
   readonly landingAt?: {
     readonly x: number;
     readonly y: number;
+  };
+  readonly landingTile?: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
   };
   readonly keepsLanding?: true;
   readonly color?: string;
