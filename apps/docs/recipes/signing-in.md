@@ -4,11 +4,11 @@ description: 'Sign a person in with OAuth and PKCE in an app with no server of i
 
 # Signing in
 
-This recipe signs a person in with OAuth 2.0 and PKCE, for an app that has no server of its own. The secret and the tokens stay on the application worker, and the screen only learns who is signed in. Here is the account panel of Juniper Ceramics' studio admin:
+This recipe signs a person in with OAuth 2.0 and PKCE, for an app that has no server of its own. The secret and the tokens stay on the application worker, and the screen only learns who is signed in. Here is the account panel of Juniper Ceramics' studio admin.
 
-<LiveExample id="recipesignin" height="220" />
+<LiveExample id="recipesignin" height="280" />
 
-A documentation page has no identity provider to send you to, so the example's session is a stand-in: Sign in goes straight to the exchange, with no popup.
+Press **Sign in**, then **Continue**. The example runs this recipe's `OAuthClient` against an identity provider in memory, because a documentation page has no real one to send you to. The dialog stands in for the provider's popup window. **Continue** posts a code and the state on a `BroadcastChannel`, as the popup page below does. The client checks the state, trades the code and the PKCE verifier for tokens, and the panel shows who signed in.
 
 ## Choose this recipe, or a server
 
@@ -24,7 +24,7 @@ The rest of this page is for a static app and an identity provider.
 | Application worker | the PKCE secret, the tokens, the token requests, and what is remembered    |
 | Render worker      | the sign-in button, the account panel, and the route a redirect returns to |
 
-All of the code is in [`RecipeSignInAuth.ts`](https://github.com/kevinpbaker/gesso/blob/main/apps/docs/src/examples/RecipeSignInAuth.ts) and `RecipeSignInExample.tsx`, and the specs beside them run it against a fake identity provider.
+All of the code is in [`RecipeSignInAuth.ts`](https://github.com/kevinpbaker/gesso/blob/main/apps/docs/src/examples/RecipeSignInAuth.ts) and `RecipeSignInExample.tsx`.
 
 ## The contract
 
@@ -50,7 +50,7 @@ A browser opens a popup only while the click that asked for it is fresh. Hashing
 
 <<< @/src/examples/RecipeSignInExample.tsx#button
 
-`openPopup` answers whether the window opened, because a blocked popup is a dead end the app must route around. When the answer is no, the page itself goes to the provider with `redirect`. Both urls carry the same `state` and challenge, and differ only in where the provider sends the person back, so register both redirect urls with the provider.
+`openPopup` answers whether the window opened. When a blocker said no, the page itself goes to the provider with `redirect`. Both urls carry the same `state` and challenge, and differ only in where the provider sends the person back, so register both redirect urls with the provider.
 
 ## Coming back through the popup
 
@@ -122,7 +122,7 @@ The access token is never stored. Remembering the refresh token keeps the person
 
 ## What this was checked against
 
-The specs run in node against a fake identity provider. They check the PKCE challenge against the worked example in RFC 7636, the state check, single use, a shared refresh, the retry after a 401, remembering and forgetting, that no token is in the view, the popup, the fallback to a redirect, and the callback route. Nothing here has been run against a real identity provider, or with a real popup in a browser.
+The specs beside the code run it in node against a fake identity provider: the PKCE challenge against RFC 7636's worked example, the state check, single use, a shared refresh, the retry after a 401, remembering, the popup, the redirect fallback and the callback route. Nothing here has run against a real provider or a real popup.
 
 ## Next
 

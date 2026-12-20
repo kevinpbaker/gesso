@@ -5,21 +5,21 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Requests, REQUESTS } from './RecipeTableExample';
+import { RequestLog, REQUESTS } from './RecipeTableExample';
 
 const SIZE = { width: 460, height: 360 };
 /**
- * 240 px of table at 26 a row is nine rows, and the overscan band is
+ * 240 px of table at 28 a row is eight rows and a part, and the overscan band is
  * three on each side. Fourteen are mounted at the top of the data and
  * seventeen in the middle of it, so twenty is the ceiling this pins.
  */
 const WINDOW_CEILING = 20;
 /** The estimate the table is given, and the row count of the data. */
-const ROW = 26;
+const ROW = 28;
 const ROWS = 100000;
 
 function screen(): Rendered {
-  return renderTest(createComponent(Requests, {}), SIZE);
+  return renderTest(createComponent(RequestLog, {}), SIZE);
 }
 
 /** The scroll container that is the table. */
@@ -60,13 +60,9 @@ function topRow(ui: Rendered): string[] {
   return ui.textOf(bodyRows(ui)[0]);
 }
 
-/** The detail line under the table. */
-function detail(ui: Rendered): string {
-  const line = ui.textOf().find(text => text.startsWith('Request ') || text.startsWith('No request chosen'));
-  if (line === undefined) {
-    throw new Error('the example has no detail line');
-  }
-  return line;
+/** The detail line under the table, or `undefined` while no request is chosen. */
+function detail(ui: Rendered): string | undefined {
+  return ui.textOf().find(text => text.startsWith('Request '));
 }
 
 /**
@@ -125,15 +121,15 @@ describe('the large table recipe', () => {
 
     wheel(ui, 20000);
 
-    // 20,000 px at 26 a row is row 769 or so, and the window that
+    // 20,000 px at 28 a row is row 714 or so, and the window that
     // arrives there is a screenful, as the one that left was: a few rows
     // more, for a top row cut part-way and the overscan below it, and
     // nine nodes a row whichever rows they are.
     expect(topRow(ui)[0]).not.toBe(before);
-    expect(Number(topRow(ui)[0].replace(/,/g, ''))).toBeGreaterThan(700);
-    expect(bodyRows(ui).length).toBe(18);
+    expect(Number(topRow(ui)[0].replace(/,/g, ''))).toBeGreaterThan(650);
+    expect(bodyRows(ui).length).toBe(17);
     expect(bodyRows(ui).length).toBeLessThan(WINDOW_CEILING);
-    expect(nodesUnderTable(ui)).toBe(184);
+    expect(nodesUnderTable(ui)).toBe(175);
   });
 
   it('holds the header at the top of the table while the rows scroll under it', () => {
@@ -175,7 +171,7 @@ describe('the large table recipe', () => {
     ui.fireEvent.focus(grid);
     ui.frame();
 
-    expect(detail(ui)).toContain('No request chosen');
+    expect(detail(ui)).toBeUndefined();
 
     ui.fireEvent.press('ArrowDown');
     ui.frame();

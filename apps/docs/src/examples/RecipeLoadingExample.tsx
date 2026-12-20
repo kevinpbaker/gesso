@@ -1,29 +1,32 @@
 import { percent, type UiChild } from 'gesso-core';
-import { Button, SegmentedControl, SkeletonText, Switch, type SegmentedOption } from 'gesso-components';
+import { Button, Select, SkeletonText, Switch, type SelectOption } from 'gesso-components';
 import { computed, Show, type Inputs } from 'gesso-framework';
 
 import type { ProductPage } from './RecipeLoadingStore';
 import { findProduct, formatMoney } from './sample';
 
-/** The products the page offers to open: a mug, a bowl and a planter. */
-export const SHELF: readonly SegmentedOption[] = ['prd-01', 'prd-07', 'prd-16'].map(id => ({
-  value: id,
-  label: findProduct(id)?.name ?? id
-}));
+/** An id the shop no longer sells, as an old link or an old order still names it. */
+export const RETIRED_ID = 'prd-retired';
+
+/** The products the page offers to open: a mug, a bowl, a planter, and one taken off the shop. */
+export const SHELF: readonly SelectOption[] = [
+  ...['prd-01', 'prd-07', 'prd-16'].map(id => ({ value: id, label: findProduct(id)?.name ?? id })),
+  { value: RETIRED_ID, label: 'Hare’s fur bowl (retired)' }
+];
 
 /**
  * Juniper's product page: a skeleton while a product loads, the product
- * when it arrives, the failure and a retry when it does not, and a shop
- * window toggle that saves optimistically.
+ * when it arrives, the failure and a retry when it does not, a line for a
+ * product the shop no longer sells, and a shop window toggle that saves
+ * optimistically.
  */
 export function ProductScreen(inputs: Inputs<{ page: ProductPage }>): UiChild {
   const page = inputs.page.value;
 
   return (
     <column gap={16} padding={20} width={percent(100)} height={percent(100)}>
-      <SegmentedControl
+      <Select
         label="Product"
-        size="small"
         options={SHELF}
         value={computed(() => page.selected.value ?? '')}
         onChange={id => void page.open(id)}
@@ -34,7 +37,7 @@ export function ProductScreen(inputs: Inputs<{ page: ProductPage }>): UiChild {
 }
 
 // #region states
-/** One `Show` per status: a skeleton, the failure with a retry, and the product. */
+/** One `Show` per status: a skeleton, the failure with a retry, a product the shop no longer sells, and the product. */
 function ProductBody(inputs: Inputs<{ page: ProductPage }>): UiChild {
   const { product } = inputs.page.value;
 
@@ -50,6 +53,9 @@ function ProductBody(inputs: Inputs<{ page: ProductPage }>): UiChild {
             <Button label="Try again" variant="outlined" onClick={() => void product.retry()} />
           </column>
         )}
+      </Show>
+      <Show when={computed(() => product.status.value === 'missing')}>
+        {() => <text text="Juniper no longer sells this product." textStyle="body" color="textMuted" />}
       </Show>
       <Show when={product.value}>{() => <ProductDetails page={inputs.page.value} />}</Show>
     </column>

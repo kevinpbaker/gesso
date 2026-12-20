@@ -1,127 +1,62 @@
 ---
-description: Deleting a row behind a confirmation, driven by the keyboard alone, with the focus handed back on cancel and moved deliberately on confirm.
+description: Delete a row behind a confirmation dialog, with the keyboard handed back on cancel, moved to Undo on confirm, and a toast that ends the undo window.
 ---
 
 # A dialog flow
 
-Confirming a destructive action is four screens' worth of state in one
-component: nothing happening, a dialog asking, a deletion that can
-still be taken back, and a deletion that cannot. The parts are all in
-the library. What this recipe is about is the seams between them, and
-in particular where the keyboard goes at each one.
+Deleting something people care about takes three steps: ask, delete, and offer a way back. This recipe builds that flow on Juniper Ceramics' product list with [`Dialog`](/components/dialog), [`Toast`](/components/toast) and [`Button`](/components/button). The parts are all in the library; the recipe is about where the keyboard goes between them.
 
-It assumes [focus and traps](/interaction/focus-and-traps) for what a
-trap is, and the [Dialog](/components/dialog) and
-[Toast](/components/toast) pages for the two components it uses.
+<LiveExample id="recipedialog" height="380" />
 
-<LiveExample id="recipedialog" height="360" />
-
-Press Tab to reach a row's Delete button and Enter to open the dialog.
-Tab inside it and the ring stays on the two buttons. Escape or `Keep
-it` puts the keyboard back on the row you came from. `Delete` removes
-the row and puts the keyboard on `Undo`, so the deletion can be taken
-back with the same key that made it.
+Press Tab to reach a mug's Delete button and Enter to open the dialog. Tab stays on the dialog's two buttons. Escape or `Keep it` puts the keyboard back on the row's Delete. `Delete` removes the row and puts the keyboard on `Undo`, so Enter again brings the mug back.
 
 ## The flow, as cells
 
 <<< @/src/examples/RecipeDialogExample.tsx#flow
 
-Four cells, and the whole of the flow is which of them is set. There
-is no state machine type and no reducer, because the four states are
-already distinguishable: `confirming` holds the note being asked
-about, `pending` holds the note that can still come back, and both are
-null the rest of the time.
+The flow needs no state machine type. Four cells say where it is:
 
-Every handler is written to be safe to run twice, and one of them has
-to be. Confirming runs `dismiss` twice: `remove` clears `confirming`
-itself, which is what takes the dialog off the screen, and the close is
-then reported back through `onClose`, which is `dismiss` again. Setting
-a cell is unaffected by being set again, which is why `dismiss` is one
-assignment. A handler that appended to a log, or decremented a counter,
-would be a bug waiting for its second call.
+| Cell         | Holds                                                                  |
+| ------------ | ---------------------------------------------------------------------- |
+| `asking`     | the product the dialog asks about, kept after it closes                |
+| `dialogOpen` | whether the dialog is up                                               |
+| `deleted`    | the last deletion: the product and the index it had                    |
+| `undoOpen`   | whether that deletion can still be undone, which is the toast's `open` |
 
-`undo` keeps the index as well as the note, so the row goes back where
-it was rather than onto the end. That is a one-word decision that a
-reader will notice immediately if it goes the other way.
+`asking` is not cleared when the dialog closes, so the dialog's title stays the same while it fades out. `deleted` keeps the index, so Undo puts the mug back where it was and not at the end of the list.
 
-## One hand-written button, used everywhere
+## Delete after the dialog closes
 
-<<< @/src/examples/RecipeDialogExample.tsx#button
+`confirm` does not delete. It notes the answer and closes the dialog, and `closed`, the dialog's `onClose`, does the deletion. The order matters for focus:
 
-Every button in this recipe is an intrinsic `<button>` rather than a
-library control, so it has to supply four things: the hover and press
-states, the pointer cursor, the focus ring, and the keys. Nothing in
-the runtime turns Enter on a focused button into a click, and
-[keyboard operability](/access/keyboard) is where that line is drawn
-and why. Writing the four once, in a helper, is the difference between
-a flow that works from the keyboard and one that mostly does.
+1. While a dialog is up, it holds a focus trap. Focus from code cannot land outside the trap, so a button in the page cannot take focus yet.
+2. A dialog keeps the trap until it has finished closing, which is after its fade-out. Then it reports `onClose`.
+3. By then the trap has given focus back to the row's Delete button. `closed` removes that row, and the Undo button appears in its place.
 
-The modifiers are module constants, so every button in the flow is
-given the same hover, the same press and the same ring rather than a
-description of them repeated at each call site. A modifier's arguments
-are compared by value, so building them in the render would keep them
-attached too; the constants are for saying it once.
+Delete in `confirm` instead, and the Undo button appears while the trap still holds, so it cannot take focus. Then the trap tries to give focus back to a button that has left the tree, and focus goes nowhere. [Focus and traps](/interaction/focus-and-traps) explains traps in full.
 
-## The row
+Every close goes through `onClose`: Escape, a press on the backdrop, `Keep it` and `Delete`. That is why `closed` checks `confirmed` and resets it each time.
 
-<<< @/src/examples/RecipeDialogExample.tsx#row
-
-The row is a `listitem` with no label of its own, so its name comes
-from the text it draws. The button inside declares a role, so it is a
-node in its own right rather than being folded into the row's name,
-and its label says which note it deletes: three buttons all called
-"Delete" are three identical announcements. See
-[semantics](/access/semantics) for the naming rule this relies on.
-
-## Where the keyboard goes
+## The screen
 
 <<< @/src/examples/RecipeDialogExample.tsx#screen
 
-The two ends of the flow need different answers, and only one of them
-is automatic.
+### A name for each Delete
 
-**Cancelling is the framework's.** A trap restores focus to whatever
-held it when the trap was taken, and that is the row's Delete button.
-Nothing in this file arranges it, and nothing should: the dialog took
-the trap, so the dialog releases it.
+Each row's button shows "Delete", but its `label` is "Delete Speckled mug". Four buttons all named "Delete" are four identical announcements to a screen reader. The button's `children` draw the short word, and `label` stays the accessible name.
 
-**Confirming cannot be.** The button that opened the dialog leaves
-with the row it was on, and a trap will not restore focus to a node
-that is no longer in the tree, so focus is dropped instead of landing
-somewhere arbitrary. Something has to say where it goes, and the undo
-button says it, with `autoFocus()`. The modifier fires on the node's
-first layout and once only, so the button that appears in the same
-frame the row leaves takes the caret, and the reader can undo with the
-key they just pressed.
+### Undo takes the keyboard
 
-The notice is `dismissible={false}` on purpose. Its close button would
-be a focus stop drawn over the application in an order nothing on the
-page predicts, so the action lives in the page and the toast only
-announces. It is a `status` rather than an `alert`, because the
-deletion has already happened and interrupting a screen reader
-mid-sentence to say so is not an improvement.
+The Undo button carries `rootModifiers={[autoFocus()]}`. `autoFocus()` takes focus the first time its node is laid out, and only then. The button sits in an `Each` keyed by the deleted product, so deleting a second mug builds a new button, and that one takes focus too.
 
-**The undo window is the notice's lifetime.** When the toast's timer
-closes it, `commit` clears the pending deletion, and the Undo button
-goes with it. Tying the two together is what stops the message saying
-one thing while the list means another.
+The Undo lives in the page and not in the toast. A toast takes no focus, by design: a notice that took the keyboard from the person would interrupt what they are doing. So the toast only announces.
 
-## What has been checked
+### The toast ends the undo window
 
-The spec beside the example drives the whole flow with the keyboard
-and never sends a click: Tab to the row, Enter to open, Tab inside the
-trap, Escape and Enter to close it both ways, Enter to confirm, and
-Enter again to undo. It asserts the trap holds, that focus returns to
-the opener on cancel, that it lands on the undo on confirm, that the
-note goes back to its own index, and that advancing the clock past the
-notice's duration makes the deletion permanent.
+The toast's `open` is `undoOpen`, and its `onClose` is `letGo`. When its timer closes it after 5 seconds, `undoOpen` turns false, and the Undo button goes with it. The message and the button always agree about whether the deletion can still be undone.
 
-What that does not cover is drawing, or the pointer. The canvas above
-is Canvas2D, and Chrome and other Chromium browsers are the extent of
-what this page has been opened in.
+`dismissible={false}` takes away the toast's close button, which would be one more Tab stop in a place the page does not predict. The toast is a `status`, not an `alert`, so a screen reader finishes what it is saying first.
 
 ## Next
 
-[A settings page](/recipes/settings-page) is the same library used for
-a screen that needs no confirmation at all, and
-[Menu](/components/menu) is the other overlay a keyboard can reach.
+[An appearance setting](/recipes/appearance-setting) adds a light, dark and system choice that reaches outside the app to the platform.

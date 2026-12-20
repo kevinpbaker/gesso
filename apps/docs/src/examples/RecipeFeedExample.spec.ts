@@ -5,14 +5,15 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { Activity } from './RecipeFeedExample';
+import { ActivityFeed, entryOf, ESTIMATE, FIRST_ENTRY, NEWER, OLDER, STARTING_ENTRIES } from './RecipeFeedExample';
 
 const SIZE = { width: 460, height: 380 };
-/** 200 px of list over entries of about 46, plus three of overscan each side. */
+const VIEWPORT = 220;
+/** 220 px of list over entries of about 54, plus three of overscan each side. */
 const WINDOW_CEILING = 16;
 
 function screen(): Rendered {
-  return renderTest(createComponent(Activity, {}), SIZE);
+  return renderTest(createComponent(ActivityFeed, {}), SIZE);
 }
 
 /** The scroll container that is the feed. */
@@ -35,33 +36,26 @@ function entries(ui: Rendered): UiNode[] {
   return ui.getAllByRole('listitem');
 }
 
-/** The `#1042 Ravi` line of every mounted entry, top to bottom. */
-function numbers(ui: Rendered): string[] {
-  return entries(ui).map(node => ui.textOf(node)[0].split(' ')[0]);
+/** The time line of every mounted entry, top to bottom: unique per entry. */
+function times(ui: Rendered): string[] {
+  return entries(ui).map(node => ui.textOf(node)[0]);
 }
 
 /**
- * Where a mounted entry is on screen, by its number.
- *
- * A layout box is where the entry sits in the scrolled content, so the
- * scroll offset has to come off it: what the reader sees move is the
- * difference between the two.
+ * Where a mounted entry is on screen, by its time line. A layout box is
+ * where the entry sits in the scrolled content, so the scroll offset
+ * comes off it: what the reader sees move is the difference.
  */
-function yOf(ui: Rendered, number: string): number {
-  const found = entries(ui).find(node => ui.textOf(node)[0].startsWith(`${number} `));
+function yOf(ui: Rendered, when: string): number {
+  const found = entries(ui).find(node => ui.textOf(node)[0] === when);
   if (found === undefined) {
-    throw new Error(`entry ${number} is not mounted`);
+    throw new Error(`the entry at ${when} is not mounted`);
   }
-  return ui.getLayout(found).y - (ui.explain(feed(ui)).scroll?.scrollY ?? 0);
+  return ui.getLayout(found).y - scrollY(ui);
 }
 
-/** The caption under the feed. */
-function caption(ui: Rendered): string {
-  const line = ui.textOf().find(text => text.includes('entries, #'));
-  if (line === undefined) {
-    throw new Error('the example has no caption');
-  }
-  return line;
+function scrollY(ui: Rendered): number {
+  return ui.explain(feed(ui)).scroll?.scrollY ?? 0;
 }
 
 function press(ui: Rendered, name: string): void {
@@ -78,92 +72,64 @@ function wheel(ui: Rendered, deltaY: number): void {
 }
 
 /**
- * What the page claims: the feed mounts a window whatever the count
- * does; entries arriving at the end leave the reader exactly where they
- * are; entries arriving at the start move the feed under the reader
- * unless the offset is moved with them, and the anchored button moves
- * it; and the jump lands on the newest entry by asking for more scroll
- * than there is.
+ * What the page claims: the feed mounts a window however long it is;
+ * entries arriving at the end leave the reader exactly where they are;
+ * older entries loaded above keep the reader on the entry they were
+ * reading, to within a fraction of an entry; and the jump lands on the
+ * newest entry by asking for more scroll than there is.
  */
 describe('the virtualized feed recipe', () => {
+  it('works out each entry from its number, the same on every call', () => {
+    expect(entryOf(1042)).toEqual(entryOf(1042));
+    expect(entryOf(1042).when).not.toBe(entryOf(1043).when);
+  });
+
   it('mounts a window of the feed, and says how long the feed really is', () => {
     const ui = screen();
 
     const mounted = entries(ui);
-    // 200 px of viewport over entries of 42 to 56, plus three of
-    // overscan on each side.
-    expect(mounted.length).toBe(8);
+    // 220 px of viewport over entries of 50 and 66, plus the overscan.
+    expect(mounted.length).toBe(7);
     expect(mounted.length).toBeLessThan(WINDOW_CEILING);
-    expect(ui.getByRole('list')).toHaveSemantics({ role: 'list', name: 'Activity' });
-    expect(ui.getSemantics(mounted[0])).toMatchObject({ posInSet: 1, setSize: 120 });
-    // 120 entries at an estimate of 46 is 5,520 px of scroll range, and
-    // the eight that are mounted have been measured, which is the 2.8 px
-    // of correction in this figure. The other 112 are still estimates.
-    expect(ui.explain(feed(ui)).scroll?.contentHeight).toBeCloseTo(5517.2, 0);
-    expect(numbers(ui)[0]).toBe('#1000');
-    expect(caption(ui)).toBe('120 entries, #1000 to #1119, 0 px down');
+    expect(ui.getByRole('list')).toHaveSemantics({ role: 'list', name: 'Shop activity' });
+    expect(ui.getSemantics(mounted[0])).toMatchObject({ posInSet: 1, setSize: STARTING_ENTRIES });
+    expect(times(ui)[0]).toBe(entryOf(FIRST_ENTRY).when);
+    // 120 entries at the estimate is 6,960 px. The seven that are mounted
+    // have been measured, which corrects it to 6,928; the other 113 are
+    // still estimates.
+    expect(ui.explain(feed(ui)).scroll?.contentHeight).toBe(6928);
   });
 
-  it('stays a window as the feed grows', () => {
-    const ui = screen();
-
-    press(ui, '3 newer');
-    press(ui, '3 newer');
-    press(ui, '3 newer');
-
-    expect(caption(ui)).toBe('129 entries, #1000 to #1128, 0 px down');
-    // Every mounted entry reports the new length of the feed, and there
-    // are no more of them than there were.
-    expect(ui.getSemantics(entries(ui)[0]).setSize).toBe(129);
-    expect(entries(ui).length).toBeLessThan(WINDOW_CEILING);
-  });
-
-  it('leaves the reader where they are when entries arrive at the end', () => {
+  it('leaves the reader where they are when newer entries arrive at the end', () => {
     const ui = screen();
     wheel(ui, 1200);
-    const top = numbers(ui)[0];
+    const top = times(ui)[0];
     const where = yOf(ui, top);
+    const before = entries(ui).length;
 
-    press(ui, '3 newer');
+    press(ui, `Show ${NEWER} new`);
 
-    // Appending changes no index, so nothing is re-rendered and nothing
-    // moves: the same entries are mounted, in the same places.
-    expect(numbers(ui)[0]).toBe(top);
+    expect(times(ui)[0]).toBe(top);
     expect(yOf(ui, top)).toBe(where);
-    expect(caption(ui)).toContain('1,200 px down');
+    expect(scrollY(ui)).toBe(1200);
+    expect(entries(ui).length).toBe(before);
+    expect(ui.getSemantics(entries(ui)[0]).setSize).toBe(STARTING_ENTRIES + NEWER);
   });
 
-  it('moves the feed under the reader when entries arrive at the start', () => {
+  it('keeps the reader on the same entry when older entries load above it', () => {
     const ui = screen();
     wheel(ui, 1200);
-    const top = numbers(ui)[0];
+    const top = times(ui)[0];
     const where = yOf(ui, top);
 
-    press(ui, '10 older, naive');
+    press(ui, 'Load older');
 
-    // The offset did not move, and ten entries were pushed in above it,
-    // so the same offset now names an entry ten places earlier and the
-    // entry the reader was on has moved a screenful down.
-    expect(caption(ui)).toContain('1,200 px down');
-    expect(numbers(ui)[0]).toBe('#1013');
-    expect(yOf(ui, top) - where).toBeCloseTo(462, 0);
-  });
-
-  it('keeps the reader on the same entry when the offset is anchored', () => {
-    const ui = screen();
-    wheel(ui, 1200);
-    const top = numbers(ui)[0];
-    const where = yOf(ui, top);
-
-    press(ui, '10 older');
-
-    expect(caption(ui)).toContain('130 entries, #990 to #1119');
-    // The same entry, within half an entry of where it was, with ten
-    // more above it. Not exact: the ten that arrived have never been
-    // measured, so what the offset moves by is the window's estimate of
-    // them. 28 px downward here, against 462 for the naive load, on
-    // entries of 42 to 56.
-    expect(yOf(ui, top) - where).toBeCloseTo(28, 0);
+    expect(ui.getSemantics(entries(ui)[0]).setSize).toBe(STARTING_ENTRIES + OLDER);
+    // The same entry, within one entry of where it was. Not exact: the
+    // ten that arrived have never been measured, so the offset moves by
+    // the window's estimate of them, and they are a little taller.
+    expect(yOf(ui, top) - where).toBe(32);
+    expect(Math.abs(yOf(ui, top) - where)).toBeLessThan(ESTIMATE);
     expect(entries(ui).length).toBeLessThan(WINDOW_CEILING);
   });
 
@@ -173,14 +139,8 @@ describe('the virtualized feed recipe', () => {
     press(ui, 'Jump to newest');
 
     const scroll = ui.explain(feed(ui)).scroll;
-    // The offset the list settled on is the bottom of the content, and
-    // the caption reports that rather than the number the button wrote.
-    expect(scroll?.scrollY).toBe((scroll?.contentHeight ?? 0) - 200);
-    // The range has settled from 5,517 to 5,482 on the way: the entries
-    // that were mounted are measured, and the rest are still estimates.
-    expect(scroll?.contentHeight).toBeCloseTo(5482, 0);
-    expect(caption(ui)).toContain(`${Math.round(scroll?.scrollY ?? 0).toLocaleString('en-US')} px down`);
-    expect(numbers(ui)).toContain('#1119');
+    expect(scroll?.scrollY).toBe((scroll?.contentHeight ?? 0) - VIEWPORT);
+    expect(times(ui)).toContain(entryOf(FIRST_ENTRY + STARTING_ENTRIES - 1).when);
     expect(entries(ui).length).toBeLessThan(WINDOW_CEILING);
   });
 });

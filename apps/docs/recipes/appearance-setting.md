@@ -1,116 +1,52 @@
 ---
-description: An app that owns its own light, dark and system setting, resolved against what the shell reports and provided as the root's theme.
+description: Build an app with its own light, dark and match-the-system setting, resolved against what the shell reports and provided as the root's theme.
 ---
 
 # An app with an appearance setting
 
-Most applications end up wanting three choices rather than two: light,
-dark, and follow the system. The framework reports what the platform
-is in and stops there, on purpose, because what dark looks like is the
-application's decision. So the third choice is the interesting one:
-`system` is not a colour, it is a deferral, and keeping it a deferral
-is the whole of this recipe.
+Most apps offer three appearance choices: light, dark, and match the system. Gesso reports which appearance the platform is in, and the app decides what to do with it. This recipe builds Juniper Ceramics' preferences screen with that setting, and keeps `system` a deferral to the platform, not a colour.
 
-It assumes [light and dark](/guide/appearance) for how a theme reaches
-a component, and [shell services](/structure/shell-services) for where
-the platform's answer comes from.
+It builds on [light and dark](/guide/appearance), which explains how a theme reaches every component.
 
 <LiveExample id="recipeappearance" height="320" />
 
-Choose Light or Dark and the canvas stops following the page's own
-toggle in the navigation bar. Choose `Match the system` and it starts
-again, in whichever appearance the page is in at that moment.
+Choose Light or Dark, and the screen stops following the appearance toggle in this site's navigation bar. Choose `Match the system`, and it follows the toggle again, which plays the platform's part here.
 
 ## The choice is not the answer
 
 <<< @/src/examples/RecipeAppearanceExample.tsx#choice
 
-Three values, one of which means "ask somebody else". The temptation
-is to resolve `system` at the moment it is chosen, storing whatever
-the platform said and having two values to deal with instead of three.
-Do not: the platform can change its mind while the application is
-open, on a schedule or when someone flips a switch in the operating
-system, and a setting that was resolved once cannot follow that.
+There are three values, and one of them means "ask the platform". Do not resolve `system` to light or dark at the moment someone chooses it. The platform can change while the app is open, on a schedule or when someone flips the setting in the operating system, and a choice that was resolved once cannot follow that change.
 
-## Two inputs, one rule
-
-<<< @/src/examples/RecipeAppearanceExample.tsx#resolve
-
-`ShellService.colorScheme` is an Observable the shell writes and the
-application only reads. Combining it with the setting is two lines,
-and the rule between them is one: an explicit choice wins, and
-`system` passes the question through.
-
-`distinctUntilChanged` earns its place here more than in most
-pipelines. The answer feeds an environment value that every node below
-inherits, so an unchanged answer that still emitted would rebind the
-whole subtree. Both inputs re-emit on their own schedule, so without
-it that happens for real.
-
-Where the setting is _stored_ is not the framework's business and this
-example does not pretend otherwise: it holds the choice in an
-`internalState`, which lasts as long as the screen. A real application
-puts it wherever its other preferences live, which is a service when
-one thread owns it and a channel when it crosses one. [State and
-services](/guide/state-and-services) and [channels and the
-barrier](/structure/channels-and-the-barrier) are the two shapes.
-
-A stored setting has one more need: the first frame. Read only after
-the application starts, it arrives a frame or more after the platform's
-answer, and someone who chose light against a dark system sees dark
-first. The host reads it before mounting and passes it as `colorScheme`
-instead, and the application then hands every change to the shell with
-`ShellService.preferColorScheme`, rather than combining it as here:
-`colorScheme` is then the answer itself. [Light and
-dark](/guide/appearance#telling-the-shell-what-to-report) has both
-halves.
-
-## Providing it at the root
+## One rule, two inputs, one theme
 
 <<< @/src/examples/RecipeAppearanceExample.tsx#app
 
-`theme` is an environment value: provided on one node, inherited by
-everything below it, and rebound rather than rebuilt when it changes,
-because it is an ordinary prop that accepts an Observable. That is why
-the radio group inside changes appearance without knowing the setting
-exists, and why nothing in this file names a colour that is not a
-token. [Themes and the
-environment](/appearance/themes-and-the-environment) is the mechanism
-in full.
+Two cells decide the appearance:
 
-Two details are easy to get wrong.
+- `appearance` is the person's choice, held by the app.
+- `ShellService.colorScheme` is what the platform is in. The shell writes it, and the app only reads it.
 
-**`textStyle` has to go with it.** A theme's palette answers a colour
-_token_, so `color="text"` follows the theme. Text that names no
-colour at all takes its colour from the type scale in the environment
-instead, so a root that provides only `theme` leaves every unstyled
-line painting the light theme's black on a dark background. The spec
-asserts both properties on the root for that reason. [The type
-scale](/appearance/typography) has the rest of what is in there.
+`scheme` holds the one rule between them: an explicit choice wins, and `system` passes the question to the platform. `theme` maps the answer onto `lightTheme` or `darkTheme`.
 
-**Providing it again overrides it.** This example is mounted inside
-the documentation site's own themed root, and the box above overrides
-that root for its subtree. Scoped rather than global is what makes a
-deliberately dark panel inside a light application possible, and it is
-also why an overlay, which is drawn outside the tree that declared it,
-has to be handed an environment explicitly.
+A `computed` emits only when its result changes. That matters here, because `theme` is an environment value that every node below the root inherits. When the platform changes under an explicit choice, `scheme` gives the same answer, and nothing below the root is touched.
 
-## What has been checked
+### Provide it at the app's root
 
-The spec drives both inputs: `setColorScheme` for what the shell
-reports, and the arrow keys on the radio group for what the reader
-chooses. It asserts the resolved answer through the theme the root is
-actually providing rather than through the sentence on screen, and it
-covers the case the deferral exists for: choosing `system` again after
-an explicit choice, with the platform having changed in between.
+The `column` that provides `theme` is the app's root, so every control below it follows the setting without knowing it exists. The radio group and the conversation card name only theme tokens, such as `color="textMuted"`. It provides `textStyle` beside `theme`, for the reason [light and dark](/guide/appearance#reading-it-in-a-component) gives: text that names no colour takes its colour from the type scale.
 
-What it does not cover is the appearance being reported by a real
-shell, or how any of it is drawn. The canvas above is Canvas2D, and
-Chrome and other Chromium browsers are the extent of what this page
-has been opened in.
+A theme provided again overrides the one above it, for its subtree only. This example sits inside this site's own themed root and overrides it. The same mechanism gives a light app a dark panel. [Themes and the environment](/appearance/themes-and-the-environment) covers how a theme is provided and what a change costs.
+
+### Say what "match" means now
+
+While the choice is `system`, a line under the radio group says what the system is set to. Without it, a person who chose `Match the system` and sees a light screen cannot tell whether the setting works. The line reads `shell.colorScheme` too, so it changes with the platform.
+
+## Keep the choice
+
+The example holds the choice in an `internalState`, which lasts as long as the screen. A real app keeps it with its other preferences: in a service, or behind a channel when it crosses threads, as [state and services](/guide/state-and-services) shows.
+
+A stored choice also has to reach the first frame, or someone who chose light on a dark system sees a dark frame first. For that, the app tells the shell its choice with `ShellService.preferColorScheme`, and the host passes the stored choice when it creates the app. `colorScheme` then reports the answer itself, and the app needs no rule of its own. [Telling the shell what to report](/guide/appearance#telling-the-shell-what-to-report) shows both halves.
 
 ## Next
 
-[A settings page](/recipes/settings-page) is where a control like this
-one belongs, and [shell services](/structure/shell-services) is what
-else arrives from the thread with a window.
+[Loading, failing, and saving](/recipes/loading-and-saving) builds a screen that loads a record, shows a retry when the load fails, and saves a change.

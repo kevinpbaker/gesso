@@ -61,8 +61,10 @@ const LATENCY_MS = 700;
  * Juniper's shop, answered from the sample data after a short wait.
  *
  * The Moss planter's first request fails, as a request on a slow
- * connection does, so the page shows its failure and its retry. A still
- * frame answers at once, so a screenshot shows the loaded page.
+ * connection does, so the page shows its failure and its retry. An id
+ * the shop does not sell answers `null`, which the page shows as
+ * missing. A still frame answers at once, so a screenshot shows the
+ * loaded page.
  */
 export function juniperShop(latencyMs = isStill() ? 0 : LATENCY_MS): ShopApi {
   const failedOnce = new Set<string>();

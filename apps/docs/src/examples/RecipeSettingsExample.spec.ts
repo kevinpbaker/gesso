@@ -4,162 +4,120 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { SettingsScreen } from './RecipeSettingsExample';
+import { SupportSettings } from './RecipeSettingsExample';
 
-const SIZE = { width: 480, height: 620 };
+const SIZE = { width: 480, height: 640 };
 
-const screen = () => renderTest(createComponent(SettingsScreen, {}), SIZE);
+const screen = () => renderTest(createComponent(SupportSettings, {}), SIZE);
 
 /** The group a control belongs to, as the semantics tree records it. */
 const groupOf = (ui: Rendered, name: string, role: 'switch' | 'combobox' | 'slider' | 'textbox') =>
   ui.getSemantics(ui.getByRole(role, { name })).parent;
 
+const groupId = (ui: Rendered, name: string) => ui.getSemantics(ui.getByRole('group', { name })).id;
+
 /**
- * The page claims three things: the groups exist for something that
- * cannot see the borders, one control disables another, and every
- * change goes through one cell so Reset is one write. Each is a test,
- * and every control is reached the way an assistive technology would
- * reach it.
+ * The page claims four things: each card is a named group, one control
+ * disables another, every control writes one record, and Reset puts the
+ * whole record back.
  */
 describe('the docs settings recipe', () => {
   it('puts every control in a named group', () => {
     const ui = screen();
 
     expect(ui.getAllByRole('group')).toHaveLength(3);
-    expect(ui.getByRole('group', { name: 'Account' })).toBeDefined();
-    expect(ui.getByRole('group', { name: 'Notifications' })).toBeDefined();
-    expect(ui.getByRole('group', { name: 'Editor' })).toBeDefined();
-
-    // The panel is the parent in the semantics tree, not just on
-    // screen, which is what makes the grouping audible.
-    const notifications = ui.getSemantics(ui.getByRole('group', { name: 'Notifications' })).id;
-    expect(groupOf(ui, 'Email digest', 'switch')).toBe(notifications);
-    expect(groupOf(ui, 'Digest frequency', 'combobox')).toBe(notifications);
-
-    const editor = ui.getSemantics(ui.getByRole('group', { name: 'Editor' })).id;
-    expect(groupOf(ui, 'Font size', 'slider')).toBe(editor);
-    expect(groupOf(ui, 'Wrap long lines', 'switch')).toBe(editor);
+    expect(groupOf(ui, 'Display name', 'textbox')).toBe(groupId(ui, 'Profile'));
+    expect(groupOf(ui, 'Email digest', 'switch')).toBe(groupId(ui, 'Notifications'));
+    expect(groupOf(ui, 'Digest frequency', 'combobox')).toBe(groupId(ui, 'Notifications'));
+    expect(groupOf(ui, 'Close resolved after', 'slider')).toBe(groupId(ui, 'Inbox'));
+    expect(groupOf(ui, 'Show the order beside a reply', 'switch')).toBe(groupId(ui, 'Inbox'));
   });
 
-  it('names each control, and says which are on', () => {
+  it('starts on the defaults, with nothing to reset', () => {
     const ui = screen();
 
+    expect(ui.getSemantics(ui.getByRole('textbox', { name: 'Display name' })).valueText).toBe('Sam');
     expect(ui.getByRole('switch', { name: 'Email digest' })).toHaveSemantics({
       role: 'switch',
       name: 'Email digest',
       states: ['checked']
     });
-    expect(ui.getByRole('textbox', { name: 'Display name' })).toHaveSemantics({
-      role: 'textbox',
-      name: 'Display name'
-    });
-    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Font size' })).valueText).toBe('14 px');
+    expect(ui.getSemantics(ui.getByRole('slider', { name: 'Close resolved after' })).valueText).toBe('7 days');
+    expect(ui.getByText('Every setting is at its default')).toBeDefined();
+    expect(ui.getSemantics(ui.getByRole('button', { name: 'Reset to defaults' })).disabled).toBe(true);
   });
 
-  it('disables the frequency with the digest, and enables it again', () => {
+  it('disables the frequency while the digest is off', () => {
     const ui = screen();
     const digest = ui.getByRole('switch', { name: 'Email digest' });
     const frequency = ui.getByRole('combobox', { name: 'Digest frequency' });
 
-    expect(ui.getSemantics(frequency).disabled).toBeUndefined();
-
     ui.fireEvent.click(digest);
     ui.frame();
-
-    // One rule, spanning two settings, expressed as one bound value
-    // because both fields live in the same record.
     expect(ui.getSemantics(frequency).disabled).toBe(true);
-    expect(ui.getByText(/no digest/)).toBeDefined();
 
-    ui.fireEvent.click(digest);
-    ui.frame();
-
-    expect(ui.getSemantics(frequency).disabled).toBeUndefined();
-    expect(ui.getByText(/weekly digest/)).toBeDefined();
-  });
-
-  it('will not open a frequency the digest has disabled', () => {
-    const ui = screen();
-
-    ui.fireEvent.click(ui.getByRole('switch', { name: 'Email digest' }));
-    ui.frame();
-
-    const frequency = ui.getByRole('combobox', { name: 'Digest frequency' });
+    // Disabled declines the keyboard too, so there is no list to choose from.
     ui.fireEvent.focus(frequency);
     ui.fireEvent.keyDown('Enter');
     ui.frame();
-
-    // Disabled is not decoration: the control declines the keyboard
-    // too, so there is no list to choose from.
     expect(ui.queryByRole('listbox')).toBeNull();
+
+    ui.fireEvent.click(digest);
+    ui.frame();
+    expect(ui.getSemantics(frequency).disabled).toBeUndefined();
   });
 
-  it('sends every control through the one cell', () => {
+  it('counts every control that differs from its default', () => {
     const ui = screen();
 
     const name = ui.getByRole('textbox', { name: 'Display name' });
     ui.fireEvent.focus(name);
     ui.fireEvent.press('End');
-    ui.fireEvent.type('my');
+    ui.fireEvent.type(' W.');
     ui.frame();
-    expect(ui.getSemantics(name).valueText).toBe('Sammy');
+    expect(ui.getSemantics(name).valueText).toBe('Sam W.');
 
-    const size = ui.getByRole('slider', { name: 'Font size' });
-    ui.fireEvent.focus(size);
+    const days = ui.getByRole('slider', { name: 'Close resolved after' });
+    ui.fireEvent.focus(days);
     ui.fireEvent.keyDown('ArrowRight');
     ui.fireEvent.keyDown('ArrowRight');
     ui.frame();
-    expect(ui.getSemantics(size).valueText).toBe('16 px');
+    expect(ui.getSemantics(days).valueText).toBe('9 days');
 
-    ui.fireEvent.click(ui.getByRole('switch', { name: 'Wrap long lines' }));
+    ui.fireEvent.click(ui.getByRole('switch', { name: 'Show the order beside a reply' }));
     ui.frame();
 
-    // One line reads all five fields, because there is one record to
-    // read them from.
-    expect(ui.getByText('Sammy, 16 px, weekly digest, not wrapping')).toBeDefined();
+    expect(ui.getByText('3 changed from the defaults')).toBeDefined();
+    expect(ui.getSemantics(ui.getByRole('button', { name: 'Reset to defaults' })).disabled).toBeUndefined();
   });
 
-  it('resets every field with one write', () => {
+  it('puts every field back with one write', () => {
     const ui = screen();
 
     ui.fireEvent.click(ui.getByRole('switch', { name: 'Email digest' }));
-    ui.fireEvent.click(ui.getByRole('switch', { name: 'Wrap long lines' }));
-    const size = ui.getByRole('slider', { name: 'Font size' });
-    ui.fireEvent.focus(size);
+    const days = ui.getByRole('slider', { name: 'Close resolved after' });
+    ui.fireEvent.focus(days);
     ui.fireEvent.keyDown('End');
     ui.frame();
-    expect(ui.getByText('Sam, 20 px, no digest, not wrapping')).toBeDefined();
+    expect(ui.getByText('2 changed from the defaults')).toBeDefined();
 
-    // Reset is hand-written, so it binds its own keys; the library's
-    // controls above it bind theirs.
     const reset = ui.getByRole('button', { name: 'Reset to defaults' });
     ui.fireEvent.focus(reset);
     ui.fireEvent.keyDown('Enter');
     ui.frame();
 
-    expect(ui.getByText('Sam, 14 px, weekly digest, wrapping')).toBeDefined();
+    expect(ui.getByText('Every setting is at its default')).toBeDefined();
+    expect(ui.getSemantics(days).valueText).toBe('7 days');
     expect(ui.getSemantics(ui.getByRole('switch', { name: 'Email digest' })).states).toEqual(['checked']);
     expect(ui.getSemantics(ui.getByRole('combobox', { name: 'Digest frequency' })).disabled).toBeUndefined();
   });
 
-  it('keeps the note under the name field, even in a host too short for the screen', () => {
-    // The page gives the example room; a shorter host shrinks the
-    // columns, and the field's minimum height has to be counted when
-    // they do, or the note is drawn across the field.
-    for (const height of [SIZE.height, 480]) {
-      const ui = renderTest(createComponent(SettingsScreen, {}), { width: SIZE.width, height });
+  it('fits in the room the page gives it, and at 340 pixels wide', () => {
+    for (const width of [SIZE.width, 340]) {
+      const ui = renderTest(createComponent(SupportSettings, {}), { width, height: SIZE.height });
       ui.frame();
-      const field = ui.getLayout(ui.getByRole('textbox', { name: 'Display name' }));
-      const note = ui.getLayout(ui.getByText('Shown beside anything you publish.'));
-      expect(field.height).toBeGreaterThanOrEqual(32);
-      expect(note.y).toBeGreaterThanOrEqual(field.y + field.height);
+      const reset = ui.getLayout(ui.getByRole('button', { name: 'Reset to defaults' }));
+      expect(reset.y + reset.height).toBeLessThanOrEqual(SIZE.height);
     }
-  });
-
-  it('fits the whole screen in the room the page gives it', () => {
-    const ui = screen();
-    ui.frame();
-    const reset = ui.getLayout(ui.getByRole('button', { name: 'Reset to defaults' }));
-    expect(reset.y + reset.height).toBeLessThanOrEqual(SIZE.height);
   });
 });

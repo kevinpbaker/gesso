@@ -256,7 +256,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   scrollbars: {
     group: 'Overflow and scrolling',
-    note: "`auto` (the default) shows a scroll container's overlay scrollbars while it scrolls; `none` never shows them, for a container scrolled by something else."
+    note: "`auto` (what `unset` means) shows a scroll container's overlay scrollbars while it scrolls; `none` never shows them, for a container scrolled by something else."
   },
   scrollX: { group: 'Overflow and scrolling', note: 'Current horizontal scroll offset. Readable and writable.' },
   scrollY: { group: 'Overflow and scrolling', note: 'Current vertical scroll offset. Readable and writable.' },
@@ -266,7 +266,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   scrollWithAxis: {
     group: 'Overflow and scrolling',
-    note: 'Which axes `scrollWith` follows: `both` (the default), `x` or `y`.'
+    note: 'Which axes `scrollWith` follows: `both` (what `unset` means), `x` or `y`.'
   },
   scrollBehavior: {
     group: 'Overflow and scrolling',
@@ -297,8 +297,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   borderColor: {
     group: 'Paint',
-    note: 'Colour of the border, drawn inside the box, on all four sides. A colour per side, or a border on one side only (CSS `border-bottom-color`), is the `borders()` modifier.',
-    defaultValue: 'black'
+    note: 'Colour of the border, drawn inside the box, on all four sides. Set it with `borderWidth`: left unset, Canvas2D draws the border black and WebGPU draws none. A colour per side, or a border on one side only (CSS `border-bottom-color`), is the `borders()` modifier.'
   },
   borderStyle: {
     group: 'Paint',
@@ -358,7 +357,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   backdropBlur: {
     group: 'Paint',
-    note: 'Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Canvas2D only; WebGPU draws it unblurred.'
+    note: 'Blurs what is drawn behind the node, inside its box, in pixels: `backdrop-filter: blur()`. Both renderers draw it.'
   },
 
   // Text
@@ -380,7 +379,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   verticalAlign: { group: 'Text', note: 'How a text run sits against the baseline of its line.' },
   textWrap: {
     group: 'Text',
-    note: 'How text breaks into lines. `word` (the default) breaks where Chrome does by default; `none` never breaks (`white-space: nowrap`); `char` breaks between any two characters (`word-break: break-all`); `break-word` and `anywhere` break a word only when it is too wide for its line alone (`overflow-wrap: break-word` or `anywhere`; `word-wrap: break-word` is `break-word`, `word-break: break-word` is `anywhere`).'
+    note: 'How text breaks into lines. `word` (what `unset` means) breaks where Chrome does by default; `none` never breaks (`white-space: nowrap`); `char` breaks between any two characters (`word-break: break-all`); `break-word` and `anywhere` break a word only when it is too wide for its line alone (`overflow-wrap: break-word` or `anywhere`; `word-wrap: break-word` is `break-word`, `word-break: break-word` is `anywhere`).'
   },
   maxLines: { group: 'Text', note: 'Lines kept before the rest is dropped. Pairs with `textOverflow`.' },
   textOverflow: {
@@ -448,7 +447,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   inputMode: {
     group: 'Editing',
-    note: "Which keyboard a phone shows: 'numeric', 'decimal', 'email', 'tel', 'url' or 'search'. The full one when unset."
+    note: 'Which keyboard a phone shows, as HTML `inputmode` names them: `numeric`, `decimal`, `email`, `tel`, `url`, `search`, `text` (the full keyboard, as when unset) or `none`.'
   },
   spellCheck: {
     group: 'Editing',
@@ -522,7 +521,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   visualState: {
     group: 'Interaction',
-    note: 'Hover, press, focus, disabled. Written by `interactive` and read by whatever paints.',
+    note: 'The pointer states `interactive` publishes, hovered and pressed. No renderer paints from it: give `interactive` its `hovered` and `pressed` values to change how a state looks.',
     defaultValue: 'normal'
   },
 

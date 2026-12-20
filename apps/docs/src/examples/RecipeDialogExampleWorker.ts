@@ -1,6 +1,6 @@
 import { createComponent, renderRoot } from 'gesso-framework';
 import { exampleRoot } from './ExampleRoot';
-import { NoteList } from './RecipeDialogExample';
+import { MugList } from './RecipeDialogExample';
 
 /** The render worker behind `<LiveExample id="recipedialog" />`. */
-renderRoot(exampleRoot(createComponent(NoteList, {})));
+renderRoot(exampleRoot(createComponent(MugList, {})));

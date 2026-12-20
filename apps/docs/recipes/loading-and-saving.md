@@ -1,14 +1,14 @@
 ---
-description: 'Build a product page that shows a skeleton while it loads, a retry when it fails, and a save that shows on the press, with resource and mutate.'
+description: 'Build a product page that shows a skeleton while it loads, a retry when it fails, a line when the product is gone, and a save that shows on the press, with resource and mutate.'
 ---
 
 # Loading, failing, and saving
 
-A screen that loads one record and saves a change to it has five states, and most applications write them out by hand on every screen. `resource` covers the request (a status, a value, an error and a retry), and `mutate` covers the save (the change shows on the press and is put back if the server refuses). This recipe builds Juniper Ceramics' product page with both.
+A screen that loads one record can be in five states, and most applications write them out by hand on every screen. `resource` covers the request (a status, a value, an error and a retry), and `mutate` covers the save (the change shows on the press and is put back if the server refuses). This recipe builds Juniper Ceramics' product page with both.
 
 <LiveExample id="recipeloading" height="240" />
 
-Choose a product to load it. The Moss planter's first request fails, so you can see the failure and the retry. Put a product in the shop window to save a change.
+Choose a product to load it. The Moss planter's first request fails, so you can see the failure and the retry. The retired bowl is no longer sold, so the shop answers that there is no such product. Put a product in the shop window to save a change.
 
 ## The data class
 
@@ -47,11 +47,11 @@ readonly results = resource(debounced(this.query, 200), query => this.api.search
 
 ## One `Show` per status
 
-The screen reads `status`, `value` and `error` from the resource, and shows one thing for each status:
+The screen reads `status`, `value` and `error` from the resource, and shows one thing for each status it can reach:
 
 <<< @/src/examples/RecipeLoadingExample.tsx#states
 
-The skeleton is a [`SkeletonText`](/components/skeleton) with three lines. `error` is a string, not an `Error`, because a message is what a screen shows and what crosses the barrier between threads.
+The skeleton is a [`SkeletonText`](/components/skeleton) with three lines. `missing` gets a line of its own, because "this product is gone" is an answer, and a retry would only get the same answer again. `error` is a string, not an `Error`, because a message is what a screen shows and what crosses the barrier between threads.
 
 `retry()` asks again for the same key. Unlike a new key, it does not clear what is on screen first: a person who presses retry wants the thing they see brought up to date, and a blank page would be a worse answer than a stale one.
 
@@ -73,7 +73,7 @@ The shop window switch is a `mutate` over a cell of product ids:
 
 `feature.run(id)` is the press. It runs `toggled` and writes the cell first, so the switch changes on the press and not one round trip later. Then the commit goes to the shop. If the commit rejects, or resolves `false`, the cell goes back to what it held before.
 
-**The rollback is guarded.** It happens only while the cell still holds exactly what the press wrote. Without the guard, a slow refusal of the first press would undo a second press made since, and the switch would end up saying the opposite of the last thing the person did. That is why `mutate` takes the cell as its first argument: with only the two functions, it could undo its change but could not tell whether undoing it is still right.
+**The rollback is guarded.** It happens only while the cell still holds what the press wrote, compared field by field. Without the guard, a slow refusal of the first press would undo a second press made since, and the switch would end up saying the opposite of the last thing the person did. That is why `mutate` takes the cell as its first argument: with only the two functions, it could undo its change but could not tell whether undoing it is still right.
 
 `pending` counts the saves in flight, and the screen shows "Saving…" while it is above zero:
 
@@ -85,7 +85,7 @@ It is a count, not a flag, because two presses are two saves, and a flag cleared
 
 None of this is required. `serveChannels` takes plain Observables from anywhere, and a resource is one way to make one. Without `resource`, a screen keeps a request counter, a status field and a pair of guards. Without `mutate`, it writes an optimistic change, a rollback and a comparison. These two helpers are those, named. Use them when a screen has that shape.
 
-To send a field's edits through a channel, see [a field the application owns](/guide/forms#a-field-the-application-owns). To declare a channel's view and commands in one object, see [`defineChannel`](/structure/channels-and-the-barrier).
+To send a form field's edits to the application worker as they happen, see [a field the application owns](/guide/forms#a-field-the-application-owns).
 
 ## Next
 

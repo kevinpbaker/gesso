@@ -5,11 +5,11 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { AppearanceSetting } from './RecipeAppearanceExample';
+import { Preferences } from './RecipeAppearanceExample';
 
 const SIZE = { width: 440, height: 320 };
 
-const mount = () => renderTest(createComponent(AppearanceSetting, {}), SIZE);
+const mount = () => renderTest(createComponent(Preferences, {}), SIZE);
 
 /** The theme the app's root is providing to everything below it. */
 const providedTheme = (ui: Rendered) => ui.getByRole('main').properties.get('theme');
@@ -24,8 +24,8 @@ function choose(ui: Rendered, steps: number): void {
 }
 
 /**
- * Two inputs decide one answer, so the spec drives both: the signal
- * the shell reports, and the choice the reader makes. What it checks
+ * Two inputs decide one answer, so the spec drives both: what
+ * the shell reports, and the choice the person makes. What it checks
  * is not only the sentence on screen but the theme the app's root is
  * actually providing, because that is what every colour below it
  * resolves against.
@@ -41,7 +41,7 @@ describe('the docs appearance recipe', () => {
       name: 'Match the system',
       states: ['checked']
     });
-    expect(ui.getByText('Following the system, which reports light.')).toBeDefined();
+    expect(ui.getByText('Your system is set to light now.')).toBeDefined();
     expect(providedTheme(ui)).toBe(lightTheme);
   });
 
@@ -51,8 +51,7 @@ describe('the docs appearance recipe', () => {
     ui.runtime.setColorScheme('dark');
     ui.frame();
 
-    expect(ui.getByText('Dark appearance')).toBeDefined();
-    expect(ui.getByText('Following the system, which reports dark.')).toBeDefined();
+    expect(ui.getByText('Your system is set to dark now.')).toBeDefined();
     expect(providedTheme(ui)).toBe(darkTheme);
   });
 
@@ -71,8 +70,8 @@ describe('the docs appearance recipe', () => {
       name: 'Light',
       states: ['checked']
     });
-    expect(ui.getByText('Light appearance')).toBeDefined();
-    expect(ui.getByText('Set to light, while the system reports dark.')).toBeDefined();
+    // An explicit choice says nothing about the system.
+    expect(ui.queryByText(/Your system/)).toBeNull();
     expect(providedTheme(ui)).toBe(lightTheme);
   });
 
@@ -89,7 +88,6 @@ describe('the docs appearance recipe', () => {
     // The shell said light and the app stayed dark, which is what
     // "an app with a setting of its own" has to mean.
     expect(providedTheme(ui)).toBe(darkTheme);
-    expect(ui.getByText('Set to dark, while the system reports light.')).toBeDefined();
   });
 
   it('hands the question back to the platform when system is chosen again', () => {
@@ -108,7 +106,7 @@ describe('the docs appearance recipe', () => {
     ui.frame();
 
     expect(providedTheme(ui)).toBe(lightTheme);
-    expect(ui.getByText('Following the system, which reports light.')).toBeDefined();
+    expect(ui.getByText('Your system is set to light now.')).toBeDefined();
   });
 
   it('provides a text style beside the theme, so unstyled text follows too', () => {
@@ -121,5 +119,12 @@ describe('the docs appearance recipe', () => {
     // names no colour at all. A root that provided only the theme
     // would leave that text painting the light theme's black.
     expect(ui.getByRole('main').properties.get('textStyle')).toEqual(darkTheme.typography.body);
+  });
+
+  it('fits at 340 pixels wide', () => {
+    const ui = renderTest(createComponent(Preferences, {}), { width: 340, height: SIZE.height });
+    ui.frame();
+    const preview = ui.getLayout(ui.getByRole('group', { name: 'Newest conversation' }));
+    expect(preview.y + preview.height).toBeLessThanOrEqual(SIZE.height);
   });
 });

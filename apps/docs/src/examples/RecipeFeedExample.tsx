@@ -1,247 +1,126 @@
-import { combineLatest } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { LazyColumn, percent, scrollPosition, type UiChild, type UiVirtualWindow } from 'gesso-core';
+import { Button } from 'gesso-components';
+import { internalState } from 'gesso-framework';
 
-import { LazyColumn, percent, scrollPosition, type UiVirtualWindow } from 'gesso-core';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
-
-import { HOVER_CONTROL } from './interaction';
+import { STILL_EPOCH } from '../still';
+import { findCustomer, formatMoney, formatShortDate, formatTime, juniper, pick, seeded } from './sample';
 
 // #region source
-/** The entry the feed starts at, and how many it starts with. */
-const FIRST_ENTRY = 1000;
-const STARTING_ENTRIES = 120;
-/** How many arrive at each end when the buttons are pressed. */
-const NEWER = 3;
-const OLDER = 10;
+/** The number of the first entry, and how many the feed starts with. */
+export const FIRST_ENTRY = 1000;
+export const STARTING_ENTRIES = 120;
+/** How many arrive at each end when a button is pressed. */
+export const NEWER = 3;
+export const OLDER = 10;
 
 /**
- * The height the window assumes for an entry it has not measured.
- *
- * The entries wrap, so they are not all this tall and no single number
- * could be right. What it has to be is close: a good estimate means the
- * scroll range is nearly right before anything has been measured, and a
- * bad one makes the scrollbar jump as the reader travels.
+ * The height the window assumes for an entry it has not measured. The
+ * entries wrap to one, two or three lines, so no one number is right;
+ * a close one keeps the scrollbar steady.
  */
-const ESTIMATE = 46;
+export const ESTIMATE = 58;
 
-const AUTHORS = ['Ravi', 'Ana', 'Mikael', 'Yuki', 'Priya', 'Tomas', 'Noor'];
-const ACTIONS = [
-  'pushed two commits',
-  'opened a pull request against the layout engine',
-  'closed the ticket about sticky headers and moved the rest of the work into next week',
-  'renamed the release branch',
-  'left a review, with a note about the estimate the virtual window starts from and how it settles',
-  'restarted the build'
-];
-
-/** A deterministic spread, so an entry reads the same on every reload. */
-function scramble(entry: number): number {
-  return Math.imul(entry + 1, 2654435761) >>> 0;
-}
+const MINUTE = 60 * 1000;
 
 /**
- * What one entry says.
- *
- * Keyed on the entry number rather than on the row index, which is the
- * whole point of the exercise: an index means a different entry after
- * older entries are loaded above it, and an entry number never does.
+ * Entry `number` of Juniper's activity feed, worked out from the number
+ * alone: there is no array of entries. A real feed answers the same
+ * question from the pages of records it has fetched.
  */
-function authorOf(entry: number): string {
-  return AUTHORS[scramble(entry) % AUTHORS.length];
-}
-
-function actionOf(entry: number): string {
-  return ACTIONS[(scramble(entry) >>> 5) % ACTIONS.length];
+export function entryOf(number: number): { readonly when: string; readonly text: string } {
+  const random = seeded(number);
+  const at = STILL_EPOCH - (1130 - number) * 9 * MINUTE + Math.floor(random() * 5) * MINUTE;
+  const order = pick(random, juniper.orders);
+  const buyer = findCustomer(order.customerId);
+  const customer = buyer?.name ?? 'A customer';
+  const texts = [
+    `${customer} placed order ${order.id}, ${formatMoney(order.totalCents)}`,
+    `Order ${order.id} shipped to ${customer} in ${buyer?.city}`,
+    `${customer} wrote to support: "${pick(random, juniper.conversations).subject}"`,
+    `${pick(random, juniper.stockLevels).name} is down to its last few. The studio throws more this week.`,
+    `${customer} booked a seat in ${pick(random, juniper.classes).title}`
+  ];
+  return { when: `${formatShortDate(at)}, ${formatTime(at)}`, text: pick(random, texts) };
 }
 // #endregion source
 
 // #region feed
 /**
- * An append-only feed, with older entries loaded above it.
- *
- * Two cells are the whole data source. `count` is how many entries
- * there are; `first` is the number of the entry at index 0. Together
- * they say what index _i_ means: entry `first + i`. Newer entries land
- * at the end, older ones at the start.
- *
- * That is also why they reach the list differently.
- *
- * **A newer entry only changes `count`.** Nothing an index means has
- * moved, so the list follows the count, re-uses every mounted row, and
- * leaves the scroll offset alone. The reader does not move.
- *
- * **An older entry changes what every index means**, so `first` is
- * handed to the list as its `revision` as well. The mounted rows are
- * rendered again in place against the new data, and their measurements
- * are dropped. The scroll offset is untouched by that, which is exactly
- * the problem: the entry the reader was looking at is ten indices
- * further down than it was, so leaving the offset alone moves the feed
- * under them. The anchored button below does the arithmetic that very
- * nearly cancels that, and the naive one does not, so the difference is
- * a press apart.
- *
- * This is a `LazyColumn` rather than the `LazyList` component, for one
- * reason: the screen needs to drive the scroll offset, for the jump and
- * for the anchoring, and a bound `scrollY` is how a scroll container is
- * put where you want it. `LazyList` owns its own offset and gives the
- * rows their roles, their keyboard and their selection instead, so it
- * is the better choice for a list that never has to be moved from
- * outside.
+ * Juniper's activity feed. Two cells are the whole data source: `count`
+ * entries, the first of which is entry `first`. Newer entries change
+ * only `count`. Older ones change what every index means, so `first`
+ * is the list's `revision` too.
  */
-export function Activity(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+export function ActivityFeed(): UiChild {
   const count = internalState(STARTING_ENTRIES);
   const first = internalState(FIRST_ENTRY);
-  /** Where the list is scrolled to, in the application's hands. */
+  /** Where the list is scrolled to, in the screen's hands. */
   const at = internalState(0);
-
-  /**
-   * The window, handed over once as the list is built.
-   *
-   * It is read, never driven: `offsetOf` says where an index sits
-   * without mounting it, `range` says which indices exist, and
-   * `totalExtent` is how tall the whole feed currently believes it is.
-   * The runtime owns everything else about it.
-   */
+  /** The window, handed over once. It is read, never driven. */
   let view: UiVirtualWindow | null = null;
 
-  /**
-   * One entry. Called once per mounted row, and again for the mounted
-   * rows whenever `revision` changes.
-   *
-   * Nothing sets a height. The body wraps to the width of the list, so
-   * an entry is one line or three, and the window measures what it got.
-   */
-  const entry = (index: number) => {
-    const number = first.value + index;
+  const renderEntry = (index: number): UiChild => {
+    const entry = entryOf(first.value + index);
     return (
-      <column
-        role="listitem"
-        posInSet={index + 1}
-        setSize={count}
-        gap={2}
-        paddingLeft={10}
-        paddingRight={10}
-        paddingTop={6}
-        paddingBottom={6}>
-        <text text={`#${number} ${authorOf(number)}`} fontSize={11} color="textMuted" />
-        <text text={actionOf(number)} fontSize={12} color="text" />
+      <column role="listitem" posInSet={index + 1} setSize={count} gap={2} paddingX={12} paddingY={8}>
+        <text text={entry.when} textStyle="label" color="textMuted" />
+        <text text={entry.text} textStyle="bodySmall" />
       </column>
     );
   };
 
   const list = LazyColumn(
     {
+      role: 'list',
+      label: 'Shop activity',
       width: percent(100),
-      height: 200,
+      height: 220,
       count,
       revision: first,
       estimatedExtent: ESTIMATE,
       scrollY: at,
       modifiers: [scrollPosition({ onChange: offset => (at.value = offset.y) })],
       windowRef: window => (view = window),
-      role: 'list',
-      label: 'Activity',
       borderWidth: 1,
       borderColor: 'border',
       borderRadius: 8,
       backgroundColor: 'surface'
     },
-    entry
+    renderEntry
   );
 
-  /** Newer entries: the count grows, and nothing else changes. */
-  const newer = () => {
+  const showNewer = () => {
     count.value += NEWER;
   };
 
-  /**
-   * Older entries, and the reader kept roughly where they were.
-   *
-   * The offset has to move because the content above the reader grew.
-   * What by is a question only the window can answer, so it is asked:
-   * the top of the window, how far past it the viewport starts, and
-   * where that same entry sits once it is ten indices further down.
-   *
-   * Roughly, not exactly. The ten entries that arrived have never been
-   * mounted, so nothing knows how tall they are and the offset moves by
-   * what the window assumes them to be. In the spec beside this file
-   * that leaves the reader 28 px from where they were, against 462 px
-   * for the naive button, on entries between 42 and 56 tall.
-   */
-  const older = () => {
+  /** Ten older entries above, and the reader kept on the entry they were reading. */
+  const loadOlder = () => {
     if (view === null) {
       return;
     }
     const anchor = view.range.first;
     const into = at.value - view.offsetOf(anchor);
-    load();
+    first.value -= OLDER;
+    count.value += OLDER;
     at.value = view.offsetOf(anchor + OLDER) + into;
   };
 
-  /** The same load, with the offset left alone. */
-  const olderNaive = () => {
-    load();
-  };
-
-  const load = () => {
-    first.value -= OLDER;
-    count.value += OLDER;
-  };
-
-  /**
-   * The jump: past the end on purpose.
-   *
-   * The engine clamps a scroll offset to the content it has, and
-   * `scrollPosition` reports the offset the list actually ended up at,
-   * which is written straight back into the same cell. So asking for
-   * more than there is settles on the bottom without the screen having
-   * to work out where the bottom is.
-   */
-  const newest = () => {
+  /** Past the end on purpose: the offset is clamped, and `scrollPosition` writes back where it landed. */
+  const jumpToNewest = () => {
     if (view !== null) {
       at.value = view.totalExtent();
     }
   };
 
-  const caption = combineLatest([count, first, at]).pipe(
-    map(
-      ([entries, start, offset]) =>
-        `${entries} entries, #${start} to #${start + entries - 1}, ${Math.round(offset).toLocaleString('en-US')} px down`
-    )
-  );
-
   return (
     <column gap={12} padding={16} width={percent(100)} height={percent(100)}>
-      {list}
-      <row gap={8} y="center">
-        <Control label="3 newer" onPress={newer} />
-        <Control label="10 older" onPress={older} />
-        <Control label="10 older, naive" onPress={olderNaive} />
-        <Control label="Jump to newest" onPress={newest} />
+      <row gap={8} flexWrap="wrap">
+        <Button label="Load older" variant="outlined" size="small" onClick={loadOlder} />
+        <Button label={`Show ${NEWER} new`} variant="tonal" size="small" onClick={showNewer} />
+        <Button label="Jump to newest" variant="plain" size="small" onClick={jumpToNewest} />
       </row>
-      <text text={caption} fontSize={12} color="textMuted" />
+      {list}
     </column>
   );
 }
 // #endregion feed
-
-/** One control, so the hover and the padding are written once. */
-function Control(inputs: Inputs<{ label: string; onPress: () => void }>, _ctx: ComponentContext) {
-  return (
-    <button
-      label={inputs.label}
-      onClick={() => inputs.onPress.value()}
-      paddingLeft={8}
-      paddingRight={8}
-      paddingTop={7}
-      paddingBottom={7}
-      borderRadius={6}
-      borderWidth={1}
-      borderColor="border"
-      backgroundColor="background"
-      cursor="pointer"
-      modifiers={[HOVER_CONTROL]}>
-      <text text={inputs.label} fontSize={12} color="text" />
-    </button>
-  );
-}

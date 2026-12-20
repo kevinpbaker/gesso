@@ -4,11 +4,11 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { ProductScreen } from './RecipeLoadingExample';
+import { ProductScreen, RETIRED_ID } from './RecipeLoadingExample';
 import { juniperShop, ProductPage, type ShopApi } from './RecipeLoadingStore';
 import { findProduct, type Product } from './sample';
 
-const SIZE = { width: 340, height: 280 };
+const SIZE = { width: 340, height: 240 };
 
 /** A shop whose every answer waits until the test gives it. */
 function heldShop() {
@@ -64,9 +64,12 @@ describe('the loading-and-saving recipe', () => {
     const { ui, page } = mount(shop.api);
     void page.open(MUG.id);
     ui.frame();
-    ui.fireEvent.click(ui.getByRole('radio', { name: BOWL.name }));
+    ui.fireEvent.focus(ui.getByRole('combobox', { name: 'Product' }));
+    ui.fireEvent.keyDown('Enter');
     ui.frame();
-    expect(ui.getByRole('radio', { name: BOWL.name })).toHaveSemantics({ states: ['checked'] });
+    ui.fireEvent.click(ui.getByRole('option', { name: BOWL.name }));
+    ui.frame();
+    expect(ui.getSemantics(ui.getByRole('combobox', { name: 'Product' })).valueText).toBe(BOWL.name);
 
     shop.products[1].answer(BOWL);
     shop.products[0].answer(MUG);
@@ -89,6 +92,23 @@ describe('the loading-and-saving recipe', () => {
     ui.frame();
     expect(page.product.status.value).toBe('ready');
     expect(ui.textOf()).toContain('Moss planter');
+  });
+
+  it('says so when the shop no longer sells the product', async () => {
+    const { ui, page } = mount(juniperShop(0));
+    await page.open(RETIRED_ID);
+    ui.frame();
+    expect(page.product.status.value).toBe('missing');
+    expect(ui.textOf()).toContain('Juniper no longer sells this product.');
+    expect(ui.queryByRole('switch', { name: 'In the shop window' })).toBeNull();
+  });
+
+  it('fits a loaded product in the room the page gives it', async () => {
+    const { ui, page } = mount(juniperShop(0));
+    await page.open(MUG.id);
+    ui.frame();
+    const toggle = ui.getLayout(ui.getByRole('switch', { name: 'In the shop window' }));
+    expect(toggle.y + toggle.height).toBeLessThanOrEqual(SIZE.height);
   });
 
   it('changes the toggle on the press and says it is saving until the shop answers', async () => {

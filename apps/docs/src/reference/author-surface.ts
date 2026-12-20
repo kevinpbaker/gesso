@@ -96,7 +96,8 @@ export const AUTHOR_SURFACE_GROUPS: readonly AuthorSurfaceGroup[] = [
   },
   {
     title: 'Channels and the barrier',
-    blurb: 'The typed message path between the shell thread and the render worker.'
+    blurb:
+      'The typed message path between the thread that owns the data, usually the application worker, and the render worker.'
   },
   {
     title: 'The node graph',
@@ -112,11 +113,12 @@ export const AUTHOR_SURFACE_GROUPS: readonly AuthorSurfaceGroup[] = [
   },
   {
     title: 'Media',
-    blurb: 'Images, video and icons, all of which resolve on the shell thread and arrive as bitmaps.'
+    blurb: 'Images, video and icons, and the resolvers that load, decode and rasterize them in the render worker.'
   },
   {
     title: 'Components',
-    blurb: 'Everything `gesso-components` exports that a page documents, with the option types they take.'
+    blurb:
+      'A selection of what `gesso-components` exports, with the option types they take. [Components](/components/) lists every component.'
   },
   {
     title: 'Testing',
@@ -185,7 +187,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'ComponentContext',
     package: 'framework',
     group: 'Components and state',
-    what: 'The second argument to a component: injection, lifetime, and the node it is mounted on.',
+    what: 'The second argument to a component: `inject`, `channel`, `onMount`, `onUnmount`, `effect`, `bounds` and `environment`.',
     page: '/guide/components-run-once'
   },
   {
@@ -199,7 +201,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'input',
     package: 'framework',
     group: 'Components and state',
-    what: 'Creates a single input cell, mostly for a test that drives a component by hand.',
+    what: "An input cell: a class component's input with its default, or `input(inputs.label, fallback)` to give an optional prop one.",
     page: '/guide/cells-and-bindings'
   },
   {
@@ -213,7 +215,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'InternalState',
     package: 'framework',
     group: 'Components and state',
-    what: 'The type `internalState` returns: a BehaviorSubject with a current value.',
+    what: 'The type `internalState` returns: a `BehaviorSubject` with a `value` you can read and write.',
     page: '/guide/cells-and-bindings'
   },
   {
@@ -350,7 +352,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'interactive',
     package: 'core',
     group: 'Modifiers',
-    what: 'Hover, press and disabled visual states, plus the cursor that goes with them.',
+    what: 'Hover and press: publishes `visualState` and writes the `hovered` and `pressed` property values while each lasts.',
     page: '/interaction/modifiers'
   },
   {
@@ -392,21 +394,21 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'measure',
     package: 'core',
     group: 'Modifiers',
-    what: 'Pushes the laid-out box of the element into a Subject after every layout.',
+    what: "Reports the element's box into your `Subject` whenever it moves: where it is drawn, in pointer coordinates.",
     page: '/layout/explain'
   },
   {
     name: 'LayoutBox',
     package: 'core',
     group: 'Modifiers',
-    what: 'The box `measure` reports: position and size in coordinates of the layout root.',
+    what: 'The box `measure` reports: `x`, `y`, `width` and `height`.',
     page: '/layout/explain'
   },
   {
     name: 'scrollPosition',
     package: 'core',
     group: 'Modifiers',
-    what: 'Reads and writes the offset of a scroll container without a relayout.',
+    what: "Reports a scroll container's offset as it changes and when it settles. Bind `scrollY` to restore one.",
     page: '/layout/overflow-and-scrolling'
   },
   {
@@ -427,7 +429,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'videoSource',
     package: 'core',
     group: 'Modifiers',
-    what: 'Binds a video source to the element and hands back its playback state.',
+    what: 'Plays a video into the element, and reports its state and its transport through callbacks.',
     page: '/media/video'
   },
   {
@@ -443,7 +445,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'auto',
     package: 'core',
     group: 'Layout values',
-    what: 'Size from content. The default for a track and for a box that sets no size.',
+    what: 'Size from content, written out: the same as leaving a length unset.',
     page: '/guide/layout-basics'
   },
   {
@@ -471,14 +473,14 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'repeat',
     package: 'core',
     group: 'Layout values',
-    what: 'Repeats a run of track sizes a fixed number of times.',
+    what: 'Repeats a run of track sizes a number of times, or as many as fit (`auto-fit`, `auto-fill`).',
     page: '/layout/grid'
   },
   {
     name: 'UiAlignment',
     package: 'core',
     group: 'Layout values',
-    what: 'What the `x`, `y`, `selfX` and `selfY` alignment properties accept.',
+    what: 'What the `x` and `y` alignment properties accept. `selfX` and `selfY` take `UiSelfAlignment`.',
     page: '/layout/flex'
   },
   {
@@ -578,7 +580,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'UiColors',
     package: 'core',
     group: 'Colour, theme and type',
-    what: 'The token set a palette has to fill: `surface`, `text`, `accent`, and the rest.',
+    what: 'The token set a palette has to fill: `background`, `surface`, `primary`, `text`, `textMuted`, `border` and the rest.',
     page: '/appearance/themes-and-the-environment'
   },
   {
@@ -599,14 +601,14 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'UiTypography',
     package: 'core',
     group: 'Colour, theme and type',
-    what: 'The type scale in a theme: body, heading, caption and their siblings.',
+    what: 'The type scale in a theme: `body`, `bodyLarge`, `bodySmall`, `headline`, `title` and `label`.',
     page: '/appearance/typography'
   },
   {
     name: 'UiTextStyle',
     package: 'core',
     group: 'Colour, theme and type',
-    what: 'One step of the scale: family, size, weight, line height, spacing, alignment.',
+    what: 'One step of the scale: family, size, weight, line height, letter spacing, colour, alignment and direction.',
     page: '/appearance/typography'
   },
   {
@@ -680,7 +682,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'ShellService',
     package: 'framework',
     group: 'Services',
-    what: 'What the worker knows of the page: viewport size, appearance, and requests it can send.',
+    what: 'What the worker knows of the page (appearance, contrast, pointer, insets, window focus) and the requests it sends to it.',
     page: '/structure/shell-services'
   },
   {
@@ -694,7 +696,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'useOverlay',
     package: 'components',
     group: 'Services',
-    what: 'The hook the shipped components use to open and close an overlay.',
+    what: "The handle for one component's overlay entry, in the nearest `OverlayScope` or the runtime's own layer.",
     page: '/layout/positioning-and-overlays'
   },
   {
@@ -715,7 +717,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'MediaService',
     package: 'framework',
     group: 'Services',
-    what: 'Asks the shell to decode an image or open a video, and hands back the result.',
+    what: 'Holds the resolvers an `Image`, an `Icon` and a `Video` load through, with one cache per runtime.',
     page: '/media/images-and-the-resolver'
   },
   {
@@ -759,7 +761,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'OutletProps',
     package: 'framework',
     group: 'Routing',
-    what: 'What an outlet takes, including the transition between routes.',
+    what: "What a layout route's component takes: `outlet`, the child route's screen to place in the layout.",
     page: '/structure/routing'
   },
   {
@@ -783,27 +785,27 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     package: 'framework',
     group: 'Channels and the barrier',
     what: 'The same token from one object, so the view keys and their initial values are written once.',
-    page: '/recipes/loading-and-saving'
+    page: '/structure/channels-and-the-barrier'
   },
   {
     name: 'ViewOf',
     package: 'framework',
     group: 'Channels and the barrier',
     what: 'The view type of a token declared with `defineChannel`.',
-    page: '/recipes/loading-and-saving'
+    page: '/structure/channels-and-the-barrier'
   },
   {
     name: 'provide',
     package: 'framework',
     group: 'Channels and the barrier',
-    what: 'Serves a channel from the shell thread, over a port.',
+    what: 'Serves a channel over a port, from the thread that owns its data.',
     page: '/structure/channels-and-the-barrier'
   },
   {
     name: 'ChannelSource',
     package: 'framework',
     group: 'Channels and the barrier',
-    what: 'What a provider implements: the current view, and a handler per command.',
+    what: 'What a provider serves: an Observable per view key, and the command and query handlers.',
     page: '/structure/channels-and-the-barrier'
   },
   {
@@ -817,14 +819,14 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'createChannelRegistry',
     package: 'framework',
     group: 'Channels and the barrier',
-    what: 'Collects several channels behind one port, and reports which one failed.',
+    what: 'Attaches every registered channel, wherever its data lives, and reports an error by channel name.',
     page: '/structure/channels-and-the-barrier'
   },
   {
     name: 'serveChannels',
     package: 'framework',
     group: 'Channels and the barrier',
-    what: 'Starts serving a set of channels from the shell, and returns the teardown.',
+    what: 'Serves a set of channels from an application worker, and returns the teardown.',
     page: '/structure/channels-and-the-barrier'
   },
   {
@@ -896,7 +898,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'UiVisualState',
     package: 'core',
     group: 'The node graph',
-    what: 'Hover, press, focus, disabled: what `interactive` sets and paint reads.',
+    what: 'The state the `visualState` property holds: normal, hovered, pressed, focused, disabled, selected or dragged.',
     page: '/interaction/modifiers'
   },
   {
@@ -942,14 +944,14 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'UiPointerEvent',
     package: 'core',
     group: 'Input, selection and find',
-    what: 'A pointer event as it reaches a node, in coordinates local to the node.',
+    what: 'A pointer event as it reaches a node: canvas-space `x` and `y`, buttons, modifiers and the device.',
     page: '/interaction/pointer-and-keyboard'
   },
   {
     name: 'UiPointerDevice',
     package: 'core',
     group: 'Input, selection and find',
-    what: 'What kind of pointer it was, and what it can do.',
+    what: 'Which device a contact is (`mouse`, `pen` or `touch`) and its `id` among simultaneous contacts.',
     page: '/interaction/touch-and-gestures'
   },
   {
@@ -1007,7 +1009,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'UiVideoSurface',
     package: 'core',
     group: 'Media',
-    what: 'A frame source the painter can draw, backed by a video on the shell thread.',
+    what: 'A frame source the painter draws: its identity stays the same while `frame` changes and `version` counts frames.',
     page: '/media/video'
   },
   {
@@ -1021,7 +1023,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'VideoPlayback',
     package: 'core',
     group: 'Media',
-    what: 'The playback state a video reports back: time, duration, paused, ended.',
+    what: 'An opened video, as a resolver returns it: its surface, size, duration, frame duration and position.',
     page: '/media/video'
   },
   {
@@ -1065,7 +1067,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'AccordionSection',
     package: 'components',
     group: 'Components',
-    what: 'One section: its id, its header, its content.',
+    what: 'One section: its value, its label, its content, and whether it is disabled.',
     page: '/components/accordion'
   },
   {
@@ -1107,14 +1109,14 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'Card',
     package: 'components',
     group: 'Components',
-    what: 'A surface with padding, a radius and an elevation.',
+    what: 'A bordered surface with padding and an optional title, announced as a group.',
     page: '/components/card'
   },
   {
     name: 'Checkbox',
     package: 'components',
     group: 'Components',
-    what: 'A tri-state box: checked, unchecked, mixed.',
+    what: 'A box that is checked or not, with a label, validation and an error message.',
     page: '/components/checkbox'
   },
   {
@@ -1170,7 +1172,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'Icon',
     package: 'components',
     group: 'Components',
-    what: 'One icon from the registry, rasterized at the size it is drawn.',
+    what: 'A glyph drawn from SVG path data, rasterized at the size it is drawn; decorative unless it has a `label`.',
     page: '/components/icon'
   },
   {
@@ -1198,7 +1200,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'Menu',
     package: 'components',
     group: 'Components',
-    what: 'A menu in the overlay layer, with roving focus and type-ahead.',
+    what: 'A menu in the overlay layer, with roving focus, submenus and an optional search field.',
     page: '/components/menu'
   },
   {
@@ -1317,7 +1319,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'Switch',
     package: 'components',
     group: 'Components',
-    what: 'An on or off control, with the thumb animated between.',
+    what: 'An on or off control, with the thumb at one end of the track.',
     page: '/components/switch'
   },
   {
@@ -1331,7 +1333,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'TabDefinition',
     package: 'components',
     group: 'Components',
-    what: 'One tab: its id, its label, its panel.',
+    what: 'One tab in the strip: its value, its label, and whether it is disabled.',
     page: '/components/tabs'
   },
   {
@@ -1366,21 +1368,21 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'Tooltip',
     package: 'components',
     group: 'Components',
-    what: 'The tooltip surface itself, for a layout that places its own.',
+    what: 'Wraps its trigger and shows a label beside it after a pause. Prefer the `tooltip` modifier.',
     page: '/components/tooltip'
   },
   {
     name: 'Tree',
     package: 'components',
     group: 'Components',
-    what: 'A disclosure tree with levels, expansion and typed selection.',
+    what: 'A virtualized disclosure tree with levels, expansion and selection.',
     page: '/components/tree'
   },
   {
     name: 'TreeNode',
     package: 'components',
     group: 'Components',
-    what: 'One node: its id, its label, its children.',
+    what: 'One node: its key, its label, its children.',
     page: '/components/tree'
   },
   {
@@ -1412,7 +1414,7 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'createActionLog',
     package: 'devtools',
     group: 'Devtools',
-    what: 'Records what the app did, frame by frame, for the panel to show.',
+    what: 'Records every command a view sent over a channel and every patch that came back, on one timeline you can rewind.',
     page: '/tooling/the-action-log'
   },
   {

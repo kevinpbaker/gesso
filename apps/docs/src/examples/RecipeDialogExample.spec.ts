@@ -5,23 +5,35 @@ import { AnimationService, createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
-import { NoteList } from './RecipeDialogExample';
+import { MUGS, MugList } from './RecipeDialogExample';
+import { formatMoney } from './sample';
 
-const SIZE = { width: 460, height: 360 };
+const SIZE = { width: 460, height: 380 };
 
-const mount = (): Rendered => {
-  const ui = renderTest(createComponent(NoteList, {}), SIZE);
-  // A close here is about focus and state, not motion: under reduced motion a panel goes at once.
-  ui.runtime.services.get(AnimationService).applyReducedMotion(true);
+/** Mounts the list. Under reduced motion a dialog closes at once; with motion it fades out over frames. */
+const mount = (reducedMotion = true): Rendered => {
+  const ui = renderTest(createComponent(MugList, {}), SIZE);
+  ui.runtime.services.get(AnimationService).applyReducedMotion(reducedMotion);
+  ui.frame();
   return ui;
+};
+
+/** Runs enough frames for any motion to finish. */
+const runFrames = (ui: Rendered, count = 40): void => {
+  for (let index = 0; index < count; index++) {
+    ui.frame();
+  }
 };
 
 /** The accessible name of whatever holds the keyboard. */
 const focused = (ui: Rendered): string =>
   String(ui.runtime.input.focus.focusedNode?.properties.get('label') ?? 'nothing');
 
-/** The titles in the list, in order. */
-const titles = (ui: Rendered): string[] =>
+/** A row's name: the text it draws, the product and its price. */
+const row = (mug: (typeof MUGS)[number]) => `${mug.name} ${formatMoney(mug.priceCents)}`;
+
+/** The rows in the list, in order. */
+const names = (ui: Rendered): string[] =>
   ui.getAllByRole('listitem').map(node => String(ui.getSemantics(node).label ?? ''));
 
 /** Tabs to the first row's Delete button and presses Enter on it. */
@@ -33,12 +45,19 @@ function askToDelete(ui: Rendered): UiNode {
   return opener;
 }
 
+/** Opens the dialog for the first mug, tabs to Delete and presses Enter. */
+function deleteFirst(ui: Rendered): void {
+  askToDelete(ui);
+  ui.fireEvent.keyDown('Tab');
+  ui.fireEvent.keyDown('Enter');
+  runFrames(ui);
+}
+
 /**
- * The page claims a flow, so the spec drives the flow, and drives it
- * with the keyboard alone: no click anywhere in this file. Opening
- * confirms, the trap holds, cancelling gives the keyboard back to the
- * row, confirming moves it to the undo, and the undo window closing
- * is what makes the deletion permanent.
+ * The page claims a flow driven by the keyboard alone: no click in this
+ * file. Opening asks, the trap holds, cancelling gives the keyboard back
+ * to the row, confirming moves it to Undo, and the toast leaving makes
+ * the deletion stay.
  */
 describe('the docs dialog flow recipe', () => {
   beforeEach(() => {
@@ -48,29 +67,22 @@ describe('the docs dialog flow recipe', () => {
     vi.useRealTimers();
   });
 
-  it('lists the notes, and names each row button by what it deletes', () => {
+  it('lists the mugs, and names each Delete by its product', () => {
     const ui = mount();
 
-    expect(titles(ui)).toEqual(['Quarterly report', 'Reading list', 'Interview notes']);
-    expect(ui.getByRole('button', { name: 'Delete Quarterly report' })).toBeDefined();
-    expect(ui.getByRole('button', { name: 'Delete Reading list' })).toBeDefined();
+    expect(names(ui)).toEqual(MUGS.map(row));
+    expect(ui.getByRole('button', { name: `Delete ${MUGS[0].name}` })).toBeDefined();
     expect(ui.queryByRole('dialog')).toBeNull();
-    expect(ui.getByText('Nothing has been deleted.')).toBeDefined();
   });
 
-  it('opens the dialog from the row, and traps the keyboard in it', () => {
+  it('opens the dialog from the row, and keeps the keyboard in it', () => {
     const ui = mount();
     const opener = askToDelete(ui);
 
-    expect(String(opener.properties.get('label'))).toBe('Delete Quarterly report');
-    expect(ui.getByRole('dialog')).toHaveSemantics({ role: 'dialog', name: 'Delete this note?' });
-    expect(ui.getSemantics(ui.getByRole('dialog')).description).toBe(
-      '"Quarterly report" leaves the list. You can take it back once.'
-    );
+    expect(String(opener.properties.get('label'))).toBe(`Delete ${MUGS[0].name}`);
+    expect(ui.getByRole('dialog')).toHaveSemantics({ role: 'dialog', name: `Delete ${MUGS[0].name}?` });
     expect(ui.runtime.input.focus.trapped).toBe(true);
 
-    // Tab walks the dialog's own two buttons and wraps, so the rows
-    // underneath are unreachable while it is up.
     const seen = [focused(ui)];
     ui.fireEvent.keyDown('Tab');
     seen.push(focused(ui));
@@ -79,94 +91,64 @@ describe('the docs dialog flow recipe', () => {
     expect(seen).toEqual(['Keep it', 'Delete', 'Keep it']);
   });
 
-  it('gives the keyboard back to the row when the answer is no', () => {
+  it('gives the keyboard back to the row on Keep it and on Escape', () => {
     const ui = mount();
     const opener = askToDelete(ui);
 
-    // Enter on the focused Keep it button: the dialog's content binds
-    // its own keys, like anything hand-written.
     ui.fireEvent.keyDown('Enter');
     ui.frame();
-
     expect(ui.queryByRole('dialog')).toBeNull();
-    expect(ui.runtime.input.focus.trapped).toBe(false);
     expect(ui.runtime.input.focus.focusedNode).toBe(opener);
-    expect(titles(ui)).toHaveLength(3);
-    expect(ui.queryByRole('status')).toBeNull();
-  });
 
-  it('closes on Escape too, and can be opened again', () => {
-    const ui = mount();
-    const opener = askToDelete(ui);
-
+    ui.fireEvent.keyDown('Enter');
+    ui.frame();
     ui.fireEvent.keyDown('Escape');
     ui.frame();
-
     expect(ui.queryByRole('dialog')).toBeNull();
     expect(ui.runtime.input.focus.focusedNode).toBe(opener);
-
-    // Escape reports the close once, and reopening is what proves the
-    // handler left nothing behind either way.
-    ui.fireEvent.keyDown('Enter');
-    ui.frame();
-    expect(ui.getByRole('dialog')).toBeDefined();
-    expect(titles(ui)).toHaveLength(3);
+    expect(names(ui)).toHaveLength(MUGS.length);
+    expect(ui.queryByRole('status')).toBeNull();
   });
 
-  it('deletes on confirm, announces it, and puts the keyboard on the undo', () => {
+  it('deletes on confirm, announces it, and puts the keyboard on Undo', () => {
     const ui = mount();
-    askToDelete(ui);
-
-    ui.fireEvent.keyDown('Tab');
-    expect(focused(ui)).toBe('Delete');
-    ui.fireEvent.keyDown('Enter');
-    ui.frame();
+    deleteFirst(ui);
 
     expect(ui.queryByRole('dialog')).toBeNull();
-    expect(titles(ui)).toEqual(['Reading list', 'Interview notes']);
-
-    // The notice waits its turn rather than interrupting, and takes no
-    // focus of its own.
-    expect(ui.getByRole('status')).toHaveSemantics({ role: 'status', name: 'Deleted "Quarterly report"' });
-
-    // The button that opened the dialog left with its row, so the trap
-    // had nothing to restore to. The undo button says it takes the
-    // caret, and it is the only thing on the screen that does.
+    expect(names(ui)).toEqual(MUGS.slice(1).map(row));
+    expect(ui.getByRole('status')).toHaveSemantics({ role: 'status', name: `Deleted ${MUGS[0].name}` });
     expect(ui.runtime.input.focus.trapped).toBe(false);
-    expect(focused(ui)).toBe('Undo deleting Quarterly report');
+    expect(focused(ui)).toBe(`Undo deleting ${MUGS[0].name}`);
   });
 
-  it('takes the deletion back with the key the reader just pressed', () => {
-    const ui = mount();
-    askToDelete(ui);
-    ui.fireEvent.keyDown('Tab');
-    ui.fireEvent.keyDown('Enter');
-    ui.frame();
+  it('puts the keyboard on Undo when the dialog fades out too', () => {
+    const ui = mount(false);
+    deleteFirst(ui);
 
-    ui.fireEvent.keyDown('Enter');
-    ui.frame();
-
-    // Back where it was, not appended: the index went into the cell
-    // with the note.
-    expect(titles(ui)).toEqual(['Quarterly report', 'Reading list', 'Interview notes']);
-    expect(ui.queryByRole('status')).toBeNull();
-    expect(ui.queryByRole('button', { name: 'Undo deleting Quarterly report' })).toBeNull();
-    expect(ui.getByText('Nothing has been deleted.')).toBeDefined();
+    expect(ui.queryByRole('dialog')).toBeNull();
+    expect(focused(ui)).toBe(`Undo deleting ${MUGS[0].name}`);
   });
 
-  it('makes the deletion permanent when the undo window closes', () => {
+  it('undoes with the key the reader just pressed, back in its place', () => {
     const ui = mount();
-    askToDelete(ui);
-    ui.fireEvent.keyDown('Tab');
-    ui.fireEvent.keyDown('Enter');
-    ui.frame();
+    deleteFirst(ui);
 
-    vi.advanceTimersByTime(4000);
-    ui.frame();
+    ui.fireEvent.keyDown('Enter');
+    runFrames(ui);
+
+    expect(names(ui)).toEqual(MUGS.map(row));
+    expect(ui.queryByRole('button', { name: `Undo deleting ${MUGS[0].name}` })).toBeNull();
+  });
+
+  it('keeps the deletion once the toast has gone', () => {
+    const ui = mount();
+    deleteFirst(ui);
+
+    vi.advanceTimersByTime(5000);
+    runFrames(ui);
 
     expect(ui.queryByRole('status')).toBeNull();
-    expect(ui.queryByRole('button', { name: 'Undo deleting Quarterly report' })).toBeNull();
-    expect(titles(ui)).toEqual(['Reading list', 'Interview notes']);
-    expect(ui.getByText('Nothing has been deleted.')).toBeDefined();
+    expect(ui.queryByRole('button', { name: `Undo deleting ${MUGS[0].name}` })).toBeNull();
+    expect(names(ui)).toEqual(MUGS.slice(1).map(row));
   });
 });
