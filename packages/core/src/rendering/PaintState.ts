@@ -634,6 +634,19 @@ function resolvePaintShadows(node: UiNode, value: unknown): readonly PaintBoxSha
  * "is it zero or less" asked of the unclamped value; a non-numeric
  * opacity fails both comparisons and stays visible either way.
  */
+/**
+ * Whether a node is hidden only by its opacity, at 0 or below, and not by
+ * `visible`: a fade that starts from nothing is there on its first frame,
+ * to be lifted to the page (`MotionLift`), though nothing of it shows.
+ */
+export function isFadedOut(node: UiNode): boolean {
+  if (resolveBoolean(node, 'visible') === false) {
+    return false;
+  }
+  const opacity = resolveNumber(node, 'opacity');
+  return opacity !== undefined && opacity <= 0;
+}
+
 export function isPaintVisible(node: UiNode): boolean {
   if (resolveBoolean(node, 'visible') === false) {
     return false;

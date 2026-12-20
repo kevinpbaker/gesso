@@ -22,7 +22,14 @@ import type { DeviceRect } from '../GroupOpacity';
 import type { UiColor } from '../../properties/UiColor';
 import type { ResolvedGradient } from '../../properties/UiGradient';
 import { gradientPaint } from '../../properties/UiGradient';
-import { colorToCss, computeObjectFitRect, createPaintState, isPaintVisible, paintStateOf } from '../PaintState';
+import {
+  colorToCss,
+  computeObjectFitRect,
+  createPaintState,
+  isFadedOut,
+  isPaintVisible,
+  paintStateOf
+} from '../PaintState';
 import type { PaintBoxShadow, PaintState } from '../PaintState';
 import type { MovedFrom } from '../../layout/LayoutMoves';
 import {
@@ -1755,8 +1762,11 @@ export class Canvas2DRenderer implements UiRenderer {
     // state, and the cull test from the record alone, so that a node
     // this walk is about to discard never pays for the twenty-five or so
     // property resolutions the full state costs. A long list culls most
-    // of what it walks, which is where that adds up.
-    if (!isPaintVisible(node)) {
+    // of what it walks, which is where that adds up. Not one the page is to
+    // play, faded out on its first frame (a fade in from nothing): met here,
+    // it is lifted on that frame, with what it comes in with. Left to the
+    // next, a worker busy before then held it unseen until it was free.
+    if (!isPaintVisible(node) && !(motionLiftOf(node) !== undefined && isFadedOut(node))) {
       if (this.surfaceCamera !== null && this.rasterDepth === 0) {
         this.fadeOutLayers(node, context);
       }
