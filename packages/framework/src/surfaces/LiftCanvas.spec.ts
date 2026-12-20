@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
-import { deviceClip, liftMatrix } from './LiftCanvas';
+import { deviceClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -75,6 +75,16 @@ describe('a lift on the page', () => {
         1200
       ).moving
     ).toBe(false);
+  });
+
+  it('is copied onto whole device pixels at rest, and drawn through its map anywhere else', () => {
+    // Play's device at Fit: a scale of 0.61, the picture's extent in layout pixels from \`liftToPage\`.
+    const extent = { x: 449.360655737705, y: 94.16885245901639, width: 1003.2786885245902, height: 644.2622950819672 };
+    const picture = { width: 612, height: 393 };
+    expect(wholePixelSpot([0.61, 0, 0, 0.61, 175.89, 37.557], extent, picture)).toEqual({ x: 450, y: 95 });
+    // Half way through a slide, and drawn at twice the scale: both through the map.
+    expect(wholePixelSpot([0.61, 0, 0, 0.61, 175.39, 37.557], extent, picture)).toBeNull();
+    expect(wholePixelSpot([1.22, 0, 0, 1.22, 175.89, 37.557], extent, picture)).toBeNull();
   });
 
   it('is clipped on whole device pixels, as the worker clips: a fraction off would soften an edge it draws hard', () => {

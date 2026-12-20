@@ -201,7 +201,14 @@ export class LiftCanvas {
       ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr);
       ctx.globalAlpha = Math.min(1, alpha);
       const { x, y, width: w, height: h } = update.extent;
-      if (bitmap !== null) {
+      const whole =
+        bitmap === null
+          ? null
+          : wholePixelSpot([a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr], update.extent, bitmap);
+      if (whole !== null) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(bitmap!, whole.x, whole.y);
+      } else if (bitmap !== null) {
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(bitmap, x, y, w, h);
       } else {
@@ -252,6 +259,40 @@ function times([a1, b1, c1, d1, e1, f1]: Matrix, [a2, b2, c2, d2, e2, f2]: Matri
     a1 * e2 + c1 * f2 + e1,
     b1 * e2 + d1 * f2 + f1
   ];
+}
+
+/**
+ * Where a picture's pixels fall one to one on whole device pixels, through
+ * \`device\` (its extent's units to device pixels), the device pixel its
+ * top left lands on; null anywhere else. A lift at rest lands there, as
+ * the worker drew its picture to (\`liftToPage\`).
+ *
+ * Drawn there untransformed, it is a copy. Drawn through the map, which
+ * reaches one to one only to within a rounding (a scale of 0.61 times an
+ * extent of 1003.278... device pixels), Chrome filters the draw as it
+ * would a resampling, and \`high\` spreads a hard edge over three pixels:
+ * every edge in a pushed screen softened while the page held it, and
+ * hardened again on the frame the worker took it back.
+ */
+export function wholePixelSpot(
+  [a, b, c, d, e, f]: Matrix,
+  extent: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  picture: { readonly width: number; readonly height: number }
+): { x: number; y: number } | null {
+  if (b !== 0 || c !== 0) {
+    return null;
+  }
+  const left = a * extent.x + e;
+  const top = d * extent.y + f;
+  const x = Math.round(left);
+  const y = Math.round(top);
+  const near = (value: number, to: number, within: number): boolean => Math.abs(value - to) < within;
+  return near((a * extent.width) / picture.width, 1, 1e-6) &&
+    near((d * extent.height) / picture.height, 1, 1e-6) &&
+    near(left, x, 1e-3) &&
+    near(top, y, 1e-3)
+    ? { x, y }
+    : null;
 }
 
 /** A clip through a map that only scales and moves, into device pixels, its edges on whole ones. */

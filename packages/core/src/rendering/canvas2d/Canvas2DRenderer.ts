@@ -4271,7 +4271,15 @@ export class Canvas2DRenderer implements UiRenderer {
     fractionY: number
   ): ImageBitmap | null {
     const host = offscreenLayerCanvas(width, height);
-    const raw = host?.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null | undefined;
+    // Drawn as what it stands in for is drawn: the page shows it in that place, and that takes it back on the frame
+    // it lands. The frame is on the GPU; a surface's content is in tiles and layers on the processor
+    // (\`OFFSCREEN_RASTER\`). Drawn the other way, every edge and glyph in a pushed screen was smoothed a little
+    // differently, up to 19 levels along a whole edge, and changed as it landed. What that rule keeps off the GPU is
+    // hundreds of tiles drawn at once; this is a screen or two (\`MAX_LIFT_PIXELS\`), once a transition: a frame's
+    // worth of a subtree the frame draws on the GPU every time it draws it.
+    const raw = (this.surfaceOf(node) === null
+      ? host?.getContext('2d')
+      : host?.getContext('2d', OFFSCREEN_RASTER)) as unknown as Canvas2DContext | null | undefined;
     if (host == null || raw == null) {
       return null;
     }
