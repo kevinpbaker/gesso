@@ -57,7 +57,9 @@ export function setMotionLift(node: UiNode, lift: MotionLift | null): boolean {
  *
  * - \`layer\`: inside a scroll layer's walk, which a copy would leave it out of;
  * - \`group\`: inside an opacity group, which blends it with its neighbours;
- * - \`rasterized\`: inside a \`rasterize\` node's kept pixels;
+ * - \`rasterized\`: drawn into a \`rasterize\` node's kept pixels before the page had it;
+ * - \`live\`: inside a surface's \`surfaceLive\` subtree, which is painted
+ *   in live tiles and display lists alone, never walked by the frame;
  * - \`unseen\`: clipped out of sight where it is walked;
  * - \`heldLayer\`: in a surface, where it holds a layer of its own;
  * - \`sticky\`: stuck by \`position: sticky\`, which the page does not play;
@@ -71,6 +73,7 @@ export type MotionLiftRefusal =
   | 'layer'
   | 'group'
   | 'rasterized'
+  | 'live'
   | 'unseen'
   | 'heldLayer'
   | 'sticky'

@@ -170,17 +170,49 @@ Clips that cut it are applied on the page, rounded corners and all.
 Inside a [`pageScroll`](/layout/page-scroll) view, it moves with the
 view as the page scrolls it.
 
+Pixels the renderer keeps from frame to frame leave it out while it
+moves: a scroll view's scrolled content, a surface's tiles and a
+`rasterize` node's kept pixels. On the frame it starts, what holds it is
+drawn again without it, and once it lands, with it.
+
 Some motion stays with the worker:
 
 - something the worker paints later covers the path it moves along;
 - it moves inside another node that moves;
-- it is inside a scroll view that is not a `pageScroll` view, or inside an opacity group;
+- it is inside an opacity group, or in a surface's `surfaceLive` subtree;
 - it is inside a `pageScroll` view and holds a picture kept with `keepPicture`;
+- it is stuck with `position: sticky`;
 - it turns in depth (`rotateY`), or its curve is only a function;
-- it shows a playing video, or something in it moves of its own accord.
+- it shows a playing video, or something in it moves of its own accord;
+- its picture would be over 4096 × 4096 device pixels.
 
 A text caret is held as it is while the node moves. The same idea for
 long lists is [`pageScroll`](/layout/page-scroll).
+
+### Finding what stays with the worker
+
+`InspectionService.takeLiftRefusals()` counts each time the renderer
+drew a moving node that the page could have played, by reason, and
+starts the count again. An empty object means every motion since the
+last call went to the page.
+
+```tsx
+function Refusals(_inputs: unknown, ctx: ComponentContext): UiChild {
+  const inspection = ctx.inject(InspectionService);
+  return (
+    <box role="button" label="Log refusals" onClick={() => console.log(inspection.takeLiftRefusals())}>
+      <text text="Log refusals" />
+    </box>
+  );
+}
+```
+
+The reasons are the `MotionLiftRefusal` type: `group` for an opacity
+group, `live` for a `surfaceLive` subtree, `sticky`, `turned` for a
+rotation, a skew or a scale that is not positive, `tooLarge`, `volatile`
+for pixels that change of their own accord, and others for what a
+renderer keeps. Gesso's own browser check, `pnpm check:motion-lifts`,
+fails on any of them.
 
 ## Reduced motion
 

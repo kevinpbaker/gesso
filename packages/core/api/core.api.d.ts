@@ -10667,7 +10667,7 @@ interface MotionLift {
   readonly layers: readonly MotionLiftLayer[];
 }
 declare function setMotionLift(node: UiNode, lift: MotionLift | null): boolean;
-type MotionLiftRefusal = 'layer' | 'group' | 'rasterized' | 'unseen' | 'heldLayer' | 'sticky' | 'turned' | 'tiles' | 'noPictures' | 'tooLarge' | 'volatile';
+type MotionLiftRefusal = 'layer' | 'group' | 'rasterized' | 'live' | 'unseen' | 'heldLayer' | 'sticky' | 'turned' | 'tiles' | 'noPictures' | 'tooLarge' | 'volatile';
 declare function motionLiftOf(node: UiNode): MotionLift | undefined;
 interface LiftRect {
   readonly x: number;

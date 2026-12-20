@@ -1690,6 +1690,10 @@ export class Canvas2DRenderer implements UiRenderer {
       if (this.liftedOverTiles(node)) {
         return;
       }
+      if (this.drawingLive && motionLiftOf(node) !== undefined) {
+        // A live subtree is painted here alone (\`surfaceLive\`): the frame's walk passes it over, so nothing lifts it.
+        this.countLiftRefusal('live');
+      }
     } else if (this.rasterDepth === 0 && this.restingNode === null) {
       const lift = motionLiftOf(node);
       if (lift !== undefined) {
