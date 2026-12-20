@@ -103,9 +103,12 @@ const WORKER_BUDGET = 252_000;
  * connection with a 40 ms round trip it was ready 20 ms later.
  *
  * Raised to 292 with `WORKER_BUDGET`, from 290.5 to 291.3 installed, and
- * to 293 with it again, to 292.7.
+ * to 293 with it again, to 292.7, and to 294 alone when the picture
+ * worker's channel came to every runtime (293.4). The pictures' own code
+ * loads only where a `Picture` is shown; what moved is how the package
+ * build splits `gesso-framework` into the files a worker loads first.
  */
-const INSTALLED_WORKER_BUDGET = 293_000;
+const INSTALLED_WORKER_BUDGET = 294_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
