@@ -92,11 +92,15 @@ export class SurfaceHost {
     }
     canvas.style.position = 'relative';
     canvas.style.zIndex = '1';
-    host.insertBefore(this.glCanvas, canvas);
+    // After the app's canvas, not before it: z-index stacks them, and the
+    // app's canvas stays the host's first, the one that takes focus. Code
+    // that finds it as the first canvas in the host (an embed's `focus`,
+    // a test that focuses the app) found this one, which takes none.
+    host.insertBefore(this.glCanvas, canvas.nextSibling);
     this.listCanvas = document.createElement('canvas');
     this.listCanvas.style.cssText = this.glCanvas.style.cssText;
     this.listCanvas.setAttribute('aria-hidden', 'true');
-    host.insertBefore(this.listCanvas, canvas);
+    host.insertBefore(this.listCanvas, this.glCanvas.nextSibling);
     this.lists = this.listCanvas.getContext('2d');
     this.liftCanvas = new LiftCanvas(host, canvas, {
       view: id => {
