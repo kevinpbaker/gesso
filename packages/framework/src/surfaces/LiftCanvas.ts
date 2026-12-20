@@ -45,6 +45,8 @@ export class LiftCanvas {
   private order: readonly string[] = [];
   private frame = 0;
   private shown = false;
+  /** Where a lift under rounded clips is drawn before it is copied; see \`drawRounded\`. */
+  private rounding: CanvasRenderingContext2D | null = null;
 
   constructor(
     host: HTMLElement,
@@ -178,50 +180,139 @@ export class LiftCanvas {
               Math.round((surface.box.x + surface.x) * dpr) / dpr,
               Math.round((surface.box.y + surface.y) * dpr) / dpr
             ];
-      const clipped = surface !== null || (update.clips !== undefined && update.clips.length > 0);
-      if (clipped) {
-        ctx.save();
-        // In device pixels, on whole ones: the worker clips to its boxes snapped to the pixel grid, and a clip a
-        // fraction off it softened an edge pixel the worker draws hard, which moved when the lift landed.
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        const page: Matrix = [dpr, 0, 0, dpr, 0, 0];
-        if (surface !== null) {
-          const { x: left, y: top, width: across, height: down } = surface.box;
-          clipTo(ctx, deviceClip({ x: left, y: top, width: across, height: down, radius: [0, 0, 0, 0] }, page));
-          for (const clip of surface.box.clips ?? []) {
-            clipTo(ctx, deviceClip(clip, page));
-          }
+      // In device pixels, on whole ones: the worker clips to its boxes snapped to the pixel grid, and a clip a
+      // fraction off it softened an edge pixel the worker draws hard, which moved when the lift landed.
+      const clips: SurfaceClip[] = [];
+      /** The rounded ones, where the worker puts them: their corners are cut there (\`drawRounded\`). */
+      const corners: SurfaceClip[] = [];
+      const page: Matrix = [dpr, 0, 0, dpr, 0, 0];
+      const add = (clip: SurfaceClip, map: Matrix): void => {
+        clips.push(deviceClip(clip, map));
+        if (clip.radius.some(radius => radius > 0)) {
+          corners.push(exactClip(clip, map));
         }
-        const inside = times(page, place);
-        for (const clip of update.clips ?? []) {
-          clipTo(ctx, deviceClip(clip, inside));
+      };
+      if (surface !== null) {
+        const { x: left, y: top, width: across, height: down } = surface.box;
+        add({ x: left, y: top, width: across, height: down, radius: [0, 0, 0, 0] }, page);
+        for (const clip of surface.box.clips ?? []) {
+          add(clip, page);
         }
+      }
+      const inside = times(page, place);
+      for (const clip of update.clips ?? []) {
+        add(clip, inside);
       }
       const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
-      ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr);
-      ctx.globalAlpha = Math.min(1, alpha);
-      const { x, y, width: w, height: h } = update.extent;
-      const whole =
-        bitmap === null
-          ? null
-          : wholePixelSpot([a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr], update.extent, bitmap);
-      if (whole !== null) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(bitmap!, whole.x, whole.y);
-      } else if (bitmap !== null) {
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(bitmap, x, y, w, h);
+      const device: Matrix = [a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr];
+      if (corners.length === 0) {
+        if (clips.length > 0) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          for (const clip of clips) {
+            clipTo(ctx, clip);
+          }
+        }
+        ctx.globalAlpha = Math.min(1, alpha);
+        drawLift(ctx, update, bitmap, device);
+        if (clips.length > 0) {
+          ctx.restore();
+        }
       } else {
-        ctx.fillStyle = update.color!;
-        ctx.fillRect(x, y, w, h);
-      }
-      if (clipped) {
-        ctx.restore();
+        this.drawRounded(ctx, width, height, clips, corners, Math.min(1, alpha), target =>
+          drawLift(target, update, bitmap, device)
+        );
       }
       this.shown = true;
     }
     ctx.globalAlpha = 1;
     return moving;
+  }
+
+  /**
+   * Draws a lift under clips with rounded corners as the worker cuts
+   * them (\`CoveredClip\` in gesso-core): by their boxes, on whole pixels,
+   * and in each corner's square through the coverage of the rounded box
+   * where it lies, filled on the processor. Through a canvas of its own,
+   * then copied at \`alpha\`.
+   *
+   * **Why.** Cut by the rounded path on whole pixels, as the boxes are,
+   * a device frame at a scale of 0.61, whose box lies a third of a pixel
+   * off the grid, had its corners half a pixel from where the worker
+   * cuts them: up to 94 levels apart, on 41 pixels of the frame the
+   * worker took the lift back on.
+   */
+  private drawRounded(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    clips: readonly SurfaceClip[],
+    corners: readonly SurfaceClip[],
+    alpha: number,
+    draw: (target: CanvasRenderingContext2D) => void
+  ): void {
+    let left = 0;
+    let top = 0;
+    let right = width;
+    let bottom = height;
+    for (const clip of clips) {
+      left = Math.max(left, clip.x);
+      top = Math.max(top, clip.y);
+      right = Math.min(right, clip.x + clip.width);
+      bottom = Math.min(bottom, clip.y + clip.height);
+    }
+    if (right <= left || bottom <= top) {
+      return;
+    }
+    if (this.rounding === null || this.rounding.canvas.width !== width || this.rounding.canvas.height !== height) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      // On the processor, as the worker's corner coverage is (\`OFFSCREEN_RASTER\`): the two smooth a curve apart.
+      this.rounding = canvas.getContext('2d', { willReadFrequently: true });
+    }
+    const target = this.rounding;
+    if (target === null) {
+      return;
+    }
+    target.save();
+    target.setTransform(1, 0, 0, 1, 0, 0);
+    target.clearRect(left, top, right - left, bottom - top);
+    target.beginPath();
+    target.rect(left, top, right - left, bottom - top);
+    target.clip();
+    draw(target);
+    target.setTransform(1, 0, 0, 1, 0, 0);
+    target.globalCompositeOperation = 'destination-in';
+    target.fillStyle = '#000';
+    for (const clip of corners) {
+      const [tl, tr, br, bl] = clip.radius;
+      const right = clip.x + clip.width;
+      const bottom = clip.y + clip.height;
+      const squares: readonly (readonly [number, number, number, number, number])[] = [
+        [tl, clip.x, clip.y, clip.x + tl, clip.y + tl],
+        [tr, right - tr, clip.y, right, clip.y + tr],
+        [br, right - br, bottom - br, right, bottom],
+        [bl, clip.x, bottom - bl, clip.x + bl, bottom]
+      ];
+      for (const [radius, x0, y0, x1, y1] of squares) {
+        if (radius > 0) {
+          target.save();
+          target.beginPath();
+          target.rect(Math.floor(x0), Math.floor(y0), Math.ceil(x1) - Math.floor(x0), Math.ceil(y1) - Math.floor(y0));
+          target.clip();
+          tracePath(target, clip);
+          target.fill();
+          target.restore();
+        }
+      }
+    }
+    target.restore();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(target.canvas, left, top, right - left, bottom - top, left, top, right - left, bottom - top);
+    ctx.restore();
   }
 
   /** The lifts bottom first: in the worker's order, any it has not placed yet on top. */
@@ -310,7 +401,24 @@ export function deviceClip(clip: SurfaceClip, [a, , , d, e, f]: Matrix): Surface
   };
 }
 
+/** A clip through a map that only scales and moves, into device pixels, where it falls. */
+export function exactClip(clip: SurfaceClip, [a, , , d, e, f]: Matrix): SurfaceClip {
+  return {
+    x: a * clip.x + e,
+    y: d * clip.y + f,
+    width: a * clip.width,
+    height: d * clip.height,
+    radius: clip.radius.map(radius => radius * a) as [number, number, number, number]
+  };
+}
+
 function clipTo(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {
+  tracePath(ctx, clip);
+  ctx.clip();
+}
+
+/** A box's outline, its corners rounded as the worker rounds them. */
+function tracePath(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {
   const { x, y, width, height } = clip;
   const [tl, tr, br, bl] = clip.radius;
   ctx.beginPath();
@@ -320,5 +428,26 @@ function clipTo(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {
   ctx.arcTo(x, y + height, x, y, bl);
   ctx.arcTo(x, y, x + width, y, tl);
   ctx.closePath();
-  ctx.clip();
+}
+
+/** A lift's picture, or its fill, through \`device\` (its parent's layout pixels to device pixels). */
+function drawLift(
+  ctx: CanvasRenderingContext2D,
+  update: SurfaceLiftUpdate,
+  bitmap: ImageBitmap | null,
+  device: Matrix
+): void {
+  ctx.setTransform(...device);
+  const { x, y, width: w, height: h } = update.extent;
+  const whole = bitmap === null ? null : wholePixelSpot(device, update.extent, bitmap);
+  if (whole !== null) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(bitmap!, whole.x, whole.y);
+  } else if (bitmap !== null) {
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, x, y, w, h);
+  } else {
+    ctx.fillStyle = update.color!;
+    ctx.fillRect(x, y, w, h);
+  }
 }

@@ -80,9 +80,12 @@ const MIN_MOVED = 0.05;
 /**
  * Up to this many levels apart is the same pixel, drawn twice.
  *
- * The page clips a lift with its own arcs, and the worker with its own,
- * so a rounded corner's few edge pixels come out up to 90 levels apart:
- * 22 pixels on the worker's stage and 39 on the page's, every push. A
+ * The page cuts a lift's rounded corners as the worker's tiles and kept
+ * pixels do (\`drawRounded\` in LiftCanvas): through a rounded fill's
+ * coverage, where the box falls. The worker's frame on the GPU clips
+ * with its own arcs, which no 2D canvas on the page draws, so on the
+ * worker's stage the corners' edge rows still come out up to 51 levels
+ * apart, 14 pixels a push; on the page's stage 6 pixels of a glyph do. A
  * straight edge or a glyph drawn once on the GPU and once on the
  * processor came out up to 19 levels apart along its whole length, and
  * a lift drawn through a scale that came to one to one only within a
@@ -93,8 +96,11 @@ const MIN_MOVED = 0.05;
  * frame the page had played.
  */
 const NOISE = 16;
-/** At most this many pixels more than \`NOISE\` apart where the page hands a push back to the worker. */
-const MAX_HANDOVER_DIFFERING = Number(process.env.LIFT_CHECK_MAX_DIFFERING ?? '80');
+/**
+ * At most this many pixels more than \`NOISE\` apart where the page hands a push back to the worker. Was 80, when
+ * the corners were cut on whole pixels and a surface's kept pixels hard: 35 to 48 a push on every stage in CI.
+ */
+const MAX_HANDOVER_DIFFERING = Number(process.env.LIFT_CHECK_MAX_DIFFERING ?? '40');
 /** At most this many levels apart between a resting frame and a fresh one: both are the worker's. */
 const MAX_REST_DIFFERENCE = 4;
 /** At most this many pixels more than \`NOISE\` apart between a frame copied from a scroll layer and one drawn directly. */

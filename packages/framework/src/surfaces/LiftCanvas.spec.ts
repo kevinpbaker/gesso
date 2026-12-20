@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
-import { deviceClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
+import { deviceClip, exactClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -103,5 +103,21 @@ describe('a lift on the page', () => {
       height: 100,
       radius: [8, 8, 0, 0]
     });
+  });
+
+  it('cuts its corners where the rounded box falls, off the grid, as the worker blends them', () => {
+    const clip = {
+      x: 10.2,
+      y: 20.3,
+      width: 100.4,
+      height: 50.1,
+      radius: [4, 4, 0, 0] as [number, number, number, number]
+    };
+    const exact = exactClip(clip, [2, 0, 0, 2, 0.5, 0.25]);
+    expect(exact.x).toBeCloseTo(20.9);
+    expect(exact.y).toBeCloseTo(40.85);
+    expect(exact.width).toBeCloseTo(200.8);
+    expect(exact.height).toBeCloseTo(100.2);
+    expect(exact.radius).toEqual([8, 8, 0, 0]);
   });
 });

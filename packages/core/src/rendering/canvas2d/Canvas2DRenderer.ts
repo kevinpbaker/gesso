@@ -4857,10 +4857,15 @@ export class Canvas2DRenderer implements UiRenderer {
       this.rasterDepth++;
       // Not through a scroll layer, which is placed on the frame, not here.
       this.layerDepth++;
+      const unseen = this.unseenDepth;
+      // Every pixel of its own canvas is seen, though a surface's content is walked under a clip that lets nothing
+      // through: drawn as unseen, its rounded clips were cut hard (\`openCovered\`) and its opacity groups dropped.
+      this.unseenDepth = 0;
       try {
         // The whole subtree, culled by nothing unless a part: a pan shows the rest.
         this.renderNode(node, context, target, part !== undefined, false);
       } finally {
+        this.unseenDepth = unseen;
         this.layerDepth--;
         this.rasterDepth--;
         this.boundsWidth = boundsWidth;
@@ -4898,9 +4903,13 @@ export class Canvas2DRenderer implements UiRenderer {
       this.cullHeight = bottom - top;
       this.rasterDepth++;
       this.layerDepth++;
+      const unseen = this.unseenDepth;
+      // Seen, as a whole kept subtree is (\`keptPainter\`).
+      this.unseenDepth = 0;
       try {
         this.renderNode(node, context, target, true, false);
       } finally {
+        this.unseenDepth = unseen;
         this.layerDepth--;
         this.rasterDepth--;
         this.boundsWidth = boundsWidth;
