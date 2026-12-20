@@ -50,8 +50,8 @@ On the GPU path, asking for a device is asynchronous, so the frames
 before it arrives have nothing to draw with and are skipped. When the
 device arrives, the surface takes the canvas's current size and a
 repaint follows, so the first painted frame is the right size. If the
-device is lost later, the next frame falls back to Canvas2D on the same
-canvas.
+device is lost later, the runtime asks for a new one and repaints;
+if it gets none, `onError` reports it with source `renderer`.
 
 ## Knowing which one drew
 
@@ -120,7 +120,7 @@ a missing capability.
 | What                | Canvas2D                                                                                     | WebGPU                                                                             |
 | ------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Start-up            | Immediate                                                                                    | An adapter and a device first; frames before them are skipped                      |
-| Failure             | Nothing to lose                                                                              | A device can be lost; the next frame falls back to Canvas2D                        |
+| Failure             | Nothing to lose                                                                              | A device can be lost; the runtime asks for a new one and repaints                  |
 | Stage timings       | None: `render` is one number                                                                 | `FrameMetrics.gpu` splits prepare, upload and encode                               |
 | Glyphs              | `fillText`, through the browser's own text stack                                             | Clusters rasterised into a shared atlas and drawn as quads                         |
 | Ligatures           | Formed by the font                                                                           | Not formed: `fi` is an f and an i                                                  |

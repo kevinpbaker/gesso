@@ -104,11 +104,12 @@ definition of what a control is.
 ## Layout is yours
 
 Colour is the theme's, but placement cannot be: a control has to sit
-where you put it. Every control's props therefore extend one shared
+where you put it. Most controls' props therefore extend one shared
 set, which it spreads onto its own root element. The overlays (Dialog,
-Drawer, Popover, Toast, Tooltip, Tour, the menus, the command palette,
-the shortcut sheet and the find bar) place themselves, so they take
-none.
+Drawer, Popover, Toast, Tooltip, Tour, the menus and MenuBar, the
+command palette, the shortcut sheet and the find bar) place themselves,
+and ColorPicker, ColorPalette and VideoControls size themselves, so
+they take none.
 
 | Prop                                                               | Type                    |
 | ------------------------------------------------------------------ | ----------------------- |
