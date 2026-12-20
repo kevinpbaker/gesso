@@ -112,8 +112,10 @@ const WORKER_BUDGET = 253_000;
  * worker's channel came to every runtime (293.4). The pictures' own code
  * loads only where a `Picture` is shown; what moved is how the package
  * build splits `gesso-framework` into the files a worker loads first.
+ * Raised to 295 when the nested lift fix and the canvas copy answer
+ * landed together with page scroll by default (294.1).
  */
-const INSTALLED_WORKER_BUDGET = 294_000;
+const INSTALLED_WORKER_BUDGET = 295_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
