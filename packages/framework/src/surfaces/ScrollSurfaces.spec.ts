@@ -138,6 +138,42 @@ describe('pageScroll', () => {
     expect(mounted.runtime['engine'].recordFor(scroller!)!.scrollY).toBe(500);
   });
 
+  it('scrolls across to content wider than the view, as it does without pageScroll', () => {
+    // The rows are in the view's content column, which is as wide as the view: measured by that column alone, a
+    // row 1600 wide reached 400 and the view scrolled nowhere across. It grows too, after the view was placed.
+    const wide = new BehaviorSubject(1600);
+    const reach = (pageScroll: boolean) => {
+      let view: UiNode | null = null;
+      const mounted = mountRuntime(
+        ScrollView(
+          {
+            width: 400,
+            height: 300,
+            padding: 10,
+            pageScroll,
+            scrollX: 1000,
+            ref: (node: UiNode | null) => (view = node)
+          },
+          Column({ width: wide }, Box({ width: wide, height: 1000 }))
+        )
+      );
+      drain(mounted);
+      return () => {
+        drain(mounted);
+        const record = mounted.runtime['engine'].recordFor(view!)!;
+        return [record.contentWidth, record.scrollX];
+      };
+    };
+    const plain = reach(false);
+    const paged = reach(true);
+    expect(paged()).toEqual(plain());
+    expect(paged()).toEqual([1620, 1000]);
+
+    wide.next(2000);
+    expect(paged()).toEqual(plain());
+    expect(paged()).toEqual([2020, 1000]);
+  });
+
   it('keeps its id while the node lives, and gives each view one of its own', () => {
     const views = [0, 1].map(() =>
       ScrollView({ width: 400, height: 300, pageScroll: true }, Box({ width: 400, height: 1000 }))

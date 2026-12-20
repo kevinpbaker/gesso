@@ -4580,6 +4580,12 @@ export class LayoutEngine {
         this.place(child);
       }
     });
+    // A \`pageScroll\` view's content reaches as far as what is in its \`surfaceContent\` box, which this is: placed
+    // after the view, and placed again without it when only what is in it moved.
+    const view = node.properties.get('surfaceContent') === true ? node.parent : null;
+    if (view !== null && this.record(view).clips) {
+      this.updateContentExtent(view, this.record(view));
+    }
   }
 
   /**
@@ -4600,6 +4606,17 @@ export class LayoutEngine {
       left = Math.min(left, cRec.x - cRec.marginLeft);
       right = Math.max(right, cRec.x + cRec.width + cRec.marginRight);
       bottom = Math.max(bottom, cRec.y + cRec.height + cRec.marginBottom);
+      // A \`pageScroll\` view's children are in its \`surfaceContent\` box, which has the view's padding: they reach
+      // as far as they would as the view's own children, past that box's edge too, as a row wider than the view
+      // does. Measured by the box alone, a view whose content was wider than it scrolled nowhere across.
+      if (child.properties.get('surfaceContent') === true) {
+        this.forEachChild(child, inner => {
+          const iRec = this.record(inner);
+          left = Math.min(left, iRec.x - iRec.marginLeft - cRec.paddingLeft);
+          right = Math.max(right, iRec.x + iRec.width + iRec.marginRight + cRec.paddingRight);
+          bottom = Math.max(bottom, iRec.y + iRec.height + iRec.marginBottom + cRec.paddingBottom);
+        });
+      }
     });
     rec.contentWidth = fromRight ? rec.x + rec.width - left + rec.paddingLeft : right - rec.x + rec.paddingRight;
     rec.contentHeight = bottom - rec.y + rec.paddingBottom;
