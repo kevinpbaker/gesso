@@ -39,7 +39,7 @@ click on Button "Print slip")`.
 - **`source`** says what is broken now, which matters more than what
   threw. It is one of `listener`, `message`, `frame`, `uncaught`,
   `renderer` or `channel`; the
-  [six error sources](/reference/render-worker-protocol#the-six-error-sources)
+  [six error sources](/reference/render-worker-protocol#error-sources)
   say what each one costs the running app.
 
 This is the only place to take a report from. No `window.onerror` on the

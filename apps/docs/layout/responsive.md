@@ -10,8 +10,8 @@ children differ, use `Responsive`. Both measure the container, not the
 window.
 
 Drag the divider below. The order detail on the right puts the customer
-beside the items while its pane is at least 360 px wide, and above them
-when it is narrower. The window does not change size; the pane does.
+beside the items while its content box is at least 360 px wide (a 392
+px pane, with its 16 px padding), and above them when it is narrower. The window does not change size; the pane does.
 
 <LiveExample id="responsive" height="300" />
 

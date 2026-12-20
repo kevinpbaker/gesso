@@ -148,8 +148,8 @@ that takes the keyboard traps focus, so the key cannot reach one below.
 
 ## What was checked
 
-Anchored placement has no CSS equivalent that Chrome ships without a
-flag, so engine specs cover it: each side and alignment, the offset, a
+The conformance cases do not compare anchored placement with Chrome's
+CSS anchor positioning, so engine specs cover it: each side and alignment, the offset, a
 flip on each axis, a shift, a part of an anchor, and following an anchor
 through a scroll, a sibling that grew, its own offsets and a sticky
 hold. Further specs count the placements a frame makes: following an

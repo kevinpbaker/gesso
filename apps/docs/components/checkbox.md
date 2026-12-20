@@ -10,7 +10,7 @@ A `Checkbox` is a box the user ticks, for an option that is on or off on its own
 
 <<< @/src/examples/CheckboxExample.tsx#checkbox
 
-Tick "Gift wrap" and the total follows. "I have read the care card" is `required`, so it is drawn with the `danger` border and announced as `invalid` until it is ticked. "Email me a receipt" keeps its own value, and "Insure the parcel" is disabled.
+Tick "Gift wrap" and the total follows. "I have read the care card" is `required`, and the example sets `invalid` until it is ticked, which draws the `danger` border. "Email me a receipt" keeps its own value, and "Insure the parcel" is disabled.
 
 ## Props
 

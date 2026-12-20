@@ -76,6 +76,7 @@ axis, so a tool can group or colour by it:
 | `content`      | What the content needed                                     |
 | `min`, `max`   | Content, then raised by a minimum or capped by a maximum    |
 | `aspect-ratio` | Derived from the other axis                                 |
+| `custom`       | Sized and placed by a layout the application wrote          |
 
 A node with no layout record gets a reason instead of an explanation:
 it is not under the layout root, or it is a fragment, or it was added

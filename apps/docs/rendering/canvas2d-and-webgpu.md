@@ -174,10 +174,7 @@ Two checks, because there are two ways to break:
 - **Keep the default unless you have a reason.** Canvas2D paints at
   once, cannot lose a device, and is the same everywhere.
 - **Use `'auto'` to draw with the GPU where it exists.** It costs a slower
-  first frame while the adapter and pipelines start. On a screen full
-  of pictures it is behind today: it samples each image down from its
-  decoded size on every frame, where Canvas2D keeps a copy at the size
-  it is drawn.
+  first frame while the adapter and pipelines start.
 - **Never change app behaviour on the backend.** The fallback is silent
   by design, and code that counts on the GPU breaks on the machine
   that does not have it.

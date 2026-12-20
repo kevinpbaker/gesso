@@ -23,7 +23,7 @@ The runtime is entered in a few ways, and each way catches what throws inside it
 - **`channel`**: a command or a view on the far side of a [channel](/structure/channels-and-the-barrier) failed.
 - **`renderer`**: the backend refused to draw. Layout and state are fine, and nothing paints.
 
-The [render-worker protocol](/reference/render-worker-protocol#the-six-error-sources) has the six in one table.
+The [render-worker protocol](/reference/render-worker-protocol#error-sources) has the six in one table.
 
 A service or a store has no seam of its own, because your code calls it rather than the runtime. An exception inside one is reported by the seam it unwinds through: a click handler makes it `listener`, a command on the far side of a channel makes it `channel`, and an unawaited `async` method makes it `uncaught`. So a `listener` report on a screen with one button usually points at whatever that button called.
 

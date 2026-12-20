@@ -24,6 +24,13 @@
  *     beside it. Rule 2 is that every example is a spec; an example
  *     that is quoted by a page and tested by nothing is exactly the
  *     snippet that rots.
+ *   - A link to a heading anchor that no heading has. A dead page link
+ *     fails the build, but a dead anchor lands the reader at the top of
+ *     the right page, so a renamed heading goes unnoticed.
+ *   - A page with no `## Next`, which leaves a reader at a dead end.
+ *   - An example that sets `fontSize` on an element, uses a hand-built
+ *     `HOVER_` modifier or `derive()`: the old idioms the docs standard
+ *     replaced with type-scale roles, components and `computed`.
  *   - A page nothing in the sidebar links to. A dead link fails the
  *     build, so the sidebar can never run ahead of the pages, but the
  *     other direction is silent: a page can be built, deployed and
@@ -219,6 +226,51 @@ function hasRegion(source: string, region: string): boolean {
   return marker.test(source);
 }
 
+/**
+ * VitePress's heading slug (`@mdit-vue/shared`'s `slugify`), applied to a
+ * heading's text as it renders: inline code loses its backticks and a
+ * link keeps only its text. A `{#id}` on the heading replaces it.
+ */
+function slug(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036F]/g, '')
+    .replace(/[\u0000-\u001f]/g, '')
+    .replace(/[\s~`!@#$%^&*()\-_+=[\]{}|\\;:"'\u201c\u201d\u2018\u2019<>,.?/]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/^(\d)/, '_$1')
+    .toLowerCase();
+}
+
+/** Every anchor a page's headings answer to, read outside code fences. */
+function anchorsOf(source: string): Set<string> {
+  const anchors = new Set<string>();
+  let fenced = false;
+  for (const line of source.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const heading = fenced ? null : /^#{1,6}\s+(.*?)\s*$/.exec(line);
+    if (heading === null) continue;
+    const custom = /\{#([^}]+)\}\s*$/.exec(heading[1]);
+    if (custom !== null) {
+      anchors.add(custom[1]);
+      continue;
+    }
+    anchors.add(slug(heading[1].replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`/g, '')));
+  }
+  return anchors;
+}
+
+/** A markdown link to a page of this site with an anchor: `](/route#anchor)` or `](#anchor)`. */
+const ANCHORED_LINK = /\]\((\/[^)#\s]*)?#([^)\s]+)\)/g;
+
+/** An element an example draws should take a type-scale role, and hover come from the component that owns it. */
+const OLD_IDIOMS: readonly [RegExp, string][] = [
+  [/\bfontSize=\{/, 'sets fontSize on an element; use a textStyle role'],
+  [/\bHOVER_[A-Z]+\b/, 'uses a hand-built HOVER_ modifier; use a component or a state modifier'],
+  [/\bderive\(/, 'uses derive(); use computed']
+];
+
 const problems: string[] = [];
 const ids = workerIds(problems);
 const files = pages(site);
@@ -279,8 +331,19 @@ function checkFrontMatter(source: string, where: string, problems: string[]): vo
 const routes = sidebarRoutes();
 const modules = checkExampleModules(problems);
 
+const anchorsByRoute = new Map<string, Set<string>>();
+for (const page of files) {
+  anchorsByRoute.set(route(`/${relative(site, page).replace(/\.md$/, '')}`), anchorsOf(readFileSync(page, 'utf8')));
+}
+
 for (const file of exampleSources(sources)) {
-  checkEmDashes(readFileSync(file, 'utf8'), relative(root, file), problems);
+  const source = readFileSync(file, 'utf8');
+  checkEmDashes(source, relative(root, file), problems);
+  // interaction.ts defines the old HOVER_ modifiers for the specs that pin them.
+  if (file.endsWith('.spec.ts') || file.endsWith('/interaction.ts')) continue;
+  for (const [pattern, what] of OLD_IDIOMS) {
+    if (pattern.test(source)) problems.push(`${relative(root, file)}: ${what}.`);
+  }
 }
 
 for (const page of files) {
@@ -296,6 +359,18 @@ for (const page of files) {
       `${where}: nothing in apps/docs/.vitepress/config.ts's sidebar links to ${path}, so no reader can reach it. ` +
         `Add { text: '…', link: '${path}' } to the section it belongs in.`
     );
+  }
+
+  if (!NAV_ONLY.has(path) && !/^## Next\s*$/m.test(source)) {
+    problems.push(`${where}: has no "## Next" section, so a reader who finishes it has nowhere to go.`);
+  }
+
+  for (const match of source.matchAll(ANCHORED_LINK)) {
+    const target = match[1] === undefined ? path : route(match[1]);
+    const anchors = anchorsByRoute.get(target);
+    if (anchors !== undefined && !anchors.has(decodeURIComponent(match[2]))) {
+      problems.push(`${where}: links to ${target}#${match[2]}, but no heading on that page has that anchor.`);
+    }
   }
 
   for (const match of source.matchAll(LIVE_EXAMPLE)) {
@@ -343,6 +418,6 @@ if (problems.length > 0) {
 
 console.log(
   `${files.length} pages: ${liveExamples} live examples and ${snippets} snippets all resolve ` +
-    `(${ids.size} example workers), every page has a description and a place in the sidebar, ` +
-    `${modules} example modules each carry a worker or a spec, and nothing holds an em dash.`
+    `(${ids.size} example workers), every page has a description, a place in the sidebar and a Next section, every anchor resolves, ` +
+    `${modules} example modules each carry a worker or a spec, nothing holds an em dash and no example uses an old idiom.`
 );

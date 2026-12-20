@@ -49,7 +49,7 @@ that read and write ICU JSON can work with them directly.
 | `'{'` and `''`                            | a literal brace, and a literal apostrophe             |
 
 Plural categories come from the platform's `Intl.PluralRules`, so
-Arabic's six forms and Russian's three need nothing extra. `=0` is
+Arabic's six forms and Russian's four need nothing extra. `=0` is
 matched before the category.
 
 What is not supported is refused when the message compiles, with the

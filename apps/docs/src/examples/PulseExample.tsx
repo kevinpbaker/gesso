@@ -1,8 +1,7 @@
 import { interval } from 'rxjs';
-import { map } from 'rxjs/operators';
 
 import { percent } from 'gesso-core';
-import { input, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { computed, input, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
 
 import { isStill } from '../still';
 
@@ -64,8 +63,8 @@ export function Pulse(inputs: Inputs<{ label?: string; caption?: string }>, ctx:
     <column width={percent(100)} height={percent(100)} backgroundColor="surface">
       <column gap={12} padding={16} flexGrow={1} y="center">
         <row gap={10} y="center">
-          <text text={label} fontSize={12} fontWeight={600} color="text" />
-          <text text={ticks.pipe(map(count => `${count} steps`))} fontSize={11} color="textMuted" />
+          <text text={label} textStyle="label" />
+          <text text={computed(() => `${ticks.value} steps`)} textStyle="bodySmall" color="textMuted" />
         </row>
 
         <row gap={3} y="end" height={64}>
@@ -74,9 +73,9 @@ export function Pulse(inputs: Inputs<{ label?: string; caption?: string }>, ctx:
               key={index}
               width={6}
               flexGrow={1}
-              height={sweep.pipe(map(phase => barHeight(phase, index)))}
+              height={computed(() => barHeight(sweep.value, index))}
               borderRadius={2}
-              backgroundColor={sweep.pipe(map(phase => (isLit(phase, index) ? 'primary' : 'borderStrong')))}
+              backgroundColor={computed(() => (isLit(sweep.value, index) ? 'primary' : 'borderStrong'))}
             />
           ))}
         </row>
@@ -85,13 +84,8 @@ export function Pulse(inputs: Inputs<{ label?: string; caption?: string }>, ctx:
       {/* The caption the page used to draw in HTML, drawn here instead. */}
       <box height={1} width={percent(100)} backgroundColor="border" />
       <row padding={10} paddingLeft={16} paddingRight={16} y="center" x="space-between">
-        <text text={caption} fontSize={12} color="textMuted" />
-        <text
-          text={worstMs.pipe(map(ms => `longest frame ${Math.round(ms)} ms`))}
-          fontSize={12}
-          fontWeight={600}
-          color="text"
-        />
+        <text text={caption} textStyle="bodySmall" color="textMuted" />
+        <text text={computed(() => `longest frame ${Math.round(worstMs.value)} ms`)} textStyle="label" />
       </row>
     </column>
   );

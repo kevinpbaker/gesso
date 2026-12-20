@@ -815,13 +815,6 @@
     "arrows": 46,
     "wheel": 6
   },
-  "StructureExample": {
-    "idle": 0,
-    "hover": 0,
-    "tab": 0,
-    "arrows": 0,
-    "wheel": 0
-  },
   "SwitchExample": {
     "idle": 0,
     "hover": 0,
