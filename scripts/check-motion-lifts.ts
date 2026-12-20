@@ -186,6 +186,41 @@ function apart(one: Pixels, other: Pixels, box: Box): Apart {
  * arriving screen, culled past the device's edge, was lifted a frame late,
  * and the worker was busy by then.)
  */
+/**
+ * Run in the page before it loads: notes each lift update a worker sends,
+ * without its pictures, in \`globalThis.liftLog\` (read after each push).
+ */
+const LIFT_LOG = `
+globalThis.liftLog = [];
+const Original = globalThis.Worker;
+globalThis.Worker = class extends Original {
+  constructor(...args) {
+    super(...args);
+    this.addEventListener('message', event => {
+      const seen = new Set();
+      const walk = (value, depth) => {
+        if (value === null || typeof value !== 'object' || depth > 4 || seen.has(value)) return;
+        seen.add(value);
+        if (Array.isArray(value.lifts) || Array.isArray(value.liftsGone)) {
+          globalThis.liftLog.push({
+            at: Math.round(performance.timeOrigin + performance.now()),
+            lifts: (value.lifts ?? []).map(({ bitmap, landing, ...rest }) => ({
+              ...rest,
+              bitmap: bitmap !== undefined,
+              landing: landing !== undefined
+            })),
+            gone: value.liftsGone
+          });
+          return;
+        }
+        for (const key of Object.keys(value)) walk(value[key], depth + 1);
+      };
+      walk(event.data, 0);
+    });
+  }
+};
+`;
+
 async function settled(
   devtools: DevTools,
   box: Box,
@@ -329,13 +364,16 @@ async function checkStage(
     if (rested.max > MAX_REST_DIFFERENCE) {
       failures.push(`${stage} stage, push ${push}: the resting frame is ${describe(rested)} from one drawn fresh`);
     }
-    // A runner's frames, for a failure that shows nowhere else (CI uploads the folder).
+    // A runner's frames, and what the worker sent of its lifts, for a failure that shows nowhere else (CI
+    // uploads the folder).
     const keepFailed = process.env.LIFT_CHECK_KEEP_FAILED;
+    const sent = await devtools.evaluate<string>('JSON.stringify(globalThis.liftLog.splice(0))');
     if (keepFailed !== undefined && failures.length > failedBefore) {
       mkdirSync(keepFailed, { recursive: true });
       for (const [name, pixels] of Object.entries({ early, later, played, landed, fresh })) {
         writeFileSync(join(keepFailed, `${stage}-push${push}-${name}.png`), encodePng(pixels));
       }
+      writeFileSync(join(keepFailed, `${stage}-push${push}-lifts.json`), sent);
     }
   }
 }
@@ -402,6 +440,8 @@ async function main(): Promise<void> {
     browser = opened.browser;
     const devtools = opened.devtools;
     const only = process.env.LIFT_CHECK_STAGES?.split(',');
+    await devtools.send('Page.enable');
+    await devtools.send('Page.addScriptToEvaluateOnNewDocument', { source: LIFT_LOG });
     for (const stage of STAGES.filter(each => only === undefined || only.includes(each))) {
       await devtools.send('Page.navigate', { url: `http://localhost:${PORT}/?stage=${stage}` });
       await checkStage(devtools, stage, keep, failures);
