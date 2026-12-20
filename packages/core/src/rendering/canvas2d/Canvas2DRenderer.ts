@@ -753,6 +753,8 @@ export class Canvas2DRenderer implements UiRenderer {
     if ((pictures !== undefined && pictures <= now) || this.layerMovesDue.size > 0) {
       whole = true;
     }
+    // A scroll container held still long enough, drawn directly where it lies.
+    drawn.push(...this.layers.restingBy(now));
     if (whole) {
       this.damage.invalidate();
     } else {
@@ -780,6 +782,10 @@ export class Canvas2DRenderer implements UiRenderer {
     let floor = left === undefined ? this.floorDue : Math.min(left, this.floorDue ?? Infinity);
     if (this.softDue !== undefined) {
       floor = Math.min(floor ?? Infinity, this.softDue);
+    }
+    const resting = this.layers.restDue;
+    if (resting !== undefined) {
+      floor = Math.min(floor ?? Infinity, resting);
     }
     return floor === undefined ? soonest : soonest === undefined ? floor : Math.min(floor, soonest);
   }
@@ -5703,13 +5709,24 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         return false;
       }
-      const created = layers.create(node, placement, rec, this.bandFor(rec, placement));
+      const created = layers.create(
+        node,
+        placement,
+        rec,
+        this.bandFor(rec, placement),
+        context.now ?? this.lastRenderAt
+      );
       if (created === null) {
         return false;
       }
       layer = created;
       this.paintLayer(layer, null, node, rec, context);
     } else if (!layer.used) {
+      if (layers.rests(layer, rec, context.now ?? this.lastRenderAt)) {
+        // Held still: drawn directly, as the frame's canvas draws its
+        // clips; see \`SCROLL_LAYER_REST_MS\`.
+        return false;
+      }
       // Brought up to date once a frame. A frame drawn in part walks
       // once per group of its rectangles, and every walk that crosses the
       // container reaches it here; the frame's changes, which `damage`

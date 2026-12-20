@@ -72,6 +72,10 @@ import { OFFSCREEN_RASTER, type CanvasHost } from './CanvasSurface';
  * pixels, a strip it uncovers is painted in the frame, and damage is
  * painted only where it lands inside it.
  *
+ * **When it stands down.** A container that has not scrolled for
+ * \`SCROLL_LAYER_REST_MS\` is drawn directly again, and its layer is
+ * kept for the next scroll (see \`rests\`).
+ *
  * Anything else, and the container is drawn directly, exactly as it
  * was before layers existed. The first frame a container scrolls on
  * pays for the layer — its content drawn into it, then the copy onto
@@ -154,6 +158,28 @@ export const SCROLL_LAYER_SETTLE_FRAMES = 3;
  */
 export const SCROLL_LAYER_OVERSCAN = 0.25;
 
+/**
+ * How long a container holds still, not scrolled, before a frame draws
+ * it directly again rather than copying its layer, and asks for that
+ * frame if none comes (see \`ScrollLayerCache.rests\`).
+ *
+ * **Why.** A layer's canvases are rasterised on the processor (see
+ * \`OFFSCREEN_RASTER\`), where \`clip()\` is not antialiased, while the
+ * frame's canvas is drawn on the GPU, where it is. A clip that falls
+ * between device pixels inside the container is cut hard in the layer
+ * and blended on the frame. While the content moves nobody can tell;
+ * held still, the difference is a line along the edge. Mockz's Play
+ * stage, a page scroll view holding a device frame at a fractional
+ * scale, kept the layer through the transitions that did not lift
+ * both screens, and the frame's 1px edge rested 30 to 70 levels off
+ * the direct draw's (2026-12-19).
+ *
+ * **How long.** Past the pause between the frames of a paced trackpad
+ * scroll, so a scroll still under way keeps copying, and short enough
+ * that the edges settle with the content rather than after it.
+ */
+export const SCROLL_LAYER_REST_MS = 200;
+
 /** Where a container's viewport lands in device pixels this frame. */
 export interface LayerPlacement {
   /** The whole-pixel rectangle the layer covers on the surface. */
@@ -216,6 +242,21 @@ export interface ScrollLayer {
   carried: Map<UiNode, DirtyFlags>;
   /** Which way the last scroll went: 1 down the content, -1 up, 0 not yet. Its band is painted first. */
   heading: number;
+  /**
+   * When the container last scrolled, on the frames' clock: the frame
+   * the layer was built in, or the last one \`rests\` saw move it.
+   * \`-Infinity\` for a layer built between frames that has not served
+   * a scroll yet.
+   */
+  scrolledAt: number;
+  /**
+   * When the surface's copy of the layer is due to be drawn directly
+   * instead (see \`SCROLL_LAYER_REST_MS\`); undefined when the surface
+   * shows no copy of it that has not been.
+   */
+  restDue: number | undefined;
+  /** Stood down on the frame being drawn: drawn directly, and kept. Cleared by \`endFrame\`. */
+  rested: boolean;
   offsetX: number;
   offsetY: number;
   dpr: number;
@@ -388,10 +429,60 @@ export class ScrollLayerCache {
     for (const [node, layer] of this.layers) {
       if (layer.used) {
         layer.used = false;
+      } else if (layer.rested) {
+        // Drawn directly, so what changed in it is carried as for a
+        // frame drawn in part that did not reach it.
+        layer.rested = false;
+        if (!this.carry(node, layer)) {
+          this.drop(node);
+        }
       } else if (!partial || !this.carry(node, layer)) {
         this.drop(node);
       }
     }
+  }
+
+  /**
+   * Whether a frame at \`now\` draws the container directly rather than
+   * copy its layer, because it has not scrolled for
+   * \`SCROLL_LAYER_REST_MS\`; the layer is kept for its next scroll, with
+   * what changed in it carried (see \`endFrame\`). Notes a scroll, and
+   * when the copy the frame makes otherwise is due to be drawn directly.
+   */
+  rests(layer: ScrollLayer, rec: LayoutRecord, now: number): boolean {
+    const exactX = (layer.scrollX - snapScroll(rec.scrollX, layer.dpr)) * layer.dpr;
+    const exactY = (layer.scrollY - snapScroll(rec.scrollY, layer.dpr)) * layer.dpr;
+    if (Math.abs(exactX) > EPSILON || Math.abs(exactY) > EPSILON) {
+      layer.scrolledAt = now;
+    } else if (now - layer.scrolledAt >= SCROLL_LAYER_REST_MS) {
+      layer.rested = true;
+      layer.restDue = undefined;
+      return true;
+    }
+    layer.restDue = layer.scrolledAt + SCROLL_LAYER_REST_MS;
+    return false;
+  }
+
+  /** The soonest a copy of a layer on the surface is due to be drawn directly, for \`nextRepaint\`. */
+  get restDue(): number | undefined {
+    let due: number | undefined;
+    for (const layer of this.layers.values()) {
+      if (layer.restDue !== undefined) {
+        due = Math.min(due ?? Infinity, layer.restDue);
+      }
+    }
+    return due;
+  }
+
+  /** The containers whose copy on the surface is due to be drawn directly by \`now\`. */
+  restingBy(now: number): UiNode[] {
+    const due: UiNode[] = [];
+    for (const [node, layer] of this.layers) {
+      if (layer.restDue !== undefined && layer.restDue <= now) {
+        due.push(node);
+      }
+    }
+    return due;
   }
 
   /**
@@ -521,8 +612,15 @@ export class ScrollLayerCache {
    * A new layer for the placement, \`band\` rows taller above and below
    * it, or null where no canvas could be had. Only its viewport counts
    * as right: the caller paints that at once, and the bands later.
+   * \`now\` is the frame it is built and copied in, null between frames.
    */
-  create(node: UiNode, placement: LayerPlacement, rec: LayoutRecord, band = 0): ScrollLayer | null {
+  create(
+    node: UiNode,
+    placement: LayerPlacement,
+    rec: LayoutRecord,
+    band = 0,
+    now: number | null = null
+  ): ScrollLayer | null {
     const height = placement.height + 2 * band;
     const front = this.createCanvas(placement.width, height);
     const back = front === null ? null : this.createCanvas(placement.width, height);
@@ -544,6 +642,9 @@ export class ScrollLayerCache {
       validTop: band,
       validBottom: band + placement.height,
       heading: 0,
+      scrolledAt: now ?? -Infinity,
+      restDue: now === null ? undefined : now + SCROLL_LAYER_REST_MS,
+      rested: false,
       carried: new Map(),
       offsetX: placement.offsetX,
       offsetY: placement.offsetY,

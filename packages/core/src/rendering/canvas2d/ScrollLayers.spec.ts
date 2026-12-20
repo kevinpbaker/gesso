@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DirtyFlags } from '../../graph/DirtyFlags';
 import { UiGraph } from '../../graph/UiGraph';
@@ -13,7 +13,7 @@ import { callArgs, callsOf, FakeCanvasHost, RecordingCanvasContext } from '../Re
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 import type { CanvasHost } from './CanvasSurface';
-import { SCROLL_LAYER_SETTLE_FRAMES } from './ScrollLayers';
+import { SCROLL_LAYER_REST_MS, SCROLL_LAYER_SETTLE_FRAMES } from './ScrollLayers';
 
 /**
  * A recording context that also keeps its transform, as a real one
@@ -968,5 +968,83 @@ describe('scroll layers', () => {
     scrollTo(30);
     expect(renderer.scrollLayerStats.built).toBe(1);
     expect(renderer.scrollLayerStats.dropped).toBe(0);
+  });
+
+  describe('once the container holds still', () => {
+    // A layer is rasterised on the processor, where a clip is cut hard;
+    // the frame's canvas blends it. Held still, the frame shows what a
+    // direct draw does (see \`SCROLL_LAYER_REST_MS\`).
+    const AT = 1000;
+
+    afterEach(() => vi.restoreAllMocks());
+
+    function scrollAt(y: number, now: number): void {
+      set(scroll, 'scrollY', y);
+      frame({ now });
+    }
+
+    it('copies the layer on a frame soon after a scroll, and draws directly once it has rested', () => {
+      scrollAt(10, AT);
+      set(rows[1], 'backgroundColor', '#abcdef');
+      frame({ now: AT + SCROLL_LAYER_REST_MS - 1 });
+      expect(composites().length).toBe(1);
+      expect(directRowFills()).toEqual([]);
+
+      set(rows[2], 'backgroundColor', '#fedcba');
+      frame({ now: AT + SCROLL_LAYER_REST_MS });
+      expect(composites()).toEqual([]);
+      expect(directRowFills().length).toBeGreaterThan(0);
+      expect(renderer.scrollLayerStats.dropped).toBe(0);
+    });
+
+    it('keeps the layer, and the next scroll copies it with what changed while it rested painted in', () => {
+      scrollAt(10, AT);
+      set(rows[2], 'backgroundColor', '#fedcba');
+      frame({ now: AT + SCROLL_LAYER_REST_MS });
+      expect(composites()).toEqual([]);
+
+      scrollAt(25, AT + 2 * SCROLL_LAYER_REST_MS);
+      const stats = renderer.scrollLayerStats;
+      expect(stats.built).toBe(0);
+      expect(stats.shifted).toBe(1);
+      expect(composites().length).toBe(1);
+      expect(directRowFills()).toEqual([]);
+      // The strip the scroll exposed, and row 2, changed at rest and
+      // carried to this frame: content 60..90 lands at 35..65, painted a
+      // spill of 8 past it.
+      const front = layers.find(layer => layer === composites()[0]![0])!;
+      expect(callArgs(front.context, 'rect')).toEqual([
+        [0, 85, 200, 15],
+        [0, 27, 200, 46]
+      ]);
+    });
+
+    it('asks for a frame once a copy on the surface has rested, and draws the container directly on it', () => {
+      scrollAt(10, AT);
+      expect(composites().length).toBe(1);
+      expect(renderer.nextRepaint()).toBe(AT + SCROLL_LAYER_REST_MS);
+
+      vi.spyOn(performance, 'now').mockReturnValue(AT + SCROLL_LAYER_REST_MS);
+      expect(renderer.repaintComing()).toBe(true);
+      frame({ now: AT + SCROLL_LAYER_REST_MS });
+      expect(composites()).toEqual([]);
+      expect(directRowFills().length).toBe(4);
+      expect(renderer.nextRepaint()).toBeUndefined();
+    });
+
+    it('draws a layer built between frames directly on a frame that did not scroll it', () => {
+      setup({ settle: SCROLL_LAYER_SETTLE_FRAMES });
+      frame({ now: AT });
+      renderer.prepareAhead(engine, Infinity);
+      set(rows[1], 'backgroundColor', '#abcdef');
+      frame({ now: AT });
+      expect(composites()).toEqual([]);
+      expect(renderer.scrollLayerStats.dropped).toBe(0);
+      expect(renderer.nextRepaint()).toBeUndefined();
+
+      scrollAt(10, AT + 1);
+      expect(renderer.scrollLayerStats.built).toBe(0);
+      expect(composites().length).toBe(1);
+    });
   });
 });
