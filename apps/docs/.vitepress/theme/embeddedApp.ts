@@ -1,4 +1,4 @@
-import type { RuntimeErrorSource, WorkerAppOptions } from 'gesso-framework';
+import { nativeInputIsland, type RuntimeErrorSource, type WorkerAppOptions } from 'gesso-framework';
 
 /** What a page knows about the application it is embedding. */
 export interface EmbeddedExample {
@@ -84,12 +84,17 @@ export function reloadOnStaleWorker(
  * inside `LiveExample.vue` because that decision is worth a spec, and
  * a spec cannot reach into a Vue component without a DOM to mount it
  * in.
+ *
+ * `nativeInputIsland` is registered for every example, so a page can
+ * show a `NativeInput`: a shell that does not name an island kind does
+ * not load it, and the DOM islands page is the one that needs it.
  */
 export function embeddedAppOptions(example: EmbeddedExample): WorkerAppOptions {
   return {
     renderWorker: example.renderWorker,
     colorScheme: example.colorScheme,
     onError: example.onError,
-    history: { mode: 'memory' }
+    history: { mode: 'memory' },
+    islands: [nativeInputIsland]
   };
 }

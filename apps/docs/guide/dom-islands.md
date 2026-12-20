@@ -19,10 +19,16 @@ order, gives it a semantics record and clips it to its scroll
 container. The main thread owns the element: it makes the element and
 puts it over the box on every frame.
 
-An island needs the shell to register it, and the shell behind the live
-examples on this site registers none, so this page has no live example.
-The playground has one: **Examples, DOM islands** is a sign-in form that
-a password manager fills.
+<LiveExample id="islands" height="320" />
+
+<<< @/src/examples/IslandsExample.tsx#islands
+
+The two fields are native `<input>` elements in one `<form>`; the rest
+is canvas. Let the browser fill the email, Tab between the fields and
+the button, and sign in: the form goes away, and a password manager
+offers to save what you typed. Nothing is sent anywhere. The
+playground's **Examples, DOM islands** adds a menu and a sticky header
+that cut the fields.
 
 ## A native field
 
