@@ -1,5 +1,5 @@
 import { BehaviorSubject } from 'rxjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   Box,
@@ -577,5 +577,35 @@ describe('Dialog in an OverlayScope', () => {
     ui.fireEvent.click(ui.getByRole('button', { name: 'Close' }));
     expect(pressed).toEqual(['tool']);
     expect(ui.queryByRole('dialog', { name: 'Delete draft' })).not.toBeNull();
+  });
+});
+
+describe("Dialog's motion", () => {
+  it('opens and closes with no warning that two modifiers write the same property', () => {
+    // The dialog enters on one `motion` layer and leaves on another, so
+    // each keeps its own curve. The two compose into one write, which
+    // the overlap check took for two modifiers arguing over `transform`
+    // and `opacity`, and warned on every dialog that opened.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const open = new BehaviorSubject(false);
+      const ui = renderTest(
+        Box(
+          { width: 800, height: 600 },
+          createComponent(Dialog, { open, title: 'Rename', content: Box({ height: 10 }) })
+        ),
+        { width: 800, height: 600 }
+      );
+      open.next(true);
+      ui.frame();
+      ui.frame(1000);
+      open.next(false);
+      ui.frame();
+      ui.frame(1000);
+      const overlaps = warn.mock.calls.map(call => String(call[0])).filter(message => message.includes('both write'));
+      expect(overlaps).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -233,6 +233,13 @@ class MotionComposer {
   }
 }
 
+/**
+ * The `composes` of every kind that writes through the composer:
+ * `motion`, `sharedElement`, `swipeToDismiss`. Each of them writes the
+ * same composite, so two on one node are not two writers in conflict.
+ */
+export const MOTION_LAYERS: unique symbol = Symbol('motion layers');
+
 /** Keyed weakly, so a node that has gone takes its composer with it. */
 const composers = new WeakMap<UiNode, MotionComposer>();
 
@@ -677,6 +684,7 @@ export interface MotionArgs extends MotionTiming {
  */
 export const motion = defineModifier<MotionArgs>({
   name: 'motion',
+  composes: MOTION_LAYERS,
   attach(host, args) {
     const controller = new MotionController(host, args);
     controllers.set(host, controller);
@@ -930,6 +938,7 @@ export interface SharedElementArgs extends MotionTiming {
  */
 export const sharedElement = defineModifier<SharedElementArgs>({
   name: 'sharedElement',
+  composes: MOTION_LAYERS,
   attach(host, args) {
     const controller = new SharedElementController(host, args);
     controller.attach();

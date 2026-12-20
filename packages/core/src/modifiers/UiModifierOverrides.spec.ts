@@ -98,6 +98,25 @@ describe('modifier property overrides', () => {
     warn.mockRestore();
   });
 
+  it('does not warn about writers that compose one value, and still warns about one that does not', () => {
+    const together = Symbol('together');
+    const composed = defineModifier<{ value: number }>({
+      name: 'composed',
+      composes: together,
+      attach(host, args) {
+        host.set('width', args.value);
+      }
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    build(Box({ width: 10, modifiers: [composed({ value: 20 }, 'a'), composed({ value: 20 }, 'b')] }));
+    expect(warn).not.toHaveBeenCalled();
+
+    build(Box({ width: 10, modifiers: [composed({ value: 20 }), writer({ property: 'width', value: 30 })] }));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain("'composed' and 'writer' both write 'width'");
+    warn.mockRestore();
+  });
+
   it('falls back to the one underneath when the winner detaches', () => {
     const under = writer({ property: 'width', value: 20 }, 'under');
     const over = writer({ property: 'width', value: 30 }, 'over');

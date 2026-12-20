@@ -13,6 +13,8 @@ export interface UiPropertyOverride {
   readonly source: symbol;
   /** The modifier kind's name, for the conflict warning and the inspector. */
   readonly name: string;
+  /** Its kind's `composes`: writers that share one are not in conflict. */
+  readonly composes?: symbol;
   order: number;
   value: unknown;
   /**

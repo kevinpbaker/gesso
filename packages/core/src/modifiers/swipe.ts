@@ -2,7 +2,7 @@ import { MOTION_REST, type MotionTiming, type ResolvedMotionState } from '../ani
 import type { UiEasing } from '../animation/UiEasing';
 import type { UiDurationToken, UiEasingToken, UiSpringSpec, UiSpringToken } from '../environment/UiMotion';
 import { Draggable, type DragOffset, type DraggableOptions } from './drag';
-import { MotionLayer } from './motion';
+import { MOTION_LAYERS, MotionLayer } from './motion';
 import { defineModifier } from './UiModifier';
 import type { UiModifierHost } from './UiModifierHost';
 
@@ -68,6 +68,7 @@ const DEFAULT_VELOCITY = 500;
  */
 export const swipeToDismiss = defineModifier<SwipeToDismissOptions>({
   name: 'swipeToDismiss',
+  composes: MOTION_LAYERS,
   attach(host, options) {
     const swipe = new SwipeToDismiss(host, options);
     swipes.set(host, swipe);

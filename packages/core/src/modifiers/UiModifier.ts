@@ -11,6 +11,13 @@ export interface UiModifierKind<A> {
   /** Identity for reconciliation and for the inspector. */
   readonly key: symbol;
   readonly name: string;
+  /**
+   * Kinds that compose one value between them and write it, the same,
+   * from each name the same symbol here: the `motion` layers of a node.
+   * Two of them writing a property is one write, not a conflict, so
+   * the overlap check does not warn about it.
+   */
+  readonly composes?: symbol;
   attach(host: UiModifierHost, args: A): void;
   /**
    * Same kind, same slot, different arguments. Omitting it means a

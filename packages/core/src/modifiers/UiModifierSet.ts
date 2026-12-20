@@ -214,7 +214,7 @@ export class UiModifierSet {
    * take them off again.
    */
   private attach(kind: UiModifierKind<unknown>, slot: string | number, args: unknown): Attached | null {
-    const host = new Host(this.node, this.graph, kind.name, () => this.decorationsFor(), {
+    const host = new Host(this.node, this.graph, kind.name, kind.composes, () => this.decorationsFor(), {
       dispatcher: this.dispatcher,
       layout: this.layout,
       focus: this.focus,
@@ -308,7 +308,13 @@ class Host implements UiModifierHost {
   private readonly subscriptions = new Map<string, Subscription>();
   private order = 0;
   /** The record `write` hands the cascade, allocated on the first write. */
-  private override: { source: symbol; name: string; order: number; value: unknown } | null = null;
+  private override: {
+    source: symbol;
+    name: string;
+    composes: symbol | undefined;
+    order: number;
+    value: unknown;
+  } | null = null;
   private decorated = false;
   /** Cells this modifier is driving, stopped when it detaches. */
   private readonly animated = new Set<AnimatedCell<unknown>>();
@@ -317,6 +323,7 @@ class Host implements UiModifierHost {
     readonly node: UiNode,
     private readonly graph: UiGraph,
     private readonly name: string,
+    private readonly composes: symbol | undefined,
     private readonly decorations: () => NodeDecorations,
     private readonly services: HostServices
   ) {
@@ -610,7 +617,13 @@ class Host implements UiModifierHost {
     this.written.add(property);
     // One record reused for every write: the cascade reads it and copies
     // it when it inserts, and never keeps the record itself.
-    const override = (this.override ??= { source: this.source, name: this.name, order: 0, value: undefined });
+    const override = (this.override ??= {
+      source: this.source,
+      name: this.name,
+      composes: this.composes,
+      order: 0,
+      value: undefined
+    });
     override.order = this.order;
     override.value = value;
     writeOverrideProperty(this.graph, this.node, property, override, propertyEffects(property));

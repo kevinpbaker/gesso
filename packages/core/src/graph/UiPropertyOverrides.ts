@@ -174,6 +174,11 @@ function warnOnConflict(
   if (entries.length === 0) {
     return;
   }
+  // Layers composed into one value, written alike by each (a node's
+  // `motion` layers): whichever is last, the value is the same.
+  if (incoming.composes !== undefined && entries.every(entry => entry.composes === incoming.composes)) {
+    return;
+  }
   const key = `${node.id}:${property}`;
   if (warned.has(key)) {
     return;

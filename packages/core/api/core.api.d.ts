@@ -587,6 +587,7 @@ interface UiModifierHost {
 interface UiModifierKind<A> {
   readonly key: symbol;
   readonly name: string;
+  readonly composes?: symbol;
   attach(host: UiModifierHost, args: A): void;
   update?(host: UiModifierHost, args: A, previous: A): void;
   detach?(host: UiModifierHost): void;
@@ -9619,6 +9620,7 @@ type NodeProperty = string;
 interface UiPropertyOverride {
   readonly source: symbol;
   readonly name: string;
+  readonly composes?: symbol;
   order: number;
   value: unknown;
   readonly snap?: boolean;
