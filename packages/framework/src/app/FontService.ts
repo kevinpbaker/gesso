@@ -1,4 +1,4 @@
-import { bumpFontStack, registerFontStack, tabularFamilyName, type DeclaredFace } from 'gesso-core';
+import { bumpFontStack, registerFontStack, slowTaskWatching, tabularFamilyName, type DeclaredFace } from 'gesso-core';
 
 /**
  * One face of a family: where its bytes come from and what it covers.
@@ -111,6 +111,18 @@ export class FontService {
    * for more.
    */
   declare(families: readonly FontFamilyDeclaration[], host: FontHost = platformFontHost()): void {
+    // A task of its own for the slow-task report, or part of the one it is called in: a startup that declares
+    // hundreds of faces parses each on this thread, and the report names the families that took it.
+    const watch = slowTaskWatching.watch;
+    watch?.beginTask('fonts');
+    try {
+      this.declareFamilies(families, host);
+    } finally {
+      watch?.endTask();
+    }
+  }
+
+  private declareFamilies(families: readonly FontFamilyDeclaration[], host: FontHost): void {
     const loads: Promise<void>[] = [];
     for (const declaration of families) {
       const { family, faces } = declaration;
@@ -175,8 +187,15 @@ export class FontService {
     host: FontHost
   ): Promise<void> {
     try {
-      const face = faceFor(faceFamily, declaration, host);
-      host.fonts!.add(face);
+      const watch = slowTaskWatching.watch;
+      watch?.beginSpan('font', family);
+      let face: FontFaceLike;
+      try {
+        face = faceFor(faceFamily, declaration, host);
+        host.fonts!.add(face);
+      } finally {
+        watch?.endSpan();
+      }
       await face.load();
       // The family's font strings must change now, or a worker that
       // measured in the fallback keeps doing so; see `bumpFontStack`.

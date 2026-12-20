@@ -1,4 +1,5 @@
-import type { LayoutExplanation, MotionLiftRefusal, UiKeptPicture, UiNode } from 'gesso-core';
+import { Observable, Subject } from 'rxjs';
+import type { LayoutExplanation, MotionLiftRefusal, SlowTask, UiKeptPicture, UiNode } from 'gesso-core';
 
 import type { UiNodeReport } from './NodeReport';
 
@@ -16,6 +17,21 @@ import type { UiNodeReport } from './NodeReport';
  */
 export class InspectionService {
   private host: InspectionHost | null = null;
+  private readonly slow = new Subject<SlowTask>();
+
+  /**
+   * Each render-worker task that took longer than the slow-task
+   * threshold, with what it spent its time on: the components that
+   * built or reconciled, the frame's phases, fonts and pictures, the
+   * most first. Watched in development only (`watchSlowTasks`); in a
+   * production build this never emits. The console says each one too.
+   */
+  readonly slowTasks: Observable<SlowTask> = this.slow.asObservable();
+
+  /** Called by the runtime; not for components. */
+  publishSlowTask(task: SlowTask): void {
+    this.slow.next(task);
+  }
 
   /** Called by the runtime; not for components. */
   attach(host: InspectionHost): void {

@@ -20,7 +20,7 @@ import {
 } from '../../channel/createChannelRegistry';
 import type { ChannelSource } from '../../channel/provide';
 import type { ChannelToken } from '../../channel/ChannelToken';
-import { UiHostFrameClock } from 'gesso-core';
+import { slowTaskWatching, UiHostFrameClock } from 'gesso-core';
 import { FrameService } from '../FrameService';
 import { ShellService } from '../ShellService';
 import { UiScaleBoundary } from './uiScale';
@@ -521,6 +521,9 @@ export class RenderWorkerApp {
    * is the worst failure mode this architecture introduces.
    */
   receive(message: ShellToRuntimeMessage): void {
+    // One task per message, for the slow-task report: a tick is the frame it draws.
+    const watch = slowTaskWatching.watch;
+    watch?.beginTask(message.type === 'tick' ? 'frame' : `message ${message.type}`);
     try {
       this.dispatch(message);
     } catch (error) {
@@ -533,6 +536,8 @@ export class RenderWorkerApp {
         error instanceof Error ? error.stack : undefined,
         'message'
       );
+    } finally {
+      watch?.endTask();
     }
   }
 

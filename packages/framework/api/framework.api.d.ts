@@ -1085,6 +1085,7 @@ import {
   RendererBackend,
   setPerformanceMarks as setPerformanceMarks$1,
   Size,
+  SlowTask,
   SurfaceBoxUpdate,
   SurfaceFrameUpdate,
   SurfaceHoverUpdate,
@@ -2250,6 +2251,7 @@ declare class FontService {
   private readonly waiting;
   private disposed;
   declare(families: readonly FontFamilyDeclaration[], host?: FontHost): void;
+  private declareFamilies;
   get ready(): Promise<void>;
   statusOf(family: string): FontFamilyStatus;
   get families(): readonly string[];
@@ -2660,6 +2662,9 @@ declare class BackgroundWorkService {
 }
 declare class InspectionService {
   private host;
+  private readonly slow;
+  readonly slowTasks: Observable<SlowTask>;
+  publishSlowTask(task: SlowTask): void;
   attach(host: InspectionHost): void;
   nodesAt(x: number, y: number, options?: {
     readonly drawn?: boolean;
@@ -3991,6 +3996,7 @@ declare class GessoRuntime {
   private animationTimer;
   private replicas;
   private phaseTimings;
+  private readonly stopSlowTasks;
   private started;
   private laidOutOnce;
   private mountLaidOutAt;
@@ -4121,6 +4127,7 @@ declare class GessoRuntime {
   private motionOf;
   private componentAbove;
   private interactionOf;
+  private componentNameOf;
   private ownersOf;
   private propsOf;
   private environmentOf;
@@ -4205,6 +4212,7 @@ declare class GessoRuntime {
   private hoveredReport;
   private sendDevtoolsUpdates;
   private sendSelectedReport;
+  private publishSlowTask;
   private timePhase;
   get lastFrameDurationMs(): number;
 }
@@ -4341,6 +4349,10 @@ type DevtoolsEvent = {
 } | {
   kind: 'frame';
   metrics: FrameMetrics;
+} |
+{
+  kind: 'slowTask';
+  task: SlowTask;
 } |
 {
   kind: 'action';
@@ -6036,9 +6048,13 @@ import {
   Fragment,
   jsx,
   JSX,
-  jsxDEV,
+  jsxDEV$1,
   jsxs
 } from "../jsx-runtime.js";
+import {
+  UiSourceLocation
+} from "gesso-core";
+declare function jsxDEV(type: JSX.ElementType, props: Parameters<typeof jsxDEV$1>[1], key?: string | number, isStaticChildren?: boolean, source?: UiSourceLocation): JSX.Element;
 export {
   Fragment,
   jsx,

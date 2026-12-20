@@ -1,6 +1,7 @@
 import { DirtyFlags } from '../graph/DirtyFlags';
 import { DirtyNodeSet } from '../graph/DirtyNodeSet';
 import { markNow, measureSpan, performanceMarksEnabled } from './PerformanceMarks';
+import { slowTaskWatching } from './SlowTaskWatch';
 import { UiFrame } from './UiFrame';
 import type { UiFrameClock, UiFrameClockFactory, UiFrameTime } from './UiFrameClock';
 import type { UiNode } from '../graph/UiNode';
@@ -292,6 +293,8 @@ export class UiScheduler {
      * already been cleared at the top, nothing asked for another
      * frame. One throw stopped the application for good.
      */
+    const watch = slowTaskWatching.watch;
+    watch?.beginTask('frame');
     try {
       try {
         this.beforeCollect?.(time);
@@ -321,6 +324,8 @@ export class UiScheduler {
       }
     } catch (error) {
       this.onFrameError(error, time);
+    } finally {
+      watch?.endTask();
     }
     // Work may have arrived while the frame was being processed, or
     // the frame threw and left its nodes dirty. Either way the clock

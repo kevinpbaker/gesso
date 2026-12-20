@@ -10,6 +10,7 @@ import { boundingRect, damageGroups } from '../FrameDamage';
 import { PreciseContext } from './PreciseContext';
 import type { LayerCanvasFactory } from './LayerCanvas';
 import { STEPS_PER_OCTAVE } from './KeptScale';
+import { slowTaskNodeName, slowTaskWatching } from '../../scheduler/SlowTaskWatch';
 
 /**
  * Subtrees kept as pixels, for a node marked `rasterize`, and copied
@@ -1254,7 +1255,16 @@ export class RasterCache {
     target.setTransform(scaleX, 0, 0, scaleY, fractionX - scaleX * cornerX, fractionY - scaleY * cornerY);
     target.globalAlpha = 1;
     const started = this.clock();
-    const kept = paint(target, canvasWidth, canvasHeight);
+    // A span while slow tasks are watched: a kept subtree drawn into its canvas is a picture, and a slow frame says
+    // whose.
+    const watch = slowTaskWatching.watch;
+    watch?.beginSpan('picture', slowTaskNodeName(node));
+    let kept: boolean;
+    try {
+      kept = paint(target, canvasWidth, canvasHeight);
+    } finally {
+      watch?.endSpan();
+    }
     entry.cost = this.clock() - started;
     entry.scaleX = entry.seenX = scaleX;
     entry.scaleY = entry.seenY = scaleY;

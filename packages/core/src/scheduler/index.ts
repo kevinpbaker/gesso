@@ -17,3 +17,14 @@ export type {
   UiHostFrameClockOptions,
   UiTimerFrameClockOptions
 } from './UiFrameClock';
+export {
+  describeSlowTask,
+  onSlowTask,
+  saySlowTasksInConsole,
+  SLOW_TASK_MS,
+  watchSlowTasks,
+  watchSlowTasksInDevelopment
+} from './SlowTasks';
+export type { SlowTask, SlowTaskCause, SlowTaskCauseKind } from './SlowTasks';
+export { slowTaskNodeName, slowTaskWatching } from './SlowTaskWatch';
+export type { SlowTaskWatch } from './SlowTaskWatch';

@@ -40,6 +40,7 @@ import {
   type UiTransitionSpec
 } from '../animation';
 import { NodeTransitions } from '../graph/UiPropertyTransitions';
+import { slowTaskWatching } from '../scheduler/SlowTaskWatch';
 
 /**
  * Property reserved for reconciliation identity.
@@ -623,7 +624,15 @@ export class UiGraphBuilder {
       }
     }
 
-    this.reconcileChildren(anchor, [resolver.resolve(element, anchorId, anchor)]);
+    // Timed while slow tasks are watched (development): a component
+    // that builds for 300 ms is named in the report, not just its frame.
+    const watch = slowTaskWatching.watch;
+    watch?.beginSpan('component', element.tag, element.source);
+    try {
+      this.reconcileChildren(anchor, [resolver.resolve(element, anchorId, anchor)]);
+    } finally {
+      watch?.endSpan();
+    }
     this.reconciledFrom.set(anchor, element);
     return anchor;
   }

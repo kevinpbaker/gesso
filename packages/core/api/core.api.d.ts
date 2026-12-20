@@ -4921,6 +4921,41 @@ declare class UiScheduler {
   private handleFrame;
   private collectFrame;
 }
+type SlowTaskCauseKind = 'component' | 'phase' | 'font' | 'picture' | 'task';
+interface SlowTaskCause {
+  readonly kind: SlowTaskCauseKind;
+  readonly name: string;
+  readonly selfMs: number;
+  readonly count: number;
+  readonly source?: string;
+}
+interface SlowTask {
+  readonly label: string;
+  readonly durationMs: number;
+  readonly startedAt: number;
+  readonly thresholdMs: number;
+  readonly causes: readonly SlowTaskCause[];
+}
+declare const SLOW_TASK_MS = 50;
+declare function watchSlowTasks(on: boolean | {
+  readonly thresholdMs: number;
+}): void;
+declare function watchSlowTasksInDevelopment(): void;
+declare function saySlowTasksInConsole(on: boolean): void;
+declare function onSlowTask(listener: (task: SlowTask) => void): () => void;
+declare function describeSlowTask(task: SlowTask): string;
+interface SlowTaskWatch {
+  beginTask(label: string): void;
+  endTask(): void;
+  beginSpan(kind: SlowTaskCauseKind, name: string, source?: UiSourceLocation): void;
+  endSpan(): void;
+}
+declare const slowTaskWatching: {
+  watch: SlowTaskWatch | null;
+  readonly listeners: Set<(task: SlowTask) => void>;
+  namer: ((node: UiNode) => string | undefined) | null;
+};
+declare function slowTaskNodeName(node: UiNode): string;
 interface ParagraphGeometry {
   readonly lines: readonly TextLinePlacement[];
   readonly text: string;
@@ -5176,6 +5211,7 @@ export {
   describeMotion,
   describeNodeMotion,
   describeShortcut,
+  describeSlowTask,
   detectEditingPlatform,
   deviceFromUserAgent,
   devicesEqual,
@@ -5422,6 +5458,7 @@ export {
   offsetAtPointIn,
   offsetAtX,
   offsetForVerticalMove,
+  onSlowTask,
   overrideSources,
   pageScrollByDefault,
   Paint,
@@ -5524,6 +5561,7 @@ export {
   runFontString,
   RunMeasure,
   sameArgs,
+  saySlowTasksInConsole,
   scaleFrom,
   scaleSpacing,
   ScissorRect,
@@ -5595,6 +5633,13 @@ export {
   slideDown,
   slideFrom,
   slideUp,
+  SLOW_TASK_MS,
+  SlowTask,
+  SlowTaskCause,
+  SlowTaskCauseKind,
+  slowTaskNodeName,
+  SlowTaskWatch,
+  slowTaskWatching,
   smoothScroll,
   spacingEqual,
   spacingSteps,
@@ -5849,6 +5894,8 @@ export {
   visualStatesEqual,
   VttCue,
   VttTrack,
+  watchSlowTasks,
+  watchSlowTasksInDevelopment,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,
@@ -6330,6 +6377,7 @@ import {
   describeMotion,
   describeNodeMotion,
   describeShortcut,
+  describeSlowTask,
   detectEditingPlatform,
   deviceFromUserAgent,
   devicesEqual,
@@ -6576,6 +6624,7 @@ import {
   offsetAtPointIn,
   offsetAtX,
   offsetForVerticalMove,
+  onSlowTask,
   overrideSources,
   pageScrollByDefault,
   Paint,
@@ -6678,6 +6727,7 @@ import {
   runFontString,
   RunMeasure,
   sameArgs,
+  saySlowTasksInConsole,
   scaleFrom,
   scaleSpacing,
   ScissorRect,
@@ -6749,6 +6799,13 @@ import {
   slideDown,
   slideFrom,
   slideUp,
+  SLOW_TASK_MS,
+  SlowTask,
+  SlowTaskCause,
+  SlowTaskCauseKind,
+  slowTaskNodeName,
+  SlowTaskWatch,
+  slowTaskWatching,
   smoothScroll,
   spacingEqual,
   spacingSteps,
@@ -7003,6 +7060,8 @@ import {
   visualStatesEqual,
   VttCue,
   VttTrack,
+  watchSlowTasks,
+  watchSlowTasksInDevelopment,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,
@@ -7171,6 +7230,7 @@ export {
   describeNodeMotion,
   describeOverrides,
   describeShortcut,
+  describeSlowTask,
   detectEditingPlatform,
   deviceFromUserAgent,
   devicesEqual,
@@ -7392,6 +7452,7 @@ export {
   offsetAtX,
   offsetBorderRadius,
   offsetForVerticalMove,
+  onSlowTask,
   overrideSources,
   pageScrollByDefault,
   Paint,
@@ -7479,6 +7540,7 @@ export {
   runCanvasStyleInto,
   runFontString,
   sameArgs,
+  saySlowTasksInConsole,
   scaleFrom,
   scaleSpacing,
   SCROLLBAR_FADE_MS,
@@ -7525,6 +7587,9 @@ export {
   slideDown,
   slideFrom,
   slideUp,
+  SLOW_TASK_MS,
+  slowTaskNodeName,
+  slowTaskWatching,
   smoothScroll,
   spacingEqual,
   spacingSteps,
@@ -7831,6 +7896,10 @@ export {
   type Size,
   type SizeContainerArgs,
   type SizeDecision,
+  type SlowTask,
+  type SlowTaskCause,
+  type SlowTaskCauseKind,
+  type SlowTaskWatch,
   type SpannedRuns,
   type SpanPaint,
   type SpringTrack,
@@ -8173,6 +8242,8 @@ export {
   VIRTUAL_WINDOW_PROP,
   visualState,
   visualStatesEqual,
+  watchSlowTasks,
+  watchSlowTasksInDevelopment,
   WebGPUError,
   WebGPUGlyphAtlas,
   WebGPUGlyphPages,

@@ -95,6 +95,43 @@ With the mirror on, a frame that only moved boxes sends positions and
 does not rebuild the tree. If `semantics` is large on frames where
 nothing was renamed, look for a bound label that changes every frame.
 
+## Slow tasks
+
+Everything on the render worker waits for the task in front of it:
+hover, a press, typing, layout, new content. In development, Gesso
+warns about any render-worker task that takes longer than 50 ms, and
+names what took the time:
+
+```
+Gesso: a render-worker task (message pointer) took 212 ms, over 50 ms. …
+  180 ms  <FlowStepPicture> built or reconciled ×12 (src/Board.tsx:48:9)
+  20 ms  layout phase
+  9 ms  picture of FlowStep
+```
+
+A task is a frame or one message from the page, such as a press or a
+resize. Each line is a cause, the most first, with the time spent in it
+alone: a component that built or reconciled what it renders, a frame
+phase, a font face being parsed, or a picture (a `rasterize` or
+`keepPicture` subtree) being drawn. A component's time does not include
+the components inside it, and a phase's time does not include the
+components it built. A last line names the task itself when code outside
+all of these took the time, such as a handler or a subscription.
+
+The warning goes to the console of the render worker, at most once in
+two seconds, and to the inspector: the devtools panel shows it in its
+console, and `InspectionService.slowTasks` emits each one, for a tool
+that shows them itself.
+
+**Development only.** The JSX development runtime turns the warnings
+on, and a dev server compiles your `.tsx` files against it. A production
+build does not, and it does not carry the code that times tasks: each
+frame and each component reads one empty field and goes on. To watch in
+another build, call `watchSlowTasks(true)`, or give a threshold,
+`watchSlowTasks({ thresholdMs: 100 })`. To watch nothing in development,
+set `globalThis.__GESSO_SLOW_TASKS__ = false` before your first element
+is made.
+
 ## Budgets, rather than watching
 
 A number in a strip needs someone to look at it. A number in a spec
@@ -112,8 +149,9 @@ that a frame with nothing to do is not drawn.
 - **No GPU stage split in the strip.** `FrameMetrics.gpu` splits the
   WebGPU render phase into its stages; the strip shows `render` as one
   band.
-- **No stack sampling.** It tells you which phase, not which function.
-  Use the browser's profiler for that: a render worker is a thread of
+- **No stack sampling.** It tells you which phase, and a slow task
+  which component, not which function. Use the browser's profiler for
+  that: a render worker is a thread of
   its own there, and the panel's **Marks** toggle names each phase in
   the recording.
 - **No history beyond the window.** Nothing is saved, and you cannot

@@ -56,6 +56,8 @@ import {
   DirtyFlags,
   propertyEffects,
   setPerformanceMarks,
+  slowTaskWatching,
+  type SlowTask,
   resolveCursor,
   type UiNode,
   type UiHoldState,
@@ -700,6 +702,8 @@ export class GessoRuntime {
   private animationTimer: ReturnType<typeof setTimeout> | null = null;
   private replicas: readonly PatchSource[] = [];
   private phaseTimings: FramePhaseTimings = emptyPhaseTimings();
+  /** Stops hearing slow tasks; see `publishSlowTask`. */
+  private readonly stopSlowTasks: () => void;
   private started = false;
   /**
    * Whether the engine holds a laid-out tree, so `resize` knows which
@@ -1198,6 +1202,14 @@ export class GessoRuntime {
       this.environmentNotifier.handleNodeRemoved(node);
     });
 
+    // Heard before the tree is built, which in a worker is the `init` message's task and often its slowest.
+    // Added whether or not a watcher is loaded (`watchSlowTasks`): a set's add, which is all a production build pays.
+    const heard = (task: SlowTask): void => this.publishSlowTask(task);
+    slowTaskWatching.listeners.add(heard);
+    this.stopSlowTasks = () => slowTaskWatching.listeners.delete(heard);
+    // A picture in a report is named by the component that rendered it; a node of another runtime on the thread
+    // has no host here and keeps its id.
+    slowTaskWatching.namer = node => this.componentNameOf(node);
     this.buildRoot(options.root);
     this.input = this.createInput();
     this.services.get(InspectionService).attach({
@@ -2851,6 +2863,17 @@ export class GessoRuntime {
         };
   }
 
+  /** The nearest component that rendered the node, or undefined when none here did. */
+  private componentNameOf(node: UiNode): string | undefined {
+    for (let current: UiNode | null = node; current !== null; current = current.parent) {
+      const host = this.resolver.hostFor(current.id);
+      if (host !== undefined) {
+        return getComponentMetadata(host.component).tag;
+      }
+    }
+    return undefined;
+  }
+
   private ownersOf(node: UiNode): UiOwnerReport[] {
     const owners: UiOwnerReport[] = [];
     for (let current: UiNode | null = node; current !== null; current = current.parent) {
@@ -3136,6 +3159,7 @@ export class GessoRuntime {
 
   dispose(): void {
     this.disposed = true;
+    this.stopSlowTasks();
     this.scrollSurfaces.dispose();
     this.motionLifts.dispose();
     this.routerTitle?.unsubscribe();
@@ -4407,6 +4431,7 @@ export class GessoRuntime {
     // driver is empty, an idle app runs no frames for this to be
     // reported on at all.
     this.phaseTimings.ticks = this.timePhase(
+      'ticks',
       () => this.visible && this.animations.isRunning,
       () => this.animations.advance(time)
     );
@@ -4418,6 +4443,7 @@ export class GessoRuntime {
     this.motionLifts.markEnded(this.animations);
 
     this.phaseTimings.patches = this.timePhase(
+      'patches',
       () => this.replicas.some(replica => replica.hasPendingPatches),
       () => {
         for (const replica of this.replicas) {
@@ -4427,6 +4453,7 @@ export class GessoRuntime {
     );
 
     this.phaseTimings.environment = this.timePhase(
+      'environment',
       () => this.graph.hasEnvironmentDirty(),
       () => this.graph.processEnvironmentDirty()
     );
@@ -4454,6 +4481,7 @@ export class GessoRuntime {
     // frame is about to lay out with, so rows a scroll reveals are built,
     // measured and painted on that same frame.
     this.phaseTimings.virtualize = this.timePhase(
+      'virtualize',
       () => this.hasVirtualWindows(),
       () => this.updateVirtualWindows()
     );
@@ -4712,6 +4740,7 @@ export class GessoRuntime {
             const scrolled = this.scheduler.recollect(frame);
             settled.frame = settled.frame.merged(scrolled);
             this.phaseTimings.layout += this.timePhase(
+              'layout',
               () => true,
               () => this.engine.layoutForFrame(scrolled, this.constraints, root)
             );
@@ -4736,6 +4765,7 @@ export class GessoRuntime {
             const scrolled = this.scheduler.recollect(frame);
             settled.frame = settled.frame.merged(scrolled);
             this.phaseTimings.layout += this.timePhase(
+              'layout',
               () => true,
               () => this.engine.layoutForFrame(scrolled, this.constraints, root)
             );
@@ -4757,12 +4787,14 @@ export class GessoRuntime {
         // what it changes for the subtree is worked out first, as the
         // frame does before its own layout.
         this.phaseTimings.environment += this.timePhase(
+          'environment',
           () => this.graph.hasEnvironmentDirty(),
           () => this.graph.processEnvironmentDirty()
         );
         const more = this.scheduler.recollect(frame);
         settled.frame = settled.frame.merged(more);
         this.phaseTimings.layout += this.timePhase(
+          'layout',
           () => true,
           () => this.engine.layoutForFrame(more, this.constraints, root)
         );
@@ -5174,6 +5206,7 @@ export class GessoRuntime {
     const anchor = focused === null ? null : this.engine.scrollAnchor(focused);
     const held = firstPass ? this.heldPoints() : [];
     this.phaseTimings.layout = this.timePhase(
+      'layout',
       () => firstPass,
       () => {
         if (!reuse) {
@@ -5215,6 +5248,7 @@ export class GessoRuntime {
     // on a frame that neither moved nor re-meant anything.
     const rebuildSemantics = frameNeedsSemantics(frame);
     this.phaseTimings.semantics = this.timePhase(
+      'semantics',
       () =>
         rebuildSemantics ||
         (this.semanticsListener !== null && (laidOut || this.focusManager.focusedNode?.id !== this.lastFocusedId)),
@@ -5260,6 +5294,7 @@ export class GessoRuntime {
       moved
     };
     this.phaseTimings.render = this.timePhase(
+      'render',
       () => this.renderer.isReady,
       () =>
         this.renderer.render(root, {
@@ -5673,12 +5708,33 @@ export class GessoRuntime {
    * useful: a frame doing nothing but scrolling should show zeroes
    * everywhere but render.
    */
-  private timePhase(hasWork: () => boolean, run: () => void): number {
+  /**
+   * A render-worker task that ran long (`watchSlowTasks`), for the
+   * inspector: `InspectionService.slowTasks` and the devtools panel. The
+   * console has already said it.
+   */
+  private publishSlowTask(task: SlowTask): void {
+    if (this.disposed) {
+      return;
+    }
+    this.services.get(InspectionService).publishSlowTask(task);
+    this.devtoolsListener?.({ kind: 'slowTask', task });
+  }
+
+  private timePhase(phase: UiFramePhase, hasWork: () => boolean, run: () => void): number {
     if (!hasWork()) {
       return 0;
     }
     const started = now();
-    run();
+    // A span while slow tasks are watched, so a slow frame's report says
+    // which phase took it, less what the components inside it built.
+    const watch = slowTaskWatching.watch;
+    watch?.beginSpan('phase', phase);
+    try {
+      run();
+    } finally {
+      watch?.endSpan();
+    }
     return now() - started;
   }
 

@@ -1,3 +1,4 @@
+import type { SlowTask } from 'gesso-core';
 import type { UiNodeReport } from './NodeReport';
 import type { FrameMetrics } from './GessoRuntime';
 import type { Patch } from '../channel/StorePatch';
@@ -210,6 +211,12 @@ export type DevtoolsEvent =
   | { kind: 'report'; id: string; report: UiNodeReport | null }
   | { kind: 'console'; entry: ConsoleEntry }
   | { kind: 'frame'; metrics: FrameMetrics }
+  /**
+   * A render-worker task that took longer than the slow-task threshold,
+   * and what it spent its time on. Sent while slow tasks are watched,
+   * which is development (`watchSlowTasks`), whether or not frames are.
+   */
+  | { kind: 'slowTask'; task: SlowTask }
   /**
    * One line of a store action log recorded on the thread the ports
    * are on.

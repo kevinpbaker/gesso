@@ -588,6 +588,26 @@ export function mountDevtoolsPanel(
       case 'frame':
         profiler?.report(event.metrics);
         break;
+      case 'slowTask': {
+        // In the console, as a warning from the render worker, whether or not its console is forwarded.
+        const causes = event.task.causes
+          .slice(0, 5)
+          .map(
+            cause =>
+              `${Math.round(cause.selfMs)} ms ${cause.kind} ${cause.name}${cause.count > 1 ? ` ×${cause.count}` : ''}`
+          );
+        consoleEntries.push({
+          thread: 'render',
+          level: 'warn',
+          args: [`Slow task (${event.task.label}): ${Math.round(event.task.durationMs)} ms. ${causes.join(' · ')}`],
+          at: Date.now()
+        });
+        if (consoleEntries.length > consoleLimit) {
+          consoleEntries.splice(0, consoleEntries.length - consoleLimit);
+        }
+        renderConsole();
+        break;
+      }
     }
   };
 
