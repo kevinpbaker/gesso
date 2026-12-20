@@ -230,6 +230,42 @@ describe('a node lifted to the page', () => {
       expect(filled(panelPicture, '#abcdef')).toBe(true);
     });
 
+    it('sends one lifted inside that one from its picture walk, moved with both, and leaves it out of both pictures', () => {
+      const outer = renderer.takeSurfaceUpdate!(engine)!.lifts!.find(each => each.within === undefined)!;
+      const dot = graph.createNode('dot', UiNodeType.Box);
+      dot.setProperty('width', 8);
+      dot.setProperty('height', 6);
+      dot.setProperty('backgroundColor', '#fedcba');
+      graph.appendChild(label, dot);
+      engine.layout(root, constraints);
+      setMotionLift(label, SLIDE, panel);
+      setMotionLift(dot, LIFT, label);
+      pictures.length = 0;
+      main.calls.length = 0;
+      frame();
+      const update = renderer.takeSurfaceUpdate!(engine)!;
+      const middle = update.lifts!.find(each => each.within === outer.id)!;
+      const inner = update.lifts!.find(each => each.within === middle.id)!;
+      // Where it is with the panel and the label at rest.
+      expect(inner).toMatchObject({
+        base: { a: 1, d: 1, e: 0, f: 0 },
+        box: { x: 50, y: 40, width: 8, height: 6 },
+        opacity: 1,
+        motion: LIFT,
+        color: '#fedcba'
+      });
+      expect(update.liftOrder).toEqual([outer.id, middle.id, inner.id]);
+      expect(renderer.takeLiftRefusals()).toEqual({});
+      expect(filled(main, '#fedcba')).toBe(false);
+      expect(pictures.some(each => filled(each, '#fedcba'))).toBe(false);
+      expect(
+        filled(
+          pictures.find(each => filled(each, '#abcdef'))!,
+          '#123456'
+        )
+      ).toBe(false);
+    });
+
     it('draws that one on the canvas where the panel is drawn there', () => {
       renderer.takeSurfaceUpdate!(engine);
       setMotionLift(panel, null);

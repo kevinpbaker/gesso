@@ -9,6 +9,7 @@ import {
   exactClip,
   liftGroups,
   liftMatrix,
+  placeWithin,
   wholePixelSpot
 } from './LiftCanvas';
 
@@ -99,6 +100,66 @@ describe('a lift on the page', () => {
     expect(a * pivot.x + c * pivot.y + e).toBeCloseTo(pivot.x);
     expect(b * pivot.x + d * pivot.y + f).toBeCloseTo(pivot.y);
     expect([a, d]).toEqual([0.5, 0.5]);
+  });
+
+  it('carries what lies inside one lying inside it, with both, and cuts it by the clips each lies under', () => {
+    const still = { opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0, moving: false };
+    const square = (x: number) => ({
+      x,
+      y: 0,
+      width: 10,
+      height: 10,
+      radius: [0, 0, 0, 0] as [number, number, number, number]
+    });
+    const lift = (id: string, within?: string, clip?: number): SurfaceLiftUpdate => ({
+      ...update({ pivotX: 0, pivotY: 0, layers: [] }),
+      id,
+      base: { a: 1, d: 1, e: 5, f: 5 },
+      ...(within === undefined ? {} : { within }),
+      ...(clip === undefined ? {} : { clipsWithin: [square(clip)] })
+    });
+    const lifts = new Map(
+      [lift('dialog'), lift('card', 'dialog', 1), lift('dot', 'card', 2)].map(each => [each.id, each])
+    );
+    const poses = new Map([
+      ['dialog', { ...still, x: 10 }],
+      ['card', { ...still, y: 7 }],
+      ['dot', { ...still, x: 100 }]
+    ]);
+    const placed = placeWithin(
+      lifts.get('dot')!,
+      id => lifts.get(id),
+      each => poses.get(each.id)!,
+      move(3, 4)
+    )!;
+    // Moved by the card, then by the dialog the card moves with; its own motion is its own matrix's.
+    expect(placed.place).toEqual(move(13, 11));
+    expect(placed.clips).toEqual([
+      // The clip around the card in the dialog moves with the dialog; the one around it in the card, with both.
+      { clip: square(1), place: move(13, 4) },
+      { clip: square(2), place: move(13, 11) }
+    ]);
+    expect(
+      placeWithin(
+        lifts.get('dialog')!,
+        id => lifts.get(id),
+        each => poses.get(each.id)!,
+        move(3, 4)
+      )
+    ).toEqual({
+      place: move(3, 4),
+      clips: []
+    });
+    // One whose outer the page does not have is not drawn.
+    lifts.delete('dialog');
+    expect(
+      placeWithin(
+        lifts.get('dot')!,
+        id => lifts.get(id),
+        each => poses.get(each.id)!,
+        move(3, 4)
+      )
+    ).toBeNull();
   });
 
   it('shows its landing picture only once its motion has ended where it rests', () => {
@@ -206,6 +267,17 @@ describe('a lift on the page', () => {
         updates.map(() => still)
       ).every(group => group.alpha === null)
     ).toBe(true);
+    // One inside one inside it is in its group too, and the one between them groups again inside it.
+    const deep = [lift('dialog'), lift('card', 'dialog'), lift('dot', 'card'), lift('badge', 'dialog'), lift('toast')];
+    const deepFading = [{ ...still, opacity: 0.4 }, { ...still, opacity: 0.5 }, still, still, still];
+    expect(liftGroups(deep, deepFading)).toEqual([
+      { from: 0, to: 4, alpha: 0.4 },
+      { from: 4, to: 5, alpha: null }
+    ]);
+    expect(liftGroups(deep, deepFading, 1, 4)).toEqual([
+      { from: 1, to: 3, alpha: 0.5 },
+      { from: 3, to: 4, alpha: null }
+    ]);
     // Faded by what it lies in (its base opacity) as well.
     expect(liftGroups([{ ...lift('dialog'), opacity: 0.5 }, lift('card', 'dialog')], [still, still])).toEqual([
       { from: 0, to: 2, alpha: 0.5 }

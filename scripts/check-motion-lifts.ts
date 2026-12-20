@@ -17,7 +17,8 @@
  * `Presence` pushes, a card in each fading in as it comes: a lift inside
  * a lift. Beside the device, each push brings in a card under a mirror, a
  * card under a rounded clip that is turned, and a card inside one that
- * fades and turns as it comes in; under it, in the stage's content, a card
+ * fades and turns as it comes in, with a dot moving in inside the card;
+ * under it, in the stage's content, a card
  * in a \`surfaceLive\` subtree. It runs twice, on a stage the page scrolls, as
  * Play's is, and on one the worker draws, which it draws through a
  * scroll layer once it has scrolled a few frames. Each press of "Push"

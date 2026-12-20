@@ -4492,7 +4492,8 @@ export class Canvas2DRenderer implements UiRenderer {
   ): boolean {
     const dpr = this.surface.dpr;
     const turned = turnedMatrix(m);
-    if (turned && holdsNestedLifts(node)) {
+    // One that holds others is moved with them only unfaded by what it lies in (\`liftToPage\`), inside another too.
+    if (holdsNestedLifts(node) && (turned || opacity !== 1)) {
       return this.refuseLift(node, 'nested');
     }
     // On whole device pixels: the picture's grid is the screen's, so at rest it is drawn one pixel to one. Under a
@@ -4567,20 +4568,20 @@ export class Canvas2DRenderer implements UiRenderer {
         sent.turned !== turned ||
         sent.color !== undefined)
     ) {
-      // The nodes lifted inside it are met in this walk, where it is at rest: each is sent from there.
-      nesting =
-        within === null && holdsNestedLifts(node)
-          ? {
-              offsetX: Math.floor(m.e) + left - m.e,
-              offsetY: Math.floor(m.f) + top - m.f,
-              clips: [],
-              groups: this.groupDepth,
-              // The picture walk's own (\`keptPainter\`).
-              layers: this.layerDepth + 1,
-              found: [],
-              refused: false
-            }
-          : null;
+      // The nodes lifted inside it are met in this walk, where it is at rest: each is sent from there. Inside another
+      // lift too, sent from that one's walk: each is sent from here in turn, moved with both.
+      nesting = holdsNestedLifts(node)
+        ? {
+            offsetX: Math.floor(m.e) + left - m.e,
+            offsetY: Math.floor(m.f) + top - m.f,
+            clips: [],
+            groups: this.groupDepth,
+            // The picture walk's own (\`keptPainter\`).
+            layers: this.layerDepth + 1,
+            found: [],
+            refused: false
+          }
+        : null;
       this.nesting = nesting;
       let drawn: ImageBitmap | null;
       try {
@@ -4708,7 +4709,7 @@ export class Canvas2DRenderer implements UiRenderer {
       restKey: landing !== undefined || keepsLanding ? restKey : undefined,
       nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : [])
     });
-    return within !== null || this.sendNested(node, id, m, camera, clips, context);
+    return this.sendNested(node, id, m, camera, clips, context);
   }
 
   /**

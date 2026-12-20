@@ -119,7 +119,8 @@ function more(shown: number): UiChild[] {
         modifiers={[comeIn(fade, slideFrom('right', 140))]}
       />
     </box>,
-    // Fading and turning as it comes in, with a card sliding in inside it: the page fades the two as one.
+    // Fading and turning as it comes in, with a card sliding in inside it, and a dot rising in inside that: the page
+    // moves each with the ones it lies in, and fades the three as one.
     <box
       key={`nested${shown}`}
       position="absolute"
@@ -134,10 +135,18 @@ function more(shown: number): UiChild[] {
       <box
         width={120}
         height={60}
+        padding={12}
         borderRadius={10}
         backgroundColor="#ffffff"
-        modifiers={[comeIn(slideFrom('left', 40))]}
-      />
+        modifiers={[comeIn(slideFrom('left', 40))]}>
+        <box
+          width={36}
+          height={36}
+          borderRadius={18}
+          backgroundColor="#2a7a5a"
+          modifiers={[comeIn(fade, slideUp(20))]}
+        />
+      </box>
     </box>
   ];
 }

@@ -74,8 +74,12 @@ export class LiftCanvas {
   private shown = false;
   /** Where a lift under rounded clips is drawn before it is copied; see \`drawRounded\`. */
   private rounding: CanvasRenderingContext2D | null = null;
-  /** Where a faded lift and the lifts inside it are drawn together before they are faded; see \`draw\`. */
-  private grouping: CanvasRenderingContext2D | null = null;
+  /**
+   * Where a faded lift and the lifts inside it are drawn together before
+   * they are faded, one for each depth of such lifts inside each other;
+   * see \`drawGroups\`.
+   */
+  private readonly grouping: (CanvasRenderingContext2D | null)[] = [];
 
   constructor(
     host: HTMLElement,
@@ -257,46 +261,72 @@ export class LiftCanvas {
     for (const pose of poses) {
       moving ||= pose.moving;
     }
-    const updates = drawn.map(lift => lift.update);
-    for (const { from, to, alpha } of liftGroups(updates, poses)) {
-      if (alpha === null) {
-        this.drawOne(ctx, drawn[from]!, poses[from]!, wall, dpr, width, height, null);
-        continue;
-      }
-      // A faded lift that holds others: drawn with them as one, then faded, as the worker fades a node and its
-      // subtree as one picture (\`opacityNeedsLayer\` in gesso-core). Faded each on its own, the one holding them
-      // would show through them.
-      const group = alpha > 0 ? this.groupCanvas(width, height) : null;
-      if (group === null) {
-        continue;
-      }
-      group.setTransform(1, 0, 0, 1, 0, 0);
-      group.clearRect(0, 0, width, height);
-      let any = false;
-      for (let at = from; at < to; at++) {
-        any = this.drawOne(group, drawn[at]!, poses[at]!, wall, dpr, width, height, at === from ? 1 : null) || any;
-      }
-      if (any) {
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = Math.min(1, alpha);
-        ctx.drawImage(group.canvas, 0, 0);
-        ctx.restore();
-      }
-    }
+    this.drawGroups(ctx, drawn, poses, 0, drawn.length, 0, wall, dpr, width, height);
     ctx.globalAlpha = 1;
     return moving;
   }
 
-  /** The canvas a faded lift and the lifts inside it are drawn on together, before it is faded (\`draw\`). */
-  private groupCanvas(width: number, height: number): CanvasRenderingContext2D | null {
-    if (this.grouping === null || this.grouping.canvas.width !== width || this.grouping.canvas.height !== height) {
+  /**
+   * Draws the lifts from \`from\` up to \`to\` on \`target\`, each faded one
+   * that holds others with them as one (\`liftGroups\`); whether anything
+   * was drawn. \`depth\` is how many such groups they are drawn inside.
+   */
+  private drawGroups(
+    target: CanvasRenderingContext2D,
+    drawn: readonly PageLift[],
+    poses: readonly LiftPose[],
+    from: number,
+    to: number,
+    depth: number,
+    wall: number,
+    dpr: number,
+    width: number,
+    height: number
+  ): boolean {
+    let any = false;
+    const updates = drawn.map(lift => lift.update);
+    for (const group of liftGroups(updates, poses, from, to)) {
+      if (group.alpha === null) {
+        any = this.drawOne(target, drawn[group.from]!, poses[group.from]!, wall, dpr, width, height, null) || any;
+        continue;
+      }
+      // A faded lift that holds others: drawn with them as one, then faded, as the worker fades a node and its
+      // subtree as one picture (\`opacityNeedsLayer\` in gesso-core). Faded each on its own, the one holding them
+      // would show through them. One inside it that fades and holds others is a group again, inside this one.
+      const canvas = group.alpha > 0 ? this.groupCanvas(depth, width, height) : null;
+      if (canvas === null) {
+        continue;
+      }
+      canvas.setTransform(1, 0, 0, 1, 0, 0);
+      canvas.clearRect(0, 0, width, height);
+      let inside = this.drawOne(canvas, drawn[group.from]!, poses[group.from]!, wall, dpr, width, height, 1);
+      inside =
+        this.drawGroups(canvas, drawn, poses, group.from + 1, group.to, depth + 1, wall, dpr, width, height) || inside;
+      if (inside) {
+        target.save();
+        target.setTransform(1, 0, 0, 1, 0, 0);
+        target.globalAlpha = Math.min(1, group.alpha);
+        target.drawImage(canvas.canvas, 0, 0);
+        target.restore();
+        any = true;
+      }
+    }
+    return any;
+  }
+
+  /**
+   * The canvas the lifts of a group are drawn on together, before they are
+   * faded (\`drawGroups\`), one for each depth of groups inside groups.
+   */
+  private groupCanvas(depth: number, width: number, height: number): CanvasRenderingContext2D | null {
+    const group = this.grouping[depth] ?? null;
+    if (group === null || group.canvas.width !== width || group.canvas.height !== height) {
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
-      this.grouping = canvas.getContext('2d');
+      this.grouping[depth] = canvas.getContext('2d');
     }
-    return this.grouping;
+    return this.grouping[depth] ?? null;
   }
 
   /**
@@ -324,11 +354,6 @@ export class LiftCanvas {
     if (!(opacity > 0) || (bitmap === null && ops === null && update.color === undefined)) {
       return false;
     }
-    // Inside another lift: moved as that one is moved now, from where both rest.
-    const outer = update.within === undefined ? null : (this.lifts.get(update.within) ?? null);
-    if (update.within !== undefined && outer === null) {
-      return false;
-    }
     const page0: Matrix =
       surface === null
         ? [1, 0, 0, 1, 0, 0]
@@ -340,7 +365,17 @@ export class LiftCanvas {
             Math.round((surface.box.x + surface.x) * dpr) / dpr,
             Math.round((surface.box.y + surface.y) * dpr) / dpr
           ];
-    const place = outer === null ? page0 : times(page0, carried(outer.update, composeLift(outer.update.motion, wall)));
+    // Inside other lifts: moved as each is moved now, from where all rest.
+    const placed = placeWithin(
+      update,
+      id => this.lifts.get(id)?.update,
+      each => composeLift(each.motion, wall),
+      page0
+    );
+    if (placed === null) {
+      return false;
+    }
+    const { place } = placed;
     // In device pixels, on whole ones: the worker clips to its boxes snapped to the pixel grid, and a clip a
     // fraction off it softened an edge pixel the worker draws hard, which moved when the lift landed. One put
     // askew, by a turn of its own or of the lift it moves inside, is cut along its own edges (\`DeviceClips\`).
@@ -357,9 +392,8 @@ export class LiftCanvas {
     for (const clip of update.clips ?? []) {
       clips.add(clip, inside);
     }
-    const carriedInside = times(page, place);
-    for (const clip of update.clipsWithin ?? []) {
-      clips.add(clip, carriedInside);
+    for (const { clip, place: carriedWith } of placed.clips) {
+      clips.add(clip, times(page, carriedWith));
     }
     if (update.landingTile !== undefined && lift.landing !== null && surface !== null && atRest(pose)) {
       // Landed among its surface's tiles: the surface's frame shows it there (\`landings\`).
@@ -372,8 +406,9 @@ export class LiftCanvas {
     if (ops !== null && surface !== null) {
       const listed = times(device, inverse(baseMatrix(update)));
       if (opacity < 1) {
-        // Faded as one: the calls set their own opacity.
-        const faded = this.groupCanvas(width, height);
+        // Faded as one: the calls set their own opacity. On the first group's canvas, which no group is using: a
+        // lift drawn from a list is never in one (\`SurfaceLiftUpdate.list\`).
+        const faded = this.groupCanvas(0, width, height);
         if (faded === null) {
           return false;
         }
@@ -537,6 +572,46 @@ export function carried(update: SurfaceLiftUpdate, pose: LiftPose): Matrix {
   return times(liftMatrix(update, pose), inverse(baseMatrix(update)));
 }
 
+/**
+ * Where a lift inside others (\`within\`) is moved now, as a map from CSS
+ * pixels with all of them at rest to CSS pixels now, after \`page\`: each
+ * it lies in carries it, the outermost last. And the clips each of them
+ * lies under inside the next (\`clipsWithin\`), each with the map of the one
+ * it is carried with, outermost first. Null where the page has not one of
+ * them (\`outer\`).
+ */
+export function placeWithin(
+  update: SurfaceLiftUpdate,
+  outer: (id: string) => SurfaceLiftUpdate | undefined,
+  pose: (update: SurfaceLiftUpdate) => LiftPose,
+  page: Matrix
+): {
+  readonly place: Matrix;
+  readonly clips: readonly { readonly clip: SurfaceClip; readonly place: Matrix }[];
+} | null {
+  const chain = [update];
+  for (let at = update; at.within !== undefined;) {
+    const next = outer(at.within);
+    if (next === undefined || chain.includes(next)) {
+      return null;
+    }
+    chain.push(next);
+    at = next;
+  }
+  let place = page;
+  const clips: { clip: SurfaceClip; place: Matrix }[] = [];
+  for (let at = chain.length - 1; at >= 0; at--) {
+    const each = chain[at]!;
+    for (const clip of each.clipsWithin ?? []) {
+      clips.push({ clip, place });
+    }
+    if (at > 0) {
+      place = times(place, carried(each, pose(each)));
+    }
+  }
+  return { place, clips };
+}
+
 function inverse([a, b, c, d, e, f]: Matrix): Matrix {
   const det = a * d - b * c;
   return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
@@ -583,20 +658,24 @@ function clipAskew(ctx: CanvasRenderingContext2D, askew: DeviceClips['askew']): 
 }
 
 /**
- * The lifts as they are drawn, in order: alone (\`alpha\` null), or, from
- * \`from\` up to \`to\`, a faded lift and the lifts that move inside it
- * (\`within\`), which come next in the order, drawn as one and faded by
- * \`alpha\`, its opacity.
+ * The lifts from \`start\` up to \`end\` as they are drawn, in order: alone
+ * (\`alpha\` null), or, from \`from\` up to \`to\`, a faded lift and the
+ * lifts that move inside it (\`within\`), or inside one inside it, which
+ * come next in the order, drawn as one and faded by \`alpha\`, its opacity.
  */
 export function liftGroups(
   updates: readonly SurfaceLiftUpdate[],
-  poses: readonly LiftPose[]
+  poses: readonly LiftPose[],
+  start = 0,
+  end = updates.length
 ): { readonly from: number; readonly to: number; readonly alpha: number | null }[] {
   const groups: { from: number; to: number; alpha: number | null }[] = [];
-  for (let from = 0; from < updates.length;) {
+  for (let from = start; from < end;) {
     const outer = updates[from]!;
+    const inside = new Set([outer.id]);
     let to = from + 1;
-    while (to < updates.length && updates[to]!.within === outer.id) {
+    while (to < end && updates[to]!.within !== undefined && inside.has(updates[to]!.within!)) {
+      inside.add(updates[to]!.id);
       to++;
     }
     const alpha = outer.opacity * poses[from]!.opacity;
