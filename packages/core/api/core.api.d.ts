@@ -3964,6 +3964,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private turnedClips;
   private nesting;
   private readonly restClips;
+  canvasDrawn: boolean;
   private readonly contentRestClips;
   private contentUnseen;
   private pageLiftOrder;
@@ -10823,6 +10824,7 @@ interface UiRenderer {
   surfaceMoving?(id: string, moving: boolean): void;
   surfaceReset?(): void;
   takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;
+  readonly canvasDrawn?: boolean;
   dispose(): void;
 }
 interface DamageRect {

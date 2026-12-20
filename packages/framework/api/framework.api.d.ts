@@ -4077,7 +4077,7 @@ declare class GessoRuntime {
   onIslands(listener: ((update: IslandUpdate) => void) | null): void;
   onSurfaces(listener: ((update: SurfaceRuntimeUpdate) => void) | null): void;
   private surfaceListener;
-  onPresent(listener: ((update: SurfaceRuntimeUpdate | null) => void) | null): void;
+  onPresent(listener: ((update: SurfaceRuntimeUpdate | null, canvasDrawn: boolean) => void) | null): void;
   private presentListener;
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
