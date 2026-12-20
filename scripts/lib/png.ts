@@ -1,5 +1,6 @@
 /**
- * Just enough PNG decoding to read a browser's screenshot.
+ * Just enough PNG decoding to read a browser's screenshot, and encoding
+ * to keep one (\`encodePng\`).
  *
  * The Chrome scripts never decode a PNG in Node: they hand the bytes back
  * to the page, which has `createImageBitmap`. That does not work here.
@@ -9,7 +10,7 @@
  * RGBA, so that is all this reads, and it says so when it meets
  * anything else rather than returning wrong pixels.
  */
-import { inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 export interface Pixels {
   readonly width: number;
@@ -139,4 +140,33 @@ export function paintedFraction(pixels: Pixels, region: Region): number {
     }
   }
   return painted / ((x1 - x0) * (y1 - y0));
+}
+
+/** \`pixels\` as an 8-bit RGBA PNG, unfiltered: for a check to keep the frames it judged. */
+export function encodePng(pixels: Pixels): Uint8Array {
+  const { width, height, data } = pixels;
+  const rows = new Uint8Array((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    rows.set(data.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
+  }
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header.set([8, 6, 0, 0, 0], 8);
+  const chunk = (type: string, body: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(body.length + 12);
+    const at = new DataView(out.buffer);
+    at.setUint32(0, body.length);
+    out.set(Buffer.from(type, 'latin1'), 4);
+    out.set(body, 8);
+    at.setUint32(body.length + 8, crc32(out.subarray(4, body.length + 8)));
+    return out;
+  };
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', new Uint8Array(0))
+  ]);
 }

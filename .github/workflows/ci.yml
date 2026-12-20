@@ -343,6 +343,19 @@ jobs:
         env:
           CHROME_BIN: google-chrome
           LIFT_CHECK_HEADLESS: '1'
+          LIFT_CHECK_KEEP_FAILED: ${{ runner.temp }}/lift-frames
+
+      # The frames of each push that failed: this runner draws every canvas
+      # on the processor, which no machine at hand does, and a failure here
+      # may show nowhere else.
+      - name: Upload the frames of a failed push
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-lift-frames
+          path: ${{ runner.temp }}/lift-frames
+          if-no-files-found: ignore
+          retention-days: 7
 
   islands:
     name: native fields over the canvas are what a password manager reads

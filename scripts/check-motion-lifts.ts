@@ -46,16 +46,17 @@
  *   pnpm check:motion-lifts
  *   LIFT_CHECK_HEADLESS=1 pnpm check:motion-lifts
  *   LIFT_CHECK_KEEP=/some/folder pnpm check:motion-lifts   (each frame it read, as raw RGBA)
+ *   LIFT_CHECK_KEEP_FAILED=/some/folder pnpm check:motion-lifts   (only a failed push's frames, as PNG; CI uploads them)
  *   LIFT_CHECK_STAGES=page,worker-kept pnpm check:motion-lifts   (only those stages)
  *   CHROME_BIN=/path/to/chrome pnpm check:motion-lifts
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { DevTools, findChrome, openPage, waitFor } from './lib/devtools.ts';
-import { decodePng, type Pixels } from './lib/png.ts';
+import { decodePng, encodePng, type Pixels } from './lib/png.ts';
 import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './lift-probe/timing.ts';
 
 const ROOT = 'scripts/lift-probe';
@@ -289,6 +290,7 @@ async function checkStage(
         writeFileSync(join(keep, `${stage}-push${push}-${name}.rgba`), pixels.data);
       }
     }
+    const failedBefore = failures.length;
 
     const moved = apart(early, later, box);
     const handed = apart(played, landed, box);
@@ -326,6 +328,14 @@ async function checkStage(
     }
     if (rested.max > MAX_REST_DIFFERENCE) {
       failures.push(`${stage} stage, push ${push}: the resting frame is ${describe(rested)} from one drawn fresh`);
+    }
+    // A runner's frames, for a failure that shows nowhere else (CI uploads the folder).
+    const keepFailed = process.env.LIFT_CHECK_KEEP_FAILED;
+    if (keepFailed !== undefined && failures.length > failedBefore) {
+      mkdirSync(keepFailed, { recursive: true });
+      for (const [name, pixels] of Object.entries({ early, later, played, landed, fresh })) {
+        writeFileSync(join(keepFailed, `${stage}-push${push}-${name}.png`), encodePng(pixels));
+      }
     }
   }
 }
