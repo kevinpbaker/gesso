@@ -218,6 +218,24 @@ export class PanResampler {
     return varT === 0 ? null : { x: covX / varT, y: covY / varT };
   }
 
+  /**
+   * The camera moved by less than the last `take` gave: `dx`, `dy` of it
+   * was held at an edge of its bounds. What of that was a prediction past
+   * the input's newest point is dropped, so easing back from it once the
+   * input stops does not move the camera off the edge: a pan into the end
+   * of a list bounced back by as much as the lead had run past the stop.
+   * Held input the person did make stays held, as a page's scroll box
+   * holds it.
+   */
+  held(dx: number, dy: number): void {
+    const last = this.path[this.path.length - 1];
+    if (last === undefined) {
+      return;
+    }
+    this.shownX -= heldPast(this.shownX - last.x, dx);
+    this.shownY -= heldPast(this.shownY - last.y, dy);
+  }
+
   /** All that is not shown yet, at once: for a camera something else is about to move (a zoom, a jump). */
   flush(): { dx: number; dy: number } {
     this.settling = false;
@@ -240,6 +258,14 @@ export class PanResampler {
     this.shownX = 0;
     this.shownY = 0;
   }
+}
+
+/** Of a shown point `past` beyond the input, what a hold of `held` the same way took of it: no more than either. */
+function heldPast(past: number, held: number): number {
+  if (past === 0 || Math.sign(past) !== Math.sign(held)) {
+    return 0;
+  }
+  return Math.sign(past) * Math.min(Math.abs(past), Math.abs(held));
 }
 
 interface PanSample {

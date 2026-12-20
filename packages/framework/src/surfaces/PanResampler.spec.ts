@@ -144,4 +144,52 @@ describe('PanResampler', () => {
     expect(first).toBeLessThan(3);
     expect(first + resampler.take(600).dx).toBe(3);
   });
+
+  it('does not ease back off an edge that held what it predicted past a stop', () => {
+    // A camera that stops at an edge at 100, panned into it at 1.2 px/ms and stopped dead past it: the
+    // prediction runs past the input's end, the edge holds it, and easing back must not move off the edge.
+    const resampler = new PanResampler();
+    const EDGE = 100;
+    const FRAME = 1000 / 120;
+    let camera = 0;
+    let atEdge = Infinity;
+    let nextEvent = 0.4;
+    let lastEvent = 0;
+    for (let frame = FRAME; frame < 1000; frame += FRAME) {
+      while (nextEvent <= frame && nextEvent < 200) {
+        resampler.push(nextEvent, 1.2 * (nextEvent - lastEvent), 0);
+        lastEvent = nextEvent;
+        nextEvent += 1000 / 125;
+      }
+      const { dx } = resampler.take(frame);
+      const moved = Math.min(EDGE, camera + dx) - camera;
+      camera += moved;
+      resampler.held(dx - moved, 0);
+      if (camera === EDGE) {
+        atEdge = Math.min(atEdge, frame);
+      }
+      if (frame > atEdge) {
+        expect(camera).toBe(EDGE);
+      }
+    }
+    expect(atEdge).toBeLessThan(200);
+    expect(resampler.pending).toBe(false);
+  });
+
+  it('still eases back what it showed past a stop short of the edge', () => {
+    // The input ends 2 px before the edge; the prediction ran past it, so only the part the edge held is dropped.
+    const resampler = new PanResampler();
+    resampler.push(0, 10, 0);
+    resampler.push(8, 10, 0);
+    resampler.push(16, 10, 0);
+    const EDGE = 32;
+    let camera = 0;
+    for (let frame = 16; frame < 400; frame += 1000 / 120) {
+      const { dx } = resampler.take(frame);
+      const moved = Math.min(EDGE, camera + dx) - camera;
+      camera += moved;
+      resampler.held(dx - moved, 0);
+    }
+    expect(camera).toBeCloseTo(30, 6);
+  });
 });

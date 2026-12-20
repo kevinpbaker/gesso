@@ -625,6 +625,8 @@ export class SurfaceHost {
     const camera = surface.camera;
     const pan = panOnAxis(surface.options, dx, dy);
     const next = limitCamera({ ...camera, x: camera.x + pan.dx, y: camera.y + pan.dy }, surface.box, surface.options);
+    // What the axis and bounds held: a prediction run past them is not eased back off the edge.
+    surface.pan.held(dx - (next.x - camera.x), dy - (next.y - camera.y));
     if (next.x === camera.x && next.y === camera.y) {
       return;
     }

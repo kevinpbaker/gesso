@@ -569,4 +569,32 @@ describe('SurfaceHost bounded scroll', () => {
     runFrames(600);
     expect(camera().y).toBeCloseTo(-100, 6);
   });
+
+  it('does not bounce off an end a trackpad scrolled into and stopped past', () => {
+    // From 100 short of each end, 1.25 px/ms into it for 300 ms, stopped dead: what the frames read on
+    // past the stop is held by the end, and nothing of it is eased back.
+    for (const [start, end, deltaY] of [
+      [-1300, -1400, 10],
+      [-100, 0, -10]
+    ] as const) {
+      host.command({ kind: 'set', id: 'list', camera: { x: 0, y: start, scale: 1 } });
+      const base = start === -1300 ? 0 : 5000;
+      let nextEvent = base;
+      let reached = false;
+      for (let time = base; time < base + 1000; time += 1000 / 120) {
+        while (nextEvent <= time && nextEvent < base + 300) {
+          wheel(nextEvent, deltaY);
+          nextEvent += 8;
+        }
+        for (const run of frames.splice(0)) {
+          run(time);
+        }
+        if (reached) {
+          expect(camera().y).toBe(end);
+        }
+        reached = camera().y === end;
+      }
+      expect(reached).toBe(true);
+    }
+  });
 });
