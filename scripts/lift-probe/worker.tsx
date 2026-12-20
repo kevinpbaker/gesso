@@ -1,4 +1,14 @@
-import { fade, motion, percent, slideUp, transform, type UiChild } from 'gesso-core';
+import {
+  fade,
+  motion,
+  percent,
+  rotateFrom,
+  slideFrom,
+  slideUp,
+  transform,
+  type MotionState,
+  type UiChild
+} from 'gesso-core';
 import {
   computed,
   InspectionService,
@@ -48,6 +58,89 @@ function stall(): void {
 
 /** The turned tag, in CSS pixels; \`check-motion-lifts\` reads the screen around it. */
 const TAG = { left: 24, top: 150, width: 120, height: 70, rotation: 0.3 } as const;
+/** Beside the device, on the right, each in again at each push: a lift under a mirror, in CSS pixels. */
+const MIRROR = { left: 1000, top: 110, width: 220, height: 90 } as const;
+/** A lift under a clip a turn puts askew: a rounded box turned, cutting what slides in from its right. */
+const TURNED_CLIP = { left: 1010, top: 270, width: 200, height: 110, rotation: 0.25 } as const;
+/** A lift inside one that fades and turns as it comes in. */
+const NESTED = { left: 1010, top: 470, width: 200, height: 130 } as const;
+/** Under the device, in the stage's content: a lift in a \`surfaceLive\` subtree, on the stage the page scrolls. */
+const LIVE = { width: 300, height: 110, gap: 40 } as const;
+
+/** One push's motion, as the device's card has it. */
+const comeIn = (...from: MotionState[]) => motion({ initial: from, duration: PUSH_MS, easing: 'linear' });
+
+/**
+ * The four kinds of motion the worker once kept to itself, each played by
+ * the page now (\`check-motion-lifts\` reads each).
+ */
+function more(shown: number): UiChild[] {
+  return [
+    // Mirrored by its holder: its picture is drawn unmirrored and the page mirrors it.
+    <box
+      key="mirror"
+      position="absolute"
+      left={MIRROR.left}
+      top={MIRROR.top}
+      width={MIRROR.width}
+      height={MIRROR.height}
+      transform={transform({ x: MIRROR.width / 2, y: MIRROR.height / 2, scaleX: -1 })}>
+      <row
+        key={`mirror${shown}`}
+        width={percent(100)}
+        height={percent(100)}
+        padding={12}
+        gap={12}
+        borderRadius={14}
+        backgroundColor="#2f8f5b"
+        modifiers={[comeIn(fade, slideUp(30))]}>
+        <box width={60} height={66} borderRadius={8} backgroundColor="#f4d35e" />
+        <text text="Mirrored" color="#ffffff" />
+      </row>
+    </box>,
+    // Cut by a rounded clip that is turned: the page cuts it along the clip's own edges.
+    <box
+      key="turnedClip"
+      position="absolute"
+      left={TURNED_CLIP.left}
+      top={TURNED_CLIP.top}
+      width={TURNED_CLIP.width}
+      height={TURNED_CLIP.height}
+      overflow="hidden"
+      borderRadius={18}
+      backgroundColor="#e8e2d6"
+      transform={transform({ x: TURNED_CLIP.width / 2, y: TURNED_CLIP.height / 2, rotation: TURNED_CLIP.rotation })}>
+      <box
+        key={`turnedClip${shown}`}
+        width={TURNED_CLIP.width}
+        height={TURNED_CLIP.height}
+        borderRadius={18}
+        backgroundColor="#3a8f8a"
+        modifiers={[comeIn(fade, slideFrom('right', 140))]}
+      />
+    </box>,
+    // Fading and turning as it comes in, with a card sliding in inside it: the page fades the two as one.
+    <box
+      key={`nested${shown}`}
+      position="absolute"
+      left={NESTED.left}
+      top={NESTED.top}
+      width={NESTED.width}
+      height={NESTED.height}
+      padding={16}
+      borderRadius={16}
+      backgroundColor="#b3562f"
+      modifiers={[comeIn(fade, rotateFrom(0.35))]}>
+      <box
+        width={120}
+        height={60}
+        borderRadius={10}
+        backgroundColor="#ffffff"
+        modifiers={[comeIn(slideFrom('left', 40))]}
+      />
+    </box>
+  ];
+}
 
 function screen(index: number): UiChild {
   const ground = index === 0 ? '#2f6fb3' : '#b3562f';
@@ -124,6 +217,23 @@ function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
               </Presence>
             </box>
           </box>
+          {/* Painted in its own lists on the page's stage, which the frame passes over but for the way to its lift. */}
+          <box surfaceLive width={LIVE.width} height={LIVE.height} marginTop={LIVE.gap} flexShrink={0}>
+            {computed(() => [
+              <row
+                key={`live${shown.value}`}
+                width={percent(100)}
+                height={percent(100)}
+                padding={14}
+                gap={14}
+                borderRadius={14}
+                backgroundColor="#1d1d1d"
+                modifiers={[comeIn(fade, slideUp(30))]}>
+                <box width={80} height={82} borderRadius={10} backgroundColor="#7a3fb3" />
+                <text text="Live" color="#ffffff" />
+              </row>
+            ])}
+          </box>
         </column>
       </scrollview>
       <box
@@ -166,6 +276,7 @@ function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
           />
         ])}
       </box>
+      {computed(() => more(shown.value))}
     </box>
   );
 }

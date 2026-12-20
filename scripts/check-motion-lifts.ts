@@ -15,7 +15,10 @@
  * `scripts/lift-probe/` is Mockz's Play stage cut down: a stage holding
  * a device at a fractional scale, rounded and clipped, whose screens a
  * `Presence` pushes, a card in each fading in as it comes: a lift inside
- * a lift. It runs twice, on a stage the page scrolls, as
+ * a lift. Beside the device, each push brings in a card under a mirror, a
+ * card under a rounded clip that is turned, and a card inside one that
+ * fades and turns as it comes in; under it, in the stage's content, a card
+ * in a \`surfaceLive\` subtree. It runs twice, on a stage the page scrolls, as
  * Play's is, and on one the worker draws, which it draws through a
  * scroll layer once it has scrolled a few frames. Each press of "Push"
  * shows the other screen, scrolls the stage a pixel from the worker
@@ -29,6 +32,8 @@
  *   - **lands where it was played**: the last frame the page played,
  *     with the worker still busy, matches the frame the worker draws
  *     once it is free and has put the screens back;
+ *   - the same two for each card beside the device and under it, and the
+ *     turned tag lands where it was played;
  *   - **rests as a fresh frame does**: the frame it rests at matches
  *     the one drawn after the window is resized, which draws everything
  *     again from nothing.
@@ -49,6 +54,7 @@
  *   LIFT_CHECK_KEEP_FAILED=/some/folder pnpm check:motion-lifts   (only a failed push's frames, as PNG; CI uploads them)
  *   LIFT_CHECK_STAGES=page,worker-kept pnpm check:motion-lifts   (only those stages)
  *   CHROME_BIN=/path/to/chrome pnpm check:motion-lifts
+ *   LIFT_CHECK_PORT=5212 LIFT_CHECK_DEVTOOLS_PORT=9372 pnpm check:motion-lifts   (beside another run)
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -60,8 +66,8 @@ import { decodePng, encodePng, type Pixels } from './lib/png.ts';
 import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './lift-probe/timing.ts';
 
 const ROOT = 'scripts/lift-probe';
-const PORT = 5211;
-const DEVTOOLS_PORT = 9371;
+const PORT = Number(process.env.LIFT_CHECK_PORT ?? '5211');
+const DEVTOOLS_PORT = Number(process.env.LIFT_CHECK_DEVTOOLS_PORT ?? '9371');
 /**
  * The stage the page scrolls, as Play's is, and one the worker draws, which
  * it draws through a scroll layer once it has scrolled a few frames. Each
@@ -75,6 +81,17 @@ const PUSHES = 6;
 const PUSH_BUTTON = { x: 76, y: 38 } as const;
 /** Around the turned tag beside the device (\`TAG\` in the probe's worker), in CSS pixels: a lift under a turn. */
 const TAG_BOX: Box = { left: 0, top: 110, right: 190, bottom: 270 };
+/**
+ * Around each of the probe's other lifts beside the device, in CSS pixels, all its motion takes it:
+ * \`MIRROR\`, \`TURNED_CLIP\` and \`NESTED\` in its worker.
+ */
+const ASIDE: readonly { readonly name: string; readonly box: Box }[] = [
+  { name: 'the mirrored card', box: { left: 990, top: 100, right: 1230, bottom: 240 } },
+  { name: 'the card under a turned clip', box: { left: 990, top: 237, right: 1232, bottom: 413 } },
+  { name: 'the card in a fading, turning one', box: { left: 985, top: 430, right: 1240, bottom: 640 } }
+];
+/** Of the live card under the device (\`LIVE\` in the probe's worker): its width, how far below the device it is, and its height. */
+const LIVE = { width: 300, gap: 40, height: 110, rise: 30 } as const;
 /** The first screen's ground, which finds the device on the screen. */
 const FIRST_GROUND = [0x2f, 0x6f, 0xb3] as const;
 const GROUND_SLACK = 32;
@@ -289,6 +306,29 @@ async function checkStage(
   );
   console.log(`  ${stage} stage: the device is at ${box.left}-${box.right} across, ${box.top}-${box.bottom} down`);
   const [width, height] = await devtools.evaluate<[number, number]>('[innerWidth, innerHeight]');
+  // The screen's pixels to a CSS pixel, as the screenshot has them.
+  const ratio = (await shot(devtools)).width / width;
+  const inPixels = (each: Box): Box => ({
+    left: Math.floor(each.left * ratio),
+    top: Math.floor(each.top * ratio),
+    right: Math.ceil(each.right * ratio),
+    bottom: Math.ceil(each.bottom * ratio)
+  });
+  // The live card, centred under the device, a stage scroll's pixel either way.
+  const middle = (box.left + box.right) / 2;
+  const liveTop = box.bottom - 3 + LIVE.gap * ratio;
+  const lifts = [
+    ...ASIDE.map(each => ({ name: each.name, box: inPixels(each.box) })),
+    {
+      name: 'the live card',
+      box: {
+        left: Math.floor(middle - ((LIVE.width + 20) / 2) * ratio),
+        top: Math.floor(liveTop - 10 * ratio),
+        right: Math.ceil(middle + ((LIVE.width + 20) / 2) * ratio),
+        bottom: Math.ceil(liveTop + (LIVE.height + LIVE.rise + 10) * ratio)
+      }
+    }
+  ];
   // Once at rest before the first push: whatever started the page has settled.
   await sleep(1000);
   const worker = await devtools.workerSession(`lift-probe:${stage}`);
@@ -330,13 +370,32 @@ async function checkStage(
     const moved = apart(early, later, box);
     const handed = apart(played, landed, box);
     const rested = apart(landed, fresh, box);
-    const tagHanded = apart(played, landed, TAG_BOX);
+    const tagHanded = apart(played, landed, inPixels(TAG_BOX));
     console.log(
       `  ${stage} push ${push}: moved ${(100 * moved.share).toFixed(1)}% while busy; ` +
         `landed ${describe(handed)} from what was played; rests ${describe(rested)} from a fresh frame; ` +
         `the turned tag landed ${describe(tagHanded)}; ` +
         `refused ${JSON.stringify(refused)}`
     );
+    for (const lift of lifts) {
+      const liftMoved = apart(early, later, lift.box);
+      const liftHanded = apart(played, landed, lift.box);
+      console.log(
+        `    ${lift.name}: moved ${(100 * liftMoved.share).toFixed(1)}% while busy; landed ${describe(liftHanded)}`
+      );
+      if (liftMoved.share < MIN_MOVED) {
+        failures.push(
+          `${stage} stage, push ${push}: only ${(100 * liftMoved.share).toFixed(1)}% of ${lift.name} changed in 300 ms ` +
+            `with the worker busy (at least ${100 * MIN_MOVED}%): the worker drew it rather than lift it to the page`
+        );
+      }
+      if (liftHanded.differing > MAX_HANDOVER_DIFFERING) {
+        failures.push(
+          `${stage} stage, push ${push}: ${lift.name} landed ${describe(liftHanded)} from the last frame the page ` +
+            `played (at most ${MAX_HANDOVER_DIFFERING} pixels)`
+        );
+      }
+    }
     if (Object.keys(refused).length > 0) {
       failures.push(
         `${stage} stage, push ${push}: the worker drew what the page should have played, ${JSON.stringify(refused)} ` +
@@ -423,7 +482,18 @@ async function main(): Promise<void> {
   let browser: ChildProcess | undefined;
   const failures: string[] = [];
   try {
-    server = spawn('npx', ['vite', ROOT, '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+    // Taken, another checkout's probe would answer, and be checked in place of this one's.
+    if (
+      await fetch(`http://localhost:${PORT}/`).then(
+        () => true,
+        () => false
+      )
+    ) {
+      throw new Error(`Something already serves port ${PORT}, another checkout's probe perhaps: set LIFT_CHECK_PORT.`);
+    }
+    // In a group of its own, so it is stopped with the Vite that \`npx\` starts under it, which a kill of \`npx\`
+    // alone left serving the port.
+    server = spawn('npx', ['vite', ROOT, '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
     await waitFor(
       'Vite to serve the probe',
       async () => ((await fetch(`http://localhost:${PORT}/`)).ok ? true : undefined),
@@ -466,7 +536,13 @@ async function main(): Promise<void> {
     }
   } finally {
     browser?.kill();
-    server?.kill('SIGKILL');
+    if (server?.pid !== undefined) {
+      try {
+        process.kill(-server.pid, 'SIGKILL');
+      } catch {
+        // Gone already.
+      }
+    }
     try {
       rmSync(profile, { recursive: true, force: true });
     } catch {
