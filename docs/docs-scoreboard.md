@@ -4,8 +4,8 @@ Every page scored cold against `docs/docs-standard.md` by read-only reviewers, f
 
 ## Summary
 
-- **Pages:** 168. **Average:** 9.5. **Passing (9 or 10):** 162.
-- **Scores:** 5: 3, 8: 3, 9: 58, 10: 104
+- **Pages:** 168. **Average:** 9.5. **Passing (9 or 10):** 163.
+- **Scores:** 5: 3, 8: 2, 9: 58, 10: 105
 - **Inaccurate at the last scoring:** 4 pages, 3 of them fixed since.
 
 | Section                                         | Pages | Average | Passing |
@@ -13,7 +13,7 @@ Every page scored cold against `docs/docs-standard.md` by read-only reviewers, f
 | Guide                                           | 24    | 9.4     | 24      |
 | Layout and Interaction                          | 27    | 9.6     | 26      |
 | Appearance, Media, Structure, Access, Rendering | 32    | 9.4     | 30      |
-| Components                                      | 65    | 9.6     | 62      |
+| Components                                      | 65    | 9.6     | 63      |
 | Recipes, Reference, Tooling                     | 20    | 9.5     | 20      |
 
 | Criterion missed    | Pages |
@@ -24,9 +24,8 @@ Every page scored cold against `docs/docs-standard.md` by read-only reviewers, f
 | 5. Current idioms   | 7     |
 | 7. Clear order      | 4     |
 | 3. Accurate         | 4     |
-| 6. Real-looking     | 4     |
+| 6. Real-looking     | 3     |
 | 10. Connected       | 2     |
-| 8. Skimmable        | 1     |
 
 ## Every page
 
@@ -141,7 +140,7 @@ Every page scored cold against `docs/docs-standard.md` by read-only reviewers, f
 | /components/range-slider                 | Component   | 9     | 9               | range-slider.md repeats Slider's controlled/uncontrolled text and key table; replace with "as on Slider" and a link, keeping only Home/End `minDistance` rows.                                                                                                                                                                                                                          |
 | /components/number-input                 | Component   | 9     | 9               | number-input.md `## Controlled or uncontrolled` repeats /components/; keep only the "value written from outside the range is shown" sentence.                                                                                                                                                                                                                                           |
 | /components/select                       | Component   | 9     | 9               | select.md `## Controlled or uncontrolled` repeats /components/; keep only "choosing closes the list whatever your app writes back".                                                                                                                                                                                                                                                     |
-| /components/select-type-ahead            | Topic       | 8     | 6, 8            | Fixed after the rescore; not rescored yet. Drop the summary readout from SelectTypeAheadExample.tsx (it pairs products with glazes, "Tall planter in Celadon"), and turn the key walks in `## The search` into a table of keys, starting option and result.                                                                                                                             |
+| /components/select-type-ahead            | Topic       | 10    | none            | Add an open-list row to the key table, so the walk shows that an open list only moves the highlight until `Enter`.                                                                                                                                                                                                                                                                      |
 | /components/combobox                     | Component   | 10    | none            | Nothing blocking.                                                                                                                                                                                                                                                                                                                                                                       |
 | /components/date-picker                  | Component   | 10    | none            | Nothing blocking; the `locale` row says the default is "runtime's", but DatePicker.ts:116 reads the `I18n` locale first, so write "the `I18n` locale, else the runtime's".                                                                                                                                                                                                              |
 | /components/inspector                    | Component   | 10    | none            | Optional: add a one-line link to /components/number-input for the typed-number case in the lede.                                                                                                                                                                                                                                                                                        |
