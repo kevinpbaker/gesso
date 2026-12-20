@@ -174,6 +174,35 @@ function apart(one: Pixels, other: Pixels, box: Box): Apart {
   return { max, differing, share: differing / ((box.right - box.left) * (box.bottom - box.top)) };
 }
 
+/**
+ * The page's frame once it has stopped moving: two shots in a row the same
+ * on the device, and when the first was taken, in ms after \`started\`; \`at\` null when it still
+ * moved \`until\` ms after it. A push timed from the click alone was taken
+ * mid-flight once in CI, where a loaded runner started it late: 223,071
+ * pixels apart from the landed frame, which rested as a fresh frame does.
+ */
+async function settled(
+  devtools: DevTools,
+  box: Box,
+  started: number,
+  until: number
+): Promise<{ readonly pixels: Pixels; readonly at: number | null }> {
+  let previous = await shot(devtools);
+  let previousAt = performance.now() - started;
+  for (;;) {
+    await sleep(100);
+    const next = await shot(devtools);
+    if (apart(previous, next, box).max === 0) {
+      return { pixels: next, at: previousAt };
+    }
+    previous = next;
+    previousAt = performance.now() - started;
+    if (previousAt > until) {
+      return { pixels: next, at: null };
+    }
+  }
+}
+
 function describe(seen: Apart): string {
   return `up to ${seen.max} levels, ${seen.differing} pixels more than ${NOISE} apart`;
 }
@@ -236,7 +265,15 @@ async function checkStage(
     const later = await shot(devtools);
     // Past the push's end, the worker still busy: the page's last frame of it.
     await at(PUSH_MS + 250);
-    const played = await shot(devtools);
+    const { pixels: played, at: playedAt } = await settled(devtools, box, started, STALL_AFTER_MS + STALL_MS - 100);
+    if (playedAt === null) {
+      failures.push(
+        `${stage} stage, push ${push}: the page was still moving ${STALL_AFTER_MS + STALL_MS - 100} ms after the push, ` +
+          `${STALL_AFTER_MS + STALL_MS - 100 - PUSH_MS} ms past its end, with the worker busy`
+      );
+    } else if (playedAt > PUSH_MS + 400) {
+      console.log(`  ${stage} push ${push}: the page came to rest ${Math.round(playedAt)} ms after the click, late`);
+    }
     // The worker free again, the screens put back and drawn by it, and past any rest.
     await at(STALL_AFTER_MS + STALL_MS + 900);
     const landed = await shot(devtools);
