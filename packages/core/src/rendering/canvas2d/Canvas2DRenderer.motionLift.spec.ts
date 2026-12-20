@@ -187,6 +187,20 @@ describe('a node lifted to the page', () => {
     expect(group.canvas.width).toBeGreaterThanOrEqual(50);
   });
 
+  it('is sent on the frame it is lifted, though it starts past the edge its motion brings it in from', () => {
+    // A screen pushed in starts outside the device that clips it. Culled where it stood, it was lifted only on a
+    // later frame, once it had moved in, and a worker busy before then left the device empty on the page.
+    holdPanel({ overflow: 'hidden' });
+    panel.setProperty('left', 320);
+    engine.layout(root, constraints);
+    setMotionLift(panel, LIFT);
+    frame();
+    const update = renderer.takeSurfaceUpdate!(engine);
+    expect(update?.lifts).toHaveLength(1);
+    expect(update!.lifts![0]!.bitmap).toBeDefined();
+    expect(filled(main, '#123456')).toBe(false);
+  });
+
   /** Puts the panel in a box of its own with \`props\`. */
   function holdPanel(props: Record<string, unknown>): void {
     const holder = graph.createNode('holder', UiNodeType.Box);

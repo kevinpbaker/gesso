@@ -177,9 +177,10 @@ function apart(one: Pixels, other: Pixels, box: Box): Apart {
 /**
  * The page's frame once it has stopped moving: two shots in a row the same
  * on the device, and when the first was taken, in ms after \`started\`; \`at\` null when it still
- * moved \`until\` ms after it. A push timed from the click alone was taken
- * mid-flight once in CI, where a loaded runner started it late: 223,071
- * pixels apart from the landed frame, which rested as a fresh frame does.
+ * moved \`until\` ms after it: a push a loaded runner starts late is not
+ * taken mid-flight. (CI's 223,071 pixels on a page push were not that: the
+ * arriving screen, culled past the device's edge, was lifted a frame late,
+ * and the worker was busy by then.)
  */
 async function settled(
   devtools: DevTools,

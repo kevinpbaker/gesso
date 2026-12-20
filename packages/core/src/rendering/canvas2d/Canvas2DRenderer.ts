@@ -1734,8 +1734,14 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const sticky = rec.stickyOffsetX !== 0 || rec.stickyOffsetY !== 0;
     // By where its subtree may paint, not its own box: a node that
-    // doesn't clip lets an absolute child stand anywhere.
-    if (cull && !this.extentVisible(node, rec)) {
+    // doesn't clip lets an absolute child stand anywhere. Not one the page
+    // is to play (\`MotionLifts\` lifted it where its motion can be seen):
+    // where it stands now says nothing of where its motion takes it. A
+    // screen pushed in from past the edge was culled, and only lifted on a
+    // later frame; a worker busy before then left the device empty.
+    const liftsHere =
+      !this.tileMode && this.rasterDepth === 0 && this.restingNode === null && motionLiftOf(node) !== undefined;
+    if (cull && !liftsHere && !this.extentVisible(node, rec)) {
       return;
     }
     if (this.tileMode) {
@@ -1748,7 +1754,7 @@ export class Canvas2DRenderer implements UiRenderer {
         this.countLiftRefusal('live');
       }
     } else if (this.rasterDepth === 0 && this.restingNode === null) {
-      const lift = motionLiftOf(node);
+      const lift = liftsHere ? motionLiftOf(node) : undefined;
       if (lift !== undefined) {
         if (this.liftToPage(node, rec, lift, context, ctx)) {
           return;
