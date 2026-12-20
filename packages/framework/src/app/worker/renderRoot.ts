@@ -29,6 +29,7 @@ import { ServiceRegistry } from '../../service/ServiceRegistry';
 import type { MediaOptions } from '../MediaService';
 import type { FontFamilyDeclaration } from '../FontService';
 import type { RouterRoutes } from '../../router/RouterService';
+import { FramePresenter, type FrameCopy } from './FramePresenter';
 import {
   isDiscreteInputMessage,
   isInputMessage,
@@ -673,6 +674,8 @@ export class RenderWorkerApp {
 
   /** Whether the shell asked for a `frame` message per frame; see `frameMetrics` on `init`. */
   private postFrames = true;
+  /** Sends the frames to the page, which shows them (\`init.present\`); null when the page shows the canvas. */
+  private presenter: FramePresenter | null = null;
 
   private dispatch(received: ShellToRuntimeMessage): void {
     // In the application's pixels from here on (`UiScaleBoundary`).
@@ -692,7 +695,8 @@ export class RenderWorkerApp {
         message.renderer,
         message.accessibility !== false,
         message.url,
-        message.opaqueCanvas === true
+        message.opaqueCanvas === true,
+        message.present === true
       );
       this.loadProblem = undefined;
       this.failedInit = undefined;
@@ -873,6 +877,9 @@ export class RenderWorkerApp {
       case 'tick':
         this.clock?.tick(message.time);
         break;
+      case 'frameShown':
+        this.presenter?.shown();
+        break;
       case 'displayInterval':
         this.clock?.displayInterval(message.ms, message.origin);
         break;
@@ -919,6 +926,8 @@ export class RenderWorkerApp {
         break;
       case 'dispose':
         this.setConsoleForwarding(false);
+        this.presenter?.dispose();
+        this.presenter = null;
         runtime.dispose();
         this.channels?.dispose();
         this.channels = undefined;
@@ -982,9 +991,19 @@ export class RenderWorkerApp {
     renderer: RendererChoice | undefined,
     accessibility: boolean,
     url: string | undefined,
-    opaqueCanvas = false
+    opaqueCanvas = false,
+    present = false
   ): void {
     this.runtime?.dispose();
+    this.presenter?.dispose();
+    this.presenter = present
+      ? new FramePresenter(
+          canvas,
+          (message, transfer) => this.host.postMessage(message, transfer),
+          (width, height) => new OffscreenCanvas(width, height) as unknown as FrameCopy,
+          opaqueCanvas
+        )
+      : null;
     // Cleared before the tree is built: a root that throws leaves no runtime, not a disposed one.
     this.runtime = undefined;
     this.channels?.dispose();
@@ -1064,9 +1083,25 @@ export class RenderWorkerApp {
     this.runtime.onIslands(update => {
       this.host.postMessage({ type: 'islands', update });
     });
-    this.runtime.onSurfaces(({ transfer, ...update }) => {
-      this.host.postMessage({ type: 'surfaces', update: { ...update, inputSeq: this.inputSeq } }, transfer);
-    });
+    const presenter = this.presenter;
+    if (presenter === null) {
+      this.runtime.onSurfaces(({ transfer, ...update }) => {
+        this.host.postMessage({ type: 'surfaces', update: { ...update, inputSeq: this.inputSeq } }, transfer);
+      });
+    } else {
+      // The page shows each frame with its change to the surfaces, on the same refresh.
+      this.runtime.onSurfaces(({ transfer, ...update }) => {
+        presenter.between({ update: { ...update, inputSeq: this.inputSeq }, transfer });
+      });
+      this.runtime.onPresent(drawn => {
+        if (drawn === null) {
+          presenter.frame(null);
+          return;
+        }
+        const { transfer, ...update } = drawn;
+        presenter.frame({ update: { ...update, inputSeq: this.inputSeq }, transfer });
+      });
+    }
     surfaces.attach(command => this.host.postMessage({ type: 'surfaceCommand', command }));
     this.runtime.onAudioRequest(request => {
       this.host.postMessage({ type: 'audio', request });

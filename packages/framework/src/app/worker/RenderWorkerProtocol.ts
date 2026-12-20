@@ -43,6 +43,17 @@ export type ShellToRuntimeMessage =
       /** Ask for the canvas's 2D context opaque; see `WorkerAppOptions.opaqueCanvas`. */
       opaqueCanvas?: boolean;
       /**
+       * The page shows the worker's frames: \`canvas\` is on no page, and
+       * each drawn frame comes back as a \`present\` message, its picture
+       * and its change to the surfaces together. A canvas the page hands
+       * the worker (\`transferControlToOffscreen\`) shows its frames when
+       * the browser takes them, which a busy worker can hold back: CI's
+       * runner showed a frame more than a second after the page had the
+       * lifts it sent with it, and the page played a node over the frame
+       * before, where an older copy of it still stood.
+       */
+      present?: true;
+      /**
        * How typed text reaches the runtime: `proxy` when the shell has
        * an editing proxy that sends `beforeInput` and composition (then
        * printable key presses are not text); `keys` (default) when key
@@ -331,6 +342,8 @@ export type ShellToRuntimeMessage =
    * app exchanges nothing.
    */
   | { type: 'tick'; time: number }
+  /** The page has the last \`present\` the worker sent: the next may go (\`FramePresenter\`). */
+  | { type: 'frameShown' }
   /**
    * The display's interval as the shell's \`requestAnimationFrame\` sees
    * it, sent once the worker is ready, with the shell's \`timeOrigin\` so
@@ -589,6 +602,14 @@ export type RuntimeToShellMessage =
   | { type: 'islands'; update: IslandUpdate }
   /** This frame's change to the surfaces' layers, their bitmaps transferred; see \`SurfaceHost\`. */
   | { type: 'surfaces'; update: SurfaceShellUpdate }
+  /**
+   * A frame for the page to show, when it shows them (\`init.present\`):
+   * its picture, and the changes to the surfaces up to it, in order, which
+   * the page applies in the same task, so they show on the same refresh.
+   * One at a time: the next waits for \`frameShown\`, and frames drawn
+   * meanwhile leave as the newest picture with all their changes.
+   */
+  | { type: 'present'; bitmap: ImageBitmap; surfaces: readonly SurfaceShellUpdate[] }
   /** A surface's camera moved, configured or dragged by the app; see \`SurfaceView\`. */
   | { type: 'surfaceCommand'; command: SurfaceCommand };
 

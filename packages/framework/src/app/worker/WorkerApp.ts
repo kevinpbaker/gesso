@@ -38,6 +38,7 @@ import { SemanticsMirror } from '../SemanticsMirror';
 import type { IslandRegistration } from '../../islands/islandToken';
 import type { IslandHost } from '../../islands/IslandHost';
 import type { SurfaceHost } from '../../surfaces/SurfaceHost';
+import type { SurfaceShellUpdate } from '../../surfaces/SurfaceProtocol';
 import type { IslandUpdate } from '../../islands/IslandProtocol';
 import { performShellStorage } from '../shellStorage';
 import { observeColorScheme, type ColorScheme, type ColorSchemePreference } from '../colorScheme';
@@ -138,6 +139,17 @@ export interface WorkerAppOptions {
    * so there it changes nothing but the cost.
    */
   opaqueCanvas?: boolean;
+  /**
+   * Whether the page shows the worker's frames, each on the same
+   * refresh as what it changed for the surfaces and the lifts the page
+   * plays. On by default with Canvas2D; WebGPU, or \`false\`, gives the
+   * worker the page's canvas (\`transferControlToOffscreen\`), whose
+   * frames the browser shows when the worker lets it: a busy worker
+   * held one back for more than a second on CI's runner, under a lift
+   * the page already played from it. The cost is a copy of the canvas a
+   * frame, on the GPU.
+   */
+  presentFrames?: boolean;
   /**
    * Receives frame timings reported by the render worker.
    *
@@ -506,7 +518,10 @@ export class WorkerApp {
   private islandHost: IslandHost | null = null;
   private surfaceHost: SurfaceHost | null = null;
   /** What came for the surfaces while their host's module loads, in order; null while none loads. */
-  private heldSurfaces: ((host: SurfaceHost) => void)[] | null = null;
+  /** What waits for the surface host to load; given null when it could not. */
+  private heldSurfaces: ((host: SurfaceHost | null) => void)[] | null = null;
+  /** The page's canvas, when it shows the worker's frames (\`presentFrames\`). */
+  private frames: ImageBitmapRenderingContext | null = null;
   /** Island updates that arrived before the host's module did, in order. */
   private heldIslands: IslandUpdate[] | null = null;
   /** `attachInput`'s own wheel and hover handlers, for input over an island's element. */
@@ -656,7 +671,13 @@ export class WorkerApp {
       );
     }
 
-    const offscreen = canvas.transferControlToOffscreen();
+    // Canvas2D draws into a canvas of the worker's own, and the page shows its frames (\`presentFrames\`).
+    const present =
+      this.options.presentFrames !== false &&
+      (this.options.renderer === undefined || this.options.renderer === 'canvas2d') &&
+      typeof OffscreenCanvas === 'function';
+    const offscreen = present ? new OffscreenCanvas(canvas.width, canvas.height) : canvas.transferControlToOffscreen();
+    this.frames = present ? canvas.getContext('bitmaprenderer', { alpha: this.options.opaqueCanvas !== true }) : null;
     const spec = this.options.renderWorker;
     const worker = typeof spec === 'function' ? spec() : new Worker(spec, { type: 'module' });
     this.renderWorker = worker;
@@ -712,6 +733,7 @@ export class WorkerApp {
         dpr: window.devicePixelRatio || 1,
         renderer: this.options.renderer,
         ...(this.options.opaqueCanvas === true ? { opaqueCanvas: true } : {}),
+        ...(present ? { present: true as const } : {}),
         // Text comes through the editing proxy below, IME and all.
         textInput: 'proxy',
         accessibility: this.options.accessibility !== false,
@@ -1207,6 +1229,7 @@ export class WorkerApp {
     this.surfaceHost?.dispose();
     this.surfaceHost = null;
     this.heldSurfaces = null;
+    this.frames = null;
     this.heldIslands = null;
     this.mirror?.dispose();
     this.mirror = null;
@@ -1490,6 +1513,10 @@ export class WorkerApp {
     if (message.type === 'surfaces') {
       const update = message.update;
       this.withSurfaces(host => host.apply(update));
+      return;
+    }
+    if (message.type === 'present') {
+      this.showFrame(message.bitmap, message.surfaces);
       return;
     }
     if (message.type === 'surfaceCommand') {
@@ -1781,11 +1808,16 @@ export class WorkerApp {
     if (this.disposed || canvas === undefined || element == null) {
       return;
     }
+    const held = (host: SurfaceHost | null): void => {
+      if (host !== null) {
+        use(host);
+      }
+    };
     if (this.heldSurfaces !== null) {
-      this.heldSurfaces.push(use);
+      this.heldSurfaces.push(held);
       return;
     }
-    this.heldSurfaces = [use];
+    this.heldSurfaces = [held];
     const worker = this.renderWorker;
     void import('../../surfaces/SurfaceHost').then(
       ({ SurfaceHost }) => {
@@ -1802,10 +1834,39 @@ export class WorkerApp {
         }
       },
       (error: unknown) => {
+        const held = this.heldSurfaces ?? [];
         this.heldSurfaces = null;
         console.warn('[gesso] The surface host could not load:', error);
+        // Frames waiting behind it are shown without it.
+        for (const each of held) {
+          each(null);
+        }
       }
     );
+  }
+
+  /**
+   * Shows a frame the worker sent with the changes to the surfaces up to
+   * it: those first, then its picture, in this task, so both are on the
+   * next refresh. Behind a surface host still loading, both wait for it.
+   */
+  private showFrame(bitmap: ImageBitmap, surfaces: readonly SurfaceShellUpdate[]): void {
+    for (const update of surfaces) {
+      this.withSurfaces(host => host.apply(update));
+    }
+    const show = (): void => {
+      if (this.frames === null || this.disposed) {
+        bitmap.close();
+      } else {
+        this.frames.transferFromImageBitmap(bitmap);
+      }
+      this.post({ type: 'frameShown' });
+    };
+    if (this.surfaceHost === null && this.heldSurfaces !== null) {
+      this.heldSurfaces.push(show);
+    } else {
+      show();
+    }
   }
 
   /** Posts a pointer move numbered, and tells the surfaces its number (see `SurfaceShellUpdate.inputSeq`). */

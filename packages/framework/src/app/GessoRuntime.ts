@@ -1170,7 +1170,7 @@ export class GessoRuntime {
         // Pictures drawn ahead are as good as a frame's.
         this.updatePictures(undefined);
         // What it made for a surface (a layer, tiles) goes to the page now, not with the next frame.
-        this.sendSurfaces();
+        this.sendSurfaces(false);
         return more;
       }
     };
@@ -2232,6 +2232,19 @@ export class GessoRuntime {
 
   private surfaceListener: ((update: SurfaceRuntimeUpdate) => void) | null = null;
 
+  /**
+   * Called at the end of each frame drawn, with what it changed for the
+   * surfaces (null for nothing), in place of \`onSurfaces\` for that
+   * change: for a page that shows the canvas's frames itself, and shows
+   * each one with its change (\`init.present\`). What is made for the
+   * surfaces between frames still goes to \`onSurfaces\`.
+   */
+  onPresent(listener: ((update: SurfaceRuntimeUpdate | null) => void) | null): void {
+    this.presentListener = listener;
+  }
+
+  private presentListener: ((update: SurfaceRuntimeUpdate | null) => void) | null = null;
+
   /** The page lost its surfaces' layers (a GPU context reset): sent again on the next frame. */
   surfaceReset(): void {
     this.renderer.surfaceReset?.();
@@ -2248,8 +2261,11 @@ export class GessoRuntime {
     }
   }
 
-  private sendSurfaces(): void {
+  /** Sends what changed for the surfaces; \`drawn\`, at the end of a frame, to the presenter when there is one. */
+  private sendSurfaces(drawn: boolean): void {
+    const present = drawn ? this.presentListener : null;
     if (this.surfaceListener === null || this.renderer.takeSurfaceUpdate === undefined) {
+      present?.(null);
       return;
     }
     let update: SurfaceRuntimeUpdate | null = this.renderer.takeSurfaceUpdate(this.engine);
@@ -2270,7 +2286,9 @@ export class GessoRuntime {
         update = { ...(update ?? { surfaces: [], layers: [], drops: [], transfer: [] }), covers };
       }
     }
-    if (update !== null) {
+    if (present !== null) {
+      present(update);
+    } else if (update !== null) {
       this.surfaceListener(update);
     }
   }
@@ -5251,7 +5269,7 @@ export class GessoRuntime {
     this.scrollSurfaces.sync(this.engine, this.dispatcher.wheelListeners());
     this.updateHolds(frame, laidOut, moved);
     this.updatePictures(frame);
-    this.sendSurfaces();
+    this.sendSurfaces(true);
     if (overlay !== null) {
       if (laidOut) {
         this.sendInspection();

@@ -3090,6 +3090,7 @@ type ShellToRuntimeMessage = {
   dpr: number;
   renderer?: RendererChoice;
   opaqueCanvas?: boolean;
+  present?: true;
   textInput?: 'proxy' | 'keys';
   appPort?: MessagePort;
   accessibility?: boolean;
@@ -3283,6 +3284,9 @@ UiFileDropMessage |
   time: number;
 } |
 {
+  type: 'frameShown';
+} |
+{
   type: 'displayInterval';
   ms: number;
   origin: number;
@@ -3448,6 +3452,11 @@ type RuntimeToShellMessage = {
   update: SurfaceShellUpdate;
 } |
 {
+  type: 'present';
+  bitmap: ImageBitmap;
+  surfaces: readonly SurfaceShellUpdate[];
+} |
+{
   type: 'surfaceCommand';
   command: SurfaceCommand;
 };
@@ -3528,6 +3537,7 @@ declare class RenderWorkerApp {
   private agentParts;
   private setConsoleForwarding;
   private postFrames;
+  private presenter;
   private dispatch;
   private applyUiScale;
   private resolveWorker;
@@ -4067,6 +4077,8 @@ declare class GessoRuntime {
   onIslands(listener: ((update: IslandUpdate) => void) | null): void;
   onSurfaces(listener: ((update: SurfaceRuntimeUpdate) => void) | null): void;
   private surfaceListener;
+  onPresent(listener: ((update: SurfaceRuntimeUpdate | null) => void) | null): void;
+  private presentListener;
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
   private sendSurfaces;
@@ -4356,6 +4368,7 @@ interface WorkerAppOptions {
   renderWorker: (() => Worker) | URL | string;
   renderer?: RendererChoice;
   opaqueCanvas?: boolean;
+  presentFrames?: boolean;
   onFrame?: (metrics: FrameMetrics) => void;
   appLogicWorker?: Worker | AppLogicEndpoint | (() => Worker) | URL | string;
   onOpenUrl?: (url: string) => void;
@@ -4402,6 +4415,7 @@ declare class WorkerApp {
   private islandHost;
   private surfaceHost;
   private heldSurfaces;
+  private frames;
   private heldIslands;
   private islandInput;
   private audio;
@@ -4462,6 +4476,7 @@ declare class WorkerApp {
   private readCanvasOrigin;
   private flushPendingMove;
   private withSurfaces;
+  private showFrame;
   private postMove;
   private dropPendingMove;
   private attachInput;
