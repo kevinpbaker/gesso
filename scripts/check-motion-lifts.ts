@@ -1,0 +1,303 @@
+/**
+ * Motion lifts, watched in Chrome with the render worker held busy.
+ *
+ * A node moving by `motion` or a `Presence` is lifted to the page
+ * (`setMotionLift`): the worker draws it once and the page plays its
+ * motion on its own frame, so a busy worker does not stall it. Every bug
+ * the lifts have had was at a seam the specs cannot see, between the
+ * worker's canvas and the page's: a screen left to the worker by a
+ * scroll layer built mid-push (every third push in Mockz's Play), a
+ * lift held over the screen it landed as, a landed frame a pixel off the
+ * lift that played it, a resting edge cut by a processor canvas where
+ * the frame blends it. This plays the transition those came from and
+ * reads the screen.
+ *
+ * `scripts/lift-probe/` is Mockz's Play stage cut down: a stage holding
+ * a device at a fractional scale, rounded and clipped, whose screens a
+ * `Presence` pushes. It runs twice, on a stage the page scrolls, as
+ * Play's is, and on one the worker draws, which it draws through a
+ * scroll layer once it has scrolled a few frames. Each press of "Push"
+ * shows the other screen, scrolls the stage a pixel from the worker
+ * (Play's stage took one such scroll a push, and three of them built a
+ * layer that hid its screens from the page), and then holds the worker
+ * busy past the push's end. For each of `PUSHES` pushes on each stage,
+ * in the device's box:
+ *
+ *   - **moves while the worker is busy**: two screenshots 300 ms apart
+ *     in the middle of the push differ, so the page is playing it;
+ *   - **lands where it was played**: the last frame the page played,
+ *     with the worker still busy, matches the frame the worker draws
+ *     once it is free and has put the screens back;
+ *   - **rests as a fresh frame does**: the frame it rests at matches
+ *     the one drawn after the window is resized, which draws everything
+ *     again from nothing.
+ *
+ * Headed by default: a headless frame has no GPU, so the worker's frame
+ * is smoothed as the processor smooths, and a lift drawn the wrong way
+ * for where it lands would match it.
+ *
+ *   pnpm check:motion-lifts
+ *   LIFT_CHECK_HEADLESS=1 pnpm check:motion-lifts
+ *   LIFT_CHECK_KEEP=/some/folder pnpm check:motion-lifts   (each frame it read, as raw RGBA)
+ *   CHROME_BIN=/path/to/chrome pnpm check:motion-lifts
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { DevTools, findChrome, openPage, waitFor } from './lib/devtools.ts';
+import { decodePng, type Pixels } from './lib/png.ts';
+import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './lift-probe/timing.ts';
+
+const ROOT = 'scripts/lift-probe';
+const PORT = 5211;
+const DEVTOOLS_PORT = 9371;
+/**
+ * The stage the page scrolls, as Play's is, and one the worker draws, which
+ * it draws through a scroll layer once it has scrolled a few frames.
+ */
+const STAGES = ['page', 'worker'] as const;
+type Stage = (typeof STAGES)[number];
+/** Enough pushes for a fault that comes every few to show: Play's came every third. */
+const PUSHES = 6;
+/** Where "Push" is, in CSS pixels. */
+const PUSH_BUTTON = { x: 76, y: 38 } as const;
+/** The first screen's ground, which finds the device on the screen. */
+const FIRST_GROUND = [0x2f, 0x6f, 0xb3] as const;
+const GROUND_SLACK = 32;
+
+/** At least this share of the device's pixels differ between two frames of a push that moves. */
+const MIN_MOVED = 0.05;
+/**
+ * Up to this many levels apart is the same pixel, drawn twice.
+ *
+ * The page clips a lift with its own arcs, and the worker with its own,
+ * so a rounded corner's few edge pixels come out up to 90 levels apart:
+ * 22 pixels on the worker's stage and 39 on the page's, every push. A
+ * straight edge or a glyph drawn once on the GPU and once on the
+ * processor came out up to 19 levels apart along its whole length, and
+ * a lift drawn through a scale that came to one to one only within a
+ * rounding was filtered over three pixels; both were fixed, and this
+ * check is how they were found. A frame a pixel off, or a screen drawn
+ * from the wrong moment, is thousands of pixels: the first run, before
+ * the fix it found, put 75,000 pixels of the device 226 levels from the
+ * frame the page had played.
+ */
+const NOISE = 16;
+/** At most this many pixels more than \`NOISE\` apart where the page hands a push back to the worker. */
+const MAX_HANDOVER_DIFFERING = Number(process.env.LIFT_CHECK_MAX_DIFFERING ?? '80');
+/** At most this many levels apart between a resting frame and a fresh one: both are the worker's. */
+const MAX_REST_DIFFERENCE = 4;
+
+interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+interface Apart {
+  /** The largest difference in any channel of any pixel, 0 to 255. */
+  readonly max: number;
+  /** Pixels with a channel more than `NOISE` levels apart. */
+  readonly differing: number;
+  readonly share: number;
+}
+
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+
+async function shot(devtools: DevTools): Promise<Pixels> {
+  return decodePng(Buffer.from(await devtools.screenshot(), 'base64'));
+}
+
+/** The device's box: the first screen's ground, and the rounded edge around it. */
+function deviceBox(pixels: Pixels): Box | null {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (let y = 0; y < pixels.height; y++) {
+    for (let x = 0; x < pixels.width; x++) {
+      const at = 4 * (y * pixels.width + x);
+      // Near it, not on it: a headed window's screenshot is in the display's colours.
+      if (
+        Math.abs(pixels.data[at]! - FIRST_GROUND[0]) <= GROUND_SLACK &&
+        Math.abs(pixels.data[at + 1]! - FIRST_GROUND[1]) <= GROUND_SLACK &&
+        Math.abs(pixels.data[at + 2]! - FIRST_GROUND[2]) <= GROUND_SLACK
+      ) {
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x + 1);
+        bottom = Math.max(bottom, y + 1);
+      }
+    }
+  }
+  // Out to the edge pixels, which blend the ground with the stage.
+  return left === Infinity ? null : { left: left - 3, top: top - 3, right: right + 3, bottom: bottom + 3 };
+}
+
+function apart(one: Pixels, other: Pixels, box: Box): Apart {
+  let max = 0;
+  let differing = 0;
+  for (let y = box.top; y < box.bottom; y++) {
+    for (let x = box.left; x < box.right; x++) {
+      const at = 4 * (y * one.width + x);
+      let most = 0;
+      for (let channel = 0; channel < 3; channel++) {
+        most = Math.max(most, Math.abs(one.data[at + channel]! - other.data[at + channel]!));
+      }
+      max = Math.max(max, most);
+      if (most > NOISE) {
+        differing++;
+      }
+    }
+  }
+  return { max, differing, share: differing / ((box.right - box.left) * (box.bottom - box.top)) };
+}
+
+function describe(seen: Apart): string {
+  return `up to ${seen.max} levels, ${seen.differing} pixels more than ${NOISE} apart`;
+}
+
+async function click(devtools: DevTools, x: number, y: number): Promise<void> {
+  for (const type of ['mousePressed', 'mouseReleased'] as const) {
+    await devtools.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  }
+}
+
+/** Every pixel drawn again from nothing: a resize drops all that the renderer keeps. */
+async function redrawWhole(devtools: DevTools, width: number, height: number): Promise<void> {
+  await devtools.send('Emulation.setDeviceMetricsOverride', {
+    width: width - 1,
+    height,
+    deviceScaleFactor: 0,
+    mobile: false
+  });
+  await sleep(400);
+  await devtools.send('Emulation.clearDeviceMetricsOverride');
+  await sleep(800);
+}
+
+/** Pushes \`PUSHES\` times on one stage of the probe, adding what goes wrong to \`failures\`. */
+async function checkStage(
+  devtools: DevTools,
+  stage: Stage,
+  keep: string | undefined,
+  failures: string[]
+): Promise<void> {
+  // Twice the same, so it is the device at rest and not a frame of it arriving.
+  let previous: Box | null = null;
+  const box = await waitFor(
+    'the probe to draw its device',
+    async () => {
+      const found = deviceBox(await shot(devtools));
+      const same = found !== null && previous !== null && JSON.stringify(found) === JSON.stringify(previous);
+      previous = found;
+      return same ? found : undefined;
+    },
+    45_000
+  );
+  console.log(`  ${stage} stage: the device is at ${box.left}-${box.right} across, ${box.top}-${box.bottom} down`);
+  const [width, height] = await devtools.evaluate<[number, number]>('[innerWidth, innerHeight]');
+  // Once at rest before the first push: whatever started the page has settled.
+  await sleep(1000);
+  for (let push = 1; push <= PUSHES; push++) {
+    const started = performance.now();
+    const at = (ms: number): Promise<void> => sleep(Math.max(0, started + ms - performance.now()));
+    await click(devtools, PUSH_BUTTON.x, PUSH_BUTTON.y);
+    await at(STALL_AFTER_MS + 250);
+    const early = await shot(devtools);
+    await at(STALL_AFTER_MS + 550);
+    const later = await shot(devtools);
+    // Past the push's end, the worker still busy: the page's last frame of it.
+    await at(PUSH_MS + 250);
+    const played = await shot(devtools);
+    // The worker free again, the screens put back and drawn by it, and past any rest.
+    await at(STALL_AFTER_MS + STALL_MS + 900);
+    const landed = await shot(devtools);
+    await redrawWhole(devtools, width, height);
+    const fresh = await shot(devtools);
+    if (keep !== undefined) {
+      for (const [name, pixels] of Object.entries({ early, later, played, landed, fresh })) {
+        writeFileSync(join(keep, `${stage}-push${push}-${name}.rgba`), pixels.data);
+      }
+    }
+
+    const moved = apart(early, later, box);
+    const handed = apart(played, landed, box);
+    const rested = apart(landed, fresh, box);
+    console.log(
+      `  ${stage} push ${push}: moved ${(100 * moved.share).toFixed(1)}% while busy; ` +
+        `landed ${describe(handed)} from what was played; rests ${describe(rested)} from a fresh frame`
+    );
+    if (moved.share < MIN_MOVED) {
+      failures.push(
+        `${stage} stage, push ${push}: only ${(100 * moved.share).toFixed(1)}% of the device changed in 300 ms with the worker busy ` +
+          `(at least ${100 * MIN_MOVED}%): the worker drew the screens rather than lift them to the page`
+      );
+    }
+    if (handed.differing > MAX_HANDOVER_DIFFERING) {
+      failures.push(
+        `${stage} stage, push ${push}: the landed frame is ${describe(handed)} from the last frame the page played ` +
+          `(at most ${MAX_HANDOVER_DIFFERING} pixels)`
+      );
+    }
+    if (rested.max > MAX_REST_DIFFERENCE) {
+      failures.push(`${stage} stage, push ${push}: the resting frame is ${describe(rested)} from one drawn fresh`);
+    }
+  }
+}
+
+async function main(): Promise<void> {
+  const chrome = findChrome();
+  const profile = mkdtempSync(join(tmpdir(), 'gesso-motion-lifts-'));
+  const keep = process.env.LIFT_CHECK_KEEP;
+  let server: ChildProcess | undefined;
+  let browser: ChildProcess | undefined;
+  const failures: string[] = [];
+  try {
+    server = spawn('npx', ['vite', ROOT, '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+    await waitFor(
+      'Vite to serve the probe',
+      async () => ((await fetch(`http://localhost:${PORT}/`)).ok ? true : undefined),
+      30_000
+    );
+    const opened = await openPage(chrome, {
+      url: `http://localhost:${PORT}/`,
+      devtoolsPort: DEVTOOLS_PORT,
+      windowSize: [1280, 860],
+      profileDir: profile,
+      headed: process.env.LIFT_CHECK_HEADLESS !== '1'
+    });
+    browser = opened.browser;
+    const devtools = opened.devtools;
+    for (const stage of STAGES) {
+      await devtools.send('Page.navigate', { url: `http://localhost:${PORT}/?stage=${stage}` });
+      await checkStage(devtools, stage, keep, failures);
+    }
+    if (failures.length === 0) {
+      console.log(
+        `\nEvery push moved with the worker busy, landed where the page played it, and rested as a fresh frame draws.`
+      );
+    }
+  } finally {
+    browser?.kill();
+    server?.kill('SIGKILL');
+    try {
+      rmSync(profile, { recursive: true, force: true });
+    } catch {
+      // Chrome can still be letting go of its profile; the OS will.
+    }
+  }
+
+  if (failures.length > 0) {
+    console.error('\nMotion lift check failed:');
+    for (const failure of failures) {
+      console.error(`  ${failure}`);
+    }
+    process.exitCode = 1;
+  }
+}
+
+await main();

@@ -40,6 +40,7 @@
     "check:rest": "node scripts/check-rest-across-worker.ts",
     "check:touch": "node scripts/check-touch-scroll.ts",
     "check:clip-edges": "node scripts/check-clip-edges.ts",
+    "check:motion-lifts": "node scripts/check-motion-lifts.ts",
     "check:islands": "node scripts/check-dom-islands.ts",
     "check:browsers": "node scripts/check-browsers.ts",
     "eval:agents": "node scripts/eval-agents.ts",

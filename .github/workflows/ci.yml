@@ -333,6 +333,17 @@ jobs:
         env:
           CHROME_BIN: google-chrome
 
+      # A screen pushed by a Presence is played by the page while the
+      # render worker is held busy, and handed back to it when it is free:
+      # this checks the page moved it, the worker took it back where the
+      # page left it, and it rests as a fresh frame draws, on a stage the
+      # page scrolls and on one the worker draws.
+      - name: Motion lifts
+        run: pnpm check:motion-lifts
+        env:
+          CHROME_BIN: google-chrome
+          LIFT_CHECK_HEADLESS: '1'
+
   islands:
     name: native fields over the canvas are what a password manager reads
     runs-on: ubuntu-latest
