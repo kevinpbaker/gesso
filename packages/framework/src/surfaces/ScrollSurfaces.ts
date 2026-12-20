@@ -98,8 +98,9 @@ export class ScrollSurfaces {
    * those a scroll box or a text field with room to scroll, a wheel
    * listener (each where a pointer can land) or a sticky box is in (or
    * is), which the page, taking every wheel over the box and moving its
-   * content whole, would break; and those in the content of a
-   * surface that names itself (a board), which a surface cannot open in.
+   * content whole, would break; those in the content of a surface
+   * that names itself (a board), which a surface cannot open in; and
+   * those under a \`transform\`, which the page would not follow.
    */
   private keptHere(layout: ScrollSurfaceLayout, wheelListeners: Iterable<UiNode>): Set<UiNode> {
     const kept = new Set<UiNode>();
@@ -117,7 +118,7 @@ export class ScrollSurfaces {
       if (wheels(node)) {
         keep(node.parent);
       }
-      if (node.properties.get('surface') === true && inNamedSurface(node)) {
+      if (node.properties.get('surface') === true && (inNamedSurface(node) || underTransform(node))) {
         kept.add(node);
       }
     }
@@ -203,6 +204,22 @@ function overflows(record: LayoutRecord | undefined): boolean {
 function inNamedSurface(node: UiNode): boolean {
   for (let at = node.parent; at !== null; at = at.parent) {
     if (at.properties.get('surfaceContent') === true && typeof at.parent?.properties.get('surface') === 'string') {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether a box above a node has a \`transform\`, as a frame scaled to fit
+ * a stage: the page shows a surface as a box on the screen, upright and
+ * moved only by its camera, and follows no scale, turn or motion of a box
+ * that holds it, so what it shows was drawn somewhere else.
+ */
+function underTransform(node: UiNode): boolean {
+  for (let at = node.parent; at !== null; at = at.parent) {
+    const transform = at.properties.get('transform');
+    if (typeof transform === 'object' && transform !== null) {
       return true;
     }
   }

@@ -10,6 +10,7 @@ import {
   shownChildren,
   shownParent,
   surfaceIdOf,
+  transform,
   UiNodeType,
   type UiNode
 } from 'gesso-core';
@@ -267,6 +268,21 @@ describe('pageScroll where the page cannot scroll it', () => {
             { width: 400, height: 300, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
             ...rows()
           )
+        )
+      )
+    );
+    drain(mounted);
+    expect(surfaceIdOf(scroller!)).toBeUndefined();
+  });
+
+  it('is not, under a box with a transform, as a frame scaled to fit a stage', () => {
+    let scroller: UiNode | null = null;
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600, transform: transform({ scaleX: 0.5, scaleY: 0.5 }) },
+        ScrollView(
+          { width: 400, height: 300, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
+          Box({ width: 400, height: 100 })
         )
       )
     );
