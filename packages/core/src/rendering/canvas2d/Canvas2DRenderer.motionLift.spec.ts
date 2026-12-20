@@ -330,11 +330,43 @@ describe('a node lifted to the page', () => {
     setMotionLift(panel, LIFT);
     frame();
     expect(renderer.takeLiftRefusals()).toEqual({});
-    holdPanel({ transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: 10 } });
+    // Mirrored: the page does not flip a picture.
+    holdPanel({ transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: -1, scaleY: 1, rotation: 0 } });
     frame();
     expect(renderer.takeLiftRefusals()).toEqual({ turned: 1 });
     // Taken, the count starts again.
     expect(renderer.takeLiftRefusals()).toEqual({});
+  });
+
+  it("is sent under a turned ancestor with the turn in its base, and a landing picture on the screen's grid", () => {
+    holdPanel({
+      transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: Math.PI / 6 }
+    });
+    setMotionLift(panel, LIFT);
+    frame();
+    expect(renderer.takeLiftRefusals()).toEqual({});
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    const turn = Math.PI / 6;
+    expect(lift!.base.a).toBeCloseTo(Math.cos(turn));
+    expect(lift!.base.b).toBeCloseTo(Math.sin(turn));
+    expect(lift!.base.c).toBeCloseTo(-Math.sin(turn));
+    expect(lift!.base.d).toBeCloseTo(Math.cos(turn));
+    expect(lift!.bitmap).toBeDefined();
+    expect(lift!.landing).toBeDefined();
+    expect(lift!.landingAt).toBeDefined();
+    // Its picture in layout pixels at 2 a pixel, the scale of the map at 2 device pixels a CSS pixel.
+    expect(lift!.extent.width * 2).toBeCloseTo((lift!.bitmap as unknown as { width: number }).width);
+    expect(filled(main, '#123456')).toBe(false);
+  });
+
+  it('is drawn on the canvas under a clip a turn put askew', () => {
+    holdPanel({
+      overflow: 'hidden',
+      transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: Math.PI / 6 }
+    });
+    setMotionLift(panel, LIFT);
+    frame();
+    expect(renderer.takeLiftRefusals()).toEqual({ turned: 1 });
   });
 
   describe('inside a rasterize node', () => {

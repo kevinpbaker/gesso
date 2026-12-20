@@ -232,7 +232,12 @@ export class LiftCanvas {
         // Landed where it rests: cut already, as the frame that takes it back cuts it.
         ctx.save();
         ctx.globalAlpha = Math.min(1, alpha);
-        drawLift(ctx, update, lift.landing, device);
+        if (update.landingAt === undefined) {
+          drawLift(ctx, update, lift.landing, device);
+        } else {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(lift.landing, update.landingAt.x, update.landingAt.y);
+        }
         ctx.restore();
       } else if (corners.length === 0) {
         if (clips.length > 0) {
@@ -362,9 +367,12 @@ export function liftMatrix(
   update: SurfaceLiftUpdate,
   pose: LiftPose
 ): [number, number, number, number, number, number] {
-  const [a1, b1, c1, d1, e1, f1] = poseMatrix(update.box, update.motion, pose);
-  const { a, d, e, f } = update.base;
-  return [a * a1, d * b1, a * c1, d * d1, a * e1 + e, d * f1 + f];
+  return times(baseMatrix(update), poseMatrix(update.box, update.motion, pose));
+}
+
+/** A lift's base as a canvas matrix. */
+function baseMatrix({ base }: SurfaceLiftUpdate): Matrix {
+  return [base.a, base.b ?? 0, base.c ?? 0, base.d, base.e, base.f];
 }
 
 /**
@@ -373,8 +381,16 @@ export function liftMatrix(
  * now: its \`liftMatrix\` after undoing its base.
  */
 export function carried(update: SurfaceLiftUpdate, pose: LiftPose): Matrix {
-  const { a, d, e, f } = update.base;
-  return times(liftMatrix(update, pose), [1 / a, 0, 0, 1 / d, -e / a, -f / d]);
+  const [a, b, c, d, e, f] = baseMatrix(update);
+  const det = a * d - b * c;
+  return times(liftMatrix(update, pose), [
+    d / det,
+    -b / det,
+    -c / det,
+    a / det,
+    (c * f - d * e) / det,
+    (b * e - a * f) / det
+  ]);
 }
 
 /** Narrows the canvas's clip to a box, its corners rounded as the worker rounds them. */

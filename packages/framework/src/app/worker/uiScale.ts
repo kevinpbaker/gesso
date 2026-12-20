@@ -231,7 +231,14 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
               ? lift
               : {
                   ...lift,
-                  base: { a: lift.base.a * s, d: lift.base.d * s, e: lift.base.e * s, f: lift.base.f * s },
+                  base: {
+                    a: lift.base.a * s,
+                    ...(lift.base.b === undefined ? {} : { b: lift.base.b * s }),
+                    ...(lift.base.c === undefined ? {} : { c: lift.base.c * s }),
+                    d: lift.base.d * s,
+                    e: lift.base.e * s,
+                    f: lift.base.f * s
+                  },
                   ...(lift.clips === undefined
                     ? {}
                     : {
@@ -239,7 +246,17 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
                           ...boxOut(clip, s),
                           radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
                         }))
-                      })
+                      }),
+                  ...(lift.clipsWithin === undefined
+                    ? {}
+                    : {
+                        clipsWithin: lift.clipsWithin.map(clip => ({
+                          ...boxOut(clip, s),
+                          radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
+                        }))
+                      }),
+                  // Drawn on the worker's device pixels, which are not the page's when scaled: drawn through its map.
+                  ...(lift.landingAt === undefined || s === 1 ? {} : { landing: undefined, landingAt: undefined })
                 }
           )
         }),

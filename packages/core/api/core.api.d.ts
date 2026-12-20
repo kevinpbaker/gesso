@@ -3961,6 +3961,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly pageLifts;
   private readonly tileLifts;
   private readonly contentClipStack;
+  private turnedClips;
   private nesting;
   private readonly restClips;
   private contentUnseen;
@@ -3989,6 +3990,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private rastersAhead;
   private buildLayerAhead;
   private fillBands;
+  private holdsPageLift;
   private bandFor;
   private lastContext;
   private lastRenderAt;
@@ -10694,6 +10696,8 @@ interface SurfaceLiftUpdate {
   readonly surface?: string;
   readonly base: {
     readonly a: number;
+    readonly b?: number;
+    readonly c?: number;
     readonly d: number;
     readonly e: number;
     readonly f: number;
@@ -10704,6 +10708,10 @@ interface SurfaceLiftUpdate {
   readonly motion: MotionLift;
   readonly bitmap?: ImageBitmap;
   readonly landing?: ImageBitmap;
+  readonly landingAt?: {
+    readonly x: number;
+    readonly y: number;
+  };
   readonly color?: string;
   readonly clips?: readonly SurfaceClip[];
   readonly within?: string;

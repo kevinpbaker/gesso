@@ -46,6 +46,9 @@ function stall(): void {
   }
 }
 
+/** The turned tag, in CSS pixels; \`check-motion-lifts\` reads the screen around it. */
+const TAG = { left: 24, top: 150, width: 120, height: 70, rotation: 0.3 } as const;
+
 function screen(index: number): UiChild {
   const ground = index === 0 ? '#2f6fb3' : '#b3562f';
   return (
@@ -143,6 +146,25 @@ function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
           setTimeout(stall, STALL_AFTER_MS);
         }}>
         <text text="Push" color="#ffffff" />
+      </box>
+      {/* Turned on the page, beside the device, and in again at each push: a lift under a turned ancestor. */}
+      <box
+        position="absolute"
+        left={TAG.left}
+        top={TAG.top}
+        width={TAG.width}
+        height={TAG.height}
+        transform={transform({ x: TAG.width / 2, y: TAG.height / 2, rotation: TAG.rotation })}>
+        {computed(() => [
+          <box
+            key={`tag${shown.value}`}
+            width={TAG.width}
+            height={TAG.height}
+            borderRadius={14}
+            backgroundColor="#7a3fb3"
+            modifiers={[motion({ initial: [fade, slideUp(30)], duration: PUSH_MS, easing: 'linear' })]}
+          />
+        ])}
       </box>
     </box>
   );

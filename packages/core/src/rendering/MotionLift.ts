@@ -147,9 +147,18 @@ export interface SurfaceLiftUpdate {
   /**
    * The node's parent's layout pixels on the page: CSS pixels across (\`a\`)
    * and down (\`d\`) per layout pixel, and where its origin is (\`e\`, \`f\`).
-   * A lift is only ever moved and scaled from there, never turned.
+   * Under a turned or skewed ancestor, \`b\` and \`c\` too, as a canvas
+   * matrix's; absent, 0. Its picture is then drawn in those layout pixels
+   * at the map's scale, and the page turns it.
    */
-  readonly base: { readonly a: number; readonly d: number; readonly e: number; readonly f: number };
+  readonly base: {
+    readonly a: number;
+    readonly b?: number;
+    readonly c?: number;
+    readonly d: number;
+    readonly e: number;
+    readonly f: number;
+  };
   /** What the ancestors' opacity leaves of it. */
   readonly opacity: number;
   /** The node's box. */
@@ -171,6 +180,12 @@ export interface SurfaceLiftUpdate {
    * a rounded clip in quarters of a pixel.
    */
   readonly landing?: ImageBitmap;
+  /**
+   * Of a lift under a turned ancestor, the device pixel on the page that
+   * \`landing\`'s top left is drawn on, one to one: it is drawn on the
+   * screen's grid, turned as the frame turns it, not in layout pixels.
+   */
+  readonly landingAt?: { readonly x: number; readonly y: number };
   /** A plain fill instead of a picture: a scrim. */
   readonly color?: string;
   /**

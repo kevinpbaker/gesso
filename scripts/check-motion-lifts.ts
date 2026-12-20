@@ -72,6 +72,8 @@ type Stage = (typeof STAGES)[number];
 const PUSHES = 6;
 /** Where "Push" is, in CSS pixels. */
 const PUSH_BUTTON = { x: 76, y: 38 } as const;
+/** Around the turned tag beside the device (\`TAG\` in the probe's worker), in CSS pixels: a lift under a turn. */
+const TAG_BOX: Box = { left: 0, top: 110, right: 190, bottom: 270 };
 /** The first screen's ground, which finds the device on the screen. */
 const FIRST_GROUND = [0x2f, 0x6f, 0xb3] as const;
 const GROUND_SLACK = 32;
@@ -291,9 +293,11 @@ async function checkStage(
     const moved = apart(early, later, box);
     const handed = apart(played, landed, box);
     const rested = apart(landed, fresh, box);
+    const tagHanded = apart(played, landed, TAG_BOX);
     console.log(
       `  ${stage} push ${push}: moved ${(100 * moved.share).toFixed(1)}% while busy; ` +
         `landed ${describe(handed)} from what was played; rests ${describe(rested)} from a fresh frame; ` +
+        `the turned tag landed ${describe(tagHanded)}; ` +
         `refused ${JSON.stringify(refused)}`
     );
     if (Object.keys(refused).length > 0) {
@@ -312,6 +316,12 @@ async function checkStage(
       failures.push(
         `${stage} stage, push ${push}: the landed frame is ${describe(handed)} from the last frame the page played ` +
           `(at most ${MAX_HANDOVER_DIFFERING} pixels)`
+      );
+    }
+    if (tagHanded.differing > MAX_HANDOVER_DIFFERING) {
+      failures.push(
+        `${stage} stage, push ${push}: the turned tag landed ${describe(tagHanded)} from the last frame the page ` +
+          `played (at most ${MAX_HANDOVER_DIFFERING} pixels)`
       );
     }
     if (rested.max > MAX_REST_DIFFERENCE) {
