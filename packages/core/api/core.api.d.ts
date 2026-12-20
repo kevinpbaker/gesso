@@ -3962,8 +3962,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly pageLifts;
   private readonly tileLifts;
   private readonly contentClipStack;
-  private turnedClips;
   private nesting;
+  private liftPath;
+  private liveRoot;
   private readonly restClips;
   canvasDrawn: boolean;
   private readonly contentRestClips;
@@ -4084,6 +4085,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private dropLayer;
   surfaceReset(): void;
   surfaceMoving(id: string, moving: boolean): void;
+  private walkLiveLifts;
+  private recordAtRest;
   private liftToPage;
   private sendLift;
   private sendNested;
@@ -10611,6 +10614,7 @@ interface SurfaceClip {
   readonly width: number;
   readonly height: number;
   readonly radius: readonly [number, number, number, number];
+  readonly map?: readonly [number, number, number, number, number, number];
 }
 declare function clipsThatCut(box: {
   readonly x: number;
@@ -10723,6 +10727,8 @@ interface SurfaceLiftUpdate {
   };
   readonly keepsLanding?: true;
   readonly color?: string;
+  readonly list?: true;
+  readonly ops?: readonly DisplayOp[];
   readonly clips?: readonly SurfaceClip[];
   readonly within?: string;
   readonly clipsWithin?: readonly SurfaceClip[];

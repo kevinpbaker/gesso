@@ -206,13 +206,27 @@ describe('MotionLifts', () => {
     expect(motionLiftWithin(screen.firstChild!)).toBe(screen);
   });
 
-  it('lifts neither of two where one moves inside another that fades', () => {
+  it('lifts one moving inside another that fades in from nothing, with it: the page fades the two as one', () => {
     const { animations, sync, node } = scene(enter => [
       Box({ ...at(0, 0), modifiers: enter(fade) }, Box({ width: 20, height: 20, modifiers: enter(fade) }))
     ]);
     animations.advance(10);
     sync(10);
-    expect(motionLiftOf(node(0))).toBeUndefined();
-    expect(motionLiftOf(node(0).firstChild!)).toBeUndefined();
+    expect(motionLiftOf(node(0))).toBeDefined();
+    expect(motionLiftWithin(node(0).firstChild!)).toBe(node(0));
+  });
+
+  it('lifts one moving inside another that turns, with it: the page turns it with that one', () => {
+    const { animations, sync, node } = scene(enter => [
+      Box(
+        { ...at(0, 0), modifiers: enter({ rotate: 0.4, opacity: 0 }) },
+        Box({ width: 20, height: 20, modifiers: enter(slideFrom('left', 30)) })
+      )
+    ]);
+    animations.advance(10);
+    sync(10);
+    expect(motionLiftOf(node(0))).toBeDefined();
+    expect(motionLiftOf(node(0))!.layers[0]!.rotate).not.toBe(0);
+    expect(motionLiftWithin(node(0).firstChild!)).toBe(node(0));
   });
 });

@@ -159,7 +159,7 @@ function liftable(
   const wall = toWallClock(now);
   const candidates: Candidate[] = [];
   for (const node of moving) {
-    if (!under(node, root) || hidden(node)) {
+    if (!under(node, root) || hidden(node, moving)) {
       continue;
     }
     const lift = describeNodeMotion(node, driver, toWallClock);
@@ -202,10 +202,11 @@ function liftable(
 
 /**
  * The candidates whose nesting the page can play: a node inside a moving
- * one only with that one lifted, moving it without turning or fading it (its
- * clips move with it as boxes, and a fade would show each through the
- * other); and a moving node only with every moving node inside it lifted,
- * or its picture would hold them still.
+ * one only with that one lifted, which carries it however it moves (the
+ * page turns the clips between them with it, and fades the two as one
+ * picture, as the worker fades a node and its subtree); and a moving node
+ * only with every moving node inside it lifted, or its picture would hold
+ * them still.
  */
 function keepNested(candidates: readonly Candidate[], outers: ReadonlyMap<UiNode, UiNode>): Candidate[] {
   let kept = new Set(candidates);
@@ -214,7 +215,7 @@ function keepNested(candidates: readonly Candidate[], outers: ReadonlyMap<UiNode
     const next = new Set<Candidate>();
     for (const each of kept) {
       const outer = each.within === undefined ? undefined : byNode.get(each.within);
-      if (each.within !== undefined && (outer === undefined || !kept.has(outer) || !carries(outer.lift))) {
+      if (each.within !== undefined && (outer === undefined || !kept.has(outer))) {
         continue;
       }
       next.add(each);
@@ -236,11 +237,6 @@ function keepNested(candidates: readonly Candidate[], outers: ReadonlyMap<UiNode
   }
 }
 
-/** Whether a lift moves what is inside it only by moving and scaling it: no turn, no fade. */
-function carries(lift: MotionLift): boolean {
-  return lift.layers.every(layer => layer.rotate === 0 && layer.opacity === 1);
-}
-
 /** Whether a node is under the root that is drawn: one being taken out of the tree is not. */
 function under(node: UiNode, root: UiNode): boolean {
   for (let at: UiNode | null = node; at !== null; at = at.parent) {
@@ -251,7 +247,6 @@ function under(node: UiNode, root: UiNode): boolean {
   return false;
 }
 
-/** Whether a node, or anything it lies in, is hidden: faded out or not visible. */
 /** Whether a node draws nothing, itself or under it: hidden, or wholly transparent. */
 function unseen(node: UiNode): boolean {
   const opacity = node.properties.get('opacity');
@@ -287,10 +282,18 @@ function cutByAncestors(reach: LiftRect, node: UiNode, layout: MotionLiftLayout,
   return seen;
 }
 
-function hidden(node: UiNode): boolean {
+/**
+ * Whether a node, or anything it lies in, is hidden: not visible, or an
+ * ancestor faded out. Not by a moving one's fade, which the page plays
+ * with it: a card in a dialog fading in from nothing is lifted with it.
+ */
+function hidden(node: UiNode, moving: ReadonlySet<UiNode>): boolean {
   for (let at: UiNode | null = node; at !== null; at = at.parent) {
     const opacity = at.properties.get('opacity');
-    if (at.properties.get('visible') === false || (at !== node && typeof opacity === 'number' && opacity <= 0)) {
+    if (
+      at.properties.get('visible') === false ||
+      (at !== node && !moving.has(at) && typeof opacity === 'number' && opacity <= 0)
+    ) {
       return true;
     }
   }

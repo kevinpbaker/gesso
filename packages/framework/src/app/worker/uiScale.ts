@@ -1,4 +1,4 @@
-import type { EditingState, UiSemanticsUpdate } from 'gesso-core';
+import type { EditingState, SurfaceClip, UiSemanticsUpdate } from 'gesso-core';
 
 import type { SurfaceCameraMessage, SurfaceCommand, SurfaceShellUpdate } from '../../surfaces/SurfaceProtocol';
 import type { RuntimeToShellMessage, ShellToRuntimeMessage } from './RenderWorkerProtocol';
@@ -241,22 +241,10 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
                     e: lift.base.e * s,
                     f: lift.base.f * s
                   },
-                  ...(lift.clips === undefined
-                    ? {}
-                    : {
-                        clips: lift.clips.map(clip => ({
-                          ...boxOut(clip, s),
-                          radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
-                        }))
-                      }),
+                  ...(lift.clips === undefined ? {} : { clips: lift.clips.map(clip => clipOut(clip, s)) }),
                   ...(lift.clipsWithin === undefined
                     ? {}
-                    : {
-                        clipsWithin: lift.clipsWithin.map(clip => ({
-                          ...boxOut(clip, s),
-                          radius: clip.radius.map(radius => radius * s) as [number, number, number, number]
-                        }))
-                      }),
+                    : { clipsWithin: lift.clipsWithin.map(clip => clipOut(clip, s)) }),
                   // Drawn on the worker's device pixels, which are not the page's when scaled: drawn through its map.
                   ...((lift.landingAt === undefined && lift.landingTile === undefined) || s === 1
                     ? {}
@@ -273,6 +261,15 @@ function surfacesOut(update: SurfaceShellUpdate, s: number): SurfaceShellUpdate 
           }))
         })
   };
+}
+
+/** A lift's clip in the page's pixels: an askew one keeps its own box and corners, and its map scales. */
+function clipOut(clip: SurfaceClip, s: number): SurfaceClip {
+  if (clip.map !== undefined) {
+    const [a, b, c, d, e, f] = clip.map;
+    return { ...clip, map: [a * s, b * s, c * s, d * s, e * s, f * s] };
+  }
+  return { ...boxOut(clip, s), radius: clip.radius.map(radius => radius * s) as [number, number, number, number] };
 }
 
 function commandOut(command: SurfaceCommand, s: number): SurfaceCommand {

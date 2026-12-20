@@ -1,5 +1,6 @@
 import { trackValueAt, type AnimationTrack } from '../animation/AnimationTrack';
 import type { UiNode } from '../graph/UiNode';
+import type { DisplayOp } from './canvas2d/DisplayList';
 import type { SurfaceClip } from './SurfaceLayers';
 
 /** One channel of a motion lifted to the page: where it stands, or the track it is moving on. */
@@ -35,6 +36,8 @@ const lifts = new WeakMap<UiNode, MotionLift>();
 const liftsWithin = new WeakMap<UiNode, UiNode>();
 /** How many nodes lifted inside each lifted node. */
 const nestedCounts = new WeakMap<UiNode, number>();
+/** Every node lifted now: few, and let go of as each is put back (\`MotionLifts\` puts back one that leaves). */
+const lifted = new Set<UiNode>();
 
 /**
  * Lifts a node to the page while its transform and opacity are moving, or
@@ -59,8 +62,10 @@ export function setMotionLift(node: UiNode, lift: MotionLift | null, within?: Ui
   }
   if (lift === null) {
     lifts.delete(node);
+    lifted.delete(node);
     return had !== undefined;
   }
+  lifted.add(node);
   if (within !== undefined && hadWithin !== within) {
     liftsWithin.set(node, within);
     nestedCounts.set(within, (nestedCounts.get(within) ?? 0) + 1);
@@ -78,6 +83,15 @@ export function motionLiftWithin(node: UiNode): UiNode | undefined {
   return liftsWithin.get(node);
 }
 
+/**
+ * Every node lifted to the page now (\`setMotionLift\`): what a renderer
+ * looks for in a subtree its frame passes over (a surface's
+ * \`surfaceLive\` subtree).
+ */
+export function liftedNodes(): ReadonlySet<UiNode> {
+  return lifted;
+}
+
 /** Whether nodes inside a lifted node are lifted with it (\`motionLiftWithin\`). */
 export function holdsNestedLifts(node: UiNode): boolean {
   return nestedCounts.has(node);
@@ -90,12 +104,14 @@ export function holdsNestedLifts(node: UiNode): boolean {
  * - \`layer\`: inside a scroll layer's walk, which a copy would leave it out of;
  * - \`group\`: inside an opacity group, which blends it with its neighbours;
  * - \`rasterized\`: drawn into a \`rasterize\` node's kept pixels before the page had it;
- * - \`live\`: inside a surface's \`surfaceLive\` subtree, which is painted
- *   in live tiles and display lists alone, never walked by the frame;
+ * - \`live\`: inside a surface's \`surfaceLive\` subtree, painted in live tiles
+ *   or display lists, where the frame's walk down to what is lifted in it
+ *   did not reach it;
  * - \`unseen\`: clipped out of sight where it is walked;
  * - \`heldLayer\`: in a surface, where it holds a layer of its own;
  * - \`sticky\`: stuck by \`position: sticky\`, which the page does not play;
- * - \`turned\`: under a rotation or a skew, or a scale that is not positive;
+ * - \`turned\`: flattened to nothing by a scale of zero (a turn, a skew or a mirror is
+ *   played: the page turns the picture, and cuts it along a turned clip's own edges);
  * - \`tiles\`: drawn as tiles, with no frame to leave it off;
  * - \`noPictures\`: the renderer keeps no pictures;
  * - \`tooLarge\`: its picture would be over \`MAX_LIFT_PIXELS\`;
@@ -210,6 +226,16 @@ export interface SurfaceLiftUpdate {
   readonly keepsLanding?: true;
   /** A plain fill instead of a picture: a scrim. */
   readonly color?: string;
+  /**
+   * Drawn from a display list instead of a picture: one in a surface's
+   * \`surfaceLive\` subtree, which the surface shows as display lists. The
+   * page draws \`ops\` as it draws those (\`replayDisplayList\`), under its
+   * camera, through its motion, so at rest it shows what the lists show
+   * once it lands.
+   */
+  readonly list?: true;
+  /** Of one drawn from a display list, its calls at rest, when they changed; absent, the last ones stand. */
+  readonly ops?: readonly DisplayOp[];
   /**
    * The boxes that clip it on the page, in CSS pixels, rounded corners and
    * all: the ones it may cross as it moves. Absent, nothing clips it.

@@ -330,10 +330,10 @@ describe('a node lifted to the page', () => {
     setMotionLift(panel, LIFT);
     frame();
     expect(renderer.takeLiftRefusals()).toEqual({});
-    // Mirrored: the page does not flip a picture.
-    holdPanel({ transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: -1, scaleY: 1, rotation: 0 } });
+    // In an opacity group, which blends it with what is around it.
+    holdPanel({ opacity: 0.5, backgroundColor: '#000000' });
     frame();
-    expect(renderer.takeLiftRefusals()).toEqual({ turned: 1 });
+    expect(renderer.takeLiftRefusals()).toEqual({ group: 1 });
     // Taken, the count starts again.
     expect(renderer.takeLiftRefusals()).toEqual({});
   });
@@ -380,14 +380,66 @@ describe('a node lifted to the page', () => {
     expect(lift!.landingAt).toBeDefined();
   });
 
-  it('is drawn on the canvas under a clip a turn put askew', () => {
+  it("is sent under a mirrored ancestor with the mirror in its base, and a landing picture on the screen's grid", () => {
+    holdPanel({ transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: -1, scaleY: 1, rotation: 0 } });
+    setMotionLift(panel, LIFT);
+    frame();
+    expect(renderer.takeLiftRefusals()).toEqual({});
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.base.a).toBeCloseTo(-1);
+    expect(lift!.base.d).toBeCloseTo(1);
+    // Mirrored about the holder's middle, 150 across.
+    expect(lift!.base.e).toBeCloseTo(300);
+    // Its picture unmirrored, at 2 device pixels a layout pixel: the page mirrors it.
+    expect(lift!.extent.width * 2).toBeCloseTo((lift!.bitmap as unknown as { width: number }).width);
+    expect(lift!.landing).toBeDefined();
+    expect(lift!.landingAt).toBeDefined();
+    expect(filled(main, '#123456')).toBe(false);
+  });
+
+  it('is sent under a clip a turn put askew, the clip in its own units with its map to the page', () => {
+    holdPanel({
+      overflow: 'hidden',
+      borderRadius: 12,
+      transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: Math.PI / 6 }
+    });
+    // Across the holder's right edge, which cuts it.
+    panel.setProperty('left', 250);
+    engine.layout(root, constraints);
+    setMotionLift(panel, LIFT);
+    frame();
+    expect(renderer.takeLiftRefusals()).toEqual({});
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.clips).toHaveLength(1);
+    const [clip] = lift!.clips!;
+    expect(clip).toMatchObject({ x: 0, y: 0, width: 300, height: 200, radius: [12, 12, 12, 12] });
+    const turn = Math.PI / 6;
+    expect(clip!.map![0]).toBeCloseTo(Math.cos(turn));
+    expect(clip!.map![1]).toBeCloseTo(Math.sin(turn));
+    expect(clip!.map![2]).toBeCloseTo(-Math.sin(turn));
+    expect(clip!.map![3]).toBeCloseTo(Math.cos(turn));
+    // The holder's middle stays where it is.
+    expect(clip!.map![0] * 150 + clip!.map![2] * 100 + clip!.map![4]).toBeCloseTo(150);
+    expect(clip!.map![1] * 150 + clip!.map![3] * 100 + clip!.map![5]).toBeCloseTo(100);
+    // Cut by it as the frame cuts it, for where it lands.
+    expect(lift!.landing).toBeDefined();
+    expect(filled(main, '#123456')).toBe(false);
+  });
+
+  it('leaves out a clip a turn put askew that holds all of where it goes', () => {
     holdPanel({
       overflow: 'hidden',
       transform: { x: 150, y: 100, translateX: 0, translateY: 0, scaleX: 1, scaleY: 1, rotation: Math.PI / 6 }
     });
+    // In the holder's middle, where all the box its turned picture covers is inside the holder.
+    panel.setProperty('left', 100);
+    panel.setProperty('top', 70);
+    engine.layout(root, constraints);
     setMotionLift(panel, LIFT);
     frame();
-    expect(renderer.takeLiftRefusals()).toEqual({ turned: 1 });
+    expect(renderer.takeLiftRefusals()).toEqual({});
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    expect(lift!.clips).toBeUndefined();
   });
 
   describe('inside a rasterize node', () => {

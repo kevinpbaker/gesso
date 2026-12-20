@@ -6,6 +6,7 @@ import { compareKeys, paintKey } from '../paintOrder';
 import {
   composeLift,
   holdsNestedLifts,
+  liftedNodes,
   motionLiftOf,
   motionLiftReach,
   motionLiftWithin,
@@ -709,10 +710,16 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly tileLifts = new WeakMap<UiNode, ReadonlySet<UiNode>>();
   /** The clips around what is walked in a surface's content, in its units (\`contentClip\`). */
   private readonly contentClipStack: SurfaceClip[] = [];
-  /** How many clips around what is walked a turn put askew: the page's clips are boxes (\`liftRefusalOf\`). */
-  private turnedClips = 0;
   /** While a lifted node holding others is drawn at rest, the ones its walk meets (\`noteNested\`). */
   private nesting: Nesting | null = null;
+  /**
+   * While the frame walks a \`surfaceLive\` subtree to lift what moves in
+   * it (\`walkLiveLifts\`): the nodes on the way to those, the only ones
+   * walked.
+   */
+  private liftPath: ReadonlySet<UiNode> | null = null;
+  /** The \`surfaceLive\` subtree \`walkLiveLifts\` walks. */
+  private liveRoot: UiNode | null = null;
   /** The clips around what is walked on the page, as the frame applies them, for a lift's landing picture. */
   private readonly restClips: RestClip[] = [];
   /** See \`UiRenderer.canvasDrawn\`. */
@@ -1755,7 +1762,7 @@ export class Canvas2DRenderer implements UiRenderer {
 
   private renderNode(node: UiNode, context: RenderContext, ctx: Canvas2DContext, cull: boolean, lifted: boolean): void {
     const rec = context.layout.recordFor(node);
-    if (rec === undefined) {
+    if (rec === undefined || (this.liftPath !== null && !this.liftPath.has(node))) {
       return;
     }
     // Visibility from its own two properties rather than from the paint
@@ -1794,11 +1801,11 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     if (this.tileMode) {
       // The page draws it over the tiles while it is lifted: in them as well, it would show twice.
-      if (this.liftedOverTiles(node)) {
+      if (node !== this.restingNode && this.liftedOverTiles(node)) {
         return;
       }
-      if (this.drawingLive && motionLiftOf(node) !== undefined) {
-        // A live subtree is painted here alone (\`surfaceLive\`): the frame's walk passes it over, so nothing lifts it.
+      if (this.drawingLive && node !== this.restingNode && motionLiftOf(node) !== undefined) {
+        // In a live subtree (\`surfaceLive\`), which the frame's walk did not lift it from (\`walkLiveLifts\`).
         this.countLiftRefusal('live');
       }
     } else if (this.rasterDepth === 0 && this.restingNode === null) {
@@ -1833,9 +1840,16 @@ export class Canvas2DRenderer implements UiRenderer {
     if (
       (this.tileMode || this.surfaceCamera !== null) &&
       !this.drawingLive &&
+      this.liftPath === null &&
+      // A live root lifted itself is drawn into its picture, as its lists and tiles leave it out.
+      node !== this.restingNode &&
       node.properties.get('surfaceLive') === true
     ) {
-      // In its own tiles (\`surfaceLiveTiles\`), neither on the content's nor on the canvas.
+      // In its own tiles (\`surfaceLiveTiles\`) or lists, neither on the content's nor on the canvas. The frame walks
+      // down to what is lifted in it, which the page plays.
+      if (!this.tileMode && this.rasterDepth === 0) {
+        this.walkLiveLifts(node, context, ctx, cull, lifted);
+      }
       return;
     }
     if (this.tileMode && !sticky && node.properties.get('rasterize') === true) {
@@ -1860,6 +1874,7 @@ export class Canvas2DRenderer implements UiRenderer {
       !this.tileMode &&
       this.rasters !== null &&
       this.rasterDepth === 0 &&
+      this.liftPath === null &&
       !sticky &&
       node.properties.get('rasterize') === true &&
       !this.keptGivesWayToLift(node, context) &&
@@ -1975,7 +1990,6 @@ export class Canvas2DRenderer implements UiRenderer {
     let clipPushed = false;
     let contentClipPushed = false;
     let nestClipPushed = false;
-    let turnedClipPushed = false;
     if (rec.clips) {
       // overflow hidden/scroll/auto and ScrollView: children and the
       // node's own text are clipped to the box (following its corner
@@ -2016,21 +2030,21 @@ export class Canvas2DRenderer implements UiRenderer {
         this.contentRestClips.push({ m: [m.a, m.b, m.c, m.d, m.e, m.f], clip });
         contentClipPushed = true;
       }
-      if ((clipPushed || contentClipPushed) && turnedMatrix(draw.getTransform!())) {
-        this.turnedClips++;
-        turnedClipPushed = true;
-      }
       if (this.nesting !== null && draw.getTransform !== undefined) {
         // Around a node lifted inside the one drawn at rest, in this picture's pixels (\`noteNested\`).
         const m = draw.getTransform();
         const r = clip.radius;
-        this.nesting.clips.push({
-          x: m.a * clip.x + m.e,
-          y: m.d * clip.y + m.f,
-          width: m.a * clip.width,
-          height: m.d * clip.height,
-          radius: [r.topLeft * m.a, r.topRight * m.a, r.bottomRight * m.a, r.bottomLeft * m.a]
-        });
+        this.nesting.clips.push(
+          turnedMatrix(m)
+            ? askewClip(clip, [m.a, m.b, m.c, m.d, m.e, m.f])
+            : {
+                x: m.a * clip.x + m.e,
+                y: m.d * clip.y + m.f,
+                width: m.a * clip.width,
+                height: m.d * clip.height,
+                radius: [r.topLeft * m.a, r.topRight * m.a, r.bottomRight * m.a, r.bottomLeft * m.a]
+              }
+        );
         nestClipPushed = true;
       }
     }
@@ -2130,6 +2144,8 @@ export class Canvas2DRenderer implements UiRenderer {
       this.tileMode ||
       // A scroll box that is a surface: its content is the page's to show, not a layer's here.
       opensSurface ||
+      // On the way to a lift in a live subtree: the walk passes over all but that way, which a layer would keep.
+      this.liftPath !== null ||
       !this.renderScrolledThroughLayer(node, rec, context, draw)
     ) {
       if (rec.scrollable) {
@@ -2196,9 +2212,6 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       if (nestClipPushed) {
         this.nesting?.clips.pop();
-      }
-      if (turnedClipPushed) {
-        this.turnedClips--;
       }
       if (covered !== null) {
         // Before anything outside the clip is drawn over the corners.
@@ -2299,7 +2312,7 @@ export class Canvas2DRenderer implements UiRenderer {
       height: (m.d * box.height) / dpr,
       background: background === undefined ? null : colorToCss(background)
     };
-    const clips = clipsThatCut(sent, this.clipStack);
+    const clips = clipsThatCut(sent, this.clipStack).map(squareClip);
     const key = `${sent.x}|${sent.y}|${sent.width}|${sent.height}|${sent.background}|${JSON.stringify(clips)}`;
     if (this.surfaceBoxes.get(id) !== key) {
       this.surfaceBoxes.set(id, key);
@@ -2767,6 +2780,10 @@ export class Canvas2DRenderer implements UiRenderer {
     const m = draw.getTransform!();
     const dpr = this.surface.dpr;
     const r = clip.radius;
+    if (turnedMatrix(m)) {
+      // Askew: its own box, and the map to the page (\`SurfaceClip.map\`).
+      return askewClip(clip, [m.a / dpr, m.b / dpr, m.c / dpr, m.d / dpr, m.e / dpr, m.f / dpr]);
+    }
     return {
       x: (m.a * clip.x + m.e) / dpr,
       y: (m.d * clip.y + m.f) / dpr,
@@ -2800,6 +2817,16 @@ export class Canvas2DRenderer implements UiRenderer {
   private contentClip(draw: Canvas2DContext, clip: OverflowClip, camera: SurfaceMatrix): SurfaceClip {
     const m = draw.getTransform!();
     const r = clip.radius;
+    if (turnedMatrix(m)) {
+      return askewClip(clip, [
+        m.a / camera.a,
+        m.b / camera.d,
+        m.c / camera.a,
+        m.d / camera.d,
+        (m.e - camera.e) / camera.a - camera.originX,
+        (m.f - camera.f) / camera.d - camera.originY
+      ]);
+    }
     const sx = m.a / camera.a;
     return {
       x: (m.a * clip.x + m.e - camera.e) / camera.a - camera.originX,
@@ -4324,6 +4351,87 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
+   * Walks a \`surfaceLive\` subtree that the frame otherwise passes over,
+   * down to each node lifted in it and no further, under the clip the
+   * content is walked under, which lets nothing through: each is lifted
+   * to the page there (\`liftToPage\`), which its live tiles or lists then
+   * leave out (\`liftedOverTiles\`). As those paint the subtree, without
+   * the clips or opacity of what it lies in (\`placeLive\`).
+   *
+   * Passed over, it was drawn in its live tiles or lists alone, and a
+   * worker busy while it moved held it still there.
+   */
+  private walkLiveLifts(
+    root: UiNode,
+    context: RenderContext,
+    ctx: Canvas2DContext,
+    cull: boolean,
+    lifted: boolean
+  ): void {
+    let path: Set<UiNode> | null = null;
+    for (const node of liftedNodes()) {
+      for (let at: UiNode | null = node; at !== null; at = at.parent) {
+        if (at === root) {
+          path ??= new Set();
+          for (let on: UiNode | null = node; on !== root; on = on!.parent) {
+            path.add(on!);
+          }
+          path.add(root);
+          break;
+        }
+      }
+    }
+    if (path === null) {
+      return;
+    }
+    const clips = this.contentClipStack.splice(0);
+    const restClips = this.contentRestClips.splice(0);
+    this.liftPath = path;
+    this.liveRoot = root;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    try {
+      this.renderNode(root, context, ctx, cull, lifted);
+    } finally {
+      ctx.restore();
+      this.liftPath = null;
+      this.liveRoot = null;
+      this.contentClipStack.push(...clips);
+      this.contentRestClips.push(...restClips);
+    }
+  }
+
+  /**
+   * A node in a live subtree at rest, as its surface's display lists
+   * record it (\`recordLive\`): what the page draws for it while it is
+   * lifted (\`SurfaceLiftUpdate.ops\`). Null where a list cannot carry it.
+   * Recorded in the middle of the frame's walk, whose place it keeps.
+   */
+  private recordAtRest(node: UiNode, context: RenderContext, camera: SurfaceMatrix): readonly DisplayOp[] | null {
+    const content = this.surfaceContents.get(this.surfaceId!)?.node;
+    if (content == null) {
+      return null;
+    }
+    const cull = [this.cullX, this.cullY, this.cullWidth, this.cullHeight] as const;
+    const cullStack = this.cullStack.slice();
+    const depths = [this.layerDepth, this.groupDepth, this.unseenDepth, this.rasterDepth] as const;
+    const liftPath = this.liftPath;
+    this.liftPath = null;
+    this.restingNode = node;
+    try {
+      return this.recordLive(node, content, context, camera);
+    } finally {
+      this.restingNode = null;
+      this.liftPath = liftPath;
+      this.paintOwner = null;
+      [this.cullX, this.cullY, this.cullWidth, this.cullHeight] = cull;
+      this.cullStack.length = 0;
+      this.cullStack.push(...cullStack);
+      [this.layerDepth, this.groupDepth, this.unseenDepth, this.rasterDepth] = depths;
+    }
+  }
+
+  /**
    * Lifts a node to the page (\`setMotionLift\`): sends its picture, drawn
    * at rest, with its motion, and leaves it off this canvas. False where it
    * cannot be placed on the page as it is here (turned or skewed, inside an
@@ -4389,7 +4497,8 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     // On whole device pixels: the picture's grid is the screen's, so at rest it is drawn one pixel to one. Under a
     // turned ancestor, in its parent's layout pixels at the map's scale, which the page turns: no grid is the screen's.
-    const scaleX = turned ? Math.sqrt(m.a * m.d - m.b * m.c) : m.a;
+    // Mirrored too: the picture is drawn unmirrored, and the base mirrors it.
+    const scaleX = turned ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : m.a;
     const scaleY = turned ? scaleX : m.d;
     const fractionX = turned ? 0 : m.e - Math.floor(m.e);
     const fractionY = turned ? 0 : m.f - Math.floor(m.f);
@@ -4427,13 +4536,32 @@ export class Canvas2DRenderer implements UiRenderer {
         : clipsThatCut(mappedBounds(base, reach), camera === null ? this.clipStack : this.contentClipStack);
     const id = pageLiftId(node);
     const sent = this.pageLifts.get(id);
-    const color = liftFill(node, this.resolvePaint(node));
+    // In a live subtree its surface shows as display lists, sent as a list of its own, which the page draws as it
+    // draws those (\`SurfaceLiftUpdate.list\`). Sent as a picture, snapped to the tiles' pixels as the frame snaps,
+    // its edges landed a fraction of a pixel from the list's, which the page draws unsnapped: up to 110 levels
+    // apart around Play's live card when it landed.
+    let ops: readonly DisplayOp[] | undefined;
+    let list =
+      within === null &&
+      camera !== null &&
+      this.liveRoot !== null &&
+      !holdsNestedLifts(node) &&
+      this.options.liveDisplayLists !== false &&
+      this.surfaceLiveLists.get(this.surfaceId!)?.refused !== true;
+    if (list && (sent === undefined || sent.stale || sent.list !== true)) {
+      ops = this.recordAtRest(node, context, camera!) ?? undefined;
+      // What a list cannot carry: a picture.
+      list = ops !== undefined;
+    }
+    const color = list ? undefined : liftFill(node, this.resolvePaint(node));
     let bitmap: ImageBitmap | undefined;
     let nesting: Nesting | null = null;
     if (
+      !list &&
       color === undefined &&
       (sent === undefined ||
         sent.stale ||
+        sent.list === true ||
         sent.scaleX !== scaleX ||
         sent.scaleY !== scaleY ||
         sent.turned !== turned ||
@@ -4489,6 +4617,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // never one to one on the screen. In a surface, always: the page draws its tiles, and the landing with them.
     const lands =
       within === null &&
+      !list &&
       color === undefined &&
       endsAtRest(lift) &&
       (camera !== null ? landingBox !== null : clips.length > 0 || turned);
@@ -4534,6 +4663,7 @@ export class Canvas2DRenderer implements UiRenderer {
       motion: lift,
       ...(clips.length === 0 ? {} : { clips }),
       ...(color === undefined ? {} : { color }),
+      ...(list ? { list } : {}),
       ...(within === null ? {} : { within: within.id }),
       ...(within === null || within.clipsWithin.length === 0 ? {} : { clipsWithin: within.clipsWithin }),
       ...(keepsLanding ? { keepsLanding } : {}),
@@ -4551,11 +4681,12 @@ export class Canvas2DRenderer implements UiRenderer {
         : {})
     };
     const key = JSON.stringify(update);
-    if (bitmap !== undefined || sent === undefined || sent.key !== key) {
+    if (bitmap !== undefined || ops !== undefined || sent === undefined || sent.key !== key) {
       const pending = this.pendingSurfaces();
       (pending.lifts ??= []).push({
         ...update,
         ...(bitmap === undefined ? {} : { bitmap }),
+        ...(ops === undefined ? {} : { ops }),
         ...(landing === undefined ? {} : { landing })
       });
       if (bitmap !== undefined) {
@@ -4573,6 +4704,7 @@ export class Canvas2DRenderer implements UiRenderer {
       scaleY,
       turned,
       color,
+      list,
       restKey: landing !== undefined || keepsLanding ? restKey : undefined,
       nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : [])
     });
@@ -4597,6 +4729,11 @@ export class Canvas2DRenderer implements UiRenderer {
     const toSent = (clip: SurfaceClip): SurfaceClip => {
       const sx = camera?.a ?? dpr;
       const sy = camera?.d ?? dpr;
+      if (clip.map !== undefined) {
+        const dx = m.e - (camera?.e ?? 0) - (camera?.originX ?? 0) * sx;
+        const dy = m.f - (camera?.f ?? 0) - (camera?.originY ?? 0) * sy;
+        return { ...clip, map: moveMap(clip.map, dx, dy, 1 / sx, 1 / sy) };
+      }
       return {
         x: (clip.x + m.e - (camera?.e ?? 0)) / sx - (camera?.originX ?? 0),
         y: (clip.y + m.f - (camera?.f ?? 0)) / sy - (camera?.originY ?? 0),
@@ -4657,6 +4794,9 @@ export class Canvas2DRenderer implements UiRenderer {
       return null;
     }
     const target = new PreciseContext(raw);
+    // All of it: met on the way to it in a live subtree (\`walkLiveLifts\`), the walk would pass over the rest.
+    const liftPath = this.liftPath;
+    this.liftPath = null;
     // Each clip around it where the frame applies it, on this canvas's grid: whole device pixels from the frame's.
     const covers: CoveredClip[] = [];
     if (clips.length > 0 && origin !== undefined) {
@@ -4687,6 +4827,7 @@ export class Canvas2DRenderer implements UiRenderer {
       kept = this.keptPainter(node, context)(target, width, height);
     } finally {
       this.restingNode = null;
+      this.liftPath = liftPath;
       if (clips.length > 0 && origin !== undefined) {
         target.restore();
         for (let index = covers.length - 1; index >= 0; index--) {
@@ -4728,7 +4869,11 @@ export class Canvas2DRenderer implements UiRenderer {
       node,
       m: { a: m.a, b: 0, c: 0, d: m.d, e: m.e + nesting.offsetX, f: m.f + nesting.offsetY },
       opacity: ctx.globalAlpha,
-      clipsWithin: nesting.clips.map(clip => ({ ...clip, x: clip.x + nesting.offsetX, y: clip.y + nesting.offsetY }))
+      clipsWithin: nesting.clips.map(clip =>
+        clip.map === undefined
+          ? { ...clip, x: clip.x + nesting.offsetX, y: clip.y + nesting.offsetY }
+          : { ...clip, map: moveMap(clip.map, nesting.offsetX, nesting.offsetY, 1, 1) }
+      )
     });
   }
 
@@ -4791,8 +4936,9 @@ export class Canvas2DRenderer implements UiRenderer {
     if (rec.stickyOffsetX !== 0 || rec.stickyOffsetY !== 0) {
       return 'sticky';
     }
-    // Mirrored, or under a clip a turn put askew, which the page's clips (boxes) cannot cut as the frame does.
-    if (m === undefined || !(m.a * m.d - m.b * m.c > 0) || this.turnedClips > 0) {
+    // Flattened to nothing, no picture can be drawn of it. Mirrored, its picture is drawn unmirrored and the page
+    // mirrors it (\`sendLift\`); under a clip a turn put askew, the page cuts it along the clip's own edges.
+    if (m === undefined || !(Math.abs(m.a * m.d - m.b * m.c) > 0)) {
       return 'turned';
     }
     return null;
@@ -8063,6 +8209,8 @@ interface PageLiftSent {
   scaleY: number;
   /** Its fill, when it is sent as one rather than as a picture. */
   color: string | undefined;
+  /** Whether it was sent as a display list (\`SurfaceLiftUpdate.list\`). */
+  list: boolean;
   /** Whether it was under a turned ancestor, its picture drawn in layout pixels. */
   turned: boolean;
   /** Where the clips around it stood against it when its landing picture was drawn; none sent, undefined. */
@@ -8159,6 +8307,40 @@ const TILE_LANDING_ALIGN = 8;
 /** Whether a frame's map turns, skews or mirrors: a lift's picture under it is not on the screen's grid. */
 function turnedMatrix(m: { readonly a: number; readonly b: number; readonly c: number; readonly d: number }): boolean {
   return Math.abs(m.b) > 1e-9 || Math.abs(m.c) > 1e-9 || !(m.a > 0) || !(m.d > 0);
+}
+
+/** A clip put askew by a turn, a skew or a mirror: its own box and corners, and \`map\` from them to the page's units. */
+function askewClip(clip: OverflowClip, map: readonly [number, number, number, number, number, number]): SurfaceClip {
+  const r = clip.radius;
+  return {
+    x: clip.x,
+    y: clip.y,
+    width: clip.width,
+    height: clip.height,
+    radius: [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft],
+    map: [map[0], map[1], map[2], map[3], map[4], map[5]]
+  };
+}
+
+/** A map moved by (\`dx\`, \`dy\`), then scaled by (\`sx\`, \`sy\`): the same clip in other units. */
+function moveMap(
+  [a, b, c, d, e, f]: readonly [number, number, number, number, number, number],
+  dx: number,
+  dy: number,
+  sx: number,
+  sy: number
+): [number, number, number, number, number, number] {
+  return [a * sx, b * sy, c * sx, d * sy, (e + dx) * sx, (f + dy) * sy];
+}
+
+/** A clip as a surface's box takes it: an askew one as the square box it covers. The page clips a surface by boxes. */
+function squareClip(clip: SurfaceClip): SurfaceClip {
+  if (clip.map === undefined) {
+    return clip;
+  }
+  const [a, b, c, d, e, f] = clip.map;
+  const { x, y, width, height } = mappedBounds({ a, b, c, d, e, f }, clip);
+  return { x, y, width, height, radius: [0, 0, 0, 0] };
 }
 
 /** The box a rectangle covers through a map. */

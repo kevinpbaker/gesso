@@ -37,11 +37,20 @@ export interface SurfaceClip {
   readonly height: number;
   /** Top left, top right, bottom right, bottom left. */
   readonly radius: readonly [number, number, number, number];
+  /**
+   * Of a clip a turn, a skew or a mirror put askew: the map, as a canvas
+   * matrix \`[a, b, c, d, e, f]\`, from the units its box and corners are
+   * in (the clipping node's own) to the units the other clips are in.
+   * Absent, its box is in those units already, square to them.
+   */
+  readonly map?: readonly [number, number, number, number, number, number];
 }
 
 /**
  * The clips that cut into a box: a clip whose rectangle, less its largest
- * corner, holds the whole box leaves all of it, and is left out.
+ * corner, holds the whole box leaves all of it, and is left out. A clip
+ * put askew (\`SurfaceClip.map\`) holds the box when it holds the box's
+ * four corners taken into its own units.
  */
 export function clipsThatCut(
   box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
@@ -50,12 +59,27 @@ export function clipsThatCut(
   return clips.filter(clip => {
     // A hair's slack: a clip flush with the box is no cut.
     const inset = Math.max(...clip.radius) - 0.01;
-    return !(
-      box.x >= clip.x + inset &&
-      box.y >= clip.y + inset &&
-      box.x + box.width <= clip.x + clip.width - inset &&
-      box.y + box.height <= clip.y + clip.height - inset
-    );
+    const inside = (x: number, y: number): boolean =>
+      x >= clip.x + inset &&
+      y >= clip.y + inset &&
+      x <= clip.x + clip.width - inset &&
+      y <= clip.y + clip.height - inset;
+    if (clip.map === undefined) {
+      return !(inside(box.x, box.y) && inside(box.x + box.width, box.y + box.height));
+    }
+    const [a, b, c, d, e, f] = clip.map;
+    const det = a * d - b * c;
+    if (!(Math.abs(det) > 0)) {
+      return true;
+    }
+    for (const x of [box.x, box.x + box.width]) {
+      for (const y of [box.y, box.y + box.height]) {
+        if (!inside((d * (x - e) - c * (y - f)) / det, (a * (y - f) - b * (x - e)) / det)) {
+          return true;
+        }
+      }
+    }
+    return false;
   });
 }
 

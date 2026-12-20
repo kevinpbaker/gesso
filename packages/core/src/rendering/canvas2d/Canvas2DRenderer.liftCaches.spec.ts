@@ -8,7 +8,7 @@ import { LayoutEngine } from '../../layout/LayoutEngine';
 import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
-import { setMotionLift, type MotionLift, type MotionLiftRefusal } from '../MotionLift';
+import { setMotionLift, type MotionLift } from '../MotionLift';
 import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
 import type { SurfaceFrameUpdate } from '../SurfaceLayers';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
@@ -46,8 +46,8 @@ const MOVING = '1234ab';
 interface Cache {
   readonly name: string;
   readonly liveDisplayLists?: boolean;
-  /** Why the renderer draws the node itself, for the one cache that cannot hand it over. */
-  readonly refuses?: MotionLiftRefusal;
+  /** Painted without the clips and fades of what holds it, as a live subtree is: its lift is sent without them. */
+  readonly alone?: true;
   /** Puts \`holder\` under \`root\`, in the cache. */
   readonly build: (graph: UiGraph, root: UiNode, holder: UiNode) => void;
   /** Draws until the cache keeps what it is for. */
@@ -170,27 +170,47 @@ const CACHES: readonly Cache[] = [
     poke: repaintNeighbour
   },
   {
+    // Painted in its own lists, which the frame's walk passes over but for the way down to what moves in it.
     name: "a surface's live display list",
     liveDisplayLists: true,
-    // Painted in its own lists alone, never walked by the frame: what moves in it, a hover's fade say, is drawn
-    // there, and counted.
-    refuses: 'live',
+    alone: true,
     build: (graph, root, holder) => {
-      const live = graph.createNode('live', UiNodeType.Column);
-      live.setProperty('width', 400);
-      live.setProperty('surfaceLive', true);
-      while (holder.firstChild !== null) {
-        const child = holder.firstChild;
-        graph.detachNode(child);
-        graph.appendChild(live, child);
-      }
-      graph.appendChild(holder, live);
+      live(graph, holder);
+      scrollView(graph, root, holder, 'list');
+    },
+    warm: step => step.frame(),
+    poke: repaintNeighbour
+  },
+  {
+    name: "a surface's live tiles",
+    liveDisplayLists: false,
+    alone: true,
+    build: (graph, root, holder) => {
+      live(graph, holder);
       scrollView(graph, root, holder, 'list');
     },
     warm: step => step.frame(),
     poke: repaintNeighbour
   }
 ];
+
+/** A \`surfaceLive\` column between \`holder\` and the rows, under a clip and a fade that its lists leave out. */
+function live(graph: UiGraph, holder: UiNode): void {
+  const column = graph.createNode('live', UiNodeType.Column);
+  column.setProperty('width', 400);
+  column.setProperty('surfaceLive', true);
+  while (holder.firstChild !== null) {
+    const child = holder.firstChild;
+    graph.detachNode(child);
+    graph.appendChild(column, child);
+  }
+  const faded = graph.createNode('faded', UiNodeType.Column);
+  faded.setProperty('width', 400);
+  faded.setProperty('overflow', 'hidden');
+  faded.setProperty('opacity', 0.5);
+  graph.appendChild(faded, column);
+  graph.appendChild(holder, faded);
+}
 
 /**
  * Every cache of pixels or paint the renderer keeps across frames, each
@@ -201,7 +221,6 @@ const CACHES: readonly Cache[] = [
  * showed it twice, or froze it whenever the thread was busy.
  */
 describe.each(CACHES)('a node lifted to the page from $name', cache => {
-  const handsOver = cache.refuses === undefined;
   let graph: UiGraph;
   let engine: LayoutEngine;
   let renderer: Canvas2DRenderer;
@@ -307,12 +326,13 @@ describe.each(CACHES)('a node lifted to the page from $name', cache => {
     vi.unstubAllGlobals();
   });
 
-  /** How many canvases, and display lists sent, painted the moving node since \`clear\`. */
+  /** How many canvases, display lists sent and lifts sent as lists painted the moving node since \`clear\`. */
   function paintedMoving(): number {
     const canvasesPainting = canvases.filter(context =>
       context.calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase().includes(MOVING))
     ).length;
-    return canvasesPainting + (JSON.stringify(update?.lists ?? []).includes(MOVING) ? 1 : 0);
+    const listed = (sent: unknown): number => (JSON.stringify(sent ?? []).includes(MOVING) ? 1 : 0);
+    return canvasesPainting + listed(update?.lists) + listed(update?.lifts?.map(lift => lift.ops ?? []));
   }
 
   function clear(): void {
@@ -321,44 +341,39 @@ describe.each(CACHES)('a node lifted to the page from $name', cache => {
     }
   }
 
-  if (handsOver) {
-    it('is lifted on the frame it starts, kept in nothing while it moves, and kept again once put back', () => {
-      clear();
-      // As MotionLifts does: lifted, and marked so the frame takes it off the canvas.
-      setMotionLift(moving, LIFT);
-      graph.markDirty(moving, DirtyFlags.Paint);
-      step.frame();
-      expect(update?.lifts).toHaveLength(1);
-      const id = update!.lifts![0]!.id;
-      // Once only: the picture the page moves.
-      expect(paintedMoving()).toBe(1);
-      expect(renderer.takeLiftRefusals()).toEqual({});
+  it('is lifted on the frame it starts, kept in nothing while it moves, and kept again once put back', () => {
+    clear();
+    // As MotionLifts does: lifted, and marked so the frame takes it off the canvas.
+    setMotionLift(moving, LIFT);
+    graph.markDirty(moving, DirtyFlags.Paint);
+    step.frame();
+    expect(update?.lifts).toHaveLength(1);
+    const id = update!.lifts![0]!.id;
+    if (cache.alone === true) {
+      expect(update!.lifts![0]!.opacity).toBe(1);
+      expect(update!.lifts![0]!.clips).toBeUndefined();
+    }
+    // In a live subtree shown as lists, as a list of its own, which the page draws as it draws those.
+    expect(update!.lifts![0]!.list).toBe(cache.liveDisplayLists === true ? true : undefined);
+    expect(update!.lifts![0]!.ops !== undefined).toBe(cache.liveDisplayLists === true);
+    // Once only: the picture the page moves.
+    expect(paintedMoving()).toBe(1);
+    expect(renderer.takeLiftRefusals()).toEqual({});
 
-      for (let poked = 0; poked < 4; poked++) {
-        clear();
-        cache.poke(step);
-        expect(paintedMoving()).toBe(0);
-        expect(update?.liftsGone ?? []).toEqual([]);
-        expect(renderer.takeLiftRefusals()).toEqual({});
-      }
-
+    for (let poked = 0; poked < 4; poked++) {
       clear();
-      setMotionLift(moving, null);
-      graph.markDirty(moving, DirtyFlags.Paint);
-      step.frame();
-      expect(update?.liftsGone).toEqual([id]);
-      expect(paintedMoving()).toBeGreaterThan(0);
+      cache.poke(step);
+      expect(paintedMoving()).toBe(0);
+      expect(update?.liftsGone ?? []).toEqual([]);
       expect(renderer.takeLiftRefusals()).toEqual({});
-    });
-  } else {
-    it('is drawn where it is kept, and says why', () => {
-      clear();
-      setMotionLift(moving, LIFT);
-      graph.markDirty(moving, DirtyFlags.Paint);
-      step.frame();
-      expect(update?.lifts ?? []).toEqual([]);
-      expect(paintedMoving()).toBeGreaterThan(0);
-      expect(renderer.takeLiftRefusals()[cache.refuses!]).toBeGreaterThan(0);
-    });
-  }
+    }
+
+    clear();
+    setMotionLift(moving, null);
+    graph.markDirty(moving, DirtyFlags.Paint);
+    step.frame();
+    expect(update?.liftsGone).toEqual([id]);
+    expect(paintedMoving()).toBeGreaterThan(0);
+    expect(renderer.takeLiftRefusals()).toEqual({});
+  });
 });

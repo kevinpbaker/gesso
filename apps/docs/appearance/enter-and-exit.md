@@ -166,9 +166,11 @@ draws it again. You write nothing for this.
 
 The page plays opacity, `x`, `y`, scale and `rotate`, eased by a named
 curve, a `cubic-bezier` or a spring, on a slowed or sped-up clock too.
-Clips that cut it are applied on the page, rounded corners and all.
+Clips that cut it are applied on the page, rounded corners and all, and
+so is a turn or a mirror of what it lies in. Something that moves inside
+another moving node moves with it, however that one moves or fades.
 Inside a [`pageScroll`](/layout/page-scroll) view, it moves with the
-view as the page scrolls it.
+view as the page scrolls it, in a `surfaceLive` subtree too.
 
 Pixels the renderer keeps from frame to frame leave it out while it
 moves: a scroll view's scrolled content, a surface's tiles and a
@@ -178,8 +180,8 @@ drawn again without it, and once it lands, with it.
 Some motion stays with the worker:
 
 - something the worker paints later covers the path it moves along;
-- it moves inside another node that moves;
-- it is inside an opacity group, or in a surface's `surfaceLive` subtree;
+- it is inside an opacity group;
+- it moves inside a moving node that lies under a turn, or with an opacity group, a scroll layer or a turn between them;
 - it is inside a `pageScroll` view and holds a picture kept with `keepPicture`;
 - it is stuck with `position: sticky`;
 - it turns in depth (`rotateY`), or its curve is only a function;
@@ -208,8 +210,8 @@ function Refusals(_inputs: unknown, ctx: ComponentContext): UiChild {
 ```
 
 The reasons are the `MotionLiftRefusal` type: `group` for an opacity
-group, `live` for a `surfaceLive` subtree, `sticky`, `turned` for a
-rotation, a skew or a scale that is not positive, `tooLarge`, `volatile`
+group, `nested` for a moving node inside another that the page cannot
+move it with, `sticky`, `turned` for a scale of zero, `tooLarge`, `volatile`
 for pixels that change of their own accord, and others for what a
 renderer keeps. Gesso's own browser check, `pnpm check:motion-lifts`,
 fails on any of them.

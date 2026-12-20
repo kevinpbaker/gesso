@@ -140,6 +140,45 @@ describe('UiScaleBoundary', () => {
     });
   });
 
+  it("puts a lift's clips into the page's pixels, an askew one by its map alone", () => {
+    const radius: [number, number, number, number] = [4, 4, 4, 4];
+    const lifts = at(2).outbound({
+      type: 'surfaces',
+      update: {
+        surfaces: [],
+        layers: [],
+        drops: [],
+        lifts: [
+          {
+            id: 'tag',
+            base: { a: 0, b: 1, c: -1, d: 0, e: 10, f: 20 },
+            opacity: 1,
+            box: { x: 0, y: 0, width: 10, height: 10 },
+            extent: { x: 0, y: 0, width: 10, height: 10 },
+            motion: { pivotX: 0, pivotY: 0, layers: [] },
+            clips: [
+              { x: 1, y: 2, width: 30, height: 40, radius },
+              { x: 0, y: 0, width: 30, height: 40, radius, map: [0, 1, -1, 0, 5, 6] }
+            ]
+          }
+        ]
+      }
+    });
+    expect(lifts).toMatchObject({
+      update: {
+        lifts: [
+          {
+            base: { a: 0, b: 2, c: -2, d: 0, e: 20, f: 40 },
+            clips: [
+              { x: 2, y: 4, width: 60, height: 80, radius: [8, 8, 8, 8] },
+              { x: 0, y: 0, width: 30, height: 40, radius, map: [0, 2, -2, 0, 10, 12] }
+            ]
+          }
+        ]
+      }
+    });
+  });
+
   it("keeps a surface's camera the page's: the app reads it over the scale and sets it times the scale", () => {
     const boundary = at(2);
     const reported = boundary.inbound({

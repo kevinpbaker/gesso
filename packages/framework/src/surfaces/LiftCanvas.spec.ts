@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
-import { atRest, carried, deviceClip, exactClip, liftMatrix, wholePixelSpot } from './LiftCanvas';
+import {
+  atRest,
+  carried,
+  deviceClip,
+  DeviceClips,
+  exactClip,
+  liftGroups,
+  liftMatrix,
+  wholePixelSpot
+} from './LiftCanvas';
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -145,5 +154,61 @@ describe('a lift on the page', () => {
     expect(exact.width).toBeCloseTo(200.8);
     expect(exact.height).toBeCloseTo(100.2);
     expect(exact.radius).toEqual([8, 8, 0, 0]);
+  });
+
+  it('cuts along its own edges a clip a turn puts askew, and on whole pixels one none does', () => {
+    const clips = new DeviceClips();
+    const box = { x: 0, y: 0, width: 300, height: 200, radius: [12, 12, 12, 12] as [number, number, number, number] };
+    // Turned by its own node (\`SurfaceClip.map\`), at 2 device pixels a CSS pixel.
+    const map = times(move(150, 100), times(turn(0.5), move(-150, -100)));
+    clips.add({ ...box, map }, scale(2, 2));
+    // Square, though sent through a map that moves and scales it.
+    clips.add({ ...box, map: [0.5, 0, 0, 0.5, 10.3, 0] }, scale(2, 2));
+    // Square, and moved inside a lift that turns: askew on the page.
+    clips.add(box, turn(0.2));
+    expect(clips.square).toEqual([{ x: 21, y: 0, width: 300, height: 200, radius: [12, 12, 12, 12] }]);
+    expect(clips.corners).toHaveLength(1);
+    expect(clips.askew).toHaveLength(2);
+    const expected = times(scale(2, 2), map);
+    clips.askew[0]!.map.forEach((value, index) => expect(value).toBeCloseTo(expected[index]!, 9));
+    expect(clips.askew[0]!.clip).toMatchObject(box);
+    expect(clips.askew[1]!.map).toEqual(turn(0.2));
+  });
+
+  it('cuts along its own edges a clip a mirror puts askew', () => {
+    const clips = new DeviceClips();
+    clips.add({ x: 0, y: 0, width: 10, height: 10, radius: [0, 0, 0, 0], map: [-1, 0, 0, 1, 20, 0] }, scale(2, 2));
+    expect(clips.square).toEqual([]);
+    expect(clips.askew[0]!.map).toEqual([-2, 0, 0, 2, 40, 0]);
+  });
+
+  it('draws a faded lift and the lifts inside it as one, faded once', () => {
+    const still = { opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0, moving: true };
+    const lift = (id: string, within?: string): SurfaceLiftUpdate => ({
+      ...update({ pivotX: 0, pivotY: 0, layers: [] }),
+      id,
+      opacity: 1,
+      ...(within === undefined ? {} : { within })
+    });
+    const updates = [lift('dialog'), lift('card', 'dialog'), lift('badge', 'dialog'), lift('toast'), lift('alone')];
+    const fading = [{ ...still, opacity: 0.4 }, still, { ...still, opacity: 0.5 }, still, { ...still, opacity: 0.3 }];
+    expect(liftGroups(updates, fading)).toEqual([
+      // The dialog fading: it and the two inside it drawn as one, then faded by its opacity.
+      { from: 0, to: 3, alpha: 0.4 },
+      { from: 3, to: 4, alpha: null },
+      // Faded, but holding none: drawn alone, at its own opacity.
+      { from: 4, to: 5, alpha: null }
+    ]);
+    // Unfaded: each alone, as before.
+    expect(
+      liftGroups(
+        updates,
+        updates.map(() => still)
+      ).every(group => group.alpha === null)
+    ).toBe(true);
+    // Faded by what it lies in (its base opacity) as well.
+    expect(liftGroups([{ ...lift('dialog'), opacity: 0.5 }, lift('card', 'dialog')], [still, still])).toEqual([
+      { from: 0, to: 2, alpha: 0.5 }
+    ]);
   });
 });
