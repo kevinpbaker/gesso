@@ -63,8 +63,8 @@ const SHELL_BUDGET = 20_000;
 /**
  * The ceiling for a render worker that draws one `Text`, gzipped.
  *
- * About 246 kilobytes today. The headroom is for the engine growing a
- * feature, and is half of what the agent's tools or the WebGPU
+ * About 250 kilobytes today. The headroom is for the engine growing a
+ * feature, and is under half of what the agent's tools or the WebGPU
  * renderer weigh, so either coming back fails on this as well as by
  * name (`ON_DEMAND_MARKERS`).
  *
@@ -76,13 +76,17 @@ const SHELL_BUDGET = 20_000;
  * frames after the one that keeps them. Moving \`MotionLifts\` out as
  * well saved nothing: the bundler made shared chunks of what it has in
  * common with the agent's tools, and their imports cost what it saved.
+ *
+ * Raised to 251 when mirrored, askew-clipped, nested and `surfaceLive`
+ * motion came to play on the page (2026-12-20), which took the worker
+ * from 249.6 to 250.3.
  */
-const WORKER_BUDGET = 250_000;
+const WORKER_BUDGET = 251_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
- * application's is. About 287 kilobytes today, and some 12 more with the
- * agent's tools in it. The headroom is half of those tools, as for
+ * application's is. About 291 kilobytes today, and some 12 more with the
+ * agent's tools in it. The headroom is under half of those tools, as for
  * `WORKER_BUDGET`.
  *
  * It is larger because our own build puts the WebGPU renderer in one file
@@ -91,8 +95,10 @@ const WORKER_BUDGET = 250_000;
  * tried and is slower: the worker came to 247 kilobytes, but in three
  * files, the last two found only once the first had arrived, and on a
  * connection with a 40 ms round trip it was ready 20 ms later.
+ *
+ * Raised to 292 with `WORKER_BUDGET`, from 290.5 to 291.3 installed.
  */
-const INSTALLED_WORKER_BUDGET = 291_000;
+const INSTALLED_WORKER_BUDGET = 292_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
