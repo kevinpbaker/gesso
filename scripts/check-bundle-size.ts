@@ -86,8 +86,13 @@ const SHELL_BUDGET = 20_000;
  * SVG painter, 6 of these kilobytes, is the next to load on demand: an
  * `Image` can wait for it, but `svgPaint` returns a paint at once, and
  * keeps it in `index.js` for an installed application.
+ *
+ * Raised to 253 when every scroll view came to be page scrolled by
+ * default (252.5). The builder decides it as it builds each view, so
+ * what a page scroll is built as moved from the `ScrollView` factory,
+ * which a worker that draws one Text never loaded, into the builder.
  */
-const WORKER_BUDGET = 252_000;
+const WORKER_BUDGET = 253_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
