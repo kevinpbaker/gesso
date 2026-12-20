@@ -375,6 +375,9 @@ async function checkStage(
       }
       writeFileSync(join(keepFailed, `${stage}-push${push}-lifts.json`), sent);
     }
+    if (keep !== undefined) {
+      writeFileSync(join(keep, `${stage}-push${push}-lifts.json`), sent);
+    }
   }
 }
 

@@ -408,6 +408,28 @@ export class AnimationDriver {
   }
 
   /**
+   * Begins at `now` each animation started since this frame's tick (by a
+   * reconcile, a layout listener) and not begun: the frame about to be
+   * drawn shows its first state, so it starts there, not on the next
+   * tick. For the page to play it from this frame (`MotionLifts`): not
+   * begun, it has no track to send, and a card mounted with a screen as
+   * it was pushed was lifted a frame after the screen, or never, with the
+   * worker busy, and stood at its first state until the worker was free.
+   */
+  beginStarted(now: number): void {
+    for (const [cell, animation] of this.running) {
+      if (animation.hasBegun) {
+        continue;
+      }
+      const clock = this.clocks.get(cell);
+      if (clock?.settled === true) {
+        continue;
+      }
+      animation.begin(clock === undefined ? now : clock.local(now));
+    }
+  }
+
+  /**
    * Advances every animation whose next sample is due, writing each
    * one's cell. This is the `ticks` phase.
    *

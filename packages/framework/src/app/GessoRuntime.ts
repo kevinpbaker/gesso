@@ -5249,6 +5249,8 @@ export class GessoRuntime {
     // since the last one: see `LayoutMoves`. Holds read it too.
     // Before the changes are taken: a node lifted or put back is repainted on this frame.
     if (this.surfaceListener !== null && this.renderer.takeSurfaceUpdate !== undefined) {
+      // Begun on this frame, which draws its first state: lifted on it, as what it moves in is.
+      this.animations.beginStarted(this.frameTime ?? started);
       this.motionLifts.sync(root, this.animations, this.engine, time => time + timeOrigin(), started);
     }
     const moved = this.engine.takeMoves();

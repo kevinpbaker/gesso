@@ -71,6 +71,21 @@ describe('MotionLifts', () => {
     expect(motionLiftOf(node(0))).toBeUndefined();
   });
 
+  it('lifts a box on the frame it is mounted, its motion begun there, not on the next tick', () => {
+    // Mounted by a reconcile after the frame's tick: not begun, its motion has no track the page can play.
+    const { animations, sync, node } = scene(enter => [Box({ ...at(0, 0), modifiers: enter(fade) })]);
+    sync(50);
+    expect(motionLiftOf(node(0))).toBeUndefined();
+    animations.beginStarted(50);
+    sync(50);
+    const lift = motionLiftOf(node(0));
+    expect(lift?.layers[0]?.opacity).toMatchObject({ kind: 'tween', startedAt: 50, from: 0, to: 1 });
+    // The next tick carries on from there: 16 ms in, not at its start.
+    animations.advance(66);
+    sync(66);
+    expect(motionLiftOf(node(0))?.layers[0]?.opacity).toMatchObject({ startedAt: 50 });
+  });
+
   it('marks a lifted box whose motion has ended, so the frame that puts it back is drawn', () => {
     const { animations, sync, node, changed, markEnded } = scene(enter => [
       Box({ ...at(0, 0), modifiers: enter(fade) })

@@ -149,6 +149,7 @@ declare class AnimationDriver {
   setHidden(hidden: boolean): void;
   private landRunning;
   nextTickAt(now: number): number | undefined;
+  beginStarted(now: number): void;
   advance(now: number): void;
   private advanceRunning;
   private nextTimerAt;
