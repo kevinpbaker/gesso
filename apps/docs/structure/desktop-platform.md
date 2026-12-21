@@ -96,7 +96,7 @@ Your own menus go in its second argument, between Edit and Window.
 ## Limits
 
 - **A window opened at a route has not been opened natively.** The frame, the default `openWindow({ route })` and the fragment are specced; that `views://` keeps the fragment in a real webview is reasoned, not run.
-- **Windows has run none of this**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.
+- **On Windows only the scaffold has run, on a CI runner**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.
 
 ## Next
 
