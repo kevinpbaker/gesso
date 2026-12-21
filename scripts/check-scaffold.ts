@@ -248,7 +248,7 @@ function findHutch(): string {
   }
   throw new Error(
     'hutch was not found. Set HUTCH to the binary, put it on the path, or run\n' +
-      '`npx electrobun@2.0.1 --help` once, which caches the launcher under ~/.hutch/npm.'
+      '`npx electrobun@2.0.8 --help` once, which caches the launcher under ~/.hutch/npm.'
   );
 }
 

@@ -212,12 +212,12 @@ jobs:
       # itself. Running the npm bootstrap once caches the launcher under
       # `~/.hutch/npm`, which is the last place `findHutch` looks.
       #
-      # 2.0.1 is the version the template pins, in `electrobun.version`
+      # 2.0.8 is the version the template pins, in `electrobun.version`
       # and in the `@hutch cli=` pragma above it. If those move, this
       # moves with them, or the gate checks a launcher the template does
       # not use.
       - name: Cache the Hutch launcher
-        run: npx --yes electrobun@2.0.1 --help
+        run: npx --yes electrobun@2.0.8 --help
 
       # The other template. It shares the CLI and most of the project it
       # writes, and it is the one nobody runs by hand, so it is the one
@@ -232,8 +232,8 @@ jobs:
     # The engine table in apps/docs/structure/gesso-on-electrobun.md had
     # WebView2 at "not run" in every row and WKWebView at "not run" for a
     # second window, because no check could open a window: the scaffold
-    # job above stops at a build. These two runners have a desktop
-    # session, so here the same scaffold is built and then opened, and
+    # job above stops at a build. The macOS and Windows runners have a
+    # desktop session, so here the same scaffold is built and then opened, and
     # the page reports what it sees (lib/desktopLaunch.ts). The ubuntu
     # runner has no display, so its window opens on Xvfb with a session
     # bus of its own, and WebKitGTK draws in software. A failure uploads
@@ -241,7 +241,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # macos-15-intel: Electrobun builds for Intel Macs from 2.0.5, and
+        # the template's release workflow ships one, so one is opened here.
+        os: [macos-latest, macos-15-intel, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -255,13 +257,8 @@ jobs:
 
       # As in the scaffold job: the version the template pins.
       - name: Cache the Hutch launcher
-        run: npx --yes electrobun@2.0.1 --help
+        run: npx --yes electrobun@2.0.8 --help
 
-      # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
-      # does, then `hutch electrobun dev` and the window's own report:
-      # a module worker, the worker painting the canvas, a command from
-      # MCP replicating, a press reaching the main process, a second
-      # window, and the appearance reaching both.
       # WebKitGTK and the libraries Electrobun's Linux window loads, which
       # the image does not ship; Xvfb for a display and dbus for the
       # session bus GTK and WebKit expect.
@@ -271,6 +268,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core
 
+      # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
+      # does, then `hutch electrobun dev` and the window's own report:
+      # a module worker, the worker painting the canvas, a command from
+      # MCP replicating, a press reaching the main process, a second
+      # window, and the appearance reaching both.
       - name: Open the desktop template
         if: runner.os != 'Linux'
         run: pnpm check:desktop --shots ${{ runner.temp }}/desktop-shots
