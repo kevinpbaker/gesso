@@ -766,6 +766,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private tilesStale = false;
   /** Surfaces left unpainted while hidden (\`renderSurfaceTiles\`), to be painted whole once shown. */
   private readonly surfacesHidden = new Set<string>();
+  /** The surfaces hidden, as last sent to the page (\`SurfaceFrameUpdate.hidden\`). */
+  private surfacesHiddenSent: string[] = [];
   /**
    * Layers turned to drawing directly that the page still shows, until
    * their tiles are in (\`handOffHidden\`): where the page shows each, and
@@ -5199,6 +5201,7 @@ export class Canvas2DRenderer implements UiRenderer {
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
     this.leaveGoneLayers(layout, false);
     this.leaveGoneSurfaces(layout);
+    this.sendHiddenSurfaces();
     this.sendSurfaceOrder(layout);
     this.followUnwalkedLayers(layout);
     this.orderLayers(layout);
@@ -5210,6 +5213,28 @@ export class Canvas2DRenderer implements UiRenderer {
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
+  }
+
+  /**
+   * The surfaces hidden now (\`visible\` false on their box or above it), to
+   * the page when that changed: it draws them no more and takes no wheel
+   * over them until they show again. Hidden, a box stays in the layout, so
+   * it is not gone, and the walk no longer opens it to say where it is:
+   * the page drew its last tiles on. Mockz's side card hides the lists of
+   * the tabs not chosen, and each list stayed drawn under the next.
+   */
+  private sendHiddenSurfaces(): void {
+    const hidden: string[] = [];
+    for (const [id, content] of this.surfaceContents) {
+      if (hiddenFromView(content.owner)) {
+        hidden.push(id);
+      }
+    }
+    const sent = this.surfacesHiddenSent;
+    if (hidden.length !== sent.length || hidden.some((id, at) => id !== sent[at])) {
+      this.surfacesHiddenSent = hidden;
+      this.pendingSurfaces().hidden = hidden;
+    }
   }
 
   /**

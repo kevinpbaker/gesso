@@ -209,6 +209,13 @@ export interface SurfaceFrameUpdate {
    */
   gone?: string[];
   /**
+   * Every surface hidden now (\`visible\` false on its box or above it),
+   * when that changed: the page draws them no more and leaves the wheel
+   * over where they were to the worker, but keeps their box, camera and
+   * tiles for when they show again. Absent when it did not change.
+   */
+  hidden?: string[];
+  /**
    * Every surface in the order it is painted, bottom first, when that
    * changed (by \`paintKey\`): the page draws them in it, and a wheel
    * goes to the top one under the pointer. Absent when it did not change.

@@ -219,6 +219,9 @@ export class SurfaceHost {
     for (const id of update.gone ?? []) {
       this.leave(id);
     }
+    if (update.hidden !== undefined) {
+      opened ||= this.hide(new Set(update.hidden));
+    }
     if (update.order !== undefined) {
       this.order = update.order;
       this.ordered = null;
@@ -793,19 +796,45 @@ export class SurfaceHost {
     this.requestDraw();
   }
 
+  /**
+   * The surfaces the worker hides (\`SurfaceFrameUpdate.hidden\`): not drawn,
+   * and no wheel, pinch or hover over where they are is theirs. Their box,
+   * camera and tiles stay, for when they show again. Whether one shown
+   * again has a box: its picture then waits for its tiles, as an opened
+   * one's does, which the worker paints whole on showing it.
+   */
+  private hide(hidden: ReadonlySet<string>): boolean {
+    let shown = false;
+    for (const id of this.hidden) {
+      shown ||= !hidden.has(id) && this.surfaces.get(id)?.box != null;
+    }
+    this.hidden = hidden;
+    this.ordered = null;
+    if (this.dragging !== null && hidden.has(this.dragging.surface.id)) {
+      this.dragging = null;
+    }
+    if (this.pinch !== null && hidden.has(this.pinch.surface.id)) {
+      this.pinch = null;
+    }
+    this.requestDraw();
+    return shown;
+  }
+
+  /** The surfaces the worker hides, as it last sent them. */
+  private hidden: ReadonlySet<string> = new Set();
   /** The order the worker paints the surfaces in, bottom first (\`SurfaceFrameUpdate.order\`). */
   private order: readonly string[] = [];
-  /** The surfaces in that order, those it does not name last as they came; null until asked again. */
+  /** The shown surfaces in that order, those it does not name last as they came; null until asked again. */
   private ordered: HostSurface[] | null = null;
 
-  /** The surfaces bottom first, as they are drawn and as a wheel finds the top one. */
+  /** The shown surfaces bottom first, as they are drawn and as a wheel finds the top one. */
   private surfacesInOrder(): HostSurface[] {
     if (this.ordered === null) {
       const at = new Map(this.order.map((id, index) => [id, index]));
       // Sorted stably: those it does not name keep the order they came in, over the named ones.
-      this.ordered = [...this.surfaces.values()].sort(
-        (a, b) => (at.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (at.get(b.id) ?? Number.MAX_SAFE_INTEGER)
-      );
+      this.ordered = [...this.surfaces.values()]
+        .filter(surface => !this.hidden.has(surface.id))
+        .sort((a, b) => (at.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (at.get(b.id) ?? Number.MAX_SAFE_INTEGER));
     }
     return this.ordered;
   }

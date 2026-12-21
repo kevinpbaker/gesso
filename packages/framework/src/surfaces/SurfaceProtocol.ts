@@ -85,6 +85,8 @@ export interface SurfaceShellUpdate {
   readonly hovers?: readonly SurfaceHoverUpdate[];
   /** The surfaces whose box left the layout (see \`SurfaceFrameUpdate.gone\`): drawn no more, nor wheeled. */
   readonly gone?: readonly string[];
+  /** Every surface hidden now, when it changed (see \`SurfaceFrameUpdate.hidden\`): drawn no more, nor wheeled, till shown. */
+  readonly hidden?: readonly string[];
   /** The surfaces in the order they are painted, bottom first, when it changed (see \`SurfaceFrameUpdate.order\`). */
   readonly order?: readonly string[];
   /** Nodes lifted to the page while they move, new or changed (see \`SurfaceFrameUpdate.lifts\`). */

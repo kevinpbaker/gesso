@@ -1415,6 +1415,7 @@ interface SurfaceShellUpdate {
   readonly lists?: readonly SurfaceListUpdate[];
   readonly hovers?: readonly SurfaceHoverUpdate[];
   readonly gone?: readonly string[];
+  readonly hidden?: readonly string[];
   readonly order?: readonly string[];
   readonly lifts?: readonly SurfaceLiftUpdate[];
   readonly liftsGone?: readonly string[];

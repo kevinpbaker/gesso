@@ -251,6 +251,26 @@ describe('SurfaceHost wheel', () => {
     expect(wheel(400, 300).taken).toBe(true);
   });
 
+  it('takes no wheel over a surface the worker hides, and takes it again once shown, though no box came', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: ['board'] });
+    expect(wheel(400, 300).taken).toBe(false);
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: [] });
+    expect(wheel(400, 300).taken).toBe(true);
+  });
+
+  it('gives a wheel to the surface under a hidden one, as on a card of tabs', () => {
+    addList(['board', 'list']);
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: ['list'] });
+    wheel(150, 150);
+    expect(wheeled()).toEqual(['board']);
+  });
+
+  it('keeps what it hides when an update says nothing of it', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: ['board'] });
+    host.apply({ surfaces: [], layers: [], drops: [] });
+    expect(wheel(400, 300).taken).toBe(false);
+  });
+
   /** Which surface the last wheel went to: the one whose \`wheelAt\` it set. */
   function wheeled(): string[] {
     const surfaces = (host as unknown as { surfaces: Map<string, { wheelAt: number }> }).surfaces;

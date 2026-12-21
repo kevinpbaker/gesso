@@ -3998,6 +3998,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly cutsDue;
   private tilesStale;
   private readonly surfacesHidden;
+  private surfacesHiddenSent;
   private readonly layersHiding;
   private readonly layersHeldInTiles;
   private readonly layersOnly;
@@ -4125,6 +4126,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private leaveGonePageLifts;
   private notePageLiftChanges;
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
+  private sendHiddenSurfaces;
   private sendSurfaceOrder;
   private leaveGoneSurfaces;
   private leaveGoneLayers;
@@ -10809,6 +10811,7 @@ interface SurfaceFrameUpdate {
   lists?: SurfaceListUpdate[];
   hovers?: SurfaceHoverUpdate[];
   gone?: string[];
+  hidden?: string[];
   order?: string[];
   lifts?: SurfaceLiftUpdate[];
   liftsGone?: string[];
