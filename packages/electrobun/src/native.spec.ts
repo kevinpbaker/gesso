@@ -1,0 +1,212 @@
+/**
+ * `electrobunNative` against a stand-in for Electrobun's API, and the
+ * events it reports routed through `createDesktopApp` to windows.
+ *
+ * The stand-in records calls in the shapes `native.ts` declares. What
+ * it cannot say is whether Electrobun itself takes those shapes; that
+ * is for a run on each platform, and the module marks its guesses.
+ */
+import { describe, expect, it } from 'vitest';
+
+import type { NativeEvent } from 'gesso-framework';
+
+import { createDesktopApp } from './desktop';
+import type { GessoFrame } from './frames';
+import { electrobunNative, type ElectrobunMenuItem, type ElectrobunUtils } from './native';
+import { createElectrobunBridge } from './view';
+
+function fakeElectrobun(chosen: string[] = []) {
+  const calls: { name: string; args: unknown }[] = [];
+  const handlers = new Map<string, (event: { data?: unknown }) => void>();
+  let clipboard: string | null = null;
+  const Utils: ElectrobunUtils = {
+    openFileDialog: async options => {
+      calls.push({ name: 'openFileDialog', args: options });
+      return chosen;
+    },
+    clipboardWriteText: text => {
+      clipboard = text;
+    },
+    clipboardReadText: () => clipboard,
+    showNotification: options => calls.push({ name: 'showNotification', args: options })
+  };
+  return {
+    calls,
+    fire: (name: string, data: unknown) => handlers.get(name)?.({ data }),
+    options: {
+      Utils,
+      ApplicationMenu: {
+        setApplicationMenu: (menu: ElectrobunMenuItem[]) => calls.push({ name: 'setApplicationMenu', args: menu })
+      },
+      ContextMenu: {
+        showContextMenu: (menu: ElectrobunMenuItem[]) => calls.push({ name: 'showContextMenu', args: menu })
+      },
+      events: { on: (name: string, handler: (event: { data?: unknown }) => void) => handlers.set(name, handler) },
+      readFile: async (path: string) => new TextEncoder().encode(`contents of ${path}`)
+    }
+  };
+}
+
+describe('electrobunNative', () => {
+  it("shows Electrobun's file dialog and reads what was picked", async () => {
+    const fake = fakeElectrobun(['/home/k/notes/a.md']);
+    const native = electrobunNative({ ...fake.options, platform: 'linux' });
+    const result = await native.perform({
+      op: 'pick',
+      directory: false,
+      multiple: true,
+      accept: [{ extensions: ['.md', '.txt'] }],
+      read: true,
+      startIn: '/home/k'
+    });
+    expect(fake.calls[0]).toEqual({
+      name: 'openFileDialog',
+      args: {
+        startingFolder: '/home/k',
+        allowedFileTypes: 'md,txt',
+        canChooseFiles: true,
+        canChooseDirectory: false,
+        allowsMultipleSelection: true
+      }
+    });
+    expect(result.outcome).toBe('ok');
+    expect(result.files[0]).toMatchObject({
+      name: 'a.md',
+      path: '/home/k/notes/a.md',
+      kind: 'file',
+      mediaType: 'text/markdown'
+    });
+    expect(new TextDecoder().decode(result.files[0]!.bytes)).toBe('contents of /home/k/notes/a.md');
+  });
+
+  it('reports a dialog closed with nothing chosen as cancelled', async () => {
+    const native = electrobunNative({ ...fakeElectrobun([]).options, platform: 'linux' });
+    expect(
+      (await native.perform({ op: 'pick', directory: true, multiple: false, accept: [], read: false })).outcome
+    ).toBe('cancelled');
+  });
+
+  it('writes and reads the clipboard, and shows a notification', async () => {
+    const fake = fakeElectrobun();
+    const native = electrobunNative({ ...fake.options, platform: 'linux' });
+    await native.perform({ op: 'clipboardWrite', text: 'hello' });
+    expect((await native.perform({ op: 'clipboardRead', kind: 'text' })).text).toBe('hello');
+    expect((await native.perform({ op: 'clipboardRead', kind: 'image' })).outcome).toBe('unsupported');
+    await native.perform({ op: 'notify', notification: { title: 'Saved', body: 'a.md' } });
+    expect(fake.calls.at(-1)).toEqual({ name: 'showNotification', args: { title: 'Saved', body: 'a.md' } });
+  });
+
+  it("sets the menu bar on macOS inside the menus macOS expects, and reports what's chosen", async () => {
+    const fake = fakeElectrobun();
+    const native = electrobunNative({ ...fake.options, platform: 'darwin' });
+    const heard: NativeEvent[] = [];
+    native.listen(event => heard.push(event));
+    const result = await native.perform({
+      op: 'setMenu',
+      menu: [{ label: 'File', submenu: [{ label: 'Open…', action: 'open', accelerator: 'CommandOrControl+O' }] }]
+    });
+    expect(result.outcome).toBe('ok');
+    const menu = fake.calls[0]!.args as { label?: string }[];
+    expect(menu.map(item => item.label)).toEqual(['', 'Edit', 'File', 'Window']);
+    fake.fire('application-menu-clicked', { action: 'open' });
+    expect(heard).toEqual([{ type: 'menu', action: 'open' }]);
+  });
+
+  it('says there is no menu bar on Linux, so the app draws its own', async () => {
+    const native = electrobunNative({ ...fakeElectrobun().options, platform: 'linux' });
+    expect((await native.perform({ op: 'capabilities' })).capabilities).toMatchObject({
+      menuBar: false,
+      platform: 'linux'
+    });
+    expect((await native.perform({ op: 'setMenu', menu: [] })).outcome).toBe('unsupported');
+  });
+
+  it('answers a context menu with the item chosen, and a menu replaced by another as cancelled', async () => {
+    const fake = fakeElectrobun();
+    const native = electrobunNative({ ...fake.options, platform: 'win32' });
+    const first = native.perform({ op: 'contextMenu', items: [{ label: 'Cut', action: 'cut' }] });
+    const second = native.perform({ op: 'contextMenu', items: [{ label: 'Copy', action: 'copy' }] });
+    expect((await first).outcome).toBe('cancelled');
+    const shown = fake.calls.at(-1)!.args as { action?: string }[];
+    fake.fire('context-menu-clicked', { action: shown[0]!.action });
+    expect(await second).toMatchObject({ outcome: 'ok', action: 'copy' });
+  });
+
+  it('reports the url the operating system opened the application at', () => {
+    const fake = fakeElectrobun();
+    const native = electrobunNative({ ...fake.options, platform: 'darwin' });
+    const heard: NativeEvent[] = [];
+    native.listen(event => heard.push(event));
+    fake.fire('open-url', { url: 'notes://open/12' });
+    expect(heard).toEqual([{ type: 'deepLink', url: 'notes://open/12' }]);
+  });
+});
+
+describe('createDesktopApp with native', () => {
+  /** An app whose windows are bridges in this process, each recording the events it hears. */
+  function desktop(onDeepLink?: (url: string) => boolean) {
+    const fake = fakeElectrobun(['/a.txt']);
+    const native = electrobunNative({ ...fake.options, platform: 'darwin' });
+    const heard = new Map<number, NativeEvent[]>();
+    const bridges = new Map<number, ReturnType<typeof createElectrobunBridge>>();
+    const app = createDesktopApp({
+      channels: [],
+      native,
+      ...(onDeepLink === undefined ? {} : { onDeepLink }),
+      open: (receive, handle) => {
+        const bridge = createElectrobunBridge({ send: (frame: GessoFrame) => receive(frame) });
+        bridges.set(handle.id, bridge);
+        return { send: frame => bridge.receive(frame), close: () => bridge.dispose() };
+      }
+    });
+    const listen = (id: number): void => {
+      const events: NativeEvent[] = [];
+      heard.set(id, events);
+      bridges.get(id)!.native.listen(event => events.push(event));
+    };
+    return { app, fake, heard, bridges, listen };
+  }
+
+  it("answers a window's requests with Electrobun", async () => {
+    const { app, bridges } = desktop();
+    const window = app.openWindow();
+    const result = await bridges
+      .get(window.id)!
+      .native.perform({ op: 'pick', directory: false, multiple: false, accept: [], read: true });
+    expect(result.files[0]?.path).toBe('/a.txt');
+  });
+
+  it('keeps a deep link that arrives before any window can hear it, and gives it to the first that can', () => {
+    const { app, fake, heard, listen } = desktop();
+    fake.fire('open-url', { url: 'notes://12' });
+    const window = app.openWindow();
+    listen(window.id);
+    expect(heard.get(window.id)).toEqual([{ type: 'deepLink', url: 'notes://12' }]);
+  });
+
+  it('lets the application take a deep link itself', () => {
+    const taken: string[] = [];
+    const { app, fake, heard, listen } = desktop(url => {
+      taken.push(url);
+      return true;
+    });
+    const window = app.openWindow();
+    listen(window.id);
+    fake.fire('open-url', { url: 'notes://12' });
+    expect(taken).toEqual(['notes://12']);
+    expect(heard.get(window.id)).toEqual([]);
+  });
+
+  it('sends a menu click to the front window only', () => {
+    const { app, fake, heard, listen } = desktop();
+    const one = app.openWindow();
+    const two = app.openWindow();
+    listen(one.id);
+    listen(two.id);
+    fake.fire('application-menu-clicked', { action: 'save' });
+    app.setFrontWindow(one);
+    fake.fire('application-menu-clicked', { action: 'close' });
+    expect(heard.get(two.id)).toEqual([{ type: 'menu', action: 'save' }]);
+    expect(heard.get(one.id)).toEqual([{ type: 'menu', action: 'close' }]);
+  });
+});

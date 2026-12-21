@@ -4927,7 +4927,16 @@ export class Canvas2DRenderer implements UiRenderer {
     if (!kept) {
       return null;
     }
-    return (host as unknown as OffscreenCanvas).transferToImageBitmap();
+    // Sent from a copy on the processor when drawn on the GPU. The page writes each picture into a texture before it
+    // draws it (\`LiftGl\`): WebKit took 5 to 16 ms to write one of 700 by 1600 device pixels drawn on the GPU, which
+    // it fetches from the worker's GPU first, and a tray sliding in lost its first frame to the two it brought. One
+    // on the processor takes 3 to 4 ms, and the copy costs the worker under a millisecond. Copied from the canvas,
+    // not from a picture taken of it, which made the worker wait for the GPU to finish it: the first was sent 20 ms
+    // later. Only \`offscreenLayerCanvas\` canvases are drawn on the GPU, so an OffscreenCanvas exists to copy onto.
+    const copy = this.onGpu.has(host) ? new OffscreenCanvas(width, height) : null;
+    const copied = copy?.getContext('2d', OFFSCREEN_RASTER);
+    copied?.drawImage(host as unknown as OffscreenCanvas, 0, 0);
+    return ((copied ? copy : host) as unknown as OffscreenCanvas).transferToImageBitmap();
   }
 
   /**

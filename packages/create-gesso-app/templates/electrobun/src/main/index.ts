@@ -12,15 +12,17 @@
  * construction rather than by synchronising.
  */
 import * as ffi from 'bun:ffi';
-import { ApplicationMenu, BrowserView, BrowserWindow, Utils } from 'electrobun/main';
+import Electrobun, { ApplicationMenu, BrowserView, BrowserWindow, ContextMenu, Utils } from 'electrobun/main';
 import { BehaviorSubject, map } from 'rxjs';
 
 import type { GessoFrame } from 'gesso-electrobun';
 import {
   createDesktopApp,
+  electrobunNative,
   messageBoxConfirm,
   serveDesktopAgent,
   standardMenu,
+  systemColorScheme,
   windowsChannel,
   withWindowRoute
 } from 'gesso-electrobun/desktop';
@@ -41,12 +43,14 @@ const count = new BehaviorSubject(0);
 /**
  * The appearance every window is told about.
  *
- * The application owns it because Electrobun has no appearance API,
- * and because the webview's own `prefers-color-scheme` is wrong on
- * WebKitGTK. On a platform that has a signal this is where it would be
- * fed from; here it is a setting, which is a perfectly good source.
+ * It starts as the desktop's own and follows it when it changes, read
+ * here because a window cannot be trusted to know: WebKitGTK reports
+ * light on a desktop made dark through its settings rather than its GTK
+ * theme. The Dark switch in the window sets it too, until the desktop
+ * next changes.
  */
 const dark = new BehaviorSubject(true);
+systemColorScheme().subscribe(scheme => dark.next(scheme === 'dark'));
 
 /** The counter, served to every window and to AI agents alike. */
 const counter = serve(Counter, {
@@ -91,6 +95,17 @@ const app = createDesktopApp({
     };
   },
   colorScheme: dark.pipe(map(on => (on ? 'dark' : 'light'))),
+  // What a screen's `NativeService` is answered with: Electrobun's file
+  // dialog, clipboard, notifications and menus, and the urls the
+  // operating system opens the application at (`app.urlSchemes` in
+  // electrobun.config.ts). A menu a screen sets replaces the one above.
+  native: electrobunNative({
+    Utils,
+    ApplicationMenu,
+    ContextMenu,
+    events: Electrobun.events,
+    readFile: path => Bun.file(path).bytes()
+  }),
   // For the title bar, on macOS: this package does not import `bun:ffi` itself.
   ffi,
   onOpenUrl: url => {

@@ -42,13 +42,25 @@ import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 import { showAppearance } from './appearance';
 import type { BunFfi } from './awake';
 import type { GessoFrame } from './frames';
+import type { DesktopNative } from './native';
+import type { NativeRequest } from 'gesso-framework';
 import { serveChannelsToWindow, type ChannelHost } from './main';
 
 export { withWindowRoute } from './route';
 export { keepRunningWhenCovered, type BunFfi } from './awake';
 export { askForAttention } from './attention';
 export { showAppearance } from './appearance';
+export { readSystemColorScheme, systemColorScheme, type SystemColorSchemeOptions } from './systemAppearance';
 export { drawAtDisplayRate } from './frameRate';
+export {
+  aroundStandardMenu,
+  electrobunNative,
+  toElectrobunMenu,
+  type DesktopNative,
+  type ElectrobunMenuItem,
+  type ElectrobunNativeOptions,
+  type ElectrobunUtils
+} from './native';
 
 /** What the application does with the window it opened. */
 export interface DesktopWindowTransport {
@@ -140,10 +152,10 @@ export interface DesktopAppOptions {
    *
    * The application supplies it because Electrobun does not: its SDK
    * has no appearance API at all, and the webview's own
-   * `prefers-color-scheme` is wrong on WebKitGTK
-   *. On a platform that has a
-   * signal, this is where it goes; on one that does not, an
-   * application setting is a perfectly good source.
+   * `prefers-color-scheme` is wrong on WebKitGTK, which follows the GTK
+   * theme rather than the desktop's setting. `systemColorScheme()` reads
+   * the desktop's setting on Linux, macOS and Windows and follows it; an
+   * application setting is a perfectly good source too.
    */
   colorScheme?: Observable<'light' | 'dark'>;
   /**
@@ -172,6 +184,26 @@ export interface DesktopAppOptions {
    * this is a callback rather than an exit.
    */
   onLastWindowClosed?: () => void;
+  /**
+   * Answers each window's `NativeService` with the operating system's
+   * own: `electrobunNative({ Utils, ApplicationMenu, ContextMenu, events:
+   * Electrobun.events, readFile })`. Without it every window's native
+   * requests are answered `unsupported`, and a page falls back to
+   * drawing what it can itself.
+   *
+   * A menu item chosen goes to the front window (`setFrontWindow`); a
+   * deep link too, or, with no window open, to the next window that
+   * opens, unless `onDeepLink` takes it.
+   */
+  native?: DesktopNative;
+  /**
+   * A url the operating system opened the application at, before any
+   * window hears of it. Return true to say it was handled here; false
+   * hands it to the front window's `NativeService.deepLinks`. Opening a
+   * window for it when none is open is a decision this leaves to the
+   * application: `app.openWindow()` here, then return false.
+   */
+  onDeepLink?: (url: string) => boolean;
   /** Overrides the frame size messages are split at. Only a test should need to. */
   chunkBytes?: number;
 }
@@ -186,6 +218,12 @@ export interface DesktopApp {
   readonly windows: readonly DesktopWindowHandle[];
   /** How many windows are open, as something a channel can publish. */
   readonly windowCount: Observable<number>;
+  /**
+   * Says which window the person is using, for the menu clicks and deep
+   * links `native` reports. Call it from Electrobun's window focus
+   * event. Until it is called, the window opened last is in front.
+   */
+  setFrontWindow(window: DesktopWindowHandle): void;
   /** Closes every window and stops serving. */
   dispose(): void;
 }
@@ -203,6 +241,34 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
   const count = new BehaviorSubject(0);
   let nextId = 1;
   let disposed = false;
+  /** The window menu clicks and deep links go to: the one in front, else the newest. */
+  let front: number | null = null;
+  /** Deep links that arrived with no window able to take them. */
+  const heldLinks: string[] = [];
+  const frontEntry = (): Entry | undefined => {
+    const id = front !== null && entries.has(front) ? front : order.at(-1)?.id;
+    return id === undefined ? undefined : entries.get(id);
+  };
+  const flushLinks = (): void => {
+    while (heldLinks.length > 0) {
+      const entry = frontEntry();
+      if (entry === undefined || !entry.host.sendNativeEvent({ type: 'deepLink', url: heldLinks[0]! })) {
+        return;
+      }
+      heldLinks.shift();
+    }
+  };
+  const stopNative = options.native?.listen(event => {
+    if (event.type === 'deepLink') {
+      if (options.onDeepLink?.(event.url) === true) {
+        return;
+      }
+      heldLinks.push(event.url);
+      flushLinks();
+      return;
+    }
+    frontEntry()?.host.sendNativeEvent(event);
+  });
 
   const forget = (id: number, closeNative: boolean): void => {
     const entry = entries.get(id);
@@ -285,7 +351,12 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
           onColorSchemePreference: preference => {
             preferred = preference;
             drawFrame();
-          }
+          },
+          ...(options.native === undefined
+            ? {}
+            : { onNative: (request: NativeRequest) => options.native!.perform(request) }),
+          // A window that can now hear the platform takes any deep link kept for it.
+          onNativeReady: flushLinks
         }
       );
       entries.set(id, { handle, transport: { send: () => {}, close: () => {} }, host });
@@ -325,12 +396,16 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
       count.next(order.length);
       return handle;
     },
+    setFrontWindow(window: DesktopWindowHandle): void {
+      front = window.id;
+    },
     get windows(): readonly DesktopWindowHandle[] {
       return [...order];
     },
     windowCount: count.asObservable(),
     dispose(): void {
       disposed = true;
+      stopNative?.();
       for (const id of new Set(entries.keys())) {
         forget(id, true);
       }

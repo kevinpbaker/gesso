@@ -54,6 +54,10 @@ const shell = createApp({
   // A Cmd-click on an in-app link opens another window of this
   // application, at that route.
   onOpenRoute: url => bridge.openRoute(url),
+  // File pickers, the clipboard, notifications, menus and deep links
+  // (`NativeService`) are the operating system's, answered by the main
+  // process. A screen asks the same way it would in a browser tab.
+  native: bridge.native,
   // The window is all app: a key pressed before anything is clicked is its.
   pageKeys: true,
   onError: (message, stack, source) => console.error(`[gesso ${source}] ${message}`, stack)

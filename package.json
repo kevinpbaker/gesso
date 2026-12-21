@@ -37,6 +37,7 @@
     "parity:webgpu": "node scripts/check-webgpu-parity.ts",
     "check:a11y": "node scripts/check-a11y-tree.ts",
     "check:a11y:update": "node scripts/check-a11y-tree.ts --update",
+    "check:a11y:webkitgtk": "node scripts/check-webkitgtk-a11y.ts",
     "check:rest": "node scripts/check-rest-across-worker.ts",
     "check:touch": "node scripts/check-touch-scroll.ts",
     "check:clip-edges": "node scripts/check-clip-edges.ts",

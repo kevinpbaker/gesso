@@ -1,4 +1,6 @@
 import type { FrameworkChild } from '../ComponentElement';
+import { attachNativeHost, nativeUnsupported, type NativeHost } from './native';
+import { browserNativeHost } from './nativeBrowser';
 import {
   CanvasPlatformSurface,
   observeViewportInsets,
@@ -73,6 +75,11 @@ export interface GessoAppOptions {
    * same option, and the same fallbacks, as `WorkerAppOptions.onOpenRoute`.
    */
   onOpenRoute?: (url: string) => void;
+  /**
+   * Answers `NativeService`. The same option, and the same default
+   * (the browser's own), as `WorkerAppOptions.native`.
+   */
+  native?: NativeHost;
   canvas?: CanvasHost;
   /** The rendering backend; see RendererChoice. Defaults to `auto`. */
   renderer?: RendererChoice;
@@ -165,6 +172,9 @@ export class GessoApp {
   private readonly accessibilityEnabled: boolean;
   private readonly adapter: UiPlatformAdapter;
   private readonly onOpenRoute: ((url: string) => void) | undefined;
+  private readonly nativeOption: NativeHost | undefined;
+  private nativeHost: NativeHost | null = null;
+  private stopNativeEvents: (() => void) | null = null;
 
   private running = false;
   private resizeObserver: ResizeObserver | null = null;
@@ -230,6 +240,7 @@ export class GessoApp {
     this.accessibilityEnabled = options.accessibility ?? true;
     this.textSize = options.textSize ?? 'browser';
     this.onOpenRoute = options.onOpenRoute;
+    this.nativeOption = options.native;
     this.colorSchemePreference = options.colorScheme ?? 'auto';
     // Here rather than at `mount`, because the runtime below builds its
     // tree at once and has to know the address to build the right one;
@@ -501,6 +512,8 @@ export class GessoApp {
   dispose(): void {
     this.running = false;
     this.disposed = true;
+    this.stopNativeEvents?.();
+    this.stopNativeEvents = null;
     // An app that is gone has no work to lose.
     if (isCanvasElement(this.canvas)) {
       setLeaveWarning(this.canvas.ownerDocument.defaultView, false);
@@ -685,6 +698,9 @@ export class GessoApp {
       return;
     }
     this.runtime.onShellRequest(request => this.handleShellRequest(request, history));
+    const native = this.native();
+    this.stopNativeEvents ??=
+      native === null ? null : attachNativeHost(native, event => this.runtime.applyNativeEvent(event));
     history.onChange(url => this.runtime.setUrl(url));
     // The runtime started at this address. Reported again only if it
     // moved between construction and mount, so a mount does not
@@ -723,6 +739,16 @@ export class GessoApp {
     }
     if (request.type === 'uiScale') {
       // A worker's alone (`renderRoot`): on this thread the interface stays as written, and `uiScale` at 1.
+      return;
+    }
+    if (request.type === 'native') {
+      // Before the canvas check: a host given as an option needs no document.
+      const host = this.native();
+      if (host === null) {
+        this.runtime.settleNative(request.id, nativeUnsupported('There is no window to reach the platform through.'));
+      } else {
+        void host.perform(request.request).then(result => this.runtime.settleNative(request.id, result));
+      }
       return;
     }
     if (request.type === 'colorScheme') {
@@ -849,6 +875,16 @@ export class GessoApp {
       return;
     }
     view?.open(request.url, '_blank', 'noopener,noreferrer');
+  }
+
+  /** The host `NativeService` is answered by: the option, or the browser's own where there is a window. */
+  private native(): NativeHost | null {
+    if (this.nativeHost === null) {
+      const view = isCanvasElement(this.canvas) ? this.canvas.ownerDocument.defaultView : null;
+      this.nativeHost =
+        this.nativeOption ?? (view === null ? null : browserNativeHost(view as Window & typeof globalThis));
+    }
+    return this.nativeHost;
   }
 
   private observeResize(): void {

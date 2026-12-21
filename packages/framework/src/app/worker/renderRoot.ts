@@ -902,6 +902,12 @@ export class RenderWorkerApp {
       case 'fileResult':
         runtime.settleFile(message.id, message.result);
         break;
+      case 'nativeResult':
+        runtime.settleNative(message.id, message.result);
+        break;
+      case 'nativeEvent':
+        runtime.applyNativeEvent(message.event);
+        break;
       case 'tick':
         this.clock?.tick(message.time);
         break;
@@ -1174,6 +1180,8 @@ export class RenderWorkerApp {
         });
       } else if (request.type === 'file') {
         this.host.postMessage({ type: 'file', id: request.id, request: request.request });
+      } else if (request.type === 'native') {
+        this.host.postMessage({ type: 'native', id: request.id, request: request.request });
       } else if (request.type === 'uiScale') {
         this.applyUiScale(request.scale);
       } else if (request.type === 'storage') {

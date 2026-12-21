@@ -4,6 +4,7 @@ import { internalState } from '../InternalState';
 import type { UiContrast, UiPointer } from 'gesso-core';
 import type { ColorScheme, ColorSchemePreference } from './colorScheme';
 import type { ReadableCell } from '../Input';
+import type { NativeRequest } from './native';
 
 /**
  * Something only the shell — the thread with a window — can do.
@@ -31,6 +32,8 @@ export type ShellRequest =
   | { type: 'storage'; id: number; op: ShellStorageOp; key: string; value?: string }
   | { type: 'file'; id: number; request: ShellFileRequest }
   | { type: 'uiScale'; scale: number }
+  /** A platform service (`NativeService`), answered with `settleNative` under `id`. */
+  | { type: 'native'; id: number; request: NativeRequest }
   | { type: 'history'; action: 'push' | 'replace'; url: string }
   | { type: 'history'; action: 'back' | 'forward'; url?: undefined };
 
