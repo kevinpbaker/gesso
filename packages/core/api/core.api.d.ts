@@ -3980,7 +3980,6 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly pageLifts;
   private readonly liftsPassed;
   private passedLiftLanded;
-  private readonly landingsDue;
   private readonly tileLifts;
   private readonly contentClipStack;
   private nesting;
@@ -4011,6 +4010,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   resetDamageStats(): void;
   repaintComing(): boolean;
   private placeRepaint;
+  private landingDue;
   nextRepaint(): number | undefined;
   prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean | number;
   private picturesAhead;

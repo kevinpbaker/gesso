@@ -170,6 +170,38 @@ describe('a node lifted to the page', () => {
       expect(filled(main, '#fedcba')).toBe(false);
     });
 
+    it('is sent once on a frame that walks damage far apart', () => {
+      const corner = (id: string, left: number, top: number): UiNode => {
+        const box = graph.createNode(id, UiNodeType.Box);
+        box.setProperty('position', 'absolute');
+        box.setProperty('left', left);
+        box.setProperty('top', top);
+        box.setProperty('width', 4);
+        box.setProperty('height', 4);
+        box.setProperty('backgroundColor', '#010101');
+        graph.appendChild(root, box);
+        return box;
+      };
+      // Cut by its holder: it has a landing picture, which a second send drew on this frame.
+      holdPanel({ overflow: 'hidden', borderRadius: 16 });
+      panel.setProperty('left', 220);
+      const near = corner('near', 0, 0);
+      const far = corner('far', 396, 296);
+      engine.layout(root, constraints);
+      frame();
+      renderer.takeSurfaceUpdate!(engine);
+      setMotionLift(panel, LIFT);
+      graph.markDirty(panel, DirtyFlags.Paint);
+      graph.markDirty(near, DirtyFlags.Paint);
+      graph.markDirty(far, DirtyFlags.Paint);
+      frame();
+      const lifts = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+      expect(lifts).toHaveLength(1);
+      expect(lifts[0]!.bitmap).toBeDefined();
+      // Its picture alone: the landing waits for the next frame.
+      expect(lifts[0]!.landing).toBeUndefined();
+    });
+
     it('draws the frame whole at once when the walk lets go of one its damage left out', () => {
       setMotionLift(panel, LIFT);
       frame();

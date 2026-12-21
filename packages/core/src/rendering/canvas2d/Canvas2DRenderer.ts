@@ -718,8 +718,6 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly liftsPassed = new Set<UiNode>();
   /** One of \`liftsPassed\` the walk let go of: drawn nowhere, so the frame is drawn again whole. */
   private passedLiftLanded = false;
-  /** Lifts sent without their landing picture, by the frame that started them (\`sendLift\`). */
-  private readonly landingsDue = new Map<UiNode, number>();
   /** Of each surface content, the nodes lifted when its tiles were last brought up to date (\`tileLiftsOf\`). */
   private readonly tileLifts = new WeakMap<UiNode, ReadonlySet<UiNode>>();
   /** The clips around what is walked in a surface's content, in its units (\`contentClip\`). */
@@ -869,11 +867,14 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.layers !== null) {
       drawn.push(...this.layers.restingBy(now));
     }
-    // Walked to, a lift whose landing picture is due draws it (\`sendLift\`).
-    for (const node of this.landingsDue.keys()) {
-      drawn.push(node);
+    // Walked to, a lift whose landing picture is due draws it (\`sendLift\`). Asked for once: one the walk does not
+    // reach draws it when it is next sent.
+    for (const sent of this.pageLifts.values()) {
+      if (sent.landingDue) {
+        sent.landingDue = false;
+        drawn.push(sent.node);
+      }
     }
-    this.landingsDue.clear();
     if (whole) {
       this.damage.invalidate();
     } else {
@@ -885,12 +886,22 @@ export class Canvas2DRenderer implements UiRenderer {
    * When a frame is wanted though nothing changes: a zoom settling, whose kept pixels are then drawn sharp, or
    * a surface's tiles at a new level still being painted.
    */
+  /** Whether a lift waits for its landing picture (\`PageLiftSent.landingDue\`). */
+  private landingDue(): boolean {
+    for (const sent of this.pageLifts.values()) {
+      if (sent.landingDue) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   nextRepaint(): number | undefined {
     const rest = this.restDue;
     const kept = rest === undefined ? this.rasters?.nextRepaint : Math.min(rest, this.rasters?.nextRepaint ?? Infinity);
     const pictures = paintPictures.nextRepaint;
     const soonest = kept === undefined ? pictures : pictures === undefined ? kept : Math.min(kept, pictures);
-    if (this.tilesWanted || this.layerMovesDue.size > 0 || this.landingsDue.size > 0) {
+    if (this.tilesWanted || this.layerMovesDue.size > 0 || this.landingDue()) {
       return performance.now();
     }
     // A left layer is dropped at the latest by a frame after its time (\`settleLeftLayers\`).
@@ -4568,6 +4579,11 @@ export class Canvas2DRenderer implements UiRenderer {
     context: RenderContext,
     ctx: Canvas2DContext
   ): boolean {
+    const id = pageLiftIds.get(node);
+    const sent = id === undefined ? undefined : this.pageLifts.get(id);
+    if (sent?.node === node && sent.sentIn === this.renderCount) {
+      return true;
+    }
     const m = ctx.getTransform?.();
     const camera = this.surfaceCamera;
     if (this.layerDepth > 0) {
@@ -4760,14 +4776,10 @@ export class Canvas2DRenderer implements UiRenderer {
     let landing: ImageBitmap | undefined;
     // Not with the picture of a lift just starting, which the page waits for: the next frame draws it, long before
     // it lands. Drawn with it, a HighGuide tray's panel took the frame that opened it 12 ms longer, and the tray
-    // began to move that much later. Walked again in the same frame, for damage far apart (\`damageGroups\`), it
-    // waits still.
-    const landingLater =
-      restKey !== undefined &&
-      ((sent === undefined && bitmap !== undefined) || this.landingsDue.get(node) === this.renderCount);
-    if (landingLater) {
-      this.landingsDue.set(node, this.renderCount);
-    } else if (
+    // began to move that much later.
+    const landingLater = restKey !== undefined && sent === undefined && bitmap !== undefined;
+    if (
+      !landingLater &&
       restKey !== undefined &&
       (bitmap !== undefined || sent?.restKey !== restKey) &&
       (landingBox === null || landingBox.width * landingBox.height <= MAX_LIFT_PIXELS)
@@ -4787,9 +4799,6 @@ export class Canvas2DRenderer implements UiRenderer {
               restClips,
               landingBox
             )) ?? undefined;
-    }
-    if (landing !== undefined) {
-      this.landingsDue.delete(node);
     }
     // The landing picture sent before, still right: what it was cut for stands, and its picture is not drawn again.
     const keepsLanding =
@@ -4847,7 +4856,9 @@ export class Canvas2DRenderer implements UiRenderer {
       color,
       list,
       restKey: landing !== undefined || keepsLanding ? restKey : undefined,
-      nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : [])
+      nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : []),
+      sentIn: this.renderCount,
+      landingDue: landingLater
     });
     return this.sendNested(node, id, m, camera, clips, context);
   }
@@ -5110,7 +5121,6 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.liftsPassed.has(node)) {
       this.passedLiftLanded = true;
     }
-    this.landingsDue.delete(node);
     const id = pageLiftIds.get(node);
     if (id !== undefined && this.pageLifts.delete(id)) {
       (this.pendingSurfaces().liftsGone ??= []).push(id);
@@ -5130,7 +5140,6 @@ export class Canvas2DRenderer implements UiRenderer {
       // A node taken out of the tree has no record: the layout lets go of it.
       if (motionLiftOf(sent.node) === undefined || layout.recordFor(sent.node) === undefined) {
         this.pageLifts.delete(id);
-        this.landingsDue.delete(sent.node);
         (this.pendingSurfaces().liftsGone ??= []).push(id);
       }
     }
@@ -8497,6 +8506,13 @@ interface PageLiftSent {
   restKey: string | undefined;
   /** The nodes lifted inside it, as its last picture walk met them: sent with it each frame. */
   nested: readonly NestedLift[];
+  /**
+   * The frame it was last sent on (\`renderCount\`). A frame walks damage far apart in walks of their own
+   * (\`damageGroups\`), and each meets it: sent on the first, it is lifted already on the rest.
+   */
+  sentIn: number;
+  /** Sent without its landing picture, which the next frame draws (\`sendLift\`). */
+  landingDue: boolean;
 }
 
 /** A node lifted inside another, as that one's picture walk met it (\`noteNested\`). */
