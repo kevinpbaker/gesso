@@ -700,6 +700,33 @@ describe('a node lifted to the page', () => {
     expect(filled(main, '#123456')).toBe(true);
   });
 
+  it('copies its text from the text cache into its picture, as the frame draws it, not drawing it again', () => {
+    // Drawn directly into the picture, a tray's text in Mockz moved a device pixel as the frame took it back.
+    const surface = new CanvasSurface(new FakeCanvasHost(main));
+    surface.setLogicalSize(400, 300, 2);
+    renderer = new Canvas2DRenderer({ surface, textCache: true, scrollLayers: true, liveDisplayLists: false });
+    const text = graph.createNode('name', UiNodeType.Text);
+    text.setProperty('text', 'Cold Pressed Rosin');
+    text.setProperty('fontSize', 16);
+    graph.appendChild(panel, text);
+    engine.layout(root, constraints);
+    frame();
+    const glyphs = (): number =>
+      [main, ...pictures].reduce(
+        (count, each) => count + each.calls.filter(call => call.name === 'fillText').length,
+        0
+      );
+    expect(glyphs()).toBeGreaterThan(0);
+    for (const each of [main, ...pictures]) {
+      each.calls.length = 0;
+    }
+    setMotionLift(panel, LIFT);
+    graph.markDirty(panel, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.lifts![0]!.bitmap).toBeDefined();
+    expect(glyphs()).toBe(0);
+  });
+
   it('is sent as a fill when it paints one colour and nothing else', () => {
     graph.detachNode(label);
     engine.layout(root, constraints);

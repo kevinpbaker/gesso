@@ -4030,6 +4030,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private aheadTurn;
   private picturesScan;
   private readonly aheadFarUntil;
+  private restTextCopied;
   private readonly textCache;
   get textCacheStats(): TextRasterCache['stats'] | null;
   get scrollLayerStats(): ScrollLayerStats;

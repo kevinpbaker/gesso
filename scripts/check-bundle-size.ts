@@ -145,8 +145,11 @@ const WORKER_BUDGET = 256_000;
  * Raised to 297 when `NativeService` came to every runtime (2026-12-21)
  * and landed beside the lifts drawn on the GPU, which together took it
  * to 296.2.
+ * Raised to 297.1 when a lift's picture came to copy its text from the
+ * text cache as the frame does (2026-12-21), which took it from 296.98
+ * to 297.01.
  */
-const INSTALLED_WORKER_BUDGET = 297_000;
+const INSTALLED_WORKER_BUDGET = 297_100;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

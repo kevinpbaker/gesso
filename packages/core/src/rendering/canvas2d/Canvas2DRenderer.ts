@@ -1402,6 +1402,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly aheadFarUntil = new WeakMap<UiNode, number>();
 
   /** Text kept as pixels; see `TextRasterCache.ts`. */
+  /** A lift's picture drawn as the frame draws it (\`drawAtRest\`): its text is copied from \`textCache\`, as the frame's is. */
+  private restTextCopied = false;
   private readonly textCache: TextRasterCache | null;
 
   /** What the text cache did since the last reset, or null with it off. For budget specs. */
@@ -4937,9 +4939,10 @@ export class Canvas2DRenderer implements UiRenderer {
     // hundreds of tiles drawn at once; this is a screen or two (\`MAX_LIFT_PIXELS\`), once a transition: a frame's
     // worth of a subtree the frame draws on the GPU every time it draws it. A node in a \`rasterize\` node lands in
     // its kept pixels, which are on the processor too.
+    const onFrame = this.surfaceOf(node) === null && !inKept(node);
     const raw = (host == null
       ? null
-      : this.surfaceOf(node) === null && !inKept(node)
+      : onFrame
         ? this.gpuContext(host)
         : host.getContext('2d', OFFSCREEN_RASTER)) as unknown as Canvas2DContext | null | undefined;
     if (host == null || raw == null) {
@@ -4971,6 +4974,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     target.setTransform(...picture);
     this.restingNode = node;
+    this.restTextCopied = onFrame;
     let kept: boolean;
     try {
       // Its bounds in the canvas's own pixels, as kept pixels are drawn: what an opacity group may cover. In layout
@@ -4979,6 +4983,7 @@ export class Canvas2DRenderer implements UiRenderer {
       kept = this.keptPainter(node, context)(target, width, height);
     } finally {
       this.restingNode = null;
+      this.restTextCopied = false;
       this.liftPath = liftPath;
       if (clips.length > 0 && origin !== undefined) {
         target.restore();
@@ -6408,10 +6413,12 @@ export class Canvas2DRenderer implements UiRenderer {
         this.paintHighlightedText(ctx, paint, context);
         return;
       }
-      // Inside a kept subtree the text is kept with it, once.
+      // Inside a kept subtree the text is kept with it, once; a picture of a lift that stands in for the frame copies
+      // it as the frame does (\`restTextCopied\`). Drawn directly there, a HighGuide tray's text in Mockz moved a
+      // device pixel and was smoothed otherwise when the frame took it back as it landed.
       // Text with shadows is drawn each time: they reach past the box the cache keeps.
       if (
-        this.rasterDepth === 0 &&
+        this.rasterDepth === (this.restTextCopied ? 1 : 0) &&
         paint.textShadows.length === 0 &&
         this.textCache?.draw(ctx, node, this.contentBox, paint, context.text) === true
       ) {
