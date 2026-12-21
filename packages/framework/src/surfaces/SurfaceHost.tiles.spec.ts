@@ -364,6 +364,44 @@ describe('SurfaceHost tiles', () => {
     });
     expect(draw()[5 * 64 + 5]).toEqual(['under', 'first', 'second']);
   });
+
+  it('draws a sticky layer over the tiles, shifted as the camera scrolls, as far as it may go', () => {
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [
+        tile(2, 0, 0, 64, 'rows'),
+        {
+          id: 1,
+          surface: 's',
+          x: 0,
+          y: 0,
+          width: 64,
+          height: 8,
+          bitmap: bitmap('header'),
+          stick: { x: null, y: { at: 0, min: 0, max: 30 } }
+        }
+      ],
+      drops: []
+    });
+    const at = (cells: string[][], x: number, y: number): string[] => cells[y * 64 + x]!;
+    let cells = draw();
+    expect(at(cells, 5, 2)).toEqual(['rows', 'header']);
+    // Scrolled 20 down: it sticks at the top of the view, 20 into the content, over the rows; where it was, the rows.
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -20, scale: 1 } });
+    cells = draw();
+    expect(at(cells, 5, 22)).toEqual(['rows', 'header']);
+    expect(at(cells, 5, 2)).toEqual(['rows']);
+    // Near the end of what it sticks in: it goes no further than 30, and the view's top passes over it.
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -35, scale: 1 } });
+    cells = draw();
+    expect(at(cells, 5, 36)).toEqual(['rows', 'header']);
+    expect(at(cells, 5, 39)).toEqual(['rows']);
+    // No longer sticky: a layer under the tiles again, at its place.
+    host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', stick: null }], drops: [] });
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: 0, scale: 1 } });
+    cells = draw();
+    expect(at(cells, 5, 2)).toEqual(['header', 'rows']);
+  });
 });
 
 describe('SurfaceHost pictures of the worker', () => {

@@ -2247,6 +2247,7 @@ interface ScrollBounds {
   readonly max: number;
 }
 declare function scrollBounds(rec: LayoutRecord, axis: ScrollbarAxis): ScrollBounds;
+declare function overflowsForScrollbar(rec: LayoutRecord, axis: ScrollbarAxis): boolean;
 interface ScrollbarThumb {
   axis: ScrollbarAxis;
   thumb: LayoutBox;
@@ -3989,6 +3990,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private pageLiftOrder;
   private restingNode;
   private tileContent;
+  private keptRoot;
   private readonly deferredLayers;
   private readonly uncutLayers;
   private readonly cutsDue;
@@ -4049,6 +4051,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private drawKept;
   private openSurface;
   private drawLayer;
+  private stickyOnPage;
   private layerSnap;
   private rests;
   private keptScale;
@@ -5477,6 +5480,7 @@ export {
   offsetAtX,
   offsetForVerticalMove,
   onSlowTask,
+  overflowsForScrollbar,
   overrideSources,
   pageScrollByDefault,
   pageScrollIsDefault,
@@ -6126,6 +6130,9 @@ import {
   springIn,
   SpringTrack,
   steps,
+  stickyShift,
+  StickyTerm,
+  StickyTerms,
   SubtreeBounds,
   SurfaceBoxUpdate,
   SurfaceClip,
@@ -6136,6 +6143,7 @@ import {
   SurfaceLayerUpdate,
   SurfaceLiftUpdate,
   SurfaceListUpdate,
+  SurfaceStick,
   TextLine,
   TextLineRun,
   TextMeasurer,
@@ -6649,6 +6657,7 @@ import {
   offsetAtX,
   offsetForVerticalMove,
   onSlowTask,
+  overflowsForScrollbar,
   overrideSources,
   pageScrollByDefault,
   pageScrollIsDefault,
@@ -7483,6 +7492,7 @@ export {
   offsetBorderRadius,
   offsetForVerticalMove,
   onSlowTask,
+  overflowsForScrollbar,
   overrideSources,
   pageScrollByDefault,
   pageScrollIsDefault,
@@ -7641,6 +7651,7 @@ export {
   stagger,
   statesEqual,
   steps,
+  stickyShift,
   surfaceIdOf,
   svgPaint,
   swipeToDismiss,
@@ -7939,6 +7950,8 @@ export {
   type SpanPaint,
   type SpringTrack,
   type StackProps,
+  type StickyTerm,
+  type StickyTerms,
   type SubtreeBounds,
   type SurfaceBoxUpdate,
   type SurfaceClip,
@@ -7948,6 +7961,7 @@ export {
   type SurfaceLayerUpdate,
   type SurfaceLiftUpdate,
   type SurfaceListUpdate,
+  type SurfaceStick,
   type SvgDocument,
   type SvgDrawOptions,
   type SvgFit,
@@ -10185,6 +10199,17 @@ interface ScrollAnchor {
   readonly container: UiNode;
   readonly offsetY: number;
 }
+interface StickyTerm {
+  readonly at: number;
+  readonly min: number;
+  readonly max: number;
+}
+interface StickyTerms {
+  readonly scroller: UiNode;
+  readonly x: StickyTerm | null;
+  readonly y: StickyTerm | null;
+}
+declare function stickyShift(term: StickyTerm, offset: number): number;
 type Affine = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
 interface ScreenWay {
   readonly map: Affine;
@@ -10410,6 +10435,7 @@ declare class LayoutEngine {
   private applyScrollOffset;
   private applySticky;
   private resolveStickyOffset;
+  stickyTerms(node: UiNode): StickyTerms | null;
   private followStickyShifts;
   private carriedBySticky;
   private scrollAncestorOf;
@@ -10715,6 +10741,10 @@ interface SurfaceBoxUpdate {
   readonly background: string | null;
   readonly clips?: readonly SurfaceClip[];
 }
+interface SurfaceStick {
+  readonly x: StickyTerm | null;
+  readonly y: StickyTerm | null;
+}
 interface SurfaceClip {
   readonly x: number;
   readonly y: number;
@@ -10759,6 +10789,7 @@ interface SurfaceLayerUpdate {
     readonly width: number;
     readonly height: number;
   } | null;
+  readonly stick?: SurfaceStick | null;
   readonly order?: number;
   readonly overlay?: boolean;
   readonly live?: boolean;
@@ -10889,6 +10920,7 @@ declare function drawOverlayShapes(ctx: Canvas2DContext, shapes: readonly Overla
 interface LayoutReader {
   recordFor(node: UiNode): LayoutRecord | undefined;
   allStickyNodes?(): ReadonlySet<UiNode>;
+  stickyTerms?(node: UiNode): StickyTerms | null;
   allPaintNodes?(): ReadonlySet<UiNode>;
   allRasterizedNodes?(): ReadonlySet<UiNode>;
   readonly flowVersion?: number;
@@ -11260,6 +11292,9 @@ export {
   springIn,
   SpringTrack,
   steps,
+  stickyShift,
+  StickyTerm,
+  StickyTerms,
   SubtreeBounds,
   SurfaceBoxUpdate,
   SurfaceClip,
@@ -11270,6 +11305,7 @@ export {
   SurfaceLayerUpdate,
   SurfaceLiftUpdate,
   SurfaceListUpdate,
+  SurfaceStick,
   TextLine,
   TextLineRun,
   TextMeasurer,

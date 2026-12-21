@@ -1,5 +1,5 @@
 import type { UiNode } from '../graph/UiNode';
-import type { ScreenWays } from '../layout/LayoutEngine';
+import type { ScreenWays, StickyTerms } from '../layout/LayoutEngine';
 import type { LayoutMoves } from '../layout/LayoutMoves';
 import type { LayoutBox } from '../layout/LayoutTypes';
 import type { LayoutRecord } from '../layout/LayoutRecord';
@@ -23,6 +23,14 @@ export interface LayoutReader {
    * moving its box. A reader without it gets no scroll layers.
    */
   allStickyNodes?(): ReadonlySet<UiNode>;
+  /**
+   * How a sticky node's shift follows its scroll container's offset
+   * (see \`LayoutEngine.stickyTerms\`): what lets a renderer hand a
+   * sticky box in a surface the page scrolls to the page, which holds
+   * it where it sticks on its own frame. A reader without it keeps such
+   * a box in the surface's tiles.
+   */
+  stickyTerms?(node: UiNode): StickyTerms | null;
   /**
    * Every laid-out `paint` node, and where one is drawn on the canvas:
    * what a renderer reads to make pictures ahead of a scroll (see

@@ -106,6 +106,25 @@ export interface ScrollAnchor {
   readonly offsetY: number;
 }
 
+/** How a sticky node's shift on one axis follows its scroll container's offset there: see \`stickyShift\`. */
+export interface StickyTerm {
+  readonly at: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+/** A sticky node's scroll container, and its terms on each axis it sticks on (\`LayoutEngine.stickyTerms\`). */
+export interface StickyTerms {
+  readonly scroller: UiNode;
+  readonly x: StickyTerm | null;
+  readonly y: StickyTerm | null;
+}
+
+/** A sticky node's shift on one axis at its scroll container's offset there: \`clamp(offset + at, min, max)\`. */
+export function stickyShift(term: StickyTerm, offset: number): number {
+  return Math.min(Math.max(offset + term.at, term.min), term.max);
+}
+
 /**
  * Whether a node names any of the four logical horizontal insets, and
  * so needs its writing direction resolved before its box is worked
@@ -6145,10 +6164,34 @@ export class LayoutEngine {
   private resolveStickyOffset(node: UiNode, rec: LayoutRecord): void {
     rec.stickyOffsetX = 0;
     rec.stickyOffsetY = 0;
+    const terms = this.stickyTerms(node);
+    if (terms === null) {
+      return;
+    }
+    const sRec = this.record(terms.scroller);
+    if (terms.x !== null) {
+      rec.stickyOffsetX = stickyShift(terms.x, sRec.scrollX);
+    }
+    if (terms.y !== null) {
+      rec.stickyOffsetY = stickyShift(terms.y, sRec.scrollY);
+    }
+  }
+
+  /**
+   * How a sticky node's shift follows its scroll container's offset, on
+   * each axis it sticks on: \`clamp(offset + at, min, max)\`
+   * (\`stickyShift\`), in layout pixels, for as long as nothing moves
+   * the boxes. What \`resolveStickyOffset\` writes, and what lets the page
+   * hold a sticky box where it sticks while it scrolls the container
+   * itself. Null when it has nothing to stick inside; an axis is null
+   * when no inset holds it on that one.
+   */
+  stickyTerms(node: UiNode): StickyTerms | null {
+    const rec = this.records.get(node);
     const scroller = this.scrollAncestorOf(node);
     const parent = this.flowParentOf(node);
-    if (scroller === null || parent === null) {
-      return;
+    if (rec === undefined || scroller === null || parent === null) {
+      return null;
     }
     const sRec = this.record(scroller);
     const pRec = this.record(parent);
@@ -6169,30 +6212,20 @@ export class LayoutEngine {
       parentIsScroller && !fromRight
         ? pRec.x + pRec.contentWidth - pRec.paddingRight
         : pRec.x + pRec.width - pRec.paddingRight;
-    // The scrollport's edges in that frame.
-    const viewTop = sRec.y + sRec.scrollY + (parentIsScroller ? 0 : 0);
-    const viewLeft = sRec.x + sRec.scrollX;
-    const viewBottom = viewTop + sRec.height;
-    const viewRight = viewLeft + sRec.width;
-
+    // The scrollport's edges in that frame, less its offset: \`at\` is what the shift wants at offset 0.
+    let y: StickyTerm | null = null;
     if (rec.top !== undefined) {
-      const wanted = viewTop + rec.top - rec.y;
-      const limit = boundBottom - rec.height - rec.y;
-      rec.stickyOffsetY = this.clamp(wanted, 0, Math.max(0, limit));
+      y = { at: sRec.y + rec.top - rec.y, min: 0, max: Math.max(0, boundBottom - rec.height - rec.y) };
     } else if (rec.bottom !== undefined) {
-      const wanted = viewBottom - rec.bottom - rec.height - rec.y;
-      const limit = boundTop - rec.y;
-      rec.stickyOffsetY = this.clamp(wanted, Math.min(0, limit), 0);
+      y = { at: sRec.y + sRec.height - rec.bottom - rec.height - rec.y, min: Math.min(0, boundTop - rec.y), max: 0 };
     }
+    let x: StickyTerm | null = null;
     if (rec.left !== undefined) {
-      const wanted = viewLeft + rec.left - rec.x;
-      const limit = boundRight - rec.width - rec.x;
-      rec.stickyOffsetX = this.clamp(wanted, 0, Math.max(0, limit));
+      x = { at: sRec.x + rec.left - rec.x, min: 0, max: Math.max(0, boundRight - rec.width - rec.x) };
     } else if (rec.right !== undefined) {
-      const wanted = viewRight - rec.right - rec.width - rec.x;
-      const limit = boundLeft - rec.x;
-      rec.stickyOffsetX = this.clamp(wanted, Math.min(0, limit), 0);
+      x = { at: sRec.x + sRec.width - rec.right - rec.width - rec.x, min: Math.min(0, boundLeft - rec.x), max: 0 };
     }
+    return { scroller, x, y };
   }
 
   /**

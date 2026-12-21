@@ -1,5 +1,12 @@
 import { LiftCanvas, type TileLanding } from './LiftCanvas';
-import { replayDisplayList, type DisplayOp, type SurfaceBoxUpdate, type SurfaceClip } from 'gesso-core';
+import {
+  replayDisplayList,
+  stickyShift,
+  type DisplayOp,
+  type SurfaceBoxUpdate,
+  type SurfaceClip,
+  type SurfaceStick
+} from 'gesso-core';
 
 import type {
   SurfaceCameraMessage,
@@ -322,6 +329,7 @@ export class SurfaceHost {
         empty: false,
         placed: false,
         tier: change.live === true ? LIVE : change.floor === true ? FLOOR : change.overlay === true ? TILE : LAYER,
+        stick: null,
         pending: null
       };
       this.layers.set(change.id, layer);
@@ -332,6 +340,11 @@ export class SurfaceHost {
     }
     if (change.clip !== undefined) {
       layer.clip = change.clip;
+    }
+    if (change.stick !== undefined && (layer.tier === LAYER || layer.tier === STICKY)) {
+      layer.stick = change.stick;
+      layer.tier = change.stick === null ? LAYER : STICKY;
+      this.layerOrder = null;
     }
     if (change.order !== undefined && change.order !== layer.order) {
       layer.order = change.order;
@@ -1091,10 +1104,12 @@ export class SurfaceHost {
       if (box === null || shown === null) {
         continue;
       }
-      const left = Math.round(shown.x * dpr);
-      const top = Math.round(shown.y * dpr);
-      const right = Math.round((shown.x + shown.width) * dpr);
-      const bottom = Math.round((shown.y + shown.height) * dpr);
+      // Every pixel a clip leaves any of, whole (\`CLIP_GLSL\`): the worker cleared the box through its clips smoothed,
+      // so a pixel on a clip's edge is cleared only in part, and what it left of it lies over the surface drawn here.
+      const left = Math.floor(shown.x * dpr + EDGE_EPSILON);
+      const top = Math.floor(shown.y * dpr + EDGE_EPSILON);
+      const right = Math.ceil((shown.x + shown.width) * dpr - EDGE_EPSILON);
+      const bottom = Math.ceil((shown.y + shown.height) * dpr - EDGE_EPSILON);
       gl.scissor(left, height - bottom, right - left, bottom - top);
       const round = roundClips(box.clips, dpr);
       const background = box.background === null ? null : parseColor(box.background);
@@ -1153,6 +1168,11 @@ export class SurfaceHost {
       const minY = -camera.y / camera.scale;
       const maxX = minX + box.width / camera.scale;
       const maxY = minY + box.height / camera.scale;
+      // Where the camera has scrolled to, in the content's units: what a sticky layer's shift follows.
+      const offsetX = -camera.x / camera.scale;
+      const offsetY = -camera.y / camera.scale;
+      const shiftX = (layer: HostLayer): number => (layer.stick?.x == null ? 0 : stickyShift(layer.stick.x, offsetX));
+      const shiftY = (layer: HostLayer): number => (layer.stick?.y == null ? 0 : stickyShift(layer.stick.y, offsetY));
       const shows = (layer: HostLayer, tier: number): boolean =>
         layer.tier === tier &&
         layer.surface === surface.id &&
@@ -1160,14 +1180,14 @@ export class SurfaceHost {
         layer.opacity > 0 &&
         layer.placed &&
         (layer.texture !== null || layer.empty) &&
-        layer.x <= maxX &&
-        layer.y <= maxY &&
-        layer.x + layer.width >= minX &&
-        layer.y + layer.height >= minY;
+        layer.x + shiftX(layer) <= maxX &&
+        layer.y + shiftY(layer) <= maxY &&
+        layer.x + shiftX(layer) + layer.width >= minX &&
+        layer.y + shiftY(layer) + layer.height >= minY;
       const scale = camera.scale * dpr;
       const drawTier = (tier: number): void => {
-        for (const layer of tier === LAYER ? this.layersInOrder() : this.layers.values()) {
-          if (shows(layer, tier) && this.placeQuad(gl, programs, layer)) {
+        for (const layer of tier === LAYER || tier === STICKY ? this.layersInOrder() : this.layers.values()) {
+          if (shows(layer, tier) && this.placeQuad(gl, programs, layer, shiftX(layer), shiftY(layer))) {
             this.drawLayer(gl, programs, layer, scale);
           }
         }
@@ -1194,6 +1214,7 @@ export class SurfaceHost {
       }
       drawTier(LAYER);
       this.drawTilesNewestFirst(gl, programs, shows, scale);
+      drawTier(STICKY);
       drawTier(LIVE);
       // Its lifts landed: their pictures over the tiles that leave them out, sampled as those are.
       for (const landing of this.liftCanvas.landings(surface.id, wall)) {
@@ -1280,13 +1301,13 @@ export class SurfaceHost {
   }
 
   /**
-   * The layers of the \`LAYER\` tier in the order they are painted
-   * (\`SurfaceLayerUpdate.order\`), those of a rank in the order they
-   * came; kept until a layer comes, goes or is ranked again.
+   * The layers of the \`LAYER\` and \`STICKY\` tiers in the order they
+   * are painted (\`SurfaceLayerUpdate.order\`), those of a rank in the
+   * order they came; kept until a layer comes, goes or is ranked again.
    */
   private layersInOrder(): readonly HostLayer[] {
     if (this.layerOrder === null) {
-      const layers = [...this.layers.values()].filter(layer => layer.tier === LAYER);
+      const layers = [...this.layers.values()].filter(layer => layer.tier === LAYER || layer.tier === STICKY);
       // Sorted stably: the map holds them in the order they came.
       layers.sort((a, b) => a.order - b.order);
       this.layerOrder = layers;
@@ -1298,15 +1319,25 @@ export class SurfaceHost {
    * Where a layer's quad goes, and what of its texture it shows: all of
    * it, or what its cut (\`SurfaceLayerUpdate.cut\`) and its clip
    * (\`SurfaceLayerUpdate.clip\`) leave. False when they leave nothing.
+   * A sticky layer is placed shifted by \`shiftX\` and \`shiftY\`; what
+   * clips it, its ancestors' boxes, is not.
    */
-  private placeQuad(gl: WebGL2RenderingContext, programs: Programs, layer: HostLayer): boolean {
+  private placeQuad(
+    gl: WebGL2RenderingContext,
+    programs: Programs,
+    layer: HostLayer,
+    shiftX: number = 0,
+    shiftY: number = 0
+  ): boolean {
     const cut = layer.cut;
     const partX = cut === null || !(layer.width > 0) ? 1 : Math.min(1, Math.max(0, cut.width / layer.width));
     const partY = cut === null || !(layer.height > 0) ? 1 : Math.min(1, Math.max(0, cut.height / layer.height));
-    let left = layer.x;
-    let top = layer.y;
-    let right = layer.x + layer.width * partX;
-    let bottom = layer.y + layer.height * partY;
+    const x = layer.x + shiftX;
+    const y = layer.y + shiftY;
+    let left = x;
+    let top = y;
+    let right = x + layer.width * partX;
+    let bottom = y + layer.height * partY;
     const clip = layer.clip;
     if (clip !== null) {
       left = Math.max(left, clip.x);
@@ -1321,13 +1352,7 @@ export class SurfaceHost {
     const u = layer.width > 0 ? 1 / layer.width : 0;
     const v = layer.height > 0 ? 1 / layer.height : 0;
     gl.uniform4f(programs.layers.rect, left, top, right - left, bottom - top);
-    gl.uniform4f(
-      programs.layers.part,
-      (left - layer.x) * u,
-      (top - layer.y) * v,
-      (right - left) * u,
-      (bottom - top) * v
-    );
+    gl.uniform4f(programs.layers.part, (left - x) * u, (top - y) * v, (right - left) * u, (bottom - top) * v);
     return true;
   }
 
@@ -1446,6 +1471,7 @@ function landingHostLayer(surface: string, texture: WebGLTexture): HostLayer {
     mipmapped: false,
     empty: false,
     tier: LIVE,
+    stick: null,
     pending: null
   };
 }
@@ -1544,10 +1570,13 @@ interface HostLayer {
   empty: boolean;
   /**
    * Drawn in this order: a tile of the content's floor where no tile
-   * shows, a layer, a tile of the content besides its layers, a tile of
-   * its live subtrees.
+   * shows, a layer, a tile of the content besides its layers, a sticky
+   * box's layer, a tile of its live subtrees. A layer is a sticky one
+   * while it has a \`stick\`.
    */
-  readonly tier: Tier;
+  tier: Tier;
+  /** How it is shifted as the camera scrolls (\`SurfaceLayerUpdate.stick\`); null for none. */
+  stick: SurfaceStick | null;
   /** New pixels coming in bands, and the place they take, shown once the last band is in. */
   pending: {
     texture: WebGLTexture;
@@ -1663,7 +1692,9 @@ const FLOOR = 0;
 const LAYER = 1;
 const TILE = 2;
 const LIVE = 3;
-type Tier = typeof LAYER | typeof FLOOR | typeof TILE | typeof LIVE;
+/** A sticky box's layer, drawn over the tiles, which leave it out, and shifted as the camera scrolls (\`stick\`). */
+const STICKY = 4;
+type Tier = typeof LAYER | typeof FLOOR | typeof TILE | typeof LIVE | typeof STICKY;
 
 const LAYER_VERTEX = `#version 300 es
 in vec2 corner;
@@ -1688,12 +1719,25 @@ void main() {
  */
 const LOD_BIAS = -0.125;
 
+/** How far past a whole device pixel an edge may lie and still be on it: the rounding of the scales a box went through. */
+const EDGE_EPSILON = 1e-3;
+
 /** The most clips with round corners a surface is drawn inside (\`SurfaceBoxUpdate.clips\`): the innermost. */
 const ROUND_CLIPS = 4;
 
 /**
- * How much of a pixel the surface's round clips leave, from 0 to 1, with
- * the corners' edges smoothed over a pixel. Square clips are the scissor's.
+ * Whether the surface's round clips leave any of a pixel: 1 if so, else 0.
+ * Square clips are the scissor's, which takes every pixel they leave any
+ * of the same way.
+ *
+ * Not smoothed: the worker cleared the surface's box on its canvas through
+ * the same clips, smoothed, so a pixel on a clip's edge is cleared only in
+ * part, and what it left there (the clip's owner, and what is around it)
+ * lies over what is drawn here. Drawn here in part as well, what was under
+ * the surface showed through what neither covered: the names of the list
+ * under a played frame, in a dashed line down its rounded edge
+ * (2026-12-20). Drawn whole, the edge is the worker's smoothing over the
+ * surface, as the canvas would draw it.
  */
 const CLIP_GLSL = `
 uniform highp vec2 view;
@@ -1713,7 +1757,7 @@ float clipCover() {
     highp float radius = q.x < 0.0 ? (q.y < 0.0 ? r.x : r.w) : (q.y < 0.0 ? r.y : r.z);
     highp vec2 d = abs(q) - half_ + radius;
     highp float distance = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius;
-    cover *= clamp(0.5 - distance, 0.0, 1.0);
+    cover *= distance < 0.5 ? 1.0 : 0.0;
   }
   return cover;
 }`;

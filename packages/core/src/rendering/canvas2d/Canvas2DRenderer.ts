@@ -59,7 +59,7 @@ import { EditableLayout } from '../../editing/EditableLayout';
 import { lineIndexForOffset } from '../../editing/TextGeometry';
 import { CARET_WIDTH, caretVisibleAt } from '../../editing/UiEditable';
 import { paragraphGeometryFrom, selectionRectsIn } from '../../selection/TextSelectionGeometry';
-import { SCROLLBAR_FADE_MS, type ScreenWays } from '../../layout/LayoutEngine';
+import { SCROLLBAR_FADE_MS, type ScreenWays, type StickyTerm, type StickyTerms } from '../../layout/LayoutEngine';
 import { SCROLLBAR_THICKNESS, scrollbarThumbs } from '../../layout/Scrollbars';
 import type { LayoutBox } from '../../layout/LayoutTypes';
 import type { RendererBackend, UiRenderer } from '../UiRenderer';
@@ -108,7 +108,8 @@ import {
   surfaceIdOf,
   type SurfaceClip,
   type SurfaceFrameUpdate,
-  type SurfaceLayerUpdate
+  type SurfaceLayerUpdate,
+  type SurfaceStick
 } from '../SurfaceLayers';
 import { DisplayListRecorder, displayListDraws, type DisplayOp } from './DisplayList';
 import { collectHoverBoxes, HoverMatrix, type SurfaceHoverRoot } from './SurfaceHover';
@@ -737,6 +738,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private restingNode: UiNode | null = null;
   /** The content whose tile \`drawTile\` is painting. */
   private tileContent: UiNode | null = null;
+  /** The node a kept subtree's picture is being drawn of (\`keptPainter\`); null outside one. */
+  private keptRoot: UiNode | null = null;
   /** Layers this frame's budget held back: nothing of them is shown yet, on a layer or a tile. */
   private readonly deferredLayers = new Set<UiNode>();
   /**
@@ -1795,7 +1798,9 @@ export class Canvas2DRenderer implements UiRenderer {
       this.liftedPass.push(node);
       return;
     }
-    const sticky = rec.stickyOffsetX !== 0 || rec.stickyOffsetY !== 0;
+    // The page holds it where it sticks (\`stickyOnPage\`): drawn as a layer of its own at its place, its shift the page's.
+    const onPage = this.stickyOnPage(node, context.layout) !== null;
+    const sticky = (rec.stickyOffsetX !== 0 || rec.stickyOffsetY !== 0) && !(onPage && node === this.keptRoot);
     // By where its subtree may paint, not its own box: a node that
     // doesn't clip lets an absolute child stand anywhere. Not one the page
     // is to play (\`MotionLifts\` lifted it where its motion can be seen):
@@ -1860,7 +1865,18 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       return;
     }
-    if (this.tileMode && !sticky && node.properties.get('rasterize') === true) {
+    if (this.tileMode && onPage) {
+      // The page draws it over the tiles, shifted as it scrolls; at its place on them it would scroll away under it.
+      // Drawn here only while its layer is drawn directly instead (hidden).
+      const layer = this.surfaceLayers.get(node);
+      if (this.deferredLayers.has(node) || layer === undefined) {
+        this.uncutLayers.add(node);
+        return;
+      }
+      if (!layer.hidden && !((layer.tilesHoldUntil ?? 0) > 0)) {
+        return;
+      }
+    } else if (this.tileMode && !sticky && node.properties.get('rasterize') === true) {
       const layer = this.surfaceLayers.get(node);
       // Held back, or not reached by a frame's walk yet: its layer comes
       // when it is, and painting it here would cost what the budget saved.
@@ -1883,8 +1899,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.rasters !== null &&
       this.rasterDepth === 0 &&
       this.liftPath === null &&
-      !sticky &&
-      node.properties.get('rasterize') === true &&
+      (onPage ? this.surfaceCamera !== null : !sticky && node.properties.get('rasterize') === true) &&
       !this.keptGivesWayToLift(node, context) &&
       (this.surfaceCamera !== null ? this.drawLayer(node, rec, context, ctx) : this.drawKept(node, rec, context, ctx))
     ) {
@@ -2306,18 +2321,28 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private openSurface(draw: Canvas2DContext, node: UiNode, rec: LayoutRecord, paint: PaintState, id: string): void {
     const box = this.snappedBox(draw, rec);
-    draw.clearRect(box.x, box.y, box.width, box.height);
     const m = draw.getTransform!();
     const dpr = this.surface.dpr;
+    // On whole device pixels, whatever scale it is drawn at (a frame scaled to fit a stage), as the page cuts it:
+    // cleared across part of a pixel at an edge, the canvas let the surfaces under it show through there, the
+    // names of a list under a played frame a dashed line down its edge (2026-12-20).
+    const left = Math.round(m.a * box.x + m.e);
+    const top = Math.round(m.d * box.y + m.f);
+    const right = Math.round(m.a * (box.x + box.width) + m.e);
+    const bottom = Math.round(m.d * (box.y + box.height) + m.f);
+    draw.save();
+    draw.setTransform(1, 0, 0, 1, 0, 0);
+    draw.clearRect(left, top, right - left, bottom - top);
+    draw.restore();
     // A scroll box seldom has a background of its own: what was under it on the canvas is cleared, and the page
     // draws the one it sat on instead, or a board under its page showed through.
     const background = paint.backgroundColor ?? (rec.scrollable ? backgroundUnder(node) : undefined);
     const sent = {
       id,
-      x: (m.a * box.x + m.e) / dpr,
-      y: (m.d * box.y + m.f) / dpr,
-      width: (m.a * box.width) / dpr,
-      height: (m.d * box.height) / dpr,
+      x: left / dpr,
+      y: top / dpr,
+      width: (right - left) / dpr,
+      height: (bottom - top) / dpr,
       background: background === undefined ? null : colorToCss(background)
     };
     const clips = clipsThatCut(sent, this.clipStack).map(squareClip);
@@ -2387,6 +2412,29 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     send();
     return true;
+  }
+
+  /**
+   * The terms the page shifts a \`position: sticky\` box by, when its
+   * scroll container is the surface whose content is being walked or
+   * tiled: the page scrolls that one, so it holds the box where it sticks
+   * itself, as a layer drawn over the tiles (\`SurfaceLayerUpdate.stick\`).
+   * Null for any other box.
+   */
+  private stickyOnPage(node: UiNode, layout: LayoutReader): StickyTerms | null {
+    if (node.properties.get('position') !== 'sticky' || this.rasters === null || layout.stickyTerms === undefined) {
+      return null;
+    }
+    const content = this.tileMode
+      ? this.tileContent
+      : this.surfaceId === null
+        ? null
+        : (this.surfaceContents.get(this.surfaceId)?.node ?? null);
+    if (content === null || content.parent === null) {
+      return null;
+    }
+    const terms = layout.stickyTerms(node);
+    return terms !== null && terms.scroller === content.parent && (terms.x !== null || terms.y !== null) ? terms : null;
   }
 
   /**
@@ -2490,6 +2538,7 @@ export class Canvas2DRenderer implements UiRenderer {
         at: null,
         cut: undefined,
         clip: null,
+        stick: null,
         order: -1
       };
       this.surfaceLayers.set(node, layer);
@@ -2525,13 +2574,17 @@ export class Canvas2DRenderer implements UiRenderer {
     const clip = content == null ? null : clipAbove(node, content, layout, camera);
     const reclipped = !sameClip(clip, layer.clip);
     layer.clip = clip;
+    const stick = content == null ? null : stickOf(node, content, layout, kx, ky);
+    const restuck = !sameStick(stick, layer.stick);
+    layer.stick = stick;
     // What the boxes above it changed, sent with whatever else is: the page applies them to its pixels as they are.
-    const above: Pick<SurfaceLayerUpdate, 'opacity' | 'clip'> = {
+    const above: Pick<SurfaceLayerUpdate, 'opacity' | 'clip' | 'stick'> = {
       ...(faded ? { opacity } : {}),
-      ...(reclipped ? { clip } : {})
+      ...(reclipped ? { clip } : {}),
+      ...(restuck ? { stick } : {})
     };
     if (!fresh && !moved && !layer.hidden) {
-      if (faded || reclipped) {
+      if (faded || reclipped || restuck) {
         this.pendingSurfaces().layers.push({ id: layer.id, surface, ...above });
       }
       return;
@@ -2554,7 +2607,7 @@ export class Canvas2DRenderer implements UiRenderer {
             ...above
           });
         }
-        if (copies.length === 0 && (faded || reclipped)) {
+        if (copies.length === 0 && (faded || reclipped || restuck)) {
           pending.layers.push({ id: layer.id, surface, ...above });
         }
         return;
@@ -2689,6 +2742,7 @@ export class Canvas2DRenderer implements UiRenderer {
         at: null,
         cut: undefined,
         clip: null,
+        stick: null,
         order: -1
       });
       this.layersAdded = true;
@@ -5136,18 +5190,22 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.surfaceLayers.size === 0 && this.uncutLayers.size === 0) {
       return;
     }
-    const live = layout.allRasterizedNodes?.();
-    if (live === undefined) {
+    const rasterized = layout.allRasterizedNodes?.();
+    if (rasterized === undefined) {
       return;
     }
+    // A sticky box the page holds (\`stickyOnPage\`) has a layer as a \`rasterize\` one does, for as long as it sticks.
+    const sticky = layout.allStickyNodes?.();
+    const live = (node: UiNode): boolean =>
+      rasterized.has(node) || (sticky?.has(node) === true && node.properties.get('position') === 'sticky');
     for (const [node, layer] of this.surfaceLayers) {
-      if (!live.has(node)) {
+      if (!live(node)) {
         this.surfaceLayers.delete(node);
         this.leaveLayer(node, layer, beforeTiles);
       }
     }
     for (const node of this.uncutLayers) {
-      if (!live.has(node)) {
+      if (!live(node)) {
         this.uncutLayers.delete(node);
       }
     }
@@ -5379,10 +5437,13 @@ export class Canvas2DRenderer implements UiRenderer {
       // Every pixel of its own canvas is seen, though a surface's content is walked under a clip that lets nothing
       // through: drawn as unseen, its rounded clips were cut hard (\`openCovered\`) and its opacity groups dropped.
       this.unseenDepth = 0;
+      const keptRoot = this.keptRoot;
+      this.keptRoot = node;
       try {
         // The whole subtree, culled by nothing unless a part: a pan shows the rest.
         this.renderNode(node, context, target, part !== undefined, false);
       } finally {
+        this.keptRoot = keptRoot;
         this.unseenDepth = unseen;
         this.layerDepth--;
         this.rasterDepth--;
@@ -5424,9 +5485,12 @@ export class Canvas2DRenderer implements UiRenderer {
       const unseen = this.unseenDepth;
       // Seen, as a whole kept subtree is (\`keptPainter\`).
       this.unseenDepth = 0;
+      const keptRoot = this.keptRoot;
+      this.keptRoot = node;
       try {
         this.renderNode(node, context, target, true, false);
       } finally {
+        this.keptRoot = keptRoot;
         this.unseenDepth = unseen;
         this.layerDepth--;
         this.rasterDepth--;
@@ -7813,6 +7877,8 @@ interface SentLayer {
   cut: { readonly width: number; readonly height: number } | undefined;
   /** The boxes above it that clip it, as last sent (\`SurfaceLayerUpdate.clip\`); null for none. */
   clip: LayerClip | null;
+  /** How the page shifts it as it scrolls, as last sent (\`SurfaceLayerUpdate.stick\`); null for none. */
+  stick: SurfaceStick | null;
   /** Where it is painted among its surface's layers, as last sent (\`SurfaceLayerUpdate.order\`); -1 before it is first ranked. */
   order: number;
   /**
@@ -7829,6 +7895,29 @@ interface LayerClip {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+/**
+ * How the page shifts a layer as it scrolls its surface (\`SurfaceLayerUpdate.stick\`): the terms of a sticky box whose
+ * scroll container is the one the content is in, in the content's units (\`kx\`, \`ky\` of them to a layout pixel).
+ */
+function stickOf(node: UiNode, content: UiNode, layout: LayoutReader, kx: number, ky: number): SurfaceStick | null {
+  if (node.properties.get('position') !== 'sticky' || content.parent === null) {
+    return null;
+  }
+  const terms = layout.stickyTerms?.(node) ?? null;
+  if (terms === null || terms.scroller !== content.parent || (terms.x === null && terms.y === null)) {
+    return null;
+  }
+  const scaled = (term: StickyTerm | null, k: number): StickyTerm | null =>
+    term === null ? null : { at: term.at * k, min: term.min * k, max: term.max * k };
+  return { x: scaled(terms.x, kx), y: scaled(terms.y, ky) };
+}
+
+function sameStick(a: SurfaceStick | null, b: SurfaceStick | null): boolean {
+  const same = (s: StickyTerm | null, t: StickyTerm | null): boolean =>
+    s === null || t === null ? s === t : near(s.at, t.at) && near(s.min, t.min) && near(s.max, t.max);
+  return a === null || b === null ? a === b : same(a.x, b.x) && same(a.y, b.y);
 }
 
 function sameClip(a: LayerClip | null, b: LayerClip | null): boolean {

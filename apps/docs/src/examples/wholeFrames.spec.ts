@@ -80,7 +80,12 @@ async function use(example: Example): Promise<Record<string, number>> {
   let ui: Rendered | null = null;
   const counts: Record<string, number> = {};
   try {
-    ui = renderTest(createComponent(module[example.component]!, props), { width: 640, height: 480 });
+    // With a page to show its surfaces, as the docs site has: a runtime no page shows has none, and scrolls everything.
+    ui = renderTest(createComponent(module[example.component]!, props), {
+      width: 640,
+      height: 480,
+      onCreate: runtime => runtime.onSurfaces(() => {})
+    });
     let time = 0;
     const step = (frames = 1): void => {
       for (let i = 0; i < frames; i++) {

@@ -4,7 +4,10 @@ export {
   SCROLLBAR_FADE_MS,
   type ScrollAdjustment,
   type ScrollAnchor,
-  type ScreenWays
+  type ScreenWays,
+  type StickyTerm,
+  type StickyTerms,
+  stickyShift
 } from './LayoutEngine';
 export type { LayoutMoves, MovedFrom } from './LayoutMoves';
 export {
@@ -13,6 +16,7 @@ export {
   scrollbarZoneAt,
   scrollRange,
   scrollBounds,
+  overflowsForScrollbar,
   scrollsFromRight,
   scrollLeaderOf,
   SCROLLBAR_THICKNESS,

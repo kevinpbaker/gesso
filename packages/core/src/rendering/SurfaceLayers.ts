@@ -1,4 +1,5 @@
 import type { SurfaceLiftUpdate } from './MotionLift';
+import type { StickyTerm } from '../layout/LayoutEngine';
 import type { UiNode } from '../graph/UiNode';
 import type { SurfaceListUpdate } from './canvas2d/DisplayList';
 import type { SurfaceHoverUpdate } from './canvas2d/SurfaceHover';
@@ -27,6 +28,12 @@ export interface SurfaceBoxUpdate {
    * as the canvas clips what it draws.
    */
   readonly clips?: readonly SurfaceClip[];
+}
+
+/** How the page shifts a sticky layer as it scrolls; see \`SurfaceLayerUpdate.stick\`. */
+export interface SurfaceStick {
+  readonly x: StickyTerm | null;
+  readonly y: StickyTerm | null;
 }
 
 /** A rectangle that clips a surface, with the radius of each corner (see \`SurfaceBoxUpdate.clips\`). */
@@ -134,6 +141,16 @@ export interface SurfaceLayerUpdate {
    * the layer is cut at the box's rectangle.
    */
   readonly clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+  /**
+   * Of a \`position: sticky\` box in a surface the page scrolls: how the
+   * page shifts the layer from its place as it scrolls, on each axis it
+   * sticks on, \`clamp(offset + at, min, max)\` with \`offset\` the
+   * camera's, \`-x / scale\` or \`-y / scale\`, all in the same units as
+   * its place (\`LayoutEngine.stickyTerms\`). Such a layer is drawn over
+   * the surface's tiles, which leave its box out. Sent with its first
+   * place and when it changed; null for none.
+   */
+  readonly stick?: SurfaceStick | null;
   /**
    * Where it is painted among its surface's layers, when that changed:
    * the page draws them one over another from the lowest. A layer is made

@@ -450,7 +450,7 @@
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 37,
+    "arrows": 39,
     "wheel": 0
   },
   "NavigationRailExample": {
@@ -834,8 +834,8 @@
     "idle": 0,
     "hover": 1,
     "tab": 1,
-    "arrows": 46,
-    "wheel": 16
+    "arrows": 1,
+    "wheel": 0
   },
   "SwitchExample": {
     "idle": 0,

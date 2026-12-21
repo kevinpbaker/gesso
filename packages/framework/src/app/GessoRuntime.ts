@@ -151,7 +151,8 @@ import {
   clearOverrideProperty,
   mediaLoadingNodes,
   isImplicitNode,
-  shownChildren
+  shownChildren,
+  nodeMoving
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { ScrollSurfaces } from '../surfaces/ScrollSurfaces';
@@ -2277,6 +2278,11 @@ export class GessoRuntime {
    * bitmaps to transfer.
    */
   onSurfaces(listener: ((update: SurfaceRuntimeUpdate) => void) | null): void {
+    const shown = listener !== null;
+    if (shown !== (this.surfaceListener !== null)) {
+      // Whether there are surfaces at all follows (\`ScrollSurfaces.sync\`): on the next frame.
+      this.requestRepaint();
+    }
     this.surfaceListener = listener;
   }
 
@@ -5320,7 +5326,12 @@ export class GessoRuntime {
     // Before the frame is drawn, which draws each pageScroll view where this says it lives now: after, a view
     // that stopped being a surface was reported gone with a frame that still left its box to the page, and the page
     // showed the stage under it until the next frame drew the view here (and the other way round on opening).
-    this.scrollSurfaces.sync(this.engine, this.dispatcher.wheelListeners());
+    this.scrollSurfaces.sync(
+      this.engine,
+      this.dispatcher.wheelListeners(),
+      node => nodeMoving(node, this.animations),
+      this.surfaceListener !== null
+    );
     const moved = this.engine.takeMoves();
     const changes: RenderChanges = {
       frame: withPending(frame, this.graph.getDirtyNodes()),

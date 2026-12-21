@@ -91,8 +91,13 @@ const SHELL_BUDGET = 20_000;
  * default (252.5). The builder decides it as it builds each view, so
  * what a page scroll is built as moved from the `ScrollView` factory,
  * which a worker that draws one Text never loaded, into the builder.
+ *
+ * Raised to 254 when a sticky box came to be held by the page and a
+ * scroll view in a scaled frame to be page scrolled (2026-12-20), which
+ * took it from 252.9 to 253.5: the sticky terms, the scale camera and
+ * the rules for what stays on the worker are read on every frame.
  */
-const WORKER_BUDGET = 253_000;
+const WORKER_BUDGET = 254_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed

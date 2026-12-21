@@ -12,11 +12,12 @@ import {
   surfaceIdOf,
   transform,
   UiNodeType,
-  type UiNode
+  type UiNode,
+  DirtyFlags
 } from 'gesso-core';
 import { InspectionService } from '../app/InspectionService';
 
-import { mountRuntime, type MountedRuntime } from '../app/RuntimeTestUtils';
+import { mountRuntime as mountAlone, type MountedRuntime } from '../app/RuntimeTestUtils';
 import type { SurfaceCommand } from './SurfaceProtocol';
 import { surfaces } from './SurfaceRegistry';
 
@@ -52,6 +53,13 @@ function list(rows: BehaviorSubject<number> = new BehaviorSubject(100)) {
     scrollY: () => mounted.runtime['engine'].recordFor(scroller!)!.scrollY,
     report: (y: number) => surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y, scale: 1 }, moving: true })
   };
+}
+
+/** Mounted with a page to show its surfaces: one with none has none (\`ScrollSurfaces.sync\`). */
+function mountRuntime(...args: Parameters<typeof mountAlone>): MountedRuntime {
+  const mounted = mountAlone(...args);
+  mounted.runtime.onSurfaces(() => {});
+  return mounted;
 }
 
 function drain(mounted: MountedRuntime, limit = 50): void {
@@ -252,8 +260,33 @@ describe('pageScroll where the page cannot scroll it', () => {
     expect(isSurface(...rows(), Box({ width: 800, height: 100, onWheel: () => {} }))).toBe(false);
   });
 
-  it('is not, with a sticky header in it, which would move with the rows', () => {
-    expect(isSurface(Box({ width: 800, height: 40, position: 'sticky', top: 0 }), ...rows())).toBe(false);
+  it('is, with a sticky header in it, which the page holds where it sticks', () => {
+    expect(isSurface(Box({ width: 800, height: 40, position: 'sticky', top: 0 }), ...rows())).toBe(true);
+  });
+
+  it('is, with a box in it stuck in a scroll box this thread scrolls, which moves with what that one draws', () => {
+    expect(
+      isSurface(
+        ...rows(),
+        ScrollView(
+          { width: 800, height: 100, pageScroll: false },
+          Box({ width: 800, height: 40, position: 'sticky', top: 0 }),
+          Box({ width: 800, height: 50 })
+        )
+      )
+    ).toBe(true);
+  });
+
+  it('is, with a scroll box in it whose content passes it by a rounding error, which the wheel leaves alone', () => {
+    expect(
+      isSurface(
+        ...rows(),
+        ScrollView(
+          { direction: 'horizontal', width: 800, height: 72.8 },
+          Box({ width: 400, height: 72.80000000000001 })
+        )
+      )
+    ).toBe(true);
   });
 
   it('is not, in the content of a surface with an id of its own, as on a board', () => {
@@ -275,17 +308,105 @@ describe('pageScroll where the page cannot scroll it', () => {
     expect(surfaceIdOf(scroller!)).toBeUndefined();
   });
 
-  it('is not, under a box with a transform, as a frame scaled to fit a stage', () => {
-    let scroller: UiNode | null = null;
+  it('is not, in the content of another the page scrolls, whose tiles draw it', () => {
+    let outer: UiNode | null = null;
+    let inner: UiNode | null = null;
     const mounted = mountRuntime(
       Box(
-        { width: 800, height: 600, transform: transform({ scaleX: 0.5, scaleY: 0.5 }) },
+        { width: 800, height: 600 },
         ScrollView(
-          { width: 400, height: 300, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
-          Box({ width: 400, height: 100 })
+          { width: 800, height: 600, pageScroll: true, ref: (node: UiNode | null) => (outer = node) },
+          ScrollView(
+            {
+              direction: 'horizontal',
+              width: 800,
+              height: 50,
+              pageScroll: true,
+              pointerEvents: 'none',
+              ref: (node: UiNode | null) => (inner = node)
+            },
+            Box({ width: 1600, height: 50 })
+          ),
+          Box({ width: 800, height: 2000 })
         )
       )
     );
+    drain(mounted);
+    expect(surfaceIdOf(outer!)).toBeDefined();
+    expect(surfaceIdOf(inner!)).toBeUndefined();
+  });
+
+  /** A list in a box with a transform, as a frame scaled to fit a stage: its scroll view, mounted. */
+  function underTransform(frame: Parameters<typeof transform>[0], rasterize = false) {
+    let scroller: UiNode | null = null;
+    commands.length = 0;
+    const mounted = mountRuntime(
+      Box(
+        {
+          width: 800,
+          height: 600,
+          transform: transform(frame),
+          ...(rasterize ? { rasterize } : {})
+        },
+        ScrollView(
+          { width: 400, height: 300, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
+          Box({ width: 400, height: 1000 })
+        )
+      )
+    );
+    drain(mounted);
+    return { mounted, scroller: scroller! };
+  }
+
+  it('is, under a box scaled the same both ways, its camera at that scale, as a frame scaled to fit a stage', () => {
+    const { mounted, scroller } = underTransform({ scaleX: 0.5, scaleY: 0.5 });
+    const id = surfaceIdOf(scroller)!;
+    expect(id).toBeDefined();
+    expect(commands.filter(command => command.kind === 'configure').at(-1)).toMatchObject({
+      minScale: 0.5,
+      maxScale: 0.5,
+      bounds: { width: 400, height: 1000 }
+    });
+    // The page pans 50 CSS pixels: 100 of the view's own.
+    surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y: -50, scale: 0.5 }, moving: true });
+    drain(mounted);
+    expect(mounted.runtime['engine'].recordFor(scroller)!.scrollY).toBe(100);
+    // Scrolled here, it moves the camera by as many CSS pixels as the scale makes of it.
+    commands.length = 0;
+    scroller.setProperty('scrollY', 300);
+    mounted.runtime['graph'].markDirty(scroller, DirtyFlags.Transform);
+    drain(mounted);
+    expect(commands.filter(command => command.kind === 'set').at(-1)).toMatchObject({
+      camera: { x: 0, y: -150, scale: 0.5 }
+    });
+  });
+
+  it('is not, in a box drawn as a picture, as a frame drawn small, whose picture is kept after it is gone', () => {
+    expect(surfaceIdOf(underTransform({ scaleX: 0.5, scaleY: 0.5 }, true).scroller)).toBeUndefined();
+  });
+
+  it('is not, under a box turned, or scaled one way more than the other, which the page would not follow', () => {
+    expect(surfaceIdOf(underTransform({ rotation: 0.1 }).scroller)).toBeUndefined();
+    expect(surfaceIdOf(underTransform({ scaleX: 0.5, scaleY: 0.4 }).scroller)).toBeUndefined();
+  });
+
+  it('is not, in a runtime no page shows, as a picture drawn off screen, until a page shows it', () => {
+    let scroller: UiNode | null = null;
+    const mounted = mountAlone(
+      Box(
+        { width: 800, height: 600 },
+        ScrollView(
+          { width: 800, height: 600, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
+          Box({ width: 800, height: 2000 })
+        )
+      )
+    );
+    drain(mounted);
+    expect(surfaceIdOf(scroller!)).toBeUndefined();
+    mounted.runtime.onSurfaces(() => {});
+    drain(mounted);
+    expect(surfaceIdOf(scroller!)).toBeDefined();
+    mounted.runtime.onSurfaces(null);
     drain(mounted);
     expect(surfaceIdOf(scroller!)).toBeUndefined();
   });
