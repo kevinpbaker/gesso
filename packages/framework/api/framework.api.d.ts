@@ -3329,6 +3329,7 @@ type ShellToRuntimeMessage = {
   frameMetrics?: boolean;
   url?: string;
   tabExit?: boolean;
+  surfaces?: boolean;
 } | {
   type: 'resize';
   width: number;
@@ -3791,6 +3792,7 @@ declare class RenderWorkerApp {
   private setConsoleForwarding;
   private postFrames;
   private presenter;
+  private pageSurfaces;
   private dispatch;
   private applyUiScale;
   private resolveWorker;
