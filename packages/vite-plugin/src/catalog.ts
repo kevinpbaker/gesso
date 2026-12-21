@@ -334,13 +334,13 @@ export class ComponentCatalog {
         found.push(library ? { name, from, library: from, schema } : { name, from, file, schema });
       }
     }
-    const users = this.filesByTag(sources, new Set(found.map(component => component.name)));
+    const users = this.filesByUse(sources, found);
     return found.map(component => ({
       name: component.name,
       from: component.from,
       ...(component.library === undefined ? {} : { library: component.library }),
       schema: component.schema,
-      usedIn: (users.get(component.name) ?? [])
+      usedIn: (users.get(useKey(component)) ?? [])
         .filter(file => file !== component.file)
         .map(file => file.slice(this.root.length + 1))
     }));
@@ -372,28 +372,115 @@ export class ComponentCatalog {
     }
   }
 
-  /** The files that write each of `names` as a tag, in the order of `sources`. */
-  private filesByTag(sources: readonly ProjectSource[], names: ReadonlySet<string>): Map<string, string[]> {
+  /**
+   * The files that use each component, by `useKey`, in the order of `sources`. A use is a tag the file writes
+   * for what it imports from the component's file: `<StatusPill` for `import { StatusPill } from './StatusPill'`,
+   * an alias under its own name, `<C.StatusPill` for `import * as C`. A tag a file imports from elsewhere (a
+   * library, an alias path the folder does not spell) counts for the component of that name only when one has it.
+   * By name alone, two components of one name (a modal in two apps) were each said to be used wherever either
+   * was, and an examples file's `<C.Pill />` was no use at all.
+   */
+  private filesByUse(
+    sources: readonly ProjectSource[],
+    components: readonly {
+      readonly name: string;
+      readonly from: string;
+      readonly file?: string;
+      readonly library?: string;
+    }[]
+  ): Map<string, string[]> {
     const users = new Map<string, string[]>();
+    const add = (key: string, file: string) => {
+      const files = users.get(key);
+      if (files === undefined) users.set(key, [file]);
+      else if (files.at(-1) !== file) files.push(file);
+    };
+    // A component's file without its extension (and without /index), as a relative import names it.
+    const byModule = new Map<string, Map<string, string>>();
+    const byName = new Map<string, string[]>();
+    for (const component of components) {
+      const key = useKey(component);
+      byName.set(component.name, [...(byName.get(component.name) ?? []), key]);
+      if (component.file === undefined) continue;
+      const module = component.file.replace(/\.[cm]?[jt]sx?$/, '').replace(/\/index$/, '');
+      const named = byModule.get(module) ?? new Map<string, string>();
+      named.set(component.name, key);
+      byModule.set(module, named);
+    }
     for (const { file, text } of sources) {
       let written = this.tags.get(file);
       if (written?.text !== text) {
         written = { text, tags: new Set(Array.from(text.matchAll(/<([^\s/<>]+)(?=[\s/>])/g), match => match[1]!)) };
         this.tags.set(file, written);
       }
-      for (const tag of written.tags) {
-        if (names.has(tag)) {
-          const files = users.get(tag);
-          if (files === undefined) {
-            users.set(tag, [file]);
-          } else {
-            files.push(file);
-          }
+      const folder = file.slice(0, file.lastIndexOf('/'));
+      // What each local name stands for: a component of an imported file, or `*` for a whole file under a namespace.
+      const local = new Map<string, string>();
+      const spaces = new Map<string, ReadonlyMap<string, string>>();
+      const imported = new Set<string>();
+      for (const match of text.matchAll(/import\s+(?!type\b)([^;]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
+        const [, clause, specifier] = match as unknown as [string, string, string];
+        const names = /\{([^}]*)\}/.exec(clause)?.[1];
+        const pairs = (names ?? '')
+          .split(',')
+          .map(each => each.trim().replace(/^type\s+/, ''))
+          .filter(each => each !== '')
+          .map(each => {
+            const [name, alias] = each.split(/\s+as\s+/);
+            return [name!.trim(), (alias ?? name)!.trim()] as const;
+          });
+        const space = /\*\s+as\s+([\w$]+)/.exec(clause)?.[1];
+        for (const [, alias] of pairs) imported.add(alias);
+        if (space !== undefined) imported.add(space);
+        const module = specifier.startsWith('.')
+          ? normalized(`${folder}/${specifier}`)
+              .replace(/\.[cm]?[jt]sx?$/, '')
+              .replace(/\/index$/, '')
+          : null;
+        const there = module === null ? undefined : (byModule.get(module) ?? byModule.get(`${module}/index`));
+        if (there === undefined) continue;
+        for (const [name, alias] of pairs) {
+          const key = there.get(name);
+          if (key !== undefined) local.set(alias, key);
         }
+        if (space !== undefined) spaces.set(space, there);
+      }
+      // The file's own components are used where it writes them, as before.
+      const own = byModule.get(file.replace(/\.[cm]?[jt]sx?$/, '').replace(/\/index$/, ''));
+      for (const tag of written.tags) {
+        const dot = tag.indexOf('.');
+        if (dot > 0) {
+          const key = spaces.get(tag.slice(0, dot))?.get(tag.slice(dot + 1));
+          if (key !== undefined) add(key, file);
+          continue;
+        }
+        const key = local.get(tag) ?? own?.get(tag);
+        if (key !== undefined) {
+          add(key, file);
+          continue;
+        }
+        // Imported from somewhere this cannot follow (a library, an alias path): the one component of that name.
+        const keys = byName.get(tag);
+        if (keys?.length === 1 && imported.has(tag)) add(keys[0]!, file);
       }
     }
     return users;
   }
+}
+
+/** Which component a use is of: its file and name, or a library's name and the component's. */
+function useKey(component: { readonly name: string; readonly from: string }): string {
+  return `${component.from}#${component.name}`;
+}
+
+/** A path with its `.` and `..` folded away. */
+function normalized(path: string): string {
+  const out: string[] = [];
+  for (const part of path.split('/')) {
+    if (part === '..') out.pop();
+    else if (part !== '.' && part !== '') out.push(part);
+  }
+  return `${path.startsWith('/') ? '/' : ''}${out.join('/')}`;
 }
 
 /**
