@@ -79,6 +79,21 @@ A distributable lands in `build/stable-<platform>/<name>/`: a `launcher` binary 
 
 `bundleCEF` is off for every platform in `electrobun.config.ts`, so a window is the platform's own webview. Bundling CEF would add Chromium, and WebGPU with it, at a large size. Where there is no `navigator.gpu`, the renderer's `auto` choice resolves to Canvas2D without being told; see [Canvas2D and WebGPU](/rendering/canvas2d-and-webgpu).
 
+## Shipping
+
+The scaffold's `RELEASING.md` and `.github/workflows/release.yml` take a tag `v<version>` to a draft GitHub Release with an installer for each of five platforms: a DMG for Apple silicon Macs, a setup zip for each kind of Windows machine, and a self-extracting installer for each kind of Linux machine. The macOS builds are signed with your Developer ID and notarized, and the Windows builds are signed through Azure Artifact Signing, when the repository's Actions secrets and variables carry those credentials. Without them the builds are unsigned and a tag refuses to publish them.
+
+A released build keeps itself current with `keepUpToDate`:
+
+```ts
+import { Updater, Utils } from 'electrobun/main';
+import { keepUpToDate, messageBoxRestart } from 'gesso-electrobun/desktop';
+
+keepUpToDate(Updater, { ask: messageBoxRestart(Utils.showMessageBox, 'Juniper Stock') });
+```
+
+Shortly after launch and every six hours, it asks the release host for something newer on the build's channel, downloads it in the background, and then asks the person whether to restart into it, with Later as the default. Pass `verify` to refuse a download before anyone is asked; the template uses it on a Mac to refuse an update not signed by the build's own Apple team. A development build, or one made without a release url, never looks. The workflow has not yet made a real release, and `RELEASING.md` lists what is still a guess.
+
 ## What works on which engine
 
 Electrobun's window is WebKitGTK on Linux, WKWebView on macOS and WebView2 (Chromium) on Windows.
@@ -121,6 +136,7 @@ A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [
 
 ## What has not been checked
 
+- **No release has been signed, notarized or updated yet.** The pipeline follows Electrobun's documentation; the first tagged release is its test.
 - **WebView2 has never run Gesso.** It is not known to be broken or to work. On Windows, the same scaffold, `hutch install` and `hutch run dev` is the experiment.
 - **On macOS the scaffold itself has not been opened.** A second window, the webview's `prefers-color-scheme`, WebGPU and Intel Macs are unchecked there.
 - **No person pressed the scaffold's buttons on Linux.** The presses were pointer events dispatched to the canvas from inside the page, at the boxes the accessibility mirror reported. On 2026-09-16, keyboard activation with Tab and Space did not reach the button in the scaffold's window. On 2026-12-21 the same page, without Electrobun, was driven in WebKitGTK 2.52.6 with real GDK key events, and Tab, Space, Enter and Shift+Tab all reached the buttons (`pnpm check:a11y:webkitgtk`). The framework has changed since September; whether the scaffold's own window now passes, or whether Electrobun's window keeps the keyboard from the web view, is unchecked until the window is opened again.
