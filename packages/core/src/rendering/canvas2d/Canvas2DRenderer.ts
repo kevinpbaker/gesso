@@ -2539,6 +2539,7 @@ export class Canvas2DRenderer implements UiRenderer {
         cut: undefined,
         clip: null,
         stick: null,
+        stuck: null,
         order: -1
       };
       this.surfaceLayers.set(node, layer);
@@ -2577,6 +2578,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const stick = content == null ? null : stickOf(node, content, layout, kx, ky);
     const restuck = !sameStick(stick, layer.stick);
     layer.stick = stick;
+    layer.stuck = stick === null ? null : { x: rec.stickyOffsetX * kx, y: rec.stickyOffsetY * ky, kx, ky };
     // What the boxes above it changed, sent with whatever else is: the page applies them to its pixels as they are.
     const above: Pick<SurfaceLayerUpdate, 'opacity' | 'clip' | 'stick'> = {
       ...(faded ? { opacity } : {}),
@@ -2743,6 +2745,7 @@ export class Canvas2DRenderer implements UiRenderer {
         cut: undefined,
         clip: null,
         stick: null,
+        stuck: null,
         order: -1
       });
       this.layersAdded = true;
@@ -5345,17 +5348,25 @@ export class Canvas2DRenderer implements UiRenderer {
       if (now == null) {
         continue;
       }
-      const dx = now.left - was.left;
-      const dy = now.top - was.top;
+      // Less the sticky shift of one the page shifts as it scrolls: it is the page's to apply, and moved by it
+      // here as well, the page's shift came on top, and a stuck header sank as far as the list scrolled.
+      const rec = layer.stuck === null ? undefined : layout.recordFor(node);
+      const stuckX = rec === undefined ? 0 : rec.stickyOffsetX * layer.stuck!.kx;
+      const stuckY = rec === undefined ? 0 : rec.stickyOffsetY * layer.stuck!.ky;
+      const dx = now.left - stuckX - (was.left - (layer.stuck?.x ?? 0));
+      const dy = now.top - stuckY - (was.top - (layer.stuck?.y ?? 0));
       if (!near(now.right - now.left, was.right - was.left) || !near(now.bottom - now.top, was.bottom - was.top)) {
         this.surfaceLayers.delete(node);
         this.pendingSurfaces().drops.push(layer.id);
         continue;
       }
+      layer.at = now;
+      if (layer.stuck !== null && rec !== undefined) {
+        layer.stuck = { ...layer.stuck, x: stuckX, y: stuckY };
+      }
       if (near(dx, 0) && near(dy, 0)) {
         continue;
       }
-      layer.at = now;
       layer.x += dx;
       layer.y += dy;
       this.pendingSurfaces().layers.push({
@@ -7879,6 +7890,13 @@ interface SentLayer {
   clip: LayerClip | null;
   /** How the page shifts it as it scrolls, as last sent (\`SurfaceLayerUpdate.stick\`); null for none. */
   stick: SurfaceStick | null;
+  /**
+   * The sticky shift \`at\` holds, in content units, and the content units
+   * to a layout pixel it was measured at, while the page shifts it
+   * (\`stick\`); null otherwise. The page shifts such a layer itself, so a
+   * change in that shift alone is no move (\`followUnwalkedLayers\`).
+   */
+  stuck: { x: number; y: number; kx: number; ky: number } | null;
   /** Where it is painted among its surface's layers, as last sent (\`SurfaceLayerUpdate.order\`); -1 before it is first ranked. */
   order: number;
   /**

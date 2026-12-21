@@ -119,8 +119,11 @@ const WORKER_BUDGET = 254_000;
  * build splits `gesso-framework` into the files a worker loads first.
  * Raised to 295 when the nested lift fix and the canvas copy answer
  * landed together with page scroll by default (294.1).
+ * Raised to 296 when sticky boxes came to be held by the page
+ * (2026-12-20): the layers the layout moved are followed less the sticky
+ * shift the page applies itself, which took it from 295.0 to 295.1.
  */
-const INSTALLED_WORKER_BUDGET = 295_000;
+const INSTALLED_WORKER_BUDGET = 296_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

@@ -147,4 +147,32 @@ describe('a sticky box in a surface the page scrolls', () => {
     expect(layers.filter(layer => layer.id === id)).toEqual([]);
     expect(paintedBlue()).toEqual([{ width: 405, height: 45 }]);
   });
+
+  it('is not moved when a frame that does not reach it follows the layers the layout moved', () => {
+    const before: SurfaceLayerUpdate[] = [];
+    for (let at = 0; at < 4; at++) {
+      before.push(...frame());
+    }
+    const id = before.find(layer => layer.stick != null)!.id;
+    const inside = renderer as unknown as { followedFlow: number; followUnwalkedLayers(layout: LayoutEngine): void };
+    const layers: SurfaceLayerUpdate[] = [];
+    // The page scrolls the list while rows below come and go (a lazy grid): each frame writes boxes, the layers
+    // they moved are followed, and the header, which nothing damaged, is not drawn.
+    for (let step = 1; step <= 5; step++) {
+      list.setProperty('scrollY', step * 100);
+      graph.markDirty(list, DirtyFlags.Transform);
+      const dirty = new Map<UiNode, DirtyFlags>();
+      for (const node of graph.getDirtyNodes().take()) {
+        dirty.set(node, node.dirtyFlags);
+        node.dirtyFlags = DirtyFlags.None;
+      }
+      engine.layoutForFrame(new UiFrame(frameId++, 0, dirty), constraints, root);
+      inside.followedFlow = -1;
+      inside.followUnwalkedLayers(engine);
+      layers.push(...(renderer.takeSurfaceUpdate!(engine)?.layers ?? []));
+    }
+    expect(engine.recordFor(header)!.stickyOffsetY).toBe(500);
+    // The page shifts it; moved here as well, it sank as far as the list scrolled (2026-12-20, Mockz Play).
+    expect(layers.filter(layer => layer.id === id && layer.y !== undefined)).toEqual([]);
+  });
 });
