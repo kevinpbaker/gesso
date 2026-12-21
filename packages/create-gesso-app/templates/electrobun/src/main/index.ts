@@ -22,6 +22,7 @@ import {
   messageBoxConfirm,
   serveDesktopAgent,
   standardMenu,
+  systemColorScheme,
   windowsChannel,
   withWindowRoute
 } from 'gesso-electrobun/desktop';
@@ -42,12 +43,14 @@ const count = new BehaviorSubject(0);
 /**
  * The appearance every window is told about.
  *
- * The application owns it because Electrobun has no appearance API,
- * and because the webview's own `prefers-color-scheme` is wrong on
- * WebKitGTK. On a platform that has a signal this is where it would be
- * fed from; here it is a setting, which is a perfectly good source.
+ * It starts as the desktop's own and follows it when it changes, read
+ * here because a window cannot be trusted to know: WebKitGTK reports
+ * light on a desktop made dark through its settings rather than its GTK
+ * theme. The Dark switch in the window sets it too, until the desktop
+ * next changes.
  */
 const dark = new BehaviorSubject(true);
+systemColorScheme().subscribe(scheme => dark.next(scheme === 'dark'));
 
 /** The counter, served to every window and to AI agents alike. */
 const counter = serve(Counter, {

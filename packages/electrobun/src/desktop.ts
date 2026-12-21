@@ -50,6 +50,7 @@ export { withWindowRoute } from './route';
 export { keepRunningWhenCovered, type BunFfi } from './awake';
 export { askForAttention } from './attention';
 export { showAppearance } from './appearance';
+export { readSystemColorScheme, systemColorScheme, type SystemColorSchemeOptions } from './systemAppearance';
 export { drawAtDisplayRate } from './frameRate';
 export {
   aroundStandardMenu,
@@ -151,10 +152,10 @@ export interface DesktopAppOptions {
    *
    * The application supplies it because Electrobun does not: its SDK
    * has no appearance API at all, and the webview's own
-   * `prefers-color-scheme` is wrong on WebKitGTK
-   *. On a platform that has a
-   * signal, this is where it goes; on one that does not, an
-   * application setting is a perfectly good source.
+   * `prefers-color-scheme` is wrong on WebKitGTK, which follows the GTK
+   * theme rather than the desktop's setting. `systemColorScheme()` reads
+   * the desktop's setting on Linux, macOS and Windows and follows it; an
+   * application setting is a perfectly good source too.
    */
   colorScheme?: Observable<'light' | 'dark'>;
   /**
