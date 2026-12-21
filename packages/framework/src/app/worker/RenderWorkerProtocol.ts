@@ -103,6 +103,15 @@ export type ShellToRuntimeMessage =
        * `WorkerAppOptions.tabExit`.
        */
       tabExit?: boolean;
+      /**
+       * False when the page cannot show surfaces: it has no WebGL 2 (a
+       * browser or machine where it is turned off or blocklisted, and
+       * headless Firefox). Then no view is a surface, and every scroll
+       * view is scrolled and drawn by the worker, as with `pageScroll`
+       * off; a page-scrolled view would otherwise be a blank hole.
+       * Left out, true, for a shell that predates it.
+       */
+      surfaces?: boolean;
     }
   | { type: 'resize'; width: number; height: number; dpr: number }
   /**

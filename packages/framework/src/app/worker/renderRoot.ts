@@ -703,6 +703,8 @@ export class RenderWorkerApp {
   private postFrames = true;
   /** Sends the frames to the page, which shows them (\`init.present\`); null when the page shows the canvas. */
   private presenter: FramePresenter | null = null;
+  /** Whether the page can show surfaces (`init.surfaces`); when it cannot, every view is scrolled and drawn here. */
+  private pageSurfaces = true;
 
   private dispatch(received: ShellToRuntimeMessage): void {
     // In the application's pixels from here on (`UiScaleBoundary`).
@@ -714,6 +716,7 @@ export class RenderWorkerApp {
       this.appLogicWorker = message.appPort === undefined ? undefined : portHandle(message.appPort);
       this.picturePort = message.picturePort;
       this.postFrames = message.frameMetrics !== false;
+      this.pageSurfaces = message.surfaces !== false;
       const size = this.uiScale.pageResized(message);
       this.initialize(
         message.canvas,
@@ -1122,15 +1125,21 @@ export class RenderWorkerApp {
       this.host.postMessage({ type: 'islands', update });
     });
     const presenter = this.presenter;
+    // A page that cannot show surfaces gets none: with no listener the runtime makes no view a surface and draws every
+    // one on the canvas (`ScrollSurfaces.sync`), where each would otherwise be a hole that nothing fills.
     if (presenter === null) {
-      this.runtime.onSurfaces(({ transfer, ...update }) => {
-        this.host.postMessage({ type: 'surfaces', update: { ...update, inputSeq: this.inputSeq } }, transfer);
-      });
+      if (this.pageSurfaces) {
+        this.runtime.onSurfaces(({ transfer, ...update }) => {
+          this.host.postMessage({ type: 'surfaces', update: { ...update, inputSeq: this.inputSeq } }, transfer);
+        });
+      }
     } else {
       // The page shows each frame with its change to the surfaces, on the same refresh.
-      this.runtime.onSurfaces(({ transfer, ...update }) => {
-        presenter.between({ update: { ...update, inputSeq: this.inputSeq }, transfer });
-      });
+      if (this.pageSurfaces) {
+        this.runtime.onSurfaces(({ transfer, ...update }) => {
+          presenter.between({ update: { ...update, inputSeq: this.inputSeq }, transfer });
+        });
+      }
       this.runtime.onPresent((drawn, canvasDrawn) => {
         if (drawn === null) {
           presenter.frame(null, canvasDrawn);
