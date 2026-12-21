@@ -8,6 +8,8 @@ import {
   type SurfaceLiftUpdate
 } from 'gesso-core';
 
+import { LiftGl, type LiftGlDraw } from './LiftGl';
+
 /** A lift as the page holds it: the worker's last word on it, and its picture. */
 interface PageLift {
   update: SurfaceLiftUpdate;
@@ -62,12 +64,14 @@ export interface TileLanding {
  * in or going. The worker draws each once, at rest, and sends the picture
  * with its motion as data; this canvas, over the worker's, moves and fades
  * the picture on the page's own frame, so a busy worker does not stall
- * the motion. It draws in 2D: a few pictures, each one `drawImage` under a
- * transform, which the browser composites on the GPU.
+ * the motion. It draws them on the GPU (\`LiftGl\`), each picture a
+ * texture; those drawn from display lists, and every lift when the GPU
+ * cannot draw them in order, on a 2D canvas over it.
  */
 export class LiftCanvas {
   private readonly canvas: HTMLCanvasElement;
   private readonly context: CanvasRenderingContext2D | null;
+  private readonly gpu: LiftGl;
   private readonly lifts = new Map<string, PageLift>();
   private order: readonly string[] = [];
   private frame = 0;
@@ -87,10 +91,11 @@ export class LiftCanvas {
     above: HTMLCanvasElement,
     private readonly surfaces: LiftSurfaces = { view: () => undefined, settling: () => false }
   ) {
+    this.gpu = new LiftGl(host, above);
     this.canvas = document.createElement('canvas');
     this.canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2';
     this.canvas.setAttribute('aria-hidden', 'true');
-    host.insertBefore(this.canvas, above.nextSibling);
+    host.insertBefore(this.canvas, this.gpu.canvas.nextSibling);
     this.context = this.canvas.getContext('2d');
   }
 
@@ -208,6 +213,7 @@ export class LiftCanvas {
     }
     this.lifts.clear();
     this.masks.sweep();
+    this.gpu.dispose();
     this.canvas.remove();
   }
 
@@ -263,7 +269,22 @@ export class LiftCanvas {
     for (const pose of poses) {
       moving ||= pose.moving;
     }
-    this.drawGroups(ctx, drawn, poses, 0, drawn.length, 0, wall, dpr, width, height);
+    // On the GPU when it can. The lifts drawn from display lists are drawn on the 2D canvas over it, which keeps
+    // the order only when each of them comes after every picture; when one does not, the 2D canvas draws them all.
+    const split = gpuSplit(drawn.map(lift => lift.ops !== null));
+    if (split !== null && this.gpu.usable()) {
+      this.gpu.begin(width, height);
+      this.drawGroups(this.onGpu(wall, dpr, width, height), 0, drawn, poses, 0, split, 0);
+      this.prepareLandings(drawn.slice(0, split));
+      this.gpu.end();
+      const flat = this.on2d(wall, dpr, width, height);
+      for (let at = split; at < drawn.length; at++) {
+        flat.one(ctx, drawn[at]!, poses[at]!, null);
+      }
+    } else {
+      this.gpu.clear();
+      this.drawGroups(this.on2d(wall, dpr, width, height), ctx, drawn, poses, 0, drawn.length, 0);
+    }
     ctx.globalAlpha = 1;
     this.masks.sweep();
     return moving;
@@ -274,47 +295,88 @@ export class LiftCanvas {
    * that holds others with them as one (\`liftGroups\`); whether anything
    * was drawn. \`depth\` is how many such groups they are drawn inside.
    */
-  private drawGroups(
-    target: CanvasRenderingContext2D,
+  private drawGroups<T>(
+    painter: LiftPainter<T>,
+    target: T,
     drawn: readonly PageLift[],
     poses: readonly LiftPose[],
     from: number,
     to: number,
-    depth: number,
-    wall: number,
-    dpr: number,
-    width: number,
-    height: number
+    depth: number
   ): boolean {
     let any = false;
     const updates = drawn.map(lift => lift.update);
     for (const group of liftGroups(updates, poses, from, to)) {
       if (group.alpha === null) {
-        any = this.drawOne(target, drawn[group.from]!, poses[group.from]!, wall, dpr, width, height, null) || any;
+        any = painter.one(target, drawn[group.from]!, poses[group.from]!, null) || any;
         continue;
       }
       // A faded lift that holds others: drawn with them as one, then faded, as the worker fades a node and its
       // subtree as one picture (\`opacityNeedsLayer\` in gesso-core). Faded each on its own, the one holding them
       // would show through them. One inside it that fades and holds others is a group again, inside this one.
-      const canvas = group.alpha > 0 ? this.groupCanvas(depth, width, height) : null;
-      if (canvas === null) {
+      const inGroup = group.alpha > 0 ? painter.group(depth) : null;
+      if (inGroup === null) {
         continue;
       }
-      canvas.setTransform(1, 0, 0, 1, 0, 0);
-      canvas.clearRect(0, 0, width, height);
-      let inside = this.drawOne(canvas, drawn[group.from]!, poses[group.from]!, wall, dpr, width, height, 1);
-      inside =
-        this.drawGroups(canvas, drawn, poses, group.from + 1, group.to, depth + 1, wall, dpr, width, height) || inside;
+      let inside = painter.one(inGroup, drawn[group.from]!, poses[group.from]!, 1);
+      inside = this.drawGroups(painter, inGroup, drawn, poses, group.from + 1, group.to, depth + 1) || inside;
       if (inside) {
-        target.save();
-        target.setTransform(1, 0, 0, 1, 0, 0);
-        target.globalAlpha = Math.min(1, group.alpha);
-        target.drawImage(canvas.canvas, 0, 0);
-        target.restore();
+        painter.composite(target, inGroup, Math.min(1, group.alpha));
         any = true;
       }
     }
     return any;
+  }
+
+  /** Draws lifts on the 2D canvas, a group on a canvas of its own (\`groupCanvas\`). */
+  private on2d(wall: number, dpr: number, width: number, height: number): LiftPainter<CanvasRenderingContext2D> {
+    return {
+      one: (target, lift, pose, alpha) => this.drawOne(target, lift, pose, wall, dpr, width, height, alpha),
+      group: depth => {
+        const canvas = this.groupCanvas(depth, width, height);
+        canvas?.setTransform(1, 0, 0, 1, 0, 0);
+        canvas?.clearRect(0, 0, width, height);
+        return canvas;
+      },
+      composite: (target, group, alpha) => {
+        target.save();
+        target.setTransform(1, 0, 0, 1, 0, 0);
+        target.globalAlpha = alpha;
+        target.drawImage(group.canvas, 0, 0);
+        target.restore();
+      }
+    };
+  }
+
+  /**
+   * Writes the landing pictures of the lifts drawn on the GPU ahead of the
+   * frame that lands them, on a frame that wrote no other picture, and
+   * keeps those written.
+   *
+   * **Why.** Written on the frame a lift landed, a tray's landing picture
+   * held that frame 16 ms in WebKit, which waits for the worker's GPU to
+   * finish drawing a picture before it copies it. Written while the lift
+   * still moves, it waits on a frame that has the time.
+   */
+  private prepareLandings(drawn: readonly PageLift[]): void {
+    for (const { update, bitmap, landing } of drawn) {
+      if (landing !== null && landing !== bitmap && update.landingTile === undefined) {
+        this.gpu.prepare(landing);
+      }
+    }
+  }
+
+  /** Draws lifts on the GPU (\`LiftGl\`). */
+  private onGpu(wall: number, dpr: number, width: number, height: number): LiftPainter<number> {
+    return {
+      one: (target, lift, pose, alpha) => {
+        const placed = this.place(lift, pose, wall, dpr, alpha);
+        const draw = placed === null ? null : this.forGpu(placed, width, height);
+        return draw !== null && this.gpu.draw(target, draw);
+      },
+      group: depth => this.gpu.group(depth),
+      composite: (target, group, alpha) => this.gpu.composite(target, group, alpha)
+    };
   }
 
   /**
@@ -346,16 +408,78 @@ export class LiftCanvas {
     height: number,
     alpha: number | null
   ): boolean {
+    const placed = this.place(lift, pose, wall, dpr, alpha);
+    if (placed === null) {
+      return false;
+    }
+    const { update, bitmap, ops } = lift;
+    const { surface, opacity, clips, device } = placed;
+    // Its own calls, under its surface's camera as the lists are drawn, moved as its motion has it now.
+    let paint: Paint = (into, dx = 0, dy = 0) => drawLift(into, update, bitmap, shifted(device, dx, dy));
+    if (ops !== null && surface !== null) {
+      const listed = times(device, inverse(baseMatrix(update)));
+      if (opacity < 1) {
+        // Faded as one: the calls set their own opacity. On the first group's canvas, which no group is using: a
+        // lift drawn from a list is never in one (\`SurfaceLiftUpdate.list\`).
+        const faded = this.groupCanvas(0, width, height);
+        if (faded === null) {
+          return false;
+        }
+        faded.setTransform(1, 0, 0, 1, 0, 0);
+        faded.clearRect(0, 0, width, height);
+        replayDisplayList(faded, ops, listed, surface.scale);
+        paint = (into, dx = 0, dy = 0) => {
+          into.setTransform(1, 0, 0, 1, 0, 0);
+          into.drawImage(faded.canvas, dx, dy);
+        };
+      } else {
+        paint = (into, dx = 0, dy = 0) => replayDisplayList(into, ops, shifted(listed, dx, dy), surface.scale);
+      }
+    }
+    const landing = lift.landing;
+    if (placed.landed && landing !== null) {
+      // Landed where it rests: cut already, as the frame that takes it back cuts it.
+      target.save();
+      target.globalAlpha = Math.min(1, opacity);
+      if (update.landingAt === undefined) {
+        drawLift(target, update, landing, device);
+      } else {
+        target.setTransform(1, 0, 0, 1, 0, 0);
+        target.drawImage(landing, update.landingAt.x, update.landingAt.y);
+      }
+      target.restore();
+    } else if (clips.corners.length === 0) {
+      target.save();
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      for (const clip of clips.square) {
+        clipTo(target, clip);
+      }
+      clipAskew(target, clips.askew);
+      target.globalAlpha = Math.min(1, opacity);
+      paint(target);
+      target.restore();
+    } else {
+      this.drawRounded(target, width, height, clips, Math.min(1, opacity), paint);
+    }
+    this.shown = true;
+    return true;
+  }
+
+  /**
+   * Where one lift is drawn now, and through what clips, at its own
+   * opacity or at \`alpha\` when given: null when nothing of it is.
+   */
+  private place(lift: PageLift, pose: LiftPose, wall: number, dpr: number, alpha: number | null): PlacedLift | null {
     const { update, bitmap } = lift;
     // In a surface: where the page's camera has its content now, inside its box.
     const surface = update.surface === undefined ? null : this.surfaces.view(update.surface);
     if (surface === undefined) {
-      return false;
+      return null;
     }
     const opacity = alpha ?? update.opacity * pose.opacity;
     const { ops } = lift;
     if (!(opacity > 0) || (bitmap === null && ops === null && update.color === undefined)) {
-      return false;
+      return null;
     }
     const page0: Matrix =
       surface === null
@@ -376,7 +500,7 @@ export class LiftCanvas {
       page0
     );
     if (placed === null) {
-      return false;
+      return null;
     }
     const { place } = placed;
     // In device pixels, on whole ones: the worker clips to its boxes snapped to the pixel grid, and a clip a
@@ -400,58 +524,58 @@ export class LiftCanvas {
     }
     if (update.landingTile !== undefined && lift.landing !== null && surface !== null && atRest(pose)) {
       // Landed among its surface's tiles: the surface's frame shows it there (\`landings\`).
-      return false;
+      return null;
     }
     const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
     const device: Matrix = [a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr];
-    // Its own calls, under its surface's camera as the lists are drawn, moved as its motion has it now.
-    let paint: Paint = (into, dx = 0, dy = 0) => drawLift(into, update, bitmap, shifted(device, dx, dy));
-    if (ops !== null && surface !== null) {
-      const listed = times(device, inverse(baseMatrix(update)));
-      if (opacity < 1) {
-        // Faded as one: the calls set their own opacity. On the first group's canvas, which no group is using: a
-        // lift drawn from a list is never in one (\`SurfaceLiftUpdate.list\`).
-        const faded = this.groupCanvas(0, width, height);
-        if (faded === null) {
-          return false;
-        }
-        faded.setTransform(1, 0, 0, 1, 0, 0);
-        faded.clearRect(0, 0, width, height);
-        replayDisplayList(faded, ops, listed, surface.scale);
-        paint = (into, dx = 0, dy = 0) => {
-          into.setTransform(1, 0, 0, 1, 0, 0);
-          into.drawImage(faded.canvas, dx, dy);
-        };
-      } else {
-        paint = (into, dx = 0, dy = 0) => replayDisplayList(into, ops, shifted(listed, dx, dy), surface.scale);
-      }
+    return { lift, surface, opacity, clips, device, landed: lift.landing !== null && surface === null && atRest(pose) };
+  }
+
+  /**
+   * One lift as the GPU draws it: its picture through the box its square
+   * clips leave, the squares of their rounded corners cut by masks
+   * (\`drawRounded\` draws the same on the 2D canvas); or, landed where it
+   * rests, its landing picture as it is. Null when its clips leave none.
+   */
+  private forGpu(placed: PlacedLift, width: number, height: number): LiftGlDraw | null {
+    const { update, bitmap, landing } = placed.lift;
+    const alpha = Math.min(1, placed.opacity);
+    if (placed.landed) {
+      const at = update.landingAt;
+      const spot =
+        at === undefined
+          ? onPixels(landing!, placed.device, update.extent)
+          : { extent: { x: at.x, y: at.y, width: landing!.width, height: landing!.height }, device: IDENTITY };
+      return { picture: landing, fill: null, ...spot, alpha, pieces: [{ span: null, mask: null }], askew: [] };
     }
-    if (lift.landing !== null && surface === null && atRest(pose)) {
-      // Landed where it rests: cut already, as the frame that takes it back cuts it.
-      target.save();
-      target.globalAlpha = Math.min(1, opacity);
-      if (update.landingAt === undefined) {
-        drawLift(target, update, lift.landing, device);
-      } else {
-        target.setTransform(1, 0, 0, 1, 0, 0);
-        target.drawImage(lift.landing, update.landingAt.x, update.landingAt.y);
-      }
-      target.restore();
-    } else if (clips.corners.length === 0) {
-      target.save();
-      target.setTransform(1, 0, 0, 1, 0, 0);
-      for (const clip of clips.square) {
-        clipTo(target, clip);
-      }
-      clipAskew(target, clips.askew);
-      target.globalAlpha = Math.min(1, opacity);
-      paint(target);
-      target.restore();
-    } else {
-      this.drawRounded(target, width, height, clips, Math.min(1, opacity), paint);
+    const { square, corners, askew } = placed.clips;
+    let left = 0;
+    let top = 0;
+    let right = width;
+    let bottom = height;
+    for (const clip of square) {
+      left = Math.max(left, clip.x);
+      top = Math.max(top, clip.y);
+      right = Math.min(right, clip.x + clip.width);
+      bottom = Math.min(bottom, clip.y + clip.height);
     }
-    this.shown = true;
-    return true;
+    if (right <= left || bottom <= top) {
+      return null;
+    }
+    const box: Span = { left, top, right, bottom };
+    const patches = corners.length === 0 ? [] : cornerPatches(box, corners);
+    const pieces = [
+      ...bandsAround(box, patches).map(span => ({ span, mask: null })),
+      ...patches.flatMap(span => {
+        const mask = this.masks.get(span, corners);
+        return mask === null ? [] : [{ span, mask }];
+      })
+    ];
+    const spot =
+      bitmap === null
+        ? { extent: update.extent, device: placed.device }
+        : onPixels(bitmap, placed.device, update.extent);
+    return { picture: bitmap, fill: bitmap === null ? update.color! : null, ...spot, alpha, pieces, askew };
   }
 
   /**
@@ -644,6 +768,57 @@ export function placeWithin(
     }
   }
   return { place, clips };
+}
+
+/**
+ * How many of the lifts, bottom first, the GPU draws, by whether each is
+ * drawn from a display list: those before the first that is, the rest
+ * going on the 2D canvas over it. Null when a picture comes after a list:
+ * the 2D canvas then draws them all, in order.
+ */
+export function gpuSplit(listed: readonly boolean[]): number | null {
+  const first = listed.indexOf(true);
+  if (first < 0) {
+    return listed.length;
+  }
+  return listed.slice(first).every(Boolean) ? first : null;
+}
+
+/** Draws lifts on a target: the 2D canvas or a canvas of a group (\`on2d\`), or the GPU's (\`onGpu\`). */
+interface LiftPainter<T> {
+  /** Draws one lift, at \`alpha\` when given; whether anything was drawn. */
+  one(target: T, lift: PageLift, pose: LiftPose, alpha: number | null): boolean;
+  /** A target, cleared, for the lifts of a group at \`depth\`; null when there is none. */
+  group(depth: number): T | null;
+  /** Draws a group's target on \`target\` at \`alpha\`. */
+  composite(target: T, group: T, alpha: number): void;
+}
+
+/** Where a lift is drawn now (\`LiftCanvas.place\`). */
+interface PlacedLift {
+  readonly lift: PageLift;
+  /** The surface it is in, where the page has it; null for none. */
+  readonly surface: NonNullable<ReturnType<LiftSurfaces['view']>> | null;
+  readonly opacity: number;
+  readonly clips: DeviceClips;
+  /** Its extent's units to device pixels. */
+  readonly device: Matrix;
+  /** Landed where it rests, off any surface: its landing picture is drawn, unclipped. */
+  readonly landed: boolean;
+}
+
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+
+/** A picture over \`extent\` through \`device\`, or, where it falls one to one on whole pixels, copied there (\`wholePixelSpot\`). */
+function onPixels(
+  bitmap: ImageBitmap,
+  device: Matrix,
+  extent: SurfaceLiftUpdate['extent']
+): { readonly extent: SurfaceLiftUpdate['extent']; readonly device: Matrix } {
+  const whole = wholePixelSpot(device, extent, bitmap);
+  return whole === null
+    ? { extent, device }
+    : { extent: { x: whole.x, y: whole.y, width: bitmap.width, height: bitmap.height }, device: IDENTITY };
 }
 
 function inverse([a, b, c, d, e, f]: Matrix): Matrix {

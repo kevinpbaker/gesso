@@ -124,6 +124,35 @@ describe('a node lifted to the page', () => {
   const filled = (context: RecordingCanvasContext, colour: string): boolean =>
     context.calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase().includes(colour));
 
+  it('is drawn only as large as what paints in it, not as the empty box around it', () => {
+    // A wrapper the size of the screen that paints nothing, around a tray at its right edge (\`Presence\`): the
+    // picture is the tray's, not the screen's, which made WebKit draw and send four times the pixels.
+    const wrapper = graph.createNode('wrapper', UiNodeType.Box);
+    wrapper.setProperty('position', 'absolute');
+    wrapper.setProperty('left', 0);
+    wrapper.setProperty('top', 0);
+    wrapper.setProperty('width', 400);
+    wrapper.setProperty('height', 300);
+    wrapper.setProperty('opacity', 0.5);
+    const tray = graph.createNode('tray', UiNodeType.Box);
+    tray.setProperty('position', 'absolute');
+    tray.setProperty('right', 0);
+    tray.setProperty('top', 0);
+    tray.setProperty('width', 60);
+    tray.setProperty('height', 300);
+    tray.setProperty('backgroundColor', '#fedcba');
+    graph.appendChild(wrapper, tray);
+    graph.appendChild(root, wrapper);
+    engine.layout(root, constraints);
+    setMotionLift(wrapper, LIFT);
+    frame();
+    const lift = renderer.takeSurfaceUpdate!(engine)!.lifts!.find(each => each.box.width === 400)!;
+    expect(lift.extent.x).toBeGreaterThan(300);
+    expect(lift.extent.x).toBeLessThanOrEqual(340);
+    expect(lift.extent.x + lift.extent.width).toBeGreaterThanOrEqual(400);
+    expect(lift.extent.width).toBeLessThan(80);
+  });
+
   it('is sent as a picture drawn at rest, with its place and motion, and not drawn on the canvas', () => {
     panel.setProperty('opacity', 0.2);
     panel.setProperty('transform', {

@@ -3995,6 +3995,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly uncutLayers;
   private readonly cutsDue;
   private tilesStale;
+  private readonly surfacesHidden;
   private readonly layersHiding;
   private readonly layersHeldInTiles;
   private readonly layersOnly;

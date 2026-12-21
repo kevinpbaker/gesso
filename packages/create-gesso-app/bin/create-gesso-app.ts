@@ -54,8 +54,17 @@ import { displayPath } from './displayPath.ts';
 
 /** Where the packed tarballs land inside the generated project. */
 const VENDOR_DIR = 'vendor';
-/** Template files whose names cannot be checked into this repository as-is. */
-const RENAMED = new Map([['_gitignore', '.gitignore']]);
+/**
+ * Template files whose names cannot be checked into this repository as-is.
+ *
+ * `_github` because a `.github` directory here would be one GitHub reads
+ * workflows out of only at the repository's root, and one a reader of
+ * this repository would take for its own.
+ */
+const RENAMED = new Map([
+  ['_gitignore', '.gitignore'],
+  ['_github', '.github']
+]);
 
 interface Template {
   /** Workspace packages to pack into the project, in dependency order. */

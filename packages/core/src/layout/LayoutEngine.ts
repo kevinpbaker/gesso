@@ -445,10 +445,41 @@ interface GridArrangement extends ArrangementMemo {
  * tiles it reached. True when it grew.
  */
 function growExtent(into: LayoutRecord, child: LayoutRecord, childNode: UiNode): boolean {
-  let minX = child.clips ? child.x - child.paintReachLeft : child.extentMinX;
-  let minY = child.clips ? child.y - child.paintReachTop : child.extentMinY;
-  let maxX = child.clips ? child.x + child.width + child.paintReachRight : child.extentMaxX;
-  let maxY = child.clips ? child.y + child.height + child.paintReachBottom : child.extentMaxY;
+  const { minX, minY, maxX, maxY } = carryExtent(
+    child,
+    childNode,
+    child.clips ? child.x - child.paintReachLeft : child.extentMinX,
+    child.clips ? child.y - child.paintReachTop : child.extentMinY,
+    child.clips ? child.x + child.width + child.paintReachRight : child.extentMaxX,
+    child.clips ? child.y + child.height + child.paintReachBottom : child.extentMaxY
+  );
+  if (minX >= into.extentMinX && minY >= into.extentMinY && maxX <= into.extentMaxX && maxY <= into.extentMaxY) {
+    return false;
+  }
+  into.extentMinX = Math.min(into.extentMinX, minX);
+  into.extentMinY = Math.min(into.extentMinY, minY);
+  into.extentMaxX = Math.max(into.extentMaxX, maxX);
+  into.extentMaxY = Math.max(into.extentMaxY, maxY);
+  return true;
+}
+
+/** What \`carryExtent\` gives, written over by its next call. */
+const carriedExtent = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+
+/**
+ * A box in the space of a child's extent, carried through the child's
+ * own transform (\`childNode\`) as it is drawn: into the space its
+ * parent's extent is in. Written into one scratch box, which the next
+ * call writes over.
+ */
+export function carryExtent(
+  child: LayoutRecord,
+  childNode: UiNode,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): Readonly<typeof carriedExtent> {
   const raw = childNode.properties.get('transform');
   const transform = raw === undefined ? undefined : parseTransform(raw);
   if (transform !== undefined) {
@@ -486,14 +517,11 @@ function growExtent(into: LayoutRecord, child: LayoutRecord, childNode: UiNode):
       maxY = Math.max(y0, y1);
     }
   }
-  if (minX >= into.extentMinX && minY >= into.extentMinY && maxX <= into.extentMaxX && maxY <= into.extentMaxY) {
-    return false;
-  }
-  into.extentMinX = Math.min(into.extentMinX, minX);
-  into.extentMinY = Math.min(into.extentMinY, minY);
-  into.extentMaxX = Math.max(into.extentMaxX, maxX);
-  into.extentMaxY = Math.max(into.extentMaxY, maxY);
-  return true;
+  carriedExtent.minX = minX;
+  carriedExtent.minY = minY;
+  carriedExtent.maxX = maxX;
+  carriedExtent.maxY = maxY;
+  return carriedExtent;
 }
 
 const reachScratch = { left: 0, top: 0, right: 0, bottom: 0 };

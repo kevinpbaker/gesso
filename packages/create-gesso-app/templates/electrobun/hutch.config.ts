@@ -46,6 +46,12 @@ export default {
     hmr: 'hutch electrobun prepare && hutch pm exec -- vite --port 5173',
     build:
       'hutch electrobun prepare && hutch run channels && hutch pm exec -- vite build && hutch electrobun build --env=stable',
+    // The same build on the canary channel: its own update feed, its
+    // own installers marked `-canary`, and never promoted to stable.
+    // `.github/workflows/release.yml` runs this for a tag like
+    // `v1.2.0-canary.1`, and `build` for any other.
+    'build:canary':
+      'hutch electrobun prepare && hutch run channels && hutch pm exec -- vite build && hutch electrobun build --env=canary',
     // Fails when a contract changed and the described module did not.
     typecheck:
       'hutch electrobun prepare && hutch pm exec -- gesso-channels src/shared/Counter.ts --out src/shared/channels.described.ts --check && hutch pm exec -- tsc --noEmit'
