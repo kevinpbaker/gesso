@@ -714,6 +714,12 @@ export class Canvas2DRenderer implements UiRenderer {
   private surfaceOrder: string[] = [];
   /** Nodes lifted to the page while they move (\`setMotionLift\`), by id: what was last sent of each. */
   private readonly pageLifts = new Map<string, PageLiftSent>();
+  /** The lifts this frame's damage left out, the page drawing them (\`drawnElsewhere\`). */
+  private readonly liftsPassed = new Set<UiNode>();
+  /** One of \`liftsPassed\` the walk let go of: drawn nowhere, so the frame is drawn again whole. */
+  private passedLiftLanded = false;
+  /** Lifts sent without their landing picture, by the frame that started them (\`sendLift\`). */
+  private readonly landingsDue = new Map<UiNode, number>();
   /** Of each surface content, the nodes lifted when its tiles were last brought up to date (\`tileLiftsOf\`). */
   private readonly tileLifts = new WeakMap<UiNode, ReadonlySet<UiNode>>();
   /** The clips around what is walked in a surface's content, in its units (\`contentClip\`). */
@@ -863,6 +869,11 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.layers !== null) {
       drawn.push(...this.layers.restingBy(now));
     }
+    // Walked to, a lift whose landing picture is due draws it (\`sendLift\`).
+    for (const node of this.landingsDue.keys()) {
+      drawn.push(node);
+    }
+    this.landingsDue.clear();
     if (whole) {
       this.damage.invalidate();
     } else {
@@ -879,7 +890,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const kept = rest === undefined ? this.rasters?.nextRepaint : Math.min(rest, this.rasters?.nextRepaint ?? Infinity);
     const pictures = paintPictures.nextRepaint;
     const soonest = kept === undefined ? pictures : pictures === undefined ? kept : Math.min(kept, pictures);
-    if (this.tilesWanted || this.layerMovesDue.size > 0) {
+    if (this.tilesWanted || this.layerMovesDue.size > 0 || this.landingsDue.size > 0) {
       return performance.now();
     }
     // A left layer is dropped at the latest by a frame after its time (\`settleLeftLayers\`).
@@ -1519,7 +1530,9 @@ export class Canvas2DRenderer implements UiRenderer {
     this.deferredLayers.clear();
     // Before the tiles are painted: where a layer that stays a while lay, they cut it out on this frame.
     this.leaveGoneLayers(context.layout, true);
-    const damage = this.damage.begin(root, frameContext, dpr, width, height);
+    this.liftsPassed.clear();
+    this.passedLiftLanded = false;
+    let damage = this.damage.begin(root, frameContext, dpr, width, height);
     this.canvasDrawn = damage === null || this.damage.drawsCanvas;
     // What waits to be drawn sharp waits on through a frame for something else, which does not reach it: a caret
     // that blinked while a board was drawn sharp left the rest of it blurred. Not while the page moves a camera,
@@ -1566,6 +1579,18 @@ export class Canvas2DRenderer implements UiRenderer {
       // one walk over both would visit everything between them.
       for (const group of damageGroups(damage, 2 * SPILL * dpr)) {
         this.walkDamage(group, root, frameContext, ctx);
+      }
+      // A lift the damage left out to the page, which the walk then drew here instead: under no rectangle, it was
+      // drawn nowhere, and one that entered with this frame is on the page nowhere either. Rare: drawn whole.
+      if (this.passedLiftLanded) {
+        damage = null;
+        this.canvasDrawn = true;
+        this.liftsPassed.clear();
+        this.beginFrame(ctx);
+        this.walk(root, frameContext, ctx, 0, 0, this.surface.logicalWidth, this.surface.logicalHeight, false);
+        if (frameContext.overlay !== undefined && frameContext.overlay.length > 0) {
+          drawOverlayShapes(ctx, frameContext.overlay);
+        }
       }
     }
     if (this.surfaceContents.size > 0) {
@@ -1731,6 +1756,21 @@ export class Canvas2DRenderer implements UiRenderer {
       return false;
     };
     damage.drawnElsewhere = node => {
+      // In a lift the page moves, or one that enters with this frame: what changes in it changes nothing this
+      // canvas holds, the page draws it (its picture is drawn again when its subtree changes). Drawn here, a
+      // HighGuide tray sliding in over Mockz's Play drew the whole canvas again and copied it whole to the page on
+      // the frame it opened and on each frame of its slide, 25 to 40 ms of the worker's. One the walk then lets go of
+      // is drawn here by the next frame (\`landPageLift\`).
+      const added = this.lastContext?.changes?.moved?.nodes;
+      for (let at: UiNode | null = node; at !== null; at = at.parent) {
+        if (
+          (this.pageLifts.size > 0 && this.liftedOverTiles(at)) ||
+          (added !== undefined && added.get(at)?.added === true && motionLiftOf(at) !== undefined)
+        ) {
+          this.liftsPassed.add(at);
+          return true;
+        }
+      }
       // The nearest content the page draws, past any that it does not: a scroll view's content inside a
       // board's is a `surfaceContent` box too (page scroll by default), and stopping there drew what changed
       // in it on this canvas, under the board's tiles, which kept what they held before.
@@ -4718,7 +4758,16 @@ export class Canvas2DRenderer implements UiRenderer {
           : `|${landingBox.x - m.e},${landingBox.y - m.f},${landingBox.width}`)
       : undefined;
     let landing: ImageBitmap | undefined;
-    if (
+    // Not with the picture of a lift just starting, which the page waits for: the next frame draws it, long before
+    // it lands. Drawn with it, a HighGuide tray's panel took the frame that opened it 12 ms longer, and the tray
+    // began to move that much later. Walked again in the same frame, for damage far apart (\`damageGroups\`), it
+    // waits still.
+    const landingLater =
+      restKey !== undefined &&
+      ((sent === undefined && bitmap !== undefined) || this.landingsDue.get(node) === this.renderCount);
+    if (landingLater) {
+      this.landingsDue.set(node, this.renderCount);
+    } else if (
       restKey !== undefined &&
       (bitmap !== undefined || sent?.restKey !== restKey) &&
       (landingBox === null || landingBox.width * landingBox.height <= MAX_LIFT_PIXELS)
@@ -4738,6 +4787,9 @@ export class Canvas2DRenderer implements UiRenderer {
               restClips,
               landingBox
             )) ?? undefined;
+    }
+    if (landing !== undefined) {
+      this.landingsDue.delete(node);
     }
     // The landing picture sent before, still right: what it was cut for stands, and its picture is not drawn again.
     const keepsLanding =
@@ -4770,7 +4822,7 @@ export class Canvas2DRenderer implements UiRenderer {
         : {})
     };
     const key = JSON.stringify(update);
-    if (bitmap !== undefined || ops !== undefined || sent === undefined || sent.key !== key) {
+    if (bitmap !== undefined || landing !== undefined || ops !== undefined || sent === undefined || sent.key !== key) {
       const pending = this.pendingSurfaces();
       (pending.lifts ??= []).push({
         ...update,
@@ -5055,6 +5107,10 @@ export class Canvas2DRenderer implements UiRenderer {
 
   /** Draws a lifted node on this canvas again, from this frame: the page lets go of it. */
   private landPageLift(node: UiNode): void {
+    if (this.liftsPassed.has(node)) {
+      this.passedLiftLanded = true;
+    }
+    this.landingsDue.delete(node);
     const id = pageLiftIds.get(node);
     if (id !== undefined && this.pageLifts.delete(id)) {
       (this.pendingSurfaces().liftsGone ??= []).push(id);
@@ -5074,6 +5130,7 @@ export class Canvas2DRenderer implements UiRenderer {
       // A node taken out of the tree has no record: the layout lets go of it.
       if (motionLiftOf(sent.node) === undefined || layout.recordFor(sent.node) === undefined) {
         this.pageLifts.delete(id);
+        this.landingsDue.delete(sent.node);
         (this.pendingSurfaces().liftsGone ??= []).push(id);
       }
     }
