@@ -339,24 +339,44 @@ async function checkStage(
   for (let push = 1; push <= PUSHES; push++) {
     const started = performance.now();
     const at = (ms: number): Promise<void> => sleep(Math.max(0, started + ms - performance.now()));
+    const clickedAt = await devtools.evaluate<number>('performance.timeOrigin + performance.now()');
     await click(devtools, PUSH_BUTTON.x, PUSH_BUTTON.y);
-    await at(STALL_AFTER_MS + 250);
+    // When the worker is busy: once it has sent the push's lifts, which is when its timer can start the stall. That
+    // is \`STALL_AFTER_MS\` after the click on a machine with a GPU, and up to a second or more on a runner without
+    // one, where the push's first frame is slow (\`PUSH_MS\`). Timed from the click, the two shots below were both
+    // taken before the page had anything to play, every few pushes on CI.
+    let lifted = STALL_AFTER_MS;
+    while (performance.now() - started < PUSH_MS) {
+      const seen = await devtools.evaluate<boolean>(
+        `globalThis.liftLog.some(entry => entry.at >= ${Math.floor(clickedAt)} && entry.lifts.length > 0)`
+      );
+      if (seen) {
+        lifted = performance.now() - started;
+        break;
+      }
+      await sleep(20);
+    }
+    const busy = Math.max(STALL_AFTER_MS, lifted);
+    if (busy > STALL_AFTER_MS + 250) {
+      console.log(`  ${stage} push ${push}: the page had the push's lifts ${Math.round(lifted)} ms after the click`);
+    }
+    await at(busy + 150);
     const early = await shot(devtools);
-    await at(STALL_AFTER_MS + 550);
+    await at(busy + 450);
     const later = await shot(devtools);
     // Past the push's end, the worker still busy: the page's last frame of it.
-    await at(PUSH_MS + 250);
-    const { pixels: played, at: playedAt } = await settled(devtools, box, started, STALL_AFTER_MS + STALL_MS - 100);
+    await at(Math.max(PUSH_MS, busy + 450) + 250);
+    const { pixels: played, at: playedAt } = await settled(devtools, box, started, busy + STALL_MS - 100);
     if (playedAt === null) {
       failures.push(
-        `${stage} stage, push ${push}: the page was still moving ${STALL_AFTER_MS + STALL_MS - 100} ms after the push, ` +
-          `${STALL_AFTER_MS + STALL_MS - 100 - PUSH_MS} ms past its end, with the worker busy`
+        `${stage} stage, push ${push}: the page was still moving ${Math.round(busy + STALL_MS - 100)} ms after the push, ` +
+          `${Math.round(busy + STALL_MS - 100 - PUSH_MS)} ms past its end, with the worker busy`
       );
     } else if (playedAt > PUSH_MS + 400) {
       console.log(`  ${stage} push ${push}: the page came to rest ${Math.round(playedAt)} ms after the click, late`);
     }
     // The worker free again, the screens put back and drawn by it, and past any rest.
-    await at(STALL_AFTER_MS + STALL_MS + 900);
+    await at(busy + STALL_MS + 900);
     const landed = await shot(devtools);
     const refused = await takeRefusals();
     await redrawWhole(devtools, width, height);
