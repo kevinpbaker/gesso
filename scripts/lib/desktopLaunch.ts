@@ -37,7 +37,8 @@
  *   - A press on **New window** brings a second page that reaches the
  *     same state and paints (a second window opens). Whether the two
  *     pictures are identical is printed, not judged.
- *   - `counter_setDark(false)` over MCP changes both pictures (the
+ *   - `counter_setDark`, to the opposite of what the main process
+ *     holds, over MCP changes both pictures (the
  *     appearance is pushed to every window).
  *
  * Two rows are only reported: what `prefers-color-scheme` says and
@@ -547,11 +548,15 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     );
 
     const hashes = [pages.window(1)!.picture!.hash, pages.window(2)!.picture!.hash];
-    await callTool(agentUrl, 'counter_setDark', { dark: false });
-    await changes(1, hashes[0]!, 'window 1 to repaint after counter_setDark(false)');
-    await changes(2, hashes[1]!, 'window 2 to repaint after counter_setDark(false)');
+    // The opposite of what it holds: the scaffold starts from the
+    // desktop's own appearance, so on a light runner `false` changes nothing.
+    const dark = (await callTool(agentUrl, 'counter_view', {})).dark !== true;
+    const flip = `counter_setDark(${dark})`;
+    await callTool(agentUrl, 'counter_setDark', { dark });
+    await changes(1, hashes[0]!, `window 1 to repaint after ${flip}`);
+    await changes(2, hashes[1]!, `window 2 to repaint after ${flip}`);
     findings.push('the appearance is pushed to every window');
-    console.log('  counter_setDark(false) over MCP repainted both windows');
+    console.log(`  ${flip} over MCP repainted both windows`);
 
     const errors = pages.order.flatMap((id, i) => pages.latest.get(id)!.errors.map(e => `window ${i + 1}: ${e}`));
     if (errors.length > 0) {
