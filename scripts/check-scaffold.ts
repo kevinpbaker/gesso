@@ -252,9 +252,19 @@ function findHutch(): string {
   );
 }
 
-/** The one directory matching a prefix, or an error naming what was there. */
+/**
+ * The one directory matching a prefix, or an error naming what was there.
+ *
+ * Directories only: on Windows the distributable build also leaves an
+ * installer beside the bundle (`my-app-Setup.exe` with its metadata and
+ * archive), which share the prefix and are not the bundle.
+ */
 function onlyChild(dir: string, prefix: string): string {
-  const matches = existsSync(dir) ? readdirSync(dir).filter(entry => entry.startsWith(prefix)) : [];
+  const matches = existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && entry.name.startsWith(prefix))
+        .map(entry => entry.name)
+    : [];
   if (matches.length !== 1) {
     throw new Error(`Expected one ${prefix}* under ${dir}, found ${matches.length ? matches.join(', ') : 'nothing'}.`);
   }
