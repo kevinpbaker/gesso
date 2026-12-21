@@ -51,8 +51,15 @@ function list(rows: BehaviorSubject<number> = new BehaviorSubject(100)) {
     id,
     mounted,
     scrollY: () => mounted.runtime['engine'].recordFor(scroller!)!.scrollY,
-    report: (y: number) => surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y, scale: 1 }, moving: true })
+    report: (y: number) =>
+      surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y, scale: 1 }, moving: true, seq: applied(id) })
   };
+}
+
+/** The last camera the worker set on a surface (its \`seq\`), which a page that has applied it reports with. */
+function applied(id: string): number {
+  const set = of(id, 'set').at(-1);
+  return set?.kind === 'set' ? set.seq : 0;
 }
 
 /** Mounted with a page to show its surfaces: one with none has none (\`ScrollSurfaces.sync\`). */
@@ -99,7 +106,42 @@ describe('ScrollSurfaces', () => {
     mounted.runtime.wheel(400, 300, 0, 300);
     drain(mounted);
     expect(scrollY()).toBeGreaterThan(0);
-    expect(of(id, 'set').at(-1)).toEqual({ kind: 'set', id, camera: { x: 0, y: -scrollY(), scale: 1 } });
+    expect(of(id, 'set').at(-1)).toMatchObject({ kind: 'set', id, camera: { x: 0, y: -scrollY(), scale: 1 } });
+  });
+
+  it('scrolls the whole notch while the page reports the cameras it was sent a frame late', () => {
+    // A wheel the worker takes animates the offset, a camera set each frame. The page reports each set back as
+    // where it moved the camera, a frame after the worker has sent the next: an echo taken as the page's own move
+    // pulled the offset back, and the scroll stood down there, 9 to 120 px into a 120 px notch (2026-12-21).
+    const { id, mounted, scrollY } = list(new BehaviorSubject(10000));
+    mounted.runtime.wheel(400, 300, 0, 120, undefined, undefined, -120);
+    let echoed = of(id, 'set').length;
+    for (let frames = 0; mounted.clock.isPending && frames < 50; frames++) {
+      mounted.frame();
+      const sets = of(id, 'set');
+      for (const set of sets.slice(echoed, -1)) {
+        if (set.kind === 'set') {
+          surfaces.receive({ type: 'surfaceCamera', id, camera: set.camera, moving: true, seq: set.seq });
+        }
+      }
+      echoed = Math.max(echoed, sets.length - 1);
+    }
+    expect(scrollY()).toBeCloseTo(120, 3);
+  });
+
+  it('takes a move the page made after the last camera it was sent', () => {
+    const { id, mounted, scrollY } = list(new BehaviorSubject(10000));
+    mounted.runtime.wheel(400, 300, 0, 300);
+    drain(mounted);
+    surfaces.receive({
+      type: 'surfaceCamera',
+      id,
+      camera: { x: 0, y: -500, scale: 1 },
+      moving: true,
+      seq: applied(id)
+    });
+    drain(mounted);
+    expect(scrollY()).toBe(500);
   });
 
   it('tells the page the new size when the content grows', () => {
@@ -154,7 +196,13 @@ describe('pageScroll', () => {
     expect(commands.filter(command => command.id === id && command.kind === 'configure').at(-1)).toMatchObject({
       bounds: { width: 800, height: 4000 + 390 + 40 }
     });
-    surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y: -500, scale: 1 }, moving: true });
+    surfaces.receive({
+      type: 'surfaceCamera',
+      id,
+      camera: { x: 0, y: -500, scale: 1 },
+      moving: true,
+      seq: applied(id)
+    });
     drain(mounted);
     expect(mounted.runtime['engine'].recordFor(scroller!)!.scrollY).toBe(500);
   });
@@ -368,7 +416,13 @@ describe('pageScroll where the page cannot scroll it', () => {
       bounds: { width: 400, height: 1000 }
     });
     // The page pans 50 CSS pixels: 100 of the view's own.
-    surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y: -50, scale: 0.5 }, moving: true });
+    surfaces.receive({
+      type: 'surfaceCamera',
+      id,
+      camera: { x: 0, y: -50, scale: 0.5 },
+      moving: true,
+      seq: applied(id)
+    });
     drain(mounted);
     expect(mounted.runtime['engine'].recordFor(scroller)!.scrollY).toBe(100);
     // Scrolled here, it moves the camera by as many CSS pixels as the scale makes of it.

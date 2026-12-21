@@ -185,17 +185,18 @@ describe('UiScaleBoundary', () => {
       type: 'surfaceCamera',
       id: 'board',
       camera: { x: 40, y: 60, scale: 1 },
-      moving: false
+      moving: false,
+      seq: 0
     });
     expect(reported).toMatchObject({ camera: { x: 20, y: 30, scale: 0.5 } });
     expect(
       boundary.outbound({
         type: 'surfaceCommand',
-        command: { kind: 'set', id: 'board', camera: { x: 20, y: 30, scale: 0.5 } }
+        command: { kind: 'set', id: 'board', camera: { x: 20, y: 30, scale: 0.5 }, seq: 1 }
       })
     ).toEqual({
       type: 'surfaceCommand',
-      command: { kind: 'set', id: 'board', camera: { x: 40, y: 60, scale: 1 } }
+      command: { kind: 'set', id: 'board', camera: { x: 40, y: 60, scale: 1 }, seq: 1 }
     });
     expect(
       boundary.outbound({
@@ -216,7 +217,7 @@ describe('UiScaleBoundary', () => {
     // The scale changes and the page's camera does not move: the app hears it again, in its new pixels.
     boundary.setScale(1);
     expect(boundary.cameraReports()).toEqual([
-      { type: 'surfaceCamera', id: 'board', camera: { x: 40, y: 60, scale: 1 }, moving: false }
+      { type: 'surfaceCamera', id: 'board', camera: { x: 40, y: 60, scale: 1 }, moving: false, seq: 1 }
     ]);
   });
 
@@ -224,11 +225,11 @@ describe('UiScaleBoundary', () => {
     const boundary = at(2);
     boundary.outbound({
       type: 'surfaceCommand',
-      command: { kind: 'set', id: 'board', camera: { x: 10, y: 10, scale: 0.25 } }
+      command: { kind: 'set', id: 'board', camera: { x: 10, y: 10, scale: 0.25 }, seq: 3 }
     });
     boundary.setScale(1);
     expect(boundary.cameraReports()).toEqual([
-      { type: 'surfaceCamera', id: 'board', camera: { x: 20, y: 20, scale: 0.5 }, moving: false }
+      { type: 'surfaceCamera', id: 'board', camera: { x: 20, y: 20, scale: 0.5 }, moving: false, seq: 3 }
     ]);
   });
 

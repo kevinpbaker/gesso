@@ -28,7 +28,7 @@ function handTimers(): ReportTimers & { runAll(): void; due: Map<number, { run: 
 }
 
 function surface(): ReportedSurface {
-  return { id: 'board', camera: { x: 0, y: 0, scale: 1 }, unreported: false, stillTimer: undefined };
+  return { id: 'board', camera: { x: 0, y: 0, scale: 1 }, unreported: false, stillTimer: undefined, seq: 0 };
 }
 
 describe('camera reports', () => {
@@ -77,6 +77,8 @@ describe('camera reports', () => {
     board.camera = { x: 10, y: 0, scale: 2 };
     timers.runAll();
     reportCameras([board], message => sent.push(message));
-    expect(sent).toEqual([{ type: 'surfaceCamera', id: 'board', camera: { x: 10, y: 0, scale: 2 }, moving: false }]);
+    expect(sent).toEqual([
+      { type: 'surfaceCamera', id: 'board', camera: { x: 10, y: 0, scale: 2 }, moving: false, seq: 0 }
+    ]);
   });
 });

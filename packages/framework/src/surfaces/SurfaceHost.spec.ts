@@ -152,7 +152,7 @@ describe('SurfaceHost drag', () => {
       canvas as unknown as HTMLCanvasElement,
       message => posted.push(message)
     );
-    host.command({ kind: 'set', id: 'board', camera: { x: 5, y: 5, scale: 1 } });
+    host.command({ kind: 'set', id: 'board', camera: { x: 5, y: 5, scale: 1 }, seq: 1 });
     expect(frames.length).toBeGreaterThan(0);
     expect(() => frames.splice(0).forEach(draw => draw())).not.toThrow();
   });
@@ -401,6 +401,25 @@ describe('SurfaceHost wheel', () => {
     expect(report?.camera.scale).toBeCloseTo(Math.exp(0.1), 9);
   });
 
+  it("reports a move after the worker's last set with that set's number, so the worker knows it is newer", () => {
+    host.command({ kind: 'set', id: 'board', camera: { x: 10, y: 10, scale: 1 }, seq: 7 });
+    canvas.fire('wheel', {
+      clientX: 400,
+      clientY: 300,
+      deltaX: 0,
+      deltaY: -10,
+      deltaMode: 0,
+      ctrlKey: true,
+      metaKey: false,
+      timeStamp: 5,
+      preventDefault: () => {},
+      stopImmediatePropagation: () => {}
+    });
+    posted = [];
+    canvas.fire('pointerdown', pointer(0, 0, 1));
+    expect(posted.find(message => message.type === 'surfaceCamera')).toMatchObject({ seq: 7 });
+  });
+
   it('leaves a pinch begun over a dialog to the worker', () => {
     host.apply({ surfaces: [], layers: [], drops: [], covers: [{ x: 90, y: 50, width: 620, height: 500 }] });
     let taken = false;
@@ -548,12 +567,12 @@ describe('SurfaceHost bounded scroll', () => {
   });
 
   it('puts a camera the worker sets past the end at the end', () => {
-    host.command({ kind: 'set', id: 'list', camera: { x: 0, y: -5000, scale: 1 } });
+    host.command({ kind: 'set', id: 'list', camera: { x: 0, y: -5000, scale: 1 }, seq: 2 });
     expect(camera().y).toBe(-1400);
   });
 
   it('brings the end back to the box when the box grows', () => {
-    host.command({ kind: 'set', id: 'list', camera: { x: 0, y: -1400, scale: 1 } });
+    host.command({ kind: 'set', id: 'list', camera: { x: 0, y: -1400, scale: 1 }, seq: 3 });
     host.apply({
       surfaces: [{ id: 'list', x: 0, y: 0, width: 800, height: 900, background: null }],
       layers: [],
@@ -577,7 +596,7 @@ describe('SurfaceHost bounded scroll', () => {
       [-1300, -1400, 10],
       [-100, 0, -10]
     ] as const) {
-      host.command({ kind: 'set', id: 'list', camera: { x: 0, y: start, scale: 1 } });
+      host.command({ kind: 'set', id: 'list', camera: { x: 0, y: start, scale: 1 }, seq: 4 });
       const base = start === -1300 ? 0 : 5000;
       let nextEvent = base;
       let reached = false;

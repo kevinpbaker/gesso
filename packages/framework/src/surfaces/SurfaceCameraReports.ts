@@ -25,6 +25,8 @@ export interface ReportedSurface {
   unreported: boolean;
   /** The stop's timer, while one is set. */
   stillTimer: unknown;
+  /** The last \`set\` from the worker applied to the camera (its \`seq\`), 0 before any: told with each report. */
+  seq: number;
 }
 
 /** The timers the stop runs on: the page's own, or a spec's. */
@@ -53,7 +55,7 @@ export function cameraMoved(
     // The camera this sends is the latest: a frame not come yet has nothing left to tell.
     surface.unreported = false;
     surface.camera = settle(surface.camera);
-    post({ type: 'surfaceCamera', id: surface.id, camera: surface.camera, moving: false });
+    post({ type: 'surfaceCamera', id: surface.id, camera: surface.camera, moving: false, seq: surface.seq });
   }, STILL_MS);
 }
 
@@ -65,7 +67,7 @@ export function reportCameras(
   for (const surface of surfaces) {
     if (surface.unreported) {
       surface.unreported = false;
-      post({ type: 'surfaceCamera', id: surface.id, camera: surface.camera, moving: true });
+      post({ type: 'surfaceCamera', id: surface.id, camera: surface.camera, moving: true, seq: surface.seq });
     }
   }
 }

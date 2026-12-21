@@ -177,7 +177,7 @@ describe('SurfaceHost tiles', () => {
       drops: []
     });
     // A pan's camera mid-move: the page's frame shows it before its stop puts it on a whole pixel.
-    host.command({ kind: 'set', id: 's', camera: { x: 3.3, y: -2.3, scale: 0.62 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 3.3, y: -2.3, scale: 0.62 }, seq: 1 });
     draw();
     // (10 + 3.3) × 1.25 = 16.625 and -2.3 × 1.25 = -2.875: drawn there, every layer was resampled and its text blurred.
     expect(drawnCamera()).toEqual([17, -3, 0.62 * 1.25]);
@@ -387,18 +387,18 @@ describe('SurfaceHost tiles', () => {
     let cells = draw();
     expect(at(cells, 5, 2)).toEqual(['rows', 'header']);
     // Scrolled 20 down: it sticks at the top of the view, 20 into the content, over the rows; where it was, the rows.
-    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -20, scale: 1 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -20, scale: 1 }, seq: 2 });
     cells = draw();
     expect(at(cells, 5, 22)).toEqual(['rows', 'header']);
     expect(at(cells, 5, 2)).toEqual(['rows']);
     // Near the end of what it sticks in: it goes no further than 30, and the view's top passes over it.
-    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -35, scale: 1 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -35, scale: 1 }, seq: 3 });
     cells = draw();
     expect(at(cells, 5, 36)).toEqual(['rows', 'header']);
     expect(at(cells, 5, 39)).toEqual(['rows']);
     // No longer sticky: a layer under the tiles again, at its place.
     host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', stick: null }], drops: [] });
-    host.command({ kind: 'set', id: 's', camera: { x: 0, y: 0, scale: 1 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: 0, scale: 1 }, seq: 4 });
     cells = draw();
     expect(at(cells, 5, 2)).toEqual(['header', 'rows']);
   });
