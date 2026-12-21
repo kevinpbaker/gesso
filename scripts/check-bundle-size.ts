@@ -103,6 +103,12 @@ const SHELL_BUDGET = 20_000;
  * it from 253.9 to 254.0: each is read on every frame a lift or a
  * surface is drawn, and the copy is what keeps WebKit's page from
  * losing a lift's first frame.
+ *
+ * Within it still when every runtime came to register `NativeService`
+ * (2026-12-21), which took it from 254.0 to 254.8: a component injects
+ * it without asking whether it exists, so it is in the worker from the
+ * start. The browser's answers to it are a module the page loads
+ * after mount, and none of them is in the shell.
  */
 const WORKER_BUDGET = 255_000;
 
@@ -129,8 +135,11 @@ const WORKER_BUDGET = 255_000;
  * Raised to 296 when sticky boxes came to be held by the page
  * (2026-12-20): the layers the layout moved are followed less the sticky
  * shift the page applies itself, which took it from 295.0 to 295.1.
+ * Raised to 297 when `NativeService` came to every runtime (2026-12-21)
+ * and landed beside the lifts drawn on the GPU, which together took it
+ * to 296.2.
  */
-const INSTALLED_WORKER_BUDGET = 296_000;
+const INSTALLED_WORKER_BUDGET = 297_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

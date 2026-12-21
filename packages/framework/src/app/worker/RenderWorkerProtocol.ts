@@ -15,6 +15,7 @@ import type {
 } from 'gesso-core';
 import type { AudioAction, AudioRequest, AudioSample } from '../AudioService';
 import type { ColorScheme, ColorSchemePreference } from '../colorScheme';
+import type { NativeEvent, NativeRequest, NativeResult } from '../native';
 import type { ShellFileRequest, ShellFileResult, ShellStorageOp, ShellStorageResult } from '../ShellService';
 import type { FramePhaseTimings, GpuStageTimings, RendererChoice } from '../GessoRuntime';
 import type { IslandShellMessage, IslandUpdate } from '../../islands/IslandProtocol';
@@ -295,6 +296,10 @@ export type ShellToRuntimeMessage =
    * with its bytes, transferred rather than copied.
    */
   | { type: 'fileResult'; id: number; result: ShellFileResult }
+  /** What the page's native host made of a `native` request (NativeService), under its `id`. */
+  | { type: 'nativeResult'; id: number; result: NativeResult }
+  /** Something the page's native host said unprompted: a menu item chosen, a deep link. */
+  | { type: 'nativeEvent'; event: NativeEvent }
   | { type: 'inspector'; enabled: boolean }
   /**
    * What an assistive technology did to the accessibility mirror: a
@@ -555,6 +560,13 @@ export type RuntimeToShellMessage =
    * for it is fresh.
    */
   | { type: 'file'; id: number; request: ShellFileRequest }
+  /**
+   * A platform service (NativeService): a picker, the clipboard, a
+   * notification, a menu. Answered with `nativeResult`. Sent at once,
+   * like `file`, because a picker is shown only while the click that
+   * asked for it is fresh.
+   */
+  | { type: 'native'; id: number; request: NativeRequest }
   /** The router navigated; the shell owns the address bar (RouterService). */
   | { type: 'history'; action: 'push' | 'replace' | 'back' | 'forward'; url?: string }
   /** Load, play, pause, seek, set the volume or the OS metadata (AudioService). */

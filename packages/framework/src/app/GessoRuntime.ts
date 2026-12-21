@@ -162,6 +162,8 @@ import { OverlayLayer } from '../overlay/OverlayLayer';
 import { OverlayService } from '../overlay/OverlayService';
 import { AgentActivityService } from './AgentActivityService';
 import type { ColorScheme } from './colorScheme';
+import { NativeService } from './NativeService';
+import type { NativeEvent, NativeResult } from './native';
 import { ShellService, type ShellFileResult, type ShellRequest, type ShellStorageResult } from './ShellService';
 import { AudioService, type AudioAction, type AudioRequest, type AudioSample } from './AudioService';
 import { RouterService, type RouterRoutes } from '../router/RouterService';
@@ -945,6 +947,12 @@ export class GessoRuntime {
       this.services.register(ShellService);
     }
     this.services.get(ShellService).setHandler(request => this.toShell(request));
+    // And the platform's: pickers, menus, notifications and deep links,
+    // through the same shell, on the web and on a desktop alike.
+    if (!this.services.has(NativeService)) {
+      this.services.register(NativeService);
+    }
+    this.services.get(NativeService).setHandler(({ id, request }) => this.toShell({ type: 'native', id, request }));
     // And sound, which is the shell's element and this thread's client.
     if (!this.services.has(AudioService)) {
       this.services.register(AudioService);
@@ -2708,6 +2716,19 @@ export class GessoRuntime {
    */
   settleFile(id: number, result: ShellFileResult): void {
     this.services.get(ShellService).settleFile(id, result);
+  }
+
+  /**
+   * Reports what the shell's native host made of a request, settling
+   * the promise `NativeService.request` returned.
+   */
+  settleNative(id: number, result: NativeResult): void {
+    this.services.get(NativeService).settle(id, result);
+  }
+
+  /** Hands `NativeService` something the native host said unprompted: a menu click, a deep link. */
+  applyNativeEvent(event: NativeEvent): void {
+    this.services.get(NativeService).applyEvent(event);
   }
 
   /** Whether the runtime is currently honouring a reduced-motion preference. */

@@ -10,6 +10,7 @@
  * rule the bridge keeps, and it is what keeps the page's main thread
  * a transport rather than a router.
  */
+import type { NativeEvent, NativeRequest, NativeResult } from '../app/native';
 
 /**
  * How much of a serialized message goes in one frame.
@@ -43,6 +44,19 @@ export type GessoFrame =
    * separate kind so that nothing has to reserve a stream number.
    */
   | { readonly kind: 'control'; readonly name: string; readonly body: string };
+
+/**
+ * The stream name the page's native host opens (`RemoteBridge.native`).
+ * Not a channel: the other process answers it itself, and a channel
+ * cannot be named this, because channel names never start with `gesso:native`.
+ */
+export const NATIVE_STREAM = 'gesso:native';
+
+/** What travels on the native stream, each way. */
+export type NativeStreamMessage =
+  | { readonly id: number; readonly request: NativeRequest }
+  | { readonly id: number; readonly result: NativeResult }
+  | { readonly event: NativeEvent };
 
 export function isGessoFrame(value: unknown): value is GessoFrame {
   const kind = (value as { kind?: unknown } | null)?.kind;

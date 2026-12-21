@@ -1278,6 +1278,108 @@ interface UiSemanticsReport {
 declare function printPropValue(value: unknown): string;
 declare function formatSourceLocation(source: UiSourceLocation): string;
 declare function formatNodeReport(report: UiNodeReport): string;
+interface NativeFileFilter {
+  readonly description?: string;
+  readonly extensions: readonly string[];
+}
+interface NativeFile {
+  readonly name: string;
+  readonly kind: 'file' | 'directory';
+  readonly path: string | null;
+  readonly mediaType: string;
+  readonly bytes: Uint8Array;
+}
+type NativeMenuRole = 'about' | 'quit' | 'hide' | 'hideOthers' | 'showAll' | 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'delete' | 'selectAll' | 'minimize' | 'zoom' | 'bringAllToFront' | 'toggleFullScreen';
+type NativeMenuItem = {
+  readonly type: 'divider';
+} | {
+  readonly type?: 'item';
+  readonly label?: string;
+  readonly action?: string;
+  readonly role?: NativeMenuRole;
+  readonly accelerator?: string;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+  readonly submenu?: readonly NativeMenuItem[];
+};
+interface NativeNotification {
+  readonly title: string;
+  readonly body?: string;
+  readonly subtitle?: string;
+  readonly silent?: boolean;
+}
+type NativeRequest =
+{
+  readonly op: 'pick';
+  readonly directory: boolean;
+  readonly multiple: boolean;
+  readonly accept: readonly NativeFileFilter[];
+  readonly read: boolean;
+  readonly startIn?: string;
+} |
+{
+  readonly op: 'clipboardWrite';
+  readonly text?: string;
+  readonly png?: Uint8Array;
+} |
+{
+  readonly op: 'clipboardRead';
+  readonly kind: 'text' | 'image';
+} |
+{
+  readonly op: 'notify';
+  readonly notification: NativeNotification;
+} |
+{
+  readonly op: 'setMenu';
+  readonly menu: readonly NativeMenuItem[];
+} |
+{
+  readonly op: 'contextMenu';
+  readonly items: readonly NativeMenuItem[];
+} |
+{
+  readonly op: 'capabilities';
+};
+interface NativeCapabilities {
+  readonly host: 'web' | 'desktop';
+  readonly platform: 'web' | 'macos' | 'windows' | 'linux';
+  readonly menuBar: boolean;
+  readonly contextMenu: boolean;
+  readonly notifications: boolean;
+  readonly filePaths: boolean;
+  readonly startIn: boolean;
+  readonly clipboardImages: boolean;
+}
+interface NativeResult {
+  readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
+  readonly files: readonly NativeFile[];
+  readonly text: string | null;
+  readonly png: Uint8Array | null;
+  readonly action: string | null;
+  readonly capabilities: NativeCapabilities | null;
+  readonly error: string | null;
+}
+type NativeEvent =
+{
+  readonly type: 'menu';
+  readonly action: string;
+} |
+{
+  readonly type: 'deepLink';
+  readonly url: string;
+} |
+{
+  readonly type: 'capabilities';
+  readonly capabilities: NativeCapabilities;
+};
+interface NativeHost {
+  perform(request: NativeRequest): Promise<NativeResult>;
+  listen(listener: (event: NativeEvent) => void): () => void;
+}
+declare function nativeResult(outcome: NativeResult['outcome'], fields?: Partial<Omit<NativeResult, 'outcome'>>): NativeResult;
+declare function nativeUnsupported(why: string): NativeResult;
+declare const NO_NATIVE_CAPABILITIES: NativeCapabilities;
 interface SurfaceCamera {
   readonly x: number;
   readonly y: number;
@@ -1403,6 +1505,11 @@ type ShellRequest = {
 } | {
   type: 'uiScale';
   scale: number;
+} |
+{
+  type: 'native';
+  id: number;
+  request: NativeRequest;
 } | {
   type: 'history';
   action: 'push' | 'replace';
@@ -2324,6 +2431,7 @@ interface GessoAppOptions {
   routes?: RouterRoutes;
   history?: ShellHistoryOptions | ShellHistory;
   onOpenRoute?: (url: string) => void;
+  native?: NativeHost;
   canvas?: CanvasHost;
   renderer?: RendererChoice;
   opaqueCanvas?: boolean;
@@ -2346,6 +2454,9 @@ declare class GessoApp {
   private readonly accessibilityEnabled;
   private readonly adapter;
   private readonly onOpenRoute;
+  private readonly nativeOption;
+  private nativeHost;
+  private stopNativeEvents;
   private running;
   private resizeObserver;
   private hostSize;
@@ -2403,8 +2514,62 @@ declare class GessoApp {
   private attachHistory;
   private attachViewportInsets;
   private handleShellRequest;
+  private native;
   private observeResize;
 }
+declare class NativeService {
+  private handler;
+  private readonly pending;
+  private nextId;
+  private readonly actionSubject;
+  private readonly linkSubject;
+  private heldLinks;
+  private linkListeners;
+  private readonly menuState;
+  private readonly capabilityState;
+  readonly capabilities: ReadableCell<NativeCapabilities>;
+  readonly menu: ReadableCell<readonly NativeMenuItem[]>;
+  readonly actions: Observable<string>;
+  readonly deepLinks: Observable<string>;
+  setHandler(handler: ((request: {
+    id: number;
+    request: NativeRequest;
+  }) => void) | null): void;
+  settle(id: number, result: NativeResult): void;
+  applyEvent(event: NativeEvent): void;
+  request(request: NativeRequest): Promise<NativeResult>;
+  pickFiles(options?: {
+    readonly accept?: readonly NativeFileFilter[];
+    readonly multiple?: boolean;
+    readonly read?: boolean;
+    readonly startIn?: string;
+  }): Promise<readonly NativeFile[]>;
+  pickFolder(options?: {
+    readonly startIn?: string;
+  }): Promise<NativeFile | null>;
+  pick(options: {
+    readonly directory: boolean;
+    readonly accept?: readonly NativeFileFilter[];
+    readonly multiple?: boolean;
+    readonly read?: boolean;
+    readonly startIn?: string;
+  }): Promise<NativeResult>;
+  copyText(text: string): Promise<boolean>;
+  copyImage(png: Uint8Array, text?: string): Promise<boolean>;
+  readText(): Promise<string | null>;
+  readImage(): Promise<Uint8Array | null>;
+  notify(notification: NativeNotification): Promise<NativeResult>;
+  setMenu(menu: readonly NativeMenuItem[]): Promise<NativeResult>;
+  activate(action: string): void;
+  showContextMenu(items: readonly NativeMenuItem[]): Promise<string | null>;
+}
+declare const WEB_DEEP_LINK_PARAM = "gesso-link";
+interface BrowserNativeHostOptions {
+  readonly deepLinkParam?: string;
+}
+type Win = Window & typeof globalThis;
+declare function browserNativeHost(window: Win, options?: BrowserNativeHostOptions): NativeHost;
+declare function browserCapabilities(window: Win): NativeCapabilities;
 interface ShellLocalStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -3329,6 +3494,15 @@ type ShellToRuntimeMessage = {
   type: 'fileResult';
   id: number;
   result: ShellFileResult;
+} |
+{
+  type: 'nativeResult';
+  id: number;
+  result: NativeResult;
+} |
+{
+  type: 'nativeEvent';
+  event: NativeEvent;
 } | {
   type: 'inspector';
   enabled: boolean;
@@ -3491,6 +3665,11 @@ type RuntimeToShellMessage = {
   type: 'file';
   id: number;
   request: ShellFileRequest;
+} |
+{
+  type: 'native';
+  id: number;
+  request: NativeRequest;
 } |
 {
   type: 'history';
@@ -4192,6 +4371,8 @@ declare class GessoRuntime {
   settleClipboardRead(id: number, text: string | null): void;
   settleStorage(id: number, result: ShellStorageResult): void;
   settleFile(id: number, result: ShellFileResult): void;
+  settleNative(id: number, result: NativeResult): void;
+  applyNativeEvent(event: NativeEvent): void;
   get reducedMotion(): boolean;
   get colorScheme(): ColorScheme;
   get viewportInsets(): UiInsets;
@@ -4464,6 +4645,7 @@ interface WorkerAppOptions {
   onOpenUrl?: (url: string) => void;
   onOpenRoute?: (url: string) => void;
   onRedirect?: (url: string) => void;
+  native?: NativeHost;
   webmcp?: boolean | {
     confirm?: (request: AgentConfirmation) => boolean | Promise<boolean>;
   };
@@ -4500,6 +4682,8 @@ declare class WorkerApp {
   private detachInput;
   private detachTabEntry;
   private files;
+  private nativeHost;
+  private stopNativeEvents;
   private pickers;
   private proxy;
   private mirror;
@@ -4559,6 +4743,7 @@ declare class WorkerApp {
   private attachHistory;
   private openPopup;
   private applyHistory;
+  private native;
   private post;
   private observeResize;
   private requestResize;
@@ -4603,6 +4788,9 @@ export {
   batch,
   bind,
   BoundStream,
+  browserCapabilities,
+  browserNativeHost,
+  BrowserNativeHostOptions,
   buildPath,
   Catalog,
   CatalogSource,
@@ -4736,10 +4924,24 @@ export {
   mutate,
   MutateOptions,
   Mutation,
+  NativeCapabilities,
+  NativeEvent,
+  NativeFile,
+  NativeFileFilter,
+  NativeHost,
   nativeInputIsland,
   NativeInputIsland,
   NativeInputIslandEvent,
   NativeInputIslandProps,
+  NativeMenuItem,
+  NativeMenuRole,
+  NativeNotification,
+  NativeRequest,
+  nativeResult,
+  NativeResult,
+  NativeService,
+  nativeUnsupported,
+  NO_NATIVE_CAPABILITIES,
   NodePathTarget,
   observeMediaQuery,
   observeReducedMotion,
@@ -4908,6 +5110,7 @@ export {
   UndoStack,
   UndoStackOptions,
   UndoTransaction,
+  WEB_DEEP_LINK_PARAM,
   WebMcpChoice,
   WorkerApp,
   WorkerAppOptions,
@@ -5315,6 +5518,9 @@ import {
   batch,
   bind,
   BoundStream,
+  browserCapabilities,
+  browserNativeHost,
+  BrowserNativeHostOptions,
   buildPath,
   Catalog,
   CatalogSource,
@@ -5448,10 +5654,24 @@ import {
   mutate,
   MutateOptions,
   Mutation,
+  NativeCapabilities,
+  NativeEvent,
+  NativeFile,
+  NativeFileFilter,
+  NativeHost,
   nativeInputIsland,
   NativeInputIsland,
   NativeInputIslandEvent,
   NativeInputIslandProps,
+  NativeMenuItem,
+  NativeMenuRole,
+  NativeNotification,
+  NativeRequest,
+  nativeResult,
+  NativeResult,
+  NativeService,
+  nativeUnsupported,
+  NO_NATIVE_CAPABILITIES,
   NodePathTarget,
   observeMediaQuery,
   observeReducedMotion,
@@ -5620,6 +5840,7 @@ import {
   UndoStack,
   UndoStackOptions,
   UndoTransaction,
+  WEB_DEEP_LINK_PARAM,
   WebMcpChoice,
   WorkerApp,
   WorkerAppOptions,
@@ -5645,6 +5866,8 @@ export {
   bind,
   bounds,
   BoundsCell,
+  browserCapabilities,
+  browserNativeHost,
   buildPath,
   channel,
   Channel,
@@ -5741,6 +5964,10 @@ export {
   mutate,
   nativeInputIsland,
   NativeInputIsland,
+  nativeResult,
+  NativeService,
+  nativeUnsupported,
+  NO_NATIVE_CAPABILITIES,
   observeColorScheme,
   observeMediaQuery,
   observeReducedMotion,
@@ -5830,6 +6057,7 @@ export {
   type AudioStatus,
   type BackgroundJob,
   type BoundStream,
+  type BrowserNativeHostOptions,
   type Catalog,
   type CatalogSource,
   type ChannelClientMessage,
@@ -5921,8 +6149,18 @@ export {
   type MessageValues,
   type MutateOptions,
   type Mutation,
+  type NativeCapabilities,
+  type NativeEvent,
+  type NativeFile,
+  type NativeFileFilter,
+  type NativeHost,
   type NativeInputIslandEvent,
   type NativeInputIslandProps,
+  type NativeMenuItem,
+  type NativeMenuRole,
+  type NativeNotification,
+  type NativeRequest,
+  type NativeResult,
   type NodePathTarget,
   type OpfsDirectory,
   type OpfsFileHandle,
@@ -6051,6 +6289,7 @@ export {
   undoable,
   UndoStack,
   viewKeys,
+  WEB_DEEP_LINK_PARAM,
   WorkerApp,
   workerHandle,
   writeClipboard,
@@ -6209,7 +6448,11 @@ import {
   ServedChannel
 } from "../app.js";
 import {
-  AppLogicEndpoint
+  AppLogicEndpoint,
+  NativeEvent,
+  NativeHost,
+  NativeRequest,
+  NativeResult
 } from "../createApp.js";
 declare const DEFAULT_CHUNK_BYTES = 1048576;
 type GessoFrame = {
@@ -6231,6 +6474,16 @@ type GessoFrame = {
   readonly name: string;
   readonly body: string;
 };
+declare const NATIVE_STREAM = "gesso:native";
+type NativeStreamMessage = {
+  readonly id: number;
+  readonly request: NativeRequest;
+} | {
+  readonly id: number;
+  readonly result: NativeResult;
+} | {
+  readonly event: NativeEvent;
+};
 declare function isGessoFrame(value: unknown): value is GessoFrame;
 declare function frameData(stream: number, value: unknown, chunkBytes?: number): GessoFrame[];
 declare class FrameAssembler {
@@ -6250,6 +6503,7 @@ interface RemoteBridge {
   receive(frame: GessoFrame): void;
   openUrl(url: string): void;
   openRoute(url: string): void;
+  readonly native: NativeHost;
   dispose(): void;
 }
 declare function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge;
@@ -6259,10 +6513,13 @@ interface RemoteChannelHostOptions {
   onOpenUrl?: (url: string) => void;
   onOpenRoute?: (url: string) => void;
   onColorSchemePreference?: (preference: ColorSchemePreference) => void;
+  onNative?: (request: NativeRequest) => Promise<NativeResult>;
+  onNativeReady?: () => void;
 }
 interface RemoteChannelHost {
   receive(frame: GessoFrame): void;
   setColorScheme(scheme: 'light' | 'dark'): void;
+  sendNativeEvent(event: NativeEvent): boolean;
   dispose(): void;
 }
 declare function serveRemoteChannels(channels: readonly ServedChannel[], options: RemoteChannelHostOptions): RemoteChannelHost;
@@ -6272,8 +6529,10 @@ export {
   FrameAssembler,
   frameData,
   isGessoFrame,
+  NATIVE_STREAM,
   serveRemoteChannels,
   type GessoFrame,
+  type NativeStreamMessage,
   type RemoteBridge,
   type RemoteBridgeOptions,
   type RemoteChannelHost,

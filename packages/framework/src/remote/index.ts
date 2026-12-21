@@ -23,4 +23,12 @@
  */
 export { createRemoteBridge, type RemoteBridge, type RemoteBridgeOptions } from './bridge';
 export { serveRemoteChannels, type RemoteChannelHost, type RemoteChannelHostOptions } from './host';
-export { DEFAULT_CHUNK_BYTES, FrameAssembler, frameData, isGessoFrame, type GessoFrame } from './frames';
+export {
+  DEFAULT_CHUNK_BYTES,
+  FrameAssembler,
+  frameData,
+  isGessoFrame,
+  NATIVE_STREAM,
+  type GessoFrame,
+  type NativeStreamMessage
+} from './frames';
