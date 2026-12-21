@@ -77,6 +77,8 @@ export class SurfaceHost {
   private frame = 0;
   /** Pictures of the worker's frames waiting for the draw that shows their changes (\`present\`), oldest first. */
   private readonly pictures: (() => void)[] = [];
+  /** The lifts the frame \`apply\` took lets go of, let go of when its picture shows (\`present\`). */
+  private readonly liftsLanding: string[] = [];
   /** When the oldest of \`pictures\` began to wait. */
   private picturesSince = 0;
   /** Whether what \`pictures\` waits on opened a surface: they wait until its changes are all up. */
@@ -203,9 +205,10 @@ export class SurfaceHost {
   /**
    * Takes what the worker sent with a frame, drawn on the next animation
    * frame; whether it opened a surface, a box this did not show (see
-   * \`present\`).
+   * \`present\`). \`pictured\` when the frame's picture follows (\`present\`):
+   * the lifts it lets go of are let go of with it.
    */
-  apply(update: SurfaceShellUpdate): boolean {
+  apply(update: SurfaceShellUpdate, pictured = false): boolean {
     let opened = false;
     if (update.covers !== undefined) {
       this.covers = update.covers;
@@ -240,7 +243,12 @@ export class SurfaceHost {
     }
     this.hover.apply(update.hovers ?? []);
     this.hover.ack(update.inputSeq, listed, this.drawsHover);
-    this.liftCanvas.apply(update.lifts, update.liftsGone, update.liftOrder);
+    if (pictured && update.liftsGone !== undefined) {
+      this.liftsLanding.push(...update.liftsGone);
+      this.liftCanvas.apply(update.lifts, undefined, update.liftOrder);
+    } else {
+      this.liftCanvas.apply(update.lifts, update.liftsGone, update.liftOrder);
+    }
     this.uploads.endUpdate();
     this.requestDraw();
     return opened;
@@ -258,7 +266,18 @@ export class SurfaceHost {
    * the page scrolls. At most \`PICTURE_HOLD_MS\`; at once on a hidden
    * page, which has no animation frames, and with no WebGL to draw them.
    */
-  present(show: () => void, opened: boolean): void {
+  present(picture: () => void, opened: boolean): void {
+    // The lifts its frame let go of, which its picture draws: let go of as it shows, in the same task, so the two
+    // change on the same refresh. Let go of first, the tray Play slides in was drawn nowhere for a refresh or two,
+    // while its picture waited for the tiles of the scroll view it opened.
+    const landing = this.liftsLanding.splice(0);
+    const show =
+      landing.length === 0
+        ? picture
+        : (): void => {
+            picture();
+            this.liftCanvas.letGo(landing);
+          };
     if (!opened && this.pictures.length === 0) {
       show();
       return;

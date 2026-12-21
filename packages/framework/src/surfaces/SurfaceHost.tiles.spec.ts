@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SurfaceLayerUpdate } from 'gesso-core';
 
+import { LiftCanvas } from './LiftCanvas';
 import { SurfaceHost } from './SurfaceHost';
 
 /**
@@ -464,6 +465,23 @@ describe('SurfaceHost pictures of the worker', () => {
     draw();
     expect(shown).toHaveLength(1);
     expect(shown[0]![5 * 64 + 5]).toEqual(['screen']);
+  });
+
+  it('lets go of the lifts a frame puts back as its picture shows, not before: until then they are drawn nowhere else', () => {
+    const letGo = vi.spyOn(LiftCanvas.prototype, 'letGo');
+    const shown: string[] = [];
+    host.apply({ ...opening, liftsGone: ['tray'] }, true);
+    host.present(() => shown.push('opening'), true);
+    expect(letGo).not.toHaveBeenCalled();
+    draw();
+    expect(shown).toEqual(['opening']);
+    expect(letGo).toHaveBeenCalledWith(['tray']);
+    // Without a picture to follow, at once.
+    letGo.mockClear();
+    const gone = vi.spyOn(LiftCanvas.prototype, 'apply');
+    host.apply({ surfaces: [], layers: [], drops: [], liftsGone: ['card'] });
+    expect(gone).toHaveBeenLastCalledWith(undefined, ['card'], undefined);
+    expect(letGo).not.toHaveBeenCalled();
   });
 
   it('shows a frame that opens nothing at once, but behind one that waits, in order', () => {
