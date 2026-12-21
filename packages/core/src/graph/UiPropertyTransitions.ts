@@ -16,6 +16,7 @@ import { lookUpColorValue } from '../properties/UiThemeColor';
 import type { DirtyFlags } from './DirtyFlags';
 import type { UiGraph } from './UiGraph';
 import type { NodeProperty, UiNode, UiNodeTransitions } from './UiNode';
+import { sameValue } from './sameValue';
 
 /**
  * The transitions declared on one node, and the animations they are
@@ -109,7 +110,7 @@ export class NodeTransitions implements UiNodeTransitions {
     }
     // Already on its way there: a binding that re-emits the same target
     // must not restart the animation, or a spring would never settle.
-    if (this.cells.has(property) && Object.is(this.targets.get(property), value)) {
+    if (this.cells.has(property) && sameValue(this.targets.get(property), value)) {
       return true;
     }
     // A transition chosen by where the value goes (`toward`), as CSS takes the one of the state it goes into.

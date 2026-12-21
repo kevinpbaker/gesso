@@ -4,6 +4,7 @@ import { DirtyNodeSet } from './DirtyNodeSet';
 import { type NodeId, type NodeProperty, UiNode } from './UiNode';
 import { UiNodeType } from './UiNodeType';
 import { UiTeardown } from './UiTeardown';
+import { sameValue } from './sameValue';
 import { type BindingId, UiBinding } from '../bindings/UiBinding';
 import type { UiChildrenBinding } from '../bindings/UiChildrenBinding';
 import type { UiEventBinding } from '../bindings/UiEventBinding';
@@ -870,7 +871,12 @@ export class UiGraph {
       return this.removeAnimatedValue(node, property, dirtyFlags);
     }
     const previousValue = node.getProperty(property);
-    if (Object.is(previousValue, value)) {
+    // An equal plain object is no change either (\`sameValue\`), but not where a modifier writes the transform:
+    // motion's writes are by identity, and a shared element's morph compared by value lost its first frame.
+    if (
+      Object.is(previousValue, value) ||
+      ((property !== 'transform' || node.overrides?.has('transform') !== true) && sameValue(previousValue, value))
+    ) {
       // Back to what is drawn before a transition moved it (a fade told
       // on, then off again within a frame): nothing to move, and one on
       // its way to the other value stops rather than going on without it.
@@ -896,6 +902,7 @@ export class UiGraph {
    */
   public applyAnimatedValue(node: UiNode, property: NodeProperty, value: unknown, dirtyFlags: DirtyFlags): boolean {
     const previousValue = node.getProperty(property);
+    // By identity, not \`sameValue\`: an animation may write a value it changed in place.
     if (Object.is(previousValue, value)) {
       return false;
     }
