@@ -232,7 +232,8 @@ export function coversSparing(
     const spares =
       layerKey === null
         ? []
-        : surfaceKeys.filter(each => each.key !== null && compareKeys(each.key, layerKey) > 0).map(each => each.id);
+        : // At zero, the layer is the surface (a page that scrolls on the page, marked as a layer): it is in its layer.
+          surfaceKeys.filter(each => each.key !== null && compareKeys(each.key, layerKey) >= 0).map(each => each.id);
     const rects = overlayCovers(source, viewport, [layer]);
     return spares.length === 0 ? rects : rects.map(rect => ({ ...rect, spares }));
   });

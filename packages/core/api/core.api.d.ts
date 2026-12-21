@@ -3978,6 +3978,9 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly surfacesWalked;
   private surfaceOrder;
   private readonly pageLifts;
+  private readonly liftsPassed;
+  private passedLiftLanded;
+  private readonly landingsDue;
   private readonly tileLifts;
   private readonly contentClipStack;
   private nesting;
