@@ -98,17 +98,18 @@ Shortly after launch and every six hours, it asks the release host for something
 
 Electrobun's window is WebKitGTK on Linux, WKWebView on macOS and WebView2 (Chromium) on Windows.
 
-| What                                                           | WebKitGTK (Linux)                    | WKWebView (macOS) | WebView2 (Windows) |
-| -------------------------------------------------------------- | ------------------------------------ | ----------------- | ------------------ |
-| A module worker loads from `views://`                          | yes                                  | yes               | not run            |
-| `OffscreenCanvas` transfers and the render worker paints       | yes                                  | yes               | not run            |
-| A channel replicates from the main process                     | yes                                  | yes               | not run            |
-| A press crosses to the main process and the window repaints    | yes                                  | yes               | not run            |
-| The appearance is pushed to every window and the theme follows | yes                                  | yes, one window   | not run            |
-| A second window opens and shows the shared state               | yes                                  | not run           | not run            |
-| The window follows a resize                                    | yes                                  | yes               | not run            |
-| `prefers-color-scheme` from the webview is trustworthy         | no, it reported light in dark mode   | not run           | not run            |
-| WebGPU                                                         | no `navigator.gpu`; Canvas2D is used | not run           | not run            |
+| What                                                              | WebKitGTK (Linux)                         | WKWebView (macOS) | WebView2 (Windows) |
+| ----------------------------------------------------------------- | ----------------------------------------- | ----------------- | ------------------ |
+| A module worker loads from `views://`                             | yes                                       | yes               | not run            |
+| `OffscreenCanvas` transfers and the render worker paints          | yes                                       | yes               | not run            |
+| A channel replicates from the main process                        | yes                                       | yes               | not run            |
+| A press crosses to the main process and the window repaints       | yes                                       | yes               | not run            |
+| The appearance is pushed to every window and the theme follows    | yes                                       | yes, one window   | not run            |
+| A second window opens and shows the shared state                  | yes                                       | not run           | not run            |
+| The window follows a resize                                       | yes                                       | yes               | not run            |
+| `prefers-color-scheme` from the webview is trustworthy            | no: it follows the GTK theme only         | not run           | not run            |
+| The desktop's own light or dark is followed (`systemColorScheme`) | read from the portal; not run in a window | not run           | not run            |
+| WebGPU                                                            | no `navigator.gpu`; Canvas2D is used      | not run           | not run            |
 
 The macOS column comes from apps in daily use, each with one window, not from the scaffold.
 
@@ -138,8 +139,8 @@ A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [
 - **No release has been signed, notarized or updated yet.** The pipeline follows Electrobun's documentation; the first tagged release is its test.
 - **WebView2 has never run Gesso.** It is not known to be broken or to work. On Windows, the same scaffold, `hutch install` and `hutch run dev` is the experiment.
 - **On macOS the scaffold itself has not been opened.** A second window, the webview's `prefers-color-scheme`, WebGPU and Intel Macs are unchecked there.
-- **No person pressed the scaffold's buttons on Linux.** The presses were pointer events dispatched to the canvas from inside the page, at the boxes the accessibility mirror reported. Keyboard activation with Tab and Space did not reach the button, and why was not investigated.
-- **The accessibility mirror did not follow a resize.** After the window was resized, its boxes still described the old layout. That is a framework finding, not an Electrobun one.
+- **No person pressed the scaffold's buttons on Linux.** The presses were pointer events dispatched to the canvas from inside the page, at the boxes the accessibility mirror reported. On 2026-09-16, keyboard activation with Tab and Space did not reach the button in the scaffold's window. On 2026-12-21 the same page, without Electrobun, was driven in WebKitGTK 2.52.6 with real GDK key events, and Tab, Space, Enter and Shift+Tab all reached the buttons (`pnpm check:a11y:webkitgtk`). The framework has changed since September; whether the scaffold's own window now passes, or whether Electrobun's window keeps the keyboard from the web view, is unchecked until the window is opened again.
+- **The accessibility mirror did not follow a resize, on 2026-09-16.** After the window was resized, its boxes still described the old layout. On 2026-12-21, in WebKitGTK 2.52.6 without Electrobun, a window dragged narrower and then wider had its mirror and AT-SPI's rectangles follow every time (`pnpm check:a11y:webkitgtk`), so what remains to check is Electrobun's window itself.
 
 ## Checking the template
 

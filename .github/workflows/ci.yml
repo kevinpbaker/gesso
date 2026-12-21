@@ -432,6 +432,16 @@ jobs:
         env:
           CHROME_BIN: google-chrome
 
+      # The same mirror in WebKitGTK, the engine of an Electrobun window
+      # on Linux: real GDK keys (Tab, Space, Enter, Shift+Tab), a window
+      # dragged narrower and wider, and the rectangles AT-SPI reports,
+      # which is what Orca reads. Under Xvfb, with a session bus of its own.
+      - name: WebKitGTK and AT-SPI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi gir1.2-atspi-2.0 at-spi2-core xvfb dbus
+          pnpm check:a11y:webkitgtk
+
   firefox:
     name: the playground works in Firefox
     # Off for now. On 2026-12-17 a run failed because Firefox took over

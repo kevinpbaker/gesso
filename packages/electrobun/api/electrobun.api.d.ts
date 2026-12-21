@@ -35,6 +35,18 @@ interface BunFfi {
 }
 declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
 declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
+declare function systemColorScheme(options?: SystemColorSchemeOptions): Observable<'light' | 'dark'>;
+declare function readSystemColorScheme(options?: Pick<SystemColorSchemeOptions, 'platform' | 'run'>): 'light' | 'dark' | null;
+interface SystemColorSchemeOptions {
+  platform?: string;
+  run?: (command: readonly string[]) => string | null;
+  watch?: ((command: readonly string[], onLine: (line: string) => void) => (() => void) | null) | null;
+  pollMs?: number;
+  timers?: {
+    setInterval: typeof setInterval;
+    clearInterval: typeof clearInterval;
+  };
+}
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
 type DesktopServe = (options: {
   hostname: string;
@@ -209,10 +221,12 @@ export {
   MenuItem,
   messageBoxConfirm,
   messageBoxRestart,
+  readSystemColorScheme,
   serveDesktopAgent,
   showAppearance,
   signingTeam,
   standardMenu,
+  systemColorScheme,
   type AvailableUpdate,
   type BunFfi,
   type DesktopAgent,
@@ -224,6 +238,7 @@ export {
   type ScreenAgentOptions,
   type ScreenAttachOptions,
   type ShowMessageBox,
+  type SystemColorSchemeOptions,
   type UpdateKeeper,
   type UpdateOutcome,
   windowsChannel,

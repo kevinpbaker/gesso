@@ -16,17 +16,19 @@ These requests and the appearance travel as `control` frames beside the channels
 
 ## The appearance
 
-On the web, [shell services](/structure/shell-services) read `prefers-color-scheme` through `matchMedia`. In an Electrobun window on WebKitGTK, that reported light on a desktop in dark mode. So the main process tells every window:
+On the web, [shell services](/structure/shell-services) read `prefers-color-scheme` through `matchMedia`. In an Electrobun window on WebKitGTK, that reported light on a desktop in dark mode: WebKitGTK answers from the GTK theme, and a desktop set to dark through the freedesktop portal or `gsettings` (Hyprland, Sway, KDE) leaves the GTK theme light. So the main process reads the desktop's own setting and tells every window:
 
 ```ts
-const appearance = new BehaviorSubject<'light' | 'dark'>('dark');
+import { createDesktopApp, systemColorScheme } from 'gesso-electrobun/desktop';
 
-createDesktopApp({ colorScheme: appearance /* … */ });
+createDesktopApp({ colorScheme: systemColorScheme() /* … */ });
 ```
 
 Each window gets the value as it changes, and a new window gets it as it opens. In the window it arrives at the bridge's `onColorScheme`. Pass it to `shell.setPlatformColorScheme`, which stops the shell watching the media query and makes `auto` mean what it was told. A screen that asks for `light` or `dark` through `ShellService.preferColorScheme` still gets it. Do not pass it to `setColorScheme`, which would overwrite that request on every report.
 
-**Your application supplies the value**, because Electrobun has no appearance API. Read the platform's setting if you can (GTK settings, a registry key, `NSApp.effectiveAppearance`), or use your own app setting, which is what the demos do.
+**`systemColorScheme()` reads the setting where each platform keeps it**, because Electrobun has no appearance API. On Linux it asks the freedesktop portal's `color-scheme` (with `gdbus`, then `busctl`), then GNOME's `color-scheme` setting, then whether the GTK theme's name ends in `-dark`, and hears a change as the portal announces it. On macOS it reads `AppleInterfaceStyle`, on Windows `AppsUseLightTheme`, and reads again every five seconds. A source that is missing counts as no answer; with none at all it says nothing, and the window keeps what its webview reports. `readSystemColorScheme()` is the same answer once.
+
+Any observable of `light` and `dark` will do in its place: an app setting, or the system's with a setting on top, which is what the scaffold does. Its **Dark** switch writes a `BehaviorSubject` that `systemColorScheme()` also writes whenever the desktop changes.
 
 A webview's RPC does not listen until its page has loaded, and the window opens before that, so **anything the main process sends before the window has spoken is lost.** Channels never notice, because a channel starts with the window asking. `createDesktopApp` keeps the latest appearance and sends it when the window's first frame arrives. Anything else you push needs the same care.
 
