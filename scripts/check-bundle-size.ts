@@ -128,8 +128,11 @@ const WORKER_BUDGET = 255_000;
  * Raised to 296 when sticky boxes came to be held by the page
  * (2026-12-20): the layers the layout moved are followed less the sticky
  * shift the page applies itself, which took it from 295.0 to 295.1.
+ * Raised to 297 when `NativeService` came to every runtime (2026-12-21)
+ * and landed beside the lifts drawn on the GPU, which together took it
+ * to 296.2.
  */
-const INSTALLED_WORKER_BUDGET = 296_000;
+const INSTALLED_WORKER_BUDGET = 297_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
