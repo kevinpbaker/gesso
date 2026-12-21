@@ -104,6 +104,18 @@ describe('a scroll container that is a surface', () => {
     ).surfaceContents.get('list')!.camera;
   }
 
+  it('draws nothing on the canvas when a row is taken out of the content the page draws', () => {
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    // A board lets go of a frame the camera passed: the row leaves the tree, and only its old parent says where it was.
+    graph.removeNode(list.firstChild!.firstChild!.nextSibling!);
+    frame();
+    // Judged from the row alone, with no parent, its old box was drawn over on the canvas, and the canvas copied
+    // whole to the page: on most frames of a pan over a board at fit (Mockz, 2026-12-21).
+    expect(renderer.canvasDrawn).toBe(false);
+  });
+
   it('says tiles are coming while it leaves some for later frames, and not once it has sent them all', () => {
     const inner = renderer as unknown as { tilesWanted: boolean; renderSurfaceTiles: () => void };
     let wanted = true;

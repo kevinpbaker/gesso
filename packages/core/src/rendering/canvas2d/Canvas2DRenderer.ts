@@ -862,8 +862,21 @@ export class Canvas2DRenderer implements UiRenderer {
       }
     }
     const pictures = paintPictures.nextRepaint;
-    if ((pictures !== undefined && pictures <= now) || this.layerMovesDue.size > 0) {
+    if (pictures !== undefined && pictures <= now) {
       whole = true;
+    }
+    // A move of layers alone that has held still: its tiles are painted again where it began and where it is, as
+    // its content is walked (\`settleLayerMoves\`), which takes the frame alone. Drawn whole for it, the canvas was
+    // copied whole to the page on most frames of a pan over a board at fit, as the frames the board builds near the
+    // view came and went: WebKit dropped up to 17 frames a pan (Mockz, 2026-12-21).
+    for (const node of this.layerMovesDue.keys()) {
+      const content = surfaceContentOf(node);
+      if (content === null) {
+        whole = true;
+        break;
+      }
+      drawn.push(content);
+      walk(content);
     }
     // A scroll container held still long enough, drawn directly where it lies.
     if (this.layers !== null) {
@@ -1770,14 +1783,16 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       return false;
     };
-    damage.drawnElsewhere = node => {
+    damage.drawnElsewhere = (node, takenFrom) => {
+      // A node taken out of the tree has no parent; where it was drawn is decided by the one it was taken from.
+      const up = (at: UiNode): UiNode | null => (at === node && takenFrom !== undefined ? takenFrom : at.parent);
       // In a lift the page moves, or one that enters with this frame: what changes in it changes nothing this
       // canvas holds, the page draws it (its picture is drawn again when its subtree changes). Drawn here, a
       // HighGuide tray sliding in over Mockz's Play drew the whole canvas again and copied it whole to the page on
       // the frame it opened and on each frame of its slide, 25 to 40 ms of the worker's. One the walk then lets go of
       // is drawn here by the next frame (\`landPageLift\`).
       const added = this.lastContext?.changes?.moved?.nodes;
-      for (let at: UiNode | null = node; at !== null; at = at.parent) {
+      for (let at: UiNode | null = node; at !== null; at = up(at)) {
         if (
           (this.pageLifts.size > 0 && this.liftedOverTiles(at)) ||
           (added !== undefined && added.get(at)?.added === true && motionLiftOf(at) !== undefined)
@@ -1791,7 +1806,7 @@ export class Canvas2DRenderer implements UiRenderer {
       // in it on this canvas, under the board's tiles, which kept what they held before.
       let content: UiNode | null = node;
       while (content !== null && !handedOver(content)) {
-        content = content.parent;
+        content = up(content);
       }
       if (content === null) {
         return false;
@@ -7986,6 +8001,16 @@ function overlaps(a: ContentRect, b: ContentRect): boolean {
  * else, the content's own (its camera) or a spinner's over the board, moves
  * none, and followed every layer of a board on each frame it turned.
  */
+/** The surface content a node is in, the nearest; null outside any, or out of the tree. */
+function surfaceContentOf(node: UiNode): UiNode | null {
+  for (let up = node.parent; up !== null; up = up.parent) {
+    if (up.properties.get('surfaceContent') === true) {
+      return up;
+    }
+  }
+  return null;
+}
+
 function insideSurfaceContent(node: UiNode): boolean {
   for (let up = node.parent; up !== null; up = up.parent) {
     if (up.properties.get('surfaceContent') === true) {
