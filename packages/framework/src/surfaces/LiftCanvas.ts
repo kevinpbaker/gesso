@@ -72,8 +72,9 @@ export class LiftCanvas {
   private order: readonly string[] = [];
   private frame = 0;
   private shown = false;
-  /** Where a lift under rounded clips is drawn before it is copied; see \`drawRounded\`. */
+  /** Where a corner of a lift under rounded clips is drawn before it is copied; see \`drawCorners\`. */
   private rounding: CanvasRenderingContext2D | null = null;
+  private readonly masks = new CornerMasks();
   /**
    * Where a faded lift and the lifts inside it are drawn together before
    * they are faded, one for each depth of such lifts inside each other;
@@ -206,6 +207,7 @@ export class LiftCanvas {
       lift.landing?.close();
     }
     this.lifts.clear();
+    this.masks.sweep();
     this.canvas.remove();
   }
 
@@ -263,6 +265,7 @@ export class LiftCanvas {
     }
     this.drawGroups(ctx, drawn, poses, 0, drawn.length, 0, wall, dpr, width, height);
     ctx.globalAlpha = 1;
+    this.masks.sweep();
     return moving;
   }
 
@@ -402,7 +405,7 @@ export class LiftCanvas {
     const [a, b, c, d, e, f] = times(place, liftMatrix(update, pose));
     const device: Matrix = [a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr];
     // Its own calls, under its surface's camera as the lists are drawn, moved as its motion has it now.
-    let paint = (into: CanvasRenderingContext2D): void => drawLift(into, update, bitmap, device);
+    let paint: Paint = (into, dx = 0, dy = 0) => drawLift(into, update, bitmap, shifted(device, dx, dy));
     if (ops !== null && surface !== null) {
       const listed = times(device, inverse(baseMatrix(update)));
       if (opacity < 1) {
@@ -415,12 +418,12 @@ export class LiftCanvas {
         faded.setTransform(1, 0, 0, 1, 0, 0);
         faded.clearRect(0, 0, width, height);
         replayDisplayList(faded, ops, listed, surface.scale);
-        paint = into => {
+        paint = (into, dx = 0, dy = 0) => {
           into.setTransform(1, 0, 0, 1, 0, 0);
-          into.drawImage(faded.canvas, 0, 0);
+          into.drawImage(faded.canvas, dx, dy);
         };
       } else {
-        paint = into => replayDisplayList(into, ops, listed, surface.scale);
+        paint = (into, dx = 0, dy = 0) => replayDisplayList(into, ops, shifted(listed, dx, dy), surface.scale);
       }
     }
     if (lift.landing !== null && surface === null && atRest(pose)) {
@@ -455,14 +458,21 @@ export class LiftCanvas {
    * Draws a lift under clips with rounded corners as the worker cuts
    * them (\`CoveredClip\` in gesso-core): by their boxes, on whole pixels,
    * and in each corner's square through the coverage of the rounded box
-   * where it lies, filled on the processor. Through a canvas of its own,
-   * then copied at \`alpha\`.
+   * where it lies, filled on the processor. Each corner's square is cut
+   * by a mask of that coverage (\`drawCorners\`); the rest is drawn here,
+   * as a lift under square clips is.
    *
    * **Why.** Cut by the rounded path on whole pixels, as the boxes are,
    * a device frame at a scale of 0.61, whose box lies a third of a pixel
    * off the grid, had its corners half a pixel from where the worker
    * cuts them: up to 94 levels apart, on 41 pixels of the frame the
    * worker took the lift back on.
+   *
+   * **Why only the squares.** The whole box of the clips drawn on a
+   * canvas on the processor, then copied here, took WebKit 17 to 37 ms
+   * for each lift on each frame of a tray sliding into a device frame
+   * 2852 by 1604 device pixels: the page dropped most of the slide. A
+   * corner's square is only its radius across.
    */
   private drawRounded(
     ctx: CanvasRenderingContext2D,
@@ -470,7 +480,7 @@ export class LiftCanvas {
     height: number,
     { square, corners, askew }: DeviceClips,
     alpha: number,
-    draw: (target: CanvasRenderingContext2D) => void
+    draw: Paint
   ): void {
     let left = 0;
     let top = 0;
@@ -485,55 +495,79 @@ export class LiftCanvas {
     if (right <= left || bottom <= top) {
       return;
     }
-    if (this.rounding === null || this.rounding.canvas.width !== width || this.rounding.canvas.height !== height) {
+    const box: Span = { left, top, right, bottom };
+    const patches = cornerPatches(box, corners);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    for (const band of bandsAround(box, patches)) {
+      ctx.rect(band.left, band.top, band.right - band.left, band.bottom - band.top);
+    }
+    ctx.clip();
+    clipAskew(ctx, askew);
+    ctx.globalAlpha = alpha;
+    draw(ctx);
+    ctx.restore();
+    if (patches.length > 0) {
+      this.drawCorners(ctx, patches, corners, askew, alpha, draw);
+    }
+  }
+
+  /**
+   * The \`patches\` of a lift \`drawRounded\` draws, each cut by its
+   * \`CornerMasks\` mask, then copied at \`alpha\`.
+   *
+   * **Why a mask.** Drawn on a canvas on the processor, as the corners'
+   * coverage is, the lift's picture is fetched from the GPU, and the
+   * canvas sent back to it, for each patch: WebKit waits for both each
+   * time, 2 ms a patch of 19 pixels, 8 to 30 a frame of a lift in a
+   * rounded device frame. A mask is filled on the processor only when
+   * the corners move, and is all the processor does.
+   */
+  private drawCorners(
+    ctx: CanvasRenderingContext2D,
+    patches: readonly Span[],
+    corners: readonly SurfaceClip[],
+    askew: DeviceClips['askew'],
+    alpha: number,
+    draw: Paint
+  ): void {
+    const across = Math.max(...patches.map(patch => patch.right - patch.left));
+    const down = Math.max(...patches.map(patch => patch.bottom - patch.top));
+    if (this.rounding === null || this.rounding.canvas.width < across || this.rounding.canvas.height < down) {
       const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      // On the processor, as the worker's corner coverage is (\`OFFSCREEN_RASTER\`): the two smooth a curve apart.
-      this.rounding = canvas.getContext('2d', { willReadFrequently: true });
+      canvas.width = across;
+      canvas.height = down;
+      this.rounding = canvas.getContext('2d');
     }
     const target = this.rounding;
     if (target === null) {
       return;
     }
-    target.save();
-    target.setTransform(1, 0, 0, 1, 0, 0);
-    target.clearRect(left, top, right - left, bottom - top);
-    target.beginPath();
-    target.rect(left, top, right - left, bottom - top);
-    target.clip();
-    clipAskew(target, askew);
-    draw(target);
-    target.setTransform(1, 0, 0, 1, 0, 0);
-    target.globalCompositeOperation = 'destination-in';
-    target.fillStyle = '#000';
-    for (const clip of corners) {
-      const [tl, tr, br, bl] = clip.radius;
-      const right = clip.x + clip.width;
-      const bottom = clip.y + clip.height;
-      const squares: readonly (readonly [number, number, number, number, number])[] = [
-        [tl, clip.x, clip.y, clip.x + tl, clip.y + tl],
-        [tr, right - tr, clip.y, right, clip.y + tr],
-        [br, right - br, bottom - br, right, bottom],
-        [bl, clip.x, bottom - bl, clip.x + bl, bottom]
-      ];
-      for (const [radius, x0, y0, x1, y1] of squares) {
-        if (radius > 0) {
-          target.save();
-          target.beginPath();
-          target.rect(Math.floor(x0), Math.floor(y0), Math.ceil(x1) - Math.floor(x0), Math.ceil(y1) - Math.floor(y0));
-          target.clip();
-          tracePath(target, clip);
-          target.fill();
-          target.restore();
-        }
-      }
-    }
-    target.restore();
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = alpha;
-    ctx.drawImage(target.canvas, left, top, right - left, bottom - top, left, top, right - left, bottom - top);
+    for (const patch of patches) {
+      const mask = this.masks.get(patch, corners);
+      if (mask === null) {
+        continue;
+      }
+      const width = patch.right - patch.left;
+      const height = patch.bottom - patch.top;
+      target.save();
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      target.clearRect(0, 0, width, height);
+      target.beginPath();
+      target.rect(0, 0, width, height);
+      target.clip();
+      clipAskew(target, askew, -patch.left, -patch.top);
+      draw(target, -patch.left, -patch.top);
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      target.globalCompositeOperation = 'destination-in';
+      target.drawImage(mask, 0, 0);
+      target.restore();
+      ctx.drawImage(target.canvas, 0, 0, width, height, patch.left, patch.top, width, height);
+    }
     ctx.restore();
   }
 
@@ -647,12 +681,13 @@ export class DeviceClips {
 
 /**
  * Narrows the canvas's clip by each askew clip, along its own edges and
- * corners, as the worker's frame clips under the turn. Leaves the
- * canvas's transform at the last one's map.
+ * corners, as the worker's frame clips under the turn, moved by \`dx\`
+ * and \`dy\` device pixels as \`Paint\` is. Leaves the canvas's transform
+ * at the last one's map.
  */
-function clipAskew(ctx: CanvasRenderingContext2D, askew: DeviceClips['askew']): void {
+function clipAskew(ctx: CanvasRenderingContext2D, askew: DeviceClips['askew'], dx = 0, dy = 0): void {
   for (const { clip, map } of askew) {
-    ctx.setTransform(...map);
+    ctx.setTransform(...shifted(map, dx, dy));
     clipTo(ctx, clip);
   }
 }
@@ -759,6 +794,181 @@ export function exactClip(clip: SurfaceClip, [a, , , d, e, f]: Matrix): SurfaceC
     height: d * clip.height,
     radius: clip.radius.map(radius => radius * a) as [number, number, number, number]
   };
+}
+
+/** Draws a lift on a canvas, moved by \`dx\` and \`dy\` device pixels: onto one that holds only a part of the page. */
+type Paint = (into: CanvasRenderingContext2D, dx?: number, dy?: number) => void;
+
+/** \`map\`, then moved by \`dx\` and \`dy\`. */
+function shifted([a, b, c, d, e, f]: Matrix, dx: number, dy: number): Matrix {
+  return [a, b, c, d, e + dx, f + dy];
+}
+
+/** A clip's corners: each one's radius and the square it rounds, by its edges. */
+function cornerSquares(clip: SurfaceClip): readonly (readonly [number, number, number, number, number])[] {
+  const [tl, tr, br, bl] = clip.radius;
+  const right = clip.x + clip.width;
+  const bottom = clip.y + clip.height;
+  return [
+    [tl, clip.x, clip.y, clip.x + tl, clip.y + tl],
+    [tr, right - tr, clip.y, right, clip.y + tr],
+    [br, right - br, bottom - br, right, bottom],
+    [bl, clip.x, bottom - bl, clip.x + bl, bottom]
+  ];
+}
+
+/** A box on the device's pixels, by its edges. */
+export interface Span {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/**
+ * The squares of the rounded clips' corners inside \`box\`, out to whole
+ * pixels, as boxes that do not overlap: two that do are one box around
+ * both. What \`drawCorners\` cuts by a mask.
+ */
+export function cornerPatches(box: Span, corners: readonly SurfaceClip[]): Span[] {
+  const found: Span[] = [];
+  for (const clip of corners) {
+    for (const square of cornerSquares(clip)) {
+      const { left, top, right, bottom } = squareSpan(square);
+      const patch = {
+        left: Math.max(box.left, left),
+        top: Math.max(box.top, top),
+        right: Math.min(box.right, right),
+        bottom: Math.min(box.bottom, bottom)
+      };
+      if (square[0] > 0 && patch.right > patch.left && patch.bottom > patch.top) {
+        found.push(patch);
+      }
+    }
+  }
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < found.length && !merged; i++) {
+      for (let j = i + 1; j < found.length && !merged; j++) {
+        const a = found[i]!;
+        const b = found[j]!;
+        if (overlaps(a, b)) {
+          found[i] = {
+            left: Math.min(a.left, b.left),
+            top: Math.min(a.top, b.top),
+            right: Math.max(a.right, b.right),
+            bottom: Math.max(a.bottom, b.bottom)
+          };
+          found.splice(j, 1);
+          merged = true;
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/** A corner's square out to whole pixels. */
+function squareSpan([, x0, y0, x1, y1]: readonly [number, number, number, number, number]): Span {
+  return { left: Math.floor(x0), top: Math.floor(y0), right: Math.ceil(x1), bottom: Math.ceil(y1) };
+}
+
+function overlaps(a: Span, b: Span): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * The coverage of the rounded corners in each patch \`drawCorners\`
+ * draws, as the alpha of a mask, by the patch and the corners in it:
+ * filled again only when one of them moves. Those no frame drew are
+ * let go of (\`sweep\`).
+ */
+class CornerMasks {
+  private readonly held = new Map<string, HTMLCanvasElement | null>();
+  private readonly used = new Set<string>();
+
+  get(patch: Span, corners: readonly SurfaceClip[]): HTMLCanvasElement | null {
+    const inside = corners.filter(clip =>
+      cornerSquares(clip).some(square => square[0] > 0 && overlaps(patch, squareSpan(square)))
+    );
+    const key = JSON.stringify([patch, inside]);
+    this.used.add(key);
+    let mask = this.held.get(key);
+    if (mask === undefined) {
+      mask = cornerMask(patch, inside);
+      this.held.set(key, mask);
+    }
+    return mask;
+  }
+
+  /** Lets go of the masks not asked for since the last sweep. */
+  sweep(): void {
+    for (const key of this.held.keys()) {
+      if (!this.used.has(key)) {
+        this.held.delete(key);
+      }
+    }
+    this.used.clear();
+  }
+}
+
+/**
+ * A patch's mask: opaque, less what of each corner's square lies
+ * outside its rounded box, as the worker cuts it (\`CoveredClip\` in
+ * gesso-core). On the processor, as the worker's corner coverage is
+ * (\`OFFSCREEN_RASTER\`): the two smooth a curve apart.
+ */
+function cornerMask(patch: Span, corners: readonly SurfaceClip[]): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = patch.right - patch.left;
+  canvas.height = patch.bottom - patch.top;
+  const mask = canvas.getContext('2d', { willReadFrequently: true });
+  if (mask === null) {
+    return null;
+  }
+  mask.fillStyle = '#000';
+  mask.fillRect(0, 0, canvas.width, canvas.height);
+  mask.setTransform(1, 0, 0, 1, -patch.left, -patch.top);
+  mask.globalCompositeOperation = 'destination-in';
+  for (const clip of corners) {
+    for (const square of cornerSquares(clip)) {
+      const { left, top, right, bottom } = squareSpan(square);
+      if (square[0] > 0) {
+        mask.save();
+        mask.beginPath();
+        mask.rect(left, top, right - left, bottom - top);
+        mask.clip();
+        tracePath(mask, clip);
+        mask.fill();
+        mask.restore();
+      }
+    }
+  }
+  return canvas;
+}
+
+/** \`box\` less the \`holes\` in it, which do not overlap, as boxes that do not overlap: a clip path of them all cuts each hole out. */
+export function bandsAround(box: Span, holes: readonly Span[]): Span[] {
+  const edges = [...new Set([box.top, box.bottom, ...holes.flatMap(hole => [hole.top, hole.bottom])])].sort(
+    (a, b) => a - b
+  );
+  const bands: Span[] = [];
+  for (let k = 0; k + 1 < edges.length; k++) {
+    const top = edges[k]!;
+    const bottom = edges[k + 1]!;
+    let left = box.left;
+    const across = holes.filter(hole => hole.top <= top && hole.bottom >= bottom).sort((a, b) => a.left - b.left);
+    for (const hole of across) {
+      if (hole.left > left) {
+        bands.push({ left, top, right: hole.left, bottom });
+      }
+      left = Math.max(left, hole.right);
+    }
+    if (box.right > left) {
+      bands.push({ left, top, right: box.right, bottom });
+    }
+  }
+  return bands;
 }
 
 function clipTo(ctx: CanvasRenderingContext2D, clip: SurfaceClip): void {

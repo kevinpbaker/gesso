@@ -3,7 +3,9 @@ import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
 
 import {
   atRest,
+  bandsAround,
   carried,
+  cornerPatches,
   deviceClip,
   DeviceClips,
   exactClip,
@@ -282,5 +284,58 @@ describe('a lift on the page', () => {
     expect(liftGroups([{ ...lift('dialog'), opacity: 0.5 }, lift('card', 'dialog')], [still, still])).toEqual([
       { from: 0, to: 2, alpha: 0.5 }
     ]);
+  });
+
+  it('cuts on the processor only the squares of the rounded corners, out to whole pixels, inside the box', () => {
+    const box = { left: 0, top: 0, right: 400, bottom: 300 };
+    const frame = {
+      x: 10.5,
+      y: 20.25,
+      width: 300,
+      height: 200,
+      radius: [12, 12, 0, 6] as [number, number, number, number]
+    };
+    expect(cornerPatches(box, [frame])).toEqual([
+      { left: 10, top: 20, right: 23, bottom: 33 },
+      { left: 298, top: 20, right: 311, bottom: 33 },
+      { left: 10, top: 214, right: 17, bottom: 221 }
+    ]);
+    // Cut off by the box, and left out where the box leaves none of it.
+    expect(cornerPatches({ left: 15, top: 25, right: 290, bottom: 300 }, [frame])).toEqual([
+      { left: 15, top: 25, right: 23, bottom: 33 },
+      { left: 15, top: 214, right: 17, bottom: 221 }
+    ]);
+  });
+
+  it('makes one patch of corners whose squares overlap', () => {
+    const box = { left: 0, top: 0, right: 400, bottom: 300 };
+    const outer = { x: 10, y: 10, width: 300, height: 200, radius: [20, 0, 0, 0] as [number, number, number, number] };
+    const inner = { x: 25, y: 25, width: 100, height: 100, radius: [10, 0, 0, 0] as [number, number, number, number] };
+    expect(cornerPatches(box, [outer, inner])).toEqual([{ left: 10, top: 10, right: 35, bottom: 35 }]);
+  });
+
+  it('covers a box less its holes once, with boxes that do not overlap', () => {
+    const box = { left: 0, top: 0, right: 100, bottom: 80 };
+    const holes = [
+      { left: 0, top: 0, right: 10, bottom: 10 },
+      { left: 90, top: 0, right: 100, bottom: 10 },
+      { left: 40, top: 70, right: 50, bottom: 80 }
+    ];
+    const bands = bandsAround(box, holes);
+    const covered = new Map<string, number>();
+    for (const band of bands) {
+      for (let y = band.top; y < band.bottom; y++) {
+        for (let x = band.left; x < band.right; x++) {
+          covered.set(`${x},${y}`, (covered.get(`${x},${y}`) ?? 0) + 1);
+        }
+      }
+    }
+    for (let y = 0; y < 80; y++) {
+      for (let x = 0; x < 100; x++) {
+        const inHole = holes.some(hole => x >= hole.left && x < hole.right && y >= hole.top && y < hole.bottom);
+        expect(covered.get(`${x},${y}`) ?? 0).toBe(inHole ? 0 : 1);
+      }
+    }
+    expect(bandsAround(box, [])).toEqual([box]);
   });
 });
