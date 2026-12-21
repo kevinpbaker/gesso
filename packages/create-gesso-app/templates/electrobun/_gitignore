@@ -1,6 +1,8 @@
 node_modules
 dist
 build
+# What `hutch run build` writes for a release: installers, update archives, patches.
+artifacts
 .cottontail-tmp
 *.local
 .DS_Store

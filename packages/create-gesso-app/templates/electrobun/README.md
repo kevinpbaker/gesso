@@ -115,14 +115,16 @@ because `App.tsx` binds its theme to what the shell reports.
 
 ## What is where
 
-| Path                        | What it is                                                              |
-| --------------------------- | ----------------------------------------------------------------------- |
-| `src/shared/Counter.ts`     | The channel both processes import. The whole of what they share.        |
-| `src/shared/rpc.ts`         | The one message a window and the main process exchange.                 |
-| `src/main/index.ts`         | The main process: the state, the windows, and what a link outside does. |
-| `src/view/main.ts`          | A window's main thread: build the bridge, mount, and nothing else.      |
-| `src/view/render.worker.ts` | The render worker: the root component and the channels it attaches.     |
-| `src/render/App.tsx`        | The screen.                                                             |
+| Path                            | What it is                                                              |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `src/shared/Counter.ts`         | The channel both processes import. The whole of what they share.        |
+| `src/shared/rpc.ts`             | The one message a window and the main process exchange.                 |
+| `src/main/index.ts`             | The main process: the state, the windows, and what a link outside does. |
+| `src/view/main.ts`              | A window's main thread: build the bridge, mount, and nothing else.      |
+| `src/view/render.worker.ts`     | The render worker: the root component and the channels it attaches.     |
+| `src/render/App.tsx`            | The screen.                                                             |
+| `RELEASING.md`                  | Signing, installers, updates, and the credentials they need.            |
+| `.github/workflows/release.yml` | Builds, signs and drafts a release for five platforms from a tag.       |
 
 Three lines carry weight:
 
@@ -169,6 +171,20 @@ If a future toolchain ever fails to resolve `gesso-electrobun` from the
 main process, that is the escape hatch: bundle `src/main/index.ts` to a
 plain `.js` file with `electrobun/main` left external, and point the
 `cottontail.entrypoint` at the bundle instead.
+
+## Shipping it
+
+`RELEASING.md` is the whole of it. In short: push a tag `v<version>`
+and `.github/workflows/release.yml` builds a signed, notarized DMG for
+Apple silicon Macs, a signed setup for both kinds of Windows machine and an
+installer for both kinds of Linux machine, and puts them on a draft
+GitHub Release. A released build then keeps itself current: it
+downloads the next release in the background and asks before
+restarting into it.
+
+The signing credentials are yours, from Apple and Microsoft, and live
+in the repository's Actions secrets and variables, never in a file.
+Without them every build still works, unsigned.
 
 ## AI agents
 

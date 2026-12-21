@@ -1,0 +1,265 @@
+# Builds, signs and publishes the application for every desktop it runs on.
+#
+# Push a tag `v<version>`, where <version> is `app.version` in
+# electrobun.config.ts, and this builds the installers on five
+# runners (Hutch builds only for the machine it runs on), signs and
+# notarizes the macOS ones, signs the Windows ones, and puts all of it
+# on a draft GitHub Release. Publishing that draft is the release:
+# until then nothing installed can see it. A tag like `v1.2.0-canary.1`
+# builds the canary channel instead, as a prerelease.
+#
+# Every credential is a secret or variable on this repository, and
+# RELEASING.md says what each one is and where it comes from. With none
+# of them set, the build still runs and still makes installers, just
+# unsigned ones, and a tag refuses to publish those unless the
+# repository variable ALLOW_UNSIGNED is `1`.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  # Move with `electrobun.version` and the `@hutch cli=` pragma in hutch.config.ts.
+  ELECTROBUN_VERSION: '2.0.1'
+
+jobs:
+  version:
+    name: Tag matches app.version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      channel: ${{ steps.read.outputs.channel }}
+      script: ${{ steps.read.outputs.script }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: read
+        shell: bash
+        run: |
+          # Node strips the types; the config imports only a type from
+          # `electrobun`, so it loads without the SDK.
+          version=$(node --input-type=module -e "console.log((await import('./electrobun.config.ts')).default.app.version)")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in
+            *-canary*) echo "channel=canary" >> "$GITHUB_OUTPUT"; echo "script=build:canary" >> "$GITHUB_OUTPUT" ;;
+            *) echo "channel=stable" >> "$GITHUB_OUTPUT"; echo "script=build" >> "$GITHUB_OUTPUT" ;;
+          esac
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but electrobun.config.ts says $version. The updater reads the config, so tag v$version or change app.version."
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, runner: macos-15 }
+          # No Intel Mac: Electrobun builds one from 2.0.5, and this
+          # project pins 2.0.1. When the pin moves, add
+          # `{ target: macos-x64, runner: macos-15-intel }` here.
+          - { target: win-x64, runner: windows-2025 }
+          - { target: win-arm64, runner: windows-11-arm }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      # Azure sign-in for Windows signing, through OIDC: no client secret.
+      id-token: write
+    env:
+      # Where installed copies look for the next release. Set the
+      # RELEASE_BASE_URL variable to use your own host; GitHub Releases
+      # serves the stable channel only, and only from a public repository.
+      RELEASE_BASE_URL: ${{ vars.RELEASE_BASE_URL || format('https://github.com/{0}/releases/latest/download', github.repository) }}
+      MUST_SIGN: ${{ github.ref_type == 'tag' && vars.ALLOW_UNSIGNED != '1' }}
+      # A secret cannot be read in an `if`, so whether it is set is read here.
+      HAS_MAC_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # Electrobun is a toolchain Hutch downloads, not a package. The
+      # bootstrap leaves the launcher under ~/.hutch/npm.
+      - name: Fetch Hutch
+        shell: bash
+        run: |
+          npx --yes "electrobun@$ELECTROBUN_VERSION" --help >/dev/null
+          bin=$(find "$HOME/.hutch/npm/electrobun/$ELECTROBUN_VERSION" -type d -name bin | head -n 1)
+          test -n "$bin" || { echo "::error::No Hutch launcher under ~/.hutch/npm"; exit 1; }
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Install
+        run: hutch install
+
+      # ---- macOS: a Developer ID certificate in a keychain of its own, and an App Store Connect key.
+      - name: Signing identity (macOS)
+        if: runner.os == 'macOS' && env.HAS_MAC_CERTIFICATE == 'true'
+        shell: bash
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/certificate.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -n 1 | tr -d '"')
+          test -n "$identity" || { echo "::error::The certificate holds no Developer ID Application identity."; exit 1; }
+          echo "ELECTROBUN_DEVELOPER_ID=$identity" >> "$GITHUB_ENV"
+          if [ -n "$APPLE_API_KEY_P8" ]; then
+            echo "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+            echo "ELECTROBUN_APPLEAPIKEYPATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+          fi
+
+      # ---- Windows: Azure Artifact Signing, signed in through OIDC.
+      - name: Sign in to Azure (Windows)
+        if: runner.os == 'Windows' && vars.ELECTROBUN_WINDOWS_CODESIGN == '1'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Signing client (Windows)
+        if: runner.os == 'Windows' && vars.ELECTROBUN_WINDOWS_CODESIGN == '1'
+        shell: pwsh
+        run: |
+          nuget install Microsoft.ArtifactSigning.Client -x -OutputDirectory "$env:RUNNER_TEMP\signing"
+          $dlib = Get-ChildItem "$env:RUNNER_TEMP\signing" -Recurse -Filter Azure.CodeSigning.Dlib.dll |
+            Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          if (-not $dlib) { throw 'Azure.CodeSigning.Dlib.dll is not in Microsoft.ArtifactSigning.Client.' }
+          "ELECTROBUN_WINDOWS_SIGNING_DLIB=$($dlib.FullName)" >> $env:GITHUB_ENV
+          "ELECTROBUN_WINDOWS_CODESIGN=1" >> $env:GITHUB_ENV
+
+      - name: Refuse an unsigned release
+        if: env.MUST_SIGN == 'true' && runner.os != 'Linux'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ] && { [ -z "$ELECTROBUN_DEVELOPER_ID" ] || [ -z "$ELECTROBUN_APPLEAPIKEYPATH" ]; }; then
+            echo "::error::No Developer ID certificate or App Store Connect key, so this would be an unsigned, unnotarized app Gatekeeper refuses. Add the secrets in RELEASING.md, or set the ALLOW_UNSIGNED variable to 1."
+            exit 1
+          fi
+          if [ "$RUNNER_OS" = "Windows" ] && [ "$ELECTROBUN_WINDOWS_CODESIGN" != "1" ]; then
+            echo "::error::Windows signing is off, so SmartScreen will warn everyone who installs this. Set it up as RELEASING.md says, or set the ALLOW_UNSIGNED variable to 1."
+            exit 1
+          fi
+
+      - name: Build
+        shell: bash
+        env:
+          # Electrobun's Linux installer reads plain ustar only, and GNU
+          # tar's own format writes a path over 100 characters as an
+          # @LongLink entry, which it refuses (TarUnsupportedFileType).
+          # GNU tar reads TAR_OPTIONS; the other systems' tar does not.
+          TAR_OPTIONS: ${{ runner.os == 'Linux' && '--format=ustar' || '' }}
+          ELECTROBUN_APPLEAPIKEY: ${{ vars.APPLE_API_KEY_ID }}
+          ELECTROBUN_APPLEAPIISSUER: ${{ vars.APPLE_API_ISSUER_ID }}
+          ELECTROBUN_AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ELECTROBUN_AZURE_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_SIGNING_ACCOUNT_NAME }}
+          ELECTROBUN_AZURE_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ vars.AZURE_SIGNING_CERTIFICATE_PROFILE_NAME }}
+        run: |
+          # Git Bash's GNU tar reads "D:\…" as a host and a path on it;
+          # Windows' own tar takes a drive. Only tar is taken from
+          # Windows, since its other tools would shadow Git Bash's.
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$RUNNER_TEMP/windows-tar"
+            cp /c/Windows/System32/tar.exe "$RUNNER_TEMP/windows-tar/"
+            export PATH="$RUNNER_TEMP/windows-tar:$PATH"
+          fi
+          hutch run "${{ needs.version.outputs.script }}"
+
+      # Hutch signs only what the config asks it to, and the config asks
+      # only when the environment says so, so a mistake anywhere on that
+      # path is a build that succeeds unsigned. These look at the result.
+      - name: Check the signature (macOS)
+        if: env.MUST_SIGN == 'true' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=$(find build -maxdepth 3 -name '*.app' -type d | head -n 1)
+          test -n "$app" || { echo "::error::No .app under build/ to check."; exit 1; }
+          codesign --verify --deep --strict "$app"
+          codesign -dv "$app" 2>&1 | grep -q 'Authority=Developer ID Application' || { echo "::error::$app is not signed with a Developer ID."; exit 1; }
+          xcrun stapler validate "$app"
+          spctl --assess --type execute -vv "$app"
+
+      - name: Check the signature (Windows)
+        if: env.MUST_SIGN == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem artifacts -Filter '*-Setup*.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'No setup zip in artifacts/ to check.' }
+          Expand-Archive $zip.FullName -DestinationPath "$env:RUNNER_TEMP\setup"
+          $unsigned = Get-ChildItem "$env:RUNNER_TEMP\setup" -Recurse -Filter *.exe |
+            Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
+          if ($unsigned) { throw "Not validly signed: $($unsigned.Name -join ', ')" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: artifacts/
+          if-no-files-found: error
+
+      - name: Forget the signing keychain (macOS)
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+  publish:
+    name: Draft the GitHub Release
+    needs: [version, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: artifacts
+        run: sha256sum * > SHA256SUMS
+
+      # A signed statement, checkable with `gh attestation verify`, that
+      # each file was built by this workflow from this commit. It is the
+      # only signature the Linux builds carry.
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: artifacts/*
+
+      # A draft, so a person decides when installed copies see it.
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
+        run: |
+          flags="--draft --verify-tag --generate-notes --title $GITHUB_REF_NAME"
+          if [ "$CHANNEL" = "canary" ]; then flags="$flags --prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" $flags --repo "$GITHUB_REPOSITORY" artifacts/*
