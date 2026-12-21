@@ -9,6 +9,7 @@ import {
   deviceClip,
   DeviceClips,
   exactClip,
+  gpuSplit,
   liftGroups,
   liftMatrix,
   placeWithin,
@@ -337,5 +338,22 @@ describe('a lift on the page', () => {
       }
     }
     expect(bandsAround(box, [])).toEqual([box]);
+  });
+});
+
+describe('gpuSplit', () => {
+  it('gives the GPU every lift when none is drawn from a display list', () => {
+    expect(gpuSplit([false, false, false])).toBe(3);
+    expect(gpuSplit([])).toBe(0);
+  });
+
+  it('gives the GPU the pictures under the lists, and the 2D canvas over it the lists', () => {
+    expect(gpuSplit([false, false, true, true])).toBe(2);
+    expect(gpuSplit([true])).toBe(0);
+  });
+
+  it('gives the 2D canvas every lift when a picture comes after a list, which it must cover', () => {
+    expect(gpuSplit([false, true, false])).toBeNull();
+    expect(gpuSplit([true, false])).toBeNull();
   });
 });

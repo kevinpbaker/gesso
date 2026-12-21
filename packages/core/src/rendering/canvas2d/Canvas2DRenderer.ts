@@ -23,6 +23,7 @@ import type { DeviceRect } from '../GroupOpacity';
 import type { UiColor } from '../../properties/UiColor';
 import type { ResolvedGradient } from '../../properties/UiGradient';
 import { gradientPaint } from '../../properties/UiGradient';
+import { resolveBoolean } from '../../properties/UiPropertyResolver';
 import {
   colorToCss,
   computeObjectFitRect,
@@ -59,7 +60,13 @@ import { EditableLayout } from '../../editing/EditableLayout';
 import { lineIndexForOffset } from '../../editing/TextGeometry';
 import { CARET_WIDTH, caretVisibleAt } from '../../editing/UiEditable';
 import { paragraphGeometryFrom, selectionRectsIn } from '../../selection/TextSelectionGeometry';
-import { SCROLLBAR_FADE_MS, type ScreenWays, type StickyTerm, type StickyTerms } from '../../layout/LayoutEngine';
+import {
+  carryExtent,
+  SCROLLBAR_FADE_MS,
+  type ScreenWays,
+  type StickyTerm,
+  type StickyTerms
+} from '../../layout/LayoutEngine';
 import { SCROLLBAR_THICKNESS, scrollbarThumbs } from '../../layout/Scrollbars';
 import type { LayoutBox } from '../../layout/LayoutTypes';
 import type { RendererBackend, UiRenderer } from '../UiRenderer';
@@ -753,6 +760,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly cutsDue = new Map<string, ContentRect[]>();
   /** A layer turned to drawing directly: every tile is painted again, with it. */
   private tilesStale = false;
+  /** Surfaces left unpainted while hidden (\`renderSurfaceTiles\`), to be painted whole once shown. */
+  private readonly surfacesHidden = new Set<string>();
   /**
    * Layers turned to drawing directly that the page still shows, until
    * their tiles are in (\`handOffHidden\`): where the page shows each, and
@@ -2935,6 +2944,14 @@ export class Canvas2DRenderer implements UiRenderer {
       if (node === null || camera === null || !(camera.a > 0)) {
         continue;
       }
+      // Hidden (\`visible\` false on it or above it): nothing of it shows, so its tiles wait. A page under Play
+      // whose placeholder cards breathed had its tiles painted and sent on every frame, and WebKit made the page
+      // wait on those uploads while a tray slid over Play. Shown again, it is painted whole.
+      if (hiddenFromView(content.owner)) {
+        this.surfacesHidden.add(id);
+        continue;
+      }
+      const shownAgain = this.surfacesHidden.delete(id);
       // The view, in content units.
       const left = (content.box.x - camera.e) / camera.a - camera.originX;
       const top = (content.box.y - camera.f) / camera.d - camera.originY;
@@ -2944,7 +2961,7 @@ export class Canvas2DRenderer implements UiRenderer {
         right: left + content.box.width / camera.a,
         bottom: top + content.box.height / camera.d
       };
-      const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
+      const changed = this.tilesStale || shownAgain ? 'all' : this.contentChanges(node, context, false);
       if (changed === 'all') {
         // Painted whole from what they are now, whatever was seen of them before.
         this.fills = new WeakMap();
@@ -4568,10 +4585,16 @@ export class Canvas2DRenderer implements UiRenderer {
     const scaleY = turned ? scaleX : m.d;
     const fractionX = turned ? 0 : m.e - Math.floor(m.e);
     const fractionY = turned ? 0 : m.f - Math.floor(m.f);
-    const left = Math.floor((rec.extentMinX - LIFT_SPARE) * scaleX + fractionX);
-    const top = Math.floor((rec.extentMinY - LIFT_SPARE) * scaleY + fractionY);
-    const width = Math.ceil((rec.extentMaxX + LIFT_SPARE) * scaleX + fractionX) - left;
-    const height = Math.ceil((rec.extentMaxY + LIFT_SPARE) * scaleY + fractionY) - top;
+    const ink = inkExtent(node, context.layout) ?? {
+      minX: rec.extentMinX,
+      minY: rec.extentMinY,
+      maxX: rec.extentMaxX,
+      maxY: rec.extentMaxY
+    };
+    const left = Math.floor((ink.minX - LIFT_SPARE) * scaleX + fractionX);
+    const top = Math.floor((ink.minY - LIFT_SPARE) * scaleY + fractionY);
+    const width = Math.ceil((ink.maxX + LIFT_SPARE) * scaleX + fractionX) - left;
+    const height = Math.ceil((ink.maxY + LIFT_SPARE) * scaleY + fractionY) - top;
     const extent = {
       x: (left - fractionX) / scaleX,
       y: (top - fractionY) / scaleY,
@@ -5152,6 +5175,7 @@ export class Canvas2DRenderer implements UiRenderer {
         continue;
       }
       this.surfaceContents.delete(id);
+      this.surfacesHidden.delete(id);
       this.surfaceBoxes.delete(id);
       this.surfaceCameras.delete(id);
       for (const sets of [this.surfaceTiles, this.surfaceLiveTiles]) {
@@ -7759,6 +7783,80 @@ function boundsOf(rects: readonly LayerRect[]): LayerRect | null {
     bottom = Math.max(bottom, rect.y + rect.height);
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Whether \`node\` or a node it is inside is set not \`visible\`. */
+function hiddenFromView(node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (resolveBoolean(at, 'visible') === false) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Where a subtree paints, by its edges, in the space of its extent (\`LayoutRecord.extentMinX\`). */
+interface InkExtent {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/**
+ * Where a lifted node's subtree paints, in the space of its extent: its
+ * extent, less the box of each node in it that paints nothing of its own
+ * and does not clip, which the walk passes through to what it holds. Null
+ * where nothing in it paints.
+ *
+ * **Why.** A wrapper the size of the screen around a tray, as \`Presence\`
+ * makes one, made the tray's picture the screen's size: four times the
+ * pixels the tray paints, drawn by the worker, sent, and drawn again by
+ * the page on each frame of the slide. WebKit draws the page's canvas in
+ * another process, and the page waited on it to take each tile it was
+ * sent: up to 28 ms a frame.
+ */
+function inkExtent(node: UiNode, layout: { recordFor(node: UiNode): LayoutRecord | undefined }): InkExtent | null {
+  const rec = layout.recordFor(node);
+  if (rec === undefined) {
+    return null;
+  }
+  const paint = paintStateOf(node);
+  if (
+    rec.clips ||
+    paintsInk(node, paint) ||
+    paint.backdropBlur > 0 ||
+    paint.subtreeBlur > 0 ||
+    paint.video !== undefined
+  ) {
+    return { minX: rec.extentMinX, minY: rec.extentMinY, maxX: rec.extentMaxX, maxY: rec.extentMaxY };
+  }
+  let ink: InkExtent | null = null;
+  const visit = (parent: UiNode): void => {
+    for (let child = parent.firstChild; child !== null; child = child.nextSibling) {
+      if (child.type === UiNodeType.Fragment) {
+        visit(child);
+        continue;
+      }
+      const inner = inkExtent(child, layout);
+      const childRec = layout.recordFor(child);
+      if (inner === null || childRec === undefined) {
+        continue;
+      }
+      const { minX, minY, maxX, maxY } = carryExtent(childRec, child, inner.minX, inner.minY, inner.maxX, inner.maxY);
+      ink =
+        ink === null
+          ? { minX, minY, maxX, maxY }
+          : {
+              minX: Math.min(ink.minX, minX),
+              minY: Math.min(ink.minY, minY),
+              maxX: Math.max(ink.maxX, maxX),
+              maxY: Math.max(ink.maxY, maxY)
+            };
+    }
+  };
+  visit(node);
+  return ink;
 }
 
 /** Whether a node paints anything of its own: what \`fills\` says, or a border. */
