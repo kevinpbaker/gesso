@@ -49,6 +49,51 @@ const KEPT = self.name.endsWith('-kept');
 const WIDTH = 1000;
 const HEIGHT = 640;
 
+/** When this worker last sent a lift's landing picture to the page (\`performance.now()\`). */
+let landingSentAt = -Infinity;
+{
+  const post = self.postMessage.bind(self) as (message: unknown, transfer?: Transferable[]) => void;
+  const hasLanding = (value: unknown, depth: number): boolean => {
+    if (value === null || typeof value !== 'object' || depth > 4) {
+      return false;
+    }
+    const lifts = (value as { lifts?: unknown }).lifts;
+    if (Array.isArray(lifts)) {
+      return lifts.some(lift => (lift as { landing?: unknown }).landing !== undefined);
+    }
+    return Object.values(value).some(inner => hasLanding(inner, depth + 1));
+  };
+  (self as { postMessage: unknown }).postMessage = (message: unknown, transfer?: Transferable[]) => {
+    if (hasLanding(message, 0)) {
+      landingSentAt = performance.now();
+    }
+    post(message, transfer);
+  };
+}
+
+/**
+ * Holds this worker busy \`STALL_AFTER_MS\` after a push, once the push's landing pictures are on their way.
+ *
+ * A push's lifts go to the page on its first frame and their landing pictures on the next (\`landingsDue\` in
+ * Canvas2DRenderer). On a machine with a GPU both are drawn well inside \`STALL_AFTER_MS\` of the click. On a
+ * runner with none, the first frame alone can take a second (\`PUSH_MS\`), and a timer from the click ran before the
+ * frame that draws the landings: the turned lifts landed on the page without them, up to 48 levels from the frame
+ * the worker then drew. Held busy before then, the worker is not what this probe means to test; one that never sends
+ * them is still held busy a second later, and the check sees the lifts land wrong.
+ */
+function stallAfterPush(): void {
+  const clicked = performance.now();
+  const wait = (): void => {
+    const now = performance.now();
+    if (landingSentAt > clicked || now - clicked > STALL_AFTER_MS + 1000) {
+      stall();
+    } else {
+      setTimeout(wait, 10);
+    }
+  };
+  setTimeout(wait, STALL_AFTER_MS);
+}
+
 function stall(): void {
   const end = performance.now() + STALL_MS;
   while (performance.now() < end) {
@@ -262,7 +307,7 @@ function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
           // One scroll of the stage from this thread a push, as Play's stage had: counted across pushes, three of
           // them built a layer that drew the screens here rather than lift them to the page.
           scrolled.value = 1 - scrolled.value;
-          setTimeout(stall, STALL_AFTER_MS);
+          stallAfterPush();
         }}>
         <text text="Push" color="#ffffff" />
       </box>
