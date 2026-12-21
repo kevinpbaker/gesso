@@ -3523,6 +3523,7 @@ declare class IconRasterizer {
 declare function mediaLoadsInFlight(): number;
 declare function mediaLoadingNodes(): ReadonlySet<UiNode>;
 declare function mediaLoadingSource(node: UiNode): string | undefined;
+declare function mediaLoadsSettled(): number;
 declare function nextMediaLoad(): Promise<void>;
 type ImageSources = string | readonly string[];
 interface ImageSourceArgs {
@@ -5440,6 +5441,7 @@ export {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   motion,
   MOTION_CHANNELS,
   MOTION_REST,
@@ -6617,6 +6619,7 @@ import {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   motion,
   MOTION_CHANNELS,
   MOTION_REST,
@@ -7460,6 +7463,7 @@ export {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   minmax,
   motion,
   MOTION_CHANNELS,
@@ -10454,6 +10458,7 @@ declare class LayoutEngine {
   private transferredByRatio;
   private applyAspectRatio;
   private rootPercentBase;
+  private itemPercentBase;
   private definiteAxis;
   private effectiveConstraints;
   private axisMin;

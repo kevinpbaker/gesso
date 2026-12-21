@@ -64,6 +64,20 @@ export function mediaLoadingSource(node: UiNode): string | undefined {
   return loadingSources.get(node);
 }
 
+/** Pictures this thread's media modifiers have finished loading, either way, since it started. */
+let settled = 0;
+
+/**
+ * How many pictures the media modifiers in this thread have finished
+ * fetching or decoding, landed or failed, since it started: only ever
+ * grows. A caller waiting on pictures (`renderFrame`) reads it for
+ * progress: a thread whose loads still land is busy, not stuck, however
+ * long its own picture takes.
+ */
+export function mediaLoadsSettled(): number {
+  return settled;
+}
+
 /** Who waits for the next load in this thread to settle. */
 let landWaiters: (() => void)[] = [];
 
@@ -81,6 +95,7 @@ function counted<T>(loading: Promise<T>): Promise<T> {
   inFlight++;
   const done = () => {
     inFlight--;
+    settled++;
     const waiters = landWaiters;
     landWaiters = [];
     waiters.forEach(wake => wake());
