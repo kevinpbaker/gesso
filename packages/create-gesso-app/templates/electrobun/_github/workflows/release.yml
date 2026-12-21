@@ -12,7 +12,9 @@
 # RELEASING.md says what each one is and where it comes from. With none
 # of them set, the build still runs and still makes installers, just
 # unsigned ones, and a tag refuses to publish those unless the
-# repository variable ALLOW_UNSIGNED is `1`.
+# repository variable ALLOW_UNSIGNED says so: `1` for both systems, or
+# `windows` or `macos` for one, so a Mac signature can be proved before
+# Windows signing is set up.
 
 name: Release
 
@@ -84,7 +86,9 @@ jobs:
       # RELEASE_BASE_URL variable to use your own host; GitHub Releases
       # serves the stable channel only, and only from a public repository.
       RELEASE_BASE_URL: ${{ vars.RELEASE_BASE_URL || format('https://github.com/{0}/releases/latest/download', github.repository) }}
-      MUST_SIGN: ${{ github.ref_type == 'tag' && vars.ALLOW_UNSIGNED != '1' }}
+      # Whether a tag may publish this runner's build unsigned. `1` allows
+      # both systems; `windows` or `macos` allows only that one.
+      MUST_SIGN: ${{ github.ref_type == 'tag' && vars.ALLOW_UNSIGNED != '1' && !contains(vars.ALLOW_UNSIGNED, startsWith(matrix.target, 'win') && 'windows' || 'macos') }}
       # A secret cannot be read in an `if`, so whether it is set is read here.
       HAS_MAC_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
     steps:
@@ -122,7 +126,9 @@ jobs:
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
-          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+          # codesign: as well, so a self-hosted Mac runner, a launchd daemon
+          # with no login session, reaches the key without a prompt.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm "$RUNNER_TEMP/certificate.p12"
           identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -n 1 | tr -d '"')
@@ -158,11 +164,11 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "macOS" ] && { [ -z "$ELECTROBUN_DEVELOPER_ID" ] || [ -z "$ELECTROBUN_APPLEAPIKEYPATH" ]; }; then
-            echo "::error::No Developer ID certificate or App Store Connect key, so this would be an unsigned, unnotarized app Gatekeeper refuses. Add the secrets in RELEASING.md, or set the ALLOW_UNSIGNED variable to 1."
+            echo "::error::No Developer ID certificate or App Store Connect key, so this would be an unsigned, unnotarized app Gatekeeper refuses. Add the secrets in RELEASING.md, or add macos to the ALLOW_UNSIGNED variable."
             exit 1
           fi
           if [ "$RUNNER_OS" = "Windows" ] && [ "$ELECTROBUN_WINDOWS_CODESIGN" != "1" ]; then
-            echo "::error::Windows signing is off, so SmartScreen will warn everyone who installs this. Set it up as RELEASING.md says, or set the ALLOW_UNSIGNED variable to 1."
+            echo "::error::Windows signing is off, so SmartScreen will warn everyone who installs this. Set it up as RELEASING.md says, or add windows to the ALLOW_UNSIGNED variable."
             exit 1
           fi
 
@@ -192,20 +198,26 @@ jobs:
 
       # Hutch signs only what the config asks it to, and the config asks
       # only when the environment says so, so a mistake anywhere on that
-      # path is a build that succeeds unsigned. These look at the result.
+      # path is a build that succeeds unsigned. These look at the result:
+      # on every build that had credentials, a workflow_dispatch run
+      # included, and on every tag that must be signed.
       - name: Check the signature (macOS)
-        if: env.MUST_SIGN == 'true' && runner.os == 'macOS'
+        if: runner.os == 'macOS' && (env.MUST_SIGN == 'true' || env.ELECTROBUN_DEVELOPER_ID != '')
         shell: bash
         run: |
           app=$(find build -maxdepth 3 -name '*.app' -type d | head -n 1)
           test -n "$app" || { echo "::error::No .app under build/ to check."; exit 1; }
           codesign --verify --deep --strict "$app"
           codesign -dv "$app" 2>&1 | grep -q 'Authority=Developer ID Application' || { echo "::error::$app is not signed with a Developer ID."; exit 1; }
-          xcrun stapler validate "$app"
-          spctl --assess --type execute -vv "$app"
+          # Notarized only with an App Store Connect key; a tag without one
+          # stopped at "Refuse an unsigned release".
+          if [ -n "${ELECTROBUN_APPLEAPIKEYPATH:-}" ]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute -vv "$app"
+          fi
 
       - name: Check the signature (Windows)
-        if: env.MUST_SIGN == 'true' && runner.os == 'Windows'
+        if: runner.os == 'Windows' && (env.MUST_SIGN == 'true' || env.ELECTROBUN_WINDOWS_CODESIGN == '1')
         shell: pwsh
         run: |
           $zip = Get-ChildItem artifacts -Filter '*-Setup*.zip' | Select-Object -First 1
