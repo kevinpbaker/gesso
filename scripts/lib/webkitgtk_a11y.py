@@ -57,7 +57,8 @@ def walk(node):
         role = node.get_role_name()
     except Exception:
         return
-    if role == 'push button' and node.get_name() in ('Count', 'Other'):
+    # 'push button' up to AT-SPI 2.5x, 'button' from 2.60.
+    if role in ('push button', 'button') and node.get_name() in ('Count', 'Other'):
         box = node.get_extents(Atspi.CoordType.WINDOW)
         found.append({'name': node.get_name(), 'x': box.x, 'y': box.y, 'width': box.width, 'height': box.height})
     for index in range(node.get_child_count()):
