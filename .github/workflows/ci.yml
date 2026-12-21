@@ -25,6 +25,10 @@
 # `firefox`: switched off for now, after a run failed on a slow browser
 # start. The check runs in both locally.
 #
+# `desktop` is the Electrobun template opened in a real window, on a
+# macOS and a Windows runner, because those have a desktop session and
+# their webviews (WKWebView, WebView2) are the ones nobody runs by hand.
+#
 # `pnpm check` runs the `checks` job's steps locally in the same order.
 #
 # **Every script under `scripts/` that ends in a verdict belongs to a
@@ -221,6 +225,59 @@ jobs:
         run: pnpm check:scaffold:electrobun
         env:
           CHROME_BIN: google-chrome
+
+  desktop:
+    name: the desktop template opens a window on ${{ matrix.os }}
+    # The engine table in apps/docs/structure/gesso-on-electrobun.md had
+    # WebView2 at "not run" in every row and WKWebView at "not run" for a
+    # second window, because no check could open a window: the scaffold
+    # job above stops at a build. These two runners have a desktop
+    # session, so here the same scaffold is built and then opened, and
+    # the page reports what it sees (lib/desktopLaunch.ts). Linux is not
+    # in the matrix: its row in the table came from a person's machine,
+    # and the ubuntu runner would need a virtual display and WebKitGTK.
+    #
+    # First version, never yet run. Three guesses it rests on: that
+    # Hutch's bootstrap names Windows `windows-x64` or `win32-x64`; that
+    # the hosted runners let an app open a window at all; and that the
+    # hosted macOS runner's WKWebView paints a canvas, which its Safari
+    # did not (see the `safari` job). A failure uploads what each window
+    # drew, which tells the runner from the app.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # As in the scaffold job: the version the template pins.
+      - name: Cache the Hutch launcher
+        run: npx --yes electrobun@2.0.1 --help
+
+      # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
+      # does, then `hutch electrobun dev` and the window's own report:
+      # a module worker, the worker painting the canvas, a command from
+      # MCP replicating, a press reaching the main process, a second
+      # window, and the appearance reaching both.
+      - name: Open the desktop template
+        run: pnpm check:desktop --shots ${{ runner.temp }}/desktop-shots
+
+      - name: Upload what each window drew
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-${{ matrix.os }}
+          path: ${{ runner.temp }}/desktop-shots
+          if-no-files-found: ignore
+          retention-days: 7
 
   install:
     name: packed packages install, test and run

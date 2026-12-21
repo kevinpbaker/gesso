@@ -58,6 +58,7 @@
     "check:install": "node scripts/check-install.ts",
     "check:scaffold": "node scripts/check-scaffold.ts",
     "check:scaffold:electrobun": "node scripts/check-scaffold.ts --template electrobun",
+    "check:desktop": "node scripts/check-scaffold.ts --template electrobun --launch",
     "create:app": "node packages/create-gesso-app/bin/create-gesso-app.ts",
     "check:video": "node scripts/check-video-decode.ts",
     "screenshots": "node scripts/check-route-screenshots.ts",

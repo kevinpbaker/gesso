@@ -129,6 +129,8 @@ A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [
 
 `pnpm check:scaffold:electrobun` scaffolds the template into a temporary directory, runs `hutch install` and `hutch run typecheck`, builds the development bundle and reads it, and builds the distributable. It asserts what the template has to keep: the worker written where Vite can see it, the SDK alias, the two JSX lines, the Hutch pin and the npm selection. It needs Hutch (from `HUTCH`, the path, or the bootstrap's cache) and downloads nothing itself. It cannot open a window; nothing headless can.
 
+`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark` repainting both. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize. CI runs it on a macOS and a Windows runner, which is how the WKWebView and WebView2 columns above are meant to be filled.
+
 ## Next
 
 [Agents and MCP](/structure/agents-and-mcp): hand the application you just built to an AI agent.
