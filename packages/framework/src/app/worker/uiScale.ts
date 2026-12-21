@@ -173,7 +173,8 @@ export class UiScaleBoundary {
         type: 'surfaceCamera',
         id: message.command.id,
         camera: message.command.camera,
-        moving: false
+        moving: false,
+        seq: message.command.seq
       });
     }
   }

@@ -1439,6 +1439,7 @@ type SurfaceCommand = ({
   readonly kind: 'set';
   readonly id: string;
   readonly camera: SurfaceCamera;
+  readonly seq: number;
 } |
 {
   readonly kind: 'drag';
@@ -1452,6 +1453,7 @@ interface SurfaceCameraMessage {
   readonly id: string;
   readonly camera: SurfaceCamera;
   readonly moving: boolean;
+  readonly seq: number;
 }
 type ShellRequest = {
   type: 'clipboard';
@@ -3867,6 +3869,7 @@ declare class SurfaceView {
   private readonly current;
   private readonly still;
   private options;
+  private sets;
   readonly camera$: Observable<SurfaceCamera>;
   readonly still$: Observable<boolean>;
   constructor(id: string, initial: SurfaceCamera, registry: SurfaceRegistry);
@@ -3874,7 +3877,7 @@ declare class SurfaceView {
   set(camera: SurfaceCamera): void;
   configure(options: Partial<SurfaceOptions>): void;
   beginDrag(): void;
-  receive(camera: SurfaceCamera, moving: boolean): void;
+  receive(camera: SurfaceCamera, moving: boolean, seq: number): boolean;
   replay(): SurfaceCommand[];
 }
 declare class SurfaceRegistry {
@@ -3883,7 +3886,7 @@ declare class SurfaceRegistry {
   view(id: string, initial?: SurfaceCamera): SurfaceView;
   attach(sink: ((command: SurfaceCommand) => void) | null): void;
   send(command: SurfaceCommand): void;
-  receive(message: SurfaceCameraMessage): void;
+  receive(message: SurfaceCameraMessage): boolean;
 }
 declare function surfaceView(id: string, initial?: SurfaceCamera): SurfaceView;
 type MessageValue = string | number | boolean | Date | null | undefined;

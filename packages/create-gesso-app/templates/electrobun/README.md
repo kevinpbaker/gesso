@@ -27,11 +27,11 @@ If `hutch` is not on your path yet, the bootstrap is what fetches it.
 Any command will do; this one only prints Hutch's help:
 
 ```sh
-npx electrobun@2.0.1 --help
+npx electrobun@2.0.8 --help
 ```
 
 That leaves the launcher at
-`~/.hutch/npm/electrobun/2.0.1/<platform>/bin/hutch` (for example
+`~/.hutch/npm/electrobun/2.0.8/<platform>/bin/hutch` (for example
 `linux-x64` or `darwin-arm64`). Put that directory on your path, or call
 the binary by its full path. `HUTCH_HOME` can point somewhere disposable
 to keep the downloaded toolchain out of `~/.hutch`; the launcher then
@@ -59,8 +59,9 @@ script runs `hutch electrobun prepare` first, because both
 and neither can be loaded before it exists.
 
 The first line of `hutch.config.ts` pins the Hutch that runs these
-scripts to 0.24.3, the one the bootstrap above installs. The comment
-under it says why: the newer launcher fails the distributable build.
+scripts to 0.31.0, the one the bootstrap above installs. The comment
+under it says why: a launcher that does not match the Electrobun
+version can fail the distributable build.
 Leave the line first in the file.
 
 In a development build, what the window logs to its console is printed
@@ -124,7 +125,7 @@ because `App.tsx` binds its theme to what the shell reports.
 | `src/view/render.worker.ts`     | The render worker: the root component and the channels it attaches.     |
 | `src/render/App.tsx`            | The screen.                                                             |
 | `RELEASING.md`                  | Signing, installers, updates, and the credentials they need.            |
-| `.github/workflows/release.yml` | Builds, signs and drafts a release for four platforms from a tag.       |
+| `.github/workflows/release.yml` | Builds, signs and drafts a release for six platforms from a tag.        |
 
 Three lines carry weight:
 

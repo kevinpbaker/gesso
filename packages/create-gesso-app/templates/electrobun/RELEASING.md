@@ -7,14 +7,16 @@ machines, and how it keeps itself current once it is there.
 
 Push a tag `v<version>`, where `<version>` is `app.version` in
 `electrobun.config.ts`, and `.github/workflows/release.yml` builds on
-four runners, because Hutch builds only for the machine it runs on:
+six runners, because Hutch builds only for the machine it runs on:
 
-| Platform    | Installer people download        | Signed by                           |
-| ----------- | -------------------------------- | ----------------------------------- |
-| macOS arm64 | `macos-arm64-<App>.dmg`          | Developer ID, notarized and stapled |
-| Windows x64 | `win-x64-<App>-Setup.zip`        | Azure Artifact Signing              |
-| Linux x64   | `linux-x64-<App>-Setup.tar.gz`   | nothing; see below                  |
-| Linux arm64 | `linux-arm64-<App>-Setup.tar.gz` | nothing; see below                  |
+| Platform      | Installer people download        | Signed by                           |
+| ------------- | -------------------------------- | ----------------------------------- |
+| macOS arm64   | `macos-arm64-<App>.dmg`          | Developer ID, notarized and stapled |
+| macOS x64     | `macos-x64-<App>.dmg`            | Developer ID, notarized and stapled |
+| Windows x64   | `win-x64-<App>-Setup.zip`        | Azure Artifact Signing              |
+| Windows arm64 | `win-arm64-<App>-Setup.zip`      | Azure Artifact Signing              |
+| Linux x64     | `linux-x64-<App>-Setup.tar.gz`   | nothing; see below                  |
+| Linux arm64   | `linux-arm64-<App>-Setup.tar.gz` | nothing; see below                  |
 
 Beside each installer are the files the updater reads:
 `stable-<os>-<arch>-update.json` (and its `-v2` twin), the whole
@@ -27,16 +29,14 @@ draft is the release: installed copies look at
 `/releases/latest/download`, which a draft is not, so nobody is offered
 it until a person has looked at it and pressed Publish.
 
-macOS needs 14 or later. There is no Intel Mac build: Electrobun makes
-one from 2.0.5, and this project pins 2.0.1. When `electrobun.version`
-moves, add the `macos-15-intel` runner the workflow's matrix names.
-There is no Windows arm64 build either: the Electrobun 2.0.1 npm
-bootstrap has no Hutch for `win32-arm64` and stops on the
-`windows-11-arm` runner. Windows 11 on Arm can run the x64 build
-under emulation, though that has not been tried.
+macOS needs 14 or later, on Apple silicon or Intel. The two Macs are
+separate builds with separate installers and update feeds, made on
+separate runners, because Hutch builds only for the machine it runs on;
+the same Developer ID certificate and App Store Connect key sign and
+notarize both.
 
 On a **private** repository, GitHub counts a macOS runner's minutes ten
-times over, so the Mac build is most of what a release costs. A Mac of
+times over, so the two Mac builds are most of what a release costs. A Mac of
 your own as a self-hosted runner avoids that; give its job a keychain
 of its own as the workflow does, and delete it afterwards, because that
 machine is not thrown away after the job.
@@ -56,7 +56,7 @@ canary.
 4. Open the draft release, install the build for your machine from it,
    and publish it.
 
-`workflow_dispatch` runs the build on all four runners with no tag and
+`workflow_dispatch` runs the build on all six runners with no tag and
 publishes nothing, which is how to try the pipeline before the first
 real release.
 
@@ -203,6 +203,10 @@ are the parts most likely to:
   `.app` (somewhere under `build/`) and that the Windows zip holds the
   executables to check.
 - That `build.win.signing` takes the field names it is given here.
+- That the x64 Artifact Signing library signs on the Windows arm64
+  runner, and that `nuget` is on that runner at all.
+- That the Hutch bootstrap runs on `windows-11-arm` and
+  `ubuntu-24.04-arm`.
 - That `release.baseUrl` accepts `/releases/latest/download` for the
   patch step on the first release, when there is no previous release
   to fetch.

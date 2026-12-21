@@ -109,8 +109,15 @@ const SHELL_BUDGET = 20_000;
  * it without asking whether it exists, so it is in the worker from the
  * start. The browser's answers to it are a module the page loads
  * after mount, and none of them is in the shell.
+ *
+ * Raised to 256 when a lift came to stay off the worker's canvas while
+ * it moves and on the frame it enters, its landing picture to wait a
+ * frame, and a property written an equal plain object to leave its node
+ * clean (2026-12-21), which took it from 254.8 to 255.1: each is read on
+ * every frame, and together they cut a tray's start in Mockz's Play from
+ * 90 to 98 ms after the click to 51 to 68 ms.
  */
-const WORKER_BUDGET = 255_000;
+const WORKER_BUDGET = 256_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed

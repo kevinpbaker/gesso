@@ -484,6 +484,7 @@ export class SurfaceHost {
       surface.pan.reset();
       surface.zoom.reset();
       surface.camera = limitCamera(command.camera, surface.box, surface.options);
+      surface.seq = command.seq;
       this.moved(surface);
     } else if (command.kind === 'drag' && this.lastDown !== null && this.pressed) {
       this.dragging = { surface, x: this.lastDown.x, y: this.lastDown.y };
@@ -898,6 +899,7 @@ export class SurfaceHost {
         },
         unreported: false,
         stillTimer: undefined,
+        seq: 0,
         pan: new PanResampler(),
         zoom: new PanResampler(),
         zoomAbout: { x: 0, y: 0 },

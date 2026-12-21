@@ -36,14 +36,14 @@ The screen is an ordinary component. It shows a count the main process holds, a 
 Electrobun 2.x does not come from a package manager. A launcher called **Hutch** downloads the runtime and SDK into `~/.hutch` (or `$HUTCH_HOME`) and puts a devkit into the project at `.hutch/devkit`, where `vite.config.ts` and `tsconfig.json` read `electrobun/main` and `electrobun/view`. The npm package `electrobun` only bootstraps the launcher:
 
 ```bash
-npx electrobun@2.0.1 --help
-# leaves the launcher at ~/.hutch/npm/electrobun/2.0.1/<platform>/bin/hutch
+npx electrobun@2.0.8 --help
+# leaves the launcher at ~/.hutch/npm/electrobun/2.0.8/<platform>/bin/hutch
 ```
 
 Two lines in `hutch.config.ts` exist because the first fresh scaffold needed them, and each is commented there:
 
 - **`packageManager: 'npm'`**: Hutch's own resolver reads a relative `file:` override against the package that asked, not the project, and fails on the vendored packages. npm resolves it from the project.
-- **`// @hutch cli=0.24.3`** on the first line pins the launcher. The newest one (0.26.0) failed the distributable build, because it expects a `cottontail-core` binary that the Cottontail release in Electrobun 2.0.1 does not ship.
+- **`// @hutch cli=0.31.0`** on the first line pins the launcher to the one Electrobun 2.0.8 pairs with. Without it `hutch run` takes the newest launcher, and under Electrobun 2.0.1 the newest one (0.26.0) failed the distributable build, because it expected a `cottontail-core` binary that release's Cottontail did not ship.
 
 ## Developing
 
@@ -81,7 +81,7 @@ A distributable lands in `build/stable-<platform>/<name>/`: a `launcher` binary 
 
 ## Shipping
 
-The scaffold's `RELEASING.md` and `.github/workflows/release.yml` take a tag `v<version>` to a draft GitHub Release with an installer for each of four platforms: a DMG for Apple silicon Macs, a setup zip for x64 Windows (which Windows on Arm can run emulated; Electrobun 2.0.1 cannot build for it natively), and a self-extracting installer for each kind of Linux machine. The macOS builds are signed with your Developer ID and notarized, and the Windows builds are signed through Azure Artifact Signing, when the repository's Actions secrets and variables carry those credentials. Without them the builds are unsigned and a tag refuses to publish them, unless the `ALLOW_UNSIGNED` variable names that system (`windows` or `macos`, or `1` for both).
+The scaffold's `RELEASING.md` and `.github/workflows/release.yml` take a tag `v<version>` to a draft GitHub Release with an installer for each of five platforms: a DMG for Apple silicon Macs, a setup zip for each kind of Windows machine, and a self-extracting installer for each kind of Linux machine. The macOS builds are signed with your Developer ID and notarized, and the Windows builds are signed through Azure Artifact Signing, when the repository's Actions secrets and variables carry those credentials. Without them the builds are unsigned and a tag refuses to publish them, unless the `ALLOW_UNSIGNED` variable names that system (`windows` or `macos`, or `1` for both).
 
 A released build keeps itself current with `keepUpToDate`:
 

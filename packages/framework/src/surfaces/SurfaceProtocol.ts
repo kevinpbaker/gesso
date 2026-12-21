@@ -122,7 +122,13 @@ export interface SurfaceCover {
 /** What the worker asks of the page. */
 export type SurfaceCommand =
   | ({ readonly kind: 'configure'; readonly id: string } & SurfaceOptions)
-  | { readonly kind: 'set'; readonly id: string; readonly camera: SurfaceCamera }
+  | {
+      readonly kind: 'set';
+      readonly id: string;
+      readonly camera: SurfaceCamera;
+      /** Counts this surface's sets, from 1; the page says the last it applied in each report (\`SurfaceCameraMessage.seq\`). */
+      readonly seq: number;
+    }
   /** Pan with the pointer that was last pressed, until it is let go. */
   | { readonly kind: 'drag'; readonly id: string };
 
@@ -137,4 +143,9 @@ export interface SurfaceCameraMessage {
   readonly id: string;
   readonly camera: SurfaceCamera;
   readonly moving: boolean;
+  /**
+   * The last \`set\` the page applied to the camera before this (its \`seq\`), 0 before any. A report older than the
+   * worker's last set says where a set it has since replaced put the camera: the worker drops it.
+   */
+  readonly seq: number;
 }
