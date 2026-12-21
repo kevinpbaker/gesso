@@ -96,7 +96,7 @@ async function drive(url: string, env: NodeJS.ProcessEnv): Promise<Map<string, u
   let said = '';
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-    said = (said + chunk).slice(-3000);
+    said = (said + chunk).slice(-20000);
     if (process.env['GESSO_DEBUG'] !== undefined) process.stderr.write(chunk);
   });
   await new Promise<void>(resolve => child.on('exit', () => resolve()));

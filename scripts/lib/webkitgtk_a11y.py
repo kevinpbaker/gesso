@@ -72,7 +72,23 @@ for index in range(desktop.get_child_count()):
 if not found:
     import sys
     names = [desktop.get_child_at_index(i).get_name() for i in range(desktop.get_child_count()) if desktop.get_child_at_index(i) is not None]
-    print('AT-SPI lists these applications and no probe buttons: ' + repr(names), file=sys.stderr)
+    tree = []
+    def outline(node, depth):
+        if depth > 12 or len(tree) > 60:
+            return
+        try:
+            tree.append('  ' * depth + node.get_role_name() + ':' + (node.get_name() or '') + ' (' + str(node.get_child_count()) + ')')
+            for i in range(node.get_child_count()):
+                child = node.get_child_at_index(i)
+                if child is not None:
+                    outline(child, depth + 1)
+        except Exception as error:
+            tree.append('  ' * depth + 'error: ' + str(error))
+    for i in range(desktop.get_child_count()):
+        app = desktop.get_child_at_index(i)
+        if app is not None:
+            outline(app, 0)
+    print('AT-SPI lists these applications and no probe buttons: ' + repr(names) + ' | ' + ' / '.join(tree), file=sys.stderr)
 print(json.dumps(found))
 """
 
@@ -134,7 +150,7 @@ def read_atspi(then):
             return True
         out, err = reader.communicate()
         if err.strip():
-            print("ATSPI " + err.strip()[-300:], file=sys.stderr, flush=True)
+            print("ATSPI " + err.strip()[:4000], file=sys.stderr, flush=True)
         then(json.loads(out) if reader.returncode == 0 and out.strip() else None)
         return False
 
