@@ -531,6 +531,190 @@ describe('pageScroll where the page cannot scroll it', () => {
   });
 });
 
+describe('pageScroll over what is painted under it', () => {
+  // The page cuts a surface's box out of the canvas and fills it with one colour, so a view drawn over a photo (a
+  // sign-in screen's scrolling card) showed the page's flat colour where the photo was (2026-12-21).
+  function scrollerIn(build: (view: ReturnType<typeof ScrollView>) => ReturnType<typeof Box>): UiNode {
+    let scroller: UiNode | null = null;
+    const view = ScrollView(
+      {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: percent(100),
+        height: percent(100),
+        pageScroll: true,
+        ref: (node: UiNode | null) => (scroller = node)
+      },
+      Box({ width: 800, height: 2000 })
+    );
+    drain(mountRuntime(build(view)));
+    return scroller!;
+  }
+
+  const photo = () =>
+    Box({
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: percent(100),
+      height: percent(100),
+      backgroundColor: '#3a6'
+    });
+
+  it('is not, over a box painted before it, which the page would cut away', () => {
+    const scroller = scrollerIn(view =>
+      Box(
+        {
+          width: 800,
+          height: 600,
+          position: 'relative',
+          backgroundColor: '#222'
+        },
+        photo(),
+        view
+      )
+    );
+    expect(surfaceIdOf(scroller)).toBeUndefined();
+  });
+
+  it('is not, over a box painted before the box that holds it', () => {
+    const scroller = scrollerIn(view =>
+      Box(
+        { width: 800, height: 600, position: 'relative' },
+        photo(),
+        Box({ position: 'absolute', top: 0, left: 0, width: 800, height: 600 }, view)
+      )
+    );
+    expect(surfaceIdOf(scroller)).toBeUndefined();
+  });
+
+  it('is not, over a box painted before a scroll box that has scrolled it there', () => {
+    let scroller: UiNode | null = null;
+    let outer: UiNode | null = null;
+    const offset = new BehaviorSubject(0);
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600, position: 'relative' },
+        Box({
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: 800,
+          height: 300,
+          backgroundColor: '#3a6'
+        }),
+        ScrollView(
+          {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: 800,
+            height: 600,
+            pageScroll: false,
+            scrollY: offset,
+            ref: (node: UiNode | null) => (outer = node)
+          },
+          Box({ width: 800, height: 600 }),
+          ScrollView(
+            {
+              width: 800,
+              height: 600,
+              pageScroll: true,
+              ref: (node: UiNode | null) => (scroller = node)
+            },
+            Box({ width: 800, height: 2000 })
+          )
+        )
+      )
+    );
+    drain(mounted);
+    expect(surfaceIdOf(scroller!)).toBeDefined();
+    offset.next(600);
+    drain(mounted);
+    expect(mounted.runtime['engine'].recordFor(outer!)!.scrollY).toBe(600);
+    expect(surfaceIdOf(scroller!)).toBeUndefined();
+  });
+
+  it('is, over a box painted after it, or beside it, which the page leaves alone', () => {
+    const after = scrollerIn(view =>
+      Box(
+        {
+          width: 800,
+          height: 600,
+          position: 'relative',
+          backgroundColor: '#222'
+        },
+        view,
+        photo()
+      )
+    );
+    expect(surfaceIdOf(after)).toBeDefined();
+    const beside = scrollerIn(view =>
+      Box(
+        { width: 1600, height: 600, position: 'relative' },
+        Box({
+          position: 'absolute',
+          top: 0,
+          left: 800,
+          width: 800,
+          height: 600,
+          backgroundColor: '#3a6'
+        }),
+        Box({ position: 'absolute', top: 0, left: 0, width: 800, height: 600 }, view)
+      )
+    );
+    expect(surfaceIdOf(beside)).toBeDefined();
+  });
+
+  it('is, over a box hidden behind an opaque background of its own, which the page fills with that', () => {
+    let scroller: UiNode | null = null;
+    drain(
+      mountRuntime(
+        Box(
+          { width: 800, height: 600, position: 'relative' },
+          photo(),
+          ScrollView(
+            {
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: 800,
+              height: 600,
+              backgroundColor: '#fff',
+              pageScroll: true,
+              ref: (node: UiNode | null) => (scroller = node)
+            },
+            Box({ width: 800, height: 2000 })
+          )
+        )
+      )
+    );
+    expect(surfaceIdOf(scroller!)).toBeDefined();
+  });
+
+  it('is, over a box behind an opaque background between them, which hides that box anyway', () => {
+    const scroller = scrollerIn(view =>
+      Box(
+        { width: 800, height: 600, position: 'relative' },
+        photo(),
+        Box(
+          {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: 800,
+            height: 600,
+            backgroundColor: '#fff'
+          },
+          view
+        )
+      )
+    );
+    expect(surfaceIdOf(scroller)).toBeDefined();
+  });
+});
+
 describe('pageScroll when what is in it changes', () => {
   /**
    * A pageScroll view whose rows gain a scroll box with room to scroll, and
