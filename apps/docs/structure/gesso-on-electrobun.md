@@ -4,7 +4,7 @@ description: 'Get a Gesso application from scaffold to native window on Electrob
 
 # Gesso on Electrobun
 
-This page takes a desktop project from nothing to a native window and a build you can ship. [Desktop windows](/structure/desktop-windows) explains the arrangement it creates: the application layer in Electrobun's main process, and a webview per window running the same render worker as on the web. What follows comes from a fresh scaffold opened on Linux (WebKitGTK) on 2026-09-16, from Gesso apps that have run on an Apple-silicon Mac (WKWebView) since 2026-11-09, and from `pnpm check:desktop` opening the scaffold on GitHub's macOS (Apple silicon) and Windows runners since 2026-12-21.
+This page takes a desktop project from nothing to a native window and a build you can ship. [Desktop windows](/structure/desktop-windows) explains the arrangement it creates: the application layer in Electrobun's main process, and a webview per window running the same render worker as on the web. What follows comes from a fresh scaffold opened on Linux (WebKitGTK) on 2026-09-16, from Gesso apps that have run on an Apple-silicon Mac (WKWebView) since 2026-11-09, and from `pnpm check:desktop` opening the scaffold on GitHub's macOS (Apple silicon), Windows and Ubuntu runners since 2026-12-21.
 
 ## Scaffolding
 
@@ -111,7 +111,7 @@ Electrobun's window is WebKitGTK on Linux, WKWebView on macOS and WebView2 (Chro
 | The desktop's own light or dark is followed (`systemColorScheme`) | read from the portal; not run in a window | not run                                        | not run                                      |
 | WebGPU                                                            | no `navigator.gpu`; Canvas2D is used      | `navigator.gpu` is there; not tried            | `navigator.gpu` is there; not tried          |
 
-The Linux column is a person's machine. The macOS and Windows columns are `pnpm check:desktop` on CI runners, whose presses are pointer events dispatched from inside the page (see below), plus, for the resize on macOS, apps in daily use. On Windows the two windows drew identical pictures, which is the shared state shown; on macOS they differed, which the check reports and does not judge.
+The Linux column is a person's machine, and every row of it that `pnpm check:desktop` checks has since passed on CI too: an Ubuntu 26.04 runner with WebKitGTK 2.52.6, in a window on Xvfb with no GPU. The macOS and Windows columns are `pnpm check:desktop` on CI runners, whose presses are pointer events dispatched from inside the page (see below), plus, for the resize on macOS, apps in daily use. On Linux and Windows the two windows drew identical pictures, which is the shared state shown; on macOS they differed, which the check reports and does not judge. The Linux runner's webview reported `prefers-color-scheme: light` and no `navigator.gpu`.
 
 ### What macOS adds
 
@@ -146,7 +146,7 @@ A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [
 
 `pnpm check:scaffold:electrobun` scaffolds the template into a temporary directory, runs `hutch install` and `hutch run typecheck`, builds the development bundle and reads it, and builds the distributable. It asserts what the template has to keep: the worker written where Vite can see it, the SDK alias, the two JSX lines, the Hutch pin and the npm selection. It needs Hutch (from `HUTCH`, the path, or the bootstrap's cache) and downloads nothing itself. It cannot open a window; nothing headless can.
 
-`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark`, to the opposite of the current appearance, repainting both. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize. CI runs it on a macOS and a Windows runner, and the WKWebView and WebView2 columns above come from it.
+`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark`, to the opposite of the current appearance, repainting both. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize. CI runs it on macOS (Apple silicon and Intel), Windows and Ubuntu runners, the last in a window on Xvfb with `WEBKIT_DISABLE_DMABUF_RENDERER=1`, because a machine with no GPU has no GBM device for WebKitGTK's DMA-BUF renderer. The WKWebView and WebView2 columns above come from it, and it checks the Linux column on every change.
 
 ## Next
 
