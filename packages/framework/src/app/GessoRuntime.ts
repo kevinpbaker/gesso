@@ -5317,6 +5317,10 @@ export class GessoRuntime {
       this.animations.beginStarted(this.frameTime ?? started);
       this.motionLifts.sync(root, this.animations, this.engine, time => time + timeOrigin(), started);
     }
+    // Before the frame is drawn, which draws each pageScroll view where this says it lives now: after, a view
+    // that stopped being a surface was reported gone with a frame that still left its box to the page, and the page
+    // showed the stage under it until the next frame drew the view here (and the other way round on opening).
+    this.scrollSurfaces.sync(this.engine, this.dispatcher.wheelListeners());
     const moved = this.engine.takeMoves();
     const changes: RenderChanges = {
       frame: withPending(frame, this.graph.getDirtyNodes()),
@@ -5335,7 +5339,6 @@ export class GessoRuntime {
           changes
         })
     );
-    this.scrollSurfaces.sync(this.engine, this.dispatcher.wheelListeners());
     this.updateHolds(frame, laidOut, moved);
     this.updatePictures(frame);
     this.sendSurfaces(true);

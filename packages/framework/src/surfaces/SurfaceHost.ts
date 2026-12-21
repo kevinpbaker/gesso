@@ -67,6 +67,12 @@ export class SurfaceHost {
   private readonly uploads = new SurfaceUploads();
   private program: Programs | null = null;
   private frame = 0;
+  /** Pictures of the worker's frames waiting for the draw that shows their changes (\`present\`), oldest first. */
+  private readonly pictures: (() => void)[] = [];
+  /** When the oldest of \`pictures\` began to wait. */
+  private picturesSince = 0;
+  /** Whether what \`pictures\` waits on opened a surface: they wait until its changes are all up. */
+  private opening = false;
   private lastDown: { x: number; y: number } | null = null;
   /**
    * Whether the press of `lastDown` is still held. The worker's `drag`
@@ -186,7 +192,13 @@ export class SurfaceHost {
     };
   }
 
-  apply(update: SurfaceShellUpdate): void {
+  /**
+   * Takes what the worker sent with a frame, drawn on the next animation
+   * frame; whether it opened a surface, a box this did not show (see
+   * \`present\`).
+   */
+  apply(update: SurfaceShellUpdate): boolean {
+    let opened = false;
     if (update.covers !== undefined) {
       this.covers = update.covers;
     }
@@ -199,6 +211,7 @@ export class SurfaceHost {
     }
     for (const box of update.surfaces) {
       const surface = this.surfaceFor(box.id);
+      opened ||= surface.box === null;
       surface.box = box;
       // A box made smaller (a window made shorter) can leave a bounded content's end inside it.
       this.relimit(surface);
@@ -222,6 +235,58 @@ export class SurfaceHost {
     this.liftCanvas.apply(update.lifts, update.liftsGone, update.liftOrder);
     this.uploads.endUpdate();
     this.requestDraw();
+    return opened;
+  }
+
+  /**
+   * Shows the picture of the worker's frame whose changes \`apply\` took:
+   * at once, as they draw on the next refresh too, but after a frame whose
+   * changes opened a surface (\`opened\`) only from the draw that has that
+   * surface's changes up, and every later one behind it, in order. The
+   * worker leaves the box of a surface clear on its own picture from the
+   * frame it opens it, and the tiles that fill it in go up on this
+   * thread's animation frame: shown before them, the picture showed the
+   * page under the box, as Play's stage when a step came back to a screen
+   * the page scrolls. At most \`PICTURE_HOLD_MS\`; at once on a hidden
+   * page, which has no animation frames, and with no WebGL to draw them.
+   */
+  present(show: () => void, opened: boolean): void {
+    if (!opened && this.pictures.length === 0) {
+      show();
+      return;
+    }
+    const gl = this.gl;
+    if (document.visibilityState === 'hidden' || gl === null || gl.isContextLost()) {
+      this.showPictures(true);
+      show();
+      return;
+    }
+    if (this.pictures.length === 0) {
+      this.picturesSince = performance.now();
+    }
+    this.pictures.push(show);
+    this.opening ||= opened;
+    this.requestDraw();
+  }
+
+  /**
+   * Shows the pictures waiting (\`present\`), after a draw: once the surface
+   * they opened has nothing left to upload, or they have waited
+   * \`PICTURE_HOLD_MS\`, or at once (\`now\`). In the same task as the draw,
+   * so both are on the next refresh.
+   */
+  private showPictures(now = false): void {
+    if (this.pictures.length === 0) {
+      return;
+    }
+    if (!now && this.opening && this.uploads.pending && performance.now() - this.picturesSince < PICTURE_HOLD_MS) {
+      // \`draw\` asked for the next frame already, for what is left to upload.
+      return;
+    }
+    this.opening = false;
+    for (const show of this.pictures.splice(0)) {
+      show();
+    }
   }
 
   /** A pointer move went to the worker, numbered `seq`: the worker reports drawing after it. */
@@ -471,6 +536,8 @@ export class SurfaceHost {
   dispose(): void {
     this.detach();
     cancelAnimationFrame(this.frame);
+    // Each closes its picture, the app being gone, and answers the worker.
+    this.showPictures(true);
     pageTimers.clear(this.hoverTimer);
     for (const surface of this.surfaces.values()) {
       pageTimers.clear(surface.stillTimer);
@@ -982,7 +1049,13 @@ export class SurfaceHost {
   }
 
   /** Draws the surfaces as they stand at \`wall\` (the wall clock), the lifts in them where their motion has them then. */
+  /** Draws the surfaces, then shows the worker's pictures that waited for them (\`present\`). */
   private draw(wall: number = performance.timeOrigin + performance.now()): void {
+    this.drawSurfaces(wall);
+    this.showPictures();
+  }
+
+  private drawSurfaces(wall: number): void {
     this.report();
     this.drain();
     this.liftCanvas.surfacesMoved(wall);
@@ -1560,6 +1633,13 @@ const WHEEL_ZOOM_STEP = Math.LN2 / 2;
 
 /** Milliseconds of texture uploads a frame takes on, past the first. */
 const UPLOAD_BUDGET_MS = 3;
+
+/**
+ * The longest a picture of the worker's frame waits for a surface it
+ * opened to have its changes up (\`SurfaceHost.present\`): a layer that
+ * comes in bands can take several frames, and the frames behind wait too.
+ */
+const PICTURE_HOLD_MS = 250;
 
 /**
  * How far a layer is shrunk, its texture's pixels over the device pixels

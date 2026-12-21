@@ -1895,19 +1895,32 @@ export class WorkerApp {
   /**
    * Shows a frame the worker sent with the changes to the surfaces up to
    * it: those first, then its picture, in this task, so both are on the
-   * next refresh. Behind a surface host still loading, both wait for it.
+   * next refresh; a picture whose changes opened a surface waits for the
+   * draw that puts its tiles up (\`SurfaceHost.present\`). Behind a surface
+   * host still loading, both wait for it.
    */
   private showFrame(bitmap: ImageBitmap, surfaces: readonly SurfaceShellUpdate[]): void {
+    let opened = false;
     for (const update of surfaces) {
-      this.withSurfaces(host => host.apply(update));
+      this.withSurfaces(host => {
+        opened = host.apply(update) || opened;
+      });
     }
-    const show = (): void => {
+    const transfer = (): void => {
       if (this.frames === null || this.disposed) {
         bitmap.close();
       } else {
         this.frames.transferFromImageBitmap(bitmap);
       }
       this.post({ type: 'frameShown' });
+    };
+    // After the changes, behind a host still loading too: \`opened\` is known by then.
+    const show = (): void => {
+      if (this.surfaceHost === null) {
+        transfer();
+      } else {
+        this.surfaceHost.present(transfer, opened);
+      }
     };
     if (this.surfaceHost === null && this.heldSurfaces !== null) {
       this.heldSurfaces.push(show);

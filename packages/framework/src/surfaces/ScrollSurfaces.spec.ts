@@ -1,5 +1,5 @@
 import { BehaviorSubject, map } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   Box,
@@ -297,6 +297,70 @@ describe('pageScroll where the page cannot scroll it', () => {
       maxScale: 1,
       bounds: { width: 800, height: 600 }
     });
+  });
+});
+
+describe('pageScroll when what is in it changes', () => {
+  /**
+   * A pageScroll view whose rows gain a scroll box with room to scroll, and
+   * lose it, and whether it was a surface as each frame drew it.
+   */
+  function changing() {
+    const withBox = new BehaviorSubject(false);
+    let scroller: UiNode | null = null;
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600 },
+        ScrollView(
+          { width: 800, height: 600, pageScroll: true, ref: (node: UiNode | null) => (scroller = node) },
+          Column(
+            { width: 800 },
+            ...Array.from({ length: 20 }, () => Box({ width: 800, height: 100 })),
+            withBox.pipe(
+              map(on =>
+                on
+                  ? [
+                      ScrollView(
+                        { direction: 'horizontal', width: 800, height: 100 },
+                        Box({ width: 3000, height: 100 })
+                      )
+                    ]
+                  : []
+              )
+            )
+          )
+        )
+      )
+    );
+    drain(mounted);
+    const drawnAs: boolean[] = [];
+    const renderer = mounted.runtime['renderer'];
+    const render = renderer.render.bind(renderer);
+    vi.spyOn(renderer, 'render').mockImplementation((...args: Parameters<typeof render>) => {
+      drawnAs.push(surfaceIdOf(scroller!) !== undefined);
+      return render(...args);
+    });
+    return {
+      put: (on: boolean) => {
+        drawnAs.length = 0;
+        withBox.next(on);
+        drain(mounted);
+        return drawnAs;
+      }
+    };
+  }
+
+  // Decided after the frame was drawn, the frame that brought the scroll box in left the view's box to the page, and
+  // the page dropped the view with it: the page showed what was under the view until the next frame drew it.
+  it('draws the frame that brings a scroll box in with the view drawn here', () => {
+    const view = changing();
+    expect(view.put(true)[0]).toBe(false);
+  });
+
+  it('draws the frame that takes it out with the view left to the page', () => {
+    const view = changing();
+    view.put(true);
+    expect(view.put(false)[0]).toBe(true);
   });
 });
 

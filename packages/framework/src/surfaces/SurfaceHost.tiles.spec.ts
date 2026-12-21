@@ -365,3 +365,143 @@ describe('SurfaceHost tiles', () => {
     expect(draw()[5 * 64 + 5]).toEqual(['under', 'first', 'second']);
   });
 });
+
+describe('SurfaceHost pictures of the worker', () => {
+  let host: SurfaceHost;
+  let drawn: () => string[][];
+  let frame: (() => void) | null;
+  let visibility: string;
+
+  beforeEach(() => {
+    const fake = fakeGl(64);
+    drawn = fake.drawn;
+    frame = null;
+    visibility = 'visible';
+    vi.stubGlobal('document', {
+      createElement: () => new FakeElement(fake.gl),
+      get visibilityState() {
+        return visibility;
+      }
+    });
+    vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
+    vi.stubGlobal('window', { devicePixelRatio: 1, addEventListener: () => {}, removeEventListener: () => {} });
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => {
+      frame = run;
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    host = new SurfaceHost(
+      new FakeElement() as unknown as HTMLElement,
+      new FakeElement() as unknown as HTMLCanvasElement,
+      () => {}
+    );
+  });
+
+  afterEach(() => {
+    host.dispose();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function draw(): string[][] {
+    const run = frame;
+    frame = null;
+    run?.();
+    return drawn();
+  }
+
+  /** The worker's frame that opens surface \`s\`, the stage of a step a page scrolls: its box and its tiles. */
+  const opening = {
+    surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: '#000000' }],
+    layers: [tile(1, 0, 0, 32, 'screen'), tile(2, 32, 0, 32, 'screen')],
+    drops: []
+  };
+
+  it('shows the picture of a frame that opens a surface with the draw that puts its tiles up, not before', () => {
+    const shown: string[][][] = [];
+    expect(host.apply(opening)).toBe(true);
+    // The worker's picture leaves the box clear for the page: shown now, the box showed its background.
+    host.present(() => shown.push(drawn()), true);
+    expect(shown).toEqual([]);
+    draw();
+    expect(shown).toHaveLength(1);
+    expect(shown[0]![5 * 64 + 5]).toEqual(['screen']);
+  });
+
+  it('shows a frame that opens nothing at once, but behind one that waits, in order', () => {
+    const shown: string[] = [];
+    host.apply(opening);
+    host.present(() => shown.push('opening'), true);
+    expect(host.apply({ surfaces: [], layers: [tile(3, 0, 32, 32, 'more')], drops: [] })).toBe(false);
+    host.present(() => shown.push('after'), false);
+    expect(shown).toEqual([]);
+    draw();
+    expect(shown).toEqual(['opening', 'after']);
+    host.present(() => shown.push('later'), false);
+    expect(shown).toEqual(['opening', 'after', 'later']);
+  });
+
+  it('opens no surface again with a box it shows already, moved', () => {
+    host.apply(opening);
+    draw();
+    expect(host.apply({ ...opening, surfaces: [{ ...opening.surfaces[0]!, x: 4 }], layers: [] })).toBe(false);
+  });
+
+  it('waits for the layers of the surface it opened still to upload, and no longer than a while', () => {
+    let now = 0;
+    // Every upload over the frame's budget: one tile update and one layer a frame.
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 5));
+    const shown: number[] = [];
+    host.apply({
+      ...opening,
+      layers: [
+        ...opening.layers,
+        { id: 3, surface: 's', x: 0, y: 32, width: 64, height: 16, bitmap: bitmap('a') },
+        { id: 4, surface: 's', x: 0, y: 48, width: 64, height: 16, bitmap: bitmap('b') }
+      ]
+    });
+    host.present(() => shown.push(now), true);
+    draw();
+    expect(shown).toEqual([]);
+    draw();
+    expect(shown).toHaveLength(1);
+    // A surface whose layers keep coming: its pictures are shown after a while all the same.
+    host.apply({
+      surfaces: [{ id: 't', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: Array.from({ length: 200 }, (_, at) => ({
+        id: 10 + at,
+        surface: 't',
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 8,
+        bitmap: bitmap('c')
+      })),
+      drops: []
+    });
+    host.present(() => shown.push(now), true);
+    let frames = 0;
+    for (; frames < 200 && shown.length === 1; frames++) {
+      draw();
+    }
+    expect(shown).toHaveLength(2);
+    // Long before the last of its 200 layers, one a frame, is up.
+    expect(frames).toBeLessThan(100);
+  });
+
+  it('shows a picture at once on a hidden page, which draws nothing', () => {
+    const shown: string[] = [];
+    visibility = 'hidden';
+    host.apply(opening);
+    host.present(() => shown.push('opening'), true);
+    expect(shown).toEqual(['opening']);
+  });
+
+  it('answers each picture still waiting when it goes', () => {
+    const shown: string[] = [];
+    host.apply(opening);
+    host.present(() => shown.push('opening'), true);
+    host.dispose();
+    expect(shown).toEqual(['opening']);
+  });
+});
