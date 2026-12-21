@@ -48,21 +48,6 @@ interface SystemColorSchemeOptions {
   };
 }
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
-interface ScreenAgentOptions {
-  readonly windowChannels?: boolean;
-  readonly confirm?: (request: AgentConfirmation) => AgentConfirmResult;
-}
-interface ScreenAgent {
-  readonly surface: AgentSurfaceLike;
-  attach(send: (message: ScreenAgentMessage) => void, options?: ScreenAttachOptions): {
-    receive(message: ScreenAgentMessage): void;
-    detach(): void;
-  };
-}
-interface ScreenAttachOptions {
-  readonly onAsking?: AgentOnAsking;
-}
-declare function createScreenAgent(options?: ScreenAgentOptions): ScreenAgent;
 type DesktopServe = (options: {
   hostname: string;
   port: number;
@@ -98,6 +83,75 @@ type ShowMessageBox = (options: {
   response: number;
 }>;
 declare function messageBoxConfirm(showMessageBox: ShowMessageBox): (request: AgentConfirmation) => Promise<boolean>;
+interface DesktopUpdater {
+  getLocalInfo(): Promise<{
+    version: string;
+    channel: string;
+    baseUrl?: string;
+  }>;
+  checkForUpdate(): Promise<{
+    updateAvailable: boolean;
+    version?: string;
+    error?: string;
+  }>;
+  downloadUpdate(): Promise<unknown>;
+  updateInfo(): {
+    version?: string;
+    updateReady?: boolean;
+    error?: string;
+  };
+  applyUpdate(): Promise<unknown>;
+}
+type UpdateOutcome =
+'disabled' |
+'current' |
+'declined' |
+'refused' |
+'applying' |
+'failed' |
+'busy';
+interface AvailableUpdate {
+  current: string;
+  next: string;
+  channel: string;
+}
+interface KeepUpToDateOptions {
+  ask: (update: AvailableUpdate) => Promise<boolean>;
+  verify?: (update: AvailableUpdate) => Promise<boolean>;
+  firstAfter?: number;
+  every?: number;
+  onError?: (error: unknown) => void;
+  timers?: {
+    set: (run: () => void, ms: number) => unknown;
+    clear: (handle: unknown) => void;
+  };
+}
+interface UpdateKeeper {
+  checkNow(): Promise<UpdateOutcome>;
+  stop(): void;
+}
+declare function keepUpToDate(updater: DesktopUpdater, options: KeepUpToDateOptions): UpdateKeeper;
+declare function messageBoxRestart(showMessageBox: ShowMessageBox, appName: string): (update: AvailableUpdate) => Promise<boolean>;
+declare function signingTeam(codesignDetails: string): string | null;
+declare function macSignedBySameTeam(runningTeam: string | null, update: {
+  readonly valid: boolean;
+  readonly team: string | null;
+}): boolean;
+interface ScreenAgentOptions {
+  readonly windowChannels?: boolean;
+  readonly confirm?: (request: AgentConfirmation) => AgentConfirmResult;
+}
+interface ScreenAgent {
+  readonly surface: AgentSurfaceLike;
+  attach(send: (message: ScreenAgentMessage) => void, options?: ScreenAttachOptions): {
+    receive(message: ScreenAgentMessage): void;
+    detach(): void;
+  };
+}
+interface ScreenAttachOptions {
+  readonly onAsking?: AgentOnAsking;
+}
+declare function createScreenAgent(options?: ScreenAgentOptions): ScreenAgent;
 interface DesktopWindowTransport {
   send: (frame: GessoFrame) => void;
   close: () => void;
@@ -162,22 +216,31 @@ export {
   DesktopWindowTransport,
   drawAtDisplayRate,
   keepRunningWhenCovered,
+  keepUpToDate,
+  macSignedBySameTeam,
   MenuItem,
   messageBoxConfirm,
+  messageBoxRestart,
   readSystemColorScheme,
   serveDesktopAgent,
   showAppearance,
+  signingTeam,
   standardMenu,
   systemColorScheme,
+  type AvailableUpdate,
   type BunFfi,
   type DesktopAgent,
   type DesktopAgentOptions,
   type DesktopServe,
+  type DesktopUpdater,
+  type KeepUpToDateOptions,
   type ScreenAgent,
   type ScreenAgentOptions,
   type ScreenAttachOptions,
   type ShowMessageBox,
   type SystemColorSchemeOptions,
+  type UpdateKeeper,
+  type UpdateOutcome,
   windowsChannel,
   withWindowRoute
 };
