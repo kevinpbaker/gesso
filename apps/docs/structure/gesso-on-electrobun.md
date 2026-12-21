@@ -81,7 +81,7 @@ A distributable lands in `build/stable-<platform>/<name>/`: a `launcher` binary 
 
 ## Shipping
 
-The scaffold's `RELEASING.md` and `.github/workflows/release.yml` take a tag `v<version>` to a draft GitHub Release with an installer for each of six platforms: a DMG for each Mac, a setup zip for each kind of Windows machine, and a self-extracting installer for each kind of Linux machine. The macOS builds are signed with your Developer ID and notarized, and the Windows builds are signed through Azure Artifact Signing, when the repository's Actions secrets and variables carry those credentials. Without them the builds are unsigned and a tag refuses to publish them.
+The scaffold's `RELEASING.md` and `.github/workflows/release.yml` take a tag `v<version>` to a draft GitHub Release with an installer for each of five platforms: a DMG for Apple silicon Macs, a setup zip for each kind of Windows machine, and a self-extracting installer for each kind of Linux machine. The macOS builds are signed with your Developer ID and notarized, and the Windows builds are signed through Azure Artifact Signing, when the repository's Actions secrets and variables carry those credentials. Without them the builds are unsigned and a tag refuses to publish them.
 
 A released build keeps itself current with `keepUpToDate`:
 
@@ -92,7 +92,7 @@ import { keepUpToDate, messageBoxRestart } from 'gesso-electrobun/desktop';
 keepUpToDate(Updater, { ask: messageBoxRestart(Utils.showMessageBox, 'Juniper Stock') });
 ```
 
-Shortly after launch and every six hours, it asks the release host for something newer on the build's channel, downloads it in the background, and then asks the person whether to restart into it, with Later as the default. A development build, or one made without a release url, never looks. The workflow has not yet made a real release, and `RELEASING.md` lists what is still a guess.
+Shortly after launch and every six hours, it asks the release host for something newer on the build's channel, downloads it in the background, and then asks the person whether to restart into it, with Later as the default. Pass `verify` to refuse a download before anyone is asked; the template uses it on a Mac to refuse an update not signed by the build's own Apple team. A development build, or one made without a release url, never looks. The workflow has not yet made a real release, and `RELEASING.md` lists what is still a guess.
 
 ## What works on which engine
 

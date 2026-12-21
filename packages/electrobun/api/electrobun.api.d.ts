@@ -94,6 +94,7 @@ type UpdateOutcome =
 'disabled' |
 'current' |
 'declined' |
+'refused' |
 'applying' |
 'failed' |
 'busy';
@@ -104,6 +105,7 @@ interface AvailableUpdate {
 }
 interface KeepUpToDateOptions {
   ask: (update: AvailableUpdate) => Promise<boolean>;
+  verify?: (update: AvailableUpdate) => Promise<boolean>;
   firstAfter?: number;
   every?: number;
   onError?: (error: unknown) => void;
@@ -118,6 +120,11 @@ interface UpdateKeeper {
 }
 declare function keepUpToDate(updater: DesktopUpdater, options: KeepUpToDateOptions): UpdateKeeper;
 declare function messageBoxRestart(showMessageBox: ShowMessageBox, appName: string): (update: AvailableUpdate) => Promise<boolean>;
+declare function signingTeam(codesignDetails: string): string | null;
+declare function macSignedBySameTeam(runningTeam: string | null, update: {
+  readonly valid: boolean;
+  readonly team: string | null;
+}): boolean;
 interface ScreenAgentOptions {
   readonly windowChannels?: boolean;
   readonly confirm?: (request: AgentConfirmation) => AgentConfirmResult;
@@ -198,11 +205,13 @@ export {
   drawAtDisplayRate,
   keepRunningWhenCovered,
   keepUpToDate,
+  macSignedBySameTeam,
   MenuItem,
   messageBoxConfirm,
   messageBoxRestart,
   serveDesktopAgent,
   showAppearance,
+  signingTeam,
   standardMenu,
   type AvailableUpdate,
   type BunFfi,

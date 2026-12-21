@@ -7,12 +7,11 @@ machines, and how it keeps itself current once it is there.
 
 Push a tag `v<version>`, where `<version>` is `app.version` in
 `electrobun.config.ts`, and `.github/workflows/release.yml` builds on
-six runners, because Hutch builds only for the machine it runs on:
+five runners, because Hutch builds only for the machine it runs on:
 
 | Platform      | Installer people download        | Signed by                           |
 | ------------- | -------------------------------- | ----------------------------------- |
 | macOS arm64   | `macos-arm64-<App>.dmg`          | Developer ID, notarized and stapled |
-| macOS x64     | `macos-x64-<App>.dmg`            | Developer ID, notarized and stapled |
 | Windows x64   | `win-x64-<App>-Setup.zip`        | Azure Artifact Signing              |
 | Windows arm64 | `win-arm64-<App>-Setup.zip`      | Azure Artifact Signing              |
 | Linux x64     | `linux-x64-<App>-Setup.tar.gz`   | nothing; see below                  |
@@ -29,7 +28,15 @@ draft is the release: installed copies look at
 `/releases/latest/download`, which a draft is not, so nobody is offered
 it until a person has looked at it and pressed Publish.
 
-macOS needs 14 or later on both architectures.
+macOS needs 14 or later. There is no Intel Mac build: Electrobun makes
+one from 2.0.5, and this project pins 2.0.1. When `electrobun.version`
+moves, add the `macos-15-intel` runner the workflow's matrix names.
+
+On a **private** repository, GitHub counts a macOS runner's minutes ten
+times over, so the Mac build is most of what a release costs. A Mac of
+your own as a self-hosted runner avoids that; give its job a keychain
+of its own as the workflow does, and delete it afterwards, because that
+machine is not thrown away after the job.
 
 A version with `-canary` in it (`1.2.0-canary.1`, tagged
 `v1.2.0-canary.1`) builds the canary channel instead, as a prerelease.
@@ -46,7 +53,7 @@ canary.
 4. Open the draft release, install the build for your machine from it,
    and publish it.
 
-`workflow_dispatch` runs the build on all six runners with no tag and
+`workflow_dispatch` runs the build on all five runners with no tag and
 publishes nothing, which is how to try the pipeline before the first
 real release.
 
@@ -58,6 +65,13 @@ release host whether this channel has something newer, downloads it in
 the background (the patch when there is one, the whole archive when
 there is not), and then asks the person, with the operating system's
 own dialog, whether to restart into it. Later is the default answer.
+
+On a Mac, a build signed with a Developer ID first checks the
+downloaded application with `codesign` and refuses it unless it is
+intact and signed by the same Apple team (`src/main/updates.ts`).
+Electrobun checks that a download is whole, not who signed it, so
+without this whoever could write to the release host could replace
+your application with one signed by someone else.
 `hutch run dev` and any build made without `RELEASE_BASE_URL` never
 look.
 
@@ -163,9 +177,15 @@ gh attestation verify linux-x64-<App>-Setup.tar.gz --repo <owner>/<repo>
 ## Not checked yet
 
 This file and the workflow were written from Electrobun's
-documentation and have not yet made a release. Expect the first run
-to need a fix or two; these are the parts most likely to:
+documentation and from what Mockz, a Gesso application on the same
+Electrobun, ran into shipping its own installers (the ustar format on
+Linux, Windows' own `tar`, the Mac team check). This template has not
+yet made a release. Expect the first run to need a fix or two; these
+are the parts most likely to:
 
+- That a Cottontail main process has `Bun.spawnSync`, and that its
+  `process.execPath` is inside the `.app`, which the Mac team check
+  needs. Mockz's main process is Bun, not Cottontail.
 - That Hutch reads `process.env` while it loads `electrobun.config.ts`.
   If it does not, signing and the release url stay off. The workflow
   checks the built application's signature on macOS and Windows after

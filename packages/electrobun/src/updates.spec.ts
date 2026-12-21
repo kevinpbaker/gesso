@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ShowMessageBox } from './agent';
-import { keepUpToDate, messageBoxRestart, type DesktopUpdater, type KeepUpToDateOptions } from './updates';
+import {
+  keepUpToDate,
+  macSignedBySameTeam,
+  messageBoxRestart,
+  signingTeam,
+  type DesktopUpdater,
+  type KeepUpToDateOptions
+} from './updates';
 
 /** Electrobun's Updater, faked: one release newer than this build waits on the channel unless told otherwise. */
 function fakeUpdater(
@@ -104,6 +111,46 @@ describe('keepUpToDate', () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses a release verify turns down, without asking, and does not fetch it again', async () => {
+    const { updater, calls } = fakeUpdater();
+    const ask = vi.fn(async () => true);
+    const verify = vi.fn(async () => false);
+    const keeper = keepUpToDate(updater, { ask, verify, timers: manualTimers().timers });
+    expect(await keeper.checkNow()).toBe('refused');
+    expect(verify).toHaveBeenCalledWith({ current: '1.0.0', next: '1.1.0', channel: 'stable' });
+    calls.length = 0;
+    expect(await keeper.checkNow()).toBe('refused');
+    expect(calls).toEqual(['local', 'check']);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('counts a verify that throws as a refusal, and says why', async () => {
+    const { updater, calls } = fakeUpdater();
+    const errors: unknown[] = [];
+    const keeper = keepUpToDate(updater, {
+      ask: async () => true,
+      verify: async () => {
+        throw new Error('codesign missing');
+      },
+      onError: e => errors.push(e),
+      timers: manualTimers().timers
+    });
+    expect(await keeper.checkNow()).toBe('refused');
+    expect(calls).not.toContain('apply');
+    expect(String(errors[0])).toContain('codesign missing');
+  });
+
+  it('asks once verify accepts', async () => {
+    const { updater, calls } = fakeUpdater();
+    const keeper = keepUpToDate(updater, {
+      ask: async () => true,
+      verify: async () => true,
+      timers: manualTimers().timers
+    });
+    expect(await keeper.checkNow()).toBe('applying');
+    expect(calls).toContain('apply');
+  });
+
   it('reports a failure to onError and comes back failed, without throwing', async () => {
     const errors: unknown[] = [];
     for (const build of [{ checkError: 'offline' }, { ready: false }]) {
@@ -169,5 +216,21 @@ describe('messageBoxRestart', () => {
     expect(shown[0]).toMatchObject({ buttons: ['Later', 'Restart now'], defaultId: 0, cancelId: 0 });
     expect(shown[0]!.message).toContain('1.1.0');
     expect(shown[0]!.message).toContain('1.0.0');
+  });
+});
+
+describe('a Mac update signed by the same team', () => {
+  it('reads the team from codesign -dv, and none from an unsigned or ad hoc app', () => {
+    expect(signingTeam('Executable=/A.app\nTeamIdentifier=ABCDE12345\nSealed Resources version=2')).toBe('ABCDE12345');
+    expect(signingTeam('Signature=adhoc\nTeamIdentifier=not set')).toBeNull();
+    expect(signingTeam('code object is not signed at all')).toBeNull();
+  });
+
+  it('holds a signed app to its own team, and lets an unsigned one take what it is given', () => {
+    expect(macSignedBySameTeam('T1', { valid: true, team: 'T1' })).toBe(true);
+    expect(macSignedBySameTeam('T1', { valid: true, team: 'T2' })).toBe(false);
+    expect(macSignedBySameTeam('T1', { valid: false, team: 'T1' })).toBe(false);
+    expect(macSignedBySameTeam('T1', { valid: true, team: null })).toBe(false);
+    expect(macSignedBySameTeam(null, { valid: false, team: null })).toBe(true);
   });
 });

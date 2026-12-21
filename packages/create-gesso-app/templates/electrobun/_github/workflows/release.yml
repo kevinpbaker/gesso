@@ -1,7 +1,7 @@
 # Builds, signs and publishes the application for every desktop it runs on.
 #
 # Push a tag `v<version>`, where <version> is `app.version` in
-# electrobun.config.ts, and this builds the six installers on six
+# electrobun.config.ts, and this builds the installers on five
 # runners (Hutch builds only for the machine it runs on), signs and
 # notarizes the macOS ones, signs the Windows ones, and puts all of it
 # on a draft GitHub Release. Publishing that draft is the release:
@@ -67,7 +67,9 @@ jobs:
       matrix:
         include:
           - { target: macos-arm64, runner: macos-15 }
-          - { target: macos-x64, runner: macos-15-intel }
+          # No Intel Mac: Electrobun builds one from 2.0.5, and this
+          # project pins 2.0.1. When the pin moves, add
+          # `{ target: macos-x64, runner: macos-15-intel }` here.
           - { target: win-x64, runner: windows-2025 }
           - { target: win-arm64, runner: windows-11-arm }
           - { target: linux-x64, runner: ubuntu-24.04 }
@@ -167,12 +169,26 @@ jobs:
       - name: Build
         shell: bash
         env:
+          # Electrobun's Linux installer reads plain ustar only, and GNU
+          # tar's own format writes a path over 100 characters as an
+          # @LongLink entry, which it refuses (TarUnsupportedFileType).
+          # GNU tar reads TAR_OPTIONS; the other systems' tar does not.
+          TAR_OPTIONS: ${{ runner.os == 'Linux' && '--format=ustar' || '' }}
           ELECTROBUN_APPLEAPIKEY: ${{ vars.APPLE_API_KEY_ID }}
           ELECTROBUN_APPLEAPIISSUER: ${{ vars.APPLE_API_ISSUER_ID }}
           ELECTROBUN_AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           ELECTROBUN_AZURE_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_SIGNING_ACCOUNT_NAME }}
           ELECTROBUN_AZURE_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ vars.AZURE_SIGNING_CERTIFICATE_PROFILE_NAME }}
-        run: hutch run "${{ needs.version.outputs.script }}"
+        run: |
+          # Git Bash's GNU tar reads "D:\…" as a host and a path on it;
+          # Windows' own tar takes a drive. Only tar is taken from
+          # Windows, since its other tools would shadow Git Bash's.
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$RUNNER_TEMP/windows-tar"
+            cp /c/Windows/System32/tar.exe "$RUNNER_TEMP/windows-tar/"
+            export PATH="$RUNNER_TEMP/windows-tar:$PATH"
+          fi
+          hutch run "${{ needs.version.outputs.script }}"
 
       # Hutch signs only what the config asks it to, and the config asks
       # only when the environment says so, so a mistake anywhere on that

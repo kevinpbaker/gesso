@@ -25,6 +25,8 @@ export type UpdateOutcome =
   | 'current'
   /** A release was found and downloaded, and the person chose to restart later. */
   | 'declined'
+  /** The downloaded release failed `verify`, and the person was not asked about it. */
+  | 'refused'
   /** The person agreed, and Electrobun is replacing the application and restarting it. */
   | 'applying'
   /** Something on the way failed; `onError` has been told what. */
@@ -52,6 +54,16 @@ export interface KeepUpToDateOptions {
    * once rather than after a wait the person did not agree to.
    */
   ask: (update: AvailableUpdate) => Promise<boolean>;
+  /**
+   * Checks a downloaded release before the person is asked about it,
+   * resolving false to refuse it. Electrobun has already checked that
+   * the download is whole; this is for what it does not check, such
+   * as `macSignedBySameTeam`'s rule that a Mac application signed by
+   * an Apple team takes only an update signed by that same team. A
+   * refused release is not downloaded again in this run. Throwing
+   * counts as refusing it.
+   */
+  verify?: (update: AvailableUpdate) => Promise<boolean>;
   /** How long after starting to look first, in milliseconds. Default ten seconds, to stay out of the first window's way. */
   firstAfter?: number;
   /** How often to look again while the application runs, in milliseconds. Default six hours. 0 looks only once. */
@@ -108,8 +120,8 @@ export function keepUpToDate(updater: DesktopUpdater, options: KeepUpToDateOptio
   let running: Promise<UpdateOutcome> | null = null;
   let timer: unknown = null;
   let stopped = false;
-  /** The versions the person said later to, this run. */
-  const declined = new Set<string>();
+  /** The versions the person said later to, or `verify` refused, this run, and what came of each. */
+  const settled = new Map<string, 'declined' | 'refused'>();
 
   async function check(): Promise<UpdateOutcome> {
     const local = await updater.getLocalInfo();
@@ -119,7 +131,8 @@ export function keepUpToDate(updater: DesktopUpdater, options: KeepUpToDateOptio
     if (found.error) throw new Error(found.error);
     if (!found.updateAvailable) return 'current';
     // Already downloaded and turned down this run: neither fetch it again nor ask again.
-    if (found.version !== undefined && declined.has(found.version)) return 'declined';
+    const before = found.version === undefined ? undefined : settled.get(found.version);
+    if (before) return before;
 
     await updater.downloadUpdate();
     const info = updater.updateInfo();
@@ -127,10 +140,21 @@ export function keepUpToDate(updater: DesktopUpdater, options: KeepUpToDateOptio
     if (!info.updateReady) throw new Error('The update downloaded but is not ready to apply.');
 
     const next = info.version ?? found.version ?? 'a newer version';
-    if (declined.has(next)) return 'declined';
-    const yes = await options.ask({ current: local.version, next, channel: local.channel });
-    if (!yes) {
-      declined.add(next);
+    const update = { current: local.version, next, channel: local.channel };
+    const after = settled.get(next);
+    if (after) return after;
+    if (options.verify) {
+      const accepted = await options.verify(update).catch((error: unknown) => {
+        onError(error);
+        return false;
+      });
+      if (!accepted) {
+        settled.set(next, 'refused');
+        return 'refused';
+      }
+    }
+    if (!(await options.ask(update))) {
+      settled.set(next, 'declined');
       return 'declined';
     }
     await updater.applyUpdate();
@@ -200,4 +224,31 @@ export function messageBoxRestart(
     });
     return response === 1;
   };
+}
+
+/**
+ * The Apple team an application is signed by, from what `codesign -dv`
+ * writes (to stderr). Null for one signed by no team, as a build made
+ * without a Developer ID is (signed ad hoc, or only by the linker).
+ */
+export function signingTeam(codesignDetails: string): string | null {
+  const team = /^TeamIdentifier=(.+)$/m.exec(codesignDetails)?.[1]?.trim();
+  return team === undefined || team === '' || team === 'not set' ? null : team;
+}
+
+/**
+ * Whether a downloaded Mac application may replace the running one.
+ *
+ * One signed by a team takes only an update whose whole signature
+ * checks out (`valid`, from `codesign --verify --deep --strict`) and
+ * names the same team, so that whoever can write to the release host
+ * cannot also ship an application signed by somebody else. One signed
+ * by no team has no signature to hold the update to, and takes it as
+ * Electrobun gives it.
+ */
+export function macSignedBySameTeam(
+  runningTeam: string | null,
+  update: { readonly valid: boolean; readonly team: string | null }
+): boolean {
+  return runningTeam === null || (update.valid && update.team === runningTeam);
 }

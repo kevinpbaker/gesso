@@ -392,7 +392,9 @@ export function windowsChannel(app: DesktopApp, window: DesktopWindowHandle): Se
 
 export {
   keepUpToDate,
+  macSignedBySameTeam,
   messageBoxRestart,
+  signingTeam,
   type AvailableUpdate,
   type DesktopUpdater,
   type KeepUpToDateOptions,

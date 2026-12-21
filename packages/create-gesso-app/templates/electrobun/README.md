@@ -124,7 +124,7 @@ because `App.tsx` binds its theme to what the shell reports.
 | `src/view/render.worker.ts`     | The render worker: the root component and the channels it attaches.     |
 | `src/render/App.tsx`            | The screen.                                                             |
 | `RELEASING.md`                  | Signing, installers, updates, and the credentials they need.            |
-| `.github/workflows/release.yml` | Builds, signs and drafts a release for six platforms from a tag.        |
+| `.github/workflows/release.yml` | Builds, signs and drafts a release for five platforms from a tag.       |
 
 Three lines carry weight:
 
@@ -176,7 +176,7 @@ plain `.js` file with `electrobun/main` left external, and point the
 
 `RELEASING.md` is the whole of it. In short: push a tag `v<version>`
 and `.github/workflows/release.yml` builds a signed, notarized DMG for
-both Macs, a signed setup for both kinds of Windows machine and an
+Apple silicon Macs, a signed setup for both kinds of Windows machine and an
 installer for both kinds of Linux machine, and puts them on a draft
 GitHub Release. A released build then keeps itself current: it
 downloads the next release in the background and asks before
