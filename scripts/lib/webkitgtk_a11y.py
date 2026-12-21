@@ -69,6 +69,10 @@ for index in range(desktop.get_child_count()):
     app = desktop.get_child_at_index(index)
     if app is not None:
         walk(app)
+if not found:
+    import sys
+    names = [desktop.get_child_at_index(i).get_name() for i in range(desktop.get_child_count()) if desktop.get_child_at_index(i) is not None]
+    print('AT-SPI lists these applications and no probe buttons: ' + repr(names), file=sys.stderr)
 print(json.dumps(found))
 """
 
@@ -129,8 +133,8 @@ def read_atspi(then):
                 return False
             return True
         out, err = reader.communicate()
-        if reader.returncode != 0:
-            print("ATSPI-ERROR " + err.strip()[-300:], file=sys.stderr, flush=True)
+        if err.strip():
+            print("ATSPI " + err.strip()[-300:], file=sys.stderr, flush=True)
         then(json.loads(out) if reader.returncode == 0 and out.strip() else None)
         return False
 

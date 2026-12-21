@@ -31,7 +31,7 @@
  * installed. On Hyprland its window opens on a headless output, out of
  * sight (`lib/hyprland.ts`).
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createServer } from 'vite';
@@ -105,6 +105,10 @@ async function drive(url: string, env: NodeJS.ProcessEnv): Promise<Map<string, u
   if (error !== undefined || !lines.includes('DONE')) {
     throw new Error(`WebKitGTK: ${error ?? 'the driver stopped early'}\n${said.trim()}`);
   }
+  // What the AT-SPI reader had to say, which is the only clue when it finds nothing.
+  for (const line of new Set(said.split('\n').filter(text => text.startsWith('ATSPI ')))) {
+    console.warn(line);
+  }
   const steps = new Map<string, unknown>();
   for (const line of lines) {
     const match = /^STEP (\S+) (.*)$/.exec(line);
@@ -170,6 +174,7 @@ function judge(steps: Map<string, unknown>): string[] {
 /** The display to open the window on: the session's, or an `Xvfb` with a bus of its own. */
 async function ensureDisplay(): Promise<{ env: NodeJS.ProcessEnv; close(): void }> {
   if (process.env['DISPLAY'] !== undefined || process.env['WAYLAND_DISPLAY'] !== undefined) {
+    enableAccessibility(process.env);
     return { env: process.env, close: () => {} };
   }
   const number = `:${90 + (process.pid % 9)}`;
@@ -182,13 +187,39 @@ async function ensureDisplay(): Promise<{ env: NodeJS.ProcessEnv; close(): void 
   const address = await new Promise<string>(resolve => {
     bus.stdout!.setEncoding('utf8').once('data', (chunk: string) => resolve(chunk.trim()));
   });
+  const env = { ...process.env, DISPLAY: number, DBUS_SESSION_BUS_ADDRESS: address, GTK_A11Y: 'atspi' };
+  // Accessibility turned on, as a running screen reader turns it on. Newer
+  // AT-SPI (2.60, Ubuntu 26.04) leaves applications off the bus until it
+  // is, and the AT-SPI readings came back empty; 2.52 registered them anyway.
+  enableAccessibility(env);
   return {
-    env: { ...process.env, DISPLAY: number, DBUS_SESSION_BUS_ADDRESS: address, GTK_A11Y: 'atspi' },
+    env,
     close: () => {
       bus.kill();
       xvfb.kill();
     }
   };
+}
+
+/** Sets `org.a11y.Status.IsEnabled` on the session bus, which starts the accessibility bus if it is not running. */
+function enableAccessibility(env: NodeJS.ProcessEnv): void {
+  const result = spawnSync(
+    'dbus-send',
+    [
+      '--session',
+      '--print-reply',
+      '--dest=org.a11y.Bus',
+      '/org/a11y/bus',
+      'org.freedesktop.DBus.Properties.Set',
+      'string:org.a11y.Status',
+      'string:IsEnabled',
+      'variant:boolean:true'
+    ],
+    { env, encoding: 'utf8' }
+  );
+  if (result.status !== 0) {
+    console.warn(`Could not turn accessibility on: ${(result.stderr ?? '').trim() || 'dbus-send is missing'}`);
+  }
 }
 
 await main();
