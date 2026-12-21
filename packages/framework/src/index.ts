@@ -151,6 +151,28 @@ export {
   type ShellStorageOp,
   type ShellStorageResult
 } from './app/ShellService';
+export { NativeService } from './app/NativeService';
+export {
+  NO_NATIVE_CAPABILITIES,
+  nativeResult,
+  nativeUnsupported,
+  type NativeCapabilities,
+  type NativeEvent,
+  type NativeFile,
+  type NativeFileFilter,
+  type NativeHost,
+  type NativeMenuItem,
+  type NativeMenuRole,
+  type NativeNotification,
+  type NativeRequest,
+  type NativeResult
+} from './app/native';
+export {
+  browserCapabilities,
+  browserNativeHost,
+  WEB_DEEP_LINK_PARAM,
+  type BrowserNativeHostOptions
+} from './app/nativeBrowser';
 export { performShellStorage, shellStorageDenied, type ShellLocalStore } from './app/shellStorage';
 export { rememberedDirectory } from './app/shellHandleStore';
 export { UndoStack, type UndoStackOptions, type UndoTransaction } from './undo/UndoStack';

@@ -16,7 +16,23 @@ import type { ColorSchemePreference } from '../app/colorScheme';
 import { serveChannels, type ServedChannel } from '../channel/serveChannels';
 import type { PortHost } from '../worker/WorkerPorts';
 
-import { DEFAULT_CHUNK_BYTES, FrameAssembler, frameControl, frameData, type GessoFrame } from './frames';
+import {
+  nativeResult,
+  nativeUnsupported,
+  type NativeEvent,
+  type NativeRequest,
+  type NativeResult
+} from '../app/native';
+
+import {
+  DEFAULT_CHUNK_BYTES,
+  FrameAssembler,
+  frameControl,
+  frameData,
+  NATIVE_STREAM,
+  type GessoFrame,
+  type NativeStreamMessage
+} from './frames';
 
 export interface RemoteChannelHostOptions {
   /**
@@ -57,6 +73,19 @@ export interface RemoteChannelHostOptions {
    * `createDesktopApp` draws a window's title bar in it.
    */
   onColorSchemePreference?: (preference: ColorSchemePreference) => void;
+  /**
+   * Answers the page's `NativeService`, which its bridge's `native`
+   * sends here: a file dialog, the clipboard, a notification, a menu.
+   * Without it every request is answered `unsupported`, and the page
+   * falls back to whatever it draws itself.
+   */
+  onNative?: (request: NativeRequest) => Promise<NativeResult>;
+  /**
+   * Called once the page has opened its native stream: from then on
+   * `sendNativeEvent` reaches it. For a host keeping a deep link until a
+   * window can take it.
+   */
+  onNativeReady?: () => void;
 }
 
 export interface RemoteChannelHost {
@@ -64,6 +93,12 @@ export interface RemoteChannelHost {
   receive(frame: GessoFrame): void;
   /** Tells the page which appearance the platform is in. */
   setColorScheme(scheme: 'light' | 'dark'): void;
+  /**
+   * Tells the page something its `NativeService` hears unprompted: a
+   * menu item chosen, a deep link. False when the page has not opened
+   * its native stream yet, and the event went nowhere.
+   */
+  sendNativeEvent(event: NativeEvent): boolean;
   /** Stops serving and disposes every channel this host provided. */
   dispose(): void;
 }
@@ -92,10 +127,38 @@ export function serveRemoteChannels(
   // worker's global scope, as far as anything downstream can tell.
   const host: PortHost = { onmessage: null };
   const stop = serveChannels(channels, host);
+  /** The page's native stream, once it has opened one. */
+  let nativeStream: number | null = null;
+  const sendNative = (message: NativeStreamMessage): void => {
+    if (nativeStream === null) {
+      return;
+    }
+    for (const frame of frameData(nativeStream, message, chunkBytes)) {
+      options.send(frame);
+    }
+  };
+  const answerNative = (id: number, request: NativeRequest): void => {
+    const answer =
+      options.onNative === undefined
+        ? Promise.resolve(nativeUnsupported('This process answers no native requests.'))
+        : options
+            .onNative(request)
+            .catch((error: unknown) =>
+              nativeResult('failed', { error: error instanceof Error ? error.message : String(error) })
+            );
+    void answer.then(result => sendNative({ id, result }));
+  };
 
   return {
     setColorScheme(scheme: 'light' | 'dark'): void {
       options.send(frameControl('colorScheme', { scheme }));
+    },
+    sendNativeEvent(event: NativeEvent): boolean {
+      if (nativeStream === null) {
+        return false;
+      }
+      sendNative({ event });
+      return true;
     },
     receive(frame: GessoFrame): void {
       if (frame.kind === 'control') {
@@ -113,6 +176,11 @@ export function serveRemoteChannels(
         return;
       }
       if (frame.kind === 'open') {
+        if (frame.name === NATIVE_STREAM) {
+          nativeStream = frame.stream;
+          options.onNativeReady?.();
+          return;
+        }
         const port = new StreamPort(frame.stream, options.send, chunkBytes);
         ports.set(frame.stream, port);
         host.onmessage?.({
@@ -126,12 +194,22 @@ export function serveRemoteChannels(
         return;
       }
       if (frame.kind === 'close') {
+        if (frame.stream === nativeStream) {
+          nativeStream = null;
+        }
         assembler.forget(frame.stream);
         ports.delete(frame.stream);
         return;
       }
       const value = assembler.take(frame);
       if (value === undefined) {
+        return;
+      }
+      if (frame.stream === nativeStream) {
+        const message = value as NativeStreamMessage;
+        if ('request' in message) {
+          answerNative(message.id, message.request);
+        }
         return;
       }
       const port = ports.get(frame.stream);
@@ -147,6 +225,10 @@ export function serveRemoteChannels(
         options.send({ kind: 'close', stream });
       }
       ports.clear();
+      if (nativeStream !== null) {
+        options.send({ kind: 'close', stream: nativeStream });
+        nativeStream = null;
+      }
       stop();
       host.onmessage = null;
     }

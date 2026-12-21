@@ -93,9 +93,52 @@ ApplicationMenu.setApplicationMenu(standardMenu('Juniper Stock'));
 
 Your own menus go in its second argument, between Edit and Window.
 
+## Native services
+
+File pickers, the clipboard, notifications, menus and deep links have one API, `NativeService`, which a component injects the same way in a browser tab and in a desktop window. In a tab the shell answers it with the web's own APIs. In a window, pass the bridge's `native` to the shell and an `electrobunNative` to `createDesktopApp`, and the main process answers it with Electrobun's:
+
+```ts
+// the window
+createApp({ appLogicWorker: bridge.endpoint, native: bridge.native /* … */ });
+
+// the main process
+import Electrobun, { ApplicationMenu, ContextMenu, Utils } from 'electrobun/main';
+import { createDesktopApp, electrobunNative } from 'gesso-electrobun/desktop';
+
+createDesktopApp({
+  native: electrobunNative({
+    Utils,
+    ApplicationMenu,
+    ContextMenu,
+    events: Electrobun.events,
+    readFile: path => Bun.file(path).bytes()
+  })
+  /* … */
+});
+```
+
+A screen then asks without knowing which it is in:
+
+```ts
+const native = ctx.inject(NativeService);
+native.setMenu([{ label: 'File', submenu: [{ label: 'Open…', action: 'open', accelerator: 'CommandOrControl+O' }] }]);
+ctx.effect(native.actions, async action => {
+  if (action === 'open') {
+    const [file] = await native.pickFiles({ accept: [{ extensions: ['.md'] }] });
+    // file.bytes on both; file.path only on a desktop
+  }
+});
+ctx.effect(native.deepLinks, url => router.navigate(new URL(url).pathname));
+```
+
+Where the two cannot do the same thing, `native.capabilities` says so rather than pretending. A browser and Linux have no menu bar, so `capabilities.menuBar` is false there: draw `native.menu` with the [Menu bar](/components/menu-bar) and call `native.activate(action)` from its items, and `actions` emits exactly as the native menu would. A browser gives no file paths, so `file.path` is null. On macOS the menus you set are put inside the application and Edit menus, so ⌘C and ⌘V keep working.
+
+A menu click goes to the window in front, which is the newest until you call `app.setFrontWindow(handle)` from Electrobun's focus event. A deep link goes there too; one that arrives before any window is listening is kept for the first that is, unless `onDeepLink` takes it. On the web a deep link is the `gesso-link` query parameter the page was opened with, which is what a `navigator.registerProtocolHandler('web+myapp', '/?gesso-link=%s')` produces.
+
 ## Limits
 
 - **A window opened at a route has not been opened natively.** The frame, the default `openWindow({ route })` and the fragment are specced; that `views://` keeps the fragment in a real webview is reasoned, not run.
+- **Native services have run in no webview yet.** They are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
 - **Windows has run none of this**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.
 
 ## Next

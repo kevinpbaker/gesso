@@ -23,6 +23,10 @@ import {
 import {
   ChannelToken,
   ColorSchemePreference,
+  NativeEvent,
+  NativeMenuItem,
+  NativeRequest,
+  NativeResult,
   ServedChannel
 } from "gesso-framework";
 import {
@@ -33,6 +37,60 @@ interface BunFfi {
   readonly dlopen: (...args: never[]) => unknown;
   readonly FFIType: object;
 }
+interface ElectrobunUtils {
+  openFileDialog(options: {
+    startingFolder?: string;
+    allowedFileTypes?: string;
+    canChooseFiles?: boolean;
+    canChooseDirectory?: boolean;
+    allowsMultipleSelection?: boolean;
+  }): Promise<string[]>;
+  clipboardWriteText(text: string): unknown;
+  clipboardReadText(): string | null | undefined;
+  clipboardWriteImage?(png: Uint8Array): unknown;
+  clipboardReadImage?(): Uint8Array | null | undefined;
+  showNotification(options: {
+    title: string;
+    subtitle?: string;
+    body?: string;
+    silent?: boolean;
+  }): unknown;
+}
+type ElectrobunMenuItem = {
+  type: 'divider';
+} | {
+  label?: string;
+  action?: string;
+  role?: string;
+  accelerator?: string;
+  enabled?: boolean;
+  checked?: boolean;
+  submenu?: ElectrobunMenuItem[];
+};
+interface ElectrobunNativeOptions {
+  readonly Utils: ElectrobunUtils;
+  readonly ApplicationMenu?: {
+    setApplicationMenu(menu: ElectrobunMenuItem[]): unknown;
+  };
+  readonly ContextMenu?: {
+    showContextMenu(menu: ElectrobunMenuItem[]): unknown;
+  };
+  readonly events?: {
+    on(name: string, handler: (event: {
+      data?: unknown;
+    }) => void): unknown;
+  };
+  readonly readFile?: (path: string) => Promise<Uint8Array>;
+  readonly platform?: string;
+  readonly frameMenu?: (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
+}
+interface DesktopNative {
+  perform(request: NativeRequest): Promise<NativeResult>;
+  listen(listener: (event: NativeEvent) => void): () => void;
+}
+declare function toElectrobunMenu(items: readonly NativeMenuItem[], prefix?: string): ElectrobunMenuItem[];
+declare function aroundStandardMenu(appName: string): (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
+declare function electrobunNative(options: ElectrobunNativeOptions): DesktopNative;
 declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
 declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
@@ -107,12 +165,15 @@ interface DesktopAppOptions {
   colorScheme?: Observable<'light' | 'dark'>;
   ffi?: BunFfi;
   onLastWindowClosed?: () => void;
+  native?: DesktopNative;
+  onDeepLink?: (url: string) => boolean;
   chunkBytes?: number;
 }
 interface DesktopApp {
   openWindow(options?: DesktopWindowOptions): DesktopWindowHandle;
   readonly windows: readonly DesktopWindowHandle[];
   readonly windowCount: Observable<number>;
+  setFrontWindow(window: DesktopWindowHandle): void;
   dispose(): void;
 }
 declare function createDesktopApp(options: DesktopAppOptions): DesktopApp;
@@ -137,6 +198,7 @@ type MenuItem = {
 };
 declare function standardMenu(appName: string, extra?: readonly MenuItem[]): MenuItem[];
 export {
+  aroundStandardMenu,
   askForAttention,
   createDesktopApp,
   createScreenAgent,
@@ -149,16 +211,22 @@ export {
   DesktopWindowsView,
   DesktopWindowTransport,
   drawAtDisplayRate,
+  electrobunNative,
   keepRunningWhenCovered,
   MenuItem,
   messageBoxConfirm,
   serveDesktopAgent,
   showAppearance,
   standardMenu,
+  toElectrobunMenu,
   type BunFfi,
   type DesktopAgent,
   type DesktopAgentOptions,
+  type DesktopNative,
   type DesktopServe,
+  type ElectrobunMenuItem,
+  type ElectrobunNativeOptions,
+  type ElectrobunUtils,
   type ScreenAgent,
   type ScreenAgentOptions,
   type ScreenAttachOptions,

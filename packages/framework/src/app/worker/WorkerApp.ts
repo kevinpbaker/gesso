@@ -1,4 +1,5 @@
 import type { UiNodeReport } from '../NodeReport';
+import { attachNativeHost, type NativeHost } from '../native';
 import type { DevtoolsEvent, DevtoolsRequest } from '../DevtoolsProtocol';
 import { isConsoleEntryMessage, type ConsoleForwardingMessage } from '../../worker/captureConsole';
 import type { AgentConfirmation } from '../../agent/AgentSurface';
@@ -240,6 +241,16 @@ export interface WorkerAppOptions {
    * consulted, so a handler need not check again.
    */
   onRedirect?: (url: string) => void;
+  /**
+   * Answers `NativeService`: pickers, the clipboard, notifications,
+   * menus and deep links.
+   *
+   * A page wants the browser's own, which is the default
+   * (`browserNativeHost`). A desktop window wants the operating
+   * system's, which only the process outside the window can reach:
+   * `gesso-electrobun`'s bridge, `native`, is what goes here.
+   */
+  native?: NativeHost;
   /**
    * Offer the application's channels to an AI agent in the browser,
    * through WebMCP (default false). Each channel's view and commands
@@ -541,6 +552,9 @@ export class WorkerApp {
   private detachTabEntry: (() => void) | null = null;
   /** Pickers and remembered handles, made on the first file request. */
   private files: ShellFiles | null = null;
+  /** The host `NativeService` is answered by, made when first needed; see `native`. */
+  private nativeHost: Promise<NativeHost> | null = null;
+  private stopNativeEvents: (() => void) | null = null;
   /** The window's pickers, opened as a request arrives; see `shellPicker.ts`. */
   private pickers: ShellPickers | null = null;
   private proxy: EditingProxy | null = null;
@@ -713,6 +727,14 @@ export class WorkerApp {
     const worker = typeof spec === 'function' ? spec() : new Worker(spec, { type: 'module' });
     this.renderWorker = worker;
     worker.addEventListener('message', this.handleWorkerMessage);
+    // What the platform says unprompted, from the start: the deep link
+    // the application was launched with arrives now, and the render
+    // worker keeps it until something listens.
+    void this.native().then(host => {
+      if (!this.disposed) {
+        this.stopNativeEvents = attachNativeHost(host, event => this.post({ type: 'nativeEvent', event }));
+      }
+    });
     worker.addEventListener('error', this.handleWorkerFailure);
 
     // The canvas's own box, not the host's. `clientWidth`/`clientHeight`
@@ -1251,6 +1273,8 @@ export class WorkerApp {
 
   dispose(): void {
     this.disposed = true;
+    this.stopNativeEvents?.();
+    this.stopNativeEvents = null;
     this.disconnectWebMcp?.();
     this.disconnectWebMcp = null;
     // An app that is gone has no work to lose.
@@ -1520,6 +1544,14 @@ export class WorkerApp {
       });
       return;
     }
+    if (message.type === 'native') {
+      // At once, in the task the message arrived in, for the picker's
+      // sake; answered on every path, because `perform` never rejects.
+      void this.native()
+        .then(host => host.perform(message.request))
+        .then(result => this.post({ type: 'nativeResult', id: message.id, result }));
+      return;
+    }
     if (message.type === 'file') {
       // Pickers, handles and IndexedDB are all the window's. The picker
       // is shown now, in the task this message arrived in, and not after
@@ -1645,6 +1677,18 @@ export class WorkerApp {
         history.replace(url);
       }
     }
+  }
+
+  /**
+   * The host `NativeService` is answered by. The browser's is a module
+   * of its own, asked for as the app mounts, so the shell does not carry
+   * it and a picker asked for later does not wait on a fetch.
+   */
+  private native(): Promise<NativeHost> {
+    return (this.nativeHost ??=
+      this.options.native === undefined
+        ? import('../nativeBrowser').then(({ browserNativeHost }) => browserNativeHost(window))
+        : Promise.resolve(this.options.native));
   }
 
   private post(message: ShellToRuntimeMessage, transfer: Transferable[] = []): void {

@@ -20,7 +20,17 @@ import type { ColorSchemePreference } from '../app/colorScheme';
 import type { AppLogicEndpoint } from '../app/worker/WorkerApp';
 import { isHubMessage, isPortHandshake } from '../worker/WorkerPorts';
 
-import { DEFAULT_CHUNK_BYTES, FrameAssembler, frameControl, frameData, type GessoFrame } from './frames';
+import { nativeResult, type NativeEvent, type NativeHost, type NativeResult } from '../app/native';
+
+import {
+  DEFAULT_CHUNK_BYTES,
+  FrameAssembler,
+  frameControl,
+  frameData,
+  NATIVE_STREAM,
+  type GessoFrame,
+  type NativeStreamMessage
+} from './frames';
 
 export interface RemoteBridgeOptions {
   /**
@@ -78,6 +88,18 @@ export interface RemoteBridge {
    * unless the application said otherwise.
    */
   openRoute(url: string): void;
+  /**
+   * The other process's answers to `NativeService`: its file dialogs,
+   * clipboard, notifications, menus and the deep links the operating
+   * system hands it.
+   *
+   * Pass it as `native` to the shell. Requests and answers travel on a
+   * stream of their own, opened the first time it is used, so a file's
+   * bytes are split into frames as a channel's large value is.
+   * `createDesktopApp({ native })` answers it; a host with nothing to
+   * answer with answers `unsupported`.
+   */
+  readonly native: NativeHost;
   /** Closes every stream and stops pumping. */
   dispose(): void;
 }
@@ -90,6 +112,59 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
   let hub: MessagePort | null = null;
   let nextStream = 1;
   let disposed = false;
+
+  /** The native stream, once opened; see `native`. */
+  let nativeStream: number | null = null;
+  const nativePending = new Map<number, (result: NativeResult) => void>();
+  const nativeListeners = new Set<(event: NativeEvent) => void>();
+  let nextNativeId = 1;
+  const openNative = (): number => {
+    if (nativeStream === null) {
+      nativeStream = nextStream++;
+      options.send({ kind: 'open', stream: nativeStream, name: NATIVE_STREAM });
+    }
+    return nativeStream;
+  };
+  const receiveNative = (message: NativeStreamMessage): void => {
+    if ('event' in message) {
+      for (const listener of [...nativeListeners]) {
+        listener(message.event);
+      }
+    } else if ('result' in message) {
+      const settle = nativePending.get(message.id);
+      nativePending.delete(message.id);
+      settle?.(message.result);
+    }
+  };
+  const native: NativeHost = {
+    perform(request) {
+      if (disposed) {
+        return Promise.resolve(nativeResult('failed', { error: 'The bridge to the other process is closed.' }));
+      }
+      const stream = openNative();
+      const id = nextNativeId++;
+      return new Promise(resolve => {
+        nativePending.set(id, resolve);
+        const message: NativeStreamMessage = { id, request };
+        for (const frame of frameData(stream, message, chunkBytes)) {
+          options.send(frame);
+        }
+      });
+    },
+    listen(listener) {
+      // Added before the stream opens: the other process may hand over
+      // a deep link it kept the moment it hears the stream is open, and
+      // over a transport that delivers at once that is before `open`
+      // returns.
+      nativeListeners.add(listener);
+      if (!disposed) {
+        openNative();
+      }
+      return () => {
+        nativeListeners.delete(listener);
+      };
+    }
+  };
 
   const openStream = (name: string, port: MessagePort): void => {
     const stream = nextStream++;
@@ -151,6 +226,7 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
 
   return {
     endpoint,
+    native,
     openUrl(url: string): void {
       if (!disposed) {
         options.send(frameControl('openUrl', { url }));
@@ -193,6 +269,10 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
       if (value === undefined) {
         return;
       }
+      if (frame.stream === nativeStream) {
+        receiveNative(value as NativeStreamMessage);
+        return;
+      }
       const port = ports.get(frame.stream);
       if (port === undefined) {
         // A frame for a stream this side has closed. Ordinary during
@@ -208,6 +288,14 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
         port.close();
       }
       ports.clear();
+      if (nativeStream !== null) {
+        options.send({ kind: 'close', stream: nativeStream });
+      }
+      for (const settle of nativePending.values()) {
+        settle(nativeResult('failed', { error: 'The bridge to the other process closed before it answered.' }));
+      }
+      nativePending.clear();
+      nativeListeners.clear();
       if (hub !== null) {
         hub.onmessage = null;
         hub.close();

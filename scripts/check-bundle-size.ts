@@ -96,8 +96,14 @@ const SHELL_BUDGET = 20_000;
  * scroll view in a scaled frame to be page scrolled (2026-12-20), which
  * took it from 252.9 to 253.5: the sticky terms, the scale camera and
  * the rules for what stays on the worker are read on every frame.
+ *
+ * Raised to 255 when every runtime came to register `NativeService`
+ * (2026-12-21), which took it from 253.5 to 254.4: a component injects
+ * it without asking whether it exists, so it is in the worker from the
+ * start. The browser's answers to it are a module the page loads
+ * after mount, and none of them is in the shell.
  */
-const WORKER_BUDGET = 254_000;
+const WORKER_BUDGET = 255_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
