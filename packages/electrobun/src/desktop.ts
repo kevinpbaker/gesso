@@ -390,6 +390,15 @@ export function windowsChannel(app: DesktopApp, window: DesktopWindowHandle): Se
   };
 }
 
+export {
+  keepUpToDate,
+  messageBoxRestart,
+  type AvailableUpdate,
+  type DesktopUpdater,
+  type KeepUpToDateOptions,
+  type UpdateKeeper,
+  type UpdateOutcome
+} from './updates';
 export { createScreenAgent, type ScreenAgent, type ScreenAgentOptions, type ScreenAttachOptions } from './screen';
 export {
   messageBoxConfirm,
