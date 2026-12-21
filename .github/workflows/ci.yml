@@ -19,9 +19,8 @@
 #
 # `firefox` and `safari` run `check:browsers`, the one gate that is not
 # Chrome: the playground in Firefox on this runner, and in Safari on a
-# Mac with a GPU. `safari` runs only where the repository variable
-# `SAFARI_RUNNER` names such a runner (a self-hosted Mac): the hosted
-# macOS runner is a virtual machine with no GPU, and its Safari renders
+# macOS one. `safari` is off (`if: false`, below): the hosted macOS
+# runner is a virtual machine with no GPU, and its Safari renders
 # neither a canvas nor its own screenshots, so there it can only fail.
 # The check runs in both locally.
 #
@@ -546,17 +545,19 @@ jobs:
 
   safari:
     name: the playground works in Safari
-    # On a Mac with a GPU only: the runner the repository variable
-    # `SAFARI_RUNNER` names, as a `runs-on` label (`self-hosted` will do
-    # for one Mac). Unset, the job is skipped. Not the hosted
-    # `macos-latest`: a virtual machine with no GPU, whose Safari draws
-    # every route blank (`renderers/dom` too, which is plain DOM, so the
-    # screenshots themselves are empty) and fails `transferToImageBitmap`
-    # on every frame "for an unknown transient reason", as runs on
-    # 2026-11-22 and 2026-12-21 found. Locally, on a Mac with a GPU, the
-    # same check passes. Setting one up is in CONTRIBUTING.
-    if: vars.SAFARI_RUNNER != ''
-    runs-on: ${{ vars.SAFARI_RUNNER }}
+    # Off. The hosted `macos-latest` runner is a virtual machine with no
+    # GPU, and its Safari draws every route blank (`renderers/dom` too,
+    # which is plain DOM, so the screenshots themselves are empty) and
+    # fails `transferToImageBitmap` on every frame "for an unknown
+    # transient reason", as runs on 2026-11-22 and 2026-12-21 found.
+    # Locally, on a Mac with a GPU, the same check passes. Not moved to a
+    # self-hosted Mac either: this repository is public, and a runner
+    # there would run the code of any fork's pull request on that Mac.
+    # Turn it back on, by deleting the `if:` line, once GitHub's hosted
+    # macOS runners have a GPU; the screenshots it saves on failure show
+    # at once whether the runner can render.
+    if: false
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -567,11 +568,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      # What a person does once per machine. A self-hosted Mac's sudo asks
-      # for a password, so there it is done once by hand (CONTRIBUTING);
-      # `-n` fails rather than waits, and the check says so if it is not.
+      # What a person does once per machine, done here without a
+      # password because the runner's sudo needs none.
       - name: Allow Safari to be automated
-        run: sudo -n safaridriver --enable || echo "safaridriver --enable needs a password here; run it once by hand"
+        run: sudo safaridriver --enable
 
       # The same check as the Firefox job, through safaridriver. Safari
       # has no headless mode; the runner's desktop session shows the

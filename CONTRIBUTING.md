@@ -157,16 +157,11 @@ no input, and the check stops and says so rather than report failures
 that are not Gesso's. Desktop Safari's driver delivers a touch drag as a
 mouse, so the touch probe is reported as not checked there.
 
-CI runs the Firefox check on every pull request. It runs the Safari check
-only on a Mac with a GPU, because the hosted macOS runner is a virtual
-machine without one and its Safari draws every page blank. To turn it on,
-register a Mac as a
-[self-hosted runner](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/adding-self-hosted-runners)
-for the repository, set up Safari on it as above (`safaridriver --enable`
-once, by hand), and keep it logged in with its screen unlocked, so Safari's
-window can show. Then set the repository variable `SAFARI_RUNNER` (Settings >
-Secrets and variables > Actions > Variables) to the runner's label, such as
-`self-hosted`. Until it is set, the `safari` job is skipped.
+CI runs the Firefox check on every pull request. It does not run the Safari
+check: GitHub's hosted macOS runner is a virtual machine with no GPU, and its
+Safari draws every page blank. A self-hosted Mac would work, but on a public
+repository it would run every fork's pull request on that Mac, so run the
+Safari check by hand before a release.
 
 `--browser ios` asks the same driver for Safari in a booted iOS
 Simulator. On macOS 27 with the iOS 27 simulator it has not worked: the
