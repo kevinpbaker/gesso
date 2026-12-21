@@ -68,11 +68,12 @@ describe('a node lifted to the page', () => {
           Object.assign(this.context, { canvas: this, filter: 'none' });
           pictures.push(this.context);
         }
-        getContext(): RecordingCanvasContext {
+        getContext(_kind?: string, settings?: CanvasRenderingContext2DSettings): RecordingCanvasContext {
+          Object.assign(this.context, { settings });
           return this.context;
         }
         transferToImageBitmap(): object {
-          return { width: this.width, height: this.height, close: () => {} };
+          return { width: this.width, height: this.height, close: () => {}, from: this };
         }
       }
     );
@@ -123,6 +124,22 @@ describe('a node lifted to the page', () => {
 
   const filled = (context: RecordingCanvasContext, colour: string): boolean =>
     context.calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase().includes(colour));
+
+  it('is drawn on the GPU and sent from a copy on the processor, which the page writes faster', () => {
+    setMotionLift(panel, LIFT);
+    frame();
+    const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+    const drawn = pictures.find(each => filled(each, '#123456'))!;
+    // Drawn as the frame draws: on the GPU, with no settings.
+    expect((drawn as unknown as { settings?: unknown }).settings).toBeUndefined();
+    const canvasOf = (context: RecordingCanvasContext): unknown => (context as unknown as { canvas: unknown }).canvas;
+    const from = (lift!.bitmap as unknown as { from: unknown }).from;
+    const sent = pictures.find(each => canvasOf(each) === from)!;
+    expect(sent).not.toBe(drawn);
+    expect((sent as unknown as { settings?: unknown }).settings).toEqual({ willReadFrequently: true });
+    // Copied whole, pixel for pixel.
+    expect(sent.calls.find(call => call.name === 'drawImage')?.args.slice(0, 3)).toEqual([canvasOf(drawn), 0, 0]);
+  });
 
   it('is drawn only as large as what paints in it, not as the empty box around it', () => {
     // A wrapper the size of the screen that paints nothing, around a tray at its right edge (\`Presence\`): the

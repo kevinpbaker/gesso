@@ -96,8 +96,15 @@ const SHELL_BUDGET = 20_000;
  * scroll view in a scaled frame to be page scrolled (2026-12-20), which
  * took it from 252.9 to 253.5: the sticky terms, the scale camera and
  * the rules for what stays on the worker are read on every frame.
+ *
+ * Raised to 255 when a lift's picture came to be sized by what paints
+ * in it, a hidden surface to paint no tiles, and a picture drawn on the
+ * GPU to be sent from a copy on the processor (2026-12-20), which took
+ * it from 253.9 to 254.0: each is read on every frame a lift or a
+ * surface is drawn, and the copy is what keeps WebKit's page from
+ * losing a lift's first frame.
  */
-const WORKER_BUDGET = 254_000;
+const WORKER_BUDGET = 255_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
