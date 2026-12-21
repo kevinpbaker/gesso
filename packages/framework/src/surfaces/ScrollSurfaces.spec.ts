@@ -5,6 +5,7 @@ import {
   Box,
   Column,
   isImplicitNode,
+  percent,
   pageScrollByDefault,
   ScrollView,
   shownChildren,
@@ -241,6 +242,61 @@ describe('pageScroll', () => {
     wide.next(2000);
     expect(paged()).toEqual(plain());
     expect(paged()).toEqual([2020, 1000]);
+  });
+
+  it('sizes and aligns its children by the view, as it does without pageScroll', () => {
+    // A page that centres its card in a column `minHeight: percent(100)` (a sign-in page) drew it at the top: the
+    // percentages resolved against the view's content column, which wraps its children, so the column was only as
+    // tall as the card. The view's own alignment stays as it is without pageScroll: across it, not along it.
+    const view = new BehaviorSubject(1080);
+    const boxes = (pageScroll: boolean) => {
+      const refs: Record<string, UiNode | null> = {};
+      const ref = (name: string) => (node: UiNode | null) => (refs[name] = node);
+      const mounted = mountRuntime(
+        Box(
+          { width: 1920, height: view },
+          Box(
+            { width: percent(100), height: percent(100) },
+            ScrollView(
+              { width: percent(100), height: percent(100), padding: 20, pageScroll },
+              Column(
+                { width: percent(100), minHeight: percent(100), x: 'center', y: 'center', ref: ref('page') },
+                Box({ width: 450, height: 600, ref: ref('card') })
+              ),
+              Box({ width: percent(50), height: percent(25), ref: ref('half') })
+            )
+          ),
+          ScrollView(
+            { width: 800, height: 600, y: 'center', x: 'center', pageScroll },
+            Box({ width: 200, height: 100, ref: ref('centred') })
+          )
+        )
+      );
+      return () => {
+        drain(mounted);
+        const engine = mounted.runtime['engine'];
+        return Object.fromEntries(
+          Object.entries(refs).map(([name, node]) => {
+            const record = engine.recordFor(node!)!;
+            return [name, [record.x, record.y, record.width, record.height]];
+          })
+        );
+      };
+    };
+    const plain = boxes(false);
+    const paged = boxes(true);
+    expect(paged()).toEqual(plain());
+    expect(paged()).toMatchObject({
+      page: [20, 20, 1880, 1040],
+      card: [735, 240, 450, 600],
+      half: [20, 1060, 940, 260]
+    });
+    expect(paged()['centred']).toEqual([300, 0, 200, 100]);
+
+    // Sized by the view still when the view changes size, with nothing in it changing.
+    view.next(800);
+    expect(paged()).toEqual(plain());
+    expect(paged()).toMatchObject({ page: [20, 20, 1880, 760], card: [735, 100, 450, 600] });
   });
 
   it('keeps its id while the node lives, and gives each view one of its own', () => {

@@ -3278,6 +3278,7 @@ export class LayoutEngine {
       if (mainBounded && (mainDefinite || lineTotal > mainMax || lineWanted > mainMax)) {
         line.free = this.resolveLine(line, mainMax - config.gapMain * (line.items.length - 1), config);
         this.measureFlexedItems(
+          node,
           line.items,
           content,
           direction,
@@ -3439,8 +3440,9 @@ export class LayoutEngine {
     const row = direction === FlexDirection.Row;
     const rec = this.record(node);
     const items: FlexItem[] = [];
-    const mainBase = this.definiteAxis(content, row ? 'width' : 'height');
-    const crossBase = this.definiteAxis(content, row ? 'height' : 'width');
+    const { mainBase, crossBase } = this.itemPercentBase(node, rec, content, row);
+    // Not `mainBase`, which a page scroll's content box takes from its view: that box grows to fit its items.
+    const definiteMain = this.definiteAxis(content, row ? 'width' : 'height');
     const savedBase = this.percentBase;
     const scrollContentMatters = config.isScroll && this.scrollContentMatters(node, rec, savedBase);
     // Whether this container's size on each axis is given to it, or is its
@@ -3490,7 +3492,7 @@ export class LayoutEngine {
       // a list below it mounts is laid out from the root.
       const fills =
         itemCount === 1 &&
-        mainBase !== undefined &&
+        definiteMain !== undefined &&
         cRec.flexGrow >= 1 &&
         cRec.flexShrink > 0 &&
         !(row ? cRec.minWidthAuto : cRec.minHeightAuto) &&
@@ -3860,6 +3862,7 @@ export class LayoutEngine {
    * flex early-stop inside measure().
    */
   private measureFlexedItems(
+    node: UiNode,
     items: FlexItem[],
     content: Constraints,
     direction: FlexDirection,
@@ -3872,8 +3875,7 @@ export class LayoutEngine {
     // from measuring the container itself, its parent's box, and a
     // `width: percent(100)` item in a column came out the width of the
     // grandparent.
-    const mainBase = this.definiteAxis(content, row ? 'width' : 'height');
-    const crossBase = this.definiteAxis(content, row ? 'height' : 'width');
+    const { mainBase, crossBase } = this.itemPercentBase(node, null, content, row);
     const savedBase = this.percentBase;
     this.percentBase = row ? { width: mainBase, height: crossBase } : { width: crossBase, height: mainBase };
     for (const item of items) {
@@ -5386,7 +5388,7 @@ export class LayoutEngine {
       for (const line of lines) {
         line.free = this.resolveLine(line, contentMain - config.gapMain * (line.items.length - 1), config);
         this.distributeAutoMargins(line);
-        this.measureFlexedItems(line.items, content, direction, config.wrap ? undefined : contentCross);
+        this.measureFlexedItems(node, line.items, content, direction, config.wrap ? undefined : contentCross);
         line.cross = this.flexLineCross(line.items, row);
       }
     }
@@ -5410,7 +5412,7 @@ export class LayoutEngine {
         line.crossStart = crossOrigin + contentCross - (line.crossStart - crossOrigin) - line.cross;
       }
       // Stretched items learn their line's cross size before placement.
-      this.stretchItems(line.items, content, direction, line.cross);
+      this.stretchItems(node, line.items, content, direction, line.cross);
     }
 
     const contentStart = row ? contentX : contentY;
@@ -5587,12 +5589,17 @@ export class LayoutEngine {
   }
 
   /** Re-measures a line's stretched items at the line's cross size. */
-  private stretchItems(items: FlexItem[], content: Constraints, direction: FlexDirection, lineCross: number): void {
+  private stretchItems(
+    node: UiNode,
+    items: FlexItem[],
+    content: Constraints,
+    direction: FlexDirection,
+    lineCross: number
+  ): void {
     const row = direction === FlexDirection.Row;
     // As in `measureFlexedItems`: the items' percentages are this
     // container's, not the base left over from measuring the container.
-    const mainBase = this.definiteAxis(content, row ? 'width' : 'height');
-    const crossBase = this.definiteAxis(content, row ? 'height' : 'width');
+    const { mainBase, crossBase } = this.itemPercentBase(node, null, content, row);
     const savedBase = this.percentBase;
     this.percentBase = row ? { width: mainBase, height: crossBase } : { width: crossBase, height: mainBase };
     for (const item of items) {
@@ -6443,8 +6450,11 @@ export class LayoutEngine {
     rec.propsVersion = node.propertyVersion;
     rec.propsBaseWidth = base.width;
     rec.propsBaseHeight = base.height;
-    rec.percentWidth = hasPercentLength(props, WIDTH_RELATIVE);
-    rec.percentHeight = hasPercentLength(props, HEIGHT_RELATIVE);
+    // A page scroll's content box gives its items the view's content box (`itemPercentBase`): it has to be measured
+    // again when that changes, as a box with a percentage of its own is, or a resized view keeps the old sizes.
+    const surfaceContent = props.get('surfaceContent') === true;
+    rec.percentWidth = surfaceContent || hasPercentLength(props, WIDTH_RELATIVE);
+    rec.percentHeight = surfaceContent || hasPercentLength(props, HEIGHT_RELATIVE);
     // `flex: n` is CSS's shorthand for grow n, shrink 1, basis 0.
     const flex = this.numberProp(node, 'flex');
     rec.flexGrow = this.numberProp(node, 'flexGrow') ?? flex ?? 0;
@@ -6597,6 +6607,38 @@ export class LayoutEngine {
       width: constraints.hasBoundedWidth() ? constraints.maxWidth : undefined,
       height: constraints.hasBoundedHeight() ? constraints.maxHeight : undefined
     };
+  }
+
+  /**
+   * What a flex container's items resolve their percentages against: its
+   * content box, on each axis that is definite. Not for a `pageScroll`
+   * view's `surfaceContent` box, which grows along the view to fit what
+   * it holds: measured, it has no height; placed, its height is its items',
+   * and a `minHeight: percent(100)` item would grow it on every pass.
+   * Its items take the view's content box (the base the box was measured
+   * under, less the view's padding, which the box carries), as they do as
+   * the children of a view without `pageScroll`.
+   */
+  private itemPercentBase(
+    node: UiNode,
+    rec: LayoutRecord | null,
+    content: Constraints,
+    row: boolean
+  ): { mainBase: number | undefined; crossBase: number | undefined } {
+    let width = this.definiteAxis(content, 'width');
+    let height = this.definiteAxis(content, 'height');
+    if (node.properties.get('surfaceContent') === true) {
+      const box = rec ?? this.record(node);
+      width =
+        box.lastBaseWidth === undefined
+          ? undefined
+          : Math.max(0, box.lastBaseWidth - box.paddingLeft - box.paddingRight);
+      height =
+        box.lastBaseHeight === undefined
+          ? undefined
+          : Math.max(0, box.lastBaseHeight - box.paddingTop - box.paddingBottom);
+    }
+    return row ? { mainBase: width, crossBase: height } : { mainBase: height, crossBase: width };
   }
 
   /** A content-box axis that is definite (tight), else undefined. */
