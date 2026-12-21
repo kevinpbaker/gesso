@@ -31,6 +31,7 @@ import { Counter } from '../shared/Counter';
 // Describes the channels for agents. Written by `hutch run channels`.
 import '../shared/channels.described';
 import type { GessoWindowRPC } from '../shared/rpc';
+import { startUpdates } from './updates';
 
 // Without an Edit menu, macOS sends ⌘V and ⌘C nowhere, and text fields cannot be pasted into.
 ApplicationMenu.setApplicationMenu(standardMenu('Gesso app'));
@@ -137,3 +138,17 @@ const agent = serveDesktopAgent([counter], {
   confirm: messageBoxConfirm(Utils.showMessageBox)
 });
 console.log(`AI agents can connect: claude mcp add --transport http {{name}} ${agent.url}`);
+
+/**
+ * A released build keeps itself current: shortly after launch and then
+ * every six hours it looks for a newer release on its own channel,
+ * downloads it in the background, and asks before restarting into it.
+ * On a Mac it first refuses one not signed by this build's own Apple
+ * team; `./updates.ts` says how.
+ *
+ * It looks nowhere in `hutch run dev`, and nowhere in a build made
+ * without `RELEASE_BASE_URL` (see `electrobun.config.ts`), so it is
+ * safe to leave on while you work. It returns `checkNow()`, which is
+ * what a "Check for Updates…" menu item would call.
+ */
+startUpdates('{{name}}');
