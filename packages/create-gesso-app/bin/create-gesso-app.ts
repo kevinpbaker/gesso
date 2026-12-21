@@ -36,7 +36,7 @@
  * registry, so the generated project depends on the toolchain being
  * present and says so.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -279,6 +279,24 @@ function newestChange(dir: string): number {
 }
 
 /**
+ * Runs pnpm in the workspace.
+ *
+ * On Windows `pnpm` is a `pnpm.cmd` shim, which `execFileSync` cannot
+ * start without a shell (it fails with `ENOENT`, and naming the `.cmd`
+ * directly fails with `EINVAL` since Node refused to run batch files
+ * shell-less). So there it goes through `cmd`, with each argument
+ * quoted, because a temporary directory can hold a space.
+ */
+function runPnpm(args: string[], cwd: string): void {
+  if (process.platform === 'win32') {
+    const line = ['pnpm', ...args].map(arg => (/[\s"&|<>^]/.test(arg) ? `"${arg.replaceAll('"', '""')}"` : arg));
+    execSync(line.join(' '), { cwd, stdio: 'ignore' });
+  } else {
+    execFileSync('pnpm', args, { cwd, stdio: 'ignore' });
+  }
+}
+
+/**
  * Packs the workspace packages into the new project and returns the
  * `file:` specifier for each.
  *
@@ -297,7 +315,7 @@ function vendorPackages(options: Options, template: Template): Map<string, strin
     if (stale.length > 0) {
       console.log(`building ${stale.join(', ')}…`);
       const filters = stale.flatMap(pkg => ['--filter', `./packages/${pkg}`]);
-      execFileSync('pnpm', [...filters, 'build'], { cwd: workspaceRoot, stdio: 'ignore' });
+      runPnpm([...filters, 'build'], workspaceRoot);
     }
   }
 
@@ -309,10 +327,7 @@ function vendorPackages(options: Options, template: Template): Map<string, strin
   const specifiers = new Map<string, string>();
   for (const pkg of template.vendored) {
     const before = new Set(readdirSync(into));
-    execFileSync('pnpm', ['pack', '--pack-destination', into], {
-      cwd: join(workspaceRoot, 'packages', pkg),
-      stdio: 'ignore'
-    });
+    runPnpm(['pack', '--pack-destination', into], join(workspaceRoot, 'packages', pkg));
     const created = readdirSync(into).filter(entry => !before.has(entry) && entry.endsWith('.tgz'));
     if (created.length !== 1) {
       fail(`pnpm pack in packages/${pkg} produced ${created.length} tarballs, expected 1.`);

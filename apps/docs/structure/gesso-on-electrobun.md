@@ -4,7 +4,7 @@ description: 'Get a Gesso application from scaffold to native window on Electrob
 
 # Gesso on Electrobun
 
-This page takes a desktop project from nothing to a native window and a build you can ship. [Desktop windows](/structure/desktop-windows) explains the arrangement it creates: the application layer in Electrobun's main process, and a webview per window running the same render worker as on the web. What follows comes from a fresh scaffold opened on Linux (WebKitGTK) on 2026-09-16, and from Gesso apps that have run on an Apple-silicon Mac (WKWebView) since 2026-11-09. Windows has not run it.
+This page takes a desktop project from nothing to a native window and a build you can ship. [Desktop windows](/structure/desktop-windows) explains the arrangement it creates: the application layer in Electrobun's main process, and a webview per window running the same render worker as on the web. What follows comes from a fresh scaffold opened on Linux (WebKitGTK) on 2026-09-16, from Gesso apps that have run on an Apple-silicon Mac (WKWebView) since 2026-11-09, and from `pnpm check:desktop` opening the scaffold on GitHub's macOS (Apple silicon) and Windows runners since 2026-12-21.
 
 ## Scaffolding
 
@@ -98,20 +98,20 @@ Shortly after launch and every six hours, it asks the release host for something
 
 Electrobun's window is WebKitGTK on Linux, WKWebView on macOS and WebView2 (Chromium) on Windows.
 
-| What                                                              | WebKitGTK (Linux)                         | WKWebView (macOS) | WebView2 (Windows) |
-| ----------------------------------------------------------------- | ----------------------------------------- | ----------------- | ------------------ |
-| A module worker loads from `views://`                             | yes                                       | yes               | not run            |
-| `OffscreenCanvas` transfers and the render worker paints          | yes                                       | yes               | not run            |
-| A channel replicates from the main process                        | yes                                       | yes               | not run            |
-| A press crosses to the main process and the window repaints       | yes                                       | yes               | not run            |
-| The appearance is pushed to every window and the theme follows    | yes                                       | yes, one window   | not run            |
-| A second window opens and shows the shared state                  | yes                                       | not run           | not run            |
-| The window follows a resize                                       | yes                                       | yes               | not run            |
-| `prefers-color-scheme` from the webview is trustworthy            | no: it follows the GTK theme only         | not run           | not run            |
-| The desktop's own light or dark is followed (`systemColorScheme`) | read from the portal; not run in a window | not run           | not run            |
-| WebGPU                                                            | no `navigator.gpu`; Canvas2D is used      | not run           | not run            |
+| What                                                              | WebKitGTK (Linux)                         | WKWebView (macOS)                              | WebView2 (Windows)                           |
+| ----------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------- | -------------------------------------------- |
+| A module worker loads from `views://`                             | yes                                       | yes                                            | yes                                          |
+| `OffscreenCanvas` transfers and the render worker paints          | yes                                       | yes                                            | yes                                          |
+| A channel replicates from the main process                        | yes                                       | yes                                            | yes                                          |
+| A press crosses to the main process and the window repaints       | yes                                       | yes                                            | yes                                          |
+| The appearance is pushed to every window and the theme follows    | yes                                       | yes                                            | yes                                          |
+| A second window opens and shows the shared state                  | yes                                       | opens and paints; the picture was not compared | yes                                          |
+| The window follows a resize                                       | yes                                       | yes                                            | not run                                      |
+| `prefers-color-scheme` from the webview is trustworthy            | no: it follows the GTK theme only         | reported dark; not compared with the system    | reported light; not compared with the system |
+| The desktop's own light or dark is followed (`systemColorScheme`) | read from the portal; not run in a window | not run                                        | not run                                      |
+| WebGPU                                                            | no `navigator.gpu`; Canvas2D is used      | `navigator.gpu` is there; not tried            | `navigator.gpu` is there; not tried          |
 
-The macOS column comes from apps in daily use, each with one window, not from the scaffold.
+The Linux column is a person's machine. The macOS and Windows columns are `pnpm check:desktop` on CI runners, whose presses are pointer events dispatched from inside the page (see below), plus, for the resize on macOS, apps in daily use. On Windows the two windows drew identical pictures, which is the shared state shown; on macOS they differed, which the check reports and does not judge.
 
 ### What macOS adds
 
@@ -137,14 +137,16 @@ A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [
 ## What has not been checked
 
 - **No release has been signed, notarized or updated yet.** The pipeline follows Electrobun's documentation; the first tagged release is its test.
-- **WebView2 has never run Gesso.** It is not known to be broken or to work. On Windows, the same scaffold, `hutch install` and `hutch run dev` is the experiment.
-- **On macOS the scaffold itself has not been opened.** A second window, the webview's `prefers-color-scheme`, WebGPU and Intel Macs are unchecked there.
+- **No person has used the scaffold on Windows or macOS.** What those columns say comes from a check on CI runners, with no real pointer, keyboard or resize. Intel Macs and Windows on ARM have not run it.
+- **WebGPU was not tried on either.** Both webviews expose `navigator.gpu`, but the scaffold draws with Canvas2D and the runners have no GPU.
 - **No person pressed the scaffold's buttons on Linux.** The presses were pointer events dispatched to the canvas from inside the page, at the boxes the accessibility mirror reported. On 2026-09-16, keyboard activation with Tab and Space did not reach the button in the scaffold's window. On 2026-12-21 the same page, without Electrobun, was driven in WebKitGTK 2.52.6 with real GDK key events, and Tab, Space, Enter and Shift+Tab all reached the buttons (`pnpm check:a11y:webkitgtk`). The framework has changed since September; whether the scaffold's own window now passes, or whether Electrobun's window keeps the keyboard from the web view, is unchecked until the window is opened again.
 - **The accessibility mirror did not follow a resize, on 2026-09-16.** After the window was resized, its boxes still described the old layout. On 2026-12-21, in WebKitGTK 2.52.6 without Electrobun, a window dragged narrower and then wider had its mirror and AT-SPI's rectangles follow every time (`pnpm check:a11y:webkitgtk`), so what remains to check is Electrobun's window itself.
 
 ## Checking the template
 
 `pnpm check:scaffold:electrobun` scaffolds the template into a temporary directory, runs `hutch install` and `hutch run typecheck`, builds the development bundle and reads it, and builds the distributable. It asserts what the template has to keep: the worker written where Vite can see it, the SDK alias, the two JSX lines, the Hutch pin and the npm selection. It needs Hutch (from `HUTCH`, the path, or the bootstrap's cache) and downloads nothing itself. It cannot open a window; nothing headless can.
+
+`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark`, to the opposite of the current appearance, repainting both. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize. CI runs it on a macOS and a Windows runner, and the WKWebView and WebView2 columns above come from it.
 
 ## Next
 

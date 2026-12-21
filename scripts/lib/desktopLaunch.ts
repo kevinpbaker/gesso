@@ -1,0 +1,586 @@
+/**
+ * Opens a scaffolded Electrobun project's window and watches it work.
+ *
+ * `check-scaffold.ts --template electrobun` stops at a build, because
+ * nothing headless can open a window. A macOS or Windows runner has a
+ * desktop session, so there the window can be opened, and this is what
+ * does it: the engine table in `apps/docs/structure/gesso-on-electrobun.md`
+ * had a column of "not run" for WebView2 and most of one for WKWebView,
+ * and each row it fills here is a row that was a claim and is now a run.
+ *
+ * Nothing outside the page can see into a native webview the way the
+ * DevTools protocol sees into Chrome, so the page reports on itself. A
+ * small probe is written into the scaffolded project (a temporary copy:
+ * the template is never touched) and imported first by
+ * `src/view/main.ts`. It posts what it sees to a server this check runs
+ * on 127.0.0.1, several times a second, and the server's answer can ask
+ * it to press a control or send a picture of its canvas. The rest is
+ * driven from outside, the way an AI agent would drive it: the scaffold
+ * serves its counter over MCP, so a command can be sent to the main
+ * process and its state read back without touching the window.
+ *
+ * What is checked, in order, against the rows of the engine table:
+ *
+ *   - The window's page loads and a module worker is constructed
+ *     (a module worker loads from `views://`).
+ *   - The accessibility mirror fills with the screen's controls, which
+ *     only the render worker can have produced, and the canvas is drawn
+ *     by the worker rather than the page (`OffscreenCanvas` transfers
+ *     and the render worker paints). The canvas has to hold more than
+ *     one colour.
+ *   - `counter_increment` over MCP changes the picture (a channel
+ *     replicates from the main process).
+ *   - A press on **Count**, dispatched to the canvas at the box the
+ *     mirror reports, moves the count the main process holds and
+ *     changes the picture (a press crosses to the main process and the
+ *     window repaints).
+ *   - A press on **New window** brings a second page that reaches the
+ *     same state and paints (a second window opens). Whether the two
+ *     pictures are identical is printed, not judged.
+ *   - `counter_setDark`, to the opposite of what the main process
+ *     holds, over MCP changes both pictures (the
+ *     appearance is pushed to every window).
+ *
+ * Two rows are only reported: what `prefers-color-scheme` says and
+ * whether there is a `navigator.gpu`. Neither has a right answer the
+ * check could know. A resize is not attempted: nothing in the page can
+ * resize its own native window.
+ *
+ * The presses are synthetic pointer events, as they were on the Linux
+ * run the table already records. The path from a real pointer to the
+ * canvas is the platform's, and it is not what this checks.
+ */
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+
+import { waitFor } from './devtools.ts';
+
+/** What one page says about itself on each report. */
+interface PageState {
+  id: string;
+  href: string;
+  worker: string;
+  errors: string[];
+  mirror: { text: string; controls: string[] } | null;
+  ownership: string | null;
+  picture: {
+    hash: string;
+    colours: number;
+    width: number;
+    height: number;
+  } | null;
+  gpu: boolean;
+  scheme: string;
+  agent: string;
+  presses: { press: string; result: string }[];
+}
+
+/** An instruction for a page, sent back as the answer to its next report. */
+type Order = { press: string } | { shot: string };
+
+/** The controls the scaffold's screen has to offer before anything is pressed. */
+const CONTROLS = ['button:Count', 'button:New window', 'switch:Dark'];
+
+const PROBE_TAG = '[gesso-launch-probe]';
+
+/**
+ * The probe, as source, with the report address in it.
+ *
+ * `// @ts-nocheck` because it is instrumentation and not the template:
+ * `hutch run typecheck` has already checked the project as it ships,
+ * before this file was written into it.
+ */
+function probeSource(port: number): string {
+  return `// @ts-nocheck
+// Written by scripts/check-scaffold.ts --launch into a scaffold it will
+// delete. It is not part of the template.
+const REPORT = 'http://127.0.0.1:${port}';
+const id = Math.random().toString(36).slice(2, 10);
+const errors = [];
+const presses = [];
+let worker = 'not constructed';
+
+// Imported before main.ts runs, so the render worker is constructed
+// through this and a failure to load it is seen.
+const NativeWorker = globalThis.Worker;
+globalThis.Worker = class extends NativeWorker {
+  constructor(url, options) {
+    super(url, options);
+    worker = (options && options.type) === 'module' ? 'module' : 'classic';
+    this.addEventListener('error', event => {
+      worker = 'failed';
+      errors.push('worker: ' + (event.message || 'did not load'));
+    });
+  }
+};
+const nativeError = console.error.bind(console);
+console.error = (...args) => {
+  errors.push(args.map(String).join(' '));
+  nativeError(...args);
+};
+addEventListener('error', event => errors.push('error: ' + event.message));
+addEventListener('unhandledrejection', event => errors.push('unhandled: ' + String(event.reason)));
+
+const canvas = () => document.querySelector('#app canvas');
+
+function mirror() {
+  const root = document.querySelector('[data-gesso-semantics]');
+  if (!root || root.children.length === 0) return null;
+  return {
+    text: root.textContent,
+    controls: Array.from(root.querySelectorAll('[role]')).map(el => el.getAttribute('role') + ':' + el.getAttribute('aria-label'))
+  };
+}
+
+// Only asked once the screen is up: before then a 2D context asked for
+// here would be created, and the app's own would be refused.
+function ownership(target) {
+  if (!target) return 'no canvas';
+  try {
+    if (target.getContext('2d') !== null) return 'main thread';
+    return target.getContext('bitmaprenderer') !== null ? 'worker' : 'no context';
+  } catch (error) {
+    return String(error.message).includes('transferred') ? 'worker' : 'threw: ' + error.message;
+  }
+}
+
+// With Canvas2D the page shows each frame the worker sends through a
+// bitmaprenderer context, and drawing that canvas elsewhere is cut to
+// its 300 by 150 attributes. So each frame is copied as it is shown,
+// at its own size; a canvas handed to the worker whole (WebGPU) is
+// drawn as it is.
+const shown = document.createElement('canvas');
+let framed = false;
+if (typeof ImageBitmapRenderingContext === 'function') {
+  const transfer = ImageBitmapRenderingContext.prototype.transferFromImageBitmap;
+  ImageBitmapRenderingContext.prototype.transferFromImageBitmap = function (bitmap) {
+    if (bitmap) {
+      shown.width = bitmap.width;
+      shown.height = bitmap.height;
+      shown.getContext('2d').drawImage(bitmap, 0, 0);
+      framed = true;
+    }
+    return transfer.call(this, bitmap);
+  };
+}
+
+const scratch = document.createElement('canvas');
+function picture(target) {
+  const source = framed ? shown : target;
+  if (!source || source.width === 0 || source.height === 0) return null;
+  scratch.width = source.width;
+  scratch.height = source.height;
+  const g = scratch.getContext('2d', { willReadFrequently: true });
+  g.clearRect(0, 0, scratch.width, scratch.height);
+  g.drawImage(source, 0, 0);
+  const data = g.getImageData(0, 0, scratch.width, scratch.height).data;
+  let hash = 2166136261;
+  const seen = new Set();
+  for (let i = 0; i < data.length; i += 4) {
+    const pixel = ((data[i] << 24) | (data[i + 1] << 16) | (data[i + 2] << 8) | data[i + 3]) >>> 0;
+    hash = Math.imul(hash ^ pixel, 16777619);
+    if (seen.size < 8) seen.add(pixel);
+  }
+  return { hash: (hash >>> 0).toString(16), colours: seen.size, width: scratch.width, height: scratch.height };
+}
+
+function press(name) {
+  const target = canvas();
+  const control = Array.from(document.querySelectorAll('[data-gesso-semantics] [role]')).find(
+    el => el.getAttribute('aria-label') === name
+  );
+  if (!target || !control) return 'not found';
+  const box = control.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return 'not laid out';
+  const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+  const base = { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+  target.dispatchEvent(new PointerEvent('pointermove', { ...base, ...at, button: -1, buttons: 0 }));
+  target.dispatchEvent(new PointerEvent('pointerdown', { ...base, ...at, button: 0, buttons: 1 }));
+  target.dispatchEvent(new PointerEvent('pointerup', { ...base, ...at, button: 0, buttons: 0 }));
+  // Parked in the corner, so hover is not what changes the picture.
+  target.dispatchEvent(new PointerEvent('pointermove', { ...base, clientX: 1, clientY: 1, button: -1, buttons: 0 }));
+  return 'pressed at ' + Math.round(at.clientX) + ',' + Math.round(at.clientY);
+}
+
+let said = '';
+async function report() {
+  const screen = mirror();
+  const up = screen !== null && screen.controls.length > 0;
+  const state = {
+    id,
+    href: location.href,
+    worker,
+    errors,
+    mirror: screen,
+    ownership: up ? ownership(canvas()) : null,
+    picture: up ? picture(canvas()) : null,
+    gpu: 'gpu' in navigator,
+    scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    agent: navigator.userAgent,
+    presses
+  };
+  // Also to the console, which a development build prints from the main
+  // process, so a page that cannot reach the check still says why.
+  const line = JSON.stringify({ id, worker, up, ownership: state.ownership, picture: state.picture, errors: errors.length });
+  if (line !== said) {
+    said = line;
+    console.log('${PROBE_TAG} ' + line);
+  }
+  try {
+    const answer = await fetch(REPORT + '/report', { method: 'POST', body: JSON.stringify(state) });
+    for (const order of await answer.json()) {
+      if (order.press) presses.push({ press: order.press, result: press(order.press) });
+      if (order.shot && state.picture) {
+        await fetch(REPORT + '/shot', { method: 'POST', body: JSON.stringify({ id, name: order.shot, png: scratch.toDataURL('image/png') }) });
+      }
+    }
+  } catch (error) {
+    if (!errors.some(e => e.startsWith('report: '))) errors.push('report: ' + error.message);
+  }
+  setTimeout(report, 250);
+}
+setTimeout(report, 0);
+`;
+}
+
+/** The pages that have reported, in the order they first did. */
+class Pages {
+  readonly order: string[] = [];
+  readonly latest = new Map<string, PageState>();
+  readonly orders = new Map<string, Order[]>();
+  readonly shots: { id: string; name: string; png: Buffer }[] = [];
+
+  update(state: PageState): Order[] {
+    if (!this.latest.has(state.id)) {
+      this.order.push(state.id);
+      console.log(`  window ${this.order.length} reported from ${state.href}`);
+    }
+    this.latest.set(state.id, state);
+    const pending = this.orders.get(state.id) ?? [];
+    this.orders.set(state.id, []);
+    return pending;
+  }
+
+  window(n: number): PageState | undefined {
+    const id = this.order[n - 1];
+    return id === undefined ? undefined : this.latest.get(id);
+  }
+
+  send(n: number, order: Order): void {
+    const id = this.order[n - 1]!;
+    this.orders.set(id, [...(this.orders.get(id) ?? []), order]);
+  }
+}
+
+function startServer(pages: Pages): Promise<Server> {
+  const server = createServer((request, response) => {
+    let body = '';
+    request.on('data', chunk => (body += chunk));
+    request.on('end', () => {
+      // From a `views://` page, so cross-origin. A text/plain POST is a
+      // simple request, so there is no preflight to answer, only this.
+      response.setHeader('access-control-allow-origin', '*');
+      response.setHeader('content-type', 'application/json');
+      try {
+        if (request.url === '/report') {
+          response.end(JSON.stringify(pages.update(JSON.parse(body) as PageState)));
+        } else if (request.url === '/shot') {
+          const shot = JSON.parse(body) as {
+            id: string;
+            name: string;
+            png: string;
+          };
+          pages.shots.push({
+            ...shot,
+            png: Buffer.from(shot.png.replace(/^data:image\/png;base64,/, ''), 'base64')
+          });
+          response.end('[]');
+        } else {
+          response.statusCode = 404;
+          response.end('[]');
+        }
+      } catch {
+        response.statusCode = 400;
+        response.end('[]');
+      }
+    });
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+/** One JSON-RPC call to the scaffold's MCP server, returning `structuredContent`. */
+async function callTool(url: string, name: string, args: object): Promise<Record<string, unknown>> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream'
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args }
+    })
+  });
+  const reply = (await response.json()) as {
+    result?: {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: unknown;
+    };
+    error?: { message: string };
+  };
+  if (reply.error !== undefined || reply.result === undefined || reply.result.isError === true) {
+    throw new Error(`${name} failed over MCP: ${JSON.stringify(reply.error ?? reply.result)}`);
+  }
+  return reply.result.structuredContent ?? {};
+}
+
+/** Stops the launch and everything it started, on any platform. */
+function stopTree(child: ChildProcess): void {
+  if (child.pid === undefined || child.exitCode !== null) {
+    return;
+  }
+  try {
+    if (process.platform === 'win32') {
+      execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore'
+      });
+    } else {
+      process.kill(-child.pid, 'SIGTERM');
+    }
+  } catch {
+    child.kill();
+  }
+}
+
+export interface LaunchOptions {
+  /** Where to write each window's picture, at the end and on a failure. */
+  shotsDir?: string;
+}
+
+/**
+ * Writes the probe into a scaffolded project, rebuilds its window,
+ * launches it with `hutch electrobun dev`, and runs the checks above.
+ */
+export async function checkDesktopLaunch(app: string, hutch: string, options: LaunchOptions = {}): Promise<void> {
+  const pages = new Pages();
+  const server = await startServer(pages);
+  const port = (server.address() as AddressInfo).port;
+  let launch: ChildProcess | undefined;
+  let output = '';
+  const findings: string[] = [];
+
+  const saveShots = async (when: string): Promise<void> => {
+    if (options.shotsDir === undefined || pages.order.length === 0) {
+      return;
+    }
+    const before = pages.shots.length;
+    pages.order.forEach((_, i) => pages.send(i + 1, { shot: `${when}-window-${i + 1}` }));
+    await waitFor(
+      'the windows to send their pictures',
+      async () => (pages.shots.length - before >= pages.order.length ? true : undefined),
+      5_000
+    ).catch(() => undefined);
+    mkdirSync(options.shotsDir, { recursive: true });
+    for (const shot of pages.shots.slice(before)) {
+      writeFileSync(join(options.shotsDir, `${shot.name}.png`), shot.png);
+    }
+    console.log(`  ${pages.shots.length - before} picture(s) written to ${options.shotsDir}`);
+  };
+
+  try {
+    console.log(`opening a window (the page reports to 127.0.0.1:${port})…`);
+    writeFileSync(join(app, 'src', 'view', 'launchProbe.ts'), probeSource(port));
+    const mainPath = join(app, 'src', 'view', 'main.ts');
+    writeFileSync(mainPath, `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}`);
+    execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
+
+    // `hutch run start` without its first three steps, which have run.
+    // Its own process group on POSIX, so the launcher and the app it
+    // starts stop together; `taskkill /T` does the same on Windows.
+    launch = spawn(hutch, ['electrobun', 'dev'], {
+      cwd: app,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32'
+    });
+    const echo = (chunk: Buffer): void => {
+      const text = chunk.toString();
+      output += text;
+      for (const line of text.split(/\r?\n/)) {
+        if (line.trim() !== '') console.log(`  │ ${line}`);
+      }
+    };
+    launch.stdout!.on('data', echo);
+    launch.stderr!.on('data', echo);
+    const exited = new Promise<never>((_, reject) =>
+      launch!.on('exit', code => reject(new Error(`hutch electrobun dev exited with ${code} before the check ended.`)))
+    );
+    exited.catch(() => undefined);
+    const race = <T>(promise: Promise<T>): Promise<T> => Promise.race([promise, exited]);
+
+    // The first launch builds the native side and unpacks the runtime,
+    // which on a fresh runner is most of a minute.
+    const first = await race(
+      waitFor(
+        'the first window to show its controls',
+        async () => {
+          const page = pages.window(1);
+          return page !== undefined && CONTROLS.every(c => page.mirror?.controls.includes(c)) ? page : undefined;
+        },
+        180_000
+      )
+    ).catch(error => {
+      if (pages.order.length === 0 && output.includes(PROBE_TAG)) {
+        throw new Error(
+          'The page loaded and its probe ran, but it never reached the check over HTTP, so nothing below could be asked. ' +
+            'Its own lines above say what it saw.'
+        );
+      }
+      const page = pages.window(1);
+      if (page !== undefined) {
+        throw new Error(
+          `The window reported, but its screen never offered ${CONTROLS.join(', ')}. ` +
+            `Worker: ${page.worker}. Mirror: ${JSON.stringify(page.mirror)}. Errors: ${page.errors.join(' | ') || 'none'}.`
+        );
+      }
+      throw error;
+    });
+    if (first.worker !== 'module') {
+      throw new Error(`The render worker was ${first.worker}, not a module worker.`);
+    }
+    findings.push('a module worker loads from the page');
+    console.log(`  window 1: ${first.agent}`);
+    console.log(`  window 1 offers ${first.mirror!.controls.join(', ')}`);
+
+    const painted = await race(
+      waitFor(
+        'window 1 to paint something',
+        async () => {
+          const page = pages.window(1)!;
+          return page.picture !== null && page.picture.colours > 1 ? page : undefined;
+        },
+        15_000
+      )
+    ).catch(() => {
+      const page = pages.window(1)!;
+      throw new Error(
+        `Window 1's canvas holds ${page.picture?.colours ?? 'no'} colour(s), so nothing was painted where a person would see it. ` +
+          `Canvas ownership: ${page.ownership}.`
+      );
+    });
+    if (painted.ownership !== 'worker') {
+      throw new Error(`Window 1's canvas is drawn on the ${painted.ownership}, not by the render worker.`);
+    }
+    findings.push('the render worker owns the canvas and paints it');
+    console.log(`  window 1 painted ${painted.picture!.width}×${painted.picture!.height}, drawn by the worker`);
+
+    const agentUrl = /http:\/\/127\.0\.0\.1:\d+\/mcp/.exec(output)?.[0] ?? 'http://127.0.0.1:7310/mcp';
+    const changes = async (n: number, from: string, what: string): Promise<string> =>
+      race(
+        waitFor(
+          what,
+          async () => {
+            const hash = pages.window(n)?.picture?.hash;
+            return hash !== undefined && hash !== from ? hash : undefined;
+          },
+          10_000
+        )
+      );
+
+    let hash = painted.picture!.hash;
+    const incremented = await callTool(agentUrl, 'counter_increment', {
+      by: 1
+    });
+    hash = await changes(1, hash, 'window 1 to repaint after counter_increment over MCP');
+    findings.push('a channel replicates from the main process');
+    console.log(`  counter_increment over MCP answered ${JSON.stringify(incremented)} and window 1 repainted`);
+
+    pages.send(1, { press: 'Count' });
+    const counted = await race(
+      waitFor(
+        'a press on Count to reach the main process',
+        async () => {
+          const view = await callTool(agentUrl, 'counter_view', {});
+          return view.count === 2 ? view : undefined;
+        },
+        10_000
+      )
+    ).catch(() => {
+      throw new Error(
+        `A press on Count did not move the count. The press: ${JSON.stringify(pages.window(1)!.presses)}.`
+      );
+    });
+    hash = await changes(1, hash, 'window 1 to repaint after the press');
+    findings.push('a press crosses to the main process and the window repaints');
+    console.log(`  a press on Count moved the main process to ${JSON.stringify(counted)} and window 1 repainted`);
+
+    pages.send(1, { press: 'New window' });
+    const second = await race(
+      waitFor(
+        'a second window to show its controls and paint',
+        async () => {
+          const page = pages.window(2);
+          return page !== undefined &&
+            CONTROLS.every(c => page.mirror?.controls.includes(c)) &&
+            (page.picture?.colours ?? 0) > 1
+            ? page
+            : undefined;
+        },
+        30_000
+      )
+    );
+    if (second.ownership !== 'worker') {
+      throw new Error(`Window 2's canvas is drawn on the ${second.ownership}, not by the render worker.`);
+    }
+    findings.push('a second window opens and paints');
+    // Window 1 repaints too ("2 windows, one source"); wait for it to
+    // settle before comparing, and only report the comparison.
+    hash = await changes(1, hash, 'window 1 to show the second window').catch(() => hash);
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    const same = pages.window(1)!.picture?.hash === pages.window(2)!.picture?.hash;
+    console.log(
+      `  a press on New window opened window 2; the two pictures are ${same ? 'identical' : 'not identical (reported, not judged)'}`
+    );
+
+    const hashes = [pages.window(1)!.picture!.hash, pages.window(2)!.picture!.hash];
+    // The opposite of what it holds: the scaffold starts from the
+    // desktop's own appearance, so on a light runner `false` changes nothing.
+    const dark = (await callTool(agentUrl, 'counter_view', {})).dark !== true;
+    const flip = `counter_setDark(${dark})`;
+    await callTool(agentUrl, 'counter_setDark', { dark });
+    await changes(1, hashes[0]!, `window 1 to repaint after ${flip}`);
+    await changes(2, hashes[1]!, `window 2 to repaint after ${flip}`);
+    findings.push('the appearance is pushed to every window');
+    console.log(`  ${flip} over MCP repainted both windows`);
+
+    const errors = pages.order.flatMap((id, i) => pages.latest.get(id)!.errors.map(e => `window ${i + 1}: ${e}`));
+    if (errors.length > 0) {
+      throw new Error(`The windows logged errors:\n    ${errors.join('\n    ')}`);
+    }
+
+    // Reported, not judged: nothing here knows what the runner's
+    // appearance is, and a missing GPU on a virtual machine says
+    // nothing about the engine.
+    console.log(
+      `  prefers-color-scheme in the webview: ${first.scheme}; navigator.gpu: ${first.gpu ? 'present' : 'absent'}`
+    );
+    await saveShots('passed');
+    console.log(`\ndesktop launch ok on ${process.platform}: ${findings.join('; ')}.`);
+  } catch (error) {
+    if (findings.length > 0) {
+      console.log(`  before the failure: ${findings.join('; ')}`);
+    }
+    await saveShots('failed').catch(() => undefined);
+    throw error;
+  } finally {
+    if (launch !== undefined) {
+      stopTree(launch);
+    }
+    server.close();
+  }
+}

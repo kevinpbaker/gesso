@@ -98,7 +98,9 @@ async function main(): Promise<void> {
   }
   const module = describedModule(contracts, outFile);
   if (check) {
-    const current = existsSync(outFile) ? readFileSync(outFile, 'utf8') : null;
+    // Line endings aside: Git on Windows checks a committed module out
+    // with CRLF, and the module is no more out of date for it.
+    const current = existsSync(outFile) ? readFileSync(outFile, 'utf8').replaceAll('\r\n', '\n') : null;
     if (current !== module) {
       fail(`${out} is out of date. Run gesso-channels without --check to write it.`);
     }

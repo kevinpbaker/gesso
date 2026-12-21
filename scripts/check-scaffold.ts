@@ -39,16 +39,24 @@
  * This mode needs Hutch, which is found through `HUTCH`,
  * the path, or where the Electrobun npm bootstrap leaves it.
  *
+ * With `--launch` it goes on to the window, on a machine with a desktop
+ * session (a macOS or Windows runner, or a developer's machine): it
+ * opens the scaffold with `hutch electrobun dev` and checks the rows of
+ * the engine table a page can report on. `lib/desktopLaunch.ts` says
+ * what those are and how the page reports.
+ *
  *   node scripts/check-scaffold.ts           # scaffold, install, build, run
  *   node scripts/check-scaffold.ts --keep    # leave the project behind
  *   node scripts/check-scaffold.ts --no-build  # trust the built dist
  *   node scripts/check-scaffold.ts --template electrobun  # no window
+ *   node scripts/check-scaffold.ts --template electrobun --launch [--shots <dir>]
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
+import { checkDesktopLaunch } from './lib/desktopLaunch.ts';
 import { DevTools, findChrome, openPage, waitFor } from './lib/devtools.ts';
 
 /** Not 5173 or 5174: those belong to whatever the developer already has running. */
@@ -63,6 +71,13 @@ if (template !== 'web' && template !== 'electrobun') {
   console.error(`There is no "${template}" template to check. Pass web or electrobun.`);
   process.exit(1);
 }
+const launch = process.argv.includes('--launch');
+if (launch && template !== 'electrobun') {
+  console.error('--launch opens a native window, which only the electrobun template has.');
+  process.exit(1);
+}
+const shotsFlag = process.argv.indexOf('--shots');
+const shotsDir = shotsFlag === -1 ? undefined : process.argv[shotsFlag + 1];
 
 /**
  * Whether the render worker draws the canvas.
@@ -206,10 +221,14 @@ function findHutch(): string {
   // The bootstrap names a Mac `macos`, not Node's `darwin`: on a Mac the
   // launcher is under `macos-arm64`, and looking only for `darwin-arm64`
   // never found it. Both are tried, in case a release spells it Node's way.
+  // Windows is guessed the same way, `windows-x64` before Node's
+  // `win32-x64`, until a run there says which it is.
   const platforms =
     process.platform === 'darwin'
       ? [`macos-${process.arch}`, `darwin-${process.arch}`]
-      : [`${process.platform}-${process.arch}`];
+      : process.platform === 'win32'
+        ? [`windows-${process.arch}`, `win32-${process.arch}`]
+        : [`${process.platform}-${process.arch}`];
   const homes = [process.env.HUTCH_HOME, join(homedir(), '.hutch')].filter(
     (home): home is string => home !== undefined
   );
@@ -233,9 +252,19 @@ function findHutch(): string {
   );
 }
 
-/** The one directory matching a prefix, or an error naming what was there. */
+/**
+ * The one directory matching a prefix, or an error naming what was there.
+ *
+ * Directories only: on Windows the distributable build also leaves an
+ * installer beside the bundle (`my-app-Setup.exe` with its metadata and
+ * archive), which share the prefix and are not the bundle.
+ */
 function onlyChild(dir: string, prefix: string): string {
-  const matches = existsSync(dir) ? readdirSync(dir).filter(entry => entry.startsWith(prefix)) : [];
+  const matches = existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && entry.name.startsWith(prefix))
+        .map(entry => entry.name)
+    : [];
   if (matches.length !== 1) {
     throw new Error(`Expected one ${prefix}* under ${dir}, found ${matches.length ? matches.join(', ') : 'nothing'}.`);
   }
@@ -326,6 +355,13 @@ async function checkElectrobun(app: string): Promise<void> {
     throw new Error(`The distributable at ${stable} has no launcher or no archive.`);
   }
   console.log(`  ${stable} has a launcher and ${archives[0]}`);
+  if (launch) {
+    await checkDesktopLaunch(app, hutch, { shotsDir });
+    console.log(
+      '\nscaffold check ok: create-gesso-app --template electrobun produces a project that installs, typechecks, builds and opens.'
+    );
+    return;
+  }
   console.log(
     '\nscaffold check ok: create-gesso-app --template electrobun produces a project that installs, typechecks and builds.\n' +
       'No window was opened, because nothing headless can.'
@@ -353,7 +389,9 @@ async function waitForWorkerTarget(): Promise<void> {
 
 /** A PNG of the page, base64, for telling one frame from the next. */
 async function screenshot(devtools: DevTools): Promise<string> {
-  const reply = (await devtools.send('Page.captureScreenshot', { format: 'png' })) as { data: string };
+  const reply = (await devtools.send('Page.captureScreenshot', {
+    format: 'png'
+  })) as { data: string };
   return reply.data;
 }
 
@@ -502,7 +540,11 @@ async function main(): Promise<void> {
     // the cursor on the button would differ from one taken with it away
     // whether or not the click ever reached `onClick`; parked at both
     // ends, the only thing left that can have changed is the count.
-    await devtools.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+    await devtools.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: 2,
+      y: 2
+    });
     let last = await screenshot(devtools);
     const before = await waitFor(
       'the screen to stop changing on its own',
@@ -524,7 +566,11 @@ async function main(): Promise<void> {
         clickCount: 1
       });
     }
-    await devtools.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+    await devtools.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: 2,
+      y: 2
+    });
 
     // The picture, and not the mirror's text, is what says the count
     // moved. A bound `text` change repaints but is not re-emitted as a
@@ -560,7 +606,12 @@ async function main(): Promise<void> {
     } else {
       // Never let cleanup mask the failure that brought us here.
       try {
-        rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        rmSync(work, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 200
+        });
       } catch (error) {
         console.warn(`could not remove ${work}: ${error instanceof Error ? error.message : String(error)}`);
       }
