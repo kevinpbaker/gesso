@@ -1419,6 +1419,7 @@ interface SurfaceShellUpdate {
   readonly lifts?: readonly SurfaceLiftUpdate[];
   readonly liftsGone?: readonly string[];
   readonly liftOrder?: readonly string[];
+  readonly tilesComing?: true;
   readonly inputSeq?: number;
   readonly covers?: readonly SurfaceCover[];
 }

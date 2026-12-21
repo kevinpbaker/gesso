@@ -104,6 +104,20 @@ describe('a scroll container that is a surface', () => {
     ).surfaceContents.get('list')!.camera;
   }
 
+  it('says tiles are coming while it leaves some for later frames, and not once it has sent them all', () => {
+    const inner = renderer as unknown as { tilesWanted: boolean; renderSurfaceTiles: () => void };
+    let wanted = true;
+    vi.spyOn(inner, 'renderSurfaceTiles').mockImplementation(() => {
+      inner.tilesWanted = wanted;
+    });
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.tilesComing).toBe(true);
+    wanted = false;
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.tilesComing).toBeUndefined();
+  });
+
   it('lifts a moving row to the page in its content units, and leaves it off its tiles until it lands', () => {
     const rowAt = (index: number) => {
       let at = list.firstChild!.firstChild!;

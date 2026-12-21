@@ -93,6 +93,8 @@ export interface SurfaceShellUpdate {
   readonly liftsGone?: readonly string[];
   /** The lifted nodes in the order they are painted, bottom first, when it changed. */
   readonly liftOrder?: readonly string[];
+  /** Tiles the surfaces still want, which later frames send (see \`SurfaceFrameUpdate.tilesComing\`). */
+  readonly tilesComing?: true;
   /** The last pointer move the worker took before drawing this (its `seq`), for the page's hover to know it is caught up. */
   readonly inputSeq?: number;
   /**

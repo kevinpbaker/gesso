@@ -224,6 +224,11 @@ export interface SurfaceFrameUpdate {
   liftsGone?: string[];
   /** Every lifted node in the order it is painted, bottom first, when that changed. */
   liftOrder?: string[];
+  /**
+   * Tiles the surfaces still want, which later frames send: a surface
+   * this frame opened is not all there yet. Absent when none are.
+   */
+  tilesComing?: true;
 }
 
 const ownIds = new WeakMap<UiNode, string>();

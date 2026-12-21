@@ -10812,6 +10812,7 @@ interface SurfaceFrameUpdate {
   lifts?: SurfaceLiftUpdate[];
   liftsGone?: string[];
   liftOrder?: string[];
+  tilesComing?: true;
 }
 declare function allowOwnSurface(node: UiNode, allow: boolean): boolean;
 declare function surfaceIdOf(node: UiNode): string | undefined;

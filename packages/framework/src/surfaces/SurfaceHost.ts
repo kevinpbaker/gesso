@@ -77,6 +77,8 @@ export class SurfaceHost {
   private frame = 0;
   /** Pictures of the worker's frames waiting for the draw that shows their changes (\`present\`), oldest first. */
   private readonly pictures: (() => void)[] = [];
+  /** The last frame's update said the worker has more tiles to send (\`SurfaceShellUpdate.tilesComing\`). */
+  private tilesComing = false;
   /** The lifts the frame \`apply\` took lets go of, let go of when its picture shows (\`present\`). */
   private readonly liftsLanding: string[] = [];
   /** When the oldest of \`pictures\` began to wait. */
@@ -210,6 +212,7 @@ export class SurfaceHost {
    */
   apply(update: SurfaceShellUpdate, pictured = false): boolean {
     let opened = false;
+    this.tilesComing = update.tilesComing === true;
     if (update.covers !== undefined) {
       this.covers = update.covers;
     }
@@ -298,16 +301,23 @@ export class SurfaceHost {
 
   /**
    * Shows the pictures waiting (\`present\`), after a draw: once the surface
-   * they opened has nothing left to upload, or they have waited
+   * they opened has nothing left to upload, and the worker has no more
+   * tiles to send for it (\`tilesComing\`), or they have waited
    * \`PICTURE_HOLD_MS\`, or at once (\`now\`). In the same task as the draw,
-   * so both are on the next refresh.
+   * so both are on the next refresh. Shown before the tiles that come
+   * later, the surface filled in by steps; and the lifts their frames let
+   * go of with them, which drew it whole, went with the first.
    */
   private showPictures(now = false): void {
     if (this.pictures.length === 0) {
       return;
     }
-    if (!now && this.opening && this.uploads.pending && performance.now() - this.picturesSince < PICTURE_HOLD_MS) {
-      // \`draw\` asked for the next frame already, for what is left to upload.
+    const waiting = this.uploads.pending || this.tilesComing;
+    if (!now && this.opening && waiting && performance.now() - this.picturesSince < PICTURE_HOLD_MS) {
+      if (!this.uploads.pending) {
+        // Nothing to upload asks for a frame: one to look again, by the hold's end at the latest.
+        this.requestDraw();
+      }
       return;
     }
     this.opening = false;

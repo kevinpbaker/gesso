@@ -484,6 +484,33 @@ describe('SurfaceHost pictures of the worker', () => {
     expect(letGo).not.toHaveBeenCalled();
   });
 
+  it('shows the picture of a frame that opens a surface only once no more of its tiles are coming', () => {
+    // Shown with tiles still to come, the surface filled in by steps, and the lifts let go of with it went blank.
+    const shown: string[] = [];
+    host.apply({ ...opening, tilesComing: true, liftsGone: ['tray'] }, true);
+    host.present(() => shown.push('opening'), true);
+    draw();
+    expect(shown).toEqual([]);
+    host.apply({ surfaces: [], layers: [tile(3, 0, 32, 32, 'more')], drops: [] }, true);
+    host.present(() => shown.push('rest'), false);
+    expect(shown).toEqual([]);
+    draw();
+    expect(shown).toEqual(['opening', 'rest']);
+  });
+
+  it('shows it anyway once it has waited a while for tiles that do not come', () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const shown: string[] = [];
+    host.apply({ ...opening, tilesComing: true }, true);
+    host.present(() => shown.push('opening'), true);
+    draw();
+    expect(shown).toEqual([]);
+    now += 300;
+    draw();
+    expect(shown).toEqual(['opening']);
+  });
+
   it('shows a frame that opens nothing at once, but behind one that waits, in order', () => {
     const shown: string[] = [];
     host.apply(opening);

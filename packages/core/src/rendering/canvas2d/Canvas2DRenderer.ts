@@ -5199,6 +5199,9 @@ export class Canvas2DRenderer implements UiRenderer {
     this.orderLayers(layout);
     this.settleLeftLayers(layout);
     this.leaveGonePageLifts(layout);
+    if (this.tilesWanted && this.surfaceContents.size > 0) {
+      this.pendingSurfaces().tilesComing = true;
+    }
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
