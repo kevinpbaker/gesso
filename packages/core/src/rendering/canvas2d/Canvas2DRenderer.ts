@@ -23,6 +23,7 @@ import type { DeviceRect } from '../GroupOpacity';
 import type { UiColor } from '../../properties/UiColor';
 import type { ResolvedGradient } from '../../properties/UiGradient';
 import { gradientPaint } from '../../properties/UiGradient';
+import { resolveBoolean } from '../../properties/UiPropertyResolver';
 import {
   colorToCss,
   computeObjectFitRect,
@@ -759,6 +760,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly cutsDue = new Map<string, ContentRect[]>();
   /** A layer turned to drawing directly: every tile is painted again, with it. */
   private tilesStale = false;
+  /** Surfaces left unpainted while hidden (\`renderSurfaceTiles\`), to be painted whole once shown. */
+  private readonly surfacesHidden = new Set<string>();
   /**
    * Layers turned to drawing directly that the page still shows, until
    * their tiles are in (\`handOffHidden\`): where the page shows each, and
@@ -2941,6 +2944,14 @@ export class Canvas2DRenderer implements UiRenderer {
       if (node === null || camera === null || !(camera.a > 0)) {
         continue;
       }
+      // Hidden (\`visible\` false on it or above it): nothing of it shows, so its tiles wait. A page under Play
+      // whose placeholder cards breathed had its tiles painted and sent on every frame, and WebKit made the page
+      // wait on those uploads while a tray slid over Play. Shown again, it is painted whole.
+      if (hiddenFromView(content.owner)) {
+        this.surfacesHidden.add(id);
+        continue;
+      }
+      const shownAgain = this.surfacesHidden.delete(id);
       // The view, in content units.
       const left = (content.box.x - camera.e) / camera.a - camera.originX;
       const top = (content.box.y - camera.f) / camera.d - camera.originY;
@@ -2950,7 +2961,7 @@ export class Canvas2DRenderer implements UiRenderer {
         right: left + content.box.width / camera.a,
         bottom: top + content.box.height / camera.d
       };
-      const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, false);
+      const changed = this.tilesStale || shownAgain ? 'all' : this.contentChanges(node, context, false);
       if (changed === 'all') {
         // Painted whole from what they are now, whatever was seen of them before.
         this.fills = new WeakMap();
@@ -5164,6 +5175,7 @@ export class Canvas2DRenderer implements UiRenderer {
         continue;
       }
       this.surfaceContents.delete(id);
+      this.surfacesHidden.delete(id);
       this.surfaceBoxes.delete(id);
       this.surfaceCameras.delete(id);
       for (const sets of [this.surfaceTiles, this.surfaceLiveTiles]) {
@@ -7771,6 +7783,16 @@ function boundsOf(rects: readonly LayerRect[]): LayerRect | null {
     bottom = Math.max(bottom, rect.y + rect.height);
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Whether \`node\` or a node it is inside is set not \`visible\`. */
+function hiddenFromView(node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (resolveBoolean(at, 'visible') === false) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Where a subtree paints, by its edges, in the space of its extent (\`LayoutRecord.extentMinX\`). */
