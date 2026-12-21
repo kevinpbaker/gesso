@@ -86,6 +86,13 @@ export interface TextInputProps extends ControlLayoutProps {
    */
   onSubmit?: () => void;
   /**
+   * The field loses focus: Tab, a click elsewhere, the window left. A
+   * field whose value is taken as it is left, as a design tool's number
+   * fields are, writes it here as well as on `onSubmit`, so what was
+   * typed is not lost when the person moves on without Enter.
+   */
+  onBlur?: () => void;
+  /**
    * The label is the field's name and is not drawn above it: for a
    * search field whose placeholder and place already say what it is.
    * It is still what a screen reader announces, as `Select`'s is.
@@ -167,6 +174,7 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
       description: controlDescription(error, description),
       states: states(invalid, required, readOnly),
       onInput: (event: UiTextChangeEvent) => value.change(event.value),
+      onBlur: () => inputs.onBlur.value?.(),
       // Enter belongs to the app in a single-line field; in a
       // multiline one it belongs to the text, and the app has it only
       // with Command or Control held. Without that a TextArea, whose
