@@ -44,4 +44,22 @@ describe('sameValue', () => {
     const deep = (): unknown => ({ a: { b: { c: { d: { e: 1 } } } } });
     expect(sameValue(deep(), deep())).toBe(false);
   });
+
+  it('does not look into a long list, whose compare would cost a read per entry on every write', () => {
+    let reads = 0;
+    const rows = Array.from({ length: 100_000 }, (_, index) => index);
+    const counted = new Proxy(rows, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          reads++;
+        }
+        return Reflect.get(target, key, receiver);
+      }
+    });
+    expect(sameValue(counted, [...rows])).toBe(false);
+    expect(reads).toBe(0);
+    const wide = Object.fromEntries(rows.slice(0, 17).map(index => [`k${index}`, index]));
+    expect(sameValue(wide, { ...wide })).toBe(false);
+    expect(sameValue([1, 2, 3], [1, 2, 3])).toBe(true);
+  });
 });

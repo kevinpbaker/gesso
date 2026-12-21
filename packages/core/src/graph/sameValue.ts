@@ -7,9 +7,10 @@
  * did on every press in Play, its frame and the page in it with it, and
  * the frame that opened a tray repainted and copied the whole canvas.
  *
- * Only plain objects and arrays are looked into, a few levels deep:
- * anything else (a class instance, a function, a stream) is the same only
- * as itself.
+ * Only plain objects and arrays are looked into, a few levels deep and
+ * of at most \`MAX_ENTRIES\` entries: anything else (a class instance, a
+ * function, a stream, a list of rows) is the same only as itself. So a
+ * write costs a few dozen reads at most, whatever it holds.
  */
 export function sameValue(a: unknown, b: unknown, depth = 0): boolean {
   if (Object.is(a, b)) {
@@ -19,7 +20,7 @@ export function sameValue(a: unknown, b: unknown, depth = 0): boolean {
     return false;
   }
   if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || a.length > MAX_ENTRIES) {
       return false;
     }
     for (let index = 0; index < a.length; index++) {
@@ -33,7 +34,7 @@ export function sameValue(a: unknown, b: unknown, depth = 0): boolean {
     return false;
   }
   const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) {
+  if (keys.length > MAX_ENTRIES || keys.length !== Object.keys(b).length) {
     return false;
   }
   for (const key of keys) {
@@ -46,3 +47,6 @@ export function sameValue(a: unknown, b: unknown, depth = 0): boolean {
   }
   return true;
 }
+
+/** The most entries an array or object is looked into by (\`sameValue\`): a length, a transform or a colour has a few. */
+const MAX_ENTRIES = 16;
