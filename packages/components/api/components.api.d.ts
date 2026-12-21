@@ -14,6 +14,7 @@ import {
   ObjectFit,
   PaintSurface,
   Reactive,
+  UiBorderRadiusValue,
   UiChild,
   UiColorValue,
   UiCursor,
@@ -1820,7 +1821,7 @@ interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
   src: string | readonly string[];
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  borderRadius?: UiBorderRadiusValue;
   onState?: (state: 'loading' | 'loaded' | 'failed', error?: unknown) => void;
 }
 declare function Image(inputs: Inputs<ImageProps>, ctx: ComponentContext): UiChild;
@@ -1829,7 +1830,7 @@ interface VideoProps extends ControlLayoutProps, MediaPlaceholderProps {
   src: string;
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  borderRadius?: UiBorderRadiusValue;
   loop?: boolean;
   autoplay?: boolean;
   rate?: number;
@@ -1877,7 +1878,7 @@ interface PictureProps extends ControlLayoutProps {
   version?: string | number;
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  borderRadius?: UiBorderRadiusValue;
   placeholderColor?: UiColorValue;
 }
 declare function Picture(inputs: Inputs<PictureProps>, ctx: ComponentContext): UiChild;
@@ -2024,7 +2025,7 @@ interface ScrollAreaProps extends ControlLayoutProps {
 }
 declare function ScrollArea(inputs: Inputs<ScrollAreaProps>, ctx: ComponentContext): UiChild;
 interface SkeletonProps extends ControlLayoutProps {
-  radius?: number;
+  radius?: UiBorderRadiusValue;
   shimmer?: boolean;
   circle?: boolean;
   label?: string;
@@ -2179,7 +2180,7 @@ interface VideoPlayerProps extends ControlLayoutProps, MediaPlaceholderProps {
   autoplay?: boolean;
   loop?: boolean;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  borderRadius?: UiBorderRadiusValue;
   onTransport?: (transport: VideoTransport) => void;
   onVolume?: (volume: number, muted: boolean) => void;
   onState?: (state: VideoState, error?: unknown) => void;

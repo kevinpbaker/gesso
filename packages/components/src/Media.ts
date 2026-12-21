@@ -32,7 +32,8 @@ import {
   videoSource,
   type VideoClock,
   type VideoState,
-  type VideoTransport
+  type VideoTransport,
+  type UiBorderRadiusValue
 } from 'gesso-core';
 import { combined, mapped } from './derived';
 import { layoutOf, type ControlLayoutProps, modifiersOf } from './internals';
@@ -128,7 +129,8 @@ export interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
    */
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
+  borderRadius?: UiBorderRadiusValue;
   /**
    * Told when the picture starts loading, arrives, or fails, as
    * `Video`'s `onState` is.
@@ -209,7 +211,8 @@ export interface VideoProps extends ControlLayoutProps, MediaPlaceholderProps {
    */
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
+  borderRadius?: UiBorderRadiusValue;
   /** Start again when it ends. Defaults to true. */
   loop?: boolean;
   /** Start playing as soon as it is decoded. Defaults to true. */

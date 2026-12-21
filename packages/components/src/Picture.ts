@@ -19,7 +19,8 @@ import {
   type UiChild,
   type UiColorValue,
   type UiHoldState,
-  type UiNodeRef
+  type UiNodeRef,
+  type UiBorderRadiusValue
 } from 'gesso-core';
 
 import { mapped } from './derived';
@@ -36,7 +37,8 @@ export interface PictureProps extends ControlLayoutProps {
   /** What a screen reader reads instead of the picture. Without it the picture is decorative. */
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
+  borderRadius?: UiBorderRadiusValue;
   /** The colour shown until the picture is drawn. The theme's control background by default. */
   placeholderColor?: UiColorValue;
 }

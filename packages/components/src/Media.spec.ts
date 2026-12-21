@@ -399,6 +399,26 @@ describe('Image', () => {
     expect(node!.properties.get('backgroundColor')).toBeUndefined();
   });
 
+  it("rounds its corners by a step of the theme's shape scale, as a box does", () => {
+    let node: UiNode | null = null;
+    mountMedia(
+      Column(
+        {},
+        createComponent(Image, {
+          src: 'thumb.png',
+          borderRadius: 'small',
+          ref: (n: UiNode | null) => (node = n),
+          width: 40,
+          height: 40
+        })
+      )
+    );
+
+    // A thumbnail written as an app writes it, by the theme's name: it type-checks, and the node takes the name,
+    // which paint resolves through the theme as it does a box's (UiThemeShape).
+    expect(node!.properties.get('borderRadius')).toBe('small');
+  });
+
   it('falls back to the theme tint when no placeholder colour is given', () => {
     let node: UiNode | null = null;
     mountMedia(
