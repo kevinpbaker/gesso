@@ -81,7 +81,7 @@ A distributable lands in `build/stable-<platform>/<name>/`: a `launcher` binary 
 
 ## Shipping
 
-The scaffold's `RELEASING.md` and `.github/workflows/release.yml` take a tag `v<version>` to a draft GitHub Release with an installer for each of five platforms: a DMG for Apple silicon Macs, a setup zip for each kind of Windows machine, and a self-extracting installer for each kind of Linux machine. The macOS builds are signed with your Developer ID and notarized, and the Windows builds are signed through Azure Artifact Signing, when the repository's Actions secrets and variables carry those credentials. Without them the builds are unsigned and a tag refuses to publish them.
+The scaffold's `RELEASING.md` and `.github/workflows/release.yml` take a tag `v<version>` to a draft GitHub Release with an installer for each of four platforms: a DMG for Apple silicon Macs, a setup zip for x64 Windows (which Windows on Arm can run emulated; Electrobun 2.0.1 cannot build for it natively), and a self-extracting installer for each kind of Linux machine. The macOS builds are signed with your Developer ID and notarized, and the Windows builds are signed through Azure Artifact Signing, when the repository's Actions secrets and variables carry those credentials. Without them the builds are unsigned and a tag refuses to publish them, unless the `ALLOW_UNSIGNED` variable names that system (`windows` or `macos`, or `1` for both).
 
 A released build keeps itself current with `keepUpToDate`:
 

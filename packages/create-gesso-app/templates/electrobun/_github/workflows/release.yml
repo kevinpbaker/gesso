@@ -1,7 +1,7 @@
 # Builds, signs and publishes the application for every desktop it runs on.
 #
 # Push a tag `v<version>`, where <version> is `app.version` in
-# electrobun.config.ts, and this builds the installers on five
+# electrobun.config.ts, and this builds the installers on four
 # runners (Hutch builds only for the machine it runs on), signs and
 # notarizes the macOS ones, signs the Windows ones, and puts all of it
 # on a draft GitHub Release. Publishing that draft is the release:
@@ -73,7 +73,8 @@ jobs:
           # project pins 2.0.1. When the pin moves, add
           # `{ target: macos-x64, runner: macos-15-intel }` here.
           - { target: win-x64, runner: windows-2025 }
-          - { target: win-arm64, runner: windows-11-arm }
+          # No Windows arm64: the Electrobun 2.0.1 bootstrap has no Hutch
+          # for win32-arm64. Windows on Arm can run the x64 build emulated.
           - { target: linux-x64, runner: ubuntu-24.04 }
           - { target: linux-arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
@@ -97,14 +98,33 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      # Git Bash's GNU tar reads "C:\…" as a host and a path on it, and
+      # both the Hutch bootstrap and the build unpack with whatever `tar`
+      # comes first. Windows' own tar takes a drive. Only tar is put in
+      # front, since Windows' other tools would shadow Git Bash's. Git
+      # Bash puts its own /usr/bin ahead of GITHUB_PATH, so the bash
+      # steps below put this directory first again themselves.
+      - name: Windows' tar first (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'windows-tar'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item "$env:SystemRoot\System32\tar.exe" $dir
+          $dir >> $env:GITHUB_PATH
+
       # Electrobun is a toolchain Hutch downloads, not a package. The
       # bootstrap leaves the launcher under ~/.hutch/npm.
       - name: Fetch Hutch
         shell: bash
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then export PATH="$(cygpath -u "$RUNNER_TEMP")/windows-tar:$PATH"; fi
           npx --yes "electrobun@$ELECTROBUN_VERSION" --help >/dev/null
           bin=$(find "$HOME/.hutch/npm/electrobun/$ELECTROBUN_VERSION" -type d -name bin | head -n 1)
           test -n "$bin" || { echo "::error::No Hutch launcher under ~/.hutch/npm"; exit 1; }
+          # GITHUB_PATH is read by every shell, and PowerShell cannot
+          # follow Git Bash's /c/… spelling of a path.
+          if [ "$RUNNER_OS" = Windows ]; then bin=$(cygpath -w "$bin"); fi
           echo "$bin" >> "$GITHUB_PATH"
 
       - name: Install
@@ -186,14 +206,7 @@ jobs:
           ELECTROBUN_AZURE_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_SIGNING_ACCOUNT_NAME }}
           ELECTROBUN_AZURE_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ vars.AZURE_SIGNING_CERTIFICATE_PROFILE_NAME }}
         run: |
-          # Git Bash's GNU tar reads "D:\…" as a host and a path on it;
-          # Windows' own tar takes a drive. Only tar is taken from
-          # Windows, since its other tools would shadow Git Bash's.
-          if [ "$RUNNER_OS" = Windows ]; then
-            mkdir -p "$RUNNER_TEMP/windows-tar"
-            cp /c/Windows/System32/tar.exe "$RUNNER_TEMP/windows-tar/"
-            export PATH="$RUNNER_TEMP/windows-tar:$PATH"
-          fi
+          if [ "$RUNNER_OS" = Windows ]; then export PATH="$(cygpath -u "$RUNNER_TEMP")/windows-tar:$PATH"; fi
           hutch run "${{ needs.version.outputs.script }}"
 
       # Hutch signs only what the config asks it to, and the config asks

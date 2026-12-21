@@ -124,7 +124,7 @@ because `App.tsx` binds its theme to what the shell reports.
 | `src/view/render.worker.ts`     | The render worker: the root component and the channels it attaches.     |
 | `src/render/App.tsx`            | The screen.                                                             |
 | `RELEASING.md`                  | Signing, installers, updates, and the credentials they need.            |
-| `.github/workflows/release.yml` | Builds, signs and drafts a release for five platforms from a tag.       |
+| `.github/workflows/release.yml` | Builds, signs and drafts a release for four platforms from a tag.       |
 
 Three lines carry weight:
 
