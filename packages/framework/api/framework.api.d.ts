@@ -2848,6 +2848,7 @@ declare class InspectionService {
     readonly width: number;
     readonly height: number;
   };
+  textLines(node: UiNode): readonly UiTextLine[];
   screenBox(node: UiNode): {
     readonly x: number;
     readonly y: number;
@@ -2878,6 +2879,7 @@ interface InspectionHost {
     readonly width: number;
     readonly height: number;
   };
+  textLines?(node: UiNode): readonly UiTextLine[];
   screenBox?(node: UiNode): {
     readonly x: number;
     readonly y: number;
@@ -2893,6 +2895,13 @@ interface InspectionHost {
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
   picture?(node: UiNode): UiKeptPicture | null;
   takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
+}
+interface UiTextLine {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 interface UiNodeCapture {
   readonly png: Uint8Array;
@@ -5107,6 +5116,7 @@ export {
   UiSemanticsReport,
   UiSemanticState,
   UiStreamReport,
+  UiTextLine,
   UiTreeNode,
   UiTreeSnapshot,
   undoable,
@@ -5837,6 +5847,7 @@ import {
   UiSemanticsReport,
   UiSemanticState,
   UiStreamReport,
+  UiTextLine,
   UiTreeNode,
   UiTreeSnapshot,
   undoable,
@@ -6278,6 +6289,7 @@ export {
   type UiSemanticsReport,
   type UiSemanticState,
   type UiStreamReport,
+  type UiTextLine,
   type UiTreeNode,
   type UiTreeSnapshot,
   type UndoableOptions,

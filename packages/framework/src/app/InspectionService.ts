@@ -94,6 +94,21 @@ export class InspectionService {
   }
 
   /**
+   * Where a text node's lines are drawn, each in the node's own box (its
+   * top left is 0, 0), as the renderer lays them out: the words, and the
+   * width they take. A text stretched across its row, or given a width, is
+   * wider than its words; what compares it with a web page, where a text
+   * is where its words are, needs where they are. Empty for a node with no
+   * text, or before it is laid out.
+   */
+  textLines(node: UiNode): readonly UiTextLine[] {
+    if (this.host === null) {
+      throw new Error('InspectionService has nothing to measure before the runtime has built its tree.');
+    }
+    return this.host.textLines?.(node) ?? [];
+  }
+
+  /**
    * Where the node is seen on the screen: `box` with every transform
    * above it applied, so a node in a frame drawn at half its size is
    * half its size, where it is drawn. What an overlay laid over the
@@ -260,6 +275,8 @@ export interface InspectionHost {
   explain?(node: UiNode): LayoutExplanation | null;
   /** The node's box alone, as `inspect` reports it. */
   box?(node: UiNode): { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  /** Where a text node's lines are drawn, in its own box. */
+  textLines?(node: UiNode): readonly UiTextLine[];
   /** The node's box with the transforms above it applied. */
   screenBox?(node: UiNode): { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   preview?(node: UiNode, property: string, value: unknown): void;
@@ -274,6 +291,15 @@ export interface InspectionHost {
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
   picture?(node: UiNode): UiKeptPicture | null;
   takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
+}
+
+/** One line of a text node as drawn: its words, and where, in the node's own box. */
+export interface UiTextLine {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** A node as last drawn, as a PNG, and where in the window, in logical pixels. */

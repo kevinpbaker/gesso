@@ -152,7 +152,9 @@ import {
   mediaLoadingNodes,
   isImplicitNode,
   shownChildren,
-  nodeMoving
+  nodeMoving,
+  layoutTextLines,
+  paintStateOf
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { ScrollSurfaces } from '../surfaces/ScrollSurfaces';
@@ -1257,6 +1259,27 @@ export class GessoRuntime {
       screenBox: node => {
         const box = this.engine.screenBox(node);
         return { x: box.x, y: box.y, width: box.width, height: box.height };
+      },
+      // As the renderer lays them out (its content box, the same measurer), in the node's own box.
+      textLines: node => {
+        const record = this.engine.recordFor(node);
+        const paint = paintStateOf(node);
+        if (record === undefined || paint.text === undefined) {
+          return [];
+        }
+        const content = {
+          x: record.paddingLeft - record.scrollX,
+          y: record.paddingTop - record.scrollY,
+          width: Math.max(0, record.width - record.paddingLeft - record.paddingRight),
+          height: Math.max(0, record.height - record.paddingTop - record.paddingBottom)
+        };
+        return layoutTextLines(content, paint, this.textMeasurer).map(line => ({
+          text: line.text,
+          x: line.x,
+          y: line.y,
+          width: line.width,
+          height: line.height
+        }));
       },
       preview: (node, property, value) => this.previewProperty(node, property, value),
       endPreview: (node, property) => this.endPreviews(node, property),
