@@ -212,6 +212,42 @@ describe("the project's components, as tools", () => {
     expect(await usedIn(excluding)).toEqual(['Settings.tsx']);
   });
 
+  /** budsense-mockz: two LocationPickerModals, one each in dashboard/ and high-guide/, shared their uses by name. */
+  it('counts a use for the component the file imports, under a namespace or an alias too', async () => {
+    files.set(
+      `${dir}/tsconfig.uses.json`,
+      files.get(`${dir}/tsconfig.json`)!.replace('["*.ts","*.tsx"]', '["**/*.ts","**/*.tsx"]')
+    );
+    files.set(`${dir}/one/StatusPill.ts`, PILL);
+    files.set(
+      `${dir}/one/Uses.tsx`,
+      'import { StatusPill } from \'./StatusPill\';\nexport const a = <StatusPill label="One" />;\n'
+    );
+    files.set(
+      `${dir}/Examples.tsx`,
+      'import * as C from \'./StatusPill\';\nexport const b = <C.StatusPill label="Two" />;\n'
+    );
+    files.set(
+      `${dir}/Aliased.tsx`,
+      'import { StatusPill as Pill } from \'./StatusPill\';\nexport const c = <Pill label="Three" />;\n'
+    );
+    try {
+      const catalog = new ComponentCatalog(async () => reader, dir, { tsconfig: `${dir}/tsconfig.uses.json` });
+      const usedIn = async (from: string) =>
+        ((await catalog.call('library_get', { name: 'StatusPill', from })).structuredContent as { usedIn: string[] })
+          .usedIn;
+
+      expect(await usedIn('StatusPill')).toEqual(
+        expect.arrayContaining(['Settings.tsx', 'Examples.tsx', 'Aliased.tsx'])
+      );
+      expect(await usedIn('StatusPill')).not.toContain('one/Uses.tsx');
+      expect(await usedIn('one/StatusPill')).toEqual(['one/Uses.tsx']);
+    } finally {
+      for (const file of ['tsconfig.uses.json', 'one/StatusPill.ts', 'one/Uses.tsx', 'Examples.tsx', 'Aliased.tsx'])
+        files.delete(`${dir}/${file}`);
+    }
+  });
+
   it('finds components by what they are for, and suggests the near ones for a wrong name', async () => {
     const found = await text('library_search', { query: 'top bar' });
     const wrong = await text('library_get', { name: 'StatusBadge' });
