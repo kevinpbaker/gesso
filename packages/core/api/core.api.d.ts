@@ -4174,6 +4174,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private liftToPage;
   private sendLift;
   private sendNested;
+  private paintAtRest;
+  private drawLandingOnTiles;
   private drawAtRest;
   private noteNested;
   private liftChangedWithin;

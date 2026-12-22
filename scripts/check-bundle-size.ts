@@ -129,8 +129,13 @@ const SHELL_BUDGET = 20_000;
  * they time out. A board of 2000 pictures against a stalled server had
  * opened a request for each, until Chrome refused every request of the
  * page. With the limit of 4 to a host, it took the worker to 258.2.
+ *
+ * Raised to 259 when Mockz's round 4 landed together (2026-12-22): a
+ * lift's landing drawn a tile at a time, so its last pixel is the tile
+ * walk's, and a video counted as loading until its first frame, which
+ * took it to 258.6.
  */
-const WORKER_BUDGET = 258_500;
+const WORKER_BUDGET = 259_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
@@ -165,8 +170,10 @@ const WORKER_BUDGET = 258_500;
  * together (2026-12-22), which took it to 298.0.
  * Raised to 300 with `WORKER_BUDGET` for the bounded picture fetch queue
  * (2026-12-22), which took it to 299.7.
+ * Raised to 300.5 with `WORKER_BUDGET` when Mockz's round 4 landed
+ * together (2026-12-22), which took it to 300.2.
  */
-const INSTALLED_WORKER_BUDGET = 300_000;
+const INSTALLED_WORKER_BUDGET = 300_500;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

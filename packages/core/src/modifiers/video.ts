@@ -1,6 +1,7 @@
 import { linear } from '../animation/UiEasing';
 import type { AnimatedCell } from '../animation/UiAnimation';
 import type { VideoPlayback, VideoResolver } from '../media/VideoResolver';
+import { trackMediaLoad } from './media';
 import { defineModifier } from './UiModifier';
 import type { UiModifierHost } from './UiModifierHost';
 
@@ -329,6 +330,9 @@ function load(host: UiModifierHost, args: VideoSourceArgs): void {
 
   args.onState?.('loading');
   host.clear('video');
+  // On its way until its first frame is on the surface, as a picture is until it lands: a frame drawn off
+  // screen (renderFrame) judged finished by its quiet drew the clip's empty box under load (2026-12-22).
+  const shown = trackMediaLoad(host.node, args.source);
 
   const announce = (next: VideoState, error?: unknown): void => {
     state = next;
@@ -633,6 +637,7 @@ function load(host: UiModifierHost, args: VideoSourceArgs): void {
       // release happens here and the dead load is fenced off with
       // `live`, exactly as the detach path does it.
       live = false;
+      shown();
       host.stopAnimation(position);
       stopErrors?.();
       stopFrames?.();
@@ -661,12 +666,18 @@ function load(host: UiModifierHost, args: VideoSourceArgs): void {
       // the clip, which is what every other line here means by one.
       positionMs = Math.min(resolved.positionMs, durationMs);
       host.set('video', resolved.surface);
-      stopErrors = resolved.onError(error => announce('failed', error));
+      stopErrors = resolved.onError(error => (shown(), announce('failed', error)));
       // A seek answers late — the frame for the position asked for has
       // to be decoded first — and a paused clip has no next frame to
       // answer on. Without this a scrub while paused moves the
       // scrubber and leaves the picture where it was.
-      stopFrames = resolved.onFrame?.(() => host.requestFrame()) ?? null;
+      stopFrames =
+        resolved.onFrame?.(() => {
+          if (resolved.surface.frame !== null) shown();
+          host.requestFrame();
+        }) ?? null;
+      // A playback that tells no frames is shown once it is set: nothing more is on its way.
+      if (resolved.onFrame === undefined || resolved.surface.frame !== null) shown();
       announce('playing');
       // The first frame is worth having whether or not time is about to
       // move: a paused video showing nothing looks like one that
@@ -679,6 +690,7 @@ function load(host: UiModifierHost, args: VideoSourceArgs): void {
       args.onReady?.(transport);
     })
     .catch((error: unknown) => {
+      shown();
       if (live) {
         announce('failed', error);
       }
@@ -719,6 +731,7 @@ function load(host: UiModifierHost, args: VideoSourceArgs): void {
 
   host.own(() => {
     live = false;
+    shown();
     host.stopAnimation(position);
     stopErrors?.();
     stopFrames?.();

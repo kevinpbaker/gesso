@@ -4854,15 +4854,19 @@ export class Canvas2DRenderer implements UiRenderer {
               x: Math.floor(m.e) + left,
               y: Math.floor(m.f) + top
             })
-          : this.drawAtRest(
-              node,
-              context,
-              [m.a, m.b, m.c, m.d, m.e - landingBox.x, m.f - landingBox.y],
-              landingBox.width,
-              landingBox.height,
-              restClips,
-              landingBox
-            )) ?? undefined;
+          : // Where the tiles draw it at rest. A node in a \`rasterize\` node is drawn there in its kept pixels, a canvas
+            // of their own drawn whole, as \`drawAtRest\` draws it.
+            camera !== null && !inKept(node)
+            ? this.drawLandingOnTiles(node, context, m, landingBox, restClips, camera)
+            : this.drawAtRest(
+                node,
+                context,
+                [m.a, m.b, m.c, m.d, m.e - landingBox.x, m.f - landingBox.y],
+                landingBox.width,
+                landingBox.height,
+                restClips,
+                landingBox
+              )) ?? undefined;
     }
     // The landing picture sent before, still right: what it was cut for stands, and its picture is not drawn again.
     const keepsLanding =
@@ -4979,6 +4983,179 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
+   * Paints the node's subtree at rest on \`target\` (\`drawAtRest\`):
+   * cut by \`clips\` where the frame cuts it, \`origin\` being the
+   * frame's device pixel at the canvas's corner; with \`part\`, only what
+   * may reach that box (layout pixels). True when what it drew may be kept.
+   */
+  private paintAtRest(
+    target: PreciseContext,
+    node: UiNode,
+    context: RenderContext,
+    picture: readonly [number, number, number, number, number, number],
+    width: number,
+    height: number,
+    clips: readonly RestClip[],
+    origin: { readonly x: number; readonly y: number } | undefined,
+    onFrame: boolean,
+    part?: KeptBox
+  ): boolean {
+    // All of it: met on the way to it in a live subtree (\`walkLiveLifts\`), the walk would pass over the rest.
+    const liftPath = this.liftPath;
+    this.liftPath = null;
+    // Each clip around it where the frame applies it, on this canvas's grid: whole device pixels from the frame's.
+    const covers: CoveredClip[] = [];
+    if (clips.length > 0 && origin !== undefined) {
+      target.save();
+      for (const { m, clip } of clips) {
+        target.setTransform(m[0], m[1], m[2], m[3], m[4] - origin.x, m[5] - origin.y);
+        const covered = borderRadiusIsZero(clip.radius) ? null : this.openCovered(target, clip);
+        if (covered !== null) {
+          covers.push(covered);
+          target.beginPath();
+          target.rect(clip.x, clip.y, clip.width, clip.height);
+        } else if (!borderRadiusIsZero(clip.radius)) {
+          traceRoundedRect(target, clip.x, clip.y, clip.width, clip.height, clip.radius);
+        } else {
+          target.beginPath();
+          target.rect(clip.x, clip.y, clip.width, clip.height);
+        }
+        target.clip();
+      }
+    }
+    target.setTransform(...picture);
+    this.restingNode = node;
+    this.restTextCopied = onFrame;
+    try {
+      // Its bounds in the canvas's own pixels, as kept pixels are drawn: what an opacity group may cover. In layout
+      // pixels, a picture drawn at more than one device pixel a layout pixel lost every group past them, as a
+      // faded button at a screen's right edge was lost from a pushed screen in Mockz's Play.
+      return this.keptPainter(node, context)(target, width, height, part);
+    } finally {
+      this.restingNode = null;
+      this.restTextCopied = false;
+      this.liftPath = liftPath;
+      if (clips.length > 0 && origin !== undefined) {
+        target.restore();
+        for (let index = covers.length - 1; index >= 0; index--) {
+          this.closeCovered(target, covers[index]!);
+        }
+      }
+    }
+  }
+
+  /**
+   * Where a lift in a surface lands (\`landingTile\`), drawn as its tiles
+   * are: one tile at a time, on a canvas the size of a tile's with its
+   * margins, at that tile's place on the grid, and copied out from between
+   * the margins. Drawn on one canvas of its own, a rounded corner's edge
+   * pixel could land up to 48 levels from the tiles it is handed to. Skia
+   * smooths a row of a path in pieces split wherever any of its edges
+   * starts or ends in that row, and a canvas's own edge cuts the paths
+   * that cross it: where a tile's edge cut a card's far corner changed how
+   * its near corner was smoothed. A clip does not: it masks what is drawn.
+   */
+  private drawLandingOnTiles(
+    node: UiNode,
+    context: RenderContext,
+    m: {
+      readonly a: number;
+      readonly b: number;
+      readonly c: number;
+      readonly d: number;
+      readonly e: number;
+      readonly f: number;
+    },
+    box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    clips: readonly RestClip[],
+    camera: SurfaceMatrix
+  ): ImageBitmap | null {
+    if (typeof OffscreenCanvas === 'undefined') {
+      return null;
+    }
+    const span = TILE + 2 * TILE_MARGIN;
+    const host = new OffscreenCanvas(box.width, box.height);
+    const out = host.getContext('2d', OFFSCREEN_RASTER) as OffscreenCanvasRenderingContext2D | null;
+    const tile = new OffscreenCanvas(span, span);
+    const raw = tile.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
+    if (out === null || raw === null) {
+      return null;
+    }
+    const target = new PreciseContext(raw);
+    // The layout pixels a tile's canvas shows, for the walk to pass over what misses it, as a tile's walk does.
+    const det = m.a * m.d - m.b * m.c;
+    const reach = (x0: number, y0: number): KeptBox | undefined => {
+      if (det === 0) {
+        return undefined;
+      }
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      for (const px of [x0, x0 + span]) {
+        for (const py of [y0, y0 + span]) {
+          const dx = px - m.e;
+          const dy = py - m.f;
+          const x = (m.d * dx - m.c * dy) / det;
+          const y = (m.a * dy - m.b * dx) / det;
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      return { left: left - SPILL, top: top - SPILL, right: right + SPILL, bottom: bottom + SPILL };
+    };
+    // The tiles' grid starts at the content's origin, in the walk's pixels (\`tileLandingBox\`).
+    const gridX = camera.e + camera.originX * camera.a;
+    const gridY = camera.f + camera.originY * camera.d;
+    const firstLeft = gridX + Math.floor((box.x - gridX) / TILE) * TILE;
+    const firstTop = gridY + Math.floor((box.y - gridY) / TILE) * TILE;
+    for (let top = firstTop; top < box.y + box.height; top += TILE) {
+      for (let left = firstLeft; left < box.x + box.width; left += TILE) {
+        const x0 = left - TILE_MARGIN;
+        const y0 = top - TILE_MARGIN;
+        raw.setTransform(1, 0, 0, 1, 0, 0);
+        raw.clearRect(0, 0, span, span);
+        const picture = [m.a, m.b, m.c, m.d, m.e - x0, m.f - y0] as const;
+        if (
+          !this.paintAtRest(
+            target.reset(raw),
+            node,
+            context,
+            picture,
+            span,
+            span,
+            clips,
+            { x: x0, y: y0 },
+            false,
+            reach(x0, y0)
+          )
+        ) {
+          return null;
+        }
+        // The tile's own pixels where they fall in the landing's box, one to one: both are on the grid.
+        const fromX = Math.max(left, box.x);
+        const fromY = Math.max(top, box.y);
+        const toX = Math.min(left + TILE, box.x + box.width);
+        const toY = Math.min(top + TILE, box.y + box.height);
+        out.drawImage(
+          tile,
+          fromX - x0,
+          fromY - y0,
+          toX - fromX,
+          toY - fromY,
+          fromX - box.x,
+          fromY - box.y,
+          toX - fromX,
+          toY - fromY
+        );
+      }
+    }
+    return host.transferToImageBitmap();
+  }
+
+  /**
    * The node's subtree drawn at rest, on a canvas of its own whose pixel
    * (0, 0) is the device pixel (\`left\`, \`top\`) of its parent's frame; null
    * when its pixels would change without its changes saying so (a caret, a
@@ -5010,51 +5187,7 @@ export class Canvas2DRenderer implements UiRenderer {
     if (host == null || raw == null) {
       return null;
     }
-    const target = new PreciseContext(raw);
-    // All of it: met on the way to it in a live subtree (\`walkLiveLifts\`), the walk would pass over the rest.
-    const liftPath = this.liftPath;
-    this.liftPath = null;
-    // Each clip around it where the frame applies it, on this canvas's grid: whole device pixels from the frame's.
-    const covers: CoveredClip[] = [];
-    if (clips.length > 0 && origin !== undefined) {
-      target.save();
-      for (const { m, clip } of clips) {
-        target.setTransform(m[0], m[1], m[2], m[3], m[4] - origin.x, m[5] - origin.y);
-        const covered = borderRadiusIsZero(clip.radius) ? null : this.openCovered(target, clip);
-        if (covered !== null) {
-          covers.push(covered);
-          target.beginPath();
-          target.rect(clip.x, clip.y, clip.width, clip.height);
-        } else if (!borderRadiusIsZero(clip.radius)) {
-          traceRoundedRect(target, clip.x, clip.y, clip.width, clip.height, clip.radius);
-        } else {
-          target.beginPath();
-          target.rect(clip.x, clip.y, clip.width, clip.height);
-        }
-        target.clip();
-      }
-    }
-    target.setTransform(...picture);
-    this.restingNode = node;
-    this.restTextCopied = onFrame;
-    let kept: boolean;
-    try {
-      // Its bounds in the canvas's own pixels, as kept pixels are drawn: what an opacity group may cover. In layout
-      // pixels, a picture drawn at more than one device pixel a layout pixel lost every group past them, as a
-      // faded button at a screen's right edge was lost from a pushed screen in Mockz's Play.
-      kept = this.keptPainter(node, context)(target, width, height);
-    } finally {
-      this.restingNode = null;
-      this.restTextCopied = false;
-      this.liftPath = liftPath;
-      if (clips.length > 0 && origin !== undefined) {
-        target.restore();
-        for (let index = covers.length - 1; index >= 0; index--) {
-          this.closeCovered(target, covers[index]!);
-        }
-      }
-    }
-    if (!kept) {
+    if (!this.paintAtRest(new PreciseContext(raw), node, context, picture, width, height, clips, origin, onFrame)) {
       return null;
     }
     // Sent from a copy on the processor when drawn on the GPU. The page writes each picture into a texture before it
@@ -7016,7 +7149,9 @@ export class Canvas2DRenderer implements UiRenderer {
     let top = rec.extentMinY;
     let right = rec.extentMaxX;
     let bottom = rec.extentMaxY;
-    const raw = node.properties.get('transform');
+    // Not a node drawn at rest (\`restingNode\`): it is drawn without its transform, which may be where its motion
+    // starts. Culled there, a pushed screen's landing drawn a tile at a time lost every tile its first pose missed.
+    const raw = node === this.restingNode ? undefined : node.properties.get('transform');
     const transform = raw === undefined ? undefined : parseTransform(raw);
     if (transform !== undefined) {
       if (transform.rotation !== 0 || turnsInDepth(transform)) {

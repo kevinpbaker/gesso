@@ -340,9 +340,8 @@ export class ComponentCatalog {
       from: component.from,
       ...(component.library === undefined ? {} : { library: component.library }),
       schema: component.schema,
-      usedIn: (users.get(useKey(component)) ?? [])
-        .filter(file => file !== component.file)
-        .map(file => file.slice(this.root.length + 1))
+      // Its own file too, where that file draws it (a part drawn by the page beside it): a use is a tag written, not a name.
+      usedIn: (users.get(useKey(component)) ?? []).map(file => file.slice(this.root.length + 1))
     }));
   }
 

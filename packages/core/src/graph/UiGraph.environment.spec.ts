@@ -134,6 +134,23 @@ describe('UiGraph environment propagation', () => {
       }
     });
 
+    it('resolves a role a theme did not have once the new theme brings it', () => {
+      const { graph, provider } = themed();
+      const label = graph.createNode('label', UiNodeType.Text);
+      label.setProperty('textStyle', 'productTitle');
+      graph.appendChild(provider, label);
+      graph.propagateEnvironment(provider);
+      // Under a theme with no such role, the label keeps the type it inherits.
+      expect(label.environment!.get(UiEnvironmentKeys.textStyle).fontSize).toBe(
+        UiEnvironmentKeys.textStyle.defaultValue.fontSize
+      );
+      const productTitle = { ...lightTheme.typography.title, fontSize: 31 };
+      provider.setProperty('theme', { ...lightTheme, typography: { ...lightTheme.typography, productTitle } });
+      graph.propagateEnvironment(provider);
+      expect(label.environment!.get(UiEnvironmentKeys.textStyle).fontSize).toBe(31);
+      expect(label.dirtyFlags & DirtyFlags.Layout).toBe(DirtyFlags.Layout);
+    });
+
     it('still lays out the text whose role the new theme sets in another size', () => {
       const { graph, provider, plain, role } = themed();
       const title = { ...lightTheme.typography.title, fontSize: lightTheme.typography.title.fontSize + 8 };

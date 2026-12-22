@@ -248,6 +248,39 @@ describe("the project's components, as tools", () => {
     }
   });
 
+  it('counts the file a component is declared in where that file draws it, and not for declaring it', async () => {
+    files.set(
+      `${dir}/tsconfig.own.json`,
+      files.get(`${dir}/tsconfig.json`)!.replace('["*.ts","*.tsx"]', '["**/*.ts","**/*.tsx"]')
+    );
+    // A part drawn by the page beside it, as budsense-mockz's P2SectionHeader is drawn by P2Menu in P2Menu.tsx.
+    files.set(
+      `${dir}/own/Page.tsx`,
+      `import type { Inputs } from 'gesso-framework';
+import type { UiChild } from 'gesso-core';
+/** A heading the page draws. */
+export function PageTitle(inputs: Inputs<{ title: string }>): UiChild {
+  return inputs as unknown as UiChild;
+}
+/** A page with its title. */
+export function Page(_inputs: Inputs<{ name: string }>): UiChild {
+  return <column><PageTitle title="Home" /></column>;
+}
+`
+    );
+    try {
+      const catalog = new ComponentCatalog(async () => reader, dir, { tsconfig: `${dir}/tsconfig.own.json` });
+      const usedIn = async (name: string) =>
+        ((await catalog.call('library_get', { name, from: 'own/Page' })).structuredContent as { usedIn: string[] })
+          .usedIn;
+
+      expect(await usedIn('PageTitle')).toEqual(['own/Page.tsx']);
+      expect(await usedIn('Page')).toEqual([]);
+    } finally {
+      for (const file of ['tsconfig.own.json', 'own/Page.tsx']) files.delete(`${dir}/${file}`);
+    }
+  });
+
   it('finds components by what they are for, and suggests the near ones for a wrong name', async () => {
     const found = await text('library_search', { query: 'top bar' });
     const wrong = await text('library_get', { name: 'StatusBadge' });
