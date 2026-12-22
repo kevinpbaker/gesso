@@ -35,6 +35,7 @@ by its edges. These props say how:
 | `anchor`             | `UiNode`                  | The node to sit beside. Edge offsets are ignored while it is set                                     |
 | `placement`          | see below                 | The side, and the alignment along it. Default `bottom`                                               |
 | `anchorOffset`       | `number`                  | The gap between the two boxes. Default 0                                                             |
+| `anchorAlignOffset`  | `number`                  | Along the anchor's edge from a `-start` or `-end` alignment: in, or out past it when negative        |
 | `anchorRect`         | `{ x, y, width, height }` | A part of the anchor to sit beside, in the anchor's own coordinates, instead of all of it            |
 | `anchorWidth`        | `boolean`                 | Lay the node out as wide as its anchor, as a field's dropdown is. No wider than its containing block |
 | `placementFallbacks` | `string[]`                | Placements to try in order when the node does not fit on its side                                    |

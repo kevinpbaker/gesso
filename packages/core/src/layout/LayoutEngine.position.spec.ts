@@ -512,6 +512,24 @@ describe('LayoutEngine positioning', () => {
       expect(h.box(popup)).toEqual({ x: 20, y: 44, width: 100, height: 50 });
     });
 
+    it('moves along the anchor by anchorAlignOffset, in from the edge it lines up with', () => {
+      // Anchor spans x 20..80. Start-aligned, 12 out to the left: x 8.
+      const out = scene({}, { placement: 'bottom-start', anchorAlignOffset: -12 });
+      expect(out.h.box(out.popup)).toEqual({ x: 8, y: 40, width: 100, height: 50 });
+      // End-aligned, a 40-wide popup ends 10 in from the anchor's end: x 30.
+      const ended = scene({}, { placement: 'bottom-end', width: 40, anchorAlignOffset: 10 });
+      expect(ended.h.box(ended.popup).x).toBe(30);
+      // Beside the anchor (right-start), along its height: y 20 + 5.
+      const beside = scene({}, { placement: 'right-start', anchorAlignOffset: 5 });
+      expect(beside.h.box(beside.popup).y).toBe(25);
+      // Centred, it has no edge to move from.
+      const centred = scene({}, { placement: 'bottom', width: 40, anchorAlignOffset: 10 });
+      expect(centred.h.box(centred.popup).x).toBe(30);
+      // Still kept inside the containing block: 30 out from x 20 would be −10.
+      const kept = scene({}, { placement: 'bottom-start', anchorAlignOffset: -30 });
+      expect(kept.h.box(kept.popup).x).toBe(0);
+    });
+
     it('centres on the bare side and end-aligns on -end', () => {
       // Anchor spans x 20..80; a 40-wide popup centres at 30, ends at 40.
       const centred = scene({}, { placement: 'bottom', width: 40 });

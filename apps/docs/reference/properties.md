@@ -4,7 +4,7 @@ description: "Every property in the core registry: what it defaults to, whether 
 
 # Properties
 
-Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 200 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
+Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 201 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
 
 Every element accepts every property, because a property is a slot on a node rather than something an element declares. A property that nothing sets costs nothing: it is not stored, and it resolves to its default.
 
@@ -111,6 +111,7 @@ Taking a box out of flow, and putting it somewhere specific instead.
 | `anchorRect` | `unset` | no | Layout | A rectangle in the anchor's own coordinates to sit beside instead of the whole anchor, such as one character in a field. Flips, shifts and follows the anchor as `anchor` does. |
 | `placementFallbacks` | `unset` | no | Layout | Other placements to try, in order, when the box does not fit whole on the side `placement` names. |
 | `anchorOffset` | `unset` | no | Layout | Gap between the anchor and the anchored box. |
+| `anchorAlignOffset` | `unset` | no | Layout | Moves the anchored box along the anchor's edge from where `placement` lines it up: in from a `-start` or `-end` edge, out past it when negative. |
 | `anchorWidth` | `unset` | no | Layout | Lays the anchored box out exactly as wide as its anchor, as a dropdown under its field. |
 | `inset` | `unset` | no | Layout | Shorthand for top, right, bottom and left at once. |
 

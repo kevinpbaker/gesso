@@ -869,6 +869,22 @@ export const UiProperties = {
   }),
 
   /**
+   * Moves an anchored node along its anchor's edge from where its
+   * `placement` lines it up, in pixels: in toward the anchor's middle
+   * from a `-start` or `-end` edge, and out past that edge when
+   * negative. A menu that opens from a button inside a bar lines up
+   * with the bar's edge, not the button's (Radix's `alignOffset`, CSS's
+   * `anchor()` plus a length). The node is still kept inside its
+   * containing block. No effect when centred, nor with 'over'.
+   */
+  anchorAlignOffset: defineProperty<number | undefined>({
+    name: 'anchorAlignOffset',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L
+  }),
+
+  /**
    * Lays an anchored node out exactly as wide as its anchor, as a
    * field's dropdown is as wide as its field (CSS's `anchor-size()`),
    * and again whenever the anchor's width changes. No wider than the

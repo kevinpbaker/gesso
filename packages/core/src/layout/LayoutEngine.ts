@@ -5048,6 +5048,8 @@ export class LayoutEngine {
       height = cRec.measuredHeight;
     }
 
+    // Along the anchor's edge, in from the edge it lines up with (`anchorAlignOffset`).
+    const along = this.numberProp(child, 'anchorAlignOffset') ?? 0;
     let x: number;
     let y: number;
     if (vertical) {
@@ -5057,7 +5059,7 @@ export class LayoutEngine {
       } else if (overflows) {
         y = Math.max(y, block.y);
       }
-      x = align === 'start' ? ax : align === 'end' ? ax + aw - width : ax + (aw - width) / 2;
+      x = align === 'start' ? ax + along : align === 'end' ? ax + aw - width - along : ax + (aw - width) / 2;
       x = this.clamp(x, block.x, Math.max(block.x, block.x + block.width - width));
     } else {
       x = resolvedSide === 'right' ? ax + aw + gap : ax - gap - width;
@@ -5066,7 +5068,7 @@ export class LayoutEngine {
       } else if (overflows) {
         x = Math.max(x, block.x);
       }
-      y = align === 'start' ? ay : align === 'end' ? ay + ah - height : ay + (ah - height) / 2;
+      y = align === 'start' ? ay + along : align === 'end' ? ay + ah - height - along : ay + (ah - height) / 2;
       y = this.clamp(y, block.y, Math.max(block.y, block.y + block.height - height));
     }
     this.assignBox(child, x, y, width, height);
