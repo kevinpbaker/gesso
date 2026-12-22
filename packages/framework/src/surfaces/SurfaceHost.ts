@@ -23,6 +23,7 @@ import { PageHover, PROVISIONAL_MS, type HoverOutline } from './PageHover';
 import { PanResampler } from './PanResampler';
 import { canPan, limitCamera, panOnAxis, scrollThumbs, THUMB_THICKNESS } from './SurfaceLimits';
 import { SurfaceUploads } from './SurfaceUploads';
+import { showsWebGlLate } from './showsWebGlLate';
 import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 
 /**
@@ -76,6 +77,9 @@ export class SurfaceHost {
   private readonly uploads = new SurfaceUploads();
   private program: Programs | null = null;
   private frame = 0;
+  /** Whether the frame asked for has something new to draw, rather than only pushing out the last (`pushOut`). */
+  private changed = false;
+  private readonly late = showsWebGlLate();
   /** Pictures of the worker's frames waiting for the draw that shows their changes (\`present\`), oldest first. */
   private readonly pictures: (() => void)[] = [];
   /** The last frame's update said the worker has more tiles to send (\`SurfaceShellUpdate.tilesComing\`). */
@@ -560,7 +564,9 @@ export class SurfaceHost {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
     }
+    this.changed = false;
     this.draw();
+    this.pushOut();
     const gl = this.gl;
     const glDrawn = gl !== null && !gl.isContextLost();
     const dpr = window.devicePixelRatio || 1;
@@ -979,12 +985,35 @@ export class SurfaceHost {
   }
 
   private requestDraw(): void {
+    this.changed = true;
+    this.requestFrame();
+  }
+
+  private requestFrame(): void {
     if (this.frame === 0) {
       this.frame = requestAnimationFrame(time => {
         this.frame = 0;
+        const changed = this.changed;
+        this.changed = false;
         this.stepCameras(time);
         this.draw(performance.timeOrigin + time);
+        if (changed) {
+          this.pushOut();
+        }
       });
+    }
+  }
+
+  /**
+   * Draws the same once more on the next frame, where the browser shows a
+   * WebGL canvas one draw late (`showsWebGlLate`): the last draw before a
+   * rest is not on screen until another follows it. While draws keep
+   * coming each pushes out the one before, so this adds one draw at the
+   * end of them, not one to each.
+   */
+  private pushOut(): void {
+    if (this.late) {
+      this.requestFrame();
     }
   }
 

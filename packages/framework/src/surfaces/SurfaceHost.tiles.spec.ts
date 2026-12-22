@@ -32,6 +32,12 @@ function fakeGl(size: number): {
   let pass = 'KEEP';
   const passes = (value: number): boolean =>
     func[0] === 'ALWAYS' || (func[0] === 'EQUAL' && func[1] === value) || (func[0] === 'GREATER' && func[1] > value);
+  const upload = (args: readonly unknown[]): void => {
+    const bitmap = args[args.length - 1] as { tag?: string } | null;
+    if (bound !== null && bitmap?.tag !== undefined) {
+      textureTags.set(bound, bitmap.tag);
+    }
+  };
   const calls: Record<string, (...args: never[]) => unknown> = {
     isContextLost: () => false,
     createTexture: () => ({}),
@@ -44,12 +50,8 @@ function fakeGl(size: number): {
     getShaderParameter: () => true,
     getUniformLocation: (_program: object, name: string) => ({ name }),
     bindTexture: (_target: string, texture: object | null) => (bound = texture),
-    texImage2D: (...args: never[]) => {
-      const bitmap = args[args.length - 1] as { tag?: string } | null;
-      if (bound !== null && bitmap?.tag !== undefined) {
-        textureTags.set(bound, bitmap.tag);
-      }
-    },
+    texImage2D: (...args: never[]) => upload(args),
+    texSubImage2D: (...args: never[]) => upload(args),
     uniform4f: (at: { name: string }, x: number, y: number, width: number, height: number) =>
       at.name === 'rect' && (rect = [x, y, width, height]),
     uniform1f: (at: { name: string }, value: number) => at.name === 'opacity' && (opacity = value),
@@ -169,6 +171,43 @@ describe('SurfaceHost tiles', () => {
     run?.();
     return drawn();
   }
+
+  it('draws once more after the last change where WebGL is shown a draw late, and no more than once', () => {
+    host.dispose();
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'
+    });
+    host = new SurfaceHost(
+      new FakeElement() as unknown as HTMLElement,
+      new FakeElement() as unknown as HTMLCanvasElement,
+      () => {}
+    );
+    const change = (tag: string): void => {
+      host.apply({
+        surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+        layers: [tile(2, 0, 0, 32, tag)],
+        drops: []
+      });
+    };
+    change('rest');
+    draw();
+    // A change while the last draw waits to be pushed out: its own draw does that, and is pushed out in turn.
+    change('hovered');
+    expect(draw()[0]).toEqual(['hovered']);
+    expect(frame).not.toBeNull();
+    expect(draw()[0]).toEqual(['hovered']);
+    expect(frame).toBeNull();
+  });
+
+  it('draws a change once where WebGL is shown at once', () => {
+    host.apply({
+      surfaces: [{ id: 's', x: 0, y: 0, width: 64, height: 64, background: null }],
+      layers: [tile(2, 0, 0, 32, 'hovered')],
+      drops: []
+    });
+    expect(draw()[0]).toEqual(['hovered']);
+    expect(frame).toBeNull();
+  });
 
   it('draws the content on whole device pixels while the camera lies between them, as a pan’s does', () => {
     vi.stubGlobal('window', { devicePixelRatio: 1.25, addEventListener: () => {}, removeEventListener: () => {} });
