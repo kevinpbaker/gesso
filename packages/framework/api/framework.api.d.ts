@@ -1944,6 +1944,7 @@ interface OverlayEntry {
   readonly placement?: OverlayPlacement;
   readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
+  readonly alignOffset?: number;
   readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;

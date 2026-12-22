@@ -239,6 +239,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   placement: { group: 'Position', note: 'Which side of the anchor to sit on, and how to align along it.' },
   anchorOffset: { group: 'Position', note: 'Gap between the anchor and the anchored box.' },
+  anchorAlignOffset: {
+    group: 'Position',
+    note: "Moves the anchored box along the anchor's edge from where `placement` lines it up: in from a `-start` or `-end` edge, out past it when negative."
+  },
   placementFallbacks: {
     group: 'Position',
     note: 'Other placements to try, in order, when the box does not fit whole on the side `placement` names.'
