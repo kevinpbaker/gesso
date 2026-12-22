@@ -6,6 +6,8 @@ import {
   Column,
   UiClock,
   UiEnvironmentKeys,
+  mediaLoadingNodes,
+  mediaLoadsInFlight,
   provided,
   videoSource,
   type UiVideoSurface,
@@ -460,5 +462,101 @@ describe('videoSource on a clock that owns time', () => {
 
     expect(clock.asked).toEqual([]);
     expect(transport.paused).toBe(false);
+  });
+});
+
+describe('videoSource, as a load on its way', () => {
+  /** A playback whose first frame reaches its surface only when the test says. */
+  class LateFramePlayback extends FakePlayback {
+    readonly late: { frame: VideoFrame | ImageBitmap | null; version: number; width: number; height: number } = {
+      frame: null,
+      version: 0,
+      width: 4,
+      height: 4
+    };
+    override readonly surface: UiVideoSurface = this.late;
+    private readonly listeners = new Set<() => void>();
+    onFrame(listener: () => void): () => void {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+    firstFrame(): void {
+      this.late.frame = {} as ImageBitmap;
+      this.late.version++;
+      this.listeners.forEach(listener => listener());
+    }
+  }
+
+  it('counts a clip on its way until its first frame is on its surface, as a picture is', async () => {
+    // A frame drawn off screen (renderFrame) waits for what is on its way: a clip that did not count drew its
+    // empty box under load, and was marked as changed against the same clip drawn with its frame (2026-12-22).
+    const resolver = new FakeResolver();
+    const playback = new LateFramePlayback();
+    resolver.resolve = async () => playback;
+    const loads = mediaLoadsInFlight();
+    const mounted = mountRuntime(
+      Column(
+        { width: 100, height: 100 },
+        Box({ width: 10, height: 10, modifiers: [videoSource({ resolver, source: 'clip.mp4' })] })
+      )
+    );
+    expect(mediaLoadsInFlight()).toBe(loads + 1);
+    await flush();
+    mounted.frame();
+    // Resolved, its playback set, but no frame yet: still on its way, and named by its source.
+    expect(mediaLoadsInFlight()).toBe(loads + 1);
+    expect([...mediaLoadingNodes()].length).toBeGreaterThan(0);
+    playback.firstFrame();
+    expect(mediaLoadsInFlight()).toBe(loads);
+    playback.firstFrame();
+    expect(mediaLoadsInFlight()).toBe(loads);
+  });
+
+  it('counts a clip out when it leaves before its first frame', async () => {
+    const resolver = new FakeResolver();
+    resolver.resolve = async () => new LateFramePlayback();
+    const shown = internalState(true);
+    const loads = mediaLoadsInFlight();
+    const mounted = mountRuntime(
+      Column(
+        { width: 100, height: 100 },
+        shown.pipe(
+          map(on =>
+            on
+              ? [
+                  Box({
+                    key: 'clip',
+                    width: 10,
+                    height: 10,
+                    modifiers: [videoSource({ resolver, source: 'clip.mp4' })]
+                  })
+                ]
+              : []
+          )
+        )
+      )
+    );
+    await flush();
+    mounted.frame();
+    expect(mediaLoadsInFlight()).toBe(loads + 1);
+    shown.value = false;
+    mounted.frame();
+    drain(mounted);
+    expect(mediaLoadsInFlight()).toBe(loads);
+  });
+
+  it('counts a playback that tells no frames as shown once it is set', async () => {
+    const resolver = new FakeResolver();
+    const loads = mediaLoadsInFlight();
+    const mounted = mountRuntime(
+      Column(
+        { width: 100, height: 100 },
+        Box({ width: 10, height: 10, modifiers: [videoSource({ resolver, source: 'clip.mp4' })] })
+      )
+    );
+    expect(mediaLoadsInFlight()).toBe(loads + 1);
+    await flush();
+    mounted.frame();
+    expect(mediaLoadsInFlight()).toBe(loads);
   });
 });
