@@ -329,6 +329,7 @@ export type {
   SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceResetMessage,
+  SurfacesUnavailableMessage,
   SurfaceCommand,
   SurfaceDots,
   SurfaceGestures,

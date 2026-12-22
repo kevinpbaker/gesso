@@ -960,6 +960,10 @@ export class RenderWorkerApp {
       case 'surfaceReset':
         runtime.surfaceReset();
         break;
+      case 'surfacesUnavailable':
+        // As with no page: every scroll view and motion is drawn here, on the canvas, from the next frame.
+        runtime.onSurfaces(null);
+        break;
       case 'dispose':
         this.setConsoleForwarding(false);
         this.presenter?.dispose();
