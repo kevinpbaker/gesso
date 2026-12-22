@@ -55,6 +55,7 @@
  *   LIFT_CHECK_KEEP_FAILED=/some/folder pnpm check:motion-lifts   (only a failed push's frames, as PNG; CI uploads them)
  *   LIFT_CHECK_STAGES=page,worker-kept pnpm check:motion-lifts   (only those stages)
  *   CHROME_BIN=/path/to/chrome pnpm check:motion-lifts
+ *   LIFT_CHECK_ENGINE=webkit pnpm check:motion-lifts   (Playwright's WebKit, headless, at 2 device pixels a pixel)
  *   LIFT_CHECK_PORT=5212 LIFT_CHECK_DEVTOOLS_PORT=9372 pnpm check:motion-lifts   (beside another run)
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -62,13 +63,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DevTools, findChrome, openPage, waitFor } from './lib/devtools.ts';
+import { findChrome, openPage, waitFor } from './lib/devtools.ts';
 import { decodePng, encodePng, type Pixels } from './lib/png.ts';
 import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './lift-probe/timing.ts';
 
 const ROOT = 'scripts/lift-probe';
 const PORT = Number(process.env.LIFT_CHECK_PORT ?? '5211');
 const DEVTOOLS_PORT = Number(process.env.LIFT_CHECK_DEVTOOLS_PORT ?? '9371');
+/** \`chrome\` (the default) or \`webkit\`. */
+const ENGINE = process.env.LIFT_CHECK_ENGINE ?? 'chrome';
+if (ENGINE !== 'chrome' && ENGINE !== 'webkit') {
+  throw new Error(`LIFT_CHECK_ENGINE is chrome or webkit, not ${ENGINE}.`);
+}
 /**
  * The stage the page scrolls, as Play's is, and one the worker draws, which
  * it draws through a scroll layer once it has scrolled a few frames. Each
@@ -146,10 +152,6 @@ interface Apart {
 }
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
-
-async function shot(devtools: DevTools): Promise<Pixels> {
-  return decodePng(Buffer.from(await devtools.screenshot(), 'base64'));
-}
 
 /** The device's box: the first screen's ground, and the rounded edge around it. */
 function deviceBox(pixels: Pixels): Box | null {
@@ -240,16 +242,16 @@ globalThis.Worker = class extends Original {
 `;
 
 async function settled(
-  devtools: DevTools,
+  driver: Driver,
   box: Box,
   started: number,
   until: number
 ): Promise<{ readonly pixels: Pixels; readonly at: number | null }> {
-  let previous = await shot(devtools);
+  let previous = await driver.shot();
   let previousAt = performance.now() - started;
   for (;;) {
     await sleep(100);
-    const next = await shot(devtools);
+    const next = await driver.shot();
     if (apart(previous, next, box).max === 0) {
       return { pixels: next, at: previousAt };
     }
@@ -265,40 +267,14 @@ function describe(seen: Apart): string {
   return `up to ${seen.max} levels, ${seen.differing} pixels more than ${NOISE} apart`;
 }
 
-async function click(devtools: DevTools, x: number, y: number): Promise<void> {
-  for (const type of ['mousePressed', 'mouseReleased'] as const) {
-    await devtools.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
-  }
-}
-
-/** Every pixel drawn again from nothing: a resize drops all that the renderer keeps. */
-async function redrawWhole(devtools: DevTools, width: number, height: number): Promise<void> {
-  await devtools.send('Emulation.setDeviceMetricsOverride', {
-    width: width - 1,
-    height,
-    deviceScaleFactor: 0,
-    mobile: false
-  });
-  await sleep(400);
-  await devtools.send('Emulation.clearDeviceMetricsOverride');
-  // Past the second the two sizes have a \`rasterize\` node drawn directly (\`RasterCache\`'s churn), so it is
-  // kept again: kept pixels are drawn on the processor, the frame on the GPU, and smoothed a little differently.
-  await sleep(1600);
-}
-
 /** Pushes \`PUSHES\` times on one stage of the probe, adding what goes wrong to \`failures\`. */
-async function checkStage(
-  devtools: DevTools,
-  stage: Stage,
-  keep: string | undefined,
-  failures: string[]
-): Promise<void> {
+async function checkStage(driver: Driver, stage: Stage, keep: string | undefined, failures: string[]): Promise<void> {
   // Twice the same, so it is the device at rest and not a frame of it arriving.
   let previous: Box | null = null;
   const box = await waitFor(
     'the probe to draw its device',
     async () => {
-      const found = deviceBox(await shot(devtools));
+      const found = deviceBox(await driver.shot());
       const same = found !== null && previous !== null && JSON.stringify(found) === JSON.stringify(previous);
       previous = found;
       return same ? found : undefined;
@@ -306,9 +282,9 @@ async function checkStage(
     45_000
   );
   console.log(`  ${stage} stage: the device is at ${box.left}-${box.right} across, ${box.top}-${box.bottom} down`);
-  const [width, height] = await devtools.evaluate<[number, number]>('[innerWidth, innerHeight]');
+  const [width, height] = await driver.evaluate<[number, number]>('[innerWidth, innerHeight]');
   // The screen's pixels to a CSS pixel, as the screenshot has them.
-  const ratio = (await shot(devtools)).width / width;
+  const ratio = (await driver.shot()).width / width;
   const inPixels = (each: Box): Box => ({
     left: Math.floor(each.left * ratio),
     top: Math.floor(each.top * ratio),
@@ -332,22 +308,21 @@ async function checkStage(
   ];
   // Once at rest before the first push: whatever started the page has settled.
   await sleep(1000);
-  const worker = await devtools.workerSession(`lift-probe:${stage}`);
   const takeRefusals = (): Promise<Record<string, number>> =>
-    devtools.evaluateIn<Record<string, number>>(worker, 'globalThis.liftProbe.takeLiftRefusals()');
+    driver.inWorker<Record<string, number>>(`lift-probe:${stage}`, 'globalThis.liftProbe.takeLiftRefusals()');
   await takeRefusals();
   for (let push = 1; push <= PUSHES; push++) {
     const started = performance.now();
     const at = (ms: number): Promise<void> => sleep(Math.max(0, started + ms - performance.now()));
-    const clickedAt = await devtools.evaluate<number>('performance.timeOrigin + performance.now()');
-    await click(devtools, PUSH_BUTTON.x, PUSH_BUTTON.y);
+    const clickedAt = await driver.evaluate<number>('performance.timeOrigin + performance.now()');
+    await driver.click(PUSH_BUTTON.x, PUSH_BUTTON.y);
     // When the worker is busy: once it has sent the push's lifts, which is when its timer can start the stall. That
     // is \`STALL_AFTER_MS\` after the click on a machine with a GPU, and up to a second or more on a runner without
     // one, where the push's first frame is slow (\`PUSH_MS\`). Timed from the click, the two shots below were both
     // taken before the page had anything to play, every few pushes on CI.
     let lifted = STALL_AFTER_MS;
     while (performance.now() - started < PUSH_MS) {
-      const seen = await devtools.evaluate<boolean>(
+      const seen = await driver.evaluate<boolean>(
         `globalThis.liftLog.some(entry => entry.at >= ${Math.floor(clickedAt)} && entry.lifts.length > 0)`
       );
       if (seen) {
@@ -361,12 +336,12 @@ async function checkStage(
       console.log(`  ${stage} push ${push}: the page had the push's lifts ${Math.round(lifted)} ms after the click`);
     }
     await at(busy + 150);
-    const early = await shot(devtools);
+    const early = await driver.shot();
     await at(busy + 450);
-    const later = await shot(devtools);
+    const later = await driver.shot();
     // Past the push's end, the worker still busy: the page's last frame of it.
     await at(Math.max(PUSH_MS, busy + 450) + 250);
-    const { pixels: played, at: playedAt } = await settled(devtools, box, started, busy + STALL_MS - 100);
+    const { pixels: played, at: playedAt } = await settled(driver, box, started, busy + STALL_MS - 100);
     if (playedAt === null) {
       failures.push(
         `${stage} stage, push ${push}: the page was still moving ${Math.round(busy + STALL_MS - 100)} ms after the push, ` +
@@ -377,10 +352,10 @@ async function checkStage(
     }
     // The worker free again, the screens put back and drawn by it, and past any rest.
     await at(busy + STALL_MS + 900);
-    const landed = await shot(devtools);
+    const landed = await driver.shot();
     const refused = await takeRefusals();
-    await redrawWhole(devtools, width, height);
-    const fresh = await shot(devtools);
+    await driver.redrawWhole(width, height);
+    const fresh = await driver.shot();
     if (keep !== undefined) {
       for (const [name, pixels] of Object.entries({ early, later, played, landed, fresh })) {
         writeFileSync(join(keep, `${stage}-push${push}-${name}.rgba`), pixels.data);
@@ -447,7 +422,7 @@ async function checkStage(
     // A runner's frames, and what the worker sent of its lifts, for a failure that shows nowhere else (CI
     // uploads the folder).
     const keepFailed = process.env.LIFT_CHECK_KEEP_FAILED;
-    const sent = await devtools.evaluate<string>('JSON.stringify(globalThis.liftLog.splice(0))');
+    const sent = await driver.evaluate<string>('JSON.stringify(globalThis.liftLog.splice(0))');
     if (keepFailed !== undefined && failures.length > failedBefore) {
       mkdirSync(keepFailed, { recursive: true });
       for (const [name, pixels] of Object.entries({ early, later, played, landed, fresh })) {
@@ -467,7 +442,7 @@ async function checkStage(
  * the one drawn directly once it rests (\`SCROLL_LAYER_REST_MS\`).
  */
 async function checkScrollLayer(
-  devtools: DevTools,
+  driver: Driver,
   stage: Stage,
   scrollTo: (y: number) => Promise<unknown>,
   failures: string[]
@@ -479,9 +454,9 @@ async function checkScrollLayer(
       await sleep(25);
     }
     await sleep(60);
-    const copied = await shot(devtools);
+    const copied = await driver.shot();
     await sleep(700);
-    const direct = await shot(devtools);
+    const direct = await driver.shot();
     // Below the button, which does not scroll.
     const seen = apart(copied, direct, { left: 0, top: 80, right: copied.width, bottom: copied.height });
     console.log(`  ${stage} scrolled to ${stop}: the copy is ${describe(seen)} from the direct frame`);
@@ -495,12 +470,132 @@ async function checkScrollLayer(
   await scrollTo(0);
 }
 
+/**
+ * What the check asks of a browser: Chrome through its DevTools, or
+ * WebKit through Playwright (\`LIFT_CHECK_ENGINE=webkit\`).
+ */
+interface Driver {
+  open(url: string): Promise<void>;
+  shot(): Promise<Pixels>;
+  click(x: number, y: number): Promise<void>;
+  /** Every pixel drawn again from nothing: a resize drops all that the renderer keeps. */
+  redrawWhole(width: number, height: number): Promise<void>;
+  evaluate<T>(expression: string): Promise<T>;
+  /** Evaluates in the worker the probe names \`lift-probe:<stage>\`. */
+  inWorker<T>(name: string, expression: string): Promise<T>;
+  close(): Promise<void>;
+}
+
+/** Chrome, headed unless \`LIFT_CHECK_HEADLESS=1\`, driven through its DevTools. */
+async function chromeDriver(profile: string): Promise<Driver> {
+  const headed = process.env.LIFT_CHECK_HEADLESS !== '1';
+  const { browser, devtools } = await openPage(findChrome(), {
+    url: `http://localhost:${PORT}/`,
+    devtoolsPort: DEVTOOLS_PORT,
+    windowSize: [1280, 860],
+    profileDir: profile,
+    headed,
+    // The page draws its surfaces with WebGL. On a runner with no GPU, Chrome makes no WebGL context unless it
+    // may fall back to SwiftShader, and the page stage drew nothing: CI timed out waiting for the device.
+    flags: headed ? [] : ['--enable-unsafe-swiftshader']
+  });
+  await devtools.send('Page.enable');
+  await devtools.send('Page.addScriptToEvaluateOnNewDocument', { source: LIFT_LOG });
+  const workers = new Map<string, string>();
+  return {
+    async open(url) {
+      workers.clear();
+      await devtools.send('Page.navigate', { url });
+    },
+    async shot() {
+      return decodePng(Buffer.from(await devtools.screenshot(), 'base64'));
+    },
+    async click(x, y) {
+      for (const type of ['mousePressed', 'mouseReleased'] as const) {
+        await devtools.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+    },
+    async redrawWhole(width, height) {
+      await devtools.send('Emulation.setDeviceMetricsOverride', {
+        width: width - 1,
+        height,
+        deviceScaleFactor: 0,
+        mobile: false
+      });
+      await sleep(400);
+      await devtools.send('Emulation.clearDeviceMetricsOverride');
+      // Past the second the two sizes have a \`rasterize\` node drawn directly (\`RasterCache\`'s churn), so it is
+      // kept again: kept pixels are drawn on the processor, the frame on the GPU, and smoothed a little differently.
+      await sleep(1600);
+    },
+    evaluate: expression => devtools.evaluate(expression),
+    async inWorker(name, expression) {
+      let session = workers.get(name);
+      if (session === undefined) {
+        session = await devtools.workerSession(name);
+        workers.set(name, session);
+      }
+      return devtools.evaluateIn(session, expression);
+    },
+    async close() {
+      browser.kill();
+    }
+  };
+}
+
+/**
+ * Playwright's WebKit, headless, at 2 device pixels a layout pixel as on a
+ * Mac: the engine Safari draws with. Its build must be the one the
+ * \`playwright-core\` here expects (\`npx playwright-core install webkit\`).
+ */
+async function webkitDriver(): Promise<Driver> {
+  const { webkit } = await import('playwright-core');
+  const browser = await webkit.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 773 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  await page.addInitScript(LIFT_LOG);
+  return {
+    async open(url) {
+      await page.goto(url);
+    },
+    async shot() {
+      return decodePng(await page.screenshot({ type: 'png', animations: 'allow', caret: 'initial', scale: 'device' }));
+    },
+    async click(x, y) {
+      await page.mouse.click(x, y);
+    },
+    async redrawWhole(width, height) {
+      await page.setViewportSize({ width: width - 1, height });
+      await sleep(400);
+      await page.setViewportSize({ width, height });
+      await sleep(1600);
+    },
+    evaluate: expression => page.evaluate(expression),
+    async inWorker(name, expression) {
+      const until = performance.now() + 15_000;
+      for (;;) {
+        for (const worker of page.workers()) {
+          if ((await worker.evaluate('self.name')) === name) {
+            return worker.evaluate(expression);
+          }
+        }
+        if (performance.now() > until) {
+          throw new Error(`No worker named ${name} in the page.`);
+        }
+        await sleep(100);
+      }
+    },
+    async close() {
+      await browser.close();
+    }
+  };
+}
+
 async function main(): Promise<void> {
-  const chrome = findChrome();
   const profile = mkdtempSync(join(tmpdir(), 'gesso-motion-lifts-'));
   const keep = process.env.LIFT_CHECK_KEEP;
   let server: ChildProcess | undefined;
-  let browser: ChildProcess | undefined;
+  let driver: Driver | undefined;
   const failures: string[] = [];
   try {
     // Taken, another checkout's probe would answer, and be checked in place of this one's.
@@ -520,33 +615,15 @@ async function main(): Promise<void> {
       async () => ((await fetch(`http://localhost:${PORT}/`)).ok ? true : undefined),
       30_000
     );
-    const headed = process.env.LIFT_CHECK_HEADLESS !== '1';
-    const opened = await openPage(chrome, {
-      url: `http://localhost:${PORT}/`,
-      devtoolsPort: DEVTOOLS_PORT,
-      windowSize: [1280, 860],
-      profileDir: profile,
-      headed,
-      // The page draws its surfaces with WebGL. On a runner with no GPU, Chrome makes no WebGL context unless it
-      // may fall back to SwiftShader, and the page stage drew nothing: CI timed out waiting for the device.
-      flags: headed ? [] : ['--enable-unsafe-swiftshader']
-    });
-    browser = opened.browser;
-    const devtools = opened.devtools;
+    driver = ENGINE === 'webkit' ? await webkitDriver() : await chromeDriver(profile);
     const only = process.env.LIFT_CHECK_STAGES?.split(',');
-    await devtools.send('Page.enable');
-    await devtools.send('Page.addScriptToEvaluateOnNewDocument', { source: LIFT_LOG });
     for (const stage of STAGES.filter(each => only === undefined || only.includes(each))) {
-      await devtools.send('Page.navigate', { url: `http://localhost:${PORT}/?stage=${stage}` });
-      await checkStage(devtools, stage, keep, failures);
+      await driver.open(`http://localhost:${PORT}/?stage=${stage}`);
+      await checkStage(driver, stage, keep, failures);
       if (stage.startsWith('worker')) {
-        const worker = await devtools.workerSession(`lift-probe:${stage}`);
-        await checkScrollLayer(
-          devtools,
-          stage,
-          y => devtools.evaluateIn(worker, `globalThis.liftProbe.scrollTo(${y})`),
-          failures
-        );
+        const name = `lift-probe:${stage}`;
+        const inWorker = driver.inWorker.bind(driver);
+        await checkScrollLayer(driver, stage, y => inWorker(name, `globalThis.liftProbe.scrollTo(${y})`), failures);
       }
     }
     if (failures.length === 0) {
@@ -556,7 +633,7 @@ async function main(): Promise<void> {
       );
     }
   } finally {
-    browser?.kill();
+    await driver?.close();
     if (server?.pid !== undefined) {
       try {
         process.kill(-server.pid, 'SIGKILL');
