@@ -116,8 +116,14 @@ const SHELL_BUDGET = 20_000;
  * clean (2026-12-21), which took it from 254.8 to 255.1: each is read on
  * every frame, and together they cut a tray's start in Mockz's Play from
  * 90 to 98 ms after the click to 51 to 68 ms.
+ *
+ * Raised to 257 when Mockz's round 3 landed together (2026-12-22): an
+ * Image placed by `objectPosition` (bitmaps and SVG), a tile drawn past
+ * its edges, an anchored node's align offset, no white space drawn
+ * between a container's children, and a text node's drawn lines for
+ * inspection, which took it to 256.4.
  */
-const WORKER_BUDGET = 256_000;
+const WORKER_BUDGET = 257_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
@@ -148,8 +154,10 @@ const WORKER_BUDGET = 256_000;
  * Raised to 297.1 when a lift's picture came to copy its text from the
  * text cache as the frame does (2026-12-21), which took it from 296.98
  * to 297.01.
+ * Raised to 298.5 with `WORKER_BUDGET` when Mockz's round 3 landed
+ * together (2026-12-22), which took it to 298.0.
  */
-const INSTALLED_WORKER_BUDGET = 297_100;
+const INSTALLED_WORKER_BUDGET = 298_500;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
