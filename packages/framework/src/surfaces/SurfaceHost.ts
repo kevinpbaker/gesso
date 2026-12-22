@@ -12,6 +12,7 @@ import {
 import type {
   SurfaceCameraMessage,
   SurfaceResetMessage,
+  SurfacesUnavailableMessage,
   SurfaceCommand,
   SurfaceCover,
   SurfaceOptions,
@@ -100,7 +101,7 @@ export class SurfaceHost {
   constructor(
     host: HTMLElement,
     private readonly canvas: HTMLCanvasElement,
-    private readonly post: (message: SurfaceCameraMessage | SurfaceResetMessage) => void
+    private readonly post: (message: SurfaceCameraMessage | SurfaceResetMessage | SurfacesUnavailableMessage) => void
   ) {
     this.glCanvas = document.createElement('canvas');
     this.glCanvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0';
@@ -135,6 +136,11 @@ export class SurfaceHost {
       // Marks where tiles show, so a surface's floor fills only what they leave.
       stencil: true
     });
+    if (this.gl === null) {
+      // Nothing here can draw a surface's layers: the worker draws them on its canvas instead
+      // (\`SurfacesUnavailableMessage\`). Its frames until then leave a hole the page's background shows through.
+      this.post({ type: 'surfacesUnavailable' });
+    }
     // WebKit drops a context under GPU memory pressure or when the GPU
     // resets. Kept from the default, which is never to give it back, the
     // board goes blank for good; restored, every texture is gone, so the
@@ -226,7 +232,9 @@ export class SurfaceHost {
       this.order = update.order;
       this.ordered = null;
     }
-    for (const box of update.surfaces) {
+    // With no WebGL2 nothing here can show a surface, and the worker, told so (\`SurfacesUnavailableMessage\`), draws
+    // them itself: a box kept from what it sent before it heard would take the wheel from the list it now scrolls.
+    for (const box of this.gl === null ? [] : update.surfaces) {
       const surface = this.surfaceFor(box.id);
       opened ||= surface.box === null;
       surface.box = box;

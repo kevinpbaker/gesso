@@ -1450,6 +1450,9 @@ type SurfaceCommand = ({
 interface SurfaceResetMessage {
   readonly type: 'surfaceReset';
 }
+interface SurfacesUnavailableMessage {
+  readonly type: 'surfacesUnavailable';
+}
 interface SurfaceCameraMessage {
   readonly type: 'surfaceCamera';
   readonly id: string;
@@ -3546,7 +3549,7 @@ UiFileDropMessage |
   ms: number;
   origin: number;
 } |
-IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | {
+IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | SurfacesUnavailableMessage | {
   type: 'dispose';
 };
 type RuntimeErrorSource = 'message' | 'uncaught' | 'renderer' | 'channel' | 'listener' |
@@ -5084,6 +5087,7 @@ export {
   SurfaceResetMessage,
   SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
+  SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
   TextService,
@@ -5815,6 +5819,7 @@ import {
   SurfaceResetMessage,
   SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
+  SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
   TextService,
@@ -6268,6 +6273,7 @@ export {
   type SurfaceResetMessage,
   type SurfaceRuntimeUpdate,
   type SurfaceShellUpdate,
+  type SurfacesUnavailableMessage,
   type Translations,
   type UiDuration,
   type UiEasingChoice,

@@ -141,6 +141,18 @@ export interface SurfaceResetMessage {
   readonly type: 'surfaceReset';
 }
 
+/**
+ * The page cannot show surfaces: it has no WebGL2 context (a browser
+ * with no GPU, or one on the blocklist, which Chrome no longer backs with
+ * software WebGL). The worker then draws every scroll view and every
+ * motion on its own canvas, as it does with no page at all; otherwise it
+ * leaves each one a hole that nothing fills, and the page's background
+ * shows through it.
+ */
+export interface SurfacesUnavailableMessage {
+  readonly type: 'surfacesUnavailable';
+}
+
 /** Where the page has moved a surface's camera; `moving` false once it has held still a moment. */
 export interface SurfaceCameraMessage {
   readonly type: 'surfaceCamera';
