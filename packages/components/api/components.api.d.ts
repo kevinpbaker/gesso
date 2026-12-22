@@ -306,6 +306,7 @@ interface TextInputProps extends ControlLayoutProps {
   inputMode?: UiInputMode;
   spellCheck?: boolean;
   onSubmit?: () => void;
+  onBlur?: () => void;
   labelHidden?: boolean;
 }
 declare function TextInput(inputs: Inputs<TextInputProps>, ctx: ComponentContext): UiChild;
