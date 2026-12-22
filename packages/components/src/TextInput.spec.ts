@@ -116,10 +116,13 @@ describe('TextInput, left', () => {
   it('tells onBlur when focus leaves it, with what was typed kept', () => {
     const left = vi.fn();
     const changes: string[] = [];
-    const ui = renderTest(createComponent(TextInput, { label: 'Width', defaultValue: '', onBlur: left, onChange: v => changes.push(v) }), {
-      width: 400,
-      height: 200
-    });
+    const ui = renderTest(
+      createComponent(TextInput, { label: 'Width', defaultValue: '', onBlur: left, onChange: v => changes.push(v) }),
+      {
+        width: 400,
+        height: 200
+      }
+    );
     ui.fireEvent.focus(ui.getByRole('textbox'));
     ui.fireEvent.type('240');
     ui.frame();
