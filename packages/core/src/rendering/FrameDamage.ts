@@ -128,7 +128,7 @@ export class FrameDamage {
    * pixel of it, and is told where to reach under the content
    * (`reached`). Set by the renderer that hands surfaces to the page.
    */
-  drawnElsewhere: ((node: UiNode) => boolean) | null = null;
+  drawnElsewhere: ((node: UiNode, takenFrom?: UiNode | null) => boolean) | null = null;
   /**
    * Where the frame's walk has to reach under a surface's content,
    * though it draws nothing there: what changed or moved inside one, in
@@ -323,7 +323,9 @@ export class FrameDamage {
         // board in Chromium (2026-12-11), its box drew a whole window
         // over again on every frame of a pan; a zoom's box, over half
         // the window, did on every frame of a pinch (WebKit, 2026-12-12).
-        const elsewhere = this.elsewhere(node);
+        // A node taken out of the tree is judged by the parent it was taken from: walked up from the node alone, a frame
+        // a board let go of as the camera passed it was drawn over on this canvas, though the page drew it.
+        const elsewhere = this.elsewhere(node, node.parent === null && from.parent != null ? from.parent : undefined);
         const was = from.added === true || elsewhere ? undefined : this.surfaceRect(node, root, context, from);
         const is = this.surfaceRect(node, root, context);
         if (was === null || is === null) {
@@ -439,8 +441,8 @@ export class FrameDamage {
   }
 
   /** Drawn by the page (`drawnElsewhere`), and not lifted out of it over the rest. */
-  private elsewhere(node: UiNode): boolean {
-    return this.drawnElsewhere?.(node) === true && !this.lifted.includes(node);
+  private elsewhere(node: UiNode, takenFrom?: UiNode | null): boolean {
+    return this.drawnElsewhere?.(node, takenFrom) === true && !this.lifted.includes(node);
   }
 
   /**
