@@ -139,6 +139,27 @@ describe('MotionLifts', () => {
     expect(motionLiftOf(node(1))).toBeDefined();
   });
 
+  it('weighs a box that draws nothing of its own by what is drawn in it: a drawer the size of the screen', () => {
+    // A drawer as wide as the screen that draws only its panel at the right edge, and a bar at the foot to the left.
+    const drawer = (bar: BoxProps) =>
+      scene(enter => [
+        Box(
+          { position: 'absolute', left: 0, top: 0, width: 800, height: 600, modifiers: enter(slideFrom('right', 300)) },
+          Box(at(600, 0, { width: 200, height: 600 }))
+        ),
+        Box(bar)
+      ]);
+    const clear = drawer(at(100, 550, { height: 40 }));
+    clear.animations.advance(10);
+    clear.sync(10);
+    expect(motionLiftOf(clear.node(0))).toBeDefined();
+    // Where the panel passes, the bar is in its way.
+    const across = drawer(at(650, 550, { height: 40 }));
+    across.animations.advance(10);
+    across.sync(10);
+    expect(motionLiftOf(across.node(0))).toBeUndefined();
+  });
+
   it('weighs only what can be seen of its path: inside its clip, under what draws there', () => {
     const { animations, sync, node } = scene(enter => [
       Box(

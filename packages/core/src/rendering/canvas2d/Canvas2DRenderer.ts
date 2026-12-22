@@ -134,7 +134,9 @@ import {
   turnStrips,
   turnsWithPerspective,
   type TurnStrip,
-  type UiTransform
+  type UiTransform,
+  pivotX,
+  pivotY
 } from '../../properties/UiTransform';
 import { type BorderDashes, borderDashes, squareBorderDashes } from '../../properties/UiBorderStyle';
 import type { LayerCanvasFactory } from './LayerCanvas';
@@ -263,6 +265,18 @@ interface GroupLayer {
  * viewport tall: each is one walk, and the deadline is looked at
  * between them.
  */
+
+/**
+ * How far past each edge a tile is drawn before its middle is copied out.
+ * Chrome's processor canvas smooths a curve within a few pixels of the
+ * canvas's edge differently from the same curve away from it: a rounded
+ * card's corner cut by a tile's edge came out up to 23 levels from the
+ * corner drawn whole, and a lift's landing picture, drawn whole, landed
+ * 6 pixels up to 57 levels from the tiles under Play's device. Drawn 4
+ * pixels past it, every pixel is within a level.
+ */
+const TILE_MARGIN = 4;
+
 const BAND_STEPS = 8;
 /** How far, in content units, a display list's walk reaches each way from the content's corner: culled by nothing. */
 const UNCULLED = 1e9;
@@ -688,6 +702,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private tileMode = false;
   /** Whether the tile being walked was painted on. */
   private tileInk = false;
+  /** Where a tile drawn between its margins is copied out to (\`tileOut\`). */
+  private tileOutTarget: { host: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } | null = null;
   private tileTarget: {
     host: OffscreenCanvas;
     raw: Canvas2DContext;
@@ -718,8 +734,6 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly liftsPassed = new Set<UiNode>();
   /** One of \`liftsPassed\` the walk let go of: drawn nowhere, so the frame is drawn again whole. */
   private passedLiftLanded = false;
-  /** Lifts sent without their landing picture, by the frame that started them (\`sendLift\`). */
-  private readonly landingsDue = new Map<UiNode, number>();
   /** Of each surface content, the nodes lifted when its tiles were last brought up to date (\`tileLiftsOf\`). */
   private readonly tileLifts = new WeakMap<UiNode, ReadonlySet<UiNode>>();
   /** The clips around what is walked in a surface's content, in its units (\`contentClip\`). */
@@ -768,6 +782,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private tilesStale = false;
   /** Surfaces left unpainted while hidden (\`renderSurfaceTiles\`), to be painted whole once shown. */
   private readonly surfacesHidden = new Set<string>();
+  /** The surfaces hidden, as last sent to the page (\`SurfaceFrameUpdate.hidden\`). */
+  private surfacesHiddenSent: string[] = [];
   /**
    * Layers turned to drawing directly that the page still shows, until
    * their tiles are in (\`handOffHidden\`): where the page shows each, and
@@ -862,18 +878,34 @@ export class Canvas2DRenderer implements UiRenderer {
       }
     }
     const pictures = paintPictures.nextRepaint;
-    if ((pictures !== undefined && pictures <= now) || this.layerMovesDue.size > 0) {
+    if (pictures !== undefined && pictures <= now) {
       whole = true;
+    }
+    // A move of layers alone that has held still: its tiles are painted again where it began and where it is, as
+    // its content is walked (\`settleLayerMoves\`), which takes the frame alone. Drawn whole for it, the canvas was
+    // copied whole to the page on most frames of a pan over a board at fit, as the frames the board builds near the
+    // view came and went: WebKit dropped up to 17 frames a pan (Mockz, 2026-12-21).
+    for (const node of this.layerMovesDue.keys()) {
+      const content = surfaceContentOf(node);
+      if (content === null) {
+        whole = true;
+        break;
+      }
+      drawn.push(content);
+      walk(content);
     }
     // A scroll container held still long enough, drawn directly where it lies.
     if (this.layers !== null) {
       drawn.push(...this.layers.restingBy(now));
     }
-    // Walked to, a lift whose landing picture is due draws it (\`sendLift\`).
-    for (const node of this.landingsDue.keys()) {
-      drawn.push(node);
+    // Walked to, a lift whose landing picture is due draws it (\`sendLift\`). Asked for once: one the walk does not
+    // reach draws it when it is next sent.
+    for (const sent of this.pageLifts.values()) {
+      if (sent.landingDue) {
+        sent.landingDue = false;
+        drawn.push(sent.node);
+      }
     }
-    this.landingsDue.clear();
     if (whole) {
       this.damage.invalidate();
     } else {
@@ -885,12 +917,22 @@ export class Canvas2DRenderer implements UiRenderer {
    * When a frame is wanted though nothing changes: a zoom settling, whose kept pixels are then drawn sharp, or
    * a surface's tiles at a new level still being painted.
    */
+  /** Whether a lift waits for its landing picture (\`PageLiftSent.landingDue\`). */
+  private landingDue(): boolean {
+    for (const sent of this.pageLifts.values()) {
+      if (sent.landingDue) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   nextRepaint(): number | undefined {
     const rest = this.restDue;
     const kept = rest === undefined ? this.rasters?.nextRepaint : Math.min(rest, this.rasters?.nextRepaint ?? Infinity);
     const pictures = paintPictures.nextRepaint;
     const soonest = kept === undefined ? pictures : pictures === undefined ? kept : Math.min(kept, pictures);
-    if (this.tilesWanted || this.layerMovesDue.size > 0 || this.landingsDue.size > 0) {
+    if (this.tilesWanted || this.layerMovesDue.size > 0 || this.landingDue()) {
       return performance.now();
     }
     // A left layer is dropped at the latest by a frame after its time (\`settleLeftLayers\`).
@@ -1391,6 +1433,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly aheadFarUntil = new WeakMap<UiNode, number>();
 
   /** Text kept as pixels; see `TextRasterCache.ts`. */
+  /** A lift's picture drawn as the frame draws it (\`drawAtRest\`): its text is copied from \`textCache\`, as the frame's is. */
+  private restTextCopied = false;
   private readonly textCache: TextRasterCache | null;
 
   /** What the text cache did since the last reset, or null with it off. For budget specs. */
@@ -1755,14 +1799,16 @@ export class Canvas2DRenderer implements UiRenderer {
       }
       return false;
     };
-    damage.drawnElsewhere = node => {
+    damage.drawnElsewhere = (node, takenFrom) => {
+      // A node taken out of the tree has no parent; where it was drawn is decided by the one it was taken from.
+      const up = (at: UiNode): UiNode | null => (at === node && takenFrom !== undefined ? takenFrom : at.parent);
       // In a lift the page moves, or one that enters with this frame: what changes in it changes nothing this
       // canvas holds, the page draws it (its picture is drawn again when its subtree changes). Drawn here, a
       // HighGuide tray sliding in over Mockz's Play drew the whole canvas again and copied it whole to the page on
       // the frame it opened and on each frame of its slide, 25 to 40 ms of the worker's. One the walk then lets go of
       // is drawn here by the next frame (\`landPageLift\`).
       const added = this.lastContext?.changes?.moved?.nodes;
-      for (let at: UiNode | null = node; at !== null; at = at.parent) {
+      for (let at: UiNode | null = node; at !== null; at = up(at)) {
         if (
           (this.pageLifts.size > 0 && this.liftedOverTiles(at)) ||
           (added !== undefined && added.get(at)?.added === true && motionLiftOf(at) !== undefined)
@@ -1776,7 +1822,7 @@ export class Canvas2DRenderer implements UiRenderer {
       // in it on this canvas, under the board's tiles, which kept what they held before.
       let content: UiNode | null = node;
       while (content !== null && !handedOver(content)) {
-        content = content.parent;
+        content = up(content);
       }
       if (content === null) {
         return false;
@@ -4009,21 +4055,22 @@ export class Canvas2DRenderer implements UiRenderer {
     const height = part?.height ?? TILE;
     const ctx = target.ctx.reset(target.raw);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    // The content's own units start at its layout corner, which the walk draws in.
+    ctx.clearRect(0, 0, width + 2 * TILE_MARGIN, height + 2 * TILE_MARGIN);
+    // The content's own units start at its layout corner, which the walk draws in. Drawn \`TILE_MARGIN\` in from the
+    // canvas's edges, which the tile is copied out from between.
     ctx.setTransform(
       level,
       0,
       0,
       level,
-      -ix * TILE - px - level * origin.originX,
-      -iy * TILE - py - level * origin.originY
+      -ix * TILE - px - level * origin.originX + TILE_MARGIN,
+      -iy * TILE - py - level * origin.originY + TILE_MARGIN
     );
     this.cullStack.length = 0;
-    this.cullX = origin.originX + (ix * TILE + px) / level - SPILL;
-    this.cullY = origin.originY + (iy * TILE + py) / level - SPILL;
-    this.cullWidth = width / level + 2 * SPILL;
-    this.cullHeight = height / level + 2 * SPILL;
+    this.cullX = origin.originX + (ix * TILE + px - TILE_MARGIN) / level - SPILL;
+    this.cullY = origin.originY + (iy * TILE + py - TILE_MARGIN) / level - SPILL;
+    this.cullWidth = (width + 2 * TILE_MARGIN) / level + 2 * SPILL;
+    this.cullHeight = (height + 2 * TILE_MARGIN) / level + 2 * SPILL;
     this.paintOwner = null;
     this.layerDepth = 0;
     this.groupDepth = 0;
@@ -4058,13 +4105,41 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceCamera = camera;
       this.tileContent = null;
     }
-    return part !== undefined || this.tileInk ? target.host.transferToImageBitmap() : null;
+    if (part === undefined && !this.tileInk) {
+      return null;
+    }
+    const out = this.tileOut(width, height);
+    if (out === null) {
+      return null;
+    }
+    out.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    out.ctx.clearRect(0, 0, width, height);
+    out.ctx.drawImage(target.host as unknown as CanvasImageSource, -TILE_MARGIN, -TILE_MARGIN);
+    return out.host.transferToImageBitmap();
+  }
+
+  /** The canvas a tile is copied out to from between its margins, sized to the tile or the part. */
+  private tileOut(
+    width: number,
+    height: number
+  ): { host: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } | null {
+    if (this.tileOutTarget === null) {
+      const host = new OffscreenCanvas(width, height);
+      const ctx = host.getContext('2d', OFFSCREEN_RASTER) as OffscreenCanvasRenderingContext2D | null;
+      this.tileOutTarget = ctx === null ? null : { host, ctx };
+    }
+    const out = this.tileOutTarget;
+    if (out !== null && (out.host.width !== width || out.host.height !== height)) {
+      out.host.width = width;
+      out.host.height = height;
+    }
+    return out;
   }
 
   /** The canvas a whole tile is painted on, made once. */
   private tileCanvas(): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
     if (this.tileTarget === null) {
-      const host = new OffscreenCanvas(TILE, TILE);
+      const host = new OffscreenCanvas(TILE + 2 * TILE_MARGIN, TILE + 2 * TILE_MARGIN);
       const raw = host.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
       if (raw === null) {
         return null;
@@ -4080,7 +4155,7 @@ export class Canvas2DRenderer implements UiRenderer {
     height: number
   ): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
     if (this.tilePartTarget === null) {
-      const host = new OffscreenCanvas(width, height);
+      const host = new OffscreenCanvas(width + 2 * TILE_MARGIN, height + 2 * TILE_MARGIN);
       const raw = host.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
       if (raw === null) {
         return null;
@@ -4088,9 +4163,9 @@ export class Canvas2DRenderer implements UiRenderer {
       this.tilePartTarget = { host, raw, ctx: new PreciseContext(raw) };
     }
     const target = this.tilePartTarget;
-    if (target.host.width !== width || target.host.height !== height) {
-      target.host.width = width;
-      target.host.height = height;
+    if (target.host.width !== width + 2 * TILE_MARGIN || target.host.height !== height + 2 * TILE_MARGIN) {
+      target.host.width = width + 2 * TILE_MARGIN;
+      target.host.height = height + 2 * TILE_MARGIN;
     }
     return target;
   }
@@ -4568,6 +4643,11 @@ export class Canvas2DRenderer implements UiRenderer {
     context: RenderContext,
     ctx: Canvas2DContext
   ): boolean {
+    const id = pageLiftIds.get(node);
+    const sent = id === undefined ? undefined : this.pageLifts.get(id);
+    if (sent?.node === node && sent.sentIn === this.renderCount) {
+      return true;
+    }
     const m = ctx.getTransform?.();
     const camera = this.surfaceCamera;
     if (this.layerDepth > 0) {
@@ -4760,14 +4840,10 @@ export class Canvas2DRenderer implements UiRenderer {
     let landing: ImageBitmap | undefined;
     // Not with the picture of a lift just starting, which the page waits for: the next frame draws it, long before
     // it lands. Drawn with it, a HighGuide tray's panel took the frame that opened it 12 ms longer, and the tray
-    // began to move that much later. Walked again in the same frame, for damage far apart (\`damageGroups\`), it
-    // waits still.
-    const landingLater =
-      restKey !== undefined &&
-      ((sent === undefined && bitmap !== undefined) || this.landingsDue.get(node) === this.renderCount);
-    if (landingLater) {
-      this.landingsDue.set(node, this.renderCount);
-    } else if (
+    // began to move that much later.
+    const landingLater = restKey !== undefined && sent === undefined && bitmap !== undefined;
+    if (
+      !landingLater &&
       restKey !== undefined &&
       (bitmap !== undefined || sent?.restKey !== restKey) &&
       (landingBox === null || landingBox.width * landingBox.height <= MAX_LIFT_PIXELS)
@@ -4778,18 +4854,19 @@ export class Canvas2DRenderer implements UiRenderer {
               x: Math.floor(m.e) + left,
               y: Math.floor(m.f) + top
             })
-          : this.drawAtRest(
-              node,
-              context,
-              [m.a, m.b, m.c, m.d, m.e - landingBox.x, m.f - landingBox.y],
-              landingBox.width,
-              landingBox.height,
-              restClips,
-              landingBox
-            )) ?? undefined;
-    }
-    if (landing !== undefined) {
-      this.landingsDue.delete(node);
+          : // Where the tiles draw it at rest. A node in a \`rasterize\` node is drawn there in its kept pixels, a canvas
+            // of their own drawn whole, as \`drawAtRest\` draws it.
+            camera !== null && !inKept(node)
+            ? this.drawLandingOnTiles(node, context, m, landingBox, restClips, camera)
+            : this.drawAtRest(
+                node,
+                context,
+                [m.a, m.b, m.c, m.d, m.e - landingBox.x, m.f - landingBox.y],
+                landingBox.width,
+                landingBox.height,
+                restClips,
+                landingBox
+              )) ?? undefined;
     }
     // The landing picture sent before, still right: what it was cut for stands, and its picture is not drawn again.
     const keepsLanding =
@@ -4847,7 +4924,9 @@ export class Canvas2DRenderer implements UiRenderer {
       color,
       list,
       restKey: landing !== undefined || keepsLanding ? restKey : undefined,
-      nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : [])
+      nested: nesting?.found ?? (bitmap === undefined ? (sent?.nested ?? []) : []),
+      sentIn: this.renderCount,
+      landingDue: landingLater
     });
     return this.sendNested(node, id, m, camera, clips, context);
   }
@@ -4904,37 +4983,23 @@ export class Canvas2DRenderer implements UiRenderer {
   }
 
   /**
-   * The node's subtree drawn at rest, on a canvas of its own whose pixel
-   * (0, 0) is the device pixel (\`left\`, \`top\`) of its parent's frame; null
-   * when its pixels would change without its changes saying so (a caret, a
-   * video), which a picture would not follow.
+   * Paints the node's subtree at rest on \`target\` (\`drawAtRest\`):
+   * cut by \`clips\` where the frame cuts it, \`origin\` being the
+   * frame's device pixel at the canvas's corner; with \`part\`, only what
+   * may reach that box (layout pixels). True when what it drew may be kept.
    */
-  private drawAtRest(
+  private paintAtRest(
+    target: PreciseContext,
     node: UiNode,
     context: RenderContext,
     picture: readonly [number, number, number, number, number, number],
     width: number,
     height: number,
-    clips: readonly RestClip[] = [],
-    origin?: { readonly x: number; readonly y: number }
-  ): ImageBitmap | null {
-    const host = offscreenLayerCanvas(width, height);
-    // Drawn as what it stands in for is drawn: the page shows it in that place, and that takes it back on the frame
-    // it lands. The frame is on the GPU; a surface's content is in tiles and layers on the processor
-    // (\`OFFSCREEN_RASTER\`). Drawn the other way, every edge and glyph in a pushed screen was smoothed a little
-    // differently, up to 19 levels along a whole edge, and changed as it landed. What that rule keeps off the GPU is
-    // hundreds of tiles drawn at once; this is a screen or two (\`MAX_LIFT_PIXELS\`), once a transition: a frame's
-    // worth of a subtree the frame draws on the GPU every time it draws it. A node in a \`rasterize\` node lands in
-    // its kept pixels, which are on the processor too.
-    const raw = (host == null
-      ? null
-      : this.surfaceOf(node) === null && !inKept(node)
-        ? this.gpuContext(host)
-        : host.getContext('2d', OFFSCREEN_RASTER)) as unknown as Canvas2DContext | null | undefined;
-    if (host == null || raw == null) {
-      return null;
-    }
-    const target = new PreciseContext(raw);
+    clips: readonly RestClip[],
+    origin: { readonly x: number; readonly y: number } | undefined,
+    onFrame: boolean,
+    part?: KeptBox
+  ): boolean {
     // All of it: met on the way to it in a live subtree (\`walkLiveLifts\`), the walk would pass over the rest.
     const liftPath = this.liftPath;
     this.liftPath = null;
@@ -4960,14 +5025,15 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     target.setTransform(...picture);
     this.restingNode = node;
-    let kept: boolean;
+    this.restTextCopied = onFrame;
     try {
       // Its bounds in the canvas's own pixels, as kept pixels are drawn: what an opacity group may cover. In layout
       // pixels, a picture drawn at more than one device pixel a layout pixel lost every group past them, as a
       // faded button at a screen's right edge was lost from a pushed screen in Mockz's Play.
-      kept = this.keptPainter(node, context)(target, width, height);
+      return this.keptPainter(node, context)(target, width, height, part);
     } finally {
       this.restingNode = null;
+      this.restTextCopied = false;
       this.liftPath = liftPath;
       if (clips.length > 0 && origin !== undefined) {
         target.restore();
@@ -4976,7 +5042,152 @@ export class Canvas2DRenderer implements UiRenderer {
         }
       }
     }
-    if (!kept) {
+  }
+
+  /**
+   * Where a lift in a surface lands (\`landingTile\`), drawn as its tiles
+   * are: one tile at a time, on a canvas the size of a tile's with its
+   * margins, at that tile's place on the grid, and copied out from between
+   * the margins. Drawn on one canvas of its own, a rounded corner's edge
+   * pixel could land up to 48 levels from the tiles it is handed to. Skia
+   * smooths a row of a path in pieces split wherever any of its edges
+   * starts or ends in that row, and a canvas's own edge cuts the paths
+   * that cross it: where a tile's edge cut a card's far corner changed how
+   * its near corner was smoothed. A clip does not: it masks what is drawn.
+   */
+  private drawLandingOnTiles(
+    node: UiNode,
+    context: RenderContext,
+    m: {
+      readonly a: number;
+      readonly b: number;
+      readonly c: number;
+      readonly d: number;
+      readonly e: number;
+      readonly f: number;
+    },
+    box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    clips: readonly RestClip[],
+    camera: SurfaceMatrix
+  ): ImageBitmap | null {
+    if (typeof OffscreenCanvas === 'undefined') {
+      return null;
+    }
+    const span = TILE + 2 * TILE_MARGIN;
+    const host = new OffscreenCanvas(box.width, box.height);
+    const out = host.getContext('2d', OFFSCREEN_RASTER) as OffscreenCanvasRenderingContext2D | null;
+    const tile = new OffscreenCanvas(span, span);
+    const raw = tile.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
+    if (out === null || raw === null) {
+      return null;
+    }
+    const target = new PreciseContext(raw);
+    // The layout pixels a tile's canvas shows, for the walk to pass over what misses it, as a tile's walk does.
+    const det = m.a * m.d - m.b * m.c;
+    const reach = (x0: number, y0: number): KeptBox | undefined => {
+      if (det === 0) {
+        return undefined;
+      }
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      for (const px of [x0, x0 + span]) {
+        for (const py of [y0, y0 + span]) {
+          const dx = px - m.e;
+          const dy = py - m.f;
+          const x = (m.d * dx - m.c * dy) / det;
+          const y = (m.a * dy - m.b * dx) / det;
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      return { left: left - SPILL, top: top - SPILL, right: right + SPILL, bottom: bottom + SPILL };
+    };
+    // The tiles' grid starts at the content's origin, in the walk's pixels (\`tileLandingBox\`).
+    const gridX = camera.e + camera.originX * camera.a;
+    const gridY = camera.f + camera.originY * camera.d;
+    const firstLeft = gridX + Math.floor((box.x - gridX) / TILE) * TILE;
+    const firstTop = gridY + Math.floor((box.y - gridY) / TILE) * TILE;
+    for (let top = firstTop; top < box.y + box.height; top += TILE) {
+      for (let left = firstLeft; left < box.x + box.width; left += TILE) {
+        const x0 = left - TILE_MARGIN;
+        const y0 = top - TILE_MARGIN;
+        raw.setTransform(1, 0, 0, 1, 0, 0);
+        raw.clearRect(0, 0, span, span);
+        const picture = [m.a, m.b, m.c, m.d, m.e - x0, m.f - y0] as const;
+        if (
+          !this.paintAtRest(
+            target.reset(raw),
+            node,
+            context,
+            picture,
+            span,
+            span,
+            clips,
+            { x: x0, y: y0 },
+            false,
+            reach(x0, y0)
+          )
+        ) {
+          return null;
+        }
+        // The tile's own pixels where they fall in the landing's box, one to one: both are on the grid.
+        const fromX = Math.max(left, box.x);
+        const fromY = Math.max(top, box.y);
+        const toX = Math.min(left + TILE, box.x + box.width);
+        const toY = Math.min(top + TILE, box.y + box.height);
+        out.drawImage(
+          tile,
+          fromX - x0,
+          fromY - y0,
+          toX - fromX,
+          toY - fromY,
+          fromX - box.x,
+          fromY - box.y,
+          toX - fromX,
+          toY - fromY
+        );
+      }
+    }
+    return host.transferToImageBitmap();
+  }
+
+  /**
+   * The node's subtree drawn at rest, on a canvas of its own whose pixel
+   * (0, 0) is the device pixel (\`left\`, \`top\`) of its parent's frame; null
+   * when its pixels would change without its changes saying so (a caret, a
+   * video), which a picture would not follow.
+   */
+  private drawAtRest(
+    node: UiNode,
+    context: RenderContext,
+    picture: readonly [number, number, number, number, number, number],
+    width: number,
+    height: number,
+    clips: readonly RestClip[] = [],
+    origin?: { readonly x: number; readonly y: number }
+  ): ImageBitmap | null {
+    const host = offscreenLayerCanvas(width, height);
+    // Drawn as what it stands in for is drawn: the page shows it in that place, and that takes it back on the frame
+    // it lands. The frame is on the GPU; a surface's content is in tiles and layers on the processor
+    // (\`OFFSCREEN_RASTER\`). Drawn the other way, every edge and glyph in a pushed screen was smoothed a little
+    // differently, up to 19 levels along a whole edge, and changed as it landed. What that rule keeps off the GPU is
+    // hundreds of tiles drawn at once; this is a screen or two (\`MAX_LIFT_PIXELS\`), once a transition: a frame's
+    // worth of a subtree the frame draws on the GPU every time it draws it. A node in a \`rasterize\` node lands in
+    // its kept pixels, which are on the processor too.
+    const onFrame = this.surfaceOf(node) === null && !inKept(node);
+    const raw = (host == null
+      ? null
+      : onFrame
+        ? this.gpuContext(host)
+        : host.getContext('2d', OFFSCREEN_RASTER)) as unknown as Canvas2DContext | null | undefined;
+    if (host == null || raw == null) {
+      return null;
+    }
+    if (!this.paintAtRest(new PreciseContext(raw), node, context, picture, width, height, clips, origin, onFrame)) {
       return null;
     }
     // Sent from a copy on the processor when drawn on the GPU. The page writes each picture into a texture before it
@@ -5110,7 +5321,6 @@ export class Canvas2DRenderer implements UiRenderer {
     if (this.liftsPassed.has(node)) {
       this.passedLiftLanded = true;
     }
-    this.landingsDue.delete(node);
     const id = pageLiftIds.get(node);
     if (id !== undefined && this.pageLifts.delete(id)) {
       (this.pendingSurfaces().liftsGone ??= []).push(id);
@@ -5130,7 +5340,6 @@ export class Canvas2DRenderer implements UiRenderer {
       // A node taken out of the tree has no record: the layout lets go of it.
       if (motionLiftOf(sent.node) === undefined || layout.recordFor(sent.node) === undefined) {
         this.pageLifts.delete(id);
-        this.landingsDue.delete(sent.node);
         (this.pendingSurfaces().liftsGone ??= []).push(id);
       }
     }
@@ -5185,14 +5394,40 @@ export class Canvas2DRenderer implements UiRenderer {
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null {
     this.leaveGoneLayers(layout, false);
     this.leaveGoneSurfaces(layout);
+    this.sendHiddenSurfaces();
     this.sendSurfaceOrder(layout);
     this.followUnwalkedLayers(layout);
     this.orderLayers(layout);
     this.settleLeftLayers(layout);
     this.leaveGonePageLifts(layout);
+    if (this.tilesWanted && this.surfaceContents.size > 0) {
+      this.pendingSurfaces().tilesComing = true;
+    }
     const update = this.surfacePending;
     this.surfacePending = null;
     return update;
+  }
+
+  /**
+   * The surfaces hidden now (\`visible\` false on their box or above it), to
+   * the page when that changed: it draws them no more and takes no wheel
+   * over them until they show again. Hidden, a box stays in the layout, so
+   * it is not gone, and the walk no longer opens it to say where it is:
+   * the page drew its last tiles on. Mockz's side card hides the lists of
+   * the tabs not chosen, and each list stayed drawn under the next.
+   */
+  private sendHiddenSurfaces(): void {
+    const hidden: string[] = [];
+    for (const [id, content] of this.surfaceContents) {
+      if (hiddenFromView(content.owner)) {
+        hidden.push(id);
+      }
+    }
+    const sent = this.surfacesHiddenSent;
+    if (hidden.length !== sent.length || hidden.some((id, at) => id !== sent[at])) {
+      this.surfacesHiddenSent = hidden;
+      this.pendingSurfaces().hidden = hidden;
+    }
   }
 
   /**
@@ -6066,7 +6301,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const size =
       video === undefined ? { width: paint.image!.width, height: paint.image!.height } : videoFrameSize(video);
-    const fitted = computeObjectFitRect(paint.objectFit, size.width, size.height, rec);
+    const fitted = computeObjectFitRect(paint.objectFit, size.width, size.height, rec, paint.objectPosition);
     if (fitted.width <= 0 || fitted.height <= 0) {
       return;
     }
@@ -6396,10 +6631,12 @@ export class Canvas2DRenderer implements UiRenderer {
         this.paintHighlightedText(ctx, paint, context);
         return;
       }
-      // Inside a kept subtree the text is kept with it, once.
+      // Inside a kept subtree the text is kept with it, once; a picture of a lift that stands in for the frame copies
+      // it as the frame does (\`restTextCopied\`). Drawn directly there, a HighGuide tray's text in Mockz moved a
+      // device pixel and was smoothed otherwise when the frame took it back as it landed.
       // Text with shadows is drawn each time: they reach past the box the cache keeps.
       if (
-        this.rasterDepth === 0 &&
+        this.rasterDepth === (this.restTextCopied ? 1 : 0) &&
         paint.textShadows.length === 0 &&
         this.textCache?.draw(ctx, node, this.contentBox, paint, context.text) === true
       ) {
@@ -6846,7 +7083,7 @@ export class Canvas2DRenderer implements UiRenderer {
     cull: boolean,
     lifted: boolean
   ): void {
-    const originX = rec.x + transform.x;
+    const originX = rec.x + pivotX(transform, rec.width);
     const m = ctx.getTransform?.();
     const pixelsPerUnit = Math.hypot(m?.a ?? this.surface.dpr, m?.b ?? 0) * Math.abs(transform.scaleX);
     const outer = this.turning;
@@ -6912,15 +7149,17 @@ export class Canvas2DRenderer implements UiRenderer {
     let top = rec.extentMinY;
     let right = rec.extentMaxX;
     let bottom = rec.extentMaxY;
-    const raw = node.properties.get('transform');
+    // Not a node drawn at rest (\`restingNode\`): it is drawn without its transform, which may be where its motion
+    // starts. Culled there, a pushed screen's landing drawn a tile at a time lost every tile its first pose missed.
+    const raw = node === this.restingNode ? undefined : node.properties.get('transform');
     const transform = raw === undefined ? undefined : parseTransform(raw);
     if (transform !== undefined) {
       if (transform.rotation !== 0 || turnsInDepth(transform)) {
         return true;
       }
       // Drawn at translate + origin + scale·(p − origin), as \`applyTransform\` places it.
-      const originX = rec.x + transform.x;
-      const originY = rec.y + transform.y;
+      const originX = rec.x + pivotX(transform, rec.width);
+      const originY = rec.y + pivotY(transform, rec.height);
       const x0 = transform.translateX + originX + transform.scaleX * (left - originX);
       const x1 = transform.translateX + originX + transform.scaleX * (right - originX);
       const y0 = transform.translateY + originY + transform.scaleY * (top - originY);
@@ -7014,8 +7253,8 @@ export class Canvas2DRenderer implements UiRenderer {
       shiftY += transform.translateY;
       scaleX = transform.scaleX;
       scaleY = transform.scaleY;
-      originX = rec.x + transform.x;
-      originY = rec.y + transform.y;
+      originX = rec.x + pivotX(transform, rec.width);
+      originY = rec.y + pivotY(transform, rec.height);
     }
     // Drawn at shift + origin + scale·(p − origin); so p = origin + (q − shift − origin) / scale.
     this.cullStack.push(this.cullX, this.cullY, this.cullWidth, this.cullHeight);
@@ -7326,8 +7565,8 @@ interface TileToPaint {
  */
 /** Moves a context as a node's transform places its subtree: translate + origin + scale·(p − origin), turned. */
 function applyTransformTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: UiTransform): void {
-  const originX = rec.x + transform.x;
-  const originY = rec.y + transform.y;
+  const originX = rec.x + pivotX(transform, rec.width);
+  const originY = rec.y + pivotY(transform, rec.height);
   // Outside the pivot dance, so it moves the node rather than moving
   // where it turns. See `UiTransform` for the difference.
   if (transform.translateX !== 0 || transform.translateY !== 0) {
@@ -7353,8 +7592,8 @@ function applyTransformTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: Ui
  * turned node.
  */
 function applyStripTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: UiTransform, strip: TurnStrip): void {
-  const originX = rec.x + transform.x;
-  const originY = rec.y + transform.y;
+  const originX = rec.x + pivotX(transform, rec.width);
+  const originY = rec.y + pivotY(transform, rec.height);
   if (transform.translateX !== 0 || transform.translateY !== 0) {
     ctx.translate(transform.translateX, transform.translateY);
   }
@@ -7942,6 +8181,16 @@ function overlaps(a: ContentRect, b: ContentRect): boolean {
  * else, the content's own (its camera) or a spinner's over the board, moves
  * none, and followed every layer of a board on each frame it turned.
  */
+/** The surface content a node is in, the nearest; null outside any, or out of the tree. */
+function surfaceContentOf(node: UiNode): UiNode | null {
+  for (let up = node.parent; up !== null; up = up.parent) {
+    if (up.properties.get('surfaceContent') === true) {
+      return up;
+    }
+  }
+  return null;
+}
+
 function insideSurfaceContent(node: UiNode): boolean {
   for (let up = node.parent; up !== null; up = up.parent) {
     if (up.properties.get('surfaceContent') === true) {
@@ -8497,6 +8746,13 @@ interface PageLiftSent {
   restKey: string | undefined;
   /** The nodes lifted inside it, as its last picture walk met them: sent with it each frame. */
   nested: readonly NestedLift[];
+  /**
+   * The frame it was last sent on (\`renderCount\`). A frame walks damage far apart in walks of their own
+   * (\`damageGroups\`), and each meets it: sent on the first, it is lifted already on the rest.
+   */
+  sentIn: number;
+  /** Sent without its landing picture, which the next frame draws (\`sendLift\`). */
+  landingDue: boolean;
 }
 
 /** A node lifted inside another, as that one's picture walk met it (\`noteNested\`). */

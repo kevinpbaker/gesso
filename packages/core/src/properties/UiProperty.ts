@@ -54,6 +54,7 @@ import type {
   UiGridAutoFlow,
   UiHitSlop,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPlacement,
   UiPointerEvents,
@@ -863,6 +864,22 @@ export const UiProperties = {
   /** Gap between an anchored node and its anchor. */
   anchorOffset: defineProperty<number | undefined>({
     name: 'anchorOffset',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L
+  }),
+
+  /**
+   * Moves an anchored node along its anchor's edge from where its
+   * `placement` lines it up, in pixels: in toward the anchor's middle
+   * from a `-start` or `-end` edge, and out past that edge when
+   * negative. A menu that opens from a button inside a bar lines up
+   * with the bar's edge, not the button's (Radix's `alignOffset`, CSS's
+   * `anchor()` plus a length). The node is still kept inside its
+   * containing block. No effect when centred, nor with 'over'.
+   */
+  anchorAlignOffset: defineProperty<number | undefined>({
+    name: 'anchorAlignOffset',
     defaultValue: undefined,
     inherited: false,
     affects: L
@@ -2173,6 +2190,19 @@ export const UiProperties = {
 
   objectFit: defineProperty<UiObjectFit | undefined>({
     name: 'objectFit',
+    defaultValue: undefined,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
+   * Where the picture sits in its box when `objectFit` leaves room or
+   * cuts some off: a share of the room on each axis, as CSS's
+   * `object-position`. Unset, a `contain` or `cover` picture is
+   * centered and a `none` picture starts at the top left.
+   */
+  objectPosition: defineProperty<UiObjectPosition | undefined>({
+    name: 'objectPosition',
     defaultValue: undefined,
     inherited: false,
     affects: P

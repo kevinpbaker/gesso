@@ -206,7 +206,7 @@ export {
   type AgentActivityEntry,
   type AgentOutcome
 } from './app/AgentActivityService';
-export { InspectionService, type InspectionHost, type UiNodeCapture } from './app/InspectionService';
+export { InspectionService, type InspectionHost, type UiNodeCapture, type UiTextLine } from './app/InspectionService';
 export {
   AudioService,
   type AudioAction,
@@ -329,6 +329,7 @@ export type {
   SurfaceCamera,
   SurfaceCameraMessage,
   SurfaceResetMessage,
+  SurfacesUnavailableMessage,
   SurfaceCommand,
   SurfaceDots,
   SurfaceGestures,

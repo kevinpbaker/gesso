@@ -952,11 +952,17 @@ export class RenderWorkerApp {
         runtime.applyIslandMessage(message);
         break;
       case 'surfaceCamera':
-        surfaces.receive(message);
-        runtime.surfaceMoving(message.id, message.moving);
+        // A report from before the worker's last set is where that set put the camera, not a move of the page's.
+        if (surfaces.receive(message)) {
+          runtime.surfaceMoving(message.id, message.moving);
+        }
         break;
       case 'surfaceReset':
         runtime.surfaceReset();
+        break;
+      case 'surfacesUnavailable':
+        // As with no page: every scroll view and motion is drawn here, on the canvas, from the next frame.
+        runtime.onSurfaces(null);
         break;
       case 'dispose':
         this.setConsoleForwarding(false);

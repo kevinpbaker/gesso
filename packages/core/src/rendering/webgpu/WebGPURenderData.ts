@@ -51,7 +51,9 @@ import {
   turnStrips,
   turnsWithPerspective,
   type TurnStrip,
-  type UiTransform
+  type UiTransform,
+  pivotX,
+  pivotY
 } from '../../properties/UiTransform';
 import { LABEL_PADDING_X, labelOrigin, type OverlayShape } from '../OverlayShapes';
 import {
@@ -949,8 +951,8 @@ export function buildRenderList(
     if (inverse === null) {
       return;
     }
-    const originX = rec.x + transform.x;
-    const originY = rec.y + transform.y;
+    const originX = rec.x + pivotX(transform, rec.width);
+    const originY = rec.y + pivotY(transform, rec.height);
     const pixelsPerUnit = Math.hypot(flat[0], flat[1]) * dpr;
     const outer = turning;
     const outerRounded = state.rounded;
@@ -1211,7 +1213,13 @@ export function buildRenderList(
         paint.video !== undefined && paint.video.frame !== null
           ? videoFrameSize(paint.video)
           : { width: paint.image!.width, height: paint.image!.height };
-      const fitted = computeObjectFitRect(paint.objectFit, sourceSize.width, sourceSize.height, rec);
+      const fitted = computeObjectFitRect(
+        paint.objectFit,
+        sourceSize.width,
+        sourceSize.height,
+        rec,
+        paint.objectPosition
+      );
       if (fitted.width > 0 && fitted.height > 0) {
         // Asked of layout, before the edges move, as Canvas2D asks it.
         const overflows =
@@ -2465,8 +2473,8 @@ function pushTextured(
 }
 
 function buildOwnTransform(rec: LayoutBox, local: UiTransform): Affine {
-  const originX = rec.x + local.x;
-  const originY = rec.y + local.y;
+  const originX = rec.x + pivotX(local, rec.width);
+  const originY = rec.y + pivotY(local, rec.height);
 
   const cos = Math.cos(local.rotation);
   const sin = Math.sin(local.rotation);
@@ -2499,8 +2507,8 @@ const SQUARE = { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
  * pivot (`x = tx + sx · u`, `y = k · v`).
  */
 function stripTransform(rec: LayoutBox, local: UiTransform, strip: TurnStrip): Affine {
-  const originX = rec.x + local.x;
-  const originY = rec.y + local.y;
+  const originX = rec.x + pivotX(local, rec.width);
+  const originY = rec.y + pivotY(local, rec.height);
   const flat = buildOwnTransform(rec, { ...local, rotateY: 0 });
   // T(origin) · strip · T(-origin), in the node's record space.
   const turn: Affine = [strip.sx, 0, 0, strip.k, originX + strip.tx - strip.sx * originX, originY - strip.k * originY];

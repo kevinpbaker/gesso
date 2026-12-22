@@ -27,6 +27,7 @@ import { wholePath } from './paths.ts';
 import { transformRenderWorker } from './render.ts';
 import { agentReadiness } from './readiness.ts';
 import { findShellCall, transformShell, transformSyncShell, type WorkerEntries } from './shell.ts';
+import { splitsItself, workerCodeSplitting } from './workerChunks.ts';
 
 export {
   ContractReader,
@@ -354,6 +355,8 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
         // parser, loaded only on a paste, went into every page load.
         worker: {
           ...(config.worker?.format === undefined ? { format: 'es' as const } : {}),
+          // No lazy chunk imports a worker's entry chunk, which WebKit runs again (`workerChunks.ts`).
+          ...(splitsItself(config) ? {} : { rolldownOptions: { output: { codeSplitting: workerCodeSplitting() } } }),
           // Vite concatenates this with the application's own.
           ...(options.channelSchemas === false ? {} : { plugins: () => [workerContracts] })
         }

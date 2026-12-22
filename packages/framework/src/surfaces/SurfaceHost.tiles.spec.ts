@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SurfaceLayerUpdate } from 'gesso-core';
 
+import { LiftCanvas } from './LiftCanvas';
 import { SurfaceHost } from './SurfaceHost';
 
 /**
@@ -177,7 +178,7 @@ describe('SurfaceHost tiles', () => {
       drops: []
     });
     // A pan's camera mid-move: the page's frame shows it before its stop puts it on a whole pixel.
-    host.command({ kind: 'set', id: 's', camera: { x: 3.3, y: -2.3, scale: 0.62 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 3.3, y: -2.3, scale: 0.62 }, seq: 1 });
     draw();
     // (10 + 3.3) × 1.25 = 16.625 and -2.3 × 1.25 = -2.875: drawn there, every layer was resampled and its text blurred.
     expect(drawnCamera()).toEqual([17, -3, 0.62 * 1.25]);
@@ -387,18 +388,18 @@ describe('SurfaceHost tiles', () => {
     let cells = draw();
     expect(at(cells, 5, 2)).toEqual(['rows', 'header']);
     // Scrolled 20 down: it sticks at the top of the view, 20 into the content, over the rows; where it was, the rows.
-    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -20, scale: 1 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -20, scale: 1 }, seq: 2 });
     cells = draw();
     expect(at(cells, 5, 22)).toEqual(['rows', 'header']);
     expect(at(cells, 5, 2)).toEqual(['rows']);
     // Near the end of what it sticks in: it goes no further than 30, and the view's top passes over it.
-    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -35, scale: 1 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: -35, scale: 1 }, seq: 3 });
     cells = draw();
     expect(at(cells, 5, 36)).toEqual(['rows', 'header']);
     expect(at(cells, 5, 39)).toEqual(['rows']);
     // No longer sticky: a layer under the tiles again, at its place.
     host.apply({ surfaces: [], layers: [{ id: 1, surface: 's', stick: null }], drops: [] });
-    host.command({ kind: 'set', id: 's', camera: { x: 0, y: 0, scale: 1 } });
+    host.command({ kind: 'set', id: 's', camera: { x: 0, y: 0, scale: 1 }, seq: 4 });
     cells = draw();
     expect(at(cells, 5, 2)).toEqual(['header', 'rows']);
   });
@@ -464,6 +465,50 @@ describe('SurfaceHost pictures of the worker', () => {
     draw();
     expect(shown).toHaveLength(1);
     expect(shown[0]![5 * 64 + 5]).toEqual(['screen']);
+  });
+
+  it('lets go of the lifts a frame puts back as its picture shows, not before: until then they are drawn nowhere else', () => {
+    const letGo = vi.spyOn(LiftCanvas.prototype, 'letGo');
+    const shown: string[] = [];
+    host.apply({ ...opening, liftsGone: ['tray'] }, true);
+    host.present(() => shown.push('opening'), true);
+    expect(letGo).not.toHaveBeenCalled();
+    draw();
+    expect(shown).toEqual(['opening']);
+    expect(letGo).toHaveBeenCalledWith(['tray']);
+    // Without a picture to follow, at once.
+    letGo.mockClear();
+    const gone = vi.spyOn(LiftCanvas.prototype, 'apply');
+    host.apply({ surfaces: [], layers: [], drops: [], liftsGone: ['card'] });
+    expect(gone).toHaveBeenLastCalledWith(undefined, ['card'], undefined);
+    expect(letGo).not.toHaveBeenCalled();
+  });
+
+  it('shows the picture of a frame that opens a surface only once no more of its tiles are coming', () => {
+    // Shown with tiles still to come, the surface filled in by steps, and the lifts let go of with it went blank.
+    const shown: string[] = [];
+    host.apply({ ...opening, tilesComing: true, liftsGone: ['tray'] }, true);
+    host.present(() => shown.push('opening'), true);
+    draw();
+    expect(shown).toEqual([]);
+    host.apply({ surfaces: [], layers: [tile(3, 0, 32, 32, 'more')], drops: [] }, true);
+    host.present(() => shown.push('rest'), false);
+    expect(shown).toEqual([]);
+    draw();
+    expect(shown).toEqual(['opening', 'rest']);
+  });
+
+  it('shows it anyway once it has waited a while for tiles that do not come', () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const shown: string[] = [];
+    host.apply({ ...opening, tilesComing: true }, true);
+    host.present(() => shown.push('opening'), true);
+    draw();
+    expect(shown).toEqual([]);
+    now += 300;
+    draw();
+    expect(shown).toEqual(['opening']);
   });
 
   it('shows a frame that opens nothing at once, but behind one that waits, in order', () => {

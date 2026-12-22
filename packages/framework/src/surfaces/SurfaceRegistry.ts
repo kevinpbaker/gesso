@@ -10,11 +10,22 @@ const DEFAULT_OPTIONS: SurfaceOptions = { gestures: 'camera', minScale: 0.01, ma
  * `camera$` is where the page last said it is: a frame or so behind what
  * is on screen while it moves. `set` asks the page to move it (a fit, a
  * jump to a frame); the page applies it and says so, as for its own moves.
+ *
+ * The page says so a frame or more after the set, by which time this
+ * may have set the camera again: a list the worker scrolls on the wheel
+ * sets it every frame. A report of where an older set put the camera is
+ * not a move of the page's, and taken as one it pulled the camera back,
+ * which a scroll in flight read as another hand on it and stopped: a
+ * 120 px notch over a form field scrolled anywhere from 9 to 120 px
+ * (2026-12-21). So each set is counted, the page says the last it
+ * applied, and a report from before the last set is dropped.
  */
 export class SurfaceView {
   private readonly current: BehaviorSubject<SurfaceCamera>;
   private readonly still = new BehaviorSubject(true);
   private options: SurfaceOptions = DEFAULT_OPTIONS;
+  /** The sets sent: the last one's \`seq\`. */
+  private sets = 0;
 
   readonly camera$: Observable<SurfaceCamera>;
   /** False while the page is moving the camera. */
@@ -39,7 +50,8 @@ export class SurfaceView {
       return;
     }
     this.current.next(camera);
-    this.registry.send({ kind: 'set', id: this.id, camera });
+    this.sets += 1;
+    this.registry.send({ kind: 'set', id: this.id, camera, seq: this.sets });
   }
 
   configure(options: Partial<SurfaceOptions>): void {
@@ -52,21 +64,25 @@ export class SurfaceView {
     this.registry.send({ kind: 'drag', id: this.id });
   }
 
-  /** @internal What the page reported. */
-  receive(camera: SurfaceCamera, moving: boolean): void {
+  /** @internal What the page reported, after the set numbered \`seq\`; whether it was taken (it is newer than the last set). */
+  receive(camera: SurfaceCamera, moving: boolean, seq: number): boolean {
+    if (seq < this.sets) {
+      return false;
+    }
     if (!sameCamera(camera, this.current.value)) {
       this.current.next(camera);
     }
     if (this.still.value === moving) {
       this.still.next(!moving);
     }
+    return true;
   }
 
   /** @internal What a page that has just attached needs to catch up. */
   replay(): SurfaceCommand[] {
     return [
       { kind: 'configure', id: this.id, ...this.options },
-      { kind: 'set', id: this.id, camera: this.current.value }
+      { kind: 'set', id: this.id, camera: this.current.value, seq: this.sets }
     ];
   }
 }
@@ -108,9 +124,9 @@ export class SurfaceRegistry {
     this.sink?.(command);
   }
 
-  /** @internal */
-  receive(message: SurfaceCameraMessage): void {
-    this.views.get(message.id)?.receive(message.camera, message.moving);
+  /** @internal Whether the report was taken: false for one from before the worker's last set (see \`SurfaceView\`). */
+  receive(message: SurfaceCameraMessage): boolean {
+    return this.views.get(message.id)?.receive(message.camera, message.moving, message.seq) ?? true;
   }
 }
 

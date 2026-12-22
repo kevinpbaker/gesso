@@ -739,6 +739,14 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
     }
   };
 
+  // A server started again (its own code changed, or a host renewed it) under a page that is coming back: its
+  // calls wait for the page as they would for one that reloaded, rather than being told at once none is open,
+  // and a tool that waits on purpose waits as long as it says, as it would with the page there.
+  if (remembered.tools.length > 0) {
+    goneAt = Date.now();
+    noteWaits({ result: { tools: remembered.tools } });
+  }
+
   return {
     get connected() {
       return pages.length > 0;
@@ -811,8 +819,11 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
           };
         }
         // A page that went a moment ago is most often reloading: a tool's call waits for it, rather than being told
-        // none is open. What it listed is said for it meanwhile.
-        const waiting = asked?.method === 'tools/call' ? reloading() : 0;
+        // none is open. What it listed is said for it meanwhile. A tool that waits on purpose (for the person, say)
+        // waits for it as long as it would wait anyway: a page coming back is one more thing it waits on.
+        const called =
+          asked?.method === 'tools/call' && typeof asked.params.name === 'string' ? asked.params.name : null;
+        const waiting = called === null || reloading() === 0 ? 0 : Math.max(reloading(), waits.get(called) ?? 0);
         const go = () => {
           const own = answerHere(message, sessionId);
           if (own !== undefined) {

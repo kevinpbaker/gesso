@@ -4,7 +4,7 @@ description: 'Get a Gesso application from scaffold to native window on Electrob
 
 # Gesso on Electrobun
 
-This page takes a desktop project from nothing to a native window and a build you can ship. [Desktop windows](/structure/desktop-windows) explains the arrangement it creates: the application layer in Electrobun's main process, and a webview per window running the same render worker as on the web. What follows comes from a fresh scaffold opened on Linux (WebKitGTK) on 2026-09-16, from Gesso apps that have run on an Apple-silicon Mac (WKWebView) since 2026-11-09, and from `pnpm check:desktop` opening the scaffold on GitHub's macOS (Apple silicon) and Windows runners since 2026-12-21.
+This page takes a desktop project from nothing to a native window and a build you can ship. [Desktop windows](/structure/desktop-windows) explains the arrangement it creates: the application layer in Electrobun's main process, and a webview per window running the same render worker as on the web. What follows comes from a fresh scaffold opened on Linux (WebKitGTK) on 2026-09-16, from Gesso apps that have run on an Apple-silicon Mac (WKWebView) since 2026-11-09, and from `pnpm check:desktop` opening the scaffold on GitHub's macOS (Apple silicon), Windows and Ubuntu runners since 2026-12-21.
 
 ## Scaffolding
 
@@ -36,14 +36,14 @@ The screen is an ordinary component. It shows a count the main process holds, a 
 Electrobun 2.x does not come from a package manager. A launcher called **Hutch** downloads the runtime and SDK into `~/.hutch` (or `$HUTCH_HOME`) and puts a devkit into the project at `.hutch/devkit`, where `vite.config.ts` and `tsconfig.json` read `electrobun/main` and `electrobun/view`. The npm package `electrobun` only bootstraps the launcher:
 
 ```bash
-npx electrobun@2.0.1 --help
-# leaves the launcher at ~/.hutch/npm/electrobun/2.0.1/<platform>/bin/hutch
+npx electrobun@2.0.8 --help
+# leaves the launcher at ~/.hutch/npm/electrobun/2.0.8/<platform>/bin/hutch
 ```
 
 Two lines in `hutch.config.ts` exist because the first fresh scaffold needed them, and each is commented there:
 
 - **`packageManager: 'npm'`**: Hutch's own resolver reads a relative `file:` override against the package that asked, not the project, and fails on the vendored packages. npm resolves it from the project.
-- **`// @hutch cli=0.24.3`** on the first line pins the launcher. The newest one (0.26.0) failed the distributable build, because it expects a `cottontail-core` binary that the Cottontail release in Electrobun 2.0.1 does not ship.
+- **`// @hutch cli=0.31.0`** on the first line pins the launcher to the one Electrobun 2.0.8 pairs with. Without it `hutch run` takes the newest launcher, and under Electrobun 2.0.1 the newest one (0.26.0) failed the distributable build, because it expected a `cottontail-core` binary that release's Cottontail did not ship.
 
 ## Developing
 
@@ -111,7 +111,7 @@ Electrobun's window is WebKitGTK on Linux, WKWebView on macOS and WebView2 (Chro
 | The desktop's own light or dark is followed (`systemColorScheme`) | read from the portal; not run in a window | not run                                        | not run                                      |
 | WebGPU                                                            | no `navigator.gpu`; Canvas2D is used      | `navigator.gpu` is there; not tried            | `navigator.gpu` is there; not tried          |
 
-The Linux column is a person's machine. The macOS and Windows columns are `pnpm check:desktop` on CI runners, whose presses are pointer events dispatched from inside the page (see below), plus, for the resize on macOS, apps in daily use. On Windows the two windows drew identical pictures, which is the shared state shown; on macOS they differed, which the check reports and does not judge.
+The Linux column is a person's machine, and every row of it that `pnpm check:desktop` checks has since passed on CI too: an Ubuntu 26.04 runner with WebKitGTK 2.52.6, in a window on Xvfb with no GPU. The macOS and Windows columns are `pnpm check:desktop` on CI runners, whose presses are pointer events dispatched from inside the page (see below), plus, for the resize on macOS, apps in daily use. On Linux and Windows the two windows drew identical pictures, which is the shared state shown; on macOS they differed, which the check reports and does not judge. The Linux runner's webview reported `prefers-color-scheme: light` and no `navigator.gpu`.
 
 ### What macOS adds
 
@@ -134,6 +134,21 @@ window.webview.on('dom-ready', () => {
 
 A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [menus](/structure/desktop-platform#menus).
 
+### What Windows adds
+
+WebView2, which is Chromium, slows a hidden page's timers to one a second, stops its frames, and counts a window another window covers as hidden. `keepWebView2Running` sets `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to Electrobun's own arguments with Chromium's switches for a hidden page added (the variable replaces the arguments Electrobun gives, so it carries them). Call it before the first window is made, given `bun:ffi`; it does nothing on macOS and Linux, and leaves a value the person set:
+
+```ts
+import * as ffi from 'bun:ffi';
+import { keepWebView2Running } from 'gesso-electrobun/desktop';
+
+const why = keepWebView2Running(ffi);
+if (why !== null) console.warn(why);
+// then: new BrowserWindow(...)
+```
+
+It has not been run on a Windows computer yet.
+
 ## What has not been checked
 
 - **No release has been signed, notarized or updated yet.** The pipeline follows Electrobun's documentation; the first tagged release is its test.
@@ -146,7 +161,7 @@ A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [
 
 `pnpm check:scaffold:electrobun` scaffolds the template into a temporary directory, runs `hutch install` and `hutch run typecheck`, builds the development bundle and reads it, and builds the distributable. It asserts what the template has to keep: the worker written where Vite can see it, the SDK alias, the two JSX lines, the Hutch pin and the npm selection. It needs Hutch (from `HUTCH`, the path, or the bootstrap's cache) and downloads nothing itself. It cannot open a window; nothing headless can.
 
-`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark`, to the opposite of the current appearance, repainting both. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize. CI runs it on a macOS and a Windows runner, and the WKWebView and WebView2 columns above come from it.
+`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark`, to the opposite of the current appearance, repainting both. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize. CI runs it on macOS (Apple silicon and Intel), Windows and Ubuntu runners, the last in a window on Xvfb with `WEBKIT_DISABLE_DMABUF_RENDERER=1`, because a machine with no GPU has no GBM device for WebKitGTK's DMA-BUF renderer. The WKWebView and WebView2 columns above come from it, and it checks the Linux column on every change.
 
 ## Next
 

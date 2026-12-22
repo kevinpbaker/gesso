@@ -170,6 +170,38 @@ describe('a node lifted to the page', () => {
       expect(filled(main, '#fedcba')).toBe(false);
     });
 
+    it('is sent once on a frame that walks damage far apart', () => {
+      const corner = (id: string, left: number, top: number): UiNode => {
+        const box = graph.createNode(id, UiNodeType.Box);
+        box.setProperty('position', 'absolute');
+        box.setProperty('left', left);
+        box.setProperty('top', top);
+        box.setProperty('width', 4);
+        box.setProperty('height', 4);
+        box.setProperty('backgroundColor', '#010101');
+        graph.appendChild(root, box);
+        return box;
+      };
+      // Cut by its holder: it has a landing picture, which a second send drew on this frame.
+      holdPanel({ overflow: 'hidden', borderRadius: 16 });
+      panel.setProperty('left', 220);
+      const near = corner('near', 0, 0);
+      const far = corner('far', 396, 296);
+      engine.layout(root, constraints);
+      frame();
+      renderer.takeSurfaceUpdate!(engine);
+      setMotionLift(panel, LIFT);
+      graph.markDirty(panel, DirtyFlags.Paint);
+      graph.markDirty(near, DirtyFlags.Paint);
+      graph.markDirty(far, DirtyFlags.Paint);
+      frame();
+      const lifts = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+      expect(lifts).toHaveLength(1);
+      expect(lifts[0]!.bitmap).toBeDefined();
+      // Its picture alone: the landing waits for the next frame.
+      expect(lifts[0]!.landing).toBeUndefined();
+    });
+
     it('draws the frame whole at once when the walk lets go of one its damage left out', () => {
       setMotionLift(panel, LIFT);
       frame();
@@ -666,6 +698,33 @@ describe('a node lifted to the page', () => {
     frame();
     expect(renderer.takeSurfaceUpdate!(engine)!.liftsGone).toEqual([id]);
     expect(filled(main, '#123456')).toBe(true);
+  });
+
+  it('copies its text from the text cache into its picture, as the frame draws it, not drawing it again', () => {
+    // Drawn directly into the picture, a tray's text in Mockz moved a device pixel as the frame took it back.
+    const surface = new CanvasSurface(new FakeCanvasHost(main));
+    surface.setLogicalSize(400, 300, 2);
+    renderer = new Canvas2DRenderer({ surface, textCache: true, scrollLayers: true, liveDisplayLists: false });
+    const text = graph.createNode('name', UiNodeType.Text);
+    text.setProperty('text', 'Cold Pressed Rosin');
+    text.setProperty('fontSize', 16);
+    graph.appendChild(panel, text);
+    engine.layout(root, constraints);
+    frame();
+    const glyphs = (): number =>
+      [main, ...pictures].reduce(
+        (count, each) => count + each.calls.filter(call => call.name === 'fillText').length,
+        0
+      );
+    expect(glyphs()).toBeGreaterThan(0);
+    for (const each of [main, ...pictures]) {
+      each.calls.length = 0;
+    }
+    setMotionLift(panel, LIFT);
+    graph.markDirty(panel, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.lifts![0]!.bitmap).toBeDefined();
+    expect(glyphs()).toBe(0);
   });
 
   it('is sent as a fill when it paints one colour and nothing else', () => {

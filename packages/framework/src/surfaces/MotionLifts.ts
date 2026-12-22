@@ -167,10 +167,17 @@ function liftable(
     if (lift === null || rec === undefined) {
       continue;
     }
-    const reach = motionLiftReach(lift, rec, extentOf(rec), wall);
+    const inked = inkedExtent(node, rec, layout, INKED_DEPTH);
+    const within = outers.get(node);
+    if (inked === null) {
+      // It draws nothing: nothing drawn after it can be in its way.
+      const reach = { x: rec.x, y: rec.y, width: 0, height: 0 };
+      candidates.push(within === undefined ? { node, lift, reach } : { node, lift, reach, within });
+      continue;
+    }
+    const reach = motionLiftReach(lift, rec, inked, wall);
     const screen = onScreen(reach, layout.contentToScreen(node.parent, ways));
     const seen = cutByAncestors(screen, node, layout, ways);
-    const within = outers.get(node);
     if (within !== undefined) {
       // Seen where the one it is inside takes it: measured where that one is now, a card in a screen pushed in from
       // past the edge was out of sight, and the screen with it was left to the worker.
@@ -378,6 +385,69 @@ function paintedChildren(node: UiNode, layout: MotionLiftLayout): readonly UiNod
   open(node);
   return children;
 }
+
+/**
+ * What a node and its subtree draw on, in its parent's layout pixels: its
+ * extent, less its own box where it draws nothing of its own. A drawer
+ * that slides in a box the size of the screen and draws only at its edge
+ * reached all of the screen: the bar shown over the screen's foot when
+ * Mockz's tray closed met that reach, and the tray was drawn by the worker,
+ * the whole window copied to the page on each frame of its slide.
+ * Looked into through boxes that draw nothing, not clip, not scroll and
+ * are not transformed, \`depth\` deep and \`INKED_CHILDREN\` wide; past
+ * that, or where unsure, its extent. Null where it draws nothing at all.
+ */
+function inkedExtent(
+  node: UiNode,
+  rec: NonNullable<ReturnType<MotionLiftLayout['recordFor']>>,
+  layout: MotionLiftLayout,
+  depth: number
+): LiftRect | null {
+  const whole = extentOf(rec);
+  if (depth <= 0 || rec.clips === true || rec.scrollable === true || drawsOwn(node)) {
+    return whole;
+  }
+  const children = paintedChildren(node, layout);
+  if (children.length > INKED_CHILDREN) {
+    return whole;
+  }
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const child of children) {
+    const at = layout.recordFor(child);
+    if (at === undefined || unseen(child)) {
+      continue;
+    }
+    if (child.properties.get('transform') !== undefined) {
+      return whole;
+    }
+    const inked = inkedExtent(child, at, layout, depth - 1);
+    if (inked === null) {
+      continue;
+    }
+    left = Math.min(left, inked.x);
+    top = Math.min(top, inked.y);
+    right = Math.max(right, inked.x + inked.width);
+    bottom = Math.max(bottom, inked.y + inked.height);
+  }
+  return right < left ? null : { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Whether a box draws anything of its own: a fill, a border, a picture, a drawing. */
+function drawsOwn(node: UiNode): boolean {
+  if (node.type === UiNodeType.Paint || node.decorations !== null) {
+    return true;
+  }
+  const paint = paintStateOf(node);
+  return fills(paint) || paint.borderWidth > 0;
+}
+
+/** How deep \`inkedExtent\` looks through boxes that draw nothing. */
+const INKED_DEPTH = 4;
+/** The most children \`inkedExtent\` looks at in one box. */
+const INKED_CHILDREN = 16;
 
 /** What a node and its subtree paint, in its parent's layout pixels. */
 function extentOf(rec: {

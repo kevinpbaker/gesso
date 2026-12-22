@@ -49,6 +49,51 @@ describe('InspectionService', () => {
     expect(inspection.box(stack[1]!)).toMatchObject({ x: 20, y: 20, width: 200, height: 100 });
   });
 
+  it("says where a text's lines are drawn in its own box, where it is wider than its words", () => {
+    let inspection!: InspectionService;
+    function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
+      inspection = ctx.inject(InspectionService);
+      // A label stretched across its card, as a web page's text is only as wide as its words.
+      return (
+        <column padding={20} gap={10}>
+          <row>
+            <text text="2 Media" />
+          </row>
+          <text text="2 Media" width={200} padding={8} />
+          <text text="2 Media" width={200} padding={8} textAlign="center" />
+          <box width={40} height={20} />
+        </column>
+      );
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Canvas />
+      </column>
+    );
+    mounted.frame();
+
+    const all: UiNode[] = [];
+    const visit = (node: UiNode): void => {
+      all.push(node);
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+        visit(child);
+      }
+    };
+    visit(mounted.runtime.debugRoot());
+    const texts = all.filter(node => node.type === 'text');
+    const [own, start, centered] = texts.map(node => inspection.textLines(node));
+    const words = own![0]!.width;
+    expect(words).toBeGreaterThan(0);
+    expect(own).toEqual([{ text: '2 Media', x: 0, y: 0, width: words, height: own![0]!.height }]);
+    expect(inspection.box(texts[0]!).width).toBeCloseTo(words, 3);
+    // Stretched: the words keep their width, at the start of its content box or in its middle.
+    expect(start![0]).toMatchObject({ x: 8, width: words });
+    expect(centered![0]!.x).toBeCloseTo(8 + (184 - words) / 2, 3);
+    // A node with no text has none.
+    const box = all.find(node => node.type === 'box' && node.getProperty('width') === 40)!;
+    expect(inspection.textLines(box)).toEqual([]);
+  });
+
   it('tells where a node is seen under a scaled parent, and where it is laid out', () => {
     let inspection!: InspectionService;
     function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {

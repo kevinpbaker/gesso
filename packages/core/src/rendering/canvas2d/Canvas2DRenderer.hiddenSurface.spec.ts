@@ -9,6 +9,7 @@ import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
+import type { SurfaceFrameUpdate } from '../SurfaceLayers';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
 
@@ -88,7 +89,7 @@ describe('a surface inside a hidden box', () => {
     vi.unstubAllGlobals();
   });
 
-  function frame(): void {
+  function frame(): SurfaceFrameUpdate | null {
     const dirty = new Map<UiNode, DirtyFlags>();
     for (const node of graph.getDirtyNodes().take()) {
       dirty.set(node, node.dirtyFlags);
@@ -102,7 +103,7 @@ describe('a surface inside a hidden box', () => {
       now: Number.MAX_SAFE_INTEGER,
       changes: { frame: collected, geometryVersion: engine.geometryVersion, moved: engine.takeMoves() }
     });
-    renderer.takeSurfaceUpdate!(engine);
+    return renderer.takeSurfaceUpdate!(engine);
   }
 
   /** How many times a tile set the first row's new colour. */
@@ -129,5 +130,18 @@ describe('a surface inside a hidden box', () => {
     graph.markDirty(wrapper, DirtyFlags.Paint);
     frame();
     expect(paintedBlue()).toBeGreaterThan(0);
+  });
+
+  it('tells the page it is hidden, and shown again, and says nothing while that holds', () => {
+    expect(frame()?.hidden).toBeUndefined();
+    wrapper.setProperty('visible', false);
+    graph.markDirty(wrapper, DirtyFlags.Paint);
+    expect(frame()?.hidden).toEqual(['list']);
+    firstRow.setProperty('backgroundColor', '#0000ff');
+    graph.markDirty(firstRow, DirtyFlags.Paint);
+    expect(frame()?.hidden).toBeUndefined();
+    wrapper.setProperty('visible', true);
+    graph.markDirty(wrapper, DirtyFlags.Paint);
+    expect(frame()?.hidden).toEqual([]);
   });
 });

@@ -33,6 +33,8 @@ describe('surfaceLive', () => {
   let host: FakeCanvasHost;
   /** Every OffscreenCanvas made, in order: tiles, and what a backdrop blur copies into. */
   let canvases: { width: number; height: number; tile: boolean; getContext(): RecordingCanvasContext }[];
+  /** Each copy of one canvas into another that sent the page a tile: what it was copied from, and where to. */
+  let copies: { from: { width: number; height: number }; x: number; y: number }[];
   const constraints = Constraints.tight(400, 300);
 
   function box(id: string, color: string | null): UiNode {
@@ -56,6 +58,7 @@ describe('surfaceLive', () => {
   beforeEach(() => {
     // Tiles are painted on OffscreenCanvases, each bitmap remembering what painted it.
     canvases = [];
+    copies = [];
     vi.stubGlobal(
       'OffscreenCanvas',
       class {
@@ -76,8 +79,31 @@ describe('surfaceLive', () => {
         transferToImageBitmap(): object {
           this.tile = true;
           const bitmap = {};
-          painted.set(bitmap, this.context.calls.splice(0));
+          painted.set(bitmap, this.copied());
           return bitmap;
+        }
+        /**
+         * What this canvas was painted with. A canvas copied into it, as a tile
+         * drawn past its edges is copied out from between them, brings the calls
+         * that painted it, as a browser brings its pixels: that canvas had a tile
+         * painted on it.
+         */
+        copied(): RecordedCall[] {
+          return this.context.calls.splice(0).flatMap(call => {
+            const from = call.args[0];
+            if (call.name !== 'drawImage' || !canvases.includes(from as never)) {
+              return [call];
+            }
+            const source = from as {
+              width: number;
+              height: number;
+              tile: boolean;
+              getContext(): RecordingCanvasContext;
+            };
+            source.tile = true;
+            copies.push({ from: source, x: call.args[1] as number, y: call.args[2] as number });
+            return source.getContext().calls.splice(0);
+          });
         }
       }
     );
@@ -307,13 +333,26 @@ describe('surfaceLive', () => {
     expect(live.some(tile => filled(tile.calls, '#f00'))).toBe(false);
     const tile = live.find(each => filled(each.calls, '#00f'))!;
     const fill = tile.calls.findIndex(call => call.name === 'fillRect');
-    // The content's camera scales by 2, so the tiles are painted at 2 device pixels a unit, from its corner.
+    // The content's camera scales by 2, so the tiles are painted at 2 device pixels a unit, from its corner,
+    // 4 pixels in from the edges of the canvas the tile is copied out from between.
     const transform = tile.calls
       .slice(0, fill)
       .reverse()
       .find(call => call.name === 'setTransform');
-    expect(transform?.args).toEqual([2, 0, 0, 2, 0, 0]);
+    expect(transform?.args).toEqual([2, 0, 0, 2, 4, 4]);
     expect(tile.calls[fill]).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
+  });
+
+  it('paints a tile 4 pixels past each of its edges, and sends only its middle', () => {
+    // A curve cut by a canvas's edge is smoothed otherwise than one away from it: drawn past
+    // the tile's edges, a corner the edge cuts is smoothed as the same corner drawn whole.
+    frame();
+    expect(sent().length).toBeGreaterThan(0);
+    expect(copies.length).toBeGreaterThan(0);
+    for (const copy of copies) {
+      expect([copy.x, copy.y]).toEqual([-4, -4]);
+      expect([copy.from.width, copy.from.height]).toEqual([264, 264]);
+    }
   });
 
   it('blurs what the tile holds behind a frosted box, not what the canvas shows', () => {

@@ -494,6 +494,30 @@ describe('a page that cannot answer', () => {
     return page;
   }
 
+  it('started again under a page coming back, holds a call for it, and a tool that waits on purpose as long as it waits', async () => {
+    const { socket, emit } = fakeSocket();
+    const memory = {
+      read: () => ({
+        tools: [{ name: 'atelier_view' }, { name: 'request_wait', _meta: { 'gesso/waitsUpToMs': 1000 } }]
+      }),
+      write: () => {}
+    };
+    const bridge = createAgentBridge(socket, { reloadWaitMs: 50, memory });
+    // Back within the reload wait: the call is the page's, not "no window".
+    const viewed = request(bridge, { body: call('atelier_view') });
+    setTimeout(() => emit(EVENTS.ready, {}, receivingPage(emit)), 20);
+    expect(JSON.parse((await viewed).body!).result.content[0].text).toBe('the board');
+
+    // A page that takes longer than the reload wait: a waiting tool still gets it.
+    const { socket: again, emit: emitAgain } = fakeSocket();
+    const restarted = createAgentBridge(again, { reloadWaitMs: 50, memory });
+    const waited = request(restarted, { body: call('request_wait') });
+    const viewedLate = request(restarted, { body: call('atelier_view') });
+    expect(JSON.parse((await viewedLate).body!).result.content[0].text).toMatch(/No window of the app is open/);
+    emitAgain(EVENTS.ready, {}, receivingPage(emitAgain));
+    expect(JSON.parse((await waited).body!).result.content[0].text).toBe('the board');
+  });
+
   it("still lists the page's tools once it has gone, and a call of one says no window is open", async () => {
     const { socket, emit } = fakeSocket();
     const bridge = createAgentBridge(socket, { reloadWaitMs: 20 });

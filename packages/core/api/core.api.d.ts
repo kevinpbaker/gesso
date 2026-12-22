@@ -84,6 +84,7 @@ import {
   UiNodeTransitions,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPaint,
   UiPath,
@@ -1463,6 +1464,7 @@ declare const UiProperties: {
   } | undefined>;
   readonly placementFallbacks: UiPropertyDefinition<readonly string[] | undefined>;
   readonly anchorOffset: UiPropertyDefinition<number | undefined>;
+  readonly anchorAlignOffset: UiPropertyDefinition<number | undefined>;
   readonly anchorWidth: UiPropertyDefinition<boolean | undefined>;
   readonly direction: UiPropertyDefinition<UiDirection | undefined>;
   readonly overflow: UiPropertyDefinition<UiOverflow | undefined>;
@@ -1567,6 +1569,7 @@ declare const UiProperties: {
   readonly src: UiPropertyDefinition<string | undefined>;
   readonly srcFailed: UiPropertyDefinition<string | undefined>;
   readonly objectFit: UiPropertyDefinition<UiObjectFit | undefined>;
+  readonly objectPosition: UiPropertyDefinition<UiObjectPosition | undefined>;
   readonly scrollX: UiPropertyDefinition<number | undefined>;
   readonly scrollBehavior: UiPropertyDefinition<"instant" | "smooth" | undefined>;
   readonly scrollY: UiPropertyDefinition<number | undefined>;
@@ -1644,7 +1647,7 @@ type IdentityProps = {
 type BoxModelProps = PropsOf<'width' | 'height' | 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight' | 'padding' | 'paddingX' | 'paddingY' | 'paddingTop' | 'paddingRight' | 'paddingBottom' | 'paddingLeft' | 'paddingStart' | 'paddingEnd' | 'margin' | 'marginX' | 'marginY' | 'marginTop' | 'marginRight' | 'marginBottom' | 'marginLeft' | 'marginStart' | 'marginEnd' | 'aspectRatio' | 'baseline'>;
 type FlexItemProps = PropsOf<'flex' | 'flexGrow' | 'flexShrink' | 'flexBasis' | 'selfX' | 'selfY' | 'layoutData'>;
 type GridItemProps = PropsOf<'column' | 'columnSpan' | 'row' | 'rowSpan'>;
-type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'placementFallbacks' | 'anchorOffset' | 'anchorWidth'>;
+type PositionProps = PropsOf<'position' | 'top' | 'right' | 'bottom' | 'left' | 'inset' | 'zIndex' | 'lift' | 'liftBoundary' | 'anchor' | 'anchorPoint' | 'anchorRect' | 'placement' | 'placementFallbacks' | 'anchorOffset' | 'anchorAlignOffset' | 'anchorWidth'>;
 type PaintProps = PropsOf<'backgroundColor' | 'backgroundGradient' | 'borderColor' | 'borderWidth' | 'borderStyle' | 'reserveBorder' | 'borderRadius' | 'opacity' | 'boxShadows' | 'backdropBlur' | 'blur' | 'grayscale' | 'visible' | 'transform' | 'rasterize' | 'holdUnseen' | 'keepPicture' | 'pictureListener' | 'surface' | 'surfaceContent' | 'surfaceLive' | 'pageMotion' | 'pageScrollDefault' | 'staged' | 'surfaceHover' | 'surfaceHoverOverlay'>;
 type TypographyProps = PropsOf<'color' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing' | 'textAlign' | 'textDirection' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'textShadows' | 'lang'>;
 type InteractionProps = PropsOf<'cursor' | 'scrollSnapAlign' | 'pointerEvents' | 'touchEmulation' | 'focusable' | 'tabStop' | 'disabled' | 'inert' | 'hitTestable' | 'hitSlop' | 'visualState' | 'selectable' | 'editingGroup' | 'textInput' | 'overflowAnchor'>;
@@ -1662,7 +1665,7 @@ type FlexContainerProps = ContainerProps & PropsOf<'gap' | 'rowGap' | 'columnGap
 type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'fitText' | 'wordSpacing' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
 type TextProps = CommonProps & TextContentProps;
 type EditableTextProps = CommonProps & PropsOf<'value' | 'spans' | 'placeholder' | 'multiline' | 'readOnly' | 'secret' | 'inputMode' | 'spellCheck' | 'textWrap' | 'verticalAlign' | 'caretColor' | 'selectionColor' | 'placeholderColor'>;
-type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit'>;
+type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit' | 'objectPosition'>;
 type StackProps = BoxProps;
 type PaintElementProps = BoxProps & PropsOf<'paint' | 'path' | 'clipPath' | 'blur'>;
 type ButtonProps = BoxProps & TextContentProps;
@@ -1980,6 +1983,7 @@ interface PaintState {
   image: UiImage | undefined;
   video: UiVideoSurface | undefined;
   objectFit: ObjectFit;
+  objectPosition: UiObjectPosition | undefined;
   borderColor: UiColor | undefined;
   borderWidth: number;
   borderStyle: UiBorderStyle;
@@ -2054,7 +2058,7 @@ declare function normalizeVerticalAlign(value: unknown): VerticalAlign;
 declare function resolvePaintState(node: UiNode, out: PaintState): PaintState;
 declare function paintStateOf(node: UiNode): PaintState;
 declare function isPaintVisible(node: UiNode): boolean;
-declare function computeObjectFitRect(fit: ObjectFit, imageWidth: number, imageHeight: number, box: LayoutBox): LayoutBox;
+declare function computeObjectFitRect(fit: ObjectFit, imageWidth: number, imageHeight: number, box: LayoutBox, position?: UiObjectPosition): LayoutBox;
 declare function createPaintState(): PaintState;
 declare function colorToCss(color: UiColor): string;
 interface TextLinePlacement {
@@ -3389,16 +3393,62 @@ interface AnimateLayoutOptions {
 declare const animateLayout: ((args: AnimateLayoutOptions | undefined, key?: string | number) => UiModifier<AnimateLayoutOptions | undefined>) & {
   readonly kind: UiModifierKind<AnimateLayoutOptions | undefined>;
 };
+type FetchPriority = 'high' | 'normal';
+interface FetchQueueOptions {
+  concurrency?: number;
+  perHost?: number;
+  timeoutMs?: number;
+}
+interface FetchTaskOptions {
+  priority?: FetchPriority;
+  label?: string;
+  host?: string;
+}
+interface QueuedFetch<T> {
+  readonly promise: Promise<T>;
+  cancel(): void;
+  setPriority(priority: FetchPriority): void;
+}
+declare class FetchTimeoutError extends Error {
+  readonly label: string;
+  readonly timeoutMs: number;
+  readonly name = "FetchTimeoutError";
+  constructor(label: string, timeoutMs: number);
+}
+declare class FetchQueue {
+  readonly concurrency: number;
+  readonly perHost: number;
+  readonly timeoutMs: number;
+  private readonly high;
+  private readonly normal;
+  private running;
+  private readonly hosts;
+  constructor(options?: FetchQueueOptions);
+  get active(): number;
+  get waiting(): number;
+  add<T>(run: (signal: AbortSignal) => Promise<T>, options?: FetchTaskOptions): QueuedFetch<T>;
+  private lane;
+  private cancel;
+  private pump;
+  private next;
+  private start;
+  private finish;
+}
+declare function sharedFetchQueue(): FetchQueue;
+declare function isInPlaceSource(source: string): boolean;
+declare function hostOf(source: string): string;
 interface ImageResolver {
   resolve(source: string): Promise<UiImage>;
   peek?(source: string): UiImage | null;
   release(source: string): void;
+  prioritize?(source: string, visible: boolean): void;
   dispose(): void;
 }
 interface DefaultImageResolverOptions {
   capacity?: number;
-  fetch?: (source: string) => Promise<Blob>;
+  fetch?: (source: string, signal?: AbortSignal) => Promise<Blob>;
   decode?: (blob: Blob) => Promise<UiImage>;
+  queue?: FetchQueue;
 }
 declare class DefaultImageResolver implements ImageResolver {
   private readonly entries;
@@ -3406,11 +3456,13 @@ declare class DefaultImageResolver implements ImageResolver {
   private readonly capacity;
   private readonly fetchBlob;
   private readonly decodeBlob;
+  private readonly queue;
   private disposed;
   constructor(options?: DefaultImageResolverOptions);
   get size(): number;
   resolve(source: string): Promise<UiImage>;
   peek(source: string): UiImage | null;
+  prioritize(source: string, visible: boolean): void;
   release(source: string): void;
   dispose(): void;
 }
@@ -3461,7 +3513,8 @@ interface SvgResolver {
 }
 interface DefaultSvgResolverOptions {
   capacity?: number;
-  fetch?: (source: string) => Promise<string>;
+  fetch?: (source: string, signal?: AbortSignal) => Promise<string>;
+  queue?: FetchQueue;
 }
 declare function isSvgSource(source: string): boolean;
 declare class DefaultSvgResolver implements SvgResolver {
@@ -3469,6 +3522,7 @@ declare class DefaultSvgResolver implements SvgResolver {
   private readonly settled;
   private readonly capacity;
   private readonly fetchText;
+  private readonly queue;
   constructor(options?: DefaultSvgResolverOptions);
   resolve(source: string): Promise<SvgDocument>;
   peek(source: string): SvgDocument | null;
@@ -3523,6 +3577,7 @@ declare class IconRasterizer {
 declare function mediaLoadsInFlight(): number;
 declare function mediaLoadingNodes(): ReadonlySet<UiNode>;
 declare function mediaLoadingSource(node: UiNode): string | undefined;
+declare function mediaLoadsSettled(): number;
 declare function nextMediaLoad(): Promise<void>;
 type ImageSources = string | readonly string[];
 interface ImageSourceArgs {
@@ -3530,6 +3585,7 @@ interface ImageSourceArgs {
   readonly source: Reactive<ImageSources>;
   readonly vectors?: SvgResolver;
   readonly onState?: (state: 'loading' | 'loaded' | 'failed', error?: unknown) => void;
+  readonly retry?: boolean;
 }
 declare const imageSource: ((args: ImageSourceArgs, key?: string | number) => UiModifier<ImageSourceArgs>) & {
   readonly kind: UiModifierKind<ImageSourceArgs>;
@@ -3969,6 +4025,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private restDue;
   private tileMode;
   private tileInk;
+  private tileOutTarget;
   private tileTarget;
   private tilePartTarget;
   private tileGeometry;
@@ -3980,7 +4037,6 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly pageLifts;
   private readonly liftsPassed;
   private passedLiftLanded;
-  private readonly landingsDue;
   private readonly tileLifts;
   private readonly contentClipStack;
   private nesting;
@@ -3999,6 +4055,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly cutsDue;
   private tilesStale;
   private readonly surfacesHidden;
+  private surfacesHiddenSent;
   private readonly layersHiding;
   private readonly layersHeldInTiles;
   private readonly layersOnly;
@@ -4011,6 +4068,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   resetDamageStats(): void;
   repaintComing(): boolean;
   private placeRepaint;
+  private landingDue;
   nextRepaint(): number | undefined;
   prepareAhead(layout: LayoutReader, deadline: number, clock?: () => number): boolean | number;
   private picturesAhead;
@@ -4030,6 +4088,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private aheadTurn;
   private picturesScan;
   private readonly aheadFarUntil;
+  private restTextCopied;
   private readonly textCache;
   get textCacheStats(): TextRasterCache['stats'] | null;
   get scrollLayerStats(): ScrollLayerStats;
@@ -4093,6 +4152,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private dropTiles;
   private dropTileMap;
   private drawTile;
+  private tileOut;
   private tileCanvas;
   private tilePartCanvas;
   private cutOutLayer;
@@ -4114,6 +4174,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private liftToPage;
   private sendLift;
   private sendNested;
+  private paintAtRest;
+  private drawLandingOnTiles;
   private drawAtRest;
   private noteNested;
   private liftChangedWithin;
@@ -4124,6 +4186,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private leaveGonePageLifts;
   private notePageLiftChanges;
   takeSurfaceUpdate(layout: LayoutReader): SurfaceFrameUpdate | null;
+  private sendHiddenSurfaces;
   private sendSurfaceOrder;
   private leaveGoneSurfaces;
   private leaveGoneLayers;
@@ -4224,6 +4287,7 @@ declare class LayoutInspector {
 type SvgFit = 'contain' | 'cover' | 'fill' | 'none' | 'scale-down';
 interface SvgDrawOptions {
   readonly fit?: SvgFit;
+  readonly position?: UiObjectPosition;
   readonly color?: UiColorValue;
 }
 declare function drawSvg(document: SvgDocument, surface: PaintSurface, box: Pick<PaintBox, 'width' | 'height'>, options?: SvgDrawOptions): void;
@@ -5277,6 +5341,11 @@ export {
   EnvironmentProps,
   EXTERNAL_FILES,
   fade,
+  FetchPriority,
+  FetchQueue,
+  FetchQueueOptions,
+  FetchTaskOptions,
+  FetchTimeoutError,
   fillTextRects,
   FindHost,
   FindMatch,
@@ -5325,6 +5394,7 @@ export {
   HitTester,
   HitTestLayoutReader,
   HitTestResult,
+  hostOf,
   hoverable,
   IconCanvas,
   IconContext,
@@ -5360,6 +5430,7 @@ export {
   isEditableNode,
   isImeKey,
   isImplicitNode,
+  isInPlaceSource,
   isLayoutProtocol,
   isMotionKeyframes,
   isMotionRest,
@@ -5437,6 +5508,7 @@ export {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   motion,
   MOTION_CHANNELS,
   MOTION_REST,
@@ -5549,6 +5621,7 @@ export {
   provideEnvironment,
   publishInset,
   PublishInsetArgs,
+  QueuedFetch,
   raiseContrast,
   rangeSource,
   RangeSourceOptions,
@@ -5641,6 +5714,7 @@ export {
   SharedClaim,
   sharedElement,
   SharedElementArgs,
+  sharedFetchQueue,
   SheetHeaderRenderer,
   SheetRange,
   SheetRowRenderer,
@@ -6103,6 +6177,8 @@ import {
   percent,
   PercentLength,
   pickHoverBox,
+  pivotX,
+  pivotY,
   poseMatrix,
   provided,
   radialGradient,
@@ -6228,6 +6304,7 @@ import {
   UiNodeTransitions,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPaint,
   UiPath,
@@ -6454,6 +6531,11 @@ import {
   EnvironmentProps,
   EXTERNAL_FILES,
   fade,
+  FetchPriority,
+  FetchQueue,
+  FetchQueueOptions,
+  FetchTaskOptions,
+  FetchTimeoutError,
   fillTextRects,
   FindHost,
   FindMatch,
@@ -6502,6 +6584,7 @@ import {
   HitTester,
   HitTestLayoutReader,
   HitTestResult,
+  hostOf,
   hoverable,
   IconCanvas,
   IconContext,
@@ -6537,6 +6620,7 @@ import {
   isEditableNode,
   isImeKey,
   isImplicitNode,
+  isInPlaceSource,
   isLayoutProtocol,
   isMotionKeyframes,
   isMotionRest,
@@ -6614,6 +6698,7 @@ import {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   motion,
   MOTION_CHANNELS,
   MOTION_REST,
@@ -6726,6 +6811,7 @@ import {
   provideEnvironment,
   publishInset,
   PublishInsetArgs,
+  QueuedFetch,
   raiseContrast,
   rangeSource,
   RangeSourceOptions,
@@ -6818,6 +6904,7 @@ import {
   SharedClaim,
   sharedElement,
   SharedElementArgs,
+  sharedFetchQueue,
   SheetHeaderRenderer,
   SheetRange,
   SheetRowRenderer,
@@ -7311,6 +7398,8 @@ export {
   EnvironmentNotifier,
   EXTERNAL_FILES,
   fade,
+  FetchQueue,
+  FetchTimeoutError,
   fillTextRects,
   findEnvironmentKey,
   findMatchesIn,
@@ -7347,6 +7436,7 @@ export {
   HighContrastOptions,
   hitSlopsEqual,
   holdsNestedLifts,
+  hostOf,
   HOVER_BOX_STRIDE,
   hoverable,
   HoverMatrix,
@@ -7378,6 +7468,7 @@ export {
   isFrLength,
   isImeKey,
   isImplicitNode,
+  isInPlaceSource,
   isLayoutProtocol,
   isMinMaxTrack,
   isMotionKeyframes,
@@ -7457,6 +7548,7 @@ export {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   minmax,
   motion,
   MOTION_CHANNELS,
@@ -7528,6 +7620,8 @@ export {
   performanceMarksEnabled,
   pickHoverBox,
   pinchable,
+  pivotX,
+  pivotY,
   placeGridItems,
   platformDevice,
   pointerDeviceOf,
@@ -7622,6 +7716,7 @@ export {
   shadowsOf,
   shapesEqual,
   sharedElement,
+  sharedFetchQueue,
   sheetSource,
   shortcut,
   shortcutKeyCaps,
@@ -7760,6 +7855,9 @@ export {
   type EditingState,
   type EditUnit,
   type EnvironmentProps,
+  type FetchPriority,
+  type FetchQueueOptions,
+  type FetchTaskOptions,
   type FindHost,
   type FindMatch,
   type FindOptions,
@@ -7895,6 +7993,7 @@ export {
   type PrimitiveCommand,
   type PropsOf,
   type PublishInsetArgs,
+  type QueuedFetch,
   type RangeResponse,
   type RangeSourceOptions,
   type Reactive,
@@ -8191,6 +8290,7 @@ export {
   UiNode,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOperatingSystem,
   UiOrientation,
   UiOverflow,
@@ -8837,6 +8937,8 @@ declare function colorValuesEqual(a: unknown, b: unknown): boolean;
 interface UiTransform {
   readonly x: number;
   readonly y: number;
+  readonly originX?: number;
+  readonly originY?: number;
   readonly translateX: number;
   readonly translateY: number;
   readonly scaleX: number;
@@ -8857,6 +8959,8 @@ declare const UiTransforms: {
   };
 };
 declare function transform(partial?: Partial<UiTransform>): UiTransform;
+declare function pivotX(transform: UiTransform, width: number): number;
+declare function pivotY(transform: UiTransform, height: number): number;
 declare function turnsInDepth(transform: UiTransform | undefined): boolean;
 declare function depthDivisor(transform: UiTransform, u: number): number;
 declare function turnPoint(transform: UiTransform, u: number, v: number, out: {
@@ -9574,6 +9678,10 @@ type UiTextAlign = 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
 type UiTextDirection = 'ltr' | 'rtl';
 type UiVerticalAlign = 'top' | 'middle' | 'bottom';
 type UiObjectFit = 'fill' | 'cover' | 'contain' | 'none';
+interface UiObjectPosition {
+  readonly x: number;
+  readonly y: number;
+}
 type UiPointerEvents = 'auto' | 'none';
 type UiHitSlop = number | {
   readonly top?: number;
@@ -10113,6 +10221,8 @@ interface MovedFrom {
   readonly extentMaxY: number;
   readonly x: number;
   readonly y: number;
+  readonly width: number;
+  readonly height: number;
   readonly stickyOffsetX: number;
   readonly stickyOffsetY: number;
   readonly transform: unknown;
@@ -10451,6 +10561,7 @@ declare class LayoutEngine {
   private transferredByRatio;
   private applyAspectRatio;
   private rootPercentBase;
+  private itemPercentBase;
   private definiteAxis;
   private effectiveConstraints;
   private axisMin;
@@ -10808,10 +10919,12 @@ interface SurfaceFrameUpdate {
   lists?: SurfaceListUpdate[];
   hovers?: SurfaceHoverUpdate[];
   gone?: string[];
+  hidden?: string[];
   order?: string[];
   lifts?: SurfaceLiftUpdate[];
   liftsGone?: string[];
   liftOrder?: string[];
+  tilesComing?: true;
 }
 declare function allowOwnSurface(node: UiNode, allow: boolean): boolean;
 declare function surfaceIdOf(node: UiNode): string | undefined;
@@ -11265,6 +11378,8 @@ export {
   percent,
   PercentLength,
   pickHoverBox,
+  pivotX,
+  pivotY,
   poseMatrix,
   provided,
   radialGradient,
@@ -11390,6 +11505,7 @@ export {
   UiNodeTransitions,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPaint,
   UiPath,

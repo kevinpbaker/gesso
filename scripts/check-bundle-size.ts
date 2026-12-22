@@ -116,8 +116,26 @@ const SHELL_BUDGET = 20_000;
  * clean (2026-12-21), which took it from 254.8 to 255.1: each is read on
  * every frame, and together they cut a tray's start in Mockz's Play from
  * 90 to 98 ms after the click to 51 to 68 ms.
+ *
+ * Raised to 257 when Mockz's round 3 landed together (2026-12-22): an
+ * Image placed by `objectPosition` (bitmaps and SVG), a tile drawn past
+ * its edges, an anchored node's align offset, no white space drawn
+ * between a container's children, and a text node's drawn lines for
+ * inspection, which took it to 256.4.
+ *
+ * Raised to 258.5 when pictures came to be fetched through a bounded
+ * queue (2026-12-22): at most 16 open at once, 20 s each, the ones on
+ * screen first, cancelled when their node goes, and tried again when
+ * they time out. A board of 2000 pictures against a stalled server had
+ * opened a request for each, until Chrome refused every request of the
+ * page. With the limit of 4 to a host, it took the worker to 258.2.
+ *
+ * Raised to 259 when Mockz's round 4 landed together (2026-12-22): a
+ * lift's landing drawn a tile at a time, so its last pixel is the tile
+ * walk's, and a video counted as loading until its first frame, which
+ * took it to 258.6.
  */
-const WORKER_BUDGET = 256_000;
+const WORKER_BUDGET = 259_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
@@ -145,8 +163,17 @@ const WORKER_BUDGET = 256_000;
  * Raised to 297 when `NativeService` came to every runtime (2026-12-21)
  * and landed beside the lifts drawn on the GPU, which together took it
  * to 296.2.
+ * Raised to 297.1 when a lift's picture came to copy its text from the
+ * text cache as the frame does (2026-12-21), which took it from 296.98
+ * to 297.01.
+ * Raised to 298.5 with `WORKER_BUDGET` when Mockz's round 3 landed
+ * together (2026-12-22), which took it to 298.0.
+ * Raised to 300 with `WORKER_BUDGET` for the bounded picture fetch queue
+ * (2026-12-22), which took it to 299.7.
+ * Raised to 300.5 with `WORKER_BUDGET` when Mockz's round 4 landed
+ * together (2026-12-22), which took it to 300.2.
  */
-const INSTALLED_WORKER_BUDGET = 297_000;
+const INSTALLED_WORKER_BUDGET = 300_500;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

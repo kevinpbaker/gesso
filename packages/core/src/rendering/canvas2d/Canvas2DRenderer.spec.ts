@@ -947,6 +947,22 @@ describe('Canvas2DRenderer box shadows', () => {
     expect(h.context.shadowColor).toBe('rgba(0, 0, 0, 0)');
   });
 
+  it('turns a node about a pivot given as a share of its size', () => {
+    const h = new RenderHarness();
+    const root = h.createNode('app', UiNodeType.Column);
+    h.append(
+      root,
+      box(h, 'card', { width: 100, height: 40, transform: { originX: 0.5, originY: 0.5, rotation: Math.PI } })
+    );
+    h.layout(root);
+    h.render(root);
+    // Into its middle, turned, and back out: the half turn leaves it where it was laid out.
+    const translates = callArgs(h.context, 'translate') as number[][];
+    expect(translates).toContainEqual([50, 20]);
+    expect(translates).toContainEqual([-50, -20]);
+    expect(callArgs(h.context, 'rotate')).toContainEqual([Math.PI]);
+  });
+
   it('carries the throw through the transform', () => {
     // A quarter turn: what is thrown along the node's x lands on the
     // device's y, and the cast back has to follow it there.

@@ -4,7 +4,7 @@ description: "Every property in the core registry: what it defaults to, whether 
 
 # Properties
 
-Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 200 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
+Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 202 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
 
 Every element accepts every property, because a property is a slot on a node rather than something an element declares. A property that nothing sets costs nothing: it is not stored, and it resolves to its default.
 
@@ -111,6 +111,7 @@ Taking a box out of flow, and putting it somewhere specific instead.
 | `anchorRect` | `unset` | no | Layout | A rectangle in the anchor's own coordinates to sit beside instead of the whole anchor, such as one character in a field. Flips, shifts and follows the anchor as `anchor` does. |
 | `placementFallbacks` | `unset` | no | Layout | Other placements to try, in order, when the box does not fit whole on the side `placement` names. |
 | `anchorOffset` | `unset` | no | Layout | Gap between the anchor and the anchored box. |
+| `anchorAlignOffset` | `unset` | no | Layout | Moves the anchored box along the anchor's edge from where `placement` lines it up: in from a `-start` or `-end` edge, out past it when negative. |
 | `anchorWidth` | `unset` | no | Layout | Lays the anchored box out exactly as wide as its anchor, as a dropdown under its field. |
 | `inset` | `unset` | no | Layout | Shorthand for top, right, bottom and left at once. |
 
@@ -147,7 +148,7 @@ Fills, borders, shadows and everything else that changes pixels without changing
 | `opacity` | `1` | no | Paint | Applies to the whole subtree, not just this node. |
 | `boxShadows` | none | no | Paint | CSS `box-shadow`s: outside the box, or inside it with `inset`, following its corner radius. The first is on top. A colour may be a palette name, and the whole may be a size on the theme's shadow scale (`boxShadows="medium"`), resolved against the theme the element is under. Painted outside the node's own clip, and a node is culled only once its shadows are off screen too. |
 | `visible` | `true` | no | Paint, Semantics | Hides the box and its subtree without taking it out of layout. |
-| `transform` | `unset` | no | Paint, Transform | Translation, scale and rotation applied at paint time. Layout does not see it. |
+| `transform` | `unset` | no | Paint, Transform | Translation, scale and rotation applied at paint time. Layout does not see it. It turns and scales about `x`, `y` plus `originX` and `originY` shares of the size: `{ originX: 0.5, originY: 0.5 }` is the middle at any size. |
 | `rasterize` | `false` | no | Paint | Keeps the subtree as pixels and copies them while only what is above it moves or scales, as a camera does. Canvas2D only; drawn again when anything in it changes. In a `surfaceContent` the page shows it as a layer of its own, under the opacity and clip of the boxes above it; a rounded corner above it clips it as a rectangle. |
 | `surface` | `unset` | no | Paint | Hands the box to the page as a surface with this id, which the page pans and zooms itself: a camera move never waits for the render worker. |
 | `surfaceContent` | `false` | no | Paint | The child of a `surface` that the page's camera moves; it lays out in surface units. |
@@ -279,6 +280,7 @@ Bitmaps and video frames, both resolved on the shell thread and drawn inside the
 | `src` | `unset` | no | None | The URL an `Image` loaded its picture from, for tools that read the tree; nothing draws it. |
 | `srcFailed` | `unset` | no | None | Each URL an `Image` tried and what it failed with, when none loaded. For tools; nothing draws it. |
 | `objectFit` | `unset` | no | Paint | How that bitmap or surface fills the box: `fill`, `cover`, `contain`, `none`. |
+| `objectPosition` | `unset` | no | Paint | Where the picture sits in the room `objectFit` leaves or cuts off, as CSS `object-position`: `{ x, y }`, each 0 at the start, 0.5 in the middle, 1 at the end. |
 
 ## Virtualization
 

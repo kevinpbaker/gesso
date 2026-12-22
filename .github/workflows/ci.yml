@@ -26,8 +26,9 @@
 # start. The check runs in both locally.
 #
 # `desktop` is the Electrobun template opened in a real window, on a
-# macOS and a Windows runner, because those have a desktop session and
-# their webviews (WKWebView, WebView2) are the ones nobody runs by hand.
+# macOS, a Windows and a Linux runner: WKWebView, WebView2 and WebKitGTK,
+# the three webviews an Electrobun window can be. Linux has no desktop
+# session, so there the window opens on Xvfb.
 #
 # `pnpm check` runs the `checks` job's steps locally in the same order.
 #
@@ -211,12 +212,12 @@ jobs:
       # itself. Running the npm bootstrap once caches the launcher under
       # `~/.hutch/npm`, which is the last place `findHutch` looks.
       #
-      # 2.0.1 is the version the template pins, in `electrobun.version`
+      # 2.0.8 is the version the template pins, in `electrobun.version`
       # and in the `@hutch cli=` pragma above it. If those move, this
       # moves with them, or the gate checks a launcher the template does
       # not use.
       - name: Cache the Hutch launcher
-        run: npx --yes electrobun@2.0.1 --help
+        run: npx --yes electrobun@2.0.8 --help
 
       # The other template. It shares the CLI and most of the project it
       # writes, and it is the one nobody runs by hand, so it is the one
@@ -231,22 +232,18 @@ jobs:
     # The engine table in apps/docs/structure/gesso-on-electrobun.md had
     # WebView2 at "not run" in every row and WKWebView at "not run" for a
     # second window, because no check could open a window: the scaffold
-    # job above stops at a build. These two runners have a desktop
-    # session, so here the same scaffold is built and then opened, and
-    # the page reports what it sees (lib/desktopLaunch.ts). Linux is not
-    # in the matrix: its row in the table came from a person's machine,
-    # and the ubuntu runner would need a virtual display and WebKitGTK.
-    #
-    # First version, never yet run. Three guesses it rests on: that
-    # Hutch's bootstrap names Windows `windows-x64` or `win32-x64`; that
-    # the hosted runners let an app open a window at all; and that the
-    # hosted macOS runner's WKWebView paints a canvas, which its Safari
-    # did not (see the `safari` job). A failure uploads what each window
-    # drew, which tells the runner from the app.
+    # job above stops at a build. The macOS and Windows runners have a
+    # desktop session, so here the same scaffold is built and then opened, and
+    # the page reports what it sees (lib/desktopLaunch.ts). The ubuntu
+    # runner has no display, so its window opens on Xvfb with a session
+    # bus of its own, and WebKitGTK draws in software. A failure uploads
+    # what each window drew, which tells the runner from the app.
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # macos-15-intel: Electrobun builds for Intel Macs from 2.0.5, and
+        # the template's release workflow ships one, so one is opened here.
+        os: [macos-latest, macos-15-intel, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -260,7 +257,16 @@ jobs:
 
       # As in the scaffold job: the version the template pins.
       - name: Cache the Hutch launcher
-        run: npx --yes electrobun@2.0.1 --help
+        run: npx --yes electrobun@2.0.8 --help
+
+      # WebKitGTK and the libraries Electrobun's Linux window loads, which
+      # the image does not ship; Xvfb for a display and dbus for the
+      # session bus GTK and WebKit expect.
+      - name: WebKitGTK and a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core
 
       # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
       # does, then `hutch electrobun dev` and the window's own report:
@@ -268,7 +274,18 @@ jobs:
       # MCP replicating, a press reaching the main process, a second
       # window, and the appearance reaching both.
       - name: Open the desktop template
+        if: runner.os != 'Linux'
         run: pnpm check:desktop --shots ${{ runner.temp }}/desktop-shots
+
+      # The same check in a window on Xvfb. With no GPU there is no GBM
+      # device, so WebKitGTK's DMA-BUF renderer would draw a blank
+      # surface; the switch the Linux section of the guide documents
+      # turns it off.
+      - name: Open the desktop template, on Xvfb
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- pnpm check:desktop --shots ${{ runner.temp }}/desktop-shots
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
 
       - name: Upload what each window drew
         if: always()

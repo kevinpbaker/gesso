@@ -121,6 +121,14 @@ export interface PopoverProps {
   /** The gap between the anchor and the panel, in pixels. Default 6. */
   offset?: number;
   /**
+   * How far the panel moves along the anchor's edge from the edge
+   * `align` lines it up with, in pixels: in toward the anchor's middle,
+   * or out past that edge when negative, as a menu from a button inside
+   * a bar lines up with the bar. Default 0. No effect when `align` is
+   * `center`. Read when it opens.
+   */
+  alignOffset?: number;
+  /**
    * The node inside the content to focus when it opens, as a cell its
    * `ref` writes. Without one, or when it cannot take focus, the panel
    * itself is focused.
@@ -181,6 +189,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
   const side = input(inputs.side, 'bottom');
   const align = input(inputs.align, 'start');
   const offset = input(inputs.offset, 6);
+  const alignOffset = input(inputs.alignOffset, 0);
   const disabled = input(inputs.disabled, false);
   const focus = ctx.inject(FocusService);
   const overlay = useOverlay(ctx, 'popover');
@@ -486,6 +495,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
       environment: trigger ?? placeholder,
       placement: placementOf(side.value, align.value),
       offset: offset.value,
+      alignOffset: alignOffset.value,
       anchorWidth: inputs.width.value === 'anchor',
       // No backdrop: a press outside reaches the page, and
       // `clickOutside` on the panel hears it on the way and closes.

@@ -1415,10 +1415,12 @@ interface SurfaceShellUpdate {
   readonly lists?: readonly SurfaceListUpdate[];
   readonly hovers?: readonly SurfaceHoverUpdate[];
   readonly gone?: readonly string[];
+  readonly hidden?: readonly string[];
   readonly order?: readonly string[];
   readonly lifts?: readonly SurfaceLiftUpdate[];
   readonly liftsGone?: readonly string[];
   readonly liftOrder?: readonly string[];
+  readonly tilesComing?: true;
   readonly inputSeq?: number;
   readonly covers?: readonly SurfaceCover[];
 }
@@ -1439,6 +1441,7 @@ type SurfaceCommand = ({
   readonly kind: 'set';
   readonly id: string;
   readonly camera: SurfaceCamera;
+  readonly seq: number;
 } |
 {
   readonly kind: 'drag';
@@ -1447,11 +1450,15 @@ type SurfaceCommand = ({
 interface SurfaceResetMessage {
   readonly type: 'surfaceReset';
 }
+interface SurfacesUnavailableMessage {
+  readonly type: 'surfacesUnavailable';
+}
 interface SurfaceCameraMessage {
   readonly type: 'surfaceCamera';
   readonly id: string;
   readonly camera: SurfaceCamera;
   readonly moving: boolean;
+  readonly seq: number;
 }
 type ShellRequest = {
   type: 'clipboard';
@@ -1940,6 +1947,7 @@ interface OverlayEntry {
   readonly placement?: OverlayPlacement;
   readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
+  readonly alignOffset?: number;
   readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;
@@ -2844,6 +2852,7 @@ declare class InspectionService {
     readonly width: number;
     readonly height: number;
   };
+  textLines(node: UiNode): readonly UiTextLine[];
   screenBox(node: UiNode): {
     readonly x: number;
     readonly y: number;
@@ -2874,6 +2883,7 @@ interface InspectionHost {
     readonly width: number;
     readonly height: number;
   };
+  textLines?(node: UiNode): readonly UiTextLine[];
   screenBox?(node: UiNode): {
     readonly x: number;
     readonly y: number;
@@ -2889,6 +2899,13 @@ interface InspectionHost {
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
   picture?(node: UiNode): UiKeptPicture | null;
   takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
+}
+interface UiTextLine {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 interface UiNodeCapture {
   readonly png: Uint8Array;
@@ -3532,7 +3549,7 @@ UiFileDropMessage |
   ms: number;
   origin: number;
 } |
-IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | {
+IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | SurfacesUnavailableMessage | {
   type: 'dispose';
 };
 type RuntimeErrorSource = 'message' | 'uncaught' | 'renderer' | 'channel' | 'listener' |
@@ -3867,6 +3884,7 @@ declare class SurfaceView {
   private readonly current;
   private readonly still;
   private options;
+  private sets;
   readonly camera$: Observable<SurfaceCamera>;
   readonly still$: Observable<boolean>;
   constructor(id: string, initial: SurfaceCamera, registry: SurfaceRegistry);
@@ -3874,7 +3892,7 @@ declare class SurfaceView {
   set(camera: SurfaceCamera): void;
   configure(options: Partial<SurfaceOptions>): void;
   beginDrag(): void;
-  receive(camera: SurfaceCamera, moving: boolean): void;
+  receive(camera: SurfaceCamera, moving: boolean, seq: number): boolean;
   replay(): SurfaceCommand[];
 }
 declare class SurfaceRegistry {
@@ -3883,7 +3901,7 @@ declare class SurfaceRegistry {
   view(id: string, initial?: SurfaceCamera): SurfaceView;
   attach(sink: ((command: SurfaceCommand) => void) | null): void;
   send(command: SurfaceCommand): void;
-  receive(message: SurfaceCameraMessage): void;
+  receive(message: SurfaceCameraMessage): boolean;
 }
 declare function surfaceView(id: string, initial?: SurfaceCamera): SurfaceView;
 type MessageValue = string | number | boolean | Date | null | undefined;
@@ -5069,6 +5087,7 @@ export {
   SurfaceResetMessage,
   SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
+  SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
   TextService,
@@ -5102,6 +5121,7 @@ export {
   UiSemanticsReport,
   UiSemanticState,
   UiStreamReport,
+  UiTextLine,
   UiTreeNode,
   UiTreeSnapshot,
   undoable,
@@ -5799,6 +5819,7 @@ import {
   SurfaceResetMessage,
   SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
+  SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
   TextService,
@@ -5832,6 +5853,7 @@ import {
   UiSemanticsReport,
   UiSemanticState,
   UiStreamReport,
+  UiTextLine,
   UiTreeNode,
   UiTreeSnapshot,
   undoable,
@@ -6251,6 +6273,7 @@ export {
   type SurfaceResetMessage,
   type SurfaceRuntimeUpdate,
   type SurfaceShellUpdate,
+  type SurfacesUnavailableMessage,
   type Translations,
   type UiDuration,
   type UiEasingChoice,
@@ -6273,6 +6296,7 @@ export {
   type UiSemanticsReport,
   type UiSemanticState,
   type UiStreamReport,
+  type UiTextLine,
   type UiTreeNode,
   type UiTreeSnapshot,
   type UndoableOptions,

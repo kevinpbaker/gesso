@@ -239,6 +239,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   placement: { group: 'Position', note: 'Which side of the anchor to sit on, and how to align along it.' },
   anchorOffset: { group: 'Position', note: 'Gap between the anchor and the anchored box.' },
+  anchorAlignOffset: {
+    group: 'Position',
+    note: "Moves the anchored box along the anchor's edge from where `placement` lines it up: in from a `-start` or `-end` edge, out past it when negative."
+  },
   placementFallbacks: {
     group: 'Position',
     note: 'Other placements to try, in order, when the box does not fit whole on the side `placement` names.'
@@ -327,7 +331,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   opacity: { group: 'Paint', note: 'Applies to the whole subtree, not just this node.' },
   visible: { group: 'Paint', note: 'Hides the box and its subtree without taking it out of layout.' },
-  transform: { group: 'Paint', note: 'Translation, scale and rotation applied at paint time. Layout does not see it.' },
+  transform: {
+    group: 'Paint',
+    note: 'Translation, scale and rotation applied at paint time. Layout does not see it. It turns and scales about `x`, `y` plus `originX` and `originY` shares of the size: `{ originX: 0.5, originY: 0.5 }` is the middle at any size.'
+  },
   rasterize: {
     group: 'Paint',
     note: 'Keeps the subtree as pixels and copies them while only what is above it moves or scales, as a camera does. Canvas2D only; drawn again when anything in it changes. In a `surfaceContent` the page shows it as a layer of its own, under the opacity and clip of the boxes above it; a rounded corner above it clips it as a rectangle.'
@@ -591,6 +598,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   image: { group: 'Media', note: 'A decoded bitmap drawn inside the box, clipped by `borderRadius`.' },
   video: { group: 'Media', note: 'A video surface drawn where an image would be, under the same fit and clip.' },
   objectFit: { group: 'Media', note: 'How that bitmap or surface fills the box: `fill`, `cover`, `contain`, `none`.' },
+  objectPosition: {
+    group: 'Media',
+    note: 'Where the picture sits in the room `objectFit` leaves or cuts off, as CSS `object-position`: `{ x, y }`, each 0 at the start, 0.5 in the middle, 1 at the end.'
+  },
   src: {
     group: 'Media',
     note: 'The URL an `Image` loaded its picture from, for tools that read the tree; nothing draws it.'

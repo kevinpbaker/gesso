@@ -40,6 +40,12 @@ export const interpolateColor: UiInterpolator<UiColor> = (from, to, t) => ({
 export const interpolateTransform: UiInterpolator<Partial<UiTransform>> = (from, to, t) => ({
   x: interpolateNumber(from.x ?? 0, to.x ?? 0, t),
   y: interpolateNumber(from.y ?? 0, to.y ?? 0, t),
+  ...(from.originX === undefined && to.originX === undefined
+    ? {}
+    : { originX: interpolateNumber(from.originX ?? 0, to.originX ?? 0, t) }),
+  ...(from.originY === undefined && to.originY === undefined
+    ? {}
+    : { originY: interpolateNumber(from.originY ?? 0, to.originY ?? 0, t) }),
   translateX: interpolateNumber(from.translateX ?? 0, to.translateX ?? 0, t),
   translateY: interpolateNumber(from.translateY ?? 0, to.translateY ?? 0, t),
   scaleX: interpolateNumber(from.scaleX ?? 1, to.scaleX ?? 1, t),
