@@ -297,6 +297,25 @@ describe('Image', () => {
     expect(semanticsOf(node!)).toMatchObject({ role: 'image', label: 'A photograph' });
   });
 
+  it('puts its picture where objectPosition says, as an <img> with object-position does', () => {
+    let node: UiNode | null = null;
+    mountMedia(
+      Column(
+        {},
+        createComponent(Image, {
+          src: 'photo.png',
+          objectFit: 'contain',
+          objectPosition: { x: 1, y: 0.5 },
+          ref: (n: UiNode | null) => (node = n),
+          width: 40,
+          height: 20
+        })
+      )
+    );
+
+    expect(node!.properties.get('objectPosition')).toEqual({ x: 1, y: 0.5 });
+  });
+
   it('takes its height from its width by aspectRatio, as a card picture at 16:9 does', async () => {
     let node: UiNode | null = null;
     const mounted = mountMedia(

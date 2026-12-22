@@ -7,6 +7,7 @@ import { resolveColorValue } from '../properties/UiThemeColor';
 import type { UiImage } from '../properties/UiImage';
 import type { ImageResolver } from '../rendering/ImageResolver';
 import { svgPaint, type SvgFit } from '../rendering/svg/SvgDraw';
+import type { UiObjectPosition } from '../properties/UiPropertyValues';
 import type { SvgDocument } from '../rendering/svg/SvgDocument';
 import { isSvgSource, type SvgResolver } from '../rendering/svg/SvgResolver';
 import type { IconRasterizer, IconSpec } from '../rendering/IconRasterizer';
@@ -270,7 +271,8 @@ function drawVector(
   const show = (document: SvgDocument): void => {
     landed();
     const fit = (host.node.getProperty('objectFit') as SvgFit | undefined) ?? 'contain';
-    host.set('paint', svgPaint(document, { fit }));
+    const position = host.node.getProperty('objectPosition') as UiObjectPosition | undefined;
+    host.set('paint', svgPaint(document, position === undefined ? { fit } : { fit, position }));
     host.set('src', source);
     if (document.unsupported.length > 0 && !warnedSvg.has(source)) {
       warnedSvg.add(source);

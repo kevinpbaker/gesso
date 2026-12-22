@@ -24,6 +24,7 @@ import {
   UiModifier,
   UiNode,
   UiNodeRef,
+  UiObjectPosition,
   UiPointerEvent,
   UiSelfAlignment,
   UiShortcutBinding,
@@ -1825,6 +1826,7 @@ interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
   src: string | readonly string[];
   alt?: string;
   objectFit?: ObjectFit;
+  objectPosition?: UiObjectPosition;
   borderRadius?: UiBorderRadiusValue;
   onState?: (state: 'loading' | 'loaded' | 'failed', error?: unknown) => void;
 }
@@ -1834,6 +1836,7 @@ interface VideoProps extends ControlLayoutProps, MediaPlaceholderProps {
   src: string;
   alt?: string;
   objectFit?: ObjectFit;
+  objectPosition?: UiObjectPosition;
   borderRadius?: UiBorderRadiusValue;
   loop?: boolean;
   autoplay?: boolean;
@@ -1882,6 +1885,7 @@ interface PictureProps extends ControlLayoutProps {
   version?: string | number;
   alt?: string;
   objectFit?: ObjectFit;
+  objectPosition?: UiObjectPosition;
   borderRadius?: UiBorderRadiusValue;
   placeholderColor?: UiColorValue;
 }

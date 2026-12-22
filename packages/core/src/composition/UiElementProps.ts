@@ -407,7 +407,7 @@ export type EditableTextProps = CommonProps &
  * A Box stacks its children in one content box, aligned by `x` / `y`,
  * and may draw an image behind them.
  */
-export type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit'>;
+export type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit' | 'objectPosition'>;
 
 export type StackProps = BoxProps;
 

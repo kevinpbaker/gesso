@@ -6166,7 +6166,7 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     const size =
       video === undefined ? { width: paint.image!.width, height: paint.image!.height } : videoFrameSize(video);
-    const fitted = computeObjectFitRect(paint.objectFit, size.width, size.height, rec);
+    const fitted = computeObjectFitRect(paint.objectFit, size.width, size.height, rec, paint.objectPosition);
     if (fitted.width <= 0 || fitted.height <= 0) {
       return;
     }
