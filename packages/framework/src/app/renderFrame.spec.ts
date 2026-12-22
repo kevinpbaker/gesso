@@ -198,6 +198,55 @@ describe('renderFrame', () => {
     await new Promise(resolve => setTimeout(resolve, 500));
   });
 
+  it('keeps waiting while pictures still land, and stops once none has for the picture wait', async () => {
+    const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;
+    // A cold server under eight compares: each picture lands in turn, 60 ms
+    // apart, the last long after the picture wait from the start. Before,
+    // the frame stopped at the wait and named every picture still queued.
+    let queue = Promise.resolve();
+    const inTurn: ImageResolver = {
+      resolve: () => {
+        const landing = queue.then(() => new Promise<UiImage>(resolve => setTimeout(() => resolve(bitmap), 60)));
+        queue = landing.then(() => undefined);
+        return landing;
+      },
+      release: () => {},
+      dispose: () => {}
+    };
+    // One stuck far past the wait, beside them.
+    const never: ImageResolver = {
+      resolve: () => new Promise<UiImage>(resolve => setTimeout(() => resolve(bitmap), 900)),
+      release: () => {},
+      dispose: () => {}
+    };
+    const draw = (children: ReturnType<typeof Box>[], pictureWaitMs: number) => {
+      const { createCanvas } = canvases();
+      return renderFrame(Box({ width: 200, height: 10 }, ...children), {
+        width: 200,
+        settleMs: 100,
+        pictureWaitMs,
+        createCanvas: (width, height) =>
+          Object.assign(createCanvas(width, height), {
+            convertToBlob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+          })
+      });
+    };
+    const pictures = (resolver: ImageResolver, count: number, name: string) =>
+      Array.from({ length: count }, (_, at) =>
+        Box({ width: 10, height: 10, modifiers: [imageSource({ resolver, source: `${name}${at}.png` })] })
+      );
+    const started = Date.now();
+    const all = await draw(pictures(inTurn, 8, 'row'), 150);
+    // 8 × 60 ms is 480 ms, three times the wait: every one drawn.
+    expect(all.unloaded).toEqual([]);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(450);
+    // A stuck one is named once the others are in and nothing has landed for the wait.
+    const stuck = await draw([...pictures(inTurn, 3, 'icon'), ...pictures(never, 1, 'stuck')], 150);
+    expect(stuck.unloaded).toEqual(['stuck0.png']);
+    // The thread counts that load until it lands: let it, so the next spec does not wait on it.
+    await new Promise(resolve => setTimeout(resolve, 900));
+  });
+
   it('names a picture that failed, with why, beside one that landed', async () => {
     const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;
     // A failed picture draws its placeholder, a grey box: before, the frame

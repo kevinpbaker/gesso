@@ -31,6 +31,7 @@ export {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   nextMediaLoad,
   type ImageSourceArgs,
   type IconSourceArgs,
