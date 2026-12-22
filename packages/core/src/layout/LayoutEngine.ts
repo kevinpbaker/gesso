@@ -27,7 +27,7 @@ import {
   type UiBoxShadow,
   type UiTextShadow
 } from '../properties/UiBoxShadow';
-import { parseTransform, turnBox, turnsInDepth } from '../properties/UiTransform';
+import { parseTransform, turnBox, turnsInDepth, pivotX, pivotY } from '../properties/UiTransform';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import { isPercentLength, resolveLength } from './UiLength';
 import type { UiTrackSize } from './UiLength';
@@ -74,6 +74,8 @@ const ADDED: MovedFrom = Object.freeze({
   extentMaxY: 0,
   x: 0,
   y: 0,
+  width: 0,
+  height: 0,
   stickyOffsetX: 0,
   stickyOffsetY: 0,
   transform: undefined,
@@ -486,7 +488,7 @@ export function carryExtent(
     if (turnsInDepth(transform)) {
       // Turned in depth about the pivot first, as it is drawn.
       const turned = { left: minX, top: minY, right: maxX, bottom: maxY };
-      turnBox(transform, child.x + transform.x, child.y + transform.y, turned);
+      turnBox(transform, child.x + pivotX(transform, child.width), child.y + pivotY(transform, child.height), turned);
       minX = turned.left;
       minY = turned.top;
       maxX = turned.right;
@@ -496,7 +498,11 @@ export function carryExtent(
       // Turned about anything: within a circle about its middle as wide as its scaled diagonal reaches.
       const reach =
         (Math.hypot(maxX - minX, maxY - minY) / 2) * Math.max(Math.abs(transform.scaleX), Math.abs(transform.scaleY)) +
-        Math.hypot(child.x + transform.x - (minX + maxX) / 2, child.y + transform.y - (minY + maxY) / 2) * 2;
+        Math.hypot(
+          child.x + pivotX(transform, child.width) - (minX + maxX) / 2,
+          child.y + pivotY(transform, child.height) - (minY + maxY) / 2
+        ) *
+          2;
       const cx = (minX + maxX) / 2 + transform.translateX;
       const cy = (minY + maxY) / 2 + transform.translateY;
       minX = cx - reach;
@@ -505,8 +511,8 @@ export function carryExtent(
       maxY = cy + reach;
     } else {
       // Drawn at translate + origin + scale·(p − origin), as the renderer places it.
-      const originX = child.x + transform.x;
-      const originY = child.y + transform.y;
+      const originX = child.x + pivotX(transform, child.width);
+      const originY = child.y + pivotY(transform, child.height);
       const x0 = transform.translateX + originX + transform.scaleX * (minX - originX);
       const x1 = transform.translateX + originX + transform.scaleX * (maxX - originX);
       const y0 = transform.translateY + originY + transform.scaleY * (minY - originY);
@@ -1983,8 +1989,8 @@ export class LayoutEngine {
     const b = across * sin;
     const c = -transform.scaleY * sin;
     const d = transform.scaleY * cos;
-    const originX = rec.x + transform.x;
-    const originY = rec.y + transform.y;
+    const originX = rec.x + pivotX(transform, rec.width);
+    const originY = rec.y + pivotY(transform, rec.height);
     const e = originX + transform.translateX - a * originX - c * originY;
     const f = originY + transform.translateY - b * originX - d * originY;
     // The scroll is taken first, so it is carried through the transform.
@@ -5819,6 +5825,8 @@ export class LayoutEngine {
       extentMaxY: rec.extentMaxY,
       x: rec.x,
       y: rec.y,
+      width: rec.width,
+      height: rec.height,
       stickyOffsetX: rec.stickyOffsetX,
       stickyOffsetY: rec.stickyOffsetY,
       transform: rec.placedTransformKnown ? rec.placedTransform : node.properties.get('transform')

@@ -5,7 +5,7 @@ import { isPaintVisible, paintStateOf } from './PaintState';
 import type { PaintState } from './PaintState';
 import { decorationRect } from './Decorations';
 import { snapScroll } from './ScrollSnap';
-import { parseTransform, type UiTransform, flatTurn } from '../properties/UiTransform';
+import { parseTransform, type UiTransform, flatTurn, pivotX, pivotY } from '../properties/UiTransform';
 
 /**
  * Group opacity: `opacity` composites a node and its subtree as one
@@ -281,8 +281,8 @@ function includeChildren(
  * turned and scaled about its origin. See `UiTransform`.
  */
 function ownTransform(rec: LayoutRecord, t: UiTransform): Matrix {
-  const originX = rec.x + t.x;
-  const originY = rec.y + t.y;
+  const originX = rec.x + pivotX(t, rec.width);
+  const originY = rec.y + pivotY(t, rec.height);
   const cos = Math.cos(t.rotation);
   const sin = Math.sin(t.rotation);
   // A depth turn seen straight on is a squeeze across; one with a perspective is about as wide as its flat self.

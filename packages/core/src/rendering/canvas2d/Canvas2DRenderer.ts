@@ -134,7 +134,9 @@ import {
   turnStrips,
   turnsWithPerspective,
   type TurnStrip,
-  type UiTransform
+  type UiTransform,
+  pivotX,
+  pivotY
 } from '../../properties/UiTransform';
 import { type BorderDashes, borderDashes, squareBorderDashes } from '../../properties/UiBorderStyle';
 import type { LayerCanvasFactory } from './LayerCanvas';
@@ -6948,7 +6950,7 @@ export class Canvas2DRenderer implements UiRenderer {
     cull: boolean,
     lifted: boolean
   ): void {
-    const originX = rec.x + transform.x;
+    const originX = rec.x + pivotX(transform, rec.width);
     const m = ctx.getTransform?.();
     const pixelsPerUnit = Math.hypot(m?.a ?? this.surface.dpr, m?.b ?? 0) * Math.abs(transform.scaleX);
     const outer = this.turning;
@@ -7021,8 +7023,8 @@ export class Canvas2DRenderer implements UiRenderer {
         return true;
       }
       // Drawn at translate + origin + scale·(p − origin), as \`applyTransform\` places it.
-      const originX = rec.x + transform.x;
-      const originY = rec.y + transform.y;
+      const originX = rec.x + pivotX(transform, rec.width);
+      const originY = rec.y + pivotY(transform, rec.height);
       const x0 = transform.translateX + originX + transform.scaleX * (left - originX);
       const x1 = transform.translateX + originX + transform.scaleX * (right - originX);
       const y0 = transform.translateY + originY + transform.scaleY * (top - originY);
@@ -7116,8 +7118,8 @@ export class Canvas2DRenderer implements UiRenderer {
       shiftY += transform.translateY;
       scaleX = transform.scaleX;
       scaleY = transform.scaleY;
-      originX = rec.x + transform.x;
-      originY = rec.y + transform.y;
+      originX = rec.x + pivotX(transform, rec.width);
+      originY = rec.y + pivotY(transform, rec.height);
     }
     // Drawn at shift + origin + scale·(p − origin); so p = origin + (q − shift − origin) / scale.
     this.cullStack.push(this.cullX, this.cullY, this.cullWidth, this.cullHeight);
@@ -7428,8 +7430,8 @@ interface TileToPaint {
  */
 /** Moves a context as a node's transform places its subtree: translate + origin + scale·(p − origin), turned. */
 function applyTransformTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: UiTransform): void {
-  const originX = rec.x + transform.x;
-  const originY = rec.y + transform.y;
+  const originX = rec.x + pivotX(transform, rec.width);
+  const originY = rec.y + pivotY(transform, rec.height);
   // Outside the pivot dance, so it moves the node rather than moving
   // where it turns. See `UiTransform` for the difference.
   if (transform.translateX !== 0 || transform.translateY !== 0) {
@@ -7455,8 +7457,8 @@ function applyTransformTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: Ui
  * turned node.
  */
 function applyStripTo(ctx: Canvas2DContext, rec: LayoutRecord, transform: UiTransform, strip: TurnStrip): void {
-  const originX = rec.x + transform.x;
-  const originY = rec.y + transform.y;
+  const originX = rec.x + pivotX(transform, rec.width);
+  const originY = rec.y + pivotY(transform, rec.height);
   if (transform.translateX !== 0 || transform.translateY !== 0) {
     ctx.translate(transform.translateX, transform.translateY);
   }

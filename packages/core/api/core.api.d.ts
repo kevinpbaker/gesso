@@ -6115,6 +6115,8 @@ import {
   percent,
   PercentLength,
   pickHoverBox,
+  pivotX,
+  pivotY,
   poseMatrix,
   provided,
   radialGradient,
@@ -7543,6 +7545,8 @@ export {
   performanceMarksEnabled,
   pickHoverBox,
   pinchable,
+  pivotX,
+  pivotY,
   placeGridItems,
   platformDevice,
   pointerDeviceOf,
@@ -8853,6 +8857,8 @@ declare function colorValuesEqual(a: unknown, b: unknown): boolean;
 interface UiTransform {
   readonly x: number;
   readonly y: number;
+  readonly originX?: number;
+  readonly originY?: number;
   readonly translateX: number;
   readonly translateY: number;
   readonly scaleX: number;
@@ -8873,6 +8879,8 @@ declare const UiTransforms: {
   };
 };
 declare function transform(partial?: Partial<UiTransform>): UiTransform;
+declare function pivotX(transform: UiTransform, width: number): number;
+declare function pivotY(transform: UiTransform, height: number): number;
 declare function turnsInDepth(transform: UiTransform | undefined): boolean;
 declare function depthDivisor(transform: UiTransform, u: number): number;
 declare function turnPoint(transform: UiTransform, u: number, v: number, out: {
@@ -10133,6 +10141,8 @@ interface MovedFrom {
   readonly extentMaxY: number;
   readonly x: number;
   readonly y: number;
+  readonly width: number;
+  readonly height: number;
   readonly stickyOffsetX: number;
   readonly stickyOffsetY: number;
   readonly transform: unknown;
@@ -11288,6 +11298,8 @@ export {
   percent,
   PercentLength,
   pickHoverBox,
+  pivotX,
+  pivotY,
   poseMatrix,
   provided,
   radialGradient,

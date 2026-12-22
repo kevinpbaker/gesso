@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   parseTransform,
+  pivotX,
+  pivotY,
   transform,
   transformsEqual,
   turnPoint,
@@ -32,6 +34,29 @@ describe('UiTransform', () => {
       translateX: 8,
       translateY: -3
     });
+  });
+
+  it('keeps a pivot share only when it is set', () => {
+    expect(transform({ originX: 0 })).toEqual(UiTransforms.identity);
+    expect(transform({ originX: 0.5, originY: 0.5 })).toEqual({ ...UiTransforms.identity, originX: 0.5, originY: 0.5 });
+  });
+
+  it('places the pivot at x plus a share of the size', () => {
+    const middle = transform({ originX: 0.5, originY: 0.5, rotation: 1 });
+    expect(pivotX(middle, 200)).toBe(100);
+    expect(pivotY(middle, 40)).toBe(20);
+    expect(pivotX(transform({ x: 10, originX: 0.25 }), 80)).toBe(30);
+    expect(pivotY(transform({ y: 6 }), 80)).toBe(6);
+  });
+
+  it('refuses a pivot share that is not a number, and tells two shares apart', () => {
+    expect(parseTransform({ rotation: 1, originX: Number.NaN })).toBeUndefined();
+    expect(parseTransform({ rotation: 1, originX: 0.5 })).toEqual({
+      ...UiTransforms.identity,
+      rotation: 1,
+      originX: 0.5
+    });
+    expect(transformsEqual(transform({ originX: 0.5 }), transform())).toBe(false);
   });
 
   it('compares transforms for equality', () => {

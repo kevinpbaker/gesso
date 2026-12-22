@@ -2,7 +2,7 @@ import { DirtyFlags } from '../graph/DirtyFlags';
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
 import type { MovedFrom } from '../layout/LayoutMoves';
-import { parseTransform, turnBox, turnsInDepth } from '../properties/UiTransform';
+import { parseTransform, turnBox, turnsInDepth, pivotX, pivotY } from '../properties/UiTransform';
 import type { RenderContext } from './RenderContext';
 import { snapScroll } from './ScrollSnap';
 
@@ -572,13 +572,13 @@ const box = { left: 0, top: 0, right: 0, bottom: 0 };
  */
 export function placeThrough(
   raw: unknown,
-  rec: { x: number; y: number; stickyOffsetX: number; stickyOffsetY: number },
+  rec: { x: number; y: number; width: number; height: number; stickyOffsetX: number; stickyOffsetY: number },
   into: typeof box
 ): void {
   const transform = raw === undefined ? undefined : parseTransform(raw);
   if (transform !== undefined) {
-    const originX = rec.x + transform.x;
-    const originY = rec.y + transform.y;
+    const originX = rec.x + pivotX(transform, rec.width);
+    const originY = rec.y + pivotY(transform, rec.height);
     const toX = transform.translateX + originX;
     const toY = transform.translateY + originY;
     // A depth turn first, about the pivot, as it is drawn: then the box it leaves goes through the rest.

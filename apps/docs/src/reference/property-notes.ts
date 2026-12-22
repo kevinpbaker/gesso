@@ -331,7 +331,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   opacity: { group: 'Paint', note: 'Applies to the whole subtree, not just this node.' },
   visible: { group: 'Paint', note: 'Hides the box and its subtree without taking it out of layout.' },
-  transform: { group: 'Paint', note: 'Translation, scale and rotation applied at paint time. Layout does not see it.' },
+  transform: {
+    group: 'Paint',
+    note: 'Translation, scale and rotation applied at paint time. Layout does not see it. It turns and scales about `x`, `y` plus `originX` and `originY` shares of the size: `{ originX: 0.5, originY: 0.5 }` is the middle at any size.'
+  },
   rasterize: {
     group: 'Paint',
     note: 'Keeps the subtree as pixels and copies them while only what is above it moves or scales, as a camera does. Canvas2D only; drawn again when anything in it changes. In a `surfaceContent` the page shows it as a layer of its own, under the opacity and clip of the boxes above it; a rounded corner above it clips it as a rectangle.'
