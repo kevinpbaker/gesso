@@ -263,6 +263,18 @@ interface GroupLayer {
  * viewport tall: each is one walk, and the deadline is looked at
  * between them.
  */
+
+/**
+ * How far past each edge a tile is drawn before its middle is copied out.
+ * Chrome's processor canvas smooths a curve within a few pixels of the
+ * canvas's edge differently from the same curve away from it: a rounded
+ * card's corner cut by a tile's edge came out up to 23 levels from the
+ * corner drawn whole, and a lift's landing picture, drawn whole, landed
+ * 6 pixels up to 57 levels from the tiles under Play's device. Drawn 4
+ * pixels past it, every pixel is within a level.
+ */
+const TILE_MARGIN = 4;
+
 const BAND_STEPS = 8;
 /** How far, in content units, a display list's walk reaches each way from the content's corner: culled by nothing. */
 const UNCULLED = 1e9;
@@ -688,6 +700,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private tileMode = false;
   /** Whether the tile being walked was painted on. */
   private tileInk = false;
+  /** Where a tile drawn between its margins is copied out to (\`tileOut\`). */
+  private tileOutTarget: { host: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } | null = null;
   private tileTarget: {
     host: OffscreenCanvas;
     raw: Canvas2DContext;
@@ -4039,21 +4053,22 @@ export class Canvas2DRenderer implements UiRenderer {
     const height = part?.height ?? TILE;
     const ctx = target.ctx.reset(target.raw);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    // The content's own units start at its layout corner, which the walk draws in.
+    ctx.clearRect(0, 0, width + 2 * TILE_MARGIN, height + 2 * TILE_MARGIN);
+    // The content's own units start at its layout corner, which the walk draws in. Drawn \`TILE_MARGIN\` in from the
+    // canvas's edges, which the tile is copied out from between.
     ctx.setTransform(
       level,
       0,
       0,
       level,
-      -ix * TILE - px - level * origin.originX,
-      -iy * TILE - py - level * origin.originY
+      -ix * TILE - px - level * origin.originX + TILE_MARGIN,
+      -iy * TILE - py - level * origin.originY + TILE_MARGIN
     );
     this.cullStack.length = 0;
-    this.cullX = origin.originX + (ix * TILE + px) / level - SPILL;
-    this.cullY = origin.originY + (iy * TILE + py) / level - SPILL;
-    this.cullWidth = width / level + 2 * SPILL;
-    this.cullHeight = height / level + 2 * SPILL;
+    this.cullX = origin.originX + (ix * TILE + px - TILE_MARGIN) / level - SPILL;
+    this.cullY = origin.originY + (iy * TILE + py - TILE_MARGIN) / level - SPILL;
+    this.cullWidth = (width + 2 * TILE_MARGIN) / level + 2 * SPILL;
+    this.cullHeight = (height + 2 * TILE_MARGIN) / level + 2 * SPILL;
     this.paintOwner = null;
     this.layerDepth = 0;
     this.groupDepth = 0;
@@ -4088,13 +4103,41 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceCamera = camera;
       this.tileContent = null;
     }
-    return part !== undefined || this.tileInk ? target.host.transferToImageBitmap() : null;
+    if (part === undefined && !this.tileInk) {
+      return null;
+    }
+    const out = this.tileOut(width, height);
+    if (out === null) {
+      return null;
+    }
+    out.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    out.ctx.clearRect(0, 0, width, height);
+    out.ctx.drawImage(target.host as unknown as CanvasImageSource, -TILE_MARGIN, -TILE_MARGIN);
+    return out.host.transferToImageBitmap();
+  }
+
+  /** The canvas a tile is copied out to from between its margins, sized to the tile or the part. */
+  private tileOut(
+    width: number,
+    height: number
+  ): { host: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } | null {
+    if (this.tileOutTarget === null) {
+      const host = new OffscreenCanvas(width, height);
+      const ctx = host.getContext('2d', OFFSCREEN_RASTER) as OffscreenCanvasRenderingContext2D | null;
+      this.tileOutTarget = ctx === null ? null : { host, ctx };
+    }
+    const out = this.tileOutTarget;
+    if (out !== null && (out.host.width !== width || out.host.height !== height)) {
+      out.host.width = width;
+      out.host.height = height;
+    }
+    return out;
   }
 
   /** The canvas a whole tile is painted on, made once. */
   private tileCanvas(): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
     if (this.tileTarget === null) {
-      const host = new OffscreenCanvas(TILE, TILE);
+      const host = new OffscreenCanvas(TILE + 2 * TILE_MARGIN, TILE + 2 * TILE_MARGIN);
       const raw = host.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
       if (raw === null) {
         return null;
@@ -4110,7 +4153,7 @@ export class Canvas2DRenderer implements UiRenderer {
     height: number
   ): { host: OffscreenCanvas; raw: Canvas2DContext; ctx: PreciseContext } | null {
     if (this.tilePartTarget === null) {
-      const host = new OffscreenCanvas(width, height);
+      const host = new OffscreenCanvas(width + 2 * TILE_MARGIN, height + 2 * TILE_MARGIN);
       const raw = host.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
       if (raw === null) {
         return null;
@@ -4118,9 +4161,9 @@ export class Canvas2DRenderer implements UiRenderer {
       this.tilePartTarget = { host, raw, ctx: new PreciseContext(raw) };
     }
     const target = this.tilePartTarget;
-    if (target.host.width !== width || target.host.height !== height) {
-      target.host.width = width;
-      target.host.height = height;
+    if (target.host.width !== width + 2 * TILE_MARGIN || target.host.height !== height + 2 * TILE_MARGIN) {
+      target.host.width = width + 2 * TILE_MARGIN;
+      target.host.height = height + 2 * TILE_MARGIN;
     }
     return target;
   }
