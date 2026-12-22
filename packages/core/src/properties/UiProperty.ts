@@ -54,6 +54,7 @@ import type {
   UiGridAutoFlow,
   UiHitSlop,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPlacement,
   UiPointerEvents,
@@ -2173,6 +2174,19 @@ export const UiProperties = {
 
   objectFit: defineProperty<UiObjectFit | undefined>({
     name: 'objectFit',
+    defaultValue: undefined,
+    inherited: false,
+    affects: P
+  }),
+
+  /**
+   * Where the picture sits in its box when `objectFit` leaves room or
+   * cuts some off: a share of the room on each axis, as CSS's
+   * `object-position`. Unset, a `contain` or `cover` picture is
+   * centered and a `none` picture starts at the top left.
+   */
+  objectPosition: defineProperty<UiObjectPosition | undefined>({
+    name: 'objectPosition',
     defaultValue: undefined,
     inherited: false,
     affects: P

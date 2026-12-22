@@ -1211,7 +1211,13 @@ export function buildRenderList(
         paint.video !== undefined && paint.video.frame !== null
           ? videoFrameSize(paint.video)
           : { width: paint.image!.width, height: paint.image!.height };
-      const fitted = computeObjectFitRect(paint.objectFit, sourceSize.width, sourceSize.height, rec);
+      const fitted = computeObjectFitRect(
+        paint.objectFit,
+        sourceSize.width,
+        sourceSize.height,
+        rec,
+        paint.objectPosition
+      );
       if (fitted.width > 0 && fitted.height > 0) {
         // Asked of layout, before the edges move, as Canvas2D asks it.
         const overflows =

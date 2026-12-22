@@ -25,6 +25,7 @@ import {
   percent,
   type UiNodeRef,
   type ObjectFit,
+  type UiObjectPosition,
   type UiColorValue,
   type UiSemanticState,
   iconSource,
@@ -130,6 +131,8 @@ export interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
    */
   alt?: string;
   objectFit?: ObjectFit;
+  /** Where the picture sits when `objectFit` leaves room or cuts some off: a share of the room on each axis, 0.5 the middle, as CSS's `object-position`. Centered when unset. */
+  objectPosition?: UiObjectPosition;
   /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
   borderRadius?: UiBorderRadiusValue;
   /**
@@ -183,6 +186,7 @@ export function Image(inputs: Inputs<ImageProps>, ctx: ComponentContext): UiChil
     ref: inputs.ref?.value,
     modifiers: modifiersOf(inputs, imageSource(source)),
     objectFit,
+    objectPosition: inputs.objectPosition,
     borderRadius: radius,
     // A tint of the surface while it decodes and after it fails, so a
     // list of thumbnails does not jump as they arrive. The theme
@@ -212,6 +216,8 @@ export interface VideoProps extends ControlLayoutProps, MediaPlaceholderProps {
    */
   alt?: string;
   objectFit?: ObjectFit;
+  /** Where the picture sits when `objectFit` leaves room or cuts some off: a share of the room on each axis, 0.5 the middle, as CSS's `object-position`. Centered when unset. */
+  objectPosition?: UiObjectPosition;
   /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
   borderRadius?: UiBorderRadiusValue;
   /** Start again when it ends. Defaults to true. */
@@ -562,6 +568,7 @@ export function Video(inputs: Inputs<VideoProps>, ctx: ComponentContext): UiChil
           ? modifiersOf(inputs, videoSource(source))
           : modifiersOf(inputs, imageSource({ resolver: store.images, source: poster }), videoSource(source)),
       objectFit,
+      objectPosition: inputs.objectPosition,
       borderRadius: radius,
       // The bar is the only child, and it belongs at the bottom.
       ...(bar === null

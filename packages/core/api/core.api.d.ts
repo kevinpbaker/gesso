@@ -84,6 +84,7 @@ import {
   UiNodeTransitions,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPaint,
   UiPath,
@@ -1567,6 +1568,7 @@ declare const UiProperties: {
   readonly src: UiPropertyDefinition<string | undefined>;
   readonly srcFailed: UiPropertyDefinition<string | undefined>;
   readonly objectFit: UiPropertyDefinition<UiObjectFit | undefined>;
+  readonly objectPosition: UiPropertyDefinition<UiObjectPosition | undefined>;
   readonly scrollX: UiPropertyDefinition<number | undefined>;
   readonly scrollBehavior: UiPropertyDefinition<"instant" | "smooth" | undefined>;
   readonly scrollY: UiPropertyDefinition<number | undefined>;
@@ -1662,7 +1664,7 @@ type FlexContainerProps = ContainerProps & PropsOf<'gap' | 'rowGap' | 'columnGap
 type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'fitText' | 'wordSpacing' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
 type TextProps = CommonProps & TextContentProps;
 type EditableTextProps = CommonProps & PropsOf<'value' | 'spans' | 'placeholder' | 'multiline' | 'readOnly' | 'secret' | 'inputMode' | 'spellCheck' | 'textWrap' | 'verticalAlign' | 'caretColor' | 'selectionColor' | 'placeholderColor'>;
-type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit'>;
+type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit' | 'objectPosition'>;
 type StackProps = BoxProps;
 type PaintElementProps = BoxProps & PropsOf<'paint' | 'path' | 'clipPath' | 'blur'>;
 type ButtonProps = BoxProps & TextContentProps;
@@ -1980,6 +1982,7 @@ interface PaintState {
   image: UiImage | undefined;
   video: UiVideoSurface | undefined;
   objectFit: ObjectFit;
+  objectPosition: UiObjectPosition | undefined;
   borderColor: UiColor | undefined;
   borderWidth: number;
   borderStyle: UiBorderStyle;
@@ -2054,7 +2057,7 @@ declare function normalizeVerticalAlign(value: unknown): VerticalAlign;
 declare function resolvePaintState(node: UiNode, out: PaintState): PaintState;
 declare function paintStateOf(node: UiNode): PaintState;
 declare function isPaintVisible(node: UiNode): boolean;
-declare function computeObjectFitRect(fit: ObjectFit, imageWidth: number, imageHeight: number, box: LayoutBox): LayoutBox;
+declare function computeObjectFitRect(fit: ObjectFit, imageWidth: number, imageHeight: number, box: LayoutBox, position?: UiObjectPosition): LayoutBox;
 declare function createPaintState(): PaintState;
 declare function colorToCss(color: UiColor): string;
 interface TextLinePlacement {
@@ -6233,6 +6236,7 @@ import {
   UiNodeTransitions,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPaint,
   UiPath,
@@ -8198,6 +8202,7 @@ export {
   UiNode,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOperatingSystem,
   UiOrientation,
   UiOverflow,
@@ -9581,6 +9586,10 @@ type UiTextAlign = 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
 type UiTextDirection = 'ltr' | 'rtl';
 type UiVerticalAlign = 'top' | 'middle' | 'bottom';
 type UiObjectFit = 'fill' | 'cover' | 'contain' | 'none';
+interface UiObjectPosition {
+  readonly x: number;
+  readonly y: number;
+}
 type UiPointerEvents = 'auto' | 'none';
 type UiHitSlop = number | {
   readonly top?: number;
@@ -11400,6 +11409,7 @@ export {
   UiNodeTransitions,
   UiNodeType,
   UiObjectFit,
+  UiObjectPosition,
   UiOverflow,
   UiPaint,
   UiPath,

@@ -16,6 +16,7 @@ import {
   UiContainerSizeSource,
   UiEnvironmentKeys,
   type ObjectFit,
+  type UiObjectPosition,
   type UiChild,
   type UiColorValue,
   type UiHoldState,
@@ -37,6 +38,8 @@ export interface PictureProps extends ControlLayoutProps {
   /** What a screen reader reads instead of the picture. Without it, or with an empty `alt=""`, the picture is decorative. */
   alt?: string;
   objectFit?: ObjectFit;
+  /** Where the picture sits when `objectFit` leaves room or cuts some off: a share of the room on each axis, 0.5 the middle, as CSS's `object-position`. Centered when unset. */
+  objectPosition?: UiObjectPosition;
   /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
   borderRadius?: UiBorderRadiusValue;
   /** The colour shown until the picture is drawn. The theme's control background by default. */
@@ -134,6 +137,7 @@ export function Picture(inputs: Inputs<PictureProps>, ctx: ComponentContext): Ui
     holdUnseen: { hold: false, margin: NEAR, onChange: state => where.next(state) },
     image,
     objectFit,
+    objectPosition: inputs.objectPosition,
     borderRadius: radius,
     backgroundColor: image.pipe(
       map(bitmap => (bitmap === undefined ? (inputs.placeholderColor.value ?? 'controlBackground') : undefined))
