@@ -11,7 +11,8 @@ import {
   type ObjectFit,
   type VideoState,
   type VideoTransport,
-  type VttCue
+  type VttCue,
+  type UiBorderRadiusValue
 } from 'gesso-core';
 import { createComponent, input, internalState, show, type ComponentContext, type Inputs } from 'gesso-framework';
 
@@ -106,7 +107,8 @@ export interface VideoPlayerProps extends ControlLayoutProps, MediaPlaceholderPr
   autoplay?: boolean;
   loop?: boolean;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
+  borderRadius?: UiBorderRadiusValue;
   /** Told when the clip is acted on, for an application keeping its own state. */
   onTransport?: (transport: VideoTransport) => void;
   /** Told when the level changed, so an application can pass it to whatever makes the noise. */

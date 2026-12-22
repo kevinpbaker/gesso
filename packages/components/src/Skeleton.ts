@@ -16,6 +16,7 @@ import {
   type UiEasing,
   type UiElement,
   type UiLength,
+  type UiBorderRadiusValue,
   type UiSemanticState
 } from 'gesso-core';
 import { layoutOf, type ControlLayoutProps, modifiersOf } from './internals';
@@ -96,8 +97,8 @@ const BLOCK_RADIUS = 4;
 const BUSY: readonly UiSemanticState[] = Object.freeze(['busy']) as readonly UiSemanticState[];
 
 export interface SkeletonProps extends ControlLayoutProps {
-  /** Corner rounding. Ignored when `circle` is set, which is round. */
-  radius?: number;
+  /** Corner rounding, as a box's `borderRadius` takes it (pixels or a step of the theme's shape scale). Ignored when `circle` is set, which is round. */
+  radius?: UiBorderRadiusValue;
   /**
    * Breathe, rather than standing still. Off by default: a skeleton is
    * already saying that content is coming, and a page full of moving

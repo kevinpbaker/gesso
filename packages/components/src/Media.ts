@@ -32,7 +32,8 @@ import {
   videoSource,
   type VideoClock,
   type VideoState,
-  type VideoTransport
+  type VideoTransport,
+  type UiBorderRadiusValue
 } from 'gesso-core';
 import { combined, mapped } from './derived';
 import { layoutOf, type ControlLayoutProps, modifiersOf } from './internals';
@@ -119,8 +120,9 @@ export interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
   /**
    * What a screen reader reads instead of the picture.
    *
-   * Omitting it makes the image **decorative**: no role and no name,
-   * so it is not in the semantics tree at all. That is ARIA's rule and
+   * Omitting it, or an empty `alt=""` as HTML writes one, makes the
+   * image **decorative**: no role and no name, so it is not in the
+   * semantics tree at all. That is ARIA's rule and
    * it is the right default for a bullet or a divider glyph — but it
    * is a decision, so a caller that wants the image announced must say
    * what to announce, and there is no way to get a nameless `image`
@@ -128,7 +130,8 @@ export interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
    */
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
+  borderRadius?: UiBorderRadiusValue;
   /**
    * Told when the picture starts loading, arrives, or fails, as
    * `Video`'s `onState` is.
@@ -188,8 +191,8 @@ export function Image(inputs: Inputs<ImageProps>, ctx: ComponentContext): UiChil
     backgroundColor: placeholderTint(inputs.placeholderColor, status, 'loaded'),
     // No role at all when there is no name: an unnamed `image` record
     // is worse than none.
-    role: mapped(alt, text => (text === undefined ? undefined : ('image' as const))),
-    label: alt,
+    role: mapped(alt, text => (text === undefined || text === '' ? undefined : ('image' as const))),
+    label: mapped(alt, text => (text === '' ? undefined : text)),
     // A picture is not selectable text and must not swallow a drag
     // meant for the list it sits in.
     selectable: false
@@ -209,7 +212,8 @@ export interface VideoProps extends ControlLayoutProps, MediaPlaceholderProps {
    */
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
+  borderRadius?: UiBorderRadiusValue;
   /** Start again when it ends. Defaults to true. */
   loop?: boolean;
   /** Start playing as soon as it is decoded. Defaults to true. */
@@ -583,8 +587,10 @@ export function Video(inputs: Inputs<VideoProps>, ctx: ComponentContext): UiChil
       // group of things, one of which is a toolbar, and announcing it
       // as an image would hide them behind a leaf.
       role:
-        bar === null ? mapped(alt, text => (text === undefined ? undefined : ('image' as const))) : ('group' as const),
-      label: alt,
+        bar === null
+          ? mapped(alt, text => (text === undefined || text === '' ? undefined : ('image' as const)))
+          : ('group' as const),
+      label: mapped(alt, text => (text === '' ? undefined : text)),
       selectable: false
     },
     ...(bar === null ? [] : [bar])

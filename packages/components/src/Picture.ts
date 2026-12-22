@@ -19,7 +19,8 @@ import {
   type UiChild,
   type UiColorValue,
   type UiHoldState,
-  type UiNodeRef
+  type UiNodeRef,
+  type UiBorderRadiusValue
 } from 'gesso-core';
 
 import { mapped } from './derived';
@@ -33,10 +34,11 @@ export interface PictureProps extends ControlLayoutProps {
   inputs?: PictureInputs;
   /** A key to bump when the picture should be drawn again though its inputs did not change. */
   version?: string | number;
-  /** What a screen reader reads instead of the picture. Without it the picture is decorative. */
+  /** What a screen reader reads instead of the picture. Without it, or with an empty `alt=""`, the picture is decorative. */
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  /** Corner rounding: pixels, a step of the theme's shape scale (`'small'`, `'extraSmall'`), or each corner, as a box's `borderRadius` takes. */
+  borderRadius?: UiBorderRadiusValue;
   /** The colour shown until the picture is drawn. The theme's control background by default. */
   placeholderColor?: UiColorValue;
 }
@@ -136,8 +138,8 @@ export function Picture(inputs: Inputs<PictureProps>, ctx: ComponentContext): Ui
     backgroundColor: image.pipe(
       map(bitmap => (bitmap === undefined ? (inputs.placeholderColor.value ?? 'controlBackground') : undefined))
     ),
-    role: mapped(alt, text => (text === undefined ? undefined : ('image' as const))),
-    label: alt,
+    role: mapped(alt, text => (text === undefined || text === '' ? undefined : ('image' as const))),
+    label: mapped(alt, text => (text === '' ? undefined : text)),
     selectable: false
   });
 }
