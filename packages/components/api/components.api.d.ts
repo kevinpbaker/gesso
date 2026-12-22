@@ -307,6 +307,7 @@ interface TextInputProps extends ControlLayoutProps {
   spellCheck?: boolean;
   onSubmit?: () => void;
   onBlur?: () => void;
+  onCancel?: () => void;
   labelHidden?: boolean;
 }
 declare function TextInput(inputs: Inputs<TextInputProps>, ctx: ComponentContext): UiChild;

@@ -39,10 +39,17 @@ describe('TextArea, submitting', () => {
 
   it('does the same for a TextInput that is multiline', () => {
     const submits = vi.fn();
-    const ui = renderTest(createComponent(TextInput, { label: 'Notes', multiline: true, onSubmit: submits }), {
-      width: 400,
-      height: 300
-    });
+    const ui = renderTest(
+      createComponent(TextInput, {
+        label: 'Notes',
+        multiline: true,
+        onSubmit: submits
+      }),
+      {
+        width: 400,
+        height: 300
+      }
+    );
     ui.fireEvent.focus(ui.getByRole('textbox'));
 
     ui.fireEvent.keyDown('Enter');
@@ -63,7 +70,11 @@ describe('TextArea, submitting', () => {
             event.preventDefault();
           }
         },
-        createComponent(TextArea, { label: 'Message', defaultValue: '', onChange: v => changes.push(v) })
+        createComponent(TextArea, {
+          label: 'Message',
+          defaultValue: '',
+          onChange: v => changes.push(v)
+        })
       ),
       { width: 400, height: 300 }
     );
@@ -100,8 +111,16 @@ describe('TextInput keyboard hints', () => {
       Column(
         {},
         createComponent(TextArea, { label: 'Notes', ref: ref('area') }),
-        createComponent(TextInput, { label: 'Email', inputMode: 'email', ref: ref('field') }),
-        createComponent(TextInput, { label: 'Title', spellCheck: true, ref: ref('prose') })
+        createComponent(TextInput, {
+          label: 'Email',
+          inputMode: 'email',
+          ref: ref('field')
+        }),
+        createComponent(TextInput, {
+          label: 'Title',
+          spellCheck: true,
+          ref: ref('prose')
+        })
       )
     );
 
@@ -117,7 +136,12 @@ describe('TextInput, left', () => {
     const left = vi.fn();
     const changes: string[] = [];
     const ui = renderTest(
-      createComponent(TextInput, { label: 'Width', defaultValue: '', onBlur: left, onChange: v => changes.push(v) }),
+      createComponent(TextInput, {
+        label: 'Width',
+        defaultValue: '',
+        onBlur: left,
+        onChange: v => changes.push(v)
+      }),
       {
         width: 400,
         height: 200
@@ -131,5 +155,49 @@ describe('TextInput, left', () => {
     ui.frame();
     expect(left).toHaveBeenCalledTimes(1);
     expect(changes.at(-1)).toBe('240');
+  });
+});
+
+describe('TextInput, cancelled', () => {
+  it('puts back what it held as it got focus on Escape, then tells onCancel', () => {
+    const cancelled = vi.fn();
+    const changes: string[] = [];
+    const ui = renderTest(
+      createComponent(TextInput, {
+        label: 'Width',
+        defaultValue: '120',
+        onCancel: cancelled,
+        onChange: v => changes.push(v)
+      }),
+      {
+        width: 400,
+        height: 200
+      }
+    );
+    ui.fireEvent.focus(ui.getByRole('textbox'));
+    ui.fireEvent.type('4');
+    ui.frame();
+    expect(changes.at(-1)).not.toBe('120');
+    ui.fireEvent.keyDown('Escape');
+    ui.frame();
+    expect(changes.at(-1)).toBe('120');
+    expect(cancelled).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Escape to what holds it without onCancel', () => {
+    const changes: string[] = [];
+    const ui = renderTest(
+      createComponent(TextInput, {
+        label: 'Width',
+        defaultValue: '120',
+        onChange: v => changes.push(v)
+      }),
+      { width: 400, height: 200 }
+    );
+    ui.fireEvent.focus(ui.getByRole('textbox'));
+    ui.fireEvent.type('4');
+    ui.fireEvent.keyDown('Escape');
+    ui.frame();
+    expect(changes.at(-1)).not.toBe('120');
   });
 });
