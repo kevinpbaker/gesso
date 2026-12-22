@@ -198,6 +198,35 @@ describe('renderFrame', () => {
     await new Promise(resolve => setTimeout(resolve, 500));
   });
 
+  it('draws a picture that lands after the quiet limit, not the placeholder it held the frame for', async () => {
+    const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;
+    // A loaded server answers past the quiet limit. Before, the frame stopped the moment the picture landed, with the
+    // frame it asked for not run: drawn blank, and named as nothing unloaded (Mockz build_compare, 2026-12-22).
+    const late: ImageResolver = {
+      resolve: () => new Promise<UiImage>(resolve => setTimeout(() => resolve(bitmap), 150)),
+      release: () => {},
+      dispose: () => {}
+    };
+    const { made, createCanvas } = canvases();
+    const frame = await renderFrame(
+      Box({ width: 10, height: 10, modifiers: [imageSource({ resolver: late, source: 'late.png' })] }),
+      {
+        // A frame of a set height, as a device frame is: settled once, not again after it is fitted to its content.
+        width: 10,
+        height: 10,
+        settleMs: 100,
+        pictureWaitMs: 400,
+        createCanvas
+      }
+    );
+    expect(frame.unloaded).toEqual([]);
+    const drawn = made.flatMap(
+      canvas =>
+        (canvas.getContext('2d') as unknown as { drawImage: { mock: { calls: unknown[][] } } }).drawImage.mock.calls
+    );
+    expect(drawn.some(call => call[0] === bitmap)).toBe(true);
+  });
+
   it('keeps waiting while pictures still land, and stops once none has for the picture wait', async () => {
     const bitmap = { width: 10, height: 10, close() {} } as unknown as UiImage;
     // A cold server under eight compares: each picture lands in turn, 60 ms
