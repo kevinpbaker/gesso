@@ -54,37 +54,54 @@ export const DEV_AGENT_EVENTS = {
 export function connectDevAgent(app: DevAgentApp, hot: DevAgentHot, info: McpServerInfo = {}): void {
   let surface: AgentSurfaceLike | undefined;
   /**
-   * Opened on the first request, because the render worker does not
-   * exist until the app mounts, and an agent may well ask first.
+   * The app's surface, once it is mounted: its render worker does not
+   * exist before. Opened once, and kept.
    */
-  const reach = (): AgentSurfaceLike => {
-    if (surface !== undefined) {
-      return surface;
+  const reach = (): AgentSurfaceLike | undefined => {
+    if (surface === undefined) {
+      const port = app.openRenderPort(AGENT_PORT);
+      // A command marked `@confirm` is put to the person here, in the
+      // page they are looking at. A browser's own dialog: in development
+      // that is enough, and it cannot be mistaken for the application's.
+      surface = port === undefined ? undefined : remoteSurface(port, { confirm: confirmInWindow });
     }
-    const port = app.openRenderPort(AGENT_PORT);
-    if (port === undefined) {
-      return combineSurfaces([]);
-    }
-    // A command marked `@confirm` is put to the person here, in the
-    // page they are looking at. A browser's own dialog: in development
-    // that is enough, and it cannot be mistaken for the application's.
-    surface = remoteSurface(port, { confirm: confirmInWindow });
     return surface;
   };
   hot.on(DEV_AGENT_EVENTS.request, (request: DevAgentRequest) => {
     // Said at once, before the answer: a page paused in a hidden window
     // says nothing, and the server tells the agent so in moments.
     hot.send(DEV_AGENT_EVENTS.received, { id: request.id });
-    void handleMcpMessage(reach(), request.message, {
+    void handleMcpMessage(reach() ?? combineSurfaces([]), request.message, {
       name: info.name ?? (document.title || 'gesso'),
       ...info
     }).then(response => hot.send(DEV_AGENT_EVENTS.response, { id: request.id, response } satisfies DevAgentResponse));
   });
-  const announce = () => hot.send(DEV_AGENT_EVENTS.ready, { title: document.title, url: location.href });
-  announce();
+  /**
+   * Says the page is open, once its app is mounted. Before, it has no
+   * tools to list: an agent asked then kept an empty list, and the server
+   * remembered it for the next restart, so an agent started while the
+   * page loaded saw none of the app's tools. Unsaid, the server lists the
+   * tools the page last listed and says a call of one waits on a page.
+   */
+  const announce = () => {
+    if (reach() !== undefined) {
+      hot.send(DEV_AGENT_EVENTS.ready, { title: document.title, url: location.href });
+    }
+  };
+  const untilMounted = () => {
+    if (reach() === undefined) {
+      setTimeout(untilMounted, MOUNT_LOOK_MS);
+    } else {
+      announce();
+    }
+  };
+  untilMounted();
   // A restarted dev server is a new one that has never heard of this
   // page, and the page reconnects to it without reloading. Saying so
   // again on every connection is what keeps an agent from being told
   // no page is open while one plainly is.
   hot.on('vite:ws:connect', announce);
 }
+
+/** How often a page not mounted yet looks again: the mount is what an agent waits on, so soon after. */
+const MOUNT_LOOK_MS = 100;
