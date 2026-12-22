@@ -77,14 +77,17 @@ export function connectDevAgent(app: DevAgentApp, hot: DevAgentHot, info: McpSer
     }).then(response => hot.send(DEV_AGENT_EVENTS.response, { id: request.id, response } satisfies DevAgentResponse));
   });
   /**
-   * Says the page is open, once its app is mounted. Before, it has no
-   * tools to list: an agent asked then kept an empty list, and the server
-   * remembered it for the next restart, so an agent started while the
-   * page loaded saw none of the app's tools. Unsaid, the server lists the
-   * tools the page last listed and says a call of one waits on a page.
+   * Whether the app answers with its tools yet. Not before it is mounted,
+   * and not at once after: a render worker lists none until the app in it
+   * has set its surface up, which a large app takes a while to load. An
+   * agent asked then kept an empty list, and the server remembered it for
+   * the next restart, so an agent started while the page loaded saw none
+   * of the app's tools. Until it has, the page is not said to be open: the
+   * server lists the tools the page last listed, and a call waits for it.
    */
+  let ready = false;
   const announce = () => {
-    if (reach() === undefined) {
+    if (!ready) {
       return;
     }
     try {
@@ -101,15 +104,24 @@ export function connectDevAgent(app: DevAgentApp, hot: DevAgentHot, info: McpSer
   // again on every connection is what keeps an agent from being told
   // no page is open while one plainly is.
   hot.on('vite:ws:connect', announce);
-  const untilMounted = () => {
-    if (reach() === undefined) {
-      setTimeout(untilMounted, MOUNT_LOOK_MS);
-    } else {
-      announce();
+  const untilReady = () => {
+    const reached = reach();
+    const again = () => setTimeout(untilReady, READY_LOOK_MS);
+    if (reached === undefined) {
+      again();
+      return;
     }
+    void Promise.resolve(reached.tools()).then(tools => {
+      if (tools.length === 0) {
+        again();
+        return;
+      }
+      ready = true;
+      announce();
+    }, again);
   };
-  untilMounted();
+  untilReady();
 }
 
-/** How often a page not mounted yet looks again: the mount is what an agent waits on, so soon after. */
-const MOUNT_LOOK_MS = 100;
+/** How often a page whose app lists no tools yet looks again: what an agent waits on, so soon after. */
+const READY_LOOK_MS = 100;
