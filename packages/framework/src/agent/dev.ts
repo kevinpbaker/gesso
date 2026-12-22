@@ -84,10 +84,23 @@ export function connectDevAgent(app: DevAgentApp, hot: DevAgentHot, info: McpSer
    * tools the page last listed and says a call of one waits on a page.
    */
   const announce = () => {
-    if (reach() !== undefined) {
+    if (reach() === undefined) {
+      return;
+    }
+    try {
       hot.send(DEV_AGENT_EVENTS.ready, { title: document.title, url: location.href });
+    } catch {
+      // Not connected yet (a page reloaded as its dev server came back
+      // connects after it loads): said when it connects, below. Thrown,
+      // it also left the page never listening for that, so it was never
+      // said, and an agent was told no page is open for good.
     }
   };
+  // A restarted dev server is a new one that has never heard of this
+  // page, and the page reconnects to it without reloading. Saying so
+  // again on every connection is what keeps an agent from being told
+  // no page is open while one plainly is.
+  hot.on('vite:ws:connect', announce);
   const untilMounted = () => {
     if (reach() === undefined) {
       setTimeout(untilMounted, MOUNT_LOOK_MS);
@@ -96,11 +109,6 @@ export function connectDevAgent(app: DevAgentApp, hot: DevAgentHot, info: McpSer
     }
   };
   untilMounted();
-  // A restarted dev server is a new one that has never heard of this
-  // page, and the page reconnects to it without reloading. Saying so
-  // again on every connection is what keeps an agent from being told
-  // no page is open while one plainly is.
-  hot.on('vite:ws:connect', announce);
 }
 
 /** How often a page not mounted yet looks again: the mount is what an agent waits on, so soon after. */

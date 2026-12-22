@@ -69,4 +69,24 @@ describe('a page and the development agent bridge', () => {
     connectDevAgent({ openRenderPort: () => port1 }, hot);
     expect(hot.sent.map(each => each.event)).toEqual([DEV_AGENT_EVENTS.ready]);
   });
+  it('says it is open when it connects, when it loaded before its dev server could hear it', () => {
+    const { port1, port2 } = new MessageChannel();
+    ports.push(port1, port2);
+    const hot = hotConnection();
+    let connected = false;
+    // As Vite's client does: a page reloaded as its server came back sends before it connects, and is refused.
+    const send = hot.send;
+    hot.send = (event, data) => {
+      if (!connected) {
+        throw new Error('send was called before connect');
+      }
+      send(event, data);
+    };
+    expect(() => connectDevAgent({ openRenderPort: () => port1 }, hot)).not.toThrow();
+    expect(hot.sent).toEqual([]);
+
+    connected = true;
+    hot.hear('vite:ws:connect');
+    expect(hot.sent.map(each => each.event)).toEqual([DEV_AGENT_EVENTS.ready]);
+  });
 });
