@@ -1,5 +1,5 @@
 import type { UiImage } from '../properties/UiImage';
-import { isInPlaceSource, sharedFetchQueue, type FetchQueue, type QueuedFetch } from './FetchQueue';
+import { hostOf, isInPlaceSource, sharedFetchQueue, type FetchQueue, type QueuedFetch } from './FetchQueue';
 
 /**
  * Turns a source into something a renderer can draw.
@@ -170,7 +170,7 @@ export class DefaultImageResolver implements ImageResolver {
     }
     const queued = isInPlaceSource(source)
       ? null
-      : this.queue.add(signal => this.fetchBlob(source, signal), { label: source });
+      : this.queue.add(signal => this.fetchBlob(source, signal), { label: source, host: hostOf(source) });
     const entry: Entry = {
       source,
       holders: 1,
@@ -287,7 +287,9 @@ export class DefaultImageResolver implements ImageResolver {
 }
 
 async function defaultFetch(source: string, signal?: AbortSignal): Promise<Blob> {
-  const response = await fetch(source, signal === undefined ? undefined : { signal });
+  // Low, so a request of the page's own to the same server goes first
+  // when a connection frees (Chrome gives a freed one to the highest).
+  const response = await fetch(source, { priority: 'low', ...(signal === undefined ? {} : { signal }) });
   if (!response.ok) {
     throw new Error(`Fetching the image '${source}' failed with ${response.status} ${response.statusText}.`);
   }

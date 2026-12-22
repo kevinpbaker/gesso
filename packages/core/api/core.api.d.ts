@@ -3396,11 +3396,13 @@ declare const animateLayout: ((args: AnimateLayoutOptions | undefined, key?: str
 type FetchPriority = 'high' | 'normal';
 interface FetchQueueOptions {
   concurrency?: number;
+  perHost?: number;
   timeoutMs?: number;
 }
 interface FetchTaskOptions {
   priority?: FetchPriority;
   label?: string;
+  host?: string;
 }
 interface QueuedFetch<T> {
   readonly promise: Promise<T>;
@@ -3415,10 +3417,12 @@ declare class FetchTimeoutError extends Error {
 }
 declare class FetchQueue {
   readonly concurrency: number;
+  readonly perHost: number;
   readonly timeoutMs: number;
   private readonly high;
   private readonly normal;
   private running;
+  private readonly hosts;
   constructor(options?: FetchQueueOptions);
   get active(): number;
   get waiting(): number;
@@ -3426,11 +3430,13 @@ declare class FetchQueue {
   private lane;
   private cancel;
   private pump;
+  private next;
   private start;
   private finish;
 }
 declare function sharedFetchQueue(): FetchQueue;
 declare function isInPlaceSource(source: string): boolean;
+declare function hostOf(source: string): string;
 interface ImageResolver {
   resolve(source: string): Promise<UiImage>;
   peek?(source: string): UiImage | null;
@@ -5386,6 +5392,7 @@ export {
   HitTester,
   HitTestLayoutReader,
   HitTestResult,
+  hostOf,
   hoverable,
   IconCanvas,
   IconContext,
@@ -6575,6 +6582,7 @@ import {
   HitTester,
   HitTestLayoutReader,
   HitTestResult,
+  hostOf,
   hoverable,
   IconCanvas,
   IconContext,
@@ -7426,6 +7434,7 @@ export {
   HighContrastOptions,
   hitSlopsEqual,
   holdsNestedLifts,
+  hostOf,
   HOVER_BOX_STRIDE,
   hoverable,
   HoverMatrix,

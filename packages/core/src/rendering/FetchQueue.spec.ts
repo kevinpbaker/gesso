@@ -44,6 +44,25 @@ describe('FetchQueue', () => {
     expect(tasks[4]!.started()).toBe(false);
   });
 
+  it("runs no more than perHost to one host, and starts another host's fetch past them", async () => {
+    const queue = new FetchQueue({ concurrency: 8, perHost: 2 });
+    const stalled = Array.from({ length: 5 }, () => pending());
+    stalled.forEach(each => queue.add(each.task, { host: 'images.example' }));
+    const other = pending();
+    queue.add(other.task, { host: 'api.example' });
+    const anywhere = pending();
+    queue.add(anywhere.task);
+
+    expect(stalled.filter(each => each.started())).toHaveLength(2);
+    expect(other.started()).toBe(true);
+    expect(anywhere.started()).toBe(true);
+    expect(queue.active).toBe(4);
+
+    stalled[0]!.answer('done');
+    await vi.waitFor(() => expect(stalled[2]!.started()).toBe(true));
+    expect(stalled[3]!.started()).toBe(false);
+  });
+
   it('starts a high-priority fetch before the normal ones queued ahead of it', async () => {
     const queue = new FetchQueue({ concurrency: 1 });
     const order: string[] = [];

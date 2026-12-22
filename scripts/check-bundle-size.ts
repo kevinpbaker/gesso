@@ -128,7 +128,7 @@ const SHELL_BUDGET = 20_000;
  * screen first, cancelled when their node goes, and tried again when
  * they time out. A board of 2000 pictures against a stalled server had
  * opened a request for each, until Chrome refused every request of the
- * page. It took the worker to 257.9.
+ * page. With the limit of 4 to a host, it took the worker to 258.2.
  */
 const WORKER_BUDGET = 258_500;
 
@@ -164,7 +164,7 @@ const WORKER_BUDGET = 258_500;
  * Raised to 298.5 with `WORKER_BUDGET` when Mockz's round 3 landed
  * together (2026-12-22), which took it to 298.0.
  * Raised to 300 with `WORKER_BUDGET` for the bounded picture fetch queue
- * (2026-12-22), which took it to 299.5.
+ * (2026-12-22), which took it to 299.7.
  */
 const INSTALLED_WORKER_BUDGET = 300_000;
 

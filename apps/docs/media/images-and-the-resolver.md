@@ -46,6 +46,7 @@ runtime builds when you supply none:
 | Eviction closes the bitmap          | Decoded pixels are freed at once, not when garbage collection runs         |
 | A failure is not cached             | The next request tries again                                               |
 | At most 16 fetches open at once     | A screen of 2000 pictures cannot fill the page's request limit             |
+| At most 4 to one host at once       | A stalled server keeps 2 of Chrome's 6 connections free for the page       |
 | A fetch has 20 s to answer          | A server that stops answering frees its places in the queue                |
 | A picture on screen goes first      | Pictures a reader can see are fetched before the ones below the fold       |
 | A picture nobody wants is cancelled | A removed node's fetch leaves the queue, or its request is aborted         |
@@ -97,7 +98,13 @@ Chrome fails every new request of the page with
 default resolvers do not start a fetch for each source at once. They put
 each fetch in a `FetchQueue`:
 
-- At most 16 fetches are open at once. The others wait.
+- At most 16 fetches are open at once, and at most 4 to one host. The
+  others wait. Chrome opens at most 6 connections to a host over
+  HTTP/1.1, and a request that gets no answer keeps its connection. So
+  4 pictures that a stalled server does not answer leave 2 connections
+  for the other requests of the page to that server.
+- Pictures are fetched at low priority, so that when a connection is
+  free, Chrome gives it to a request of the page first.
 - A picture that a node on screen holds waits in front of the others.
   The `imageSource` modifier tells the resolver when its node comes on
   screen or goes off it, until the picture arrives.
@@ -114,7 +121,7 @@ SVG files together keep to the limit. To change the limit or the time,
 give the resolvers a queue of your own:
 
 ```ts
-const queue = new FetchQueue({ concurrency: 8, timeoutMs: 10_000 });
+const queue = new FetchQueue({ concurrency: 8, perHost: 6, timeoutMs: 10_000 });
 renderRoot(AppRoot).useMedia({
   resolver: new DefaultImageResolver({ queue }),
   vectors: new DefaultSvgResolver({ queue })

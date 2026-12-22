@@ -175,14 +175,16 @@ describe('DefaultImageResolver against a server that never answers', () => {
     return open();
   }
 
-  it('keeps no more than its concurrency open however many sources are asked for', async () => {
+  it('keeps no more than its limit open however many sources are asked for', async () => {
     const { origin, open } = await stalledServer();
     const resolver = new DefaultImageResolver({ decode: () => Promise.reject(new Error('not reached')) });
     for (let index = 0; index < 200; index++) {
       resolver.resolve(`${origin}/picture-${index}.png`).catch(() => {});
     }
     // Unbounded, this was 200 open requests and climbing with the board.
-    expect(await settle(open, 16)).toBe(16);
+    // All to one host, so the per-host limit (4) is what holds, leaving
+    // the page connections of its own to that server.
+    expect(await settle(open, 4)).toBe(4);
     resolver.dispose();
     // Disposing aborts the requests it had open.
     expect(await settle(open, 0)).toBe(0);

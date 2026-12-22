@@ -14,6 +14,11 @@ export interface FetchQueueOptions {
    */
   concurrency?: number;
   /**
+   * How many of them may go to one host at once. 4 by default: see
+   * `FetchQueue` for why. Never more than `concurrency`.
+   */
+  perHost?: number;
+  /**
    * How long one fetch may run, in milliseconds, from when it starts
    * (not from when it was queued) until it settles. Past it the fetch
    * is aborted and rejects with a `FetchTimeoutError`. 20 000 by
@@ -27,6 +32,12 @@ export interface FetchTaskOptions {
   priority?: FetchPriority;
   /** What the timeout error names: the url, usually. */
   label?: string;
+  /**
+   * The host the fetch goes to (`example.com:8080`), which `perHost`
+   * counts by. The default resolvers pass their source's. Left out, the
+   * fetch counts against no host.
+   */
+  host?: string;
 }
 
 /** A fetch in a `FetchQueue`: waiting, running or settled. */
@@ -58,11 +69,13 @@ export class FetchTimeoutError extends Error {
 }
 
 const DEFAULT_CONCURRENCY = 16;
+const DEFAULT_PER_HOST = 4;
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 interface Task {
   readonly run: (signal: AbortSignal) => Promise<unknown>;
   readonly label: string;
+  readonly host: string;
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: unknown) => void;
   priority: FetchPriority;
@@ -82,11 +95,16 @@ interface Task {
  * agent's tools, in the case that found it) failed with them. Queued,
  * a thread holds at most `concurrency` open whatever it shows.
  *
- * **Why 16.** Above Chrome's 6 connections per host over HTTP/1.1, so a
- * page that draws from a few hosts keeps each of them busy, and enough
- * for HTTP/2 to multiplex a screenful in a few round trips. Far under
+ * **Why 16.** Enough to keep a few hosts busy at once, and far under
  * any per-page cap, so the page's own requests always have room, even
  * with a queue in each of its workers.
+ *
+ * **Why 4 to a host.** Chrome opens at most 6 connections to a host over
+ * HTTP/1.1, for the page and its workers together, and a request that
+ * gets no answer keeps its connection. With 6 pictures stalled on the
+ * dev server that also answers the page's own requests, those requests
+ * (an agent's tool calls, in the case that found it) waited behind the
+ * pictures until they timed out. 4 leaves the page 2.
  *
  * **Why a time limit.** A fetch that never answers holds its place for
  * ever: 16 of them and nothing else loads. The limit frees the place
@@ -98,14 +116,19 @@ interface Task {
  */
 export class FetchQueue {
   readonly concurrency: number;
+  readonly perHost: number;
   readonly timeoutMs: number;
   private readonly high: Task[] = [];
   private readonly normal: Task[] = [];
   private running = 0;
+  /** Fetches open now, by host. */
+  private readonly hosts = new Map<string, number>();
 
   constructor(options: FetchQueueOptions = {}) {
     const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
     this.concurrency = Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : DEFAULT_CONCURRENCY;
+    const perHost = options.perHost ?? DEFAULT_PER_HOST;
+    this.perHost = Math.min(this.concurrency, perHost >= 1 ? Math.floor(perHost) : DEFAULT_PER_HOST);
     const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.timeoutMs = timeout > 0 ? timeout : Infinity;
   }
@@ -130,6 +153,7 @@ export class FetchQueue {
     const task: Task = {
       run,
       label: options.label ?? 'a resource',
+      host: options.host ?? '',
       resolve,
       reject,
       priority: options.priority ?? 'normal',
@@ -174,7 +198,7 @@ export class FetchQueue {
 
   private pump(): void {
     while (this.running < this.concurrency) {
-      const task = this.high.shift() ?? this.normal.shift();
+      const task = this.next(this.high) ?? this.next(this.normal);
       if (task === undefined) {
         return;
       }
@@ -182,9 +206,18 @@ export class FetchQueue {
     }
   }
 
+  /** Takes the first task in a lane whose host has room, if any. */
+  private next(lane: Task[]): Task | undefined {
+    const index = lane.findIndex(task => task.host === '' || (this.hosts.get(task.host) ?? 0) < this.perHost);
+    return index === -1 ? undefined : lane.splice(index, 1)[0];
+  }
+
   private start(task: Task): void {
     task.state = 'running';
     this.running++;
+    if (task.host !== '') {
+      this.hosts.set(task.host, (this.hosts.get(task.host) ?? 0) + 1);
+    }
     const controller = new AbortController();
     task.controller = controller;
     if (this.timeoutMs !== Infinity) {
@@ -218,6 +251,14 @@ export class FetchQueue {
     }
     task.controller = null;
     this.running--;
+    if (task.host !== '') {
+      const open = (this.hosts.get(task.host) ?? 1) - 1;
+      if (open > 0) {
+        this.hosts.set(task.host, open);
+      } else {
+        this.hosts.delete(task.host);
+      }
+    }
     settle();
     this.pump();
   }
@@ -243,6 +284,19 @@ export function sharedFetchQueue(): FetchQueue {
  */
 export function isInPlaceSource(source: string): boolean {
   return /^(data|blob):/i.test(source);
+}
+
+/**
+ * The host a url goes to, as `perHost` counts it: a relative url is the
+ * page's (or the worker's) own host. Empty for one that does not parse.
+ */
+export function hostOf(source: string): string {
+  try {
+    const base = (globalThis as { location?: { href?: string } }).location?.href;
+    return new URL(source, base).host;
+  } catch {
+    return '';
+  }
 }
 
 function remove(lane: Task[], task: Task): void {

@@ -22,7 +22,7 @@ export {
 export type { DecorationShape, DecorationFill, DecorationStroke, DecorationRect } from './Decorations';
 export { DefaultImageResolver } from './ImageResolver';
 export type { ImageResolver, DefaultImageResolverOptions } from './ImageResolver';
-export { FetchQueue, FetchTimeoutError, isInPlaceSource, sharedFetchQueue } from './FetchQueue';
+export { FetchQueue, FetchTimeoutError, hostOf, isInPlaceSource, sharedFetchQueue } from './FetchQueue';
 export type { FetchPriority, FetchQueueOptions, FetchTaskOptions, QueuedFetch } from './FetchQueue';
 export { parseSvg } from './svg/SvgDocument';
 export type { SvgDocument, SvgRect } from './svg/SvgDocument';

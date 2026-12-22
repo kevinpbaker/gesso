@@ -1,4 +1,4 @@
-import { isInPlaceSource, sharedFetchQueue, type FetchQueue } from '../FetchQueue';
+import { hostOf, isInPlaceSource, sharedFetchQueue, type FetchQueue } from '../FetchQueue';
 import { parseSvg, type SvgDocument } from './SvgDocument';
 
 /**
@@ -75,7 +75,7 @@ export class DefaultSvgResolver implements SvgResolver {
     }
     const text = isInPlaceSource(source)
       ? this.fetchText(source)
-      : this.queue.add(signal => this.fetchText(source, signal), { label: source }).promise;
+      : this.queue.add(signal => this.fetchText(source, signal), { label: source, host: hostOf(source) }).promise;
     const entry = text
       .then(text => {
         const document = parseSvg(text);
@@ -106,7 +106,7 @@ export class DefaultSvgResolver implements SvgResolver {
 }
 
 async function defaultFetch(source: string, signal?: AbortSignal): Promise<string> {
-  const response = await fetch(source, signal === undefined ? undefined : { signal });
+  const response = await fetch(source, { priority: 'low', ...(signal === undefined ? {} : { signal }) });
   if (!response.ok) {
     throw new Error(`Fetching the SVG '${source}' failed with ${response.status} ${response.statusText}.`);
   }
