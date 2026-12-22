@@ -1,3 +1,4 @@
+import { isInPlaceSource, sharedFetchQueue, type FetchQueue } from '../FetchQueue';
 import { parseSvg, type SvgDocument } from './SvgDocument';
 
 /**
@@ -15,8 +16,17 @@ export interface SvgResolver {
 export interface DefaultSvgResolverOptions {
   /** How many read files to keep. They are small: a tree of elements, no pixels. */
   capacity?: number;
-  /** Injectable for specs, and for an app that fetches through its own stack. */
-  fetch?: (source: string) => Promise<string>;
+  /**
+   * Injectable for specs, and for an app that fetches through its own
+   * stack. Handed the signal that aborts it when it times out; pass it
+   * on to `fetch`.
+   */
+  fetch?: (source: string, signal?: AbortSignal) => Promise<string>;
+  /**
+   * Where the fetches wait their turn (`FetchQueue`): the thread's
+   * shared queue by default, the one the default `ImageResolver` uses.
+   */
+  queue?: FetchQueue;
 }
 
 /**
@@ -46,11 +56,13 @@ export class DefaultSvgResolver implements SvgResolver {
   private readonly entries = new Map<string, Promise<SvgDocument>>();
   private readonly settled = new Map<string, SvgDocument>();
   private readonly capacity: number;
-  private readonly fetchText: (source: string) => Promise<string>;
+  private readonly fetchText: (source: string, signal?: AbortSignal) => Promise<string>;
+  private readonly queue: FetchQueue;
 
   constructor(options: DefaultSvgResolverOptions = {}) {
     this.capacity = options.capacity ?? DEFAULT_CAPACITY;
     this.fetchText = options.fetch ?? defaultFetch;
+    this.queue = options.queue ?? sharedFetchQueue();
   }
 
   resolve(source: string): Promise<SvgDocument> {
@@ -61,7 +73,10 @@ export class DefaultSvgResolver implements SvgResolver {
       this.entries.set(source, existing);
       return existing;
     }
-    const entry = this.fetchText(source)
+    const text = isInPlaceSource(source)
+      ? this.fetchText(source)
+      : this.queue.add(signal => this.fetchText(source, signal), { label: source }).promise;
+    const entry = text
       .then(text => {
         const document = parseSvg(text);
         if (this.entries.get(source) === entry) {
@@ -90,8 +105,8 @@ export class DefaultSvgResolver implements SvgResolver {
   }
 }
 
-async function defaultFetch(source: string): Promise<string> {
-  const response = await fetch(source);
+async function defaultFetch(source: string, signal?: AbortSignal): Promise<string> {
+  const response = await fetch(source, signal === undefined ? undefined : { signal });
   if (!response.ok) {
     throw new Error(`Fetching the SVG '${source}' failed with ${response.status} ${response.statusText}.`);
   }

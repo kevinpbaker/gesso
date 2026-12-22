@@ -1,4 +1,5 @@
 import type { UiImage } from '../properties/UiImage';
+import { isInPlaceSource, sharedFetchQueue, type FetchQueue, type QueuedFetch } from './FetchQueue';
 
 /**
  * Turns a source into something a renderer can draw.
@@ -42,6 +43,13 @@ export interface ImageResolver {
    * bitmaps must not close one another caller still holds.
    */
   release(source: string): void;
+  /**
+   * Says whether a holder's node is on screen, so a source someone can
+   * see is fetched before those nobody can. Counted per source: each
+   * `true` a holder sends is balanced by a `false` before its
+   * `release`. Optional; a resolver with no queue has nothing to order.
+   */
+  prioritize?(source: string, visible: boolean): void;
   /** Drops everything, for a runtime shutting down. */
   dispose(): void;
 }
@@ -53,10 +61,21 @@ export interface DefaultImageResolverOptions {
    * are never evicted, whatever this says.
    */
   capacity?: number;
-  /** Injectable for specs, and for an app that fetches through its own stack. */
-  fetch?: (source: string) => Promise<Blob>;
+  /**
+   * Injectable for specs, and for an app that fetches through its own
+   * stack. Handed the signal that aborts it when the picture times out
+   * or is no longer wanted; pass it on to `fetch`.
+   */
+  fetch?: (source: string, signal?: AbortSignal) => Promise<Blob>;
   /** Injectable for specs; the platform's `createImageBitmap` by default. */
   decode?: (blob: Blob) => Promise<UiImage>;
+  /**
+   * Where the fetches wait their turn: at most so many open, each with
+   * a time limit (`FetchQueue`). The thread's shared queue by default,
+   * which the default `SvgResolver` uses too, so a screen of pictures
+   * cannot open more requests than the queue allows.
+   */
+  queue?: FetchQueue;
 }
 
 interface Entry {
@@ -67,6 +86,10 @@ interface Entry {
   holders: number;
   /** Set once the promise settles, so eviction can close the bitmap. */
   settled: UiImage | null;
+  /** The fetch in its queue, until it settles: what a release cancels. */
+  fetch: QueuedFetch<Blob> | null;
+  /** How many holders have said their node is on screen. */
+  visible: number;
 }
 
 const DEFAULT_CAPACITY = 32;
@@ -101,20 +124,30 @@ const DEFAULT_CAPACITY = 32;
  * out, so scrolling a list back and forth does not re-fetch. Evicting
  * closes the bitmap, because an `ImageBitmap` holds decoded pixels and
  * garbage collection is not prompt about them.
+ *
+ * **Fetching.** Through a `FetchQueue`: at most 16 open at once in a
+ * thread, each given 20 s. A source on screen (`prioritize`) goes
+ * before those that are not. A source whose last holder releases it
+ * before it lands is cancelled, out of the queue or aborted, so a list
+ * scrolled past or a screen left does not keep its requests open. A
+ * timed-out fetch rejects with `FetchTimeoutError` and is not cached,
+ * so the next `resolve` tries again; `imageSource` does that itself.
  */
 export class DefaultImageResolver implements ImageResolver {
   private readonly entries = new Map<string, Entry>();
   /** Sources with no holders, least recently released first. */
   private readonly evictable: string[] = [];
   private readonly capacity: number;
-  private readonly fetchBlob: (source: string) => Promise<Blob>;
+  private readonly fetchBlob: (source: string, signal?: AbortSignal) => Promise<Blob>;
   private readonly decodeBlob: (blob: Blob) => Promise<UiImage>;
+  private readonly queue: FetchQueue;
   private disposed = false;
 
   constructor(options: DefaultImageResolverOptions = {}) {
     this.capacity = options.capacity ?? DEFAULT_CAPACITY;
     this.fetchBlob = options.fetch ?? defaultFetch;
     this.decodeBlob = options.decode ?? defaultDecode;
+    this.queue = options.queue ?? sharedFetchQueue();
   }
 
   /** Decoded or in-flight sources, for specs and the inspector. */
@@ -135,12 +168,20 @@ export class DefaultImageResolver implements ImageResolver {
       }
       return existing.bitmap;
     }
+    const queued = isInPlaceSource(source)
+      ? null
+      : this.queue.add(signal => this.fetchBlob(source, signal), { label: source });
     const entry: Entry = {
       source,
       holders: 1,
       settled: null,
-      bitmap: this.fetchBlob(source)
-        .then(blob => this.decodeBlob(blob))
+      fetch: queued,
+      visible: 0,
+      bitmap: (queued?.promise ?? this.fetchBlob(source))
+        .then(blob => {
+          entry.fetch = null;
+          return this.decodeBlob(blob);
+        })
         .then(bitmap => {
           // Released while it was in flight, and evicted since: the
           // entry is gone, so nothing will ever close this one.
@@ -152,6 +193,7 @@ export class DefaultImageResolver implements ImageResolver {
           return bitmap;
         })
         .catch((error: unknown) => {
+          entry.fetch = null;
           // A failed fetch is not cached: the next caller should try
           // again rather than inherit a rejection forever.
           if (this.entries.get(source) === entry) {
@@ -189,6 +231,15 @@ export class DefaultImageResolver implements ImageResolver {
     return existing.settled;
   }
 
+  prioritize(source: string, visible: boolean): void {
+    const entry = this.entries.get(source);
+    if (entry === undefined) {
+      return;
+    }
+    entry.visible = Math.max(0, entry.visible + (visible ? 1 : -1));
+    entry.fetch?.setPriority(entry.visible > 0 ? 'high' : 'normal');
+  }
+
   release(source: string): void {
     const entry = this.entries.get(source);
     if (entry === undefined || entry.holders === 0) {
@@ -196,6 +247,20 @@ export class DefaultImageResolver implements ImageResolver {
     }
     entry.holders--;
     if (entry.holders > 0) {
+      return;
+    }
+    if (entry.fetch !== null) {
+      // Not here yet and nobody wants it: give its place in the queue,
+      // or its open request, to a picture someone does. A microtask
+      // later, so a node rebuilt in the same frame with the same source
+      // (a morph, a keyed move) takes the fetch over instead.
+      queueMicrotask(() => {
+        if (this.entries.get(source) !== entry || entry.holders > 0 || entry.fetch === null) {
+          return;
+        }
+        this.entries.delete(source);
+        entry.fetch.cancel();
+      });
       return;
     }
     this.evictable.push(source);
@@ -213,6 +278,7 @@ export class DefaultImageResolver implements ImageResolver {
   dispose(): void {
     this.disposed = true;
     for (const entry of this.entries.values()) {
+      entry.fetch?.cancel();
       entry.settled?.close?.();
     }
     this.entries.clear();
@@ -220,8 +286,8 @@ export class DefaultImageResolver implements ImageResolver {
   }
 }
 
-async function defaultFetch(source: string): Promise<Blob> {
-  const response = await fetch(source);
+async function defaultFetch(source: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(source, signal === undefined ? undefined : { signal });
   if (!response.ok) {
     throw new Error(`Fetching the image '${source}' failed with ${response.status} ${response.statusText}.`);
   }

@@ -15,6 +15,7 @@ import {
   type UiTheme,
   DefaultImageResolver,
   DefaultSvgResolver,
+  FetchQueue,
   defineModifier,
   IconRasterizer,
   type IconCanvas,
@@ -602,6 +603,177 @@ describe('Image', () => {
     mounted.frame();
 
     expect(resolver.size).toBe(0);
+  });
+});
+
+describe('Image against a server that does not answer', () => {
+  /** A fetch per source that answers only when told to, and remembers its signal. */
+  function controlledFetch() {
+    const calls: { source: string; signal: AbortSignal | undefined; answer: () => void }[] = [];
+    const fetch = (source: string, signal?: AbortSignal): Promise<Blob> =>
+      new Promise<Blob>((done, fail) => {
+        calls.push({ source, signal, answer: () => done(new Blob()) });
+        signal?.addEventListener('abort', () => fail(signal.reason));
+      });
+    return { fetch, calls };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it('aborts the fetch of a picture whose row leaves the tree before it lands', async () => {
+    const control = controlledFetch();
+    const resolver = new DefaultImageResolver({
+      fetch: control.fetch,
+      decode: () => Promise.resolve(fakeBitmap()),
+      queue: new FetchQueue()
+    });
+    const children = new BehaviorSubject<UiChild>(
+      Box({ key: 'shown' }, createComponent(Image, { src: '/never.png', alt: 'One' }))
+    );
+    const mounted = renderTest(Column({}, children), { media: { resolver } });
+    mounted.frame();
+    expect(control.calls.map(call => call.source)).toEqual(['/never.png']);
+
+    children.next(Box({ key: 'gone' }));
+    mounted.frame();
+    await Promise.resolve();
+
+    expect(control.calls[0]!.signal!.aborted).toBe(true);
+    expect(resolver.size).toBe(0);
+  });
+
+  it('says a timed-out picture failed, and tries it again later until it lands', async () => {
+    vi.useFakeTimers();
+    const control = controlledFetch();
+    const queue = new FetchQueue({ timeoutMs: 1000 });
+    const resolver = new DefaultImageResolver({
+      fetch: control.fetch,
+      decode: () => Promise.resolve(fakeBitmap()),
+      queue
+    });
+    const states: string[] = [];
+    let node: UiNode | null = null;
+    const mounted = renderTest(
+      Column(
+        {},
+        createComponent(Image, {
+          src: '/stalled.png',
+          alt: 'Stalled',
+          ref: (n: UiNode | null) => (node = n),
+          onState: state => {
+            if (state !== 'loading') {
+              states.push(state);
+            }
+          }
+        })
+      ),
+      { media: { resolver } }
+    );
+    mounted.frame();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(node!.properties.get('srcFailed')).toBe("Fetching '/stalled.png' timed out after 1 s.; trying again in 5 s");
+    expect(states).toEqual(['failed']);
+    expect(queue.active).toBe(0);
+
+    // The first try again also gets no answer; the wait doubles.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(control.calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(node!.properties.get('srcFailed')).toMatch(/trying again in 10 s$/);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(control.calls).toHaveLength(3);
+    control.calls[2]!.answer();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(node!.properties.get('image')).toBeDefined();
+    expect(node!.properties.get('srcFailed')).toBeUndefined();
+    expect(states).toEqual(['failed', 'failed', 'loaded']);
+  });
+
+  it('does not try again a picture the server answered with an error', async () => {
+    vi.useFakeTimers();
+    let fetches = 0;
+    const resolver = new DefaultImageResolver({
+      fetch: () => {
+        fetches++;
+        return Promise.reject(new Error('404'));
+      },
+      decode: () => Promise.resolve(fakeBitmap()),
+      queue: new FetchQueue()
+    });
+    let node: UiNode | null = null;
+    const mounted = renderTest(
+      Column(
+        {},
+        createComponent(Image, { src: '/missing.png', alt: 'Missing', ref: (n: UiNode | null) => (node = n) })
+      ),
+      { media: { resolver } }
+    );
+    mounted.frame();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetches).toBe(1);
+    expect(node!.properties.get('srcFailed')).toBe('/missing.png: 404');
+  });
+
+  it('stops trying again once the picture leaves the tree', async () => {
+    vi.useFakeTimers();
+    let fetches = 0;
+    const resolver = new DefaultImageResolver({
+      fetch: () => {
+        fetches++;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      },
+      decode: () => Promise.resolve(fakeBitmap()),
+      queue: new FetchQueue()
+    });
+    const children = new BehaviorSubject<UiChild>(
+      Box({ key: 'shown' }, createComponent(Image, { src: '/down.png', alt: 'Down' }))
+    );
+    const mounted = renderTest(Column({}, children), { media: { resolver } });
+    mounted.frame();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetches).toBe(2);
+
+    children.next(Box({ key: 'gone' }));
+    mounted.frame();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetches).toBe(2);
+  });
+
+  it('fetches the pictures on screen before those below it', async () => {
+    const control = controlledFetch();
+    const queue = new FetchQueue({ concurrency: 1 });
+    // Holds the one place, so every picture waits and the order is the queue's.
+    let free = (): void => {};
+    queue.add(() => new Promise<void>(done => (free = done)));
+    const resolver = new DefaultImageResolver({
+      fetch: control.fetch,
+      decode: () => Promise.resolve(fakeBitmap()),
+      queue
+    });
+    const mounted = renderTest(
+      Column(
+        {},
+        Box({ height: 5000, flexShrink: 0 }),
+        createComponent(Image, { src: '/below-1.png', alt: 'Below', width: 40, height: 40 }),
+        createComponent(Image, { src: '/below-2.png', alt: 'Below', width: 40, height: 40 })
+      ),
+      { media: { resolver } }
+    );
+    // Asked for after the two below the fold, so last in line until
+    // the layout says which a reader can see.
+    const onScreen = renderTest(
+      Column({}, createComponent(Image, { src: '/on-screen.png', alt: 'Seen', width: 40, height: 40 })),
+      { media: { resolver } }
+    );
+    mounted.frame();
+    onScreen.frame();
+
+    free();
+    await vi.waitFor(() => expect(control.calls).toHaveLength(1));
+    expect(control.calls[0]!.source).toBe('/on-screen.png');
   });
 });
 

@@ -6,6 +6,7 @@ import type { UiColorValue } from '../properties/UiPropertyValues';
 import { resolveColorValue } from '../properties/UiThemeColor';
 import type { UiImage } from '../properties/UiImage';
 import type { ImageResolver } from '../rendering/ImageResolver';
+import { FetchTimeoutError } from '../rendering/FetchQueue';
 import { svgPaint, type SvgFit } from '../rendering/svg/SvgDraw';
 import type { UiObjectPosition } from '../properties/UiPropertyValues';
 import type { SvgDocument } from '../rendering/svg/SvgDocument';
@@ -124,7 +125,22 @@ export interface ImageSourceArgs {
    */
   readonly vectors?: SvgResolver;
   readonly onState?: (state: 'loading' | 'loaded' | 'failed', error?: unknown) => void;
+  /**
+   * Whether a picture that failed for want of an answer (it timed out,
+   * or the server could not be reached) is tried again later: after
+   * 5 s, then twice as long each time up to a minute, for as long as
+   * the node is attached. Until then the node keeps `srcFailed` and
+   * `onState` has said `failed`; each try says `loading` again. A
+   * picture the server answered with an error, or one that would not
+   * decode, is not tried again. True by default.
+   */
+  readonly retry?: boolean;
 }
+
+/** The first wait before a picture that got no answer is tried again. */
+const RETRY_FIRST_MS = 5_000;
+/** The longest wait between tries. */
+const RETRY_LONGEST_MS = 60_000;
 
 /**
  * Resolves a source to a bitmap and writes it onto the node's `image`.
@@ -165,11 +181,22 @@ export const imageSource = defineModifier<ImageSourceArgs>({
 function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly string[]): () => void {
   let live = true;
   let held: string | null = null;
+  /** Stops following the held source's box, and takes back its on-screen vote. */
+  let unwatch: (() => void) | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryWait = RETRY_FIRST_MS;
   const node = host.node;
   // Before the property writes that land it, so a picture is never told current on the frame it lands in.
   const landed = () => {
     loadingNodes.delete(node);
     loadingSources.delete(node);
+  };
+  const shown = (source: string, set: () => void) => {
+    landed();
+    set();
+    host.set('src', source);
+    host.clear('srcFailed');
+    args.onState?.('loaded');
   };
   loadingNodes.add(node);
   args.onState?.('loading');
@@ -177,13 +204,15 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
   host.clear('paint');
   host.clear('src');
   host.clear('srcFailed');
-  const failures: string[] = [];
+  let failures: string[] = [];
+  let worthRetrying = false;
   const attempt = (index: number, lastError: unknown): void => {
     if (!live) {
       return;
     }
     if (index > 0 && sources[index - 1] !== undefined) {
       failures.push(failureOf(sources[index - 1]!, lastError));
+      worthRetrying ||= noAnswer(lastError);
     }
     const source = sources[index];
     if (source !== undefined) {
@@ -191,10 +220,27 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
     }
     if (source === undefined) {
       landed();
+      const retrying = worthRetrying && args.retry !== false && sources.length > 0;
       if (failures.length > 0) {
-        host.set('srcFailed', failures.join('; '));
+        const next = retrying ? `; trying again in ${Math.round(retryWait / 1000)} s` : '';
+        host.set('srcFailed', failures.join('; ') + next);
       }
       args.onState?.('failed', lastError ?? new Error('No image source was given.'));
+      if (retrying) {
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (!live) {
+            return;
+          }
+          retryWait = Math.min(retryWait * 2, RETRY_LONGEST_MS);
+          failures = [];
+          worthRetrying = false;
+          loadingNodes.add(node);
+          args.onState?.('loading');
+          // `srcFailed` stays until a try lands: the picture is still not there.
+          attempt(0, undefined);
+        }, retryWait);
+      }
       return;
     }
     if (args.vectors !== undefined && isSvgSource(source)) {
@@ -216,23 +262,26 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
     // blank tile where the same picture stood a frame ago.
     const ready = args.resolver.peek?.(source) ?? null;
     if (ready !== null) {
-      landed();
-      host.set('image', ready);
-      host.set('src', source);
-      args.onState?.('loaded');
+      shown(source, () => host.set('image', ready));
       return;
     }
-    counted(args.resolver.resolve(source))
+    const loading = counted(args.resolver.resolve(source));
+    unwatch = watchOnScreen(host, args.resolver, source);
+    loading
       .then((bitmap: UiImage) => {
         if (!live) {
           return;
         }
-        landed();
-        host.set('image', bitmap);
-        host.set('src', source);
-        args.onState?.('loaded');
+        unwatch?.();
+        unwatch = null;
+        shown(source, () => host.set('image', bitmap));
       })
       .catch((error: unknown) => {
+        if (!live) {
+          return;
+        }
+        unwatch?.();
+        unwatch = null;
         if (held === source) {
           held = null;
         }
@@ -243,11 +292,69 @@ function load(host: UiModifierHost, args: ImageSourceArgs, sources: readonly str
   return () => {
     live = false;
     landed();
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    unwatch?.();
+    unwatch = null;
     if (held !== null) {
       args.resolver.release(held);
       held = null;
     }
   };
+}
+
+/**
+ * Tells the resolver whether the node is on screen while its picture is
+ * on its way, so what a reader can see is fetched first. Only while it
+ * is on its way: every layout listener is a box read on every frame of
+ * a scroll, and a screen of pictures that have landed needs none.
+ *
+ * No measurement yet (before the first layout, or a headless graph) and
+ * a box laid out to nothing say neither: the picture keeps the place it
+ * was queued in. Returns what stops it and takes the vote back.
+ */
+function watchOnScreen(host: UiModifierHost, resolver: ImageResolver, source: string): (() => void) | null {
+  if (resolver.prioritize === undefined) {
+    return null;
+  }
+  let visible = false;
+  const check = (): void => {
+    const box = host.layoutBox();
+    const viewport = host.viewportBox();
+    if (box === null || viewport === null || box.width <= 0 || box.height <= 0) {
+      return;
+    }
+    const now =
+      box.x < viewport.x + viewport.width &&
+      box.x + box.width > viewport.x &&
+      box.y < viewport.y + viewport.height &&
+      box.y + box.height > viewport.y;
+    if (now !== visible) {
+      visible = now;
+      resolver.prioritize?.(source, now);
+    }
+  };
+  const stop = host.onLayout(check);
+  check();
+  return () => {
+    stop();
+    if (visible) {
+      visible = false;
+      resolver.prioritize?.(source, false);
+    }
+  };
+}
+
+/**
+ * Whether a load failed for want of an answer, which a later try may
+ * get: it timed out, or the request never reached a server (`fetch`
+ * rejects with a `TypeError` for that). Not a 404, nor a file that
+ * would not decode: trying those again gets the same answer.
+ */
+function noAnswer(error: unknown): boolean {
+  return error instanceof FetchTimeoutError || error instanceof TypeError;
 }
 
 /** SVG sources already warned about, so a file shown in every row says what it lacks once. */
@@ -274,6 +381,7 @@ function drawVector(
     const position = host.node.getProperty('objectPosition') as UiObjectPosition | undefined;
     host.set('paint', svgPaint(document, position === undefined ? { fit } : { fit, position }));
     host.set('src', source);
+    host.clear('srcFailed');
     if (document.unsupported.length > 0 && !warnedSvg.has(source)) {
       warnedSvg.add(source);
       console.warn(

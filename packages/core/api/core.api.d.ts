@@ -3393,16 +3393,56 @@ interface AnimateLayoutOptions {
 declare const animateLayout: ((args: AnimateLayoutOptions | undefined, key?: string | number) => UiModifier<AnimateLayoutOptions | undefined>) & {
   readonly kind: UiModifierKind<AnimateLayoutOptions | undefined>;
 };
+type FetchPriority = 'high' | 'normal';
+interface FetchQueueOptions {
+  concurrency?: number;
+  timeoutMs?: number;
+}
+interface FetchTaskOptions {
+  priority?: FetchPriority;
+  label?: string;
+}
+interface QueuedFetch<T> {
+  readonly promise: Promise<T>;
+  cancel(): void;
+  setPriority(priority: FetchPriority): void;
+}
+declare class FetchTimeoutError extends Error {
+  readonly label: string;
+  readonly timeoutMs: number;
+  readonly name = "FetchTimeoutError";
+  constructor(label: string, timeoutMs: number);
+}
+declare class FetchQueue {
+  readonly concurrency: number;
+  readonly timeoutMs: number;
+  private readonly high;
+  private readonly normal;
+  private running;
+  constructor(options?: FetchQueueOptions);
+  get active(): number;
+  get waiting(): number;
+  add<T>(run: (signal: AbortSignal) => Promise<T>, options?: FetchTaskOptions): QueuedFetch<T>;
+  private lane;
+  private cancel;
+  private pump;
+  private start;
+  private finish;
+}
+declare function sharedFetchQueue(): FetchQueue;
+declare function isInPlaceSource(source: string): boolean;
 interface ImageResolver {
   resolve(source: string): Promise<UiImage>;
   peek?(source: string): UiImage | null;
   release(source: string): void;
+  prioritize?(source: string, visible: boolean): void;
   dispose(): void;
 }
 interface DefaultImageResolverOptions {
   capacity?: number;
-  fetch?: (source: string) => Promise<Blob>;
+  fetch?: (source: string, signal?: AbortSignal) => Promise<Blob>;
   decode?: (blob: Blob) => Promise<UiImage>;
+  queue?: FetchQueue;
 }
 declare class DefaultImageResolver implements ImageResolver {
   private readonly entries;
@@ -3410,11 +3450,13 @@ declare class DefaultImageResolver implements ImageResolver {
   private readonly capacity;
   private readonly fetchBlob;
   private readonly decodeBlob;
+  private readonly queue;
   private disposed;
   constructor(options?: DefaultImageResolverOptions);
   get size(): number;
   resolve(source: string): Promise<UiImage>;
   peek(source: string): UiImage | null;
+  prioritize(source: string, visible: boolean): void;
   release(source: string): void;
   dispose(): void;
 }
@@ -3465,7 +3507,8 @@ interface SvgResolver {
 }
 interface DefaultSvgResolverOptions {
   capacity?: number;
-  fetch?: (source: string) => Promise<string>;
+  fetch?: (source: string, signal?: AbortSignal) => Promise<string>;
+  queue?: FetchQueue;
 }
 declare function isSvgSource(source: string): boolean;
 declare class DefaultSvgResolver implements SvgResolver {
@@ -3473,6 +3516,7 @@ declare class DefaultSvgResolver implements SvgResolver {
   private readonly settled;
   private readonly capacity;
   private readonly fetchText;
+  private readonly queue;
   constructor(options?: DefaultSvgResolverOptions);
   resolve(source: string): Promise<SvgDocument>;
   peek(source: string): SvgDocument | null;
@@ -3535,6 +3579,7 @@ interface ImageSourceArgs {
   readonly source: Reactive<ImageSources>;
   readonly vectors?: SvgResolver;
   readonly onState?: (state: 'loading' | 'loaded' | 'failed', error?: unknown) => void;
+  readonly retry?: boolean;
 }
 declare const imageSource: ((args: ImageSourceArgs, key?: string | number) => UiModifier<ImageSourceArgs>) & {
   readonly kind: UiModifierKind<ImageSourceArgs>;
@@ -5288,6 +5333,11 @@ export {
   EnvironmentProps,
   EXTERNAL_FILES,
   fade,
+  FetchPriority,
+  FetchQueue,
+  FetchQueueOptions,
+  FetchTaskOptions,
+  FetchTimeoutError,
   fillTextRects,
   FindHost,
   FindMatch,
@@ -5371,6 +5421,7 @@ export {
   isEditableNode,
   isImeKey,
   isImplicitNode,
+  isInPlaceSource,
   isLayoutProtocol,
   isMotionKeyframes,
   isMotionRest,
@@ -5561,6 +5612,7 @@ export {
   provideEnvironment,
   publishInset,
   PublishInsetArgs,
+  QueuedFetch,
   raiseContrast,
   rangeSource,
   RangeSourceOptions,
@@ -5653,6 +5705,7 @@ export {
   SharedClaim,
   sharedElement,
   SharedElementArgs,
+  sharedFetchQueue,
   SheetHeaderRenderer,
   SheetRange,
   SheetRowRenderer,
@@ -6469,6 +6522,11 @@ import {
   EnvironmentProps,
   EXTERNAL_FILES,
   fade,
+  FetchPriority,
+  FetchQueue,
+  FetchQueueOptions,
+  FetchTaskOptions,
+  FetchTimeoutError,
   fillTextRects,
   FindHost,
   FindMatch,
@@ -6552,6 +6610,7 @@ import {
   isEditableNode,
   isImeKey,
   isImplicitNode,
+  isInPlaceSource,
   isLayoutProtocol,
   isMotionKeyframes,
   isMotionRest,
@@ -6742,6 +6801,7 @@ import {
   provideEnvironment,
   publishInset,
   PublishInsetArgs,
+  QueuedFetch,
   raiseContrast,
   rangeSource,
   RangeSourceOptions,
@@ -6834,6 +6894,7 @@ import {
   SharedClaim,
   sharedElement,
   SharedElementArgs,
+  sharedFetchQueue,
   SheetHeaderRenderer,
   SheetRange,
   SheetRowRenderer,
@@ -7327,6 +7388,8 @@ export {
   EnvironmentNotifier,
   EXTERNAL_FILES,
   fade,
+  FetchQueue,
+  FetchTimeoutError,
   fillTextRects,
   findEnvironmentKey,
   findMatchesIn,
@@ -7394,6 +7457,7 @@ export {
   isFrLength,
   isImeKey,
   isImplicitNode,
+  isInPlaceSource,
   isLayoutProtocol,
   isMinMaxTrack,
   isMotionKeyframes,
@@ -7641,6 +7705,7 @@ export {
   shadowsOf,
   shapesEqual,
   sharedElement,
+  sharedFetchQueue,
   sheetSource,
   shortcut,
   shortcutKeyCaps,
@@ -7779,6 +7844,9 @@ export {
   type EditingState,
   type EditUnit,
   type EnvironmentProps,
+  type FetchPriority,
+  type FetchQueueOptions,
+  type FetchTaskOptions,
   type FindHost,
   type FindMatch,
   type FindOptions,
@@ -7914,6 +7982,7 @@ export {
   type PrimitiveCommand,
   type PropsOf,
   type PublishInsetArgs,
+  type QueuedFetch,
   type RangeResponse,
   type RangeSourceOptions,
   type Reactive,

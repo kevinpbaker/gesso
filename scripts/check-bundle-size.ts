@@ -122,8 +122,15 @@ const SHELL_BUDGET = 20_000;
  * its edges, an anchored node's align offset, no white space drawn
  * between a container's children, and a text node's drawn lines for
  * inspection, which took it to 256.4.
+ *
+ * Raised to 258.5 when pictures came to be fetched through a bounded
+ * queue (2026-12-22): at most 16 open at once, 20 s each, the ones on
+ * screen first, cancelled when their node goes, and tried again when
+ * they time out. A board of 2000 pictures against a stalled server had
+ * opened a request for each, until Chrome refused every request of the
+ * page. It took the worker to 257.9.
  */
-const WORKER_BUDGET = 257_000;
+const WORKER_BUDGET = 258_500;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
@@ -156,8 +163,10 @@ const WORKER_BUDGET = 257_000;
  * to 297.01.
  * Raised to 298.5 with `WORKER_BUDGET` when Mockz's round 3 landed
  * together (2026-12-22), which took it to 298.0.
+ * Raised to 300 with `WORKER_BUDGET` for the bounded picture fetch queue
+ * (2026-12-22), which took it to 299.5.
  */
-const INSTALLED_WORKER_BUDGET = 298_500;
+const INSTALLED_WORKER_BUDGET = 300_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

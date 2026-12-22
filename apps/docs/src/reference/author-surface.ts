@@ -801,6 +801,20 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/media/images-and-the-resolver'
   },
   {
+    name: 'FetchQueue',
+    package: 'core',
+    group: 'Media',
+    what: 'Fetches at most so many at once, each with a time limit: what the default resolvers fetch through.',
+    page: '/media/images-and-the-resolver'
+  },
+  {
+    name: 'FetchTimeoutError',
+    package: 'core',
+    group: 'Media',
+    what: "The rejection of a fetch that ran past its queue's time limit.",
+    page: '/media/images-and-the-resolver'
+  },
+  {
     name: 'UiVideoSurface',
     package: 'core',
     group: 'Media',

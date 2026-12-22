@@ -4,7 +4,7 @@ description: "The names an application imports from Gesso, grouped by what they 
 
 # API index
 
-Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 175 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
+Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 177 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
 
 ## Starting an app
 
@@ -194,6 +194,8 @@ Images, video and icons, and the resolvers that load, decode and rasterize them 
 | [`UiImage`](/components/image) | type | `gesso-core` | What the `image` property holds: a decoded `ImageBitmap`. |
 | [`ImageResolver`](/media/images-and-the-resolver) | interface | `gesso-core` | The contract an application implements to turn a source into a bitmap. |
 | [`DefaultImageResolver`](/media/images-and-the-resolver) | class | `gesso-core` | The resolver that ships: fetch, decode, cache, and share in-flight requests. |
+| [`FetchQueue`](/media/images-and-the-resolver) | class | `gesso-core` | Fetches at most so many at once, each with a time limit: what the default resolvers fetch through. |
+| [`FetchTimeoutError`](/media/images-and-the-resolver) | class | `gesso-core` | The rejection of a fetch that ran past its queue's time limit. |
 | [`UiVideoSurface`](/media/video) | interface | `gesso-core` | A frame source the painter draws: its identity stays the same while `frame` changes and `version` counts frames. |
 | [`VideoPlayback`](/media/video) | interface | `gesso-core` | An opened video, as a resolver returns it: its surface, size, duration, frame duration and position. |
 | [`VideoResolver`](/media/video) | interface | `gesso-core` | The contract for opening a video source and driving it. |
