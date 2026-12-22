@@ -91,18 +91,45 @@ export function nextMediaLoad(): Promise<void> {
   return new Promise(resolve => landWaiters.push(resolve));
 }
 
+/** One load settled, either way: counted out, and who waits for one woken. */
+function settle(): void {
+  inFlight--;
+  settled++;
+  const waiters = landWaiters;
+  landWaiters = [];
+  waiters.forEach(wake => wake());
+}
+
 /** Counts a load from its start until it settles, either way. */
 function counted<T>(loading: Promise<T>): Promise<T> {
   inFlight++;
-  const done = () => {
-    inFlight--;
-    settled++;
-    const waiters = landWaiters;
-    landWaiters = [];
-    waiters.forEach(wake => wake());
-  };
-  loading.then(done, done);
+  loading.then(settle, settle);
   return loading;
+}
+
+/**
+ * Counts a load that is not a picture's, a video's first frame
+ * (video.ts), as on its way for `node`, from `source`, until the
+ * function it returns is called: as a picture is, what a caller that
+ * judges a tree finished by its quiet (\`renderFrame\`) waits for, and
+ * names if it gives up. Called twice, it counts out once.
+ */
+export function trackMediaLoad(node: UiNode, source: string): () => void {
+  inFlight++;
+  loadingNodes.add(node);
+  loadingSources.set(node, source);
+  let open = true;
+  return () => {
+    if (!open) {
+      return;
+    }
+    open = false;
+    if (loadingSources.get(node) === source) {
+      loadingNodes.delete(node);
+      loadingSources.delete(node);
+    }
+    settle();
+  };
 }
 
 /** One url, or several to try in order until one resolves. */
