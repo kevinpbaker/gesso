@@ -8,8 +8,12 @@ import type { UiColorValue, UiTextSpan } from 'gesso-core';
  * a run of characters (best at the start of the label, then at the
  * start of a word) or else as a subsequence, `tgt` in "Toggle
  * terminal", which scores higher the more of it is contiguous and lands
- * on word starts. Case and accents don't count, and a shorter label
- * wins a tie.
+ * on word starts. In the other texts a subsequence counts only as
+ * initials, `sm` in "Steps method": they are longer than a label and
+ * hold many letters, so a loose one is found in most of them, and
+ * Calcwright's `pdf` listed every command under "Format → Steps method"
+ * for the p, d and f in it. Case and accents don't count, and a shorter
+ * label wins a tie.
  */
 
 /** Where a query matched, and how well: higher is better. */
@@ -41,7 +45,7 @@ export function fuzzyMatch(label: string, others: readonly string[], query: stri
       for (const at of found.positions) positions.add(at);
       continue;
     }
-    const other = findWord(word, elsewhere);
+    const other = findWord(word, elsewhere, false);
     if (other === null) {
       return null;
     }
@@ -76,7 +80,8 @@ interface Found {
   readonly positions: readonly number[];
 }
 
-function findWord(word: string, text: string): Found | null {
+/** `loose`: a subsequence anywhere, as in a label; otherwise only one on word starts, initials. */
+function findWord(word: string, text: string, loose = true): Found | null {
   const at = text.indexOf(word);
   if (at !== -1) {
     const run = Array.from({ length: word.length }, (_, offset) => at + offset);
@@ -85,6 +90,9 @@ function findWord(word: string, text: string): Found | null {
       score: (isStart(text, at) ? 80 : 50) + word.length * 3 - Math.min(at, 20) * 0.5,
       positions: run
     };
+  }
+  if (!loose) {
+    return initials(word, text);
   }
   // A subsequence, tried from each place its first letter is (up to a
   // few), keeping the best: `tt` in "toggle terminal" lands on both t's
@@ -114,6 +122,18 @@ function subsequence(word: string, text: string, from: number): Found | null {
     position = found + 1;
   }
   return { score: score - Math.min(from, 20) * 0.2, positions };
+}
+
+/** `word` as the first letters of words of `text`, in order (`sm` in "steps method"), scored as a subsequence on them. */
+function initials(word: string, text: string): Found | null {
+  const positions: number[] = [];
+  let at = 0;
+  for (const char of word) {
+    while (at < text.length && !(text[at] === char && isStart(text, at))) at++;
+    if (at === text.length) return null;
+    positions.push(at++);
+  }
+  return { score: word.length * 8 - Math.min(positions[0]!, 20) * 0.2, positions };
 }
 
 function isStart(text: string, at: number): boolean {
