@@ -79,13 +79,14 @@ let landingSentAt = -Infinity;
  * runner with none, the first frame alone can take a second (\`PUSH_MS\`), and a timer from the click ran before the
  * frame that draws the landings: the turned lifts landed on the page without them, up to 48 levels from the frame
  * the worker then drew. Held busy before then, the worker is not what this probe means to test; one that never sends
- * them is still held busy a second later, and the check sees the lifts land wrong.
+ * them is still held busy once the push is over (\`PUSH_MS\`), and the check sees the lifts land wrong. A second was too
+ * short: CI's first frame of a push has taken 1.5 s, and the cap ran out before the frame that draws the landings.
  */
 function stallAfterPush(): void {
   const clicked = performance.now();
   const wait = (): void => {
     const now = performance.now();
-    if (landingSentAt > clicked || now - clicked > STALL_AFTER_MS + 1000) {
+    if (landingSentAt > clicked || now - clicked > PUSH_MS) {
       stall();
     } else {
       setTimeout(wait, 10);
