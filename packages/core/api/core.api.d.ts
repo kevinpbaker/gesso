@@ -3974,6 +3974,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private restDue;
   private tileMode;
   private tileInk;
+  private tileOutTarget;
   private tileTarget;
   private tilePartTarget;
   private tileGeometry;
@@ -4100,6 +4101,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private dropTiles;
   private dropTileMap;
   private drawTile;
+  private tileOut;
   private tileCanvas;
   private tilePartCanvas;
   private cutOutLayer;
