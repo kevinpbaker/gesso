@@ -106,6 +106,8 @@ interface SystemColorSchemeOptions {
   };
 }
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
+declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
+declare function webview2Arguments(base?: string): string;
 type DesktopServe = (options: {
   hostname: string;
   port: number;
@@ -262,7 +264,7 @@ type MenuItem = {
   accelerator?: string;
   submenu?: MenuItem[];
 };
-declare function standardMenu(appName: string, extra?: readonly MenuItem[]): MenuItem[];
+declare function standardMenu(appName: string, extra?: readonly MenuItem[], platform?: string): MenuItem[];
 export {
   aroundStandardMenu,
   askForAttention,
@@ -280,6 +282,7 @@ export {
   electrobunNative,
   keepRunningWhenCovered,
   keepUpToDate,
+  keepWebView2Running,
   macSignedBySameTeam,
   MenuItem,
   messageBoxConfirm,
@@ -309,6 +312,7 @@ export {
   type SystemColorSchemeOptions,
   type UpdateKeeper,
   type UpdateOutcome,
+  webview2Arguments,
   windowsChannel,
   withWindowRoute
 };

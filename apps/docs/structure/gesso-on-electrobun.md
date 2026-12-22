@@ -134,6 +134,21 @@ window.webview.on('dom-ready', () => {
 
 A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [menus](/structure/desktop-platform#menus).
 
+### What Windows adds
+
+WebView2, which is Chromium, slows a hidden page's timers to one a second, stops its frames, and counts a window another window covers as hidden. `keepWebView2Running` sets `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to Electrobun's own arguments with Chromium's switches for a hidden page added (the variable replaces the arguments Electrobun gives, so it carries them). Call it before the first window is made, given `bun:ffi`; it does nothing on macOS and Linux, and leaves a value the person set:
+
+```ts
+import * as ffi from 'bun:ffi';
+import { keepWebView2Running } from 'gesso-electrobun/desktop';
+
+const why = keepWebView2Running(ffi);
+if (why !== null) console.warn(why);
+// then: new BrowserWindow(...)
+```
+
+It has not been run on a Windows computer yet.
+
 ## What has not been checked
 
 - **No release has been signed, notarized or updated yet.** The pipeline follows Electrobun's documentation; the first tagged release is its test.
