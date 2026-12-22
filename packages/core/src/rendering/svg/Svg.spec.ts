@@ -165,6 +165,24 @@ describe('drawing it', () => {
     ]);
   });
 
+  it("places the drawing where position says, in the room its fit leaves, as an <img>'s object-position does", () => {
+    const wide = '<svg viewBox="0 0 20 10"><rect width="20" height="10"/></svg>';
+    // Contained in a 40x40 box it is 40x20: 20 of room below, top 0, bottom 20.
+    expect(only(draw(wide, { width: 40, height: 40 }, { position: { x: 0.5, y: 0 } }), 'translate')[0]).toEqual({
+      op: 'translate',
+      x: 0,
+      y: 0
+    });
+    expect(only(draw(wide, { width: 40, height: 40 }, { position: { x: 0.5, y: 1 } }), 'translate')[0]).toEqual({
+      op: 'translate',
+      x: 0,
+      y: 20
+    });
+    // A paint per place, so a node moved to another place is drawn again.
+    const document = parseSvg(wide);
+    expect(svgPaint(document, { position: { x: 1, y: 0.5 } })).not.toBe(svgPaint(document, {}));
+  });
+
   it('fits its own width and height into the box, then the viewBox into that, as an <img> of it does', () => {
     // HighGuide's flame: a 44 square whose viewBox is a narrow strip of it, with the stroke past the strip's sides.
     // A browser fits the square into the box, so the strip is drawn whole and the stroke past it shows.

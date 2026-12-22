@@ -4231,6 +4231,7 @@ declare class LayoutInspector {
 type SvgFit = 'contain' | 'cover' | 'fill' | 'none' | 'scale-down';
 interface SvgDrawOptions {
   readonly fit?: SvgFit;
+  readonly position?: UiObjectPosition;
   readonly color?: UiColorValue;
 }
 declare function drawSvg(document: SvgDocument, surface: PaintSurface, box: Pick<PaintBox, 'width' | 'height'>, options?: SvgDrawOptions): void;
