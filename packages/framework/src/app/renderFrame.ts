@@ -391,10 +391,18 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
         }
         return Math.min(pictureMost, lastLanding + pictureWait);
       };
-      // A picture on its way holds the frame past the quiet limit, to its own.
+      // A picture on its way holds the frame past the quiet limit, to its own. Once the pictures that held it have
+      // landed, what they set going (the frame each asks for, a placeholder giving way) gets a quiet limit of its
+      // own from the last landing. Before, the limit was then long past: the loop stopped the moment they landed,
+      // their frame not run, and drew them as placeholders, none named (Mockz build_compare under load, 2026-12-22).
+      let held = false;
       const deadlineNow = () => {
         const pictures = pictureDeadline();
-        return Date.now() >= quietDeadline && ownLoading().length > 0 ? pictures : quietDeadline;
+        if (Date.now() >= quietDeadline && ownLoading().length > 0) {
+          held = true;
+          return pictures;
+        }
+        return held ? Math.max(quietDeadline, lastLanding + settleMs) : quietDeadline;
       };
       let quiet = 0;
       while (quiet < 3 && Date.now() < deadlineNow()) {
