@@ -4,7 +4,7 @@ description: "Every property in the core registry: what it defaults to, whether 
 
 # Properties
 
-Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 201 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
+Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 202 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
 
 Every element accepts every property, because a property is a slot on a node rather than something an element declares. A property that nothing sets costs nothing: it is not stored, and it resolves to its default.
 
@@ -280,6 +280,7 @@ Bitmaps and video frames, both resolved on the shell thread and drawn inside the
 | `src` | `unset` | no | None | The URL an `Image` loaded its picture from, for tools that read the tree; nothing draws it. |
 | `srcFailed` | `unset` | no | None | Each URL an `Image` tried and what it failed with, when none loaded. For tools; nothing draws it. |
 | `objectFit` | `unset` | no | Paint | How that bitmap or surface fills the box: `fill`, `cover`, `contain`, `none`. |
+| `objectPosition` | `unset` | no | Paint | Where the picture sits in the room `objectFit` leaves or cuts off, as CSS `object-position`: `{ x, y }`, each 0 at the start, 0.5 in the middle, 1 at the end. |
 
 ## Virtualization
 

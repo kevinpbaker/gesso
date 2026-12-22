@@ -595,6 +595,10 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   image: { group: 'Media', note: 'A decoded bitmap drawn inside the box, clipped by `borderRadius`.' },
   video: { group: 'Media', note: 'A video surface drawn where an image would be, under the same fit and clip.' },
   objectFit: { group: 'Media', note: 'How that bitmap or surface fills the box: `fill`, `cover`, `contain`, `none`.' },
+  objectPosition: {
+    group: 'Media',
+    note: 'Where the picture sits in the room `objectFit` leaves or cuts off, as CSS `object-position`: `{ x, y }`, each 0 at the start, 0.5 in the middle, 1 at the end.'
+  },
   src: {
     group: 'Media',
     note: 'The URL an `Image` loaded its picture from, for tools that read the tree; nothing draws it.'
