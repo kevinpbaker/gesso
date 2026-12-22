@@ -93,6 +93,14 @@ export interface TextInputProps extends ControlLayoutProps {
    */
   onBlur?: () => void;
   /**
+   * Escape in the field: what was typed since it got focus is put back
+   * (`onChange` hears the value it had), then this is called. A field
+   * taken as it is left uses it to write nothing, as a design tool's
+   * number fields drop what was typed on Escape. Without it Escape is
+   * left to what holds the field.
+   */
+  onCancel?: () => void;
+  /**
    * The label is the field's name and is not drawn above it: for a
    * search field whose placeholder and place already say what it is.
    * It is still what a screen reader announces, as `Select`'s is.
@@ -134,6 +142,14 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
   });
 
   const submit = keymap({ Enter: () => inputs.onSubmit.value?.() });
+  // What the field held as it got focus, for Escape to put back.
+  let atFocus = value.current();
+  const cancel = keymap({
+    Escape: () => {
+      if (value.current() !== atFocus) value.change(atFocus);
+      inputs.onCancel.value?.();
+    }
+  });
   // One `field` radius serves this, the number field and a select's
   // trigger, so a theme that squares off its inputs squares all three.
   const tokens = themeTokenCell(controlTokens);
@@ -143,7 +159,14 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
     mapped(label, text =>
       text.length === 0 || labelHidden
         ? []
-        : [Text({ text, color: foregroundToken(disabled), textStyle: 'bodySmall', selectable: false })]
+        : [
+            Text({
+              text,
+              color: foregroundToken(disabled),
+              textStyle: 'bodySmall',
+              selectable: false
+            })
+          ]
     ),
     EditableText({
       ref: focus.ref,
@@ -174,6 +197,9 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
       description: controlDescription(error, description),
       states: states(invalid, required, readOnly),
       onInput: (event: UiTextChangeEvent) => value.change(event.value),
+      onFocus: () => {
+        atFocus = value.current();
+      },
       onBlur: () => inputs.onBlur.value?.(),
       // Enter belongs to the app in a single-line field; in a
       // multiline one it belongs to the text, and the app has it only
@@ -182,7 +208,8 @@ function textField(inputs: Inputs<TextInputProps>, ctx: ComponentContext, forceM
       // A multiline field with no `onSubmit` leaves Command- and
       // Control-Enter to what holds it, which may submit it itself.
       onKeyDown: (event: UiKeyboardEvent) => {
-        if (!lines.value || secret.value) submit(event);
+        if (event.key === 'Escape' && inputs.onCancel.value !== undefined) cancel(event);
+        else if (!lines.value || secret.value) submit(event);
         else if ((event.modifiers.meta || event.modifiers.ctrl) && inputs.onSubmit.value !== undefined) submit(event);
       }
     }),
