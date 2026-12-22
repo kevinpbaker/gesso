@@ -352,7 +352,12 @@ function isObservableValue(value: unknown): value is Observable<unknown> {
 
 /**
  * Nested arrays are flattened and `null`, `undefined` and booleans are
- * dropped, so `{cond && <text/>}` and `{items.map(…)}` both work.
+ * dropped, so `{cond && <text/>}` and `{items.map(…)}` both work. So is
+ * a string of white space only: JSX keeps the space between two things
+ * on one line (`<x /> {…}`, a comment after an element) as a child, and
+ * CSS draws no white space between a flex container's items, so neither
+ * does a container here. Any other string is an error: words go in a
+ * <text>.
  */
 function flattenChildren(children: JsxChildren, out: UiChild[] = []): UiChild[] {
   if (children === null || children === undefined || typeof children === 'boolean') {
@@ -362,6 +367,9 @@ function flattenChildren(children: JsxChildren, out: UiChild[] = []): UiChild[] 
     for (const child of children as readonly JsxChildren[]) {
       flattenChildren(child, out);
     }
+    return out;
+  }
+  if (typeof children === 'string' && children.trim() === '') {
     return out;
   }
   if (typeof children === 'string' || typeof children === 'number') {

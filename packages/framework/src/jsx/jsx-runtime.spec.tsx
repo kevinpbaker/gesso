@@ -170,6 +170,17 @@ describe('jsx runtime', () => {
     expect(() => <row>{'loose' as unknown as UiChild}</row>).toThrow(/bare string child/);
   });
 
+  it("draws no white space between a container's children, as CSS draws none between flex items", () => {
+    // prettier-ignore
+    const element = (
+      <column>
+        <text>one</text> {/* a note after a space */}
+        <text>two</text>{' '}
+      </column>
+    );
+    expect(((element as UiElement).children as UiElement[]).map(child => child.props.text)).toEqual(['one', 'two']);
+  });
+
   it('has no fragments', () => {
     expect(() => Fragment({})).toThrow(/fragments are not supported/);
   });
