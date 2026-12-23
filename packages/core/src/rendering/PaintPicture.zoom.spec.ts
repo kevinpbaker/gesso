@@ -156,6 +156,24 @@ describe('painted pictures under a zoom', () => {
     expect(renderer.nextRepaint()).toBeUndefined();
   });
 
+  it('makes a picture sharp on every frame of a moving zoom where each frame is a still, however little time went by', () => {
+    const surface = new CanvasSurface(new FakeCanvasHost(context));
+    surface.setLogicalSize(400, 300, 2);
+    renderer = new Canvas2DRenderer({ surface, textCache: false, scrollLayers: false, stillFrames: true });
+    frame(0);
+    for (const [scale, width] of [
+      [1.5, 360],
+      [2, 480],
+      [2.5, 600]
+    ] as const) {
+      zoom(scale);
+      frame(scale);
+      expect(lastBitmap().width).toBe(width);
+      expect(callsOf(context, 'drawImage')[0]!.args.slice(1)).toEqual([0, 0, width, width / 5]);
+      expect(paintPictures.nextRepaint).toBeUndefined();
+    }
+  });
+
   it('makes a picture that changes during a zoom at the scale it lands at, without waiting', () => {
     frame();
     zoom(2);
