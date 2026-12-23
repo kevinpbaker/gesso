@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { overviewPage, type CatalogEntry } from './catalog.ts';
+import { overviewPage, searchPage, type CatalogEntry } from './catalog.ts';
 
 /** A component as the catalog lists it, used in `used` files. */
 const entry = (from: string, name: string, used = 0, library?: string): CatalogEntry => ({
   name,
   from,
   ...(library === undefined ? {} : { library }),
-  schema: { inputs: { type: 'object', properties: {} }, summary: `The ${name}, as a person sees it.` },
+  schema: {
+    inputs: { type: 'object', properties: {} },
+    summary: `The ${name}, as a person sees it.`
+  },
   usedIn: Array.from({ length: used }, (_, at) => `mocks/Screen${at}.tsx`)
 });
 
@@ -36,7 +39,11 @@ describe('library_overview', () => {
         '  DatePicker: The DatePicker, as a person sees it.'
       ].join('\n')
     );
-    expect(result.structuredContent).toMatchObject({ total: 4, from: 1, next: null });
+    expect(result.structuredContent).toMatchObject({
+      total: 4,
+      from: 1,
+      next: null
+    });
     expect((result.structuredContent!.components as unknown[]).length).toBe(4);
   });
 
@@ -104,5 +111,47 @@ describe('library_overview', () => {
 
   it('refuses a from past the last component', () => {
     expect(textOf(overviewPage(small, { from: 9 }))).toBe('from 9 is past the last component: there are 4.');
+  });
+});
+
+describe('library_search', () => {
+  const buttons = [
+    entry('components/print/PrintCard', 'PrintCard', 40),
+    entry('components/base/ButtonNeutral', 'ButtonNeutral', 90),
+    entry('components/base/ButtonPrimary', 'ButtonPrimary', 2),
+    ...Array.from({ length: 30 }, (_, at) => entry(`components/x/IconButton${at}`, `IconButton${at}`, at))
+  ];
+
+  it('gives the best matches and how many there are, the one every word finds first', () => {
+    const result = searchPage(buttons, 'primary button');
+    const lines = textOf(result).split('\n');
+    expect(lines[0]).toBe(
+      'Matches 1 to 15 of 32, best first. library_get gives one in full. The next: from 16; more words find fewer.'
+    );
+    expect(lines[2]).toBe('  ButtonPrimary: The ButtonPrimary, as a person sees it. (used in 2)');
+    expect(lines[3]).toBe('    components/base/ButtonPrimary');
+    expect(textOf(result)).not.toContain('PrintCard');
+    expect(result.structuredContent).toMatchObject({
+      total: 32,
+      from: 1,
+      next: 16
+    });
+  });
+
+  it('puts the more used of two alike first', () => {
+    const names = textOf(searchPage(buttons, 'icon button', { most: 2 })).match(/IconButton\d+(?=:)/g);
+    expect(names).toEqual(['IconButton29', 'IconButton28']);
+  });
+
+  it('goes on from a match, and refuses one past the last', () => {
+    const last = searchPage(buttons, 'button', { from: 31 });
+    expect(textOf(last).split('\n')[0]).toBe('Matches 31 to 32 of 32, best first. library_get gives one in full.');
+    expect(last.structuredContent).toMatchObject({ next: null });
+    expect(searchPage(buttons, 'button', { from: 33 })).toMatchObject({
+      isError: true
+    });
+    expect(textOf(searchPage(buttons, 'zebra'))).toBe(
+      'Nothing matches "zebra". library_overview lists every component.'
+    );
   });
 });

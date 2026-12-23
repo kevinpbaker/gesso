@@ -24,7 +24,10 @@ import { uiSurface, type UiHost } from './ui';
  */
 
 const orange = rgb8(255, 85, 0);
-const brand: UiTheme = { ...lightTheme, colors: { ...lightTheme.colors, primary: orange } };
+const brand: UiTheme = {
+  ...lightTheme,
+  colors: { ...lightTheme.colors, primary: orange }
+};
 
 function screen(withTheme = true, designThemes?: () => DesignThemes) {
   // The application's theme sits on a wrapper below the runtime's own
@@ -43,7 +46,10 @@ function screen(withTheme = true, designThemes?: () => DesignThemes) {
     key: () => {},
     flush: () => mounted.frame(),
     ...(withTheme
-      ? { theme: (at?: string) => mounted.runtime.themeAt(at), motion: (at?: string) => mounted.runtime.motionAt(at) }
+      ? {
+          theme: (at?: string) => mounted.runtime.themeAt(at),
+          motion: (at?: string) => mounted.runtime.motionAt(at)
+        }
       : {}),
     ...(designThemes === undefined ? {} : { designThemes })
   };
@@ -58,6 +64,26 @@ describe('tokens_view', () => {
     expect(resultText(result)).toBe(
       'tokens_view takes theme "light", "dark" or "app", not "1280". Leave it out for the one being designed in.'
     );
+  });
+
+  it('refuses a find that is text, rather than pass it over and give the whole theme', async () => {
+    const result = await screen().call('tokens_view', { find: '#2C4058' });
+
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe(
+      'tokens_view: input.find must be an object, not string "#2C4058". Say what the value is: ' +
+        '{"find": {"color": "#e53935"}}, {"find": {"fontSize": 14}}, {"find": {"radius": 8}}.'
+    );
+    // JSON written as text is read as what it says, as every tool's arguments are.
+    expect((await screen().call('tokens_view', { find: '{"radius": 8}' })).structuredContent).toEqual({
+      found: ['borderRadius 8: "medium".']
+    });
+  });
+
+  it('answers a call over MCP in words alone', async () => {
+    const result = await screen().call('tokens_view', {}, { data: false });
+    expect(result.structuredContent).toBeUndefined();
+    expect(resultText(result)).toContain('typography:');
   });
 
   it("reads the theme the application's content is drawn with, by name and value", async () => {
@@ -76,7 +102,10 @@ describe('tokens_view', () => {
   });
 
   it('reads the theme where a control is, when part of the screen has its own', async () => {
-    const result = await screen().call('tokens_view', { role: 'button', name: 'In the dark' });
+    const result = await screen().call('tokens_view', {
+      role: 'button',
+      name: 'In the dark'
+    });
     const tokens = result.structuredContent as unknown as ThemeTokens;
 
     expect(result.isError).toBe(false);
@@ -86,8 +115,14 @@ describe('tokens_view', () => {
 
   it('reads the theme being designed in, where the application designs in themes of its own', async () => {
     // A design editor: drawn in its own theme, designing a project in another.
-    const project: UiTheme = { ...lightTheme, colors: { ...lightTheme.colors, primary: rgb8(0, 128, 96) } };
-    const projectDark: UiTheme = { ...darkTheme, colors: { ...darkTheme.colors, primary: rgb8(0, 200, 150) } };
+    const project: UiTheme = {
+      ...lightTheme,
+      colors: { ...lightTheme.colors, primary: rgb8(0, 128, 96) }
+    };
+    const projectDark: UiTheme = {
+      ...darkTheme,
+      colors: { ...darkTheme.colors, primary: rgb8(0, 200, 150) }
+    };
     const surface = screen(true, () => ({ light: project, dark: projectDark }));
 
     const light = await surface.call('tokens_view', {});
@@ -106,7 +141,11 @@ describe('tokens_view', () => {
 
     expect(motion?.durations.normal).toBe(200);
     expect(motion?.easings.standard).toBe('cubic-bezier(0.2, 0, 0, 1)');
-    expect(motion?.springs.snappy).toMatchObject({ stiffness: 220, damping: 24, mass: 1 });
+    expect(motion?.springs.snappy).toMatchObject({
+      stiffness: 220,
+      damping: 24,
+      mass: 1
+    });
     expect(motion?.springs.snappy?.settleMs).toBeGreaterThan(200);
     expect(motion?.springs.snappy?.css).toMatch(/^linear\(0, .*, 1\)$/);
     expect(resultText(result)).toContain('motion: motion(), transition and animateLayout take the names');
@@ -115,12 +154,18 @@ describe('tokens_view', () => {
 
   it('reads the motion being designed in, where the application designs in a vocabulary of its own', async () => {
     const motion = defineMotion({ durations: { fast: 140 } });
-    const result = await screen(true, () => ({ light: lightTheme, motion })).call('tokens_view', {});
+    const result = await screen(true, () => ({
+      light: lightTheme,
+      motion
+    })).call('tokens_view', {});
     expect((result.structuredContent as unknown as ThemeTokens).motion?.durations.fast).toBe(140);
   });
 
   it('says so when the control named is not on the screen', async () => {
-    const result = await screen().call('tokens_view', { role: 'button', name: 'Nowhere' });
+    const result = await screen().call('tokens_view', {
+      role: 'button',
+      name: 'Nowhere'
+    });
     expect(result.isError).toBe(true);
   });
 
@@ -135,9 +180,27 @@ describe('tokens_view find', () => {
   const tokens: ThemeTokens = {
     colors: { danger: '#e53935', text: '#111111', surface: '#ffffff' },
     typography: {
-      body: { fontFamily: 'Poppins, sans-serif', fontSize: 14, fontWeight: 400, lineHeight: 21, letterSpacing: 0 },
-      caption: { fontFamily: 'Poppins', fontSize: 12, fontWeight: '400', lineHeight: 14.4, letterSpacing: 0 },
-      label: { fontFamily: 'Poppins', fontSize: 12, fontWeight: 600, lineHeight: 16, letterSpacing: 0 }
+      body: {
+        fontFamily: 'Poppins, sans-serif',
+        fontSize: 14,
+        fontWeight: 400,
+        lineHeight: 21,
+        letterSpacing: 0
+      },
+      caption: {
+        fontFamily: 'Poppins',
+        fontSize: 12,
+        fontWeight: '400',
+        lineHeight: 14.4,
+        letterSpacing: 0
+      },
+      label: {
+        fontFamily: 'Poppins',
+        fontSize: 12,
+        fontWeight: 600,
+        lineHeight: 16,
+        letterSpacing: 0
+      }
     },
     spacing: { small: 8, medium: 16 },
     shapes: { medium: 8, large: 12, pill: { kind: 'capsule' } },
@@ -149,13 +212,22 @@ describe('tokens_view find', () => {
   };
 
   it('names the text style that is a CSS font, a line height given as a multiple', () => {
-    expect(findTokens(tokens, { fontFamily: "'Poppins'", fontSize: 12, fontWeight: 400, lineHeight: 1.2 })[0]).toBe(
-      'Type: textStyle="caption".'
-    );
+    expect(
+      findTokens(tokens, {
+        fontFamily: "'Poppins'",
+        fontSize: 12,
+        fontWeight: 400,
+        lineHeight: 1.2
+      })[0]
+    ).toBe('Type: textStyle="caption".');
   });
 
   it('names the nearest styles and what differs when none is the font', () => {
-    const found = findTokens(tokens, { fontFamily: 'Poppins', fontSize: 12, fontWeight: 500 });
+    const found = findTokens(tokens, {
+      fontFamily: 'Poppins',
+      fontSize: 12,
+      fontWeight: 500
+    });
     expect(found[0]).toBe('Type: no text style is all of that. The nearest:');
     expect(found[1]).toBe('  caption Poppins 12/14.4 400: weight 400');
   });

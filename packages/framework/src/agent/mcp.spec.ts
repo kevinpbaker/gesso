@@ -197,7 +197,11 @@ describe('mcpHandler', () => {
     await handler(post(rpc(3, 'tools/call', forged)));
     // A page behind a relay is told by the relay, which keeps the session.
     await handleMcpMessage(recording, rpc(4, 'tools/call', forged));
-    expect(contexts).toEqual([{ agent: 'claude-code', session }, {}, { agent: 'x', session: 'another' }]);
+    expect(contexts).toEqual([
+      { agent: 'claude-code', session, data: false },
+      { data: false },
+      { agent: 'x', session: 'another', data: false }
+    ]);
   });
 
   it('wants the bearer token when it has one', async () => {

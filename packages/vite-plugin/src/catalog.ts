@@ -69,7 +69,10 @@ export interface CatalogTool {
   readonly title: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
-  readonly annotations: { readonly readOnlyHint: true; readonly openWorldHint: false };
+  readonly annotations: {
+    readonly readOnlyHint: true;
+    readonly openWorldHint: false;
+  };
 }
 
 /** A tool's answer, in the shape MCP's `tools/call` returns. */
@@ -95,7 +98,7 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
     description:
       'Every component this project has, one line each: its name, what it is for, where to import it from and how ' +
       'many files use it, under the module it is in. Read it before building anything, and use what is here. A big ' +
-      'catalog comes a page at a time (about 12k tokens), with the folders and how many each holds, and the from of ' +
+      'catalog comes a page at a time (about 7k tokens), with the folders and how many each holds, and the from of ' +
       'the next page; folder lists one folder or library alone. Example: {"folder": "src/ui/forms"}.',
     inputSchema: {
       type: 'object',
@@ -105,7 +108,10 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
           description:
             'Only the components under this folder (src/ui, src/ui/forms) or of this library (gesso-components).'
         },
-        from: { type: 'integer', description: 'The row to start at, from 1, as the last answer said. Default: 1.' }
+        from: {
+          type: 'integer',
+          description: 'The row to start at, from 1, as the last answer said. Default: 1.'
+        }
       },
       additionalProperties: false
     },
@@ -116,10 +122,23 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
     title: 'Find components',
     description:
       'The components whose name, purpose or inputs match a few words, such as "date range" or "avatar". ' +
-      'Best matches first. Example: {"query": "date range"}.',
+      'Best matches first, 15 at a time, with how many there are in all. Example: {"query": "date range"}.',
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string', description: 'A few words for what the component should be or do.' } },
+      properties: {
+        query: {
+          type: 'string',
+          description: 'A few words for what the component should be or do.'
+        },
+        from: {
+          type: 'integer',
+          description: 'The match to start at, from 1, as the last answer said. Default: 1.'
+        },
+        most: {
+          type: 'integer',
+          description: 'How many matches, 1 to 50. Default: 15.'
+        }
+      },
       required: ['query'],
       additionalProperties: false
     },
@@ -134,7 +153,10 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'The component, as library_overview names it.' },
+        name: {
+          type: 'string',
+          description: 'The component, as library_overview names it.'
+        },
         from: {
           type: 'string',
           description: 'Where it is imported from, when two components share the name. Without it, each is given.'
@@ -214,13 +236,7 @@ export class ComponentCatalog {
         if (typeof args.query !== 'string' || args.query.trim() === '') {
           return failure('library_search needs query: a few words for what the component should be or do.');
         }
-        const found = search(entries, args.query);
-        if (found.length === 0) {
-          return success(`Nothing matches "${args.query}". library_overview lists every component.`, {
-            components: []
-          });
-        }
-        return success(formatLines(found), { components: found.map(summaryOf) });
+        return searchPage(entries, args.query, args);
       }
       case 'library_get': {
         if (typeof args.name !== 'string') {
@@ -241,14 +257,19 @@ export class ComponentCatalog {
           return success(
             `${matches.length} components are called ${args.name}, so each follows; from reads one alone.\n\n` +
               matches.map(formatEntry).join('\n\n'),
-            { components: matches.map(entry => ({ ...entry, schema: entry.schema })) } as unknown as Record<
-              string,
-              unknown
-            >
+            {
+              components: matches.map(entry => ({
+                ...entry,
+                schema: entry.schema
+              }))
+            } as unknown as Record<string, unknown>
           );
         }
         const entry = matches[0]!;
-        return success(formatEntry(entry), { ...entry, schema: entry.schema } as unknown as Record<string, unknown>);
+        return success(formatEntry(entry), {
+          ...entry,
+          schema: entry.schema
+        } as unknown as Record<string, unknown>);
       }
       default:
         return failure(`There is no tool called ${name}.`);
@@ -322,7 +343,13 @@ export class ComponentCatalog {
     const libraries = (await this.options.libraries?.()) ?? [];
     const started = this.changes;
     let rested = performance.now();
-    const found: { name: string; from: string; library?: string; file?: string; schema: ComponentSchemaOut }[] = [];
+    const found: {
+      name: string;
+      from: string;
+      library?: string;
+      file?: string;
+      schema: ComponentSchemaOut;
+    }[] = [];
     const modules = [
       ...sources
         .filter(source => mayDeclareComponent(source.text))
@@ -333,7 +360,11 @@ export class ComponentCatalog {
         })),
       // Through the project's own tsconfig: an installed package's declarations belong to no project of
       // their own, only to the one that imports them, so read alone they gave no components at all.
-      ...libraries.map(({ file, name }) => ({ file, from: name, library: true }))
+      ...libraries.map(({ file, name }) => ({
+        file,
+        from: name,
+        library: true
+      }))
     ];
     for (const { file, from, library } of modules) {
       let components = this.declared.get(file);
@@ -429,7 +460,10 @@ export class ComponentCatalog {
     for (const { file, text } of sources) {
       let written = this.tags.get(file);
       if (written?.text !== text) {
-        written = { text, tags: new Set(Array.from(text.matchAll(/<([^\s/<>]+)(?=[\s/>])/g), match => match[1]!)) };
+        written = {
+          text,
+          tags: new Set(Array.from(text.matchAll(/<([^\s/<>]+)(?=[\s/>])/g), match => match[1]!))
+        };
         this.tags.set(file, written);
       }
       const folder = file.slice(0, file.lastIndexOf('/'));
@@ -601,6 +635,55 @@ export function overviewPage(
   });
 }
 
+/** How many matches library_search gives when not told, and the most it gives. */
+const SEARCH_PAGE = 15;
+const SEARCH_MOST = 50;
+
+/**
+ * library_search's answer: the best matches, and how many more there
+ * are. Whole, "primary button" was 181 of budsense-mockz's 730
+ * components and 44,000 characters, down to its print cards.
+ */
+export function searchPage(
+  entries: readonly CatalogEntry[],
+  query: string,
+  args: Readonly<Record<string, unknown>> = {}
+): CatalogResult {
+  const found = search(entries, query);
+  if (found.length === 0) {
+    return success(`Nothing matches "${query}". library_overview lists every component.`, {
+      components: [],
+      total: 0,
+      from: 1,
+      next: null
+    });
+  }
+  const whole = (value: unknown, fallback: number) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.max(1, Math.floor(value)) : fallback;
+  const from = whole(args.from, 1);
+  if (from > found.length) {
+    return failure(`from ${from} is past the last match: ${found.length} match "${query}".`);
+  }
+  const page = found.slice(from - 1, from - 1 + Math.min(SEARCH_MOST, whole(args.most, SEARCH_PAGE)));
+  const last = from - 1 + page.length;
+  const next = last < found.length ? last + 1 : null;
+  const head =
+    from === 1 && next === null
+      ? `${found.length} ${found.length === 1 ? 'component matches' : 'components match'}, best first. library_get gives one in full.`
+      : `Matches ${from} to ${last} of ${found.length}, best first. library_get gives one in full.` +
+        (next === null ? '' : ` The next: from ${next}; more words find fewer.`);
+  // One line each, in order of the match: grouped by module, as the overview is, the best would not come first.
+  const lines = page.map(
+    entry => `${lineOf(entry)}\n    ${entry.from}${entry.library === undefined ? '' : ' (library)'}`
+  );
+  return success([head, '', ...lines].join('\n'), {
+    components: page.map(summaryOf),
+    total: found.length,
+    from,
+    next
+  });
+}
+
 /** The folders the components are in, a level under `within`, each with how many it holds; then the libraries. */
 function folderLines(entries: readonly CatalogEntry[], within = ''): string[] {
   const counts = new Map<string, number>();
@@ -638,14 +721,17 @@ function formatLines(entries: readonly CatalogEntry[]): string {
   const lines: string[] = [];
   for (const [from, group] of grouped(entries)) {
     lines.push(group[0]!.library === undefined ? from : `${from} (library)`);
-    for (const entry of group) {
-      const summary = firstSentence(entry.schema.summary);
-      const deprecated = entry.schema.deprecated === undefined ? '' : ' [deprecated]';
-      const used = entry.usedIn.length === 0 ? '' : ` (used in ${entry.usedIn.length})`;
-      lines.push(`  ${entry.name}${deprecated}${summary === '' ? '' : `: ${summary}`}${used}`);
-    }
+    lines.push(...group.map(lineOf));
   }
   return lines.join('\n');
+}
+
+/** A component in one line: its name, what it is for, and how many files use it. */
+function lineOf(entry: CatalogEntry): string {
+  const summary = firstSentence(entry.schema.summary);
+  const deprecated = entry.schema.deprecated === undefined ? '' : ' [deprecated]';
+  const used = entry.usedIn.length === 0 ? '' : ` (used in ${entry.usedIn.length})`;
+  return `  ${entry.name}${deprecated}${summary === '' ? '' : `: ${summary}`}${used}`;
 }
 
 interface InputSchema {
@@ -710,9 +796,11 @@ function describeInput(input: Record<string, unknown>): string {
 }
 
 /**
- * The components a few words find, best first: a word in the name
- * counts most, then in the summary, then in the rest of the description
- * and the input names. A component every word misses is left out.
+ * The components a few words find, best first: those more of the words
+ * find come first, then a word in the name counts most (a whole word of
+ * it more than a piece), then in the summary, then in the rest of the
+ * description and the input names. Of two alike, the one more files use.
+ * A component every word misses is left out.
  */
 function search(entries: readonly CatalogEntry[], query: string): CatalogEntry[] {
   // Split as names are, so a near miss for a name (`StatusBadge`) still
@@ -728,15 +816,27 @@ function search(entries: readonly CatalogEntry[], query: string): CatalogEntry[]
     const rest = `${entry.schema.description ?? ''} ${Object.keys(
       (entry.schema.inputs as InputSchema).properties ?? {}
     ).join(' ')}`.toLowerCase();
+    const named = new Set(name.split(' '));
     let score = 0;
+    let hit = 0;
     for (const word of words) {
-      score += name.includes(word) ? 6 : summary.includes(word) ? 3 : rest.includes(word) ? 1 : 0;
+      const worth = named.has(word)
+        ? 8
+        : name.includes(word)
+          ? 6
+          : summary.includes(word)
+            ? 3
+            : rest.includes(word)
+              ? 1
+              : 0;
+      score += worth;
+      hit += worth > 0 ? 1 : 0;
     }
-    return { entry, score };
+    return { entry, score, hit };
   });
   return scored
     .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.hit - a.hit || b.score - a.score || b.entry.usedIn.length - a.entry.usedIn.length)
     .map(({ entry }) => entry);
 }
 
@@ -774,7 +874,11 @@ function indent(text: string): string {
 }
 
 function success(text: string, structured: Record<string, unknown>): CatalogResult {
-  return { content: [{ type: 'text', text }], structuredContent: structured, isError: false };
+  return {
+    content: [{ type: 'text', text }],
+    structuredContent: structured,
+    isError: false
+  };
 }
 
 function failure(text: string): CatalogResult {

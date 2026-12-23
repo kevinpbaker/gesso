@@ -308,7 +308,7 @@ export function Page(_inputs: Inputs<{ name: string }>): UiChild {
     const found = await text('library_search', { query: 'top bar' });
     const wrong = await text('library_get', { name: 'StatusBadge' });
 
-    expect(found.text.split('\n')[1]).toContain('PageHeader');
+    expect(found.text.split('\n')[2]).toContain('PageHeader');
     expect(wrong.error).toBe(true);
     expect(wrong.text).toBe('There is no component called StatusBadge. Did you mean StatusPill?');
   });

@@ -6,6 +6,9 @@
 
 // ==== agent/index.d.ts ====
 import {
+  ChannelToken
+} from "../FunctionComponent.js";
+import {
   AGENT_CONFIRM_MS,
   AgentActivitySink,
   agentAnswer,
@@ -89,6 +92,7 @@ declare function protectedResourceMetadataUrl(resource: string): string;
 declare function grantedSurface(surface: AgentSurfaceLike, grant: AgentGrant): AgentSurfaceLike;
 declare const AGENT_META = "gesso/agent";
 declare const AGENT_SESSION_META = "gesso/session";
+declare const STRUCTURED_META = "gesso/structured";
 declare const OPERATE_INSTRUCTIONS: string;
 declare const MCP_PROTOCOL_VERSIONS: readonly ['2025-11-25', '2025-06-18', '2025-03-26'];
 interface McpServerInfo {
@@ -148,6 +152,9 @@ interface McpHandlerOptions extends McpServerInfo {
 }
 declare function mcpHandler(surface: AgentSurfaceLike, options?: McpHandlerOptions): (request: Request) => Promise<Response>;
 declare function validate(schema: JsonSchema, value: unknown, root?: JsonSchema, at?: string): string | null;
+declare function firstSentence(text: string): string;
+declare function briefSchema(schema: JsonSchema): JsonSchema;
+declare function viewFieldsText(token: ChannelToken<object, object>): string | undefined;
 declare const AGENT_PORT = "gesso:agent";
 type AgentPortRequest = {
   id: number;
@@ -291,6 +298,7 @@ export {
   agentImages,
   agentSurface,
   agentText,
+  briefSchema,
   combineSurfaces,
   confirmInWindow,
   connectDevAgent,
@@ -300,6 +308,7 @@ export {
   DEV_AGENT_EVENTS,
   errorNote,
   fillQuestion,
+  firstSentence,
   formatThemeTokens,
   FULL_GRANT,
   grantAllows,
@@ -331,6 +340,7 @@ export {
   SCREEN_TOOL_NAMES,
   serveAgentPort,
   serveApplicationAgent,
+  STRUCTURED_META,
   themeTokens,
   toolSurface,
   type AgentActivitySink,
@@ -387,6 +397,7 @@ export {
   UiRefs,
   uiSurface,
   validate,
+  viewFieldsText,
   WAITS_UP_TO
 };
 // ==== app.d.ts ====
@@ -605,6 +616,7 @@ declare function agentAnswer(answer: AgentAnswer | boolean): AgentAnswer;
 interface AgentCallContext {
   readonly agent?: string;
   readonly session?: string;
+  readonly data?: boolean;
 }
 interface AgentSurfaceOptions {
   confirm?: (request: AgentConfirmation) => AgentConfirmResult;
@@ -872,6 +884,7 @@ interface AgentToolDefinition {
   readonly title?: string;
   readonly description: string;
   readonly inputSchema: JsonSchema;
+  readonly outputSchema?: JsonSchema;
   readonly readOnly?: boolean;
   readonly destructive?: boolean;
   readonly idempotent?: boolean;

@@ -67,6 +67,38 @@ function form() {
 }
 
 describe('the screen as tools', () => {
+  it('waits for a press whose effect comes a moment later, and answers with it', async () => {
+    const saved = new BehaviorSubject('Not saved');
+    const mounted = mountRuntime(
+      Column(
+        Text({ text: saved }),
+        Button({ text: 'Save', onClick: () => void setTimeout(() => saved.next('Saved'), 30) })
+      ),
+      {}
+    );
+    mounted.frame(0);
+    const surface = uiSurface(
+      () => ({
+        semanticsTree: () => mounted.runtime.semanticsTree(),
+        focusedNodeId: () => mounted.runtime.focusedNodeId(),
+        applySemanticsAction: action => mounted.runtime.applySemanticsAction(action),
+        key: () => {},
+        flush: () => mounted.frame()
+      }),
+      { quietMs: 1, settleMs: 2000 }
+    );
+    await surface.call('ui_snapshot', {});
+    expect(resultText(await surface.call('ui_press', { name: 'Save' }))).toContain('text "Saved"');
+  });
+
+  it('says a press has changed nothing yet, rather than answering as if the screen had settled', async () => {
+    const { text } = form();
+    await text('ui_snapshot');
+    const said = await text('ui_press', { name: 'Delete all' });
+    expect(said.error).toBe(false);
+    expect(said.text).toMatch(/^The press was made, and nothing on the screen has changed yet\./);
+  });
+
   it('reads the screen as an outline a model can act on', async () => {
     const { text } = form();
     const { text: outline } = await text('ui_snapshot');
@@ -440,5 +472,18 @@ describe('render_frame at a screen’s own frame', () => {
     const result = await surface.call('render_frame', { module: 'mocks/Settings' });
     expect(result.isError).toBe(true);
     expect(resultText(result)).toContain('render_frame needs width');
+  });
+
+  it('says a module that cannot be drawn first, before the width it was not given', async () => {
+    const missing = uiSurface(
+      () => ({
+        ...host,
+        render: async () => ({ content: [{ type: 'text', text: 'There is no module mocks/Setings.' }], isError: true })
+      }),
+      { quietMs: 1, settleMs: 100 }
+    );
+    const result = await missing.call('render_frame', { module: 'mocks/Setings' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('There is no module mocks/Setings.');
   });
 });
