@@ -602,6 +602,10 @@ function refsFor(host: object): UiRefs {
   return refs;
 }
 
+/** Said before the screen when a press changed nothing on it in time: what it started may still be on its way. */
+const NOTHING_YET =
+  'The press was made, and nothing on the screen has changed yet. If it started something that takes a while, read the screen with ui_snapshot before you press again.';
+
 /**
  * The tools, over a host. `host` returns undefined until the
  * application has started, and a tool called before then says so.
@@ -635,6 +639,17 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     );
   };
 
+  /** The screen as an outline, with the control `focused` names marked. */
+  const outlineOf = (ui: UiHost, focused: string | null): OutlineScreen =>
+    outlineScreen(
+      ui.semanticsTree(),
+      focused,
+      id => refs.refOf(id),
+      ui.agentConfirmAt === undefined ? undefined : id => ui.agentConfirmAt!(id),
+      ui.modalBound === undefined ? undefined : id => ui.modalBound!(id),
+      ui.within === undefined ? undefined : (id, ancestor) => ui.within!(id, ancestor)
+    );
+
   /**
    * Waits until two readings of the screen agree, then returns the last:
    * the screen, and what to say above whatever part of it is answered.
@@ -644,14 +659,7 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     let previous = '';
     for (;;) {
       ui.flush();
-      const screen = outlineScreen(
-        ui.semanticsTree(),
-        ui.focusedNodeId(),
-        id => refs.refOf(id),
-        ui.agentConfirmAt === undefined ? undefined : id => ui.agentConfirmAt!(id),
-        ui.modalBound === undefined ? undefined : id => ui.modalBound!(id),
-        ui.within === undefined ? undefined : (id, ancestor) => ui.within!(id, ancestor)
-      );
+      const screen = outlineOf(ui, ui.focusedNodeId());
       const current = wholeOutline(screen);
       if (current === previous || Date.now() - start >= settleMs) {
         const problem = options.problem?.();
@@ -664,6 +672,27 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
         };
       }
       previous = current;
+      await new Promise(resolve => setTimeout(resolve, quietMs));
+    }
+  };
+
+  /**
+   * Waits for a press to show: until the screen says something other than
+   * `before`, or `settleMs` pass. Whether it did. A press that starts something (a write, a
+   * request) leaves the screen as it was for a moment, which `settled` takes
+   * for settled, so the answer said a dialog was open that then closed. Focus
+   * is left out of both, because the press itself moves it.
+   */
+  const shown = async (ui: UiHost, before: string): Promise<boolean> => {
+    const start = Date.now();
+    for (;;) {
+      ui.flush();
+      if (wholeOutline(outlineOf(ui, null)) !== before) {
+        return true;
+      }
+      if (Date.now() - start >= settleMs) {
+        return false;
+      }
       await new Promise(resolve => setTimeout(resolve, quietMs));
     }
   };
@@ -773,11 +802,19 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
         return refused;
       }
     }
+    const before = doing.command === 'press' ? wholeOutline(outlineOf(ui, null)) : undefined;
     const problem = perform(ui, found);
     if (problem !== null) {
       return failure(problem);
     }
-    return answerAction(ui, args, context, found.id);
+    if (before === undefined || (await shown(ui, before))) {
+      return answerAction(ui, args, context, found.id);
+    }
+    const answer = await answerAction(ui, args, context, found.id);
+    const [first, ...rest] = answer.content;
+    return first?.type === 'text' && answer.isError !== true
+      ? { ...answer, content: [{ type: 'text', text: `${NOTHING_YET}\n\n${first.text}` }, ...rest] }
+      : answer;
   };
 
   const answer = async (
@@ -1015,6 +1052,14 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
               ...(args.height === undefined ? { height: own.height } : {}),
               ...(args.device === undefined && own.device !== undefined ? { device: own.device } : {})
             };
+          }
+        }
+        if (args.width === undefined) {
+          // A module that cannot be drawn at any width is said first: a mistyped path was answered with "needs width",
+          // and the path was found wrong only on the call after.
+          const tried = await ui.render({ ...args, width: 390 } as unknown as RenderRequest);
+          if (tried.isError === true) {
+            return tried;
           }
         }
         if (typeof args.width !== 'number' || !(args.width > 0)) {
