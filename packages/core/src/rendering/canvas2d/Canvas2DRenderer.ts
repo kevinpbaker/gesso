@@ -4246,7 +4246,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         let was: ContentRect | undefined;
         if (from.added !== true) {
-          const before = contentRect(node, content, layout, from);
+          const before = contentRect(node, content, layout, from, movedHere.nodes);
           if (before === null) {
             this.layerMovesDue.clear();
             return 'all';
@@ -8219,11 +8219,26 @@ function stillLifted(node: UiNode, lifts: ReadonlySet<UiNode> | null): boolean {
   return false;
 }
 
+/** Whether a node lies under one that moved, with no entry of its own (`LayoutMoves`): where it was is not known. */
+function movedWith(node: UiNode, content: UiNode, moved: ReadonlyMap<UiNode, MovedFrom> | undefined): boolean {
+  if (moved === undefined) {
+    return false;
+  }
+  for (let at = node.parent; at !== null && at !== content; at = at.parent) {
+    if (moved.has(at)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function contentRect(
   node: UiNode,
   content: UiNode,
   layout: RenderContext['layout'],
-  from?: MovedFrom
+  from?: MovedFrom,
+  /** With `from`: what else moved, for a node's ancestors to be taken where they were too. */
+  moved?: ReadonlyMap<UiNode, MovedFrom>
 ): ContentRect | null | undefined {
   const rec = layout.recordFor(node);
   if (rec === undefined && from === undefined) {
@@ -8259,16 +8274,20 @@ function contentRect(
       rect.top -= above.scrollY;
       rect.bottom -= above.scrollY;
     }
-    if (above.clips) {
-      rect.left = Math.max(rect.left, above.x - 1);
-      rect.top = Math.max(rect.top, above.y - 1);
-      rect.right = Math.min(rect.right, above.x + above.width + 1);
-      rect.bottom = Math.min(rect.bottom, above.y + above.height + 1);
+    // Where it was is cut and placed by its ancestors as they were: a frame's outline that moved with the frame, cut to
+    // where the frame is now, was left painted everywhere outside that.
+    const was = from === undefined ? undefined : moved?.get(ancestor);
+    const at = was === undefined || was.added === true ? above : was;
+    if (above.clips && (from === undefined || at === was || !movedWith(ancestor, content, moved))) {
+      rect.left = Math.max(rect.left, at.x - 1);
+      rect.top = Math.max(rect.top, at.y - 1);
+      rect.right = Math.min(rect.right, at.x + at.width + 1);
+      rect.bottom = Math.min(rect.bottom, at.y + at.height + 1);
       if (rect.right <= rect.left || rect.bottom <= rect.top) {
         return undefined;
       }
     }
-    placeThrough(ancestor.properties.get('transform'), above, rect);
+    placeThrough(at === was ? was!.transform : ancestor.properties.get('transform'), at, rect);
   }
   return undefined;
 }

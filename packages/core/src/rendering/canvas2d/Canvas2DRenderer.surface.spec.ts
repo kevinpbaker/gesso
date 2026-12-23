@@ -326,6 +326,52 @@ describe('surfaceLive', () => {
     expect(content.some(tile => filled(tile.calls, '#00f'))).toBe(false);
   });
 
+  it('clears a live subtree from where it was as the frame it is in moves', () => {
+    // A frame beside a column that goes, as a screen on a board beside its notes: the frame moves left, all in it with it.
+    const content = graph.getNode('content')!;
+    const row = graph.createNode('row', UiNodeType.Row);
+    const column = graph.createNode('column', UiNodeType.Box);
+    column.setProperty('width', 60);
+    column.setProperty('height', 60);
+    const moving = graph.createNode('moving', UiNodeType.Box);
+    moving.setProperty('width', 60);
+    moving.setProperty('height', 60);
+    moving.setProperty('overflow', 'hidden');
+    const cover = graph.createNode('cover', UiNodeType.Box);
+    cover.setProperty('position', 'absolute');
+    cover.setProperty('left', 0);
+    cover.setProperty('top', 0);
+    cover.setProperty('width', { unit: 'percent', value: 100 });
+    cover.setProperty('height', { unit: 'percent', value: 100 });
+    cover.setProperty('surfaceLive', true);
+    const picked = box('picked', '#00ff00');
+    picked.setProperty('width', 40);
+    graph.appendChild(cover, picked);
+    graph.appendChild(moving, cover);
+    graph.appendChild(row, column);
+    graph.appendChild(row, moving);
+    graph.appendChild(content, row);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    sent();
+    frame();
+    sent();
+    graph.removeNode(column);
+    graph.markDirty(row, DirtyFlags.Children);
+    frame();
+    // The parts of the live tiles painted again, in content units: two tile pixels each at this camera.
+    const parts = (renderer.takeSurfaceUpdate(engine)?.layers ?? [])
+      .filter(layer => layer.live === true && layer.bitmap !== undefined)
+      .map(layer => {
+        const width = painted.get(layer.bitmap!)!.find(call => call.name === 'clearRect')!.args[2] as number;
+        const left = (layer.region?.x ?? 0) / 2;
+        return { left, right: left + width / 2 };
+      });
+    // It was at 70 to 110, and is at 10 to 50.
+    expect(parts.some(part => part.left <= 70 && part.right >= 110)).toBe(true);
+    expect(parts.some(part => part.left <= 10 && part.right >= 50)).toBe(true);
+  });
+
   it('paints it alone in live tiles, under the content units', () => {
     frame();
     const live = sent().filter(tile => tile.live);
