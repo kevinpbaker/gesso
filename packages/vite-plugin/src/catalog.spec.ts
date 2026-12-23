@@ -248,6 +248,29 @@ describe("the project's components, as tools", () => {
     }
   });
 
+  it('gives each component of a name two share, in full, when it is not told which', async () => {
+    files.set(
+      `${dir}/tsconfig.two.json`,
+      files.get(`${dir}/tsconfig.json`)!.replace('["*.ts","*.tsx"]', '["**/*.ts","**/*.tsx"]')
+    );
+    files.set(`${dir}/one/StatusPill.ts`, PILL);
+    try {
+      const catalog = new ComponentCatalog(async () => reader, dir, { tsconfig: `${dir}/tsconfig.two.json` });
+      const both = await catalog.call('library_get', { name: 'StatusPill' });
+      expect(both.isError).not.toBe(true);
+      const said = (both.content[0] as { text: string }).text;
+      expect(said.split('\n')[0]).toBe('2 components are called StatusPill, so each follows; from reads one alone.');
+      expect(said).toContain('StatusPill, from StatusPill');
+      expect(said).toContain('StatusPill, from one/StatusPill');
+      const listed = (both.structuredContent as { components: { from: string }[] }).components.map(each => each.from);
+      expect(listed.sort()).toEqual(['StatusPill', 'one/StatusPill']);
+      const one = await catalog.call('library_get', { name: 'StatusPill', from: 'one/StatusPill' });
+      expect((one.content[0] as { text: string }).text.split('\n')[0]).toBe('StatusPill, from one/StatusPill');
+    } finally {
+      for (const file of ['tsconfig.two.json', 'one/StatusPill.ts']) files.delete(`${dir}/${file}`);
+    }
+  });
+
   it('counts the file a component is declared in where that file draws it, and not for declaring it', async () => {
     files.set(
       `${dir}/tsconfig.own.json`,

@@ -123,7 +123,7 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
         name: { type: 'string', description: 'The component, as library_overview names it.' },
         from: {
           type: 'string',
-          description: 'Where it is imported from, when two components share the name.'
+          description: 'Where it is imported from, when two components share the name. Without it, each is given.'
         }
       },
       required: ['name'],
@@ -221,10 +221,16 @@ export class ComponentCatalog {
               (near.length === 0 ? '.' : `. Did you mean ${near.map(entry => entry.name).join(', ')}?`)
           );
         }
+        // Two of one name (the project's Button and a library's): each in full, not a failure an agent must
+        // call again for, which shows as a failed call in its app (seen in a Mockz recording, 2026-12-22).
         if (matches.length > 1) {
-          return failure(
-            `${matches.length} components are called ${args.name}; say which with from: ` +
-              matches.map(entry => JSON.stringify(entry.from)).join(', ')
+          return success(
+            `${matches.length} components are called ${args.name}, so each follows; from reads one alone.\n\n` +
+              matches.map(formatEntry).join('\n\n'),
+            { components: matches.map(entry => ({ ...entry, schema: entry.schema })) } as unknown as Record<
+              string,
+              unknown
+            >
           );
         }
         const entry = matches[0]!;
