@@ -9,7 +9,7 @@ import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
-import { allowOwnSurface } from '../SurfaceLayers';
+import { allowOwnSurface, surfaceIdOf } from '../SurfaceLayers';
 import { setMotionLift } from '../MotionLift';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
@@ -114,6 +114,42 @@ describe('a scroll container that is a surface', () => {
     // Judged from the row alone, with no parent, its old box was drawn over on the canvas, and the canvas copied
     // whole to the page: on most frames of a pan over a board at fit (Mockz, 2026-12-21).
     expect(renderer.canvasDrawn).toBe(false);
+  });
+
+  it('places a view where it is on the screen in the frame the view around it stops being a surface', () => {
+    // The box around it is one the page may take back: scrolled by the page only while nothing in it scrolls.
+    list.setProperty('surface', true);
+    list.setProperty('marginLeft', 100);
+    const inner = graph.createNode('inner', UiNodeType.ScrollView);
+    inner.setProperty('width', 200);
+    inner.setProperty('height', 100);
+    inner.setProperty('surface', true);
+    const innerContent = graph.createNode('inner-content', UiNodeType.Column);
+    innerContent.setProperty('surfaceContent', true);
+    const words = graph.createNode('words', UiNodeType.Box);
+    words.setProperty('width', 200);
+    words.setProperty('height', 400);
+    words.setProperty('backgroundColor', '#0000ff');
+    graph.appendChild(innerContent, words);
+    graph.appendChild(inner, innerContent);
+    graph.insertBefore(list.firstChild!, inner, list.firstChild!.firstChild);
+    engine.layout(root, constraints);
+    allowOwnSurface(list, true);
+    allowOwnSurface(inner, false);
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    allowOwnSurface(list, false);
+    allowOwnSurface(inner, true);
+    graph.markDirty(list, DirtyFlags.Paint);
+    graph.markDirty(inner, DirtyFlags.Paint);
+    graph.markDirty(words, DirtyFlags.Paint);
+    frame();
+    const boxes = renderer.takeSurfaceUpdate!(engine)?.surfaces ?? [];
+    const placed = boxes.filter(box => box.id === surfaceIdOf(inner));
+    // Painted into the outer view's tiles as well in that frame, it was placed where it stands in a tile, over
+    // whatever was at the left of the window, until something painted it again (Mockz's Code, 2026-12-23).
+    expect(placed.map(box => [box.x, box.y])).toEqual([[100, 0]]);
   });
 
   it('says tiles are coming while it leaves some for later frames, and not once it has sent them all', () => {

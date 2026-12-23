@@ -2174,8 +2174,14 @@ export class Canvas2DRenderer implements UiRenderer {
     const outerSurface = this.surfaceId;
     const outerCamera = this.surfaceCamera;
     const surface = surfaceIdOf(node);
+    // Nor in a tile: a view in the content of one that stops being a surface this frame is painted into its last tiles
+    // too, where its box is a place in the tile, not on the screen.
     const opensSurface =
-      surface !== undefined && this.rasters !== null && this.rasterDepth === 0 && this.groupDepth === 0;
+      surface !== undefined &&
+      this.rasters !== null &&
+      !this.tileMode &&
+      this.rasterDepth === 0 &&
+      this.groupDepth === 0;
     if (opensSurface) {
       this.openSurface(draw, node, rec, paint, surface);
     } else if (
