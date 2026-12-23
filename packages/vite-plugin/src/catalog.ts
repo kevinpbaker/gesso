@@ -16,7 +16,7 @@ import { StaleSources, type ProjectSource } from './stale.ts';
  * Three tools, from cheap to complete, so an agent reads only what it
  * needs:
  *
- *   library_overview   every component, one line each
+ *   library_overview   every component, one line each, a page at a time
  *   library_search     the ones a few words find
  *   library_get        one, with every input it takes and where it is used
  *
@@ -81,7 +81,8 @@ export interface CatalogResult {
 
 /** What tells an agent, when it connects, that the catalog is here and to use it. */
 export const CATALOG_INSTRUCTIONS =
-  'This project has its own components. Before building anything, read them: library_overview lists every one, ' +
+  'This project has its own components. Before building anything, read them: library_overview lists them (a folder ' +
+  'at a time with folder, a page at a time with from), ' +
   'library_search finds the ones that fit, and library_get gives one in full with the inputs it takes. Use them, ' +
   "and write the theme's names from tokens_view rather than raw colours and sizes.";
 
@@ -93,8 +94,21 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
     title: "List the project's components",
     description:
       'Every component this project has, one line each: its name, what it is for, where to import it from and how ' +
-      'many files use it. Read it before building anything, and use what is here.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      'many files use it, under the module it is in. Read it before building anything, and use what is here. A big ' +
+      'catalog comes a page at a time (about 12k tokens), with the folders and how many each holds, and the from of ' +
+      'the next page; folder lists one folder or library alone. Example: {"folder": "src/ui/forms"}.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        folder: {
+          type: 'string',
+          description:
+            'Only the components under this folder (src/ui, src/ui/forms) or of this library (gesso-components).'
+        },
+        from: { type: 'integer', description: 'The row to start at, from 1, as the last answer said. Default: 1.' }
+      },
+      additionalProperties: false
+    },
     annotations: READ_ONLY
   },
   {
@@ -195,7 +209,7 @@ export class ComponentCatalog {
     const entries = await this.entries();
     switch (name) {
       case 'library_overview':
-        return success(formatOverview(entries), { components: entries.map(summaryOf) });
+        return overviewPage(entries, args);
       case 'library_search': {
         if (typeof args.query !== 'string' || args.query.trim() === '') {
           return failure('library_search needs query: a few words for what the component should be or do.');
@@ -509,35 +523,120 @@ function summaryOf(entry: CatalogEntry): Record<string, unknown> {
   };
 }
 
-function formatOverview(entries: readonly CatalogEntry[]): string {
-  if (entries.length === 0) {
-    return (
-      'This project has no components yet: no module exports a function taking Inputs<P>, or a class extending ' +
-      'Component. Build the first ones, and they will be listed here.'
+/**
+ * About how many characters of an overview's page, its text and its
+ * structured content together: some 14k tokens, under the 25k-token limit
+ * Claude Code puts on one answer. Read whole, budsense-mockz's 850
+ * components were 560 KB (2026-12-22).
+ */
+export const OVERVIEW_PAGE_CHARACTERS = 56_000;
+
+/**
+ * library_overview's answer: every component when they fit on a page,
+ * else a page of them with the folders and the `from` of the next page;
+ * `folder` keeps the components under a folder, or of a library.
+ */
+export function overviewPage(
+  entries: readonly CatalogEntry[],
+  args: Readonly<Record<string, unknown>> = {},
+  pageCharacters = OVERVIEW_PAGE_CHARACTERS
+): CatalogResult {
+  const folder = typeof args.folder === 'string' ? args.folder.trim().replace(/^\.?\/+|\/+$/g, '') : '';
+  const listed =
+    folder === ''
+      ? entries
+      : entries.filter(
+          entry => entry.library === folder || entry.from === folder || entry.from.startsWith(`${folder}/`)
+        );
+  if (listed.length === 0) {
+    if (folder === '') {
+      return success(NO_COMPONENTS, { components: [] });
+    }
+    return failure(`No component is under ${folder}. ${folderLines(entries).join(' ')}`);
+  }
+  // In the order formatLines writes them, under their module, so a page cuts between rows of the text.
+  const ordered = [...grouped(listed).values()].flat();
+  const from = typeof args.from === 'number' && Number.isFinite(args.from) ? Math.max(1, Math.floor(args.from)) : 1;
+  if (from > ordered.length) {
+    return failure(
+      `from ${from} is past the last component: there are ${ordered.length}${folder === '' ? '' : ` under ${folder}`}.`
     );
   }
-  const own = entries.filter(entry => entry.library === undefined);
+  const page: CatalogEntry[] = [];
+  let used = 0;
+  for (let at = from - 1; at < ordered.length; at++) {
+    const entry = ordered[at]!;
+    const cost = formatLines([entry]).length + JSON.stringify(summaryOf(entry)).length + 2;
+    if (page.length > 0 && used + cost > pageCharacters) {
+      break;
+    }
+    page.push(entry);
+    used += cost;
+  }
+  const last = from - 1 + page.length;
+  const whole = from === 1 && last === ordered.length;
+  const own = listed.filter(entry => entry.library === undefined);
+  const counted =
+    `${own.length} component${own.length === 1 ? '' : 's'}` +
+    (folder === '' ? ' in this project' : ` under ${folder}`) +
+    (own.length === listed.length
+      ? ''
+      : `, and ${listed.length - own.length} from ${[...new Set(listed.flatMap(entry => entry.library ?? []))].join(' and ')}`);
   const lines = [
-    `${own.length} component${own.length === 1 ? '' : 's'} in this project` +
-      (own.length === entries.length
-        ? ''
-        : `, and ${entries.length - own.length} from ${[...new Set(entries.flatMap(entry => entry.library ?? []))].join(' and ')}`) +
-      '. library_get gives one in full.',
-    ''
+    whole
+      ? `${counted}. library_get gives one in full.`
+      : `${counted}. Components ${from} to ${last} of ${ordered.length}` +
+        `${last < ordered.length ? `; the next page: from ${last + 1}` : ''}. library_get gives one in full.`
   ];
-  return [...lines, formatLines(entries)].join('\n');
+  // The folders, on the first page of a catalog too big for one: where to narrow it.
+  if (!whole && from === 1) {
+    lines.push(...folderLines(listed, folder));
+  }
+  lines.push('', formatLines(page));
+  return success(lines.join('\n'), {
+    components: page.map(summaryOf),
+    total: ordered.length,
+    from,
+    next: last < ordered.length ? last + 1 : null
+  });
 }
 
-/** One line per component, grouped under where each is imported from. */
-function formatLines(entries: readonly CatalogEntry[]): string {
+/** The folders the components are in, a level under `within`, each with how many it holds; then the libraries. */
+function folderLines(entries: readonly CatalogEntry[], within = ''): string[] {
+  const counts = new Map<string, number>();
+  const depth = within === '' ? 0 : within.split('/').length;
+  for (const entry of entries) {
+    const parts = entry.from.split('/');
+    // A module straight in the folder counts as the folder's own; one deeper, as the folder a level down's.
+    const key =
+      entry.library ??
+      (parts.length - 1 > depth + 1 ? parts.slice(0, depth + 2).join('/') : parts.slice(0, -1).join('/') || '.');
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [
+    `The folders${within === '' ? '' : ` under ${within}`}, for folder: ${[...counts].map(([key, count]) => `${key} (${count})`).join(', ')}.`
+  ];
+}
+
+/** The components by the module they are imported from, in the order each module first comes. */
+function grouped(entries: readonly CatalogEntry[]): Map<string, CatalogEntry[]> {
   const groups = new Map<string, CatalogEntry[]>();
   for (const entry of entries) {
     const group = groups.get(entry.from) ?? [];
     group.push(entry);
     groups.set(entry.from, group);
   }
+  return groups;
+}
+
+const NO_COMPONENTS =
+  'This project has no components yet: no module exports a function taking Inputs<P>, or a class extending ' +
+  'Component. Build the first ones, and they will be listed here.';
+
+/** One line per component, grouped under where each is imported from. */
+function formatLines(entries: readonly CatalogEntry[]): string {
   const lines: string[] = [];
-  for (const [from, group] of groups) {
+  for (const [from, group] of grouped(entries)) {
     lines.push(group[0]!.library === undefined ? from : `${from} (library)`);
     for (const entry of group) {
       const summary = firstSentence(entry.schema.summary);
