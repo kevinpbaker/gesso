@@ -60,6 +60,16 @@ export const AGENT_META = 'gesso/agent';
 export const AGENT_SESSION_META = 'gesso/session';
 
 /**
+ * The `_meta` key on a `tools/call` that asks for a tool's answer as
+ * data too: `{ "gesso/structured": true }`. Without it, a tool that lists
+ * no `outputSchema` answers over MCP in words alone. Many clients hand
+ * `structuredContent` to the model beside the text, or in its place, and
+ * a check of 35 screens was 8 KB of words with 523 KB of data. A program
+ * that reads the data (a test, a dev server) asks for it.
+ */
+export const STRUCTURED_META = 'gesso/structured';
+
+/**
  * How to operate a Gesso application, told to every agent on
  * `initialize` after the application's own instructions. The tools say
  * what each one does; this says how they fit, which an agent otherwise
@@ -112,7 +122,11 @@ export interface AgentPrompt {
   readonly title?: string;
   readonly description?: string;
   /** What the person fills in when they run it. */
-  readonly arguments?: readonly { readonly name: string; readonly description?: string; readonly required?: boolean }[];
+  readonly arguments?: readonly {
+    readonly name: string;
+    readonly description?: string;
+    readonly required?: boolean;
+  }[];
   /** The message it sends, `{{name}}` standing for an argument's value, and for nothing where it is left out. */
   readonly text: string;
 }
@@ -144,7 +158,9 @@ export function promptMessages(
     a => a.required === true && (given[a.name] === undefined || String(given[a.name]).trim() === '')
   );
   if (missing.length > 0)
-    return { error: `The prompt ${prompt.name} needs ${missing.map(a => a.name).join(' and ')}.` };
+    return {
+      error: `The prompt ${prompt.name} needs ${missing.map(a => a.name).join(' and ')}.`
+    };
   const text = prompt.text.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (_, key: string) =>
     given[key] === undefined ? '' : String(given[key])
   );
@@ -167,7 +183,11 @@ interface JsonRpcRequest {
 
 export type JsonRpcResponse =
   | { jsonrpc: '2.0'; id: JsonRpcId | null; result: unknown }
-  | { jsonrpc: '2.0'; id: JsonRpcId | null; error: { code: number; message: string } };
+  | {
+      jsonrpc: '2.0';
+      id: JsonRpcId | null;
+      error: { code: number; message: string };
+    };
 
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
@@ -221,8 +241,15 @@ async function answerRequest(
       const version = MCP_PROTOCOL_VERSIONS.find(supported => supported === asked) ?? MCP_PROTOCOL_VERSIONS[0];
       return ok(id, {
         protocolVersion: version,
-        capabilities: { tools: {}, resources: {}, ...((info.prompts ?? []).length === 0 ? {} : { prompts: {} }) },
-        serverInfo: { name: info.name ?? 'gesso', version: info.version ?? '0.0.0' },
+        capabilities: {
+          tools: {},
+          resources: {},
+          ...((info.prompts ?? []).length === 0 ? {} : { prompts: {} })
+        },
+        serverInfo: {
+          name: info.name ?? 'gesso',
+          version: info.version ?? '0.0.0'
+        },
         ...instructionsOf(info)
       });
     }
@@ -243,15 +270,17 @@ async function answerRequest(
       try {
         return ok(
           id,
-          await surface.call(
-            params.name,
-            args as Record<string, unknown> | undefined,
-            context ?? relayedContext(params)
-          )
+          await surface.call(params.name, args as Record<string, unknown> | undefined, {
+            ...(context ?? relayedContext(params)),
+            data: asksForData(params)
+          })
         );
       } catch (failure) {
         const said = failure instanceof Error ? failure.message : String(failure);
-        return ok(id, { content: [{ type: 'text', text: `${params.name} failed: ${said}` }], isError: true });
+        return ok(id, {
+          content: [{ type: 'text', text: `${params.name} failed: ${said}` }],
+          isError: true
+        });
       }
     }
     case 'resources/list':
@@ -270,7 +299,9 @@ async function answerRequest(
       if (typeof uri !== 'string' || view === undefined) {
         return error(id, RESOURCE_NOT_FOUND, `No resource at ${String(uri)}.`);
       }
-      return ok(id, { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(view) }] });
+      return ok(id, {
+        contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(view) }]
+      });
     }
     default:
       return error(id, METHOD_NOT_FOUND, `This server does not implement ${message.method}.`);
@@ -391,14 +422,18 @@ export function mcpHandler(
     if (options.authorize !== undefined) {
       const given = await options.authorize(request);
       if (given === null) {
-        return text(401, 'This server needs a valid access token.', { 'www-authenticate': challenge });
+        return text(401, 'This server needs a valid access token.', {
+          'www-authenticate': challenge
+        });
       }
       grant = given;
     } else if (
       options.token !== undefined &&
       !sameText(request.headers.get('authorization') ?? '', `Bearer ${options.token}`)
     ) {
-      return text(401, 'This server needs a bearer token.', { 'www-authenticate': challenge });
+      return text(401, 'This server needs a bearer token.', {
+        'www-authenticate': challenge
+      });
     }
     const sessionId = request.headers.get('mcp-session-id');
     if (request.method === 'DELETE' && sessionId !== null) {
@@ -421,7 +456,10 @@ export function mcpHandler(
       // GET is the optional stream for messages the server starts. A
       // surface that cannot watch has none, and 405 is how the transport
       // says so.
-      return new Response(null, { status: 405, headers: { allow: 'POST, DELETE' } });
+      return new Response(null, {
+        status: 405,
+        headers: { allow: 'POST, DELETE' }
+      });
     }
     let message: unknown;
     try {
@@ -432,7 +470,10 @@ export function mcpHandler(
     // `initialize` begins a session; anything else belongs to the one it names, if it is known.
     let started: McpCaller | null = null;
     if (isRequest(message) && message.method === 'initialize' && message.id !== undefined) {
-      const info = (message.params?.clientInfo ?? {}) as { name?: unknown; version?: unknown };
+      const info = (message.params?.clientInfo ?? {}) as {
+        name?: unknown;
+        version?: unknown;
+      };
       started = {
         session: newSessionId(),
         number: ++begun,
@@ -483,7 +524,10 @@ export function mcpHandler(
     const context: AgentCallContext =
       caller === null
         ? {}
-        : { ...(caller.client.name === '' ? {} : { agent: caller.client.name }), session: caller.session };
+        : {
+            ...(caller.client.name === '' ? {} : { agent: caller.client.name }),
+            session: caller.session
+          };
     const granted = grantedSurface(surface, grant);
     const handle = async (): Promise<JsonRpcResponse | null> => {
       if (
@@ -538,6 +582,12 @@ function instructionsOf(info: McpServerInfo): { instructions?: string } {
 }
 
 /** The caller a relay named in `_meta`, and its session, or an unknown one. */
+/** Whether a call's `_meta` asks for its answer as data (`STRUCTURED_META`). */
+function asksForData(params: Record<string, unknown>): boolean {
+  const meta = params._meta;
+  return typeof meta === 'object' && meta !== null && (meta as Record<string, unknown>)[STRUCTURED_META] === true;
+}
+
 function relayedContext(params: Record<string, unknown>): AgentCallContext {
   const meta = (typeof params._meta === 'object' && params._meta !== null ? params._meta : {}) as Record<
     string,
@@ -630,7 +680,11 @@ function notifier(surface: AgentSurfaceLike) {
       });
       return new Response(body, {
         status: 200,
-        headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'mcp-session-id': session }
+        headers: {
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-cache',
+          'mcp-session-id': session
+        }
       });
     },
     subscribe(session: string, uri: string): void {
@@ -661,7 +715,9 @@ function withNotices(message: unknown, answered: JsonRpcResponse | null): JsonRp
   if (answered === null || !('result' in answered) || !isRequest(message) || message.method !== 'initialize') {
     return answered;
   }
-  const result = answered.result as { capabilities?: Record<string, Record<string, unknown>> };
+  const result = answered.result as {
+    capabilities?: Record<string, Record<string, unknown>>;
+  };
   const capabilities = result.capabilities ?? {};
   return {
     ...answered,
@@ -670,7 +726,11 @@ function withNotices(message: unknown, answered: JsonRpcResponse | null): JsonRp
       capabilities: {
         ...capabilities,
         tools: { ...capabilities.tools, listChanged: true },
-        resources: { ...capabilities.resources, subscribe: true, listChanged: true }
+        resources: {
+          ...capabilities.resources,
+          subscribe: true,
+          listChanged: true
+        }
       }
     }
   };
@@ -713,9 +773,15 @@ function error(id: JsonRpcId | null, code: number, message: string): JsonRpcResp
 }
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers }
+  });
 }
 
 function text(status: number, body: string, headers: Record<string, string> = {}): Response {
-  return new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', ...headers } });
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/plain; charset=utf-8', ...headers }
+  });
 }

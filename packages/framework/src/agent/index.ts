@@ -29,6 +29,7 @@ export {
   MCP_PROTOCOL_VERSIONS,
   OPERATE_INSTRUCTIONS,
   promptMessages,
+  STRUCTURED_META,
   type AgentPrompt,
   type JsonRpcResponse,
   type McpCaller,

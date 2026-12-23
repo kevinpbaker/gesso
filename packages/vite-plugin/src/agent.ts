@@ -178,7 +178,11 @@ export interface DevPrompt {
   readonly name: string;
   readonly title?: string;
   readonly description?: string;
-  readonly arguments?: readonly { readonly name: string; readonly description?: string; readonly required?: boolean }[];
+  readonly arguments?: readonly {
+    readonly name: string;
+    readonly description?: string;
+    readonly required?: boolean;
+  }[];
   readonly text: string;
 }
 
@@ -190,10 +194,18 @@ function answerPrompt(
   prompts: readonly DevPrompt[]
 ): unknown {
   if (method === 'prompts/list') {
-    return { jsonrpc: '2.0', id, result: { prompts: prompts.map(({ text: _text, ...listed }) => listed) } };
+    return {
+      jsonrpc: '2.0',
+      id,
+      result: { prompts: prompts.map(({ text: _text, ...listed }) => listed) }
+    };
   }
   const prompt = prompts.find(p => p.name === params.name);
-  const refuse = (message: string) => ({ jsonrpc: '2.0', id, error: { code: -32602, message } });
+  const refuse = (message: string) => ({
+    jsonrpc: '2.0',
+    id,
+    error: { code: -32602, message }
+  });
   if (prompt === undefined) {
     const names = prompts.map(p => p.name);
     return refuse(
@@ -241,7 +253,11 @@ export const WINDOW_TOOLS = [
     description:
       'Every browser window or tab that has the app open from this dev server, numbered, with its title and address, ' +
       'and which one answers your calls. The newest answers unless you choose another with windows_use.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false
+    },
     annotations: { readOnlyHint: true, openWorldHint: false }
   },
   {
@@ -252,11 +268,21 @@ export const WINDOW_TOOLS = [
       'calls are not affected. Example: {"window": 2}.',
     inputSchema: {
       type: 'object',
-      properties: { window: { type: 'number', description: 'The number windows_list gave the window.' } },
+      properties: {
+        window: {
+          type: 'number',
+          description: 'The number windows_list gave the window.'
+        }
+      },
       required: ['window'],
       additionalProperties: false
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ] as const;
 
@@ -269,6 +295,20 @@ const MAX_SESSIONS = 256;
  * person when it asks them to approve a command.
  */
 export const AGENT_META = 'gesso/agent';
+
+/**
+ * The `_meta` key that asks for a tool's answer as data too, as
+ * `gesso-framework/agent`'s `STRUCTURED_META`: the server's own tools
+ * list no `outputSchema`, so without it they answer in words alone.
+ */
+export const STRUCTURED_META = 'gesso/structured';
+
+/** A tool's answer without its data. */
+function inWords(result: unknown): unknown {
+  if (typeof result !== 'object' || result === null || !('structuredContent' in result)) return result;
+  const { structuredContent: _data, ...words } = result;
+  return words;
+}
 
 /**
  * The `_meta` key that names the agent's session on a call relayed to
@@ -288,10 +328,9 @@ function withAgent(
   agent: string | undefined,
   session?: string
 ): Record<string, unknown> {
-  const meta = { ...(typeof params._meta === 'object' && params._meta !== null ? params._meta : {}) } as Record<
-    string,
-    unknown
-  >;
+  const meta = {
+    ...(typeof params._meta === 'object' && params._meta !== null ? params._meta : {})
+  } as Record<string, unknown>;
   delete meta[AGENT_META];
   delete meta[AGENT_SESSION_META];
   if (agent !== undefined && agent !== '') meta[AGENT_META] = agent;
@@ -319,7 +358,11 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
   const pages: BridgeClient[] = [];
   const pending = new Map<
     number,
-    { readonly page: BridgeClient; readonly resolve: (response: unknown) => void; received?: () => void }
+    {
+      readonly page: BridgeClient;
+      readonly resolve: (response: unknown) => void;
+      received?: () => void;
+    }
   >();
   /** When the last page went, so a call made while it reloads waits for it; 0 while one is open. */
   let goneAt = 0;
@@ -362,7 +405,10 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
   /** Pages that say when they take a request: one that goes quiet is waited on only `receiveTimeoutMs`. */
   const receiving = new WeakSet<BridgeClient>();
   /** What a page last listed, said for it while none is open. */
-  let remembered: { tools: readonly { readonly name: string }[]; instructions?: string } = options.memory?.read() ?? {
+  let remembered: {
+    tools: readonly { readonly name: string }[];
+    instructions?: string;
+  } = options.memory?.read() ?? {
     tools: []
   };
   let next = 1;
@@ -412,7 +458,12 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
     }
     // What it offers, asked of it now rather than when an agent next
     // lists: kept, it is what is listed for it should it go.
-    void relay({ jsonrpc: '2.0', id: 'gesso:tools', method: 'tools/list', params: {} });
+    void relay({
+      jsonrpc: '2.0',
+      id: 'gesso:tools',
+      method: 'tools/list',
+      params: {}
+    });
     void relay({
       jsonrpc: '2.0',
       id: 'gesso:initialize',
@@ -509,7 +560,12 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
       localNames.has(params.name)
     ) {
       const args = params.arguments as Readonly<Record<string, unknown>> | undefined;
-      return local.call(params.name, args).then(result => ({ jsonrpc: '2.0', id, result }));
+      const data = (params._meta as Record<string, unknown> | null | undefined)?.[STRUCTURED_META] === true;
+      return local.call(params.name, args).then(result => ({
+        jsonrpc: '2.0',
+        id,
+        result: data ? result : inWords(result)
+      }));
     }
     if (pages.length > 0) {
       return undefined;
@@ -559,9 +615,17 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
       case 'ping':
         return Promise.resolve({ jsonrpc: '2.0', id, result: {} });
       case 'resources/list':
-        return Promise.resolve({ jsonrpc: '2.0', id, result: { resources: [] } });
+        return Promise.resolve({
+          jsonrpc: '2.0',
+          id,
+          result: { resources: [] }
+        });
       case 'resources/templates/list':
-        return Promise.resolve({ jsonrpc: '2.0', id, result: { resourceTemplates: [] } });
+        return Promise.resolve({
+          jsonrpc: '2.0',
+          id,
+          result: { resourceTemplates: [] }
+        });
       default:
         return undefined;
     }
@@ -688,7 +752,9 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
           }
           if (request?.method === 'initialize') {
             const instructions = (response as { result?: { instructions?: unknown } } | null)?.result?.instructions;
-            remember({ instructions: typeof instructions === 'string' ? instructions : undefined });
+            remember({
+              instructions: typeof instructions === 'string' ? instructions : undefined
+            });
           }
           resolve(response);
         }
@@ -703,7 +769,10 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
     instructions?: string | undefined;
   }): void => {
     const instructions = 'instructions' in part ? part.instructions : remembered.instructions;
-    const now = { tools: part.tools ?? remembered.tools, ...(instructions === undefined ? {} : { instructions }) };
+    const now = {
+      tools: part.tools ?? remembered.tools,
+      ...(instructions === undefined ? {} : { instructions })
+    };
     if (JSON.stringify(now) === JSON.stringify(remembered)) {
       return;
     }
@@ -885,7 +954,11 @@ function send(response: BridgeResponse, status: number, type?: string, body?: st
 
 /** A tool call that could not be made, as MCP says one: a result marked as an error, which the agent reads. */
 function failed(id: string | number | null, text: string): unknown {
-  return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }], isError: true } };
+  return {
+    jsonrpc: '2.0',
+    id,
+    result: { content: [{ type: 'text', text }], isError: true }
+  };
 }
 
 /** The tools a page's `tools/list` answer lists, or none. */
@@ -932,7 +1005,11 @@ function asRequest(
   if (typeof message !== 'object' || message === null || Array.isArray(message)) {
     return undefined;
   }
-  const { id, method, params } = message as { id?: unknown; method?: unknown; params?: unknown };
+  const { id, method, params } = message as {
+    id?: unknown;
+    method?: unknown;
+    params?: unknown;
+  };
   if ((typeof id !== 'string' && typeof id !== 'number') || typeof method !== 'string') {
     return undefined;
   }
@@ -953,7 +1030,10 @@ function withWindowTools(message: unknown, answer: unknown, several: boolean): u
   if (!several || result === undefined || asRequest(message)?.method !== 'tools/list' || !Array.isArray(result.tools)) {
     return answer;
   }
-  return { ...(answer as object), result: { ...result, tools: [...result.tools, ...WINDOW_TOOLS] } };
+  return {
+    ...(answer as object),
+    result: { ...result, tools: [...result.tools, ...WINDOW_TOOLS] }
+  };
 }
 
 /**
@@ -974,7 +1054,10 @@ function named(message: unknown, answer: unknown, name: string | undefined): unk
     ...(answer as object),
     result: {
       ...result,
-      capabilities: { ...capabilities, tools: { ...capabilities.tools, listChanged: true } },
+      capabilities: {
+        ...capabilities,
+        tools: { ...capabilities.tools, listChanged: true }
+      },
       ...(name === undefined ? {} : { serverInfo: { ...serverInfo, name } })
     }
   };
@@ -993,7 +1076,10 @@ function mergeLocal(message: unknown, answer: unknown, local: LocalTools): unkno
   if (method === 'tools/list' && Array.isArray(result.tools)) {
     const taken = new Set((result.tools as { name?: unknown }[]).map(tool => tool.name));
     const added = local.tools.filter(tool => !taken.has(tool.name));
-    return { ...(answer as object), result: { ...result, tools: [...result.tools, ...added] } };
+    return {
+      ...(answer as object),
+      result: { ...result, tools: [...result.tools, ...added] }
+    };
   }
   if (method === 'initialize') {
     const given = typeof result.instructions === 'string' ? `${result.instructions}\n\n` : '';
