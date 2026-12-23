@@ -2,8 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Canvas2DContext } from './canvas2d/Canvas2DContext';
 import { CanvasTextMeasurer } from './canvas2d/CanvasTextMeasurer';
-import { advancesRounded, roundsOn, scaledFont, SCALE, useAdvancesForTesting } from './LinearAdvances';
-import { drawTextLines, type TextLinePlacement } from './TextRenderer';
+import {
+  advancesRounded,
+  fillTextByCluster,
+  linearWidth,
+  roundsOn,
+  scaledFont,
+  SCALE,
+  useAdvancesForTesting
+} from './LinearAdvances';
+import { createCanvasTextStyle, drawTextLines, type TextLinePlacement } from './TextRenderer';
 
 /** Inter's advances at 1px, near enough: what a glyph is wide before any rounding. */
 const ADVANCE: Record<string, number> = {
@@ -50,6 +58,41 @@ function fakeCanvas(round: boolean): Canvas2DContext & { draws: [string, number,
     }
   };
   return ctx as unknown as Canvas2DContext & { draws: [string, number, number][] };
+}
+
+/** Kerning at 1px, by pair: negative draws the second letter back towards the first, as Inter's do. */
+const KERN: Record<string, number> = { Yo: -0.07, 'Yo\u0301': -0.07, ' Y': -0.03, AV: -0.08 };
+
+/**
+ * A rounding canvas whose font kerns, and which adds letter and word
+ * spacing as WebKit does: letter spacing after every cluster, word
+ * spacing on every space but one that starts the text.
+ */
+function kernedCanvas(): Canvas2DContext & { draws: [string, number, number][] } {
+  const ctx = fakeCanvas(true);
+  const mutable = ctx as unknown as { measureText(text: string): TextMetrics };
+  mutable.measureText = text => {
+    const size = Number(/(\d*\.?\d+)px/.exec(ctx.font)![1]);
+    const { letterSpacing, wordSpacing } = ctx as unknown as { letterSpacing: string; wordSpacing: string };
+    const clusters = text.match(/\P{M}\p{M}*/gu) ?? [];
+    let width = 0;
+    clusters.forEach((cluster, i) => {
+      width += Math.round((ADVANCE[cluster[0]!] ?? 0.6) * size) + parseFloat(letterSpacing);
+      width += Math.round((KERN[(clusters[i - 1] ?? '') + cluster] ?? 0) * size);
+      width += cluster === ' ' && i > 0 ? parseFloat(wordSpacing) : 0;
+    });
+    return { width } as TextMetrics;
+  };
+  return ctx;
+}
+
+/** What each cluster of `text` was drawn at, from the line's own left edge. */
+function drawnKerned(text: string, spacing: { letterSpacing?: number; wordSpacing?: number } = {}): [string, number][] {
+  useAdvancesForTesting(true, kernedCanvas());
+  const target = kernedCanvas();
+  const style = { ...createCanvasTextStyle(), font: '600 100px Inter', ...spacing };
+  fillTextByCluster(target, text, 4, 12, style);
+  return target.draws.map(([cluster, x]) => [cluster, Math.round((x - 4) * 10) / 10]);
 }
 
 function line(text: string, width: number): TextLinePlacement {
@@ -102,6 +145,50 @@ describe('LinearAdvances', () => {
     const a = target.draws[1][1] - 4;
     expect(Math.abs(a - 0.9 * 11)).toBeLessThan(0.5 / SCALE);
     expect(target.draws.every(([, , y]) => y === 12)).toBe(true);
+  });
+
+  it('draws the second letter of a kerned pair at its kern, not only the letters after it', () => {
+    // Y is 60 wide and the pair 7 closer, so the o starts at 53 and, 59 wide, the u at 112.
+    expect(drawnKerned('You')).toEqual([
+      ['Y', 0],
+      ['o', 53],
+      ['u', 112]
+    ]);
+  });
+
+  it('ends a kerned line where layout measured it to end', () => {
+    const drawn = drawnKerned('AVYo');
+    const style = { ...createCanvasTextStyle(), font: '600 100px Inter' };
+    const [last, x] = drawn[drawn.length - 1]!;
+    expect(x + linearWidth(last, style)).toBeCloseTo(linearWidth('AVYo', style), 1);
+  });
+
+  it('keeps letter and word spacing out of the kern, and the kern across a space', () => {
+    // Each cluster is followed by 2, the space widened by 10, and the space kerns with the Y by 3.
+    expect(drawnKerned('a You', { letterSpacing: 2, wordSpacing: 10 })).toEqual([
+      ['a', 0],
+      ['Y', 55.6 + 2 + 28 + 2 + 10 - 3],
+      ['o', 94.6 + 60 + 2 - 7],
+      ['u', 149.6 + 59 + 2]
+    ]);
+  });
+
+  it('kerns a letter with a combining mark as one cluster', () => {
+    expect(drawnKerned('Yo\u0301u')).toEqual([
+      ['Y', 0],
+      ['o\u0301', 53],
+      ['u', 112]
+    ]);
+  });
+
+  it('keeps the places of one text in two spacings apart', () => {
+    useAdvancesForTesting(true, kernedCanvas());
+    const target = kernedCanvas();
+    const style = { ...createCanvasTextStyle(), font: '600 100px Inter' };
+    fillTextByCluster(target, 'Yo', 0, 0, style);
+    fillTextByCluster(target, 'Yo', 0, 0, { ...style, letterSpacing: 5 });
+    fillTextByCluster(target, 'Yo', 0, 0, style);
+    expect(target.draws.filter(([text]) => text === 'o').map(([, x]) => x)).toEqual([53, 58, 53]);
   });
 
   it('skips the blanks between words, which draw nothing', () => {
