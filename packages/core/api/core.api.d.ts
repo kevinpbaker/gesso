@@ -1764,6 +1764,7 @@ declare class UiChildrenBinding {
   get awaitingFirstValue(): boolean;
   disconnect(): void;
   retire(): void;
+  private report;
   private failure;
   private handleValue;
 }
@@ -2433,6 +2434,14 @@ declare class UiFindController {
   private geometryEndOf;
   private geometryOf;
 }
+interface UiBuildFailure {
+  readonly nodeId: NodeId;
+  readonly node: UiNode | undefined;
+  readonly message: string;
+  readonly error: unknown;
+}
+declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
+declare function reportBuildFailure(failure: UiBuildFailure): void;
 declare function writeDeclaredProperty(graph: UiGraph, node: UiNode, property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
 declare function writeOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, override: Omit<UiPropertyOverride, 'value'> & {
   value: unknown;
@@ -5555,6 +5564,7 @@ export {
   offsetAtPointIn,
   offsetAtX,
   offsetForVerticalMove,
+  onBuildFailure,
   onSlowTask,
   overflowsForScrollbar,
   overrideSources,
@@ -5636,6 +5646,7 @@ export {
   reorderable,
   ReorderableOptions,
   replayPaint,
+  reportBuildFailure,
   resetOverrideWarnings,
   resetTransitionWarnings,
   resolveBoolean,
@@ -5817,6 +5828,7 @@ export {
   UiBoxShadow,
   UiBoxShadows,
   UiBrowser,
+  UiBuildFailure,
   UiChild,
   UiChildrenBinding,
   UiCompositionEvent,
@@ -6745,6 +6757,7 @@ import {
   offsetAtPointIn,
   offsetAtX,
   offsetForVerticalMove,
+  onBuildFailure,
   onSlowTask,
   overflowsForScrollbar,
   overrideSources,
@@ -6826,6 +6839,7 @@ import {
   reorderable,
   ReorderableOptions,
   replayPaint,
+  reportBuildFailure,
   resetOverrideWarnings,
   resetTransitionWarnings,
   resolveBoolean,
@@ -7007,6 +7021,7 @@ import {
   UiBoxShadow,
   UiBoxShadows,
   UiBrowser,
+  UiBuildFailure,
   UiChild,
   UiChildrenBinding,
   UiCompositionEvent,
@@ -7587,6 +7602,7 @@ export {
   offsetAtX,
   offsetBorderRadius,
   offsetForVerticalMove,
+  onBuildFailure,
   onSlowTask,
   overflowsForScrollbar,
   overrideSources,
@@ -7654,6 +7670,7 @@ export {
   repeat,
   replayDisplayList,
   replayPaint,
+  reportBuildFailure,
   resetOverrideWarnings,
   resetTransitionWarnings,
   resolveBoolean,
@@ -8095,6 +8112,7 @@ export {
   type TweenTrack,
   type TypographyProps,
   type UiAnimationOptions,
+  type UiBuildFailure,
   type UiChild,
   type UiCycle,
   type UiDefinition,
