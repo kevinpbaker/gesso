@@ -6,6 +6,7 @@ import type { ServedChannel } from '../channel/serveChannels';
 import { OUTCOME_META } from './activity';
 import { decodeBinary } from './binary';
 import { validate, repairedArguments } from './validate';
+import { briefSchema } from './viewFields';
 
 /**
  * An application's channels, as an AI agent sees them.
@@ -397,7 +398,8 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
         title: `Read ${served.token.name}`,
         description: `What the ${served.token.name} channel currently holds.${about}`,
         inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-        ...(entry.viewSchema === undefined ? {} : { outputSchema: entry.viewSchema }),
+        // Each field's first sentence: the whole prose is in the tool list every session reads (viewFieldsText).
+        ...(entry.viewSchema === undefined ? {} : { outputSchema: briefSchema(entry.viewSchema) }),
         annotations: { readOnlyHint: true, openWorldHint: false },
         _meta: { [SCOPE_META]: `${entry.scope}:read` }
       },

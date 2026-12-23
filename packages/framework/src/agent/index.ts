@@ -36,6 +36,7 @@ export {
   type McpServerInfo
 } from './mcp';
 export { validate } from './validate';
+export { briefSchema, firstSentence, viewFieldsText } from './viewFields';
 export {
   FULL_GRANT,
   grantAllows,
