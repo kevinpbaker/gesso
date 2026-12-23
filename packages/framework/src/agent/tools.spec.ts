@@ -307,7 +307,9 @@ describe("an application's own agent tools", () => {
       }
     ]);
     const said = async (shape: unknown) => JSON.stringify(await surface.call('shape_add', { shape }));
-    expect(await said({ kind: 'circle', x: 1, w: 4 })).toContain('input.shape.d is required.');
+    expect(await said({ kind: 'circle', x: 1, w: 4 })).toContain(
+      'input.shape.d is required, and w is not expected; the fields are kind, x, d.'
+    );
     expect(await said({ kind: 'circle', x: 1, d: 4, w: 4 })).toContain(
       'input.shape.w is not expected; the fields are kind, x, d.'
     );
@@ -354,6 +356,10 @@ describe("an application's own agent tools", () => {
     expect(await said({ regions: [], units: 'SI' })).toContain('Did you mean unitSystem?');
     expect(await said({ regions: [{ length: '6m' }] })).toContain(
       'input.regions[0].length is not expected; the fields are text, beam. length belongs inside beam: {beam: {length: …}}.'
+    );
+    // The keys sent in place of a required one are named, with where they belong.
+    expect(await said({ text: 'hi' })).toContain(
+      'input.regions is required, and text is not expected; the fields are regions, expression, unitSystem. text belongs inside regions[…]: {regions: [{text: …}]}.'
     );
     // A short name is never taken for another: x is not y.
     expect(await said({ regions: [], q: 1 })).toContain('the fields are regions, expression, unitSystem."');
