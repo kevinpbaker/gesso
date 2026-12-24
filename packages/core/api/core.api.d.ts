@@ -10084,6 +10084,12 @@ interface Canvas2DContext {
     e: number;
     f: number;
   };
+  shadowTransform?(): {
+    a: number;
+    b: number;
+    c: number;
+    d: number;
+  };
   filter?: string;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): Canvas2DGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): Canvas2DGradient;
@@ -10756,11 +10762,21 @@ interface SurfaceListUpdate {
   readonly hoverOps?: readonly DisplayOp[];
 }
 declare function displayListDraws(ops: readonly DisplayOp[]): boolean;
+interface Linear {
+  readonly a: number;
+  readonly b: number;
+  readonly c: number;
+  readonly d: number;
+}
 declare class DisplayListRecorder implements Canvas2DContext {
   readonly ops: DisplayOp[];
   unsupported: string | null;
   private state;
   private readonly states;
+  private linear;
+  private readonly linears;
+  shadowTransform(): Linear;
+  private turn;
   private set;
   private refuse;
   save(): void;
