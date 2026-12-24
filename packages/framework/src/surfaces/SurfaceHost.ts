@@ -1474,18 +1474,25 @@ export class SurfaceHost {
     }
     this.listsShown = false;
     const hideHover = this.hover.hidesWorkerHover();
-    const listed = new Set([...this.listOps.keys(), ...this.listHoverOps.keys()]);
-    for (const id of this.surfacesInOrder()
-      .map(surface => surface.id)
-      .filter(each => listed.has(each))) {
+    for (const surface of this.surfacesInOrder()) {
+      const { id, box } = surface;
+      if (box === null) {
+        continue;
+      }
+      // Over the surfaces before it, and so over their lists: a dialog's list, over a board, showed what the board's
+      // list drew there, as every list is on this one canvas, over every surface's tiles.
+      if (this.listsShown && box.background !== null) {
+        ctx.save();
+        clipTo(ctx, box, dpr);
+        ctx.clearRect(0, 0, width, height);
+        ctx.restore();
+      }
+      if (!this.listOps.has(id) && !this.listHoverOps.has(id)) {
+        continue;
+      }
       const ops = this.listOps.get(id) ?? [];
       const hoverOps = hideHover ? [] : (this.listHoverOps.get(id) ?? []);
       const outline = this.hover.outlineOn(id);
-      const surface = this.surfaces.get(id);
-      const box = surface?.box;
-      if (surface === undefined || box === null || box === undefined) {
-        continue;
-      }
       const camera = surface.camera;
       const scale = camera.scale * dpr;
       ctx.save();
