@@ -49,6 +49,7 @@ import {
   drawText,
   drawTextLines,
   drawTextShadows,
+  shadowMatrix,
   ellipsisClip,
   fillTextRects,
   layoutTextLines,
@@ -6214,7 +6215,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // shadow is spread from them.
     const radius = fitBorderRadius(paint.borderRadius, rec.width, rec.height);
     const dpr = this.surface.dpr;
-    const m = ctx.getTransform?.() ?? { a: dpr, b: 0, c: 0, d: dpr };
+    const m = shadowMatrix(ctx, dpr);
     const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
     for (let i = shadows.length - 1; i >= 0; i--) {
       const shadow = shadows[i]!;
@@ -6684,7 +6685,7 @@ export class Canvas2DRenderer implements UiRenderer {
         ctx.fillRect(box.x, box.y, box.width, box.height);
       }
     }
-    drawTextShadows(ctx, lines, paint);
+    drawTextShadows(ctx, lines, paint, this.surface.dpr);
     drawTextLines(
       ctx,
       lines,
@@ -6744,7 +6745,7 @@ export class Canvas2DRenderer implements UiRenderer {
       // `paint` last: that is what turns this into a run-by-run draw
       // for a field that was given runs, and changes nothing for one
       // that was not.
-      drawTextShadows(ctx, layout.lines, paint);
+      drawTextShadows(ctx, layout.lines, paint, this.surface.dpr);
       drawTextLines(
         ctx,
         layout.lines,
