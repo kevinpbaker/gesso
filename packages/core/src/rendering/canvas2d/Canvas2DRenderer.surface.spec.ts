@@ -221,6 +221,20 @@ describe('surfaceLive', () => {
     expect(calls.find(call => call.name === 'fillRect')).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
   });
 
+  it("casts a scaled box's shadow under the box, as the page draws the list at its own scale", () => {
+    surface.setLogicalSize(400, 300, 2);
+    withLists();
+    const outline = graph.getNode('outline')!;
+    outline.setProperty('boxShadows', [{ offsetX: 0, offsetY: 4, blurRadius: 8, spreadRadius: 0, color: '#000000' }]);
+    outline.setProperty('transform', { x: 0, y: 0, scaleX: 2.5, scaleY: 2.5 });
+    frame();
+    const ops = listsSent().lists[0]!.ops;
+    const set = (name: string) => ops.find(op => op[0] === '=' && op[1] === name)![2] as number;
+    // Thrown by the box's 100 and twice what the shadow reaches (21), which the list's transform draws at 2.5.
+    expect(set('shadowOffsetX')).toBeCloseTo(-142 * 2.5 * 2);
+    expect(set('shadowBlur')).toBeCloseTo(8 * 2.5 * 2);
+  });
+
   it('sends the list again only on a frame that changes a live subtree', () => {
     withLists();
     frame();

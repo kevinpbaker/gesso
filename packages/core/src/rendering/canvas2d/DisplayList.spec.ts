@@ -57,6 +57,19 @@ describe('DisplayListRecorder', () => {
     expect(recorder.globalAlpha).toBe(0.5);
   });
 
+  it('answers what its own transforms scale a shadow by, scoped by save and restore', () => {
+    const recorder = new DisplayListRecorder();
+    recorder.setTransform(1, 0, 0, 1, -40, -20);
+    expect(recorder.shadowTransform()).toEqual({ a: 1, b: 0, c: 0, d: 1 });
+    recorder.save();
+    recorder.translate(10, 10);
+    recorder.scale(2, 3);
+    recorder.transform(0, 1, -1, 0, 5, 5);
+    expect(recorder.shadowTransform()).toEqual({ a: 0, b: 3, c: -2, d: 0 });
+    recorder.restore();
+    expect(recorder.shadowTransform()).toEqual({ a: 1, b: 0, c: 0, d: 1 });
+  });
+
   it('carries a gradient as its making and its stops, stops added after it was set included', () => {
     const recorder = new DisplayListRecorder();
     const gradient = recorder.createLinearGradient(0, 0, 10, 0);
