@@ -1084,6 +1084,7 @@ interface ToastProps {
   onAction?: () => void;
   placement?: ToastPlacement;
   offset?: number;
+  maxWidth?: number;
   enter?: MotionStateInput | null;
   exit?: MotionStateInput | null;
   swipeToDismiss?: boolean;
