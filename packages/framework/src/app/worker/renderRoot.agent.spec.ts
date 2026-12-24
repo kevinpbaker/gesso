@@ -410,7 +410,7 @@ describe('the render worker, taking a picture of the window', () => {
     );
     send({ type: 'init', canvas: mockCanvas() as unknown as OffscreenCanvas, width: 400, height: 300, dpr: 1 });
     const underlay = (app as unknown as { runtime: { underlayCapture: Underlay } }).runtime.underlayCapture;
-    return { send, posted, underlay };
+    return { app, send, posted, underlay };
   }
 
   it('asks the page for what it draws under the canvas, and reads its answer', async () => {
@@ -432,5 +432,21 @@ describe('the render worker, taking a picture of the window', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('hands the application its whole window, and says why when it cannot', async () => {
+    const early = new RenderWorkerApp(
+      createComponent(() => Box({})),
+      fakeGlobal().host as never
+    );
+    await expect(early.capture()).resolves.toBe('The application has not started.');
+    const { app } = started();
+    const runtime = (app as unknown as { runtime: { capture: unknown } }).runtime;
+    const taken = vi.fn(async () => ({ png: new Uint8Array([1]), x: 0, y: 0, width: 400, height: 300, scale: 2 }));
+    runtime.capture = taken;
+    await expect(app.capture()).resolves.toEqual({ png: new Uint8Array([1]), scale: 2 });
+    expect(taken).toHaveBeenCalledWith(undefined, Number.POSITIVE_INFINITY);
+    runtime.capture = async () => 'This canvas cannot be read back.';
+    await expect(app.capture()).resolves.toBe('This canvas cannot be read back.');
   });
 });
