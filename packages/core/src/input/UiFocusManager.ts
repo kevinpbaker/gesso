@@ -591,6 +591,14 @@ export class UiFocusManager {
     // to Tab past, not two hundred. Anything else focusable inside the
     // group (a task's checkbox) keeps its own stop.
     const groups = new Set<UiNode>();
+    // What a dialog in here keeps focus from is no stop: `focus` refuses it,
+    // so Tab with nothing focused stuck on the page under a bounded dialog.
+    // A scope above or beside `within` says nothing of the order in it.
+    const confined = this.scopes.some(scope => scope.root !== within && this.isWithin(scope.root, within));
+    const reaches = (node: UiNode): boolean => {
+      const scope = confined ? this.scopeFor(node) : null;
+      return scope === null || !this.isWithin(scope.root, within) || this.isWithin(node, scope.root);
+    };
     const visit = (node: UiNode): void => {
       // A hidden or disabled subtree has no stops, as `display: none` and
       // a disabled fieldset have none in a page: a toolbar hidden until
@@ -598,7 +606,7 @@ export class UiFocusManager {
       if (node.properties.get('visible') === false || withheld(node)) {
         return;
       }
-      if (isNodeTabStop(node)) {
+      if (isNodeTabStop(node) && reaches(node)) {
         const group = this.groupOf(node);
         if (group === null) {
           result.push(node);

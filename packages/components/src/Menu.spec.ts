@@ -197,6 +197,39 @@ describe('a searchable Menu', () => {
   });
 });
 
+describe('a Menu with an item at its foot', () => {
+  const states = [
+    ...Array.from({ length: 60 }, (_, at) => ({ value: `s${at}`, label: `State ${at}` })),
+    { value: 'save', label: 'Save this one…', foot: true }
+  ];
+  const bottomOf = (node: UiNode): number => ui.getLayout(node).y + ui.getLayout(node).height;
+
+  it('is no taller than it is let be, with the foot in sight under what scrolls', async () => {
+    mount({ items: states, maxHeight: 300 });
+    await ui.settle();
+    const menu = ui.getByRole('menu', { name: 'Labels' });
+    expect(ui.getLayout(menu).height).toBeLessThanOrEqual(300);
+    const save = ui.getByRole('menuitem', { name: 'Save this one…' });
+    expect(bottomOf(save)).toBeLessThanOrEqual(bottomOf(menu));
+    expect(ui.getLayout(save).height).toBeGreaterThan(0);
+  });
+
+  it('keeps the foot through a search, and Enter with nothing found does not choose it', async () => {
+    const { chosen } = mount({ items: states });
+    await ui.settle();
+    await type('State 41');
+    expect(rows()).toEqual(['State 41', 'Save this one…']);
+    expect(highlighted()).toBe('State 41');
+    await type('zz');
+    expect(rows()).toEqual(['Save this one…']);
+    await key('Enter');
+    expect(chosen).toEqual([]);
+    await key('ArrowDown');
+    await key('Enter');
+    expect(chosen).toEqual(['save']);
+  });
+});
+
 describe('a Menu that is not searchable', () => {
   it('has no field, and Space still chooses', async () => {
     const { chosen } = mount({ searchable: false });

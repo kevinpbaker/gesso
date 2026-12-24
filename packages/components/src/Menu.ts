@@ -60,6 +60,12 @@ export interface MenuItem {
    * and Left and Right trade places.
    */
   readonly items?: readonly MenuItem[];
+  /**
+   * Kept at the menu's foot, under a rule, while the items over it scroll:
+   * a command about the whole list, "New label…" under forty of them. A
+   * search does not narrow it away, and never starts on it. Put these last.
+   */
+  readonly foot?: boolean;
   /** Other words it answers to in a `searchable` menu: "erase" for Delete. */
   readonly keywords?: readonly string[];
 }
@@ -91,6 +97,12 @@ export interface MenuProps {
    * menu is. Read once, when the menu mounts.
    */
   compact?: boolean;
+  /**
+   * The tallest it is, in pixels, where the window has more room: a list
+   * of sixty scrolls in it rather than covering what it was opened over.
+   * Default: as tall as its items, or the window.
+   */
+  maxHeight?: number;
   /** A submenu, opened from another menu's item: Left closes it, back to that item. Set by `Menu` itself. */
   submenu?: boolean;
   /**
@@ -130,15 +142,21 @@ const NO_POSITIONS: readonly number[] = [];
  * The items `query` matches, best first and in their own order within
  * a score, with what of each label matched: the fuzzy match
  * `CommandPalette` uses, over each item's label and its keywords. An
- * empty query lists them all, as they are.
+ * empty query lists them all, as they are. What is kept at the foot is
+ * listed last either way.
  */
 function search(items: readonly MenuItem[], query: string): readonly Listed[] {
-  if (query.trim() === '') return items.map(item => ({ item, positions: NO_POSITIONS }));
-  return items
+  const plain = (item: MenuItem): Listed => ({ item, positions: NO_POSITIONS });
+  // What is kept at the foot is last, whatever is searched for: a row's index is its place as drawn.
+  const foot = items.filter(item => item.foot === true).map(plain);
+  const over = foot.length === 0 ? items : items.filter(item => item.foot !== true);
+  if (query.trim() === '') return [...over.map(plain), ...foot];
+  const found = over
     .map((item, index) => ({ item, index, match: fuzzyMatch(item.label, item.keywords ?? [], query) }))
     .filter(entry => entry.match !== null)
     .sort((a, b) => b.match!.score - a.match!.score || a.index - b.index)
     .map(entry => ({ item: entry.item, positions: entry.match!.positions }));
+  return [...found, ...foot];
 }
 
 export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild {
@@ -335,7 +353,9 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   // row it opened beside may be gone.
   query.pipe(skip(1), distinctUntilChanged()).subscribe(() => {
     if (sub.value !== null) sub.next(null);
-    active.next(from(0));
+    const first = from(0);
+    // With nothing found, Enter is not the foot's: what was typed did not name it.
+    active.next(listedItems()[first]?.foot === true ? -1 : first);
   });
 
   /**
@@ -435,6 +455,31 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
    * item: a scroll view fills the width it is offered, which in the
    * overlay layer is the window's.
    */
+  /** The rows of the items over the foot, or of those at it, each at its index in the whole list. */
+  const rowsOf = (items: readonly MenuItem[], text: string, atFoot: boolean): UiElement[] => {
+    // The check's room is kept for every row of a menu with settings, matched or not, so the labels stay put
+    // as the search narrows. A search ranks the rows, so their rules no longer mark groups.
+    const checks = items.some(item => item.checked !== undefined);
+    return listed().flatMap((entry, index) =>
+      (entry.item.foot === true) === atFoot
+        ? [
+            row(
+              entry.item,
+              index,
+              active,
+              sub,
+              choose,
+              pointAt,
+              track,
+              compact,
+              checks,
+              entry.positions,
+              text === '' && !atFoot
+            )
+          ]
+        : []
+    );
+  };
   const body = (): UiElement =>
     Column(
       {
@@ -448,6 +493,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
         modifiers: moves.modifiers(),
         focusable: true,
         minWidth: 160,
+        maxHeight: inputs.maxHeight,
         padding: 4,
         backgroundColor: 'surface',
         borderColor: 'border',
@@ -466,8 +512,8 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
         { overflow: 'auto', minHeight: 0, gap: compact ? 0 : 2, modifiers: [measureFlow(scrollerBox)] },
         combineLatest([inputs.items, query, emptyText]).pipe(
           map(([items, text, nothing]) => {
-            const list = listed();
-            if (list.length === 0 && text !== '') {
+            const over = rowsOf(items, text, false);
+            if (over.length === 0 && text !== '') {
               return [
                 Text({
                   key: '∅',
@@ -478,12 +524,24 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
                 })
               ];
             }
-            // The check's room is kept for every row of a menu with settings, matched or not, so the labels stay put
-            // as the search narrows. A search ranks the rows, so their rules no longer mark groups.
-            const checks = items.some(item => item.checked !== undefined);
-            return list.map((entry, index) =>
-              row(entry.item, index, active, sub, choose, pointAt, track, compact, checks, entry.positions, text === '')
-            );
+            return over;
+          })
+        )
+      ),
+      Column(
+        { key: 'foot', flexShrink: 0, gap: compact ? 0 : 2 },
+        combineLatest([inputs.items, query]).pipe(
+          map(([items, text]) => {
+            const foot = rowsOf(items, text, true);
+            return foot.length === 0
+              ? []
+              : [
+                  Row(
+                    { key: '∅foot', paddingY: compact ? 4 : 2, flexShrink: 0, role: 'separator' },
+                    Row({ height: 1, flex: 1, backgroundColor: 'border' })
+                  ),
+                  ...foot
+                ];
           })
         )
       ),
