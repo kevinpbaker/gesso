@@ -1570,8 +1570,8 @@ export const UiProperties = {
   /**
    * Whether the user may select this subtree's text with the pointer.
    * Read up the ancestor chain like CSS `user-select`, so setting it
-   * once on a container covers everything inside; a Button opts its
-   * label out by default.
+   * once on a container covers everything inside; a Button, or anything
+   * with a `role` of `button`, opts its label out by default.
    */
   selectable: defineProperty<boolean | undefined>({
     name: 'selectable',
