@@ -1283,6 +1283,7 @@ export class GessoRuntime {
       },
       preview: (node, property, value) => this.previewProperty(node, property, value),
       endPreview: (node, property) => this.endPreviews(node, property),
+      suppliedInputs: anchorId => this.resolver.hostFor(anchorId)?.suppliedInputs(),
       previewInputs: (anchorId, inputs) => this.resolver.hostFor(anchorId)?.previewInputs(inputs),
       startInputs: (anchorId, inputs) => this.resolver.hostFor(anchorId)?.startInputs(inputs),
       // A node this frame removed is a stale press, as a stale id is the mirror's.

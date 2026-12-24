@@ -145,6 +145,22 @@ export class InspectionService {
   }
 
   /**
+   * What a component's parent supplied for each input, as given: a data
+   * object, an element with the line that wrote it, a handler or a
+   * stream. The component is named by its anchor, as
+   * `inspect(node).owners[].anchorId` gives it. Empty for an anchor no
+   * component holds.
+   *
+   * An owner report says only what plain words can (`UiOwnerReport.inputs`)
+   * and may be sent to another thread. This is the values themselves, for
+   * a tool beside the tree: what a design editor writes a list's data
+   * and a component's slots from. Read only.
+   */
+  suppliedInputs(anchorId: string): ReadonlyMap<string, unknown> {
+    return this.host?.suppliedInputs?.(anchorId) ?? new Map();
+  }
+
+  /**
    * Draws a component as though its parent passed `inputs`, over what
    * the parent did pass, until the preview is ended or the component
    * leaves the tree. The component is named by its anchor, as
@@ -281,6 +297,7 @@ export interface InspectionHost {
   screenBox?(node: UiNode): { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
   preview?(node: UiNode, property: string, value: unknown): void;
   endPreview?(node: UiNode, property?: string): void;
+  suppliedInputs?(anchorId: string): ReadonlyMap<string, unknown> | undefined;
   /** Null ends the preview. */
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   /** Null hands every started input back to the parent. */

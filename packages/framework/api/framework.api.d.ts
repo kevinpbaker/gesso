@@ -2874,6 +2874,7 @@ declare class InspectionService {
   };
   preview(node: UiNode, property: string, value: unknown): void;
   endPreview(node: UiNode, property?: string): void;
+  suppliedInputs(anchorId: string): ReadonlyMap<string, unknown>;
   previewInputs(anchorId: string, inputs: Readonly<Record<string, unknown>>): void;
   endInputPreview(anchorId: string): void;
   startInputs(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
@@ -2905,6 +2906,7 @@ interface InspectionHost {
   };
   preview?(node: UiNode, property: string, value: unknown): void;
   endPreview?(node: UiNode, property?: string): void;
+  suppliedInputs?(anchorId: string): ReadonlyMap<string, unknown> | undefined;
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   pointer?(phase: 'down' | 'move' | 'up', x: number, y: number): void;
