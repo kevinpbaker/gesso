@@ -1454,7 +1454,13 @@ export class SurfaceHost {
     return true;
   }
 
-  /** Draws each surface's display list over its tiles, under its camera and inside its box. */
+  /**
+   * Draws each surface's display list over its tiles, under its camera and
+   * inside its box, and under the surfaces painted after it: the lists are
+   * on a canvas over the one the surfaces are drawn on, so where a later
+   * surface fills its box, what the earlier lists drew there is cleared.
+   * A menu's scroll box over a board was drawn on with the board's outline.
+   */
   private drawLists(dpr: number, width: number, height: number): void {
     const ctx = this.lists;
     const now = performance.now();
@@ -1475,17 +1481,23 @@ export class SurfaceHost {
     this.listsShown = false;
     const hideHover = this.hover.hidesWorkerHover();
     const listed = new Set([...this.listOps.keys(), ...this.listHoverOps.keys()]);
-    for (const id of this.surfacesInOrder()
-      .map(surface => surface.id)
-      .filter(each => listed.has(each))) {
+    for (const surface of this.surfacesInOrder()) {
+      const { id, box } = surface;
+      if (box === null) {
+        continue;
+      }
+      if (this.listsShown && box.background !== null) {
+        ctx.save();
+        clipTo(ctx, box, dpr);
+        ctx.clearRect(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
+        ctx.restore();
+      }
+      if (!listed.has(id)) {
+        continue;
+      }
       const ops = this.listOps.get(id) ?? [];
       const hoverOps = hideHover ? [] : (this.listHoverOps.get(id) ?? []);
       const outline = this.hover.outlineOn(id);
-      const surface = this.surfaces.get(id);
-      const box = surface?.box;
-      if (surface === undefined || box === null || box === undefined) {
-        continue;
-      }
       const camera = surface.camera;
       const scale = camera.scale * dpr;
       ctx.save();
