@@ -854,10 +854,7 @@ function search(entries: readonly CatalogEntry[], query: string): CatalogEntry[]
   const scored = entries.map(entry => {
     const name = wordsOf(entry.name);
     const whole = entry.name.toLowerCase();
-    const summary = wordsOf(entry.schema.summary ?? '');
-    const rest = wordsOf(
-      `${entry.schema.description ?? ''} ${Object.keys((entry.schema.inputs as InputSchema).properties ?? {}).join(' ')}`
-    );
+    const { summary, rest } = saidBy(entry.schema);
     // The part of the app a component is for, when its folder says it too (`dashboard/modals/DashboardModal`), is not
     // what makes it another thing than the words ask for.
     const folders = new Set(entry.from.toLowerCase().split('/').slice(0, -1));
@@ -890,14 +887,32 @@ function search(entries: readonly CatalogEntry[], query: string): CatalogEntry[]
     .map(({ entry }) => entry);
 }
 
+/** The words each component's text says, each once: a catalog of hundreds was split again for every search. */
+const saidWords = new WeakMap<
+  ComponentSchemaOut,
+  { readonly summary: readonly string[]; readonly rest: readonly string[] }
+>();
+
+function saidBy(schema: ComponentSchemaOut): { readonly summary: readonly string[]; readonly rest: readonly string[] } {
+  let said = saidWords.get(schema);
+  if (said === undefined) {
+    const inputs = Object.keys((schema.inputs as InputSchema).properties ?? {}).join(' ');
+    said = {
+      summary: [...new Set(wordsOf(schema.summary ?? ''))],
+      rest: [...new Set(wordsOf(`${schema.description ?? ''} ${inputs}`))]
+    };
+    saidWords.set(schema, said);
+  }
+  return said;
+}
+
 /** Whether two words are one, one is the other's plural, or a longer one starts with the other: `confirm`, `confirmation`. */
 function alike(a: string, b: string): boolean {
-  return (
-    a === b ||
-    `${a}s` === b ||
-    `${b}s` === a ||
-    (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)))
-  );
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (!long.startsWith(short)) {
+    return false;
+  }
+  return long.length === short.length || short.length >= 4 || (long.length === short.length + 1 && long.endsWith('s'));
 }
 
 /** Words, split as names are: `DateRangePicker` is `date`, `range` and `picker`. */
