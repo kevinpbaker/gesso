@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { overviewPage, searchPage, type CatalogEntry } from './catalog.ts';
+import { overviewPage, searchPage, usesLine, type CatalogEntry } from './catalog.ts';
 
 /** A component as the catalog lists it, used in `used` files. */
 const entry = (from: string, name: string, used = 0, library?: string): CatalogEntry => ({
@@ -143,6 +143,42 @@ describe('library_search', () => {
     expect(names).toEqual(['IconButton29', 'IconButton28']);
   });
 
+  it('puts what the name says, and what is used, before a text that has every word', () => {
+    const about = (from: string, name: string, used: number, summary: string): CatalogEntry => {
+      const made = entry(from, name, used);
+      return { ...made, schema: { ...made.schema, summary } };
+    };
+    const app = [
+      about(
+        'components/dashboard/shell/SideNav',
+        'DashboardSideNav',
+        1,
+        'The nav: primary blue, a button at its foot.'
+      ),
+      about(
+        'components/dashboard/modals/ConfirmationModal',
+        'DashboardConfirmationModal',
+        4,
+        'A dialog with a primary button.'
+      ),
+      about('components/admin/products/DeleteBrandModal', 'DeleteBrandModal', 1, 'Delete Brand, from Edit Brand.'),
+      about('components/base/buttons/ButtonPrimary', 'ButtonPrimary', 252, 'The one main action of a form.'),
+      about(
+        'components/admin/modals/UserEmailsQueryModal',
+        'UserEmailsQueryModal',
+        2,
+        'A query with a date and a range.'
+      ),
+      about('components/account/UpdatePinModal', 'UpdatePinModal', 6, 'Create PIN or Reset PIN, in range.'),
+      entry('gesso-components', 'DatePicker', 0, 'gesso-components')
+    ];
+    const first = (query: string) => /^ {2}(\w+)/m.exec(textOf(searchPage(app, query)))?.[1];
+    expect(first('primary button dashboard')).toBe('ButtonPrimary');
+    expect(first('modal confirm delete')).toBe('DashboardConfirmationModal');
+    expect(first('date range')).toBe('DatePicker');
+    expect(first('a dialog for the buttons')).toBe('ButtonPrimary');
+  });
+
   it('goes on from a match, and refuses one past the last', () => {
     const last = searchPage(buttons, 'button', { from: 31 });
     expect(textOf(last).split('\n')[0]).toBe('Matches 31 to 32 of 32, best first. library_get gives one in full.');
@@ -153,5 +189,19 @@ describe('library_search', () => {
     expect(textOf(searchPage(buttons, 'zebra'))).toBe(
       'Nothing matches "zebra". library_overview lists every component.'
     );
+  });
+});
+
+describe('the files that use a component', () => {
+  const files = Array.from({ length: 62 }, (_, at) => `mocks/Screen${at + 1}.tsx`);
+
+  it('are listed whole when few, else ten and how many, with where to go on', () => {
+    expect(usesLine(files.slice(0, 2), 1)).toBe('Used in: mocks/Screen1.tsx, mocks/Screen2.tsx');
+    expect(usesLine(files, 1)).toMatch(
+      /^Used in 62 files, 1 to 10: mocks\/Screen1\.tsx, .*Screen10\.tsx\. The next: uses 11$/
+    );
+    expect(usesLine(files, 11)).toMatch(/^Used in 62 files, 11 to 60: .*Screen60\.tsx\. The next: uses 61$/);
+    expect(usesLine(files, 61)).toBe('Used in 62 files, 61 to 62: mocks/Screen61.tsx, mocks/Screen62.tsx');
+    expect(usesLine(files, 63)).toBe('Used in 62 files: uses 63 is past the last.');
   });
 });
