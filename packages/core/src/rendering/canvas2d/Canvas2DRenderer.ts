@@ -3618,7 +3618,7 @@ export class Canvas2DRenderer implements UiRenderer {
         node.decorations !== null;
       const bordered = paint.borderWidth > 0 && paint.borderColor !== undefined;
       if (filled || bordered) {
-        const rect = contentRect(node, content, context.layout);
+        const rect = contentRect(node, content, context.layout, undefined, undefined, true);
         if (rect !== null && rect !== undefined) {
           (found ??= []).push({
             root,
@@ -4246,7 +4246,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         let was: ContentRect | undefined;
         if (from.added !== true) {
-          const before = contentRect(node, content, layout, from, movedHere.nodes);
+          const before = contentRect(node, content, layout, from, movedHere.nodes, live);
           if (before === null) {
             this.layerMovesDue.clear();
             return 'all';
@@ -4257,7 +4257,7 @@ export class Canvas2DRenderer implements UiRenderer {
           }
           was = before;
         }
-        const is = contentRect(node, content, layout);
+        const is = contentRect(node, content, layout, undefined, undefined, live);
         if (is === null) {
           this.layerMovesDue.clear();
           return 'all';
@@ -4299,7 +4299,7 @@ export class Canvas2DRenderer implements UiRenderer {
         this.deferLayerMove(node, null, deferred);
         continue;
       }
-      const rect = contentRect(node, content, layout);
+      const rect = contentRect(node, content, layout, undefined, undefined, live);
       if (rect === null) {
         this.layerMovesDue.clear();
         return 'all';
@@ -8238,7 +8238,12 @@ function contentRect(
   layout: RenderContext['layout'],
   from?: MovedFrom,
   /** With `from`: what else moved, for a node's ancestors to be taken where they were too. */
-  moved?: ReadonlyMap<UiNode, MovedFrom>
+  moved?: ReadonlyMap<UiNode, MovedFrom>,
+  /**
+   * In a `surfaceLive` subtree: cut by what clips inside it alone, as it is painted (`placeLive`). Cut by the clips
+   * above it too, a label that hangs below a frame was painted, and never cleared once it moved.
+   */
+  live = false
 ): ContentRect | null | undefined {
   const rec = layout.recordFor(node);
   if (rec === undefined && from === undefined) {
@@ -8247,7 +8252,7 @@ function contentRect(
     }
     for (let up = node.parent; up !== null && up !== content; up = up.parent) {
       if (layout.recordFor(up) !== undefined) {
-        return contentRect(up, content, layout);
+        return contentRect(up, content, layout, undefined, undefined, live);
       }
     }
     return undefined;
@@ -8260,9 +8265,24 @@ function contentRect(
     bottom: own.extentMaxY + SPILL
   };
   placeThrough(from === undefined ? node.properties.get('transform') : from.transform, own, rect);
-  for (let ancestor = from?.parent ?? node.parent; ancestor !== null; ancestor = ancestor.parent) {
+  const start = from?.parent ?? node.parent;
+  /** The outermost live node above this one: past it, nothing cuts. Null when the node is the subtree's own root. */
+  let liveRoot: UiNode | null = null;
+  if (live) {
+    for (let at = start; at !== null && at !== content; at = at.parent) {
+      if (at.properties.get('surfaceLive') === true) {
+        liveRoot = at;
+      }
+    }
+  }
+  let cuts = !live || liveRoot !== null;
+  for (let ancestor = start; ancestor !== null; ancestor = ancestor.parent) {
     if (ancestor === content) {
       return rect;
+    }
+    const cutHere = cuts;
+    if (ancestor === liveRoot) {
+      cuts = false;
     }
     const above = layout.recordFor(ancestor);
     if (above === undefined) {
@@ -8278,7 +8298,7 @@ function contentRect(
     // where the frame is now, was left painted everywhere outside that.
     const was = from === undefined ? undefined : moved?.get(ancestor);
     const at = was === undefined || was.added === true ? above : was;
-    if (above.clips && (from === undefined || at === was || !movedWith(ancestor, content, moved))) {
+    if (cutHere && above.clips && (from === undefined || at === was || !movedWith(ancestor, content, moved))) {
       rect.left = Math.max(rect.left, at.x - 1);
       rect.top = Math.max(rect.top, at.y - 1);
       rect.right = Math.min(rect.right, at.x + at.width + 1);
