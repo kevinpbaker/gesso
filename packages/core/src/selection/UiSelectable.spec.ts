@@ -57,6 +57,22 @@ describe('UiSelectable', () => {
       expect(selectableTextOf(label)).toBeUndefined();
     });
 
+    it('is undefined inside anything playing a button, unless it opts back in', () => {
+      const label = node(UiNodeType.Text, { text: 'Save' });
+      const row = tree(node(UiNodeType.Row, { role: 'button' }), tree(node(UiNodeType.Box), label));
+      expect(selectableTextOf(label)).toBeUndefined();
+      row.setProperty('selectable', true);
+      expect(selectableTextOf(label)).toBe('Save');
+    });
+
+    it('keeps the text of a link and of other roles', () => {
+      const label = node(UiNodeType.Text, { text: 'the docs' });
+      const row = tree(node(UiNodeType.Row, { role: 'link' }), label);
+      expect(selectableTextOf(label)).toBe('the docs');
+      row.setProperty('role', 'group');
+      expect(selectableTextOf(label)).toBe('the docs');
+    });
+
     it('opts back in below an opted-out ancestor, nearest setting winning', () => {
       const label = node(UiNodeType.Text, { text: 'Save' });
       tree(node(UiNodeType.Button), tree(node(UiNodeType.Box, { selectable: true }), label));

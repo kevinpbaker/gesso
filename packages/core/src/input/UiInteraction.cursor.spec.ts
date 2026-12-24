@@ -25,6 +25,11 @@ describe('resolveCursor over text', () => {
     expect(resolveCursor(node(UiNodeType.Text, { text: '' }))).toBeNull();
   });
 
+  it('shows nothing of its own over the label of anything playing a button', () => {
+    expect(resolveCursor(node(UiNodeType.Text, { text: 'Save' }, node(UiNodeType.Button)))).toBeNull();
+    expect(resolveCursor(node(UiNodeType.Text, { text: 'Save' }, node(UiNodeType.Row, { role: 'button' })))).toBeNull();
+  });
+
   it('keeps a cursor an ancestor set, as a card that presses keeps its pointer over its words', () => {
     const card = node(UiNodeType.Box, { cursor: 'pointer' });
     expect(resolveCursor(node(UiNodeType.Text, { text: 'title' }, card))).toBe('pointer');
