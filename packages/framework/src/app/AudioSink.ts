@@ -47,6 +47,17 @@ export interface AudioSinkOptions {
 
 const DEFAULT_SAMPLE_EVERY_MS = 1000;
 
+/**
+ * How long after its end an element may have lost its player, in ms.
+ *
+ * WebKitGTK gives up the player of a sound that ended five minutes ago
+ * and has not played since, wherever it was moved to meanwhile. The
+ * element does not say so: from then on it claims to play and stays at
+ * 0, and neither a pause nor a seek helps. A little less than its five
+ * minutes, so that a player about to go is not begun on.
+ */
+const MAY_BE_GONE_MS = 4.5 * 60_000;
+
 /** The element events that change what a sample would say. */
 const SAMPLED_EVENTS = [
   'loadstart',
@@ -109,6 +120,12 @@ export class AudioSink {
   private waiting = false;
   /** Why the last play() was refused, reported on the next sample and then forgotten. */
   private refused: string | undefined;
+  /** When the source last ended, until it plays again. See `MAY_BE_GONE_MS`. */
+  private endedAt: number | null = null;
+  /** Where the element was last asked to be since it ended. A lost player answers 0. */
+  private movedTo = 0;
+  /** What to do once a source loaded again is ready; null when none is. */
+  private again: { seconds: number; play: boolean } | null = null;
   private readonly onEvent = (event: Event): void => this.handleEvent(event.type);
 
   constructor(
@@ -136,6 +153,8 @@ export class AudioSink {
   handle(request: AudioRequest): void {
     switch (request.type) {
       case 'load':
+        this.endedAt = null;
+        this.again = null;
         // The spare is holding exactly this: swap to it rather than
         // fetching the same bytes twice, which is what makes the change
         // gapless.
@@ -164,10 +183,10 @@ export class AudioSink {
         this.play();
         return;
       case 'pause':
-        this.element.pause();
+        this.pause();
         return;
       case 'seek':
-        this.element.currentTime = request.seconds;
+        this.seek(request.seconds);
         return;
       case 'volume':
         this.element.volume = request.level;
@@ -253,8 +272,63 @@ export class AudioSink {
     }
   }
 
+  private pause(): void {
+    if (this.again !== null) {
+      this.again.play = false;
+    }
+    this.element.pause();
+  }
+
+  private seek(seconds: number): void {
+    this.movedTo = seconds;
+    this.loadIfGone();
+    if (this.again !== null) {
+      this.again.seconds = seconds;
+      return;
+    }
+    this.element.currentTime = seconds;
+  }
+
+  /**
+   * Loads the source again when its player may be gone. An element with
+   * something buffered still has its player, which spares the browsers
+   * that keep it from fetching twice.
+   */
+  private loadIfGone(): void {
+    const { element } = this;
+    if (this.endedAt === null || performance.now() - this.endedAt < MAY_BE_GONE_MS || element.buffered.length > 0) {
+      return;
+    }
+    this.endedAt = null;
+    this.again = { seconds: this.movedTo, play: false };
+    this.waiting = true;
+    // Loading puts the speed back to normal.
+    const rate = element.playbackRate;
+    element.load();
+    element.playbackRate = rate;
+  }
+
+  /** The source loaded again is ready: it goes where it was asked to be. */
+  private takeUp(): void {
+    const again = this.again;
+    if (again === null) {
+      return;
+    }
+    this.again = null;
+    this.element.currentTime = again.seconds;
+    if (again.play) {
+      this.play();
+    }
+  }
+
   private play(): void {
     this.refused = undefined;
+    this.loadIfGone();
+    if (this.again !== null) {
+      // Played before it is ready, WebKitGTK takes the sound to be as long as what it has played.
+      this.again.play = true;
+      return;
+    }
     const started = this.element.play();
     // A browser may refuse a play that no gesture authorised; the
     // element stays paused and the sample says why, so the screen can
@@ -267,6 +341,16 @@ export class AudioSink {
   }
 
   private handleEvent(type: string): void {
+    if (type === 'ended') {
+      this.endedAt = performance.now();
+      this.movedTo = 0;
+    } else if (type === 'playing') {
+      this.endedAt = null;
+    } else if (type === 'canplay') {
+      this.takeUp();
+    } else if (type === 'error') {
+      this.again = null;
+    }
     switch (type) {
       case 'loadstart':
       case 'waiting':
@@ -279,7 +363,8 @@ export class AudioSink {
       case 'ended':
       case 'error':
       case 'emptied':
-        this.waiting = false;
+        // One being loaded again is not there until it can play.
+        this.waiting = this.again !== null;
         break;
       default:
         break;
@@ -311,7 +396,7 @@ export class AudioSink {
       status === 'error' ? (element.error?.message ?? `media error ${element.error?.code ?? ''}`.trim()) : this.refused;
     this.out.sample({
       status,
-      position: element.currentTime,
+      position: this.again?.seconds ?? element.currentTime,
       duration: element.duration,
       buffered: bufferedEnd(element),
       at: epochNow(),
@@ -375,14 +460,14 @@ export class AudioSink {
       this.out.action('play');
     });
     bind('pause', () => {
-      this.element.pause();
+      this.pause();
       this.out.action('pause');
     });
     bind('previoustrack', () => this.out.action('previous'));
     bind('nexttrack', () => this.out.action('next'));
     bind('seekto', details => {
       if (details.seekTime !== undefined) {
-        this.element.currentTime = details.seekTime;
+        this.seek(details.seekTime);
       }
     });
   }
