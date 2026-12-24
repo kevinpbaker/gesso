@@ -130,6 +130,8 @@ export interface AgentBridgeOptions {
    * page answers, then the page's title.
    */
   name?: string;
+  /** The version the server says it has, page or no page. Without it, what the page says, or `0.0.0` until one answers. */
+  version?: string;
 }
 
 /**
@@ -590,7 +592,7 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
               resources: {},
               ...((local?.prompts ?? []).length === 0 ? {} : { prompts: {} })
             },
-            serverInfo: { name: options.name ?? 'gesso', version: '0.0.0' },
+            serverInfo: { name: options.name ?? 'gesso', version: options.version ?? '0.0.0' },
             ...(instructions.length === 0 ? {} : { instructions: instructions.join('\n\n') })
           }
         });
@@ -923,7 +925,12 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
             relay(message, sessionId).then(answer =>
               withWindowTools(
                 message,
-                named(message, local === undefined ? answer : mergeLocal(message, answer, local), options.name),
+                named(
+                  message,
+                  local === undefined ? answer : mergeLocal(message, answer, local),
+                  options.name,
+                  options.version
+                ),
                 pages.length > 1
               )
             );
@@ -1037,11 +1044,11 @@ function withWindowTools(message: unknown, answer: unknown, several: boolean): u
 }
 
 /**
- * A page's `initialize` answer under the name the dev server printed, so
- * the server's name does not change when a page connects, and saying
+ * A page's `initialize` answer under the name the dev server printed and
+ * the version it was given, so neither changes when a page connects, and saying
  * that the tools can change, which the server's event stream says.
  */
-function named(message: unknown, answer: unknown, name: string | undefined): unknown {
+function named(message: unknown, answer: unknown, name: string | undefined, version: string | undefined): unknown {
   const result = (answer as { result?: Record<string, unknown> } | null)?.result;
   if (result === undefined || asRequest(message)?.method !== 'initialize') {
     return answer;
@@ -1058,7 +1065,11 @@ function named(message: unknown, answer: unknown, name: string | undefined): unk
         ...capabilities,
         tools: { ...capabilities.tools, listChanged: true }
       },
-      ...(name === undefined ? {} : { serverInfo: { ...serverInfo, name } })
+      serverInfo: {
+        ...serverInfo,
+        ...(name === undefined ? {} : { name }),
+        ...(version === undefined ? {} : { version })
+      }
     }
   };
 }

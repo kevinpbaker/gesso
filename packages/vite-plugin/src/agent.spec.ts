@@ -688,6 +688,22 @@ describe("the server's name", () => {
     expect(after.result.serverInfo).toEqual({ name: 'expenses', version: '1' });
     expect(after.result.instructions).toBe('The page.');
   });
+
+  it("comes with the application's own version, before a page connects and after", async () => {
+    const { socket, emit } = fakeSocket();
+    const bridge = createAgentBridge(socket, { name: 'expenses', version: '2.8.0' });
+    const before = JSON.parse((await request(bridge, { body: rpc(1, 'initialize') })).body!);
+    expect(before.result.serverInfo).toEqual({ name: 'expenses', version: '2.8.0' });
+
+    const page = fakePage(emit, message => ({
+      jsonrpc: '2.0',
+      id: (message as { id: unknown }).id,
+      result: { serverInfo: { name: 'Expenses: a tab title', version: '0.0.0' } }
+    }));
+    emit(EVENTS.ready, {}, page);
+    const after = JSON.parse((await request(bridge, { body: rpc(2, 'initialize') })).body!);
+    expect(after.result.serverInfo).toEqual({ name: 'expenses', version: '2.8.0' });
+  });
 });
 
 describe('what the dev server says unasked', () => {

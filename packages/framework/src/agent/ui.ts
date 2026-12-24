@@ -223,54 +223,46 @@ const BROWSERS: readonly UiBrowser[] = ['safari', 'chrome', 'edge', 'firefox', '
 const THEME: JsonSchema = {
   type: 'string',
   description:
-    "The light or dark theme of what is being designed, or the running application's own (app); or, where the " +
-    'design has named themes, one by its name, alone for its light side or with its side ("Ink dark"). By default ' +
-    'the light one where the application designs in themes of its own, as a design editor does, else its own.'
+    'light, dark, app (the running application\'s own), or a theme by name with its side ("Ink dark"). Default: the ' +
+    "design's light one, or in an application that designs nothing, its own."
 };
 
 const TARGET: Record<string, JsonSchema> = {
   ref: {
     type: 'string',
-    description: 'The ref ui_snapshot gave the control, such as "e4".'
+    description: 'Its ref in ui_snapshot: "e4".'
   },
   role: {
     type: 'string',
-    description: 'The control\'s role, such as "button" or "textbox".'
+    description: 'Its role: "button", "textbox".'
   },
   name: {
     type: 'string',
-    description: "The control's accessible name, as ui_snapshot shows it in quotes."
+    description: 'Its accessible name, in quotes in ui_snapshot.'
   },
   label: {
     type: 'string',
-    description: 'The same as name: the words on the control, as flow_play takes them.'
+    description: 'The same as name.'
   }
 };
 
 const FULL: JsonSchema = {
   type: 'boolean',
-  description:
-    'Answer with the whole outline. By default the answer is what changed since the outline you last read, with ' +
-    'the lines around it.'
+  description: 'Answer with the whole outline, not only what changed.'
 };
 
 /** What an action answers with, said in each action's description. */
-const CHANGED =
-  'Returns what changed on the screen since the outline you last read: each changed line with the lines it is ' +
-  'under, the control acted on, what has focus, and what went. full: true returns the whole outline.';
+const CHANGED = 'Answers with what changed on the screen since the outline you last read, and what has focus.';
 
 const TOOLS: readonly AgentTool[] = [
   {
     name: 'ui_snapshot',
     title: 'Read the screen',
     description:
-      'The screen as an outline of what a screen reader would announce: each control with its role, name, state, ' +
-      'value and a ref to act on it by. Read it before acting, and again whenever an action did not do what you ' +
-      'expected. Prefer a channel tool when one covers what you want; these act on the interface, as the person ' +
-      'would. A whole window is long: read one part with ref (a control and what is in it), within (what is under ' +
-      'each control or group whose name has these words) or role (only the controls of that role), alone or ' +
-      'together. Without them, the whole window. While a modal dialog is open, what is behind it is left out. ' +
-      'Example: {"within": "Settings", "role": "switch"}.',
+      'The screen as an outline, as a screen reader would say it: each control with its role, name, state, value and ' +
+      'a ref to act on it by. Read it before acting, and when an action did not do what you expected. Prefer a ' +
+      'channel tool when one covers what you want. A whole window is long: read a part with ref, within or role. ' +
+      'What an open modal covers is left out. Example: {"within": "Settings", "role": "switch"}.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -296,11 +288,9 @@ const TOOLS: readonly AgentTool[] = [
     name: 'ui_press',
     title: 'Press a control',
     description:
-      'Presses a button, link, checkbox, tab or any other control, as a click would. Name it by ref, or by its ' +
-      'name (or label) with a role if more than one thing has it; a name alone picks the one control that can be ' +
-      `pressed. ${CHANGED} You act as the person here: a confirmation drawn on the screen is theirs ` +
-      'to press, not yours, unless they asked you to. A control marked (asks the person first) is put to them before ' +
-      'it is pressed.',
+      'Presses a control, as a click would: by ref, or by name, with a role if more than one has it. ' +
+      `${CHANGED} You act as the person here: a confirmation drawn on the screen is theirs to press, not yours, ` +
+      'unless they asked you to. A control marked (asks the person first) is put to them first.',
     inputSchema: {
       type: 'object',
       properties: { ...TARGET, full: FULL },
@@ -316,9 +306,7 @@ const TOOLS: readonly AgentTool[] = [
   {
     name: 'ui_type',
     title: 'Fill a field',
-    description:
-      "Replaces a text field's whole text, as if the person had selected it all and typed. Name the field by ref, or " +
-      `by role and name. ${CHANGED} Press Enter with ui_key to submit.`,
+    description: `Replaces a text field's whole text: by ref, or by role and name. ${CHANGED} Press Enter with ui_key to submit.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -390,12 +378,9 @@ const TOOLS: readonly AgentTool[] = [
     title: 'Read the design tokens',
     description:
       "The theme's colours, type styles, corner radii, spacing scale and shadows, and the motion's durations, curves " +
-      'and springs, by name and value, as the screen ' +
-      'draws them. Read it before designing, and write the names rather than raw values. Name a control, by ref or ' +
-      'by role and name, to read the theme where it is: part of a screen may have a theme of its own. Give find to ' +
-      'look values up the other way, as read off an app or a CSS file: which text style is Poppins 12/400 at 1.2, ' +
-      'which colour is #e53935. Example: {}, {"theme": "dark"}, or {"find": {"fontFamily": "Poppins", "fontSize": ' +
-      '12, "fontWeight": 400, "lineHeight": 1.2}}.',
+      'and springs, by name and value. Read it before designing, and write the names, not raw values. Name a control ' +
+      'to read the theme where it is. find looks values up the other way: which text style is Poppins 12/400, which ' +
+      'colour is #e53935. Example: {"find": {"fontFamily": "Poppins", "fontSize": 12, "fontWeight": 400}}.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -463,31 +448,22 @@ const TOOLS: readonly AgentTool[] = [
     name: 'render_frame',
     title: 'Draw a frame',
     description:
-      'Draws a module of the project to a PNG you can look at: a mock, or a component with inputs, at the width ' +
-      "you ask for, in the theme being designed in. The pixels are the application's own: the same layout, " +
-      'text and paint. Draw what you build, at a phone width and a desktop one, and look before you call it done. ' +
-      'Without a height it is as tall as its content, which suits a component or a section; give one for a whole ' +
-      'screen, which then fills it. The frame is the screen what it draws reads (viewportSize), and the machine it ' +
-      'is drawn on unless you say otherwise: for a phone give device {"os": "ios", "formFactor": "phone"} (or ' +
-      'android), which also draws for touch (pointer coarse), and add its browser ("safari", "chrome", ...) for ' +
-      'a screen that differs by browser. It draws at 1x by default; a larger scale is lowered ' +
-      `to keep the picture under ${grouped(RENDER_MAX_PIXELS)} device pixels unless you raise ` +
-      'maxPixels, and the answer says the scale it drew at. Example: {"module": "<module>", "width": 390, ' +
-      '"height": 844, "device": {"os": "ios", "formFactor": "phone"}}, or {"module": "<module>", "export": ' +
-      '"<Component>", "inputs": {"<input>": "<value>"}, "width": 200}. Without width, a screen that says its own ' +
-      'frame (where the application has frames) is drawn at it, and the answer names it.',
+      'Draws a module of the project to a PNG you can look at, as the application draws it: a mock, or a component ' +
+      'with inputs. Look at what you build, at a phone width and a desktop one, before you call it done. Without a ' +
+      'height it is as tall as its content (a component, a section); give one for a whole screen. For a phone, give ' +
+      'device, which also draws for touch. The answer says the frame and scale it drew at. Example: {"module": ' +
+      '"<module>", "width": 390, "height": 844, "device": {"os": "ios", "formFactor": "phone"}}, or {"module": ' +
+      '"<module>", "export": "<Component>", "inputs": {"<input>": "<value>"}, "width": 200}.',
     inputSchema: {
       type: 'object',
       properties: {
         module: {
           type: 'string',
-          description:
-            "The module's path from the project root, with or without its extension, as library_overview gives it."
+          description: "The module's path from the project root, as library_overview gives it."
         },
         export: {
           type: 'string',
-          description:
-            "The export to draw: a component or an element. By default the module's default, else its only component."
+          description: "The component or element to draw. Default: the module's default, else its only component."
         },
         inputs: {
           type: 'object',
@@ -495,8 +471,7 @@ const TOOLS: readonly AgentTool[] = [
         },
         width: {
           type: 'number',
-          description:
-            "In logical pixels: 390 for a phone, 1280 for a desktop. Leave it out for a screen's own frame, where it says one."
+          description: "In logical pixels: 390 for a phone. Default: a screen's own frame, where it says one."
         },
         height: {
           type: 'number',
@@ -508,14 +483,12 @@ const TOOLS: readonly AgentTool[] = [
         },
         maxPixels: {
           type: 'number',
-          description: `The most device pixels the picture may have (default ${grouped(RENDER_MAX_PIXELS)}, at most ${grouped(RENDER_MAX_PIXELS_LIMIT)}). Raise it with scale when you need the detail; the picture's size grows with it.`
+          description: `The most device pixels in the picture: default ${grouped(RENDER_MAX_PIXELS)}, at most ${grouped(RENDER_MAX_PIXELS_LIMIT)}.`
         },
         theme: THEME,
         device: {
           type: 'object',
-          description:
-            'The device the frame stands for, as UiEnvironmentKeys.device gives it to what is drawn. By default the ' +
-            'machine it is drawn on.',
+          description: 'The device the frame stands for. Default: the machine it is drawn on.',
           properties: {
             os: { type: 'string', enum: [...OPERATING_SYSTEMS] },
             formFactor: { type: 'string', enum: [...FORM_FACTORS] },
@@ -532,8 +505,7 @@ const TOOLS: readonly AgentTool[] = [
           type: 'string',
           enum: ['fine', 'coarse'],
           description:
-            'What the person points with: coarse (a finger) turns the theme for touch. By default coarse for a phone ' +
-            'or tablet device, else what the machine has.'
+            'coarse (a finger) draws for touch. Default: coarse for a phone or tablet, else what the machine has.'
         }
       },
       required: ['module'],
@@ -813,7 +785,10 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     const answer = await answerAction(ui, args, context, found.id);
     const [first, ...rest] = answer.content;
     return first?.type === 'text' && answer.isError !== true
-      ? { ...answer, content: [{ type: 'text', text: `${NOTHING_YET}\n\n${first.text}` }, ...rest] }
+      ? {
+          ...answer,
+          content: [{ type: 'text', text: `${NOTHING_YET}\n\n${first.text}` }, ...rest]
+        }
       : answer;
   };
 
@@ -1057,7 +1032,10 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
         if (args.width === undefined) {
           // A module that cannot be drawn at any width is said first: a mistyped path was answered with "needs width",
           // and the path was found wrong only on the call after.
-          const tried = await ui.render({ ...args, width: 390 } as unknown as RenderRequest);
+          const tried = await ui.render({
+            ...args,
+            width: 390
+          } as unknown as RenderRequest);
           if (tried.isError === true) {
             return tried;
           }
