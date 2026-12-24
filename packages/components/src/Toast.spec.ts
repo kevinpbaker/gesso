@@ -45,12 +45,30 @@ describe('a toast with an action', () => {
     const acted = vi.fn();
     const ui = mount({ message: 'Moved 3 issues to Done', action: 'Undo', onAction: acted });
 
-    ui.fireEvent.click(ui.getByRole('button', { name: 'Undo' }));
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Undo' }))!;
     ui.frame();
 
     expect(acted).toHaveBeenCalledTimes(1);
     expect(ui.closed).toHaveBeenCalledTimes(1);
     expect(ui.entries()).toHaveLength(0);
+  });
+
+  it('is no wider than its most, a long message on more lines with the buttons still beside it', () => {
+    const message = 'Kept Digital Menus Riff over Digital Menus. It is in the next version, with its two states.';
+    const wide = (props: ToastProps) => {
+      const ui = mount({ message, action: 'Undo', ...props });
+      return {
+        toast: ui.getLayout(ui.getByRole('status'))!,
+        undo: ui.getLayout(ui.getByRole('button', { name: 'Undo' }))!
+      };
+    };
+    const free = wide({});
+    const capped = wide({ maxWidth: 320 });
+    expect(free.toast.width).toBeGreaterThan(320);
+    expect(capped.toast.width).toBe(320);
+    expect(capped.toast.height).toBeGreaterThan(free.toast.height);
+    expect(capped.undo.width).toBe(free.undo.width);
+    expect(capped.undo.x + capped.undo.width).toBeLessThan(capped.toast.x + capped.toast.width);
   });
 
   it('has no action button without an action', () => {
@@ -293,7 +311,7 @@ describe('a toast kept up for a second notice', () => {
 
     expect(ui.queryByRole('status')).toBeNull();
     expect(ui.getSemantics(ui.getByRole('alert')).label).toBe('Could not save');
-    expect(ui.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(ui.queryByRole('button', { name: 'Undo' }))!.toBeNull();
     ui.fireEvent.click(ui.getByRole('button', { name: 'Retry' }));
     ui.frame();
     expect(retried).toHaveBeenCalledTimes(1);
