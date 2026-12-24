@@ -2980,12 +2980,19 @@ declare class AudioSink {
   private timer;
   private waiting;
   private refused;
+  private endedAt;
+  private movedTo;
+  private again;
   private readonly onEvent;
   constructor(out: AudioSinkOutput, options?: AudioSinkOptions);
   handle(request: AudioRequest): void;
   private preload;
   private swap;
   dispose(): void;
+  private pause;
+  private seek;
+  private loadIfGone;
+  private takeUp;
   private play;
   private handleEvent;
   private status;
@@ -3812,6 +3819,11 @@ declare class RenderWorkerApp {
   useAgentNote(note: AgentNote): this;
   useAgentConfirm(ask: AgentConfirmAsk): this;
   onError(listener: (error: RenderWorkerError) => void): this;
+  capture(scale?: number): Promise<{
+    png: Uint8Array;
+    scale: number;
+    note?: string;
+  } | string>;
   useRoutes(routes: RouterRoutes): this;
   useMedia(media: MediaOptions): this;
   useFonts(families: readonly FontFamilyDeclaration[]): this;
