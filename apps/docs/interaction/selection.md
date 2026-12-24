@@ -21,8 +21,10 @@ Text is selectable unless something says otherwise. `selectable` is read up the 
 | Nothing set          | The text is selectable                                       |
 | `selectable={false}` | That node and its subtree are out                            |
 | `selectable={true}`  | That node and its subtree are back in                        |
-| Inside a `<button>`  | Out by default, so a drag across a control does not light it |
+| Inside a button      | Out by default, so a drag across a control does not light it |
 | Anything inert       | Out, with its subtree                                        |
+
+A button is a `<button>`, or any element with `role="button"`.
 
 Inert means `disabled`, `pointerEvents="none"`, `visible={false}` or `opacity={0}`: what cannot be pressed cannot be highlighted either. The components in `gesso-components` set `selectable={false}` on their own chrome, such as a `Checkbox` label or a `Tabs` tab. A label inside a button opts back in with `selectable={true}` on the label itself.
 

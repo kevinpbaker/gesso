@@ -171,6 +171,102 @@ describe('AudioSink', () => {
     expect(element.volume).toBe(0.25);
   });
 
+  describe('a source that ended long ago', () => {
+    /** Played to its end, then left, as WebKitGTK leaves it: with nothing buffered. */
+    const left = async (ms: number, ranges: [number, number][] = []) => {
+      const made = setup();
+      made.sink.handle({ type: 'load', src: 'song.mp3', autoplay: true });
+      await vi.advanceTimersByTimeAsync(0);
+      made.element.currentTime = 30;
+      made.element.paused = true;
+      made.element.ended = true;
+      made.element.ranges = ranges;
+      made.element.fire('ended');
+      await vi.advanceTimersByTimeAsync(ms);
+      made.element.load.mockClear();
+      made.element.play.mockClear();
+      made.element.load.mockImplementation(() => {
+        made.element.ended = false;
+        made.element.currentTime = 0;
+        made.element.playbackRate = 1;
+        made.element.fire('emptied');
+        made.element.fire('loadstart');
+      });
+      return made;
+    };
+    const LONG = 6 * 60_000;
+
+    it('is loaded again before it plays, and plays from where it was asked to be', async () => {
+      const { element, sink, last } = await left(LONG);
+      element.playbackRate = 1.5;
+      sink.handle({ type: 'seek', seconds: 12 });
+      sink.handle({ type: 'play' });
+
+      expect(element.load).toHaveBeenCalledTimes(1);
+      expect(element.play).not.toHaveBeenCalled();
+      expect(element.playbackRate).toBe(1.5);
+      expect(last()).toMatchObject({ status: 'loading', position: 12 });
+
+      element.fire('canplay');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(element.currentTime).toBe(12);
+      expect(element.play).toHaveBeenCalledTimes(1);
+      expect(last()).toMatchObject({ status: 'playing', position: 12 });
+    });
+
+    it('starts over when it is only asked to play', async () => {
+      const { element, sink } = await left(LONG);
+      sink.handle({ type: 'play' });
+      element.fire('canplay');
+      expect(element.load).toHaveBeenCalledTimes(1);
+      expect(element.currentTime).toBe(0);
+      expect(element.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes on from where it was moved to soon after the end', async () => {
+      const { element, sink } = await left(1000);
+      sink.handle({ type: 'seek', seconds: 10 });
+      expect(element.load).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(LONG);
+      element.currentTime = 0;
+      sink.handle({ type: 'play' });
+      element.fire('canplay');
+      expect(element.load).toHaveBeenCalledTimes(1);
+      expect(element.currentTime).toBe(10);
+    });
+
+    it('stays paused when it is paused before it is ready', async () => {
+      const { element, sink, last } = await left(LONG);
+      sink.handle({ type: 'play' });
+      sink.handle({ type: 'pause' });
+      expect(last().status).toBe('loading');
+      element.fire('canplay');
+      expect(element.play).not.toHaveBeenCalled();
+      expect(last().status).toBe('paused');
+    });
+
+    it('is not loaded again soon after the end, or while its player is there', async () => {
+      const soon = await left(60_000);
+      soon.sink.handle({ type: 'play' });
+      expect(soon.element.load).not.toHaveBeenCalled();
+      expect(soon.element.play).toHaveBeenCalledTimes(1);
+
+      const kept = await left(LONG, [[0, 30]]);
+      kept.sink.handle({ type: 'play' });
+      expect(kept.element.load).not.toHaveBeenCalled();
+      expect(kept.element.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('is forgotten for the next source', async () => {
+      const { element, sink } = await left(LONG);
+      sink.handle({ type: 'load', src: 'next.mp3', autoplay: false });
+      element.load.mockClear();
+      sink.handle({ type: 'play' });
+      expect(element.load).not.toHaveBeenCalled();
+      expect(element.play).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('drives the media session: metadata, playback state, and the hardware keys', async () => {
     const { element, session, actions, sink } = setup();
     (globalThis as { MediaMetadata?: unknown }).MediaMetadata = class {

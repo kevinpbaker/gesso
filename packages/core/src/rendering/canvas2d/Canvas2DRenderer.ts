@@ -216,8 +216,12 @@ export interface Canvas2DRendererOptions {
   /**
    * Each frame is a still, drawn once to be looked at (`renderFrame`):
    * a picture drawn smaller than its file is drawn from a smooth copy
-   * at its first frame, not after its size has held for two. Off by
-   * default, so an animated size costs no copies.
+   * at its first frame, not after its size has held for two, and a
+   * `paint` picture at the scale it lands at, not stretched until that
+   * scale has held for `PICTURE_SETTLE_MS`. That wait is of real time:
+   * in a video drawn frame by frame, which frames were soft depended on
+   * how fast the machine drew them. Off by default, so an animated size
+   * costs no copies.
    */
   stillFrames?: boolean;
   /**
@@ -6357,7 +6361,8 @@ export class Canvas2DRenderer implements UiRenderer {
    * counts as volatile, so a scroll layer does not keep the soft
    * pixels; once the scale holds it is made sharp, on a frame
    * `nextRepaint` asks for. Inside a kept subtree being drawn again,
-   * the scale has settled already.
+   * and where each frame is a still (`stillFrames`), the scale has
+   * settled already.
    *
    * The WebGPU backend draws the same bitmap in the same box, because
    * it asks the same cache for it. That is the whole of the parity
@@ -6373,7 +6378,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surface.dpr,
       ctx as unknown as PaintContext2D,
       context.now ?? performance.now(),
-      this.rasterDepth > 0
+      this.rasterDepth > 0 || this.options.stillFrames === true
     );
     if (stretched) {
       if (this.tileMode) {

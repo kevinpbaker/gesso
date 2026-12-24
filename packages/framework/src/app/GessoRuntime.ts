@@ -321,8 +321,9 @@ export interface GessoRuntimeOptions {
   layoutOnFirstFrame?: boolean;
   /**
    * Each frame is a still, drawn once to be looked at, as `renderFrame`
-   * draws: a picture shown smaller than its file is smoothed at its
-   * first frame (see `Canvas2DRendererOptions.stillFrames`). Off by default.
+   * draws, or a video drawn frame by frame: a picture shown smaller than
+   * its file is smoothed at its first frame, and one whose scale moves is
+   * sharp on each (see `Canvas2DRendererOptions.stillFrames`). Off by default.
    */
   stillFrames?: boolean;
   /**
