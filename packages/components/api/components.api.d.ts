@@ -1195,6 +1195,7 @@ interface MenuItem {
   readonly badge?: string;
   readonly checked?: boolean;
   readonly items?: readonly MenuItem[];
+  readonly foot?: boolean;
   readonly keywords?: readonly string[];
 }
 interface MenuProps {
@@ -1210,6 +1211,7 @@ interface MenuProps {
     readonly y: number;
   };
   compact?: boolean;
+  maxHeight?: number;
   submenu?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
