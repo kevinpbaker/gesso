@@ -97,12 +97,16 @@ export class EditableLayout {
 
   /**
    * Boxes behind the selected text: the field's part of a selection
-   * across an editing group when `range` is given, else its own.
+   * across an editing group when `range` is given, else its own. Given
+   * the `lines` that show, only those on them.
    */
-  selectionBoxes(range?: { readonly start: number; readonly end: number }): LayoutBox[] {
+  selectionBoxes(
+    range?: { readonly start: number; readonly end: number },
+    lines: readonly TextLinePlacement[] = this.lines
+  ): LayoutBox[] {
     const start = range?.start ?? this.model.start;
     const end = range?.end ?? this.model.end;
-    return selectionRects(this.lines, this.text, start, end, this.measure, this.rtl);
+    return lines.length === 0 ? [] : selectionRects(lines, this.text, start, end, this.measure, this.rtl);
   }
 
   /** Boxes under the text the IME is composing, for its underline. */
