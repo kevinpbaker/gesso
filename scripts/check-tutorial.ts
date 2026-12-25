@@ -168,6 +168,13 @@ class Reader {
     await this.page.keyboard.press(name);
   }
 
+  async shot(name: string): Promise<void> {
+    if (!process.env.TUTORIAL_SHOTS) return;
+    await this.page.waitForTimeout(500);
+    const data = (await this.page.screenshot({ type: 'jpeg', quality: 60 })).toString('base64');
+    for (let at = 0; at < data.length; at += 4000) console.log(`SHOT ${name} ${data.slice(at, at + 4000)}`);
+  }
+
   isAt(path: string): void {
     if (new URL(this.page.url()).pathname !== path) {
       throw new Error(`The address bar should be at ${path}, and it is at ${this.page.url()}.`);
@@ -228,6 +235,7 @@ const TRIES: Record<number, (reader: Reader) => Promise<void>> = {
     await reader.reload();
     reader.isAt('/glazes/rutile-blue');
     await reader.sees(['Rutile blue', 'Runs at the rim.']);
+    await reader.shot('page');
     await reader.back();
     await reader.sees(['Celadon', 'Iron red'], ['Untested']);
   },
@@ -236,6 +244,7 @@ const TRIES: Record<number, (reader: Reader) => Promise<void>> = {
     await reader.press('link', 'New glaze');
     await reader.press('button', 'Add glaze');
     await reader.sees(['Give the glaze a name']);
+    await reader.shot('form');
     await reader.type('Name', 'Oribe green');
     await reader.press('button', 'Add glaze');
     await reader.sees(['Oribe green', 'Celadon']);
@@ -246,6 +255,7 @@ const TRIES: Record<number, (reader: Reader) => Promise<void>> = {
     await reader.press('link', 'Iron red');
     await reader.press('button', 'Delete');
     await reader.sees(['Delete Iron red?']);
+    await reader.shot('dialog');
     await reader.key('Escape');
     await reader.sees(['All glazes'], ['Delete Iron red?']);
     await reader.press('button', 'Delete');
@@ -255,6 +265,7 @@ const TRIES: Record<number, (reader: Reader) => Promise<void>> = {
   8: async reader => {
     await reader.visit('/');
     await reader.sees(['Celadon', 'Rutile blue', 'Iron red'], ['Oribe green']);
+    await reader.shot('list');
     await reader.visit('/glazes/celadon');
     await reader.sees(['Pools well in carved lines.']);
     await reader.reload();
