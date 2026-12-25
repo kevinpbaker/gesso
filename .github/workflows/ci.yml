@@ -220,14 +220,6 @@ jobs:
         env:
           CHROME_BIN: google-chrome
 
-      # One run against what npm has today, to be taken out before review.
-      - name: The tutorial, followed with the published packages
-        if: always()
-        run: pnpm check:tutorial --published
-        env:
-          TUTORIAL_SHOTS: '1'
-          CHROME_BIN: google-chrome
-
       # Electrobun is a toolchain Hutch downloads, not a package the
       # registry serves, so `pnpm install` cannot put `hutch` on a fresh
       # runner and `check-scaffold` deliberately downloads nothing
