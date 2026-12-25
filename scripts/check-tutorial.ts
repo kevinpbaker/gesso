@@ -50,6 +50,11 @@ function run(command: string, args: string[], cwd: string): void {
   execFileSync(command, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
 }
 
+/** Chrome's whole path: Playwright starts a file, where a shell would look a name up. */
+function chromePath(): string {
+  return execFileSync('which', [findChrome()], { encoding: 'utf8' }).trim();
+}
+
 /** Starts one of the project's servers, in a process group of its own so that Vite stops with it. */
 async function serve(script: 'dev' | 'preview', app: string): Promise<void> {
   const port = PORTS[script];
@@ -259,7 +264,7 @@ const TRIES: Record<number, (reader: Reader) => Promise<void>> = {
 
 async function main(): Promise<void> {
   // Found first, so a machine without a browser fails in a sentence rather than after an install.
-  const chrome = browserless ? undefined : findChrome();
+  const chrome = browserless ? undefined : chromePath();
   const work = mkdtempSync(join(tmpdir(), 'gesso-tutorial-'));
   const at = { cwd: work };
   const browser = chrome === undefined ? undefined : await chromium.launch({ executablePath: chrome });
