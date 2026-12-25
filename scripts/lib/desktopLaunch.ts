@@ -499,7 +499,7 @@ function pressSave(): string {
 }
 
 /**
- * The processes the system's webview runs pages in, everyone's. A page
+ * The processes the system's webview runs this person's pages in. A page
  * that is killed is one of those that were not here before the launch.
  */
 function pageProcesses(): number[] {
@@ -518,7 +518,7 @@ function pageProcesses(): number[] {
       : // Prints nothing, and fails, when there are none.
         execFileSync(
           'sh',
-          ['-c', "ps -A -o pid= -o command= | grep -E '[W]ebKitWebProcess|[W]ebKit.WebContent' || true"],
+          ['-c', "ps -U $(id -u) -o pid= -o command= | grep -E '[W]ebKitWebProcess|[W]ebKit.WebContent' || true"],
           {
             encoding: 'utf8'
           }
@@ -843,11 +843,20 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     await new Promise(resolve => setTimeout(resolve, 1_000));
     let lost = pages.order[0]!;
     let drawn = pages.window(1)!.picture!.hash;
-    const killed = pageProcesses().filter(pid => !others.has(pid));
+    const refused: string[] = [];
+    const killed = pageProcesses()
+      .filter(pid => !others.has(pid))
+      .filter(pid => {
+        try {
+          return process.kill(pid, 'SIGKILL');
+        } catch (error) {
+          refused.push(`${pid}: ${(error as Error).message}`);
+          return false;
+        }
+      });
     if (killed.length === 0) {
-      throw new Error("The window's page has no process that this check can find.");
+      throw new Error(`The window's page has no process this check could end. ${refused.join(', ')}`);
     }
-    killed.forEach(pid => process.kill(pid, 'SIGKILL'));
     const back = await race(waitFor("window 1's page to be loaded again", isBack, 60_000)).catch(() => {
       throw new Error(`Window 1's page was killed, and did not come back as it was. ${backAs()}`);
     });
