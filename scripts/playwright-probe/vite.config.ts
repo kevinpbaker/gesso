@@ -24,5 +24,5 @@ export default defineConfig({
   // What the examples need, found before the first page loads. Only a
   // worker imports them, so Vite would otherwise find them once a page was
   // up, and reload it under the test.
-  optimizeDeps: { entries: ['../../apps/docs/src/examples/*Worker.ts'] }
+  optimizeDeps: { entries: ['../../apps/docs/src/examples/*Worker.ts', './rows.worker.ts'] }
 });

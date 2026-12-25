@@ -12,6 +12,7 @@ import { createApp, createSyncApp } from '../../packages/framework/src/index.ts'
  *
  * `/?shelf` is the one that is written here, and it runs without a
  * worker (`createSyncApp`), so that configuration is driven too.
+ * `/?rows` is a grid over a million rows, in a worker of its own.
  */
 const query = new URLSearchParams(location.search);
 const example = query.get('example') ?? '';
@@ -29,10 +30,12 @@ if (query.has('frame')) {
   const app = createApp(
     embeddedAppOptions({
       renderWorker: () =>
-        new Worker(new URL('../../apps/docs/src/exampleWorker.ts', import.meta.url), {
-          type: 'module',
-          name: workerName(example)
-        }),
+        query.has('rows')
+          ? new Worker(new URL('./rows.worker.ts', import.meta.url), { type: 'module' })
+          : new Worker(new URL('../../apps/docs/src/exampleWorker.ts', import.meta.url), {
+              type: 'module',
+              name: workerName(example)
+            }),
       colorScheme: 'light',
       onError: (message, stack, source) => console.error(`[gesso ${source}] ${message}`, stack)
     })
