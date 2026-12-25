@@ -208,6 +208,18 @@ jobs:
         env:
           CHROME_BIN: google-chrome
 
+      # Follows apps/docs/guide/tutorial.md from an empty directory: each
+      # file, change and command the page gives, in order, and in Chrome
+      # what each step tells the reader to try. The packages were built
+      # by the scaffold check above, and gesso-testing, which a scaffold
+      # does not bring, is built here.
+      - name: The tutorial, followed
+        run: |
+          pnpm --filter gesso-testing build
+          pnpm check:tutorial --no-build
+        env:
+          CHROME_BIN: google-chrome
+
       # Electrobun is a toolchain Hutch downloads, not a package the
       # registry serves, so `pnpm install` cannot put `hutch` on a fresh
       # runner and `check-scaffold` deliberately downloads nothing
