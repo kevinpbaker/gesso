@@ -2297,6 +2297,9 @@ interface HistoryWindow {
   removeEventListener(type: string, listener: () => void): void;
 }
 declare function createShellHistory(options?: ShellHistoryOptions, host?: HistoryWindow | undefined): ShellHistory;
+type LoadedScreen = ComponentType | {
+  readonly default: ComponentType;
+};
 type PatternSegment = {
   readonly kind: 'static';
   readonly text: string;
@@ -2338,15 +2341,28 @@ type RouteTitle<Path extends string = string> = string | ((context: RouteContext
 interface RouteDefinition<Path extends string = string> {
   readonly path: Path;
   readonly component: ComponentType;
+  readonly preload?: () => Promise<void>;
   readonly parent?: RouteDefinition;
   readonly guard?: RouteGuard<Path>;
   readonly title?: RouteTitle<Path>;
   readonly segments: readonly PatternSegment[];
   readonly chain: readonly RouteDefinition[];
 }
-interface RouteOptions<Path extends string> {
-  readonly path: Path;
+interface ScreenHere {
   readonly component: ComponentType;
+  readonly load?: undefined;
+  readonly pending?: undefined;
+  readonly failed?: undefined;
+}
+interface ScreenOnDemand {
+  readonly load: () => Promise<LoadedScreen>;
+  readonly component?: undefined;
+  readonly pending?: ComponentType;
+  readonly failed?: (failure: ErrorBoundaryFailure) => UiChild;
+}
+type RouteOptions<Path extends string> = RoutePlace<Path> & (ScreenHere | ScreenOnDemand);
+interface RoutePlace<Path extends string> {
+  readonly path: Path;
   readonly parent?: RouteDefinition;
   readonly guard?: RouteGuard<Path>;
   readonly title?: RouteTitle<Path>;
@@ -2406,6 +2422,7 @@ declare class RouterService {
   navigate(url: string, options?: {
     replace?: boolean;
   }): void;
+  preload(route: RouteDefinition): Promise<void>;
   back(): void;
   forward(): void;
   applyUrl(url: string): void;
@@ -5052,6 +5069,7 @@ export {
   IslandUpdateInfo,
   KeepInPlaceOptions,
   liveInput,
+  LoadedScreen,
   MARK_PREFIX,
   markInstant,
   markNow,
@@ -5150,6 +5168,7 @@ export {
   RouteMatch,
   RouteOptions,
   RouteParams,
+  RoutePlace,
   RouterHistorySink,
   RouterOutlet,
   RouterRoutes,
@@ -5167,6 +5186,8 @@ export {
   RuntimeErrorSource,
   RuntimeInput,
   RuntimeToShellMessage,
+  ScreenHere,
+  ScreenOnDemand,
   ScrollService,
   select,
   SelectOptions,
@@ -5823,6 +5844,7 @@ import {
   IslandUpdateInfo,
   KeepInPlaceOptions,
   liveInput,
+  LoadedScreen,
   MARK_PREFIX,
   markInstant,
   markNow,
@@ -5921,6 +5943,7 @@ import {
   RouteMatch,
   RouteOptions,
   RouteParams,
+  RoutePlace,
   RouterHistorySink,
   RouterOutlet,
   RouterRoutes,
@@ -5938,6 +5961,8 @@ import {
   RuntimeErrorSource,
   RuntimeInput,
   RuntimeToShellMessage,
+  ScreenHere,
+  ScreenOnDemand,
   ScrollService,
   select,
   SelectOptions,
@@ -6345,6 +6370,7 @@ export {
   type IslandUpdateInfo,
   type JsonSchema,
   type KeepInPlaceOptions,
+  type LoadedScreen,
   type MediaOptions,
   type MediaSessionLike,
   type MessageEndpoint,
@@ -6413,6 +6439,7 @@ export {
   type RouteMatch,
   type RouteOptions,
   type RouteParams,
+  type RoutePlace,
   type RouterHistorySink,
   type RouterRoutes,
   type RouteTarget,
@@ -6426,6 +6453,8 @@ export {
   type RuntimeErrorSource,
   type RuntimeInput,
   type RuntimeToShellMessage,
+  type ScreenHere,
+  type ScreenOnDemand,
   type SelectOptions,
   type SemanticsMirrorSink,
   type ServedChannel,
