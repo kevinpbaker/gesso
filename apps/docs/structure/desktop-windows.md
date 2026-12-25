@@ -164,6 +164,34 @@ const windows = ctx.channel(DesktopWindows);
 
 Decide what belongs to a window and what belongs to the application. A selection, a search query and a scroll position belong to the window, so make them inside the `channels` function. The data underneath is shared, so a sale in one window reaches the other's list while its selection stays where the person left it.
 
+## Windows that open where they were left
+
+Electrobun opens a window at the `frame` it is given and forgets it when it closes. `rememberWindows` keeps each window's position, size and whether it was maximized in a file, and gives them to the next window of the same name:
+
+```ts
+import * as fs from 'node:fs';
+import { join } from 'node:path';
+import { BrowserWindow, Screen, Utils } from 'electrobun/main';
+import { rememberWindows } from 'gesso-electrobun/desktop';
+
+const memory = rememberWindows({
+  file: join(Utils.paths.userData, 'windows.json'),
+  fs,
+  displays: () => Screen.getAllDisplays()
+});
+
+// in `open`, around the window it makes:
+const place = memory.place('main', { width: 980, height: 660 }); // for the first time
+const window = new BrowserWindow({ title: 'Juniper Stock', frame: place.frame /* … */ });
+place.follow(window);
+```
+
+The name is a kind of window, `'main'` or `'preferences'`. Several open at once each keep a place, and a new one takes the place left most recently that no open window has. A window whose display has been unplugged opens on one that is there, and one too large for its display is made to fit.
+
+**Keep the `follow` line even if you only want the frame.** A Mac measures a new window's `frame` without its title bar and reports it with one, so a window made from its last frame alone grows a little on every launch. `follow` puts it back exactly.
+
+A window left in full screen opens at the size it had before. How many windows were open, and at which routes, is not remembered: open those yourself.
+
 ## Serving a window yourself
 
 `createDesktopApp` is built on `serveChannelsToWindow`, which serves channels to one window and knows nothing about opening or closing any. It returns `receive(frame)`, `setColorScheme(scheme)` and `dispose()`. Use it when something else already manages the windows. It is `serveRemoteChannels` from `gesso-framework/remote`, the same pair that carries [channels from another process](/structure/channels-from-another-process) over a WebSocket.

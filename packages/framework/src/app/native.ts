@@ -109,6 +109,21 @@ export type NativeRequest =
       /** A desktop's starting folder; a browser ignores it. */
       readonly startIn?: string;
     }
+  /**
+   * Ask where to save a file, and write `bytes` there. Answered with the
+   * file as saved: its name, and on a desktop its path. Without `bytes`
+   * a desktop only asks, and the application writes to the path itself;
+   * a browser gives no path to write to, and answers `unsupported`.
+   */
+  | {
+      readonly op: 'save';
+      /** The name offered, extension included. */
+      readonly name: string;
+      readonly accept: readonly NativeFileFilter[];
+      readonly bytes?: Uint8Array;
+      /** A desktop's starting folder; a browser ignores it. */
+      readonly startIn?: string;
+    }
   /** Put text, a PNG, or both on the clipboard. */
   | { readonly op: 'clipboardWrite'; readonly text?: string; readonly png?: Uint8Array }
   /** Read the clipboard's text or its image. */
@@ -140,6 +155,11 @@ export interface NativeCapabilities {
   readonly filePaths: boolean;
   /** Whether a picker can be told where to start (`startIn`). */
   readonly startIn: boolean;
+  /**
+   * Whether `save` asks the person where. A browser with no save picker
+   * downloads the file instead; a desktop without a dialog saves nothing.
+   */
+  readonly saveDialog: boolean;
   readonly clipboardImages: boolean;
 }
 
@@ -153,7 +173,7 @@ export interface NativeCapabilities {
  */
 export interface NativeResult {
   readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
-  /** What `pick` chose. */
+  /** What `pick` chose, or the file `save` saved, with no bytes. */
   readonly files: readonly NativeFile[];
   /** What `clipboardRead` of text found. */
   readonly text: string | null;
@@ -227,6 +247,7 @@ export const NO_NATIVE_CAPABILITIES: NativeCapabilities = {
   notifications: false,
   filePaths: false,
   startIn: false,
+  saveDialog: false,
   clipboardImages: false
 };
 

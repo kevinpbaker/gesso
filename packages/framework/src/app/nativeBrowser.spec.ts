@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { NativeEvent } from './native';
 import { browserNativeHost } from './nativeBrowser';
@@ -74,5 +74,46 @@ describe('browserNativeHost', () => {
     await Promise.resolve();
     expect(first).toEqual([{ type: 'deepLink', url: 'web+notes://12' }]);
     expect(second).toEqual([]);
+  });
+
+  it('saves through the save picker, shown before anything is awaited', async () => {
+    const { window } = fakeWindow();
+    const written: unknown[] = [];
+    const showSaveFilePicker = vi.fn(async (_options: object) => ({
+      name: 'orders.csv',
+      createWritable: async () => ({ write: async (data: unknown) => void written.push(data), close: async () => {} })
+    }));
+    const host = browserNativeHost(Object.assign(window, { showSaveFilePicker }));
+    expect((await host.perform({ op: 'capabilities' })).capabilities?.saveDialog).toBe(true);
+    const bytes = new Uint8Array([1, 2]);
+    const saving = host.perform({ op: 'save', name: 'a.csv', accept: [{ extensions: ['.csv'] }], bytes });
+    // A browser refuses a picker whose click has gone stale.
+    expect(showSaveFilePicker).toHaveBeenCalledTimes(1);
+    expect(showSaveFilePicker.mock.calls[0]![0]).toMatchObject({ suggestedName: 'a.csv' });
+    expect(await saving).toMatchObject({ outcome: 'ok', files: [{ name: 'orders.csv', path: null }] });
+    expect(written).toEqual([bytes]);
+  });
+
+  it('answers a picker closed with nothing chosen as cancelled', async () => {
+    const showSaveFilePicker = () => Promise.reject(Object.assign(new Error('closed'), { name: 'AbortError' }));
+    const host = browserNativeHost(Object.assign(fakeWindow().window, { showSaveFilePicker }));
+    const result = await host.perform({ op: 'save', name: 'a.csv', accept: [], bytes: new Uint8Array([1]) });
+    expect(result.outcome).toBe('cancelled');
+  });
+
+  it('downloads where there is no save picker, and will not pretend to have asked for a path', async () => {
+    const anchor = { href: '', download: '', click: vi.fn() };
+    const window = Object.assign(fakeWindow().window, {
+      document: { createElement: () => anchor },
+      URL: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
+      setTimeout: () => 0
+    });
+    const host = browserNativeHost(window as unknown as Window & typeof globalThis);
+    expect((await host.perform({ op: 'capabilities' })).capabilities?.saveDialog).toBe(false);
+    const result = await host.perform({ op: 'save', name: 'a.csv', accept: [], bytes: new Uint8Array([1]) });
+    expect(result).toMatchObject({ outcome: 'ok', files: [{ name: 'a.csv', path: null }] });
+    expect(anchor).toMatchObject({ href: 'blob:1', download: 'a.csv' });
+    expect(anchor.click).toHaveBeenCalledTimes(1);
+    expect((await host.perform({ op: 'save', name: 'a.csv', accept: [] })).outcome).toBe('unsupported');
   });
 });

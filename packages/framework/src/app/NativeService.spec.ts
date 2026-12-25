@@ -11,6 +11,7 @@ const desktop: NativeCapabilities = {
   notifications: true,
   filePaths: true,
   startIn: true,
+  saveDialog: true,
   clipboardImages: true
 };
 
@@ -58,6 +59,20 @@ describe('NativeService', () => {
     );
     expect(await service.pickFolder()).toBeNull();
     expect(asked[0]).toMatchObject({ op: 'pick', directory: true, read: false });
+  });
+
+  it('saves text as its bytes, and hands back why a save failed', async () => {
+    const { service, asked } = attached(() => nativeResult('failed', { error: 'ENOSPC' }));
+    const result = await service.saveFile({ name: 'a.csv', contents: 'é', accept: [{ extensions: ['.csv'] }] });
+    expect(asked[0]).toEqual({
+      op: 'save',
+      name: 'a.csv',
+      accept: [{ extensions: ['.csv'] }],
+      bytes: new Uint8Array([0xc3, 0xa9])
+    });
+    expect(result).toMatchObject({ outcome: 'failed', error: 'ENOSPC' });
+    await service.saveFile({ name: 'a.csv', startIn: '/home/k' });
+    expect(asked[1]).toEqual({ op: 'save', name: 'a.csv', accept: [], startIn: '/home/k' });
   });
 
   it('reads and writes the clipboard', async () => {

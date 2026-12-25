@@ -176,6 +176,33 @@ export class NativeService {
     });
   }
 
+  /**
+   * Asks where to save `contents`, writes them there, and resolves with
+   * the whole result, because a save that failed (`failed`, with `error`)
+   * must not read as one the person cancelled. `files[0]` is the file as
+   * saved: its `path` on a desktop, null in a browser.
+   *
+   * Without `contents` a desktop only asks, for a file the application's
+   * own process writes.
+   */
+  saveFile(options: {
+    readonly name: string;
+    readonly contents?: string | Uint8Array;
+    readonly accept?: readonly NativeFileFilter[];
+    readonly startIn?: string;
+  }): Promise<NativeResult> {
+    const { name, contents, accept = [], startIn } = options;
+    return this.request({
+      op: 'save',
+      name,
+      accept,
+      ...(contents === undefined
+        ? {}
+        : { bytes: typeof contents === 'string' ? new TextEncoder().encode(contents) : contents }),
+      ...(startIn === undefined ? {} : { startIn })
+    });
+  }
+
   /** Puts text on the clipboard; resolves true when it is there. */
   async copyText(text: string): Promise<boolean> {
     return (await this.request({ op: 'clipboardWrite', text })).outcome === 'ok';

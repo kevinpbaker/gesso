@@ -64,6 +64,16 @@ export {
   type ElectrobunNativeOptions,
   type ElectrobunUtils
 } from './native';
+export { showSaveDialog, type RunDialog, type SaveDialogOptions } from './saveDialog';
+export {
+  rememberWindows,
+  type RememberedWindow,
+  type RememberWindowsOptions,
+  type WindowDisplay,
+  type WindowFrame,
+  type WindowMemory,
+  type WindowPlace
+} from './windowMemory';
 
 /** What the application does with the window it opened. */
 export interface DesktopWindowTransport {
@@ -89,7 +99,8 @@ export interface DesktopWindowTransport {
    */
   onFocused?: (focused: () => void) => void;
   /**
-   * The native window, Electrobun's `window.ptr`: with `ffi`, its title
+   * The native window, Electrobun's `window.ptr`. A save dialog the
+   * window's page asks for stays in front of it, and with `ffi` its title
    * bar is drawn in the appearance its page is asked for. See
    * `DesktopAppOptions.ffi`.
    */
@@ -208,7 +219,7 @@ export interface DesktopAppOptions {
   /**
    * Answers each window's `NativeService` with the operating system's
    * own: `electrobunNative({ Utils, ApplicationMenu, ContextMenu, events:
-   * Electrobun.events, readFile })`. Without it every window's native
+   * Electrobun.events, readFile, writeFile, ffi })`. Without it every window's native
    * requests are answered `unsupported`, and a page falls back to
    * drawing what it can itself.
    *
@@ -376,7 +387,7 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
           },
           ...(options.native === undefined
             ? {}
-            : { onNative: (request: NativeRequest) => options.native!.perform(request) }),
+            : { onNative: (request: NativeRequest) => options.native!.perform(request, transport?.nativeWindow) }),
           // A window that can now hear the platform takes any deep link kept for it.
           onNativeReady: flushLinks
         }

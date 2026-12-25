@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { NativeEvent } from 'gesso-framework';
+import { nativeResult, type NativeEvent } from 'gesso-framework';
 
 import { createDesktopApp } from './desktop';
 import type { GessoFrame } from './frames';
@@ -84,6 +84,52 @@ describe('electrobunNative', () => {
     expect(
       (await native.perform({ op: 'pick', directory: true, multiple: false, accept: [], read: false })).outcome
     ).toBe('cancelled');
+  });
+
+  it('saves a file where the person chose, in front of the window that asked', async () => {
+    const written = new Map<string, string>();
+    const asked: unknown[] = [];
+    const native = electrobunNative({
+      ...fakeElectrobun().options,
+      platform: 'darwin',
+      writeFile: (path, bytes) => void written.set(path, new TextDecoder().decode(bytes)),
+      saveDialog: async options => {
+        asked.push(options);
+        return '/home/k/orders.csv';
+      }
+    });
+    const result = await native.perform(
+      { op: 'save', name: 'a.csv', accept: [], bytes: new TextEncoder().encode('a,b'), startIn: '/home/k' },
+      42
+    );
+    expect(asked).toEqual([{ name: 'a.csv', accept: [], startIn: '/home/k', nativeWindow: 42 }]);
+    expect(result).toMatchObject({
+      outcome: 'ok',
+      files: [{ name: 'orders.csv', path: '/home/k/orders.csv', mediaType: 'text/csv' }]
+    });
+    expect(written.get('/home/k/orders.csv')).toBe('a,b');
+  });
+
+  it('tells a save that failed from one the person cancelled, and writes nothing for either', async () => {
+    const save = (options: Partial<Parameters<typeof electrobunNative>[0]>, bytes?: Uint8Array) =>
+      electrobunNative({ ...fakeElectrobun().options, platform: 'win32', ...options }).perform({
+        op: 'save',
+        name: 'a.csv',
+        accept: [],
+        ...(bytes === undefined ? {} : { bytes })
+      });
+    const bytes = new Uint8Array([1]);
+    const full = () => Promise.reject(new Error('ENOSPC'));
+    expect((await save({ saveDialog: async () => null, writeFile: full }, bytes)).outcome).toBe('cancelled');
+    expect(await save({ saveDialog: async () => 'C:\\a.csv', writeFile: full }, bytes)).toMatchObject({
+      outcome: 'failed',
+      error: 'ENOSPC'
+    });
+    // Before anyone is asked where: nothing to write with, and no dialog.
+    expect((await save({ saveDialog: () => expect.fail('asked') }, bytes)).outcome).toBe('unsupported');
+    expect((await save({ writeFile: full }, bytes)).outcome).toBe('unsupported');
+    // Only asked, for the application to write.
+    expect((await save({ saveDialog: async () => 'C:\\a.csv' })).files[0]?.path).toBe('C:\\a.csv');
   });
 
   it('writes and reads the clipboard, and shows a notification', async () => {
@@ -179,6 +225,28 @@ describe('createDesktopApp with native', () => {
       .get(window.id)!
       .native.perform({ op: 'pick', directory: false, multiple: false, accept: [], read: true });
     expect(result.files[0]?.path).toBe('/a.txt');
+  });
+
+  it('says which window asked, so a dialog can stay in front of it', async () => {
+    const asked: unknown[] = [];
+    let bridge!: ReturnType<typeof createElectrobunBridge>;
+    const app = createDesktopApp({
+      channels: [],
+      native: {
+        perform: async (request, nativeWindow) => {
+          asked.push([request.op, nativeWindow]);
+          return nativeResult('cancelled');
+        },
+        listen: () => () => {}
+      },
+      open: receive => {
+        bridge = createElectrobunBridge({ send: receive });
+        return { send: frame => bridge.receive(frame), close: () => bridge.dispose(), nativeWindow: 42 };
+      }
+    });
+    app.openWindow();
+    await bridge.native.perform({ op: 'save', name: 'a.csv', accept: [] });
+    expect(asked).toEqual([['save', 42]]);
   });
 
   it('keeps a deep link that arrives before any window can hear it, and gives it to the first that can', () => {

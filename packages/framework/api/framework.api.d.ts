@@ -1332,6 +1332,13 @@ type NativeRequest =
   readonly startIn?: string;
 } |
 {
+  readonly op: 'save';
+  readonly name: string;
+  readonly accept: readonly NativeFileFilter[];
+  readonly bytes?: Uint8Array;
+  readonly startIn?: string;
+} |
+{
   readonly op: 'clipboardWrite';
   readonly text?: string;
   readonly png?: Uint8Array;
@@ -1363,6 +1370,7 @@ interface NativeCapabilities {
   readonly notifications: boolean;
   readonly filePaths: boolean;
   readonly startIn: boolean;
+  readonly saveDialog: boolean;
   readonly clipboardImages: boolean;
 }
 interface NativeResult {
@@ -2575,6 +2583,12 @@ declare class NativeService {
     readonly accept?: readonly NativeFileFilter[];
     readonly multiple?: boolean;
     readonly read?: boolean;
+    readonly startIn?: string;
+  }): Promise<NativeResult>;
+  saveFile(options: {
+    readonly name: string;
+    readonly contents?: string | Uint8Array;
+    readonly accept?: readonly NativeFileFilter[];
     readonly startIn?: string;
   }): Promise<NativeResult>;
   copyText(text: string): Promise<boolean>;
