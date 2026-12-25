@@ -534,9 +534,9 @@ export class PaintPictureCache {
     ctx.rect(0, 0, at.width, at.height);
     ctx.clip();
     freshStroke(ctx);
-    // A masked layer is cut to the box on the frame, as the bitmap would be.
-    const layers =
-      m === undefined ? undefined : { create: this.createCanvas, bounds: deviceBox(m, rec.width, rec.height) };
+    // A masked layer is cut to the box on the frame, as the bitmap would be: the box where it is now, at the origin.
+    const placed = ctx.getTransform?.();
+    const layers = placed && { create: this.createCanvas, bounds: deviceBox(placed, rec.width, rec.height) };
     replayPaint(recording, new PaintTarget(ctx, resolverFor(node), layers));
     ctx.restore();
   }
