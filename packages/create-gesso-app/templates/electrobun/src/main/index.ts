@@ -90,6 +90,11 @@ const app = createDesktopApp({
     return {
       send: (frame: GessoFrame) => window.webview.rpc?.send.gessoFrame(frame),
       close: () => window.close(),
+      // A window closed from its title bar, or brought to the front, is
+      // heard of only here: it is what keeps the window count true and
+      // sends a menu click to the window in use.
+      onClosed: closed => window.on('close', closed),
+      onFocused: focused => window.on('focus', focused),
       // With `ffi` below, the title bar is drawn in the page's appearance.
       nativeWindow: window.ptr
     };
