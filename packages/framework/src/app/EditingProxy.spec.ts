@@ -576,6 +576,8 @@ describe('EditingProxy', () => {
 
   it("carries the focused editable's semantics for the accessibility mirror", () => {
     const { proxy, textarea, state } = setup();
+    // What a browser test tells it from a field of the page's own by.
+    expect(textarea.attributes.has('data-gesso-editing')).toBe(true);
     proxy.update(state());
     // Hidden from assistive technology by default: an unlabelled text
     // box floating over an application is noise.

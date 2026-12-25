@@ -172,6 +172,12 @@ class FakeElement {
     return event;
   }
 
+  /** The DOM's own way in, for the events the mirror sends its elements. */
+  dispatchEvent(event: Event): boolean {
+    const detail = (event as CustomEvent<unknown>).detail;
+    return !this.dispatch(event.type, { detail } as Partial<FakeEvent>).defaultPrevented;
+  }
+
   getBoundingClientRect() {
     return this.rect;
   }
@@ -610,6 +616,34 @@ describe('SemanticsMirror', () => {
 
     expect(elementFor('n1').dispatch('contextmenu', { timeStamp: 5000 }).defaultPrevented).toBe(true);
     expect(actions).toEqual([{ id: 'n1', action: 'showMenu' }]);
+  });
+
+  /**
+   * The ask and the answer `gesso-testing/playwright` presses by: an
+   * event on the element each way, so a tool in the page needs nothing
+   * of the app's but the mirror.
+   */
+  it('passes on a tool asking for an element to be revealed, and tells the element what a press would reach', () => {
+    const { elementFor, actions, apply } = setup();
+    apply({
+      patches: [
+        { op: 'add', node: record('n1', { role: 'button', label: 'Save' }) },
+        { op: 'add', node: record('n2', { role: 'dialog', label: 'Discard?', index: 1 }) }
+      ]
+    });
+    const reached: unknown[] = [];
+    elementFor('n1').addEventListener('gesso-reached', event =>
+      reached.push((event as unknown as { detail: unknown }).detail)
+    );
+
+    elementFor('n1').dispatch('gesso-reveal');
+    expect(actions).toEqual([{ id: 'n1', action: 'reveal' }]);
+
+    // The dialog's own text, which has no record and no element.
+    apply({ reached: ['n1', 'n2:0:fragment:1'] });
+    apply({ reached: ['n1', 'n3:0'] });
+    apply({ reached: ['n1', undefined] });
+    expect(reached).toEqual([elementFor('n2'), null, null]);
   });
 
   /**

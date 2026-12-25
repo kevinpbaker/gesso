@@ -5187,10 +5187,11 @@ interface UiSemanticsUpdate {
   readonly patches: readonly UiSemanticsPatch[];
   readonly boxes: readonly UiSemanticsBox[];
   readonly focused?: string | null;
+  readonly reached?: readonly [asked: string, hit: string | undefined];
 }
 interface UiSemanticsAction {
   readonly id: string;
-  readonly action: 'click' | 'focus' | 'setValue' | 'showMenu';
+  readonly action: 'click' | 'focus' | 'setValue' | 'showMenu' | 'reveal';
   readonly value?: string;
 }
 export {

@@ -127,6 +127,8 @@ export class EditingProxy {
 
   /** Hides an element, puts it over the canvas and listens to it. */
   private prepare(field: HTMLTextAreaElement | HTMLInputElement): () => void {
+    // How `gesso-testing/playwright` knows this from a field of the page's.
+    field.setAttribute('data-gesso-editing', '');
     field.setAttribute('aria-hidden', 'true');
     field.setAttribute('autocomplete', 'off');
     field.setAttribute('autocorrect', 'off');

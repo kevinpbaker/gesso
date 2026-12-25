@@ -38,6 +38,13 @@ export interface UiSemanticsUpdate {
    * focus and interrupt whatever the person was reading.
    */
   readonly focused?: string | null;
+  /**
+   * The answer to a `reveal`: the id of the node asked about, then of the
+   * node a press at its centre would reach, or undefined when that is
+   * nothing. The second need not have a record. A node's id starts with
+   * its parent's, so the mirror finds the record it is under.
+   */
+  readonly reached?: readonly [asked: string, hit: string | undefined];
 }
 
 /**
@@ -51,11 +58,17 @@ export interface UiSemanticsUpdate {
  * VO+Shift+M, which a browser hands the page as a `contextmenu` event).
  * Everything else an AT can do — walking, reading, describing — is
  * answered by the mirror itself and never reaches the runtime.
+ *
+ * `reveal` is a tool's rather than an AT's: something about to press the
+ * node with a real pointer asks for it to be scrolled into view, and for
+ * where it is and whether anything covers it (`UiSemanticsUpdate.reached`).
+ * The box the mirror has cannot say. One that scrolled away keeps the
+ * last box it had on screen.
  */
 export interface UiSemanticsAction {
   /** The `UiNode.id` of the record the action was taken on. */
   readonly id: string;
-  readonly action: 'click' | 'focus' | 'setValue' | 'showMenu';
+  readonly action: 'click' | 'focus' | 'setValue' | 'showMenu' | 'reveal';
   /** The new text, for `setValue`. */
   readonly value?: string;
 }
