@@ -102,10 +102,11 @@ that desktop had no way to inject a pointer into an X11 window; the
 path from the canvas inward is the one a real pointer takes, and the
 path from a real pointer to the canvas is the platform's.
 
-Nothing has been run on macOS or Windows, so on WKWebView and WebView2
-this project is a build and a first window away from being known to
-work. `hutch run dev` was not used for the check, only `hutch run
-start`, which is the same command without `--watch`.
+On macOS and Windows, Gesso's own CI opens this template for every
+change to Gesso: the window paints in WKWebView and in WebView2, a press
+on **Count** reaches the main process, **New window** opens a second
+window, and both follow a change of appearance. Those presses are sent
+from inside the page too, and no person has used the project there yet.
 
 Press **Count** and the number changes. Press **New window** and a
 second window opens already showing the current value, because it

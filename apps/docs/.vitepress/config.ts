@@ -5,7 +5,7 @@ import { llmsFiles } from './llms';
 
 /**
  * The sidebars, one per tab in the nav, so a reader sees the part of the
- * site they are in rather than all of it. Learn opens on the seven pages
+ * site they are in rather than all of it. Learn opens on the pages
  * a newcomer needs and keeps every topic below them collapsed; a
  * collapsed group opens itself when the page being read is in it.
  *
@@ -24,7 +24,8 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Components run once', link: '/guide/components-run-once' },
         { text: 'Cells and bindings', link: '/guide/cells-and-bindings' },
         { text: 'Lists and conditionals', link: '/guide/lists-and-conditionals' },
-        { text: 'Layout basics', link: '/guide/layout-basics' }
+        { text: 'Layout basics', link: '/guide/layout-basics' },
+        { text: 'Gesso for React developers', link: '/guide/from-react' }
       ]
     },
     {

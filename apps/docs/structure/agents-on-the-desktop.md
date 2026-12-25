@@ -113,7 +113,7 @@ const agent = serveDesktopAgent(channels, { screen: screen.surface, catalog: cat
 ## Limits
 
 - **The screen needs the window's relay.** Without `relayScreenAgent` and `createScreenAgent`, an agent gets the channels only.
-- **Windows has not run any of this**, like the rest of the desktop adapter ([Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine)).
+- **On Windows only the channels have run, in CI.** The check of the scaffold is refused without a token and sends its commands with one ([Gesso on Electrobun](/structure/gesso-on-electrobun#checking-the-template)). The screen and catalogue tools have not run there.
 
 ## Next
 

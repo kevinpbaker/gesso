@@ -32,9 +32,9 @@ createDesktopApp({ channels: [{ token: Notes, source }] }).open('/');
 
 ## What is checked, and what is not
 
-A window has been opened from a fresh scaffold on **WebKitGTK**, with the counter pressed, the appearance flipped, and a second window replicating the first.
+CI opens a window from a fresh scaffold on **WebKitGTK** (Linux), **WKWebView** (macOS, Apple silicon and Intel) and **WebView2** (Windows) for every change, with the counter pressed, the appearance flipped and a second window opened.
 
-**WKWebView on macOS and WebView2 on Windows have not been run**, because the machines to run them on were not available. The adapter is written against Electrobun's own abstraction and is expected to work on both; expected is not measured, and this file will say so until it is.
+Those presses are sent from inside the page. **No person has used the scaffold on Windows or macOS**, and Windows on ARM has not run it. [What works on which engine](https://gesso-docs.vercel.app/structure/gesso-on-electrobun#what-works-on-which-engine) has the rest, row by row.
 
 ## Documentation
 
