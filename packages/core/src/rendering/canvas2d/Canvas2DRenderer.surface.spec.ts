@@ -559,30 +559,104 @@ describe('surfaceLive', () => {
     expect(kept.every(id => dropsPerFrame.at(-1)!.includes(id))).toBe(true);
   });
 
+  /** The content tiles one frame sent the page with pixels, whole or a part. */
+  function contentTilesSent(): NonNullable<ReturnType<Canvas2DRenderer['takeSurfaceUpdate']>>['layers'] {
+    return (renderer.takeSurfaceUpdate(engine)?.layers ?? []).filter(
+      layer => layer.overlay === true && layer.live !== true && layer.bitmap !== undefined
+    );
+  }
+
   it('paints a change on every tile that shows at once, while tiles of a new level come in a few a frame', () => {
     graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
     graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
     frame();
-    const old = sent()
-      .filter(tile => !tile.live)
-      .map(tile => tile.id);
+    // Four tiles of 128 units the frame paints on, the view from 10, 15 and 200 by 150 of them.
+    const old = contentTilesSent();
+    expect(old.map(tile => [tile.x, tile.y])).toEqual([
+      [0, 0],
+      [128, 0],
+      [0, 128],
+      [128, 128]
+    ]);
     let clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    // Zoomed in to a view from 15 to 115 across: the new level's tiles are 64 units, and come in one a frame.
     graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
     frame();
-    const shown = [
-      ...old,
-      ...sent()
-        .filter(tile => !tile.live)
-        .map(tile => tile.id)
-    ];
+    const first = contentTilesSent();
+    expect(first.map(tile => [tile.x, tile.y])).toEqual([[64, 0]]);
     // A label that keeps its size on screen changes like this on every frame of a zoom.
     graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
     graph.markDirty(root, DirtyFlags.Paint);
     frame();
-    const again = sent().filter(tile => !tile.live);
-    expect(shown.every(id => again.some(tile => tile.id === id))).toBe(true);
-    expect(again.filter(tile => !shown.includes(tile.id))).toHaveLength(1);
+    const again = contentTilesSent();
+    const green = (id: number): boolean =>
+      again.some(tile => tile.id === id && filled(painted.get(tile.bitmap!) ?? [], '#0f0'));
+    // The new level's tile, and one more of it.
+    expect(green(first[0]!.id)).toBe(true);
+    const second = again.filter(tile => tile.id !== first[0]!.id && !old.some(was => was.id === tile.id));
+    expect(second.map(tile => [tile.x, tile.y])).toEqual([[0, 0]]);
+    // The old tile under them shows only below their 64 units, and from an eighth of the view before it, 2.5
+    // units: that strip of it is painted, from row 127 of its 256 and column 4.
+    const under = again.filter(tile => tile.id === old[0]!.id);
+    expect(under.map(tile => tile.region)).toEqual([{ x: 4, y: 127 }]);
+    expect(green(old[0]!.id)).toBe(true);
+    // The old tiles out of the view show nothing, and are not painted.
+    const unseen = old.slice(1).map(tile => tile.id);
+    expect(again.filter(tile => unseen.includes(tile.id))).toEqual([]);
+  });
+
+  it('paints what changed on an old tile out of view once it comes to show', () => {
+    graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
+    graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
+    frame();
+    const old = contentTilesSent();
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    frame();
+    contentTilesSent();
+    graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    // The old tile from 128 units is out of the view, which ends at 115.
+    const right = old.find(tile => tile.x === 128 && tile.y === 0)!;
+    expect(contentTilesSent().filter(tile => tile.id === right.id)).toEqual([]);
+    // Panned 80 units, to a view from 95 to 195: it shows now, green, though nothing changed since.
+    graph.updateProperty(
+      'content',
+      'transform',
+      { x: 20, y: 30, scaleX: 4, scaleY: 4, translateX: -320 },
+      DirtyFlags.Transform
+    );
+    frame();
+    const shown = contentTilesSent().filter(tile => tile.id === right.id);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every(tile => filled(painted.get(tile.bitmap!) ?? [], '#0f0'))).toBe(true);
+    // And not again on the next frame, with nothing changed on it.
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    expect(contentTilesSent().filter(tile => tile.id === right.id)).toEqual([]);
+  });
+
+  it('paints nothing on the old tiles in the frame the new level covers the view, and lets them go', () => {
+    graph.updateProperty('frame', 'width', 180, DirtyFlags.Layout);
+    graph.updateProperty('frame', 'height', 140, DirtyFlags.Layout);
+    frame();
+    const old = contentTilesSent().map(tile => tile.id);
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10));
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 4, scaleY: 4 }, DirtyFlags.Transform);
+    frame();
+    contentTilesSent();
+    // The clock stands still: the rest of the new level comes in in one frame, with a change on every tile.
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    graph.updateProperty('frame', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine)!;
+    expect(old.every(id => update.drops.includes(id))).toBe(true);
+    expect(update.layers.filter(layer => old.includes(layer.id))).toEqual([]);
   });
 
   it('paints where no old tile shows before where one does', () => {

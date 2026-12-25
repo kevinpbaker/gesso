@@ -134,8 +134,13 @@ const SHELL_BUDGET = 20_000;
  * lift's landing drawn a tile at a time, so its last pixel is the tile
  * walk's, and a video counted as loading until its first frame, which
  * took it to 258.6.
+ *
+ * Raised to 260 when an old level's tile came to be painted only where
+ * it shows (2026-12-25): working out which part of a tile no newer tile
+ * covers took it from 258.9 to 259.7, and took a stepped zoom's longest
+ * frame on a board of 90 screens from about 310 ms to about 85.
  */
-const WORKER_BUDGET = 259_000;
+const WORKER_BUDGET = 260_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
@@ -172,8 +177,11 @@ const WORKER_BUDGET = 259_000;
  * (2026-12-22), which took it to 299.7.
  * Raised to 300.5 with `WORKER_BUDGET` when Mockz's round 4 landed
  * together (2026-12-22), which took it to 300.2.
+ * Raised to 302 with `WORKER_BUDGET` for an old level's tile painted
+ * only where it shows (2026-12-25), which took it from 300.9, already
+ * over, to 301.6.
  */
-const INSTALLED_WORKER_BUDGET = 300_500;
+const INSTALLED_WORKER_BUDGET = 302_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

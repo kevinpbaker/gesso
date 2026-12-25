@@ -133,6 +133,84 @@ function join(a: TileRect, b: TileRect): TileRect {
 }
 
 /**
+ * What of `rect` lies outside `cut`: `rect` itself where they are apart,
+ * nothing where `cut` covers it, else up to four rects that do not
+ * overlap, a band above and below and one at each side between them.
+ */
+export function outside(rect: ContentRect, cut: ContentRect): ContentRect[] {
+  if (cut.left >= rect.right || cut.right <= rect.left || cut.top >= rect.bottom || cut.bottom <= rect.top) {
+    return [rect];
+  }
+  const left: ContentRect[] = [];
+  if (cut.top > rect.top) {
+    left.push({ left: rect.left, top: rect.top, right: rect.right, bottom: cut.top });
+  }
+  if (cut.bottom < rect.bottom) {
+    left.push({ left: rect.left, top: cut.bottom, right: rect.right, bottom: rect.bottom });
+  }
+  const top = Math.max(rect.top, cut.top);
+  const bottom = Math.min(rect.bottom, cut.bottom);
+  if (cut.left > rect.left) {
+    left.push({ left: rect.left, top, right: cut.left, bottom });
+  }
+  if (cut.right < rect.right) {
+    left.push({ left: cut.right, top, right: rect.right, bottom });
+  }
+  return left;
+}
+
+/**
+ * The box around what `covers` leave of `area` uncovered, null when they
+ * cover it all. What is left narrower than `least` is not counted: two
+ * levels' tiles that meet at an edge meet there to a rounding error.
+ */
+export function uncovered(area: ContentRect, covers: Iterable<ContentRect>, least: number): ContentRect | null {
+  let left: ContentRect[] = [area];
+  for (const cover of covers) {
+    const next: ContentRect[] = [];
+    for (const rect of left) {
+      for (const piece of outside(rect, cover)) {
+        if (piece.right - piece.left > least && piece.bottom - piece.top > least) {
+          next.push(piece);
+        }
+      }
+    }
+    left = next;
+    if (left.length === 0) {
+      return null;
+    }
+  }
+  return left.length === 0 ? null : left.reduce(join);
+}
+
+/**
+ * A tile's parts to be painted again, split by the part of it that shows:
+ * `now` what of them lies in it, `rest` what lies outside and waits until
+ * it shows. `rest` is at most `TILE_PARTS`, joined into one past that,
+ * which makes it more to paint and never less.
+ */
+export function splitParts(waiting: readonly TileRect[], shown: TileRect): { now: TileRect[]; rest: TileRect[] } {
+  const now: TileRect[] = [];
+  let rest: TileRect[] = [];
+  for (const part of waiting) {
+    const left = Math.max(part.left, shown.left);
+    const top = Math.max(part.top, shown.top);
+    const right = Math.min(part.right, shown.right);
+    const bottom = Math.min(part.bottom, shown.bottom);
+    if (right <= left || bottom <= top) {
+      rest.push(part);
+      continue;
+    }
+    now.push({ left, top, right, bottom });
+    rest.push(...outside(part, shown));
+  }
+  if (rest.length > TILE_PARTS) {
+    rest = [rest.reduce(join)];
+  }
+  return { now, rest };
+}
+
+/**
  * The part of a tile painted again, as whole device pixels with one
  * more on each side for the antialiasing at its edge; null when empty.
  */

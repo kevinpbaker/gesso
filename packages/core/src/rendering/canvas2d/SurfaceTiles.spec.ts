@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { FLOOR_TILES, floorLevel, markTile, ringRects, TILE, tilePart, type SurfaceTile } from './SurfaceTiles';
+import {
+  FLOOR_TILES,
+  floorLevel,
+  markTile,
+  outside,
+  ringRects,
+  splitParts,
+  TILE,
+  TILE_PARTS,
+  tilePart,
+  uncovered,
+  type SurfaceTile
+} from './SurfaceTiles';
 
 const origin = { originX: 100, originY: 50 };
 
@@ -123,5 +135,89 @@ describe('floorLevel', () => {
     const level = floorLevel(100000, 500);
     expect(tilesAt(100000, 500, level)).toBeLessThanOrEqual(FLOOR_TILES);
     expect(tilesAt(100000, 500, level * 2)).toBeGreaterThan(FLOOR_TILES);
+  });
+});
+
+const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+const areaOf = (rects: { left: number; top: number; right: number; bottom: number }[]): number =>
+  rects.reduce((sum, r) => sum + (r.right - r.left) * (r.bottom - r.top), 0);
+
+describe('outside', () => {
+  it('is the rect itself where the cut is apart from it, or only touches it', () => {
+    const r = rect(0, 0, 10, 10);
+    expect(outside(r, rect(20, 0, 30, 10))).toEqual([r]);
+    expect(outside(r, rect(10, 0, 20, 10))).toEqual([r]);
+  });
+
+  it('is nothing where the cut covers it', () => {
+    expect(outside(rect(2, 2, 8, 8), rect(0, 0, 10, 10))).toEqual([]);
+    expect(outside(rect(0, 0, 10, 10), rect(0, 0, 10, 10))).toEqual([]);
+  });
+
+  it('is a band above and below a cut in the middle and one at each side, none overlapping', () => {
+    const left = outside(rect(0, 0, 10, 10), rect(4, 3, 6, 7));
+    expect(left).toEqual([rect(0, 0, 10, 3), rect(0, 7, 10, 10), rect(0, 3, 4, 7), rect(6, 3, 10, 7)]);
+    expect(areaOf(left)).toBe(100 - 8);
+  });
+
+  it('is one strip where the cut takes a side', () => {
+    expect(outside(rect(0, 0, 10, 10), rect(-5, -5, 20, 6))).toEqual([rect(0, 6, 10, 10)]);
+  });
+});
+
+describe('uncovered', () => {
+  it('is null once the covers leave nothing, though no one of them covers it', () => {
+    const covers = [rect(0, 0, 5, 10), rect(5, 0, 10, 5), rect(5, 5, 10, 10)];
+    expect(uncovered(rect(0, 0, 10, 10), covers, 0.01)).toBeNull();
+  });
+
+  it('is the box around what they leave', () => {
+    // The top left and bottom right quarters covered: what is left reaches every edge.
+    expect(uncovered(rect(0, 0, 10, 10), [rect(0, 0, 5, 5), rect(5, 5, 10, 10)], 0.01)).toEqual(rect(0, 0, 10, 10));
+    // All but a strip along the bottom.
+    expect(uncovered(rect(0, 0, 10, 10), [rect(0, 0, 6, 8), rect(6, 0, 10, 8)], 0.01)).toEqual(rect(0, 8, 10, 10));
+  });
+
+  it('is the area itself with no covers', () => {
+    expect(uncovered(rect(1, 2, 3, 4), [], 0.01)).toEqual(rect(1, 2, 3, 4));
+  });
+
+  it('counts nothing for a sliver two grids leave by a rounding error', () => {
+    expect(uncovered(rect(0, 0, 10, 10), [rect(0, 0, 10, 9.999999)], 0.01)).toBeNull();
+  });
+});
+
+describe('splitParts', () => {
+  const whole = rect(0, 0, TILE, TILE);
+
+  it('paints a whole tile to be painted again only where it shows, and keeps the rest waiting', () => {
+    const shown = rect(0, 200, TILE, TILE);
+    const { now, rest } = splitParts([whole], shown);
+    expect(now).toEqual([shown]);
+    expect(rest).toEqual([rect(0, 0, TILE, 200)]);
+  });
+
+  it('keeps a part that does not show waiting as it is', () => {
+    const part = rect(10, 10, 20, 20);
+    expect(splitParts([part], rect(100, 100, 200, 200))).toEqual({ now: [], rest: [part] });
+  });
+
+  it('leaves nothing waiting where every part shows', () => {
+    const parts = [rect(10, 10, 20, 20), rect(30, 30, 40, 40)];
+    expect(splitParts(parts, whole)).toEqual({ now: parts, rest: [] });
+  });
+
+  it('loses no pixel: what is painted now and what waits are the parts, between them', () => {
+    const parts = [rect(0, 0, 100, 100), rect(120, 0, 250, 90)];
+    const { now, rest } = splitParts(parts, rect(50, 50, 200, 200));
+    expect(areaOf(now) + areaOf(rest)).toBe(areaOf(parts));
+  });
+
+  it('joins what waits into one box past the parts a tile keeps apart, which is more to paint and never less', () => {
+    const parts = Array.from({ length: 4 }, (_, i) => rect(i * 60, 0, i * 60 + 50, TILE));
+    const { rest } = splitParts(parts, rect(0, 100, TILE, 150));
+    // Each of the four is cut in two, above and below what shows: eight, past the six kept apart.
+    expect(8).toBeGreaterThan(TILE_PARTS);
+    expect(rest).toEqual([rect(0, 0, 230, TILE)]);
   });
 });
