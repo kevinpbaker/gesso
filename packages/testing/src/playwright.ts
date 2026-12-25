@@ -297,9 +297,13 @@ function budget(options: Options): () => Options {
   if (timeout === undefined || timeout === 0) {
     return () => options;
   }
-  const deadline = Date.now() + timeout;
-  // Never zero, which is Playwright's word for no timeout at all.
-  return () => ({ ...options, timeout: Math.max(1, deadline - Date.now()) });
+  // Counted from the first step, so that a locator that matches nothing says the timeout the test gave.
+  let deadline: number | undefined;
+  return () => {
+    deadline ??= Date.now() + timeout;
+    // Never zero, which is Playwright's word for no timeout at all.
+    return { ...options, timeout: Math.max(1, deadline - Date.now()) };
+  };
 }
 
 /**

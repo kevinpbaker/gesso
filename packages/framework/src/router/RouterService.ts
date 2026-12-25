@@ -168,6 +168,18 @@ export class RouterService {
     this.resolveInto(url, { push: true, replace: options.replace ?? false });
   }
 
+  /**
+   * Fetches the screens a route shows, its parents' included, so that a
+   * navigation there has them: from a link's `onPointerEnter`, say, or
+   * once the first screen is up. Only a route given `load` has anything
+   * to fetch. Resolves when they are here or have failed, and never
+   * rejects: showing the route asks again, and that is where a failure
+   * is drawn.
+   */
+  async preload(route: RouteDefinition): Promise<void> {
+    await Promise.all(route.chain.map(link => link.preload?.()));
+  }
+
   /** Goes back through the shell's history; a no-op without a shell. */
   back(): void {
     this.history?.back();
