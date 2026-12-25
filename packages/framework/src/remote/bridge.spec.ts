@@ -29,6 +29,8 @@ interface CatalogueView {
 
 interface CatalogueCommands {
   add: (item: string) => void;
+  /** Answers when the test lets it, so a connection can go while it is out. */
+  find: (item: string) => Promise<{ item: string; bytes: Uint8Array }>;
 }
 
 const Catalogue = channel<CatalogueView, CatalogueCommands>('catalogue', { title: '', items: [] });
@@ -64,6 +66,15 @@ describe('the bridge, end to end', () => {
             add: (item: string) => {
               added.push(item);
               items.next([...items.value, item]);
+            },
+            find: async (item: string) => {
+              if (item === 'never') {
+                await new Promise(() => {});
+              }
+              if (!items.value.includes(item)) {
+                throw new RangeError(`There is no ${item}.`);
+              }
+              return { item, bytes: new Uint8Array([1, 2, 3]) };
             }
           }
         }
@@ -139,6 +150,25 @@ describe('the bridge, end to end', () => {
     await settle();
     expect(added).toEqual(['second']);
     expect(replica.view.items.value).toEqual(['first', 'second']);
+  });
+
+  it('carries what a request answered back across, bytes and failures included', async () => {
+    const { replica } = await stand();
+    expect(await replica.request.find('first')).toEqual({ item: 'first', bytes: new Uint8Array([1, 2, 3]) });
+    await expect(replica.request.find('ninth')).rejects.toMatchObject({
+      name: 'RangeError',
+      message: 'There is no ninth.'
+    });
+  });
+
+  it.each(['bridge', 'host'] as const)('rejects a request in the air when the %s goes', async end => {
+    const stood = await stand();
+    const find = stood.replica.request.find('never');
+    await stood.settle();
+    stood[end].dispose();
+    await expect(find).rejects.toThrow(/Channel 'catalogue' closed/);
+    // A save pressed after the connection went is told at once.
+    await expect(stood.replica.request.add('late')).rejects.toThrow(/Channel 'catalogue' closed/);
   });
 
   it('opens one stream per channel, named by the channel', async () => {

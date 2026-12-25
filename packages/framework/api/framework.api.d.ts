@@ -532,6 +532,8 @@ declare class ProvidedChannel {
   private synced;
   constructor(token: ChannelToken<object, CommandMap>, source: ChannelSource<object, CommandMap>, port: ChannelPort);
   private receive;
+  private answer;
+  private fail;
   private runCommand;
   private sync;
   private publish;
@@ -1063,7 +1065,7 @@ import {
   UiHost,
   WorkerHandle
 } from "./app.js";
-import "./jsx-runtime-DWIkKrqP.js";
+import "./jsx-runtime-COITrau8.js";
 import {
   BehaviorSubject,
   Observable,
@@ -5231,6 +5233,8 @@ import {
   UiModifierHost
 } from "gesso-core";
 type Command = (...args: never[]) => void;
+type ChannelSend<Commands extends object> = { [K in keyof Commands]: Commands[K] extends ((...args: infer A) => infer R) ? [R] extends [void] ? Commands[K] : (...args: A) => void : Commands[K]; };
+type ChannelRequest<Commands extends object> = { readonly [K in keyof Commands]-?: NonNullable<Commands[K]> extends ((...args: infer A) => infer R) ? (...args: A) => Promise<Awaited<R>> : never; };
 type CommandMap = Record<string, Command>;
 type Query = (...args: never[]) => unknown;
 interface ChannelToken<View extends object, Commands extends object = Record<string, never>, Queries extends object = object> {
@@ -5286,7 +5290,13 @@ type ChannelClientMessage = {
   command: string;
   payload: unknown;
   rest?: unknown[];
+  id?: number;
 };
+interface ChannelFailure {
+  message: string;
+  name?: string;
+  stack?: string;
+}
 type ChannelHostMessage = {
   type: 'channel:patch';
   patches: Patch[];
@@ -5294,6 +5304,11 @@ type ChannelHostMessage = {
   type: 'channel:error';
   message: string;
   stack?: string;
+} | {
+  type: 'channel:answer';
+  id: number;
+  value?: unknown;
+  error?: ChannelFailure;
 };
 declare function isChannelClientMessage(value: unknown): value is ChannelClientMessage;
 declare function isChannelHostMessage(value: unknown): value is ChannelHostMessage;
@@ -5336,17 +5351,23 @@ declare class ChannelReplica<View extends object, Commands extends object> {
   private readonly token;
   private readonly port;
   private readonly cells;
-  private readonly commandProxy;
+  private readonly waiting;
+  private nextId;
+  private closed;
   private errorListener;
   private pending;
   private scheduleFlush;
   constructor(token: ChannelToken<View, Commands>, port: ChannelPort);
   get view(): { readonly [K in keyof View]: InputCell<View[K]>; };
-  get send(): Commands;
+  readonly send: ChannelSend<Commands>;
+  readonly request: ChannelRequest<Commands>;
   private readonly viewProxy;
-  private createCommandProxy;
+  private commands;
+  private sendCommand;
   onError(listener: ((message: string, stack?: string) => void) | null): void;
   private receive;
+  private answer;
+  private close;
   private report;
   deferPatches(scheduleFlush: () => void): void;
   get hasPendingPatches(): boolean;
@@ -5418,9 +5439,12 @@ export {
   BoundsCell,
   channel,
   ChannelClientMessage,
+  ChannelFailure,
   ChannelHostMessage,
   ChannelPort,
   ChannelReplica,
+  ChannelRequest,
+  ChannelSend,
   ChannelSpec,
   ChannelToken,
   ClassComponent,
@@ -5467,9 +5491,12 @@ import {
   BoundsCell,
   channel,
   ChannelClientMessage,
+  ChannelFailure,
   ChannelHostMessage,
   ChannelPort,
   ChannelReplica,
+  ChannelRequest,
+  ChannelSend,
   ChannelSpec,
   ChannelToken,
   ClassComponent,
@@ -6126,11 +6153,14 @@ export {
   type CatalogSource,
   type ChannelClientMessage,
   type ChannelErrorEntry,
+  type ChannelFailure,
   type ChannelHostMessage,
   type ChannelPort,
   type ChannelRegistration,
   type ChannelRegistryHandle,
+  type ChannelRequest,
   type ChannelSchema,
+  type ChannelSend,
   type ChannelSource,
   type ChannelSpec,
   type ChannelToken,
@@ -6609,6 +6639,7 @@ export {
 import {
   channel,
   ChannelClientMessage,
+  ChannelFailure,
   ChannelHostMessage,
   ChannelPort,
   ChannelSpec,
@@ -6814,6 +6845,7 @@ export {
   throttled,
   type Catalog,
   type ChannelClientMessage,
+  type ChannelFailure,
   type ChannelHostMessage,
   type ChannelPort,
   type ChannelSource,

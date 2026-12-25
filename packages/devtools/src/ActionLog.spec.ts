@@ -350,4 +350,24 @@ describe('the action log', () => {
     expect(error?.kind).toBe('error');
     expect(error?.kind === 'error' && error.message).toContain("has no command 'nonsense'");
   });
+
+  it('records a request that failed as an error, and one that went through as its patches alone', async () => {
+    const { log, replica } = setup();
+    await replica.request.step(2);
+    expect(log.entries.map(entry => entry.kind)).toEqual(['command', 'patch']);
+
+    const nonsense = (replica.request as unknown as Record<string, () => Promise<void>>).nonsense();
+    await expect(nonsense).rejects.toThrow("has no command 'nonsense'");
+    expect(log.entries.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('nonsense') });
+  });
+
+  it('answers a request while the view is pinned: the application did finish it', async () => {
+    const { log, replica } = setup();
+    replica.send.step(1);
+    log.jumpTo(log.entries.at(-1)!.seq);
+    await replica.request.step(5);
+    expect(replica.view.ticks.value).toBe(1);
+    log.jumpTo(null);
+    expect(replica.view.ticks.value).toBe(6);
+  });
 });

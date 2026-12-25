@@ -4,13 +4,19 @@ import { diffProjection, type Patch } from './StorePatch';
 import { isChannelClientMessage, type ChannelHostMessage, type ChannelPort } from './ChannelProtocol';
 import { requirePlainData } from './plainData';
 import { viewKeys, type ChannelToken, type CommandMap } from './ChannelToken';
+import { portClosed } from '../worker/WorkerPorts';
 import type { AgentQuestion } from '../agent/AgentSurface';
 
 /** What the owning thread supplies for a channel. */
 export interface ChannelSource<View extends object, Commands extends object, Queries extends object = object> {
   /** One observable per declared view key. */
   view: { readonly [K in keyof View]: Observable<View[K]> };
-  /** One handler per declared command. */
+  /**
+   * One handler per declared command. One that returns a promise is
+   * finished when the promise settles: a component that asked with
+   * `request` hears how, and a rejection of one that was only sent is a
+   * channel error, as a throw is.
+   */
   commands?: Commands;
   /**
    * One answer per declared query: the data, or a promise of it. Asked
@@ -126,14 +132,16 @@ export class ProvidedChannel {
     if (!isChannelClientMessage(data)) {
       return;
     }
+    const id = data.type === 'channel:command' ? data.id : undefined;
     try {
       if (data.type === 'channel:sync') {
         this.sync();
         return;
       }
       this.commanding++;
+      let result: unknown;
       try {
-        this.runCommand(data.command, data.payload, data.rest);
+        result = this.runCommand(data.command, data.payload, data.rest);
       } finally {
         // Before an error is reported below: the patches it published
         // happened first, and the wire says so.
@@ -142,19 +150,40 @@ export class ProvidedChannel {
           this.sendPending();
         }
       }
+      // A value, or a promise of one: the command has finished when it settles.
+      Promise.resolve(result)
+        .then(value => this.answer(id, value))
+        .catch((error: unknown) => this.fail(id, error));
     } catch (error) {
       // Reported rather than thrown: this runs on the thread that owns
       // the data, and a throw here would leave the view waiting for a
       // patch that never comes, with nothing said about why.
-      this.post({
-        type: 'channel:error',
-        message: error instanceof Error ? error.message : String(error),
-        stack: error instanceof Error ? error.stack : undefined
-      });
+      this.fail(id, error);
     }
   }
 
-  private runCommand(name: string, payload: unknown, rest?: readonly unknown[]): void {
+  /** Tells whoever asked that the command finished, and with what; nobody, for one that was only sent. */
+  private answer(id: number | undefined, value: unknown): void {
+    if (id !== undefined && !this.disposed) {
+      // Throws for a value that cannot be cloned, which the caller turns into the answer.
+      this.post({ type: 'channel:answer', id, value });
+    }
+  }
+
+  /** Tells whoever asked that the command failed, or the channel, for one that was only sent. */
+  private fail(id: number | undefined, error: unknown): void {
+    if (this.disposed) {
+      return;
+    }
+    const { message, name, stack } = error instanceof Error ? error : new Error(String(error));
+    this.post(
+      id === undefined
+        ? { type: 'channel:error', message, stack }
+        : { type: 'channel:answer', id, error: { message, name, stack } }
+    );
+  }
+
+  private runCommand(name: string, payload: unknown, rest?: readonly unknown[]): unknown {
     const handler = this.source.commands?.[name];
     if (handler === undefined) {
       const names = Object.keys(this.source.commands ?? {})
@@ -169,7 +198,7 @@ export class ProvidedChannel {
     // many arguments as it declares. A client that sent none beyond
     // the first sends no `rest`, so this is the single-argument call
     // it always was.
-    (handler as (...args: unknown[]) => void)(payload, ...(rest ?? []));
+    return (handler as (...args: unknown[]) => unknown)(payload, ...(rest ?? []));
   }
 
   private sync(): void {
@@ -291,6 +320,8 @@ export class ProvidedChannel {
     // What was published before the end is delivered, as it was when
     // every patch left at once.
     this.sendPending();
+    // And a request still running is told it will hear no more.
+    this.port.postMessage(portClosed());
     this.disposed = true;
     this.subscriptions.unsubscribe();
     this.port.onmessage = null;

@@ -52,6 +52,7 @@ export {
   isChannelClientMessage,
   isChannelHostMessage,
   type ChannelClientMessage,
+  type ChannelFailure,
   type ChannelHostMessage,
   type ChannelPort
 } from '../channel/ChannelProtocol';

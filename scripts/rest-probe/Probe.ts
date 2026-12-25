@@ -27,5 +27,7 @@ export const Probe = defineChannel('probe', {
   },
   commands: {} as {
     move(from: number, to: number, why: string): void;
+    /** Half of an even number, after a wait. Fails for an odd one. */
+    half(of: number): Promise<number>;
   }
 });
