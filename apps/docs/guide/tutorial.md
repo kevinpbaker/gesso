@@ -245,7 +245,8 @@ export function App(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
 browser refuses to store anything, as some do in a private window.
 
 Then replace the whole of `worker.ts`, which registers the channel and
-the route:
+the route. Until you do, the open page shows an error, because the screen
+asks for a channel that nothing has registered:
 
 ```ts
 // src/worker.ts

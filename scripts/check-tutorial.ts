@@ -299,6 +299,8 @@ async function main(): Promise<void> {
       if (page !== undefined && attempt !== undefined) {
         await attempt(new Reader(page, `http://localhost:${number === 8 ? PORTS.preview : PORTS.dev}`));
         console.log('  tried it in Chrome: it does what the page says');
+        // Vite reloads an open page as each file lands, and half of a step is not something to try.
+        await page.goto('about:blank');
       }
       if (problems.length > 0) {
         throw new Error(`Step ${number} works, and the browser's console has errors:\n${problems.join('\n')}`);
