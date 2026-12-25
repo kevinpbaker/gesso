@@ -55,7 +55,8 @@ export function paginate(scene: VectorScene, height: number): PageStretch[] {
   while (top < end - 0.5 || pages.length === 0) {
     const limit = top + height;
     if (limit >= end) {
-      pages.push({ top, bottom: Math.max(end, top) });
+      // With what ground there is under the last of it: the drawing's own, which ends where the drawing does.
+      pages.push({ top, bottom: Math.min(limit, scene.height) });
       break;
     }
     const moved = cutAbove(limit, spans);

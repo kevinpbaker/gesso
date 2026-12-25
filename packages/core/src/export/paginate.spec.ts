@@ -59,7 +59,7 @@ describe('paginate', () => {
     });
     expect(paginate(boxed, 100)).toEqual([
       { top: 0, bottom: 70 },
-      { top: 70, bottom: 115 }
+      { top: 70, bottom: 170 }
     ]);
     const panel = tall(300, ctx => {
       ctx.fillRect(0, 0, 100, 240);
@@ -93,7 +93,7 @@ describe('paginate', () => {
       }
     });
     const pages = paginate(scene, 100);
-    expect(pages.map(page => page.bottom - page.top > 60)).toEqual([true, true, true, false]);
+    expect(pages.map(page => Math.round(page.top))).toEqual([0, 102, 204, 306]);
   });
 
   it('cuts what has to be cut, and asks for no page for the ground it lies on', () => {
@@ -105,8 +105,17 @@ describe('paginate', () => {
     expect(paginate(scene, 100)).toEqual([
       { top: 0, bottom: 100 },
       { top: 100, bottom: 200 },
-      { top: 200, bottom: 250 }
+      { top: 200, bottom: 300 }
     ]);
+  });
+
+  it('draws the ground under the whole of the last page it reaches', () => {
+    const scene = tall(160, ctx => {
+      ctx.fillRect(0, 0, 100, 160);
+      lines(ctx, 2);
+    });
+    // Its lines end at 40, and what they are on does not.
+    expect(paginate(scene, 200)).toEqual([{ top: 0, bottom: 160 }]);
   });
 
   it('shows of an item that goes on past a page only the part on it', () => {

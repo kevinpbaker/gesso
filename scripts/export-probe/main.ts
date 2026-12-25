@@ -1,3 +1,4 @@
+import { Column } from '../../packages/core/src/index.ts';
 import { printPages } from '../../packages/framework/src/app/printPages.ts';
 import { exportPages, exportPdf, exportSvg } from '../../packages/framework/src/export/index.ts';
 import { renderFrame } from '../../packages/framework/src/index.ts';
@@ -47,7 +48,8 @@ async function draw(scene: Scene, text: 'text' | 'shapes'): Promise<ExportCase> 
   const root = (): FrameworkChild => scene.root() as FrameworkChild;
   const screen = await renderFrame(root(), { ...layout, scale: SCALE });
   const file = await exportSvg(root(), { ...layout, text });
-  const { pdf } = await exportPdf(root(), {
+  // A page is as tall as what is on it asks to be, so the scene is given its height here rather than by the page.
+  const { pdf } = await exportPdf(Column({ height: scene.height }, scene.root()) as FrameworkChild, {
     page: { width: scene.width, height: scene.height },
     margin: 0,
     settleMs: 300,
