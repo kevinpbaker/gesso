@@ -2099,6 +2099,10 @@ interface TextRunRect {
   rotation?: number;
 }
 declare function layoutTextLines(box: LayoutBox, state: PaintState, measurer: TextMeasurer): TextLinePlacement[];
+interface TextBand {
+  top: number;
+  height: number;
+}
 declare function buildFontString(state: Pick<PaintState, 'fontWeight' | 'fontSize' | 'fontFamily'> & {
   fontStyle?: string;
   fontVariant?: string;
@@ -2119,7 +2123,7 @@ declare function runCanvasStyleInto(request: TextRunStyle & {
   wordSpacing?: number;
 }, style: TextRunStyle | undefined, out: CanvasTextStyle): string;
 declare function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void;
-declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void;
+declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer, band?: TextBand | null): void;
 declare function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void;
 type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'wordSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
 declare function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
@@ -2147,7 +2151,7 @@ declare class EditableLayout {
   selectionBoxes(range?: {
     readonly start: number;
     readonly end: number;
-  }): LayoutBox[];
+  }, lines?: readonly TextLinePlacement[]): LayoutBox[];
   compositionBoxes(): LayoutBox[];
 }
 type EditingPlatform = 'mac' | 'other';
