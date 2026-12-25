@@ -33,7 +33,8 @@
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
     "./webgpu": "./src/webgpu.ts",
-    "./video": "./src/video.ts"
+    "./video": "./src/video.ts",
+    "./export": "./src/export.ts"
   },
   "publishConfig": {
     "exports": {
@@ -52,6 +53,10 @@
       "./video": {
         "types": "./dist/video.d.ts",
         "default": "./dist/video.js"
+      },
+      "./export": {
+        "types": "./dist/export.d.ts",
+        "default": "./dist/export.js"
       }
     },
     "access": "public"

@@ -7,7 +7,7 @@
 // ==== agent/index.d.ts ====
 import {
   ChannelToken
-} from "../FunctionComponent.js";
+} from "../jsx-runtime.js";
 import {
   AGENT_CONFIRM_MS,
   AgentActivitySink,
@@ -65,7 +65,7 @@ import {
   uiSurface,
   UiSurfaceOptions,
   WAITS_UP_TO
-} from "../app.js";
+} from "../ui.js";
 import {
   UiMotion,
   UiSemanticsMap,
@@ -400,35 +400,1603 @@ export {
   viewFieldsText,
   WAITS_UP_TO
 };
-// ==== app.d.ts ====
+// ==== embed/index.d.ts ====
+import {
+  AppLogicEndpoint,
+  ColorSchemePreference,
+  CreateAppOptions,
+  serve,
+  ServedChannel,
+  WorkerApp,
+  WorkerAppOptions
+} from "../ui.js";
+interface EmbedOptions extends Omit<CreateAppOptions, 'renderWorker'> {
+  renderWorker: WorkerAppOptions['renderWorker'];
+  channels?: readonly ServedChannel[];
+}
+interface EmbeddedSurface {
+  readonly app: WorkerApp;
+  focus(): void;
+  setColorScheme(preference: ColorSchemePreference): void;
+  dispose(): void;
+}
+declare function embedSurface(host: HTMLElement, options: EmbedOptions): EmbeddedSurface;
+interface HostChannels {
+  readonly endpoint: AppLogicEndpoint;
+  dispose(): void;
+}
+declare function hostChannels(channels: readonly ServedChannel[], appLogic?: AppLogicEndpoint): HostChannels;
+export {
+  embedSurface,
+  hostChannels,
+  serve,
+  type EmbeddedSurface,
+  type EmbedOptions,
+  type HostChannels,
+  type ServedChannel
+};
+// ==== export/index.d.ts ====
+import {
+  FontFamilyDeclaration,
+  FrameworkChild,
+  RenderFrameOptions
+} from "../ui.js";
+import "gesso-core/export";
+interface ExportOptions extends Pick<RenderFrameOptions, 'theme' | 'transparent' | 'channels' | 'services' | 'colorScheme' | 'media' | 'settleMs' | 'pictureWaitMs' | 'awaitFirstValues'> {
+  readonly imageDensity?: number;
+}
+interface ExportReport {
+  readonly clipped: boolean;
+  readonly errors: readonly string[];
+  readonly unloaded: readonly string[];
+  readonly failed: readonly string[];
+}
+interface ExportSvgOptions extends ExportOptions {
+  readonly width: number;
+  readonly height?: number;
+  readonly maxHeight?: number;
+  readonly title?: string;
+  readonly text?: 'text' | 'shapes';
+  readonly embedFonts?: boolean;
+  readonly fonts?: readonly FontFamilyDeclaration[];
+}
+interface ExportedSvg extends ExportReport {
+  readonly svg: string;
+  readonly width: number;
+  readonly height: number;
+}
+declare function exportSvg(root: FrameworkChild, options: ExportSvgOptions): Promise<ExportedSvg>;
+export {
+  exportSvg,
+  type ExportedSvg,
+  type ExportOptions,
+  type ExportReport,
+  type ExportSvgOptions
+};
+// ==== index.d.ts ====
+import {
+  applyPatch,
+  applyPatches,
+  bounds,
+  BoundsCell,
+  channel,
+  ChannelClientMessage,
+  ChannelFailure,
+  ChannelHostMessage,
+  ChannelPort,
+  ChannelReplica,
+  ChannelRequest,
+  ChannelSend,
+  ChannelSpec,
+  ChannelToken,
+  ClassComponent,
+  Command,
+  CommandMap,
+  CommandsOf,
+  Component,
+  ComponentContext,
+  ComponentProps,
+  ComponentType,
+  createElement,
+  defineChannel,
+  diffProjection,
+  EmitArgs,
+  EmitValue,
+  FunctionComponent,
+  input,
+  InputCell,
+  Inputs,
+  InputValue,
+  internalState,
+  InternalState,
+  into,
+  isChannelClientMessage,
+  isChannelHostMessage,
+  isClassComponent,
+  isOutputTarget,
+  output,
+  OutputCell,
+  OutputTarget,
+  Patch,
+  PatchPath,
+  QueriesOf,
+  Query,
+  ReadableCell,
+  viewKeys,
+  ViewOf
+} from "./jsx-runtime.js";
+import {
+  ActionCause,
+  ActionEntry,
+  AgentActivityEntry,
+  AgentActivityService,
+  AgentOutcome,
+  AnimatedList,
+  AnimatedListProps,
+  AnimateOptions,
+  AnimationService,
+  APPLICATION_WORKER,
+  AppLogicEndpoint,
+  AudioAction,
+  audioClock,
+  AudioElementLike,
+  AudioMetadata,
+  AudioRequest,
+  AudioSample,
+  AudioService,
+  AudioSink,
+  AudioSinkOptions,
+  AudioSinkOutput,
+  AudioState,
+  AudioStatus,
+  BackgroundJob,
+  BackgroundPriority,
+  BackgroundWorkService,
+  batch,
+  bind,
+  BoundStream,
+  browserCapabilities,
+  browserNativeHost,
+  BrowserNativeHostOptions,
+  buildPath,
+  Catalog,
+  CatalogSource,
+  Channel,
+  ChannelErrorEntry,
+  ChannelRegistration,
+  ChannelRegistry,
+  ChannelRegistryHandle,
+  channelSchema,
+  ChannelSchema,
+  ChannelSource,
+  classifyStorageError,
+  ColorScheme,
+  ColorSchemePreference,
+  CommandEntry,
+  CommandSchema,
+  CompiledMessage,
+  compileMessage,
+  ComponentElement,
+  ComponentHost,
+  ComponentHostResolver,
+  computed,
+  ComputedCell,
+  ComputedOptions,
+  ConfirmWording,
+  ConsoleEntry,
+  controlled,
+  ControlledOptions,
+  ControlledValue,
+  createApp,
+  CreateAppOptions,
+  createChannelRegistry,
+  createComponent,
+  createI18n,
+  createShellHistory,
+  createSyncApp,
+  debounced,
+  Define,
+  defineMessages,
+  definePictures,
+  derive,
+  DeriveOptions,
+  describeAgentActivity,
+  describeChannel,
+  describeStream,
+  DevtoolsEvent,
+  DevtoolsRequest,
+  each,
+  Each,
+  EachKey,
+  EachProps,
+  EditingMirrorTarget,
+  EditingProxy,
+  EditingProxySink,
+  EditingService,
+  EditingState,
+  elementIsland,
+  EmbeddedScreen,
+  EmbeddedScreenKey,
+  embeddedScreenName,
+  EmbeddedScreenProps,
+  EmbeddedScreenScope,
+  Equality,
+  ErrorBoundary,
+  ErrorBoundaryFailure,
+  ErrorBoundaryProps,
+  fallbackChain,
+  FanCell,
+  FanKey,
+  fanOut,
+  FanOut,
+  FanOutOptions,
+  FindService,
+  FindSource,
+  findUnplainPath,
+  FocusService,
+  FontFaceDeclaration,
+  FontFaceLike,
+  FontFamilyDeclaration,
+  FontFamilyStatus,
+  FontHost,
+  FontService,
+  formatAge,
+  formatMessage,
+  formatNodePath,
+  formatNodeReport,
+  formatSourceLocation,
+  formatStream,
+  formatUrl,
+  FrameEntry,
+  FrameMetrics,
+  FramePhaseTimings,
+  FrameService,
+  FrameworkChild,
+  GessoApp,
+  GessoAppBuilder,
+  GessoAppOptions,
+  GessoRuntime,
+  GessoRuntimeOptions,
+  I18n,
+  i18nFrom,
+  I18nKey,
+  I18nOptions,
+  IndexedDbStorage,
+  IndexedDbStorageOptions,
+  Inject,
+  Input,
+  InspectionHost,
+  InspectionService,
+  isComponentElement,
+  isFocusBound,
+  isHubMessage,
+  island,
+  Island,
+  IslandContext,
+  islandController,
+  IslandController,
+  IslandFactory,
+  IslandHandle,
+  IslandInstance,
+  IslandMount,
+  IslandPlacement,
+  IslandProps,
+  IslandRect,
+  IslandRegistration,
+  IslandService,
+  IslandShellMessage,
+  IslandSpec,
+  IslandStandIn,
+  IslandToken,
+  IslandUpdate,
+  IslandUpdateInfo,
+  isPortErrorMessage,
+  isPortHandshake,
+  JsonSchema,
+  KeepInPlaceOptions,
+  liveInput,
+  MARK_PREFIX,
+  markInstant,
+  markNow,
+  measureSpan,
+  MediaOptions,
+  MediaService,
+  MediaSessionLike,
+  MemoryStorage,
+  MessageEndpoint,
+  MessageFormatError,
+  MessageInput,
+  MessageInputs,
+  MessageRef,
+  MessageValue,
+  MessageValues,
+  motionReports,
+  mutate,
+  MutateOptions,
+  Mutation,
+  NativeCapabilities,
+  NativeEvent,
+  NativeFile,
+  NativeFileFilter,
+  NativeHost,
+  nativeInputIsland,
+  NativeInputIsland,
+  NativeInputIslandEvent,
+  NativeInputIslandProps,
+  NativeMenuItem,
+  NativeMenuRole,
+  NativeNotification,
+  NativeRequest,
+  nativeResult,
+  NativeResult,
+  NativeService,
+  nativeUnsupported,
+  NO_NATIVE_CAPABILITIES,
+  NodePathTarget,
+  observeColorScheme,
+  observeMediaQuery,
+  observeReducedMotion,
+  OpfsDirectory,
+  OpfsFileHandle,
+  OpfsStorage,
+  OpfsStorageOptions,
+  OpfsWritable,
+  OutletProps,
+  Output,
+  OverlayEntry,
+  OverlayLayer,
+  OverlayPlacement,
+  OverlayRect,
+  OverlayScope,
+  OverlayScopeKey,
+  OverlayScopeProps,
+  OverlayService,
+  parseUrl,
+  PatchEntry,
+  performanceMarksEnabled,
+  performShellStorage,
+  persisted,
+  PersistedOptions,
+  PersistedState,
+  pick,
+  pickKeys,
+  PICTURE_MEMORY_BUDGET,
+  PictureCanvas,
+  PictureChannel,
+  PictureInputs,
+  PictureRegistry,
+  PictureRequest,
+  pictureRoot,
+  PictureService,
+  PictureTicket,
+  PictureWorkerScope,
+  portHandle,
+  PortHandshake,
+  PortHost,
+  Presence,
+  PresenceProps,
+  printPropValue,
+  provide,
+  ProvidedChannel,
+  provideI18n,
+  provideIsland,
+  QueryHandlers,
+  QuerySchema,
+  ReadSource,
+  registerUndoShortcuts,
+  rememberedDirectory,
+  RenderedFrame,
+  RendererChoice,
+  renderFrame,
+  RenderFrameOptions,
+  renderRoot,
+  RenderWorkerApp,
+  RenderWorkerError,
+  requirePlainData,
+  resource,
+  Resource,
+  ResourceOptions,
+  ResourceState,
+  ResourceStatus,
+  route,
+  RouteAnswer,
+  RouteContext,
+  RouteDefinition,
+  RouteGuard,
+  RouteMatch,
+  RouteOptions,
+  RouteParams,
+  RouterHistorySink,
+  RouterOutlet,
+  RouterRoutes,
+  RouterService,
+  RouteState,
+  RouteTarget,
+  RuntimeErrorSource,
+  RuntimeInput,
+  RuntimeToShellMessage,
+  ScrollService,
+  select,
+  SelectOptions,
+  SemanticsMirror,
+  SemanticsMirrorSink,
+  serve,
+  serveChannels,
+  ServedChannel,
+  servePictures,
+  servePorts,
+  ServiceRegistry,
+  setPerformanceMarks,
+  SettledFrame,
+  sharedValue,
+  SharedValues,
+  SharedValuesKey,
+  ShellFile,
+  ShellFileRequest,
+  ShellFileResult,
+  ShellFileType,
+  ShellHistory,
+  ShellHistoryMode,
+  ShellHistoryOptions,
+  ShellLocalStore,
+  ShellRecentFile,
+  ShellRequest,
+  ShellService,
+  ShellStorage,
+  shellStorageDenied,
+  ShellStorageOp,
+  ShellStorageOptions,
+  ShellStorageResult,
+  ShellToRuntimeMessage,
+  show,
+  Show,
+  ShowProps,
+  SpringOptions,
+  StartingInputs,
+  StartingInputsByName,
+  StartingInputsKey,
+  StartingInputsProps,
+  StartingInputsRecord,
+  StorageAdapter,
+  storageErrorMessage,
+  StorageOutcome,
+  StorageRead,
+  storageReadFailure,
+  storageReadValue,
+  structurallyEqual,
+  SurfaceAxis,
+  SurfaceBounds,
+  SurfaceCamera,
+  SurfaceCameraMessage,
+  SurfaceCommand,
+  SurfaceCover,
+  SurfaceDots,
+  SurfaceGestures,
+  SurfaceOptions,
+  SurfaceRegistry,
+  SurfaceResetMessage,
+  SurfaceRuntimeUpdate,
+  SurfaceShellUpdate,
+  SurfacesUnavailableMessage,
+  surfaceView,
+  SurfaceView,
+  SyncErrorListener,
+  TextService,
+  themeTokenCell,
+  ThemeTokenCell,
+  throttled,
+  to,
+  Translations,
+  treeText,
+  UI_FRAME_PHASES,
+  UI_ROLES,
+  UI_SEMANTIC_STATES,
+  UiDuration,
+  UiEasingChoice,
+  UiEnvironmentReport,
+  UiFramePhase,
+  UiInteractionReport,
+  UiMotionChannels,
+  UiMotionKeyframeReport,
+  UiMotionReport,
+  UiNodeCapture,
+  UiNodeReport,
+  UiOwnerInput,
+  UiOwnerReport,
+  UiPropOrigin,
+  UiPropReport,
+  UiRole,
+  UiSemanticsMap,
+  UiSemanticsPatch,
+  UiSemanticsRecord,
+  UiSemanticsReport,
+  UiSemanticState,
+  UiStreamReport,
+  UiTextLine,
+  UiTreeNode,
+  UiTreeSnapshot,
+  undoable,
+  UndoableOptions,
+  UndoShortcutOptions,
+  UndoStack,
+  UndoStackOptions,
+  UndoTransaction,
+  WEB_DEEP_LINK_PARAM,
+  WebMcpChoice,
+  WorkerApp,
+  WorkerAppOptions,
+  workerHandle,
+  WorkerHandle,
+  writeClipboard,
+  writeClipboardImage
+} from "./ui.js";
+export {
+  AgentActivityService,
+  AnimatedList,
+  AnimationService,
+  APPLICATION_WORKER,
+  applyPatch,
+  applyPatches,
+  audioClock,
+  AudioService,
+  AudioSink,
+  BackgroundPriority,
+  BackgroundWorkService,
+  batch,
+  bind,
+  bounds,
+  BoundsCell,
+  browserCapabilities,
+  browserNativeHost,
+  buildPath,
+  channel,
+  Channel,
+  ChannelRegistry,
+  ChannelReplica,
+  channelSchema,
+  classifyStorageError,
+  compileMessage,
+  Component,
+  ComponentHost,
+  ComponentHostResolver,
+  computed,
+  ComputedCell,
+  controlled,
+  createApp,
+  createChannelRegistry,
+  createComponent,
+  createElement,
+  createI18n,
+  createShellHistory,
+  createSyncApp,
+  debounced,
+  Define,
+  defineChannel,
+  defineMessages,
+  definePictures,
+  derive,
+  describeAgentActivity,
+  describeChannel,
+  describeStream,
+  diffProjection,
+  each,
+  Each,
+  EditingProxy,
+  EditingService,
+  elementIsland,
+  EmbeddedScreen,
+  EmbeddedScreenKey,
+  embeddedScreenName,
+  ErrorBoundary,
+  fallbackChain,
+  FanCell,
+  fanOut,
+  FanOut,
+  FindService,
+  findUnplainPath,
+  FocusService,
+  FontService,
+  formatAge,
+  formatMessage,
+  formatNodePath,
+  formatNodeReport,
+  formatSourceLocation,
+  formatStream,
+  formatUrl,
+  FrameService,
+  GessoApp,
+  GessoAppBuilder,
+  GessoRuntime,
+  I18n,
+  i18nFrom,
+  I18nKey,
+  IndexedDbStorage,
+  Inject,
+  input,
+  Input,
+  InputCell,
+  InspectionService,
+  internalState,
+  InternalState,
+  into,
+  isChannelClientMessage,
+  isChannelHostMessage,
+  isClassComponent,
+  isComponentElement,
+  isFocusBound,
+  isHubMessage,
+  island,
+  Island,
+  islandController,
+  IslandController,
+  IslandService,
+  isOutputTarget,
+  isPortErrorMessage,
+  isPortHandshake,
+  liveInput,
+  MARK_PREFIX,
+  markInstant,
+  markNow,
+  measureSpan,
+  MediaService,
+  MemoryStorage,
+  MessageFormatError,
+  motionReports,
+  mutate,
+  nativeInputIsland,
+  NativeInputIsland,
+  nativeResult,
+  NativeService,
+  nativeUnsupported,
+  NO_NATIVE_CAPABILITIES,
+  observeColorScheme,
+  observeMediaQuery,
+  observeReducedMotion,
+  OpfsStorage,
+  output,
+  Output,
+  OverlayLayer,
+  OverlayScope,
+  OverlayScopeKey,
+  OverlayService,
+  parseUrl,
+  performanceMarksEnabled,
+  performShellStorage,
+  persisted,
+  PersistedState,
+  pick,
+  pickKeys,
+  PICTURE_MEMORY_BUDGET,
+  PictureChannel,
+  pictureRoot,
+  PictureService,
+  portHandle,
+  Presence,
+  printPropValue,
+  provide,
+  ProvidedChannel,
+  provideI18n,
+  provideIsland,
+  registerUndoShortcuts,
+  rememberedDirectory,
+  renderFrame,
+  renderRoot,
+  RenderWorkerApp,
+  requirePlainData,
+  resource,
+  Resource,
+  route,
+  RouterOutlet,
+  RouterService,
+  RouteState,
+  ScrollService,
+  select,
+  SemanticsMirror,
+  serve,
+  serveChannels,
+  servePictures,
+  servePorts,
+  ServiceRegistry,
+  setPerformanceMarks,
+  sharedValue,
+  SharedValues,
+  SharedValuesKey,
+  ShellService,
+  ShellStorage,
+  shellStorageDenied,
+  show,
+  Show,
+  StartingInputs,
+  StartingInputsKey,
+  storageErrorMessage,
+  storageReadFailure,
+  storageReadValue,
+  structurallyEqual,
+  surfaceView,
+  SurfaceView,
+  TextService,
+  themeTokenCell,
+  ThemeTokenCell,
+  throttled,
+  to,
+  treeText,
+  type ActionCause,
+  type ActionEntry,
+  type AgentActivityEntry,
+  type AgentOutcome,
+  type AnimatedListProps,
+  type AnimateOptions,
+  type AppLogicEndpoint,
+  type AudioAction,
+  type AudioElementLike,
+  type AudioMetadata,
+  type AudioRequest,
+  type AudioSample,
+  type AudioSinkOptions,
+  type AudioSinkOutput,
+  type AudioState,
+  type AudioStatus,
+  type BackgroundJob,
+  type BoundStream,
+  type BrowserNativeHostOptions,
+  type Catalog,
+  type CatalogSource,
+  type ChannelClientMessage,
+  type ChannelErrorEntry,
+  type ChannelFailure,
+  type ChannelHostMessage,
+  type ChannelPort,
+  type ChannelRegistration,
+  type ChannelRegistryHandle,
+  type ChannelRequest,
+  type ChannelSchema,
+  type ChannelSend,
+  type ChannelSource,
+  type ChannelSpec,
+  type ChannelToken,
+  type ClassComponent,
+  type ColorScheme,
+  type ColorSchemePreference,
+  type Command,
+  type CommandEntry,
+  type CommandMap,
+  type CommandSchema,
+  type CommandsOf,
+  type CompiledMessage,
+  type ComponentContext,
+  type ComponentElement,
+  type ComponentProps,
+  type ComponentType,
+  type ComputedOptions,
+  type ConfirmWording,
+  type ConsoleEntry,
+  type ControlledOptions,
+  type ControlledValue,
+  type CreateAppOptions,
+  type DeriveOptions,
+  type DevtoolsEvent,
+  type DevtoolsRequest,
+  type EachKey,
+  type EachProps,
+  type EditingMirrorTarget,
+  type EditingProxySink,
+  type EditingState,
+  type EmbeddedScreenProps,
+  type EmbeddedScreenScope,
+  type EmitArgs,
+  type EmitValue,
+  type Equality,
+  type ErrorBoundaryFailure,
+  type ErrorBoundaryProps,
+  type FanKey,
+  type FanOutOptions,
+  type FindSource,
+  type FontFaceDeclaration,
+  type FontFaceLike,
+  type FontFamilyDeclaration,
+  type FontFamilyStatus,
+  type FontHost,
+  type FrameEntry,
+  type FrameMetrics,
+  type FramePhaseTimings,
+  type FrameworkChild,
+  type FunctionComponent,
+  type GessoAppOptions,
+  type GessoRuntimeOptions,
+  type I18nOptions,
+  type IndexedDbStorageOptions,
+  type Inputs,
+  type InputValue,
+  type InspectionHost,
+  type IslandContext,
+  type IslandFactory,
+  type IslandHandle,
+  type IslandInstance,
+  type IslandMount,
+  type IslandPlacement,
+  type IslandProps,
+  type IslandRect,
+  type IslandRegistration,
+  type IslandShellMessage,
+  type IslandSpec,
+  type IslandStandIn,
+  type IslandToken,
+  type IslandUpdate,
+  type IslandUpdateInfo,
+  type JsonSchema,
+  type KeepInPlaceOptions,
+  type MediaOptions,
+  type MediaSessionLike,
+  type MessageEndpoint,
+  type MessageInput,
+  type MessageInputs,
+  type MessageRef,
+  type MessageValue,
+  type MessageValues,
+  type MutateOptions,
+  type Mutation,
+  type NativeCapabilities,
+  type NativeEvent,
+  type NativeFile,
+  type NativeFileFilter,
+  type NativeHost,
+  type NativeInputIslandEvent,
+  type NativeInputIslandProps,
+  type NativeMenuItem,
+  type NativeMenuRole,
+  type NativeNotification,
+  type NativeRequest,
+  type NativeResult,
+  type NodePathTarget,
+  type OpfsDirectory,
+  type OpfsFileHandle,
+  type OpfsStorageOptions,
+  type OpfsWritable,
+  type OutletProps,
+  type OutputCell,
+  type OutputTarget,
+  type OverlayEntry,
+  type OverlayPlacement,
+  type OverlayRect,
+  type OverlayScopeProps,
+  type Patch,
+  type PatchEntry,
+  type PatchPath,
+  type PersistedOptions,
+  type PictureCanvas,
+  type PictureInputs,
+  type PictureRegistry,
+  type PictureRequest,
+  type PictureTicket,
+  type PictureWorkerScope,
+  type PortHandshake,
+  type PortHost,
+  type PresenceProps,
+  type QueriesOf,
+  type Query,
+  type QueryHandlers,
+  type QuerySchema,
+  type ReadableCell,
+  type ReadSource,
+  type RenderedFrame,
+  type RendererChoice,
+  type RenderFrameOptions,
+  type RenderWorkerError,
+  type ResourceOptions,
+  type ResourceState,
+  type ResourceStatus,
+  type RouteAnswer,
+  type RouteContext,
+  type RouteDefinition,
+  type RouteGuard,
+  type RouteMatch,
+  type RouteOptions,
+  type RouteParams,
+  type RouterHistorySink,
+  type RouterRoutes,
+  type RouteTarget,
+  type RuntimeErrorSource,
+  type RuntimeInput,
+  type RuntimeToShellMessage,
+  type SelectOptions,
+  type SemanticsMirrorSink,
+  type ServedChannel,
+  type SettledFrame,
+  type ShellFile,
+  type ShellFileRequest,
+  type ShellFileResult,
+  type ShellFileType,
+  type ShellHistory,
+  type ShellHistoryMode,
+  type ShellHistoryOptions,
+  type ShellLocalStore,
+  type ShellRecentFile,
+  type ShellRequest,
+  type ShellStorageOp,
+  type ShellStorageOptions,
+  type ShellStorageResult,
+  type ShellToRuntimeMessage,
+  type ShowProps,
+  type SpringOptions,
+  type StartingInputsByName,
+  type StartingInputsProps,
+  type StartingInputsRecord,
+  type StorageAdapter,
+  type StorageOutcome,
+  type StorageRead,
+  type SurfaceAxis,
+  type SurfaceBounds,
+  type SurfaceCamera,
+  type SurfaceCameraMessage,
+  type SurfaceCommand,
+  type SurfaceCover,
+  type SurfaceDots,
+  type SurfaceGestures,
+  type SurfaceOptions,
+  type SurfaceRegistry,
+  type SurfaceResetMessage,
+  type SurfaceRuntimeUpdate,
+  type SurfaceShellUpdate,
+  type SurfacesUnavailableMessage,
+  type SyncErrorListener,
+  type Translations,
+  type UiDuration,
+  type UiEasingChoice,
+  type UiEnvironmentReport,
+  type UiFramePhase,
+  type UiInteractionReport,
+  type UiMotionChannels,
+  type UiMotionKeyframeReport,
+  type UiMotionReport,
+  type UiNodeCapture,
+  type UiNodeReport,
+  type UiOwnerInput,
+  type UiOwnerReport,
+  type UiPropOrigin,
+  type UiPropReport,
+  type UiRole,
+  type UiSemanticsMap,
+  type UiSemanticsPatch,
+  type UiSemanticsRecord,
+  type UiSemanticsReport,
+  type UiSemanticState,
+  type UiStreamReport,
+  type UiTextLine,
+  type UiTreeNode,
+  type UiTreeSnapshot,
+  type UndoableOptions,
+  type UndoShortcutOptions,
+  type UndoStackOptions,
+  type UndoTransaction,
+  type ViewOf,
+  type WebMcpChoice,
+  type WorkerAppOptions,
+  type WorkerHandle,
+  UI_FRAME_PHASES,
+  UI_ROLES,
+  UI_SEMANTIC_STATES,
+  undoable,
+  UndoStack,
+  viewKeys,
+  WEB_DEEP_LINK_PARAM,
+  WorkerApp,
+  workerHandle,
+  writeClipboard,
+  writeClipboardImage
+};
+// ==== jsx-runtime.d.ts ====
+import {
+  BehaviorSubject,
+  Observable,
+  Observer,
+  Subscription
+} from "rxjs";
+import {
+  BoxProps,
+  ButtonProps,
+  ColumnProps,
+  ComponentLikeElement,
+  EditableTextProps,
+  GridProps,
+  LayoutBox,
+  PaintElementProps,
+  Reactive,
+  RowProps,
+  ScrollViewProps,
+  StackProps,
+  TextProps,
+  UiChild,
+  UiElement,
+  UiEnvironmentKey,
+  UiModifier,
+  UiModifierHost,
+  UiNodeType,
+  UiSourceLocation
+} from "gesso-core";
+type Command = (...args: never[]) => void;
+type ChannelSend<Commands extends object> = { [K in keyof Commands]: Commands[K] extends ((...args: infer A) => infer R) ? [R] extends [void] ? Commands[K] : (...args: A) => void : Commands[K]; };
+type ChannelRequest<Commands extends object> = { readonly [K in keyof Commands]-?: NonNullable<Commands[K]> extends ((...args: infer A) => infer R) ? (...args: A) => Promise<Awaited<R>> : never; };
+type CommandMap = Record<string, Command>;
+type Query = (...args: never[]) => unknown;
+interface ChannelToken<View extends object, Commands extends object = Record<string, never>, Queries extends object = object> {
+  readonly name: string;
+  readonly initial: View;
+  readonly commands?: Commands;
+  readonly queries?: Queries;
+}
+declare function channel<View extends object, Commands extends object = Record<string, never>, Queries extends object = object>(name: string, initial: View): ChannelToken<View, Commands, Queries>;
+interface ChannelSpec<View extends object, Commands extends object, Queries extends object = object> {
+  readonly view: View;
+  readonly commands?: Commands;
+  readonly queries?: Queries;
+}
+declare function defineChannel<View extends object, Commands extends object = Record<string, never>, Queries extends object = object>(name: string, spec: ChannelSpec<View, Commands, Queries>): ChannelToken<View, Commands, Queries>;
+type ViewOf<T> = T extends ChannelToken<infer View, object, object> ? View : never;
+type CommandsOf<T> = T extends ChannelToken<object, infer Commands, object> ? Commands : never;
+type QueriesOf<T> = T extends ChannelToken<object, object, infer Queries> ? Queries : never;
+declare function viewKeys(token: {
+  initial: object;
+}): string[];
+type PatchPath = readonly (string | number)[];
+type Patch = {
+  op: 'set';
+  projection: string;
+  path: PatchPath;
+  value: unknown;
+} | {
+  op: 'delete';
+  projection: string;
+  path: PatchPath;
+} | {
+  op: 'splice';
+  projection: string;
+  path: PatchPath;
+  index: number;
+  deleteCount: number;
+  items: readonly unknown[];
+};
+declare function diffProjection(projection: string, previous: unknown, current: unknown): Patch[];
+declare function applyPatches(root: unknown, patches: readonly Patch[]): unknown;
+declare function applyPatch(root: unknown, patch: Patch): unknown;
+interface ChannelPort {
+  postMessage(message: unknown): void;
+  onmessage: ((event: {
+    data: unknown;
+  }) => void) | null;
+}
+type ChannelClientMessage = {
+  type: 'channel:sync';
+} | {
+  type: 'channel:command';
+  command: string;
+  payload: unknown;
+  rest?: unknown[];
+  id?: number;
+};
+interface ChannelFailure {
+  message: string;
+  name?: string;
+  stack?: string;
+}
+type ChannelHostMessage = {
+  type: 'channel:patch';
+  patches: Patch[];
+} | {
+  type: 'channel:error';
+  message: string;
+  stack?: string;
+} | {
+  type: 'channel:answer';
+  id: number;
+  value?: unknown;
+  error?: ChannelFailure;
+};
+declare function isChannelClientMessage(value: unknown): value is ChannelClientMessage;
+declare function isChannelHostMessage(value: unknown): value is ChannelHostMessage;
+declare class InputCell<T> extends BehaviorSubject<T> {
+  label: string | undefined;
+  writtenAt: {
+    readonly fileName: string;
+    readonly lineNumber: number;
+    readonly columnNumber: number;
+  } | undefined;
+  private snapshotBy;
+  private warnedStale;
+  private emitted;
+  constructor(initialValue: T);
+  emit(...args: EmitArgs<T>): void;
+  get events(): Observable<EmitValue<T>>;
+  get value(): T;
+  next(value: T): void;
+}
+interface ReadableCell<T> extends Observable<T> {
+  readonly value: T;
+}
+declare function input<T>(initialValue: T): InputCell<T>;
+declare function input<T>(source: InputCell<T | undefined>, fallback: T): InputCell<T>;
+type EmitArgs<T> = NonNullable<T> extends ((...args: infer A) => void) ? A : never;
+type EmitValue<T> = NonNullable<T> extends ((first: infer V, ...rest: never[]) => void) ? V : void;
+type OutputCell<A extends unknown[]> = InputCell<((...args: A) => void) | undefined>;
+declare function output<A extends unknown[]>(): OutputCell<A>;
+declare const OUTPUT_TARGET: unique symbol;
+interface OutputTarget<V> {
+  readonly [OUTPUT_TARGET]: {
+    next(value: V): void;
+  };
+}
+declare function into<V>(target: {
+  next(value: V): void;
+}): OutputTarget<V>;
+declare function isOutputTarget(value: unknown): value is OutputTarget<unknown>;
+declare class ChannelReplica<View extends object, Commands extends object> {
+  private readonly token;
+  private readonly port;
+  private readonly cells;
+  private readonly waiting;
+  private nextId;
+  private closed;
+  private errorListener;
+  private pending;
+  private scheduleFlush;
+  constructor(token: ChannelToken<View, Commands>, port: ChannelPort);
+  get view(): { readonly [K in keyof View]: InputCell<View[K]>; };
+  readonly send: ChannelSend<Commands>;
+  readonly request: ChannelRequest<Commands>;
+  private readonly viewProxy;
+  private commands;
+  private sendCommand;
+  onError(listener: ((message: string, stack?: string) => void) | null): void;
+  private receive;
+  private answer;
+  private close;
+  private report;
+  deferPatches(scheduleFlush: () => void): void;
+  get hasPendingPatches(): boolean;
+  flush(): void;
+  applyPatches(patches: readonly Patch[]): void;
+  private post;
+  dispose(): void;
+}
+declare class InternalState<T> extends BehaviorSubject<T> {
+  label: string | undefined;
+  constructor(initialValue: T);
+  get value(): T;
+  set value(next: T);
+  next(value: T): void;
+}
+declare function internalState<T>(initialValue: T, label?: string): InternalState<T>;
+declare class BoundsCell extends InternalState<LayoutBox> {
+  readonly modifier: UiModifier<BoundsCell>;
+  private host;
+  private stopListening;
+  private subscribers;
+  constructor();
+  get value(): LayoutBox;
+  set value(next: LayoutBox);
+  next(box: LayoutBox): void;
+  subscribe(observerOrNext?: Partial<Observer<LayoutBox>> | ((value: LayoutBox) => void) | null): Subscription;
+  attachTo(host: UiModifierHost): void;
+  detachFrom(host: UiModifierHost): void;
+  private listen;
+  private refresh;
+}
+declare function bounds(label?: string): BoundsCell;
+declare abstract class Component {
+  onMount?(): void;
+  onUnmount?(): void;
+  abstract render(): UiChild;
+}
+interface ComponentContext {
+  inject<S extends object>(ServiceClass: new () => S): S;
+  channel<V extends object, C extends object>(token: ChannelToken<V, C>): ChannelReplica<V, C>;
+  onMount(hook: () => void): void;
+  onUnmount(hook: () => void): void;
+  effect<T>(source: Observable<T>, run: (value: T) => void): Subscription;
+  bounds(label?: string): BoundsCell;
+  environment<T>(key: UiEnvironmentKey<T>): T;
+}
+type Inputs<P> = { readonly [K in keyof P]-?: InputCell<InputValue<P[K]>>; };
+type InputValue<V> = [Exclude<V, undefined>] extends [Observable<infer T>] ? T | Extract<V, undefined> : V;
+type FunctionComponent<P = {}> = (inputs: Inputs<P>, context: ComponentContext) => UiChild;
+type ClassComponent = new () => Component;
+type ComponentType = ClassComponent | ((inputs: any, context: ComponentContext) => UiChild);
+type IsAny<T> = 0 extends 1 & T ? true : false;
+type CellValue<C> = C extends InputCell<infer T> ? T : never;
+type OptionalCellKeys<I> = { [K in keyof I]: undefined extends CellValue<I[K]> ? K : never; }[keyof I];
+type PropsForCells<I> = [keyof I] extends [never] ? NoProps : { [K in OptionalCellKeys<I>]?: Passable<CellValue<I[K]>>; } & { [K in Exclude<keyof I, OptionalCellKeys<I>>]: Passable<CellValue<I[K]>>; };
+type Passable<T> = NonNullable<T> extends ((first: infer V, ...rest: never[]) => void) ? Reactive<T> | OutputTarget<V> : Reactive<T>;
+type NoProps = {
+  readonly __noProps?: never;
+};
+type InputFields<I> = { [K in keyof I as I[K] extends InputCell<any> ? K : never]: I[K]; };
+type ComponentProps<C> = C extends ClassComponent ? Partial<PropsForCells<InputFields<InstanceType<C>>>> : C extends ((inputs: infer I, ...rest: any[]) => UiChild) ? IsAny<I> extends true ? Record<string, unknown> : unknown extends I ? NoProps : [I] extends [undefined] ? NoProps : PropsForCells<I> : never;
+type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K; }[keyof T];
+type ComponentArgs<C> = RequiredKeys<ComponentProps<C>> extends never ? [inputs?: ComponentProps<C>, key?: string | number] : [inputs: ComponentProps<C>, key?: string | number];
+declare function isClassComponent(component: ComponentType): component is ClassComponent;
+type JsxChild = UiChild | string | number | boolean | null | undefined;
+type JsxChildren = JsxChild | readonly JsxChildren[];
+type WithChildren<P, C = JsxChildren> = P & {
+  children?: C;
+};
+type TextChildren = string | number | Observable<string | number>;
+declare const INTRINSIC_TYPES: {
+  readonly text: UiNodeType.Text;
+  readonly editabletext: UiNodeType.EditableText;
+  readonly button: UiNodeType.Button;
+  readonly box: UiNodeType.Box;
+  readonly stack: UiNodeType.Box;
+  readonly row: UiNodeType.Row;
+  readonly column: UiNodeType.Column;
+  readonly scrollview: UiNodeType.ScrollView;
+  readonly grid: UiNodeType.Grid;
+  readonly paint: UiNodeType.Paint;
+};
+type IntrinsicTag = keyof typeof INTRINSIC_TYPES;
+declare namespace JSX {
+  type Element = UiElement | ComponentLikeElement;
+  type ElementType = IntrinsicTag | ComponentType;
+  interface ElementClass {
+    render(): UiChild;
+  }
+  interface IntrinsicAttributes {
+    key?: string | number;
+  }
+  interface ElementChildrenAttribute {
+    children: {};
+  }
+  interface IntrinsicElements {
+    text: WithChildren<TextProps, TextChildren>;
+    editabletext: EditableTextProps & {
+      children?: never;
+    };
+    button: WithChildren<ButtonProps, JsxChildren | TextChildren>;
+    box: WithChildren<BoxProps>;
+    stack: WithChildren<StackProps>;
+    row: WithChildren<RowProps>;
+    column: WithChildren<ColumnProps>;
+    scrollview: WithChildren<ScrollViewProps>;
+    grid: WithChildren<GridProps>;
+    paint: WithChildren<PaintElementProps>;
+  }
+  type LibraryManagedAttributes<C, P> = C extends ClassComponent ? ComponentProps<C> : C extends ((props: infer I, ...rest: any[]) => UiChild) ? unknown extends I ? ComponentProps<C> : I extends Record<string, InputCell<any>> ? ComponentProps<C> : P : P;
+}
+type JsxProps = Record<string, unknown> & {
+  children?: JsxChildren;
+};
+declare function jsx(type: JSX.ElementType, props: JsxProps | null, key?: string | number): JSX.Element;
+declare const jsxs: typeof jsx;
+declare function jsxDEV(type: JSX.ElementType, props: JsxProps | null, key?: string | number, _isStaticChildren?: boolean, source?: UiSourceLocation): JSX.Element;
+declare function createElement(type: JSX.ElementType, props: (JsxProps & {
+  key?: string | number;
+  __source?: UiSourceLocation;
+  __self?: unknown;
+}) | null, ...children: JsxChildren[]): JSX.Element;
+declare function Fragment(_props: {
+  children?: JsxChildren;
+}): never;
+export {
+  applyPatch,
+  applyPatches,
+  bounds,
+  BoundsCell,
+  channel,
+  ChannelClientMessage,
+  ChannelFailure,
+  ChannelHostMessage,
+  ChannelPort,
+  ChannelReplica,
+  ChannelRequest,
+  ChannelSend,
+  ChannelSpec,
+  ChannelToken,
+  ClassComponent,
+  Command,
+  CommandMap,
+  CommandsOf,
+  Component,
+  ComponentArgs,
+  ComponentContext,
+  ComponentProps,
+  ComponentType,
+  createElement,
+  defineChannel,
+  diffProjection,
+  EmitArgs,
+  EmitValue,
+  Fragment,
+  FunctionComponent,
+  input,
+  InputCell,
+  Inputs,
+  InputValue,
+  internalState,
+  InternalState,
+  into,
+  IntrinsicTag,
+  isChannelClientMessage,
+  isChannelHostMessage,
+  isClassComponent,
+  isOutputTarget,
+  jsx,
+  JSX,
+  JsxChild,
+  JsxChildren,
+  jsxDEV,
+  jsxs,
+  output,
+  OutputCell,
+  OutputTarget,
+  Patch,
+  PatchPath,
+  QueriesOf,
+  Query,
+  ReadableCell,
+  viewKeys,
+  ViewOf
+};
+// ==== jsx/jsx-dev-runtime.d.ts ====
+import {
+  Fragment,
+  jsx,
+  JSX,
+  jsxDEV$1,
+  jsxs
+} from "../jsx-runtime.js";
+import {
+  UiSourceLocation
+} from "gesso-core";
+declare function jsxDEV(type: JSX.ElementType, props: Parameters<typeof jsxDEV$1>[1], key?: string | number, isStaticChildren?: boolean, source?: UiSourceLocation): JSX.Element;
+export {
+  Fragment,
+  jsx,
+  jsxDEV,
+  jsxs,
+  type JSX
+};
+// ==== jsx/jsx-runtime.d.ts ====
+import {
+  Component,
+  ComponentContext,
+  createElement,
+  Fragment,
+  IntrinsicTag,
+  jsx,
+  JSX,
+  JsxChild,
+  JsxChildren,
+  jsxDEV,
+  jsxs
+} from "../jsx-runtime.js";
+export {
+  createElement,
+  Fragment,
+  IntrinsicTag,
+  jsx,
+  JSX,
+  JsxChild,
+  JsxChildren,
+  jsxDEV,
+  jsxs,
+  type Component,
+  type ComponentContext
+};
+// ==== remote/index.d.ts ====
+import {
+  AppLogicEndpoint,
+  ColorSchemePreference,
+  NativeEvent,
+  NativeHost,
+  NativeRequest,
+  NativeResult,
+  ServedChannel
+} from "../ui.js";
+declare const DEFAULT_CHUNK_BYTES = 1048576;
+type GessoFrame = {
+  readonly kind: 'open';
+  readonly stream: number;
+  readonly name: string;
+} | {
+  readonly kind: 'data';
+  readonly stream: number;
+  readonly body: string;
+  readonly part?: number;
+  readonly parts?: number;
+} | {
+  readonly kind: 'close';
+  readonly stream: number;
+} |
+{
+  readonly kind: 'control';
+  readonly name: string;
+  readonly body: string;
+};
+declare const NATIVE_STREAM = "gesso:native";
+type NativeStreamMessage = {
+  readonly id: number;
+  readonly request: NativeRequest;
+} | {
+  readonly id: number;
+  readonly result: NativeResult;
+} | {
+  readonly event: NativeEvent;
+};
+declare function isGessoFrame(value: unknown): value is GessoFrame;
+declare function frameData(stream: number, value: unknown, chunkBytes?: number): GessoFrame[];
+declare class FrameAssembler {
+  private readonly partial;
+  take(frame: GessoFrame & {
+    kind: 'data';
+  }): unknown;
+  forget(stream: number): void;
+}
+interface RemoteBridgeOptions {
+  send: (frame: GessoFrame) => void;
+  chunkBytes?: number;
+  onColorScheme?: (scheme: 'light' | 'dark') => void;
+}
+interface RemoteBridge {
+  readonly endpoint: AppLogicEndpoint;
+  receive(frame: GessoFrame): void;
+  openUrl(url: string): void;
+  openRoute(url: string): void;
+  readonly native: NativeHost;
+  dispose(): void;
+}
+declare function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge;
+interface RemoteChannelHostOptions {
+  send: (frame: GessoFrame) => void;
+  chunkBytes?: number;
+  onOpenUrl?: (url: string) => void;
+  onOpenRoute?: (url: string) => void;
+  onColorSchemePreference?: (preference: ColorSchemePreference) => void;
+  onNative?: (request: NativeRequest) => Promise<NativeResult>;
+  onNativeReady?: () => void;
+}
+interface RemoteChannelHost {
+  receive(frame: GessoFrame): void;
+  setColorScheme(scheme: 'light' | 'dark'): void;
+  sendNativeEvent(event: NativeEvent): boolean;
+  dispose(): void;
+}
+declare function serveRemoteChannels(channels: readonly ServedChannel[], options: RemoteChannelHostOptions): RemoteChannelHost;
+export {
+  createRemoteBridge,
+  DEFAULT_CHUNK_BYTES,
+  FrameAssembler,
+  frameData,
+  isGessoFrame,
+  NATIVE_STREAM,
+  serveRemoteChannels,
+  type GessoFrame,
+  type NativeStreamMessage,
+  type RemoteBridge,
+  type RemoteBridgeOptions,
+  type RemoteChannelHost,
+  type RemoteChannelHostOptions
+};
+// ==== ui.d.ts ====
 import {
   ChannelPort,
   ChannelReplica,
   ChannelToken,
   Command,
   CommandMap,
+  Component,
+  ComponentArgs,
+  ComponentContext,
+  ComponentProps,
   ComponentType,
-  Query
-} from "./FunctionComponent.js";
+  InputCell,
+  Inputs,
+  InternalState,
+  OutputCell,
+  Patch,
+  Query,
+  ReadableCell
+} from "./jsx-runtime.js";
 import {
-  Observable
+  BehaviorSubject,
+  Observable,
+  Observer,
+  Subscription
 } from "rxjs";
 import {
+  AnimatedCell,
+  AnimateLayoutOptions,
+  AnimationDriver,
+  BoxProps,
   CanvasHost,
+  CaretRect,
+  ComponentLikeElement,
+  ComponentResolver,
+  EditingState,
+  EditingState as EditingState$1,
+  FocusOptions,
   IconRasterizer,
   ImageResolver,
+  LayoutExplanation,
+  LayoutInspector,
+  MARK_PREFIX,
+  markInstant,
+  markNow,
+  measureSpan,
+  MotionChannel,
+  MotionLiftRefusal,
+  MotionStagger,
+  MotionStateInput,
+  MotionTiming,
+  performanceMarksEnabled,
+  Reactive,
+  RendererBackend,
+  setPerformanceMarks as setPerformanceMarks$1,
+  Size,
+  SlowTask,
+  SurfaceBoxUpdate,
+  SurfaceFrameUpdate,
+  SurfaceHoverUpdate,
+  SurfaceLayerUpdate,
+  SurfaceLiftUpdate,
+  SurfaceListUpdate,
   SvgResolver,
+  TextMeasurer,
+  TextMeasureRequest,
+  UI_ROLES,
+  UI_SEMANTIC_STATES,
+  UiAnimation,
   UiChild,
+  UiClock,
+  UiContrast,
   UiDevice,
+  UiDurationToken,
+  UiEasing,
+  UiEasingToken,
+  UiEditingController,
+  UiElement,
+  UiEnvironmentKey,
+  UiFileDropMessage,
+  UiFindController,
+  UiFocusManager,
+  UiFrameClockFactory,
+  UiInputDispatcher,
+  UiInsets,
+  UiKeptPicture,
+  UiKeyboardController,
   UiKeyModifiers,
+  UiLength,
+  UiModifier,
   UiMotion,
   UiNode,
+  UiNodeRef,
+  UiPlatformAdapter,
   UiPointer,
+  UiPointerController,
+  UiPointerDevice,
+  UiProvision,
+  UiReducedMotionPolicy,
+  UiReplacedRange,
+  UiRole,
+  UiRole as UiRole$1,
+  UiScrollability,
+  UiSelectionController,
   UiSemanticsAction,
   UiSemanticsMap,
+  UiSemanticsMap as UiSemanticsMap$1,
+  UiSemanticsPatch,
   UiSemanticsRecord,
+  UiSemanticsRecord as UiSemanticsRecord$1,
+  UiSemanticState,
+  UiSemanticsUpdate,
+  UiShortcutRegistry,
   UiSourceLocation,
+  UiSpringSpec,
+  UiSpringToken,
+  UiTextPosition,
   UiTheme,
+  UiThemeExtension,
+  UiTouchScroller,
+  UiUnknownProp,
+  UiWheelController,
+  VideoClock,
   VideoResolver
 } from "gesso-core";
 type JsonSchema = {
@@ -697,476 +2265,6 @@ type FrameworkChild = UiChild | ComponentElement;
 type ColorScheme = 'light' | 'dark';
 type ColorSchemePreference = ColorScheme | 'auto';
 declare function observeColorScheme(onChange: (scheme: ColorScheme) => void): () => void;
-interface MediaOptions {
-  resolver?: ImageResolver;
-  rasterizer?: IconRasterizer;
-  vectors?: SvgResolver;
-  videoResolver?: VideoResolver;
-}
-declare class MediaService {
-  private imageResolver;
-  private iconRasterizer;
-  private svgResolver;
-  private videoResolver;
-  private ownsResolver;
-  private ownsRasterizer;
-  private ownsVideoResolver;
-  get images(): ImageResolver;
-  get vectors(): SvgResolver;
-  setSvgResolver(resolver: SvgResolver): void;
-  get icons(): IconRasterizer;
-  get videos(): VideoResolver;
-  setResolver(resolver: ImageResolver): void;
-  setVideoResolver(resolver: VideoResolver): void;
-  setRasterizer(rasterizer: IconRasterizer): void;
-  setPixelRatio(ratio: number): void;
-  dispose(): void;
-}
-interface SettledFrame {
-  readonly root: UiNode;
-  readonly height: number;
-  box(node: UiNode): {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  };
-}
-interface PictureCanvas extends CanvasHost {
-  convertToBlob(options?: {
-    type?: string;
-  }): Promise<Blob>;
-  transferToImageBitmap?(): ImageBitmap;
-}
-interface RenderFrameOptions {
-  readonly width: number;
-  readonly height?: number;
-  readonly scale?: number;
-  readonly maxPixels?: number;
-  readonly pointer?: UiPointer;
-  readonly device?: UiDevice;
-  readonly theme?: UiTheme;
-  readonly maxHeight?: number;
-  readonly channels?: ChannelRegistry;
-  readonly services?: ServiceRegistry;
-  readonly colorScheme?: ColorScheme;
-  readonly settleMs?: number;
-  readonly pictureWaitMs?: number;
-  readonly awaitFirstValues?: boolean;
-  readonly claims?: (error: unknown) => boolean;
-  readonly media?: MediaOptions;
-  readonly pace?: 'frame' | 'fast';
-  readonly output?: 'png' | 'bitmap';
-  readonly createCanvas?: (width: number, height: number) => PictureCanvas;
-  readonly lengthen?: (frame: SettledFrame) => number;
-}
-interface RenderedFrame {
-  readonly png: Uint8Array;
-  readonly bitmap?: ImageBitmap;
-  readonly scale: number;
-  readonly width: number;
-  readonly height: number;
-  readonly clipped: boolean;
-  readonly empty: boolean;
-  readonly blank: boolean;
-  readonly errors: readonly string[];
-  readonly unloaded: readonly string[];
-  readonly failed: readonly string[];
-}
-declare function renderFrame(root: FrameworkChild, options: RenderFrameOptions): Promise<RenderedFrame>;
-interface RenderRequest {
-  readonly module: string;
-  readonly export?: string;
-  readonly inputs?: Readonly<Record<string, unknown>>;
-  readonly width: number;
-  readonly height?: number;
-  readonly scale?: number;
-  readonly maxPixels?: number;
-  readonly theme?: AgentThemeName;
-  readonly pointer?: UiPointer;
-  readonly device?: UiDevice;
-}
-interface RenderDependencies {
-  load(path: string): Promise<Record<string, unknown>>;
-  appTheme(): UiTheme | undefined;
-  readonly channels?: ChannelRegistry;
-  readonly services?: ServiceRegistry;
-  readonly themes?: () => DesignThemes;
-  readonly frame?: Pick<RenderFrameOptions, 'createCanvas' | 'settleMs'>;
-}
-declare function renderModule(request: RenderRequest, deps: RenderDependencies): Promise<AgentToolResult>;
-interface UiHost {
-  semanticsTree(): UiSemanticsMap;
-  focusedNodeId(): string | null;
-  applySemanticsAction(action: UiSemanticsAction): void;
-  key(key: string, modifiers: UiKeyModifiers): void;
-  flush(): void;
-  theme?(at?: string): UiTheme | undefined;
-  motion?(at?: string): UiMotion | undefined;
-  designThemes?(): DesignThemes;
-  frameOf?(module: string, exportName?: string): RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>;
-  agentConfirmAt?(id: string): string | true | undefined;
-  modalBound?(id: string): ((id: string) => boolean) | null;
-  within?(id: string, ancestor: string): boolean;
-  render?(request: RenderRequest): Promise<AgentToolResult>;
-  capture?(area: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  } | {
-    readonly id: string;
-  } | undefined, scale?: number): Promise<{
-    png: Uint8Array;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    scale: number;
-    note?: string;
-  } | string>;
-  agentContext?(): {
-    readonly hidden: boolean;
-    inject<T extends object>(service: new () => T): T;
-    readonly environment: UiNode | null;
-  };
-}
-interface UiSurfaceOptions {
-  quietMs?: number;
-  settleMs?: number;
-  confirm?: (request: AgentConfirmation) => AgentConfirmResult;
-  problem?: () => string | undefined;
-}
-declare const SCREEN_TOOL_NAMES: readonly string[];
-declare class UiRefs {
-  private readonly byId;
-  private readonly byRef;
-  refOf(id: string): string;
-  idOf(ref: string): string;
-  gave(ref: string): boolean;
-}
-declare function uiSurface(host: () => UiHost | undefined, options?: UiSurfaceOptions): AgentSurface;
-interface RenderFrameDefault {
-  readonly name: string;
-  readonly width: number;
-  readonly height: number;
-  readonly device?: UiDevice;
-}
-declare function outline(tree: UiSemanticsMap, focused: string | null, refs?: UiRefs, asks?: (id: string) => unknown): string;
-declare function resolveTarget(tree: UiSemanticsMap, args: Readonly<Record<string, unknown>>, refs?: UiRefs, action?: string): UiSemanticsRecord | string;
-type AgentOutcome = 'changed' | 'unchanged' | 'declined' | 'unasked' | 'failed';
-interface AgentActivityEntry {
-  readonly id: number;
-  readonly at: number;
-  readonly agent?: string;
-  readonly tool: string;
-  readonly title?: string;
-  readonly arguments: Readonly<Record<string, unknown>>;
-  readonly outcome: AgentOutcome;
-}
-declare class AgentActivityService {
-  private readonly all;
-  private readonly added;
-  private next;
-  readonly entries: Observable<readonly AgentActivityEntry[]>;
-  readonly latest: Observable<AgentActivityEntry>;
-  current(): readonly AgentActivityEntry[];
-  record(entry: Omit<AgentActivityEntry, 'id'>): AgentActivityEntry;
-  clear(): void;
-}
-declare function describeAgentActivity(entries: readonly AgentActivityEntry[]): string;
-declare const OUTCOME_META = "gesso/outcome";
-interface AgentActivitySink {
-  record(entry: Omit<AgentActivityEntry, 'id'>): unknown;
-}
-declare function recordAgentActivity(surface: AgentSurfaceLike, sink: AgentActivitySink | (() => AgentActivitySink | undefined)): AgentSurfaceLike;
-declare function outcomeOf(result: AgentToolResult): AgentOutcome;
-interface AgentToolDefinition {
-  readonly name: string;
-  readonly title?: string;
-  readonly description: string;
-  readonly inputSchema: JsonSchema;
-  readonly outputSchema?: JsonSchema;
-  readonly readOnly?: boolean;
-  readonly destructive?: boolean;
-  readonly idempotent?: boolean;
-  readonly scope?: string;
-  readonly waitsUpToMs?: number;
-  run(args: Readonly<Record<string, unknown>>): AgentToolResult | Promise<AgentToolResult>;
-}
-declare function agentText(text: string, structured?: Record<string, unknown>): AgentToolResult;
-declare function agentError(text: string): AgentToolResult;
-declare function agentImages(text: string, pictures: readonly Uint8Array[], structured?: Record<string, unknown>): AgentToolResult;
-declare function toolSurface(definitions: () => readonly AgentToolDefinition[]): AgentSurfaceLike;
-interface ApplicationAgentParts {
-  readonly channels: () => readonly ServedChannel[];
-  readonly workers: () => Iterable<WorkerHandle>;
-  readonly ui: () => UiHost | undefined;
-  readonly tools?: () => readonly AgentToolDefinition[];
-  readonly confirm?: () => AgentConfirmAsk | undefined;
-  readonly activity?: () => AgentActivitySink | undefined;
-  readonly problem?: () => string | undefined;
-  readonly note?: () => AgentNote | undefined;
-}
-interface AgentNoteCall {
-  readonly name: string;
-  readonly context?: AgentCallContext;
-  readonly answer?: string;
-}
-type AgentNote = (call: AgentNoteCall) => string | undefined;
-interface NotedError {
-  readonly index: number;
-  readonly message: string;
-  readonly stack?: string;
-  readonly source?: string;
-}
-declare function errorNote(errors: () => readonly NotedError[]): AgentNote;
-declare function notedSurface(surface: AgentSurfaceLike, note: () => AgentNote | undefined): AgentSurfaceLike;
-interface AgentConfirmContext {
-  inject<T extends object>(service: new () => T): T;
-  readonly environment: UiNode | null;
-  readonly signal: AbortSignal;
-}
-type AgentConfirmAsk = (request: AgentConfirmation, context: AgentConfirmContext) => AgentConfirmResult;
-declare const AGENT_CONFIRM_MS = 110000;
-declare function serveApplicationAgent(port: MessagePort, parts: ApplicationAgentParts): () => void;
-export {
-  AGENT_CONFIRM_MS,
-  AgentActivityEntry,
-  AgentActivityService,
-  AgentActivitySink,
-  agentAnswer,
-  AgentAnswer,
-  AgentCallContext,
-  AgentConfirmAsk,
-  AgentConfirmation,
-  AgentConfirmContext,
-  AgentConfirmResult,
-  AgentContent,
-  agentError,
-  agentImages,
-  AgentNote,
-  AgentNoteCall,
-  AgentOutcome,
-  AgentQuestion,
-  AgentResource,
-  agentSurface,
-  AgentSurface,
-  AgentSurfaceChange,
-  AgentSurfaceLike,
-  AgentSurfaceOptions,
-  agentText,
-  AgentThemeName,
-  AgentTool,
-  AgentToolDefinition,
-  AgentToolResult,
-  APPLICATION_WORKER,
-  ApplicationAgentParts,
-  ChannelRegistry,
-  channelSchema,
-  ChannelSchema,
-  ChannelSource,
-  ColorScheme,
-  ColorSchemePreference,
-  CommandSchema,
-  ComponentElement,
-  ConfirmWording,
-  describeAgentActivity,
-  describeChannel,
-  designedTheme,
-  designedThemeProblem,
-  DesignThemes,
-  errorNote,
-  fillQuestion,
-  FrameworkChild,
-  isComponentElement,
-  isHubMessage,
-  isPortErrorMessage,
-  isPortHandshake,
-  JsonSchema,
-  MediaOptions,
-  MediaService,
-  MessageEndpoint,
-  NamedDesignTheme,
-  NotedError,
-  notedSurface,
-  observeColorScheme,
-  OUTCOME_META,
-  outcomeOf,
-  outline,
-  PictureCanvas,
-  portHandle,
-  PortHandshake,
-  PortHost,
-  provide,
-  ProvidedChannel,
-  QueryHandlers,
-  QuerySchema,
-  recordAgentActivity,
-  RenderDependencies,
-  RenderedFrame,
-  renderFrame,
-  RenderFrameDefault,
-  RenderFrameOptions,
-  renderModule,
-  RenderRequest,
-  resolveTarget,
-  resourceUri,
-  resultText,
-  SCOPE_META,
-  SCREEN_TOOL_NAMES,
-  serve,
-  serveApplicationAgent,
-  serveChannels,
-  ServedChannel,
-  servePorts,
-  ServiceRegistry,
-  SettledFrame,
-  toolSurface,
-  UiHost,
-  UiRefs,
-  uiSurface,
-  UiSurfaceOptions,
-  WAITS_UP_TO,
-  workerHandle,
-  WorkerHandle
-};
-// ==== createApp.d.ts ====
-import {
-  ChannelToken,
-  Command,
-  Component,
-  ComponentArgs,
-  ComponentContext,
-  ComponentProps,
-  ComponentType,
-  InputCell,
-  Inputs,
-  InternalState,
-  OutputCell,
-  Patch,
-  ReadableCell
-} from "./FunctionComponent.js";
-import {
-  AgentConfirmAsk,
-  AgentConfirmation,
-  AgentNote,
-  AgentToolDefinition,
-  ChannelRegistry,
-  ChannelSource,
-  ColorScheme,
-  ColorSchemePreference,
-  ComponentElement,
-  DesignThemes,
-  FrameworkChild,
-  MediaOptions,
-  RenderFrameDefault,
-  ServiceRegistry,
-  UiHost,
-  WorkerHandle
-} from "./app.js";
-import "./jsx-runtime-COITrau8.js";
-import {
-  BehaviorSubject,
-  Observable,
-  Observer,
-  Subscription
-} from "rxjs";
-import {
-  AnimatedCell,
-  AnimateLayoutOptions,
-  AnimationDriver,
-  BoxProps,
-  CanvasHost,
-  CaretRect,
-  ComponentLikeElement,
-  ComponentResolver,
-  EditingState,
-  EditingState as EditingState$1,
-  FocusOptions,
-  LayoutExplanation,
-  LayoutInspector,
-  MARK_PREFIX,
-  markInstant,
-  markNow,
-  measureSpan,
-  MotionChannel,
-  MotionLiftRefusal,
-  MotionStagger,
-  MotionStateInput,
-  MotionTiming,
-  performanceMarksEnabled,
-  Reactive,
-  RendererBackend,
-  setPerformanceMarks as setPerformanceMarks$1,
-  Size,
-  SlowTask,
-  SurfaceBoxUpdate,
-  SurfaceFrameUpdate,
-  SurfaceHoverUpdate,
-  SurfaceLayerUpdate,
-  SurfaceLiftUpdate,
-  SurfaceListUpdate,
-  TextMeasurer,
-  TextMeasureRequest,
-  UI_ROLES,
-  UI_SEMANTIC_STATES,
-  UiAnimation,
-  UiChild,
-  UiClock,
-  UiContrast,
-  UiDevice,
-  UiDurationToken,
-  UiEasing,
-  UiEasingToken,
-  UiEditingController,
-  UiElement,
-  UiEnvironmentKey,
-  UiFileDropMessage,
-  UiFindController,
-  UiFocusManager,
-  UiFrameClockFactory,
-  UiInputDispatcher,
-  UiInsets,
-  UiKeptPicture,
-  UiKeyboardController,
-  UiKeyModifiers,
-  UiLength,
-  UiModifier,
-  UiMotion,
-  UiNode,
-  UiNodeRef,
-  UiPlatformAdapter,
-  UiPointer,
-  UiPointerController,
-  UiPointerDevice,
-  UiProvision,
-  UiReducedMotionPolicy,
-  UiReplacedRange,
-  UiRole,
-  UiRole as UiRole$1,
-  UiScrollability,
-  UiSelectionController,
-  UiSemanticsAction,
-  UiSemanticsMap,
-  UiSemanticsMap as UiSemanticsMap$1,
-  UiSemanticsPatch,
-  UiSemanticsRecord,
-  UiSemanticsRecord as UiSemanticsRecord$1,
-  UiSemanticState,
-  UiSemanticsUpdate,
-  UiShortcutRegistry,
-  UiSourceLocation,
-  UiSpringSpec,
-  UiSpringToken,
-  UiTextPosition,
-  UiTheme,
-  UiThemeExtension,
-  UiTouchScroller,
-  UiUnknownProp,
-  UiWheelController,
-  VideoClock
-} from "gesso-core";
 type UiMotionChannels = Partial<Record<MotionChannel, number>>;
 interface UiMotionReport {
   readonly kind: 'motion' | 'animateLayout' | 'sharedElement' | 'swipeToDismiss';
@@ -1294,429 +2392,6 @@ interface UiSemanticsReport {
 declare function printPropValue(value: unknown): string;
 declare function formatSourceLocation(source: UiSourceLocation): string;
 declare function formatNodeReport(report: UiNodeReport): string;
-interface NativeFileFilter {
-  readonly description?: string;
-  readonly extensions: readonly string[];
-}
-interface NativeFile {
-  readonly name: string;
-  readonly kind: 'file' | 'directory';
-  readonly path: string | null;
-  readonly mediaType: string;
-  readonly bytes: Uint8Array;
-}
-type NativeMenuRole = 'about' | 'quit' | 'hide' | 'hideOthers' | 'showAll' | 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'delete' | 'selectAll' | 'minimize' | 'zoom' | 'bringAllToFront' | 'toggleFullScreen';
-type NativeMenuItem = {
-  readonly type: 'divider';
-} | {
-  readonly type?: 'item';
-  readonly label?: string;
-  readonly action?: string;
-  readonly role?: NativeMenuRole;
-  readonly accelerator?: string;
-  readonly enabled?: boolean;
-  readonly checked?: boolean;
-  readonly submenu?: readonly NativeMenuItem[];
-};
-interface NativeNotification {
-  readonly title: string;
-  readonly body?: string;
-  readonly subtitle?: string;
-  readonly silent?: boolean;
-}
-type NativeRequest =
-{
-  readonly op: 'pick';
-  readonly directory: boolean;
-  readonly multiple: boolean;
-  readonly accept: readonly NativeFileFilter[];
-  readonly read: boolean;
-  readonly startIn?: string;
-} |
-{
-  readonly op: 'save';
-  readonly name: string;
-  readonly accept: readonly NativeFileFilter[];
-  readonly bytes?: Uint8Array;
-  readonly startIn?: string;
-} |
-{
-  readonly op: 'clipboardWrite';
-  readonly text?: string;
-  readonly png?: Uint8Array;
-} |
-{
-  readonly op: 'clipboardRead';
-  readonly kind: 'text' | 'image';
-} |
-{
-  readonly op: 'notify';
-  readonly notification: NativeNotification;
-} |
-{
-  readonly op: 'setMenu';
-  readonly menu: readonly NativeMenuItem[];
-} |
-{
-  readonly op: 'contextMenu';
-  readonly items: readonly NativeMenuItem[];
-} |
-{
-  readonly op: 'capabilities';
-};
-interface NativeCapabilities {
-  readonly host: 'web' | 'desktop';
-  readonly platform: 'web' | 'macos' | 'windows' | 'linux';
-  readonly menuBar: boolean;
-  readonly contextMenu: boolean;
-  readonly notifications: boolean;
-  readonly filePaths: boolean;
-  readonly startIn: boolean;
-  readonly saveDialog: boolean;
-  readonly clipboardImages: boolean;
-}
-interface NativeResult {
-  readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
-  readonly files: readonly NativeFile[];
-  readonly text: string | null;
-  readonly png: Uint8Array | null;
-  readonly action: string | null;
-  readonly capabilities: NativeCapabilities | null;
-  readonly error: string | null;
-}
-type NativeEvent =
-{
-  readonly type: 'menu';
-  readonly action: string;
-} |
-{
-  readonly type: 'deepLink';
-  readonly url: string;
-} |
-{
-  readonly type: 'capabilities';
-  readonly capabilities: NativeCapabilities;
-};
-interface NativeHost {
-  perform(request: NativeRequest): Promise<NativeResult>;
-  listen(listener: (event: NativeEvent) => void): () => void;
-}
-declare function nativeResult(outcome: NativeResult['outcome'], fields?: Partial<Omit<NativeResult, 'outcome'>>): NativeResult;
-declare function nativeUnsupported(why: string): NativeResult;
-declare const NO_NATIVE_CAPABILITIES: NativeCapabilities;
-interface SurfaceCamera {
-  readonly x: number;
-  readonly y: number;
-  readonly scale: number;
-}
-interface SurfaceDots {
-  readonly spacing: number;
-  readonly color: string;
-  readonly size: number;
-  readonly pattern?: 'dots' | 'lines';
-  readonly minGap: number;
-  readonly maxGap: number;
-}
-type SurfaceGestures = 'camera' | 'content';
-type SurfaceAxis = 'both' | 'x' | 'y';
-interface SurfaceBounds {
-  readonly width: number;
-  readonly height: number;
-}
-interface SurfaceOptions {
-  readonly gestures: SurfaceGestures;
-  readonly minScale: number;
-  readonly maxScale: number;
-  readonly dots: SurfaceDots | null;
-  readonly axis?: SurfaceAxis;
-  readonly bounds?: SurfaceBounds | null;
-  readonly scrollbars?: boolean;
-}
-interface SurfaceShellUpdate {
-  readonly surfaces: readonly SurfaceBoxUpdate[];
-  readonly layers: readonly SurfaceLayerUpdate[];
-  readonly drops: readonly number[];
-  readonly lists?: readonly SurfaceListUpdate[];
-  readonly hovers?: readonly SurfaceHoverUpdate[];
-  readonly gone?: readonly string[];
-  readonly hidden?: readonly string[];
-  readonly order?: readonly string[];
-  readonly lifts?: readonly SurfaceLiftUpdate[];
-  readonly liftsGone?: readonly string[];
-  readonly liftOrder?: readonly string[];
-  readonly tilesComing?: true;
-  readonly inputSeq?: number;
-  readonly covers?: readonly SurfaceCover[];
-}
-type SurfaceRuntimeUpdate = SurfaceFrameUpdate & {
-  readonly covers?: readonly SurfaceCover[];
-};
-interface SurfaceCover {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly spares?: readonly string[];
-}
-type SurfaceCommand = ({
-  readonly kind: 'configure';
-  readonly id: string;
-} & SurfaceOptions) | {
-  readonly kind: 'set';
-  readonly id: string;
-  readonly camera: SurfaceCamera;
-  readonly seq: number;
-} |
-{
-  readonly kind: 'drag';
-  readonly id: string;
-};
-interface SurfaceResetMessage {
-  readonly type: 'surfaceReset';
-}
-interface SurfacesUnavailableMessage {
-  readonly type: 'surfacesUnavailable';
-}
-interface SurfaceCameraMessage {
-  readonly type: 'surfaceCamera';
-  readonly id: string;
-  readonly camera: SurfaceCamera;
-  readonly moving: boolean;
-  readonly seq: number;
-}
-type ShellRequest = {
-  type: 'clipboard';
-  id: number;
-  text: string;
-  image?: Uint8Array;
-} | {
-  type: 'clipboardRead';
-  id: number;
-} | {
-  type: 'openUrl';
-  url: string;
-} | {
-  type: 'openRoute';
-  url: string;
-} | {
-  type: 'redirect';
-  url: string;
-} | {
-  type: 'fullscreen';
-  enter: boolean;
-} | {
-  type: 'leaveWarning';
-  on: boolean;
-} | {
-  type: 'title';
-  title: string;
-} | {
-  type: 'findShortcut';
-  on: boolean;
-} | {
-  type: 'colorScheme';
-  preference: ColorSchemePreference;
-} | {
-  type: 'popup';
-  id: number;
-  url: string;
-  name: string;
-  width: number;
-  height: number;
-} | {
-  type: 'storage';
-  id: number;
-  op: ShellStorageOp;
-  key: string;
-  value?: string;
-} | {
-  type: 'file';
-  id: number;
-  request: ShellFileRequest;
-} | {
-  type: 'uiScale';
-  scale: number;
-} |
-{
-  type: 'native';
-  id: number;
-  request: NativeRequest;
-} | {
-  type: 'history';
-  action: 'push' | 'replace';
-  url: string;
-} | {
-  type: 'history';
-  action: 'back' | 'forward';
-  url?: undefined;
-};
-interface ShellFileType {
-  readonly description: string;
-  readonly mediaType: string;
-  readonly extensions: readonly string[];
-}
-type ShellFileRequest =
-{
-  readonly op: 'open';
-  readonly accept: readonly ShellFileType[];
-  readonly multiple: boolean;
-} |
-{
-  readonly op: 'reopen';
-  readonly handle: number;
-  readonly mode?: 'read' | 'readwrite';
-} |
-{
-  readonly op: 'openDirectory';
-  readonly mode: 'read' | 'readwrite';
-} |
-{
-  readonly op: 'save';
-  readonly name: string;
-  readonly mediaType: string;
-  readonly text: string;
-  readonly bytes?: Uint8Array<ArrayBuffer>;
-  readonly handle?: number;
-  readonly accept: readonly ShellFileType[];
-  readonly remember?: boolean;
-} |
-{
-  readonly op: 'recent';
-} |
-{
-  readonly op: 'forget';
-  readonly handle: number;
-};
-interface ShellFile {
-  readonly name: string;
-  readonly mediaType: string;
-  readonly lastModified: number;
-  readonly bytes: ArrayBuffer;
-  readonly handle: number | null;
-}
-interface ShellRecentFile {
-  readonly handle: number;
-  readonly name: string;
-  readonly kind: 'file' | 'directory';
-  readonly used: number;
-}
-interface ShellFileResult {
-  readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
-  readonly files: readonly ShellFile[];
-  readonly directory: {
-    readonly name: string;
-    readonly handle: number;
-  } | null;
-  readonly saved: {
-    readonly name: string;
-    readonly handle: number | null;
-    readonly via: 'file' | 'download';
-  } | null;
-  readonly recent: readonly ShellRecentFile[];
-  readonly error: string | null;
-}
-type ShellStorageOp = 'read' | 'write' | 'remove' | 'keys';
-interface ShellStorageResult {
-  readonly outcome: 'ok' | 'denied' | 'full' | 'failed';
-  readonly value: string | null;
-  readonly keys: readonly string[];
-  readonly error: string | null;
-}
-declare class ShellService {
-  private handler;
-  private leaving;
-  private titleText;
-  private findClaimed;
-  private preferred;
-  private readonly scheme;
-  private readonly contrastState;
-  private readonly textScaleState;
-  private readonly uiScaleState;
-  private readonly pointerState;
-  private readonly activeState;
-  private readonly insets;
-  private readonly isFullscreen;
-  private readonly popups;
-  private nextPopupId;
-  private readonly stores;
-  private nextStorageId;
-  private readonly copies;
-  private nextCopyId;
-  private readonly reads;
-  private nextReadId;
-  private readonly files;
-  private nextFileId;
-  readonly colorScheme: ReadableCell<ColorScheme>;
-  readonly contrast: ReadableCell<UiContrast>;
-  readonly pointer: ReadableCell<UiPointer>;
-  readonly windowActive: ReadableCell<boolean>;
-  get currentColorScheme(): ColorScheme;
-  readonly viewportInsets: ReadableCell<UiInsets>;
-  get currentViewportInsets(): UiInsets;
-  setHandler(handler: ((request: ShellRequest) => void) | null): void;
-  applyColorScheme(scheme: ColorScheme): void;
-  applyWindowActive(active: boolean): void;
-  applyPointer(pointer: UiPointer): void;
-  applyTextScale(scale: number): void;
-  readonly textScale: ReadableCell<number>;
-  applyUiScale(scale: number): void;
-  setUiScale(scale: number): void;
-  readonly uiScale: ReadableCell<number>;
-  applyContrast(contrast: UiContrast): void;
-  applyViewportInsets(insets: UiInsets): void;
-  copyText(text: string): Promise<boolean>;
-  copyImage(png: Uint8Array, text?: string): Promise<boolean>;
-  settleClipboard(id: number, copied: boolean): void;
-  readText(): Promise<string | null>;
-  settleClipboardRead(id: number, text: string | null): void;
-  openUrl(url: string): void;
-  openRoute(url: string): void;
-  redirect(url: string): void;
-  readonly fullscreen: ReadableCell<boolean>;
-  requestFullscreen(enter: boolean): void;
-  warnOnLeave(on: boolean): void;
-  claimFindShortcut(on: boolean): void;
-  setTitle(title: string): void;
-  preferColorScheme(preference: ColorSchemePreference): void;
-  applyFullscreen(active: boolean): void;
-  openPopup(request: {
-    readonly url: string;
-    readonly name?: string;
-    readonly width?: number;
-    readonly height?: number;
-  }): Promise<boolean>;
-  settlePopup(id: number, opened: boolean): void;
-  requestStorage(request: {
-    readonly op: ShellStorageOp;
-    readonly key: string;
-    readonly value?: string;
-  }): Promise<ShellStorageResult>;
-  settleStorage(id: number, result: ShellStorageResult): void;
-  openFiles(options?: {
-    readonly accept?: readonly ShellFileType[];
-    readonly multiple?: boolean;
-  }): Promise<ShellFileResult>;
-  reopenFile(handle: number): Promise<ShellFileResult>;
-  saveFile(options: {
-    readonly name: string;
-    readonly text?: string;
-    readonly bytes?: Uint8Array<ArrayBuffer>;
-    readonly mediaType?: string;
-    readonly handle?: number;
-    readonly accept?: readonly ShellFileType[];
-    readonly remember?: boolean;
-  }): Promise<ShellFileResult>;
-  recentFiles(): Promise<ShellFileResult>;
-  openDirectory(options?: {
-    readonly mode?: 'read' | 'readwrite';
-  }): Promise<ShellFileResult>;
-  reopenDirectory(handle: number, options?: {
-    readonly mode?: 'read' | 'readwrite';
-  }): Promise<ShellFileResult>;
-  forgetFile(handle: number): Promise<ShellFileResult>;
-  requestFile(request: ShellFileRequest): Promise<ShellFileResult>;
-  settleFile(id: number, result: ShellFileResult): void;
-}
 type Equality<T> = 'reference' | 'structural' | ((a: T, b: T) => boolean);
 interface DeriveOptions<T> {
   readonly equal?: Equality<T>;
@@ -2211,6 +2886,149 @@ declare class ComponentHostResolver implements ComponentResolver {
   get size(): number;
   hostFor(anchorId: string): ComponentHost | undefined;
 }
+interface NativeFileFilter {
+  readonly description?: string;
+  readonly extensions: readonly string[];
+}
+interface NativeFile {
+  readonly name: string;
+  readonly kind: 'file' | 'directory';
+  readonly path: string | null;
+  readonly mediaType: string;
+  readonly bytes: Uint8Array;
+}
+type NativeMenuRole = 'about' | 'quit' | 'hide' | 'hideOthers' | 'showAll' | 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'delete' | 'selectAll' | 'minimize' | 'zoom' | 'bringAllToFront' | 'toggleFullScreen';
+type NativeMenuItem = {
+  readonly type: 'divider';
+} | {
+  readonly type?: 'item';
+  readonly label?: string;
+  readonly action?: string;
+  readonly role?: NativeMenuRole;
+  readonly accelerator?: string;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+  readonly submenu?: readonly NativeMenuItem[];
+};
+interface NativeNotification {
+  readonly title: string;
+  readonly body?: string;
+  readonly subtitle?: string;
+  readonly silent?: boolean;
+}
+type NativeRequest =
+{
+  readonly op: 'pick';
+  readonly directory: boolean;
+  readonly multiple: boolean;
+  readonly accept: readonly NativeFileFilter[];
+  readonly read: boolean;
+  readonly startIn?: string;
+} |
+{
+  readonly op: 'save';
+  readonly name: string;
+  readonly accept: readonly NativeFileFilter[];
+  readonly bytes?: Uint8Array;
+  readonly startIn?: string;
+} |
+{
+  readonly op: 'clipboardWrite';
+  readonly text?: string;
+  readonly png?: Uint8Array;
+} |
+{
+  readonly op: 'clipboardRead';
+  readonly kind: 'text' | 'image';
+} |
+{
+  readonly op: 'notify';
+  readonly notification: NativeNotification;
+} |
+{
+  readonly op: 'setMenu';
+  readonly menu: readonly NativeMenuItem[];
+} |
+{
+  readonly op: 'contextMenu';
+  readonly items: readonly NativeMenuItem[];
+} |
+{
+  readonly op: 'capabilities';
+};
+interface NativeCapabilities {
+  readonly host: 'web' | 'desktop';
+  readonly platform: 'web' | 'macos' | 'windows' | 'linux';
+  readonly menuBar: boolean;
+  readonly contextMenu: boolean;
+  readonly notifications: boolean;
+  readonly filePaths: boolean;
+  readonly startIn: boolean;
+  readonly saveDialog: boolean;
+  readonly clipboardImages: boolean;
+}
+interface NativeResult {
+  readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
+  readonly files: readonly NativeFile[];
+  readonly text: string | null;
+  readonly png: Uint8Array | null;
+  readonly action: string | null;
+  readonly capabilities: NativeCapabilities | null;
+  readonly error: string | null;
+}
+type NativeEvent =
+{
+  readonly type: 'menu';
+  readonly action: string;
+} |
+{
+  readonly type: 'deepLink';
+  readonly url: string;
+} |
+{
+  readonly type: 'capabilities';
+  readonly capabilities: NativeCapabilities;
+};
+interface NativeHost {
+  perform(request: NativeRequest): Promise<NativeResult>;
+  listen(listener: (event: NativeEvent) => void): () => void;
+}
+declare function nativeResult(outcome: NativeResult['outcome'], fields?: Partial<Omit<NativeResult, 'outcome'>>): NativeResult;
+declare function nativeUnsupported(why: string): NativeResult;
+declare const NO_NATIVE_CAPABILITIES: NativeCapabilities;
+interface IslandToken<P, E> {
+  readonly kind: string;
+  readonly types?: {
+    readonly props: P;
+    readonly event: E;
+  };
+}
+declare function island<P = Record<string, never>, E = never>(kind: string): IslandToken<P, E>;
+interface IslandContext<E> {
+  readonly document: Document;
+  emit(event: E): void;
+  form(name: string): HTMLFormElement;
+}
+interface IslandUpdateInfo {
+  readonly current: boolean;
+}
+interface IslandInstance<P> {
+  readonly element: HTMLElement;
+  update?(props: P, info: IslandUpdateInfo): void;
+  receive?(message: unknown): void;
+  focus?(): void;
+  dispose?(): void;
+  readonly wheel?: 'forward' | 'own';
+}
+interface IslandFactory<P, E> {
+  create(props: P, context: IslandContext<E>): IslandInstance<P>;
+}
+interface IslandRegistration {
+  readonly kind: string;
+  readonly load: IslandFactory<any, any> | (() => Promise<IslandFactory<any, any>>);
+}
+declare function provideIsland<P, E>(token: IslandToken<P, E>, factory: IslandFactory<P, E> | (() => Promise<IslandFactory<P, E>>)): IslandRegistration;
+declare function elementIsland<P, E>(create: (context: IslandContext<E>, props: P) => HTMLElement, update?: (element: HTMLElement, props: P, info: IslandUpdateInfo) => void): IslandFactory<P, E>;
 type ShellHistoryMode = 'path' | 'hash' | 'memory';
 interface ShellHistoryOptions {
   readonly mode?: ShellHistoryMode;
@@ -2243,6 +3061,217 @@ interface HistoryWindow {
   removeEventListener(type: string, listener: () => void): void;
 }
 declare function createShellHistory(options?: ShellHistoryOptions, host?: HistoryWindow | undefined): ShellHistory;
+interface AppLogicEndpoint {
+  postMessage(message: unknown, transfer?: Transferable[]): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
+  removeEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
+  start?: () => void;
+  colorSchemePreference?: (preference: ColorSchemePreference) => void;
+}
+interface WorkerAppOptions {
+  renderWorker: (() => Worker) | URL | string;
+  renderer?: RendererChoice;
+  opaqueCanvas?: boolean;
+  presentFrames?: boolean;
+  onFrame?: (metrics: FrameMetrics) => void;
+  appLogicWorker?: Worker | AppLogicEndpoint | (() => Worker) | URL | string;
+  pictureWorker?: (() => Worker) | URL | string;
+  onOpenUrl?: (url: string) => void;
+  onOpenRoute?: (url: string) => void;
+  onRedirect?: (url: string) => void;
+  native?: NativeHost;
+  webmcp?: boolean | {
+    confirm?: (request: AgentConfirmation) => boolean | Promise<boolean>;
+  };
+  pageKeys?: boolean;
+  tabExit?: boolean;
+  onTitle?: (title: string) => void;
+  onLeaveWarning?: (on: boolean) => void;
+  onError?: (message: string, stack: string | undefined, source: RuntimeErrorSource) => void;
+  onInspect?: (report: UiNodeReport | null) => void;
+  interceptFind?: boolean;
+  interceptKey?: (event: KeyboardEvent) => boolean;
+  colorScheme?: ColorSchemePreference;
+  accessibility?: boolean;
+  textSize?: 'browser' | 'fixed';
+  history?: ShellHistoryOptions | ShellHistory;
+  islands?: readonly IslandRegistration[];
+}
+declare class WorkerApp {
+  private readonly options;
+  private renderWorker;
+  private appLogicWorker;
+  private pictureWorker;
+  private devtoolsListener;
+  private consoleForwarding;
+  private ownsAppLogicWorker;
+  private canvas;
+  private host;
+  private findClaimed;
+  private resizeObserver;
+  private hostSize;
+  private stopPixelRatio;
+  private devicePixels;
+  private stopDevicePixels;
+  private detachInput;
+  private detachTabEntry;
+  private files;
+  private nativeHost;
+  private stopNativeEvents;
+  private pickers;
+  private proxy;
+  private mirror;
+  private islandHost;
+  private surfaceHost;
+  private heldSurfaces;
+  private frames;
+  private heldIslands;
+  private islandInput;
+  private audio;
+  private filesModule;
+  private audioModule;
+  private loadFiles;
+  private loadAudio;
+  private scrollability;
+  private claimedKeys;
+  private history;
+  private ownsHistory;
+  private ready;
+  private disposed;
+  private frameHandle;
+  private detachColorScheme;
+  private detachViewportInsets;
+  private colorSchemePreference;
+  private platformColorScheme;
+  private resizeInFlight;
+  private heldResize;
+  private canvasOrigin;
+  private fullscreen;
+  private pendingMove;
+  private moveSeq;
+  private moveFrame;
+  constructor(options: WorkerAppOptions);
+  get appLogic(): WorkerHandle | undefined;
+  openRenderPort(key: string): MessagePort | undefined;
+  mount(host: HTMLElement | string): () => void;
+  private disconnectWebMcp;
+  private handleWorkerFailure;
+  private handleAppWorkerFailure;
+  private report;
+  private forwardKeyDown;
+  private ownsElement;
+  private leaveByTab;
+  private attachTabEntry;
+  private forwardKeyUp;
+  setInspector(enabled: boolean): void;
+  onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
+  devtools(request: DevtoolsRequest): void;
+  setColorScheme(preference: ColorSchemePreference): void;
+  setPlatformColorScheme(scheme: ColorScheme): void;
+  private reportColorScheme;
+  private setFrameLoop;
+  private measureDisplay;
+  dispose(): void;
+  private readonly handleAppWorkerMessage;
+  private readonly handleWorkerMessage;
+  private attachHistory;
+  private openPopup;
+  private applyHistory;
+  private native;
+  private post;
+  private observeResize;
+  private requestResize;
+  private handleResized;
+  private wouldConsumeWheel;
+  private readCanvasOrigin;
+  private flushPendingMove;
+  private withSurfaces;
+  private showFrame;
+  private postMove;
+  private dropPendingMove;
+  private attachInput;
+}
+interface CreateAppOptions extends Omit<WorkerAppOptions, 'renderWorker'> {
+  renderWorker?: WorkerAppOptions['renderWorker'];
+  workerName?: string;
+}
+declare function createApp(options?: CreateAppOptions): WorkerApp;
+interface AgentToolDefinition {
+  readonly name: string;
+  readonly title?: string;
+  readonly description: string;
+  readonly inputSchema: JsonSchema;
+  readonly outputSchema?: JsonSchema;
+  readonly readOnly?: boolean;
+  readonly destructive?: boolean;
+  readonly idempotent?: boolean;
+  readonly scope?: string;
+  readonly waitsUpToMs?: number;
+  run(args: Readonly<Record<string, unknown>>): AgentToolResult | Promise<AgentToolResult>;
+}
+declare function agentText(text: string, structured?: Record<string, unknown>): AgentToolResult;
+declare function agentError(text: string): AgentToolResult;
+declare function agentImages(text: string, pictures: readonly Uint8Array[], structured?: Record<string, unknown>): AgentToolResult;
+declare function toolSurface(definitions: () => readonly AgentToolDefinition[]): AgentSurfaceLike;
+type AgentOutcome = 'changed' | 'unchanged' | 'declined' | 'unasked' | 'failed';
+interface AgentActivityEntry {
+  readonly id: number;
+  readonly at: number;
+  readonly agent?: string;
+  readonly tool: string;
+  readonly title?: string;
+  readonly arguments: Readonly<Record<string, unknown>>;
+  readonly outcome: AgentOutcome;
+}
+declare class AgentActivityService {
+  private readonly all;
+  private readonly added;
+  private next;
+  readonly entries: Observable<readonly AgentActivityEntry[]>;
+  readonly latest: Observable<AgentActivityEntry>;
+  current(): readonly AgentActivityEntry[];
+  record(entry: Omit<AgentActivityEntry, 'id'>): AgentActivityEntry;
+  clear(): void;
+}
+declare function describeAgentActivity(entries: readonly AgentActivityEntry[]): string;
+declare const OUTCOME_META = "gesso/outcome";
+interface AgentActivitySink {
+  record(entry: Omit<AgentActivityEntry, 'id'>): unknown;
+}
+declare function recordAgentActivity(surface: AgentSurfaceLike, sink: AgentActivitySink | (() => AgentActivitySink | undefined)): AgentSurfaceLike;
+declare function outcomeOf(result: AgentToolResult): AgentOutcome;
+interface ApplicationAgentParts {
+  readonly channels: () => readonly ServedChannel[];
+  readonly workers: () => Iterable<WorkerHandle>;
+  readonly ui: () => UiHost | undefined;
+  readonly tools?: () => readonly AgentToolDefinition[];
+  readonly confirm?: () => AgentConfirmAsk | undefined;
+  readonly activity?: () => AgentActivitySink | undefined;
+  readonly problem?: () => string | undefined;
+  readonly note?: () => AgentNote | undefined;
+}
+interface AgentNoteCall {
+  readonly name: string;
+  readonly context?: AgentCallContext;
+  readonly answer?: string;
+}
+type AgentNote = (call: AgentNoteCall) => string | undefined;
+interface NotedError {
+  readonly index: number;
+  readonly message: string;
+  readonly stack?: string;
+  readonly source?: string;
+}
+declare function errorNote(errors: () => readonly NotedError[]): AgentNote;
+declare function notedSurface(surface: AgentSurfaceLike, note: () => AgentNote | undefined): AgentSurfaceLike;
+interface AgentConfirmContext {
+  inject<T extends object>(service: new () => T): T;
+  readonly environment: UiNode | null;
+  readonly signal: AbortSignal;
+}
+type AgentConfirmAsk = (request: AgentConfirmation, context: AgentConfirmContext) => AgentConfirmResult;
+declare const AGENT_CONFIRM_MS = 110000;
+declare function serveApplicationAgent(port: MessagePort, parts: ApplicationAgentParts): () => void;
 type PatternSegment = {
   readonly kind: 'static';
   readonly text: string;
@@ -2365,6 +3394,31 @@ declare class RouterService {
   private publish;
   private resolve;
   private runGuards;
+}
+interface MediaOptions {
+  resolver?: ImageResolver;
+  rasterizer?: IconRasterizer;
+  vectors?: SvgResolver;
+  videoResolver?: VideoResolver;
+}
+declare class MediaService {
+  private imageResolver;
+  private iconRasterizer;
+  private svgResolver;
+  private videoResolver;
+  private ownsResolver;
+  private ownsRasterizer;
+  private ownsVideoResolver;
+  get images(): ImageResolver;
+  get vectors(): SvgResolver;
+  setSvgResolver(resolver: SvgResolver): void;
+  get icons(): IconRasterizer;
+  get videos(): VideoResolver;
+  setResolver(resolver: ImageResolver): void;
+  setVideoResolver(resolver: VideoResolver): void;
+  setRasterizer(rasterizer: IconRasterizer): void;
+  setPixelRatio(ratio: number): void;
+  dispose(): void;
 }
 interface FontFaceDeclaration {
   source: string | ArrayBuffer;
@@ -2563,6 +3617,239 @@ declare class GessoAppBuilder {
   private connectWebMcp;
 }
 declare function createSyncApp(root: FrameworkChild | ComponentType): GessoAppBuilder;
+type ShellRequest = {
+  type: 'clipboard';
+  id: number;
+  text: string;
+  image?: Uint8Array;
+} | {
+  type: 'clipboardRead';
+  id: number;
+} | {
+  type: 'openUrl';
+  url: string;
+} | {
+  type: 'openRoute';
+  url: string;
+} | {
+  type: 'redirect';
+  url: string;
+} | {
+  type: 'fullscreen';
+  enter: boolean;
+} | {
+  type: 'leaveWarning';
+  on: boolean;
+} | {
+  type: 'title';
+  title: string;
+} | {
+  type: 'findShortcut';
+  on: boolean;
+} | {
+  type: 'colorScheme';
+  preference: ColorSchemePreference;
+} | {
+  type: 'popup';
+  id: number;
+  url: string;
+  name: string;
+  width: number;
+  height: number;
+} | {
+  type: 'storage';
+  id: number;
+  op: ShellStorageOp;
+  key: string;
+  value?: string;
+} | {
+  type: 'file';
+  id: number;
+  request: ShellFileRequest;
+} | {
+  type: 'uiScale';
+  scale: number;
+} |
+{
+  type: 'native';
+  id: number;
+  request: NativeRequest;
+} | {
+  type: 'history';
+  action: 'push' | 'replace';
+  url: string;
+} | {
+  type: 'history';
+  action: 'back' | 'forward';
+  url?: undefined;
+};
+interface ShellFileType {
+  readonly description: string;
+  readonly mediaType: string;
+  readonly extensions: readonly string[];
+}
+type ShellFileRequest =
+{
+  readonly op: 'open';
+  readonly accept: readonly ShellFileType[];
+  readonly multiple: boolean;
+} |
+{
+  readonly op: 'reopen';
+  readonly handle: number;
+  readonly mode?: 'read' | 'readwrite';
+} |
+{
+  readonly op: 'openDirectory';
+  readonly mode: 'read' | 'readwrite';
+} |
+{
+  readonly op: 'save';
+  readonly name: string;
+  readonly mediaType: string;
+  readonly text: string;
+  readonly bytes?: Uint8Array<ArrayBuffer>;
+  readonly handle?: number;
+  readonly accept: readonly ShellFileType[];
+  readonly remember?: boolean;
+} |
+{
+  readonly op: 'recent';
+} |
+{
+  readonly op: 'forget';
+  readonly handle: number;
+};
+interface ShellFile {
+  readonly name: string;
+  readonly mediaType: string;
+  readonly lastModified: number;
+  readonly bytes: ArrayBuffer;
+  readonly handle: number | null;
+}
+interface ShellRecentFile {
+  readonly handle: number;
+  readonly name: string;
+  readonly kind: 'file' | 'directory';
+  readonly used: number;
+}
+interface ShellFileResult {
+  readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
+  readonly files: readonly ShellFile[];
+  readonly directory: {
+    readonly name: string;
+    readonly handle: number;
+  } | null;
+  readonly saved: {
+    readonly name: string;
+    readonly handle: number | null;
+    readonly via: 'file' | 'download';
+  } | null;
+  readonly recent: readonly ShellRecentFile[];
+  readonly error: string | null;
+}
+type ShellStorageOp = 'read' | 'write' | 'remove' | 'keys';
+interface ShellStorageResult {
+  readonly outcome: 'ok' | 'denied' | 'full' | 'failed';
+  readonly value: string | null;
+  readonly keys: readonly string[];
+  readonly error: string | null;
+}
+declare class ShellService {
+  private handler;
+  private leaving;
+  private titleText;
+  private findClaimed;
+  private preferred;
+  private readonly scheme;
+  private readonly contrastState;
+  private readonly textScaleState;
+  private readonly uiScaleState;
+  private readonly pointerState;
+  private readonly activeState;
+  private readonly insets;
+  private readonly isFullscreen;
+  private readonly popups;
+  private nextPopupId;
+  private readonly stores;
+  private nextStorageId;
+  private readonly copies;
+  private nextCopyId;
+  private readonly reads;
+  private nextReadId;
+  private readonly files;
+  private nextFileId;
+  readonly colorScheme: ReadableCell<ColorScheme>;
+  readonly contrast: ReadableCell<UiContrast>;
+  readonly pointer: ReadableCell<UiPointer>;
+  readonly windowActive: ReadableCell<boolean>;
+  get currentColorScheme(): ColorScheme;
+  readonly viewportInsets: ReadableCell<UiInsets>;
+  get currentViewportInsets(): UiInsets;
+  setHandler(handler: ((request: ShellRequest) => void) | null): void;
+  applyColorScheme(scheme: ColorScheme): void;
+  applyWindowActive(active: boolean): void;
+  applyPointer(pointer: UiPointer): void;
+  applyTextScale(scale: number): void;
+  readonly textScale: ReadableCell<number>;
+  applyUiScale(scale: number): void;
+  setUiScale(scale: number): void;
+  readonly uiScale: ReadableCell<number>;
+  applyContrast(contrast: UiContrast): void;
+  applyViewportInsets(insets: UiInsets): void;
+  copyText(text: string): Promise<boolean>;
+  copyImage(png: Uint8Array, text?: string): Promise<boolean>;
+  settleClipboard(id: number, copied: boolean): void;
+  readText(): Promise<string | null>;
+  settleClipboardRead(id: number, text: string | null): void;
+  openUrl(url: string): void;
+  openRoute(url: string): void;
+  redirect(url: string): void;
+  readonly fullscreen: ReadableCell<boolean>;
+  requestFullscreen(enter: boolean): void;
+  warnOnLeave(on: boolean): void;
+  claimFindShortcut(on: boolean): void;
+  setTitle(title: string): void;
+  preferColorScheme(preference: ColorSchemePreference): void;
+  applyFullscreen(active: boolean): void;
+  openPopup(request: {
+    readonly url: string;
+    readonly name?: string;
+    readonly width?: number;
+    readonly height?: number;
+  }): Promise<boolean>;
+  settlePopup(id: number, opened: boolean): void;
+  requestStorage(request: {
+    readonly op: ShellStorageOp;
+    readonly key: string;
+    readonly value?: string;
+  }): Promise<ShellStorageResult>;
+  settleStorage(id: number, result: ShellStorageResult): void;
+  openFiles(options?: {
+    readonly accept?: readonly ShellFileType[];
+    readonly multiple?: boolean;
+  }): Promise<ShellFileResult>;
+  reopenFile(handle: number): Promise<ShellFileResult>;
+  saveFile(options: {
+    readonly name: string;
+    readonly text?: string;
+    readonly bytes?: Uint8Array<ArrayBuffer>;
+    readonly mediaType?: string;
+    readonly handle?: number;
+    readonly accept?: readonly ShellFileType[];
+    readonly remember?: boolean;
+  }): Promise<ShellFileResult>;
+  recentFiles(): Promise<ShellFileResult>;
+  openDirectory(options?: {
+    readonly mode?: 'read' | 'readwrite';
+  }): Promise<ShellFileResult>;
+  reopenDirectory(handle: number, options?: {
+    readonly mode?: 'read' | 'readwrite';
+  }): Promise<ShellFileResult>;
+  forgetFile(handle: number): Promise<ShellFileResult>;
+  requestFile(request: ShellFileRequest): Promise<ShellFileResult>;
+  settleFile(id: number, result: ShellFileResult): void;
+}
 declare class NativeService {
   private handler;
   private readonly pending;
@@ -3297,39 +4584,6 @@ declare class EditingProxy {
 }
 declare function writeClipboardImage(png: Uint8Array, text?: string): Promise<boolean>;
 declare function writeClipboard(text: string, doc?: Document): Promise<boolean>;
-interface IslandToken<P, E> {
-  readonly kind: string;
-  readonly types?: {
-    readonly props: P;
-    readonly event: E;
-  };
-}
-declare function island<P = Record<string, never>, E = never>(kind: string): IslandToken<P, E>;
-interface IslandContext<E> {
-  readonly document: Document;
-  emit(event: E): void;
-  form(name: string): HTMLFormElement;
-}
-interface IslandUpdateInfo {
-  readonly current: boolean;
-}
-interface IslandInstance<P> {
-  readonly element: HTMLElement;
-  update?(props: P, info: IslandUpdateInfo): void;
-  receive?(message: unknown): void;
-  focus?(): void;
-  dispose?(): void;
-  readonly wheel?: 'forward' | 'own';
-}
-interface IslandFactory<P, E> {
-  create(props: P, context: IslandContext<E>): IslandInstance<P>;
-}
-interface IslandRegistration {
-  readonly kind: string;
-  readonly load: IslandFactory<any, any> | (() => Promise<IslandFactory<any, any>>);
-}
-declare function provideIsland<P, E>(token: IslandToken<P, E>, factory: IslandFactory<P, E> | (() => Promise<IslandFactory<P, E>>)): IslandRegistration;
-declare function elementIsland<P, E>(create: (context: IslandContext<E>, props: P) => HTMLElement, update?: (element: HTMLElement, props: P, info: IslandUpdateInfo) => void): IslandFactory<P, E>;
 interface IslandMirrorLink {
   readonly element: HTMLElement;
   linkIslands(target: IslandMirrorTarget | null): void;
@@ -3387,6 +4641,468 @@ declare class SemanticsMirror implements IslandMirrorLink {
   private listen;
   private idOf;
   private trackCanvas;
+}
+interface WorkerErrorEvent {
+  message?: string;
+  error?: unknown;
+  filename?: string;
+  lineno?: number;
+  colno?: number;
+}
+interface WorkerRejectionEvent {
+  reason?: unknown;
+}
+interface WorkerGlobal {
+  onmessage: ((event: MessageEvent<ShellToRuntimeMessage>) => void) | null;
+  postMessage(message: RuntimeToShellMessage, transfer?: Transferable[]): void;
+  addEventListener(type: 'error', listener: (event: WorkerErrorEvent) => void): void;
+  addEventListener(type: 'unhandledrejection', listener: (event: WorkerRejectionEvent) => void): void;
+}
+interface RenderWorkerError {
+  readonly message: string;
+  readonly stack?: string;
+  readonly source: RuntimeErrorSource;
+}
+declare function renderRoot(root: FrameworkChild | ComponentType): RenderWorkerApp;
+declare class RenderWorkerApp {
+  private readonly channelRegistrations;
+  private readonly serviceRegistrations;
+  private routes;
+  private media;
+  private fonts;
+  private pictures;
+  private picturePort;
+  private root;
+  private readonly uiScale;
+  private readonly host;
+  private runtime;
+  private renderThemes;
+  private renderFrame;
+  private loadModule;
+  private readonly agentTools;
+  private agentConfirm;
+  private errorsNote;
+  private loadAgentTools;
+  private agentNote;
+  private readonly recentErrors;
+  private errorCount;
+  private readonly underlays;
+  private underlayId;
+  private inputSeq;
+  private readonly errorListeners;
+  private clock;
+  private channels;
+  private appLogicWorker;
+  private restoreConsole;
+  private loadProblem;
+  private failedInit;
+  constructor(root: FrameworkChild | ComponentType, host?: WorkerGlobal);
+  private reportUncaught;
+  private reportError;
+  reload(root: FrameworkChild | ComponentType, services?: readonly (new () => object)[]): void;
+  loadModulesWith(load: (path: string) => Promise<Record<string, unknown>>): this;
+  renderFramesWith(frameOf: (module: string, exportName?: string) => RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>): this;
+  renderThemesWith(themes: () => DesignThemes): this;
+  useChannel<V extends object, C extends object, Q extends object = object>(token: ChannelToken<V, C, Q>, options?: {
+    worker?: WorkerHandle | (() => Worker);
+    source?: ChannelSource<V, C, Q>;
+  }): this;
+  useService(ServiceClass: new () => object): this;
+  useAgentTools(tools: readonly AgentToolDefinition[]): this;
+  useAgentNote(note: AgentNote): this;
+  useAgentConfirm(ask: AgentConfirmAsk): this;
+  onError(listener: (error: RenderWorkerError) => void): this;
+  capture(scale?: number): Promise<{
+    png: Uint8Array;
+    scale: number;
+    note?: string;
+  } | string>;
+  useRoutes(routes: RouterRoutes): this;
+  useMedia(media: MediaOptions): this;
+  useFonts(families: readonly FontFamilyDeclaration[]): this;
+  usePictures(load: () => Promise<PictureRegistry>): this;
+  receive(message: ShellToRuntimeMessage): void;
+  private underlay;
+  private serveAgent;
+  private agentParts;
+  private setConsoleForwarding;
+  private postFrames;
+  private presenter;
+  private dispatch;
+  private applyUiScale;
+  private resolveWorker;
+  private initialize;
+}
+interface NativeInputIslandProps {
+  readonly type: 'text' | 'email' | 'password' | 'tel' | 'url' | 'search' | 'number';
+  readonly name?: string;
+  readonly autocomplete?: string;
+  readonly inputMode?: string;
+  readonly placeholder?: string;
+  readonly value: string;
+  readonly valueVersion: number;
+  readonly disabled?: boolean;
+  readonly readOnly?: boolean;
+  readonly required?: boolean;
+  readonly maxLength?: number;
+  readonly spellCheck?: boolean;
+  readonly form?: string;
+  readonly label?: string;
+  readonly fontFamily: string;
+  readonly fontSize: number;
+  readonly fontWeight: number | string;
+  readonly color: string;
+  readonly placeholderColor: string;
+  readonly paddingLeft: number;
+  readonly paddingRight: number;
+  readonly textAlign?: 'left' | 'center' | 'right';
+}
+type NativeInputIslandEvent =
+{
+  readonly type: 'input';
+  readonly value: string;
+  readonly autofilled: boolean;
+} |
+{
+  readonly type: 'change';
+  readonly value: string;
+} |
+{
+  readonly type: 'submit';
+};
+declare const NativeInputIsland: IslandToken<NativeInputIslandProps, NativeInputIslandEvent>;
+declare const nativeInputIsland: IslandRegistration;
+declare class IslandController {
+  private handle;
+  private focusNode;
+  private readonly queued;
+  post(message: unknown): void;
+  focus(): void;
+  bind(handle: IslandHandle | null, focus: (() => void) | null): void;
+}
+declare function islandController(): IslandController;
+type IslandBoxProps = Pick<BoxProps, 'width' | 'height' | 'minWidth' | 'minHeight' | 'maxWidth' | 'maxHeight' | 'flex' | 'flexGrow' | 'flexShrink' | 'margin' | 'selfX' | 'selfY' | 'padding' | 'x' | 'y' | 'overflow' | 'backgroundColor' | 'borderWidth' | 'borderColor' | 'borderRadius' | 'description' | 'states' | 'disabled'>;
+interface IslandProps<P, E> extends IslandBoxProps {
+  of: IslandToken<P, E>;
+  props: P;
+  onEvent?: (event: E) => void;
+  onSubmit?: () => void;
+  standIn?: IslandStandIn;
+  focusable?: boolean;
+  label?: string;
+  role?: UiRole;
+  controller?: IslandController;
+  rootModifiers?: readonly UiModifier[];
+  ref?: UiNodeRef;
+  children?: UiChild;
+  onStandIn?: (showing: boolean) => void;
+}
+declare function Island<P, E>(inputs: Inputs<IslandProps<P, E>>, ctx: ComponentContext): UiChild;
+interface SurfaceCamera {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+interface SurfaceDots {
+  readonly spacing: number;
+  readonly color: string;
+  readonly size: number;
+  readonly pattern?: 'dots' | 'lines';
+  readonly minGap: number;
+  readonly maxGap: number;
+}
+type SurfaceGestures = 'camera' | 'content';
+type SurfaceAxis = 'both' | 'x' | 'y';
+interface SurfaceBounds {
+  readonly width: number;
+  readonly height: number;
+}
+interface SurfaceOptions {
+  readonly gestures: SurfaceGestures;
+  readonly minScale: number;
+  readonly maxScale: number;
+  readonly dots: SurfaceDots | null;
+  readonly axis?: SurfaceAxis;
+  readonly bounds?: SurfaceBounds | null;
+  readonly scrollbars?: boolean;
+}
+interface SurfaceShellUpdate {
+  readonly surfaces: readonly SurfaceBoxUpdate[];
+  readonly layers: readonly SurfaceLayerUpdate[];
+  readonly drops: readonly number[];
+  readonly lists?: readonly SurfaceListUpdate[];
+  readonly hovers?: readonly SurfaceHoverUpdate[];
+  readonly gone?: readonly string[];
+  readonly hidden?: readonly string[];
+  readonly order?: readonly string[];
+  readonly lifts?: readonly SurfaceLiftUpdate[];
+  readonly liftsGone?: readonly string[];
+  readonly liftOrder?: readonly string[];
+  readonly tilesComing?: true;
+  readonly inputSeq?: number;
+  readonly covers?: readonly SurfaceCover[];
+}
+type SurfaceRuntimeUpdate = SurfaceFrameUpdate & {
+  readonly covers?: readonly SurfaceCover[];
+};
+interface SurfaceCover {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly spares?: readonly string[];
+}
+type SurfaceCommand = ({
+  readonly kind: 'configure';
+  readonly id: string;
+} & SurfaceOptions) | {
+  readonly kind: 'set';
+  readonly id: string;
+  readonly camera: SurfaceCamera;
+  readonly seq: number;
+} |
+{
+  readonly kind: 'drag';
+  readonly id: string;
+};
+interface SurfaceResetMessage {
+  readonly type: 'surfaceReset';
+}
+interface SurfacesUnavailableMessage {
+  readonly type: 'surfacesUnavailable';
+}
+interface SurfaceCameraMessage {
+  readonly type: 'surfaceCamera';
+  readonly id: string;
+  readonly camera: SurfaceCamera;
+  readonly moving: boolean;
+  readonly seq: number;
+}
+declare class SurfaceView {
+  readonly id: string;
+  private readonly registry;
+  private readonly current;
+  private readonly still;
+  private options;
+  private sets;
+  readonly camera$: Observable<SurfaceCamera>;
+  readonly still$: Observable<boolean>;
+  constructor(id: string, initial: SurfaceCamera, registry: SurfaceRegistry);
+  get camera(): SurfaceCamera;
+  set(camera: SurfaceCamera): void;
+  configure(options: Partial<SurfaceOptions>): void;
+  beginDrag(): void;
+  receive(camera: SurfaceCamera, moving: boolean, seq: number): boolean;
+  replay(): SurfaceCommand[];
+}
+declare class SurfaceRegistry {
+  private readonly views;
+  private sink;
+  view(id: string, initial?: SurfaceCamera): SurfaceView;
+  attach(sink: ((command: SurfaceCommand) => void) | null): void;
+  send(command: SurfaceCommand): void;
+  receive(message: SurfaceCameraMessage): boolean;
+}
+declare function surfaceView(id: string, initial?: SurfaceCamera): SurfaceView;
+type MessageValue = string | number | boolean | Date | null | undefined;
+type MessageValues = Readonly<Record<string, MessageValue>>;
+declare class MessageFormatError extends Error {
+  readonly source: string;
+  readonly offset: number;
+  constructor(message: string, source: string, offset: number);
+}
+interface CompiledMessage {
+  readonly names: readonly string[];
+  format(values: MessageValues, locale: string, problems?: (problem: string) => void): string;
+}
+declare function compileMessage(source: string): CompiledMessage;
+type Catalog = Readonly<Record<string, string>>;
+type Translations<Source extends Catalog> = { readonly [K in keyof Source]: string; };
+type CatalogSource = Catalog | (() => Promise<Catalog>);
+interface MessageRef {
+  readonly id: string;
+  readonly values?: MessageValues;
+}
+declare function defineMessages<const M extends Record<string, string>>(messages: M): M;
+declare function formatMessage(catalog: Catalog, id: string, values: MessageValues, locale: string): string;
+type MessageInput = MessageValue | Observable<MessageValue>;
+type MessageInputs = Readonly<Record<string, MessageInput>>;
+interface I18nOptions<Source extends Catalog> {
+  readonly source: Source;
+  readonly sourceLocale?: string;
+  readonly locales?: Readonly<Record<string, CatalogSource>>;
+  readonly components?: Readonly<Record<string, CatalogSource>>;
+  readonly locale?: string;
+  readonly languages?: () => readonly string[];
+  readonly onMissing?: (problem: string) => void;
+}
+declare function createI18n<Source extends Catalog>(options: I18nOptions<Source>): I18n<Source>;
+declare class I18n<Source extends Catalog = Catalog> {
+  private readonly options;
+  readonly locale: ReadableCell<string>;
+  readonly direction: ReadableCell<'ltr' | 'rtl'>;
+  readonly loading: ReadableCell<string | null>;
+  readonly available: readonly string[];
+  private readonly active;
+  private readonly loadingState;
+  private readonly sourceLocale;
+  private readonly loaded;
+  private readonly compiled;
+  private readonly reported;
+  private readonly onMissing;
+  private readonly languages;
+  private following;
+  private request;
+  constructor(options: I18nOptions<Source>);
+  setLocale(locale: string, options?: {
+    readonly follow?: boolean;
+  }): Promise<void>;
+  message(id: keyof Source & string, values?: MessageInputs): ComputedCell<string>;
+  text(ref: MessageRef | Observable<MessageRef | null> | null): ComputedCell<string>;
+  format(id: keyof Source & string, values?: MessageValues): string;
+  lookup(id: string, values: MessageInputs | undefined, defaults: Catalog): ComputedCell<string>;
+  number(value: MessageInput, options?: Intl.NumberFormatOptions): ComputedCell<string>;
+  date(value: MessageInput, options?: Intl.DateTimeFormatOptions): ComputedCell<string>;
+  list(values: readonly string[] | Observable<readonly string[]>, options?: Intl.ListFormatOptions): ComputedCell<string>;
+  relativeTime(value: number | Observable<number>, unit: Intl.RelativeTimeFormatUnit, options?: Intl.RelativeTimeFormatOptions): ComputedCell<string>;
+  negotiate(wanted: readonly string[]): string;
+  private formatNow;
+  private compile;
+  private report;
+}
+declare function fallbackChain(locale: string): string[];
+declare const I18nKey: UiEnvironmentKey<I18n | null>;
+declare function provideI18n(i18n: I18n<Catalog>): UiProvision;
+declare function i18nFrom(ctx: {
+  environment<T>(key: UiEnvironmentKey<T>): T;
+}): I18n;
+type UiDuration = UiDurationToken | number;
+type UiEasingChoice = UiEasingToken | UiEasing;
+interface AnimateOptions {
+  duration?: UiDuration;
+  easing?: UiEasingChoice;
+  stepMs?: number;
+  repeat?: boolean;
+  reducedMotion?: UiReducedMotionPolicy;
+  delay?: number;
+  clock?: UiClock | null;
+}
+interface SpringOptions {
+  spring?: UiSpringToken | UiSpringSpec;
+  stiffness?: number;
+  damping?: number;
+  mass?: number;
+  velocity?: number;
+  restDelta?: number;
+  reducedMotion?: UiReducedMotionPolicy;
+  delay?: number;
+  clock?: UiClock | null;
+}
+declare class AnimationService {
+  readonly reducedMotion: InternalState<boolean>;
+  private driver;
+  private motionVocabulary;
+  setDriver(driver: AnimationDriver | null): void;
+  setMotion(motion: UiMotion): void;
+  private motionListener;
+  setMotionListener(listener: ((motion: UiMotion) => void) | null): void;
+  get motion(): UiMotion;
+  applyReducedMotion(reduced: boolean): void;
+  animate<T>(cell: AnimatedCell<T>, to: T, options?: AnimateOptions): Observable<T>;
+  after(ms: number, fire: () => void, options?: {
+    readonly clock?: UiClock | null;
+    readonly fallback?: boolean;
+  }): () => void;
+  endsOn(clock: UiClock): number | null;
+  waitsOn(clock: UiClock): number | null;
+  spring(cell: AnimatedCell<number>, to: number, options?: SpringOptions): Observable<number>;
+  stop<T>(cell: AnimatedCell<T>): boolean;
+  animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
+  private resolveDuration;
+  private resolveEasing;
+}
+interface AudioSample {
+  readonly status: AudioStatus;
+  readonly position: number;
+  readonly duration: number;
+  readonly buffered: number;
+  readonly at: number;
+  readonly error?: string;
+  readonly rate?: number;
+}
+type AudioStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
+type AudioRequest =
+{
+  readonly type: 'load';
+  readonly src: string;
+  readonly autoplay: boolean;
+} |
+{
+  readonly type: 'preload';
+  readonly src: string;
+} | {
+  readonly type: 'play';
+} | {
+  readonly type: 'pause';
+} | {
+  readonly type: 'seek';
+  readonly seconds: number;
+} | {
+  readonly type: 'volume';
+  readonly level: number;
+} |
+{
+  readonly type: 'rate';
+  readonly rate: number;
+} |
+{
+  readonly type: 'loop';
+  readonly loop: boolean;
+} | {
+  readonly type: 'metadata';
+  readonly metadata: AudioMetadata | null;
+};
+type AudioAction = 'play' | 'pause' | 'next' | 'previous';
+interface AudioMetadata {
+  readonly title: string;
+  readonly artist: string;
+  readonly album?: string;
+  readonly artwork?: string;
+}
+interface AudioState {
+  readonly status: AudioStatus;
+  readonly position: number;
+  readonly duration: number;
+  readonly buffered: number;
+  readonly rate: number;
+  readonly src: string | null;
+  readonly error?: string;
+}
+declare class AudioService {
+  private handler;
+  private animations;
+  private readonly sample;
+  private readonly source;
+  private readonly position;
+  private readonly actionSubject;
+  readonly state: ComputedCell<AudioState>;
+  readonly actions: Observable<AudioAction>;
+  get current(): AudioState;
+  setHandler(handler: ((request: AudioRequest) => void) | null): void;
+  setAnimations(animations: AnimationService | null): void;
+  applySample(sample: AudioSample): void;
+  applyAction(action: AudioAction): void;
+  load(src: string, options?: {
+    readonly autoplay?: boolean;
+  }): void;
+  preload(src: string): void;
+  play(): void;
+  pause(): void;
+  seek(seconds: number): void;
+  setVolume(level: number): void;
+  setRate(rate: number): void;
+  setLoop(loop: boolean): void;
+  setMetadata(metadata: AudioMetadata | null): void;
 }
 type ShellToRuntimeMessage = {
   type: 'init';
@@ -3787,388 +5503,131 @@ type RuntimeToShellMessage = {
   type: 'surfaceCommand';
   command: SurfaceCommand;
 };
-interface WorkerErrorEvent {
-  message?: string;
-  error?: unknown;
-  filename?: string;
-  lineno?: number;
-  colno?: number;
-}
-interface WorkerRejectionEvent {
-  reason?: unknown;
-}
-interface WorkerGlobal {
-  onmessage: ((event: MessageEvent<ShellToRuntimeMessage>) => void) | null;
-  postMessage(message: RuntimeToShellMessage, transfer?: Transferable[]): void;
-  addEventListener(type: 'error', listener: (event: WorkerErrorEvent) => void): void;
-  addEventListener(type: 'unhandledrejection', listener: (event: WorkerRejectionEvent) => void): void;
-}
-interface RenderWorkerError {
-  readonly message: string;
-  readonly stack?: string;
-  readonly source: RuntimeErrorSource;
-}
-declare function renderRoot(root: FrameworkChild | ComponentType): RenderWorkerApp;
-declare class RenderWorkerApp {
-  private readonly channelRegistrations;
-  private readonly serviceRegistrations;
-  private routes;
-  private media;
-  private fonts;
-  private pictures;
-  private picturePort;
-  private root;
-  private readonly uiScale;
-  private readonly host;
-  private runtime;
-  private renderThemes;
-  private renderFrame;
-  private loadModule;
-  private readonly agentTools;
-  private agentConfirm;
-  private errorsNote;
-  private loadAgentTools;
-  private agentNote;
-  private readonly recentErrors;
-  private errorCount;
-  private readonly underlays;
-  private underlayId;
-  private inputSeq;
-  private readonly errorListeners;
-  private clock;
-  private channels;
-  private appLogicWorker;
-  private restoreConsole;
-  private loadProblem;
-  private failedInit;
-  constructor(root: FrameworkChild | ComponentType, host?: WorkerGlobal);
-  private reportUncaught;
-  private reportError;
-  reload(root: FrameworkChild | ComponentType, services?: readonly (new () => object)[]): void;
-  loadModulesWith(load: (path: string) => Promise<Record<string, unknown>>): this;
-  renderFramesWith(frameOf: (module: string, exportName?: string) => RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>): this;
-  renderThemesWith(themes: () => DesignThemes): this;
-  useChannel<V extends object, C extends object, Q extends object = object>(token: ChannelToken<V, C, Q>, options?: {
-    worker?: WorkerHandle | (() => Worker);
-    source?: ChannelSource<V, C, Q>;
-  }): this;
-  useService(ServiceClass: new () => object): this;
-  useAgentTools(tools: readonly AgentToolDefinition[]): this;
-  useAgentNote(note: AgentNote): this;
-  useAgentConfirm(ask: AgentConfirmAsk): this;
-  onError(listener: (error: RenderWorkerError) => void): this;
-  capture(scale?: number): Promise<{
-    png: Uint8Array;
-    scale: number;
-    note?: string;
-  } | string>;
-  useRoutes(routes: RouterRoutes): this;
-  useMedia(media: MediaOptions): this;
-  useFonts(families: readonly FontFamilyDeclaration[]): this;
-  usePictures(load: () => Promise<PictureRegistry>): this;
-  receive(message: ShellToRuntimeMessage): void;
-  private underlay;
-  private serveAgent;
-  private agentParts;
-  private setConsoleForwarding;
-  private postFrames;
-  private presenter;
-  private dispatch;
-  private applyUiScale;
-  private resolveWorker;
-  private initialize;
-}
-interface NativeInputIslandProps {
-  readonly type: 'text' | 'email' | 'password' | 'tel' | 'url' | 'search' | 'number';
-  readonly name?: string;
-  readonly autocomplete?: string;
-  readonly inputMode?: string;
-  readonly placeholder?: string;
-  readonly value: string;
-  readonly valueVersion: number;
-  readonly disabled?: boolean;
-  readonly readOnly?: boolean;
-  readonly required?: boolean;
-  readonly maxLength?: number;
-  readonly spellCheck?: boolean;
-  readonly form?: string;
-  readonly label?: string;
-  readonly fontFamily: string;
-  readonly fontSize: number;
-  readonly fontWeight: number | string;
-  readonly color: string;
-  readonly placeholderColor: string;
-  readonly paddingLeft: number;
-  readonly paddingRight: number;
-  readonly textAlign?: 'left' | 'center' | 'right';
-}
-type NativeInputIslandEvent =
-{
-  readonly type: 'input';
-  readonly value: string;
-  readonly autofilled: boolean;
-} |
-{
-  readonly type: 'change';
-  readonly value: string;
-} |
-{
-  readonly type: 'submit';
-};
-declare const NativeInputIsland: IslandToken<NativeInputIslandProps, NativeInputIslandEvent>;
-declare const nativeInputIsland: IslandRegistration;
-declare class IslandController {
-  private handle;
-  private focusNode;
-  private readonly queued;
-  post(message: unknown): void;
-  focus(): void;
-  bind(handle: IslandHandle | null, focus: (() => void) | null): void;
-}
-declare function islandController(): IslandController;
-type IslandBoxProps = Pick<BoxProps, 'width' | 'height' | 'minWidth' | 'minHeight' | 'maxWidth' | 'maxHeight' | 'flex' | 'flexGrow' | 'flexShrink' | 'margin' | 'selfX' | 'selfY' | 'padding' | 'x' | 'y' | 'overflow' | 'backgroundColor' | 'borderWidth' | 'borderColor' | 'borderRadius' | 'description' | 'states' | 'disabled'>;
-interface IslandProps<P, E> extends IslandBoxProps {
-  of: IslandToken<P, E>;
-  props: P;
-  onEvent?: (event: E) => void;
-  onSubmit?: () => void;
-  standIn?: IslandStandIn;
-  focusable?: boolean;
-  label?: string;
-  role?: UiRole;
-  controller?: IslandController;
-  rootModifiers?: readonly UiModifier[];
-  ref?: UiNodeRef;
-  children?: UiChild;
-  onStandIn?: (showing: boolean) => void;
-}
-declare function Island<P, E>(inputs: Inputs<IslandProps<P, E>>, ctx: ComponentContext): UiChild;
-declare class SurfaceView {
+interface UiTreeNode {
   readonly id: string;
-  private readonly registry;
-  private readonly current;
-  private readonly still;
-  private options;
-  private sets;
-  readonly camera$: Observable<SurfaceCamera>;
-  readonly still$: Observable<boolean>;
-  constructor(id: string, initial: SurfaceCamera, registry: SurfaceRegistry);
-  get camera(): SurfaceCamera;
-  set(camera: SurfaceCamera): void;
-  configure(options: Partial<SurfaceOptions>): void;
-  beginDrag(): void;
-  receive(camera: SurfaceCamera, moving: boolean, seq: number): boolean;
-  replay(): SurfaceCommand[];
+  readonly type: string;
+  readonly component?: string;
+  readonly text?: string;
+  readonly subscriptions?: number;
+  readonly children: readonly UiTreeNode[];
 }
-declare class SurfaceRegistry {
-  private readonly views;
-  private sink;
-  view(id: string, initial?: SurfaceCamera): SurfaceView;
-  attach(sink: ((command: SurfaceCommand) => void) | null): void;
-  send(command: SurfaceCommand): void;
-  receive(message: SurfaceCameraMessage): boolean;
+interface UiTreeSnapshot {
+  readonly root: UiTreeNode;
+  readonly nodes: number;
+  readonly subscriptions: number;
 }
-declare function surfaceView(id: string, initial?: SurfaceCamera): SurfaceView;
-type MessageValue = string | number | boolean | Date | null | undefined;
-type MessageValues = Readonly<Record<string, MessageValue>>;
-declare class MessageFormatError extends Error {
-  readonly source: string;
-  readonly offset: number;
-  constructor(message: string, source: string, offset: number);
+interface ActionCause {
+  readonly id: number;
+  readonly label: string;
 }
-interface CompiledMessage {
-  readonly names: readonly string[];
-  format(values: MessageValues, locale: string, problems?: (problem: string) => void): string;
-}
-declare function compileMessage(source: string): CompiledMessage;
-type Catalog = Readonly<Record<string, string>>;
-type Translations<Source extends Catalog> = { readonly [K in keyof Source]: string; };
-type CatalogSource = Catalog | (() => Promise<Catalog>);
-interface MessageRef {
-  readonly id: string;
-  readonly values?: MessageValues;
-}
-declare function defineMessages<const M extends Record<string, string>>(messages: M): M;
-declare function formatMessage(catalog: Catalog, id: string, values: MessageValues, locale: string): string;
-type MessageInput = MessageValue | Observable<MessageValue>;
-type MessageInputs = Readonly<Record<string, MessageInput>>;
-interface I18nOptions<Source extends Catalog> {
-  readonly source: Source;
-  readonly sourceLocale?: string;
-  readonly locales?: Readonly<Record<string, CatalogSource>>;
-  readonly components?: Readonly<Record<string, CatalogSource>>;
-  readonly locale?: string;
-  readonly languages?: () => readonly string[];
-  readonly onMissing?: (problem: string) => void;
-}
-declare function createI18n<Source extends Catalog>(options: I18nOptions<Source>): I18n<Source>;
-declare class I18n<Source extends Catalog = Catalog> {
-  private readonly options;
-  readonly locale: ReadableCell<string>;
-  readonly direction: ReadableCell<'ltr' | 'rtl'>;
-  readonly loading: ReadableCell<string | null>;
-  readonly available: readonly string[];
-  private readonly active;
-  private readonly loadingState;
-  private readonly sourceLocale;
-  private readonly loaded;
-  private readonly compiled;
-  private readonly reported;
-  private readonly onMissing;
-  private readonly languages;
-  private following;
-  private request;
-  constructor(options: I18nOptions<Source>);
-  setLocale(locale: string, options?: {
-    readonly follow?: boolean;
-  }): Promise<void>;
-  message(id: keyof Source & string, values?: MessageInputs): ComputedCell<string>;
-  text(ref: MessageRef | Observable<MessageRef | null> | null): ComputedCell<string>;
-  format(id: keyof Source & string, values?: MessageValues): string;
-  lookup(id: string, values: MessageInputs | undefined, defaults: Catalog): ComputedCell<string>;
-  number(value: MessageInput, options?: Intl.NumberFormatOptions): ComputedCell<string>;
-  date(value: MessageInput, options?: Intl.DateTimeFormatOptions): ComputedCell<string>;
-  list(values: readonly string[] | Observable<readonly string[]>, options?: Intl.ListFormatOptions): ComputedCell<string>;
-  relativeTime(value: number | Observable<number>, unit: Intl.RelativeTimeFormatUnit, options?: Intl.RelativeTimeFormatOptions): ComputedCell<string>;
-  negotiate(wanted: readonly string[]): string;
-  private formatNow;
-  private compile;
-  private report;
-}
-declare function fallbackChain(locale: string): string[];
-declare const I18nKey: UiEnvironmentKey<I18n | null>;
-declare function provideI18n(i18n: I18n<Catalog>): UiProvision;
-declare function i18nFrom(ctx: {
-  environment<T>(key: UiEnvironmentKey<T>): T;
-}): I18n;
-type UiDuration = UiDurationToken | number;
-type UiEasingChoice = UiEasingToken | UiEasing;
-interface AnimateOptions {
-  duration?: UiDuration;
-  easing?: UiEasingChoice;
-  stepMs?: number;
-  repeat?: boolean;
-  reducedMotion?: UiReducedMotionPolicy;
-  delay?: number;
-  clock?: UiClock | null;
-}
-interface SpringOptions {
-  spring?: UiSpringToken | UiSpringSpec;
-  stiffness?: number;
-  damping?: number;
-  mass?: number;
-  velocity?: number;
-  restDelta?: number;
-  reducedMotion?: UiReducedMotionPolicy;
-  delay?: number;
-  clock?: UiClock | null;
-}
-declare class AnimationService {
-  readonly reducedMotion: InternalState<boolean>;
-  private driver;
-  private motionVocabulary;
-  setDriver(driver: AnimationDriver | null): void;
-  setMotion(motion: UiMotion): void;
-  private motionListener;
-  setMotionListener(listener: ((motion: UiMotion) => void) | null): void;
-  get motion(): UiMotion;
-  applyReducedMotion(reduced: boolean): void;
-  animate<T>(cell: AnimatedCell<T>, to: T, options?: AnimateOptions): Observable<T>;
-  after(ms: number, fire: () => void, options?: {
-    readonly clock?: UiClock | null;
-    readonly fallback?: boolean;
-  }): () => void;
-  endsOn(clock: UiClock): number | null;
-  waitsOn(clock: UiClock): number | null;
-  spring(cell: AnimatedCell<number>, to: number, options?: SpringOptions): Observable<number>;
-  stop<T>(cell: AnimatedCell<T>): boolean;
-  animationFor<T>(cell: AnimatedCell<T>): UiAnimation<T> | undefined;
-  private resolveDuration;
-  private resolveEasing;
-}
-interface AudioSample {
-  readonly status: AudioStatus;
-  readonly position: number;
-  readonly duration: number;
-  readonly buffered: number;
+interface ActionEntryBase {
+  readonly seq: number;
   readonly at: number;
-  readonly error?: string;
-  readonly rate?: number;
+  readonly cause?: ActionCause;
 }
-type AudioStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
-type AudioRequest =
+interface CommandEntry extends ActionEntryBase {
+  readonly kind: 'command';
+  readonly channel: string;
+  readonly command: string;
+  readonly payload: unknown;
+}
+interface PatchEntry extends ActionEntryBase {
+  readonly kind: 'patch';
+  readonly channel: string;
+  readonly patches: readonly Patch[];
+  readonly keys: readonly string[];
+}
+interface ChannelErrorEntry extends ActionEntryBase {
+  readonly kind: 'error';
+  readonly channel: string;
+  readonly message: string;
+}
+interface FrameEntry extends ActionEntryBase {
+  readonly kind: 'frame';
+  readonly frame: number;
+}
+type ActionEntry = CommandEntry | PatchEntry | ChannelErrorEntry | FrameEntry;
+interface ConsoleEntry {
+  readonly thread: 'render' | 'app';
+  readonly level: 'log' | 'info' | 'warn' | 'error' | 'debug';
+  readonly args: readonly string[];
+  readonly at: number;
+}
+type DevtoolsRequest =
 {
-  readonly type: 'load';
-  readonly src: string;
-  readonly autoplay: boolean;
+  kind: 'tree';
 } |
 {
-  readonly type: 'preload';
-  readonly src: string;
-} | {
-  readonly type: 'play';
-} | {
-  readonly type: 'pause';
-} | {
-  readonly type: 'seek';
-  readonly seconds: number;
-} | {
-  readonly type: 'volume';
-  readonly level: number;
+  kind: 'watchTree';
+  enabled: boolean;
 } |
 {
-  readonly type: 'rate';
-  readonly rate: number;
+  kind: 'inspect';
+  id: string;
 } |
 {
-  readonly type: 'loop';
-  readonly loop: boolean;
-} | {
-  readonly type: 'metadata';
-  readonly metadata: AudioMetadata | null;
+  kind: 'select';
+  id: string | null;
+} |
+{
+  kind: 'highlight';
+  id: string | null;
+} |
+{
+  kind: 'console';
+  enabled: boolean;
+} |
+{
+  kind: 'watchFrames';
+  enabled: boolean;
+} |
+{
+  kind: 'inspector';
+  enabled: boolean;
+} |
+{
+  kind: 'setProp';
+  id: string;
+  name: string;
+  value: unknown;
+} |
+{
+  kind: 'marks';
+  enabled: boolean;
 };
-type AudioAction = 'play' | 'pause' | 'next' | 'previous';
-interface AudioMetadata {
-  readonly title: string;
-  readonly artist: string;
-  readonly album?: string;
-  readonly artwork?: string;
-}
-interface AudioState {
-  readonly status: AudioStatus;
-  readonly position: number;
-  readonly duration: number;
-  readonly buffered: number;
-  readonly rate: number;
-  readonly src: string | null;
-  readonly error?: string;
-}
-declare class AudioService {
-  private handler;
-  private animations;
-  private readonly sample;
-  private readonly source;
-  private readonly position;
-  private readonly actionSubject;
-  readonly state: ComputedCell<AudioState>;
-  readonly actions: Observable<AudioAction>;
-  get current(): AudioState;
-  setHandler(handler: ((request: AudioRequest) => void) | null): void;
-  setAnimations(animations: AnimationService | null): void;
-  applySample(sample: AudioSample): void;
-  applyAction(action: AudioAction): void;
-  load(src: string, options?: {
-    readonly autoplay?: boolean;
-  }): void;
-  preload(src: string): void;
-  play(): void;
-  pause(): void;
-  seek(seconds: number): void;
-  setVolume(level: number): void;
-  setRate(rate: number): void;
-  setLoop(loop: boolean): void;
-  setMetadata(metadata: AudioMetadata | null): void;
-}
+type DevtoolsEvent = {
+  kind: 'tree';
+  tree: UiTreeSnapshot;
+} | {
+  kind: 'report';
+  id: string;
+  report: UiNodeReport | null;
+} | {
+  kind: 'console';
+  entry: ConsoleEntry;
+} | {
+  kind: 'frame';
+  metrics: FrameMetrics;
+} |
+{
+  kind: 'slowTask';
+  task: SlowTask;
+} |
+{
+  kind: 'action';
+  entry: ActionEntry;
+} |
+{
+  kind: 'hover';
+  report: UiNodeReport | null;
+} |
+{
+  kind: 'error';
+  message: string;
+  stack?: string;
+  source: RuntimeErrorSource;
+};
+declare function treeText(text: unknown): string | undefined;
 declare const UI_FRAME_PHASES: readonly ['ticks', 'patches', 'environment', 'virtualize', 'layout', 'semantics', 'render'];
 type UiFramePhase = (typeof UI_FRAME_PHASES)[number];
 type FramePhaseTimings = Record<UiFramePhase, number>;
@@ -4589,273 +6048,177 @@ interface GpuStageTimings {
   upload: number;
   encode: number;
 }
-interface UiTreeNode {
-  readonly id: string;
-  readonly type: string;
-  readonly component?: string;
-  readonly text?: string;
-  readonly subscriptions?: number;
-  readonly children: readonly UiTreeNode[];
-}
-interface UiTreeSnapshot {
-  readonly root: UiTreeNode;
-  readonly nodes: number;
-  readonly subscriptions: number;
-}
-interface ActionCause {
-  readonly id: number;
-  readonly label: string;
-}
-interface ActionEntryBase {
-  readonly seq: number;
-  readonly at: number;
-  readonly cause?: ActionCause;
-}
-interface CommandEntry extends ActionEntryBase {
-  readonly kind: 'command';
-  readonly channel: string;
-  readonly command: string;
-  readonly payload: unknown;
-}
-interface PatchEntry extends ActionEntryBase {
-  readonly kind: 'patch';
-  readonly channel: string;
-  readonly patches: readonly Patch[];
-  readonly keys: readonly string[];
-}
-interface ChannelErrorEntry extends ActionEntryBase {
-  readonly kind: 'error';
-  readonly channel: string;
-  readonly message: string;
-}
-interface FrameEntry extends ActionEntryBase {
-  readonly kind: 'frame';
-  readonly frame: number;
-}
-type ActionEntry = CommandEntry | PatchEntry | ChannelErrorEntry | FrameEntry;
-interface ConsoleEntry {
-  readonly thread: 'render' | 'app';
-  readonly level: 'log' | 'info' | 'warn' | 'error' | 'debug';
-  readonly args: readonly string[];
-  readonly at: number;
-}
-type DevtoolsRequest =
-{
-  kind: 'tree';
-} |
-{
-  kind: 'watchTree';
-  enabled: boolean;
-} |
-{
-  kind: 'inspect';
-  id: string;
-} |
-{
-  kind: 'select';
-  id: string | null;
-} |
-{
-  kind: 'highlight';
-  id: string | null;
-} |
-{
-  kind: 'console';
-  enabled: boolean;
-} |
-{
-  kind: 'watchFrames';
-  enabled: boolean;
-} |
-{
-  kind: 'inspector';
-  enabled: boolean;
-} |
-{
-  kind: 'setProp';
-  id: string;
-  name: string;
-  value: unknown;
-} |
-{
-  kind: 'marks';
-  enabled: boolean;
-};
-type DevtoolsEvent = {
-  kind: 'tree';
-  tree: UiTreeSnapshot;
-} | {
-  kind: 'report';
-  id: string;
-  report: UiNodeReport | null;
-} | {
-  kind: 'console';
-  entry: ConsoleEntry;
-} | {
-  kind: 'frame';
-  metrics: FrameMetrics;
-} |
-{
-  kind: 'slowTask';
-  task: SlowTask;
-} |
-{
-  kind: 'action';
-  entry: ActionEntry;
-} |
-{
-  kind: 'hover';
-  report: UiNodeReport | null;
-} |
-{
-  kind: 'error';
-  message: string;
-  stack?: string;
-  source: RuntimeErrorSource;
-};
-declare function treeText(text: unknown): string | undefined;
-interface AppLogicEndpoint {
-  postMessage(message: unknown, transfer?: Transferable[]): void;
-  addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
-  removeEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
-  start?: () => void;
-  colorSchemePreference?: (preference: ColorSchemePreference) => void;
-}
-interface WorkerAppOptions {
-  renderWorker: (() => Worker) | URL | string;
-  renderer?: RendererChoice;
-  opaqueCanvas?: boolean;
-  presentFrames?: boolean;
-  onFrame?: (metrics: FrameMetrics) => void;
-  appLogicWorker?: Worker | AppLogicEndpoint | (() => Worker) | URL | string;
-  pictureWorker?: (() => Worker) | URL | string;
-  onOpenUrl?: (url: string) => void;
-  onOpenRoute?: (url: string) => void;
-  onRedirect?: (url: string) => void;
-  native?: NativeHost;
-  webmcp?: boolean | {
-    confirm?: (request: AgentConfirmation) => boolean | Promise<boolean>;
+interface SettledFrame {
+  readonly root: UiNode;
+  readonly height: number;
+  box(node: UiNode): {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
   };
-  pageKeys?: boolean;
-  tabExit?: boolean;
-  onTitle?: (title: string) => void;
-  onLeaveWarning?: (on: boolean) => void;
-  onError?: (message: string, stack: string | undefined, source: RuntimeErrorSource) => void;
-  onInspect?: (report: UiNodeReport | null) => void;
-  interceptFind?: boolean;
-  interceptKey?: (event: KeyboardEvent) => boolean;
-  colorScheme?: ColorSchemePreference;
-  accessibility?: boolean;
-  textSize?: 'browser' | 'fixed';
-  history?: ShellHistoryOptions | ShellHistory;
-  islands?: readonly IslandRegistration[];
 }
-declare class WorkerApp {
-  private readonly options;
-  private renderWorker;
-  private appLogicWorker;
-  private pictureWorker;
-  private devtoolsListener;
-  private consoleForwarding;
-  private ownsAppLogicWorker;
-  private canvas;
-  private host;
-  private findClaimed;
-  private resizeObserver;
-  private hostSize;
-  private stopPixelRatio;
-  private devicePixels;
-  private stopDevicePixels;
-  private detachInput;
-  private detachTabEntry;
-  private files;
-  private nativeHost;
-  private stopNativeEvents;
-  private pickers;
-  private proxy;
-  private mirror;
-  private islandHost;
-  private surfaceHost;
-  private heldSurfaces;
-  private frames;
-  private heldIslands;
-  private islandInput;
-  private audio;
-  private filesModule;
-  private audioModule;
-  private loadFiles;
-  private loadAudio;
-  private scrollability;
-  private claimedKeys;
-  private history;
-  private ownsHistory;
-  private ready;
-  private disposed;
-  private frameHandle;
-  private detachColorScheme;
-  private detachViewportInsets;
-  private colorSchemePreference;
-  private platformColorScheme;
-  private resizeInFlight;
-  private heldResize;
-  private canvasOrigin;
-  private fullscreen;
-  private pendingMove;
-  private moveSeq;
-  private moveFrame;
-  constructor(options: WorkerAppOptions);
-  get appLogic(): WorkerHandle | undefined;
-  openRenderPort(key: string): MessagePort | undefined;
-  mount(host: HTMLElement | string): () => void;
-  private disconnectWebMcp;
-  private handleWorkerFailure;
-  private handleAppWorkerFailure;
-  private report;
-  private forwardKeyDown;
-  private ownsElement;
-  private leaveByTab;
-  private attachTabEntry;
-  private forwardKeyUp;
-  setInspector(enabled: boolean): void;
-  onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
-  devtools(request: DevtoolsRequest): void;
-  setColorScheme(preference: ColorSchemePreference): void;
-  setPlatformColorScheme(scheme: ColorScheme): void;
-  private reportColorScheme;
-  private setFrameLoop;
-  private measureDisplay;
-  dispose(): void;
-  private readonly handleAppWorkerMessage;
-  private readonly handleWorkerMessage;
-  private attachHistory;
-  private openPopup;
-  private applyHistory;
-  private native;
-  private post;
-  private observeResize;
-  private requestResize;
-  private handleResized;
-  private wouldConsumeWheel;
-  private readCanvasOrigin;
-  private flushPendingMove;
-  private withSurfaces;
-  private showFrame;
-  private postMove;
-  private dropPendingMove;
-  private attachInput;
+interface PictureCanvas extends CanvasHost {
+  convertToBlob(options?: {
+    type?: string;
+  }): Promise<Blob>;
+  transferToImageBitmap?(): ImageBitmap;
 }
-interface CreateAppOptions extends Omit<WorkerAppOptions, 'renderWorker'> {
-  renderWorker?: WorkerAppOptions['renderWorker'];
-  workerName?: string;
+interface RenderFrameOptions {
+  readonly width: number;
+  readonly height?: number;
+  readonly scale?: number;
+  readonly maxPixels?: number;
+  readonly pointer?: UiPointer;
+  readonly device?: UiDevice;
+  readonly theme?: UiTheme;
+  readonly transparent?: boolean;
+  readonly maxHeight?: number;
+  readonly channels?: ChannelRegistry;
+  readonly services?: ServiceRegistry;
+  readonly colorScheme?: ColorScheme;
+  readonly settleMs?: number;
+  readonly pictureWaitMs?: number;
+  readonly awaitFirstValues?: boolean;
+  readonly claims?: (error: unknown) => boolean;
+  readonly media?: MediaOptions;
+  readonly pace?: 'frame' | 'fast';
+  readonly output?: 'png' | 'bitmap';
+  readonly createCanvas?: (width: number, height: number) => PictureCanvas;
+  readonly lengthen?: (frame: SettledFrame) => number;
 }
-declare function createApp(options?: CreateAppOptions): WorkerApp;
+interface RenderedFrame {
+  readonly png: Uint8Array;
+  readonly bitmap?: ImageBitmap;
+  readonly scale: number;
+  readonly width: number;
+  readonly height: number;
+  readonly clipped: boolean;
+  readonly empty: boolean;
+  readonly blank: boolean;
+  readonly errors: readonly string[];
+  readonly unloaded: readonly string[];
+  readonly failed: readonly string[];
+}
+declare function renderFrame(root: FrameworkChild, options: RenderFrameOptions): Promise<RenderedFrame>;
+interface RenderRequest {
+  readonly module: string;
+  readonly export?: string;
+  readonly inputs?: Readonly<Record<string, unknown>>;
+  readonly width: number;
+  readonly height?: number;
+  readonly scale?: number;
+  readonly maxPixels?: number;
+  readonly theme?: AgentThemeName;
+  readonly pointer?: UiPointer;
+  readonly device?: UiDevice;
+}
+interface RenderDependencies {
+  load(path: string): Promise<Record<string, unknown>>;
+  appTheme(): UiTheme | undefined;
+  readonly channels?: ChannelRegistry;
+  readonly services?: ServiceRegistry;
+  readonly themes?: () => DesignThemes;
+  readonly frame?: Pick<RenderFrameOptions, 'createCanvas' | 'settleMs'>;
+}
+declare function renderModule(request: RenderRequest, deps: RenderDependencies): Promise<AgentToolResult>;
+interface UiHost {
+  semanticsTree(): UiSemanticsMap;
+  focusedNodeId(): string | null;
+  applySemanticsAction(action: UiSemanticsAction): void;
+  key(key: string, modifiers: UiKeyModifiers): void;
+  flush(): void;
+  theme?(at?: string): UiTheme | undefined;
+  motion?(at?: string): UiMotion | undefined;
+  designThemes?(): DesignThemes;
+  frameOf?(module: string, exportName?: string): RenderFrameDefault | undefined | Promise<RenderFrameDefault | undefined>;
+  agentConfirmAt?(id: string): string | true | undefined;
+  modalBound?(id: string): ((id: string) => boolean) | null;
+  within?(id: string, ancestor: string): boolean;
+  render?(request: RenderRequest): Promise<AgentToolResult>;
+  capture?(area: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | {
+    readonly id: string;
+  } | undefined, scale?: number): Promise<{
+    png: Uint8Array;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scale: number;
+    note?: string;
+  } | string>;
+  agentContext?(): {
+    readonly hidden: boolean;
+    inject<T extends object>(service: new () => T): T;
+    readonly environment: UiNode | null;
+  };
+}
+interface UiSurfaceOptions {
+  quietMs?: number;
+  settleMs?: number;
+  confirm?: (request: AgentConfirmation) => AgentConfirmResult;
+  problem?: () => string | undefined;
+}
+declare const SCREEN_TOOL_NAMES: readonly string[];
+declare class UiRefs {
+  private readonly byId;
+  private readonly byRef;
+  refOf(id: string): string;
+  idOf(ref: string): string;
+  gave(ref: string): boolean;
+}
+declare function uiSurface(host: () => UiHost | undefined, options?: UiSurfaceOptions): AgentSurface;
+interface RenderFrameDefault {
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly device?: UiDevice;
+}
+declare function outline(tree: UiSemanticsMap, focused: string | null, refs?: UiRefs, asks?: (id: string) => unknown): string;
+declare function resolveTarget(tree: UiSemanticsMap, args: Readonly<Record<string, unknown>>, refs?: UiRefs, action?: string): UiSemanticsRecord | string;
 export {
   ActionCause,
   ActionEntry,
+  AGENT_CONFIRM_MS,
+  AgentActivityEntry,
+  AgentActivityService,
+  AgentActivitySink,
+  agentAnswer,
+  AgentAnswer,
+  AgentCallContext,
+  AgentConfirmAsk,
+  AgentConfirmation,
+  AgentConfirmContext,
+  AgentConfirmResult,
+  AgentContent,
+  agentError,
+  agentImages,
+  AgentNote,
+  AgentNoteCall,
+  AgentOutcome,
+  AgentQuestion,
+  AgentResource,
+  agentSurface,
+  AgentSurface,
+  AgentSurfaceChange,
+  AgentSurfaceLike,
+  AgentSurfaceOptions,
+  agentText,
+  AgentThemeName,
+  AgentTool,
+  AgentToolDefinition,
+  AgentToolResult,
   AnimatedList,
   AnimatedListProps,
   AnimateOptions,
   AnimationService,
+  APPLICATION_WORKER,
+  ApplicationAgentParts,
   AppLogicEndpoint,
   AudioAction,
   audioClock,
@@ -4884,16 +6247,25 @@ export {
   Channel,
   ChannelErrorEntry,
   ChannelRegistration,
+  ChannelRegistry,
   ChannelRegistryHandle,
+  channelSchema,
+  ChannelSchema,
+  ChannelSource,
   classifyStorageError,
+  ColorScheme,
+  ColorSchemePreference,
   CommandEntry,
+  CommandSchema,
   CompiledMessage,
   compileMessage,
+  ComponentElement,
   ComponentHost,
   ComponentHostResolver,
   computed,
   ComputedCell,
   ComputedOptions,
+  ConfirmWording,
   ConsoleEntry,
   controlled,
   ControlledOptions,
@@ -4911,7 +6283,12 @@ export {
   definePictures,
   derive,
   DeriveOptions,
+  describeAgentActivity,
+  describeChannel,
   describeStream,
+  designedTheme,
+  designedThemeProblem,
+  DesignThemes,
   DevtoolsEvent,
   DevtoolsRequest,
   each,
@@ -4933,12 +6310,14 @@ export {
   ErrorBoundary,
   ErrorBoundaryFailure,
   ErrorBoundaryProps,
+  errorNote,
   fallbackChain,
   FanCell,
   FanKey,
   fanOut,
   FanOut,
   FanOutOptions,
+  fillQuestion,
   FindService,
   FindSource,
   findUnplainPath,
@@ -4960,6 +6339,7 @@ export {
   FrameMetrics,
   FramePhaseTimings,
   FrameService,
+  FrameworkChild,
   GessoApp,
   GessoAppBuilder,
   GessoAppOptions,
@@ -4975,7 +6355,9 @@ export {
   Input,
   InspectionHost,
   InspectionService,
+  isComponentElement,
   isFocusBound,
+  isHubMessage,
   island,
   Island,
   IslandContext,
@@ -4996,14 +6378,20 @@ export {
   IslandToken,
   IslandUpdate,
   IslandUpdateInfo,
+  isPortErrorMessage,
+  isPortHandshake,
+  JsonSchema,
   KeepInPlaceOptions,
   liveInput,
   MARK_PREFIX,
   markInstant,
   markNow,
   measureSpan,
+  MediaOptions,
+  MediaService,
   MediaSessionLike,
   MemoryStorage,
+  MessageEndpoint,
   MessageFormatError,
   MessageInput,
   MessageInputs,
@@ -5014,6 +6402,7 @@ export {
   mutate,
   MutateOptions,
   Mutation,
+  NamedDesignTheme,
   NativeCapabilities,
   NativeEvent,
   NativeFile,
@@ -5033,6 +6422,9 @@ export {
   nativeUnsupported,
   NO_NATIVE_CAPABILITIES,
   NodePathTarget,
+  NotedError,
+  notedSurface,
+  observeColorScheme,
   observeMediaQuery,
   observeReducedMotion,
   OpfsDirectory,
@@ -5040,7 +6432,10 @@ export {
   OpfsStorage,
   OpfsStorageOptions,
   OpfsWritable,
+  OUTCOME_META,
+  outcomeOf,
   OutletProps,
+  outline,
   Output,
   OverlayEntry,
   OverlayLayer,
@@ -5060,6 +6455,7 @@ export {
   pick,
   pickKeys,
   PICTURE_MEMORY_BUDGET,
+  PictureCanvas,
   PictureChannel,
   PictureInputs,
   PictureRegistry,
@@ -5068,24 +6464,42 @@ export {
   PictureService,
   PictureTicket,
   PictureWorkerScope,
+  portHandle,
+  PortHandshake,
+  PortHost,
   Presence,
   PresenceProps,
   printPropValue,
+  provide,
+  ProvidedChannel,
   provideI18n,
   provideIsland,
+  QueryHandlers,
+  QuerySchema,
   ReadSource,
+  recordAgentActivity,
   registerUndoShortcuts,
   rememberedDirectory,
+  RenderDependencies,
+  RenderedFrame,
   RendererChoice,
+  renderFrame,
+  RenderFrameDefault,
+  RenderFrameOptions,
+  renderModule,
+  RenderRequest,
   renderRoot,
   RenderWorkerApp,
   RenderWorkerError,
   requirePlainData,
+  resolveTarget,
   resource,
   Resource,
   ResourceOptions,
   ResourceState,
   ResourceStatus,
+  resourceUri,
+  resultText,
   route,
   RouteAnswer,
   RouteContext,
@@ -5103,13 +6517,22 @@ export {
   RuntimeErrorSource,
   RuntimeInput,
   RuntimeToShellMessage,
+  SCOPE_META,
+  SCREEN_TOOL_NAMES,
   ScrollService,
   select,
   SelectOptions,
   SemanticsMirror,
   SemanticsMirrorSink,
+  serve,
+  serveApplicationAgent,
+  serveChannels,
+  ServedChannel,
   servePictures,
+  servePorts,
+  ServiceRegistry,
   setPerformanceMarks$1,
+  SettledFrame,
   sharedValue,
   SharedValues,
   SharedValuesKey,
@@ -5168,6 +6591,7 @@ export {
   ThemeTokenCell,
   throttled,
   to,
+  toolSurface,
   Translations,
   treeText,
   UI_FRAME_PHASES,
@@ -5177,6 +6601,7 @@ export {
   UiEasingChoice,
   UiEnvironmentReport,
   UiFramePhase,
+  UiHost,
   UiInteractionReport,
   UiMotionChannels,
   UiMotionKeyframeReport,
@@ -5187,6 +6612,7 @@ export {
   UiOwnerReport,
   UiPropOrigin,
   UiPropReport,
+  UiRefs,
   UiRole$1,
   UiSemanticsMap$1,
   UiSemanticsPatch,
@@ -5194,6 +6620,8 @@ export {
   UiSemanticsReport,
   UiSemanticState,
   UiStreamReport,
+  uiSurface,
+  UiSurfaceOptions,
   UiTextLine,
   UiTreeNode,
   UiTreeSnapshot,
@@ -5203,1473 +6631,15 @@ export {
   UndoStack,
   UndoStackOptions,
   UndoTransaction,
+  WAITS_UP_TO,
   WEB_DEEP_LINK_PARAM,
   WebMcpChoice,
   WorkerApp,
   WorkerAppOptions,
-  writeClipboard,
-  writeClipboardImage
-};
-// ==== embed/index.d.ts ====
-import {
-  ColorSchemePreference,
-  serve,
-  ServedChannel
-} from "../app.js";
-import {
-  AppLogicEndpoint,
-  CreateAppOptions,
-  WorkerApp,
-  WorkerAppOptions
-} from "../createApp.js";
-interface EmbedOptions extends Omit<CreateAppOptions, 'renderWorker'> {
-  renderWorker: WorkerAppOptions['renderWorker'];
-  channels?: readonly ServedChannel[];
-}
-interface EmbeddedSurface {
-  readonly app: WorkerApp;
-  focus(): void;
-  setColorScheme(preference: ColorSchemePreference): void;
-  dispose(): void;
-}
-declare function embedSurface(host: HTMLElement, options: EmbedOptions): EmbeddedSurface;
-interface HostChannels {
-  readonly endpoint: AppLogicEndpoint;
-  dispose(): void;
-}
-declare function hostChannels(channels: readonly ServedChannel[], appLogic?: AppLogicEndpoint): HostChannels;
-export {
-  embedSurface,
-  hostChannels,
-  serve,
-  type EmbeddedSurface,
-  type EmbedOptions,
-  type HostChannels,
-  type ServedChannel
-};
-// ==== FunctionComponent.d.ts ====
-import {
-  BehaviorSubject,
-  Observable,
-  Observer,
-  Subscription
-} from "rxjs";
-import {
-  LayoutBox,
-  Reactive,
-  UiChild,
-  UiEnvironmentKey,
-  UiModifier,
-  UiModifierHost
-} from "gesso-core";
-type Command = (...args: never[]) => void;
-type ChannelSend<Commands extends object> = { [K in keyof Commands]: Commands[K] extends ((...args: infer A) => infer R) ? [R] extends [void] ? Commands[K] : (...args: A) => void : Commands[K]; };
-type ChannelRequest<Commands extends object> = { readonly [K in keyof Commands]-?: NonNullable<Commands[K]> extends ((...args: infer A) => infer R) ? (...args: A) => Promise<Awaited<R>> : never; };
-type CommandMap = Record<string, Command>;
-type Query = (...args: never[]) => unknown;
-interface ChannelToken<View extends object, Commands extends object = Record<string, never>, Queries extends object = object> {
-  readonly name: string;
-  readonly initial: View;
-  readonly commands?: Commands;
-  readonly queries?: Queries;
-}
-declare function channel<View extends object, Commands extends object = Record<string, never>, Queries extends object = object>(name: string, initial: View): ChannelToken<View, Commands, Queries>;
-interface ChannelSpec<View extends object, Commands extends object, Queries extends object = object> {
-  readonly view: View;
-  readonly commands?: Commands;
-  readonly queries?: Queries;
-}
-declare function defineChannel<View extends object, Commands extends object = Record<string, never>, Queries extends object = object>(name: string, spec: ChannelSpec<View, Commands, Queries>): ChannelToken<View, Commands, Queries>;
-type ViewOf<T> = T extends ChannelToken<infer View, object, object> ? View : never;
-type CommandsOf<T> = T extends ChannelToken<object, infer Commands, object> ? Commands : never;
-type QueriesOf<T> = T extends ChannelToken<object, object, infer Queries> ? Queries : never;
-declare function viewKeys(token: {
-  initial: object;
-}): string[];
-type PatchPath = readonly (string | number)[];
-type Patch = {
-  op: 'set';
-  projection: string;
-  path: PatchPath;
-  value: unknown;
-} | {
-  op: 'delete';
-  projection: string;
-  path: PatchPath;
-} | {
-  op: 'splice';
-  projection: string;
-  path: PatchPath;
-  index: number;
-  deleteCount: number;
-  items: readonly unknown[];
-};
-declare function diffProjection(projection: string, previous: unknown, current: unknown): Patch[];
-declare function applyPatches(root: unknown, patches: readonly Patch[]): unknown;
-declare function applyPatch(root: unknown, patch: Patch): unknown;
-interface ChannelPort {
-  postMessage(message: unknown): void;
-  onmessage: ((event: {
-    data: unknown;
-  }) => void) | null;
-}
-type ChannelClientMessage = {
-  type: 'channel:sync';
-} | {
-  type: 'channel:command';
-  command: string;
-  payload: unknown;
-  rest?: unknown[];
-  id?: number;
-};
-interface ChannelFailure {
-  message: string;
-  name?: string;
-  stack?: string;
-}
-type ChannelHostMessage = {
-  type: 'channel:patch';
-  patches: Patch[];
-} | {
-  type: 'channel:error';
-  message: string;
-  stack?: string;
-} | {
-  type: 'channel:answer';
-  id: number;
-  value?: unknown;
-  error?: ChannelFailure;
-};
-declare function isChannelClientMessage(value: unknown): value is ChannelClientMessage;
-declare function isChannelHostMessage(value: unknown): value is ChannelHostMessage;
-declare class InputCell<T> extends BehaviorSubject<T> {
-  label: string | undefined;
-  writtenAt: {
-    readonly fileName: string;
-    readonly lineNumber: number;
-    readonly columnNumber: number;
-  } | undefined;
-  private snapshotBy;
-  private warnedStale;
-  private emitted;
-  constructor(initialValue: T);
-  emit(...args: EmitArgs<T>): void;
-  get events(): Observable<EmitValue<T>>;
-  get value(): T;
-  next(value: T): void;
-}
-interface ReadableCell<T> extends Observable<T> {
-  readonly value: T;
-}
-declare function input<T>(initialValue: T): InputCell<T>;
-declare function input<T>(source: InputCell<T | undefined>, fallback: T): InputCell<T>;
-type EmitArgs<T> = NonNullable<T> extends ((...args: infer A) => void) ? A : never;
-type EmitValue<T> = NonNullable<T> extends ((first: infer V, ...rest: never[]) => void) ? V : void;
-type OutputCell<A extends unknown[]> = InputCell<((...args: A) => void) | undefined>;
-declare function output<A extends unknown[]>(): OutputCell<A>;
-declare const OUTPUT_TARGET: unique symbol;
-interface OutputTarget<V> {
-  readonly [OUTPUT_TARGET]: {
-    next(value: V): void;
-  };
-}
-declare function into<V>(target: {
-  next(value: V): void;
-}): OutputTarget<V>;
-declare function isOutputTarget(value: unknown): value is OutputTarget<unknown>;
-declare class ChannelReplica<View extends object, Commands extends object> {
-  private readonly token;
-  private readonly port;
-  private readonly cells;
-  private readonly waiting;
-  private nextId;
-  private closed;
-  private errorListener;
-  private pending;
-  private scheduleFlush;
-  constructor(token: ChannelToken<View, Commands>, port: ChannelPort);
-  get view(): { readonly [K in keyof View]: InputCell<View[K]>; };
-  readonly send: ChannelSend<Commands>;
-  readonly request: ChannelRequest<Commands>;
-  private readonly viewProxy;
-  private commands;
-  private sendCommand;
-  onError(listener: ((message: string, stack?: string) => void) | null): void;
-  private receive;
-  private answer;
-  private close;
-  private report;
-  deferPatches(scheduleFlush: () => void): void;
-  get hasPendingPatches(): boolean;
-  flush(): void;
-  applyPatches(patches: readonly Patch[]): void;
-  private post;
-  dispose(): void;
-}
-declare class InternalState<T> extends BehaviorSubject<T> {
-  label: string | undefined;
-  constructor(initialValue: T);
-  get value(): T;
-  set value(next: T);
-  next(value: T): void;
-}
-declare function internalState<T>(initialValue: T, label?: string): InternalState<T>;
-declare class BoundsCell extends InternalState<LayoutBox> {
-  readonly modifier: UiModifier<BoundsCell>;
-  private host;
-  private stopListening;
-  private subscribers;
-  constructor();
-  get value(): LayoutBox;
-  set value(next: LayoutBox);
-  next(box: LayoutBox): void;
-  subscribe(observerOrNext?: Partial<Observer<LayoutBox>> | ((value: LayoutBox) => void) | null): Subscription;
-  attachTo(host: UiModifierHost): void;
-  detachFrom(host: UiModifierHost): void;
-  private listen;
-  private refresh;
-}
-declare function bounds(label?: string): BoundsCell;
-declare abstract class Component {
-  onMount?(): void;
-  onUnmount?(): void;
-  abstract render(): UiChild;
-}
-interface ComponentContext {
-  inject<S extends object>(ServiceClass: new () => S): S;
-  channel<V extends object, C extends object>(token: ChannelToken<V, C>): ChannelReplica<V, C>;
-  onMount(hook: () => void): void;
-  onUnmount(hook: () => void): void;
-  effect<T>(source: Observable<T>, run: (value: T) => void): Subscription;
-  bounds(label?: string): BoundsCell;
-  environment<T>(key: UiEnvironmentKey<T>): T;
-}
-type Inputs<P> = { readonly [K in keyof P]-?: InputCell<InputValue<P[K]>>; };
-type InputValue<V> = [Exclude<V, undefined>] extends [Observable<infer T>] ? T | Extract<V, undefined> : V;
-type FunctionComponent<P = {}> = (inputs: Inputs<P>, context: ComponentContext) => UiChild;
-type ClassComponent = new () => Component;
-type ComponentType = ClassComponent | ((inputs: any, context: ComponentContext) => UiChild);
-type IsAny<T> = 0 extends 1 & T ? true : false;
-type CellValue<C> = C extends InputCell<infer T> ? T : never;
-type OptionalCellKeys<I> = { [K in keyof I]: undefined extends CellValue<I[K]> ? K : never; }[keyof I];
-type PropsForCells<I> = [keyof I] extends [never] ? NoProps : { [K in OptionalCellKeys<I>]?: Passable<CellValue<I[K]>>; } & { [K in Exclude<keyof I, OptionalCellKeys<I>>]: Passable<CellValue<I[K]>>; };
-type Passable<T> = NonNullable<T> extends ((first: infer V, ...rest: never[]) => void) ? Reactive<T> | OutputTarget<V> : Reactive<T>;
-type NoProps = {
-  readonly __noProps?: never;
-};
-type InputFields<I> = { [K in keyof I as I[K] extends InputCell<any> ? K : never]: I[K]; };
-type ComponentProps<C> = C extends ClassComponent ? Partial<PropsForCells<InputFields<InstanceType<C>>>> : C extends ((inputs: infer I, ...rest: any[]) => UiChild) ? IsAny<I> extends true ? Record<string, unknown> : unknown extends I ? NoProps : [I] extends [undefined] ? NoProps : PropsForCells<I> : never;
-type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K; }[keyof T];
-type ComponentArgs<C> = RequiredKeys<ComponentProps<C>> extends never ? [inputs?: ComponentProps<C>, key?: string | number] : [inputs: ComponentProps<C>, key?: string | number];
-declare function isClassComponent(component: ComponentType): component is ClassComponent;
-export {
-  applyPatch,
-  applyPatches,
-  bounds,
-  BoundsCell,
-  channel,
-  ChannelClientMessage,
-  ChannelFailure,
-  ChannelHostMessage,
-  ChannelPort,
-  ChannelReplica,
-  ChannelRequest,
-  ChannelSend,
-  ChannelSpec,
-  ChannelToken,
-  ClassComponent,
-  Command,
-  CommandMap,
-  CommandsOf,
-  Component,
-  ComponentArgs,
-  ComponentContext,
-  ComponentProps,
-  ComponentType,
-  defineChannel,
-  diffProjection,
-  EmitArgs,
-  EmitValue,
-  FunctionComponent,
-  input,
-  InputCell,
-  Inputs,
-  InputValue,
-  internalState,
-  InternalState,
-  into,
-  isChannelClientMessage,
-  isChannelHostMessage,
-  isClassComponent,
-  isOutputTarget,
-  output,
-  OutputCell,
-  OutputTarget,
-  Patch,
-  PatchPath,
-  QueriesOf,
-  Query,
-  ReadableCell,
-  viewKeys,
-  ViewOf
-};
-// ==== index.d.ts ====
-import {
-  applyPatch,
-  applyPatches,
-  bounds,
-  BoundsCell,
-  channel,
-  ChannelClientMessage,
-  ChannelFailure,
-  ChannelHostMessage,
-  ChannelPort,
-  ChannelReplica,
-  ChannelRequest,
-  ChannelSend,
-  ChannelSpec,
-  ChannelToken,
-  ClassComponent,
-  Command,
-  CommandMap,
-  CommandsOf,
-  Component,
-  ComponentContext,
-  ComponentProps,
-  ComponentType,
-  defineChannel,
-  diffProjection,
-  EmitArgs,
-  EmitValue,
-  FunctionComponent,
-  input,
-  InputCell,
-  Inputs,
-  InputValue,
-  internalState,
-  InternalState,
-  into,
-  isChannelClientMessage,
-  isChannelHostMessage,
-  isClassComponent,
-  isOutputTarget,
-  output,
-  OutputCell,
-  OutputTarget,
-  Patch,
-  PatchPath,
-  QueriesOf,
-  Query,
-  ReadableCell,
-  viewKeys,
-  ViewOf
-} from "./FunctionComponent.js";
-import {
-  AgentActivityEntry,
-  AgentActivityService,
-  AgentOutcome,
-  APPLICATION_WORKER,
-  ChannelRegistry,
-  channelSchema,
-  ChannelSchema,
-  ChannelSource,
-  ColorScheme,
-  ColorSchemePreference,
-  CommandSchema,
-  ComponentElement,
-  ConfirmWording,
-  describeAgentActivity,
-  describeChannel,
-  FrameworkChild,
-  isComponentElement,
-  isHubMessage,
-  isPortErrorMessage,
-  isPortHandshake,
-  JsonSchema,
-  MediaOptions,
-  MediaService,
-  MessageEndpoint,
-  observeColorScheme,
-  PictureCanvas,
-  portHandle,
-  PortHandshake,
-  PortHost,
-  provide,
-  ProvidedChannel,
-  QueryHandlers,
-  QuerySchema,
-  RenderedFrame,
-  renderFrame,
-  RenderFrameOptions,
-  serve,
-  serveChannels,
-  ServedChannel,
-  servePorts,
-  ServiceRegistry,
-  SettledFrame,
   workerHandle,
-  WorkerHandle
-} from "./app.js";
-import {
-  ActionCause,
-  ActionEntry,
-  AnimatedList,
-  AnimatedListProps,
-  AnimateOptions,
-  AnimationService,
-  AppLogicEndpoint,
-  AudioAction,
-  audioClock,
-  AudioElementLike,
-  AudioMetadata,
-  AudioRequest,
-  AudioSample,
-  AudioService,
-  AudioSink,
-  AudioSinkOptions,
-  AudioSinkOutput,
-  AudioState,
-  AudioStatus,
-  BackgroundJob,
-  BackgroundPriority,
-  BackgroundWorkService,
-  batch,
-  bind,
-  BoundStream,
-  browserCapabilities,
-  browserNativeHost,
-  BrowserNativeHostOptions,
-  buildPath,
-  Catalog,
-  CatalogSource,
-  Channel,
-  ChannelErrorEntry,
-  ChannelRegistration,
-  ChannelRegistryHandle,
-  classifyStorageError,
-  CommandEntry,
-  CompiledMessage,
-  compileMessage,
-  ComponentHost,
-  ComponentHostResolver,
-  computed,
-  ComputedCell,
-  ComputedOptions,
-  ConsoleEntry,
-  controlled,
-  ControlledOptions,
-  ControlledValue,
-  createApp,
-  CreateAppOptions,
-  createChannelRegistry,
-  createComponent,
-  createI18n,
-  createShellHistory,
-  createSyncApp,
-  debounced,
-  Define,
-  defineMessages,
-  definePictures,
-  derive,
-  DeriveOptions,
-  describeStream,
-  DevtoolsEvent,
-  DevtoolsRequest,
-  each,
-  Each,
-  EachKey,
-  EachProps,
-  EditingMirrorTarget,
-  EditingProxy,
-  EditingProxySink,
-  EditingService,
-  EditingState,
-  elementIsland,
-  EmbeddedScreen,
-  EmbeddedScreenKey,
-  embeddedScreenName,
-  EmbeddedScreenProps,
-  EmbeddedScreenScope,
-  Equality,
-  ErrorBoundary,
-  ErrorBoundaryFailure,
-  ErrorBoundaryProps,
-  fallbackChain,
-  FanCell,
-  FanKey,
-  fanOut,
-  FanOut,
-  FanOutOptions,
-  FindService,
-  FindSource,
-  findUnplainPath,
-  FocusService,
-  FontFaceDeclaration,
-  FontFaceLike,
-  FontFamilyDeclaration,
-  FontFamilyStatus,
-  FontHost,
-  FontService,
-  formatAge,
-  formatMessage,
-  formatNodePath,
-  formatNodeReport,
-  formatSourceLocation,
-  formatStream,
-  formatUrl,
-  FrameEntry,
-  FrameMetrics,
-  FramePhaseTimings,
-  FrameService,
-  GessoApp,
-  GessoAppBuilder,
-  GessoAppOptions,
-  GessoRuntime,
-  GessoRuntimeOptions,
-  I18n,
-  i18nFrom,
-  I18nKey,
-  I18nOptions,
-  IndexedDbStorage,
-  IndexedDbStorageOptions,
-  Inject,
-  Input,
-  InspectionHost,
-  InspectionService,
-  isFocusBound,
-  island,
-  Island,
-  IslandContext,
-  islandController,
-  IslandController,
-  IslandFactory,
-  IslandHandle,
-  IslandInstance,
-  IslandMount,
-  IslandPlacement,
-  IslandProps,
-  IslandRect,
-  IslandRegistration,
-  IslandService,
-  IslandShellMessage,
-  IslandSpec,
-  IslandStandIn,
-  IslandToken,
-  IslandUpdate,
-  IslandUpdateInfo,
-  KeepInPlaceOptions,
-  liveInput,
-  MARK_PREFIX,
-  markInstant,
-  markNow,
-  measureSpan,
-  MediaSessionLike,
-  MemoryStorage,
-  MessageFormatError,
-  MessageInput,
-  MessageInputs,
-  MessageRef,
-  MessageValue,
-  MessageValues,
-  motionReports,
-  mutate,
-  MutateOptions,
-  Mutation,
-  NativeCapabilities,
-  NativeEvent,
-  NativeFile,
-  NativeFileFilter,
-  NativeHost,
-  nativeInputIsland,
-  NativeInputIsland,
-  NativeInputIslandEvent,
-  NativeInputIslandProps,
-  NativeMenuItem,
-  NativeMenuRole,
-  NativeNotification,
-  NativeRequest,
-  nativeResult,
-  NativeResult,
-  NativeService,
-  nativeUnsupported,
-  NO_NATIVE_CAPABILITIES,
-  NodePathTarget,
-  observeMediaQuery,
-  observeReducedMotion,
-  OpfsDirectory,
-  OpfsFileHandle,
-  OpfsStorage,
-  OpfsStorageOptions,
-  OpfsWritable,
-  OutletProps,
-  Output,
-  OverlayEntry,
-  OverlayLayer,
-  OverlayPlacement,
-  OverlayRect,
-  OverlayScope,
-  OverlayScopeKey,
-  OverlayScopeProps,
-  OverlayService,
-  parseUrl,
-  PatchEntry,
-  performanceMarksEnabled,
-  performShellStorage,
-  persisted,
-  PersistedOptions,
-  PersistedState,
-  pick,
-  pickKeys,
-  PICTURE_MEMORY_BUDGET,
-  PictureChannel,
-  PictureInputs,
-  PictureRegistry,
-  PictureRequest,
-  pictureRoot,
-  PictureService,
-  PictureTicket,
-  PictureWorkerScope,
-  Presence,
-  PresenceProps,
-  printPropValue,
-  provideI18n,
-  provideIsland,
-  ReadSource,
-  registerUndoShortcuts,
-  rememberedDirectory,
-  RendererChoice,
-  renderRoot,
-  RenderWorkerApp,
-  RenderWorkerError,
-  requirePlainData,
-  resource,
-  Resource,
-  ResourceOptions,
-  ResourceState,
-  ResourceStatus,
-  route,
-  RouteAnswer,
-  RouteContext,
-  RouteDefinition,
-  RouteGuard,
-  RouteMatch,
-  RouteOptions,
-  RouteParams,
-  RouterHistorySink,
-  RouterOutlet,
-  RouterRoutes,
-  RouterService,
-  RouteState,
-  RouteTarget,
-  RuntimeErrorSource,
-  RuntimeInput,
-  RuntimeToShellMessage,
-  ScrollService,
-  select,
-  SelectOptions,
-  SemanticsMirror,
-  SemanticsMirrorSink,
-  servePictures,
-  setPerformanceMarks,
-  sharedValue,
-  SharedValues,
-  SharedValuesKey,
-  ShellFile,
-  ShellFileRequest,
-  ShellFileResult,
-  ShellFileType,
-  ShellHistory,
-  ShellHistoryMode,
-  ShellHistoryOptions,
-  ShellLocalStore,
-  ShellRecentFile,
-  ShellRequest,
-  ShellService,
-  ShellStorage,
-  shellStorageDenied,
-  ShellStorageOp,
-  ShellStorageOptions,
-  ShellStorageResult,
-  ShellToRuntimeMessage,
-  show,
-  Show,
-  ShowProps,
-  SpringOptions,
-  StartingInputs,
-  StartingInputsByName,
-  StartingInputsKey,
-  StartingInputsProps,
-  StartingInputsRecord,
-  StorageAdapter,
-  storageErrorMessage,
-  StorageOutcome,
-  StorageRead,
-  storageReadFailure,
-  storageReadValue,
-  structurallyEqual,
-  SurfaceAxis,
-  SurfaceBounds,
-  SurfaceCamera,
-  SurfaceCameraMessage,
-  SurfaceCommand,
-  SurfaceCover,
-  SurfaceDots,
-  SurfaceGestures,
-  SurfaceOptions,
-  SurfaceRegistry,
-  SurfaceResetMessage,
-  SurfaceRuntimeUpdate,
-  SurfaceShellUpdate,
-  SurfacesUnavailableMessage,
-  surfaceView,
-  SurfaceView,
-  SyncErrorListener,
-  TextService,
-  themeTokenCell,
-  ThemeTokenCell,
-  throttled,
-  to,
-  Translations,
-  treeText,
-  UI_FRAME_PHASES,
-  UI_ROLES,
-  UI_SEMANTIC_STATES,
-  UiDuration,
-  UiEasingChoice,
-  UiEnvironmentReport,
-  UiFramePhase,
-  UiInteractionReport,
-  UiMotionChannels,
-  UiMotionKeyframeReport,
-  UiMotionReport,
-  UiNodeCapture,
-  UiNodeReport,
-  UiOwnerInput,
-  UiOwnerReport,
-  UiPropOrigin,
-  UiPropReport,
-  UiRole,
-  UiSemanticsMap,
-  UiSemanticsPatch,
-  UiSemanticsRecord,
-  UiSemanticsReport,
-  UiSemanticState,
-  UiStreamReport,
-  UiTextLine,
-  UiTreeNode,
-  UiTreeSnapshot,
-  undoable,
-  UndoableOptions,
-  UndoShortcutOptions,
-  UndoStack,
-  UndoStackOptions,
-  UndoTransaction,
-  WEB_DEEP_LINK_PARAM,
-  WebMcpChoice,
-  WorkerApp,
-  WorkerAppOptions,
+  WorkerHandle,
   writeClipboard,
   writeClipboardImage
-} from "./createApp.js";
-import {
-  createElement
-} from "./jsx-runtime.js";
-export {
-  AgentActivityService,
-  AnimatedList,
-  AnimationService,
-  APPLICATION_WORKER,
-  applyPatch,
-  applyPatches,
-  audioClock,
-  AudioService,
-  AudioSink,
-  BackgroundPriority,
-  BackgroundWorkService,
-  batch,
-  bind,
-  bounds,
-  BoundsCell,
-  browserCapabilities,
-  browserNativeHost,
-  buildPath,
-  channel,
-  Channel,
-  ChannelRegistry,
-  ChannelReplica,
-  channelSchema,
-  classifyStorageError,
-  compileMessage,
-  Component,
-  ComponentHost,
-  ComponentHostResolver,
-  computed,
-  ComputedCell,
-  controlled,
-  createApp,
-  createChannelRegistry,
-  createComponent,
-  createElement,
-  createI18n,
-  createShellHistory,
-  createSyncApp,
-  debounced,
-  Define,
-  defineChannel,
-  defineMessages,
-  definePictures,
-  derive,
-  describeAgentActivity,
-  describeChannel,
-  describeStream,
-  diffProjection,
-  each,
-  Each,
-  EditingProxy,
-  EditingService,
-  elementIsland,
-  EmbeddedScreen,
-  EmbeddedScreenKey,
-  embeddedScreenName,
-  ErrorBoundary,
-  fallbackChain,
-  FanCell,
-  fanOut,
-  FanOut,
-  FindService,
-  findUnplainPath,
-  FocusService,
-  FontService,
-  formatAge,
-  formatMessage,
-  formatNodePath,
-  formatNodeReport,
-  formatSourceLocation,
-  formatStream,
-  formatUrl,
-  FrameService,
-  GessoApp,
-  GessoAppBuilder,
-  GessoRuntime,
-  I18n,
-  i18nFrom,
-  I18nKey,
-  IndexedDbStorage,
-  Inject,
-  input,
-  Input,
-  InputCell,
-  InspectionService,
-  internalState,
-  InternalState,
-  into,
-  isChannelClientMessage,
-  isChannelHostMessage,
-  isClassComponent,
-  isComponentElement,
-  isFocusBound,
-  isHubMessage,
-  island,
-  Island,
-  islandController,
-  IslandController,
-  IslandService,
-  isOutputTarget,
-  isPortErrorMessage,
-  isPortHandshake,
-  liveInput,
-  MARK_PREFIX,
-  markInstant,
-  markNow,
-  measureSpan,
-  MediaService,
-  MemoryStorage,
-  MessageFormatError,
-  motionReports,
-  mutate,
-  nativeInputIsland,
-  NativeInputIsland,
-  nativeResult,
-  NativeService,
-  nativeUnsupported,
-  NO_NATIVE_CAPABILITIES,
-  observeColorScheme,
-  observeMediaQuery,
-  observeReducedMotion,
-  OpfsStorage,
-  output,
-  Output,
-  OverlayLayer,
-  OverlayScope,
-  OverlayScopeKey,
-  OverlayService,
-  parseUrl,
-  performanceMarksEnabled,
-  performShellStorage,
-  persisted,
-  PersistedState,
-  pick,
-  pickKeys,
-  PICTURE_MEMORY_BUDGET,
-  PictureChannel,
-  pictureRoot,
-  PictureService,
-  portHandle,
-  Presence,
-  printPropValue,
-  provide,
-  ProvidedChannel,
-  provideI18n,
-  provideIsland,
-  registerUndoShortcuts,
-  rememberedDirectory,
-  renderFrame,
-  renderRoot,
-  RenderWorkerApp,
-  requirePlainData,
-  resource,
-  Resource,
-  route,
-  RouterOutlet,
-  RouterService,
-  RouteState,
-  ScrollService,
-  select,
-  SemanticsMirror,
-  serve,
-  serveChannels,
-  servePictures,
-  servePorts,
-  ServiceRegistry,
-  setPerformanceMarks,
-  sharedValue,
-  SharedValues,
-  SharedValuesKey,
-  ShellService,
-  ShellStorage,
-  shellStorageDenied,
-  show,
-  Show,
-  StartingInputs,
-  StartingInputsKey,
-  storageErrorMessage,
-  storageReadFailure,
-  storageReadValue,
-  structurallyEqual,
-  surfaceView,
-  SurfaceView,
-  TextService,
-  themeTokenCell,
-  ThemeTokenCell,
-  throttled,
-  to,
-  treeText,
-  type ActionCause,
-  type ActionEntry,
-  type AgentActivityEntry,
-  type AgentOutcome,
-  type AnimatedListProps,
-  type AnimateOptions,
-  type AppLogicEndpoint,
-  type AudioAction,
-  type AudioElementLike,
-  type AudioMetadata,
-  type AudioRequest,
-  type AudioSample,
-  type AudioSinkOptions,
-  type AudioSinkOutput,
-  type AudioState,
-  type AudioStatus,
-  type BackgroundJob,
-  type BoundStream,
-  type BrowserNativeHostOptions,
-  type Catalog,
-  type CatalogSource,
-  type ChannelClientMessage,
-  type ChannelErrorEntry,
-  type ChannelFailure,
-  type ChannelHostMessage,
-  type ChannelPort,
-  type ChannelRegistration,
-  type ChannelRegistryHandle,
-  type ChannelRequest,
-  type ChannelSchema,
-  type ChannelSend,
-  type ChannelSource,
-  type ChannelSpec,
-  type ChannelToken,
-  type ClassComponent,
-  type ColorScheme,
-  type ColorSchemePreference,
-  type Command,
-  type CommandEntry,
-  type CommandMap,
-  type CommandSchema,
-  type CommandsOf,
-  type CompiledMessage,
-  type ComponentContext,
-  type ComponentElement,
-  type ComponentProps,
-  type ComponentType,
-  type ComputedOptions,
-  type ConfirmWording,
-  type ConsoleEntry,
-  type ControlledOptions,
-  type ControlledValue,
-  type CreateAppOptions,
-  type DeriveOptions,
-  type DevtoolsEvent,
-  type DevtoolsRequest,
-  type EachKey,
-  type EachProps,
-  type EditingMirrorTarget,
-  type EditingProxySink,
-  type EditingState,
-  type EmbeddedScreenProps,
-  type EmbeddedScreenScope,
-  type EmitArgs,
-  type EmitValue,
-  type Equality,
-  type ErrorBoundaryFailure,
-  type ErrorBoundaryProps,
-  type FanKey,
-  type FanOutOptions,
-  type FindSource,
-  type FontFaceDeclaration,
-  type FontFaceLike,
-  type FontFamilyDeclaration,
-  type FontFamilyStatus,
-  type FontHost,
-  type FrameEntry,
-  type FrameMetrics,
-  type FramePhaseTimings,
-  type FrameworkChild,
-  type FunctionComponent,
-  type GessoAppOptions,
-  type GessoRuntimeOptions,
-  type I18nOptions,
-  type IndexedDbStorageOptions,
-  type Inputs,
-  type InputValue,
-  type InspectionHost,
-  type IslandContext,
-  type IslandFactory,
-  type IslandHandle,
-  type IslandInstance,
-  type IslandMount,
-  type IslandPlacement,
-  type IslandProps,
-  type IslandRect,
-  type IslandRegistration,
-  type IslandShellMessage,
-  type IslandSpec,
-  type IslandStandIn,
-  type IslandToken,
-  type IslandUpdate,
-  type IslandUpdateInfo,
-  type JsonSchema,
-  type KeepInPlaceOptions,
-  type MediaOptions,
-  type MediaSessionLike,
-  type MessageEndpoint,
-  type MessageInput,
-  type MessageInputs,
-  type MessageRef,
-  type MessageValue,
-  type MessageValues,
-  type MutateOptions,
-  type Mutation,
-  type NativeCapabilities,
-  type NativeEvent,
-  type NativeFile,
-  type NativeFileFilter,
-  type NativeHost,
-  type NativeInputIslandEvent,
-  type NativeInputIslandProps,
-  type NativeMenuItem,
-  type NativeMenuRole,
-  type NativeNotification,
-  type NativeRequest,
-  type NativeResult,
-  type NodePathTarget,
-  type OpfsDirectory,
-  type OpfsFileHandle,
-  type OpfsStorageOptions,
-  type OpfsWritable,
-  type OutletProps,
-  type OutputCell,
-  type OutputTarget,
-  type OverlayEntry,
-  type OverlayPlacement,
-  type OverlayRect,
-  type OverlayScopeProps,
-  type Patch,
-  type PatchEntry,
-  type PatchPath,
-  type PersistedOptions,
-  type PictureCanvas,
-  type PictureInputs,
-  type PictureRegistry,
-  type PictureRequest,
-  type PictureTicket,
-  type PictureWorkerScope,
-  type PortHandshake,
-  type PortHost,
-  type PresenceProps,
-  type QueriesOf,
-  type Query,
-  type QueryHandlers,
-  type QuerySchema,
-  type ReadableCell,
-  type ReadSource,
-  type RenderedFrame,
-  type RendererChoice,
-  type RenderFrameOptions,
-  type RenderWorkerError,
-  type ResourceOptions,
-  type ResourceState,
-  type ResourceStatus,
-  type RouteAnswer,
-  type RouteContext,
-  type RouteDefinition,
-  type RouteGuard,
-  type RouteMatch,
-  type RouteOptions,
-  type RouteParams,
-  type RouterHistorySink,
-  type RouterRoutes,
-  type RouteTarget,
-  type RuntimeErrorSource,
-  type RuntimeInput,
-  type RuntimeToShellMessage,
-  type SelectOptions,
-  type SemanticsMirrorSink,
-  type ServedChannel,
-  type SettledFrame,
-  type ShellFile,
-  type ShellFileRequest,
-  type ShellFileResult,
-  type ShellFileType,
-  type ShellHistory,
-  type ShellHistoryMode,
-  type ShellHistoryOptions,
-  type ShellLocalStore,
-  type ShellRecentFile,
-  type ShellRequest,
-  type ShellStorageOp,
-  type ShellStorageOptions,
-  type ShellStorageResult,
-  type ShellToRuntimeMessage,
-  type ShowProps,
-  type SpringOptions,
-  type StartingInputsByName,
-  type StartingInputsProps,
-  type StartingInputsRecord,
-  type StorageAdapter,
-  type StorageOutcome,
-  type StorageRead,
-  type SurfaceAxis,
-  type SurfaceBounds,
-  type SurfaceCamera,
-  type SurfaceCameraMessage,
-  type SurfaceCommand,
-  type SurfaceCover,
-  type SurfaceDots,
-  type SurfaceGestures,
-  type SurfaceOptions,
-  type SurfaceRegistry,
-  type SurfaceResetMessage,
-  type SurfaceRuntimeUpdate,
-  type SurfaceShellUpdate,
-  type SurfacesUnavailableMessage,
-  type SyncErrorListener,
-  type Translations,
-  type UiDuration,
-  type UiEasingChoice,
-  type UiEnvironmentReport,
-  type UiFramePhase,
-  type UiInteractionReport,
-  type UiMotionChannels,
-  type UiMotionKeyframeReport,
-  type UiMotionReport,
-  type UiNodeCapture,
-  type UiNodeReport,
-  type UiOwnerInput,
-  type UiOwnerReport,
-  type UiPropOrigin,
-  type UiPropReport,
-  type UiRole,
-  type UiSemanticsMap,
-  type UiSemanticsPatch,
-  type UiSemanticsRecord,
-  type UiSemanticsReport,
-  type UiSemanticState,
-  type UiStreamReport,
-  type UiTextLine,
-  type UiTreeNode,
-  type UiTreeSnapshot,
-  type UndoableOptions,
-  type UndoShortcutOptions,
-  type UndoStackOptions,
-  type UndoTransaction,
-  type ViewOf,
-  type WebMcpChoice,
-  type WorkerAppOptions,
-  type WorkerHandle,
-  UI_FRAME_PHASES,
-  UI_ROLES,
-  UI_SEMANTIC_STATES,
-  undoable,
-  UndoStack,
-  viewKeys,
-  WEB_DEEP_LINK_PARAM,
-  WorkerApp,
-  workerHandle,
-  writeClipboard,
-  writeClipboardImage
-};
-// ==== jsx-runtime.d.ts ====
-import {
-  ClassComponent,
-  ComponentProps,
-  ComponentType,
-  InputCell
-} from "./FunctionComponent.js";
-import {
-  Observable
-} from "rxjs";
-import {
-  BoxProps,
-  ButtonProps,
-  ColumnProps,
-  ComponentLikeElement,
-  EditableTextProps,
-  GridProps,
-  PaintElementProps,
-  RowProps,
-  ScrollViewProps,
-  StackProps,
-  TextProps,
-  UiChild,
-  UiElement,
-  UiNodeType,
-  UiSourceLocation
-} from "gesso-core";
-type JsxChild = UiChild | string | number | boolean | null | undefined;
-type JsxChildren = JsxChild | readonly JsxChildren[];
-type WithChildren<P, C = JsxChildren> = P & {
-  children?: C;
-};
-type TextChildren = string | number | Observable<string | number>;
-declare const INTRINSIC_TYPES: {
-  readonly text: UiNodeType.Text;
-  readonly editabletext: UiNodeType.EditableText;
-  readonly button: UiNodeType.Button;
-  readonly box: UiNodeType.Box;
-  readonly stack: UiNodeType.Box;
-  readonly row: UiNodeType.Row;
-  readonly column: UiNodeType.Column;
-  readonly scrollview: UiNodeType.ScrollView;
-  readonly grid: UiNodeType.Grid;
-  readonly paint: UiNodeType.Paint;
-};
-type IntrinsicTag = keyof typeof INTRINSIC_TYPES;
-declare namespace JSX {
-  type Element = UiElement | ComponentLikeElement;
-  type ElementType = IntrinsicTag | ComponentType;
-  interface ElementClass {
-    render(): UiChild;
-  }
-  interface IntrinsicAttributes {
-    key?: string | number;
-  }
-  interface ElementChildrenAttribute {
-    children: {};
-  }
-  interface IntrinsicElements {
-    text: WithChildren<TextProps, TextChildren>;
-    editabletext: EditableTextProps & {
-      children?: never;
-    };
-    button: WithChildren<ButtonProps, JsxChildren | TextChildren>;
-    box: WithChildren<BoxProps>;
-    stack: WithChildren<StackProps>;
-    row: WithChildren<RowProps>;
-    column: WithChildren<ColumnProps>;
-    scrollview: WithChildren<ScrollViewProps>;
-    grid: WithChildren<GridProps>;
-    paint: WithChildren<PaintElementProps>;
-  }
-  type LibraryManagedAttributes<C, P> = C extends ClassComponent ? ComponentProps<C> : C extends ((props: infer I, ...rest: any[]) => UiChild) ? unknown extends I ? ComponentProps<C> : I extends Record<string, InputCell<any>> ? ComponentProps<C> : P : P;
-}
-type JsxProps = Record<string, unknown> & {
-  children?: JsxChildren;
-};
-declare function jsx(type: JSX.ElementType, props: JsxProps | null, key?: string | number): JSX.Element;
-declare const jsxs: typeof jsx;
-declare function jsxDEV(type: JSX.ElementType, props: JsxProps | null, key?: string | number, _isStaticChildren?: boolean, source?: UiSourceLocation): JSX.Element;
-declare function createElement(type: JSX.ElementType, props: (JsxProps & {
-  key?: string | number;
-  __source?: UiSourceLocation;
-  __self?: unknown;
-}) | null, ...children: JsxChildren[]): JSX.Element;
-declare function Fragment(_props: {
-  children?: JsxChildren;
-}): never;
-export {
-  createElement,
-  Fragment,
-  IntrinsicTag,
-  jsx,
-  JSX,
-  JsxChild,
-  JsxChildren,
-  jsxDEV,
-  jsxs
-};
-// ==== jsx/jsx-dev-runtime.d.ts ====
-import {
-  Fragment,
-  jsx,
-  JSX,
-  jsxDEV$1,
-  jsxs
-} from "../jsx-runtime.js";
-import {
-  UiSourceLocation
-} from "gesso-core";
-declare function jsxDEV(type: JSX.ElementType, props: Parameters<typeof jsxDEV$1>[1], key?: string | number, isStaticChildren?: boolean, source?: UiSourceLocation): JSX.Element;
-export {
-  Fragment,
-  jsx,
-  jsxDEV,
-  jsxs,
-  type JSX
-};
-// ==== jsx/jsx-runtime.d.ts ====
-import {
-  Component,
-  ComponentContext
-} from "../FunctionComponent.js";
-import {
-  createElement,
-  Fragment,
-  IntrinsicTag,
-  jsx,
-  JSX,
-  JsxChild,
-  JsxChildren,
-  jsxDEV,
-  jsxs
-} from "../jsx-runtime.js";
-export {
-  createElement,
-  Fragment,
-  IntrinsicTag,
-  jsx,
-  JSX,
-  JsxChild,
-  JsxChildren,
-  jsxDEV,
-  jsxs,
-  type Component,
-  type ComponentContext
-};
-// ==== remote/index.d.ts ====
-import {
-  ColorSchemePreference,
-  ServedChannel
-} from "../app.js";
-import {
-  AppLogicEndpoint,
-  NativeEvent,
-  NativeHost,
-  NativeRequest,
-  NativeResult
-} from "../createApp.js";
-declare const DEFAULT_CHUNK_BYTES = 1048576;
-type GessoFrame = {
-  readonly kind: 'open';
-  readonly stream: number;
-  readonly name: string;
-} | {
-  readonly kind: 'data';
-  readonly stream: number;
-  readonly body: string;
-  readonly part?: number;
-  readonly parts?: number;
-} | {
-  readonly kind: 'close';
-  readonly stream: number;
-} |
-{
-  readonly kind: 'control';
-  readonly name: string;
-  readonly body: string;
-};
-declare const NATIVE_STREAM = "gesso:native";
-type NativeStreamMessage = {
-  readonly id: number;
-  readonly request: NativeRequest;
-} | {
-  readonly id: number;
-  readonly result: NativeResult;
-} | {
-  readonly event: NativeEvent;
-};
-declare function isGessoFrame(value: unknown): value is GessoFrame;
-declare function frameData(stream: number, value: unknown, chunkBytes?: number): GessoFrame[];
-declare class FrameAssembler {
-  private readonly partial;
-  take(frame: GessoFrame & {
-    kind: 'data';
-  }): unknown;
-  forget(stream: number): void;
-}
-interface RemoteBridgeOptions {
-  send: (frame: GessoFrame) => void;
-  chunkBytes?: number;
-  onColorScheme?: (scheme: 'light' | 'dark') => void;
-}
-interface RemoteBridge {
-  readonly endpoint: AppLogicEndpoint;
-  receive(frame: GessoFrame): void;
-  openUrl(url: string): void;
-  openRoute(url: string): void;
-  readonly native: NativeHost;
-  dispose(): void;
-}
-declare function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge;
-interface RemoteChannelHostOptions {
-  send: (frame: GessoFrame) => void;
-  chunkBytes?: number;
-  onOpenUrl?: (url: string) => void;
-  onOpenRoute?: (url: string) => void;
-  onColorSchemePreference?: (preference: ColorSchemePreference) => void;
-  onNative?: (request: NativeRequest) => Promise<NativeResult>;
-  onNativeReady?: () => void;
-}
-interface RemoteChannelHost {
-  receive(frame: GessoFrame): void;
-  setColorScheme(scheme: 'light' | 'dark'): void;
-  sendNativeEvent(event: NativeEvent): boolean;
-  dispose(): void;
-}
-declare function serveRemoteChannels(channels: readonly ServedChannel[], options: RemoteChannelHostOptions): RemoteChannelHost;
-export {
-  createRemoteBridge,
-  DEFAULT_CHUNK_BYTES,
-  FrameAssembler,
-  frameData,
-  isGessoFrame,
-  NATIVE_STREAM,
-  serveRemoteChannels,
-  type GessoFrame,
-  type NativeStreamMessage,
-  type RemoteBridge,
-  type RemoteBridgeOptions,
-  type RemoteChannelHost,
-  type RemoteChannelHostOptions
 };
 // ==== worker/index.d.ts ====
 import {
@@ -6691,24 +6661,11 @@ import {
   ReadableCell,
   viewKeys,
   ViewOf
-} from "../FunctionComponent.js";
+} from "../jsx-runtime.js";
 import {
   APPLICATION_WORKER,
-  ChannelSource,
-  isPortErrorMessage,
-  isPortHandshake,
-  MessageEndpoint,
-  portHandle,
-  PortHost,
-  provide,
-  ProvidedChannel,
-  serve,
-  serveChannels,
-  ServedChannel,
-  servePorts
-} from "../app.js";
-import {
   Catalog,
+  ChannelSource,
   classifyStorageError,
   CompiledMessage,
   compileMessage,
@@ -6725,7 +6682,10 @@ import {
   formatMessage,
   IndexedDbStorage,
   IndexedDbStorageOptions,
+  isPortErrorMessage,
+  isPortHandshake,
   MemoryStorage,
+  MessageEndpoint,
   MessageFormatError,
   MessageRef,
   MessageValue,
@@ -6743,6 +6703,10 @@ import {
   PersistedState,
   pick,
   pickKeys,
+  portHandle,
+  PortHost,
+  provide,
+  ProvidedChannel,
   ReadSource,
   requirePlainData,
   resource,
@@ -6752,6 +6716,10 @@ import {
   ResourceStatus,
   select,
   SelectOptions,
+  serve,
+  serveChannels,
+  ServedChannel,
+  servePorts,
   StorageAdapter,
   storageErrorMessage,
   StorageOutcome,
@@ -6766,7 +6734,7 @@ import {
   UndoStack,
   UndoStackOptions,
   UndoTransaction
-} from "../createApp.js";
+} from "../ui.js";
 import {
   BehaviorSubject
 } from "rxjs";

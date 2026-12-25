@@ -33,8 +33,8 @@ function recorder() {
 
 describe('PreciseContext', () => {
   it('hands a blend mode on, so a painter replayed straight onto the frame blends as its bitmap does', () => {
-    const inner = { globalCompositeOperation: 'source-over', getTransform: undefined } as unknown as Canvas2DContext;
-    const precise = new PreciseContext(inner);
+    const inner = { globalCompositeOperation: 'source-over' };
+    const precise = new PreciseContext(inner as unknown as Canvas2DContext);
     precise.globalCompositeOperation = 'multiply';
     expect(inner.globalCompositeOperation).toBe('multiply');
     expect(precise.globalCompositeOperation).toBe('multiply');
