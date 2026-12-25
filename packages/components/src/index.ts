@@ -277,3 +277,15 @@ export {
   type ChartYAxis
 } from './Chart';
 export { describeChart, type ChartSay } from './chart/describe';
+export {
+  CodeEditor,
+  type CodeCommand,
+  type CodeEditorHandle,
+  type CodeEditorProps,
+  type CodePosition,
+  type CodeSelectionChange
+} from './code/CodeEditor';
+export type { CodeChange } from './code/document';
+export type { CodeSelection } from './code/selection';
+export { CODE_TOKEN_KINDS, json, typescript, type CodeLanguage, type CodeTokenKind } from './code/language';
+export { codeTokens, type CodeTokens } from './code/theme';

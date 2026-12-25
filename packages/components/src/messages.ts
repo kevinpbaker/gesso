@@ -58,6 +58,9 @@ export const componentMessages = defineMessages({
   'gesso.chart.showTable': 'Show as table',
   'gesso.chart.showChart': 'Show as chart',
 
+  'gesso.codeEditor.label': 'Code',
+  'gesso.codeEditor.keys': 'Press Escape, then Tab, to leave',
+
   'gesso.combobox.noMatches': 'No matches',
   'gesso.combobox.remove': 'Remove {item}',
 
