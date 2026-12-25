@@ -253,18 +253,17 @@ export const workerConditions: readonly string[] = ['worker', 'es2015', ...defau
  * Ordered so that a name that says what the file is beats the generic
  * one: an application with both `RenderWorker.ts` and `worker.ts` means
  * the first, and the scaffold, which has only `worker.ts`, still
- * resolves.
+ * resolves. Each is tried as `.ts` and then as `.tsx`, because a worker
+ * that names its root in JSX is the same file with a different ending.
  */
-const RENDER_WORKER_NAMES = [
-  './RenderWorker.ts',
-  './RenderWorker.tsx',
-  './render.worker.ts',
-  './app.render.worker.ts',
-  './worker.ts'
-];
+const RENDER_WORKER_NAMES = bothEndings('./RenderWorker', './render.worker', './app.render.worker', './worker');
 
 /** Where an application worker entry is looked for, beside the shell. */
-const APP_WORKER_NAMES = ['./AppWorker.ts', './AppWorker.tsx', './app.worker.ts', './app.logic.worker.ts'];
+const APP_WORKER_NAMES = bothEndings('./AppWorker', './app.worker', './app.logic.worker');
+
+function bothEndings(...stems: readonly string[]): readonly string[] {
+  return stems.flatMap(stem => [`${stem}.ts`, `${stem}.tsx`]);
+}
 
 /** Modules the plugin will read: the application's own source, not its dependencies. */
 const SOURCE = /\.(?:[cm]?[jt]sx?)(?:$|\?)/;
