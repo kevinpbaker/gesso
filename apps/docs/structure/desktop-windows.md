@@ -177,8 +177,8 @@ Each message is `JSON.stringify`, then AES through WebCrypto, then a WebSocket.
 
 ## Limits
 
-- **Windows has not run Gesso at all.** [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) lists what each engine has run.
-- **No gate opens a window.** The specs cover the wire format and the bridge end to end, including a message split and joined, but every automated check drives headless Chrome.
+- **On Windows only the scaffold has run, in CI.** [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) lists what each engine has run.
+- **The gate that opens a window opens the scaffold.** [`pnpm check:desktop`](/structure/gesso-on-electrobun#checking-the-template) runs it on macOS, Windows and Linux. The rest of the transport, such as a message split and joined, is covered by specs and not in a window.
 - **`undefined` does not cross.** The transport is JSON, which drops it. Publish `null` instead.
 - **The main process has no console forwarding.** Render-worker errors reach `onError` as on the web; what the main process logs stays in its own output.
 

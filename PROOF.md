@@ -52,7 +52,7 @@ These jobs exist in the workflow with `if: false`. Their scripts run locally, an
 ## Not claimed
 
 - **No screen reader has been run against any of this.** `pnpm check:a11y` proves the information reaches Chrome's accessibility tree and that presses and focus come back, and `pnpm check:a11y:webkitgtk` that it reaches AT-SPI from WebKitGTK, which is the strongest evidence a Linux machine can produce. VoiceOver, NVDA, Narrator and Orca remain unrun; [the test plan](docs/screen-reader-test-plan.md) is the session that would change that.
-- **The Windows desktop build has not been run.** It compiles.
+- **No person has used a desktop build on Windows.** CI opens the desktop template there on every push (`pnpm check:desktop`): the window paints in WebView2, a press reaches the main process, a second window opens and both follow a change of appearance. The presses come from inside the page, so a real pointer, keyboard and resize are untried, and so is Windows on ARM.
 - **iOS Safari is checked by hand only.** WebDriver finds no session host in the iOS 27 simulator; [CONTRIBUTING.md](CONTRIBUTING.md) says how to check it.
 - **The worker figures are Chrome's.** No other browser, and neither desktop webview, has run the frame-gap measurements.
 

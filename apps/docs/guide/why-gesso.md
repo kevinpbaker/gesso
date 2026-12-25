@@ -65,7 +65,7 @@ A sign-in or a payment step inside an application is fine: its fields can be [DO
 
 ## Before you build on it
 
-Chrome has the most evidence: the layout, text and screenshot checks above run in it. Firefox and Safari are checked by hand with `pnpm check:browsers`. No one has run a screen reader against a Gesso app yet. On the desktop, apps run on macOS (WKWebView) and Linux (WebKitGTK), and Windows (WebView2) has not been run; [Gesso on Electrobun](/structure/gesso-on-electrobun) has the details.
+Chrome has the most evidence: the layout, text and screenshot checks above run in it. Firefox and Safari are checked by hand with `pnpm check:browsers`. No one has run a screen reader against a Gesso app yet. On the desktop, apps run on macOS (WKWebView) and Linux (WebKitGTK), and on Windows (WebView2) only the project template has run, in CI; [Gesso on Electrobun](/structure/gesso-on-electrobun) has the details.
 
 ## Next
 

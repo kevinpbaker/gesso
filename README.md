@@ -156,12 +156,12 @@ With `gesso()` from `gesso-vite-plugin` in your Vite config, the plugin finds `w
 pnpm create gesso-app my-app --template electrobun    # the same app, as a native desktop app
 ```
 
-| Target      | How                                                                                           | Status                        |
-| ----------- | --------------------------------------------------------------------------------------------- | ----------------------------- |
-| **Web**     | `vite build` writes static files. Any host serves them: Vercel, Cloudflare, Netlify, a bucket | Shipping: the four apps above |
-| **macOS**   | [Electrobun](https://electrobun.dev), in the system's own WKWebView                           | Runs                          |
-| **Linux**   | Electrobun, in WebKitGTK                                                                      | Runs                          |
-| **Windows** | Electrobun, in WebView2                                                                       | Builds; not yet run           |
+| Target      | How                                                                                           | Status                                |
+| ----------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| **Web**     | `vite build` writes static files. Any host serves them: Vercel, Cloudflare, Netlify, a bucket | Shipping: the four apps above         |
+| **macOS**   | [Electrobun](https://electrobun.dev), in the system's own WKWebView                           | Runs                                  |
+| **Linux**   | Electrobun, in WebKitGTK                                                                      | Runs                                  |
+| **Windows** | Electrobun, in WebView2                                                                       | Opens in CI; not yet used by a person |
 
 A desktop app is the same components and the same channels. Its state lives in the main process, so every window shows the same state, and the window is the platform's own webview, not a bundled Chromium. [Gesso on Electrobun](apps/docs/structure/gesso-on-electrobun.md) goes from nothing to a native window.
 
