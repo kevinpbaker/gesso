@@ -350,8 +350,9 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
     } else if (playedAt > PUSH_MS + 400) {
       console.log(`  ${stage} push ${push}: the page came to rest ${Math.round(playedAt)} ms after the click, late`);
     }
-    // The worker free again, the screens put back and drawn by it, and past any rest.
-    await at(busy + STALL_MS + 900);
+    // The worker free again, the screens put back and drawn by it, and past any rest. The stall starts once the
+    // landing pictures are sent (\`stallAfterPush\`), a frame or two after the lifts.
+    await at(busy + STALL_AFTER_MS + STALL_MS + 900);
     const landed = await driver.shot();
     const refused = await takeRefusals();
     await driver.redrawWhole(width, height);
