@@ -78,12 +78,35 @@ sticky header, even when it has never been mounted.
 `rowHeight` is the height the table expects of a row it has not measured
 yet. A row a few pixels off that estimate is corrected on the next frame.
 
+## Rows that are not in memory {#source}
+
+Give the table a `source` instead of `rows` to load the rows as they are
+scrolled to:
+
+```tsx
+const orders = rowSource({
+  load: query => shop.request.orders(query),
+  by: order => order.id
+});
+
+<OrderTable columns={COLUMNS} source={orders} />;
+```
+
+The source sorts, so a column says `sortable` instead of giving a
+`compare`, and `sort` and `defaultSort` are not used. A row still on its
+way is drawn as bars, `rowHeight` tall. The chosen row is its index in the
+source, and `orders.row(index)` is the record: when a reload moves the
+row, `onSelect` gives its new index, or `-1` when it is not among the rows
+loaded. [A grid over rows on a server](/recipes/server-rows) has the whole
+of `rowSource`.
+
 ## Props
 
 | Prop                 | Type                                    | Default   | What it does                                                                                        |
 | -------------------- | --------------------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
 | `columns`            | `readonly DataColumn<T>[]`              | required  | The columns, and the table's track list. Read once, when the table is built.                        |
-| `rows`               | `readonly T[]`                          | required  | The data, in its natural order. Sorting orders a view of it and leaves the array alone.             |
+| `rows`               | `readonly T[]`                          | none      | The data, in its natural order. Sorting orders a view of it and leaves the array alone.             |
+| `source`             | `RowSource<T, F>`                       | none      | Rows loaded as they come into view, in place of `rows`. Read once.                                  |
 | `sort`               | `DataTableSort \| null`                 | none      | The sort, when the application owns it. Supplying it makes the sort controlled.                     |
 | `defaultSort`        | `DataTableSort \| null`                 | none      | The sort to start with, for a table that owns its own. Supplying both throws.                       |
 | `onSortChange`       | `(sort: DataTableSort \| null) => void` | none      | Called with the sort a header press asks for, including `null` for the third press.                 |
@@ -92,6 +115,7 @@ yet. A row a few pixels off that estimate is corrected on the next frame.
 | `revealSelected`     | `boolean`                               | `false`   | Scroll to a row the application chooses, as to one the keyboard reached. Read once.                 |
 | `onSelect`           | `(index: number) => void`               | none      | Called with the index in `rows` of the row a click or a key chose.                                  |
 | `onActivate`         | `(index: number) => void`               | none      | Called on Enter or Space, with the index of the chosen row. Nothing happens when nothing is chosen. |
+| `onRowsInView`       | `(first: number, last: number) => void` | none      | Called with the first and last row mounted: those in view, and a few beyond each edge.              |
 | `rowHeight`          | `number`                                | `28`      | The height the window expects of a row it has not measured yet.                                     |
 | `columnGap`          | `number`                                | `0`       | Space between the columns, in the header and in every row.                                          |
 | `label`              | `string`                                | `'Table'` | The table's accessible name.                                                                        |
@@ -103,14 +127,15 @@ is in the [API reference](/reference/api).
 
 ### `DataColumn<T>`
 
-| Field     | Type                                                                  | Default   | What it does                                                                                                                      |
-| --------- | --------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `key`     | `string`                                                              | required  | The column's identity, and what a `DataTableSort` names.                                                                          |
-| `header`  | `string`                                                              | required  | The header's text, and the column's accessible name.                                                                              |
-| `cell`    | `(row: T, index: number, color: Observable<UiColorValue>) => UiChild` | required  | The content of one cell. `index` is the row's index in `rows`, not its position. `color` is what its text is drawn in; see below. |
-| `width`   | `UiTrackSize`                                                         | `fr(1)`   | The track this column takes: pixels, `percent`, `fr`, `auto` or `minmax`.                                                         |
-| `compare` | `(a: T, b: T) => number`                                              | none      | Orders two rows by this column. A column without it cannot be sorted.                                                             |
-| `align`   | `'start' \| 'center' \| 'end'`                                        | `'start'` | Where the cell's content sits in its track, in the header and in every row.                                                       |
+| Field      | Type                                                                  | Default   | What it does                                                                                                                      |
+| ---------- | --------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `key`      | `string`                                                              | required  | The column's identity, and what a `DataTableSort` names.                                                                          |
+| `header`   | `string`                                                              | required  | The header's text, and the column's accessible name.                                                                              |
+| `cell`     | `(row: T, index: number, color: Observable<UiColorValue>) => UiChild` | required  | The content of one cell. `index` is the row's index in `rows`, not its position. `color` is what its text is drawn in; see below. |
+| `width`    | `UiTrackSize`                                                         | `fr(1)`   | The track this column takes: pixels, `percent`, `fr`, `auto` or `minmax`.                                                         |
+| `compare`  | `(a: T, b: T) => number`                                              | none      | Orders two rows by this column. A column without it cannot be sorted.                                                             |
+| `sortable` | `boolean`                                                             | `false`   | Whether a table with a `source` sorts by this column.                                                                             |
+| `align`    | `'start' \| 'center' \| 'end'`                                        | `'start'` | Where the cell's content sits in its track, in the header and in every row.                                                       |
 
 A `DataTableSort` is `{ column, direction }`, where `column` is a
 column's `key` and `direction` is `'ascending'` or `'descending'`. No
@@ -161,9 +186,9 @@ Give the narrow columns pixel widths and the text columns
 fits 340 pixels. Wider fixed columns scroll sideways instead.
 
 The table sorts by one column at a time and chooses one row at a time.
-Sorting runs `compare` over an array in memory, so a data set too large
-to hold belongs in a query, not in `rows`.
-[A table over 100,000 rows](/recipes/large-table) shows that case.
+Sorting `rows` runs `compare` over an array in memory, as
+[A table over 100,000 rows](/recipes/large-table) does. A data set too
+large to hold belongs in a `source`.
 
 ## When to use something else
 

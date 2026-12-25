@@ -4,7 +4,7 @@ description: "The names an application imports from Gesso, grouped by what they 
 
 # API index
 
-Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 177 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
+Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 181 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
 
 ## Starting an app
 
@@ -32,6 +32,10 @@ A component runs once. These are the pieces that let it change afterwards.
 | [`select`](/guide/cells-and-bindings) | function | `gesso-framework` | One field, or one projection, of a cell, as a cell. Structural by default. |
 | [`Each`](/guide/lists-and-conditionals) | function | `gesso-framework` | A keyed list: `<Each of={rows} by="id">{row => ...}</Each>`. |
 | [`Show`](/guide/lists-and-conditionals) | function | `gesso-framework` | One child while a condition holds, with a stable key and no node of its own. |
+| [`rowSource`](/recipes/server-rows) | function | `gesso-framework` | Rows loaded a range at a time as a grid shows them, sorted and filtered where they are kept. |
+| [`pagesOf`](/recipes/server-rows) | function | `gesso-framework` | Answers a `RowQuery` from an array: one page, filtered and sorted. |
+| [`RowQuery`](/recipes/server-rows) | interface | `gesso-framework` | One range of rows asked for: where it starts, how many, the sort and the filter. |
+| [`RowPage`](/recipes/server-rows) | interface | `gesso-framework` | The answer to a `RowQuery`: the rows, and how many there are in all. |
 | [`resource`](/recipes/loading-and-saving) | function | `gesso-framework` | A keyed request with a status, a value, an error and a retry. A stale answer cannot win. |
 | [`mutate`](/recipes/loading-and-saving) | function | `gesso-framework` | An optimistic change to a cell, with a rollback that does not clobber a newer one. |
 | [`debounced`](/recipes/loading-and-saving) | function | `gesso-framework` | A cell that follows its source once it has stopped moving. |
@@ -223,8 +227,8 @@ A selection of what `gesso-components` exports, with the option types they take.
 | [`CommandPalette`](/components/command-palette) | function | `gesso-components` | Every command an application has, found by typing, with fuzzy ranking and group headings. |
 | [`ContextMenus`](/components/context-menus) | function | `gesso-components` | Wraps the app root once and puts back the menus a browser opens on a right-click or the Menu key: cut, copy and paste over a field, a link's items, and a node's own menu. |
 | [`DataColumn`](/components/data-table) | interface | `gesso-components` | One column: its header, its width, and how it reads a row. |
-| [`DataGrid`](/components/data-grid) | function | `gesso-components` | A spreadsheet of any size: cells walked with the keyboard and edited in place, frozen rows and columns, ranges, copy and paste. |
-| [`DataTable`](/components/data-table) | function | `gesso-components` | A sortable table over a row array, virtualized down the column. |
+| [`DataGrid`](/components/data-grid) | function | `gesso-components` | A spreadsheet of any size: cells walked with the keyboard and edited in place, sorting, frozen rows and columns, ranges, copy and paste. |
+| [`DataTable`](/components/data-table) | function | `gesso-components` | A sortable table over a row array or a `rowSource`, virtualized down the column. |
 | [`DataTableSort`](/components/data-table) | interface | `gesso-components` | Which column the table is sorted by, and in which direction. |
 | [`DatePicker`](/components/date-picker) | function | `gesso-components` | A calendar date chosen from a month, kept as a `YYYY-MM-DD` string. |
 | [`Dialog`](/components/dialog) | function | `gesso-components` | A modal surface in the overlay layer, with focus held inside it. |

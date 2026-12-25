@@ -1,6 +1,25 @@
-import { BehaviorSubject, combineLatest, distinctUntilChanged, map, skip, type Observable } from 'rxjs';
+import {
+  BehaviorSubject,
+  combineLatest,
+  distinctUntilChanged,
+  map,
+  of,
+  skip,
+  type Observable,
+  type Subscription
+} from 'rxjs';
 
-import { ShellService, TextService, input, themeTokenCell, type ComponentContext, type Inputs } from 'gesso-framework';
+import {
+  ShellService,
+  TextService,
+  input,
+  themeTokenCell,
+  type ComponentContext,
+  type Inputs,
+  type RowSort,
+  type RowSource,
+  type RowsReplaced
+} from 'gesso-framework';
 import {
   Box,
   UiProperties,
@@ -41,7 +60,7 @@ import {
 } from './formula';
 import { CONTROL_EDGE, CONTROL_FOCUS_RING, layoutOf, modifiersOf, type ControlLayoutProps } from './internals';
 import { controlTokens } from './tokens';
-import { wordsFor } from './messages';
+import { wordNow, wordsFor } from './messages';
 
 /**
  * An editable grid of any size, windowed on both axes.
@@ -68,6 +87,10 @@ import { wordsFor } from './messages';
  * reported through `onCellChange` and the grid reads that cell again
  * afterwards; data that changes for any other reason says so through
  * `revision`.
+ *
+ * Data that is not in memory comes through `source` instead: a
+ * `rowSource`, which loads the rows as they come into view, and sorts
+ * and filters them where they are kept.
  */
 export interface DataGridColumn {
   /** Identity: what `getValue`, `onCellChange` and an active cell name. */
@@ -90,6 +113,12 @@ export interface DataGridColumn {
   readonly resizable?: boolean;
   /** Whether a person may change this column's cells. False by default. */
   readonly editable?: boolean;
+  /**
+   * Whether a person may order the rows by this column, from its header
+   * or the keyboard. False by default. What sorts them is `source`, or
+   * the application in `onSortChange`: the grid has no rows to sort.
+   */
+  readonly sortable?: boolean;
   /** Where the value sits in its cell, in the header and in every row. */
   readonly align?: 'start' | 'center' | 'end';
   /**
@@ -128,16 +157,28 @@ export interface DataGridProps extends ControlLayoutProps {
    * the sheet's geometry, which every mounted row is laid out against.
    */
   columns: readonly DataGridColumn[];
-  /** How many rows there are. Bound, so the data may grow and shrink. */
-  rowCount: number;
+  /**
+   * Where the rows come from, when they are loaded as they come into
+   * view: a `rowSource`. The grid shows it which rows those are, draws
+   * a placeholder in each cell of a row still on its way, and takes the
+   * row count, the values and the sort from it. A cell's value is what
+   * the row holds under the column's `key`. Read once.
+   */
+  source?: RowSource<any, any>;
+  /** How many rows there are. Bound, so the data may grow and shrink. Required without a `source`. */
+  rowCount?: number;
   /**
    * The stored value of one cell.
    *
    * Asked only for the cells in view, and again for each of them when
    * the grid is told its data changed. It must be cheap, because a
    * scroll asks it once for every cell that comes into view.
+   *
+   * Required without a `source`. Given with one, it is asked for the
+   * rows that have loaded, which is how a column shows something worked
+   * out rather than a field of the row.
    */
-  getValue: (row: number, column: string) => string;
+  getValue?: (row: number, column: string) => string;
   /**
    * A changed cell: an edit committed, a cell cleared, or one value of
    * a paste. The grid reads that cell again straight after, so an
@@ -154,6 +195,23 @@ export interface DataGridProps extends ControlLayoutProps {
    * It is never read for its value.
    */
   revision?: unknown;
+  /**
+   * How the rows are ordered now, for a grid without a `source`: which
+   * header has the arrow. Change it, sort the data and change
+   * `revision` when `onSortChange` asks.
+   */
+  sort?: RowSort | null;
+  /**
+   * Called with the order a header or a key asked for: up, then down,
+   * then `null` for the data's own. A `source` has already been asked.
+   */
+  onSortChange?: (sort: RowSort | null) => void;
+  /**
+   * Called with the first and last row mounted, as a scroll changes them:
+   * the rows in view and a few beyond each edge, with the frozen ones
+   * left out. For whatever else follows what a person is looking at.
+   */
+  onRowsInView?: (first: number, last: number) => void;
   /** How many columns at the start stay in view while the rest scroll. Read once. */
   frozenColumns?: number;
   /** How many rows at the top stay below the header while the rest scroll. Read once. */
@@ -247,8 +305,14 @@ interface SlotCell {
   row: number;
   node: UiNode | null;
   readonly element: UiElement;
-  /** The value as drawn: the text, and the cell's accessible name. */
+  /** The value as drawn. */
   readonly shown: BehaviorSubject<string>;
+  /**
+   * The cell's accessible name: `shown` itself, but in a grid with a
+   * `source`, where a cell still waiting for its row draws no text and
+   * says that it is loading.
+   */
+  readonly name: BehaviorSubject<string>;
   readonly states: BehaviorSubject<readonly UiSemanticState[]>;
   /** The active cell's outline, which is paint and moves nothing. */
   readonly outline: BehaviorSubject<number>;
@@ -261,6 +325,8 @@ interface SlotCell {
    * read again for someone else's edit.
    */
   formula: boolean;
+  /** Whether its row has not loaded yet. */
+  waiting: boolean;
   /** The edges of the selected range this cell sits on. */
   readonly edges: BehaviorSubject<readonly DecorationShape[]>;
   /** Whether the editor is open in this cell. */
@@ -293,14 +359,35 @@ const CELL_PADDING = 8;
 const RESIZE_STEP = 10;
 /** The grip at a header's end edge, wide enough to find with a mouse. */
 const EDGE_GRIP = 6;
+/** The arrow of a sorted column, in a slot that stays when it is empty, and the space before it. */
+const SORT_ARROW = 9;
+const SORT_GAP = 4;
+/**
+ * The most rows a copy, a cut, a clear or a paste will load to work on.
+ *
+ * Ctrl+A over a million rows is one key, and a copy of them would ask the
+ * server for all of it. Past this the grid says so and does nothing.
+ */
+const LOAD_FOR_RANGE = 10_000;
 
 /** An editable grid of any size, windowed on both axes. */
 export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): UiChild {
   const say = wordsFor(ctx);
+  const word = wordNow(ctx);
   const label = input(inputs.label, 'Grid');
   const readOnly = input(inputs.readOnly, false);
   const disabled = input(inputs.disabled, false);
-  const rowCount = inputs.rowCount;
+  const source = inputs.source.value;
+  const rowCount = source?.rowCount ?? input(inputs.rowCount, 0);
+  if (source === undefined && inputs.getValue.value === undefined) {
+    throw new Error("DataGrid was given no rows. Pass a 'source', or 'rowCount' and 'getValue'.");
+  }
+  if (source !== undefined && inputs.formulas.value === true) {
+    throw new Error(
+      "DataGrid was given both 'source' and 'formulas'. A formula can read any cell, and a source holds only the rows " +
+        'that have been in view, so a total would leave out the rest without saying so.'
+    );
+  }
   const focus = trackFocus(ctx, inputs.ref);
   const tokens = themeTokenCell(controlTokens);
   const shell = ctx.inject(ShellService);
@@ -431,10 +518,18 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     };
   };
 
+  /** Whether a row's values are here, which without a source they always are. */
+  const isLoaded = (row: number): boolean => source === undefined || source.row(row) !== undefined;
   const canEdit = (column: number): boolean => columns[column]?.editable === true && !readOnly.value && !disabled.value;
   const read = (row: number, column: number): string => {
     const definition = columns[column];
-    return definition === undefined ? '' : inputs.getValue.value(row, definition.key);
+    if (definition === undefined || !isLoaded(row)) {
+      return '';
+    }
+    const getValue = inputs.getValue.value;
+    return getValue !== undefined
+      ? getValue(row, definition.key)
+      : fieldText((source!.row(row) as Record<string, unknown>)[definition.key]);
   };
   const formatted = (column: number, value: string): string => {
     const format = columns[column].format;
@@ -490,6 +585,20 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     distinctUntilChanged()
   );
 
+  const loadingWord = say('gesso.loading');
+  /** What a cell draws while its row is on its way: a bar where the text will be. */
+  const placeholder: readonly DecorationShape[] = [
+    {
+      kind: 'fill',
+      color: 'placeholder',
+      x: CELL_PADDING,
+      right: CELL_PADDING,
+      y: rowHeight / 2 - 5,
+      height: 10,
+      radius: 3
+    }
+  ];
+
   /** What the cells are drawn from, as of the last change to any of it. */
   let activeNow = keyOf(start.row, indexOfColumn.get(start.column) ?? 0);
   let editNow: number | null = null;
@@ -514,7 +623,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     const open = key === editNow;
     const rect = rectNow;
     const inRange = row >= rect.top && row <= rect.bottom && column >= rect.first && column <= rect.last;
-    set(cell.states, statesOf(isActive || inRange, !canEdit(column)));
+    set(cell.states, statesOf(isActive || inRange, !canEdit(column), cell.waiting));
     set(cell.outline, isActive || open ? 2 : 0);
     // The active cell keeps its own background inside a range, as in a
     // spreadsheet: it is where typing goes, and the outline alone
@@ -523,7 +632,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       cell.fill,
       rangeNow && inRange && !isActive ? 'selectionBackground' : column < frozen ? 'controlBackground' : 'transparent'
     );
-    set(cell.edges, rangeNow && inRange ? edgesOf(rect, row, column, rtl) : NO_EDGES);
+    set(cell.edges, rangeNow && inRange ? edgesOf(rect, row, column, rtl) : cell.waiting ? placeholder : NO_EDGES);
     set(cell.open, open);
   };
   /**
@@ -539,6 +648,12 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     if (row < 0) {
       return;
     }
+    cell.waiting = !isLoaded(row);
+    if (cell.waiting) {
+      set(cell.shown, '');
+      set(cell.name, loadingWord.value);
+      return;
+    }
     const stored = read(row, column);
     let text: string;
     let error = false;
@@ -552,6 +667,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       text = formatted(column, stored);
     }
     set(cell.shown, text);
+    set(cell.name, text);
     set(cell.color, disabled.value ? 'controlForegroundDisabled' : error ? 'danger' : 'controlForeground');
   };
   /** Reads one cell again, if it is mounted, and nothing else. */
@@ -649,6 +765,44 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       paintGutter(cell);
     }
   });
+
+  // ---------------------------------------------------------------------------
+  // The rows in view, and where a source has put others in their place
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Another order or filter starts at its top, as opening the data did:
+   * the row that was active is somewhere else now, or gone, and the
+   * offset it was at means nothing. A reload stays where it was, unless
+   * the data has ended above it.
+   */
+  const onReplaced = (what: RowsReplaced): void => {
+    const { row, column } = indexOf(active.current());
+    if (what === 'order') {
+      scrollY.next(0);
+      moveTo(0, column);
+    } else if (row >= rowCount.value) {
+      moveTo(rowCount.value - 1, column);
+    }
+  };
+  const rowsInView = source?.open(onReplaced);
+  let followRange: Subscription | null = null;
+  /** The sheet says which rows it has mounted, once for each change of them. */
+  const followSheet = (value: UiVirtualSheet): void => {
+    let first = 0;
+    let last = -1;
+    followRange = value.range$.subscribe(range => {
+      if (range.firstRow === first && range.lastRow === last) {
+        return;
+      }
+      first = range.firstRow;
+      last = range.lastRow;
+      rowsInView?.show(first, last, frozenRows);
+      if (last >= first) {
+        inputs.onRowsInView.value?.(first, last);
+      }
+    });
+  };
 
   // ---------------------------------------------------------------------------
   // Moving, and the range
@@ -827,9 +981,12 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
 
   const startEdit = (text?: string): boolean => {
     const { row, column } = indexOf(active.current());
-    if (rowCount.value <= 0 || !canEdit(column)) {
+    if (rowCount.value <= 0 || !canEdit(column) || !isLoaded(row)) {
       return false;
     }
+    // Another order or a reload waits for the editor to close, or the
+    // text in it would be written to whichever row had come to be here.
+    rowsInView?.hold(true);
     draft = text ?? read(row, column);
     editorFocused = false;
     editorText.next(draft);
@@ -854,6 +1011,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     if (commit && write(edit.row, edit.column, draft)) {
       recalculate();
     }
+    rowsInView?.hold(false);
     return true;
   };
   /** Closes the editor and gives the keyboard back to the grid. */
@@ -876,7 +1034,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    */
   const write = (row: number, column: number, value: string): boolean => {
     const definition = columns[column];
-    if (definition === undefined || !canEdit(column) || value === read(row, column)) {
+    if (definition === undefined || !canEdit(column) || !isLoaded(row) || value === read(row, column)) {
       return false;
     }
     inputs.onCellChange.value?.(row, definition.key, value);
@@ -899,12 +1057,30 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     }
     return out;
   };
-  /** Delete and Backspace: every editable cell in the range, emptied. */
-  const clearRange = (): boolean => {
-    if (rowCount.value <= 0) {
-      return false;
+  /**
+   * Does something with every row from one to another, loading those that
+   * are not here first.
+   *
+   * Now, when they all are, which is always so without a source and is
+   * what keeps a copy inside the key that asked for it. Without the wait
+   * a copy would have blanks in it wherever a row had not been scrolled
+   * to, and nobody would know until they pasted it.
+   */
+  const withRows = (top: number, bottom: number, run: () => void): void => {
+    let row = top;
+    while (row <= bottom && isLoaded(row)) {
+      row++;
     }
-    const rect = rectOf(selection.current());
+    if (source === undefined || row > bottom) {
+      run();
+    } else if (bottom - top >= LOAD_FOR_RANGE) {
+      source.report(word('gesso.dataGrid.tooManyRows', { count: bottom - top + 1, limit: LOAD_FOR_RANGE }));
+    } else {
+      void source.withRows(top, bottom, run);
+    }
+  };
+
+  const clear = (rect: Rect): void => {
     const editable = editableIn(rect);
     let wrote = false;
     for (let row = rect.top; row <= rect.bottom; row++) {
@@ -915,7 +1091,15 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     if (wrote) {
       recalculate();
     }
-    return editable.length > 0;
+  };
+  /** Delete and Backspace: every editable cell in the range, emptied. */
+  const clearRange = (): boolean => {
+    const rect = rectOf(selection.current());
+    if (rowCount.value <= 0 || editableIn(rect).length === 0) {
+      return false;
+    }
+    withRows(rect.top, rect.bottom, () => clear(rect));
+    return true;
   };
 
   // ---------------------------------------------------------------------------
@@ -932,8 +1116,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    * here moves a reference along with its cell) they would name other
    * cells and work out to something the person never saw.
    */
-  const rangeText = (): string => {
-    const rect = rectOf(selection.current());
+  const rangeText = (rect: Rect): string => {
     const lines: string[] = [];
     for (let row = rect.top; row <= rect.bottom; row++) {
       const fields: string[] = [];
@@ -952,21 +1135,19 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    * text is on its way, and a grid has nobody to tell that the browser
    * refused it.
    */
-  const copy = (): boolean => {
+  const copyRange = (then?: (rect: Rect) => void): boolean => {
     if (rowCount.value <= 0 || columnCount === 0) {
       return false;
     }
-    void shell.copyText(rangeText());
+    const rect = rectOf(selection.current());
+    withRows(rect.top, rect.bottom, () => {
+      void shell.copyText(rangeText(rect));
+      then?.(rect);
+    });
     return true;
   };
   /** Ctrl+X: a copy, then the editable cells of the range emptied. Read-only cells are copied and kept. */
-  const cut = (): boolean => {
-    if (!copy()) {
-      return false;
-    }
-    clearRange();
-    return true;
-  };
+  const cut = (): boolean => copyRange(clear);
   /**
    * A paste: tab-separated text written from the active cell, across
    * and down.
@@ -987,19 +1168,21 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     event.preventDefault();
     const { row: top, column: first } = indexOf(active.current());
     const bottom = Math.min(rowCount.value - 1, top + block.length - 1);
-    let last = first;
-    let wrote = false;
-    for (let row = top; row <= bottom; row++) {
-      const values = block[row - top];
-      const end = Math.min(columnCount - 1, first + values.length - 1);
-      last = Math.max(last, end);
-      for (let column = first; column <= end; column++) {
-        wrote = write(row, column, values[column - first]) || wrote;
+    const widest = block.reduce((most, values) => Math.max(most, values.length), 1);
+    const last = Math.min(columnCount - 1, first + widest - 1);
+    withRows(top, bottom, () => {
+      let wrote = false;
+      for (let row = top; row <= bottom; row++) {
+        const values = block[row - top];
+        const end = Math.min(columnCount - 1, first + values.length - 1);
+        for (let column = first; column <= end; column++) {
+          wrote = write(row, column, values[column - first]) || wrote;
+        }
       }
-    }
-    if (wrote) {
-      recalculate();
-    }
+      if (wrote) {
+        recalculate();
+      }
+    });
     const from = active.current();
     const to = cellAt(bottom, last);
     if (!sameCell(selection.current().from, from) || !sameCell(selection.current().to, to)) {
@@ -1083,6 +1266,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     if (title !== undefined) {
       const letters = evaluator !== null ? measure.widthOf(`${columnLetters(column)} `, fontOf(title)) : 0;
       widest = letters + measure.widthOf(columns[column].header, fontOf(title));
+      widest += columns[column].sortable === true ? SORT_GAP + SORT_ARROW : 0;
     }
     for (const cell of mounted.values()) {
       const text = cell.column === column && !cell.open.value ? textOf(cell.node) : null;
@@ -1128,6 +1312,35 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
   const releaseEdge = (event: UiPointerEvent): void => {
     event.stopPropagation();
     resizing = null;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Sorting
+  // ---------------------------------------------------------------------------
+
+  const sorted: Observable<RowSort | null> = source?.sort ?? input(inputs.sort, null);
+  const sortNow = (): RowSort | null => source?.sort.value ?? inputs.sort.value ?? null;
+  /**
+   * Asks for the rows in a column's order: the direction named, or for a
+   * header press the one after the column's own, up, then down, then the
+   * data's order. Naming the direction it already has takes it off.
+   *
+   * An open editor is committed first, to the row it was opened on.
+   */
+  const sortColumn = (column: number, direction?: RowSort['direction']): boolean => {
+    const definition = columns[column];
+    if (definition?.sortable !== true || disabled.value) {
+      return false;
+    }
+    finishEdit(true);
+    const now = sortNow();
+    const current = now?.column === definition.key ? now.direction : null;
+    const following = current === null ? 'ascending' : current === 'ascending' ? 'descending' : null;
+    const wanted = direction === undefined ? following : direction === current ? null : direction;
+    const next = wanted === null ? null : { column: definition.key, direction: wanted };
+    source?.sortBy(next);
+    inputs.onSortChange.value?.(next);
+    return true;
   };
 
   // ---------------------------------------------------------------------------
@@ -1207,7 +1420,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
   /** Chords with Ctrl, or Cmd on a Mac, by the letter. */
   const chords: GridKeymap = {
     a: selectAll,
-    c: copy,
+    c: () => copyRange(),
     x: cut
   };
 
@@ -1262,6 +1475,12 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       const wider = (event.key === 'ArrowRight') !== readsRtl();
       consumed = canResize(column);
       resizeColumn(column, widths[column] + (wider ? RESIZE_STEP : -RESIZE_STEP));
+    } else if (isSortKey(event)) {
+      // The same chord up and down orders the rows by the active cell's
+      // column. The headers are not tab stops, since a sheet can have
+      // hundreds, so this is how the keyboard reaches a sort.
+      const { column } = indexOf(active.current());
+      consumed = sortColumn(column, event.key === 'ArrowUp' ? 'ascending' : 'descending');
     } else if ((event.modifiers.ctrl || event.modifiers.meta) && !event.modifiers.alt && event.key.length === 1) {
       const handler = chords[event.key.toLowerCase()];
       consumed = handler !== undefined && handler(event) !== false;
@@ -1382,7 +1601,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
   // cells, which the cells cannot know without being told. A change of
   // `readOnly` or `disabled` changes which of them say read-only.
   // `disabled` also dims every cell's text.
-  const followData = combineLatest([inputs.revision, inputs.getValue, readOnly, disabled])
+  const followData = combineLatest([inputs.revision, inputs.getValue, readOnly, disabled, source?.revision ?? of(0)])
     .pipe(skip(1))
     .subscribe(() => refreshAll());
   // A formula that reads past the last row is `#REF!`, so a change in
@@ -1395,6 +1614,8 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     followData.unsubscribe();
     followRows.unsubscribe();
     followWidths?.unsubscribe();
+    followRange?.unsubscribe();
+    rowsInView?.close();
   });
 
   const onLayout = (node: UiNode, box: LayoutBox | null, where: LayoutBox | null): void => {
@@ -1458,6 +1679,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
   const buildCell = (column: number, under: 1 | 2): SlotCell => {
     const definition = columns[column];
     const shown = new BehaviorSubject('');
+    const name = source === undefined ? shown : new BehaviorSubject('');
     const open = new BehaviorSubject(false);
     const edges = new BehaviorSubject<readonly DecorationShape[]>(NO_EDGES);
     const states = new BehaviorSubject<readonly UiSemanticState[]>(NONE);
@@ -1478,11 +1700,13 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       row: -1,
       node: null,
       shown,
+      name,
       states,
       outline,
       fill,
       color,
       formula: false,
+      waiting: false,
       edges,
       open,
       element: Box(
@@ -1503,7 +1727,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
             cellsChanged.next(cellsChanged.value + 1);
           },
           role: 'gridcell',
-          label: shown,
+          label: name,
           states,
           // Its column in the whole grid, which after a sideways scroll
           // is not its place among the cells mounted beside it.
@@ -1608,6 +1832,24 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
             }),
             title
           );
+    const direction = sorted.pipe(map(sort => (sort?.column === definition.key ? sort.direction : null)));
+    const sortable = definition.sortable === true;
+    // The arrow is a text of its own beside the header, as `DataTable`'s
+    // is, so a long header gives way to it and the name never moves.
+    const heading = !sortable
+      ? content
+      : Row(
+          { gap: SORT_GAP, y: 'center', minWidth: 0, flexShrink: 1 },
+          content,
+          Text({
+            text: direction.pipe(map(way => (way === null ? '' : way === 'ascending' ? '▲' : '▼'))),
+            color: textColor,
+            fontSize: 10,
+            width: SORT_ARROW,
+            flexShrink: 0,
+            selectable: false
+          })
+        );
     const resizable = definition.resizable !== false;
     const cell = Box(
       {
@@ -1615,6 +1857,17 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
         role: 'columnheader',
         label: letters === null ? definition.header : `${definition.header}, column ${letters}`,
         columnIndex: column + columnBase,
+        ...(sortable
+          ? {
+              description: direction.pipe(map(way => (way === null ? undefined : `sorted ${way}`))),
+              cursor: disabled.pipe(map(off => (off ? ('default' as const) : ('pointer' as const)))),
+              onClick: () => {
+                if (sortColumn(column)) {
+                  focus.focus();
+                }
+              }
+            }
+          : {}),
         width: widthSubjects[column],
         height: headerHeight,
         flexShrink: 0,
@@ -1629,7 +1882,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
         // is, by being sticky.
         ...(column < frozen ? frozenAt(column) : { position: 'relative' })
       },
-      content,
+      heading,
       // The grip a drag or a double click resizes the column by: over
       // the header's end edge, where the line between it and the next
       // column is. It is not in the semantics tree; the keyboard has
@@ -1647,6 +1900,8 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
               onPointerDown: (event: UiPointerEvent) => pressEdge(column, event),
               onPointerMove: dragEdge,
               onPointerUp: releaseEdge,
+              // A press on the edge is a resize, not a sort.
+              onClick: (event: UiPointerEvent) => event.stopPropagation(),
               onDoubleClick: () => fitColumn(column)
             })
           ]
@@ -1816,6 +2071,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       },
       sheetRef: value => {
         sheet = value;
+        followSheet(value);
       },
       modifiers: modifiersOf(
         inputs,
@@ -1863,7 +2119,10 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       disabled,
       role: 'grid',
       label,
-      states: readOnly.pipe(map(locked => (locked ? READONLY : NONE))),
+      states:
+        source === undefined
+          ? readOnly.pipe(map(locked => (locked ? READONLY : NONE)))
+          : combineLatest([readOnly, source.loading]).pipe(map(([locked, busy]) => statesOf(false, locked, busy))),
       activeDescendant: activeNode,
       onKeyDown: onGridKey,
       onPointerMove,
@@ -2002,15 +2261,29 @@ function edgesOf(rect: Rect, row: number, column: number, rtl: boolean): readonl
 
 const NONE: readonly UiSemanticState[] = [];
 const READONLY: readonly UiSemanticState[] = ['readonly'];
-const SELECTED: readonly UiSemanticState[] = ['selected'];
-const SELECTED_READONLY: readonly UiSemanticState[] = ['readonly', 'selected'];
+/** Every set of states a cell can have, each one shared array: readonly 1, selected 2, busy 4. */
+const STATES: readonly (readonly UiSemanticState[])[] = Array.from({ length: 8 }, (_, bits) => {
+  const states: UiSemanticState[] = [];
+  if (bits & 4) {
+    states.push('busy');
+  }
+  if (bits & 1) {
+    states.push('readonly');
+  }
+  if (bits & 2) {
+    states.push('selected');
+  }
+  return states;
+});
 
 /** A cell's states, as shared arrays so an unchanged cell writes nothing. */
-function statesOf(selected: boolean, locked: boolean): readonly UiSemanticState[] {
-  if (selected) {
-    return locked ? SELECTED_READONLY : SELECTED;
-  }
-  return locked ? READONLY : NONE;
+function statesOf(selected: boolean, locked: boolean, busy: boolean): readonly UiSemanticState[] {
+  return STATES[(locked ? 1 : 0) | (selected ? 2 : 0) | (busy ? 4 : 0)];
+}
+
+/** A field of a loaded row as the text a cell stores: nothing for one the row does not have. */
+function fieldText(value: unknown): string {
+  return value === undefined || value === null ? '' : String(value);
 }
 
 function sameCell(a: DataGridCell, b: DataGridCell): boolean {
@@ -2021,6 +2294,12 @@ function sameCell(a: DataGridCell, b: DataGridCell): boolean {
 function isResizeKey(event: UiKeyboardEvent): boolean {
   const { ctrl, meta, alt, shift } = event.modifiers;
   return alt && shift && !ctrl && !meta && (event.key === 'ArrowLeft' || event.key === 'ArrowRight');
+}
+
+/** Alt+Shift with Up or Down, and nothing else held: a sort. */
+function isSortKey(event: UiKeyboardEvent): boolean {
+  const { ctrl, meta, alt, shift } = event.modifiers;
+  return alt && shift && !ctrl && !meta && (event.key === 'ArrowUp' || event.key === 'ArrowDown');
 }
 
 /** The text node a cell draws, under the fragment its content is bound through; null while it has none. */

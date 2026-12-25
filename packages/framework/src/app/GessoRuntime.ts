@@ -47,7 +47,7 @@ import {
   scrollsFromRight,
   type LayoutRecord,
   UiVirtualWindow,
-  UiVirtualSheet,
+  type UiVirtualSheet,
   VIRTUAL_INDEX_PROP,
   VIRTUAL_LEAD_PROP,
   VIRTUAL_SHEET_PROP,
@@ -4637,7 +4637,7 @@ export class GessoRuntime {
       if (node.properties.get(VIRTUAL_WINDOW_PROP) instanceof UiVirtualWindow) {
         return true;
       }
-      if (node.properties.get(VIRTUAL_SHEET_PROP) instanceof UiVirtualSheet) {
+      if (node.properties.get(VIRTUAL_SHEET_PROP) !== undefined) {
         return true;
       }
     }
@@ -4708,8 +4708,10 @@ export class GessoRuntime {
    * frame that reveals them.
    */
   private updateVirtualSheet(node: UiNode): void {
-    const sheet = node.properties.get(VIRTUAL_SHEET_PROP);
-    if (!(sheet instanceof UiVirtualSheet)) {
+    // By being there rather than by `instanceof`, which would put the
+    // sheet's whole class in every render worker for a name to test.
+    const sheet = node.properties.get(VIRTUAL_SHEET_PROP) as UiVirtualSheet | undefined;
+    if (sheet === undefined) {
       return;
     }
     const rec = this.engine.recordFor(node);

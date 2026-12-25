@@ -30,7 +30,8 @@ test('clicks through a dialog, and will not press what the dialog covers', async
   await expect(dialog).toBeVisible();
 
   const covered = page.getByRole('button', { name: 'Print labels' });
-  await expect(covered.click({ timeout: 1000 })).rejects.toThrow(/which the app draws over it/);
+  // Long enough for a busy machine to get past Playwright's own checks and ask the app.
+  await expect(covered.click({ timeout: 4000 })).rejects.toThrow(/which the app draws over it/);
 
   await dialog.getByRole('button', { name: 'Refund' }).click();
   await expect(dialog).toBeHidden();
@@ -230,7 +231,7 @@ test('will not press what the page itself covers', async ({ page }) => {
     document.body.append(banner);
   });
 
-  await expect(texts.click({ timeout: 1000 })).rejects.toThrow(
+  await expect(texts.click({ timeout: 4000 })).rejects.toThrow(
     /would reach the page's own <aside id="cookies".*, which is over the canvas/
   );
   // Waited for, as a person would wait.

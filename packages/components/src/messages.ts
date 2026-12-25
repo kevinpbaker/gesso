@@ -70,6 +70,8 @@ export const componentMessages = defineMessages({
   'gesso.contextMenu.selectAll': 'Select All',
 
   'gesso.dataGrid.row': 'Row',
+  'gesso.dataGrid.tooManyRows':
+    '{count, number} rows are selected, and some are not loaded. Select {limit, number} or fewer.',
 
   'gesso.datePicker.noDate': 'No date',
   'gesso.datePicker.previousMonth': 'Previous month',

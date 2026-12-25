@@ -695,6 +695,7 @@ import {
   JsonSchema,
   KeepInPlaceOptions,
   liveInput,
+  LoadedScreen,
   MARK_PREFIX,
   markInstant,
   markNow,
@@ -751,6 +752,8 @@ import {
   OverlayScopeKey,
   OverlayScopeProps,
   OverlayService,
+  pagesOf,
+  PagesOfOptions,
   parseUrl,
   PatchEntry,
   performanceMarksEnabled,
@@ -806,15 +809,26 @@ import {
   RouteMatch,
   RouteOptions,
   RouteParams,
+  RoutePlace,
   RouterHistorySink,
   RouterOutlet,
   RouterRoutes,
   RouterService,
   RouteState,
   RouteTarget,
+  RowPage,
+  RowQuery,
+  RowSort,
+  rowSource,
+  RowSource,
+  RowSourceOptions,
+  RowsReplaced,
+  RowWindow,
   RuntimeErrorSource,
   RuntimeInput,
   RuntimeToShellMessage,
+  ScreenHere,
+  ScreenOnDemand,
   ScrollService,
   select,
   SelectOptions,
@@ -1059,6 +1073,7 @@ export {
   OverlayScope,
   OverlayScopeKey,
   OverlayService,
+  pagesOf,
   parseUrl,
   performanceMarksEnabled,
   performShellStorage,
@@ -1089,6 +1104,7 @@ export {
   RouterOutlet,
   RouterService,
   RouteState,
+  rowSource,
   ScrollService,
   select,
   SemanticsMirror,
@@ -1225,6 +1241,7 @@ export {
   type IslandUpdateInfo,
   type JsonSchema,
   type KeepInPlaceOptions,
+  type LoadedScreen,
   type MediaOptions,
   type MediaSessionLike,
   type MessageEndpoint,
@@ -1259,6 +1276,7 @@ export {
   type OverlayPlacement,
   type OverlayRect,
   type OverlayScopeProps,
+  type PagesOfOptions,
   type Patch,
   type PatchEntry,
   type PatchPath,
@@ -1292,12 +1310,22 @@ export {
   type RouteMatch,
   type RouteOptions,
   type RouteParams,
+  type RoutePlace,
   type RouterHistorySink,
   type RouterRoutes,
   type RouteTarget,
+  type RowPage,
+  type RowQuery,
+  type RowSort,
+  type RowSource,
+  type RowSourceOptions,
+  type RowsReplaced,
+  type RowWindow,
   type RuntimeErrorSource,
   type RuntimeInput,
   type RuntimeToShellMessage,
+  type ScreenHere,
+  type ScreenOnDemand,
   type SelectOptions,
   type SemanticsMirrorSink,
   type ServedChannel,
@@ -2534,6 +2562,60 @@ interface Mutation<A> {
   run(argument: A): Promise<boolean>;
 }
 declare function mutate<T, A = void>(cell: InternalState<T>, apply: (current: T, argument: A) => T, commit: (argument: A, applied: T) => Promise<unknown>, options?: MutateOptions<T>): Mutation<A>;
+interface RowSort {
+  readonly column: string;
+  readonly direction: 'ascending' | 'descending';
+}
+interface RowQuery<F = undefined> {
+  readonly start: number;
+  readonly limit: number;
+  readonly sort: RowSort | null;
+  readonly filter: F;
+}
+interface RowPage<T> {
+  readonly rows: readonly T[];
+  readonly total: number;
+}
+interface RowSourceOptions<T, F = undefined> {
+  readonly load: (query: RowQuery<F>, signal: AbortSignal) => RowPage<T> | Promise<RowPage<T>>;
+  readonly by: (row: T) => string | number;
+  readonly pageSize?: number;
+  readonly keep?: number;
+  readonly sort?: RowSort | null;
+  readonly filter?: F;
+}
+type RowsReplaced = 'order' | 'reload';
+interface RowWindow {
+  show(first: number, last: number, pinned?: number): void;
+  hold(on: boolean): void;
+  close(): void;
+}
+interface RowSource<T, F = undefined> {
+  readonly rowCount: ReadableCell<number>;
+  readonly revision: ReadableCell<number>;
+  readonly sort: ReadableCell<RowSort | null>;
+  readonly filter: ReadableCell<F>;
+  readonly loading: ReadableCell<boolean>;
+  readonly saving: ReadableCell<number>;
+  readonly error: ReadableCell<string | null>;
+  row(index: number): T | undefined;
+  keyOf(row: T): string | number;
+  indexOf(key: string | number): number;
+  sortBy(sort: RowSort | null): void;
+  filterBy(filter: F): void;
+  reload(): void;
+  retry(): void;
+  edit(index: number, change: Partial<T>, save: (row: T) => Promise<T | boolean | void>): Promise<boolean>;
+  withRows<R>(first: number, last: number, run: () => R): Promise<R | undefined>;
+  report(message: string): void;
+  open(replaced?: (what: RowsReplaced) => void): RowWindow;
+}
+declare function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): RowSource<T, F>;
+interface PagesOfOptions<T, F = undefined> {
+  readonly compare?: Readonly<Record<string, (a: T, b: T) => number>>;
+  readonly matches?: (row: T, filter: F) => boolean;
+}
+declare function pagesOf<T, F = undefined>(rows: readonly T[] | (() => readonly T[]), options?: PagesOfOptions<T, F>): (query: RowQuery<F>) => RowPage<T>;
 declare function debounced<T>(source: Observable<T>, ms: number): ReadableCell<T>;
 declare function throttled<T>(source: Observable<T>, ms: number): ReadableCell<T>;
 type EachKey<T> = (keyof T & string) | ((item: T, index: number) => string | number);
@@ -3272,6 +3354,9 @@ interface AgentConfirmContext {
 type AgentConfirmAsk = (request: AgentConfirmation, context: AgentConfirmContext) => AgentConfirmResult;
 declare const AGENT_CONFIRM_MS = 110000;
 declare function serveApplicationAgent(port: MessagePort, parts: ApplicationAgentParts): () => void;
+type LoadedScreen = ComponentType | {
+  readonly default: ComponentType;
+};
 type PatternSegment = {
   readonly kind: 'static';
   readonly text: string;
@@ -3313,15 +3398,28 @@ type RouteTitle<Path extends string = string> = string | ((context: RouteContext
 interface RouteDefinition<Path extends string = string> {
   readonly path: Path;
   readonly component: ComponentType;
+  readonly preload?: () => Promise<void>;
   readonly parent?: RouteDefinition;
   readonly guard?: RouteGuard<Path>;
   readonly title?: RouteTitle<Path>;
   readonly segments: readonly PatternSegment[];
   readonly chain: readonly RouteDefinition[];
 }
-interface RouteOptions<Path extends string> {
-  readonly path: Path;
+interface ScreenHere {
   readonly component: ComponentType;
+  readonly load?: undefined;
+  readonly pending?: undefined;
+  readonly failed?: undefined;
+}
+interface ScreenOnDemand {
+  readonly load: () => Promise<LoadedScreen>;
+  readonly component?: undefined;
+  readonly pending?: ComponentType;
+  readonly failed?: (failure: ErrorBoundaryFailure) => UiChild;
+}
+type RouteOptions<Path extends string> = RoutePlace<Path> & (ScreenHere | ScreenOnDemand);
+interface RoutePlace<Path extends string> {
+  readonly path: Path;
   readonly parent?: RouteDefinition;
   readonly guard?: RouteGuard<Path>;
   readonly title?: RouteTitle<Path>;
@@ -3381,6 +3479,7 @@ declare class RouterService {
   navigate(url: string, options?: {
     replace?: boolean;
   }): void;
+  preload(route: RouteDefinition): Promise<void>;
   back(): void;
   forward(): void;
   applyUrl(url: string): void;
@@ -6383,6 +6482,7 @@ export {
   JsonSchema,
   KeepInPlaceOptions,
   liveInput,
+  LoadedScreen,
   MARK_PREFIX,
   markInstant,
   markNow,
@@ -6445,6 +6545,8 @@ export {
   OverlayScopeKey,
   OverlayScopeProps,
   OverlayService,
+  pagesOf,
+  PagesOfOptions,
   parseUrl,
   PatchEntry,
   performanceMarksEnabled,
@@ -6508,17 +6610,28 @@ export {
   RouteMatch,
   RouteOptions,
   RouteParams,
+  RoutePlace,
   RouterHistorySink,
   RouterOutlet,
   RouterRoutes,
   RouterService,
   RouteState,
   RouteTarget,
+  RowPage,
+  RowQuery,
+  RowSort,
+  rowSource,
+  RowSource,
+  RowSourceOptions,
+  RowsReplaced,
+  RowWindow,
   RuntimeErrorSource,
   RuntimeInput,
   RuntimeToShellMessage,
   SCOPE_META,
   SCREEN_TOOL_NAMES,
+  ScreenHere,
+  ScreenOnDemand,
   ScrollService,
   select,
   SelectOptions,
@@ -6698,6 +6811,8 @@ import {
   OpfsStorage,
   OpfsStorageOptions,
   OpfsWritable,
+  pagesOf,
+  PagesOfOptions,
   persisted,
   PersistedOptions,
   PersistedState,
@@ -6714,6 +6829,14 @@ import {
   ResourceOptions,
   ResourceState,
   ResourceStatus,
+  RowPage,
+  RowQuery,
+  RowSort,
+  rowSource,
+  RowSource,
+  RowSourceOptions,
+  RowsReplaced,
+  RowWindow,
   select,
   SelectOptions,
   serve,
@@ -6826,6 +6949,7 @@ export {
   MessageFormatError,
   mutate,
   OpfsStorage,
+  pagesOf,
   persisted,
   PersistedState,
   pick,
@@ -6836,6 +6960,7 @@ export {
   requirePlainData,
   resource,
   Resource,
+  rowSource,
   select,
   serve,
   serveChannels,
@@ -6875,6 +7000,7 @@ export {
   type OpfsFileHandle,
   type OpfsStorageOptions,
   type OpfsWritable,
+  type PagesOfOptions,
   type PersistedOptions,
   type PortHost,
   type ReadableCell,
@@ -6882,6 +7008,13 @@ export {
   type ResourceOptions,
   type ResourceState,
   type ResourceStatus,
+  type RowPage,
+  type RowQuery,
+  type RowSort,
+  type RowSource,
+  type RowSourceOptions,
+  type RowsReplaced,
+  type RowWindow,
   type SelectOptions,
   type ServedChannel,
   type StorageAdapter,
