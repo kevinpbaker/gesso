@@ -28,10 +28,13 @@ import type { GessoFrame } from './frames';
 import { createElectrobunBridge, windowRoute } from './view';
 import { serveChannelsToWindow, type ChannelHost } from './main';
 import { showAppearance } from './appearance';
+import { followDisplayRate } from './frameRate';
 import type { BunFfi } from './awake';
 
 // The native call is `appearance.spec.ts`'s; here it is when, and with what.
 vi.mock('./appearance', () => ({ showAppearance: vi.fn(() => null) }));
+// As that one is, `frameRate.spec.ts`'s.
+vi.mock('./frameRate', () => ({ drawAtDisplayRate: vi.fn(), followDisplayRate: vi.fn(async () => 1) }));
 
 interface CounterView {
   count: number;
@@ -678,5 +681,64 @@ describe('standardMenu', () => {
     expect(roles(standardMenu('App', [], 'darwin'))).toEqual(
       expect.arrayContaining(['about', 'hide', 'pasteAndMatchStyle', 'zoom', 'bringAllToFront'])
     );
+  });
+});
+
+describe("a window's frame rate", () => {
+  const ffi = { dlopen: () => undefined, FFIType: {} } as unknown as BunFfi;
+  const followed = vi.mocked(followDisplayRate);
+  beforeEach(() => {
+    followed.mockReset();
+    followed.mockResolvedValue(1);
+  });
+
+  function standPages(given?: BunFfi) {
+    const pages: Array<ReturnType<typeof createElectrobunBridge>> = [];
+    const app = createDesktopApp({
+      channels: [],
+      ffi: given,
+      open: receive => {
+        const bridge = createElectrobunBridge({ send: frame => receive(frame) });
+        pages.push(bridge);
+        return { send: frame => bridge.receive(frame), close: () => {} };
+      }
+    });
+    return { app, speak: (window: number) => pages[window]!.endpoint.colorSchemePreference!('auto') };
+  }
+
+  it('is let follow the display when its page first speaks, with nothing asked for', () => {
+    const { app, speak } = standPages(ffi);
+    app.openWindow();
+    // The web view is not there yet.
+    expect(followed).not.toHaveBeenCalled();
+    speak(0);
+    speak(0);
+    expect(followed.mock.calls).toEqual([[ffi]]);
+
+    app.openWindow();
+    speak(1);
+    expect(followed).toHaveBeenCalledTimes(2);
+  });
+
+  it('is left alone without ffi', () => {
+    const { app, speak } = standPages();
+    app.openWindow();
+    speak(0);
+    expect(followed).not.toHaveBeenCalled();
+  });
+
+  it('is said once when it cannot be', async () => {
+    followed.mockRejectedValue(new Error('The GTK thread did not come round.'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { app, speak } = standPages(ffi);
+    app.openWindow();
+    app.openWindow();
+    speak(0);
+    speak(1);
+    await settle();
+    expect(warn.mock.calls).toEqual([
+      ['Windows may draw at 60 frames a second on a faster display. Error: The GTK thread did not come round.']
+    ]);
+    warn.mockRestore();
   });
 });
