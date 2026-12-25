@@ -29,4 +29,4 @@ jobs:
       # place that runs is a real browser: what it works round is where a
       # browser says a click would land. Compares no pixels.
       - name: The Playwright helper
-        run: npx playwright test -c scripts/playwright-probe/playwright.config.ts --project firefox diag helper
+        run: npx playwright test -c scripts/playwright-probe/playwright.config.ts --project=firefox diag.pw helper.pw
