@@ -130,51 +130,58 @@ export async function withGesso<P extends PlaywrightPage>(page: P): Promise<P> {
  * `data-gesso-field`.
  */
 function preparePage(): void {
-  const doc = document as Document & { [key: symbol]: boolean | undefined };
-  const prepared = Symbol.for('gesso-testing.playwright');
-  if (doc[prepared] === true) {
-    return;
-  }
-  doc[prepared] = true;
-
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync('[data-gesso-semantics] * { overflow: visible !important }');
-  doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
-
-  const settle = (field: Element): void => {
-    if (field.getAttribute('aria-hidden') !== 'true') {
-      field.setAttribute('data-gesso-field', field.getAttribute('aria-label') ?? '');
-      field.removeAttribute('role');
-      field.removeAttribute('aria-label');
-      field.setAttribute('aria-hidden', 'true');
-    } else {
-      field.removeAttribute('data-gesso-field');
+  const prepare = (): void => {
+    const doc = document as Document & { [key: symbol]: boolean | undefined };
+    const prepared = Symbol.for('gesso-testing.playwright');
+    if (doc[prepared] === true) {
+      return;
     }
-  };
-  const fields = new MutationObserver(records => {
-    for (const field of new Set(records.map(record => record.target as Element))) {
-      settle(field);
-    }
-    // What `settle` wrote is not news.
-    fields.takeRecords();
-  });
-  const watched = new WeakSet<Element>();
-  const watch = (): void => {
-    for (const field of doc.querySelectorAll('[data-gesso-editing]')) {
-      if (!watched.has(field)) {
-        watched.add(field);
-        settle(field);
-        fields.observe(field, { attributeFilter: ['aria-hidden', 'aria-label', 'role'] });
+    doc[prepared] = true;
+
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('[data-gesso-semantics] * { overflow: visible !important }');
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+
+    const settle = (field: Element): void => {
+      if (field.getAttribute('aria-hidden') !== 'true') {
+        field.setAttribute('data-gesso-field', field.getAttribute('aria-label') ?? '');
+        field.removeAttribute('role');
+        field.removeAttribute('aria-label');
+        field.setAttribute('aria-hidden', 'true');
+      } else {
+        field.removeAttribute('data-gesso-field');
       }
-    }
+    };
+    const fields = new MutationObserver(records => {
+      for (const field of new Set(records.map(record => record.target as Element))) {
+        settle(field);
+      }
+      // What `settle` wrote is not news.
+      fields.takeRecords();
+    });
+    const watched = new WeakSet<Element>();
+    const watch = (): void => {
+      for (const field of doc.querySelectorAll('[data-gesso-editing]')) {
+        if (!watched.has(field)) {
+          watched.add(field);
+          settle(field);
+          fields.observe(field, { attributeFilter: ['aria-hidden', 'aria-label', 'role'] });
+        }
+      }
+    };
+    // The shell appends each hidden field to the body itself.
+    new MutationObserver(records => {
+      if (records.some(record => record.target === doc.body)) {
+        watch();
+      }
+    }).observe(doc, { childList: true, subtree: true });
+    watch();
   };
-  // The shell appends each hidden field to the body itself.
-  new MutationObserver(records => {
-    if (records.some(record => record.target === doc.body)) {
-      watch();
-    }
-  }).observe(doc, { childList: true, subtree: true });
-  watch();
+  prepare();
+  // Firefox runs this in a new iframe while it still holds the empty
+  // document it starts with, and does not run it again for the page that
+  // takes its place in the same window.
+  window.addEventListener('DOMContentLoaded', prepare, { once: true });
 }
 
 /** What `hold` found, kept in the page for the length of one action. */
@@ -436,7 +443,7 @@ function look(element: Element): { kind: 'page' | 'field' | 'control'; checked: 
  * nowhere to put a character and it is lost.
  */
 async function edit(element: Element): Promise<boolean> {
-  const LONGEST_MS = 5000;
+  const LONGEST_MS = 2000;
   const name = element.getAttribute('aria-label') ?? '';
   const editing = (): boolean => {
     const field = document.activeElement;
@@ -458,9 +465,6 @@ async function edit(element: Element): Promise<boolean> {
   if (editing()) {
     return true;
   }
-  // Twice, as Playwright's own `focus` does it: in a frame that does not
-  // have the page's focus, Firefox can spend the first on the frame.
-  (element as HTMLElement).focus({ preventScroll: true });
   (element as HTMLElement).focus({ preventScroll: true });
   const started = performance.now();
   while (!editing()) {
