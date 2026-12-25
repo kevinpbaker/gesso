@@ -85,5 +85,5 @@ click.
 
 ## Next
 
-[Canvas2D and WebGPU](/rendering/canvas2d-and-webgpu) explains the
-renderer that draws both the window and the file.
+[Printing and PDF files](/rendering/printing) lays a component out on
+pages, with margins and page numbers.

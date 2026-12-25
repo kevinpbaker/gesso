@@ -183,6 +183,18 @@ declare function blankCanvas(width: number, height: number, gauge?: TextGauge | 
 interface GlyphOutline {
   readonly path: VectorPath;
   readonly coloured: boolean;
+  readonly pixels?: GlyphPixels;
+}
+interface GlyphPixels {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+  readonly placed: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  };
 }
 interface TraceCanvas {
   width: number;
@@ -191,11 +203,15 @@ interface TraceCanvas {
 }
 declare class GlyphTracer {
   private readonly canvas;
+  private readonly pictures;
   private readonly traced;
-  constructor(canvas: TraceCanvas);
+  constructor(canvas: TraceCanvas,
+  pictures?: boolean);
   outline(text: string, style: VectorTextStyle, rtl: boolean): GlyphOutline;
   private context;
   private trace;
+  private coloured;
+  private draw;
 }
 interface SvgFontFace {
   readonly family: string;
@@ -225,26 +241,54 @@ interface EncodeCanvas {
 interface EncodeImagesOptions {
   readonly density?: number;
   readonly createCanvas?: (width: number, height: number) => EncodeCanvas | null;
+  readonly pixels?: boolean;
 }
 interface EncodedImage {
   readonly type: 'image/png' | 'image/jpeg';
   readonly bytes: Uint8Array;
   readonly width: number;
   readonly height: number;
+  readonly pixels?: Uint8ClampedArray;
 }
 declare function encodeImages(scene: VectorScene, options?: EncodeImagesOptions): Promise<Map<CanvasImageSource, EncodedImage>>;
 declare function dataUrl(type: string, bytes: Uint8Array): string;
+type Deflate = (data: Uint8Array) => Promise<Uint8Array | null>;
+type RasterCanvasFactory = (width: number, height: number) => OffscreenCanvas | null;
+interface WritePdfOptions {
+  readonly title?: string;
+  readonly lang?: string;
+  readonly images?: ReadonlyMap<CanvasImageSource, EncodedImage>;
+  readonly tracer?: GlyphTracer | null;
+  readonly gauge?: TextGauge | null;
+  readonly createCanvas?: RasterCanvasFactory;
+  readonly deflate?: Deflate;
+}
+declare function writePdf(pages: readonly VectorScene[], options?: WritePdfOptions): Promise<Uint8Array>;
+interface PageStretch {
+  readonly top: number;
+  readonly bottom: number;
+}
+declare function paginate(scene: VectorScene, height: number): PageStretch[];
+declare function stretchOf(scene: VectorScene, { top, bottom }: PageStretch): VectorItem;
+declare function groupAt(items: readonly VectorItem[], matrix: VectorMatrix, bounds: VectorBounds): VectorItem;
 export {
   blankCanvas,
   dataUrl,
   encodeImages,
   GlyphTracer,
+  groupAt,
   measuringContext,
+  paginate,
   recordScene,
+  stretchOf,
+  type Deflate,
   type EncodeCanvas,
   type EncodedImage,
   type EncodeImagesOptions,
   type GlyphOutline,
+  type GlyphPixels,
+  type PageStretch,
+  type RasterCanvasFactory,
   type RecordSceneOptions,
   type SceneBox,
   type SvgFontFace,
@@ -267,7 +311,9 @@ export {
   type VectorStroke,
   type VectorTextItem,
   type VectorTextStyle,
+  type WritePdfOptions,
   type WriteSvgOptions,
+  writePdf,
   writeSvg
 };
 // ==== index.d.ts ====

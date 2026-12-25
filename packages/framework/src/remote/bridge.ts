@@ -141,6 +141,12 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
       if (disposed) {
         return Promise.resolve(nativeResult('failed', { error: 'The bridge to the other process is closed.' }));
       }
+      if (request.op === 'print') {
+        // By this window's webview: the other process has no pages and no dialog.
+        return import('../app/printPages')
+          .then(({ printPages }) => printPages(window, request, native))
+          .catch((error: unknown) => nativeResult('failed', { error: String(error) }));
+      }
       const stream = openNative();
       const id = nextNativeId++;
       return new Promise(resolve => {

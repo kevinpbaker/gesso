@@ -466,12 +466,64 @@ interface ExportedSvg extends ExportReport {
   readonly height: number;
 }
 declare function exportSvg(root: FrameworkChild, options: ExportSvgOptions): Promise<ExportedSvg>;
+type PageSize = 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal' | {
+  readonly width: number;
+  readonly height: number;
+};
+interface PageNumber {
+  readonly number: number;
+  readonly count: number;
+}
+interface PageMargins {
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
+  readonly left?: number;
+}
+interface PagesOptions extends ExportOptions {
+  readonly page?: PageSize | 'content';
+  readonly landscape?: boolean;
+  readonly margin?: number | PageMargins;
+  readonly scale?: number;
+  readonly width?: number;
+  readonly header?: (page: PageNumber) => FrameworkChild;
+  readonly footer?: (page: PageNumber) => FrameworkChild;
+  readonly title?: string;
+}
+interface ExportPdfOptions extends PagesOptions {
+  readonly lang?: string;
+}
+interface ExportedPdf extends Omit<ExportReport, 'clipped'> {
+  readonly pdf: Uint8Array;
+  readonly pages: number;
+}
+declare function exportPdf(document: FrameworkChild | readonly FrameworkChild[], options?: ExportPdfOptions): Promise<ExportedPdf>;
+interface ExportPagesOptions extends PagesOptions {
+  readonly fonts?: readonly FontFamilyDeclaration[];
+}
+interface ExportedPages extends Omit<ExportReport, 'clipped'> {
+  readonly pages: readonly string[];
+  readonly width: number;
+  readonly height: number;
+  readonly title?: string;
+}
+declare function exportPages(document: FrameworkChild | readonly FrameworkChild[], options?: ExportPagesOptions): Promise<ExportedPages>;
 export {
+  exportPages,
+  exportPdf,
   exportSvg,
+  type ExportedPages,
+  type ExportedPdf,
   type ExportedSvg,
   type ExportOptions,
+  type ExportPagesOptions,
+  type ExportPdfOptions,
   type ExportReport,
-  type ExportSvgOptions
+  type ExportSvgOptions,
+  type PageMargins,
+  type PageNumber,
+  type PageSize,
+  type PagesOptions
 };
 // ==== index.d.ts ====
 import {
@@ -2954,6 +3006,13 @@ type NativeRequest =
   readonly items: readonly NativeMenuItem[];
 } |
 {
+  readonly op: 'print';
+  readonly pages: readonly string[];
+  readonly width: number;
+  readonly height: number;
+  readonly title?: string;
+} |
+{
   readonly op: 'capabilities';
 };
 interface NativeCapabilities {
@@ -3892,6 +3951,12 @@ declare class NativeService {
     readonly contents?: string | Uint8Array;
     readonly accept?: readonly NativeFileFilter[];
     readonly startIn?: string;
+  }): Promise<NativeResult>;
+  print(options: {
+    readonly pages: readonly string[];
+    readonly width: number;
+    readonly height: number;
+    readonly title?: string;
   }): Promise<NativeResult>;
   copyText(text: string): Promise<boolean>;
   copyImage(png: Uint8Array, text?: string): Promise<boolean>;

@@ -447,9 +447,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      # Draws each scene on a canvas and as an SVG file Chrome opens as a
-      # picture, and compares the two: the specs can say what a file
-      # says, and not what it looks like.
+      # Draws each scene on a canvas, as an SVG file Chrome opens as a
+      # picture and as a PDF file Poppler draws, and compares them: the
+      # specs can say what a file says, and not what it looks like. Then
+      # prints a document of several pages and reads its words back.
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Export
         run: pnpm check:export
         env:

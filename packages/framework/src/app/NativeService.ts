@@ -203,6 +203,27 @@ export class NativeService {
     });
   }
 
+  /**
+   * Shows the print dialog for a document, from `exportPages`:
+   *
+   *   await native.print(await exportPages(<Invoice order={order} />));
+   *
+   * `ok` means the dialog was shown. What the person did with it, no
+   * browser says. A macOS desktop window has no dialog to show, and
+   * answers `unsupported`.
+   */
+  print(options: {
+    readonly pages: readonly string[];
+    /** The paper's size, in CSS pixels. */
+    readonly width: number;
+    readonly height: number;
+    /** What the dialog calls the document, and the name a PDF saved from it is given. */
+    readonly title?: string;
+  }): Promise<NativeResult> {
+    const { pages, width, height, title } = options;
+    return this.request({ op: 'print', pages, width, height, ...(title === undefined ? {} : { title }) });
+  }
+
   /** Puts text on the clipboard; resolves true when it is there. */
   async copyText(text: string): Promise<boolean> {
     return (await this.request({ op: 'clipboardWrite', text })).outcome === 'ok';

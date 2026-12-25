@@ -496,6 +496,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "PackingSlipExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "PageScrollExample": {
     "idle": 0,
     "hover": 0,
