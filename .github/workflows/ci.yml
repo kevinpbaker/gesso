@@ -558,6 +558,12 @@ jobs:
       - name: The Playwright helper
         run: pnpm check:playwright
 
+      # A new application's devtools, opened in its own page with nothing
+      # wired by hand, and a build of the same application, which must
+      # have none of them. Here because it wants the three browsers.
+      - name: The devtools in a new application
+        run: pnpm check:devtools
+
   firefox:
     name: the playground works in Firefox
     # Headless Firefox has no WebGL, so this is also the check that Gesso

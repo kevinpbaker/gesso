@@ -52,6 +52,7 @@ export class GessoAppBuilder {
   private mediaOptions: MediaOptions | undefined;
   private fontDeclarations: readonly FontFamilyDeclaration[] | undefined;
   private app: GessoApp | undefined;
+  private host: HTMLElement | undefined;
   /** The mounted app's channel registry, for the workers an agent port asks. */
   private channelHandle: ChannelRegistryHandle | undefined;
   private webmcpChoice: boolean | WebMcpChoice = false;
@@ -216,6 +217,11 @@ export class GessoAppBuilder {
     return this;
   }
 
+  /** The element the app is mounted in, mirroring `WorkerApp.element`. */
+  get element(): HTMLElement | undefined {
+    return this.host;
+  }
+
   /**
    * Turns the layout inspector on or off on the mounted app, mirroring
    * WorkerApp.setInspector. A no-op before mountSync.
@@ -322,6 +328,7 @@ export class GessoAppBuilder {
       app.onDevtools(this.devtoolsListener);
     }
     this.app = app;
+    this.host = element;
     this.channelHandle = channels;
     app.mount();
     this.connectWebMcp(app);
@@ -329,6 +336,7 @@ export class GessoAppBuilder {
       this.disconnectWebMcp?.();
       this.disconnectWebMcp = null;
       this.app = undefined;
+      this.host = undefined;
       this.channelHandle = undefined;
       app.dispose();
       channels.dispose();

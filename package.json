@@ -44,6 +44,7 @@
     "check:motion-lifts": "node scripts/check-motion-lifts.ts",
     "check:islands": "node scripts/check-dom-islands.ts",
     "check:playwright": "playwright test -c scripts/playwright-probe/playwright.config.ts",
+    "check:devtools": "node scripts/check-devtools.ts",
     "check:browsers": "node scripts/check-browsers.ts",
     "eval:agents": "node scripts/eval-agents.ts",
     "bench:graph": "vite-node scripts/bench-graph.ts",

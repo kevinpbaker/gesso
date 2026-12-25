@@ -101,6 +101,7 @@ export function mountFrameProfiler(host: HTMLElement, options: FrameProfilerOpti
 
   const samples: FrameSample[] = [];
   let previousAt: number | null = null;
+  const display = watchDisplay(view);
   let visible = false;
   let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -145,6 +146,7 @@ export function mountFrameProfiler(host: HTMLElement, options: FrameProfilerOpti
     readout.textContent = '';
     readout.append(
       stat(doc, 'fps', totals.fps.toFixed(0)),
+      stat(doc, 'display', display.rate === null ? '—' : `${display.rate} Hz`),
       stat(doc, 'frame', `${totals.meanTotal.toFixed(2)} ms`),
       stat(doc, 'worst', `${totals.worstTotal.toFixed(1)} ms`),
       stat(doc, 'gap', `${totals.worstGap.toFixed(0)} ms`),
@@ -192,6 +194,7 @@ export function mountFrameProfiler(host: HTMLElement, options: FrameProfilerOpti
       }
       visible = next;
       panel.hidden = !next;
+      display.watch(next);
       if (next) {
         draw();
         timer = setInterval(draw, redrawMs);
@@ -204,6 +207,7 @@ export function mountFrameProfiler(host: HTMLElement, options: FrameProfilerOpti
       if (timer !== null) {
         clearInterval(timer);
       }
+      display.watch(false);
       container.remove();
       if (restore !== null) {
         host.style.position = restore;
@@ -262,6 +266,56 @@ export function summarize(samples: readonly FrameSample[]): FrameSummary {
     worstGap,
     worstInput,
     worstPhase
+  };
+}
+
+/**
+ * How often the page can show a frame, which is what `fps` is out of.
+ *
+ * An application drawing 60 frames a second is at its best on one
+ * display and at half of it on another, and a desktop's webview may hold
+ * a page to 60 whatever the display does. Neither shows in the frames
+ * themselves. Counted from the page's own refreshes, and only while the
+ * profiler is up: asking for them is what makes a page have them.
+ */
+export function watchDisplay(view: Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'> | null): {
+  /** Refreshes a second, or null until enough have been seen. */
+  readonly rate: number | null;
+  watch(on: boolean): void;
+} {
+  const gaps: number[] = [];
+  let last: number | null = null;
+  let asked: number | null = null;
+  const count = (time: number): void => {
+    if (last !== null) {
+      gaps.push(time - last);
+      if (gaps.length > 60) {
+        gaps.shift();
+      }
+    }
+    last = time;
+    asked = view!.requestAnimationFrame(count);
+  };
+  return {
+    get rate() {
+      if (gaps.length < 10) {
+        return null;
+      }
+      // The middle one: a busy main thread stretches some of the gaps, and it is the display being asked about.
+      const middle = [...gaps].sort((a, b) => a - b)[gaps.length >> 1]!;
+      return middle > 0 ? Math.round(1000 / middle) : null;
+    },
+    watch(on) {
+      if (asked !== null) {
+        view!.cancelAnimationFrame(asked);
+      }
+      asked = null;
+      last = null;
+      gaps.length = 0;
+      if (on && view !== null) {
+        asked = view.requestAnimationFrame(count);
+      }
+    }
   };
 }
 

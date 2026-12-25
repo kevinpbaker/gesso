@@ -14,6 +14,7 @@
   "devDependencies": {
     "@types/bun": "latest",
     "concurrently": "^9.1.0",
+    "gesso-devtools": "^0.13.0",
     "gesso-vite-plugin": "^0.13.0",
     "typescript": "~7.0.2",
     "vite": "^8.2.0"

@@ -49,9 +49,22 @@ export interface DevtoolsPanelOptions {
   readonly consoleLimit?: number;
   /** How many action entries are kept. Default 300. */
   readonly actionLimit?: number;
+  /** The tab it opens on. Default `tree`. */
+  readonly tab?: DevtoolsPanelTab;
+  /** Hears each tab as it is shown, for a host that opens the panel again where it was left. */
+  readonly onTab?: (tab: DevtoolsPanelTab) => void;
+  /** Buttons of the host's own, at the end of the toolbar: to close the pane, say. */
+  readonly buttons?: readonly DevtoolsPanelButton[];
 }
 
-type Tab = 'tree' | 'streams' | 'console' | 'frames' | 'actions';
+export interface DevtoolsPanelButton {
+  readonly label: string;
+  readonly title: string;
+  run(): void;
+}
+
+export type DevtoolsPanelTab = 'tree' | 'streams' | 'console' | 'frames' | 'actions';
+type Tab = DevtoolsPanelTab;
 const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'tree', label: 'Tree' },
   { id: 'streams', label: 'Streams' },
@@ -59,6 +72,9 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'frames', label: 'Frames' },
   { id: 'actions', label: 'Actions' }
 ];
+
+/** How long an application has to answer with its tree before it is asked again. */
+const ASK_AGAIN_MS = 500;
 
 /** Live subscriptions under one component, as the streams view lists them. */
 interface ComponentStreams {
@@ -132,6 +148,15 @@ export function mountDevtoolsPanel(
     'nobody is profiling pays nothing.';
   const status = el(doc, 'span', 'status');
   toolbar.append(picker, tabs, inspectToggle, pickToggle, marksToggle, status);
+  for (const { label, title, run } of options.buttons ?? []) {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'host';
+    button.textContent = label;
+    button.title = title;
+    button.addEventListener('click', run);
+    toolbar.append(button);
+  }
   root.append(toolbar);
 
   // ---- views
@@ -215,7 +240,7 @@ export function mountDevtoolsPanel(
     request({ kind: 'console', enabled: true });
     request({ kind: 'watchTree', enabled: true });
     request({ kind: 'watchFrames', enabled: tab === 'frames' });
-    request({ kind: 'inspector', enabled: inspectBox.checked });
+    request({ kind: 'inspector', enabled: pickBox.checked || inspectBox.checked });
   };
   const unsubscribe = (): void => {
     request({ kind: 'console', enabled: false });
@@ -228,6 +253,20 @@ export function mountDevtoolsPanel(
     if (current !== null && pickBox.checked) {
       port.post({ type: 'pick', app: current.id, enabled: false });
     }
+  };
+
+  // A panel can be there before the application is: one opened again as
+  // the page reloads asks a render worker that has no tree yet, which
+  // drops the question. So it is asked until a tree comes.
+  let asking: ReturnType<typeof setTimeout> | undefined;
+  const askAgain = (): void => {
+    clearTimeout(asking);
+    asking = setTimeout(() => {
+      if (current !== null && snapshot === null) {
+        subscribe();
+        askAgain();
+      }
+    }, ASK_AGAIN_MS);
   };
 
   const setStatus = (text: string): void => {
@@ -266,6 +305,7 @@ export function mountDevtoolsPanel(
     setStatus('');
     picker.value = info.id;
     subscribe();
+    askAgain();
   };
 
   const showTab = (next: Tab): void => {
@@ -276,6 +316,7 @@ export function mountDevtoolsPanel(
     for (const [id, view] of Object.entries(viewFor) as [Tab, HTMLElement][]) {
       view.hidden = id !== next;
     }
+    options.onTab?.(next);
     request({ kind: 'watchFrames', enabled: next === 'frames' });
     if (next === 'frames') {
       profiler ??= mountFrameProfiler(framesView, { layout: 'docked' });
@@ -515,7 +556,8 @@ export function mountDevtoolsPanel(
     actionsList.textContent = '';
     if (actionEntries.length === 0) {
       const empty = el(doc, 'li', 'empty');
-      empty.textContent = 'No store actions. Pass an ActionLog to connectDevtools to see commands and patches here.';
+      empty.textContent =
+        'No store actions. An app records them with an action log: gesso-docs.vercel.app/tooling/the-action-log.';
       actionsList.append(empty);
       return;
     }
@@ -679,7 +721,7 @@ export function mountDevtoolsPanel(
   marksBox.addEventListener('change', () => request({ kind: 'marks', enabled: marksBox.checked }));
 
   const stop = port.onMessage(onMessage);
-  showTab('tree');
+  showTab(options.tab ?? 'tree');
   showApp(null);
   port.post({ type: 'hello' });
 
@@ -695,6 +737,7 @@ export function mountDevtoolsPanel(
     },
     setTheme: applyTheme,
     dispose() {
+      clearTimeout(asking);
       if (current !== null) {
         unsubscribe();
       }
@@ -776,15 +819,16 @@ const LIGHT_TOKENS = `
 `;
 
 const STYLES = `
-:host { all: initial; display: block; height: 100%; ${LIGHT_TOKENS} }
+:host { all: initial; display: flex; flex-direction: column; height: 100%; container-type: inline-size; ${LIGHT_TOKENS} }
 :host([data-theme="dark"]) { ${DARK_TOKENS} }
 @media (prefers-color-scheme: dark) {
   :host(:not([data-theme="light"])) { ${DARK_TOKENS} }
 }
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 2px 10px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--gd-border);
   background: var(--gd-bg-raised);
@@ -792,7 +836,7 @@ const STYLES = `
   font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .tabs { display: flex; gap: 2px; }
-.tabs button, .bar button {
+.tabs button, .bar button, .host {
   border: 1px solid transparent;
   border-radius: 4px;
   padding: 2px 8px;
@@ -801,15 +845,20 @@ const STYLES = `
   font: inherit;
   cursor: pointer;
 }
-.tabs button:hover, .bar button:hover { color: var(--gd-text); background: var(--gd-bg-hover); }
+.tabs button:hover, .bar button:hover, .host:hover { color: var(--gd-text); background: var(--gd-bg-hover); }
 .tabs button.active { color: var(--gd-text); border-color: var(--gd-border); background: var(--gd-bg); }
 .picker { font: inherit; background: var(--gd-bg); color: var(--gd-text); border: 1px solid var(--gd-border); border-radius: 4px; }
 .toggle { display: inline-flex; align-items: center; gap: 2px; color: var(--gd-muted); cursor: pointer; }
 .status { margin-left: auto; color: var(--gd-muted); }
-.views { height: calc(100% - 30px); background: var(--gd-bg); color: var(--gd-text); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.views { flex: 1; min-height: 0; background: var(--gd-bg); color: var(--gd-text); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .view { height: 100%; }
 .view[hidden] { display: none; }
 .tree-view { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(240px, 1fr); }
+/* Docked to the side, or in a small window: the report goes under the tree. */
+@container (max-width: 440px) {
+  .tree-view { grid-template: 1fr 1fr / 1fr; }
+  .tree { border-right: none; border-bottom: 1px solid var(--gd-border); }
+}
 .tree { overflow: auto; border-right: 1px solid var(--gd-border); padding: 4px 0; }
 .row { display: flex; gap: 6px; white-space: nowrap; padding: 1px 8px; cursor: pointer; }
 .row:hover { background: var(--gd-bg-raised); }

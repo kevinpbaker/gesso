@@ -28,6 +28,9 @@
  *     by the worker rather than the page (`OffscreenCanvas` transfers
  *     and the render worker paints). The canvas has to hold more than
  *     one colour.
+ *   - The devtools' key opens their panel in the window, beside the
+ *     application, with the application's own tree in it, and puts the
+ *     window back when it is pressed again.
  *   - The MCP server refuses a request that carries no token.
  *   - `counter_increment` over MCP changes the picture (a channel
  *     replicates from the main process).
@@ -91,6 +94,10 @@ interface PageState {
   saved: { outcome: string; path: string | null; error: string | null } | null;
   /** Frames a second, once counted. */
   rate: number | null;
+  /** The devtools' panel while it is open: how tall it is, and what it says. */
+  devtools: { height: number; text: string } | null;
+  /** How tall the canvas is on the page. */
+  tall: number;
 }
 
 /** A window's place, as Electrobun's `getFrame` says it. */
@@ -102,7 +109,11 @@ interface Frame {
 }
 
 /** An instruction for a page, sent back as the answer to its next report. */
-type Order = { press: string } | { shot: string } | { save: { name: string; startIn: string; text: string } };
+type Order =
+  | { press: string }
+  | { key: { key: string; code: string; altKey: boolean; shiftKey: boolean } }
+  | { shot: string }
+  | { save: { name: string; startIn: string; text: string } };
 
 /** The controls the scaffold's screen has to offer before anything is pressed. */
 const CONTROLS = ['button:Count', 'button:New window', 'switch:Dark'];
@@ -232,6 +243,13 @@ function press(name) {
   return 'pressed at ' + Math.round(at.clientX) + ',' + Math.round(at.clientY);
 }
 
+function devtools() {
+  const dock = document.querySelector('.gesso-devtools-dock');
+  const panel = dock?.shadowRoot.querySelector('.gesso-devtools');
+  if (!panel) return null;
+  return { height: dock.getBoundingClientRect().height, text: panel.shadowRoot.querySelector('.tree').textContent };
+}
+
 let said = '';
 async function report() {
   const screen = mirror();
@@ -249,7 +267,9 @@ async function report() {
     agent: navigator.userAgent,
     presses,
     saved,
-    rate
+    rate,
+    devtools: devtools(),
+    tall: canvas()?.getBoundingClientRect().height ?? 0
   };
   // Also to the console, which a development build prints from the main
   // process, so a page that cannot reach the check still says why.
@@ -262,6 +282,7 @@ async function report() {
     const answer = await fetch(REPORT + '/report', { method: 'POST', body: JSON.stringify(state) });
     for (const order of await answer.json()) {
       if (order.press) presses.push({ press: order.press, result: press(order.press) });
+      if (order.key) window.dispatchEvent(new KeyboardEvent('keydown', { ...order.key, bubbles: true, cancelable: true }));
       if (order.save) {
         const { name, startIn, text } = order.save;
         // Not waited for: the page goes on reporting while the dialog is open.
@@ -551,7 +572,11 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         windowProbeSource(port) +
         processSource.slice(after)
     );
-    execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
+    // As `hutch run dev` builds it.
+    execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--mode', 'development', '--logLevel', 'warn'], {
+      cwd: app,
+      stdio: 'inherit'
+    });
 
     const echo = (chunk: Buffer): void => {
       const text = chunk.toString();
@@ -656,6 +681,43 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     if (webKit) findings.push("WebKit's 60-a-second limit is off");
     console.log(`  window 1 draws ${pages.window(1)!.rate} frames a second`);
 
+    const { tall } = pages.window(1)!;
+    const devtoolsKey: Order = { key: { key: 'D', code: 'KeyD', altKey: true, shiftKey: true } };
+    pages.send(1, devtoolsKey);
+    const opened = await race(
+      waitFor(
+        'the devtools to open in window 1 with its tree',
+        async () => {
+          const { devtools, tall: left } = pages.window(1)!;
+          return devtools?.text.includes('<App>') === true && left === tall - devtools.height ? devtools : undefined;
+        },
+        15_000
+      )
+    ).catch(() => {
+      const { devtools, tall: left, errors } = pages.window(1)!;
+      throw new Error(
+        `The devtools did not open beside the application. The canvas was ${tall} tall and is ${left}. ` +
+          `The panel: ${JSON.stringify(devtools)}. Errors: ${errors.join(' | ') || 'none'}.`
+      );
+    });
+    console.log(
+      `  the devtools opened in window 1, ${opened.height} of its ${tall} pixels: ${opened.text.slice(0, 80)}`
+    );
+    pages.send(1, devtoolsKey);
+    await race(
+      waitFor(
+        'the devtools to close and give the room back',
+        async () => {
+          const page = pages.window(1)!;
+          return page.devtools === null && page.tall === tall ? true : undefined;
+        },
+        10_000
+      )
+    );
+    // The canvas is drawn again at its size before anything below compares pictures.
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    findings.push('the devtools open in the window');
+
     const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output);
     if (line === null) {
       throw new Error('The main process never printed the line an agent connects with.');
@@ -683,7 +745,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         )
       );
 
-    let hash = painted.picture!.hash;
+    let hash = pages.window(1)!.picture!.hash;
     const incremented = await callTool(agent, 'counter_increment', {
       by: 1
     });
