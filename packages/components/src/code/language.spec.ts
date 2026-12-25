@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { CodeDocument } from './document';
 import { CodeHighlighter } from './highlight';
-import { CODE_TOKEN_KINDS, json, typescript, type CodeLanguage } from './language';
+import { CODE_TOKEN_KINDS, jsonLanguage, typescriptLanguage, type CodeLanguage } from './language';
 
 /** What each line is coloured as, `text:kind`, with punctuation left out: what it is named for is seldom the point. */
 function coloured(language: CodeLanguage, text: string): string[][] {
@@ -26,7 +26,7 @@ function coloured(language: CodeLanguage, text: string): string[][] {
   return out;
 }
 
-const ts = (text: string): string[] => coloured(typescript, text).flat();
+const ts = (text: string): string[] => coloured(typescriptLanguage, text).flat();
 
 describe('typescript', () => {
   it('tells keywords, names, calls, types and values apart', () => {
@@ -56,13 +56,16 @@ describe('typescript', () => {
   });
 
   it('carries a comment and a template over lines, and code inside the template', () => {
-    expect(coloured(typescript, 'a /* one\n two */ 1')).toEqual([['/* one:comment'], [' two */:comment', '1:number']]);
-    expect(coloured(typescript, '`a ${b({ c: `d` })} e\nf` + 1')).toEqual([
+    expect(coloured(typescriptLanguage, 'a /* one\n two */ 1')).toEqual([
+      ['/* one:comment'],
+      [' two */:comment', '1:number']
+    ]);
+    expect(coloured(typescriptLanguage, '`a ${b({ c: `d` })} e\nf` + 1')).toEqual([
       ['`:string', 'a :string', 'b:function', 'c:property', '`:string', 'd`:string', ' e:string'],
       ['f`:string', '1:number']
     ]);
     // The slash that opens a comment does not close it.
-    expect(coloured(typescript, '/*/ a\n*/ 1')[1]).toEqual(['*/:comment', '1:number']);
+    expect(coloured(typescriptLanguage, '/*/ a\n*/ 1')[1]).toEqual(['*/:comment', '1:number']);
   });
 
   it('colours tags, the closing one after an expression too', () => {
@@ -85,7 +88,7 @@ describe('typescript', () => {
 
 describe('json', () => {
   it('tells keys from values, and marks what is not JSON', () => {
-    expect(coloured(json, '{ "a": [1.5e3, true, "b"], x // why').flat()).toEqual([
+    expect(coloured(jsonLanguage, '{ "a": [1.5e3, true, "b"], x // why').flat()).toEqual([
       '"a":property',
       '1.5e3:number',
       'true:constant',
@@ -93,8 +96,8 @@ describe('json', () => {
       'x:invalid',
       '// why:comment'
     ]);
-    expect(coloured(json, '"open\n1')).toEqual([['"open:invalid'], ['1:number']]);
-    expect(coloured(json, '/* a\nb */ null')).toEqual([['/* a:comment'], ['b */:comment', 'null:constant']]);
+    expect(coloured(jsonLanguage, '"open\n1')).toEqual([['"open:invalid'], ['1:number']]);
+    expect(coloured(jsonLanguage, '/* a\nb */ null')).toEqual([['/* a:comment'], ['b */:comment', 'null:constant']]);
   });
 });
 
@@ -148,7 +151,7 @@ describe('CodeHighlighter', () => {
 
   it('draws a line too long to colour as plain text', () => {
     const document = new CodeDocument(`1${' '.repeat(6000)}\n1`);
-    const highlighter = new CodeHighlighter(document, typescript);
+    const highlighter = new CodeHighlighter(document, typescriptLanguage);
     highlighter.advance(2);
     expect(highlighter.runsOf(document.line(0))).toHaveLength(0);
     expect(highlighter.runsOf(document.line(1))).toHaveLength(3);

@@ -287,5 +287,11 @@ export {
 } from './code/CodeEditor';
 export type { CodeChange } from './code/document';
 export type { CodeSelection } from './code/selection';
-export { CODE_TOKEN_KINDS, json, typescript, type CodeLanguage, type CodeTokenKind } from './code/language';
+export {
+  CODE_TOKEN_KINDS,
+  jsonLanguage,
+  typescriptLanguage,
+  type CodeLanguage,
+  type CodeTokenKind
+} from './code/language';
 export { codeTokens, type CodeTokens } from './code/theme';

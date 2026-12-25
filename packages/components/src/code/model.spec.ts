@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { typescript } from './language';
+import { typescriptLanguage } from './language';
 import { CodeModel, type ModelChange, type ModelOptions } from './model';
 import { mapOffset, wordAt, wordEnd, wordStart } from './selection';
 
@@ -15,7 +15,7 @@ function model(marked: string, options: Partial<ModelOptions> = {}): CodeModel {
     text,
     {
       indent: '  ',
-      language: typescript,
+      language: typescriptLanguage,
       readOnly: false,
       page: 3,
       xOf: (_, column) => column,

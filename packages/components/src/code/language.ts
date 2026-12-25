@@ -88,7 +88,7 @@ type Open = string;
  * coloured as far as a line of it can tell: a tag after `<` where a type
  * argument would not stand.
  */
-export const typescript: CodeLanguage<Open> = {
+export const typescriptLanguage: CodeLanguage<Open> = {
   name: 'TypeScript',
   start: '',
   lineComment: '//',
@@ -294,7 +294,7 @@ function wordKind(
 }
 
 /** JSON, with comments allowed as configuration files have them. */
-export const json: CodeLanguage<'' | '/'> = {
+export const jsonLanguage: CodeLanguage<'' | '/'> = {
   name: 'JSON',
   start: '',
   lineComment: '//',

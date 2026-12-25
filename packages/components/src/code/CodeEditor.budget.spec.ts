@@ -3,7 +3,7 @@ import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor';
-import { typescript } from './language';
+import { typescriptLanguage } from './language';
 
 /**
  * Budgets for a file of a hundred thousand lines.
@@ -32,7 +32,7 @@ function open(lines: number): { ui: Rendered; editor: CodeEditorHandle } {
     createComponent(CodeEditor, {
       width: 800,
       height: 600,
-      language: typescript,
+      language: typescriptLanguage,
       defaultValue: text(lines),
       editorRef: at => {
         editor = at ?? editor;

@@ -140,7 +140,7 @@ export interface CodeEditorProps extends ControlLayoutProps {
   onSelectionChange?: (change: CodeSelectionChange) => void;
   /** The editor lost focus: the moment to save. */
   onBlur?: () => void;
-  /** Colours the text and knows its comments: `typescript`, `json` or your own. Plain without one. */
+  /** Colours the text and knows its comments: `typescriptLanguage`, `jsonLanguage` or your own. Plain without one. */
   language?: CodeLanguage;
   /** Its name, which a screen reader says: the file's. Default "Code". */
   label?: string;
@@ -321,10 +321,13 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     }
   };
 
+  /** The value last given, so that the same one again is not taken for another file. */
+  let given = inputs.value.value;
   ctx.effect(inputs.value, next => {
-    if (next === undefined) {
+    if (next === undefined || next === given) {
       return;
     }
+    given = next;
     const echo = reported.indexOf(next);
     if (echo >= 0) {
       // The ones before it are not coming any more: an application that

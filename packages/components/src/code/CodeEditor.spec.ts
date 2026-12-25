@@ -1,11 +1,12 @@
 import { BehaviorSubject } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { describe, expect, it, vi } from 'vitest';
 import { type PaintSurface, type UiNode, type UiPaint } from 'gesso-core';
 import { createComponent, type ComponentProps } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 
 import { CodeEditor, type CodeEditorHandle, type CodeSelectionChange } from './CodeEditor';
-import { typescript, type CodeLanguage } from './language';
+import { typescriptLanguage, type CodeLanguage } from './language';
 
 /** Where the text starts in the box, and how far on each character and row is: three digits of numbers, 13px, 0.6 wide. */
 const LEFT = 48;
@@ -129,7 +130,7 @@ describe('CodeEditor', () => {
     });
 
     it('colours the text with its language', () => {
-      const { node } = mount({ value: "const a = 'b';", language: typescript });
+      const { node } = mount({ value: "const a = 'b';", language: typescriptLanguage });
       expect(drawn(node)).toEqual(['const', 'a', '=', "'b'", ';']);
     });
 
@@ -215,7 +216,7 @@ describe('CodeEditor', () => {
     });
 
     it('goes in a step after an opening bracket, and gives the closing one its line', () => {
-      const { ui, node, editor } = mount({ value: 'if (a) {}', language: typescript });
+      const { ui, node, editor } = mount({ value: 'if (a) {}', language: typescriptLanguage });
       ui.fireEvent.focus(node);
       ui.fireEvent.press('End');
       ui.fireEvent.press('ArrowLeft');
@@ -433,7 +434,7 @@ describe('CodeEditor', () => {
 
   describe('the keys of an editor', () => {
     const run = (value: string, keys: [string, object?][], props: EditorProps = {}): CodeEditorHandle => {
-      const { ui, node, editor } = mount({ value, language: typescript, ...props });
+      const { ui, node, editor } = mount({ value, language: typescriptLanguage, ...props });
       ui.fireEvent.focus(node);
       for (const [key, modifiers] of keys) {
         ui.fireEvent.press(key, modifiers);
@@ -473,7 +474,7 @@ describe('CodeEditor', () => {
     });
 
     it('does the same from a menu, through the handle', () => {
-      const { editor } = mount({ value: 'a\nb', language: typescript });
+      const { editor } = mount({ value: 'a\nb', language: typescriptLanguage });
       expect(editor.run('toggleComment')).toBe(true);
       expect(editor.text).toBe('// a\nb');
       expect(editor.run('undo')).toBe(true);
@@ -536,6 +537,16 @@ describe('CodeEditor', () => {
       editor.insert('2');
       value.next('a');
       expect(editor.text).toBe('a');
+    });
+
+    it('does not open the same file twice, one of mixed line breaks either', () => {
+      const flag = new BehaviorSubject(0);
+      const value = 'a\r\nb\nc';
+      const { editor } = mount({ value: flag.pipe(map(() => value)) });
+      editor.insert('1');
+      flag.next(1);
+      expect(editor.lineCount).toBe(3);
+      expect(editor.canUndo).toBe(true);
     });
 
     it('keeps the line breaks the file came with', () => {
@@ -611,7 +622,7 @@ describe('CodeEditor', () => {
       expect(ui.getSemantics(node)).toMatchObject({
         role: 'textbox',
         label: 'server.ts',
-        description: 'Press Escape, then Tab, to leave'
+        description: 'Tab indents. Escape, then Tab, moves on.'
       });
       expect(ui.getSemantics(node).states ?? []).not.toContain('readonly');
     });
