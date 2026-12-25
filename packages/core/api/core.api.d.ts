@@ -266,6 +266,7 @@ interface UiBuildFailure {
   readonly part: string;
   readonly message: string;
   readonly error: unknown;
+  readonly building?: readonly UiNode[];
 }
 declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
 declare function reportBuildFailure(failure: UiBuildFailure, own?: ((failure: UiBuildFailure) => void) | null): void;
@@ -1827,6 +1828,8 @@ declare class UiGraph {
   private retireNode;
   private retireChildren;
   buildFailureListener: ((failure: UiBuildFailure) => void) | null;
+  building: readonly UiNode[];
+  buildFailed(nodeId: NodeId, part: string, message: string, error: unknown): void;
   handleBindingError(binding: UiBinding<unknown>, error: unknown): void;
   handleModifierError(name: string, node: UiNode, phase: 'attach' | 'update' | 'detach', error: unknown): void;
   getBindingsForNode(node: UiNode): UiBinding<unknown>[];

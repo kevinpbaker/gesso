@@ -4,6 +4,7 @@ import { STAGED_BUILD_MS, stagedBuildsPending, type UiChild, type UiNode } from 
 import { BehaviorSubject, map } from 'rxjs';
 
 import { EmbeddedScreen } from '../EmbeddedScreen';
+import { ErrorBoundary } from '../ErrorBoundary';
 import type { Inputs } from '../FunctionComponent';
 import { mountRuntime } from './RuntimeTestUtils';
 
@@ -152,5 +153,58 @@ describe('staged builds', () => {
       await nextSlice();
     }
     expect(built).toHaveLength(10);
+  });
+
+  it('goes on past a component that throws in a later slice, and says it failed to build', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    function Broken(): UiChild {
+      throw new Error('broken cell');
+    }
+    const reported: string[] = [];
+    let board: UiNode | null = null;
+    const screen = (boundary: boolean): UiChild => {
+      const inside = (
+        <column staged ref={node => (board = node)}>
+          {[...cells(0, 5), <Broken key="x" />, ...cells(5, 5)]}
+        </column>
+      );
+      return boundary ? <ErrorBoundary fallback={() => <text text="Broken" />}>{inside}</ErrorBoundary> : inside;
+    };
+    const show = async (boundary: boolean): Promise<string[]> => {
+      const open = new BehaviorSubject(false);
+      const mounted = mountRuntime(<column>{open.pipe(map(on => (on ? [screen(boundary)] : [])))}</column>, {
+        onCreate: runtime => runtime.onBuildError(message => reported.push(message))
+      });
+      mounted.frame();
+      // Built in a task of its own, whose clock starts now.
+      await Promise.resolve();
+      open.next(true);
+      expect(stagedBuildsPending()).toBeGreaterThan(0);
+      while (stagedBuildsPending() > 0) {
+        await vi.runOnlyPendingTimersAsync();
+      }
+      mounted.frame();
+      const texts: string[] = [];
+      const walk = (node: UiNode): void => {
+        texts.push(...[node.properties.get('text')].filter(text => typeof text === 'string'));
+        for (let at = node.firstChild; at !== null; at = at.nextSibling) {
+          walk(at);
+        }
+      };
+      walk(mounted.runtime.debugRoot());
+      return texts;
+    };
+
+    // The rest of the screen is built and shown, where it stayed hidden before.
+    expect(await show(false)).toEqual([]);
+    expect(built).toHaveLength(10);
+    expect(board!.properties.has('visible')).toBe(false);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain('broken cell');
+
+    // In a boundary, its fallback stands in for the whole of it.
+    expect(await show(true)).toEqual(['Broken']);
+    expect(board).toBeNull();
+    expect(reported).toHaveLength(2);
   });
 });

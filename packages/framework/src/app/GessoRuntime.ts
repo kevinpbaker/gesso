@@ -883,6 +883,13 @@ export class GessoRuntime {
       }
     });
     this.graph.buildFailureListener = failure => this.reportBuildFailure(failure);
+    this.resolver.inputFailed = ({ id }, component, input, error) =>
+      this.graph.buildFailed(
+        id,
+        `input: ${input}`,
+        `Input '${input}' of component '${component}' failed (${id})`,
+        error
+      );
     this.graph.setEnvironmentChangedListener(node => this.environmentNotifier.handleEnvironmentChange(node));
     this.builder = new UiGraphBuilder(this.graph, {
       components: this.resolver,
@@ -6218,7 +6225,13 @@ function ownerInput(value: unknown): UiOwnerInput | undefined {
     return Number.isFinite(value) ? value : undefined;
   }
   if (isObservable(value)) {
-    const current = (value as { value?: unknown }).value;
+    let current: unknown;
+    try {
+      current = (value as { value?: unknown }).value;
+    } catch {
+      // A subject that failed throws its error at whoever reads it. That is often the very error whose
+      // report asks: a report that threw here was lost, and `onError` heard nothing.
+    }
     return current === undefined || isObservable(current) ? undefined : ownerInput(current);
   }
   const isElement = (item: unknown) => isUiElement(item) || isComponentLikeElement(item);

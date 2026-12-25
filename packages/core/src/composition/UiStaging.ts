@@ -89,7 +89,9 @@ export class UiStaging {
     private readonly graph: UiGraph,
     /** Runs a waiting mount: the component's body, and what it renders. */
     private readonly mount: (anchor: UiNode, element: ComponentLikeElement) => void
-  ) {}
+  ) {
+    graph.building = this.building;
+  }
 
   /**
    * Whether the mount of `element` into the new, empty `anchor` waits for
@@ -231,6 +233,11 @@ export class UiStaging {
       if (live) {
         this.mount(entry.anchor, entry.element);
       }
+    } catch (error) {
+      // Said as a child's that throws at once is, and the others that wait still run: let out, it left
+      // them waiting and the staged node hidden.
+      const { id } = entry.anchor;
+      this.graph.buildFailed(id, 'children', `Component '${entry.element.tag}' failed to build (${id})`, error);
     } finally {
       this.release(entry.boundaries);
     }
