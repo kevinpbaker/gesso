@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { build } from 'vite';
 
 import { gesso, localAgentPart, pageMemory } from './index.ts';
 
@@ -16,6 +17,27 @@ describe('the conditions dependencies resolve with', () => {
     const conditions = (configOf(gesso()) as { resolve: { conditions: string[] } }).resolve.conditions;
     expect(conditions[0]).toBe('worker');
     expect(conditions).toContain('browser');
+  });
+
+  it("takes rxjs's build for modern browsers, not its ES5 one", async () => {
+    const built = (await build({
+      configFile: false,
+      logLevel: 'silent',
+      root: import.meta.dirname,
+      plugins: [
+        gesso({ channelSchemas: false, agent: false }),
+        {
+          name: 'entry',
+          enforce: 'pre',
+          resolveId: id => (id.endsWith('rxjs-entry') ? `${import.meta.dirname}/rxjs-entry.js` : undefined),
+          load: id => (id.endsWith('rxjs-entry.js') ? "export { Subject } from 'rxjs';" : undefined)
+        }
+      ],
+      build: { write: false, lib: { entry: 'rxjs-entry', formats: ['es'], fileName: 'out' } }
+    })) as unknown as readonly { output: readonly { moduleIds?: readonly string[] }[] }[];
+    const rxjs = built[0]!.output.flatMap(chunk => chunk.moduleIds ?? []).filter(id => id.includes('/rxjs/'));
+    expect(rxjs.length).toBeGreaterThan(0);
+    expect(rxjs.filter(id => id.includes('/dist/esm5/'))).toEqual([]);
   });
 
   it('leaves them alone when asked to', () => {
