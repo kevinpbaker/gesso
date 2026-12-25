@@ -69,6 +69,11 @@ by the main process, prefixed `[webview:1]`, so `console.log` in a
 component or in `src/view/main.ts` lands in the terminal you ran
 `hutch run dev` from.
 
+`Alt+Shift+D`, or the button in the corner, opens the devtools in the
+window: the tree of everything on screen, a report on any node in it and
+the render worker's console. `src/view/main.ts` asks for them in a
+development build only, and `hutch run build` leaves them out.
+
 ### Linux, on a Wayland desktop
 
 Electrobun opens its window as an X11 client, so under a Wayland

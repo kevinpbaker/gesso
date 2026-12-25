@@ -57,7 +57,7 @@ export {
 } from './RenderWorkerTap';
 export { createNodePicker, type DevtoolsPicker, type NodePickerOptions } from './NodePicker';
 export { NODE_REPORT_STYLES, renderNodeReport, type NodeReportViewOptions } from './NodeReportView';
-export { mountDevtools, type Devtools, type DevtoolsCorner, type DevtoolsOptions, type DevtoolsSide } from './Devtools';
+export { mountDevtools, type Devtools, type DevtoolsCorner, type DevtoolsOptions } from './Devtools';
 export {
   connectDevtools,
   getDevtoolsHook,

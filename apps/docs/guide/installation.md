@@ -30,14 +30,14 @@ Read on to see what the scaffold writes, or to set a project up by hand.
 
 ## The packages
 
-| Package             | What it is                                                                   |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `gesso-core`        | The engine: elements, layout, the two renderers, input, text, theming        |
-| `gesso-framework`   | Components, cells, the runtime, the shells, channels, routing                |
-| `gesso-components`  | The component library: inputs, overlays, structure, data, media              |
-| `gesso-vite-plugin` | Writes the worker construction, hot replacement and the error overlay        |
-| `gesso-devtools`    | The error overlay and the inspector, in development only                     |
-| `gesso-testing`     | `renderTest` and its queries, for testing a component with no browser at all |
+| Package             | What it is                                                                    |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `gesso-core`        | The engine: elements, layout, the two renderers, input, text, theming         |
+| `gesso-framework`   | Components, cells, the runtime, the shells, channels, routing                 |
+| `gesso-components`  | The component library: inputs, overlays, structure, data, media               |
+| `gesso-vite-plugin` | Writes the worker construction, hot replacement, the overlay and the devtools |
+| `gesso-devtools`    | The error overlay and the devtools panel, in development only                 |
+| `gesso-testing`     | `renderTest` and its queries, for testing a component with no browser at all  |
 
 `gesso-core` and `gesso-framework` are what every application needs.
 `rxjs` is a peer of both: a binding is an Observable, so RxJS is your
@@ -74,7 +74,8 @@ purpose.
 ## Vite
 
 One plugin. It writes the render worker's construction, the
-hot-replacement wiring and the development error overlay. Take it out
+hot-replacement wiring, the development error overlay and the devtools
+panel, which `Alt+Shift+D` opens in the running app. Take it out
 and the application still runs, with the worker construction written in
 `main.ts`. [The Vite plugin](/tooling/vite-plugin) has the details.
 

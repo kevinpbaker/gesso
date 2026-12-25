@@ -2600,6 +2600,7 @@ declare class GessoAppBuilder {
   private mediaOptions;
   private fontDeclarations;
   private app;
+  private host;
   private channelHandle;
   private webmcpChoice;
   private disconnectWebMcp;
@@ -2622,6 +2623,7 @@ declare class GessoAppBuilder {
   onFrame(listener: (metrics: FrameMetrics) => void): this;
   onInspect(listener: (report: UiNodeReport | null) => void): this;
   onError(listener: SyncErrorListener): this;
+  get element(): HTMLElement | undefined;
   setInspector(enabled: boolean): void;
   onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
   devtools(request: DevtoolsRequest): void;
@@ -4876,6 +4878,7 @@ declare class WorkerApp {
   private moveFrame;
   constructor(options: WorkerAppOptions);
   get appLogic(): WorkerHandle | undefined;
+  get element(): HTMLElement | undefined;
   openRenderPort(key: string): MessagePort | undefined;
   mount(host: HTMLElement | string): () => void;
   private disconnectWebMcp;

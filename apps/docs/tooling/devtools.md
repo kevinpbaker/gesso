@@ -16,9 +16,20 @@ would have answered.
 | Node inspector | What is under the pointer, and who decided each of its values      | [Inspecting a node](/tooling/inspecting-a-node)             |
 | Frame profiler | Where the last three seconds of frames went                        | [Frames and phases](/tooling/frames-and-phases)             |
 | Action log     | What crossed each channel, and what the screen showed at each step | [The action log](/tooling/the-action-log)                   |
-| Devtools panel | All of it, plus the node tree, in a Chrome devtools tab or a pane  | [The devtools panel](/tooling/the-devtools-panel)           |
+| Devtools panel | All of it, plus the node tree, beside the running app              | [The devtools panel](/tooling/the-devtools-panel)           |
 
-## Turn them on
+## Open the panel
+
+In a dev server, press `Alt+Shift+D` or the button in the bottom left
+corner. [The Vite plugin](/tooling/vite-plugin) puts the panel in the
+page, and the error overlay with it, so an app made with
+`create-gesso-app` has both and wires nothing. A window opened with
+`hutch run dev` has the panel too.
+[The devtools panel](/tooling/the-devtools-panel) is what it shows.
+
+The rest of this page is for placing a tool by itself.
+
+## Turn one on by hand
 
 Each tool is a function that takes the element the app is mounted in.
 Nothing in the framework knows the tools exist, so an app that never
@@ -70,7 +81,7 @@ need not be the whole page: this site has several on one page.
 The inspector and the profiler take no pointer events. You hover the
 canvas under them, and a panel that took the pointer would hide what it
 exists to show. The action log takes clicks, because clicking a step is
-how you use it. The devtools panel is outside the page altogether.
+how you use it. The devtools panel makes room for itself beside the app.
 
 ## Keep them out of a production build
 
@@ -86,7 +97,8 @@ if (import.meta.env.DEV) {
 ```
 
 A dynamic import in a `DEV` branch leaves the package out of the
-production bundle. That is what the Vite plugin writes for the overlay.
+production bundle. The Vite plugin goes further for the overlay and the
+panel: it writes them in a dev server and never in a build.
 A shipped app sends its failures to [its own reporter](/tooling/reporting-errors).
 
 ## What they cannot do
