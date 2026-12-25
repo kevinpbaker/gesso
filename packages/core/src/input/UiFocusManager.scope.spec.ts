@@ -249,4 +249,33 @@ describe('UiFocusManager scopes', () => {
     focusManager.popScope();
     expect(focusManager.focusedNode).toBe(press);
   });
+
+  it('leaves what a dialog keeps focus from out of the tab order, from nothing focused too', () => {
+    const h = new InputTestHarness();
+    const frame = h.node('frame', UiNodeType.Box, { width: 200, height: 120 });
+    const press = h.node('press', UiNodeType.Button, { width: 200, height: 40 });
+    const dialog = h.node('dialog', UiNodeType.Box, { width: 200, height: 80 });
+    const field = h.node('field', UiNodeType.Button, { width: 200, height: 40 });
+    const tool = h.node('tool', UiNodeType.Button, { width: 200, height: 40 });
+    h.add(dialog, field);
+    h.add(frame, press, dialog);
+    h.add(h.root, frame, tool);
+    h.layoutTree();
+    const focusManager = h.createFocusManager();
+    focusManager.setFocusBounds(node => node === frame);
+    expect(focusManager.tabStops(frame)).toEqual([press, field]);
+    focusManager.pushScope(dialog);
+
+    // Tab went to the press under the dialog, which was refused, so it went nowhere, however often it was pressed.
+    expect(focusManager.focusedNode).toBeNull();
+    expect(focusManager.focusNext()).toBe(true);
+    expect(focusManager.focusedNode).toBe(field);
+    expect(focusManager.tabStops(frame)).toEqual([field]);
+    focusManager.focus(tool);
+    expect(focusManager.tabStops()).toEqual([field, tool]);
+    // Asked of a part the dialog is not in, the order in that part is whole.
+    expect(focusManager.tabStops(press)).toEqual([press]);
+    focusManager.popScope();
+    expect(focusManager.tabStops(frame)).toEqual([press, field]);
+  });
 });

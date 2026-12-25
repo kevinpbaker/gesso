@@ -306,6 +306,46 @@ describe('InspectionService', () => {
     expect(texts()).toEqual(['Email', '', 'on']);
   });
 
+  it('gives what a parent supplied a component as it is: its data, its elements and its handlers', () => {
+    let inspection!: InspectionService;
+    const company = { name: 'Birch Retail', locations: 2 };
+    const onPick = () => {};
+    function Row(
+      inputs: Inputs<{ company: { name: string; locations: number }; badge?: UiChild; onPick?: () => void }>
+    ): UiChild {
+      return (
+        <row>
+          <text text={inputs.company.pipe(map(each => each.name))} />
+          {inputs.badge.pipe(map(badge => badge ?? []))}
+        </row>
+      );
+    }
+    function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
+      inspection = ctx.inject(InspectionService);
+      return (
+        <column>
+          <Row company={company} badge={<text text="New" />} onPick={onPick} />
+        </column>
+      );
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Canvas />
+      </column>
+    );
+    mounted.frame();
+    const text = inspection.nodesAt(5, 5).find(node => node.type === 'text')!;
+    const owner = inspection.inspect(text).owners.find(each => each.name === 'Row')!;
+
+    // The report, which another thread may read, has only what plain words can say.
+    expect(owner.inputs).toEqual({ badge: { element: true } });
+    const supplied = inspection.suppliedInputs(owner.anchorId);
+    expect([...supplied.keys()]).toEqual(['company', 'badge', 'onPick']);
+    expect(supplied.get('company')).toBe(company);
+    expect(supplied.get('onPick')).toBe(onPick);
+    expect(inspection.suppliedInputs('nowhere').size).toBe(0);
+  });
+
   it('starts a live component again from inputs, which its parent takes back by passing something new', () => {
     let inspection!: InspectionService;
     let turn!: () => void;

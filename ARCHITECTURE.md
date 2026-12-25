@@ -106,7 +106,7 @@ createApp({
 }).mount('#app');
 ```
 
-`gesso-vite-plugin` writes those two `new Worker` constructions when it finds the worker files, so with the plugin `main.ts` is `createApp().mount('#app')`.
+`gesso-vite-plugin` writes those two `new Worker` constructions when it finds the worker files under the names it looks for, such as `render.worker.tsx` and `app.worker.ts`, so with the plugin `main.ts` is `createApp().mount('#app')`.
 
 Above `serveChannels` there is no framework import in the app worker's dependency graph. No decorator, no base class, no runtime, so every layer beneath it is testable with bare vitest, in node. `serve` checks the source against the token: an Observable for every view key, a handler for every command, each taking the arguments the token declares. The shell spawns both workers, creates one `MessageChannel` between them, hands each an end, and then holds neither. It cannot be in a patch's way even by accident.
 

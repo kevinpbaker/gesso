@@ -77,7 +77,12 @@ const app = createDesktopApp({
       frame: { width: 980, height: 660, x: 90 + handle.id * 40, y: 90 + handle.id * 40 },
       rpc
     });
-    return { send: frame => window.webview.rpc?.send.gessoFrame(frame), close: () => window.close() };
+    return {
+      send: frame => window.webview.rpc?.send.gessoFrame(frame),
+      close: () => window.close(),
+      onClosed: closed => window.on('close', closed),
+      onFocused: focused => window.on('focus', focused)
+    };
   },
   onLastWindowClosed: () => process.exit(0)
 });
@@ -86,6 +91,8 @@ app.openWindow();
 ```
 
 `open` has one rule: **wire `receive` to the RPC before the window exists.** A window can send a frame the moment it is made, and a window whose first handshake is lost never replicates anything. `channels` is called once for each window as it opens, which is why it can name `app` before `createDesktopApp` returns, and why a selection made inside it belongs to one window.
+
+**`onClosed` is how the main process hears of a window closed from its title bar.** Leave it out and that window stays in `windows` and `windowCount`, and `onLastWindowClosed` never fires for it. `onFocused` sends menu clicks and deep links to the window the person is using.
 
 | On `DesktopApp`        | Is                                                                      |
 | ---------------------- | ----------------------------------------------------------------------- |

@@ -37,9 +37,9 @@ click on Button "Print slip")`.
   another thread, and only what the engine wrote crossed the barrier.
   The `Error` object, with its `cause`, stayed in the worker.
 - **`source`** says what is broken now, which matters more than what
-  threw. It is one of `listener`, `message`, `frame`, `uncaught`,
+  threw. It is one of `listener`, `message`, `build`, `frame`, `uncaught`,
   `renderer` or `channel`; the
-  [six error sources](/reference/render-worker-protocol#error-sources)
+  [seven error sources](/reference/render-worker-protocol#error-sources)
   say what each one costs the running app.
 
 This is the only place to take a report from. No `window.onerror` on the
@@ -59,6 +59,8 @@ one object with `message`, `stack` and `source`.
   reporter above marks both `urgent`.
 - **A `frame` that repeats every frame** is a bug the person can see,
   so alert on its rate, not on one report.
+- **A `build` report** means a part of the screen is missing or out of
+  date, and nothing the person sees says so.
 - **A `listener` or a `channel` report** is a bug like any other: one
   handler did not run, or data stopped arriving.
 

@@ -106,7 +106,13 @@ repository **secret** (Settings, Secrets and variables, Actions,
 Secrets) or **variable** (the Variables tab beside it). Without them
 the workflow still builds, unsigned, and a tag refuses to publish an
 unsigned macOS or Windows build unless the variable `ALLOW_UNSIGNED`
-is `1`.
+allows it: `1` for both, or `windows` or `macos` for one. Until Windows
+signing is set up, `windows` lets a tag publish while the Mac build is
+still held to its signature.
+
+The signature checks run on every build that had credentials, a
+`workflow_dispatch` run included, so adding the secrets and running
+**Release** by hand proves signing and notarization before any tag.
 
 ### macOS: Developer ID and notarization
 

@@ -207,6 +207,44 @@ describe('surfaceLive', () => {
     return page.calls;
   }
 
+  it('clears a live label that hung below the frame that clips its subtree, once it moves', () => {
+    const clip = graph.createNode('clip', UiNodeType.Box);
+    for (const [name, value] of Object.entries({ position: 'absolute', left: 0, top: 0, width: 100, height: 40 })) {
+      clip.setProperty(name, value);
+    }
+    clip.setProperty('overflow', 'hidden');
+    const marks = graph.createNode('marks', UiNodeType.Box);
+    marks.setProperty('width', 100);
+    marks.setProperty('height', 40);
+    marks.setProperty('surfaceLive', true);
+    const label = graph.createNode('label', UiNodeType.Box);
+    for (const [name, value] of Object.entries({ position: 'absolute', left: 4, top: 70, width: 20, height: 10 })) {
+      label.setProperty(name, value);
+    }
+    label.setProperty('backgroundColor', '#00ff00');
+    graph.appendChild(marks, label);
+    graph.appendChild(clip, marks);
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, clip);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    // Drawn whole: a live subtree is not cut by what clips it.
+    expect(sent().some(tile => tile.live && filled(tile.calls, '#0f0'))).toBe(true);
+    frame();
+    sent();
+    graph.updateProperty('label', 'left', 60, DirtyFlags.Layout);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine);
+    const parts = (update?.layers ?? []).filter(layer => layer.live === true && layer.region !== undefined);
+    // Where it was, at two pixels a unit, is in a part painted again without it.
+    const cleared = parts.some(({ region, bitmap }) => {
+      const clear = painted.get(bitmap!)!.find(call => call.name === 'clearRect')!;
+      const [, , width, height] = clear.args as number[];
+      return region!.x <= 8 && region!.y <= 140 && region!.x + width! >= 48 && region!.y + height! >= 160;
+    });
+    expect(cleared).toBe(true);
+  });
+
   it("sends a live subtree as a display list in the content tiles' units, and paints no live tiles", () => {
     withLists();
     frame();
@@ -219,6 +257,20 @@ describe('surfaceLive', () => {
     expect(filled(calls, '#f00')).toBe(false);
     // Laid out at 10,10 inside the live box at 10,10, unscaled: the page's camera scales it.
     expect(calls.find(call => call.name === 'fillRect')).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
+  });
+
+  it("casts a scaled box's shadow under the box, as the page draws the list at its own scale", () => {
+    surface.setLogicalSize(400, 300, 2);
+    withLists();
+    const outline = graph.getNode('outline')!;
+    outline.setProperty('boxShadows', [{ offsetX: 0, offsetY: 4, blurRadius: 8, spreadRadius: 0, color: '#000000' }]);
+    outline.setProperty('transform', { x: 0, y: 0, scaleX: 2.5, scaleY: 2.5 });
+    frame();
+    const ops = listsSent().lists[0]!.ops;
+    const set = (name: string) => ops.find(op => op[0] === '=' && op[1] === name)![2] as number;
+    // Thrown by the box's 100 and twice what the shadow reaches (21), which the list's transform draws at 2.5.
+    expect(set('shadowOffsetX')).toBeCloseTo(-142 * 2.5 * 2);
+    expect(set('shadowBlur')).toBeCloseTo(8 * 2.5 * 2);
   });
 
   it('sends the list again only on a frame that changes a live subtree', () => {

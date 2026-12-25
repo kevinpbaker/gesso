@@ -139,6 +139,45 @@ export function ellipsisClip(
   return { x: box.x, y: top, width: box.width, height: last.y + last.height + state.fontSize - top };
 }
 
+/** The strip of the lines' own space that shows: `top` and `height`, or null when it is not known. */
+export interface TextBand {
+  top: number;
+  height: number;
+}
+
+/** A paragraph this short is drawn whole: finding what shows costs more than drawing the rest. */
+const DRAWN_WHOLE = 16;
+
+/**
+ * The lines whose glyphs can reach a band, of a paragraph `placeLines`
+ * placed. A renderer draws these and leaves the rest: a field holding a
+ * long document is one node, so nothing else culls it, and each
+ * keystroke drew all of its lines to show thirty.
+ *
+ * A line reaches past its box by its glyphs' overhang, so the band is
+ * widened by the largest font in the paragraph and by `SPILL`. A
+ * paragraph with shadows is drawn whole: they reach as far as their
+ * offsets say.
+ */
+export function linesInBand(
+  lines: readonly TextLinePlacement[],
+  band: TextBand | null,
+  state: Pick<PaintState, 'fontSize' | 'spans' | 'textShadows'>
+): readonly TextLinePlacement[] {
+  if (band === null || lines.length <= DRAWN_WHOLE || !(lines[0].height > 0) || state.textShadows.length > 0) {
+    return lines;
+  }
+  let reach = state.fontSize;
+  for (const span of state.spans ?? []) {
+    reach = Math.max(reach, span.fontSize ?? 0);
+  }
+  reach += SPILL;
+  const { y, height } = lines[0];
+  const first = Math.max(0, Math.floor((band.top - reach - y) / height));
+  const end = Math.min(lines.length, Math.ceil((band.top + band.height + reach - y) / height));
+  return first === 0 && end === lines.length ? lines : lines.slice(first, Math.max(first, end));
+}
+
 /** Clips `ctx` to a box. The caller saves before and restores after. */
 export function clipToBox(ctx: Canvas2DContext, box: LayoutBox): void {
   ctx.beginPath();
@@ -510,11 +549,18 @@ export function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasText
  * are drawn at their measured width — never squeezed with fillText's
  * maxWidth — because the paragraph layout already decided how the
  * text fits: it wrapped, was ellipsised, or overflows exactly as CSS
- * would.
+ * would. With a `band`, only the lines that reach it are drawn.
  */
-export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void {
-  const placements = layoutTextLines(box, state, measurer);
-  const cut = ellipsisClip(placements, box, state);
+export function drawText(
+  ctx: Canvas2DContext,
+  box: LayoutBox,
+  state: PaintState,
+  measurer: TextMeasurer,
+  band: TextBand | null = null
+): void {
+  const all = layoutTextLines(box, state, measurer);
+  const cut = ellipsisClip(all, box, state);
+  const placements = linesInBand(all, band, state);
   if (cut !== undefined) {
     ctx.save();
     clipToBox(ctx, cut);
@@ -539,6 +585,20 @@ export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState
   }
 }
 
+/**
+ * What carries a shadow's throw and blur into device pixels, which a
+ * canvas takes them in: the context's own transform; in a display list,
+ * the list's at `dpr`; else `dpr` alone.
+ */
+export function shadowMatrix(ctx: Canvas2DContext, dpr: number): { a: number; b: number; c: number; d: number } {
+  const own = ctx.getTransform?.();
+  if (own !== undefined) {
+    return own;
+  }
+  const m = ctx.shadowTransform?.() ?? { a: 1, b: 0, c: 0, d: 1 };
+  return { a: m.a * dpr, b: m.b * dpr, c: m.c * dpr, d: m.d * dpr };
+}
+
 /** How far, in device pixels, a text shadow's glyphs are drawn from where the shadow lands: off any surface. */
 const SHADOW_THROW = 65536;
 const SOLID = { r: 0, g: 0, b: 0, a: 1 };
@@ -555,13 +615,14 @@ const SOLID = { r: 0, g: 0, b: 0, a: 1 };
 export function drawTextShadows(
   ctx: Canvas2DContext,
   placements: readonly TextLinePlacement[],
-  state: PaintState
+  state: PaintState,
+  dpr = 1
 ): void {
   const shadows = state.textShadows;
   if (shadows.length === 0 || placements.length === 0) {
     return;
   }
-  const m = ctx.getTransform?.() ?? { a: 1, b: 0, c: 0, d: 1 };
+  const m = shadowMatrix(ctx, dpr);
   const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
   if (!(scale > 0)) {
     return;

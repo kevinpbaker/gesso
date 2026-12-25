@@ -26,7 +26,9 @@
  *       });
  *       return {
  *         send: frame => window.webview.rpc.send.gessoFrame(frame),
- *         close: () => window.close()
+ *         close: () => window.close(),
+ *         onClosed: closed => window.on('close', closed),
+ *         onFocused: focused => window.on('focus', focused)
  *       };
  *     }
  *   });
@@ -67,8 +69,25 @@ export {
 export interface DesktopWindowTransport {
   /** Sends one frame to this window, over its own RPC. */
   send: (frame: GessoFrame) => void;
-  /** Closes the native window. The adapter calls this; the platform may also close it on its own. */
+  /** Closes the native window, when the application closes its handle. */
   close: () => void;
+  /**
+   * Calls `closed` once the native window has closed, however that
+   * happened: `closed => window.on('close', closed)`.
+   *
+   * A person closes a window from its title bar, and this process hears
+   * of that only here. Without it the window stays in `windows` and in
+   * `windowCount`, its channels go on being served to nobody, and
+   * `onLastWindowClosed` never fires.
+   */
+  onClosed?: (closed: () => void) => void;
+  /**
+   * Calls `focused` whenever the window comes to the front:
+   * `focused => window.on('focus', focused)`. It is what sends menu
+   * clicks and deep links to the window the person is using, as
+   * `setFrontWindow` does by hand.
+   */
+  onFocused?: (focused: () => void) => void;
   /**
    * The native window, Electrobun's `window.ptr`: with `ffi`, its title
    * bar is drawn in the appearance its page is asked for. See
@@ -180,7 +199,8 @@ export interface DesktopAppOptions {
    */
   ffi?: BunFfi;
   /**
-   * Called when the last window closes. A desktop application usually
+   * Called when the last window closes, by its title bar too when the
+   * transport has `onClosed`. A desktop application usually
    * stops here; one with a tray or a menu bar does not, which is why
    * this is a callback rather than an exit.
    */
@@ -221,8 +241,9 @@ export interface DesktopApp {
   readonly windowCount: Observable<number>;
   /**
    * Says which window the person is using, for the menu clicks and deep
-   * links `native` reports. Call it from Electrobun's window focus
-   * event. Until it is called, the window opened last is in front.
+   * links `native` reports. A window whose transport has `onFocused`
+   * says so itself. Until one is said to be, the window opened last is
+   * in front.
    */
   setFrontWindow(window: DesktopWindowHandle): void;
   /** Closes every window and stops serving. */
@@ -382,6 +403,14 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
         host.receive(frame);
       }, handle);
       entries.set(id, { handle, transport, host });
+      // Closing it from here ends at the same event, by when it is
+      // already forgotten.
+      transport.onClosed?.(() => forget(id, false));
+      transport.onFocused?.(() => {
+        if (entries.has(id)) {
+          front = id;
+        }
+      });
       // A page that spoke while `open` was still running.
       drawFrame();
       const appearance = options.colorScheme?.subscribe(scheme => {

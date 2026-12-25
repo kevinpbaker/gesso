@@ -47,8 +47,11 @@ import {
   buildFontString,
   clipToBox,
   drawText,
+  linesInBand,
+  type TextBand,
   drawTextLines,
   drawTextShadows,
+  shadowMatrix,
   ellipsisClip,
   fillTextRects,
   layoutTextLines,
@@ -2174,6 +2177,11 @@ export class Canvas2DRenderer implements UiRenderer {
         nestClipPushed = true;
       }
     }
+    // The node's own text is drawn after its children, once the culling
+    // above is undone, so what of it shows is noted now. A clip's region
+    // is in scrolled space, and the text places its own scroll itself.
+    const textBand =
+      hasText && cullChildren ? { top: this.cullY - (rec.clips ? rec.scrollY : 0), height: this.cullHeight } : null;
     const liftedBefore = this.liftedPass.length;
     let emptyClip = false;
     let contentUnseen = -1;
@@ -2321,7 +2329,7 @@ export class Canvas2DRenderer implements UiRenderer {
       if (this.paintOwner !== node) {
         this.resolvePaint(node);
       }
-      this.paintContent(draw, node, rec, this.paint, context);
+      this.paintContent(draw, node, rec, this.paint, context, textBand);
     }
     if (rec.liftBoundary && this.liftedPass.length > liftedBefore) {
       // A boundary: everything the subtree lifted is drawn here, over
@@ -3686,7 +3694,7 @@ export class Canvas2DRenderer implements UiRenderer {
         node.decorations !== null;
       const bordered = paint.borderWidth > 0 && paint.borderColor !== undefined;
       if (filled || bordered) {
-        const rect = contentRect(node, content, context.layout);
+        const rect = contentRect(node, content, context.layout, undefined, undefined, true);
         if (rect !== null && rect !== undefined) {
           (found ??= []).push({
             root,
@@ -4314,7 +4322,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
         let was: ContentRect | undefined;
         if (from.added !== true) {
-          const before = contentRect(node, content, layout, from, movedHere.nodes);
+          const before = contentRect(node, content, layout, from, movedHere.nodes, live);
           if (before === null) {
             this.layerMovesDue.clear();
             return 'all';
@@ -4325,7 +4333,7 @@ export class Canvas2DRenderer implements UiRenderer {
           }
           was = before;
         }
-        const is = contentRect(node, content, layout);
+        const is = contentRect(node, content, layout, undefined, undefined, live);
         if (is === null) {
           this.layerMovesDue.clear();
           return 'all';
@@ -4367,7 +4375,7 @@ export class Canvas2DRenderer implements UiRenderer {
         this.deferLayerMove(node, null, deferred);
         continue;
       }
-      const rect = contentRect(node, content, layout);
+      const rect = contentRect(node, content, layout, undefined, undefined, live);
       if (rect === null) {
         this.layerMovesDue.clear();
         return 'all';
@@ -6282,7 +6290,7 @@ export class Canvas2DRenderer implements UiRenderer {
     // shadow is spread from them.
     const radius = fitBorderRadius(paint.borderRadius, rec.width, rec.height);
     const dpr = this.surface.dpr;
-    const m = ctx.getTransform?.() ?? { a: dpr, b: 0, c: 0, d: dpr };
+    const m = shadowMatrix(ctx, dpr);
     const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
     for (let i = shadows.length - 1; i >= 0; i--) {
       const shadow = shadows[i]!;
@@ -6686,7 +6694,8 @@ export class Canvas2DRenderer implements UiRenderer {
     node: UiNode,
     rec: LayoutRecord,
     paint: PaintState,
-    context: RenderContext
+    context: RenderContext,
+    band: TextBand | null
   ): void {
     if (paint.text !== undefined) {
       // Text lives in the content box: layout sized the paragraph inside
@@ -6699,11 +6708,11 @@ export class Canvas2DRenderer implements UiRenderer {
       this.contentBox.width = Math.max(0, rec.width - rec.paddingLeft - rec.paddingRight);
       this.contentBox.height = Math.max(0, rec.height - rec.paddingTop - rec.paddingBottom);
       if (paint.editor !== undefined) {
-        this.paintEditable(ctx, rec, paint, context);
+        this.paintEditable(ctx, rec, paint, context, band);
         return;
       }
       if (paint.textSelection !== undefined || paint.textMatches !== undefined) {
-        this.paintHighlightedText(ctx, paint, context);
+        this.paintHighlightedText(ctx, paint, context, band);
         return;
       }
       // Inside a kept subtree the text is kept with it, once; a picture of a lift that stands in for the frame copies
@@ -6717,7 +6726,7 @@ export class Canvas2DRenderer implements UiRenderer {
       ) {
         return;
       }
-      drawText(ctx, this.contentBox, paint, context.text);
+      drawText(ctx, this.contentBox, paint, context.text, band);
     }
   }
 
@@ -6728,10 +6737,16 @@ export class Canvas2DRenderer implements UiRenderer {
    * shared, so a highlighted paragraph is measured no more often than a
    * plain one.
    */
-  private paintHighlightedText(ctx: Canvas2DContext, paint: PaintState, context: RenderContext): void {
-    const lines = layoutTextLines(this.contentBox, paint, context.text);
-    const geometry = paragraphGeometryFrom(lines, paint.text!, this.contentBox, paint, context.text);
-    const cut = ellipsisClip(lines, this.contentBox, paint);
+  private paintHighlightedText(
+    ctx: Canvas2DContext,
+    paint: PaintState,
+    context: RenderContext,
+    band: TextBand | null
+  ): void {
+    const all = layoutTextLines(this.contentBox, paint, context.text);
+    const geometry = paragraphGeometryFrom(all, paint.text!, this.contentBox, paint, context.text);
+    const cut = ellipsisClip(all, this.contentBox, paint);
+    const lines = linesInBand(all, band, paint);
     if (cut !== undefined) {
       ctx.save();
       clipToBox(ctx, cut);
@@ -6753,7 +6768,7 @@ export class Canvas2DRenderer implements UiRenderer {
         ctx.fillRect(box.x, box.y, box.width, box.height);
       }
     }
-    drawTextShadows(ctx, lines, paint);
+    drawTextShadows(ctx, lines, paint, this.surface.dpr);
     drawTextLines(
       ctx,
       lines,
@@ -6779,7 +6794,13 @@ export class Canvas2DRenderer implements UiRenderer {
    * blink. The geometry is `EditableLayout`'s, the same the input
    * layer places the caret with.
    */
-  private paintEditable(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState, context: RenderContext): void {
+  private paintEditable(
+    ctx: Canvas2DContext,
+    rec: LayoutRecord,
+    paint: PaintState,
+    context: RenderContext,
+    band: TextBand | null
+  ): void {
     const model = paint.editor!;
     if (model.focused) {
       // The caret blinks with the clock. Its field's box, which the
@@ -6787,16 +6808,17 @@ export class Canvas2DRenderer implements UiRenderer {
       this.noteVolatile(ctx, rec, true);
     }
     const layout = new EditableLayout(model, this.contentBox, paint, context.text);
+    const lines = linesInBand(layout.lines, band, paint);
     // A run's own background goes under the selection, as a CSS inline
     // background goes under one. Nothing is drawn here unless the
     // field was given runs, which almost none are.
-    fillTextRects(ctx, textRunBackgrounds(layout.lines, paint));
+    fillTextRects(ctx, textRunBackgrounds(lines, paint));
     // A field's part of a selection across an editing group is drawn
     // whether or not it has focus; its own selection only while it does.
     const spanned = paint.textSelection;
     if (spanned !== undefined || (model.focused && !model.collapsed)) {
       ctx.fillStyle = colorToCss(paint.selectionColor);
-      for (const box of layout.selectionBoxes(spanned)) {
+      for (const box of layout.selectionBoxes(spanned, lines)) {
         ctx.fillRect(box.x, box.y, box.width, box.height);
       }
     }
@@ -6813,10 +6835,10 @@ export class Canvas2DRenderer implements UiRenderer {
       // `paint` last: that is what turns this into a run-by-run draw
       // for a field that was given runs, and changes nothing for one
       // that was not.
-      drawTextShadows(ctx, layout.lines, paint);
+      drawTextShadows(ctx, lines, paint, this.surface.dpr);
       drawTextLines(
         ctx,
-        layout.lines,
+        lines,
         buildFontString(paint),
         colorToCss(paint.textColor),
         paint.letterSpacing,
@@ -6825,7 +6847,7 @@ export class Canvas2DRenderer implements UiRenderer {
       );
       fillTextRects(
         ctx,
-        textRunDecorations(layout.lines, paint, () => canvasDecorationDevice(ctx, paint, buildFontString(paint)))
+        textRunDecorations(lines, paint, () => canvasDecorationDevice(ctx, paint, buildFontString(paint)))
       );
     }
     if (model.composing) {
@@ -8370,7 +8392,12 @@ function contentRect(
   layout: RenderContext['layout'],
   from?: MovedFrom,
   /** With `from`: what else moved, for a node's ancestors to be taken where they were too. */
-  moved?: ReadonlyMap<UiNode, MovedFrom>
+  moved?: ReadonlyMap<UiNode, MovedFrom>,
+  /**
+   * In a `surfaceLive` subtree: cut by what clips inside it alone, as it is painted (`placeLive`). Cut by the clips
+   * above it too, a label that hangs below a frame was painted, and never cleared once it moved.
+   */
+  live = false
 ): ContentRect | null | undefined {
   const rec = layout.recordFor(node);
   if (rec === undefined && from === undefined) {
@@ -8379,7 +8406,7 @@ function contentRect(
     }
     for (let up = node.parent; up !== null && up !== content; up = up.parent) {
       if (layout.recordFor(up) !== undefined) {
-        return contentRect(up, content, layout);
+        return contentRect(up, content, layout, undefined, undefined, live);
       }
     }
     return undefined;
@@ -8392,9 +8419,24 @@ function contentRect(
     bottom: own.extentMaxY + SPILL
   };
   placeThrough(from === undefined ? node.properties.get('transform') : from.transform, own, rect);
-  for (let ancestor = from?.parent ?? node.parent; ancestor !== null; ancestor = ancestor.parent) {
+  const start = from?.parent ?? node.parent;
+  /** The outermost live node above this one: past it, nothing cuts. Null when the node is the subtree's own root. */
+  let liveRoot: UiNode | null = null;
+  if (live) {
+    for (let at = start; at !== null && at !== content; at = at.parent) {
+      if (at.properties.get('surfaceLive') === true) {
+        liveRoot = at;
+      }
+    }
+  }
+  let cuts = !live || liveRoot !== null;
+  for (let ancestor = start; ancestor !== null; ancestor = ancestor.parent) {
     if (ancestor === content) {
       return rect;
+    }
+    const cutHere = cuts;
+    if (ancestor === liveRoot) {
+      cuts = false;
     }
     const above = layout.recordFor(ancestor);
     if (above === undefined) {
@@ -8410,7 +8452,7 @@ function contentRect(
     // where the frame is now, was left painted everywhere outside that.
     const was = from === undefined ? undefined : moved?.get(ancestor);
     const at = was === undefined || was.added === true ? above : was;
-    if (above.clips && (from === undefined || at === was || !movedWith(ancestor, content, moved))) {
+    if (cutHere && above.clips && (from === undefined || at === was || !movedWith(ancestor, content, moved))) {
       rect.left = Math.max(rect.left, at.x - 1);
       rect.top = Math.max(rect.top, at.y - 1);
       rect.right = Math.min(rect.right, at.x + at.width + 1);

@@ -173,7 +173,7 @@ async function main(): Promise<void> {
     // every canvas on the processor can take well over the time a desk
     // machine does to play them: wait for the field to come to rest
     // rather than for a fixed time, then compare.
-    const moved = await settled(() => fieldBox(page, 'email'), 5000);
+    const moved = await settled(() => fieldBox(page, 'email'), 8000);
     const scrolled = await waitFor(
       "the semantics mirror's boxes after the scroll",
       async () => {
@@ -278,19 +278,24 @@ async function fieldBox(page: DevTools, name: string): Promise<Box> {
 }
 
 /**
- * A box once it has stopped moving: the same in reads 300 ms apart, or
- * the last one read when the time runs out.
+ * A box once it has stopped moving: the same in every read for \`QUIET_MS\`, or the last one read when the time
+ * runs out. On a loaded runner a frame of an eased wheel can take over 300 ms, and a box that stood still that long
+ * between two steps was read 9 or 31 px into a 120 px scroll.
  */
+const QUIET_MS = 1200;
 async function settled(read: () => Promise<Box>, timeoutMs: number): Promise<Box> {
   const deadline = Date.now() + timeoutMs;
   let last = await read();
+  let since = Date.now();
   while (Date.now() < deadline) {
-    await sleep(300);
+    await sleep(100);
     const next = await read();
-    if (next.x === last.x && next.y === last.y && next.width === last.width && next.height === last.height) {
+    if (next.x !== last.x || next.y !== last.y || next.width !== last.width || next.height !== last.height) {
+      last = next;
+      since = Date.now();
+    } else if (Date.now() - since >= QUIET_MS) {
       return next;
     }
-    last = next;
   }
   return last;
 }

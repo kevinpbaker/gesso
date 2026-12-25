@@ -28,7 +28,7 @@
  * busy past the push's end. For each of `PUSHES` pushes on each stage,
  * in the device's box:
  *
- *   - **moves while the worker is busy**: two screenshots 300 ms apart
+ *   - **moves while the worker is busy**: two screenshots `WATCHED_MS` apart
  *     in the middle of the push differ, so the page is playing it;
  *   - **lands where it was played**: the last frame the page played,
  *     with the worker still busy, matches the frame the worker draws
@@ -65,7 +65,7 @@ import { join } from 'node:path';
 
 import { findChrome, openPage, waitFor } from './lib/devtools.ts';
 import { decodePng, encodePng, type Pixels } from './lib/png.ts';
-import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './lift-probe/timing.ts';
+import { PUSH_MS, STALL_CHANNEL, STALL_MS, type Stall } from './lift-probe/timing.ts';
 
 const ROOT = 'scripts/lift-probe';
 const PORT = Number(process.env.LIFT_CHECK_PORT ?? '5211');
@@ -84,6 +84,18 @@ const STAGES = ['page', 'worker', 'page-kept', 'worker-kept'] as const;
 type Stage = (typeof STAGES)[number];
 /** Enough pushes for a fault that comes every few to show: Play's came every third. */
 const PUSHES = 6;
+/** How far apart the two shots of a push moving are, in ms: long enough for the slowest slide to show. */
+const WATCHED_MS = 0.15 * PUSH_MS;
+/**
+ * How much of a push must be left when the worker is held busy, in ms: the
+ * two shots come 150 ms after that and `WATCHED_MS` later. With less, the
+ * runner's frames took most of the push, and it is pressed again.
+ */
+const LEFT_TO_SEE_MS = WATCHED_MS + 450;
+/** A frame slower than this, in ms, is the runner's doing and not the lifts': only then is a push pressed again. */
+const SLOW_FRAME_MS = 500;
+/** How often a stage's pushes are pressed again, together, before what one showed is taken as it is. */
+const MAX_REPEATS = 6;
 /** Where "Push" is, in CSS pixels. */
 const PUSH_BUTTON = { x: 76, y: 38 } as const;
 /** Around the turned tag beside the device (\`TAG\` in the probe's worker), in CSS pixels: a lift under a turn. */
@@ -208,10 +220,13 @@ function apart(one: Pixels, other: Pixels, box: Box): Apart {
  */
 /**
  * Run in the page before it loads: notes each lift update a worker sends,
- * without its pictures, in \`globalThis.liftLog\` (read after each push).
+ * without its pictures, in \`globalThis.liftLog\` (read after each push),
+ * and when the worker is held busy, in \`globalThis.stallLog\`.
  */
 const LIFT_LOG = `
 globalThis.liftLog = [];
+globalThis.stallLog = [];
+new BroadcastChannel('${STALL_CHANNEL}').addEventListener('message', event => globalThis.stallLog.push(event.data));
 const Original = globalThis.Worker;
 globalThis.Worker = class extends Original {
   constructor(...args) {
@@ -311,36 +326,49 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
   const takeRefusals = (): Promise<Record<string, number>> =>
     driver.inWorker<Record<string, number>>(`lift-probe:${stage}`, 'globalThis.liftProbe.takeLiftRefusals()');
   await takeRefusals();
+  let repeats = 0;
   for (let push = 1; push <= PUSHES; push++) {
     const started = performance.now();
     const at = (ms: number): Promise<void> => sleep(Math.max(0, started + ms - performance.now()));
     const clickedAt = await driver.evaluate<number>('performance.timeOrigin + performance.now()');
     await driver.click(PUSH_BUTTON.x, PUSH_BUTTON.y);
-    // When the worker is busy: once it has sent the push's lifts, which is when its timer can start the stall. That
-    // is \`STALL_AFTER_MS\` after the click on a machine with a GPU, and up to a second or more on a runner without
-    // one, where the push's first frame is slow (\`PUSH_MS\`). Timed from the click, the two shots below were both
-    // taken before the page had anything to play, every few pushes on CI.
-    let lifted = STALL_AFTER_MS;
-    while (performance.now() - started < PUSH_MS) {
-      const seen = await driver.evaluate<boolean>(
-        `globalThis.liftLog.some(entry => entry.at >= ${Math.floor(clickedAt)} && entry.lifts.length > 0)`
+    // When the worker is held busy, as it says itself: once the push's pictures are sent, \`STALL_AFTER_MS\` after the
+    // click on a machine with a GPU, and up to seconds after it on a runner without one (\`stallAfterPush\`). Timed
+    // from the click, or from the first lift sent, the shots below were taken before the page had what it plays.
+    let stall: Stall | null = null;
+    while (stall === null) {
+      stall = await driver.evaluate<Stall | null>(
+        `globalThis.stallLog.find(entry => entry.at >= ${Math.floor(clickedAt)}) ?? null`
       );
-      if (seen) {
-        lifted = performance.now() - started;
-        break;
+      if (stall === null && performance.now() - started > PUSH_MS + 15_000) {
+        throw new Error(`The worker was not held busy after ${stage} push ${push}: the press did not reach it.`);
       }
       await sleep(20);
     }
-    const busy = Math.max(STALL_AFTER_MS, lifted);
-    if (busy > STALL_AFTER_MS + 250) {
-      console.log(`  ${stage} push ${push}: the page had the push's lifts ${Math.round(lifted)} ms after the click`);
+    const busy = stall.at - clickedAt;
+    if (busy > 400) {
+      console.log(
+        `  ${stage} push ${push}: the worker was held busy ${Math.round(busy)} ms after the click, its slowest frame ` +
+          `${Math.round(stall.slowestFrame)} ms`
+      );
+    }
+    if (busy > PUSH_MS - LEFT_TO_SEE_MS && stall.slowestFrame > SLOW_FRAME_MS && repeats < MAX_REPEATS) {
+      // Too little of it left to see. Pressed again once the worker is free and has drawn where this one landed.
+      repeats++;
+      console.log(`  ${stage} push ${push}: over before it could be watched, pressed again`);
+      await at(busy + STALL_MS + 900);
+      await settled(driver, box, started, busy + STALL_MS + 5000);
+      await driver.evaluate('void globalThis.liftLog.splice(0)');
+      await takeRefusals();
+      push--;
+      continue;
     }
     await at(busy + 150);
     const early = await driver.shot();
-    await at(busy + 450);
+    await at(busy + 150 + WATCHED_MS);
     const later = await driver.shot();
     // Past the push's end, the worker still busy: the page's last frame of it.
-    await at(Math.max(PUSH_MS, busy + 450) + 250);
+    await at(Math.max(PUSH_MS, busy + 150 + WATCHED_MS) + 250);
     const { pixels: played, at: playedAt } = await settled(driver, box, started, busy + STALL_MS - 100);
     if (playedAt === null) {
       failures.push(
@@ -381,7 +409,7 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
       );
       if (liftMoved.share < MIN_MOVED) {
         failures.push(
-          `${stage} stage, push ${push}: only ${(100 * liftMoved.share).toFixed(1)}% of ${lift.name} changed in 300 ms ` +
+          `${stage} stage, push ${push}: only ${(100 * liftMoved.share).toFixed(1)}% of ${lift.name} changed in ${WATCHED_MS} ms ` +
             `with the worker busy (at least ${100 * MIN_MOVED}%): the worker drew it rather than lift it to the page`
         );
       }
@@ -400,7 +428,7 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
     }
     if (moved.share < MIN_MOVED) {
       failures.push(
-        `${stage} stage, push ${push}: only ${(100 * moved.share).toFixed(1)}% of the device changed in 300 ms with the worker busy ` +
+        `${stage} stage, push ${push}: only ${(100 * moved.share).toFixed(1)}% of the device changed in ${WATCHED_MS} ms with the worker busy ` +
           `(at least ${100 * MIN_MOVED}%): the worker drew the screens rather than lift them to the page`
       );
     }

@@ -98,7 +98,7 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
     description:
       'Every component this project has, one line each: its name, what it is for, where to import it from and how ' +
       'many files use it, under the module it is in. Read it before building anything, and use what is here. A big ' +
-      'catalog comes a page at a time (about 7k tokens), with the folders and how many each holds, and the from of ' +
+      'catalog comes a page at a time (about 3k tokens), with the folders and how many each holds, and the from of ' +
       'the next page; folder lists one folder or library alone. Example: {"folder": "src/ui/forms"}.',
     inputSchema: {
       type: 'object',
@@ -160,6 +160,11 @@ export const CATALOG_TOOLS: readonly CatalogTool[] = [
         from: {
           type: 'string',
           description: 'Where it is imported from, when two components share the name. Without it, each is given.'
+        },
+        uses: {
+          type: 'integer',
+          description:
+            'The file that uses it to list from, from 1, as the last answer said: 10 at first, then 50 at a time.'
         }
       },
       required: ['name'],
@@ -242,6 +247,8 @@ export class ComponentCatalog {
         if (typeof args.name !== 'string') {
           return failure('library_get needs name: the component, as library_overview names it.');
         }
+        const uses =
+          typeof args.uses === 'number' && Number.isFinite(args.uses) ? Math.max(1, Math.floor(args.uses)) : 1;
         const named = entries.filter(entry => entry.name === args.name);
         const matches = typeof args.from === 'string' ? named.filter(entry => entry.from === args.from) : named;
         if (matches.length === 0) {
@@ -256,7 +263,7 @@ export class ComponentCatalog {
         if (matches.length > 1) {
           return success(
             `${matches.length} components are called ${args.name}, so each follows; from reads one alone.\n\n` +
-              matches.map(formatEntry).join('\n\n'),
+              matches.map(entry => formatEntry(entry, uses)).join('\n\n'),
             {
               components: matches.map(entry => ({
                 ...entry,
@@ -266,7 +273,7 @@ export class ComponentCatalog {
           );
         }
         const entry = matches[0]!;
-        return success(formatEntry(entry), {
+        return success(formatEntry(entry, uses), {
           ...entry,
           schema: entry.schema
         } as unknown as Record<string, unknown>);
@@ -559,11 +566,11 @@ function summaryOf(entry: CatalogEntry): Record<string, unknown> {
 
 /**
  * About how many characters of an overview's page, its text and its
- * structured content together: some 14k tokens, under the 25k-token limit
- * Claude Code puts on one answer. Read whole, budsense-mockz's 850
+ * structured content together: some 9k tokens, 3k of them its text, which
+ * is all an agent is sent unless it asks for the data. Read whole, budsense-mockz's 850
  * components were 560 KB (2026-12-22).
  */
-export const OVERVIEW_PAGE_CHARACTERS = 56_000;
+export const OVERVIEW_PAGE_CHARACTERS = 36_000;
 
 /**
  * library_overview's answer: every component when they fit on a page,
@@ -745,7 +752,7 @@ interface InputSchema {
  * inputs folded into a line, and the files to copy its use from. The schema itself
  * goes with it as structured content, for a client that validates.
  */
-function formatEntry(entry: CatalogEntry): string {
+function formatEntry(entry: CatalogEntry, uses = 1): string {
   const schema = entry.schema;
   const lines = [`${entry.name}, from ${entry.from}${entry.library === undefined ? '' : ' (library)'}`];
   if (schema.deprecated !== undefined) {
@@ -771,7 +778,7 @@ function formatEntry(entry: CatalogEntry): string {
     lines.push(`Also takes the inputs of ${from}: ${names.join(', ')}.`);
   }
   if (entry.usedIn.length > 0) {
-    lines.push('', `Used in: ${entry.usedIn.join(', ')}`);
+    lines.push('', usesLine(entry.usedIn, uses));
   }
   if (schema.examples !== undefined) {
     lines.push('', 'Examples:', ...schema.examples.map(example => indent(example)));
@@ -782,6 +789,23 @@ function formatEntry(entry: CatalogEntry): string {
     lines.push('', 'About it:', indent(schema.description));
   }
   return lines.join('\n');
+}
+
+/** How many of the files that use a component library_get lists, and how many when asked to go on. */
+const USES_FIRST = 10;
+const USES_PAGE = 50;
+
+/** The files that use a component, a few at a time: all 252 that use a project's main button were 14,000 characters. */
+export function usesLine(usedIn: readonly string[], from: number): string {
+  if (from > usedIn.length) {
+    return `Used in ${usedIn.length} files: uses ${from} is past the last.`;
+  }
+  const last = Math.min(usedIn.length, from - 1 + (from === 1 ? USES_FIRST : USES_PAGE));
+  const listed = usedIn.slice(from - 1, last).join(', ');
+  return from === 1 && last === usedIn.length
+    ? `Used in: ${listed}`
+    : `Used in ${usedIn.length} files, ${from} to ${last}: ${listed}` +
+        (last < usedIn.length ? `. The next: uses ${last + 1}` : '');
 }
 
 function describeInput(input: Record<string, unknown>): string {
@@ -795,54 +819,109 @@ function describeInput(input: Record<string, unknown>): string {
   return `${type}${kind}${fallback}${meaning === '' ? '' : `\n      ${meaning}`}`;
 }
 
+/** How much of a name the words say, and how much its uses count: against 8 for a word that is in the name. */
+const NAME_SAID = 8;
+const USES = 0.8;
+/** Words that say nothing of what a component is. */
+const SMALL_WORDS: ReadonlySet<string> = new Set([
+  'a',
+  'an',
+  'and',
+  'for',
+  'in',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with'
+]);
+
 /**
- * The components a few words find, best first: those more of the words
- * find come first, then a word in the name counts most (a whole word of
- * it more than a piece), then in the summary, then in the rest of the
- * description and the input names. Of two alike, the one more files use.
- * A component every word misses is left out.
+ * The components a few words find, best first. A word counts most in the
+ * name, then in the summary, then in the description and the input
+ * names; a name the words say whole counts more than a longer one that
+ * has them too, and of names alike, the one more files use. So
+ * "primary button dashboard" is ButtonPrimary, which 250 files use, and
+ * not a dashboard dialog whose text has all three words. A component
+ * every word misses is left out.
  */
 function search(entries: readonly CatalogEntry[], query: string): CatalogEntry[] {
   // Split as names are, so a near miss for a name (`StatusBadge`) still
   // finds the one it was near (`StatusPill`).
-  const words = query
+  const asked = [...new Set(wordsOf(query))];
+  const words = asked.some(word => !SMALL_WORDS.has(word)) ? asked.filter(word => !SMALL_WORDS.has(word)) : asked;
+  const scored = entries.map(entry => {
+    const name = wordsOf(entry.name);
+    const whole = entry.name.toLowerCase();
+    const { summary, rest } = saidBy(entry.schema);
+    // The part of the app a component is for, when its folder says it too (`dashboard/modals/DashboardModal`), is not
+    // what makes it another thing than the words ask for.
+    const folders = new Set(entry.from.toLowerCase().split('/').slice(0, -1));
+    const telling = name.filter(each => !folders.has(each) || words.some(word => alike(each, word)));
+    let score = 0;
+    let named = false;
+    for (const word of words) {
+      const inName = name.includes(word) || whole === word ? 8 : name.some(each => alike(each, word)) ? 7 : 0;
+      named ||= inName > 0;
+      score +=
+        inName > 0
+          ? inName
+          : summary.some(each => alike(each, word))
+            ? 3
+            : rest.some(each => alike(each, word))
+              ? 1
+              : whole.includes(word)
+                ? 1
+                : 0;
+    }
+    if (named) {
+      const said = telling.filter(each => words.some(word => alike(each, word))).length;
+      score += (NAME_SAID * said) / Math.max(1, telling.length) + USES * Math.log2(1 + entry.usedIn.length);
+    }
+    return { entry, score };
+  });
+  return scored
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || b.entry.usedIn.length - a.entry.usedIn.length)
+    .map(({ entry }) => entry);
+}
+
+/** The words each component's text says, each once: a catalog of hundreds was split again for every search. */
+const saidWords = new WeakMap<
+  ComponentSchemaOut,
+  { readonly summary: readonly string[]; readonly rest: readonly string[] }
+>();
+
+function saidBy(schema: ComponentSchemaOut): { readonly summary: readonly string[]; readonly rest: readonly string[] } {
+  let said = saidWords.get(schema);
+  if (said === undefined) {
+    const inputs = Object.keys((schema.inputs as InputSchema).properties ?? {}).join(' ');
+    said = {
+      summary: [...new Set(wordsOf(schema.summary ?? ''))],
+      rest: [...new Set(wordsOf(`${schema.description ?? ''} ${inputs}`))]
+    };
+    saidWords.set(schema, said);
+  }
+  return said;
+}
+
+/** Whether two words are one, one is the other's plural, or a longer one starts with the other: `confirm`, `confirmation`. */
+function alike(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (!long.startsWith(short)) {
+    return false;
+  }
+  return long.length === short.length || short.length >= 4 || (long.length === short.length + 1 && long.endsWith('s'));
+}
+
+/** Words, split as names are: `DateRangePicker` is `date`, `range` and `picker`. */
+function wordsOf(text: string): string[] {
+  return text
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
-  const scored = entries.map(entry => {
-    const name = spaced(entry.name);
-    const summary = (entry.schema.summary ?? '').toLowerCase();
-    const rest = `${entry.schema.description ?? ''} ${Object.keys(
-      (entry.schema.inputs as InputSchema).properties ?? {}
-    ).join(' ')}`.toLowerCase();
-    const named = new Set(name.split(' '));
-    let score = 0;
-    let hit = 0;
-    for (const word of words) {
-      const worth = named.has(word)
-        ? 8
-        : name.includes(word)
-          ? 6
-          : summary.includes(word)
-            ? 3
-            : rest.includes(word)
-              ? 1
-              : 0;
-      score += worth;
-      hit += worth > 0 ? 1 : 0;
-    }
-    return { entry, score, hit };
-  });
-  return scored
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.hit - a.hit || b.score - a.score || b.entry.usedIn.length - a.entry.usedIn.length)
-    .map(({ entry }) => entry);
-}
-
-/** `DateRangePicker` as `date range picker datarangepicker`, so both spellings find it. */
-function spaced(name: string): string {
-  return `${name.replace(/([a-z0-9])([A-Z])/g, '$1 $2')} ${name}`.toLowerCase();
 }
 
 function firstSentence(text: string | undefined): string {

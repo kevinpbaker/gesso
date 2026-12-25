@@ -260,6 +260,15 @@ declare function slideFrom(edge: 'left' | 'right' | 'top' | 'bottom', distance?:
 declare function scaleFrom(scale?: number): MotionState;
 declare function rotateFrom(radians: number): MotionState;
 declare function pop(scale?: number): MotionState;
+interface UiBuildFailure {
+  readonly nodeId: NodeId;
+  readonly node: UiNode | undefined;
+  readonly part: string;
+  readonly message: string;
+  readonly error: unknown;
+}
+declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
+declare function reportBuildFailure(failure: UiBuildFailure, own?: ((failure: UiBuildFailure) => void) | null): void;
 declare class DirtyNodeSet {
   private readonly nodes;
   mark(node: UiNode): boolean;
@@ -385,12 +394,19 @@ declare class UiKeyboardEvent extends UiInputEvent {
   textFollows?: boolean,
   code?: string);
 }
+interface UiReplacedRange {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
 declare class UiBeforeInputEvent extends UiInputEvent {
   readonly inputType: string;
   readonly data: string | null;
   readonly html: string | null;
+  readonly replaces: UiReplacedRange | null;
   constructor(inputType: string, data: string | null,
-  html?: string | null);
+  html?: string | null,
+  replaces?: UiReplacedRange | null);
 }
 declare class UiPasteEvent extends UiInputEvent {
   readonly text: string;
@@ -1810,6 +1826,7 @@ declare class UiGraph {
   unbindNode(node: UiNode): void;
   private retireNode;
   private retireChildren;
+  buildFailureListener: ((failure: UiBuildFailure) => void) | null;
   handleBindingError(binding: UiBinding<unknown>, error: unknown): void;
   handleModifierError(name: string, node: UiNode, phase: 'attach' | 'update' | 'detach', error: unknown): void;
   getBindingsForNode(node: UiNode): UiBinding<unknown>[];
@@ -2092,6 +2109,10 @@ interface TextRunRect {
   rotation?: number;
 }
 declare function layoutTextLines(box: LayoutBox, state: PaintState, measurer: TextMeasurer): TextLinePlacement[];
+interface TextBand {
+  top: number;
+  height: number;
+}
 declare function buildFontString(state: Pick<PaintState, 'fontWeight' | 'fontSize' | 'fontFamily'> & {
   fontStyle?: string;
   fontVariant?: string;
@@ -2112,7 +2133,7 @@ declare function runCanvasStyleInto(request: TextRunStyle & {
   wordSpacing?: number;
 }, style: TextRunStyle | undefined, out: CanvasTextStyle): string;
 declare function applyCanvasTextStyle(context: Canvas2DContext, style: CanvasTextStyle): void;
-declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer): void;
+declare function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState, measurer: TextMeasurer, band?: TextBand | null): void;
 declare function fillTextRects(ctx: Canvas2DContext, rects: readonly TextRunRect[]): void;
 type SpanPaint = Pick<PaintState, 'spans' | 'textColor' | 'fontSize' | 'fontFamily' | 'fontWeight' | 'letterSpacing' | 'wordSpacing' | 'fontStyle' | 'fontStretch' | 'fontVariant' | 'fontVariantNumeric' | 'fontKerning' | 'lang' | 'textDecoration' | 'textDecorationStyle' | 'textDecorationColor' | 'linkHover'>;
 declare function textRunBackgrounds(placements: readonly TextLinePlacement[], state: SpanPaint): readonly TextRunRect[];
@@ -2140,7 +2161,7 @@ declare class EditableLayout {
   selectionBoxes(range?: {
     readonly start: number;
     readonly end: number;
-  }): LayoutBox[];
+  }, lines?: readonly TextLinePlacement[]): LayoutBox[];
   compositionBoxes(): LayoutBox[];
 }
 type EditingPlatform = 'mac' | 'other';
@@ -2434,14 +2455,6 @@ declare class UiFindController {
   private geometryEndOf;
   private geometryOf;
 }
-interface UiBuildFailure {
-  readonly nodeId: NodeId;
-  readonly node: UiNode | undefined;
-  readonly message: string;
-  readonly error: unknown;
-}
-declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
-declare function reportBuildFailure(failure: UiBuildFailure): void;
 declare function writeDeclaredProperty(graph: UiGraph, node: UiNode, property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
 declare function writeOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, override: Omit<UiPropertyOverride, 'value'> & {
   value: unknown;
@@ -2998,7 +3011,8 @@ declare class UiEditingController {
   private leavesField;
   private entryOffset;
   private moveInField;
-  beforeInput(inputType: string, data: string | null): boolean;
+  beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange | null): boolean;
+  private replaceInPlace;
   insertText(text: string): boolean;
   replaceText(text: string): boolean;
   paste(text: string, html?: string | null): boolean;
@@ -5925,6 +5939,7 @@ export {
   UiPropertyValues,
   UiProps,
   UiPropValue,
+  UiReplacedRange,
   UiResolvedTextSpan,
   UiRole,
   UiScheduler,
@@ -7118,6 +7133,7 @@ import {
   UiPropertyValues,
   UiProps,
   UiPropValue,
+  UiReplacedRange,
   UiResolvedTextSpan,
   UiRole,
   UiScheduler,
@@ -8169,6 +8185,7 @@ export {
   type UiPropValue,
   type UiReducedMotionPolicy,
   type UiRenderer,
+  type UiReplacedRange,
   type UiSchedulerOptions,
   type UiScrollability,
   type UiScrollBehavior,
@@ -10085,6 +10102,12 @@ interface Canvas2DContext {
     e: number;
     f: number;
   };
+  shadowTransform?(): {
+    a: number;
+    b: number;
+    c: number;
+    d: number;
+  };
   filter?: string;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): Canvas2DGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): Canvas2DGradient;
@@ -10757,11 +10780,21 @@ interface SurfaceListUpdate {
   readonly hoverOps?: readonly DisplayOp[];
 }
 declare function displayListDraws(ops: readonly DisplayOp[]): boolean;
+interface Linear {
+  readonly a: number;
+  readonly b: number;
+  readonly c: number;
+  readonly d: number;
+}
 declare class DisplayListRecorder implements Canvas2DContext {
   readonly ops: DisplayOp[];
   unsupported: string | null;
   private state;
   private readonly states;
+  private linear;
+  private readonly linears;
+  shadowTransform(): Linear;
+  private turn;
   private set;
   private refuse;
   save(): void;

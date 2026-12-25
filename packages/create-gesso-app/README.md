@@ -35,6 +35,7 @@ tsconfig.json          extends the devkit's, plus the two lines that buy JSX
 src/shared/Counter.ts  the channel both processes import
 src/shared/rpc.ts      the one message a window and the main process exchange
 src/main/index.ts      the main process: the state, and the windows
+src/main/agent.ts      the server AI agents connect to, in development
 src/view/main.ts       a window's main thread: build the bridge, mount
 src/view/render.worker.ts  the render worker, and the channels it attaches
 src/render/App.tsx     the screen

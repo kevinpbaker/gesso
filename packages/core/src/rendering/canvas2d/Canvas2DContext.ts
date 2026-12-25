@@ -107,6 +107,14 @@ export interface Canvas2DContext {
   getTransform?(): { a: number; b: number; c: number; d: number; e: number; f: number };
 
   /**
+   * The scaling and skewing terms a shadow is carried through, from a
+   * context that keeps no device pixels to report: a display list's, in
+   * the list's units. Read by `shadowMatrix` where `getTransform` is
+   * not answered, since the renderer places a shadow itself.
+   */
+  shadowTransform?(): { a: number; b: number; c: number; d: number };
+
+  /**
    * A CSS filter list, read by a backdrop blur. Optional for the reason
    * `PaintContext2D.filter` is: a context without it draws the node with
    * no blur behind it rather than not at all.

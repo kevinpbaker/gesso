@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Subject, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 import { Component } from '../../Component';
@@ -133,6 +134,43 @@ class BrokenListenerRoot extends Component {
 class BrokenRoot extends Component {
   override render(): never {
     throw new Error('render exploded');
+  }
+}
+
+/** What the roots below are bound to, made afresh for each app: an app here is never disposed. */
+let readings = new Subject<string>();
+let panel = new Subject<string>();
+
+@Define('failing-parts-root')
+class FailingPartsRoot extends Component {
+  override render() {
+    return Column(
+      Text({ text: readings }),
+      Column(
+        panel.pipe(
+          map(name => {
+            if (name === 'broken') {
+              throw new Error('screen exploded');
+            }
+            return Text({ text: name });
+          })
+        )
+      )
+    );
+  }
+}
+
+@Define('failing-screen-root')
+class FailingScreenRoot extends Component {
+  override render() {
+    return Column(panel.pipe(map(name => (name === 'broken' ? createComponent(BrokenRoot) : Text({ text: name })))));
+  }
+}
+
+@Define('failing-at-once-root')
+class FailingAtOnceRoot extends Component {
+  override render() {
+    return Column(Text({ text: throwError(() => new Error('no reading')) }), Text({ text: 'still here' }));
   }
 }
 
@@ -387,6 +425,59 @@ describe('RenderWorkerApp', () => {
     expect(error && 'message' in error && error.message).toContain('handler exploded');
     expect(error && 'source' in error && error.source).toBe('listener');
     expect(error && 'stack' in error && typeof error.stack).toBe('string');
+  });
+
+  describe('a part of the tree that fails to build', () => {
+    // Each keeps what it last showed and says nothing on screen, so
+    // `onError` is the only way anybody but the worker's console hears.
+    const heardFrom = (root: new () => Component, act: () => void) => {
+      readings = new Subject();
+      panel = new Subject();
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { host, sent, send } = createFakeWorkerGlobal();
+      const heard: { message: string; source: string; stack?: string }[] = [];
+      new RenderWorkerApp(createComponent(root), host).onError(error => heard.push(error));
+      send(initMessage(createMockCanvas()));
+      act();
+      quiet.mockRestore();
+      expect(sent.filter(m => m.type === 'error')).toHaveLength(heard.length);
+      return heard;
+    };
+
+    it('reports a stream bound to a property, and names the property', () => {
+      const heard = heardFrom(FailingPartsRoot, () => {
+        readings.next('21°');
+        readings.error(new Error('sensor gone'));
+      });
+      expect(heard).toHaveLength(1);
+      expect(heard[0]).toMatchObject({ source: 'build', stack: expect.any(String) });
+      expect(heard[0]!.message).toMatch(/^sensor gone \(binding: text on /);
+    });
+
+    it('reports a stream of children', () => {
+      const heard = heardFrom(FailingPartsRoot, () => panel.next('broken'));
+      expect(heard).toHaveLength(1);
+      expect(heard[0]).toMatchObject({ source: 'build', stack: expect.any(String) });
+      expect(heard[0]!.message).toMatch(/^screen exploded \(children on /);
+    });
+
+    it('reports a screen whose component throws as it is shown, each time it is', () => {
+      const heard = heardFrom(FailingScreenRoot, () => {
+        panel.next('home');
+        panel.next('broken');
+        panel.next('home');
+        panel.next('broken');
+      });
+      expect(heard.map(error => error.source)).toEqual(['build', 'build']);
+      expect(heard[0]!.message).toContain('render exploded');
+    });
+
+    it('reports what failed in the first tree, built before anybody could listen', () => {
+      const heard = heardFrom(FailingAtOnceRoot, () => {});
+      expect(heard).toEqual([
+        expect.objectContaining({ message: expect.stringMatching(/^no reading \(binding: text/) })
+      ]);
+    });
   });
 
   it('reports a rejected promise nobody handled', () => {

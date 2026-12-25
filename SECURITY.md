@@ -16,9 +16,10 @@ that thread before either happens.
 
 ## What is in scope
 
-Gesso runs entirely in the browser and has no server, no network calls
-of its own and no credential handling, which narrows the interesting
-surface considerably. These are the parts worth looking at:
+On the web, Gesso runs entirely in the browser, makes no network calls
+of its own and handles no credentials, which narrows the interesting
+surface considerably. On the desktop, and where an application serves AI
+agents, there is more. These are the parts worth looking at:
 
 - **The worker barrier.** Everything crossing between the shell, the
   render worker and the application worker is structured-cloned data.
@@ -32,6 +33,14 @@ surface considerably. These are the parts worth looking at:
   input an application may not control. A crash is a bug; memory that
   outlives its node, or a read outside what was handed over, is more
   than that.
+- **The agent server.** `mcpHandler` and `serveDesktopAgent` answer an
+  AI agent over HTTP, usually on the person's own machine. A web page, or
+  a program without the token an application set, that gets an answer is a
+  vulnerability. So is an agent that runs a command outside its grant, or
+  one marked `@confirm` that nobody was asked about.
+- **The desktop adapter.** What a window can make the main process do
+  beyond the channels it was given, and an update that `keepUpToDate`
+  installs after the application's `verify` refused it.
 - **The devtools packages**, which decode source maps and open a port
   the page can talk to. They are development tools, but they are
   published.

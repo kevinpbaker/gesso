@@ -449,6 +449,28 @@ export class RenderWorkerApp {
   }
 
   /**
+   * The window as last drawn, as a PNG, what the page draws under the
+   * app's canvas (a board's frames) in it: for an application that keeps
+   * a picture of itself, such as an editor that shows its last board
+   * while the next one loads. Drawn at `scale`, at most the screen's own
+   * density, which is the default. Answers why not, as text, before the
+   * first frame and where the canvas cannot be read back (WebGPU).
+   *
+   *   const app = renderRoot(Editor);
+   *   const shot = await app.capture();
+   */
+  async capture(scale = Number.POSITIVE_INFINITY): Promise<{ png: Uint8Array; scale: number; note?: string } | string> {
+    const runtime = this.runtime;
+    if (runtime === undefined) {
+      return 'The application has not started.';
+    }
+    const shot = await runtime.capture(undefined, scale);
+    return typeof shot === 'string'
+      ? shot
+      : { png: shot.png, scale: shot.scale, ...(shot.note === undefined ? {} : { note: shot.note }) };
+  }
+
+  /**
    * Declares the app's routes, which is all it takes to make a
    * `RouterOutlet` in the tree resolve them.
    *
@@ -834,7 +856,7 @@ export class RenderWorkerApp {
         runtime.input.keyboard.keyUp(message.key, message.modifiers, message.code);
         break;
       case 'beforeInput':
-        runtime.input.editing.beforeInput(message.inputType, message.data);
+        runtime.input.editing.beforeInput(message.inputType, message.data, message.replaces);
         break;
       case 'compositionStart':
         runtime.input.editing.compositionStart();
@@ -1207,6 +1229,9 @@ export class RenderWorkerApp {
     });
     this.runtime.onListenerError((message, stack) => {
       this.reportError(message, stack, 'listener');
+    });
+    this.runtime.onBuildError((message, stack) => {
+      this.reportError(message, stack, 'build');
     });
     /**
      * A frame that threw, which the shell has to hear about.

@@ -42,6 +42,8 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 
+import { workerConditions } from '../packages/vite-plugin/src/index.ts';
+
 const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
 /**
@@ -229,6 +231,9 @@ async function measure(
   await build({
     logLevel: 'silent',
     resolve: {
+      // As `gesso-vite-plugin` has an application resolve, which picks rxjs's modern build. An application without
+      // the plugin gets the ES5 one, and a worker 1.4 to 1.8 kB larger than this says.
+      ...(as === 'application' ? { conditions: [...workerConditions] } : {}),
       // Exact names: a key matches as a prefix, so `gesso-core` alone
       // turned `gesso-core/webgpu` into `index.ts/webgpu`.
       alias: [

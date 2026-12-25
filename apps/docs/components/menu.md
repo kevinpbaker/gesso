@@ -70,6 +70,7 @@ An item with `items` of its own opens them as a menu beside its row: on a press,
 | `searchable`        | `boolean`                  | `false`             | A field above the items that narrows them. Read once                    |
 | `searchPlaceholder` | `string`                   | `'Search'`          | The search field's placeholder and accessible name                      |
 | `emptyText`         | `string`                   | `'Nothing matches'` | Shown in a searchable menu when nothing matches                         |
+| `maxHeight`         | `number`                   | none                | The tallest it is, in pixels. A longer list scrolls in it               |
 
 | `MenuItem` field | Type                  | What it does                                                         |
 | ---------------- | --------------------- | -------------------------------------------------------------------- |
@@ -81,6 +82,7 @@ An item with `items` of its own opens them as a menu beside its row: on a press,
 | `danger`         | `boolean`             | Draws the label in the danger colour, for what cannot be undone      |
 | `items`          | `readonly MenuItem[]` | A submenu                                                            |
 | `keywords`       | `readonly string[]`   | Other words it answers to in a searchable menu                       |
+| `foot`           | `boolean`             | Keeps it at the menu's foot, in sight as the rest scrolls or narrows |
 
 Declare the items once, outside the component body. `Menu` takes no layout props: nothing is drawn where it is declared, and the overlay layer places it.
 

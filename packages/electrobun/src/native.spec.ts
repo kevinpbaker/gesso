@@ -149,6 +149,7 @@ describe('createDesktopApp with native', () => {
     const native = electrobunNative({ ...fake.options, platform: 'darwin' });
     const heard = new Map<number, NativeEvent[]>();
     const bridges = new Map<number, ReturnType<typeof createElectrobunBridge>>();
+    const focusing = new Map<number, () => void>();
     const app = createDesktopApp({
       channels: [],
       native,
@@ -156,7 +157,11 @@ describe('createDesktopApp with native', () => {
       open: (receive, handle) => {
         const bridge = createElectrobunBridge({ send: (frame: GessoFrame) => receive(frame) });
         bridges.set(handle.id, bridge);
-        return { send: frame => bridge.receive(frame), close: () => bridge.dispose() };
+        return {
+          send: frame => bridge.receive(frame),
+          close: () => bridge.dispose(),
+          onFocused: focused => focusing.set(handle.id, focused)
+        };
       }
     });
     const listen = (id: number): void => {
@@ -164,7 +169,7 @@ describe('createDesktopApp with native', () => {
       heard.set(id, events);
       bridges.get(id)!.native.listen(event => events.push(event));
     };
-    return { app, fake, heard, bridges, listen };
+    return { app, fake, heard, bridges, listen, focus: (id: number) => focusing.get(id)!() };
   }
 
   it("answers a window's requests with Electrobun", async () => {
@@ -208,5 +213,21 @@ describe('createDesktopApp with native', () => {
     fake.fire('application-menu-clicked', { action: 'close' });
     expect(heard.get(two.id)).toEqual([{ type: 'menu', action: 'save' }]);
     expect(heard.get(one.id)).toEqual([{ type: 'menu', action: 'close' }]);
+  });
+
+  it('follows the window the person brings forward, when its transport says so', () => {
+    const { app, fake, heard, listen, focus } = desktop();
+    const one = app.openWindow();
+    const two = app.openWindow();
+    listen(one.id);
+    listen(two.id);
+    focus(one.id);
+    fake.fire('application-menu-clicked', { action: 'save' });
+    one.close();
+    // A window's last focus event can come after it has gone.
+    focus(one.id);
+    fake.fire('application-menu-clicked', { action: 'open' });
+    expect(heard.get(one.id)).toEqual([{ type: 'menu', action: 'save' }]);
+    expect(heard.get(two.id)).toEqual([{ type: 'menu', action: 'open' }]);
   });
 });

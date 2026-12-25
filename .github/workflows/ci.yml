@@ -18,12 +18,11 @@
 # deleting the `if:` line turns a job back on.
 #
 # `firefox` and `safari` run `check:browsers`, the one gate that is not
-# Chrome: the playground in Firefox on this runner and in Safari on a
-# macOS one, which is the only image that has it. Both are off
-# (`if: false`, below). `safari`: the hosted macOS runner's Safari
-# renders neither a canvas nor its own screenshots, so it can only fail.
-# `firefox`: switched off for now, after a run failed on a slow browser
-# start. The check runs in both locally.
+# Chrome: the playground in Firefox on this runner, and in Safari on a
+# macOS one. `safari` is off (`if: false`, below): the hosted macOS
+# runner is a virtual machine with no GPU, and its Safari renders
+# neither a canvas nor its own screenshots, so there it can only fail.
+# The check runs in both locally.
 #
 # `desktop` is the Electrobun template opened in a real window, on a
 # macOS, a Windows and a Linux runner: WKWebView, WebView2 and WebKitGTK,
@@ -518,12 +517,8 @@ jobs:
 
   firefox:
     name: the playground works in Firefox
-    # Off for now. On 2026-12-17 a run failed because Firefox took over
-    # 15 s to answer `session.new` on the runner, with nothing wrong in
-    # Gesso. That wait is 60 s since, which no run here has tried yet. The
-    # check passes locally in Firefox 162. Turn it back on by deleting the
-    # `if:` line.
-    if: false
+    # Headless Firefox has no WebGL, so this is also the check that Gesso
+    # draws without it: it found every page-scrolled view blank there.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -551,22 +546,33 @@ jobs:
       # as not checked. Compares no pixels with any baseline. Talks
       # WebDriver BiDi to Firefox itself, so no geckodriver.
       - name: The browser check, in Firefox
-        run: pnpm check:browsers --browser firefox
+        run: pnpm check:browsers --browser firefox --shots ${{ runner.temp }}/shots
         env:
           FIREFOX_BIN: firefox
 
+      # What each route drew, which says at a glance what a blank route lacks.
+      - name: Upload what each route drew
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firefox-routes
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7
+
   safari:
     name: the playground works in Safari
-    # Off. Its first run (Safari 27.2 on macos-latest, 2026-11-22) found
-    # every route blank, `renderers/dom` included, which is plain DOM, so
-    # the screenshots themselves were empty; and WebKit threw "Cannot
-    # create ImageBitmap from canvas that can't be rendered" wherever a
-    # route made a bitmap. Locally, on a Mac with a GPU, the same check
-    # passes in Safari 27.0.1. The runner is a virtual machine without
-    # GPU acceleration, and that is what it looks like to Safari: nothing
-    # here can make it pass. Turn it back on for a runner with a GPU (a
-    # self-hosted Mac) by deleting the `if:` line; the screenshots it
-    # saves on failure show at once whether the runner can render.
+    # Off. The hosted `macos-latest` runner is a virtual machine with no
+    # GPU, and its Safari draws every route blank (`renderers/dom` too,
+    # which is plain DOM, so the screenshots themselves are empty) and
+    # fails `transferToImageBitmap` on every frame "for an unknown
+    # transient reason", as runs on 2026-11-22 and 2026-12-21 found.
+    # Locally, on a Mac with a GPU, the same check passes. Not moved to a
+    # self-hosted Mac either: this repository is public, and a runner
+    # there would run the code of any fork's pull request on that Mac.
+    # Turn it back on, by deleting the `if:` line, once GitHub's hosted
+    # macOS runners have a GPU; the screenshots it saves on failure show
+    # at once whether the runner can render.
     if: false
     runs-on: macos-latest
     timeout-minutes: 30

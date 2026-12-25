@@ -172,6 +172,8 @@ export interface GessoPluginOptions {
    * name.
    */
   readonly agentName?: string;
+  /** The application's version, which an agent is told with its name as it connects. */
+  readonly agentVersion?: string;
   /**
    * What an agent is told when it connects, after what the catalog
    * says: how this application is meant to be worked with, for one
@@ -237,8 +239,13 @@ export interface GessoPluginOptions {
  *
  * The main thread resolves the same way. A worker build runs in a page
  * as well, and the shell imports little beyond Gesso itself.
+ *
+ * `es2015` is rxjs's name for its build with native classes and
+ * generators. Without it a bundler gets the ES5 one, whose classes are
+ * functions wired up by tslib: 1.4 to 1.8 kB more gzipped in a render
+ * worker, for browsers that have no `OffscreenCanvas` to run one in.
  */
-export const workerConditions: readonly string[] = ['worker', ...defaultClientConditions];
+export const workerConditions: readonly string[] = ['worker', 'es2015', ...defaultClientConditions];
 
 /**
  * Where a render worker entry is looked for, beside the shell.
@@ -246,18 +253,17 @@ export const workerConditions: readonly string[] = ['worker', ...defaultClientCo
  * Ordered so that a name that says what the file is beats the generic
  * one: an application with both `RenderWorker.ts` and `worker.ts` means
  * the first, and the scaffold, which has only `worker.ts`, still
- * resolves.
+ * resolves. Each is tried as `.ts` and then as `.tsx`, because a worker
+ * that names its root in JSX is the same file with a different ending.
  */
-const RENDER_WORKER_NAMES = [
-  './RenderWorker.ts',
-  './RenderWorker.tsx',
-  './render.worker.ts',
-  './app.render.worker.ts',
-  './worker.ts'
-];
+const RENDER_WORKER_NAMES = bothEndings('./RenderWorker', './render.worker', './app.render.worker', './worker');
 
 /** Where an application worker entry is looked for, beside the shell. */
-const APP_WORKER_NAMES = ['./AppWorker.ts', './AppWorker.tsx', './app.worker.ts', './app.logic.worker.ts'];
+const APP_WORKER_NAMES = bothEndings('./AppWorker', './app.worker', './app.logic.worker');
+
+function bothEndings(...stems: readonly string[]): readonly string[] {
+  return stems.flatMap(stem => [`${stem}.ts`, `${stem}.tsx`]);
+}
 
 /** Modules the plugin will read: the application's own source, not its dependencies. */
 const SOURCE = /\.(?:[cm]?[jt]sx?)(?:$|\?)/;
@@ -417,6 +423,7 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
       }
       const bridge = createAgentBridge(server.ws as unknown as BridgeSocket, {
         name: options.agentName ?? agentName(server.config.root),
+        ...(options.agentVersion === undefined ? {} : { version: options.agentVersion }),
         memory: pageMemory(root, join(server.config.cacheDir, 'gesso-agent-page.json')),
         paths: [...new Set([options.agentPath ?? AGENT_PATH, AGENT_PATH])],
         ...(options.agentGate === undefined ? {} : { gate: options.agentGate }),

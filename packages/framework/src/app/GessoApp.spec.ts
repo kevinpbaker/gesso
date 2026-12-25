@@ -22,6 +22,7 @@ import { FakePlatformSurface } from 'gesso-core/testing';
 import { internalState as cell } from '../InternalState';
 import { input } from '../Input';
 import { Input } from '../decorators';
+import { Subject, type Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { route } from '../router/RouteDefinition';
 import { RouterService } from '../router/RouterService';
@@ -224,6 +225,41 @@ describe('GessoApp', () => {
     expect(itemUnmounts).toEqual(['item-2']);
 
     app.dispose();
+  });
+
+  it('tells onError what failed to build and which frame threw, each app its own', () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const start = (text: Observable<string>) => {
+      const heard: [string, string][] = [];
+      let clock!: UiManualFrameClock;
+      const app = new GessoApp({
+        host: createMockHost(),
+        canvas: createMockCanvas(),
+        root: Text({ text }),
+        clock: callback => (clock = new UiManualFrameClock(callback))
+      });
+      app.onError((message, _stack, source) => heard.push([source, message]));
+      return { app, heard, frame: () => clock.tick(16) };
+    };
+    const reading = new Subject<string>();
+    const failing = start(reading);
+    const other = start(new Subject<string>());
+
+    reading.error(new Error('sensor gone'));
+    failing.app.onFrame(() => {
+      throw new Error('the frame broke');
+    });
+    failing.app.mount();
+    failing.frame();
+
+    expect(failing.heard).toEqual([
+      ['build', expect.stringMatching(/^sensor gone \(binding: text on /)],
+      ['frame', 'the frame broke']
+    ]);
+    expect(other.heard).toEqual([]);
+    failing.app.dispose();
+    other.app.dispose();
+    quiet.mockRestore();
   });
 
   it('routes a real click through hit-testing into a component handler', () => {

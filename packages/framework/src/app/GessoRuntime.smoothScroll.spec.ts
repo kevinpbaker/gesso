@@ -163,6 +163,22 @@ describe('GessoRuntime smooth scrolling', () => {
     expect(offset()).toBe(20);
   });
 
+  it('keeps going when the page puts its offset on a whole pixel', () => {
+    // A container the page scrolls is written back from the page's
+    // camera, and a camera that held still between two frames comes
+    // back placed on whole pixels. That is this scroll's own offset, not
+    // someone else's: stopping for it left a notch at its first step.
+    const { runtime, list, frame, drain, offset, notch } = mount();
+    notch(800);
+    frame();
+    frame();
+    const written = list.getProperty<number>('scrollY') ?? 0;
+    expect(written % 1).not.toBe(0);
+    runtime['graph'].updateNodeProperty(list, 'scrollY', Math.round(written), DirtyFlags.Transform);
+    drain();
+    expect(offset()).toBeCloseTo(800, 0);
+  });
+
   it('leaves a scrollbar thumb drag instant, because it reads the offset back', () => {
     // A drag recomputes an absolute target from pointer travel on every
     // move and expresses it as a delta from the current offset. With an

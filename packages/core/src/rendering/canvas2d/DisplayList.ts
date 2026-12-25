@@ -74,6 +74,16 @@ interface DrawState {
   direction: CanvasDirection;
 }
 
+/** A transform without its translation. */
+interface Linear {
+  readonly a: number;
+  readonly b: number;
+  readonly c: number;
+  readonly d: number;
+}
+
+const IDENTITY: Linear = { a: 1, b: 0, c: 0, d: 1 };
+
 function initialState(): DrawState {
   return {
     fillStyle: '#000',
@@ -129,6 +139,24 @@ export class DisplayListRecorder implements Canvas2DContext {
   unsupported: string | null = null;
   private state = initialState();
   private readonly states: DrawState[] = [];
+  /** The scaling and skewing part of the calls so far, for `shadowTransform`. */
+  private linear: Linear = IDENTITY;
+  private readonly linears: Linear[] = [];
+
+  /** Every transform in the list, the page's own left out: `replayDisplayList` scales a shadow by that. */
+  shadowTransform(): Linear {
+    return this.linear;
+  }
+
+  private turn(a: number, b: number, c: number, d: number): void {
+    const m = this.linear;
+    this.linear = {
+      a: m.a * a + m.c * b,
+      b: m.b * a + m.d * b,
+      c: m.a * c + m.c * d,
+      d: m.b * c + m.d * d
+    };
+  }
 
   private set(name: keyof DrawState, value: unknown): void {
     (this.state as unknown as Record<string, unknown>)[name] = value;
@@ -141,12 +169,14 @@ export class DisplayListRecorder implements Canvas2DContext {
 
   save(): void {
     this.states.push({ ...this.state });
+    this.linears.push(this.linear);
     this.ops.push(['save']);
   }
   restore(): void {
     const state = this.states.pop();
     if (state !== undefined) {
       this.state = state;
+      this.linear = this.linears.pop()!;
     }
     this.ops.push(['restore']);
   }
@@ -154,15 +184,21 @@ export class DisplayListRecorder implements Canvas2DContext {
     this.ops.push(['translate', x, y]);
   }
   scale(x: number, y: number): void {
+    this.turn(x, 0, 0, y);
     this.ops.push(['scale', x, y]);
   }
   rotate(angle: number): void {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    this.turn(cos, sin, -sin, cos);
     this.ops.push(['rotate', angle]);
   }
   transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this.turn(a, b, c, d);
     this.ops.push(['transform', a, b, c, d, e, f]);
   }
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this.linear = { a, b, c, d };
     this.ops.push(['setTransform', a, b, c, d, e, f]);
   }
   clearRect(x: number, y: number, width: number, height: number): void {

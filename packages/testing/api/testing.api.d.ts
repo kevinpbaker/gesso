@@ -12,6 +12,7 @@ import {
   UiManualFrameClock,
   UiNode,
   UiPointerKind,
+  UiReplacedRange,
   UiRole,
   UiSemanticsMap,
   UiSemanticsRecord,
@@ -61,7 +62,7 @@ interface FireEvent {
   shiftTab(): boolean;
   type(text: string): void;
   paste(text: string, html?: string): void;
-  beforeInput(inputType: string, data?: string | null): void;
+  beforeInput(inputType: string, data?: string | null, replaces?: UiReplacedRange): void;
   compositionStart(): void;
   compositionUpdate(text: string, caret?: number): void;
   compositionEnd(text: string): void;

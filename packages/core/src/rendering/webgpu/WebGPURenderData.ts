@@ -15,6 +15,7 @@ import type { TextureSource } from './WebGPUTextureCache';
 import { colorToCss } from '../PaintState';
 import {
   layoutTextLines,
+  linesInBand,
   buildFontString,
   ellipsisClip,
   runFontString,
@@ -25,7 +26,7 @@ import {
   CSS_PIXELS,
   type DecorationDevice
 } from '../TextRenderer';
-import type { SpanPaint, TextLinePlacement, TextRunRect } from '../TextRenderer';
+import type { SpanPaint, TextBand, TextLinePlacement, TextRunRect } from '../TextRenderer';
 import { spannedRunsFor } from '../../layout/TextMeasurer';
 import type { TextMeasureRequest } from '../../layout/TextMeasurer';
 import { WebGPUGlyphAtlas, phaseFor } from './WebGPUGlyphAtlas';
@@ -1507,6 +1508,14 @@ export function buildRenderList(
       const offsetX = rec.x + rec.paddingLeft - rec.scrollX;
       const offsetY = rec.y + rec.paddingTop - rec.scrollY;
 
+      // The lines that show, as Canvas2D draws them, in the content box's
+      // coordinates. Under a transform what shows is not known: all of them.
+      let band: TextBand | null = null;
+      if (state.cull !== null && !paint.hasTransform && !sticky) {
+        const seen = rec.clips ? pushCull(state.cull, rec) : state.cull;
+        band = { top: seen.y - (rec.clips ? rec.scrollY : 0) - offsetY, height: seen.height };
+      }
+
       const font = buildFontString(text);
       // Prefix widths come from the measurer that produced the lines,
       // so cluster positions and the line width agree exactly. The
@@ -1749,14 +1758,15 @@ export function buildRenderList(
           noteVolatile(rec, nodeCtm);
         }
         const editable = new EditableLayout(model, contentBox, text, measurer);
+        const shown = linesInBand(editable.lines, band, text);
         // A run's own background goes under the selection, the same
         // order Canvas2D paints it in.
-        pushTextRects(textRunBackgrounds(editable.lines, text));
+        pushTextRects(textRunBackgrounds(shown, text));
         const spanned = text.textSelection;
         if (spanned !== undefined || (model.focused && !model.collapsed)) {
           const selection = parseColor(text.selectionColor);
           if (selection !== undefined) {
-            for (const box of editable.selectionBoxes(spanned)) {
+            for (const box of editable.selectionBoxes(spanned, shown)) {
               pushContentRect(box, selection);
             }
           }
@@ -1764,9 +1774,9 @@ export function buildRenderList(
         if (editable.placeholderLines.length > 0) {
           pushTextRun(editable.placeholderLines, colorToCss(text.placeholderColor));
         } else {
-          pushTextShadows(editable.lines);
-          pushTextRun(editable.lines, colorToCss(text.textColor));
-          pushTextRects(textRunDecorations(editable.lines, text, decorationDevice));
+          pushTextShadows(shown);
+          pushTextRun(shown, colorToCss(text.textColor));
+          pushTextRects(textRunDecorations(shown, text, decorationDevice));
         }
         if (model.composing) {
           const underline = parseColor(text.textColor);
@@ -1805,9 +1815,10 @@ export function buildRenderList(
                 ? scissor
                 : intersectScissors(contentScissor, scissor);
         }
+        const shown = linesInBand(lines, band, text);
         // A run's own background is under the highlights, as a CSS
         // inline background is under a selection.
-        pushTextRects(textRunBackgrounds(lines, text));
+        pushTextRects(textRunBackgrounds(shown, text));
         if (text.textMatches !== undefined || text.textSelection !== undefined) {
           // Static text with part of it highlighted, in the order
           // Canvas2D paints it: find matches, the selection over them,
@@ -1828,9 +1839,9 @@ export function buildRenderList(
             }
           }
         }
-        pushTextShadows(lines);
-        pushTextRun(lines, colorToCss(text.textColor));
-        pushTextRects(textRunDecorations(lines, text, decorationDevice));
+        pushTextShadows(shown);
+        pushTextRun(shown, colorToCss(text.textColor));
+        pushTextRects(textRunDecorations(shown, text, decorationDevice));
       }
     }
 

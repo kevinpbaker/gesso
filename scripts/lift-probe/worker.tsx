@@ -18,7 +18,7 @@ import {
   type ComponentContext
 } from 'gesso-framework';
 
-import { PUSH_MS, STALL_AFTER_MS, STALL_MS } from './timing';
+import { PUSH_MS, STALL_AFTER_MS, STALL_CHANNEL, STALL_MS, type Stall } from './timing';
 
 /**
  * The render worker behind `scripts/check-motion-lifts.ts`: Mockz's Play
@@ -49,7 +49,82 @@ const KEPT = self.name.endsWith('-kept');
 const WIDTH = 1000;
 const HEIGHT = 640;
 
-function stall(): void {
+/** What this worker has sent the page since the last press of "Push" (`performance.now()`). */
+const sent = {
+  /** Whether a lift's landing picture has gone. */
+  landing: false,
+  /** When a lift's picture or landing picture last went, and the frames since. */
+  pictureAt: 0,
+  framesSincePicture: 0,
+  /** When the last frame went, or the press, and the longest wait for one. */
+  frameAt: 0,
+  slowestFrame: 0
+};
+{
+  const post = self.postMessage.bind(self) as (message: unknown, transfer?: Transferable[]) => void;
+  const liftsIn = (value: unknown, depth: number): readonly { bitmap?: unknown; landing?: unknown }[] => {
+    if (value === null || typeof value !== 'object' || depth > 4) {
+      return [];
+    }
+    const lifts = (value as { lifts?: unknown }).lifts;
+    return Array.isArray(lifts) ? lifts : Object.values(value).flatMap(inner => liftsIn(inner, depth + 1));
+  };
+  (self as { postMessage: unknown }).postMessage = (message: unknown, transfer?: Transferable[]) => {
+    const lifts = liftsIn(message, 0);
+    if (lifts.some(lift => lift.landing !== undefined || lift.bitmap !== undefined)) {
+      sent.landing ||= lifts.some(lift => lift.landing !== undefined);
+      sent.pictureAt = performance.now();
+      sent.framesSincePicture = 0;
+    }
+    // One a frame, after what the frame sent (`onFrame` in `main.ts`).
+    if ((message as { type?: unknown } | null)?.type === 'frame') {
+      sent.framesSincePicture++;
+      sent.slowestFrame = Math.max(sent.slowestFrame, performance.now() - sent.frameAt);
+      sent.frameAt = performance.now();
+    }
+    post(message, transfer);
+  };
+}
+
+const stalls = new BroadcastChannel(STALL_CHANNEL);
+
+/**
+ * Holds this worker busy `STALL_AFTER_MS` after a push, once every picture of the push is on its way.
+ *
+ * A push's lifts go to the page on its first frame and their landing pictures on the next (`landingsDue` in
+ * Canvas2DRenderer), and one lifted a frame after the others, as the arriving screen can be, has its landing a frame
+ * after theirs. On a machine with a GPU all are drawn well inside `STALL_AFTER_MS` of the click. On a runner with
+ * none a frame can take a second and more. Held busy from a timer, or from the first landing sent, the worker still
+ * owed the page some: the turned lifts landed without theirs, up to 48 levels from the frame the worker then drew,
+ * and once the screen did, 722 pixels up to 52 levels. So it is held once two frames have gone with no picture in
+ * them. One that never sends a landing is still held busy once the push is over (`PUSH_MS`), and the check sees the
+ * lifts land wrong.
+ */
+function stallAfterPush(): void {
+  const clicked = performance.now();
+  sent.landing = false;
+  sent.framesSincePicture = 0;
+  sent.frameAt = clicked;
+  sent.slowestFrame = 0;
+  const wait = (): void => {
+    const now = performance.now();
+    // Its own frame, and two after it; or a second with no frame at all, which leaves none to wait for.
+    const allSent = sent.landing && (sent.framesSincePicture > 2 || now - sent.pictureAt > 1000);
+    if (allSent || now - clicked > PUSH_MS) {
+      const stall: Stall = {
+        at: performance.timeOrigin + now,
+        slowestFrame: Math.max(sent.slowestFrame, now - sent.frameAt)
+      };
+      stalls.postMessage(stall);
+      holdBusy();
+    } else {
+      setTimeout(wait, 10);
+    }
+  };
+  setTimeout(wait, STALL_AFTER_MS);
+}
+
+function holdBusy(): void {
   const end = performance.now() + STALL_MS;
   while (performance.now() < end) {
     // Busy, as a worker running a long job is.
@@ -262,7 +337,7 @@ function Probe(_inputs: unknown, ctx: ComponentContext): UiChild {
           // One scroll of the stage from this thread a push, as Play's stage had: counted across pushes, three of
           // them built a layer that drew the screens here rather than lift them to the page.
           scrolled.value = 1 - scrolled.value;
-          setTimeout(stall, STALL_AFTER_MS);
+          stallAfterPush();
         }}>
         <text text="Push" color="#ffffff" />
       </box>
