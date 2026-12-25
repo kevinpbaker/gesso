@@ -85,6 +85,7 @@ pnpm check:a11y        # Chrome's computed accessibility tree against the commit
 pnpm check:a11y:webkitgtk # keys, a resize and AT-SPI in WebKitGTK, Electrobun's Linux engine
 pnpm check:install     # pack, install and run the packages in a fresh Vite project
 pnpm check:scaffold    # run the scaffold and drive the result in Chrome
+pnpm check:tutorial    # follow the tutorial page and try each step in Chrome
 ```
 
 Every Chrome-driven script runs with no browser-automation dependency: `--dump-dom` for fixtures, the DevTools protocol over Node's built-in `WebSocket` for the rest. Set `CHROME_BIN` to choose the binary. The full list is in `package.json`.
@@ -106,6 +107,7 @@ because they are slow:
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `pnpm check:install`                    | The packed packages install into a fresh project, typecheck against the published declarations, build and run |
 | `pnpm check:scaffold`                   | `create-gesso-app` produces a project that installs, typechecks, builds and counts                            |
+| `pnpm check:tutorial`                   | Following the tutorial page from an empty directory gives an app that does what each step says                |
 | `pnpm check:a11y`                       | Chrome's own computed accessibility tree matches the committed reports, and Tab reaches every control         |
 | `pnpm check:a11y:webkitgtk`             | In WebKitGTK, real Tab, Space and Enter reach the buttons, and the mirror and AT-SPI follow a window resize   |
 | `pnpm parity:webgpu`                    | Canvas2D and WebGPU draw the same pixels                                                                      |

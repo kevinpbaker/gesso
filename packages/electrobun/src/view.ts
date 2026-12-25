@@ -45,3 +45,32 @@ export function relayScreenAgent(
     port.postMessage(message);
   };
 }
+
+/**
+ * How many frames a second this window is drawing, counted over `forMs`:
+ * what to look at to see whether a window follows its display.
+ *
+ *   measureFrameRate().then(rate => console.log(`${rate} frames a second`));
+ *
+ * It counts the page's refreshes, which is when a frame of the render
+ * worker's can be shown. An application drawing frames that take longer
+ * than that shows fewer; the profiler says so. A hidden window has no
+ * refreshes, so the answer waits until it is shown.
+ */
+export function measureFrameRate(forMs = 1_000): Promise<number> {
+  return new Promise(resolve => {
+    let first: number | undefined;
+    let frames = 0;
+    const count = (time: number): void => {
+      first ??= time;
+      const passed = time - first;
+      if (passed >= forMs && frames > 0) {
+        resolve(Math.round((frames * 1_000) / passed));
+        return;
+      }
+      frames++;
+      requestAnimationFrame(count);
+    };
+    requestAnimationFrame(count);
+  });
+}

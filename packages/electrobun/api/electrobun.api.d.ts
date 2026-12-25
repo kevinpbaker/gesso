@@ -120,6 +120,7 @@ interface SystemColorSchemeOptions {
     clearInterval: typeof clearInterval;
   };
 }
+declare function followDisplayRate(ffi: BunFfi, platform?: string): Promise<number>;
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
 declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
 declare function webview2Arguments(base?: string): string;
@@ -346,6 +347,7 @@ export {
   DesktopWindowTransport,
   drawAtDisplayRate,
   electrobunNative,
+  followDisplayRate,
   keepRunningWhenCovered,
   keepUpToDate,
   keepWebView2Running,
@@ -452,10 +454,12 @@ type ScreenAgentMessage = unknown;
 declare function relayScreenAgent(app: {
   openRenderPort(key: string): MessagePort | undefined;
 }, send: (message: ScreenAgentMessage) => void): (message: ScreenAgentMessage) => void;
+declare function measureFrameRate(forMs?: number): Promise<number>;
 export {
   createElectrobunBridge,
   ElectrobunBridge,
   ElectrobunBridgeOptions,
+  measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
   windowRoute,
@@ -466,6 +470,7 @@ import {
   createElectrobunBridge,
   ElectrobunBridge,
   ElectrobunBridgeOptions,
+  measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
   windowRoute
@@ -474,6 +479,7 @@ export {
   createElectrobunBridge,
   ElectrobunBridge,
   ElectrobunBridgeOptions,
+  measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
   windowRoute
