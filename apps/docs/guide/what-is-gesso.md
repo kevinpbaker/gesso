@@ -59,6 +59,10 @@ recomposes; a Gesso component function runs once, and a state change
 writes one property on one node. [Components run
 once](/guide/components-run-once) explains what that changes.
 
+If you know React, [Gesso for React
+developers](/guide/from-react) has the same kind of table, and builds a
+small app with two screens.
+
 ## What a canvas does not give you
 
 A canvas has no document for a search engine to index, no "view source",
