@@ -167,7 +167,9 @@ only the ones still on screen, plus the cache.
 an SVG source does not use the image resolver. The file is fetched as
 text, parsed in the worker by `parseSvg`, and drawn as vectors at
 whatever size the node is laid out at. Each file is read once however
-many nodes show it (`DefaultSvgResolver`).
+many nodes show it (`DefaultSvgResolver`). The code that reads and draws
+SVG loads with the first such file, so an app without one never fetches
+it.
 
 ```tsx
 <Image src={new URL('./assets/kiln-logo.svg', import.meta.url).href} width={160} height={48} objectFit="contain" />
