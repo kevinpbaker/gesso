@@ -35,3 +35,4 @@ export {
   type FragmentedSpec,
   type FragmentSpec
 } from './media/Mp4TestUtils';
+export { svgDrawingSettled } from './rendering/svg/loadSvgDrawing';

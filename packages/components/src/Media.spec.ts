@@ -360,6 +360,18 @@ describe('Image', () => {
     expect(mounted.getLayout(node!)).toMatchObject({ width: 209, height: 149 });
   });
 
+  it('draws an SVG file the resolver has already read on the frame that builds the node', async () => {
+    const vectors = new DefaultSvgResolver({ fetch: async () => '<svg width="20" height="10"/>' });
+    await vectors.resolve('logo.svg');
+
+    let node: UiNode | null = null;
+    renderTest(Column({}, createComponent(Image, { src: 'logo.svg', ref: (n: UiNode | null) => (node = n) })), {
+      media: { vectors }
+    });
+
+    expect(node!.properties.get('paint')).toMatchObject({ intrinsicWidth: 20, intrinsicHeight: 10 });
+  });
+
   it('draws a picture the resolver already holds on the frame that builds the node', async () => {
     // The bar's cover and the sheet's cover are one url: when the sheet
     // opens, its picture is decoded already. A promise would still put
