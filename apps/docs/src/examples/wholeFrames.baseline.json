@@ -633,6 +633,7 @@
     "wheel": 0
   },
   "RecipeLoadingExample": "not mounted alone: ReferenceError: page is not defined",
+  "RecipeServerRowsExample": "not mounted alone: Error: Channel 'docs-stockroom' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
   "RecipeSettingsExample": {
     "idle": 0,
     "hover": 0,

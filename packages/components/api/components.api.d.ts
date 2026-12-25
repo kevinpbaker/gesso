@@ -52,7 +52,9 @@ import {
   PictureInputs,
   ReadableCell,
   ResourceStatus,
-  RouteTarget
+  RouteTarget,
+  RowSort,
+  RowSource
 } from "gesso-framework";
 import {
   Observable
@@ -1254,6 +1256,7 @@ declare const componentMessages: {
   readonly 'gesso.contextMenu.paste': "Paste";
   readonly 'gesso.contextMenu.selectAll': "Select All";
   readonly 'gesso.dataGrid.row': "Row";
+  readonly 'gesso.dataGrid.tooManyRows': "{count, number} rows are selected, and some are not loaded. Select {limit, number} or fewer.";
   readonly 'gesso.datePicker.noDate': "No date";
   readonly 'gesso.datePicker.previousMonth': "Previous month";
   readonly 'gesso.datePicker.nextMonth': "Next month";
@@ -1638,6 +1641,7 @@ interface DataColumn<T> {
   readonly header: string;
   readonly width?: UiTrackSize;
   readonly compare?: (a: T, b: T) => number;
+  readonly sortable?: boolean;
   readonly cell: (row: T, index: number, color: Observable<UiColorValue>) => UiChild;
   readonly align?: 'start' | 'center' | 'end';
 }
@@ -1648,7 +1652,8 @@ interface DataTableSort {
 interface DataTableProps<T> extends ControlLayoutProps {
   ref?: UiNodeRef;
   columns: readonly DataColumn<T>[];
-  rows: readonly T[];
+  rows?: readonly T[];
+  source?: RowSource<T, any>;
   sort?: DataTableSort | null;
   defaultSort?: DataTableSort | null;
   onSortChange?: (sort: DataTableSort | null) => void;
@@ -1656,6 +1661,7 @@ interface DataTableProps<T> extends ControlLayoutProps {
   defaultSelectedRow?: number;
   revealSelected?: boolean;
   onSelect?: (index: number) => void;
+  onRowsInView?: (first: number, last: number) => void;
   onActivate?: (index: number) => void;
   rowHeight?: number;
   columnGap?: number;
@@ -1669,6 +1675,7 @@ interface DataGridColumn {
   readonly minWidth?: number;
   readonly resizable?: boolean;
   readonly editable?: boolean;
+  readonly sortable?: boolean;
   readonly align?: 'start' | 'center' | 'end';
   readonly format?: (value: string) => string;
 }
@@ -1683,10 +1690,14 @@ interface DataGridRange {
 interface DataGridProps extends ControlLayoutProps {
   ref?: UiNodeRef;
   columns: readonly DataGridColumn[];
-  rowCount: number;
-  getValue: (row: number, column: string) => string;
+  source?: RowSource<any, any>;
+  rowCount?: number;
+  getValue?: (row: number, column: string) => string;
   onCellChange?: (row: number, column: string, value: string) => void;
   revision?: unknown;
+  sort?: RowSort | null;
+  onSortChange?: (sort: RowSort | null) => void;
+  onRowsInView?: (first: number, last: number) => void;
   frozenColumns?: number;
   frozenRows?: number;
   rowHeader?: boolean | ((row: number) => string);
@@ -2061,6 +2072,7 @@ interface VirtualList {
   readonly size: Observable<LayoutBox>;
   setLead(extent: number): void;
   reveal(index: number): boolean;
+  toTop(): void;
 }
 declare function virtualList(): VirtualList;
 declare function stepIndex(current: number, by: number, count: number): number;

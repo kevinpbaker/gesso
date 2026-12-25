@@ -31,6 +31,18 @@ export { derive, type DeriveOptions, type Equality } from '../derive';
 export type { ReadableCell } from '../Input';
 export { resource, Resource, type ResourceOptions, type ResourceState, type ResourceStatus } from '../resource';
 export { mutate, type Mutation, type MutateOptions } from '../mutate';
+export {
+  pagesOf,
+  rowSource,
+  type PagesOfOptions,
+  type RowPage,
+  type RowQuery,
+  type RowSort,
+  type RowSource,
+  type RowSourceOptions,
+  type RowsReplaced,
+  type RowWindow
+} from '../rowSource';
 export { debounced, throttled } from '../debounce';
 export {
   channel,
