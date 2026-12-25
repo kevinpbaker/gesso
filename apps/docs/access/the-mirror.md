@@ -117,8 +117,14 @@ action goes through the same controller a pointer or a keyboard uses:
 | `click`    | The node takes focus, then gets a press at its centre                                             |
 | `setValue` | A field gets a replacement edit through the editing controller                                    |
 | `showMenu` | The node gets the `ContextMenu` event the Menu key sends (VoiceOver's VO+Shift+M arrives as this) |
+| `reveal`   | The node scrolls into view, and the mirror hears where it is and what a press there would reach   |
 
 <<< @/src/examples/MirrorExample.spec.ts#actions
+
+`reveal` comes from a tool and not from a screen reader. [A browser
+test](/guide/browser-tests) asks for it before it presses a control with
+a real pointer, because the element of a control that scrolled away
+stays where it was last on screen.
 
 Because there is one path, a press from a screen reader is the same
 press a spec makes, and an open focus trap holds a screen reader as

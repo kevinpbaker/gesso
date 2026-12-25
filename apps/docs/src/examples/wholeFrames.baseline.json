@@ -43,6 +43,14 @@
     "arrows": 0,
     "wheel": 0
   },
+  "BrowserTestsExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "type": 0,
+    "wheel": 0
+  },
   "ButtonExample": {
     "idle": 0,
     "hover": 0,

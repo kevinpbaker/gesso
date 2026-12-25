@@ -3811,6 +3811,22 @@ export class GessoRuntime {
       this.dispatcher.dispatch(new UiPointerEvent(UiEventType.ContextMenu, at.x, at.y, 0), node);
       return true;
     }
+    if (action.action === 'reveal') {
+      // Answered at once, from the last layout, so an ask that scrolls is
+      // answered from before it: whoever asks asks again until two answers
+      // agree. An answer held for the frame would have to know which of
+      // the frames a scroll takes is its last.
+      this.scrollIntoView(node);
+      const box = this.engine.screenBox(node);
+      this.semanticsListener?.({
+        patches: EMPTY_PATCHES,
+        // Every box, not only this one: a scroll that is still going on, or
+        // that this has just made, has left the rest out of date as well.
+        boxes: this.sweepSemanticsBoxes(),
+        reached: [node.id, this.hitTester.hitTest(box.x + box.width / 2, box.y + box.height / 2)?.node.id]
+      });
+      return true;
+    }
     this.focusManager.focus(node);
     // The centre the node is drawn at, which is where a pointer press
     // on it would land and so what its handlers expect: a click is in

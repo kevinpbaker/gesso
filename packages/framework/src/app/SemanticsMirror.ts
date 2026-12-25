@@ -399,6 +399,16 @@ export class SemanticsMirror implements IslandMirrorLink {
     if (update.focused !== undefined) {
       this.applyFocus(update.focused);
     }
+    if (update.reached !== undefined) {
+      const [asked, hit = ''] = update.reached;
+      // The node, or the nearest one above it that is mirrored: an id is
+      // the path down to its node.
+      let by = hit;
+      while (by !== '' && !this.entries.has(by)) {
+        by = by.slice(0, by.lastIndexOf(':'));
+      }
+      this.elementFor(asked)?.dispatchEvent(new CustomEvent('gesso-reached', { detail: this.elementFor(by) ?? null }));
+    }
   }
 
   /** Whether a DOM node is one of the mirror's, which hold focus for the app's nodes. */
@@ -804,6 +814,15 @@ export class SemanticsMirror implements IslandMirrorLink {
         this.sink.action({ id, action: 'showMenu' });
       }
     };
+    // Asked by a tool that is about to press the element with a real
+    // pointer, `gesso-testing/playwright` above all. The answer comes back
+    // to the element as `gesso-reached`; see `apply`.
+    const onReveal = (event: Event): void => {
+      const id = this.idOf(event.target);
+      if (id !== null) {
+        this.sink.action({ id, action: 'reveal' });
+      }
+    };
     const onPaste = (event: ClipboardEvent): void => {
       const text = event.clipboardData?.getData('text/plain') ?? '';
       const html = event.clipboardData?.getData('text/html') ?? '';
@@ -818,6 +837,7 @@ export class SemanticsMirror implements IslandMirrorLink {
     this.container.addEventListener('keydown', onKeyDown);
     this.container.addEventListener('keyup', onKeyUp);
     this.container.addEventListener('paste', onPaste);
+    this.container.addEventListener('gesso-reveal', onReveal);
     // The document's, not the container's: the browser aims a copy at
     // the selection's node, which is the body when nothing is selected,
     // so a mirrored element that holds focus never hears it.
@@ -839,6 +859,7 @@ export class SemanticsMirror implements IslandMirrorLink {
       this.container.removeEventListener('keydown', onKeyDown);
       this.container.removeEventListener('keyup', onKeyUp);
       this.container.removeEventListener('paste', onPaste);
+      this.container.removeEventListener('gesso-reveal', onReveal);
       this.doc.removeEventListener('copy', onCopy);
       this.container.removeEventListener('contextmenu', onContextMenu);
     };

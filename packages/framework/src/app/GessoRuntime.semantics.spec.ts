@@ -629,6 +629,62 @@ describe('GessoRuntime semantics', () => {
       expect(inputs).toEqual(['grace']);
     });
 
+    /**
+     * What a browser test asks before it presses a control with a real
+     * pointer (`gesso-testing/playwright`). A box that scrolled out of
+     * view stays as it was last told, so without this the test would
+     * press whatever has taken its place.
+     */
+    it('scrolls a revealed node into view, and says where it is and what a press there would reach', () => {
+      const updates: UiSemanticsUpdate[] = [];
+      const { runtime, frame } = mountRuntime(
+        ScrollView(
+          { width: 200, height: 100 },
+          ...Array.from({ length: 10 }, (_, index) =>
+            Button({ key: String(index), text: `Order ${index}`, width: 200, height: 40, flexShrink: 0 })
+          )
+        ),
+        { onCreate: created => created.onSemantics(update => updates.push(update)) }
+      );
+      frame(0);
+      const last = [...runtime.semanticsTree().values()].find(node => node.label === 'Order 9')!;
+
+      // The first answer is from the layout there is, which is from before
+      // the scroll, when a press there would reach the screen's root.
+      runtime.applySemanticsAction({ id: last.id, action: 'reveal' });
+      expect(updates.at(-1)!.reached).toEqual([last.id, 'root:0']);
+      frame();
+      runtime.applySemanticsAction({ id: last.id, action: 'reveal' });
+
+      const told = updates.flatMap(update => update.boxes).filter(({ id }) => id === last.id);
+      expect(told.at(-1)!.box).toEqual({ x: 0, y: 60, width: 200, height: 40 });
+      const [asked, hit] = updates.at(-1)!.reached!;
+      expect(asked).toBe(last.id);
+      // The label drawn in the button, whose id is under the button's.
+      expect(hit?.startsWith(last.id)).toBe(true);
+    });
+
+    it('names what covers a revealed node, whether or not that has a record', () => {
+      for (const label of ['Saving', undefined]) {
+        const updates: UiSemanticsUpdate[] = [];
+        const { runtime, frame } = mountRuntime(
+          Box(
+            { width: 200, height: 100 },
+            Button({ text: 'Save', width: 200, height: 100 }),
+            Box({ position: 'absolute', top: 0, left: 0, width: 200, height: 100, label })
+          ),
+          { onCreate: created => created.onSemantics(update => updates.push(update)) }
+        );
+        frame(0);
+        const [save, mirrored] = [...runtime.semanticsTree().values()];
+        expect(mirrored?.label).toBe(label);
+
+        runtime.applySemanticsAction({ id: save!.id, action: 'reveal' });
+
+        expect(updates.at(-1)!.reached).toEqual([save!.id, 'root:0:0:1']);
+      }
+    });
+
     it('costs nothing while nothing is mirroring it', () => {
       const gap$ = new BehaviorSubject(0);
       const { frame, frames } = mountRuntime(Column({ gap: gap$ }, Button({ text: 'Save' })));
