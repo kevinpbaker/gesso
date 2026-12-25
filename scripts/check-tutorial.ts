@@ -273,8 +273,9 @@ async function main(): Promise<void> {
     const page = await browser?.newPage({ viewport: { width: 900, height: 700 } });
     page?.on('pageerror', error => problems.push(error.message));
     page?.on('console', message => {
-      if (message.type() === 'error') {
-        problems.push(message.text());
+      // Chrome asks every site for an icon, and a new project has none.
+      if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico')) {
+        problems.push(`${message.text()} (${message.location().url})`);
       }
     });
 
