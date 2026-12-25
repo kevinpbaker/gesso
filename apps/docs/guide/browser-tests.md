@@ -126,6 +126,10 @@ anything else is `toBeFocused`, as usual.
   `accessibility: false`, and with it off there is nothing to find.
 - **Only locators change.** `page.click(selector)` and element handles
   still see the canvas in the way.
+- **`ControlOrMeta` is the test machine's key.** The app goes by the
+  browser's user agent, and Playwright's device profiles set that:
+  `devices['Desktop Chrome']` says Windows on a Mac too. There, send the
+  app `Control+Z`. `fill` and `clear` pick the right key themselves.
 - **A link inside a paragraph has no box of its own.** Send it the click a
   screen reader would: `link.dispatchEvent('click')`. If the link opens a
   new tab, the browser may block it, because nobody pressed anything.

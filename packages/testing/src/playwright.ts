@@ -436,7 +436,7 @@ function look(element: Element): { kind: 'page' | 'field' | 'control'; checked: 
  * nowhere to put a character and it is lost.
  */
 async function edit(element: Element): Promise<boolean> {
-  const LONGEST_MS = 2000;
+  const LONGEST_MS = 5000;
   const name = element.getAttribute('aria-label') ?? '';
   const editing = (): boolean => {
     const field = document.activeElement;
@@ -458,6 +458,9 @@ async function edit(element: Element): Promise<boolean> {
   if (editing()) {
     return true;
   }
+  // Twice, as Playwright's own `focus` does it: in a frame that does not
+  // have the page's focus, Firefox can spend the first on the frame.
+  (element as HTMLElement).focus({ preventScroll: true });
   (element as HTMLElement).focus({ preventScroll: true });
   const started = performance.now();
   while (!editing()) {
@@ -554,7 +557,11 @@ function teach(prototype: Record<string, Original>): void {
     }
     const keyboard = await editing(action, field, left);
     const before = await field.evaluate(valueOf, null);
-    await keyboard.press('ControlOrMeta+A');
+    // Not `ControlOrMeta`, which is the test machine's key. The app goes by
+    // the user agent (`detectEditingPlatform` in `gesso-core`), and a device
+    // profile makes that another system's.
+    const mac = await field.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.userAgent), null);
+    await keyboard.press(mac ? 'Meta+A' : 'Control+A');
     await (value === '' ? keyboard.press('Delete') : keyboard.insertText(value));
     if (before !== value) {
       await field.evaluate(changed, before);

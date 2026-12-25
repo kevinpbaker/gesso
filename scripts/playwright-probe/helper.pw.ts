@@ -40,6 +40,8 @@ test('clicks through a dialog, and will not press what the dialog covers', async
 test('waits for a control to be enabled, and says so when it never is', async ({ page }) => {
   await page.goto('/?example=browsertests');
   const join = page.getByRole('button', { name: 'Join the waitlist' });
+  // The app is up, so what the short timeout runs out on is the button.
+  await expect(join).toBeDisabled();
 
   await expect(join.click({ timeout: 700 })).rejects.toThrow(/locator\.click: Timeout[^]*element is not enabled/);
 
@@ -87,6 +89,29 @@ test('fills, reads, edits and leaves a field', async ({ page }) => {
   await name.blur();
   await expect(page.locator('[data-gesso-field]')).toHaveCount(0);
 });
+
+// The app goes by the browser's user agent for which key selects all, and
+// Playwright's by the machine the test runs on. A device profile makes the
+// two differ: Desktop Chrome says Windows on a Mac.
+for (const [system, userAgent] of [
+  ['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'],
+  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)']
+]) {
+  test.describe(`in a browser that says it is on ${system}`, () => {
+    test.use({ userAgent });
+
+    test('replaces what a field holds', async ({ page }) => {
+      await page.goto('/?example=browsertests');
+      const name = page.getByRole('textbox', { name: 'Your name' });
+
+      await name.fill('Mai');
+      await name.fill('Lena Ortiz');
+      await expect(name).toHaveText('Lena Ortiz');
+      await name.clear();
+      await expect(name).toHaveText('');
+    });
+  });
+}
 
 test('ticks and unticks, once each', async ({ page }) => {
   await page.goto('/?example=browsertests');
