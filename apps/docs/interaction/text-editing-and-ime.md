@@ -32,18 +32,18 @@ Every change passes through two events.
 
 **`onBeforeInput`** runs first. `preventDefault()` drops the edit. It carries the DOM's `inputType`, whether the edit came from a key, a paste or a screen reader:
 
-| `inputType`                                       | Where it comes from                              |
-| ------------------------------------------------- | ------------------------------------------------ |
-| `insertText`                                      | Typing                                           |
-| `insertReplacementText`                           | Setting the whole value, as a screen reader does |
-| `insertFromPaste`                                 | A paste, with the clipboard's HTML as `html`     |
-| `insertLineBreak`, `insertParagraph`              | Enter in a multiline field                       |
-| `deleteContentBackward`, `deleteContentForward`   | Backspace and Delete                             |
-| `deleteWordBackward`, `deleteWordForward`         | The same by word                                 |
-| `deleteSoftLineBackward`, `deleteSoftLineForward` | Deleting to the end of a line                    |
-| `historyUndo`, `historyRedo`                      | Undo and redo                                    |
+| `inputType`                                       | Where it comes from                                           |
+| ------------------------------------------------- | ------------------------------------------------------------- |
+| `insertText`                                      | Typing                                                        |
+| `insertReplacementText`                           | An autocorrection, or a screen reader setting the whole value |
+| `insertFromPaste`                                 | A paste, with the clipboard's HTML as `html`                  |
+| `insertLineBreak`, `insertParagraph`              | Enter in a multiline field                                    |
+| `deleteContentBackward`, `deleteContentForward`   | Backspace and Delete                                          |
+| `deleteWordBackward`, `deleteWordForward`         | The same by word                                              |
+| `deleteSoftLineBackward`, `deleteSoftLineForward` | Deleting to the end of a line                                 |
+| `historyUndo`, `historyRedo`                      | Undo and redo                                                 |
 
-`data` is the text an insertion carries, or `null`. One rule on `data` covers typing, pasting and a screen reader, which is why the example needs one condition, not three.
+`data` is the text an insertion carries, or `null`. When it replaces something other than the selection, as an autocorrection replaces a word the caret has left, `replaces` says what: the word's `start`, `end` and `text`. One rule on `data` covers typing, pasting and a screen reader, which is why the example needs one condition, not three.
 
 **`onInput`** runs after the text changed. It carries the new `value`, `selectionStart` and `selectionEnd`, and it bubbles, so a form can hear all its fields in one handler. An edit that changed nothing reports nothing. **`onSelectionChange`** hears the caret move without the text changing.
 

@@ -10,6 +10,8 @@ export interface UiBuildFailure {
   readonly nodeId: NodeId;
   /** That node, while it is in the graph: a listener walks its parents to find whose tree the failure is in. */
   readonly node: UiNode | undefined;
+  /** Which part of the node failed: `binding: text`, `modifier: drag, in attach` or `children`. */
+  readonly part: string;
   /** What failed and where, as the console says it. */
   readonly message: string;
   readonly error: unknown;
@@ -30,9 +32,14 @@ export function onBuildFailure(listener: (failure: UiBuildFailure) => void): () 
   };
 }
 
-/** Called where a build fails, after the console has been told; a listener that throws is left out, not let through. */
-export function reportBuildFailure(failure: UiBuildFailure): void {
-  for (const listener of listeners) {
+/**
+ * Called where a build fails, after the console has been told: tells the
+ * runtime whose graph it failed in (`own`, `UiGraph.buildFailureListener`),
+ * then whatever hears the thread's. A listener that throws is left out,
+ * not let through.
+ */
+export function reportBuildFailure(failure: UiBuildFailure, own?: ((failure: UiBuildFailure) => void) | null): void {
+  for (const listener of own ? [own, ...listeners] : listeners) {
     try {
       listener(failure);
     } catch (error) {

@@ -32,7 +32,7 @@ Bun.serve({
 claude mcp add --transport http juniper http://127.0.0.1:7310/mcp
 ```
 
-`support` and `products` are the `{ token, source }` registrations you hand to `serveChannels` or `createDesktopApp`. On connecting, the agent is told your `instructions`, then how to operate a Gesso app (`OPERATE_INSTRUCTIONS`); `operate: false` leaves that out. [Serving agents](/structure/agents-serving) covers the guards a server needs.
+`support` and `products` are the `{ token, source }` registrations you hand to `serveChannels` or `createDesktopApp`. On connecting, the agent is told your `instructions`, then how to operate a Gesso app (`OPERATE_INSTRUCTIONS`); `operate: false` leaves that out. This one answers any program that reaches the port, so give it a `token` before anyone else runs it: [Serving agents](/structure/agents-serving) covers the guards a server needs.
 
 ## What the agent sees
 

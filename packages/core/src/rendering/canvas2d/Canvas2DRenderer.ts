@@ -47,6 +47,8 @@ import {
   buildFontString,
   clipToBox,
   drawText,
+  linesInBand,
+  type TextBand,
   drawTextLines,
   drawTextShadows,
   shadowMatrix,
@@ -2171,6 +2173,11 @@ export class Canvas2DRenderer implements UiRenderer {
         nestClipPushed = true;
       }
     }
+    // The node's own text is drawn after its children, once the culling
+    // above is undone, so what of it shows is noted now. A clip's region
+    // is in scrolled space, and the text places its own scroll itself.
+    const textBand =
+      hasText && cullChildren ? { top: this.cullY - (rec.clips ? rec.scrollY : 0), height: this.cullHeight } : null;
     const liftedBefore = this.liftedPass.length;
     let emptyClip = false;
     let contentUnseen = -1;
@@ -2318,7 +2325,7 @@ export class Canvas2DRenderer implements UiRenderer {
       if (this.paintOwner !== node) {
         this.resolvePaint(node);
       }
-      this.paintContent(draw, node, rec, this.paint, context);
+      this.paintContent(draw, node, rec, this.paint, context, textBand);
     }
     if (rec.liftBoundary && this.liftedPass.length > liftedBefore) {
       // A boundary: everything the subtree lifted is drawn here, over
@@ -6623,7 +6630,8 @@ export class Canvas2DRenderer implements UiRenderer {
     node: UiNode,
     rec: LayoutRecord,
     paint: PaintState,
-    context: RenderContext
+    context: RenderContext,
+    band: TextBand | null
   ): void {
     if (paint.text !== undefined) {
       // Text lives in the content box: layout sized the paragraph inside
@@ -6636,11 +6644,11 @@ export class Canvas2DRenderer implements UiRenderer {
       this.contentBox.width = Math.max(0, rec.width - rec.paddingLeft - rec.paddingRight);
       this.contentBox.height = Math.max(0, rec.height - rec.paddingTop - rec.paddingBottom);
       if (paint.editor !== undefined) {
-        this.paintEditable(ctx, rec, paint, context);
+        this.paintEditable(ctx, rec, paint, context, band);
         return;
       }
       if (paint.textSelection !== undefined || paint.textMatches !== undefined) {
-        this.paintHighlightedText(ctx, paint, context);
+        this.paintHighlightedText(ctx, paint, context, band);
         return;
       }
       // Inside a kept subtree the text is kept with it, once; a picture of a lift that stands in for the frame copies
@@ -6654,7 +6662,7 @@ export class Canvas2DRenderer implements UiRenderer {
       ) {
         return;
       }
-      drawText(ctx, this.contentBox, paint, context.text);
+      drawText(ctx, this.contentBox, paint, context.text, band);
     }
   }
 
@@ -6665,10 +6673,16 @@ export class Canvas2DRenderer implements UiRenderer {
    * shared, so a highlighted paragraph is measured no more often than a
    * plain one.
    */
-  private paintHighlightedText(ctx: Canvas2DContext, paint: PaintState, context: RenderContext): void {
-    const lines = layoutTextLines(this.contentBox, paint, context.text);
-    const geometry = paragraphGeometryFrom(lines, paint.text!, this.contentBox, paint, context.text);
-    const cut = ellipsisClip(lines, this.contentBox, paint);
+  private paintHighlightedText(
+    ctx: Canvas2DContext,
+    paint: PaintState,
+    context: RenderContext,
+    band: TextBand | null
+  ): void {
+    const all = layoutTextLines(this.contentBox, paint, context.text);
+    const geometry = paragraphGeometryFrom(all, paint.text!, this.contentBox, paint, context.text);
+    const cut = ellipsisClip(all, this.contentBox, paint);
+    const lines = linesInBand(all, band, paint);
     if (cut !== undefined) {
       ctx.save();
       clipToBox(ctx, cut);
@@ -6716,7 +6730,13 @@ export class Canvas2DRenderer implements UiRenderer {
    * blink. The geometry is `EditableLayout`'s, the same the input
    * layer places the caret with.
    */
-  private paintEditable(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState, context: RenderContext): void {
+  private paintEditable(
+    ctx: Canvas2DContext,
+    rec: LayoutRecord,
+    paint: PaintState,
+    context: RenderContext,
+    band: TextBand | null
+  ): void {
     const model = paint.editor!;
     if (model.focused) {
       // The caret blinks with the clock. Its field's box, which the
@@ -6724,16 +6744,17 @@ export class Canvas2DRenderer implements UiRenderer {
       this.noteVolatile(ctx, rec, true);
     }
     const layout = new EditableLayout(model, this.contentBox, paint, context.text);
+    const lines = linesInBand(layout.lines, band, paint);
     // A run's own background goes under the selection, as a CSS inline
     // background goes under one. Nothing is drawn here unless the
     // field was given runs, which almost none are.
-    fillTextRects(ctx, textRunBackgrounds(layout.lines, paint));
+    fillTextRects(ctx, textRunBackgrounds(lines, paint));
     // A field's part of a selection across an editing group is drawn
     // whether or not it has focus; its own selection only while it does.
     const spanned = paint.textSelection;
     if (spanned !== undefined || (model.focused && !model.collapsed)) {
       ctx.fillStyle = colorToCss(paint.selectionColor);
-      for (const box of layout.selectionBoxes(spanned)) {
+      for (const box of layout.selectionBoxes(spanned, lines)) {
         ctx.fillRect(box.x, box.y, box.width, box.height);
       }
     }
@@ -6750,10 +6771,10 @@ export class Canvas2DRenderer implements UiRenderer {
       // `paint` last: that is what turns this into a run-by-run draw
       // for a field that was given runs, and changes nothing for one
       // that was not.
-      drawTextShadows(ctx, layout.lines, paint, this.surface.dpr);
+      drawTextShadows(ctx, lines, paint, this.surface.dpr);
       drawTextLines(
         ctx,
-        layout.lines,
+        lines,
         buildFontString(paint),
         colorToCss(paint.textColor),
         paint.letterSpacing,
@@ -6762,7 +6783,7 @@ export class Canvas2DRenderer implements UiRenderer {
       );
       fillTextRects(
         ctx,
-        textRunDecorations(layout.lines, paint, () => canvasDecorationDevice(ctx, paint, buildFontString(paint)))
+        textRunDecorations(lines, paint, () => canvasDecorationDevice(ctx, paint, buildFontString(paint)))
       );
     }
     if (model.composing) {

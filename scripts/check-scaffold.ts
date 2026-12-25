@@ -186,6 +186,12 @@ function checkElectrobunTemplateShape(app: string): void {
   if (!existsSync(join(app, 'src', 'render', 'App.tsx'))) {
     throw new Error('The template stopped being JSX; the documentation teaches JSX.');
   }
+  // Only a development build is launched here, so nothing below would
+  // notice a release that served agents.
+  const agent = readFileSync(join(app, 'src', 'main', 'agent.ts'), 'utf8');
+  if (!agent.includes("if (channel !== 'dev') return;")) {
+    throw new Error('src/main/agent.ts no longer stops at a development build, so a release would serve agents.');
+  }
   const hutch = readFileSync(join(app, 'hutch.config.ts'), 'utf8');
   if (!/^\/\/ @hutch cli=\d+\.\d+\.\d+/.test(hutch)) {
     throw new Error(

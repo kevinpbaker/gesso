@@ -1,5 +1,5 @@
 /**
- * The README's code compiles.
+ * The README's code compiles, and its app builds.
  *
  * The docs site quotes its code out of example files that have a spec
  * beside them, so a page cannot show code that does not build. The
@@ -23,6 +23,12 @@
  * name fails, and so does any error in a block; errors inside the
  * packages are the package typecheck's to report, not this one's.
  *
+ * A page whose blocks include `main.ts` is then built with Vite and
+ * `gesso()`, as the README tells a reader to. Compiling was not enough:
+ * the README named its render worker `worker.tsx`, which type-checks and
+ * which the plugin did not look for, so the first app a reader copied
+ * failed to build.
+ *
  * What it cannot see: whether a sample does what the prose says it
  * does. `check:scaffold` runs the app the scaffold writes, which is
  * where the README's first app comes from.
@@ -30,8 +36,22 @@
  *   pnpm readme:check
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  existsSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { build, type PluginOption } from 'vite';
 
 const root = join(import.meta.dirname, '..');
 
@@ -149,6 +169,32 @@ function compile(page: string, dir: string, samples: readonly Sample[]): string[
   return problems;
 }
 
+/** What Vite says is wrong with the page's application, built the way the README sets one up. */
+async function bundle(page: string, dir: string): Promise<string[]> {
+  // The built package, by its path: what a reader installs, and the reason this check runs after `pnpm build`.
+  const plugin = (await import(pathToFileURL(join(root, 'packages/vite-plugin/dist/index.js')).href)) as {
+    gesso(): PluginOption;
+  };
+  // Somewhere that is not under `node_modules`, where the plugin leaves every file alone.
+  const app = mkdtempSync(join(tmpdir(), 'gesso-readme-'));
+  try {
+    cpSync(dir, app, { recursive: true, verbatimSymlinks: true });
+    writeFileSync(join(app, 'index.html'), '<div id="app"></div><script type="module" src="/src/main.ts"></script>');
+    await build({
+      root: app,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [plugin.gesso()],
+      build: { write: false, minify: false }
+    });
+    return [];
+  } catch (error) {
+    return [`${page}: does not build: ${String((error as Error).message).trim()}`];
+  } finally {
+    rmSync(app, { recursive: true, force: true });
+  }
+}
+
 rmSync(out, { recursive: true, force: true });
 const problems: string[] = [];
 let checked = 0;
@@ -159,13 +205,18 @@ for (const page of PAGES) {
     continue;
   }
   const dir = writeProject(page, samples);
-  problems.push(...compile(page, dir, samples));
+  const uncompiled = compile(page, dir, samples);
+  problems.push(...uncompiled);
+  // Vite would only say the same thing less clearly about a block that does not compile.
+  if (uncompiled.length === 0 && samples.some(sample => sample.file === 'main.ts')) {
+    problems.push(...(await bundle(page, dir)));
+  }
   checked += samples.length;
   console.log(`  ${page}: ${samples.length} files in ${relative(root, dirname(join(dir, 'src', 'x')))}`);
 }
 
 if (problems.length > 0) {
-  console.error(`\nThe root pages show code that does not compile:\n\n  ${problems.join('\n  ')}\n`);
+  console.error(`\nThe root pages show code that does not work:\n\n  ${problems.join('\n  ')}\n`);
   process.exit(1);
 }
-console.log(`\nEvery code block in ${PAGES.join(' and ')} compiles (${checked} files).`);
+console.log(`\nEvery code block in ${PAGES.join(' and ')} compiles (${checked} files), and each page's app builds.`);

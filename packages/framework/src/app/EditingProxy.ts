@@ -1,4 +1,4 @@
-import type { EditingState, UiSemanticsRecord } from 'gesso-core';
+import type { EditingState, UiReplacedRange, UiSemanticsRecord } from 'gesso-core';
 
 /**
  * Where the proxy sends what it hears. `WorkerApp` posts each call to
@@ -6,7 +6,8 @@ import type { EditingState, UiSemanticsRecord } from 'gesso-core';
  * directly.
  */
 export interface EditingProxySink {
-  beforeInput(inputType: string, data: string | null): void;
+  /** `replaces` is what the browser chose to replace, when that is not the selection. */
+  beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange): void;
   compositionStart(): void;
   compositionUpdate(text: string, caret: number): void;
   compositionEnd(text: string): void;
@@ -58,7 +59,9 @@ const KEY_INPUT_TYPES = new Set([
  * reports a focused editable, this element takes DOM focus and:
  *
  *   - forwards every `beforeinput` as an edit intent and cancels it, so
- *     the element's own content never diverges from the runtime's;
+ *     the element's own content never diverges from the runtime's (a
+ *     correction whose word only the browser knows is read off the
+ *     element and then undone there; see `replacementBetween`);
  *   - empties itself when a composition starts, so the composition
  *     text is the whole value and the IME candidate window opens at the
  *     element's top-left — which is positioned at the runtime's caret;
@@ -95,6 +98,10 @@ export class EditingProxy {
   private readonly view: Window | null;
   private state: EditingState | null = null;
   private composing = false;
+  /** The element's selection as last mirrored or last moved by a key; see `chosenRange`. */
+  private known: readonly [number, number] = [0, 0];
+  /** The element's text before a replacement the browser is applying itself, and its data. */
+  private replacing: { readonly value: string; readonly data: string | null } | null = null;
   private disposed = false;
   /** Set while `raiseKeyboard` drops focus on purpose; see there. */
   private refocusing = false;
@@ -462,6 +469,41 @@ export class EditingProxy {
         // state will be consistent.
       }
     }
+    this.noteSelection();
+  }
+
+  /**
+   * The range the browser selected in the element for the edit it is
+   * about to make, or null when the selection is still the runtime's.
+   *
+   * A spelling suggestion, an iOS autocorrection and an accent picked
+   * from the Mac's press-and-hold menu all select what they replace and
+   * then insert over it, some of them as plain `insertText`. The
+   * runtime's caret has not moved, so an insertion there leaves the old
+   * word beside the new one. A key's own move of the selection is not
+   * one of these: the runtime hears that key too, and may move
+   * elsewhere, as in a wrapped field.
+   */
+  private chosenRange(): UiReplacedRange | null {
+    const { value, selectionStart, selectionEnd } = this.field;
+    const start = selectionStart ?? 0;
+    const end = selectionEnd ?? start;
+    if (start === end || (start === this.known[0] && end === this.known[1])) {
+      return null;
+    }
+    return { start, end, text: value.slice(start, end) };
+  }
+
+  /** Notes the element's selection as one the runtime set or will hear about. */
+  private noteSelection(): void {
+    this.known = [this.field.selectionStart ?? 0, this.field.selectionEnd ?? 0];
+  }
+
+  /** Puts the runtime's text and selection back after the browser touched them. */
+  private restore(): void {
+    if (this.state !== null) {
+      this.mirror(this.state);
+    }
   }
 
   /** Listens to one of the two elements; each has the same listeners. */
@@ -469,11 +511,25 @@ export class EditingProxy {
     const onBeforeInput = (event: Event): void => {
       const input = event as InputEvent;
       const type = input.inputType;
+      this.replacing = null;
       if (COMPOSITION_INPUT_TYPES.has(type) || this.composing) {
         // Not cancelable, and carried by the composition events.
         return;
       }
+      const chosen = type === 'insertText' || type === 'insertReplacementText' ? this.chosenRange() : null;
+      if (type === 'insertReplacementText' && chosen === null) {
+        // The browser has not said which word yet (WebKit moves the
+        // selection to it only as it applies the edit), so it is let
+        // apply it here, and `onInput` reads what changed.
+        this.replacing = { value: textarea.value, data: input.data ?? null };
+        return;
+      }
       event.preventDefault();
+      if (chosen !== null) {
+        this.sink.beforeInput(type, input.data ?? null, chosen);
+        this.restore();
+        return;
+      }
       if (KEY_INPUT_TYPES.has(type) || type === 'insertFromPaste') {
         // Deletes, newlines and undo come from the keys; paste from the
         // paste event.
@@ -492,6 +548,15 @@ export class EditingProxy {
 
     const onInput = (): void => {
       if (!this.composing) {
+        const replacing = this.replacing;
+        this.replacing = null;
+        if (replacing !== null) {
+          const edit = replacementBetween(replacing.value, textarea.value, replacing.data);
+          if (edit !== null) {
+            this.sink.beforeInput('insertReplacementText', edit.data, edit.replaces);
+          }
+          this.restore();
+        }
         return;
       }
       const text = textarea.value;
@@ -548,6 +613,7 @@ export class EditingProxy {
     };
 
     const onKeyDown = (event: Event): void => {
+      this.noteSelection();
       this.sink.keyDown?.(event as KeyboardEvent);
     };
     const onKeyUp = (event: Event): void => {
@@ -684,6 +750,48 @@ export class EditingProxy {
       this.view?.removeEventListener('resize', onReposition);
     };
   }
+}
+
+/**
+ * What one replacement turned `before` into `after`, or null when they
+ * are the same. `data` is the text the browser said it was putting in:
+ * the change is reported as that whole word where it can be, so that
+ * "teh" corrected is "the" in place of "teh" and not "he" in place of
+ * "eh", which is all that differs.
+ */
+export function replacementBetween(
+  before: string,
+  after: string,
+  data: string | null
+): { readonly data: string; readonly replaces: UiReplacedRange } | null {
+  if (before === after) {
+    return null;
+  }
+  const shorter = Math.min(before.length, after.length);
+  let prefix = 0;
+  while (prefix < shorter && before[prefix] === after[prefix]) {
+    prefix++;
+  }
+  let suffix = 0;
+  while (suffix < shorter - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) {
+    suffix++;
+  }
+  let start = prefix;
+  let end = after.length - suffix;
+  if (data !== null) {
+    for (let at = Math.max(0, end - data.length); at <= prefix; at++) {
+      if (after.startsWith(data, at)) {
+        start = at;
+        end = Math.max(end, at + data.length);
+        break;
+      }
+    }
+  }
+  const tail = after.length - end;
+  return {
+    data: after.slice(start, end),
+    replaces: { start, end: before.length - tail, text: before.slice(start, before.length - tail) }
+  };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { reportBuildFailure } from './BuildFailures';
+import { reportBuildFailure, type UiBuildFailure } from './BuildFailures';
 import { DirtyFlags } from './DirtyFlags';
 import { removeDeclaredProperty, writeDeclaredProperty } from './UiPropertyOverrides';
 import { DirtyNodeSet } from './DirtyNodeSet';
@@ -429,10 +429,21 @@ export class UiGraph {
     this.teardown.add(() => binding.disconnect());
   }
 
+  /**
+   * Hears what failed to build in this graph, for the runtime that owns
+   * it to report as an application error. `onBuildFailure` hears every
+   * graph's on the thread, and could not say which app a failure is in.
+   */
+  public buildFailureListener: ((failure: UiBuildFailure) => void) | null = null;
+
   public handleBindingError(binding: UiBinding<unknown>, error: unknown): void {
     const message = `UI binding ${binding.id} failed ` + `(${binding.nodeId}.${binding.property})`;
     console.error(message, error);
-    reportBuildFailure({ nodeId: binding.nodeId, node: this.getNode(binding.nodeId), message, error });
+    const { nodeId, property } = binding;
+    reportBuildFailure(
+      { nodeId, node: this.getNode(nodeId), part: `binding: ${String(property)}`, message, error },
+      this.buildFailureListener
+    );
     this.unbind(binding);
   }
 
@@ -446,14 +457,16 @@ export class UiGraph {
    * so the node keeps whatever the element declared and the rest of
    * the frame goes on.
    *
-   * Like `handleBindingError`, this reaches the console and not the
-   * error overlay. Both should, and neither does; that is one channel
-   * to add, not two.
+   * Like `handleBindingError`, this reaches the console and, through
+   * `buildFailureListener`, the application's `onError`.
    */
   public handleModifierError(name: string, node: UiNode, phase: 'attach' | 'update' | 'detach', error: unknown): void {
     const message = `UI modifier '${name}' threw in ${phase} on node '${node.id}'`;
     console.error(message, error);
-    reportBuildFailure({ nodeId: node.id, node, message, error });
+    reportBuildFailure(
+      { nodeId: node.id, node, part: `modifier: ${name}, in ${phase}`, message, error },
+      this.buildFailureListener
+    );
   }
 
   public getBindingsForNode(node: UiNode): UiBinding<unknown>[] {

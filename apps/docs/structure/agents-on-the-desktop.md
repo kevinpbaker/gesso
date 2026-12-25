@@ -4,7 +4,7 @@ description: "Let an AI agent operate an Electrobun desktop app: serve its chann
 
 # Agents in a desktop app
 
-A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`, which Cottontail (Electrobun's main-process runtime) provides. A project from `create-gesso-app --template electrobun` has this wired already.
+A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`, which Cottontail (Electrobun's main-process runtime) provides. A project from `create-gesso-app --template electrobun` has this wired already, in `src/main/agent.ts`, for development builds only.
 
 ## Serving the channels
 
@@ -19,9 +19,12 @@ const app = createDesktopApp({ channels: window => [stock, windowsChannel(app, w
 
 const agent = serveDesktopAgent([stock], {
   name: 'juniper-stock',
+  token: installToken, // made once for each install, and kept where only this person can read it
   confirm: messageBoxConfirm(Utils.showMessageBox)
 });
-console.log(`claude mcp add --transport http juniper-stock ${agent.url}`);
+console.log(
+  `claude mcp add --transport http juniper-stock ${agent.url} --header "Authorization: Bearer ${installToken}"`
+);
 ```
 
 It listens on `127.0.0.1:7310`, or on the next free port of the nine after it, and refuses any request that carries an `Origin`, which is how a web page the person has open would reach it. It answers only requests addressed to the loopback names, so a rebinding DNS name cannot reach it either.
@@ -29,6 +32,14 @@ It listens on `127.0.0.1:7310`, or on the next free port of the nine after it, a
 `messageBoxConfirm` puts a `@confirm` command to the person in the operating system's own dialog: the question, its detail and the agent that asks, with Decline as the first and default button, so Enter and Escape both decline. Without `confirm`, such a command is refused.
 
 Pass the channels in rather than letting the server read them from the app, because the per-window ones are about a window an agent does not have. `serveDesktopAgent` also takes `mcpHandler`'s `prompts` and `around` ([serving agents](/structure/agents-serving)).
+
+## Who may connect
+
+Those checks keep web pages out, and not the other programs on the machine: any of them can reach the port and send the headers it expects. **Always pass a `token`**, and a request without it is refused with 401. The template makes one with `randomBytes` the first time the app runs and keeps it in the app's data folder, readable by that person's account only, so an agent stays connected from one run to the next. A program running as the same person can still read that file, as it can read the rest of what the app keeps for them.
+
+The template starts the server only when `Updater.getLocalInfo()` answers `dev`, so a build made with `hutch run build` serves no agents. To offer agents in a release, make it something the person turns on, and show them the line to connect with, because nobody reads the console of an app they installed.
+
+Apps made from the template before this did neither: they serve every program on the machine, in every build. To bring one up to date, take [`agent.ts`](https://github.com/kevinpbaker/gesso/blob/main/packages/create-gesso-app/templates/electrobun/src/main/agent.ts) from the template, and call its `startAgent` where `src/main/index.ts` calls `serveDesktopAgent`.
 
 ## Describing the contracts ahead of time
 

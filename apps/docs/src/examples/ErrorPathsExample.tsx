@@ -53,9 +53,9 @@ export function PackingRow(inputs: Inputs<{ order: Order }>): UiChild {
 // #region binding
 /**
  * A property bound straight to a feed that fails. The failure ends the
- * subscription, the graph logs it to the console and unbinds the
- * property, and the text keeps the last value: a screen that looks
- * finished while nothing behind it is moving.
+ * subscription, the graph unbinds the property, and the text keeps the
+ * last value: a screen that looks finished while nothing behind it is
+ * moving. `onError` hears of it, with the source `build`.
  */
 export function RawPaymentsTotal(inputs: Inputs<{ feed: { totals: Observable<string> } }>): UiChild {
   return <text text={inputs.feed.value.totals} textStyle="title" />;

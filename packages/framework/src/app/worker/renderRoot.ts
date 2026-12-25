@@ -856,7 +856,7 @@ export class RenderWorkerApp {
         runtime.input.keyboard.keyUp(message.key, message.modifiers, message.code);
         break;
       case 'beforeInput':
-        runtime.input.editing.beforeInput(message.inputType, message.data);
+        runtime.input.editing.beforeInput(message.inputType, message.data, message.replaces);
         break;
       case 'compositionStart':
         runtime.input.editing.compositionStart();
@@ -1229,6 +1229,9 @@ export class RenderWorkerApp {
     });
     this.runtime.onListenerError((message, stack) => {
       this.reportError(message, stack, 'listener');
+    });
+    this.runtime.onBuildError((message, stack) => {
+      this.reportError(message, stack, 'build');
     });
     /**
      * A frame that threw, which the shell has to hear about.

@@ -28,6 +28,7 @@
  *     by the worker rather than the page (`OffscreenCanvas` transfers
  *     and the render worker paints). The canvas has to hold more than
  *     one colour.
+ *   - The MCP server refuses a request that carries no token.
  *   - `counter_increment` over MCP changes the picture (a channel
  *     replicates from the main process).
  *   - A press on **Count**, dispatched to the canvas at the box the
@@ -40,6 +41,9 @@
  *   - `counter_setDark`, to the opposite of what the main process
  *     holds, over MCP changes both pictures (the
  *     appearance is pushed to every window).
+ *   - Window 2, closed natively rather than through its handle, as a
+ *     person's click on its title bar closes it, leaves window 1 saying
+ *     it is the only one.
  *
  * Two rows are only reported: what `prefers-color-scheme` says and
  * whether there is a `navigator.gpu`. Neither has a right answer the
@@ -246,12 +250,35 @@ setTimeout(report, 0);
 `;
 }
 
+/**
+ * What is added to the main process where it makes a window: window 2
+ * asks the check whether to close, and closes itself when told to, past
+ * the adapter. `requestClose` is what a title bar's button does; `close`
+ * stands in where the SDK has none.
+ */
+function closeProbeSource(port: number): string {
+  return `
+    if (handle.id === 2) {
+      const native = window as unknown as { requestClose?: () => void; close: () => void };
+      const asking = setInterval(async () => {
+        const answer = await fetch('http://127.0.0.1:${port}/close').then(reply => reply.json(), () => false);
+        if (answer !== true) return;
+        clearInterval(asking);
+        if (native.requestClose) native.requestClose();
+        else native.close();
+      }, 250);
+    }
+`;
+}
+
 /** The pages that have reported, in the order they first did. */
 class Pages {
   readonly order: string[] = [];
   readonly latest = new Map<string, PageState>();
   readonly orders = new Map<string, Order[]>();
   readonly shots: { id: string; name: string; png: Buffer }[] = [];
+  /** Whether window 2 is to close itself; see `closeProbeSource`. */
+  closeSecond = false;
 
   update(state: PageState): Order[] {
     if (!this.latest.has(state.id)) {
@@ -298,6 +325,8 @@ function startServer(pages: Pages): Promise<Server> {
             png: Buffer.from(shot.png.replace(/^data:image\/png;base64,/, ''), 'base64')
           });
           response.end('[]');
+        } else if (request.url === '/close') {
+          response.end(String(pages.closeSecond));
         } else {
           response.statusCode = 404;
           response.end('[]');
@@ -311,13 +340,20 @@ function startServer(pages: Pages): Promise<Server> {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+/** The scaffold's MCP server, as the line it prints says to connect to it. */
+interface AgentServer {
+  readonly url: string;
+  readonly token: string;
+}
+
 /** One JSON-RPC call to the scaffold's MCP server, returning `structuredContent`. */
-async function callTool(url: string, name: string, args: object): Promise<Record<string, unknown>> {
+async function callTool({ url, token }: AgentServer, name: string, args: object): Promise<Record<string, unknown>> {
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      accept: 'application/json, text/event-stream'
+      accept: 'application/json, text/event-stream',
+      authorization: `Bearer ${token}`
     },
     body: JSON.stringify({
       jsonrpc: '2.0',
@@ -398,6 +434,14 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     writeFileSync(join(app, 'src', 'view', 'launchProbe.ts'), probeSource(port));
     const mainPath = join(app, 'src', 'view', 'main.ts');
     writeFileSync(mainPath, `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}`);
+    const processPath = join(app, 'src', 'main', 'index.ts');
+    const processSource = readFileSync(processPath, 'utf8');
+    const made = /new BrowserWindow\(\{[\s\S]*?\n    \}\);\r?\n/.exec(processSource);
+    if (made === null) {
+      throw new Error(`${processPath} no longer makes its window where this check looks for it.`);
+    }
+    const after = made.index + made[0].length;
+    writeFileSync(processPath, processSource.slice(0, after) + closeProbeSource(port) + processSource.slice(after));
     execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
 
     // `hutch run start` without its first three steps, which have run.
@@ -479,7 +523,21 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     findings.push('the render worker owns the canvas and paints it');
     console.log(`  window 1 painted ${painted.picture!.width}×${painted.picture!.height}, drawn by the worker`);
 
-    const agentUrl = /http:\/\/127\.0\.0\.1:\d+\/mcp/.exec(output)?.[0] ?? 'http://127.0.0.1:7310/mcp';
+    const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output);
+    if (line === null) {
+      throw new Error('The main process never printed the line an agent connects with.');
+    }
+    const agent: AgentServer = { url: line[1]!, token: line[2]! };
+    // Any program on the machine can reach the port, so one without the token gets nothing.
+    const stranger = await fetch(agent.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    });
+    if (stranger.status !== 401) {
+      throw new Error(`The agent server answered a request with no token: ${stranger.status}.`);
+    }
+    findings.push('an agent without the token is refused');
     const changes = async (n: number, from: string, what: string): Promise<string> =>
       race(
         waitFor(
@@ -493,7 +551,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       );
 
     let hash = painted.picture!.hash;
-    const incremented = await callTool(agentUrl, 'counter_increment', {
+    const incremented = await callTool(agent, 'counter_increment', {
       by: 1
     });
     hash = await changes(1, hash, 'window 1 to repaint after counter_increment over MCP');
@@ -505,7 +563,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       waitFor(
         'a press on Count to reach the main process',
         async () => {
-          const view = await callTool(agentUrl, 'counter_view', {});
+          const view = await callTool(agent, 'counter_view', {});
           return view.count === 2 ? view : undefined;
         },
         10_000
@@ -550,9 +608,9 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     const hashes = [pages.window(1)!.picture!.hash, pages.window(2)!.picture!.hash];
     // The opposite of what it holds: the scaffold starts from the
     // desktop's own appearance, so on a light runner `false` changes nothing.
-    const dark = (await callTool(agentUrl, 'counter_view', {})).dark !== true;
+    const dark = (await callTool(agent, 'counter_view', {})).dark !== true;
     const flip = `counter_setDark(${dark})`;
-    await callTool(agentUrl, 'counter_setDark', { dark });
+    await callTool(agent, 'counter_setDark', { dark });
     await changes(1, hashes[0]!, `window 1 to repaint after ${flip}`);
     await changes(2, hashes[1]!, `window 2 to repaint after ${flip}`);
     findings.push('the appearance is pushed to every window');
@@ -570,6 +628,21 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       `  prefers-color-scheme in the webview: ${first.scheme}; navigator.gpu: ${first.gpu ? 'present' : 'absent'}`
     );
     await saveShots('passed');
+
+    // Last, because the window is gone after it.
+    if (pages.window(1)!.mirror?.text.includes('2 windows') !== true) {
+      throw new Error(`Window 1 does not say there are two windows: ${pages.window(1)!.mirror?.text}`);
+    }
+    pages.closeSecond = true;
+    await race(
+      waitFor(
+        'window 1 to say it is the only one, after window 2 was closed natively',
+        async () => (pages.window(1)!.mirror?.text.includes('One window') === true ? true : undefined),
+        15_000
+      )
+    );
+    findings.push('a window closed natively is forgotten');
+    console.log('  window 2 was closed natively, and window 1 says "One window"');
     console.log(`\ndesktop launch ok on ${process.platform}: ${findings.join('; ')}.`);
   } catch (error) {
     if (findings.length > 0) {

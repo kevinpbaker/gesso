@@ -215,6 +215,8 @@ declare function createScreenAgent(options?: ScreenAgentOptions): ScreenAgent;
 interface DesktopWindowTransport {
   send: (frame: GessoFrame) => void;
   close: () => void;
+  onClosed?: (closed: () => void) => void;
+  onFocused?: (focused: () => void) => void;
   nativeWindow?: number | bigint | null;
 }
 interface DesktopWindowHandle {

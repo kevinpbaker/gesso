@@ -133,8 +133,8 @@ Notice what isn't there. No re-render pass, so nothing to memoise and no depende
 
 Two more files make it an app. The render worker names the root, and the page mounts it:
 
-```tsx
-// worker.tsx: the render worker, where everything is drawn
+```ts
+// worker.ts: the render worker, where everything is drawn
 import { renderRoot } from 'gesso-framework';
 import { Counter } from './Counter';
 
@@ -148,7 +148,7 @@ import { createApp } from 'gesso-framework';
 createApp().mount('#app');
 ```
 
-`gesso-vite-plugin` finds the worker and writes its `new Worker(...)` line. An application with real work gives it a third file, an app worker; [How it works](ARCHITECTURE.md) shows one.
+With `gesso()` from `gesso-vite-plugin` in your Vite config, the plugin finds `worker.ts` and writes its `new Worker(...)` line. An application with real work gives it a third file, an app worker; [How it works](ARCHITECTURE.md) shows one.
 
 ## Runs anywhere
 

@@ -6,7 +6,8 @@ import {
   type UiKeyModifiers,
   type UiNode,
   type UiPointerDevice,
-  type UiPointerKind
+  type UiPointerKind,
+  type UiReplacedRange
 } from 'gesso-core';
 import type { GessoRuntime } from 'gesso-framework';
 
@@ -95,9 +96,10 @@ export interface FireEvent {
   paste(text: string, html?: string): void;
   /**
    * An edit as the editing proxy's `beforeinput` delivers it:
-   * `insertText`, `insertReplacementText`, `deleteByCut`, ...
+   * `insertText`, `insertReplacementText`, `deleteByCut`, ... An
+   * autocorrection names the word it `replaces`.
    */
-  beforeInput(inputType: string, data?: string | null): void;
+  beforeInput(inputType: string, data?: string | null, replaces?: UiReplacedRange): void;
   /** An IME composition, as the proxy delivers it: opened, its text so far, committed. */
   compositionStart(): void;
   compositionUpdate(text: string, caret?: number): void;
@@ -184,7 +186,8 @@ export function createFireEvent(runtime: GessoRuntime): FireEvent {
     shiftTab: () => runtime.input.focus.focusPrevious(),
 
     type: text => void runtime.input.editing.insertText(text),
-    beforeInput: (inputType, data) => void runtime.input.editing.beforeInput(inputType, data ?? null),
+    beforeInput: (inputType, data, replaces) =>
+      void runtime.input.editing.beforeInput(inputType, data ?? null, replaces),
     compositionStart: () => runtime.input.editing.compositionStart(),
     compositionUpdate: (text, caret) => runtime.input.editing.compositionUpdate(text, caret),
     compositionEnd: text => runtime.input.editing.compositionEnd(text),

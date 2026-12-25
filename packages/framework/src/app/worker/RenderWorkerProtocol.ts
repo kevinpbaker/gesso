@@ -11,7 +11,8 @@ import type {
   UiSemanticsUpdate,
   UiFileDropMessage,
   UiContrast,
-  UiPointer
+  UiPointer,
+  UiReplacedRange
 } from 'gesso-core';
 import type { AudioAction, AudioRequest, AudioSample } from '../AudioService';
 import type { ColorScheme, ColorSchemePreference } from '../colorScheme';
@@ -183,8 +184,11 @@ export type ShellToRuntimeMessage =
    */
   | { type: 'keyDown'; key: string; code?: string; modifiers: UiKeyModifiers; at?: number; textFollows?: boolean }
   | { type: 'keyUp'; key: string; code?: string; modifiers: UiKeyModifiers; at?: number }
-  /** A `beforeinput` from the editing proxy, in the DOM's inputType vocabulary. */
-  | { type: 'beforeInput'; inputType: string; data: string | null; at?: number }
+  /**
+   * A `beforeinput` from the editing proxy, in the DOM's inputType
+   * vocabulary. `replaces` is the word an autocorrection corrects.
+   */
+  | { type: 'beforeInput'; inputType: string; data: string | null; replaces?: UiReplacedRange; at?: number }
   | { type: 'compositionStart'; at?: number }
   /** The composition text so far and the caret offset within it. */
   | { type: 'compositionUpdate'; text: string; caret: number; at?: number }
@@ -402,6 +406,13 @@ export type RuntimeErrorSource =
   | 'renderer'
   | 'channel'
   | 'listener'
+  /**
+   * Part of the tree failed to build: a stream bound to a property or to
+   * a node's children threw, a screen's component threw as the router
+   * showed it, or a modifier threw. The rest of the screen goes on, and
+   * that part keeps what it last showed, so nothing on it says so.
+   */
+  | 'build'
   /**
    * A frame threw. The frame was abandoned and the clock kept
    * running, so the application is still drawing: this is a report,

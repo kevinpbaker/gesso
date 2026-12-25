@@ -42,7 +42,8 @@ import {
   UiPasteEvent,
   UiSelectionChangeEvent,
   UiTextChangeEvent,
-  type UiKeyModifiers
+  type UiKeyModifiers,
+  type UiReplacedRange
 } from './UiInputEvent';
 
 /**
@@ -461,11 +462,17 @@ export class UiEditingController {
    * editable. Composition types are not handled here: the composition
    * methods carry them, and an engine that fires both must not insert
    * twice.
+   *
+   * `replaces` is the range the browser chose for the edit, when it is
+   * not the selection.
    */
-  beforeInput(inputType: string, data: string | null): boolean {
+  beforeInput(inputType: string, data: string | null, replaces: UiReplacedRange | null = null): boolean {
     if (this.textCancelled && inputType.startsWith('insert')) {
       this.textCancelled = false;
       return true;
+    }
+    if (replaces !== null) {
+      return this.replaceInPlace(inputType, data ?? '', replaces);
     }
     if (this.surface !== null) {
       this.toSurface(new UiBeforeInputEvent(inputType, data));
@@ -538,6 +545,55 @@ export class UiEditingController {
       default:
         return false;
     }
+  }
+
+  /**
+   * An autocorrection or a spelling suggestion: one word replaced where
+   * it stands, with the caret left where the person has it. Dropped when
+   * the text there is no longer what was corrected, or is part of an
+   * atomic run, since a correction lost costs less than one put in the
+   * wrong place.
+   */
+  private replaceInPlace(inputType: string, text: string, replaces: UiReplacedRange): boolean {
+    const { start, end } = replaces;
+    const surface = this.surface;
+    if (surface !== null) {
+      if (textInputOf(surface)?.().text.slice(start, end) === replaces.text) {
+        this.toSurface(new UiBeforeInputEvent(inputType, text, null, replaces));
+      }
+      return true;
+    }
+    const node = this.focusedEditable;
+    if (node === null) {
+      return false;
+    }
+    const model = editorFor(node);
+    const shown = isSecret(node) ? maskText(model.text) : model.text;
+    if (
+      isReadOnly(node) ||
+      this.span !== null ||
+      shown.slice(start, end) !== replaces.text ||
+      model.atomic.some(atom => atom.start < end && atom.end > start)
+    ) {
+      return true;
+    }
+    const data = isMultiline(node) ? text : text.replace(/\r\n|\r|\n/g, ' ');
+    const moved = (offset: number): number =>
+      offset <= start ? offset : offset < end ? start + data.length : offset + data.length - (end - start);
+    const anchor = moved(model.anchor);
+    const focus = moved(model.focus);
+    return this.applyEdit(
+      node,
+      model,
+      inputType,
+      data,
+      () => {
+        model.replaceRange(start, end, data);
+        model.select(anchor, focus);
+      },
+      null,
+      replaces
+    );
   }
 
   /** Inserts text at the selection of the focused editable, as typing would. */
@@ -1030,12 +1086,13 @@ export class UiEditingController {
     inputType: string,
     data: string | null,
     run: () => void,
-    html: string | null = null
+    html: string | null = null,
+    replaces: UiReplacedRange | null = null
   ): boolean {
     if (this.span !== null && this.span.focus.node === node) {
       return this.spanEdit(inputType, data, html);
     }
-    const before = new UiBeforeInputEvent(inputType, data, html);
+    const before = new UiBeforeInputEvent(inputType, data, html, replaces);
     this.dispatcher.dispatch(before, node);
     if (before.defaultPrevented) {
       return true;
