@@ -9,6 +9,7 @@ import { LayoutEngine } from '../../layout/LayoutEngine';
 import { FakeCanvasHost, RecordingCanvasContext, type RecordedCall } from '../RenderTestUtils';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
+import { openCoveredClip, SMALL_CORNER, type PixelContext } from './CoveredClip';
 
 /**
  * A rounded overflow clip on a canvas that would cut its curve hard
@@ -61,7 +62,7 @@ class ReadingContext extends RecordingCanvasContext {
 
 let scenes = 0;
 
-function scene(soft: boolean) {
+function scene(soft: boolean, borderRadius: number | 'full' = 'full') {
   const suffix = `-${scenes++}`;
   const calls: RecordedCall[] = [];
   const frame = new RecordingCanvasContext({ calls, transform: true });
@@ -93,7 +94,7 @@ function scene(soft: boolean) {
   const faded = node('faded', { width: 120, height: 120, opacity: 0.5 }, root);
   const clip = node(
     'clip',
-    { width: 120, height: 120, borderRadius: 'full', overflow: 'hidden', backgroundColor: '#ffffff' },
+    { width: 120, height: 120, borderRadius, overflow: 'hidden', backgroundColor: '#ffffff' },
     faded
   );
   node('child', { width: 120, height: 120, backgroundColor: '#cc0033' }, clip);
@@ -162,5 +163,68 @@ describe('a rounded clip on a canvas that cuts curves hard', () => {
     expect(path.filter(call => call.name === 'arcTo')).toHaveLength(4);
     expect(before.filter(call => call.name === 'getImageData')).toEqual([]);
     expect(on.slice(at).filter(call => call.name === 'drawImage')).toEqual([]);
+  });
+
+  it('keeps the rounded clip for a corner too small to show a staircase, and reads nothing back', () => {
+    const { on, at } = scene(false, SMALL_CORNER);
+    const before = on.slice(0, at);
+    const clip = before.findLastIndex(call => call.name === 'clip');
+    const path = before.slice(
+      before.slice(0, clip).findLastIndex(call => call.name === 'beginPath'),
+      clip
+    );
+    expect(path.filter(call => call.name === 'arcTo')).toHaveLength(4);
+    expect(before.filter(call => call.name === 'getImageData')).toEqual([]);
+    expect(on.slice(at).filter(call => call.name === 'drawImage')).toEqual([]);
+  });
+
+  it('still blends a corner a pixel wider than that', () => {
+    const { on, at } = scene(false, SMALL_CORNER + 1);
+    const reads = on.slice(0, at).filter(call => call.name === 'getImageData');
+    expect(reads.map(call => call.args)).toEqual([
+      [2, 2, 3, 3],
+      [119, 2, 3, 3],
+      [119, 119, 3, 3],
+      [2, 119, 3, 3]
+    ]);
+  });
+});
+
+describe('a rounded clip drawn small', () => {
+  /** A canvas that counts its read-backs, under a transform that scales by `scale`. */
+  function reads(scale: number, radius: number): number {
+    let count = 0;
+    const raw = {
+      canvas: { width: 1024, height: 1024 },
+      getImageData: (_x: number, _y: number, width: number, height: number) => {
+        count++;
+        return { width, height, data: new Uint8ClampedArray(width * height * 4), colorSpace: 'srgb' } as ImageData;
+      }
+    } as unknown as PixelContext;
+    const corner = { topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius };
+    const covered = openCoveredClip(
+      raw,
+      { a: scale, b: 0, c: 0, d: scale, e: 40, f: 40 },
+      { x: 0, y: 0, width: 320, height: 200, radius: corner }
+    );
+    expect(covered === null).toBe(count === 0);
+    return count;
+  }
+
+  it('is left to the hard clip where its corners come to two pixels of the canvas or less', () => {
+    // A card's 12 px corner on a board at 3%, 10% and a sixth: 0.36, 1.2 and 2 px.
+    expect(reads(0.03, 12)).toBe(0);
+    expect(reads(0.1, 12)).toBe(0);
+    expect(reads(1 / 6, 12)).toBe(0);
+  });
+
+  it('is blended once they are wider: the same card at a quarter and at its own size', () => {
+    expect(reads(0.25, 12)).toBe(4);
+    expect(reads(1, 12)).toBe(4);
+  });
+
+  it('goes by the corner the canvas draws, so a 2 px corner at 2x is blended', () => {
+    expect(reads(1, 2)).toBe(0);
+    expect(reads(2, 2)).toBe(4);
   });
 });

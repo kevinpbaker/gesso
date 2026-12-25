@@ -44,7 +44,8 @@ import type { CanvasHost } from './CanvasSurface';
  *
  * Not done, and drawn with the hard clip as before: a box turned or
  * skewed by a transform (its corners are no longer squares of the
- * canvas), a canvas that cannot be read back (one a cross-origin image
+ * canvas), a box whose corners are `SMALL_CORNER` pixels of the canvas
+ * or less, a canvas that cannot be read back (one a cross-origin image
  * tainted), and a context that is not a real canvas's (a display list
  * kept as data, a spec's double).
  */
@@ -185,6 +186,20 @@ export function canvasLike(host: CanvasHost): CanvasHost | null {
 const tainted = new WeakSet<object>();
 
 /**
+ * The widest corner, in the canvas's own pixels, a clip keeps its hard
+ * edge at: a corner this small is one pixel cut or kept where it would
+ * have been half covered, and two beside it a shade full.
+ *
+ * A board zoomed out draws its mocks into tiles at a few hundredths of
+ * their size, where a card's 12 px corner is under a pixel. Every such
+ * clip still read four squares back and blended them: 55,880 corners in
+ * five seconds of a stepped zoom over 90 screens, 95% of them 2 px or
+ * less across, for a fifth of the render worker's time and half of its
+ * longest frame.
+ */
+export const SMALL_CORNER = 2;
+
+/**
  * Takes the corners' pictures before the children draw. Null where the
  * clip cannot be drawn this way, and the caller clips by the rounded
  * path as before; otherwise the caller clips by the rectangle.
@@ -194,6 +209,9 @@ export function openCoveredClip(raw: PixelContext, m: ClipMatrix, clip: Overflow
     return null;
   }
   const r = fitBorderRadius(clip.radius, clip.width, clip.height);
+  if (Math.max(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft) * Math.max(m.a, m.d) <= SMALL_CORNER) {
+    return null;
+  }
   const left = m.a * clip.x + m.e;
   const top = m.d * clip.y + m.f;
   const right = left + m.a * clip.width;
