@@ -19,8 +19,6 @@ import type { GessoFrame } from 'gesso-electrobun';
 import {
   createDesktopApp,
   electrobunNative,
-  messageBoxConfirm,
-  serveDesktopAgent,
   standardMenu,
   systemColorScheme,
   windowsChannel,
@@ -32,6 +30,7 @@ import { Counter } from '../shared/Counter';
 // Describes the channels for agents. Written by `hutch run channels`.
 import '../shared/channels.described';
 import type { GessoWindowRPC } from '../shared/rpc';
+import { startAgent } from './agent';
 import { startUpdates } from './updates';
 
 // Without an Edit menu, macOS sends ⌘V and ⌘C nowhere, and text fields cannot be pasted into.
@@ -126,21 +125,18 @@ const app = createDesktopApp({
 app.openWindow();
 
 /**
- * The same channel, served to AI agents over MCP on this machine.
+ * The same channel, served to AI agents over MCP on this machine, in a
+ * development build only; `./agent.ts` says why, and how to offer it in
+ * a release.
  *
  * An agent such as Claude Code connects with the line this prints, then
  * reads the count and sends `increment` and `setDark` the way a window
- * does, and the windows follow. A command marked `@confirm` in the
- * contract is put to the person with the native dialog first.
- * `channels.described.ts`, imported above, is what tells the agent what
- * each command is for; `hutch run channels` rewrites it after a contract
- * changes, and every other script does so first.
+ * does, and the windows follow. `channels.described.ts`, imported above,
+ * is what tells the agent what each command is for; `hutch run channels`
+ * rewrites it after a contract changes, and every other script does so
+ * first.
  */
-const agent = serveDesktopAgent([counter], {
-  name: '{{name}}',
-  confirm: messageBoxConfirm(Utils.showMessageBox)
-});
-console.log(`AI agents can connect: claude mcp add --transport http {{name}} ${agent.url}`);
+startAgent('{{name}}', [counter]).catch(error => console.error('Agents cannot connect:', error));
 
 /**
  * A released build keeps itself current: shortly after launch and then
