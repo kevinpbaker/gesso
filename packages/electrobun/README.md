@@ -28,11 +28,11 @@ createDesktopApp({ channels: [{ token: Notes, source }] }).open('/');
 - `gesso-electrobun` -- the shared vocabulary, including the frame protocol
 - `gesso-electrobun/main` -- the main process side
 - `gesso-electrobun/view` -- inside a window
-- `gesso-electrobun/desktop` -- `createDesktopApp`, `windowsChannel`, the agent server, `keepRunningWhenCovered` (a covered window keeps running on macOS) and `drawAtDisplayRate` (a page draws at 120 a second on a 120 Hz display, not 60), and `keepUpToDate` (a released build downloads its next release and asks before restarting into it)
+- `gesso-electrobun/desktop` -- `createDesktopApp`, `windowsChannel`, the agent server, `keepRunningWhenCovered` (a covered window keeps running on macOS) and `drawAtDisplayRate` (a page draws at 120 a second on a 120 Hz display, not 60), `keepUpToDate` (a released build downloads its next release and asks before restarting into it) and `rememberSession` (after a crash, the next run opens the windows the last one had)
 
 ## What is checked, and what is not
 
-CI opens a window from a fresh scaffold on **WebKitGTK** (Linux), **WKWebView** (macOS, Apple silicon and Intel) and **WebView2** (Windows) for every change, with the counter pressed, the appearance flipped and a second window opened.
+CI opens a window from a fresh scaffold on **WebKitGTK** (Linux), **WKWebView** (macOS, Apple silicon and Intel) and **WebView2** (Windows) for every change, with the counter pressed, the appearance flipped, a second window opened, and then the page and the application each killed and brought back.
 
 Those presses are sent from inside the page. **No person has used the scaffold on Windows or macOS**, and Windows on ARM has not run it. [What works on which engine](https://gesso-docs.vercel.app/structure/gesso-on-electrobun#what-works-on-which-engine) has the rest, row by row.
 

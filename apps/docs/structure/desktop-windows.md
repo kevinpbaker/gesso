@@ -94,14 +94,15 @@ app.openWindow();
 
 **`onClosed` is how the main process hears of a window closed from its title bar.** Leave it out and that window stays in `windows` and `windowCount`, and `onLastWindowClosed` never fires for it. `onFocused` sends menu clicks and deep links to the window the person is using.
 
-| On `DesktopApp`        | Is                                                                      |
-| ---------------------- | ----------------------------------------------------------------------- |
-| `openWindow(options?)` | Opens a window and serves it every channel; at `options.route` if given |
-| `windows`              | The open windows, in the order they opened                              |
-| `windowCount`          | How many, as an `Observable` a channel can publish                      |
-| `dispose()`            | Closes every window and stops serving                                   |
+| On `DesktopApp`        | Is                                                                       |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `openWindow(options?)` | Opens a window and serves it every channel; at `options.route` if given  |
+| `windows`              | The open windows, in the order they opened                               |
+| `windowCount`          | How many, as an `Observable` a channel can publish                       |
+| `restoreWindows()`     | Opens the windows a run that crashed had open; false when there are none |
+| `dispose()`            | Closes every window and stops serving                                    |
 
-A `DesktopWindowHandle` has an `id` that is never reused, the `route` it was opened at (or null), and `close()`.
+A `DesktopWindowHandle` has an `id` that is never reused, the `route` it was opened at (or null), the `location` it is at now, and `close()`.
 
 **The window's main thread** builds the bridge and hands its `endpoint` to `createApp` where a second worker goes on the web:
 
@@ -190,7 +191,47 @@ The name is a kind of window, `'main'` or `'preferences'`. Several open at once 
 
 **Keep the `follow` line even if you only want the frame.** A Mac measures a new window's `frame` without its title bar and reports it with one, so a window made from its last frame alone grows a little on every launch. `follow` puts it back exactly.
 
-A window left in full screen opens at the size it had before. How many windows were open, and at which routes, is not remembered: open those yourself.
+A window left in full screen opens at the size it had before. How many windows were open, and at which routes, is kept for a run after a crash (below) and not after an ordinary quit: open those yourself.
+
+## Coming back from a crash
+
+Two things can die. A window's page runs in a process of its own, which the system may end for its memory. And the main process, which has the application's state, can throw an error nothing catches, or be killed.
+
+**A page that dies** leaves its window up, showing the last thing it drew and answering nothing. Give the transport a `reload` and the page is loaded again, at the route it was at:
+
+```ts
+// in what `open` returns
+reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.html', route));
+```
+
+What it showed comes back by itself, because the state it replicates is in the main process. What only the page held is lost: a scroll offset, and text not yet sent to a channel. The transport asks each page whether it is there, and one that has not answered for 10 seconds is taken to have died; `pageTimeoutMs` changes that, and 0 turns it off. A page that dies again within a minute has its window replaced by one at the application's start, in case the route was the cause, and after a third time the window is left alone. `onPageLost(window, { recovery })` hears of each, with `reload`, `replace` or `none`.
+
+A page whose main thread is stuck counts as dead, so a breakpoint in `view/main.ts` reloads it. One in a component does not, since components run in a worker.
+
+**A main process that dies** takes the state with it, so what the next run should have is kept in a file as it changes:
+
+```ts
+import Electrobun, { Utils } from 'electrobun/main';
+import { rememberSession } from 'gesso-electrobun/desktop';
+
+const session = rememberSession({
+  file: join(Utils.paths.userData, 'session.json'),
+  fs,
+  events: Electrobun.events
+});
+
+const draft = new BehaviorSubject(session.kept<string>('draft') ?? '');
+session.keep('draft', draft);
+
+const app = createDesktopApp({ session /* … */ });
+if (!app.restoreWindows()) app.openWindow();
+```
+
+`restoreWindows` opens the windows that were open, each at its route, and `keep` holds any plain value by name. They are written at most twice a second, so the last half second can be lost. After an ordinary quit there is nothing to restore, `kept` answers undefined and `restoreWindows` opens nothing. If a restored run crashes again within 10 seconds, the one after it starts afresh, so that a value which breaks the application cannot keep it from opening. `session.crashed` says whether the last run ended badly, for a message or a report.
+
+- **The file is plain text** in the application's data folder. Do not keep a password or a token in it.
+- **It is not where documents are saved.** Keep a draft here and the document in a file or a database.
+- **Nothing starts the application again.** The person does; it then goes on where it was.
 
 ## Serving a window yourself
 
@@ -208,6 +249,7 @@ Each message is `JSON.stringify`, then AES through WebCrypto, then a WebSocket.
 - **On Windows only the scaffold has run, in CI.** [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) lists what each engine has run.
 - **The gate that opens a window opens the scaffold.** [`pnpm check:desktop`](/structure/gesso-on-electrobun#checking-the-template) runs it on macOS, Windows and Linux. The rest of the transport, such as a message split and joined, is covered by specs and not in a window.
 - **`undefined` does not cross.** The transport is JSON, which drops it. Publish `null` instead.
+- **A frozen render worker is not noticed.** The page's main thread still answers for it, so the window is not reloaded.
 - **The main process has no console forwarding.** Render-worker errors reach `onError` as on the web; what the main process logs stays in its own output.
 
 ## Next
