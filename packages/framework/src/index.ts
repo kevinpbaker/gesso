@@ -244,8 +244,12 @@ export {
   type RouteDefinition,
   type RouteGuard,
   type RouteOptions,
-  type RouteTarget
+  type RoutePlace,
+  type RouteTarget,
+  type ScreenHere,
+  type ScreenOnDemand
 } from './router/RouteDefinition';
+export type { LoadedScreen } from './router/LoadedScreen';
 export { buildPath, formatUrl, parseUrl, type RouteParams } from './router/RoutePath';
 export {
   createShellHistory,

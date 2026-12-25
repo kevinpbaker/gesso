@@ -34,6 +34,9 @@ Nothing else is special: no regular expressions, no optional segments.
 `route()` throws when a child's path does not begin with its parent's
 segments, so `/refunds` cannot name `/orders` as its parent.
 
+A route given `load` in place of `component` fetches its screen when it
+is first opened; see [Screens on demand](/structure/screens-on-demand).
+
 Routes are registered in the worker with `useRoutes`, because a route
 holds a component and a component cannot cross `postMessage`.
 `notFound` names the route to show for a url that nothing matches:
@@ -80,6 +83,7 @@ params argument, so `go(Today, { number: '1' })` does not compile.
 | `title`                | The title of the deepest matched route that has one       |
 | `remember(route, …)`   | A cell that outlives the route's screen                   |
 | `forget(route)`        | Drops what a route remembered                             |
+| `preload(route)`       | Fetches the screens of a route given `load`               |
 | `answerFor(route, …)`  | A shared value, only while it answers this route's params |
 
 A match's `query` is a record of strings. `formatUrl(path, query)`

@@ -117,6 +117,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       collapsed: true,
       items: [
         { text: 'Routing', link: '/structure/routing' },
+        { text: 'Screens on demand', link: '/structure/screens-on-demand' },
         { text: 'Channels and the barrier', link: '/structure/channels-and-the-barrier' },
         { text: 'Channels from another process', link: '/structure/channels-from-another-process' },
         { text: 'Embedding in a page', link: '/structure/embedding' },
