@@ -239,8 +239,13 @@ export interface GessoPluginOptions {
  *
  * The main thread resolves the same way. A worker build runs in a page
  * as well, and the shell imports little beyond Gesso itself.
+ *
+ * `es2015` is rxjs's name for its build with native classes and
+ * generators. Without it a bundler gets the ES5 one, whose classes are
+ * functions wired up by tslib: 1.4 to 1.8 kB more gzipped in a render
+ * worker, for browsers that have no `OffscreenCanvas` to run one in.
  */
-export const workerConditions: readonly string[] = ['worker', ...defaultClientConditions];
+export const workerConditions: readonly string[] = ['worker', 'es2015', ...defaultClientConditions];
 
 /**
  * Where a render worker entry is looked for, beside the shell.
