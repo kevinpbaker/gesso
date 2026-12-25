@@ -104,11 +104,15 @@ import {
   floorLevel,
   markTile,
   ringRects,
+  splitParts,
   TILE,
+  TILE_PART_LIMIT,
   tilePart,
+  uncovered,
   type ContentRect,
   type SurfaceTile,
-  type TileOrigin
+  type TileOrigin,
+  type TileRect
 } from './SurfaceTiles';
 import type { BandPainter, KeptBox, KeptPainter, KeptPart, KeptRaster, RasterCache } from './RasterCache';
 import { REST_MS, settledStep } from './KeptScale';
@@ -3154,7 +3158,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
       }
     }
-    this.paintTiles(id, node, context, set, todo, view);
+    this.paintTiles(id, node, context, set, todo, view, ahead ?? view);
     if (ahead === null) {
       // Tiles well out of view are let go; coming back paints them again.
       this.dropOutside(set, x0 - 4, y0 - 4, x1 + 4, y1 + 4);
@@ -3356,6 +3360,13 @@ export class Canvas2DRenderer implements UiRenderer {
    * \`PAINT_WHILE_REPLACING\`): first where no old tile shows, then nearest
    * the middle of the view; another frame is asked for while some wait,
    * and once none do the old tiles go.
+   *
+   * An old level's content tile is painted only where it shows
+   * (\`paintOutgoing\`), after this frame's new tiles, which cover more of
+   * it: within \`reach\`, the view, or as far past it as a scroll surface's
+   * tiles are kept painted. The live tiles' old levels are all painted,
+   * first: the page draws those one over the other, and each shows
+   * wherever it is.
    */
   private paintTiles(
     id: string,
@@ -3363,21 +3374,12 @@ export class Canvas2DRenderer implements UiRenderer {
     context: RenderContext,
     set: SurfaceTileSet,
     todo: TileToPaint[],
-    view: ContentRect
+    view: ContentRect,
+    reach: ContentRect = view
   ): void {
-    for (const old of set.outgoing) {
-      for (const [key, tile] of old.tiles) {
-        if (tile.empty === true && (tile.stale || tile.dirty !== null)) {
-          // An old level's clear tile something now paints on is let go rather than painted again: what shows
-          // there meanwhile is older (the floor), and the new level's tile comes over it.
-          this.pendingSurfaces().drops.push(tile.layerId!);
-          old.tiles.delete(key);
-        } else if (tile.stale) {
-          this.paintTile(id, node, context, old.level, tile, null);
-        } else if (tile.dirty !== null) {
-          this.paintTilePart(id, node, context, old.level, tile, null);
-        }
-      }
+    const ofContent = this.surfaceTiles.get(id) === set;
+    if (!ofContent) {
+      this.paintOutgoing(id, node, context, set, null);
     }
     const whole: TileToPaint[] = [];
     for (const each of todo) {
@@ -3410,6 +3412,9 @@ export class Canvas2DRenderer implements UiRenderer {
     for (const { tile, roots } of todo) {
       if (limited && painted > 0 && (painted >= most || performance.now() - start > PAINT_WHILE_MOVING_MS)) {
         this.tilesWanted = true;
+        if (ofContent) {
+          this.paintOutgoing(id, node, context, set, reach);
+        }
         return;
       }
       this.paintTile(id, node, context, set.level, tile, roots);
@@ -3419,6 +3424,65 @@ export class Canvas2DRenderer implements UiRenderer {
       this.dropTileMap(old.tiles);
     }
     set.outgoing = [];
+  }
+
+  /**
+   * Paints what changed on the old levels' tiles, which stay on the page
+   * until the new level's cover the view. With \`reach\`, only where each
+   * still shows within it (\`shownOf\`); what changed on the rest of it
+   * waits, and is painted if that part comes to show, or goes with the tile.
+   *
+   * The page draws each pixel from one tile, the newest that has it
+   * (\`SurfaceHost.drawTilesNewestFirst\`), so an old tile under newer ones
+   * shows nothing. A pinch out and back in left four old levels on the
+   * page, 73 tiles one over the other, and each step of the zoom, which
+   * changes every name on a board, painted what it changed on all of
+   * them: 1.4 of the 2 seconds a stepped zoom over 90 screens spent
+   * painting tiles, in frames of 90 to 190 ms, most of it for pixels the
+   * page did not draw.
+   */
+  private paintOutgoing(
+    id: string,
+    node: UiNode,
+    context: RenderContext,
+    set: SurfaceTileSet,
+    reach: ContentRect | null
+  ): void {
+    for (const [index, old] of set.outgoing.entries()) {
+      for (const [key, tile] of old.tiles) {
+        if (!tile.stale && tile.dirty === null) {
+          continue;
+        }
+        if (tile.empty === true) {
+          // An old level's clear tile something now paints on is let go rather than painted again: what shows
+          // there meanwhile is older (the floor), and the new level's tile comes over it.
+          this.pendingSurfaces().drops.push(tile.layerId!);
+          old.tiles.delete(key);
+          continue;
+        }
+        const shown = reach === null ? WHOLE_TILE : shownOf(set, index, tile, reach);
+        if (shown === null) {
+          continue;
+        }
+        const { now, rest } = splitParts(tile.stale ? [WHOLE_TILE] : tile.dirty!, shown);
+        if (now.length === 0) {
+          continue;
+        }
+        let area = 0;
+        for (const part of now) {
+          area += (part.right - part.left) * (part.bottom - part.top);
+        }
+        if (tile.stale && (rest.length === 0 || area > TILE_PART_LIMIT * TILE * TILE)) {
+          // Most of it shows: one walk, and no part to cut.
+          this.paintTile(id, node, context, old.level, tile, null);
+          continue;
+        }
+        tile.stale = false;
+        tile.dirty = now;
+        this.paintTilePart(id, node, context, old.level, tile, null);
+        tile.dirty = rest.length === 0 ? null : rest;
+      }
+    }
   }
 
   /**
@@ -7540,6 +7604,69 @@ function tilesDue(set: SurfaceTileSet, rect: ContentRect, origin: TileOrigin): b
 
 function sameRect(a: ContentRect, b: ContentRect): boolean {
   return near(a.left, b.left) && near(a.top, b.top) && near(a.right, b.right) && near(a.bottom, b.bottom);
+}
+
+/** A tile's every pixel, as a part of it. */
+const WHOLE_TILE: TileRect = { left: 0, top: 0, right: TILE, bottom: TILE };
+
+/**
+ * How far past what it is given an old level's tile still counts as
+ * showing, as a share of it each way: the page moves its camera on its
+ * own frame, ahead of the view this thread last heard of.
+ */
+const SHOWN_LEAD = 1 / 8;
+
+/**
+ * The part of an old level's tile that shows, in its device pixels: the
+ * box around what of it lies in \`reach\` (content units) and under no
+ * painted tile of a newer level, the set's own or an old one after it.
+ * Null when none of it shows. A tile's ids are handed out as it is first
+ * painted, so a newer level's are the higher, and the page draws those
+ * first.
+ */
+function shownOf(set: SurfaceTileSet, index: number, tile: SurfaceTile, reach: ContentRect): TileRect | null {
+  const level = set.outgoing[index]!.level;
+  const span = TILE / level;
+  const leadX = (reach.right - reach.left) * SHOWN_LEAD;
+  const leadY = (reach.bottom - reach.top) * SHOWN_LEAD;
+  const area = {
+    left: Math.max(tile.ix * span, reach.left - leadX),
+    top: Math.max(tile.iy * span, reach.top - leadY),
+    right: Math.min((tile.ix + 1) * span, reach.right + leadX),
+    bottom: Math.min((tile.iy + 1) * span, reach.bottom + leadY)
+  };
+  if (!(area.right > area.left && area.bottom > area.top)) {
+    return null;
+  }
+  const covers: ContentRect[] = [];
+  for (let k = index + 1; k <= set.outgoing.length; k++) {
+    const newer = k === set.outgoing.length ? set : set.outgoing[k]!;
+    const across = TILE / newer.level;
+    for (const over of newer.tiles.values()) {
+      const left = over.ix * across;
+      const top = over.iy * across;
+      if (
+        over.layerId !== null &&
+        left < area.right &&
+        left + across > area.left &&
+        top < area.bottom &&
+        top + across > area.top
+      ) {
+        covers.push({ left, top, right: left + across, bottom: top + across });
+      }
+    }
+  }
+  // A hundredth of one of its pixels: narrower than that shows nothing.
+  const box = uncovered(area, covers, 0.01 / level);
+  if (box === null) {
+    return null;
+  }
+  return {
+    left: Math.max(0, (box.left - tile.ix * span) * level),
+    top: Math.max(0, (box.top - tile.iy * span) * level),
+    right: Math.min(TILE, (box.right - tile.ix * span) * level),
+    bottom: Math.min(TILE, (box.bottom - tile.iy * span) * level)
+  };
 }
 
 /** Whether a tile of an old level still shows somewhere on a tile of the set's level. */

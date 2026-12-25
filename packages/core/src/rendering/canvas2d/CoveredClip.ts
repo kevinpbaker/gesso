@@ -44,7 +44,8 @@ import type { CanvasHost } from './CanvasSurface';
  *
  * Not done, and drawn with the hard clip as before: a box turned or
  * skewed by a transform (its corners are no longer squares of the
- * canvas), a canvas that cannot be read back (one a cross-origin image
+ * canvas), a box whose corners are `SMALL_CORNER` pixels of the canvas
+ * or less, a canvas that cannot be read back (one a cross-origin image
  * tainted), and a context that is not a real canvas's (a display list
  * kept as data, a spec's double).
  */
@@ -185,6 +186,25 @@ export function canvasLike(host: CanvasHost): CanvasHost | null {
 const tainted = new WeakSet<object>();
 
 /**
+ * The widest corner, in the canvas's own pixels, a clip keeps its hard
+ * edge at: a corner this small is one pixel, kept whole where the blend
+ * would have made it a shade lighter.
+ *
+ * A board zoomed out draws its mocks into tiles at a few hundredths of
+ * their size, where a card's 12 px corner is under a pixel. Every such
+ * clip still read four squares back and blended them: 55,880 corners in
+ * five seconds of a stepped zoom over 90 screens, 95% of them 2 px or
+ * less across. Without this, that zoom's longest frame was 129 to 142 ms
+ * where it is 81 to 116, and the render worker's time a tenth more.
+ *
+ * Not 2: there the hard clip cuts a whole pixel out of the corner, and
+ * on a box at a part of a pixel not the same one at each corner, which
+ * shows beside the blend's three faint ones. A cutoff of 2 took 3% less
+ * of the worker's time than this one.
+ */
+export const SMALL_CORNER = 1;
+
+/**
  * Takes the corners' pictures before the children draw. Null where the
  * clip cannot be drawn this way, and the caller clips by the rounded
  * path as before; otherwise the caller clips by the rectangle.
@@ -194,6 +214,9 @@ export function openCoveredClip(raw: PixelContext, m: ClipMatrix, clip: Overflow
     return null;
   }
   const r = fitBorderRadius(clip.radius, clip.width, clip.height);
+  if (Math.max(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft) * Math.max(m.a, m.d) <= SMALL_CORNER) {
+    return null;
+  }
   const left = m.a * clip.x + m.e;
   const top = m.d * clip.y + m.f;
   const right = left + m.a * clip.width;
