@@ -187,17 +187,22 @@ const tainted = new WeakSet<object>();
 
 /**
  * The widest corner, in the canvas's own pixels, a clip keeps its hard
- * edge at: a corner this small is one pixel cut or kept where it would
- * have been half covered, and two beside it a shade full.
+ * edge at: a corner this small is one pixel, kept whole where the blend
+ * would have made it a shade lighter.
  *
  * A board zoomed out draws its mocks into tiles at a few hundredths of
  * their size, where a card's 12 px corner is under a pixel. Every such
  * clip still read four squares back and blended them: 55,880 corners in
  * five seconds of a stepped zoom over 90 screens, 95% of them 2 px or
- * less across, for a fifth of the render worker's time and half of its
- * longest frame.
+ * less across. Without this, that zoom's longest frame was 129 to 142 ms
+ * where it is 81 to 116, and the render worker's time a tenth more.
+ *
+ * Not 2: there the hard clip cuts a whole pixel out of the corner, and
+ * on a box at a part of a pixel not the same one at each corner, which
+ * shows beside the blend's three faint ones. A cutoff of 2 took 3% less
+ * of the worker's time than this one.
  */
-export const SMALL_CORNER = 2;
+export const SMALL_CORNER = 1;
 
 /**
  * Takes the corners' pictures before the children draw. Null where the

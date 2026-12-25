@@ -182,10 +182,10 @@ describe('a rounded clip on a canvas that cuts curves hard', () => {
     const { on, at } = scene(false, SMALL_CORNER + 1);
     const reads = on.slice(0, at).filter(call => call.name === 'getImageData');
     expect(reads.map(call => call.args)).toEqual([
-      [2, 2, 3, 3],
-      [119, 2, 3, 3],
-      [119, 119, 3, 3],
-      [2, 119, 3, 3]
+      [2, 2, 2, 2],
+      [120, 2, 2, 2],
+      [120, 120, 2, 2],
+      [2, 120, 2, 2]
     ]);
   });
 });
@@ -211,20 +211,23 @@ describe('a rounded clip drawn small', () => {
     return count;
   }
 
-  it('is left to the hard clip where its corners come to two pixels of the canvas or less', () => {
-    // A card's 12 px corner on a board at 3%, 10% and a sixth: 0.36, 1.2 and 2 px.
+  it('is left to the hard clip where its corners come to a pixel of the canvas or less', () => {
+    // A card's 12 px corner on a board at 3% and at a sixteenth: 0.36 and 0.75 px. An 8 px one at an eighth: 1 px.
     expect(reads(0.03, 12)).toBe(0);
-    expect(reads(0.1, 12)).toBe(0);
-    expect(reads(1 / 6, 12)).toBe(0);
+    expect(reads(0.0625, 12)).toBe(0);
+    expect(reads(0.125, 8)).toBe(0);
   });
 
-  it('is blended once they are wider: the same card at a quarter and at its own size', () => {
+  it('is blended once they are wider: the same card at a tenth, a sixth, a quarter and its own size', () => {
+    // 1.2, 2, 3 and 12 px. At 2 px the hard clip cuts a whole pixel out, which shows.
+    expect(reads(0.1, 12)).toBe(4);
+    expect(reads(1 / 6, 12)).toBe(4);
     expect(reads(0.25, 12)).toBe(4);
     expect(reads(1, 12)).toBe(4);
   });
 
-  it('goes by the corner the canvas draws, so a 2 px corner at 2x is blended', () => {
-    expect(reads(1, 2)).toBe(0);
-    expect(reads(2, 2)).toBe(4);
+  it('goes by the corner the canvas draws, so a 1 px corner at 2x is blended', () => {
+    expect(reads(1, 1)).toBe(0);
+    expect(reads(2, 1)).toBe(4);
   });
 });
