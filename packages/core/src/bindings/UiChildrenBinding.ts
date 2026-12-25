@@ -1,6 +1,5 @@
 import type { Observable, Subscription } from 'rxjs';
 
-import { reportBuildFailure } from '../graph/BuildFailures';
 import { DirtyFlags } from '../graph/DirtyFlags';
 import type { NodeId } from '../graph/UiNode';
 import type { UiGraph } from '../graph/UiGraph';
@@ -93,13 +92,7 @@ export class UiChildrenBinding {
 
   /** Said in the console, and to whatever hears build failures (`onBuildFailure`): a design editor's frame says it. */
   private report(error: unknown): void {
-    const message = this.failure(error);
-    console.error(message, error);
-    const node = this.graph.getNode(this.parentId);
-    reportBuildFailure(
-      { nodeId: this.parentId, node, part: 'children', message, error },
-      this.graph.buildFailureListener
-    );
+    this.graph.buildFailed(this.parentId, 'children', this.failure(error), error);
   }
 
   /**

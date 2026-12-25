@@ -64,6 +64,7 @@ export {
   type OverlayRect
 } from './overlay/OverlayService';
 export { OverlayScope, type OverlayScopeProps } from './overlay/OverlayScope';
+export { ErrorBoundary, type ErrorBoundaryFailure, type ErrorBoundaryProps } from './ErrorBoundary';
 export { StartingInputs, type StartingInputsProps } from './StartingInputs';
 export { StartingInputsKey, type StartingInputsByName, type StartingInputsRecord } from './startingInputsKey';
 export {

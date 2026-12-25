@@ -1995,6 +1995,15 @@ interface OverlayScopeProps {
   children?: UiChild;
 }
 declare function OverlayScope(inputs: Inputs<OverlayScopeProps>, _ctx: ComponentContext): UiChild;
+interface ErrorBoundaryFailure {
+  readonly error: unknown;
+  readonly retry: () => void;
+}
+interface ErrorBoundaryProps {
+  children?: UiChild;
+  fallback: (failure: ErrorBoundaryFailure) => UiChild;
+}
+declare function ErrorBoundary(inputs: Inputs<ErrorBoundaryProps>): UiChild;
 type StartingInputsRecord = Readonly<Record<string, unknown>>;
 type StartingInputsByName = Readonly<Record<string, StartingInputsRecord | readonly (StartingInputsRecord | null)[]>>;
 declare const StartingInputsKey: UiEnvironmentKey<StartingInputsByName>;
@@ -2130,10 +2139,12 @@ declare class OverlayLayer extends Component {
   render(): UiElement;
   private renderEntries;
 }
+type InputFailed = (anchor: UiNode, component: string, input: string, error: unknown) => void;
 declare class ComponentHost<P extends Record<string, unknown> = Record<string, unknown>> {
   private readonly services;
   private readonly channels;
   private readonly anchor;
+  private readonly inputFailed;
   readonly instance: Component | undefined;
   readonly element: ComponentElement<P>;
   readonly subscriptions: Subscription;
@@ -2153,7 +2164,8 @@ declare class ComponentHost<P extends Record<string, unknown> = Record<string, u
   private readonly unmountHooks;
   private rendering;
   constructor(element: ComponentElement<P>, services?: ServiceRegistry, channels?: ChannelRegistry,
-  anchor?: UiNode | null);
+  anchor?: UiNode | null,
+  inputFailed?: InputFailed | null);
   get component(): ComponentType;
   render(): UiChild;
   mount(): void;
@@ -2179,6 +2191,7 @@ declare class ComponentHostResolver implements ComponentResolver {
   private readonly channels;
   private readonly hosts;
   private pendingMounts;
+  inputFailed: InputFailed | null;
   constructor(services?: ServiceRegistry, channels?: ChannelRegistry);
   resolve(element: ComponentLikeElement, anchorId: string, anchor?: UiNode): UiChild;
   release(anchorId: string): void;
@@ -4901,6 +4914,9 @@ export {
   EmbeddedScreenProps,
   EmbeddedScreenScope,
   Equality,
+  ErrorBoundary,
+  ErrorBoundaryFailure,
+  ErrorBoundaryProps,
   fallbackChain,
   FanCell,
   FanKey,
@@ -5634,6 +5650,9 @@ import {
   EmbeddedScreenProps,
   EmbeddedScreenScope,
   Equality,
+  ErrorBoundary,
+  ErrorBoundaryFailure,
+  ErrorBoundaryProps,
   fallbackChain,
   FanCell,
   FanKey,
@@ -5971,6 +5990,7 @@ export {
   EmbeddedScreen,
   EmbeddedScreenKey,
   embeddedScreenName,
+  ErrorBoundary,
   fallbackChain,
   FanCell,
   fanOut,
@@ -6166,6 +6186,8 @@ export {
   type EmitArgs,
   type EmitValue,
   type Equality,
+  type ErrorBoundaryFailure,
+  type ErrorBoundaryProps,
   type FanKey,
   type FanOutOptions,
   type FindSource,

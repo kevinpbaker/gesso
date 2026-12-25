@@ -123,6 +123,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Remembering state', link: '/structure/persistence' },
         { text: 'Editing together', link: '/structure/collaboration' },
         { text: 'Errors and the overlay', link: '/structure/errors-and-the-overlay' },
+        { text: 'Error boundaries', link: '/structure/error-boundaries' },
         { text: 'Desktop windows', link: '/structure/desktop-windows' },
         { text: 'The platform in a desktop window', link: '/structure/desktop-platform' },
         { text: 'Gesso on Electrobun', link: '/structure/gesso-on-electrobun' },

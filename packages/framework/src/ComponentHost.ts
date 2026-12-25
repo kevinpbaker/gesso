@@ -20,6 +20,9 @@ import { getComponentMetadata } from './metadata';
 import { withLiveInputs } from './liveInput';
 import { startingInputsFor } from './startingInputsKey';
 
+/** Told of a component's input whose stream failed, with the component's node. */
+export type InputFailed = (anchor: UiNode, component: string, input: string, error: unknown) => void;
+
 /**
  * Owns a single component instance and its lifecycle.
  *
@@ -100,7 +103,9 @@ export class ComponentHost<P extends Record<string, unknown> = Record<string, un
     private readonly services: ServiceRegistry = new ServiceRegistry(),
     private readonly channels: ChannelRegistry = new ChannelRegistry(),
     /** The slot's node, under its parent, for `ctx.environment`; null for a host made outside a tree. */
-    private readonly anchor: UiNode | null = null
+    private readonly anchor: UiNode | null = null,
+    /** Hears an input whose stream failed; without it the failure is the thread's, as an unhandled one is. */
+    private readonly inputFailed: InputFailed | null = null
   ) {
     this.element = element;
     const started = startingInputsFor(anchor, element.tag);
@@ -500,12 +505,21 @@ export class ComponentHost<P extends Record<string, unknown> = Record<string, un
     if (isObservable(provided)) {
       // Forced, the first value goes through even when the cell holds it.
       let first = force;
-      const subscription = provided.subscribe(value => {
-        if (first) {
-          first = false;
-          forceInput(cell, value);
-        } else {
-          pushInput(cell, value);
+      const subscription = provided.subscribe({
+        next: value => {
+          if (first) {
+            first = false;
+            forceInput(cell, value);
+          } else {
+            pushInput(cell, value);
+          }
+        },
+        // The input keeps its last value, as a property does whose stream failed.
+        error: error => {
+          if (this.inputFailed === null || this.anchor === null) {
+            throw error;
+          }
+          this.inputFailed(this.anchor, this.element.tag, inputName, error);
         }
       });
       this.inputSubscriptions.set(inputName, subscription);
