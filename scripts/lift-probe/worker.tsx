@@ -56,8 +56,9 @@ const sent = {
   /** When a lift's picture or landing picture last went, and the frames since. */
   pictureAt: 0,
   framesSincePicture: 0,
-  /** When the first frame went. */
-  firstFrameAt: null as number | null
+  /** When the last frame went, or the press, and the longest wait for one. */
+  frameAt: 0,
+  slowestFrame: 0
 };
 {
   const post = self.postMessage.bind(self) as (message: unknown, transfer?: Transferable[]) => void;
@@ -75,9 +76,11 @@ const sent = {
       sent.pictureAt = performance.now();
       sent.framesSincePicture = 0;
     }
+    // One a frame, after what the frame sent (`onFrame` in `main.ts`).
     if ((message as { type?: unknown } | null)?.type === 'frame') {
       sent.framesSincePicture++;
-      sent.firstFrameAt ??= performance.now();
+      sent.slowestFrame = Math.max(sent.slowestFrame, performance.now() - sent.frameAt);
+      sent.frameAt = performance.now();
     }
     post(message, transfer);
   };
@@ -101,7 +104,8 @@ function stallAfterPush(): void {
   const clicked = performance.now();
   sent.landing = false;
   sent.framesSincePicture = 0;
-  sent.firstFrameAt = null;
+  sent.frameAt = clicked;
+  sent.slowestFrame = 0;
   const wait = (): void => {
     const now = performance.now();
     // Its own frame, and two after it; or a second with no frame at all, which leaves none to wait for.
@@ -109,7 +113,7 @@ function stallAfterPush(): void {
     if (allSent || now - clicked > PUSH_MS) {
       const stall: Stall = {
         at: performance.timeOrigin + now,
-        firstFrame: sent.firstFrameAt === null ? null : sent.firstFrameAt - clicked
+        slowestFrame: Math.max(sent.slowestFrame, now - sent.frameAt)
       };
       stalls.postMessage(stall);
       holdBusy();

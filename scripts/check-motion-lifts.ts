@@ -28,7 +28,7 @@
  * busy past the push's end. For each of `PUSHES` pushes on each stage,
  * in the device's box:
  *
- *   - **moves while the worker is busy**: two screenshots 300 ms apart
+ *   - **moves while the worker is busy**: two screenshots `WATCHED_MS` apart
  *     in the middle of the push differ, so the page is playing it;
  *   - **lands where it was played**: the last frame the page played,
  *     with the worker still busy, matches the frame the worker draws
@@ -84,16 +84,18 @@ const STAGES = ['page', 'worker', 'page-kept', 'worker-kept'] as const;
 type Stage = (typeof STAGES)[number];
 /** Enough pushes for a fault that comes every few to show: Play's came every third. */
 const PUSHES = 6;
+/** How far apart the two shots of a push moving are, in ms: long enough for the slowest slide to show. */
+const WATCHED_MS = 0.15 * PUSH_MS;
 /**
  * How much of a push must be left when the worker is held busy, in ms: the
- * two shots of it moving come 150 and 450 ms after that. With less, the
- * runner's first frame took most of the push, and it is pressed again.
+ * two shots come 150 ms after that and `WATCHED_MS` later. With less, the
+ * runner's frames took most of the push, and it is pressed again.
  */
-const LEFT_TO_SEE_MS = 700;
-/** A first frame slower than this, in ms, is the runner's and not the lifts': only then is a push pressed again. */
-const SLOW_FIRST_FRAME_MS = 1000;
-/** How often a push is pressed again before what it showed is taken as it is. */
-const MAX_REPEATS = 3;
+const LEFT_TO_SEE_MS = WATCHED_MS + 450;
+/** A frame slower than this, in ms, is the runner's doing and not the lifts': only then is a push pressed again. */
+const SLOW_FRAME_MS = 500;
+/** How often a stage's pushes are pressed again, together, before what one showed is taken as it is. */
+const MAX_REPEATS = 6;
 /** Where "Push" is, in CSS pixels. */
 const PUSH_BUTTON = { x: 76, y: 38 } as const;
 /** Around the turned tag beside the device (\`TAG\` in the probe's worker), in CSS pixels: a lift under a turn. */
@@ -344,14 +346,13 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
       await sleep(20);
     }
     const busy = stall.at - clickedAt;
-    const firstFrame = stall.firstFrame ?? Infinity;
     if (busy > 400) {
       console.log(
-        `  ${stage} push ${push}: the worker was held busy ${Math.round(busy)} ms after the click, its first frame ` +
-          `${stall.firstFrame === null ? 'not sent by then' : `${Math.round(stall.firstFrame)} ms after it`}`
+        `  ${stage} push ${push}: the worker was held busy ${Math.round(busy)} ms after the click, its slowest frame ` +
+          `${Math.round(stall.slowestFrame)} ms`
       );
     }
-    if (busy > PUSH_MS - LEFT_TO_SEE_MS && firstFrame > SLOW_FIRST_FRAME_MS && repeats < MAX_REPEATS) {
+    if (busy > PUSH_MS - LEFT_TO_SEE_MS && stall.slowestFrame > SLOW_FRAME_MS && repeats < MAX_REPEATS) {
       // Too little of it left to see. Pressed again once the worker is free and has drawn where this one landed.
       repeats++;
       console.log(`  ${stage} push ${push}: over before it could be watched, pressed again`);
@@ -364,10 +365,10 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
     }
     await at(busy + 150);
     const early = await driver.shot();
-    await at(busy + 450);
+    await at(busy + 150 + WATCHED_MS);
     const later = await driver.shot();
     // Past the push's end, the worker still busy: the page's last frame of it.
-    await at(Math.max(PUSH_MS, busy + 450) + 250);
+    await at(Math.max(PUSH_MS, busy + 150 + WATCHED_MS) + 250);
     const { pixels: played, at: playedAt } = await settled(driver, box, started, busy + STALL_MS - 100);
     if (playedAt === null) {
       failures.push(
@@ -408,7 +409,7 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
       );
       if (liftMoved.share < MIN_MOVED) {
         failures.push(
-          `${stage} stage, push ${push}: only ${(100 * liftMoved.share).toFixed(1)}% of ${lift.name} changed in 300 ms ` +
+          `${stage} stage, push ${push}: only ${(100 * liftMoved.share).toFixed(1)}% of ${lift.name} changed in ${WATCHED_MS} ms ` +
             `with the worker busy (at least ${100 * MIN_MOVED}%): the worker drew it rather than lift it to the page`
         );
       }
@@ -427,7 +428,7 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
     }
     if (moved.share < MIN_MOVED) {
       failures.push(
-        `${stage} stage, push ${push}: only ${(100 * moved.share).toFixed(1)}% of the device changed in 300 ms with the worker busy ` +
+        `${stage} stage, push ${push}: only ${(100 * moved.share).toFixed(1)}% of the device changed in ${WATCHED_MS} ms with the worker busy ` +
           `(at least ${100 * MIN_MOVED}%): the worker drew the screens rather than lift them to the page`
       );
     }

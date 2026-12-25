@@ -20,6 +20,6 @@ export const STALL_CHANNEL = 'lift-probe';
 export interface Stall {
   /** When it starts, in ms since the epoch. */
   readonly at: number;
-  /** How long after the click the worker's first frame was sent, in ms; null when none was before the stall. */
-  readonly firstFrame: number | null;
+  /** The longest the worker took to send a frame since the click, in ms. */
+  readonly slowestFrame: number;
 }
