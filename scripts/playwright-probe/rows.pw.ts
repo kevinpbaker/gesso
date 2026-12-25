@@ -224,7 +224,7 @@ test('ends a fast scroll on rows, after few requests', async ({ page }) => {
   for (let turn = 0; turn < 40; turn++) {
     await page.mouse.wheel(0, 20_000);
   }
-  await lookForRows(page, 'after a fast scroll');
+  await still(page);
   const pieces = await settled(page);
   expect(pieces[0]).toBeGreaterThan(1000);
   expect(consecutive(pieces)).toBe(true);
