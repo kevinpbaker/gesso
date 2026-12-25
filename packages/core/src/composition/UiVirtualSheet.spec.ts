@@ -172,6 +172,31 @@ describe('UiVirtualSheet', () => {
     expect(sheet.range$.value).toEqual({ firstRow: 0, lastRow: -1, firstColumn: 0, lastColumn: -1 });
   });
 
+  it('lets its rows go when the last of them does', () => {
+    const sheet = sheetOf({ rowCount: 50 });
+    expect(rows(sheet).length).toBeGreaterThan(0);
+    sheet.setRowCount(0);
+    expect(sheet.children$.value).toEqual([]);
+    expect(sheet.range$.value.lastRow).toBe(-1);
+    sheet.setRowCount(3);
+    expect(rows(sheet)).toEqual([0, 1, 2]);
+  });
+
+  it('keeps its header while it has no rows', () => {
+    const sheet = new UiVirtualSheet(
+      { rowCount: 50, columnCount: 4, rowHeight: ROW, columnWidth: COLUMN, headerHeight: 22 },
+      renderRow,
+      (first, last) => renderRow(-1, first, last)
+    );
+    sheet.setRowCount(0);
+    expect(sheet.children$.value.map(child => child.props.key)).toEqual(['sheet:header']);
+    expect(sheet.children$.value[0].props.width).toBe(400);
+  });
+
+  it('draws its frozen rows when there are fewer rows than it freezes', () => {
+    expect(rows(sheetOf({ rowCount: 1, frozenRows: 2 }))).toEqual([0]);
+  });
+
   it('refuses a row that is not a Row, rather than laying its cells out wrongly', () => {
     expect(
       () =>
