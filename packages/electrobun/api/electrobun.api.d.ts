@@ -227,6 +227,7 @@ interface DesktopTrayOptions {
     width?: number;
     height?: number;
   }) => ElectrobunTray;
+  readonly ffi: BunFfi;
   readonly title: string;
   readonly image?: string;
   readonly icon?: string;

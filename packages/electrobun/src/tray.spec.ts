@@ -2,7 +2,33 @@
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { BunFfi } from './awake';
 import { desktopTray, type DesktopTrayOptions, type ElectrobunTrayItem, type TrayMenuItem } from './tray';
+
+/** A Windows with these menus in it, by handle. A null label is a divider. */
+function windows(menus: Record<number, { labels: (string | null)[]; style: number }>): BunFfi {
+  const at = (handle: unknown) => menus[Number(handle)];
+  const view = (bytes: unknown) => new DataView((bytes as Uint8Array).buffer);
+  const symbols = {
+    IsMenu: (menu: unknown) => (at(menu) ? 1 : 0),
+    GetMenuItemCount: (menu: unknown) => at(menu)!.labels.length,
+    GetMenuStringW: (menu: unknown, item: unknown, text: unknown) => {
+      const label = at(menu)!.labels[item as number] ?? '';
+      [...label].forEach((letter, i) => ((text as Uint16Array)[i] = letter.charCodeAt(0)));
+      return label.length;
+    },
+    GetMenuInfo: (menu: unknown, info: unknown) => {
+      view(info).setUint32(8, at(menu)!.style, true);
+      return 1;
+    },
+    SetMenuInfo: (menu: unknown, info: unknown) => {
+      at(menu)!.style = view(info).getUint32(8, true);
+      return 1;
+    }
+  };
+  return { dlopen: () => ({ symbols }), FFIType: {} };
+}
+const noMenus = windows({});
 
 function stand(options: Partial<DesktopTrayOptions> = {}, visible = true) {
   const made: object[] = [];
@@ -21,6 +47,7 @@ function stand(options: Partial<DesktopTrayOptions> = {}, visible = true) {
   }
   const tray = desktopTray({
     Tray,
+    ffi: options.ffi ?? noMenus,
     title: 'Juniper Stock',
     image: 'views://assets/tray.png',
     icon: 'views://assets/tray.ico',
@@ -84,6 +111,24 @@ describe('desktopTray', () => {
         submenu: [{ type: 'normal', label: 'Off', action: 'off', enabled: false }]
       }
     ]);
+  });
+
+  it('has Windows answer with the item that was chosen, in its own menu only', () => {
+    const byPosition = 0x0800_0000;
+    const menus = {
+      7: { labels: ['Open', null, 'Quit'], style: byPosition },
+      8: { labels: ['Open', null, 'Exit'], style: byPosition },
+      9: { labels: ['Open'], style: byPosition }
+    };
+    const menu: TrayMenuItem[] = [
+      { label: 'Open', action: 'open' },
+      { type: 'divider' },
+      { label: 'Quit', action: 'quit' }
+    ];
+    stand({ platform: 'win32', menu, ffi: windows(menus) });
+    expect(Object.values(menus).map(({ style }) => style)).toEqual([0, byPosition, byPosition]);
+    // Nothing of it is there to open anywhere else.
+    stand({ platform: 'linux', menu, ffi: { dlopen: () => expect.unreachable(), FFIType: {} } });
   });
 
   it('is shown where the system gave it a place, until it is removed', () => {

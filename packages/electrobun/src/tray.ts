@@ -2,10 +2,12 @@
  * An icon in the menu bar (macOS), the notification area (Windows) or
  * the panel (Linux), with a menu that follows the application's state.
  *
+ *   import * as ffi from 'bun:ffi';
  *   import { Tray } from 'electrobun/main';
  *
  *   const tray = desktopTray({
  *     Tray,
+ *     ffi,
  *     title: 'Juniper Stock',
  *     image: 'views://assets/tray.png',
  *     icon: 'views://assets/tray.ico',
@@ -34,7 +36,9 @@
  */
 import { isObservable, of, type Observable } from 'rxjs';
 
+import type { BunFfi } from './awake';
 import { defaultRun } from './systemAppearance';
+import { makeTrayMenuAnswer } from './trayMenuWindows';
 
 /** One item of a tray's menu. */
 export type TrayMenuItem =
@@ -78,6 +82,11 @@ export interface DesktopTrayOptions {
     width?: number;
     height?: number;
   }) => ElectrobunTray;
+  /**
+   * The `bun:ffi` module. On Windows, Electrobun 2.0.8 does not hear what
+   * is chosen from a tray's menu, and with it this puts that right.
+   */
+  readonly ffi: BunFfi;
   /**
    * The application's name. Windows shows it over the icon and Linux
    * gives it to assistive technology. macOS would write it in the menu
@@ -153,6 +162,12 @@ export function desktopTray(options: DesktopTrayOptions): DesktopTray {
     if (now !== set) {
       set = now;
       tray.setMenu(next);
+      if (platform === 'win32') {
+        makeTrayMenuAnswer(
+          next.map(item => (item.type === 'divider' ? null : item.label)),
+          options.ffi
+        );
+      }
     }
   });
 

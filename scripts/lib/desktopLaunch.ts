@@ -353,6 +353,7 @@ const refused = globalShortcuts({ GlobalShortcut }).set('add', '${SHORTCUT}', ()
 if (refused !== null) console.error('The shortcut was refused:', refused);
 const tray = desktopTray({
   Tray,
+  ffi,
   title: 'Gesso check',
   menu: count.pipe(mapCount(now => [${TRAY.map(label => `{ label: '${label}', action: '${label}' }`).join(', ')}, { label: 'The count is ' + now }])),
   onAction: action => {
@@ -635,6 +636,7 @@ async function startTrayHost(): Promise<TrayHost> {
           [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wide, IntPtr low);
           [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
           [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint item, out Rect rect);
+          [DllImport("user32.dll")] public static extern bool GetMenuInfo(IntPtr menu, int[] info);
           [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
           [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
         }
@@ -654,6 +656,8 @@ async function startTrayHost(): Promise<TrayHost> {
       $rect = New-Object Tray+Rect
       $items = [Tray]::SendMessageW($menu, 0x1E1, $none, $none)
       if (-not [Tray]::GetMenuItemRect($none, $items, ${TRAY.indexOf(label)}, [ref]$rect)) { "the menu $items does not say where its item is"; exit }
+      $info = [int[]](40, 0x10, 0, 0, 0, 0, 0, 0, 0, 0)
+      [void][Tray]::GetMenuInfo($items, $info)
       $x = [int](($rect.Left + $rect.Right) / 2)
       $y = [int](($rect.Top + $rect.Bottom) / 2)
       [void][Tray]::SetCursorPos($x, $y)
@@ -663,7 +667,7 @@ async function startTrayHost(): Promise<TrayHost> {
       [Tray]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
       Start-Sleep -Milliseconds 300
       $open = [Tray]::IsWindowVisible($menu)
-      "clicked at $x, $y; the menu is still open: $open"`
+      "clicked at $x, $y; the menu is still open: $open; its style is $($info[2])"`
         ]),
       stop: () => {}
     };

@@ -100,11 +100,13 @@ Your own menus go in its second argument, between Edit and Window. On Windows an
 `desktopTray` puts an icon in the macOS menu bar, the Windows notification area or a Linux panel, with a menu that can be an observable, so it follows your state. It is made in the main process and works with no window open:
 
 ```ts
+import * as ffi from 'bun:ffi';
 import { Tray } from 'electrobun/main';
 import { desktopTray } from 'gesso-electrobun/desktop';
 
 const tray = desktopTray({
   Tray,
+  ffi,
   title: 'Juniper Stock',
   image: 'views://assets/tray.png',
   icon: 'views://assets/tray.ico', // for Windows, which loads only an .ico
@@ -124,7 +126,7 @@ const tray = desktopTray({
 });
 ```
 
-`app.show()` brings the window used last to the front, or opens one when there is none. Return a `show` from `open` for it: `() => { if (window.isMinimized()) window.unminimize(); window.show(); }`. Any click on the icon opens the menu, on every system, so what a click would have done is the first item. On macOS the image is drawn in the menu bar's own colour, from its alpha alone; pass `template: false` for one whose colours matter.
+`app.show()` brings the window used last to the front, or opens one when there is none. Return a `show` from `open` for it: `() => { if (window.isMinimized()) window.unminimize(); window.show(); }`. Any click on the icon opens the menu, on every system, so what a click would have done is the first item. On macOS the image is drawn in the menu bar's own colour, from its alpha alone; pass `template: false` for one whose colours matter. `ffi` is for Windows, where the menu of Electrobun 2.0.8's own `Tray` opens and nothing chosen from it is heard ([electrobun#649](https://github.com/blackboardsh/electrobun/issues/649)); `desktopTray` puts that right.
 
 **To go on with no window open**, set `runtime: { exitOnLastWindowClosed: false }` in `electrobun.config.ts`, or Electrobun quits by itself, and ask whether the person can see the icon before relying on it:
 
