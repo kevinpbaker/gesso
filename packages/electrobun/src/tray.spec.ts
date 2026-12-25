@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BunFfi } from './awake';
 import { desktopTray, type DesktopTrayOptions, type ElectrobunTrayItem, type TrayMenuItem } from './tray';
 
-/** A Windows with these menus in it, by handle. A null label is a divider. */
+/** A Windows with these menus in it, by the low half of their handles, which it takes only with FFFF over it. A null label is a divider. */
 function windows(menus: Record<number, { labels: (string | null)[]; style: number }>): BunFfi {
-  const at = (handle: unknown) => menus[Number(handle)];
+  const at = (handle: unknown) => menus[Number(handle) - 0xffff_0000];
   const view = (bytes: unknown) => new DataView((bytes as Uint8Array).buffer);
   const symbols = {
     IsMenu: (menu: unknown) => (at(menu) ? 1 : 0),

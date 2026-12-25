@@ -8,7 +8,9 @@ const MF_BYPOSITION = 0x400;
 /** `MENUINFO`, as 64-bit Windows lays it out. */
 const MENUINFO_BYTES = 40;
 /** Windows has no more menus than this at once, in all applications together. */
-const HANDLES = 0xffff;
+const HANDLES = 0xfffe;
+/** Put over the low half of a handle, it stands for whatever the high half is. */
+const ANY = 0xffff_0000;
 
 /**
  * Lets a menu just given to Electrobun's `Tray` be chosen from on Windows.
@@ -20,10 +22,10 @@ const HANDLES = 0xffff;
  * One that is made without it, by a later Electrobun, is left alone.
  *
  * Electrobun does not say which menu it made. It is found by the labels
- * in it, among all there are: Windows takes the low half of a handle for
- * the whole, and there are only so many of those. That is a few
- * milliseconds for each menu set. Nothing Windows is given here is kept
- * by it after the call.
+ * in it, among all there are: only the low half of a handle has to be
+ * right, and there are only so many of those. That is a few milliseconds
+ * for each menu set. Nothing Windows is given here is kept by it after
+ * the call.
  *
  * @returns whether there was such a menu.
  */
@@ -55,7 +57,7 @@ export function makeTrayMenuAnswer(labels: readonly (string | null)[], ffi: BunF
 
   let found = false;
   for (let index = 1; index <= HANDLES; index++) {
-    const handle = BigInt(index);
+    const handle = BigInt(ANY + index);
     if (user32.IsMenu!(handle) && isIt(handle)) {
       fields.setUint32(4, MIM_STYLE | MIM_APPLYTOSUBMENUS, true);
       fields.setUint32(8, 0, true);
