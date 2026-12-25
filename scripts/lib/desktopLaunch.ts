@@ -494,7 +494,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
   const port = (server.address() as AddressInfo).port;
   let launch: ChildProcess | undefined;
   let output = '';
-  // By its real name: a Mac's temporary folder is reached through a link, which its save panel follows.
+  // By its real name, and compared by it: a Mac's temporary folder is reached through a link.
   const saves = realpathSync.native(mkdtempSync(join(tmpdir(), 'gesso-saves-')));
   const findings: string[] = [];
 
@@ -747,10 +747,11 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     ).catch(error => {
       throw new Error(`${(error as Error).message} The last press of Save said: ${pressed || 'nothing'}`);
     });
-    if (saved.outcome !== 'ok' || saved.path !== target) {
+    const at = saved.path !== null && existsSync(saved.path) ? realpathSync.native(saved.path) : null;
+    if (saved.outcome !== 'ok' || at !== target) {
       throw new Error(`Saving ${target} answered ${JSON.stringify(saved)}.`);
     }
-    if (!existsSync(target) || readFileSync(target, 'utf8') !== save.text) {
+    if (readFileSync(at, 'utf8') !== save.text) {
       throw new Error(`${target} does not hold what the page saved.`);
     }
     findings.push("a page saves a file through the system's save dialog");

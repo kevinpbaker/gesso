@@ -104,6 +104,7 @@ File pickers, the clipboard, notifications, menus and deep links have one API, `
 createApp({ appLogicWorker: bridge.endpoint, native: bridge.native /* … */ });
 
 // the main process
+import * as ffi from 'bun:ffi';
 import Electrobun, { ApplicationMenu, ContextMenu, Utils } from 'electrobun/main';
 import { createDesktopApp, electrobunNative } from 'gesso-electrobun/desktop';
 
@@ -113,7 +114,9 @@ createDesktopApp({
     ApplicationMenu,
     ContextMenu,
     events: Electrobun.events,
-    readFile: path => Bun.file(path).bytes()
+    readFile: path => Bun.file(path).bytes(),
+    writeFile: (path, bytes) => Bun.write(path, bytes),
+    ffi
   })
   /* … */
 });
@@ -137,10 +140,32 @@ Where the two cannot do the same thing, `native.capabilities` says so rather tha
 
 A menu click goes to the window in front, which is the one last focused when `open` returns `onFocused`, and otherwise the newest until you call `app.setFrontWindow(handle)`. A deep link goes there too; one that arrives before any window is listening is kept for the first that is, unless `onDeepLink` takes it. On the web a deep link is the `gesso-link` query parameter the page was opened with, which is what a `navigator.registerProtocolHandler('web+myapp', '/?gesso-link=%s')` produces.
 
+### Saving a file
+
+`saveFile` asks where, writes there, and resolves with what came of it:
+
+```ts
+const saved = await native.saveFile({
+  name: 'orders.csv',
+  contents: csv, // a string, or bytes
+  accept: [{ description: 'CSV files', extensions: ['.csv'] }]
+});
+if (saved.outcome === 'failed') toast(`Not saved: ${saved.error}`);
+```
+
+Read `outcome` rather than testing for a file. `cancelled` is the person deciding against it, and `failed` is a full disk or a folder they may not write to, which they need to hear about. `saved.files[0]` is the file as saved, with its `path` on a desktop.
+
+**The dialog is the system's own**, and asks before it replaces a file. Electrobun has none, so gesso shows `NSSavePanel` on macOS, `GetSaveFileNameW` on Windows, and the desktop portal's on Linux, with `zenity` or `kdialog` where there is no portal. The first two need `ffi`. The main process goes on serving its windows while a dialog is open.
+
+- **In a browser** it is the save picker, or a download where the browser has none; `capabilities.saveDialog` says which. Call it from the click handler, before anything slow.
+- **For a file the main process holds**, leave out `contents`: a desktop only asks, and `path` is where your own code writes. A save that starts in the main process calls `showSaveDialog(options, ffi)`, which resolves with the path or null.
+- **For Save after the first Save As**, send the path to a [channel](/structure/channels-and-the-barrier) command and write it there. `saveFile` always asks, so a page cannot write to a path nobody chose.
+- **On macOS and Windows** a name typed without an extension gets the first one in `accept`. Linux leaves the name as typed.
+
 ## Limits
 
 - **A window opened at a route has not been opened natively.** The frame, the default `openWindow({ route })` and the fragment are specced; that `views://` keeps the fragment in a real webview is reasoned, not run.
-- **Native services have run in no webview yet.** They are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
+- **Of the native services, only `saveFile` has run in a webview.** `pnpm check:desktop` saves a file through the real dialog on macOS, Windows and Linux (through the portal; `zenity` was tried by hand and `kdialog` was not). The rest are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
 - **On Windows only the scaffold has run, on a CI runner**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.
 
 ## Next
