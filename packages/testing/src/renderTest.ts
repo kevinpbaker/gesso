@@ -10,7 +10,7 @@ import {
   type UiSemanticsMap,
   type UiSemanticsRecord
 } from 'gesso-core';
-import { FakeCanvasHost, RecordingCanvasContext, type RecordedCall } from 'gesso-core/testing';
+import { FakeCanvasHost, RecordingCanvasContext, svgDrawingSettled, type RecordedCall } from 'gesso-core/testing';
 import { GessoRuntime, type FrameMetrics, type FrameworkChild, type GessoRuntimeOptions } from 'gesso-framework';
 
 import { createFireEvent, type FireEvent } from './fireEvent';
@@ -204,6 +204,8 @@ export function renderTest(root: FrameworkChild, options: RenderTestOptions = {}
       // A macrotask, so a resolved fetch/decode chain gets to run too,
       // not just the microtasks a queued promise leaves behind.
       await new Promise(resolve => setTimeout(resolve, 0));
+      // The first SVG file also loads the code that draws one, which is as long as the module loader takes.
+      await svgDrawingSettled();
       if (!clock.isPending) {
         // Quiet for one turn is not quiet: a channel command and the
         // patch it sends back each cross a message port, a turn apiece.

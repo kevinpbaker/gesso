@@ -217,11 +217,13 @@ class SvgWriter {
     if (inner === '') {
       return '';
     }
+    // What is in a group blends with the rest of the group. Only a fade, a mask or a filter says so by itself.
+    const alone = item.items.some(({ blend }) => blend !== 'normal') ? ['isolation:isolate'] : [];
     const attributes = [
       isIdentity(item.matrix) ? '' : ` transform="${matrix(item.matrix)}"`,
       item.alpha === 1 ? '' : ` opacity="${num(item.alpha)}"`,
       item.mask === null ? '' : ` mask="url(#${this.mask(item.mask)})"`,
-      styleOf(item)
+      styleOf(item, alone)
     ].join('');
     return attributes === '' ? inner : `<g${attributes}>${inner}</g>`;
   }

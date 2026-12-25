@@ -8,7 +8,7 @@ import { parseFont, splitFamilies } from './cssFont';
 import { recordScene } from './recordScene';
 import { writeSvg } from './svgWriter';
 import { VectorCanvas, VectorContext } from './VectorContext';
-import type { VectorScene } from './VectorScene';
+import type { VectorGroupItem, VectorScene } from './VectorScene';
 
 /**
  * What a drawing is written as. The pictures themselves are compared with
@@ -113,6 +113,17 @@ describe('writeSvg', () => {
     expect(svg).toMatch(/<g transform="translate\(20 20\)" opacity="0.5"><rect[^>]*\/><rect[^>]*\/><\/g>/);
   });
 
+  it('cuts what was drawn on a layer to its edge, before any blur of it', () => {
+    const svg = svgOf(ctx => {
+      const layer = new VectorCanvas(20, 20, 1, null);
+      layer.context.fillRect(10, 10, 40, 5);
+      ctx.filter = 'blur(2px)';
+      ctx.drawImage(layer.host as unknown as ImageBitmap, 30, 30, 20, 20);
+    });
+    expect(svg).toContain('<clipPath id="g1"><rect x="0" y="0" width="20" height="20"/></clipPath>');
+    expect(svg).toMatch(/<g filter="[^"]*"><g transform="translate\(30 30\)"><g clip-path="url\(#g1\)"><rect/);
+  });
+
   it('places a right-to-left run by its middle, which no program reads two ways', () => {
     const svg = svgOf(ctx => {
       ctx.direction = 'rtl';
@@ -213,15 +224,20 @@ describe('recordScene', () => {
     h.layout(root, Constraints.tight(200, 200));
 
     const scene = recordScene(root, h.engine, h.measurer, { gauge: null });
-    const [masked, line] = scene.items;
+    const [picture] = scene.items as VectorGroupItem[];
+    // Inside a clip at the painter's edge, which the line's pointed ends could reach past.
+    const [masked, line] = (picture!.items[0] as VectorGroupItem).items;
     expect(masked).toMatchObject({
       kind: 'group',
       items: [{ kind: 'group', mask: { mode: 'luminance', width: 40, height: 40 } }]
     });
     expect(line).toMatchObject({ kind: 'path', blend: 'multiply', stroke: { width: 3 } });
+    // It blends with the painter's own drawing, as on the screen, and not with the page under it.
+    expect(picture).toMatchObject({ kind: 'group', blend: 'normal' });
     const svg = writeSvg(scene);
     expect(svg).toContain('<mask ');
     expect(svg).toContain('mix-blend-mode:multiply');
+    expect(svg).toContain('isolation:isolate');
   });
 });
 

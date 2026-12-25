@@ -698,23 +698,36 @@ export function drawPictureOnce(
 ): void {
   const m = ctx.getTransform?.();
   const key = keyFor(node, rec, m === undefined ? deviceScale : pictureScale(m, deviceScale));
-  if (key !== null) {
-    replayInBox(
-      node,
-      recordPainter(key.paint, key.path, key.clipPath, key.blur, key.box),
-      rec,
-      ctx,
-      deviceScale,
-      createCanvas
-    );
+  if (key === null) {
+    return;
   }
+  const recording = recordPainter(key.paint, key.path, key.clipPath, key.blur, key.box);
+  // On the screen the picture is a bitmap laid down as one: what is in it fades together, and blends with the rest of
+  // it and not with what is under the node. Drawn part by part it would do neither, so then it gets a canvas too.
+  const canvas =
+    ctx.globalAlpha !== 1 || recording.ops.some(op => op.op === 'blend')
+      ? createCanvas(Math.ceil(rec.width * deviceScale), Math.ceil(rec.height * deviceScale))
+      : null;
+  const own = canvas?.context() ?? null;
+  if (canvas === null || own === null) {
+    replayInBox(node, recording, rec, ctx, deviceScale, createCanvas);
+    return;
+  }
+  own.scale(deviceScale, deviceScale);
+  replayInBox(node, recording, { x: 0, y: 0, width: rec.width, height: rec.height }, own, deviceScale, createCanvas);
+  const picture = canvas.take();
+  const at =
+    m === undefined || !snapsUnder(m.a, m.b, m.c, m.d, deviceScale)
+      ? rec
+      : snapBox(rec, m.a, m.e, m.f, { x: 0, y: 0, width: 0, height: 0 });
+  ctx.drawImage(picture, at.x, at.y, picture.width / deviceScale, picture.height / deviceScale);
 }
 
 /** A recording drawn straight onto a context, clipped to the box its bitmap would fill. */
 function replayInBox(
   node: UiNode,
   recording: PaintRecording,
-  rec: LayoutRecord,
+  rec: Pick<LayoutRecord, 'x' | 'y' | 'width' | 'height'>,
   ctx: PaintContext2D,
   deviceScale: number,
   createCanvas: PaintCanvasFactory

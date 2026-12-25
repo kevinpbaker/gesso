@@ -603,7 +603,7 @@ export class VectorContext implements Canvas2DContext, PaintContext2D {
       if (picture.items.length > 0) {
         this.items.push({
           kind: 'group',
-          items: picture.items,
+          items: cutToEdge(picture.items, { left: 0, top: 0, right: picture.width / k, bottom: picture.height / k }),
           matrix,
           grayscale: grayscaleOf(state.filter),
           mask: null,
@@ -862,6 +862,31 @@ export class VectorPicture {
   }
 
   close(): void {}
+}
+
+/** A canvas's items as another canvas is given them: a clip at its edge says so while it is a canvas, and is said here. */
+function cutToEdge(items: readonly VectorItem[], edge: VectorBounds): readonly VectorItem[] {
+  const over = items.some(({ bounds, clip, blur }) => {
+    const seen = grown(bounds, blur * 3);
+    return !covers(edge, clip === null ? seen : intersect(seen, clip.bounds));
+  });
+  if (!over) {
+    return items;
+  }
+  return [
+    {
+      kind: 'group',
+      items,
+      matrix: [1, 0, 0, 1, 0, 0],
+      grayscale: 0,
+      mask: null,
+      clip: { parent: null, path: rectPath(edge), rule: 'nonzero', bounds: edge, rect: true },
+      alpha: 1,
+      blend: 'normal',
+      blur: 0,
+      bounds: edge
+    }
+  ];
 }
 
 const NOTHING: VectorBounds = { left: 0, top: 0, right: 0, bottom: 0 };

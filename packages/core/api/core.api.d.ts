@@ -11119,6 +11119,7 @@ declare class FakeVideoDecoder {
   reset(): void;
   close(): void;
 }
+declare function svgDrawingSettled(): Promise<void>;
 export {
   box,
   buildFragmentedMp4,
@@ -11136,6 +11137,7 @@ export {
   RecordingCanvasContext,
   RenderHarness,
   savedDepth,
+  svgDrawingSettled,
   type AudioTrackSpec,
   type DecodedChunk,
   type FragmentedSpec,

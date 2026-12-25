@@ -1,6 +1,10 @@
 import {
   Box,
   Column,
+  createElement,
+  DefaultImageResolver,
+  DefaultSvgResolver,
+  imageSource,
   linearGradient,
   Paint,
   percent,
@@ -8,6 +12,7 @@ import {
   Row,
   Text,
   transform,
+  UiNodeType,
   type PaintBox,
   type PaintSurface,
   type UiChild
@@ -54,6 +59,18 @@ function photo(): Promise<ImageBitmap> {
   }
   return createImageBitmap(canvas as unknown as Blob);
 }
+
+/** An SVG file the drawing shows, which is drawn as its shapes: with a gradient, a clip and a fade of its own. */
+const LEAF = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <defs>
+    <linearGradient id="g" x2="0" y2="1"><stop stop-color="#8fc98f"/><stop offset="1" stop-color="#2a5a3a"/></linearGradient>
+    <clipPath id="c"><circle cx="20" cy="20" r="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)"><rect width="40" height="40" fill="url(#g)"/><path d="M0 40Q5 5 40 0L40 12Q15 20 10 40Z" fill="#fff" opacity="0.6"/></g>
+</svg>`)}`;
+
+const leaf = () =>
+  imageSource({ resolver: new DefaultImageResolver(), vectors: new DefaultSvgResolver(), source: LEAF });
 
 const scene = (name: string, root: () => UiChild): Scene => ({ name, width: WIDTH, height: HEIGHT, root });
 
@@ -179,6 +196,12 @@ export async function scenes(): Promise<Scene[]> {
         })
       )
     ),
+    scene('an SVG file', () =>
+      shelf(
+        ...[96, 48].map(size => createElement(UiNodeType.Paint, { width: size, height: size, modifiers: [leaf()] })),
+        createElement(UiNodeType.Paint, { width: 60, height: 60, opacity: 0.5, modifiers: [leaf()] })
+      )
+    ),
     scene('painted lines', () =>
       shelf(
         paint(120, 100, surface => {
@@ -243,8 +266,10 @@ export async function scenes(): Promise<Scene[]> {
         })
       )
     ),
+    // Over a colour: a painter's blending is with its own drawing, and leaves what is under the node alone.
     scene('blending', () =>
-      shelf(
+      Row(
+        { flex: 1, padding: 24, gap: 24, x: 'center', y: 'middle', backgroundColor: '#cfe3d4' },
         ...(['multiply', 'screen', 'difference', 'luminosity'] as const).map(mode =>
           paint(56, 90, surface => {
             surface.fillColor('#e8a33d');

@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Box, Column, Text } from 'gesso-core';
+import {
+  Box,
+  Column,
+  createElement,
+  DefaultImageResolver,
+  DefaultSvgResolver,
+  imageSource,
+  Text,
+  UiNodeType
+} from 'gesso-core';
 import type { VectorScene, VectorTextItem } from 'gesso-core/export';
 import { coversAny, fontsFor } from './exportFonts';
 import { exportSvg } from './exportSvg';
@@ -38,6 +47,23 @@ describe('exportSvg', () => {
     });
     expect(drawn.height).toBe(50);
     expect(drawn.clipped).toBe(true);
+  });
+
+  it('waits for an SVG picture, and draws its shapes as shapes', async () => {
+    const leaf =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 10Q0 0 10 0Z" fill="#2a7a3a"/></svg>';
+    const source = `data:image/svg+xml,${encodeURIComponent(leaf)}`;
+    const drawn = await exportSvg(
+      createElement(UiNodeType.Paint, {
+        width: 40,
+        height: 40,
+        modifiers: [imageSource({ resolver: new DefaultImageResolver(), vectors: new DefaultSvgResolver(), source })]
+      }),
+      { width: 40 }
+    );
+    expect([...drawn.failed, ...drawn.unloaded]).toEqual([]);
+    expect(drawn.svg).toMatch(/<path d="M0 40C[^"]*" fill="#2a7a3a"/);
+    expect(drawn.svg).not.toContain('<image');
   });
 });
 

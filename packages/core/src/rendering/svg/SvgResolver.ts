@@ -1,5 +1,6 @@
 import { hostOf, isInPlaceSource, sharedFetchQueue, type FetchQueue } from '../FetchQueue';
-import { parseSvg, type SvgDocument } from './SvgDocument';
+import { loadSvgDrawing } from './loadSvgDrawing';
+import type { SvgDocument } from './SvgDocument';
 
 /**
  * Turns an SVG source into a read document, as `ImageResolver` turns a
@@ -73,11 +74,14 @@ export class DefaultSvgResolver implements SvgResolver {
       this.entries.set(source, existing);
       return existing;
     }
+    // Asked for beside the file rather than after it; a failure is met below, where the file is read.
+    loadSvgDrawing().catch(() => {});
     const text = isInPlaceSource(source)
       ? this.fetchText(source)
       : this.queue.add(signal => this.fetchText(source, signal), { label: source, host: hostOf(source) }).promise;
     const entry = text
-      .then(text => {
+      .then(async text => {
+        const { parseSvg } = await loadSvgDrawing();
         const document = parseSvg(text);
         if (this.entries.get(source) === entry) {
           this.settled.set(source, document);
