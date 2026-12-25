@@ -3569,7 +3569,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const camera = this.surfaceContents.get(id)!.camera!;
     let kept = this.surfaceLiveInk.get(id);
     const touched =
-      kept === undefined || kept.roots !== roots || this.tilesStale ? 'all' : touchedLive(content, context);
+      kept === undefined || kept.roots !== roots || this.tilesStale ? 'all' : touchedLive(content, context, roots);
     if (touched === 'all') {
       kept = { roots, byRoot: new Map(), all: null };
       for (const root of roots) {
@@ -3664,7 +3664,7 @@ export class Canvas2DRenderer implements UiRenderer {
       kept.originY !== camera.originY ||
       this.tilesStale
         ? 'all'
-        : touchedLive(content, context);
+        : touchedLive(content, context, roots);
     if (touched === 'all') {
       kept = {
         roots,
@@ -3774,7 +3774,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const all =
       kept === undefined || kept.originX !== camera.originX || kept.originY !== camera.originY || this.tilesStale;
     // Only what moves a box: a repaint does not, and a board's mocks repaint on most frames.
-    const touched = all ? 'all' : touchedLive(content, context, 'surfaceHover', HOVER_CHANGES);
+    const touched = all ? 'all' : touchedLive(content, context, roots, 'surfaceHover', HOVER_CHANGES);
     const old = kept?.ids ?? new Map<UiNode, number>();
     const ids = new Map<UiNode, number>();
     // Those never sent and those a frame left go first, so a frame that resends all cannot starve them.
@@ -7891,6 +7891,8 @@ function liveRootsIn(ink: readonly LiveInk[], area: ContentRect): UiNode[] {
 function touchedLive(
   content: UiNode,
   context: RenderContext,
+  /** Every such subtree of the content. */
+  roots: readonly UiNode[],
   marker: RootMarker = 'surfaceLive',
   /** The changes that count; all but semantics by default. */
   mask: number = ~DirtyFlags.Semantics
@@ -7901,10 +7903,21 @@ function touchedLive(
     return 'all';
   }
   const touched = new Set<UiNode>();
+  let above = false;
   for (const [node, from] of moved.nodes) {
     const root = liveRootOf(node, content, from.parent, marker);
     if (root !== null) {
       touched.add(root);
+    } else if (node !== content && node.firstChild !== null) {
+      above = true;
+    }
+  }
+  // A subtree the layout moved whole is one move, its top's: the roots under it moved with it.
+  if (above) {
+    for (const root of roots) {
+      if (!touched.has(root) && movedAbove(root, content, moved.nodes)) {
+        touched.add(root);
+      }
     }
   }
   for (const [node, flags] of changes.frame.entries()) {
@@ -7926,6 +7939,16 @@ function touchedLive(
     }
   }
   return touched;
+}
+
+/** Whether a box a node is in, short of the content, is one of those moved. */
+function movedAbove(node: UiNode, content: UiNode, moved: ReadonlyMap<UiNode, unknown>): boolean {
+  for (let at = node.parent; at !== null && at !== content; at = at.parent) {
+    if (moved.has(at)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether a node lies under another. */

@@ -292,6 +292,46 @@ describe('surfaceLive', () => {
     expect(filled(replayed(lists[0]!.ops), '#0f0')).toBe(true);
   });
 
+  it('sends the list again as what holds a live subtree moves, with nothing in the subtree laid out again', () => {
+    // A page of a board's frames, each with its marks over it: one above grows, and those under it move down whole.
+    withLists();
+    const content = graph.getNode('content')!;
+    const sized = (id: string, height: number): UiNode => {
+      const node = graph.createNode(id, UiNodeType.Box);
+      node.setProperty('width', 60);
+      node.setProperty('height', height);
+      return node;
+    };
+    const page = graph.createNode('page', UiNodeType.Column);
+    const above = sized('above', 30);
+    const group = sized('group', 60);
+    const holder = sized('holder', 60);
+    holder.setProperty('position', 'relative');
+    const marks = sized('marks', 40);
+    marks.setProperty('surfaceLive', true);
+    marks.setProperty('backgroundColor', '#00ff00');
+    graph.appendChild(holder, marks);
+    graph.appendChild(group, holder);
+    graph.appendChild(page, above);
+    graph.appendChild(page, group);
+    graph.appendChild(content, page);
+    graph.markDirty(content, DirtyFlags.Children);
+    const drawnAt = (ops: readonly DisplayOp[]): number[] =>
+      replayed(ops).flatMap(call => (call.name === 'fillRect' && call.args[2] === 60 ? [call.args[1] as number] : []));
+    for (let settling = 0; settling < 3; settling++) {
+      frame();
+      const { lists } = listsSent();
+      if (lists.length > 0) {
+        expect(drawnAt(lists[0]!.ops)).toEqual([30]);
+      }
+    }
+    graph.updateProperty('above', 'height', 90, DirtyFlags.Layout);
+    frame();
+    const { lists } = listsSent();
+    expect(lists).toHaveLength(1);
+    expect(drawnAt(lists[0]!.ops)).toEqual([90]);
+  });
+
   it('sends an empty list once the live subtrees paint nothing, and nothing while they still do not', () => {
     withLists();
     frame();
