@@ -4277,10 +4277,14 @@ export class Canvas2DRenderer implements UiRenderer {
     if (m === undefined || m.b !== 0 || m.c !== 0 || paint.hasTransform) {
       return true;
     }
-    const left = m.a * (filled ? rec.extentMinX : rec.x) + m.e;
-    const top = m.d * (filled ? rec.extentMinY : rec.y) + m.f;
-    const right = m.a * (filled ? rec.extentMaxX : rec.x + rec.width) + m.e;
-    const bottom = m.d * (filled ? rec.extentMaxY : rec.y + rec.height) + m.f;
+    // From the tile's corner, which is drawn `TILE_MARGIN` in from the canvas's: measured from the canvas's, what
+    // painted only on a tile's last pixels painted nothing, and the tile stayed blank.
+    const x = m.e - TILE_MARGIN;
+    const y = m.f - TILE_MARGIN;
+    const left = m.a * (filled ? rec.extentMinX : rec.x) + x;
+    const top = m.d * (filled ? rec.extentMinY : rec.y) + y;
+    const right = m.a * (filled ? rec.extentMaxX : rec.x + rec.width) + x;
+    const bottom = m.d * (filled ? rec.extentMaxY : rec.y + rec.height) + y;
     if (right < 0 || bottom < 0 || left > TILE || top > TILE) {
       return false;
     }

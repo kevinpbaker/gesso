@@ -180,6 +180,12 @@ describe('surfaceLive', () => {
       }));
   }
 
+  /** Whether a frame sent the content tile at a corner, in the content's units, with something painted on it. */
+  function paintedAt(x: number, y: number): boolean {
+    const layers = renderer.takeSurfaceUpdate(engine)?.layers ?? [];
+    return layers.some(layer => layer.live !== true && layer.x === x && layer.y === y && layer.bitmap !== undefined);
+  }
+
   function filled(calls: RecordedCall[], color: string): boolean {
     return calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase() === color);
   }
@@ -206,6 +212,33 @@ describe('surfaceLive', () => {
     replayDisplayList(page as unknown as CanvasRenderingContext2D, ops, [1, 0, 0, 1, 0, 0]);
     return page.calls;
   }
+
+  it("sends a tile that an outline's top edge alone reaches, on its last pixels", () => {
+    // Two pixels a unit: a tile is 128 units, and the outline's top edge is on the last unit of the tile at 128,0.
+    const outline = box('edge', null);
+    for (const [name, value] of Object.entries({ left: 140, top: 127, borderWidth: 1 })) {
+      outline.setProperty(name, value);
+    }
+    outline.setProperty('borderColor', '#00ff00');
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, outline);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    expect(paintedAt(128, 0)).toBe(true);
+  });
+
+  it("sends a tile that a ring's edge crosses in its last pixels", () => {
+    const ring = box('ring', null);
+    for (const [name, value] of Object.entries({ left: 100, top: -20, width: 180, height: 148, borderWidth: 1 })) {
+      ring.setProperty(name, value);
+    }
+    ring.setProperty('borderColor', '#00ff00');
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, ring);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    expect(paintedAt(128, 0)).toBe(true);
+  });
 
   it('clears a live label that hung below the frame that clips its subtree, once it moves', () => {
     const clip = graph.createNode('clip', UiNodeType.Box);
