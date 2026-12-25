@@ -194,6 +194,70 @@ interface SystemColorSchemeOptions {
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
 declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
 declare function webview2Arguments(base?: string): string;
+type TrayMenuItem = {
+  readonly type: 'divider';
+} | {
+  readonly label: string;
+  readonly action?: string;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+  readonly submenu?: readonly TrayMenuItem[];
+};
+interface ElectrobunTray {
+  readonly visible: boolean;
+  setMenu(menu: ElectrobunTrayItem[]): unknown;
+  on(name: 'tray-clicked', handler: (event: unknown) => void): unknown;
+  remove(): unknown;
+}
+type ElectrobunTrayItem = {
+  type: 'divider';
+} | {
+  type: 'normal';
+  label: string;
+  action?: string;
+  enabled?: boolean;
+  checked?: boolean;
+  submenu?: ElectrobunTrayItem[];
+};
+interface DesktopTrayOptions {
+  readonly Tray: new (options: {
+    title?: string;
+    image?: string;
+    template?: boolean;
+    width?: number;
+    height?: number;
+  }) => ElectrobunTray;
+  readonly title: string;
+  readonly image?: string;
+  readonly icon?: string;
+  readonly template?: boolean;
+  readonly size?: number;
+  readonly menu: readonly TrayMenuItem[] | Observable<readonly TrayMenuItem[]>;
+  readonly onAction: (action: string) => void;
+  readonly platform?: string;
+  readonly run?: (command: readonly string[]) => string | null;
+}
+interface DesktopTray {
+  readonly shown: boolean;
+  remove(): void;
+}
+declare function desktopTray(options: DesktopTrayOptions): DesktopTray;
+interface ElectrobunGlobalShortcut {
+  register(accelerator: string, callback: () => void): boolean;
+  unregister(accelerator: string): boolean;
+}
+interface GlobalShortcutsOptions {
+  readonly GlobalShortcut: ElectrobunGlobalShortcut;
+  readonly platform?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+interface GlobalShortcuts {
+  set(name: string, accelerator: string, run: () => void): string | null;
+  get(name: string): string | null;
+  clear(name: string): void;
+  dispose(): void;
+}
+declare function globalShortcuts(options: GlobalShortcutsOptions): GlobalShortcuts;
 type DesktopServe = (options: {
   hostname: string;
   port: number;
@@ -303,6 +367,7 @@ interface DesktopWindowTransport {
   close: () => void;
   onClosed?: (closed: () => void) => void;
   onFocused?: (focused: () => void) => void;
+  show?: () => void;
   nativeWindow?: number | bigint | null;
   reload?: (route: string | null) => void;
 }
@@ -339,6 +404,7 @@ interface DesktopApp {
   readonly windows: readonly DesktopWindowHandle[];
   readonly windowCount: Observable<number>;
   setFrontWindow(window: DesktopWindowHandle): void;
+  show(): void;
   dispose(): void;
 }
 declare function createDesktopApp(options: DesktopAppOptions): DesktopApp;
@@ -369,6 +435,7 @@ export {
   createScreenAgent,
   DesktopApp,
   DesktopAppOptions,
+  desktopTray,
   DesktopWindowHandle,
   DesktopWindowOptions,
   DesktopWindows,
@@ -377,6 +444,7 @@ export {
   DesktopWindowTransport,
   drawAtDisplayRate,
   electrobunNative,
+  globalShortcuts,
   keepRunningWhenCovered,
   keepUpToDate,
   keepWebView2Running,
@@ -402,10 +470,17 @@ export {
   type DesktopNative,
   type DesktopServe,
   type DesktopSession,
+  type DesktopTray,
+  type DesktopTrayOptions,
   type DesktopUpdater,
+  type ElectrobunGlobalShortcut,
   type ElectrobunMenuItem,
   type ElectrobunNativeOptions,
+  type ElectrobunTray,
+  type ElectrobunTrayItem,
   type ElectrobunUtils,
+  type GlobalShortcuts,
+  type GlobalShortcutsOptions,
   type KeepUpToDateOptions,
   type RememberedWindow,
   type RememberSessionOptions,
@@ -417,6 +492,7 @@ export {
   type ScreenAttachOptions,
   type ShowMessageBox,
   type SystemColorSchemeOptions,
+  type TrayMenuItem,
   type UpdateKeeper,
   type UpdateOutcome,
   type WindowDisplay,
