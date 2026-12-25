@@ -134,6 +134,10 @@ does instead.
   a render worker that imports one dies with "document is not defined".
   The plugin adds the `worker` condition ahead of Vite's own, for the
   main thread as well. `workerConditions: false` turns it off.
+- **rxjs comes in its modern build.** Its default build for a bundler is
+  ES5. The plugin adds the `es2015` condition, which picks the one with
+  native classes and takes 1.4 to 1.8 kB gzipped off a render worker.
+  `workerConditions: false` turns this off too.
 - **Workers are built as ES modules.** Vite builds workers as IIFE
   unless told otherwise, and an IIFE cannot be split, so a dynamic
   `import()` in a worker was inlined into every load. With the plugin a
@@ -182,7 +186,7 @@ covers what the agent sees and does there.
 | `overlay`           | `true`         | Wire the error overlay into `onError` in the dev server                                |
 | `hmr`               | `true`         | Write the `import.meta.hot.accept` wiring                                              |
 | `diagnostics`       | `true`         | Say when a save will reload the page                                                   |
-| `workerConditions`  | `true`         | Resolve a dependency's `worker` build ahead of its `browser` build                     |
+| `workerConditions`  | `true`         | Resolve a dependency's `worker` build first, and rxjs's modern build                   |
 | `channelSchemas`    | `true`         | Describe each channel as JSON Schema                                                   |
 | `checkerIdleMs`     | `0` (never)    | Close TypeScript's checker after this long without a read                              |
 | `agent`             | `true`         | Serve MCP for AI agents in the dev server                                              |
