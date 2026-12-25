@@ -1,0 +1,32 @@
+name: firefox frame focus
+on:
+  push:
+    branches: [tmp/firefox-frame-focus]
+permissions:
+  contents: read
+jobs:
+  playwright:
+    name: ordinary Playwright clicks land on the canvas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Playwright drives its own builds of Firefox and WebKit, not the
+      # ones on the runner, and each release of it one build of each.
+      - name: Playwright's browsers
+        run: pnpm exec playwright install --with-deps firefox
+
+      # `gesso-testing/playwright` against the docs site's examples: a
+      # click, a drag, a typed field, a control scrolled out of view and
+      # one behind a dialog, and the test the docs page quotes. The only
+      # place that runs is a real browser: what it works round is where a
+      # browser says a click would land. Compares no pixels.
+      - name: The Playwright helper
+        run: npx playwright test -c scripts/playwright-probe/playwright.config.ts --project firefox --workers 1 diag
