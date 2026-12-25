@@ -335,7 +335,7 @@ function windowProbeSource(port: number): string {
 
 /** What the application is given a shortcut for, as `pressShortcut` presses it. */
 const SHORTCUT = 'Control+Alt+Shift+G';
-/** The tray's menu, in order; `chooseFromTray` counts down it. */
+/** The tray's menu, in order, by which Windows is asked where an item is. */
 const TRAY = ['Add ten', 'Open', 'Quit'] as const;
 const TRAY_TAG = '[gesso-launch-tray]';
 
@@ -619,25 +619,51 @@ async function startTrayHost(): Promise<TrayHost> {
   }
   if (process.platform === 'win32') {
     return {
-      // The icon's click is a message to the window Electrobun keeps for
-      // it, and the menu it opens is worked with the arrow and Return keys.
+      // The icon's click is a message to the window Electrobun keeps for it.
+      // The menu that opens is clicked with the pointer, where it says its item is.
       choose: async label =>
         press('powershell', [
           ...['-NoProfile', '-NonInteractive', '-Command'],
           `
-      Add-Type -Namespace Gesso -Name Tray -MemberDefinition @'
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string kind, string title);
-        [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wide, IntPtr low);
+      Add-Type -TypeDefinition @'
+        using System;
+        using System.Runtime.InteropServices;
+        public static class Tray {
+          public struct Rect { public int Left, Top, Right, Bottom; }
+          [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string kind, string title);
+          [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wide, IntPtr low);
+          [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wide, IntPtr low);
+          [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+          [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint item, out Rect rect);
+          [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+          [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+        }
 '@
-      $tray = [Gesso.Tray]::FindWindowExW([IntPtr](-3), [IntPtr]::Zero, 'TrayWindowClass', 'TrayWindow')
-      if ($tray -eq [IntPtr]::Zero) { 'there is no tray icon'; exit }
-      [void][Gesso.Tray]::PostMessageW($tray, 0x464, [IntPtr]1, [IntPtr]0x205)
-      Start-Sleep -Milliseconds 700
-      foreach ($key in ${[...Array<string>(TRAY.indexOf(label) + 1).fill('0x28'), '0x0D'].join(', ')}) {
-        [void][Gesso.Tray]::PostMessageW($tray, 0x100, [IntPtr]$key, [IntPtr]0)
+      $none = [IntPtr]::Zero
+      $tray = [Tray]::FindWindowExW([IntPtr](-3), $none, 'TrayWindowClass', 'TrayWindow')
+      if ($tray -eq $none) { 'there is no tray icon'; exit }
+      [void][Tray]::SetCursorPos(500, 500)
+      if (-not [Tray]::PostMessageW($tray, 0x464, [IntPtr]1, [IntPtr]0x205)) { 'the icon could not be clicked'; exit }
+      for ($wait = 0; $wait -lt 50; $wait++) {
         Start-Sleep -Milliseconds 100
+        $menu = [Tray]::FindWindowExW($none, $none, '#32768', $null)
+        if ($menu -ne $none -and [Tray]::IsWindowVisible($menu)) { break }
       }
-      'chosen'`
+      if ($wait -eq 50) { 'no menu opened'; exit }
+      Start-Sleep -Milliseconds 300
+      $rect = New-Object Tray+Rect
+      $items = [Tray]::SendMessageW($menu, 0x1E1, $none, $none)
+      if (-not [Tray]::GetMenuItemRect($none, $items, ${TRAY.indexOf(label)}, [ref]$rect)) { "the menu $items does not say where its item is"; exit }
+      $x = [int](($rect.Left + $rect.Right) / 2)
+      $y = [int](($rect.Top + $rect.Bottom) / 2)
+      [void][Tray]::SetCursorPos($x, $y)
+      Start-Sleep -Milliseconds 300
+      [Tray]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 50
+      [Tray]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 300
+      $open = [Tray]::IsWindowVisible($menu)
+      "clicked at $x, $y; the menu is still open: $open"`
         ]),
       stop: () => {}
     };

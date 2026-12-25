@@ -94,13 +94,14 @@ app.openWindow();
 
 **`onClosed` is how the main process hears of a window closed from its title bar.** Leave it out and that window stays in `windows` and `windowCount`, and `onLastWindowClosed` never fires for it. `onFocused` sends menu clicks and deep links to the window the person is using.
 
-| On `DesktopApp`        | Is                                                                       |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `openWindow(options?)` | Opens a window and serves it every channel; at `options.route` if given  |
-| `windows`              | The open windows, in the order they opened                               |
-| `windowCount`          | How many, as an `Observable` a channel can publish                       |
-| `restoreWindows()`     | Opens the windows a run that crashed had open; false when there are none |
-| `dispose()`            | Closes every window and stops serving                                    |
+| On `DesktopApp`        | Is                                                                        |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `openWindow(options?)` | Opens a window and serves it every channel; at `options.route` if given   |
+| `windows`              | The open windows, in the order they opened                                |
+| `windowCount`          | How many, as an `Observable` a channel can publish                        |
+| `show()`               | Brings the window used last to the front, or opens one when there is none |
+| `restoreWindows()`     | Opens the windows a run that crashed had open; false when there are none  |
+| `dispose()`            | Closes every window and stops serving                                     |
 
 A `DesktopWindowHandle` has an `id` that is never reused, the `route` it was opened at (or null), the `location` it is at now, and `close()`.
 

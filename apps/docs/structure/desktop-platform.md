@@ -95,6 +95,64 @@ ApplicationMenu.setApplicationMenu(standardMenu('Juniper Stock'));
 
 Your own menus go in its second argument, between Edit and Window. On Windows and Linux it leaves out the Mac's own items (the application menu, Paste and Match Style, Zoom, Bring All to Front): the first menu is File, ending with Quit, and Window has Minimize.
 
+## A tray icon
+
+`desktopTray` puts an icon in the macOS menu bar, the Windows notification area or a Linux panel, with a menu that can be an observable, so it follows your state. It is made in the main process and works with no window open:
+
+```ts
+import { Tray } from 'electrobun/main';
+import { desktopTray } from 'gesso-electrobun/desktop';
+
+const tray = desktopTray({
+  Tray,
+  title: 'Juniper Stock',
+  image: 'views://assets/tray.png',
+  icon: 'views://assets/tray.ico', // for Windows, which loads only an .ico
+  menu: paused.pipe(
+    map(on => [
+      { label: 'Open Juniper Stock', action: 'open' },
+      { label: 'Pause syncing', action: 'pause', checked: on },
+      { type: 'divider' },
+      { label: 'Quit', action: 'quit' }
+    ])
+  ),
+  onAction: action => {
+    if (action === 'open') app.show();
+    if (action === 'pause') paused.next(!paused.value);
+    if (action === 'quit') process.exit(0);
+  }
+});
+```
+
+`app.show()` brings the window used last to the front, or opens one when there is none. Return a `show` from `open` for it: `() => { if (window.isMinimized()) window.unminimize(); window.show(); }`. Any click on the icon opens the menu, on every system, so what a click would have done is the first item. On macOS the image is drawn in the menu bar's own colour, from its alpha alone; pass `template: false` for one whose colours matter.
+
+**To go on with no window open**, set `runtime: { exitOnLastWindowClosed: false }` in `electrobun.config.ts`, or Electrobun quits by itself, and ask whether the person can see the icon before relying on it:
+
+```ts
+onLastWindowClosed: () => {
+  if (!tray.shown) process.exit(0);
+};
+```
+
+A Linux desktop may have nowhere to show one. GNOME needs its AppIndicator extension for it. `tray.shown` is false there, and an application that stayed would have no way back to its window.
+
+## Global shortcuts
+
+A menu's `accelerator` works while your application is in front. A global shortcut works whatever is in front:
+
+```ts
+import { GlobalShortcut } from 'electrobun/main';
+import { globalShortcuts } from 'gesso-electrobun/desktop';
+
+const shortcuts = globalShortcuts({ GlobalShortcut });
+const why = shortcuts.set('open', 'CommandOrControl+Shift+Space', () => app.show());
+if (why !== null) console.warn(`No shortcut opens the window: ${why}`);
+```
+
+A shortcut has a name, so the person can choose its keys: `set` it again with others and it moves, or stays as it was when they are refused. `set` answers null, or why it did not, in words you can show: a modifier or key that is not one, keys another application has, or keys a person types, such as a bare `K`. Give your application a setting for the keys, because there is no choice that is free on every computer.
+
+**Under Wayland it sets none**, and says so. Electrobun listens through X11, and there an application is told only of keys pressed in X11 windows. On X11, keys another application has are not refused either: `set` answers null and nothing is heard, which Electrobun cannot tell.
+
 ## Native services
 
 File pickers, the clipboard, notifications, menus and deep links have one API, `NativeService`, which a component injects the same way in a browser tab and in a desktop window. In a tab the shell answers it with the web's own APIs. In a window, pass the bridge's `native` to the shell and an `electrobunNative` to `createDesktopApp`, and the main process answers it with Electrobun's:
@@ -166,6 +224,7 @@ Read `outcome` rather than testing for a file. `cancelled` is the person decidin
 
 - **A window opened at a route has not been opened natively.** The frame, the default `openWindow({ route })` and the fragment are specced; that `views://` keeps the fragment in a real webview is reasoned, not run.
 - **Of the native services, only `saveFile` has run in a webview.** `pnpm check:desktop` saves a file through the real dialog on macOS, Windows and Linux (through the portal; `zenity` was tried by hand and `kdialog` was not). The rest are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
+- **The tray and global shortcuts have run in CI and nobody has used them.** `pnpm check:desktop` presses a shortcut and chooses from the tray's menu from outside the application on macOS, Windows and Linux. On Linux a script stands in for the panel, so no real one has shown the icon, and there the shortcut was pressed on X11.
 - **On Windows only the scaffold has run, on a CI runner**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.
 
 ## Next
