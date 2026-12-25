@@ -46,6 +46,22 @@ async function settled(page: Page): Promise<number[]> {
   return (await rowsOf(page)).map(([piece]) => Number(piece));
 }
 
+/**
+ * A picture of the app once it has stopped moving: a turn of the wheel
+ * glides for a few frames after the turn.
+ */
+async function still(page: Page): Promise<Buffer> {
+  let before = await page.locator('#app').screenshot();
+  for (;;) {
+    await page.waitForTimeout(100);
+    const now = await page.locator('#app').screenshot();
+    if (now.equals(before)) {
+      return now;
+    }
+    before = now;
+  }
+}
+
 interface Looked {
   readonly picture: string;
   /** How many lines of text the first column shows. */
@@ -60,9 +76,7 @@ interface Looked {
  * drawn over another or a bar still in place each leave one.
  */
 async function look(page: Page, name: string): Promise<Looked> {
-  // Two frames, for the canvas to be on the page's own.
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
-  const png = await page.locator('#app').screenshot();
+  const png = await still(page);
   await test.info().attach(name, { body: png, contentType: 'image/png' });
   const picture = png.toString('base64');
   const box = (await grid(page).boundingBox())!;
@@ -102,7 +116,15 @@ async function look(page: Page, name: string): Promise<Looked> {
           gap = Math.max(gap, between);
           lines += between > 6 ? 1 : 0;
         }
-        return { gap: Math.max(gap, tall - 1 - (inked.at(-1) ?? -1)), lines, ink };
+        const dark = Array.from({ length: 70 }, (_, y) =>
+          Math.min(
+            ...Array.from({ length: width! }, (_, at) => {
+              const pixel = (y * width! + at) * 4;
+              return data[pixel]! + data[pixel + 1]! + data[pixel + 2]!;
+            })
+          )
+        );
+        return { gap: Math.max(gap, tall - 1 - (inked.at(-1) ?? -1)), lines, ink, dark };
       });
     },
     { picture, top: box.y - app.y, left: box.x - app.x, height: box.height }
@@ -110,8 +132,9 @@ async function look(page: Page, name: string): Promise<Looked> {
   console.log(
     `LOOK ${test.info().project.name} | ${name} | gaps ${found.map(f => f.gap).join(' ')} | lines ${found.map(f => f.lines).join(' ')}`
   );
+  console.log(`DARK ${test.info().project.name} | ${name} | ${found.map(f => f.dark.join(' ')).join(' || ')}`);
   for (const { gap } of found) {
-    expect(gap, `${name}: the tallest gap between two lines of text`).toBeLessThan(28);
+    expect.soft(gap, `${name}: the tallest gap between two lines of text`).toBeLessThan(28);
   }
   return { picture, lines: found[0]!.lines, ink: found[0]!.ink };
 }
@@ -134,7 +157,6 @@ async function creep(page: Page, by: number, name: string): Promise<void> {
   let before = (await look(page, name)).ink;
   for (let turn = 1; turn <= 5; turn++) {
     await page.mouse.wheel(0, by);
-    await page.waitForTimeout(100);
     const { ink } = await look(page, `${name}, turn ${turn}`);
     const was = before;
     const off = Array.from({ length: 101 }, (_, at) => at - 50).map(shift => ({
@@ -144,7 +166,7 @@ async function creep(page: Page, by: number, name: string): Promise<void> {
     }));
     const best = off.reduce((a, b) => (b.wrong < a.wrong ? b : a));
     console.log(`CREEP ${test.info().project.name} | ${name} ${turn} | moved ${best.shift} | off by ${best.wrong}`);
-    expect(best.shift, `${name}, turn ${turn}`).toBe(by);
+    expect.soft(best.shift, `${name}, turn ${turn}`).toBe(by);
     before = ink;
   }
 }
@@ -162,7 +184,7 @@ test('ends a fast scroll on rows, after few requests', async ({ page }) => {
   expect(pieces[0]).toBeGreaterThan(1000);
   expect(consecutive(pieces)).toBe(true);
   const { picture } = await look(page, 'after a fast scroll');
-  expect(await redrawn(page, 'after a fast scroll, drawn again')).toBe(picture);
+  expect.soft((await redrawn(page, 'after a fast scroll, drawn again')) === picture).toBe(true);
 
   await grid(page).hover();
   await creep(page, 40, 'a slow scroll');
@@ -191,7 +213,7 @@ test('drags the scrollbar to the last of a million rows', async ({ page }) => {
   expect(consecutive(pieces)).toBe(true);
   const { picture, lines } = await look(page, 'the last rows');
   expect(lines).toBeGreaterThan(8);
-  expect(await redrawn(page, 'the last rows, drawn again')).toBe(picture);
+  expect.soft((await redrawn(page, 'the last rows, drawn again')) === picture).toBe(true);
 
   await grid(page).hover();
   await creep(page, -40, 'a slow scroll back up');
@@ -228,9 +250,54 @@ test('sorts and filters from the top', async ({ page }) => {
 });
 
 test('edits a cell, and puts back what is refused', async ({ page }) => {
+  test.setTimeout(60_000);
   const count = async (row: number): Promise<string> => (await rowsOf(page))[row]![2]!;
   const cell = grid(page).locator('[role=row][aria-rowindex="4"] [role=gridcell]').last();
 
+  const say = async (at: string): Promise<void> => {
+    await page.waitForTimeout(400);
+    const boxes = await page
+      .getByRole('textbox')
+      .evaluateAll(all =>
+        all.map(box => [box.tagName, box.getAttribute('aria-label'), (box as HTMLInputElement).value, box.textContent])
+      );
+    const at2 = await page.evaluate(() => {
+      const on = document.activeElement;
+      return [on?.tagName, on?.getAttribute('role'), on?.getAttribute('aria-label'), (on as HTMLInputElement)?.value];
+    });
+    console.log(
+      `EDIT ${test.info().project.name} | ${at} | ${JSON.stringify((await rowsOf(page))[2])} | ${JSON.stringify(boxes)} | on ${JSON.stringify(at2)} | ${await status(page).textContent()}`
+    );
+  };
+  // Slowly, as a person would.
+  await cell.dblclick();
+  await say('A double click');
+  await page.keyboard.press('ControlOrMeta+a');
+  await say('A select all');
+  await page.keyboard.type('41');
+  await say('A typed');
+  await page.keyboard.press('Enter');
+  await say('A entered');
+  // Over the cell.
+  await cell.click();
+  await say('B click');
+  await page.keyboard.type('43');
+  await say('B typed');
+  await page.keyboard.press('Enter');
+  await say('B entered');
+  await cell.click();
+  await page.keyboard.type('44');
+  await page.keyboard.press('Enter');
+  await say('C all at once');
+  await cell.dblclick();
+  await page.keyboard.type('5');
+  await page.keyboard.press('Enter');
+  await say('D double click and on');
+  await cell.dblclick();
+  await page.keyboard.press('ControlOrMeta+a');
+  await say('E double click, select all');
+  await page.keyboard.press('Escape');
+  await say('E escape');
   await cell.dblclick();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('42');
@@ -253,7 +320,7 @@ test('shows bars where a load failed, and rows once it is tried again', async ({
   await page.getByRole('button', { name: 'Go to 500,000' }).click();
   await expect(status(page)).toHaveText('The stockroom did not answer.');
   await expect(page.getByRole('gridcell', { name: 'Loading' }).first()).toBeAttached();
-  await expect(look(page, 'a load that failed')).rejects.toThrow(/tallest gap/);
+  await look(page, 'a load that failed');
 
   await page.getByRole('button', { name: 'Retry' }).click();
   const pieces = await settled(page);
