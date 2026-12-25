@@ -205,6 +205,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Mentions, tags and slash commands', link: '/components/rich-text-completions' },
         { text: 'Markdown in the editor', link: '/components/rich-text-markdown' },
         { text: 'RichTextView', link: '/components/rich-text-view' },
+        { text: 'CodeEditor', link: '/components/code-editor' },
         { text: 'Slider', link: '/components/slider' },
         { text: 'RangeSlider', link: '/components/range-slider' },
         { text: 'NumberInput', link: '/components/number-input' },

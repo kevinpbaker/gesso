@@ -4,7 +4,7 @@ description: "The names an application imports from Gesso, grouped by what they 
 
 # API index
 
-Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 181 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
+Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 183 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
 
 ## Starting an app
 
@@ -103,6 +103,7 @@ The environment values every element inherits, and the tokens that name them.
 | [`withThemeExtension`](/appearance/themes-and-the-environment) | function | `gesso-core` | The same theme carrying one extension’s tokens. |
 | [`themeExtension`](/appearance/themes-and-the-environment) | function | `gesso-core` | Reads a token group back off a theme, completing on its names. |
 | [`controlTokens`](/components/restyling) | const | `gesso-components` | The theme extension the controls draw with: corner radii, button tokens and field tokens. Change it with `withThemeExtension`. |
+| [`codeTokens`](/components/code-editor) | const | `gesso-components` | The theme extension `CodeEditor` draws with: its font and the colour of each kind of run. Change it with `withThemeExtension`. |
 | [`darkTheme`](/guide/appearance) | const | `gesso-core` | The dark theme that ships with the framework. |
 | [`lightColors`](/appearance/themes-and-the-environment) | const | `gesso-core` | The light palette on its own, for a theme that keeps the colours and changes the type. |
 | [`UiColors`](/appearance/themes-and-the-environment) | interface | `gesso-core` | The token set a palette has to fill: `background`, `surface`, `primary`, `text`, `textMuted`, `border` and the rest. |
@@ -223,6 +224,7 @@ A selection of what `gesso-components` exports, with the option types they take.
 | [`Chart`](/components/chart) | function | `gesso-components` | Line, area, bar and scatter charts of plain rows, with a tooltip, keyboard access to every point and a table view. |
 | [`Checkbox`](/components/checkbox) | function | `gesso-components` | A box that is checked or not, with a label, validation and an error message. |
 | [`Chip`](/components/chip) | function | `gesso-components` | A pill that is on or off, for a row of filters; a toggle button that reports pressed. |
+| [`CodeEditor`](/components/code-editor) | function | `gesso-components` | An editor for source code of any length, with colours, several carets, undo and wrapping. |
 | [`Combobox`](/components/combobox) | function | `gesso-components` | A text field that filters a list as you type, for one value or several. |
 | [`CommandPalette`](/components/command-palette) | function | `gesso-components` | Every command an application has, found by typing, with fuzzy ranking and group headings. |
 | [`ContextMenus`](/components/context-menus) | function | `gesso-components` | Wraps the app root once and puts back the menus a browser opens on a right-click or the Menu key: cut, copy and paste over a field, a link's items, and a node's own menu. |
