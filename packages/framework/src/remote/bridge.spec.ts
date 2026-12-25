@@ -10,7 +10,7 @@
  * changes shape, this fails, which is the point.
  */
 import { BehaviorSubject } from 'rxjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChannelReplica } from '../channel/ChannelReplica';
 import type { ChannelPort } from '../channel/ChannelProtocol';
@@ -257,5 +257,114 @@ describe('the appearance the page is asked for', () => {
     const { host, preferences } = pair();
     host.receive({ kind: 'control', name: 'colorSchemePreference', body: JSON.stringify({ preference: 'sepia' }) });
     expect(preferences).toEqual([]);
+  });
+});
+
+describe('a page that is loaded again over the same transport', () => {
+  // What a webview is after its process died: a new page, whose bridge
+  // numbers its streams from 1 as the old one did, and a host that never
+  // heard the old one go.
+  function pair() {
+    const title = new BehaviorSubject('one');
+    const heard: string[] = [];
+    let bridge!: RemoteBridge;
+    const toPage: GessoFrame[] = [];
+    const host = serveRemoteChannels(
+      [{ token: Catalogue, source: { view: { title, items: new BehaviorSubject([]) } } }],
+      {
+        send: frame => {
+          toPage.push(frame);
+          bridge.receive(frame);
+        },
+        onReload: () => heard.push('reload'),
+        onRoute: url => heard.push(url),
+        onAlive: page => heard.push(page.hidden ? 'hidden' : 'alive'),
+        onNative: async () => ({ outcome: 'ok' }) as never
+      }
+    );
+    const load = (): ChannelReplica<CatalogueView, object> => {
+      bridge = createRemoteBridge({ send: frame => host.receive(frame) });
+      const hub = new MessageChannel();
+      bridge.endpoint.postMessage({ type: 'gesso:hub' }, [hub.port2]);
+      return new ChannelReplica(Catalogue, portHandle(hub.port1).open(Catalogue.name) as unknown as ChannelPort);
+    };
+    const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+    return { host, load, title, toPage, heard, settle, bridge: () => bridge };
+  }
+
+  it('serves the new page, and only that one', async () => {
+    const { load, title, toPage, heard, settle } = pair();
+    load();
+    await settle();
+    expect(heard).toEqual([]);
+
+    const replica = load();
+    await settle();
+    expect(heard).toEqual(['reload']);
+    expect(replica.view.title.value).toBe('one');
+
+    // The old page's connection would patch the new one's stream a second time.
+    toPage.length = 0;
+    title.next('two');
+    await settle();
+    expect(replica.view.title.value).toBe('two');
+    expect(toPage.filter(frame => frame.kind === 'data')).toHaveLength(1);
+  });
+
+  it('is not told that the streams of the page before it closed', async () => {
+    const { load, toPage, settle } = pair();
+    load();
+    await settle();
+    load();
+    await settle();
+    expect(toPage.filter(frame => frame.kind === 'close')).toEqual([]);
+  });
+
+  it('has a native stream of its own', async () => {
+    const { load, bridge, host, settle } = pair();
+    load();
+    bridge().native.listen(() => {});
+    await settle();
+    load();
+    await settle();
+    expect(host.sendNativeEvent({ type: 'menu', action: 'open' })).toBe(false);
+    await expect(bridge().native.perform({ op: 'capabilities' })).resolves.toEqual({ outcome: 'ok' });
+  });
+
+  it('answers whether it is running, and says where it is', () => {
+    const { load, bridge, host, heard } = pair();
+    load();
+    host.ping();
+    bridge().endpoint.routeChanged!('/orders/7');
+    expect(heard).toEqual(['alive', '/orders/7']);
+    bridge().dispose();
+    bridge().endpoint.routeChanged!('/orders/8');
+    host.ping();
+    expect(heard).toEqual(['alive', '/orders/7']);
+  });
+
+  it('says so as it is hidden, shown or held by a print dialog, once it has been asked', () => {
+    const view = new EventTarget();
+    const page = Object.assign(new EventTarget(), { hidden: false, defaultView: view });
+    vi.stubGlobal('document', page);
+    const { load, bridge, host, heard } = pair();
+    load();
+    page.dispatchEvent(new Event('visibilitychange'));
+    expect(heard).toEqual([]);
+
+    host.ping();
+    host.ping();
+    page.hidden = true;
+    page.dispatchEvent(new Event('visibilitychange'));
+    page.hidden = false;
+    page.dispatchEvent(new Event('visibilitychange'));
+    view.dispatchEvent(new Event('beforeprint'));
+    view.dispatchEvent(new Event('afterprint'));
+    expect(heard).toEqual(['alive', 'alive', 'hidden', 'alive', 'hidden', 'alive']);
+
+    bridge().dispose();
+    page.dispatchEvent(new Event('visibilitychange'));
+    expect(heard).toHaveLength(6);
+    vi.unstubAllGlobals();
   });
 });

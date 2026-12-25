@@ -221,7 +221,39 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
       if (!disposed) {
         options.send(frameControl('colorSchemePreference', { preference }));
       }
+    },
+    // Where the page is, so the other process can open it there again
+    // after a crash.
+    routeChanged(url: string): void {
+      if (!disposed) {
+        options.send(frameControl('route', { url }));
+      }
     }
+  };
+
+  /** Stops telling the other process that the page is hidden or shown; set once it has asked. */
+  let stopSaying: (() => void) | null = null;
+  const answerPing = (): void => {
+    const page = (globalThis as { document?: Document }).document;
+    const say = (hidden: boolean): void => options.send(frameControl('pong', { hidden }));
+    say(page?.hidden === true);
+    const view = page?.defaultView;
+    if (stopSaying !== null || !page || !view) {
+      return;
+    }
+    // Said as it happens too, because the page may be stopped before it
+    // is asked again: WebKit stops a hidden one, and a print dialog holds
+    // the page's thread for as long as it is up.
+    const changed = (): void => say(page.hidden);
+    const printing = (): void => say(true);
+    page.addEventListener('visibilitychange', changed);
+    view.addEventListener('beforeprint', printing);
+    view.addEventListener('afterprint', changed);
+    stopSaying = () => {
+      page.removeEventListener('visibilitychange', changed);
+      view.removeEventListener('beforeprint', printing);
+      view.removeEventListener('afterprint', changed);
+    };
   };
 
   return {
@@ -247,6 +279,8 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
           if (payload.scheme !== undefined) {
             options.onColorScheme?.(payload.scheme);
           }
+        } else if (frame.name === 'ping') {
+          answerPing();
         }
         // An unknown control name is ignored rather than thrown on: the
         // other process may be newer than the page, which is ordinary
@@ -285,6 +319,7 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
     },
     dispose(): void {
       disposed = true;
+      stopSaying?.();
       for (const [stream, port] of ports) {
         options.send({ kind: 'close', stream });
         // A save in the air has to hear that its connection went.

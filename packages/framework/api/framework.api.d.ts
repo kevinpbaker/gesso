@@ -4720,6 +4720,7 @@ interface AppLogicEndpoint {
   removeEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
   start?: () => void;
   colorSchemePreference?: (preference: ColorSchemePreference) => void;
+  routeChanged?: (url: string) => void;
 }
 interface WorkerAppOptions {
   renderWorker: (() => Worker) | URL | string;
@@ -6646,6 +6647,11 @@ interface RemoteChannelHostOptions {
   onOpenUrl?: (url: string) => void;
   onOpenRoute?: (url: string) => void;
   onColorSchemePreference?: (preference: ColorSchemePreference) => void;
+  onRoute?: (url: string) => void;
+  onAlive?: (page: {
+    hidden: boolean;
+  }) => void;
+  onReload?: () => void;
   onNative?: (request: NativeRequest) => Promise<NativeResult>;
   onNativeReady?: () => void;
 }
@@ -6653,6 +6659,7 @@ interface RemoteChannelHost {
   receive(frame: GessoFrame): void;
   setColorScheme(scheme: 'light' | 'dark'): void;
   sendNativeEvent(event: NativeEvent): boolean;
+  ping(): void;
   dispose(): void;
 }
 declare function serveRemoteChannels(channels: readonly ServedChannel[], options: RemoteChannelHostOptions): RemoteChannelHost;

@@ -49,8 +49,12 @@
  *     as a screen's `saveFile` is, shows the system's own save dialog;
  *     pressed Save from outside the application, it leaves the file on
  *     disk with the bytes the page sent.
- *   - Window 1, put somewhere else and closed with the application, opens
- *     there, to the pixel, when the application is launched again.
+ *   - Window 1's page, its process killed from outside, is loaded again:
+ *     at the route it was at, drawing the picture it drew before.
+ *   - The main process killed too, the application launched again opens
+ *     window 1 where it was put, to the pixel, at that route and with the
+ *     count it had.
+ *   - Closed by its window, it quits, and leaves nothing to restore.
  *
  * Two rows are only reported: what `prefers-color-scheme` says and
  * whether there is a `navigator.gpu`. Neither has a right answer the
@@ -99,8 +103,20 @@ interface Frame {
   height: number;
 }
 
+/** What window 1 says from the main process: where it is, and which run of the application this is. */
+interface Said extends Frame {
+  run: number;
+  pid: number;
+  /** The file the scaffold keeps what a crash is to restore in. */
+  session: string;
+}
+
 /** An instruction for a page, sent back as the answer to its next report. */
-type Order = { press: string } | { shot: string } | { save: { name: string; startIn: string; text: string } };
+type Order =
+  | { press: string }
+  | { shot: string }
+  | { route: string }
+  | { save: { name: string; startIn: string; text: string } };
 
 /** The controls the scaffold's screen has to offer before anything is pressed. */
 const CONTROLS = ['button:Count', 'button:New window', 'switch:Dark'];
@@ -256,10 +272,11 @@ async function report() {
     const answer = await fetch(REPORT + '/report', { method: 'POST', body: JSON.stringify(state) });
     for (const order of await answer.json()) {
       if (order.press) presses.push({ press: order.press, result: press(order.press) });
+      if (order.route) globalThis.gessoLaunchBridge.endpoint.routeChanged(order.route);
       if (order.save) {
         const { name, startIn, text } = order.save;
         // Not waited for: the page goes on reporting while the dialog is open.
-        globalThis.gessoLaunchNative
+        globalThis.gessoLaunchBridge.native
           .perform({ op: 'save', name, startIn, accept: [{ description: 'Text', extensions: ['.txt'] }], bytes: new TextEncoder().encode(text) })
           .then(result => (saved = { outcome: result.outcome, path: result.files[0]?.path ?? null, error: result.error }));
       }
@@ -277,9 +294,9 @@ setTimeout(report, 0);
 }
 
 /**
- * What is added to the main process once it has a window. Window 2 asks
- * the check whether to close, and closes itself when told to, past the
- * adapter. `requestClose` is what a title bar's button does; `close`
+ * What is added to the main process once it has a window. Each window
+ * asks the check whether to close, and closes itself when told to, past
+ * the adapter. `requestClose` is what a title bar's button does; `close`
  * stands in where the SDK has none. Window 1 says where it is, and goes
  * where it is told.
  */
@@ -293,23 +310,21 @@ function windowProbeSource(port: number): string {
         // nothing here holds on to fails this check every time. The save
         // dialog on Windows had some, and crashed one run in three.
         globalThis.Bun?.gc?.(true);
-        const frame = { run, ...window.getFrame() };
+        const frame = { run, pid: process.pid, session: join(Utils.paths.userData, 'session.json'), ...window.getFrame() };
         const answer = await fetch('http://127.0.0.1:${port}/frame', { method: 'POST', body: JSON.stringify(frame) }).then(reply => reply.json(), () => null);
         if (answer === null || JSON.stringify(answer) === put) return;
         put = JSON.stringify(answer);
         window.setFrame(answer.x, answer.y, answer.width, answer.height);
       }, 250);
     }
-    if (handle.id === 2) {
-      const native = window as unknown as { requestClose?: () => void; close: () => void };
-      const asking = setInterval(async () => {
-        const answer = await fetch('http://127.0.0.1:${port}/close').then(reply => reply.json(), () => false);
-        if (answer !== true) return;
-        clearInterval(asking);
-        if (native.requestClose) native.requestClose();
-        else native.close();
-      }, 250);
-    }
+    const native = window as unknown as { requestClose?: () => void; close: () => void };
+    const asking = setInterval(async () => {
+      const answer = await fetch('http://127.0.0.1:${port}/close').then(reply => reply.json(), () => null);
+      if (answer !== handle.id) return;
+      clearInterval(asking);
+      if (native.requestClose) native.requestClose();
+      else native.close();
+    }, 250);
 `;
 }
 
@@ -319,10 +334,10 @@ class Pages {
   readonly latest = new Map<string, PageState>();
   readonly orders = new Map<string, Order[]>();
   readonly shots: { id: string; name: string; png: Buffer }[] = [];
-  /** Whether window 2 is to close itself; see `windowProbeSource`. */
-  closeSecond = false;
+  /** The window that is to close itself; see `windowProbeSource`. */
+  closing: number | null = null;
   /** Where window 1 last said it is, and where it is to go. */
-  frame: (Frame & { run: number }) | undefined;
+  frame: Said | undefined;
   /** The launch that has been stopped, whose window may still have something to say. */
   stopped: number | undefined;
   putFirst: Frame | null = null;
@@ -373,11 +388,11 @@ function startServer(pages: Pages): Promise<Server> {
           });
           response.end('[]');
         } else if (request.url === '/frame') {
-          const frame = JSON.parse(body) as Frame & { run: number };
+          const frame = JSON.parse(body) as Said;
           if (frame.run !== pages.stopped) pages.frame = frame;
           response.end(JSON.stringify(pages.putFirst));
         } else if (request.url === '/close') {
-          response.end(String(pages.closeSecond));
+          response.end(JSON.stringify(pages.closing));
         } else {
           response.statusCode = 404;
           response.end('[]');
@@ -483,6 +498,37 @@ function pressSave(): string {
   return run('xdotool', ['search', '--onlyvisible', '--name', '^Save', 'windowfocus', '--sync', 'key', 'Return']);
 }
 
+/**
+ * The processes the system's webview runs pages in, everyone's. A page
+ * that is killed is one of those that were not here before the launch.
+ */
+function pageProcesses(): number[] {
+  const list =
+    process.platform === 'win32'
+      ? execFileSync(
+          'powershell',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object CommandLine -Match '--type=renderer' | ForEach-Object ProcessId`
+          ],
+          { encoding: 'utf8' }
+        )
+      : // Prints nothing, and fails, when there are none.
+        execFileSync(
+          'sh',
+          ['-c', "ps -A -o pid= -o command= | grep -E '[W]ebKitWebProcess|[W]ebKit.WebContent' || true"],
+          {
+            encoding: 'utf8'
+          }
+        );
+  return list
+    .split(/\r?\n/)
+    .map(line => Number.parseInt(line, 10))
+    .filter(Number.isInteger);
+}
+
 export interface LaunchOptions {
   /** Where to write each window's picture, at the end and on a failure. */
   shotsDir?: string;
@@ -526,7 +572,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     const mainPath = join(app, 'src', 'view', 'main.ts');
     writeFileSync(
       mainPath,
-      `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}\nObject.assign(globalThis, { gessoLaunchNative: bridge.native });\n`
+      `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}\nObject.assign(globalThis, { gessoLaunchBridge: bridge });\n`
     );
     const processPath = join(app, 'src', 'main', 'index.ts');
     const processSource = readFileSync(processPath, 'utf8');
@@ -545,6 +591,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         if (line.trim() !== '') console.log(`  │ ${line}`);
       }
     };
+    const others = new Set(pageProcesses());
     let exited: Promise<never>;
     const start = (): void => {
       // `hutch run start` without its first three steps, which have run.
@@ -765,7 +812,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     if (pages.window(1)!.mirror?.text.includes('2 windows') !== true) {
       throw new Error(`Window 1 does not say there are two windows: ${pages.window(1)!.mirror?.text}`);
     }
-    pages.closeSecond = true;
+    pages.closing = 2;
     await race(
       waitFor(
         'window 1 to say it is the only one, after window 2 was closed natively',
@@ -773,8 +820,39 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         15_000
       )
     );
+    pages.closing = null;
     findings.push('a window closed natively is forgotten');
     console.log('  window 2 was closed natively, and window 1 says "One window"');
+
+    // A page's process ended from outside, as the system ends one for its
+    // memory. The next one has to be where this one was, and look the same.
+    const route = '/left/here?at=1';
+    const isBack = async (): Promise<PageState | undefined> => {
+      const page = pages.latest.get(pages.order.at(-1)!)!;
+      return page.id !== lost && page.picture?.hash === drawn && page.href.includes(encodeURIComponent(route))
+        ? page
+        : undefined;
+    };
+    const backAs = (): string => {
+      const page = pages.latest.get(pages.order.at(-1)!)!;
+      return page.id === lost
+        ? 'No new page has reported.'
+        : `The new page is at ${page.href}, and drew ${JSON.stringify(page.picture)} where ${drawn} was.`;
+    };
+    pages.send(1, { route });
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    let lost = pages.order[0]!;
+    let drawn = pages.window(1)!.picture!.hash;
+    const killed = pageProcesses().filter(pid => !others.has(pid));
+    if (killed.length === 0) {
+      throw new Error("The window's page has no process that this check can find.");
+    }
+    killed.forEach(pid => process.kill(pid, 'SIGKILL'));
+    const back = await race(waitFor("window 1's page to be loaded again", isBack, 60_000)).catch(() => {
+      throw new Error(`Window 1's page was killed, and did not come back as it was. ${backAs()}`);
+    });
+    findings.push('a page that dies is loaded again where it was');
+    console.log(`  window 1's page was killed (${killed.join(', ')}); a new one drew the same at ${back.href}`);
 
     const put: Frame = { x: 140, y: 150, width: 520, height: 430 };
     const isPut = async (): Promise<true | undefined> =>
@@ -786,19 +864,41 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     });
     // The move is written down once the window has held still.
     await new Promise(resolve => setTimeout(resolve, 1_000));
-    const stopped = new Promise(resolve => launch!.once('exit', resolve));
-    stopTree(launch!);
-    await stopped;
+    lost = pages.order.at(-1)!;
+    drawn = pages.latest.get(lost)!.picture!.hash;
+    const { pid } = pages.frame!;
+    const crashed = new Promise(resolve => launch!.once('exit', resolve));
+    process.kill(pid, 'SIGKILL');
+    await crashed;
     pages.stopped = pages.frame!.run;
     pages.frame = undefined;
     pages.putFirst = null;
-    console.log(`  window 1 was moved from ${JSON.stringify(from)} to ${JSON.stringify(put)}; launching again…`);
+    console.log(
+      `  window 1 was moved from ${JSON.stringify(from)} to ${JSON.stringify(put)}, and the main process (${pid}) killed; launching again…`
+    );
     start();
     await race(waitFor('the window to open where it was left', isPut, 60_000)).catch(() => {
       throw new Error(`Left at ${JSON.stringify(put)}, the window opened at ${JSON.stringify(pages.frame)}.`);
     });
     findings.push('a window opens where it was left');
     console.log(`  launched again, window 1 opened at ${JSON.stringify(pages.frame)}`);
+    // The appearance is the desktop's again, which the scaffold does not keep.
+    await callTool(agent, 'counter_setDark', { dark });
+    await race(waitFor('the window to be restored after the crash', isBack, 30_000)).catch(() => {
+      throw new Error(`The application was killed, and did not come back as it was. ${backAs()}`);
+    });
+    findings.push('an application that crashed comes back with its windows and its state');
+    console.log('  and drew the same as before the crash, at the route it was at');
+
+    const { session } = pages.frame!;
+    const quit = new Promise<true>(resolve => launch!.once('exit', () => resolve(true)));
+    pages.closing = 1;
+    await waitFor('the application to quit once its window was closed', () => Promise.race([quit, undefined]), 20_000);
+    const left = readFileSync(session, 'utf8');
+    if (left !== '{}') {
+      throw new Error(`The application quit, and still left something to restore: ${left}`);
+    }
+    findings.push('one that quit leaves nothing to restore');
     console.log(`\ndesktop launch ok on ${process.platform}: ${findings.join('; ')}.`);
   } catch (error) {
     if (findings.length > 0) {
