@@ -12,13 +12,17 @@
  * construction rather than by synchronising.
  */
 import * as ffi from 'bun:ffi';
-import Electrobun, { ApplicationMenu, BrowserView, BrowserWindow, ContextMenu, Utils } from 'electrobun/main';
+import * as fs from 'node:fs';
+import { join } from 'node:path';
+
+import Electrobun, { ApplicationMenu, BrowserView, BrowserWindow, ContextMenu, Screen, Utils } from 'electrobun/main';
 import { BehaviorSubject, map } from 'rxjs';
 
 import type { GessoFrame } from 'gesso-electrobun';
 import {
   createDesktopApp,
   electrobunNative,
+  rememberWindows,
   standardMenu,
   systemColorScheme,
   windowsChannel,
@@ -60,6 +64,13 @@ const counter = serve(Counter, {
   }
 });
 
+/** Where the person left each window, kept with the application's own data, so it opens there next time. */
+const memory = rememberWindows({
+  file: join(Utils.paths.userData, 'windows.json'),
+  fs,
+  displays: () => Screen.getAllDisplays()
+});
+
 const app = createDesktopApp({
   channels: window => [
     counter,
@@ -78,14 +89,22 @@ const app = createDesktopApp({
         messages: { gessoFrame: (frame: GessoFrame) => receive(frame) }
       }
     });
+    // Every window here is of one kind. A preferences window would have a name of its own.
+    const place = memory.place('main', {
+      width: 460,
+      height: 360,
+      x: 100 + handle.id * 60,
+      y: 120 + handle.id * 40
+    });
     const window = new BrowserWindow({
       title: '{{name}}',
       // The route a Cmd-click asked for, if any, for the window to
       // start at; see `windowRoute` in the view.
       url: withWindowRoute('views://mainview/index.html', handle.route),
-      frame: { width: 460, height: 360, x: 100 + handle.id * 60, y: 120 + handle.id * 40 },
+      frame: place.frame,
       rpc
     });
+    place.follow(window);
     return {
       send: (frame: GessoFrame) => window.webview.rpc?.send.gessoFrame(frame),
       close: () => window.close(),
@@ -94,21 +113,25 @@ const app = createDesktopApp({
       // sends a menu click to the window in use.
       onClosed: closed => window.on('close', closed),
       onFocused: focused => window.on('focus', focused),
-      // With `ffi` below, the title bar is drawn in the page's appearance.
+      // A save dialog stays in front of the window that asked for it, and
+      // with `ffi` below the title bar is drawn in the page's appearance.
       nativeWindow: window.ptr
     };
   },
   colorScheme: dark.pipe(map(on => (on ? 'dark' : 'light'))),
   // What a screen's `NativeService` is answered with: Electrobun's file
-  // dialog, clipboard, notifications and menus, and the urls the
-  // operating system opens the application at (`app.urlSchemes` in
-  // electrobun.config.ts). A menu a screen sets replaces the one above.
+  // dialog, clipboard, notifications and menus, the system's own save
+  // dialog, and the urls the operating system opens the application at
+  // (`app.urlSchemes` in electrobun.config.ts). A menu a screen sets
+  // replaces the one above.
   native: electrobunNative({
     Utils,
     ApplicationMenu,
     ContextMenu,
     events: Electrobun.events,
-    readFile: path => Bun.file(path).bytes()
+    readFile: path => Bun.file(path).bytes(),
+    writeFile: (path, bytes) => Bun.write(path, bytes),
+    ffi
   }),
   // For the title bar, on macOS: this package does not import `bun:ffi` itself.
   ffi,

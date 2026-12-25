@@ -11,6 +11,7 @@ const desktop: NativeCapabilities = {
   notifications: true,
   filePaths: true,
   startIn: true,
+  saveDialog: true,
   clipboardImages: true
 };
 

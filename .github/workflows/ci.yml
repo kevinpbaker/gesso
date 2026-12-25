@@ -260,18 +260,20 @@ jobs:
 
       # WebKitGTK and the libraries Electrobun's Linux window loads, which
       # the image does not ship; Xvfb for a display and dbus for the
-      # session bus GTK and WebKit expect.
+      # session bus GTK and WebKit expect. The save dialog is the desktop
+      # portal's, drawn by its GTK backend, and xdotool presses Save.
       - name: WebKitGTK and a virtual display
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core xdg-desktop-portal xdg-desktop-portal-gtk xdotool
 
       # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
       # does, then `hutch electrobun dev` and the window's own report:
       # a module worker, the worker painting the canvas, a command from
       # MCP replicating, a press reaching the main process, a second
-      # window, and the appearance reaching both.
+      # window, the appearance reaching both, a file saved through the
+      # system's own dialog, and a window reopening where it was left.
       - name: Open the desktop template
         if: runner.os != 'Linux'
         run: pnpm check:desktop --shots ${{ runner.temp }}/desktop-shots

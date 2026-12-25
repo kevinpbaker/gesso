@@ -18,6 +18,8 @@ import {
   type NativeRequest,
   type NativeResult
 } from './native';
+import { openPicker, windowPickers } from './shellPicker';
+import type { ShellFileRequest } from './ShellService';
 
 /** The query parameter a web deep link arrives in; see `browserNativeHost`. */
 export const WEB_DEEP_LINK_PARAM = 'gesso-link';
@@ -67,6 +69,7 @@ export function browserCapabilities(window: Win): NativeCapabilities {
     notifications: typeof window.Notification === 'function',
     filePaths: false,
     startIn: false,
+    saveDialog: 'showSaveFilePicker' in window,
     clipboardImages:
       typeof window.ClipboardItem === 'function' && typeof window.navigator.clipboard?.write === 'function'
   };
@@ -92,6 +95,8 @@ async function performInBrowser(window: Win, request: NativeRequest): Promise<Na
       return request.directory
         ? pickDirectory(window)
         : pickFiles(window, request.accept, request.multiple, request.read);
+    case 'save':
+      return saveFile(window, request);
     case 'clipboardWrite':
       return writeClipboard(window, request.text, request.png);
     case 'clipboardRead':
@@ -188,6 +193,35 @@ async function pickDirectory(window: Win): Promise<NativeResult> {
   } catch (error) {
     return isAbort(error) ? nativeResult('cancelled') : failed(error);
   }
+}
+
+/**
+ * `ShellService.saveFile`'s own way: a save picker, or a download where
+ * there is none. The picker is shown before the module that writes to
+ * it is loaded, while the click that asked is still fresh.
+ */
+async function saveFile(window: Win, { name, bytes, accept }: NativeRequest & { op: 'save' }): Promise<NativeResult> {
+  if (bytes === undefined) {
+    return nativeUnsupported('A browser gives no path to write to. Pass the contents to save.');
+  }
+  const mediaType = 'application/octet-stream';
+  const request: ShellFileRequest = {
+    op: 'save',
+    name,
+    text: '',
+    bytes: bytes as Uint8Array<ArrayBuffer>,
+    mediaType,
+    accept: accept.map(({ description = '', extensions }) => ({ description, mediaType, extensions })),
+    // Its handle would mean nothing to `NativeService`.
+    remember: false
+  };
+  const opened = openPicker(windowPickers(window), request);
+  const { ShellFiles, browserFilesHost } = await import('./shellFiles');
+  const { outcome, saved, error } = await new ShellFiles(browserFilesHost(window)).perform(request, opened);
+  return nativeResult(outcome, {
+    error,
+    files: saved === null ? [] : [{ name: saved.name, kind: 'file', path: null, mediaType, bytes: new Uint8Array() }]
+  });
 }
 
 async function writeClipboard(

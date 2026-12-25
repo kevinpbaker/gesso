@@ -15,7 +15,9 @@
  *   import Electrobun, { ApplicationMenu, ContextMenu, Utils } from 'electrobun/main';
  *   const native = electrobunNative({
  *     Utils, ApplicationMenu, ContextMenu, events: Electrobun.events,
- *     readFile: path => Bun.file(path).bytes()
+ *     readFile: path => Bun.file(path).bytes(),
+ *     writeFile: (path, bytes) => Bun.write(path, bytes),
+ *     ffi
  *   });
  *   createDesktopApp({ native, … });
  *
@@ -33,6 +35,9 @@ import {
   type NativeRequest,
   type NativeResult
 } from 'gesso-framework';
+
+import type { BunFfi } from './awake';
+import { hasSaveDialog, showSaveDialog } from './saveDialog';
 
 /** The `Utils` functions this calls, as `electrobun/main` exports them. */
 export interface ElectrobunUtils {
@@ -80,6 +85,20 @@ export interface ElectrobunNativeOptions {
    * picked file comes with its path and no bytes, as `read: false` asks.
    */
   readonly readFile?: (path: string) => Promise<Uint8Array>;
+  /**
+   * Writes a file where the person chose to save it:
+   * `(path, bytes) => Bun.write(path, bytes)`. Without it a save that
+   * carries bytes is unsupported, before anyone is asked where.
+   */
+  readonly writeFile?: (path: string, bytes: Uint8Array) => unknown;
+  /**
+   * The `bun:ffi` module, for the save dialog, which Electrobun does not
+   * have; see `showSaveDialog`. Without it there is none on macOS and
+   * Windows, and Linux needs `zenity` or `kdialog` installed.
+   */
+  readonly ffi?: BunFfi;
+  /** Shows the save dialog in place of `showSaveDialog`. For tests, or a dialog of your own. */
+  readonly saveDialog?: typeof showSaveDialog;
   /** `process.platform`. Defaults to it where there is a `process`. */
   readonly platform?: string;
   /**
@@ -93,7 +112,8 @@ export interface ElectrobunNativeOptions {
 
 /** What `createDesktopApp({ native })` takes: requests in, events out. */
 export interface DesktopNative {
-  perform(request: NativeRequest): Promise<NativeResult>;
+  /** `nativeWindow` is the window that asked, when its transport says; see `DesktopWindowTransport.nativeWindow`. */
+  perform(request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult>;
   listen(listener: (event: NativeEvent) => void): () => void;
 }
 
@@ -116,8 +136,7 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = {
   zip: 'application/zip'
 };
 
-function platformOf(given: string | undefined): NativeCapabilities['platform'] {
-  const name = given ?? (globalThis as { process?: { platform?: string } }).process?.platform ?? '';
+function platformOf(name: string): NativeCapabilities['platform'] {
   return name === 'darwin' ? 'macos' : name === 'win32' ? 'windows' : 'linux';
 }
 
@@ -201,7 +220,8 @@ export function aroundStandardMenu(appName: string): (menu: ElectrobunMenuItem[]
 
 /** `NativeService` answered with Electrobun's own. See the module comment for wiring. */
 export function electrobunNative(options: ElectrobunNativeOptions): DesktopNative {
-  const platform = platformOf(options.platform);
+  const system = options.platform ?? (globalThis as { process?: { platform?: string } }).process?.platform ?? '';
+  const platform = platformOf(system);
   const listeners = new Set<(event: NativeEvent) => void>();
   const emit = (event: NativeEvent): void => {
     for (const listener of [...listeners]) {
@@ -263,6 +283,7 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
     notifications: true,
     filePaths: true,
     startIn: true,
+    saveDialog: options.saveDialog !== undefined || hasSaveDialog(options.ffi, system),
     clipboardImages: options.Utils.clipboardWriteImage !== undefined
   };
 
@@ -296,12 +317,41 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
     return nativeResult('ok', { files });
   };
 
-  const perform = async (request: NativeRequest): Promise<NativeResult> => {
+  const save = async (
+    { name, accept, bytes, startIn }: Extract<NativeRequest, { op: 'save' }>,
+    nativeWindow: number | bigint | null | undefined
+  ): Promise<NativeResult> => {
+    if (!capabilities.saveDialog) {
+      return nativeUnsupported('A save dialog needs `bun:ffi` here: pass it to electrobunNative as `ffi`.');
+    }
+    if (bytes !== undefined && options.writeFile === undefined) {
+      return nativeUnsupported('Nothing here can write the file: pass electrobunNative a `writeFile`.');
+    }
+    const path = await (options.saveDialog ?? showSaveDialog)(
+      { name, accept, nativeWindow, ...(startIn === undefined ? {} : { startIn }) },
+      options.ffi,
+      system
+    );
+    if (path === null) {
+      return nativeResult('cancelled');
+    }
+    if (bytes !== undefined) {
+      await options.writeFile!(path, bytes);
+    }
+    const saved = baseName(path);
+    return nativeResult('ok', {
+      files: [{ name: saved, kind: 'file', path, mediaType: mediaTypeOf(saved), bytes: new Uint8Array() }]
+    });
+  };
+
+  const perform = async (request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult> => {
     switch (request.op) {
       case 'capabilities':
         return nativeResult('ok', { capabilities });
       case 'pick':
         return pick(request);
+      case 'save':
+        return save(request, nativeWindow);
       case 'clipboardWrite':
         if (request.png !== undefined) {
           if (options.Utils.clipboardWriteImage === undefined) {
@@ -357,8 +407,8 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
   };
 
   return {
-    perform: request =>
-      perform(request).catch((error: unknown) =>
+    perform: (request, nativeWindow) =>
+      perform(request, nativeWindow).catch((error: unknown) =>
         nativeResult('failed', { error: error instanceof Error ? error.message : String(error) })
       ),
     listen(listener) {

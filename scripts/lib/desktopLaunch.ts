@@ -45,19 +45,27 @@
  *     person's click on its title bar closes it, leaves window 1 saying
  *     it is the only one.
  *
+ *   - `NativeService`'s save request, sent from the page over the bridge
+ *     as a screen's `saveFile` is, shows the system's own save dialog;
+ *     pressed Save from outside the application, it leaves the file on
+ *     disk with the bytes the page sent.
+ *   - Window 1, put somewhere else and closed with the application, opens
+ *     there, to the pixel, when the application is launched again.
+ *
  * Two rows are only reported: what `prefers-color-scheme` says and
  * whether there is a `navigator.gpu`. Neither has a right answer the
- * check could know. A resize is not attempted: nothing in the page can
- * resize its own native window.
+ * check could know. A resize by hand is not attempted; the main process
+ * resizes window 1, and what the page does about it is not looked at.
  *
  * The presses are synthetic pointer events, as they were on the Linux
  * run the table already records. The path from a real pointer to the
  * canvas is the platform's, and it is not what this checks.
  */
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { waitFor } from './devtools.ts';
@@ -80,10 +88,19 @@ interface PageState {
   scheme: string;
   agent: string;
   presses: { press: string; result: string }[];
+  saved: { outcome: string; path: string | null; error: string | null } | null;
+}
+
+/** A window's place, as Electrobun's `getFrame` says it. */
+interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** An instruction for a page, sent back as the answer to its next report. */
-type Order = { press: string } | { shot: string };
+type Order = { press: string } | { shot: string } | { save: { name: string; startIn: string; text: string } };
 
 /** The controls the scaffold's screen has to offer before anything is pressed. */
 const CONTROLS = ['button:Count', 'button:New window', 'switch:Dark'];
@@ -105,6 +122,7 @@ const REPORT = 'http://127.0.0.1:${port}';
 const id = Math.random().toString(36).slice(2, 10);
 const errors = [];
 const presses = [];
+let saved = null;
 let worker = 'not constructed';
 
 // Imported before main.ts runs, so the render worker is constructed
@@ -224,7 +242,8 @@ async function report() {
     gpu: 'gpu' in navigator,
     scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     agent: navigator.userAgent,
-    presses
+    presses,
+    saved
   };
   // Also to the console, which a development build prints from the main
   // process, so a page that cannot reach the check still says why.
@@ -237,6 +256,13 @@ async function report() {
     const answer = await fetch(REPORT + '/report', { method: 'POST', body: JSON.stringify(state) });
     for (const order of await answer.json()) {
       if (order.press) presses.push({ press: order.press, result: press(order.press) });
+      if (order.save) {
+        const { name, startIn, text } = order.save;
+        // Not waited for: the page goes on reporting while the dialog is open.
+        globalThis.gessoLaunchNative
+          .perform({ op: 'save', name, startIn, accept: [{ description: 'Text', extensions: ['.txt'] }], bytes: new TextEncoder().encode(text) })
+          .then(result => (saved = { outcome: result.outcome, path: result.files[0]?.path ?? null, error: result.error }));
+      }
       if (order.shot && state.picture) {
         await fetch(REPORT + '/shot', { method: 'POST', body: JSON.stringify({ id, name: order.shot, png: scratch.toDataURL('image/png') }) });
       }
@@ -251,13 +277,25 @@ setTimeout(report, 0);
 }
 
 /**
- * What is added to the main process where it makes a window: window 2
- * asks the check whether to close, and closes itself when told to, past
- * the adapter. `requestClose` is what a title bar's button does; `close`
- * stands in where the SDK has none.
+ * What is added to the main process once it has a window. Window 2 asks
+ * the check whether to close, and closes itself when told to, past the
+ * adapter. `requestClose` is what a title bar's button does; `close`
+ * stands in where the SDK has none. Window 1 says where it is, and goes
+ * where it is told.
  */
-function closeProbeSource(port: number): string {
+function windowProbeSource(port: number): string {
   return `
+    if (handle.id === 1) {
+      let put = '';
+      const run = Math.random();
+      setInterval(async () => {
+        const frame = { run, ...window.getFrame() };
+        const answer = await fetch('http://127.0.0.1:${port}/frame', { method: 'POST', body: JSON.stringify(frame) }).then(reply => reply.json(), () => null);
+        if (answer === null || JSON.stringify(answer) === put) return;
+        put = JSON.stringify(answer);
+        window.setFrame(answer.x, answer.y, answer.width, answer.height);
+      }, 250);
+    }
     if (handle.id === 2) {
       const native = window as unknown as { requestClose?: () => void; close: () => void };
       const asking = setInterval(async () => {
@@ -277,8 +315,13 @@ class Pages {
   readonly latest = new Map<string, PageState>();
   readonly orders = new Map<string, Order[]>();
   readonly shots: { id: string; name: string; png: Buffer }[] = [];
-  /** Whether window 2 is to close itself; see `closeProbeSource`. */
+  /** Whether window 2 is to close itself; see `windowProbeSource`. */
   closeSecond = false;
+  /** Where window 1 last said it is, and where it is to go. */
+  frame: (Frame & { run: number }) | undefined;
+  /** The launch that has been stopped, whose window may still have something to say. */
+  stopped: number | undefined;
+  putFirst: Frame | null = null;
 
   update(state: PageState): Order[] {
     if (!this.latest.has(state.id)) {
@@ -325,6 +368,10 @@ function startServer(pages: Pages): Promise<Server> {
             png: Buffer.from(shot.png.replace(/^data:image\/png;base64,/, ''), 'base64')
           });
           response.end('[]');
+        } else if (request.url === '/frame') {
+          const frame = JSON.parse(body) as Frame & { run: number };
+          if (frame.run !== pages.stopped) pages.frame = frame;
+          response.end(JSON.stringify(pages.putFirst));
         } else if (request.url === '/close') {
           response.end(String(pages.closeSecond));
         } else {
@@ -394,6 +441,44 @@ function stopTree(child: ChildProcess): void {
   }
 }
 
+/**
+ * Presses Save in the save dialog on screen, from outside the
+ * application, as a person's Return key would. It is called again until
+ * the dialog has answered, so a dialog that is not up yet is no failure
+ * here, and the last thing it said is there to report.
+ */
+function pressSave(): string {
+  const run = (command: string, args: readonly string[]): string => {
+    try {
+      return execFileSync(command, args, {
+        encoding: 'utf8',
+        timeout: 15_000,
+        stdio: ['ignore', 'pipe', 'pipe']
+      }).trim();
+    } catch (error) {
+      const { stderr, message } = error as { stderr?: string; message: string };
+      return `${command}: ${stderr?.trim() || message}`;
+    }
+  };
+  if (process.platform === 'darwin') {
+    return run('osascript', ['-e', 'tell application "System Events" to key code 36']);
+  }
+  if (process.platform === 'win32') {
+    // The dialog's own Save button, by its number (IDOK), so nothing has to have the focus.
+    const script = `
+      Add-Type -Namespace Gesso -Name User -MemberDefinition @'
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string kind, string title);
+        [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wide, IntPtr low);
+'@
+      $dialog = [Gesso.User]::FindWindowW('#32770', 'Save As')
+      if ($dialog -eq [IntPtr]::Zero) { 'no dialog is open' }
+      else { 'pressed ' + [Gesso.User]::PostMessageW($dialog, 0x111, [IntPtr]1, [IntPtr]0) }`;
+    return run('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]);
+  }
+  // Xvfb has no window manager to give a new window the keyboard.
+  return run('xdotool', ['search', '--onlyvisible', '--name', '^Save', 'windowfocus', '--sync', 'key', 'Return']);
+}
+
 export interface LaunchOptions {
   /** Where to write each window's picture, at the end and on a failure. */
   shotsDir?: string;
@@ -409,6 +494,8 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
   const port = (server.address() as AddressInfo).port;
   let launch: ChildProcess | undefined;
   let output = '';
+  // By its real name: a Mac's temporary folder is reached through a link, which its save panel follows.
+  const saves = realpathSync.native(mkdtempSync(join(tmpdir(), 'gesso-saves-')));
   const findings: string[] = [];
 
   const saveShots = async (when: string): Promise<void> => {
@@ -433,7 +520,10 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     console.log(`opening a window (the page reports to 127.0.0.1:${port})…`);
     writeFileSync(join(app, 'src', 'view', 'launchProbe.ts'), probeSource(port));
     const mainPath = join(app, 'src', 'view', 'main.ts');
-    writeFileSync(mainPath, `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}`);
+    writeFileSync(
+      mainPath,
+      `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}\nObject.assign(globalThis, { gessoLaunchNative: bridge.native });\n`
+    );
     const processPath = join(app, 'src', 'main', 'index.ts');
     const processSource = readFileSync(processPath, 'utf8');
     const made = /new BrowserWindow\(\{[\s\S]*?\n    \}\);\r?\n/.exec(processSource);
@@ -441,17 +531,9 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       throw new Error(`${processPath} no longer makes its window where this check looks for it.`);
     }
     const after = made.index + made[0].length;
-    writeFileSync(processPath, processSource.slice(0, after) + closeProbeSource(port) + processSource.slice(after));
+    writeFileSync(processPath, processSource.slice(0, after) + windowProbeSource(port) + processSource.slice(after));
     execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
 
-    // `hutch run start` without its first three steps, which have run.
-    // Its own process group on POSIX, so the launcher and the app it
-    // starts stop together; `taskkill /T` does the same on Windows.
-    launch = spawn(hutch, ['electrobun', 'dev'], {
-      cwd: app,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: process.platform !== 'win32'
-    });
     const echo = (chunk: Buffer): void => {
       const text = chunk.toString();
       output += text;
@@ -459,13 +541,27 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         if (line.trim() !== '') console.log(`  │ ${line}`);
       }
     };
-    launch.stdout!.on('data', echo);
-    launch.stderr!.on('data', echo);
-    const exited = new Promise<never>((_, reject) =>
-      launch!.on('exit', code => reject(new Error(`hutch electrobun dev exited with ${code} before the check ended.`)))
-    );
-    exited.catch(() => undefined);
+    let exited: Promise<never>;
+    const start = (): void => {
+      // `hutch run start` without its first three steps, which have run.
+      // Its own process group on POSIX, so the launcher and the app it
+      // starts stop together; `taskkill /T` does the same on Windows.
+      launch = spawn(hutch, ['electrobun', 'dev'], {
+        cwd: app,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32'
+      });
+      launch.stdout!.on('data', echo);
+      launch.stderr!.on('data', echo);
+      exited = new Promise<never>((_, reject) =>
+        launch!.on('exit', code =>
+          reject(new Error(`hutch electrobun dev exited with ${code} before the check ended.`))
+        )
+      );
+      exited.catch(() => undefined);
+    };
     const race = <T>(promise: Promise<T>): Promise<T> => Promise.race([promise, exited]);
+    start();
 
     // The first launch builds the native side and unpacks the runtime,
     // which on a fresh runner is most of a minute.
@@ -629,7 +725,38 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     );
     await saveShots('passed');
 
-    // Last, because the window is gone after it.
+    // A name with what a shell, a url and GVariant's text would each trip on.
+    const save = { name: "Q3 – Ana's orders.txt", startIn: saves, text: 'saved from the page, é\n' };
+    const target = join(saves, save.name);
+    let pressed = '';
+    pages.send(1, { save });
+    const saved = await race(
+      waitFor(
+        'the save dialog to be answered',
+        async () => {
+          const answer = pages.window(1)!.saved;
+          if (answer === null) {
+            // A dialog takes a moment to be ready for a key, and one on its way needs none.
+            await new Promise(resolve => setTimeout(resolve, 1_500));
+            if (pages.window(1)!.saved === null) pressed = pressSave();
+          }
+          return answer ?? undefined;
+        },
+        60_000
+      )
+    ).catch(error => {
+      throw new Error(`${(error as Error).message} The last press of Save said: ${pressed || 'nothing'}`);
+    });
+    if (saved.outcome !== 'ok' || saved.path !== target) {
+      throw new Error(`Saving ${target} answered ${JSON.stringify(saved)}.`);
+    }
+    if (!existsSync(target) || readFileSync(target, 'utf8') !== save.text) {
+      throw new Error(`${target} does not hold what the page saved.`);
+    }
+    findings.push("a page saves a file through the system's save dialog");
+    console.log(`  the save dialog wrote ${target}`);
+
+    // Closed by itself, so the window is gone after it.
     if (pages.window(1)!.mirror?.text.includes('2 windows') !== true) {
       throw new Error(`Window 1 does not say there are two windows: ${pages.window(1)!.mirror?.text}`);
     }
@@ -643,6 +770,30 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     );
     findings.push('a window closed natively is forgotten');
     console.log('  window 2 was closed natively, and window 1 says "One window"');
+
+    const put: Frame = { x: 140, y: 150, width: 520, height: 430 };
+    const isPut = async (): Promise<true | undefined> =>
+      JSON.stringify(pages.frame, ['x', 'y', 'width', 'height']) === JSON.stringify(put) ? true : undefined;
+    const from = pages.frame;
+    pages.putFirst = put;
+    await race(waitFor('window 1 to move', isPut, 10_000)).catch(() => {
+      throw new Error(`Window 1, put at ${JSON.stringify(put)}, says it is at ${JSON.stringify(pages.frame)}.`);
+    });
+    // The move is written down once the window has held still.
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    const stopped = new Promise(resolve => launch!.once('exit', resolve));
+    stopTree(launch!);
+    await stopped;
+    pages.stopped = pages.frame!.run;
+    pages.frame = undefined;
+    pages.putFirst = null;
+    console.log(`  window 1 was moved from ${JSON.stringify(from)} to ${JSON.stringify(put)}; launching again…`);
+    start();
+    await race(waitFor('the window to open where it was left', isPut, 60_000)).catch(() => {
+      throw new Error(`Left at ${JSON.stringify(put)}, the window opened at ${JSON.stringify(pages.frame)}.`);
+    });
+    findings.push('a window opens where it was left');
+    console.log(`  launched again, window 1 opened at ${JSON.stringify(pages.frame)}`);
     console.log(`\ndesktop launch ok on ${process.platform}: ${findings.join('; ')}.`);
   } catch (error) {
     if (findings.length > 0) {
@@ -655,5 +806,6 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       stopTree(launch);
     }
     server.close();
+    rmSync(saves, { recursive: true, force: true });
   }
 }

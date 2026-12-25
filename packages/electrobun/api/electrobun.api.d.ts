@@ -24,6 +24,7 @@ import {
   ChannelToken,
   ColorSchemePreference,
   NativeEvent,
+  NativeFileFilter,
   NativeMenuItem,
   NativeRequest,
   NativeResult,
@@ -37,6 +38,17 @@ interface BunFfi {
   readonly dlopen: (...args: never[]) => unknown;
   readonly FFIType: object;
 }
+interface SaveDialogOptions {
+  readonly name: string;
+  readonly accept?: readonly NativeFileFilter[];
+  readonly startIn?: string;
+  readonly nativeWindow?: number | bigint | null;
+}
+type RunDialog = (command: readonly string[]) => Promise<{
+  code: number;
+  out: string;
+} | null>;
+declare function showSaveDialog(options: SaveDialogOptions, ffi?: BunFfi, platform?: string, run?: RunDialog): Promise<string | null>;
 interface ElectrobunUtils {
   openFileDialog(options: {
     startingFolder?: string;
@@ -81,11 +93,14 @@ interface ElectrobunNativeOptions {
     }) => void): unknown;
   };
   readonly readFile?: (path: string) => Promise<Uint8Array>;
+  readonly writeFile?: (path: string, bytes: Uint8Array) => unknown;
+  readonly ffi?: BunFfi;
+  readonly saveDialog?: typeof showSaveDialog;
   readonly platform?: string;
   readonly frameMenu?: (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
 }
 interface DesktopNative {
-  perform(request: NativeRequest): Promise<NativeResult>;
+  perform(request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult>;
   listen(listener: (event: NativeEvent) => void): () => void;
 }
 declare function toElectrobunMenu(items: readonly NativeMenuItem[], prefix?: string): ElectrobunMenuItem[];
@@ -108,6 +123,55 @@ interface SystemColorSchemeOptions {
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
 declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
 declare function webview2Arguments(base?: string): string;
+interface WindowFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+interface WindowDisplay {
+  readonly workArea: WindowFrame;
+  readonly isPrimary?: boolean;
+}
+interface RememberedWindow {
+  getFrame(): WindowFrame;
+  setFrame(x: number, y: number, width: number, height: number): unknown;
+  isMaximized(): boolean;
+  maximize(): unknown;
+  isMinimized(): boolean;
+  isFullScreen(): boolean;
+  on(name: string, handler: (event: unknown) => void): unknown;
+}
+interface RememberWindowsOptions {
+  readonly file: string;
+  readonly fs: {
+    readFileSync(path: string, encoding: 'utf8'): string;
+    writeFileSync(path: string, text: string): void;
+    renameSync(from: string, to: string): void;
+    mkdirSync(path: string, options: {
+      recursive: true;
+    }): unknown;
+  };
+  readonly displays: () => readonly WindowDisplay[];
+}
+interface WindowMemory {
+  place(name: string, fallback: {
+    readonly x?: number;
+    readonly y?: number;
+    readonly width: number;
+    readonly height: number;
+  }): WindowPlace;
+}
+interface WindowPlace {
+  readonly frame: {
+    x?: number;
+    y?: number;
+    width: number;
+    height: number;
+  };
+  follow(window: RememberedWindow): void;
+}
+declare function rememberWindows(options: RememberWindowsOptions): WindowMemory;
 type DesktopServe = (options: {
   hostname: string;
   port: number;
@@ -290,8 +354,10 @@ export {
   messageBoxConfirm,
   messageBoxRestart,
   readSystemColorScheme,
+  rememberWindows,
   serveDesktopAgent,
   showAppearance,
+  showSaveDialog,
   signingTeam,
   standardMenu,
   systemColorScheme,
@@ -307,6 +373,10 @@ export {
   type ElectrobunNativeOptions,
   type ElectrobunUtils,
   type KeepUpToDateOptions,
+  type RememberedWindow,
+  type RememberWindowsOptions,
+  type RunDialog,
+  type SaveDialogOptions,
   type ScreenAgent,
   type ScreenAgentOptions,
   type ScreenAttachOptions,
@@ -314,6 +384,10 @@ export {
   type SystemColorSchemeOptions,
   type UpdateKeeper,
   type UpdateOutcome,
+  type WindowDisplay,
+  type WindowFrame,
+  type WindowMemory,
+  type WindowPlace,
   webview2Arguments,
   windowsChannel,
   withWindowRoute
