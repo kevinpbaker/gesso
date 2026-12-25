@@ -30,6 +30,10 @@ const ORIGINS: Record<ErrorOrigin, { label: string; note: string }> = {
     label: 'event listener',
     note: 'The dispatcher caught this, so the event still reached the rest of the tree and the application is running. What did not happen is whatever this handler was for.'
   },
+  build: {
+    label: 'build',
+    note: 'Part of the tree failed to build: a stream it is bound to threw, a screen’s component threw, or a modifier did. The rest is running, and that part keeps what it last showed. A stream that failed stays unbound until the part is built again.'
+  },
   frame: {
     label: 'frame',
     note: 'A frame threw and was abandoned. The clock is still running and the application is still drawing, so what you see is the last frame that finished: this is a report, not a stop. Whatever the broken frame was going to change has not changed.'

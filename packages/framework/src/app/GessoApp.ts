@@ -50,6 +50,13 @@ import type { UiHost } from '../agent/ui';
 import { watchPixelRatio } from './pixelRatio';
 import { fitToDevicePixels, observeDevicePixels, type DevicePixelSize } from './devicePixels';
 
+/** What `GessoApp.onError` hears: `RuntimeErrorSource`, less what cannot arise on one thread. */
+export type SyncErrorListener = (
+  message: string,
+  stack: string | undefined,
+  source: 'renderer' | 'listener' | 'build' | 'frame'
+) => void;
+
 export interface GessoAppOptions {
   host: HTMLElement;
   root: FrameworkChild;
@@ -487,17 +494,18 @@ export class GessoApp {
 
   /**
    * Receives the errors this configuration would otherwise only log:
-   * a renderer that could not draw, and an application listener that
-   * threw and was caught so the dispatch could continue.
+   * a renderer that could not draw, an application listener that threw
+   * and was caught so the dispatch could continue, a part of the tree
+   * that failed to build, and a frame that threw.
    *
-   * Mirrors `WorkerAppOptions.onError`, minus the two sources that
-   * cannot arise here — nothing crosses a message boundary, and an
-   * exception nothing catches is an ordinary main-thread error that
-   * reaches `window` on its own.
+   * Mirrors `WorkerAppOptions.onError`, minus the sources that cannot
+   * arise here: nothing crosses a message boundary, and an exception
+   * nothing catches is an ordinary main-thread error that reaches
+   * `window` on its own.
    */
-  onError(
-    listener: ((message: string, stack: string | undefined, source: 'renderer' | 'listener') => void) | null
-  ): void {
+  onError(listener: SyncErrorListener | null): void {
+    this.runtime.onBuildError(listener === null ? null : (message, stack) => listener(message, stack, 'build'));
+    this.runtime.onFrameError(listener === null ? null : (message, stack) => listener(message, stack, 'frame'));
     this.runtime.onRendererError(listener === null ? null : message => listener(message, undefined, 'renderer'));
     this.runtime.onListenerError(listener === null ? null : (message, stack) => listener(message, stack, 'listener'));
   }

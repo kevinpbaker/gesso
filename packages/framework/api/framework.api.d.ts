@@ -2188,6 +2188,38 @@ declare class ComponentHostResolver implements ComponentResolver {
   get size(): number;
   hostFor(anchorId: string): ComponentHost | undefined;
 }
+type ShellHistoryMode = 'path' | 'hash' | 'memory';
+interface ShellHistoryOptions {
+  readonly mode?: ShellHistoryMode;
+  readonly base?: string;
+  readonly initialUrl?: string;
+}
+interface ShellHistory {
+  readonly url: string;
+  push(url: string): void;
+  replace(url: string): void;
+  back(): void;
+  forward(): void;
+  onChange(listener: (url: string) => void): void;
+  dispose(): void;
+  href?(url: string): string | null;
+}
+interface HistoryWindow {
+  readonly location: {
+    pathname: string;
+    search: string;
+    hash: string;
+  };
+  readonly history: {
+    pushState(data: unknown, title: string, url: string): void;
+    replaceState(data: unknown, title: string, url: string): void;
+    back(): void;
+    forward(): void;
+  };
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
+}
+declare function createShellHistory(options?: ShellHistoryOptions, host?: HistoryWindow | undefined): ShellHistory;
 type PatternSegment = {
   readonly kind: 'static';
   readonly text: string;
@@ -2311,38 +2343,6 @@ declare class RouterService {
   private resolve;
   private runGuards;
 }
-type ShellHistoryMode = 'path' | 'hash' | 'memory';
-interface ShellHistoryOptions {
-  readonly mode?: ShellHistoryMode;
-  readonly base?: string;
-  readonly initialUrl?: string;
-}
-interface ShellHistory {
-  readonly url: string;
-  push(url: string): void;
-  replace(url: string): void;
-  back(): void;
-  forward(): void;
-  onChange(listener: (url: string) => void): void;
-  dispose(): void;
-  href?(url: string): string | null;
-}
-interface HistoryWindow {
-  readonly location: {
-    pathname: string;
-    search: string;
-    hash: string;
-  };
-  readonly history: {
-    pushState(data: unknown, title: string, url: string): void;
-    replaceState(data: unknown, title: string, url: string): void;
-    back(): void;
-    forward(): void;
-  };
-  addEventListener(type: string, listener: () => void): void;
-  removeEventListener(type: string, listener: () => void): void;
-}
-declare function createShellHistory(options?: ShellHistoryOptions, host?: HistoryWindow | undefined): ShellHistory;
 interface FontFaceDeclaration {
   source: string | ArrayBuffer;
   weight?: string | number;
@@ -2391,60 +2391,7 @@ declare class FontService {
   private loadTabular;
   private settle;
 }
-interface WebMcpChoice {
-  confirm?: (request: AgentConfirmation) => boolean | Promise<boolean>;
-}
-declare class GessoAppBuilder {
-  private root;
-  private readonly channelRegistrations;
-  private readonly serviceRegistrations;
-  private readonly agentTools;
-  private agentConfirm;
-  private frameListener;
-  private inspectListener;
-  private devtoolsListener;
-  private errorListener;
-  private rendererChoice;
-  private opaque;
-  private routes;
-  private historyOptions;
-  private mediaOptions;
-  private fontDeclarations;
-  private app;
-  private channelHandle;
-  private webmcpChoice;
-  private disconnectWebMcp;
-  private colorSchemePreference;
-  private textSizeMode;
-  constructor(root: FrameworkChild | ComponentType);
-  useChannel<V extends object, C extends object, Q extends object = object>(token: ChannelToken<V, C, Q>, options: {
-    worker?: WorkerHandle | (() => Worker);
-    source?: ChannelSource<V, C, Q>;
-  }): this;
-  useService(ServiceClass: new () => object): this;
-  useAgentTools(tools: readonly AgentToolDefinition[]): this;
-  useAgentConfirm(ask: AgentConfirmAsk): this;
-  useRoutes(routes: RouterRoutes): this;
-  useMedia(media: MediaOptions): this;
-  useFonts(families: readonly FontFamilyDeclaration[]): this;
-  useHistory(history: ShellHistoryOptions | ShellHistory): this;
-  renderer(choice: RendererChoice): this;
-  opaqueCanvas(on?: boolean): this;
-  onFrame(listener: (metrics: FrameMetrics) => void): this;
-  onInspect(listener: (report: UiNodeReport | null) => void): this;
-  onError(listener: (message: string, stack: string | undefined, source: 'renderer' | 'listener') => void): this;
-  setInspector(enabled: boolean): void;
-  onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
-  devtools(request: DevtoolsRequest): void;
-  reload(root: FrameworkChild | ComponentType, services?: readonly (new () => object)[]): this;
-  setColorScheme(preference: ColorSchemePreference): this;
-  textSize(mode: 'browser' | 'fixed'): this;
-  mountSync(host: HTMLElement | string): () => void;
-  useWebMcp(choice?: boolean | WebMcpChoice): this;
-  openRenderPort(key: string): MessagePort | undefined;
-  private connectWebMcp;
-}
-declare function createSyncApp(root: FrameworkChild | ComponentType): GessoAppBuilder;
+type SyncErrorListener = (message: string, stack: string | undefined, source: 'renderer' | 'listener' | 'build' | 'frame') => void;
 interface GessoAppOptions {
   host: HTMLElement;
   root: FrameworkChild;
@@ -2528,7 +2475,7 @@ declare class GessoApp {
   onInspect(listener: ((report: UiNodeReport | null) => void) | null): void;
   onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
   devtools(request: DevtoolsRequest): void;
-  onError(listener: ((message: string, stack: string | undefined, source: 'renderer' | 'listener') => void) | null): void;
+  onError(listener: SyncErrorListener | null): void;
   debugRoot(): UiNode;
   dispose(): void;
   private attachInput;
@@ -2539,6 +2486,60 @@ declare class GessoApp {
   private native;
   private observeResize;
 }
+interface WebMcpChoice {
+  confirm?: (request: AgentConfirmation) => boolean | Promise<boolean>;
+}
+declare class GessoAppBuilder {
+  private root;
+  private readonly channelRegistrations;
+  private readonly serviceRegistrations;
+  private readonly agentTools;
+  private agentConfirm;
+  private frameListener;
+  private inspectListener;
+  private devtoolsListener;
+  private errorListener;
+  private rendererChoice;
+  private opaque;
+  private routes;
+  private historyOptions;
+  private mediaOptions;
+  private fontDeclarations;
+  private app;
+  private channelHandle;
+  private webmcpChoice;
+  private disconnectWebMcp;
+  private colorSchemePreference;
+  private textSizeMode;
+  constructor(root: FrameworkChild | ComponentType);
+  useChannel<V extends object, C extends object, Q extends object = object>(token: ChannelToken<V, C, Q>, options: {
+    worker?: WorkerHandle | (() => Worker);
+    source?: ChannelSource<V, C, Q>;
+  }): this;
+  useService(ServiceClass: new () => object): this;
+  useAgentTools(tools: readonly AgentToolDefinition[]): this;
+  useAgentConfirm(ask: AgentConfirmAsk): this;
+  useRoutes(routes: RouterRoutes): this;
+  useMedia(media: MediaOptions): this;
+  useFonts(families: readonly FontFamilyDeclaration[]): this;
+  useHistory(history: ShellHistoryOptions | ShellHistory): this;
+  renderer(choice: RendererChoice): this;
+  opaqueCanvas(on?: boolean): this;
+  onFrame(listener: (metrics: FrameMetrics) => void): this;
+  onInspect(listener: (report: UiNodeReport | null) => void): this;
+  onError(listener: SyncErrorListener): this;
+  setInspector(enabled: boolean): void;
+  onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
+  devtools(request: DevtoolsRequest): void;
+  reload(root: FrameworkChild | ComponentType, services?: readonly (new () => object)[]): this;
+  setColorScheme(preference: ColorSchemePreference): this;
+  textSize(mode: 'browser' | 'fixed'): this;
+  mountSync(host: HTMLElement | string): () => void;
+  useWebMcp(choice?: boolean | WebMcpChoice): this;
+  openRenderPort(key: string): MessagePort | undefined;
+  private connectWebMcp;
+}
+declare function createSyncApp(root: FrameworkChild | ComponentType): GessoAppBuilder;
 declare class NativeService {
   private handler;
   private readonly pending;
@@ -3582,6 +3583,7 @@ IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | SurfacesUnavai
   type: 'dispose';
 };
 type RuntimeErrorSource = 'message' | 'uncaught' | 'renderer' | 'channel' | 'listener' |
+'build' |
 'frame';
 type RuntimeToShellMessage = {
   type: 'ready';
@@ -4307,6 +4309,8 @@ declare class GessoRuntime {
   private started;
   private laidOutOnce;
   private mountLaidOutAt;
+  private buildErrorListener;
+  private readonly unheardBuildFailures;
   private framesFailed;
   private readonly holdable;
   private readonly hiddenHolds;
@@ -4328,6 +4332,8 @@ declare class GessoRuntime {
   onFrameError(listener: ((message: string, stack?: string) => void) | null): void;
   private reportFrameError;
   onListenerError(listener: ((message: string, stack?: string) => void) | null): void;
+  onBuildError(listener: ((message: string, stack?: string) => void) | null): void;
+  private reportBuildFailure;
   private reportRendererError;
   private fallBackToCanvas2D;
   private recoverWebGPU;
@@ -5124,6 +5130,7 @@ export {
   SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
+  SyncErrorListener,
   TextService,
   themeTokenCell,
   ThemeTokenCell,
@@ -5856,6 +5863,7 @@ import {
   SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
+  SyncErrorListener,
   TextService,
   themeTokenCell,
   ThemeTokenCell,
@@ -6308,6 +6316,7 @@ export {
   type SurfaceRuntimeUpdate,
   type SurfaceShellUpdate,
   type SurfacesUnavailableMessage,
+  type SyncErrorListener,
   type Translations,
   type UiDuration,
   type UiEasingChoice,

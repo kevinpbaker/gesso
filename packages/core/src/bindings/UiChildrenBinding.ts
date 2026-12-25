@@ -95,7 +95,11 @@ export class UiChildrenBinding {
   private report(error: unknown): void {
     const message = this.failure(error);
     console.error(message, error);
-    reportBuildFailure({ nodeId: this.parentId, node: this.graph.getNode(this.parentId), message, error });
+    const node = this.graph.getNode(this.parentId);
+    reportBuildFailure(
+      { nodeId: this.parentId, node, part: 'children', message, error },
+      this.graph.buildFailureListener
+    );
   }
 
   /**
