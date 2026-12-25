@@ -152,7 +152,9 @@ import {
   mediaLoadingNodes,
   isImplicitNode,
   shownChildren,
-  nodeMoving
+  nodeMoving,
+  layoutTextLines,
+  paintStateOf
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { ScrollSurfaces } from '../surfaces/ScrollSurfaces';
@@ -319,8 +321,9 @@ export interface GessoRuntimeOptions {
   layoutOnFirstFrame?: boolean;
   /**
    * Each frame is a still, drawn once to be looked at, as `renderFrame`
-   * draws: a picture shown smaller than its file is smoothed at its
-   * first frame (see `Canvas2DRendererOptions.stillFrames`). Off by default.
+   * draws, or a video drawn frame by frame: a picture shown smaller than
+   * its file is smoothed at its first frame, and one whose scale moves is
+   * sharp on each (see `Canvas2DRendererOptions.stillFrames`). Off by default.
    */
   stillFrames?: boolean;
   /**
@@ -1258,8 +1261,30 @@ export class GessoRuntime {
         const box = this.engine.screenBox(node);
         return { x: box.x, y: box.y, width: box.width, height: box.height };
       },
+      // As the renderer lays them out (its content box, the same measurer), in the node's own box.
+      textLines: node => {
+        const record = this.engine.recordFor(node);
+        const paint = paintStateOf(node);
+        if (record === undefined || paint.text === undefined) {
+          return [];
+        }
+        const content = {
+          x: record.paddingLeft - record.scrollX,
+          y: record.paddingTop - record.scrollY,
+          width: Math.max(0, record.width - record.paddingLeft - record.paddingRight),
+          height: Math.max(0, record.height - record.paddingTop - record.paddingBottom)
+        };
+        return layoutTextLines(content, paint, this.textMeasurer).map(line => ({
+          text: line.text,
+          x: line.x,
+          y: line.y,
+          width: line.width,
+          height: line.height
+        }));
+      },
       preview: (node, property, value) => this.previewProperty(node, property, value),
       endPreview: (node, property) => this.endPreviews(node, property),
+      suppliedInputs: anchorId => this.resolver.hostFor(anchorId)?.suppliedInputs(),
       previewInputs: (anchorId, inputs) => this.resolver.hostFor(anchorId)?.previewInputs(inputs),
       startInputs: (anchorId, inputs) => this.resolver.hostFor(anchorId)?.startInputs(inputs),
       // A node this frame removed is a stale press, as a stale id is the mirror's.

@@ -43,6 +43,9 @@ const DEVTOOLS_PORT = 9365;
 const ROUTE = `http://localhost:${PORT}/#example-islands`;
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
+/** The page's size for every check but the resize. */
+const VIEWPORT = { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false } as const;
+
 interface Box {
   readonly x: number;
   readonly y: number;
@@ -85,6 +88,11 @@ async function main(): Promise<void> {
     await sleep(1000);
     // The new tab took the front, and a hidden page draws nothing.
     await page.send('Page.bringToFront');
+    // The page's own size, not the window's: what a headless window of
+    // 1024×768 leaves the page differs between Chrome versions, and the
+    // fields have to be in view at rest for the tracking checks to mean
+    // anything.
+    await page.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
     await page.send('Page.reload');
     await waitFor(
       'two native fields',
@@ -134,6 +142,19 @@ async function main(): Promise<void> {
         }
         return worst;
       })()`);
+    // A field the shell has not placed yet sits at the layer's origin
+    // and takes no pointer, and `drift` skips it: read where it is only
+    // once it is placed, or the scroll below is measured from nowhere.
+    await waitFor(
+      'the email field placed over its box',
+      async () =>
+        (await page.evaluate<string>(
+          'document.querySelector(\'[data-gesso-island-input][name="email"]\').style.pointerEvents'
+        )) === 'auto'
+          ? true
+          : undefined,
+      10_000
+    ).catch(() => undefined);
     const at = await fieldBox(page, 'email');
     // The mirror's boxes, which this compares against, arrive on a sweep
     // of their own after the first frames; the fields are placed on the
@@ -148,9 +169,19 @@ async function main(): Promise<void> {
     ).catch(() => drift());
     check(rest >= 0 && rest <= 1, `each field sits over its node's box at rest (off by ${rest} px)`);
     await wheel(page, at.x + at.width / 2, at.y, 120);
-    await sleep(800);
-    const scrolled = await drift();
-    const moved = await fieldBox(page, 'email');
+    // A wheel notch is eased over several frames, and a runner drawing
+    // every canvas on the processor can take well over the time a desk
+    // machine does to play them: wait for the field to come to rest
+    // rather than for a fixed time, then compare.
+    const moved = await settled(() => fieldBox(page, 'email'), 8000);
+    const scrolled = await waitFor(
+      "the semantics mirror's boxes after the scroll",
+      async () => {
+        const off = await drift();
+        return off >= 0 && off <= 1 ? off : undefined;
+      },
+      3000
+    ).catch(() => drift());
     check(
       moved.y < at.y - 50 && scrolled >= 0 && scrolled <= 1,
       `after a scroll of ${Math.round(at.y - moved.y)} px each field is over its box (off by ${scrolled} px)`
@@ -164,7 +195,7 @@ async function main(): Promise<void> {
     await sleep(1200);
     const resized = await drift();
     check(resized >= 0 && resized <= 1, `after a resize to 760×700 each field is over its box (off by ${resized} px)`);
-    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
     await sleep(1200);
 
     // ── The focused field while it moves ──────────────────────────────────
@@ -182,8 +213,13 @@ async function main(): Promise<void> {
       await sleep(16);
       during.push(await opacity());
     }
-    await sleep(600);
-    const after = await opacity();
+    // Once still, which on a slow runner the eased wheels above take a
+    // while to be.
+    const after = await waitFor(
+      'the focused field shown once still',
+      async () => ((await opacity()) === '1' ? '1' : undefined),
+      3000
+    ).catch(() => opacity());
     check(
       still === '1' && during.includes('0') && after === '1',
       `a focused field shows its DOM text, hides it while it scrolls, and shows it once still (${still}, ${during.join('')}, ${after})`
@@ -239,6 +275,29 @@ async function fieldBox(page: DevTools, name: string): Promise<Box> {
     `(() => { const r = document.querySelector('[data-gesso-island-input][name="${name}"]').getBoundingClientRect();
       return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`
   );
+}
+
+/**
+ * A box once it has stopped moving: the same in every read for \`QUIET_MS\`, or the last one read when the time
+ * runs out. On a loaded runner a frame of an eased wheel can take over 300 ms, and a box that stood still that long
+ * between two steps was read 9 or 31 px into a 120 px scroll.
+ */
+const QUIET_MS = 1200;
+async function settled(read: () => Promise<Box>, timeoutMs: number): Promise<Box> {
+  const deadline = Date.now() + timeoutMs;
+  let last = await read();
+  let since = Date.now();
+  while (Date.now() < deadline) {
+    await sleep(100);
+    const next = await read();
+    if (next.x !== last.x || next.y !== last.y || next.width !== last.width || next.height !== last.height) {
+      last = next;
+      since = Date.now();
+    } else if (Date.now() - since >= QUIET_MS) {
+      return next;
+    }
+  }
+  return last;
 }
 
 async function click(page: DevTools, x: number, y: number): Promise<void> {

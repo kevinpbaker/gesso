@@ -18,6 +18,9 @@ export interface MovedFrom {
   readonly extentMaxY: number;
   readonly x: number;
   readonly y: number;
+  /** The size then, which a transform's `originX` and `originY` place its pivot by. */
+  readonly width: number;
+  readonly height: number;
   readonly stickyOffsetX: number;
   readonly stickyOffsetY: number;
   /** The `transform` property's value then. */

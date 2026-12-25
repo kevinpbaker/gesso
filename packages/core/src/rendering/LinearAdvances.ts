@@ -19,10 +19,11 @@ import type { CanvasTextStyle } from './TextRenderer';
  * **What it does there.** A width is measured at `SCALE` times the size
  * and divided, which is the font's own width to a thirty-second of a
  * pixel per glyph, so layout lays text out as every other engine does.
- * A line is then drawn a grapheme cluster at a time, each at the measured
- * width of the text before it (the rule `WebGPUGlyphShaper` places
- * glyphs by), so the rounding of one glyph's advance never moves the
- * next. Kerning stays, since every prefix is measured whole; ligatures
+ * A line is then drawn a grapheme cluster at a time, each ending where
+ * the text up to and including it is measured to end (the rule
+ * `WebGPUGlyphShaper` places glyphs by), so the rounding of one glyph's
+ * advance never moves the next. Kerning stays, since every prefix is
+ * measured whole and holds the kern before its last cluster; ligatures
  * do not form, as on the WebGPU path. Right-to-left text is drawn whole,
  * so cursive scripts keep their joins.
  *
@@ -41,9 +42,9 @@ let measuring: Canvas2DContext | null | undefined;
 /** A spec's answer to `advancesRounded`, which wins over the engine's own. */
 let forced: boolean | undefined;
 
-/** Prefix widths by style and text, so a line still on screen is measured once. */
-const prefixes = new Map<string, Float64Array>();
-const MAX_PREFIXES = 4096;
+/** Cluster starts by style and text, so a line still on screen is measured once. */
+const starts = new Map<string, Float64Array>();
+const MAX_STARTS = 4096;
 
 /**
  * Whether this engine's canvas rounds each glyph's advance to a whole
@@ -100,8 +101,8 @@ export function linearWidth(text: string, style: CanvasTextStyle): number {
 }
 
 /**
- * Draws one left-to-right run a grapheme cluster at a time, each at the
- * linear width of the text before it, from `x`. The context's font and
+ * Draws one left-to-right run a grapheme cluster at a time, each at its
+ * place in the run's linear width, from `x`. The context's font and
  * colour are the caller's, already set; `style` is what they were set
  * from, for measuring.
  */
@@ -113,7 +114,7 @@ export function fillTextByCluster(
   style: CanvasTextStyle
 ): void {
   const boundaries = graphemeBoundaries(text);
-  const at = prefixWidths(text, boundaries, style);
+  const at = clusterStarts(text, boundaries, style);
   for (let i = 0; i + 1 < boundaries.length; i++) {
     const cluster = text.slice(boundaries[i], boundaries[i + 1]);
     if (cluster.trim().length === 0) {
@@ -123,25 +124,35 @@ export function fillTextByCluster(
   }
 }
 
-/** Where each cluster of `text` starts: `at[i]` is the linear width of the first `i` clusters. */
-function prefixWidths(text: string, boundaries: readonly number[], style: CanvasTextStyle): Float64Array {
+/**
+ * Where each cluster of `text` that draws something starts: the linear
+ * width of the text up to and including it, less its own. The width of
+ * the text before it is not that place: it lacks the kern between the
+ * two, which would leave the `o` of `Your` too far right and the `u`
+ * where it belongs. A blank, which draws nothing, keeps 0.
+ */
+function clusterStarts(text: string, boundaries: readonly number[], style: CanvasTextStyle): Float64Array {
   const key = `${style.font}\0${style.letterSpacing}\0${style.wordSpacing}\0${style.fontStretch}\0${style.fontKerning}\0${style.lang}\0${text}`;
-  const known = prefixes.get(key);
+  const known = starts.get(key);
   if (known !== undefined) {
     return known;
   }
-  const at = new Float64Array(boundaries.length);
+  const at = new Float64Array(boundaries.length - 1);
   const ctx = measuringContext();
   if (ctx !== null) {
     applyScaled(ctx, style);
-    for (let i = 1; i < boundaries.length; i++) {
-      at[i] = ctx.measureText(text.slice(0, boundaries[i])).width / SCALE;
+    for (let i = 1; i < at.length; i++) {
+      const cluster = text.slice(boundaries[i], boundaries[i + 1]);
+      if (cluster.trim().length > 0) {
+        const end = ctx.measureText(text.slice(0, boundaries[i + 1])).width;
+        at[i] = (end - ctx.measureText(cluster).width) / SCALE;
+      }
     }
   }
-  if (prefixes.size >= MAX_PREFIXES) {
-    prefixes.clear();
+  if (starts.size >= MAX_STARTS) {
+    starts.clear();
   }
-  prefixes.set(key, at);
+  starts.set(key, at);
   return at;
 }
 
@@ -199,5 +210,5 @@ export function useAdvancesForTesting(value: boolean | undefined, ctx?: Canvas2D
     measuring = undefined;
     rounds = undefined;
   }
-  prefixes.clear();
+  starts.clear();
 }

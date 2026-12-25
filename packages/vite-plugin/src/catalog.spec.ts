@@ -212,11 +212,103 @@ describe("the project's components, as tools", () => {
     expect(await usedIn(excluding)).toEqual(['Settings.tsx']);
   });
 
+  /** budsense-mockz: two LocationPickerModals, one each in dashboard/ and high-guide/, shared their uses by name. */
+  it('counts a use for the component the file imports, under a namespace or an alias too', async () => {
+    files.set(
+      `${dir}/tsconfig.uses.json`,
+      files.get(`${dir}/tsconfig.json`)!.replace('["*.ts","*.tsx"]', '["**/*.ts","**/*.tsx"]')
+    );
+    files.set(`${dir}/one/StatusPill.ts`, PILL);
+    files.set(
+      `${dir}/one/Uses.tsx`,
+      'import { StatusPill } from \'./StatusPill\';\nexport const a = <StatusPill label="One" />;\n'
+    );
+    files.set(
+      `${dir}/Examples.tsx`,
+      'import * as C from \'./StatusPill\';\nexport const b = <C.StatusPill label="Two" />;\n'
+    );
+    files.set(
+      `${dir}/Aliased.tsx`,
+      'import { StatusPill as Pill } from \'./StatusPill\';\nexport const c = <Pill label="Three" />;\n'
+    );
+    try {
+      const catalog = new ComponentCatalog(async () => reader, dir, { tsconfig: `${dir}/tsconfig.uses.json` });
+      const usedIn = async (from: string) =>
+        ((await catalog.call('library_get', { name: 'StatusPill', from })).structuredContent as { usedIn: string[] })
+          .usedIn;
+
+      expect(await usedIn('StatusPill')).toEqual(
+        expect.arrayContaining(['Settings.tsx', 'Examples.tsx', 'Aliased.tsx'])
+      );
+      expect(await usedIn('StatusPill')).not.toContain('one/Uses.tsx');
+      expect(await usedIn('one/StatusPill')).toEqual(['one/Uses.tsx']);
+    } finally {
+      for (const file of ['tsconfig.uses.json', 'one/StatusPill.ts', 'one/Uses.tsx', 'Examples.tsx', 'Aliased.tsx'])
+        files.delete(`${dir}/${file}`);
+    }
+  });
+
+  it('gives each component of a name two share, in full, when it is not told which', async () => {
+    files.set(
+      `${dir}/tsconfig.two.json`,
+      files.get(`${dir}/tsconfig.json`)!.replace('["*.ts","*.tsx"]', '["**/*.ts","**/*.tsx"]')
+    );
+    files.set(`${dir}/one/StatusPill.ts`, PILL);
+    try {
+      const catalog = new ComponentCatalog(async () => reader, dir, { tsconfig: `${dir}/tsconfig.two.json` });
+      const both = await catalog.call('library_get', { name: 'StatusPill' });
+      expect(both.isError).not.toBe(true);
+      const said = (both.content[0] as { text: string }).text;
+      expect(said.split('\n')[0]).toBe('2 components are called StatusPill, so each follows; from reads one alone.');
+      expect(said).toContain('StatusPill, from StatusPill');
+      expect(said).toContain('StatusPill, from one/StatusPill');
+      const listed = (both.structuredContent as { components: { from: string }[] }).components.map(each => each.from);
+      expect(listed.sort()).toEqual(['StatusPill', 'one/StatusPill']);
+      const one = await catalog.call('library_get', { name: 'StatusPill', from: 'one/StatusPill' });
+      expect((one.content[0] as { text: string }).text.split('\n')[0]).toBe('StatusPill, from one/StatusPill');
+    } finally {
+      for (const file of ['tsconfig.two.json', 'one/StatusPill.ts']) files.delete(`${dir}/${file}`);
+    }
+  });
+
+  it('counts the file a component is declared in where that file draws it, and not for declaring it', async () => {
+    files.set(
+      `${dir}/tsconfig.own.json`,
+      files.get(`${dir}/tsconfig.json`)!.replace('["*.ts","*.tsx"]', '["**/*.ts","**/*.tsx"]')
+    );
+    // A part drawn by the page beside it, as budsense-mockz's P2SectionHeader is drawn by P2Menu in P2Menu.tsx.
+    files.set(
+      `${dir}/own/Page.tsx`,
+      `import type { Inputs } from 'gesso-framework';
+import type { UiChild } from 'gesso-core';
+/** A heading the page draws. */
+export function PageTitle(inputs: Inputs<{ title: string }>): UiChild {
+  return inputs as unknown as UiChild;
+}
+/** A page with its title. */
+export function Page(_inputs: Inputs<{ name: string }>): UiChild {
+  return <column><PageTitle title="Home" /></column>;
+}
+`
+    );
+    try {
+      const catalog = new ComponentCatalog(async () => reader, dir, { tsconfig: `${dir}/tsconfig.own.json` });
+      const usedIn = async (name: string) =>
+        ((await catalog.call('library_get', { name, from: 'own/Page' })).structuredContent as { usedIn: string[] })
+          .usedIn;
+
+      expect(await usedIn('PageTitle')).toEqual(['own/Page.tsx']);
+      expect(await usedIn('Page')).toEqual([]);
+    } finally {
+      for (const file of ['tsconfig.own.json', 'own/Page.tsx']) files.delete(`${dir}/${file}`);
+    }
+  });
+
   it('finds components by what they are for, and suggests the near ones for a wrong name', async () => {
     const found = await text('library_search', { query: 'top bar' });
     const wrong = await text('library_get', { name: 'StatusBadge' });
 
-    expect(found.text.split('\n')[1]).toContain('PageHeader');
+    expect(found.text.split('\n')[2]).toContain('PageHeader');
     expect(wrong.error).toBe(true);
     expect(wrong.text).toBe('There is no component called StatusBadge. Did you mean StatusPill?');
   });

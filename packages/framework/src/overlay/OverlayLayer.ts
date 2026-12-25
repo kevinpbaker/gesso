@@ -128,6 +128,7 @@ export class OverlayLayer extends Component {
             anchorPoint: entry.anchor == null ? entry.point : undefined,
             anchorRect: entry.anchor == null ? undefined : entry.anchorRect,
             anchorOffset: entry.offset,
+            anchorAlignOffset: entry.anchor == null ? undefined : entry.alignOffset,
             anchorWidth: entry.anchor == null ? undefined : entry.anchorWidth,
             top: entry.top,
             bottom: entry.bottom,

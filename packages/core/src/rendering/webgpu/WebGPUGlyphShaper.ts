@@ -3,14 +3,20 @@ import { graphemeBoundaries } from '../../editing/TextBoundaries';
 /**
  * Where each grapheme cluster of a line starts, and how wide it is.
  *
- * Positions come from **prefix widths** — the x of cluster `i` is the
- * measured width of the line's first `i` clusters — which is the same
- * rule caret and selection geometry use (`TextGeometry.ts`), from the
- * same measurer that produced the line. Two things follow from that
- * and neither is available from summing per-glyph advances: kerning is
- * honoured, because each prefix is measured in context; and the last
- * cluster's end is exactly the line width layout was sized with, so a
- * centred or right-aligned line ends where the box says it does.
+ * Positions come from **prefix widths** — cluster `i` ends at the
+ * measured width of the line's first `i + 1` clusters, and starts its
+ * own width before that — from the same measurer that produced the
+ * line, and the one caret and selection geometry use
+ * (`TextGeometry.ts`). Two things follow from that and neither is
+ * available from summing per-glyph advances: kerning is honoured,
+ * because each prefix is measured in context and holds the kern before
+ * its last cluster; and the last cluster's end is exactly the line
+ * width layout was sized with, so a centred or right-aligned line ends
+ * where the box says it does.
+ *
+ * A cluster does not start at the width of the text before it: that
+ * lacks the kern between the two, so the `o` of `Your` would sit too far
+ * right, against the `u`.
  *
  * What it does not do is shape. Clusters are split by grapheme
  * boundary and drawn one at a time, so a font's ligatures do not form:
@@ -119,25 +125,24 @@ export class GlyphShaper {
     return clusters;
   }
 
-  /** The common path: one cell per grapheme cluster at its prefix width. */
+  /** The common path: one cell per grapheme cluster, ending at its prefix width. */
   private shapeClusters(text: string, width: number, measure: MeasureRun): ShapedCluster[] {
     const boundaries = graphemeBoundaries(text);
     const clusters: ShapedCluster[] = [];
     let previous = 0;
     for (let i = 1; i < boundaries.length; i++) {
       const end = boundaries[i];
+      const cluster = text.slice(boundaries[i - 1], end);
+      const blank = isBlank(cluster);
+      const prefix = measure(text.slice(0, end));
+      // A blank draws nothing, so only its end matters. The first cluster has nothing to kern with.
+      const x = blank || i === 1 ? previous : prefix - measure(cluster);
       // The final prefix is the whole line, whose width layout already
       // measured; taking it from the argument keeps the run's end and
       // the line box in exact agreement.
-      const advanceEnd = i === boundaries.length - 1 ? width : measure(text.slice(0, end));
-      const cluster = text.slice(boundaries[i - 1], end);
-      clusters.push({
-        text: cluster,
-        x: previous,
-        advance: Math.max(0, advanceEnd - previous),
-        blank: isBlank(cluster)
-      });
-      previous = advanceEnd;
+      const advanceEnd = i === boundaries.length - 1 ? width : prefix;
+      clusters.push({ text: cluster, x, advance: Math.max(0, advanceEnd - x), blank });
+      previous = prefix;
     }
     return clusters;
   }

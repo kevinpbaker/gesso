@@ -13,6 +13,7 @@ import { resolveBorderRadiusValue } from '../properties/UiThemeShape';
 import { shadowsOf, type UiBoxShadow, type UiTextShadow } from '../properties/UiBoxShadow';
 import type { UiTransform } from '../properties/UiTransform';
 import type { UiImage } from '../properties/UiImage';
+import type { UiObjectPosition } from '../properties/UiPropertyValues';
 import { isVideoSurface, type UiVideoSurface } from '../properties/UiVideo';
 import { resolveColor, resolveColorValue, resolveGradient, themeColor } from '../properties/UiThemeColor';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
@@ -86,6 +87,8 @@ export interface PaintState {
    */
   video: UiVideoSurface | undefined;
   objectFit: ObjectFit;
+  /** Where the picture sits in the room `objectFit` leaves: `UiProperties.objectPosition`. Unset is the fit's own place. */
+  objectPosition: UiObjectPosition | undefined;
   borderColor: UiColor | undefined;
   borderWidth: number;
   /** `dashed` draws the border in dashes (`borderDashes`). */
@@ -304,6 +307,7 @@ export function resolvePaintState(node: UiNode, out: PaintState): PaintState {
   out.image = parseImage(node.properties.get('image'));
   out.video = parseVideo(node.properties.get('video'));
   out.objectFit = parseObjectFit(node.properties.get('objectFit'));
+  out.objectPosition = parseObjectPosition(node.properties.get('objectPosition'));
 
   const rawTransform = node.properties.get('transform');
   const parsedTransform = rawTransform !== undefined ? parseTransform(rawTransform) : undefined;
@@ -665,26 +669,30 @@ export function computeObjectFitRect(
   fit: ObjectFit,
   imageWidth: number,
   imageHeight: number,
-  box: LayoutBox
+  box: LayoutBox,
+  position?: UiObjectPosition
 ): LayoutBox {
   if (imageWidth <= 0 || imageHeight <= 0) {
     return { x: box.x, y: box.y, width: 0, height: 0 };
   }
+  // The picture's place in the room it leaves (or the part cut off), a share on each axis, as CSS's `object-position`.
+  const placed = (width: number, height: number, start: number): LayoutBox => ({
+    x: box.x + (box.width - width) * (position?.x ?? start),
+    y: box.y + (box.height - height) * (position?.y ?? start),
+    width,
+    height
+  });
   switch (fit) {
     case 'cover': {
       const scale = Math.max(box.width / imageWidth, box.height / imageHeight);
-      const width = imageWidth * scale;
-      const height = imageHeight * scale;
-      return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+      return placed(imageWidth * scale, imageHeight * scale, 0.5);
     }
     case 'contain': {
       const scale = Math.min(box.width / imageWidth, box.height / imageHeight);
-      const width = imageWidth * scale;
-      const height = imageHeight * scale;
-      return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+      return placed(imageWidth * scale, imageHeight * scale, 0.5);
     }
     case 'none':
-      return { x: box.x, y: box.y, width: imageWidth, height: imageHeight };
+      return placed(imageWidth, imageHeight, 0);
     default:
       return { x: box.x, y: box.y, width: box.width, height: box.height };
   }
@@ -703,6 +711,16 @@ function parseImage(value: unknown): UiImage | undefined {
     return undefined;
   }
   return value as UiImage;
+}
+
+function parseObjectPosition(value: unknown): UiObjectPosition | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const { x, y } = value as { x?: unknown; y?: unknown };
+  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)
+    ? { x, y }
+    : undefined;
 }
 
 function parseObjectFit(value: unknown): ObjectFit {
@@ -728,6 +746,7 @@ export function createPaintState(): PaintState {
     image: undefined,
     video: undefined,
     objectFit: 'fill',
+    objectPosition: undefined,
     borderColor: undefined,
     borderWidth: 0,
     borderStyle: 'solid',

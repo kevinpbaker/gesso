@@ -1,4 +1,4 @@
-// @hutch cli=0.24.3
+// @hutch cli=0.31.0
 /**
  * What `hutch run <script>` does, and which Electrobun to fetch.
  *
@@ -10,15 +10,16 @@
  *
  * The first line of this file is a pragma Hutch reads, not a comment
  * for you, and it has to stay the first line. It pins the Hutch that
- * runs these scripts to the one the Electrobun 2.0.1 bootstrap installs
- * and the one this template was checked with. Without it `hutch run`
- * fetches the newest launcher, and on 2026-09-15 and again on
- * 2026-09-16 that launcher (0.26.0) failed this project's distributable
- * build: it expected a `cottontail-core` binary in the Cottontail
- * release Electrobun 2.0.1 bundles into an application (0.5.0), which
- * does not ship one, and stopped with `CopySourceMissing`. The dev
- * build was unaffected. Move the pin and `electrobun.version` together,
- * and check `hutch run build` when you do.
+ * runs these scripts to the one the Electrobun 2.0.8 bootstrap installs
+ * (0.31.0) and the one this template was checked with. Without it
+ * `hutch run` fetches the newest launcher, which need not match the
+ * Electrobun below: in September 2026, under Electrobun 2.0.1, the
+ * newest launcher (0.26.0) expected a `cottontail-core` binary the
+ * Cottontail of that release did not ship, and the distributable build
+ * stopped with `CopySourceMissing`. Each Electrobun bootstrap names the
+ * Hutch it pairs with (`PAIRED_HUTCH_VERSION` in its
+ * `bin/resolve-hutch.cjs`). Move the pin and `electrobun.version`
+ * together, and check `hutch run build` when you do.
  */
 export default {
   // npm installs this project, not Hutch's own resolver. The vendored
@@ -57,6 +58,6 @@ export default {
       'hutch electrobun prepare && hutch pm exec -- gesso-channels src/shared/Counter.ts --out src/shared/channels.described.ts --check && hutch pm exec -- tsc --noEmit'
   },
   electrobun: {
-    version: '2.0.1'
+    version: '2.0.8'
   }
 };

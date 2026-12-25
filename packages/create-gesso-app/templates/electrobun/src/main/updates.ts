@@ -12,8 +12,11 @@
  *
  * The check reads `.electrobun-prepared-update.json`, which is
  * Electrobun's own record of the staged update and not a documented
- * API. Its shape here (schema 2) is the one Electrobun 2.0.1 writes;
- * when `electrobun.version` moves, check this still finds the staged
+ * API. Its shape here (schema 2: `staging_path`, a sibling directory
+ * `<App>.app.prepared-<hash>` holding one `.app`, and `recipe_path`,
+ * `<hash>.recipe.json` beside the record) is what Electrobun 2.0.8
+ * writes, in `package/src/extractor/prepare_update.zig`; when
+ * `electrobun.version` moves, check this still finds the staged
  * application, or every update on a Mac is refused.
  */
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';

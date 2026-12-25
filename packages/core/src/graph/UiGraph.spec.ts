@@ -432,6 +432,18 @@ describe('UiGraph', () => {
       expect(node.isDirty()).toBe(false);
     });
 
+    it('does not dirty a node when an equal plain object is written again', () => {
+      // A component rendering again writes \`width={percent(100)}\` as a new object each time.
+      const graph = new UiGraph();
+      const node = graph.createNode('box', UiNodeType.Box);
+      graph.updateProperty(node.id, 'width', { unit: 'percent', value: 100 }, DirtyFlags.Layout);
+      graph.clearDirty(node);
+      graph.updateProperty(node.id, 'width', { unit: 'percent', value: 100 }, DirtyFlags.Layout);
+      expect(node.isDirty()).toBe(false);
+      graph.updateProperty(node.id, 'width', { unit: 'percent', value: 50 }, DirtyFlags.Layout);
+      expect(node.dirtyFlags).toBe(DirtyFlags.Layout);
+    });
+
     it('throws when updating a missing node', () => {
       const graph = new UiGraph();
       expect(() => graph.updateProperty('missing', 'text', 'Hello', DirtyFlags.Content)).toThrow(

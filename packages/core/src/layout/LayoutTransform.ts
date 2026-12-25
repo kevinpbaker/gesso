@@ -1,6 +1,6 @@
 import type { LayoutRecord } from './LayoutRecord';
 import type { UiNode } from '../graph/UiNode';
-import { parseTransform, turnPoint, unturnPoint } from '../properties/UiTransform';
+import { parseTransform, turnPoint, unturnPoint, pivotX, pivotY } from '../properties/UiTransform';
 
 export interface Transform {
   x: number;
@@ -93,8 +93,8 @@ export function transformPointsOut(
     let x = points[i]!;
     let y = points[i + 1]!;
     if (transform !== undefined) {
-      const originX = record.x + transform.x;
-      const originY = record.y + transform.y;
+      const originX = record.x + pivotX(transform, record.width);
+      const originY = record.y + pivotY(transform, record.height);
       // The depth turn first (rotateY), about the pivot; then scale and rotation.
       turnPoint(transform, x - originX, y - originY, turned);
       const dx = turned.x * transform.scaleX;
@@ -122,8 +122,8 @@ export function transformPointsIn(node: UiNode, record: LayoutRecord, points: Fl
     let x = points[i]! - record.stickyOffsetX;
     let y = points[i + 1]! - record.stickyOffsetY;
     if (invertible) {
-      const originX = record.x + transform.x;
-      const originY = record.y + transform.y;
+      const originX = record.x + pivotX(transform, record.width);
+      const originY = record.y + pivotY(transform, record.height);
       const dx = x - transform.translateX - originX;
       const dy = y - transform.translateY - originY;
       const cos = Math.cos(transform.rotation);

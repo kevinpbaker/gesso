@@ -9,7 +9,7 @@ import { Constraints } from '../../layout/LayoutTypes';
 import { CharacterCountTextMeasurer } from '../../layout/TextMeasurer';
 import { UiFrame } from '../../scheduler/UiFrame';
 import { FakeCanvasHost, RecordingCanvasContext } from '../RenderTestUtils';
-import { allowOwnSurface } from '../SurfaceLayers';
+import { allowOwnSurface, surfaceIdOf } from '../SurfaceLayers';
 import { setMotionLift } from '../MotionLift';
 import { Canvas2DRenderer } from './Canvas2DRenderer';
 import { CanvasSurface } from './CanvasSurface';
@@ -104,6 +104,68 @@ describe('a scroll container that is a surface', () => {
     ).surfaceContents.get('list')!.camera;
   }
 
+  it('draws nothing on the canvas when a row is taken out of the content the page draws', () => {
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    // A board lets go of a frame the camera passed: the row leaves the tree, and only its old parent says where it was.
+    graph.removeNode(list.firstChild!.firstChild!.nextSibling!);
+    frame();
+    // Judged from the row alone, with no parent, its old box was drawn over on the canvas, and the canvas copied
+    // whole to the page: on most frames of a pan over a board at fit (Mockz, 2026-12-21).
+    expect(renderer.canvasDrawn).toBe(false);
+  });
+
+  it('places a view where it is on the screen in the frame the view around it stops being a surface', () => {
+    // The box around it is one the page may take back: scrolled by the page only while nothing in it scrolls.
+    list.setProperty('surface', true);
+    list.setProperty('marginLeft', 100);
+    const inner = graph.createNode('inner', UiNodeType.ScrollView);
+    inner.setProperty('width', 200);
+    inner.setProperty('height', 100);
+    inner.setProperty('surface', true);
+    const innerContent = graph.createNode('inner-content', UiNodeType.Column);
+    innerContent.setProperty('surfaceContent', true);
+    const words = graph.createNode('words', UiNodeType.Box);
+    words.setProperty('width', 200);
+    words.setProperty('height', 400);
+    words.setProperty('backgroundColor', '#0000ff');
+    graph.appendChild(innerContent, words);
+    graph.appendChild(inner, innerContent);
+    graph.insertBefore(list.firstChild!, inner, list.firstChild!.firstChild);
+    engine.layout(root, constraints);
+    allowOwnSurface(list, true);
+    allowOwnSurface(inner, false);
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    allowOwnSurface(list, false);
+    allowOwnSurface(inner, true);
+    graph.markDirty(list, DirtyFlags.Paint);
+    graph.markDirty(inner, DirtyFlags.Paint);
+    graph.markDirty(words, DirtyFlags.Paint);
+    frame();
+    const boxes = renderer.takeSurfaceUpdate!(engine)?.surfaces ?? [];
+    const placed = boxes.filter(box => box.id === surfaceIdOf(inner));
+    // Painted into the outer view's tiles as well in that frame, it was placed where it stands in a tile, over
+    // whatever was at the left of the window, until something painted it again (Mockz's Code, 2026-12-23).
+    expect(placed.map(box => [box.x, box.y])).toEqual([[100, 0]]);
+  });
+
+  it('says tiles are coming while it leaves some for later frames, and not once it has sent them all', () => {
+    const inner = renderer as unknown as { tilesWanted: boolean; renderSurfaceTiles: () => void };
+    let wanted = true;
+    vi.spyOn(inner, 'renderSurfaceTiles').mockImplementation(() => {
+      inner.tilesWanted = wanted;
+    });
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.tilesComing).toBe(true);
+    wanted = false;
+    graph.markDirty(root, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)?.tilesComing).toBeUndefined();
+  });
+
   it('lifts a moving row to the page in its content units, and leaves it off its tiles until it lands', () => {
     const rowAt = (index: number) => {
       let at = list.firstChild!.firstChild!;
@@ -162,6 +224,85 @@ describe('a scroll container that is a surface', () => {
     frame();
     expect(renderer.takeSurfaceUpdate!(engine)!.liftsGone).toEqual([lift.id]);
     expect(blue()).toBe(true);
+  });
+
+  it('draws where a lift lands a tile at a time, each on a canvas of a tile with its margins, from its pose at rest', () => {
+    const row = list.firstChild!.firstChild!.nextSibling!.nextSibling!.nextSibling!;
+    row.setProperty('backgroundColor', '#0000ff');
+    // More than a fill, which is sent as its color: a picture.
+    const dot = graph.createNode('dot', UiNodeType.Box);
+    dot.setProperty('width', 20);
+    dot.setProperty('height', 20);
+    dot.setProperty('backgroundColor', '#ffffff');
+    graph.appendChild(row, dot);
+    engine.layout(root, constraints);
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    // Sliding in from 300 pixels to the right, and at rest where it ends: drawn there as it lands.
+    const slide = {
+      kind: 'tween',
+      startedAt: 0,
+      delay: 0,
+      from: 300,
+      to: 0,
+      duration: 100,
+      easing: 'linear',
+      repeat: false
+    } as const;
+    setMotionLift(row, {
+      pivotX: 200,
+      pivotY: 25,
+      layers: [{ opacity: 1, x: slide, y: 0, scaleX: 1, scaleY: 1, rotate: 0 }]
+    });
+    // Where its motion starts, as a screen pushed in from the right has it on the frame its landing is drawn.
+    row.setProperty('transform', { x: 0, y: 0, translateX: 300, scaleX: 1, scaleY: 1 });
+    graph.markDirty(row, DirtyFlags.Paint);
+    frame();
+    renderer.takeSurfaceUpdate!(engine);
+    for (const each of canvases) {
+      each.calls.length = 0;
+    }
+    graph.markDirty(row, DirtyFlags.Paint);
+    frame();
+    const lift = renderer.takeSurfaceUpdate!(engine)!.lifts![0]!;
+    expect(lift.landing).toBeDefined();
+    expect(lift.landingTile).toEqual({ x: -8, y: 144, width: 416, height: 64 });
+    const sized = (width: number, height: number) =>
+      canvases.filter(each => {
+        const canvas = (each as unknown as { canvas: { width: number; height: number } }).canvas;
+        return canvas.width === width && canvas.height === height;
+      });
+    const blue = (each: RecordingCanvasContext) =>
+      each.calls.some(call => call.name === 'set:fillStyle' && call.args[0] === '#00f');
+    // Not on a canvas of its own size, where a canvas's edge cuts its paths elsewhere than a tile's does.
+    expect(sized(416, 64).some(blue)).toBe(false);
+    // On the grid's three tiles across it, -256 to 0, 0 to 256 and 256 on, one canvas drawn again for each: at rest,
+    // though its transform is where it starts, and only what reaches each (the dot not on the last).
+    const tiles = sized(264, 264).filter(blue);
+    expect(tiles).toHaveLength(1);
+    const drawn = tiles[0]!.calls
+      .filter(call => call.name === 'fillRect' || (call.name === 'setTransform' && call.args[4] !== 0))
+      .map(call => [call.name, call.name === 'fillRect' ? call.args[2] : call.args[4]]);
+    expect(drawn).toEqual([
+      ['setTransform', 260],
+      ['fillRect', 400],
+      ['fillRect', 20],
+      ['setTransform', 4],
+      ['fillRect', 400],
+      ['fillRect', 20],
+      ['setTransform', -252],
+      ['fillRect', 400]
+    ]);
+    // Copied from between its margins onto the landing, one to one.
+    const copies = sized(416, 64)
+      .flatMap(each => each.calls)
+      .filter(call => call.name === 'drawImage');
+    expect(copies.map(call => call.args.slice(1))).toEqual([
+      [252, 148, 8, 64],
+      [4, 148, 256, 64],
+      [4, 148, 152, 64]
+    ]);
   });
 
   it('takes its offset for the camera on every frame of a scroll', () => {

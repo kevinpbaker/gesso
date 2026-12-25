@@ -326,6 +326,43 @@ describe('Select', () => {
     expect(dialog.value).toBe(false);
   });
 
+  /**
+   * The list's trap ended as its rows left the tree, and the release that
+   * came after ended the dialog's under it: Escape then closed nothing.
+   */
+  it.each([
+    ['a choice', (ui: ReturnType<typeof mount>) => (ui.fireEvent.keyDown('ArrowDown'), ui.fireEvent.keyDown('Enter'))],
+    ['Escape', (ui: ReturnType<typeof mount>) => ui.fireEvent.keyDown('Escape')],
+    [
+      'a press on a row',
+      (ui: ReturnType<typeof mount>) => ui.fireEvent.click(ui.getByRole('option', { name: options[1]!.label }))
+    ]
+  ])('in a dialog, gives the keyboard back to it after %s, so Escape closes the dialog', (_, close) => {
+    const dialog = new BehaviorSubject(false);
+    const ui = mount(
+      createComponent(Dialog, {
+        open: dialog,
+        title: 'Bring in',
+        content: createComponent(Select, { label: 'As', options, defaultValue: options[0]!.value }),
+        onClose: () => dialog.next(false)
+      })
+    );
+    dialog.next(true);
+    ui.frame(1000);
+    ui.fireEvent.focus(ui.getByRole('combobox'));
+    ui.fireEvent.keyDown('Enter');
+    ui.frame(1000);
+    expect(ui.entries()).toHaveLength(2);
+    close(ui);
+    ui.frame(1000);
+    expect(ui.entries()).toHaveLength(1);
+    expect(dialog.value).toBe(true);
+
+    ui.fireEvent.keyDown('Escape');
+    ui.frame(1000);
+    expect(dialog.value).toBe(false);
+  });
+
   it('Escape closes without choosing and gives the trigger back', () => {
     const changes: string[] = [];
     const ui = mount(selectApp(changes));

@@ -283,6 +283,18 @@ describe('coversSparing', () => {
     ]);
   });
 
+  it('spares a surface that is its layer', () => {
+    const board = node('board', VIEWPORT);
+    // A page scrolled on the page and marked as a layer itself, as Mockz's Home is over its board.
+    const page = node('page', VIEWPORT);
+    node('app', VIEWPORT, [board, page]);
+    const surfaces = new Map([
+      ['board', as(board)],
+      ['page', as(page)]
+    ]);
+    expect(coversSparing(source(), VIEWPORT, [as(page)], surfaces)).toEqual([{ ...VIEWPORT, spares: ['page'] }]);
+  });
+
   it('goes by where the layers are painted, not the order they were marked in', () => {
     const list = node('list', rect(100, 100, 600, 400));
     const pageLayer = node('page-layer', VIEWPORT, [node('page', rect(50, 50, 700, 500), [list])], {

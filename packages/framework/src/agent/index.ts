@@ -29,6 +29,7 @@ export {
   MCP_PROTOCOL_VERSIONS,
   OPERATE_INSTRUCTIONS,
   promptMessages,
+  STRUCTURED_META,
   type AgentPrompt,
   type JsonRpcResponse,
   type McpCaller,
@@ -36,6 +37,7 @@ export {
   type McpServerInfo
 } from './mcp';
 export { validate } from './validate';
+export { briefSchema, firstSentence, viewFieldsText } from './viewFields';
 export {
   FULL_GRANT,
   grantAllows,

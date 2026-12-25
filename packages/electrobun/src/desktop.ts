@@ -52,6 +52,7 @@ export { askForAttention } from './attention';
 export { showAppearance } from './appearance';
 export { readSystemColorScheme, systemColorScheme, type SystemColorSchemeOptions } from './systemAppearance';
 export { drawAtDisplayRate } from './frameRate';
+export { keepWebView2Running, webview2Arguments } from './webview2';
 export {
   aroundStandardMenu,
   electrobunNative,
@@ -506,22 +507,37 @@ export type MenuItem =
  * focus, so they reach Gesso's text editing as the keyboard would. The
  * application menu brings ⌘Q and ⌘H, and the Window menu ⌘M.
  *
+ * Elsewhere the Mac's own items are left out: the application menu
+ * (About, Hide, Hide Others, Show All), Paste and Match Style, and
+ * Window's Zoom and Bring All to Front, which Electrobun does not do on
+ * Windows. There the first menu is File, ending with Quit, and Window
+ * has Minimize.
+ *
  * `extra` goes after the Edit menu: an application's own menus.
+ *
+ * @param platform `process.platform`.
  */
-export function standardMenu(appName: string, extra: readonly MenuItem[] = []): MenuItem[] {
+export function standardMenu(
+  appName: string,
+  extra: readonly MenuItem[] = [],
+  platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? ''
+): MenuItem[] {
+  const mac = platform === 'darwin';
   return [
-    {
-      label: appName,
-      submenu: [
-        { role: 'about' },
-        { type: 'divider' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'showAll' },
-        { type: 'divider' },
-        { role: 'quit' }
-      ]
-    },
+    mac
+      ? {
+          label: appName,
+          submenu: [
+            { role: 'about' },
+            { type: 'divider' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'showAll' },
+            { type: 'divider' },
+            { role: 'quit' }
+          ]
+        }
+      : { label: 'File', submenu: [{ role: 'quit' }] },
     {
       label: 'Edit',
       submenu: [
@@ -531,7 +547,7 @@ export function standardMenu(appName: string, extra: readonly MenuItem[] = []): 
         { role: 'cut' },
         { role: 'copy' },
         { role: 'paste' },
-        { role: 'pasteAndMatchStyle' },
+        ...(mac ? [{ role: 'pasteAndMatchStyle' }] : []),
         { role: 'delete' },
         { role: 'selectAll' }
       ]
@@ -539,7 +555,9 @@ export function standardMenu(appName: string, extra: readonly MenuItem[] = []): 
     ...extra,
     {
       label: 'Window',
-      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'divider' }, { role: 'bringAllToFront' }]
+      submenu: mac
+        ? [{ role: 'minimize' }, { role: 'zoom' }, { type: 'divider' }, { role: 'bringAllToFront' }]
+        : [{ role: 'minimize' }]
     }
   ];
 }

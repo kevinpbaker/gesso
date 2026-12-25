@@ -27,6 +27,7 @@ import { wholePath } from './paths.ts';
 import { transformRenderWorker } from './render.ts';
 import { agentReadiness } from './readiness.ts';
 import { findShellCall, transformShell, transformSyncShell, type WorkerEntries } from './shell.ts';
+import { splitsItself, workerCodeSplitting } from './workerChunks.ts';
 
 export {
   ContractReader,
@@ -171,6 +172,8 @@ export interface GessoPluginOptions {
    * name.
    */
   readonly agentName?: string;
+  /** The application's version, which an agent is told with its name as it connects. */
+  readonly agentVersion?: string;
   /**
    * What an agent is told when it connects, after what the catalog
    * says: how this application is meant to be worked with, for one
@@ -354,6 +357,8 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
         // parser, loaded only on a paste, went into every page load.
         worker: {
           ...(config.worker?.format === undefined ? { format: 'es' as const } : {}),
+          // No lazy chunk imports a worker's entry chunk, which WebKit runs again (`workerChunks.ts`).
+          ...(splitsItself(config) ? {} : { rolldownOptions: { output: { codeSplitting: workerCodeSplitting() } } }),
           // Vite concatenates this with the application's own.
           ...(options.channelSchemas === false ? {} : { plugins: () => [workerContracts] })
         }
@@ -414,6 +419,7 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
       }
       const bridge = createAgentBridge(server.ws as unknown as BridgeSocket, {
         name: options.agentName ?? agentName(server.config.root),
+        ...(options.agentVersion === undefined ? {} : { version: options.agentVersion }),
         memory: pageMemory(root, join(server.config.cacheDir, 'gesso-agent-page.json')),
         paths: [...new Set([options.agentPath ?? AGENT_PATH, AGENT_PATH])],
         ...(options.agentGate === undefined ? {} : { gate: options.agentGate }),

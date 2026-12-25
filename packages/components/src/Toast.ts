@@ -69,6 +69,12 @@ export interface ToastProps {
   /** Pixels between the toast and the viewport's edges. */
   offset?: number;
   /**
+   * The most pixels it is wide: a longer message goes on over more
+   * lines, its buttons beside it. Default: none, one line as wide as
+   * the message. Follows its input as it changes.
+   */
+  maxWidth?: number;
+  /**
    * Where it comes from as it appears, on the clock where it is drawn.
    * Default: it fades in rising 8 pixels. `null` shows it at once. Read
    * when it opens.
@@ -185,6 +191,7 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
         gap: 12,
         padding: 12,
         minWidth: 240,
+        maxWidth: inputs.maxWidth,
         backgroundColor: 'surface',
         borderWidth: 1,
         borderColor: isError.pipe(map(error => (error ? 'danger' : 'border'))),
@@ -215,6 +222,8 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
         color: isError.pipe(map(error => (error ? 'danger' : 'text'))),
         textStyle: 'body',
         flexGrow: 1,
+        flexShrink: 1,
+        minWidth: 0,
         selectable: false
       }),
       // An ordinary button, so it's a tab stop after the screen's own

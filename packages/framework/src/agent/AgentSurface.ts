@@ -6,6 +6,7 @@ import type { ServedChannel } from '../channel/serveChannels';
 import { OUTCOME_META } from './activity';
 import { decodeBinary } from './binary';
 import { validate, repairedArguments } from './validate';
+import { briefSchema } from './viewFields';
 
 /**
  * An application's channels, as an AI agent sees them.
@@ -96,7 +97,11 @@ export interface AgentResource {
 /** One part of a tool's answer: text, or a picture, as `render_frame` returns. */
 export type AgentContent =
   | { readonly type: 'text'; readonly text: string }
-  | { readonly type: 'image'; readonly data: string; readonly mimeType: string };
+  | {
+      readonly type: 'image';
+      readonly data: string;
+      readonly mimeType: string;
+    };
 
 /** A result's text parts, joined: what a reader that shows no pictures shows. */
 export function resultText(result: AgentToolResult): string {
@@ -185,6 +190,13 @@ export interface AgentCallContext {
    * keys its memory by. Absent for a call outside any session.
    */
   readonly session?: string;
+  /**
+   * False for a call over MCP that did not ask for data: a tool that
+   * lists no `outputSchema` then answers in words alone, without
+   * `structuredContent` (see `STRUCTURED_META`). Absent for a call made
+   * in the application, which gets both.
+   */
+  readonly data?: boolean;
 }
 
 export interface AgentSurfaceOptions {
@@ -312,7 +324,10 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
             entry.lastChange = Date.now();
             entry.changes++;
             if (watchers.size > 0 && !entry.hidden.has(key)) {
-              const change: AgentSurfaceChange = { type: 'resource', uri: resourceUri(entry.served.token.name) };
+              const change: AgentSurfaceChange = {
+                type: 'resource',
+                uri: resourceUri(entry.served.token.name)
+              };
               for (const watcher of watchers) watcher(change);
             }
           })
@@ -396,8 +411,13 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
         name: toolName(`${served.token.name}_view`),
         title: `Read ${served.token.name}`,
         description: `What the ${served.token.name} channel currently holds.${about}`,
-        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-        ...(entry.viewSchema === undefined ? {} : { outputSchema: entry.viewSchema }),
+        inputSchema: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false
+        },
+        // Each field's first sentence: the whole prose is in the tool list every session reads (viewFieldsText).
+        ...(entry.viewSchema === undefined ? {} : { outputSchema: briefSchema(entry.viewSchema) }),
         annotations: { readOnlyHint: true, openWorldHint: false },
         _meta: { [SCOPE_META]: `${entry.scope}:read` }
       },
@@ -445,7 +465,12 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
       }
       const value = describeSharedMemory(answer === undefined ? null : answer);
       return {
-        content: [{ type: 'text', text: `${channel}.${query} answered:\n${JSON.stringify(value)}` }],
+        content: [
+          {
+            type: 'text',
+            text: `${channel}.${query} answered:\n${JSON.stringify(value)}`
+          }
+        ],
         structuredContent: isRecord(value) ? value : { result: value },
         isError: false
       };
@@ -491,7 +516,9 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
           })
         );
       } catch (error) {
-        answer = { unavailable: `asking failed: ${error instanceof Error ? error.message : String(error)}` };
+        answer = {
+          unavailable: `asking failed: ${error instanceof Error ? error.message : String(error)}`
+        };
       }
       const refused = refusal(answer, `${channel}.${command}`);
       if (refused !== null) {
@@ -623,7 +650,11 @@ export function fillQuestion(template: string, input: Readonly<Record<string, un
  * query takes, or the failure that says why they do not fit.
  */
 function positionalArguments(
-  described: { readonly parameters: readonly string[]; readonly rest?: true; readonly input: JsonSchema } | null,
+  described: {
+    readonly parameters: readonly string[];
+    readonly rest?: true;
+    readonly input: JsonSchema;
+  } | null,
   args: Readonly<Record<string, unknown>> | undefined
 ): unknown[] | AgentToolResult {
   if (described === null) {
@@ -708,7 +739,9 @@ function commandTool(entry: Entry, command: string, described: CommandSchema | n
       described?.input ??
       ({
         type: 'object',
-        properties: { arguments: { type: 'array', description: 'The arguments, in order.' } },
+        properties: {
+          arguments: { type: 'array', description: 'The arguments, in order.' }
+        },
         additionalProperties: false
       } satisfies JsonSchema),
     // No `outputSchema`, though a command returns the view: it is the view tool's already, and repeating a
@@ -742,11 +775,17 @@ function queryTool(entry: Entry, query: string, described: QuerySchema | null): 
       described?.input ??
       ({
         type: 'object',
-        properties: { arguments: { type: 'array', description: 'The arguments, in order.' } },
+        properties: {
+          arguments: { type: 'array', description: 'The arguments, in order.' }
+        },
         additionalProperties: false
       } satisfies JsonSchema),
     // No `outputSchema`, as for a command: a row type repeated on every query is what made tool lists heavy.
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: {
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false
+    },
     _meta: { [SCOPE_META]: described?.scope ?? `${entry.scope}:read` }
   };
 }
@@ -779,12 +818,18 @@ function shown(entry: Entry): Record<string, unknown> {
 /** An object schema without some of its properties. */
 function withoutKeys(schema: JsonSchema, keys: readonly string[]): JsonSchema {
   if (keys.length === 0) return schema;
-  const properties = { ...(schema.properties as Record<string, JsonSchema> | undefined) };
+  const properties = {
+    ...(schema.properties as Record<string, JsonSchema> | undefined)
+  };
   for (const key of keys) delete properties[key];
   const required = Array.isArray(schema.required)
     ? (schema.required as string[]).filter(key => !keys.includes(key))
     : undefined;
-  return { ...schema, properties, ...(required === undefined ? {} : { required }) };
+  return {
+    ...schema,
+    properties,
+    ...(required === undefined ? {} : { required })
+  };
 }
 
 function viewResult(entry: Entry, lead: string, outcome?: 'changed' | 'unchanged'): AgentToolResult {

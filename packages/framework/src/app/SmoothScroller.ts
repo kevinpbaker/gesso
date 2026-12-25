@@ -87,6 +87,22 @@ interface Axes {
  */
 const SCROLL_SPRING = { stiffness: 900, damping: 60, mass: 1 } as const;
 
+/**
+ * How far, in layout pixels, the container may be from what the scroll
+ * last wrote and still be taken as where the scroll put it.
+ *
+ * A container the page scrolls (`pageScroll`) is written back from the
+ * page's camera. When the camera has held still for `STILL_MS` the page
+ * reports it stopped, placed on whole device pixels: up to half a pixel
+ * on the page, which is half a pixel over the scale it draws the content
+ * at in layout pixels. Frames more than `STILL_MS` apart (a slow
+ * machine, a runner drawing on the processor) let that report land
+ * between two steps of a wheel notch, and a scroll that took it for
+ * someone else's move stopped at its first step: 31 px into a 120 px
+ * notch. Two pixels covers the rounding down to a scale of a quarter.
+ */
+const SETTLE_SLACK = 2;
+
 export class SmoothScroller {
   /** One cell per (node, axis), kept for the node's life. */
   private readonly cells = new Map<UiNode, Axes>();
@@ -244,9 +260,11 @@ export class SmoothScroller {
         // Someone else moved this container since the last tick — a
         // bound `scrollY` emitting, or a component revealing a row.
         // A programmatic write wins: stand down rather than dragging
-        // the container back to a destination chosen before it.
+        // the container back to a destination chosen before it. Not for
+        // the page placing this scroll's own offset on whole pixels
+        // (`SETTLE_SLACK`), which is no one else's.
         const current = node.getProperty<number>(axis) ?? 0;
-        if (state.lastWritten !== undefined && current !== state.lastWritten) {
+        if (state.lastWritten !== undefined && Math.abs(current - state.lastWritten) >= SETTLE_SLACK) {
           state.lastWritten = undefined;
           animations.stop(cell);
           return;

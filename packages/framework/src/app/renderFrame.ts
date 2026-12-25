@@ -6,6 +6,7 @@ import {
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
+  mediaLoadsSettled,
   stagedBuildsPending,
   nextMediaLoad,
   provided,
@@ -50,8 +51,11 @@ import { ShellService } from './ShellService';
  */
 const FAST_FORWARD_MS = 1500;
 
-/** The longest a frame waits for its pictures to land, by default: see `RenderFrameOptions.pictureWaitMs`. */
+/** The longest a frame waits for its pictures with none landing, by default: see `RenderFrameOptions.pictureWaitMs`. */
 const PICTURE_WAIT_MS = 15_000;
+
+/** The longest a frame waits for its pictures in all, as a multiple of the wait with none landing. */
+const PICTURE_WAIT_MOST = 8;
 
 /** The node at the top of a node's tree. */
 function topOf(node: UiNode): UiNode {
@@ -135,12 +139,17 @@ export interface RenderFrameOptions {
   /** The longest to wait for the tree to stop asking for frames, in milliseconds (default 2000). */
   readonly settleMs?: number;
   /**
-   * The longest to wait for the frame's pictures and SVG files to land,
-   * in milliseconds, from when it starts to settle (default 15000, and
-   * never less than `settleMs`). Apart from `settleMs`, which ends a
-   * tree that never stops animating: a picture on its way lands or
-   * fails, and a busy thread or server only makes it later. One still
-   * on its way at this limit is drawn without, and named in `unloaded`.
+   * How long to wait for the frame's pictures and SVG files with none
+   * landing, in milliseconds (default 15000, and never less than
+   * `settleMs`): from when it starts to settle, and again from each
+   * picture of the thread that lands or fails, up to 8 times this in
+   * all. Apart from `settleMs`, which ends a tree that never stops
+   * animating: a picture on its way lands or fails, and a busy thread or
+   * server only makes it later. Eight mocks drawn at once on a cold
+   * server each fetched hundreds of pictures, still landing, and every
+   * one of them was cut off at 15 s (budsense-mockz, 2026-12-17). One
+   * still on its way when this runs out is drawn without, and named in
+   * `unloaded`.
    */
   readonly pictureWaitMs?: number;
   /**
@@ -369,10 +378,32 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       const started = Date.now();
       const settleMs = options.settleMs ?? 2000;
       const quietDeadline = started + settleMs;
-      const pictureDeadline = started + Math.max(settleMs, options.pictureWaitMs ?? PICTURE_WAIT_MS);
-      // A picture on its way holds the frame past the quiet limit, to its own.
-      const deadlineNow = () =>
-        Date.now() >= quietDeadline && ownLoading().length > 0 ? pictureDeadline : quietDeadline;
+      const pictureWait = Math.max(settleMs, options.pictureWaitMs ?? PICTURE_WAIT_MS);
+      const pictureMost = started + pictureWait * PICTURE_WAIT_MOST;
+      // The wait for pictures starts again each time one of the thread's lands: still landing, they are on their way.
+      let landed = mediaLoadsSettled();
+      let lastLanding = started;
+      const pictureDeadline = () => {
+        const now = mediaLoadsSettled();
+        if (now !== landed) {
+          landed = now;
+          lastLanding = Date.now();
+        }
+        return Math.min(pictureMost, lastLanding + pictureWait);
+      };
+      // A picture on its way holds the frame past the quiet limit, to its own. Once the pictures that held it have
+      // landed, what they set going (the frame each asks for, a placeholder giving way) gets a quiet limit of its
+      // own from the last landing. Before, the limit was then long past: the loop stopped the moment they landed,
+      // their frame not run, and drew them as placeholders, none named (Mockz build_compare under load, 2026-12-22).
+      let held = false;
+      const deadlineNow = () => {
+        const pictures = pictureDeadline();
+        if (Date.now() >= quietDeadline && ownLoading().length > 0) {
+          held = true;
+          return pictures;
+        }
+        return held ? Math.max(quietDeadline, lastLanding + settleMs) : quietDeadline;
+      };
       let quiet = 0;
       while (quiet < 3 && Date.now() < deadlineNow()) {
         const waiting = clock.isPending || now >= FAST_FORWARD_MS ? undefined : runtime.wakeForNextAnimation(now);

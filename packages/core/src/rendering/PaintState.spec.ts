@@ -364,6 +364,38 @@ describe('computeObjectFitRect', () => {
     expect(computeObjectFitRect('none', 30, 40, box)).toEqual({ x: 10, y: 20, width: 30, height: 40 });
   });
 
+  it("places the picture where objectPosition says, in the room the fit leaves or the part it cuts off, as CSS's object-position", () => {
+    // contain: a 2:1 picture in a 100x50 box fills it; a 1:1 picture leaves 50 across.
+    expect(computeObjectFitRect('contain', 40, 40, box, { x: 1, y: 0.5 })).toEqual({
+      x: 60,
+      y: 20,
+      width: 50,
+      height: 50
+    });
+    expect(computeObjectFitRect('contain', 40, 40, box, { x: 0, y: 0.5 })).toEqual({
+      x: 10,
+      y: 20,
+      width: 50,
+      height: 50
+    });
+    // cover: a 1:1 picture is 100x100 and 50 is cut off; the bottom shows.
+    expect(computeObjectFitRect('cover', 50, 50, box, { x: 0.5, y: 1 })).toEqual({
+      x: 10,
+      y: 20 - 50,
+      width: 100,
+      height: 100
+    });
+    // none: natural size, placed in the room left.
+    expect(computeObjectFitRect('none', 30, 40, box, { x: 0.5, y: 1 })).toEqual({
+      x: 10 + 35,
+      y: 20 + 10,
+      width: 30,
+      height: 40
+    });
+    // fill: the whole box, wherever it is asked to be.
+    expect(computeObjectFitRect('fill', 30, 40, box, { x: 1, y: 1 })).toEqual(box);
+  });
+
   it('returns an empty rect for a degenerate image', () => {
     expect(computeObjectFitRect('fill', 0, 0, box)).toEqual({ x: 10, y: 20, width: 0, height: 0 });
   });

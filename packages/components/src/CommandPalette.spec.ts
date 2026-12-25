@@ -158,6 +158,15 @@ describe('commandPaletteMatch', () => {
     expect(commandPaletteMatch(item('Save'), 'save print')).toBeNull();
   });
 
+  it('finds a word in the detail or group only as a run or as initials, not as letters scattered over it', () => {
+    const automatic = item('Automatic', { detail: 'Format → Steps method · off', group: 'Format' });
+    // The p, d and f of "Steps method · off".
+    expect(commandPaletteMatch(automatic, 'pdf')).toBeNull();
+    expect(commandPaletteMatch(automatic, 'steps')).not.toBeNull();
+    expect(commandPaletteMatch(automatic, 'sm')).not.toBeNull();
+    expect(commandPaletteMatch(item('Save', { keywords: ['write file'] }), 'wf')).not.toBeNull();
+  });
+
   it('ignores case and accents, one character for one', () => {
     const match = commandPaletteMatch(item('Café menu'), 'CAFE');
     expect(match?.positions).toEqual([0, 1, 2, 3]);

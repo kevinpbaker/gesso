@@ -106,6 +106,14 @@ describe('a node lifted to the page', () => {
     vi.unstubAllGlobals();
   });
 
+  /** The frame a lift just started asks for, nothing else changed: it draws the lift's landing picture. */
+  function landingFrame() {
+    expect(renderer.nextRepaint!()).toBeLessThanOrEqual(performance.now());
+    expect(renderer.repaintComing!()).toBe(true);
+    frame();
+    return renderer.takeSurfaceUpdate!(engine)!.lifts![0]!;
+  }
+
   function frame(): void {
     const dirty = new Map<UiNode, DirtyFlags>();
     for (const node of graph.getDirtyNodes().take()) {
@@ -124,6 +132,93 @@ describe('a node lifted to the page', () => {
 
   const filled = (context: RecordingCanvasContext, colour: string): boolean =>
     context.calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase().includes(colour));
+
+  describe('on the canvas', () => {
+    it('draws nothing while the page moves it, as its motion ticks', () => {
+      setMotionLift(panel, LIFT);
+      frame();
+      renderer.takeSurfaceUpdate!(engine);
+      main.calls.length = 0;
+      // What its motion changes, frame after frame.
+      graph.markDirty(panel, DirtyFlags.Transform | DirtyFlags.Paint);
+      frame();
+      // Drawn here, the frame drew the whole canvas again, and the worker copied it whole to the page.
+      expect(renderer.canvasDrawn).toBe(false);
+      expect(filled(main, '#123456')).toBe(false);
+    });
+
+    it('draws nothing of one that enters lifted, which the page draws from its first frame', () => {
+      const side = graph.createNode('side', UiNodeType.Box);
+      side.setProperty('position', 'absolute');
+      side.setProperty('left', 200);
+      side.setProperty('width', 200);
+      side.setProperty('height', 300);
+      graph.appendChild(root, side);
+      engine.layout(root, constraints);
+      frame();
+      main.calls.length = 0;
+      const tray = graph.createNode('tray', UiNodeType.Box);
+      tray.setProperty('width', 200);
+      tray.setProperty('height', 300);
+      tray.setProperty('backgroundColor', '#fedcba');
+      setMotionLift(tray, LIFT);
+      graph.appendChild(side, tray);
+      graph.markDirty(side, DirtyFlags.Children);
+      frame();
+      expect(renderer.takeSurfaceUpdate!(engine)!.lifts).toHaveLength(1);
+      expect(renderer.canvasDrawn).toBe(false);
+      expect(filled(main, '#fedcba')).toBe(false);
+    });
+
+    it('is sent once on a frame that walks damage far apart', () => {
+      const corner = (id: string, left: number, top: number): UiNode => {
+        const box = graph.createNode(id, UiNodeType.Box);
+        box.setProperty('position', 'absolute');
+        box.setProperty('left', left);
+        box.setProperty('top', top);
+        box.setProperty('width', 4);
+        box.setProperty('height', 4);
+        box.setProperty('backgroundColor', '#010101');
+        graph.appendChild(root, box);
+        return box;
+      };
+      // Cut by its holder: it has a landing picture, which a second send drew on this frame.
+      holdPanel({ overflow: 'hidden', borderRadius: 16 });
+      panel.setProperty('left', 220);
+      const near = corner('near', 0, 0);
+      const far = corner('far', 396, 296);
+      engine.layout(root, constraints);
+      frame();
+      renderer.takeSurfaceUpdate!(engine);
+      setMotionLift(panel, LIFT);
+      graph.markDirty(panel, DirtyFlags.Paint);
+      graph.markDirty(near, DirtyFlags.Paint);
+      graph.markDirty(far, DirtyFlags.Paint);
+      frame();
+      const lifts = renderer.takeSurfaceUpdate!(engine)!.lifts!;
+      expect(lifts).toHaveLength(1);
+      expect(lifts[0]!.bitmap).toBeDefined();
+      // Its picture alone: the landing waits for the next frame.
+      expect(lifts[0]!.landing).toBeUndefined();
+    });
+
+    it('draws the frame whole at once when the walk lets go of one its damage left out', () => {
+      setMotionLift(panel, LIFT);
+      frame();
+      renderer.takeSurfaceUpdate!(engine);
+      // Grown past any picture as it moves: the walk lets go of it.
+      graph.updateNodeProperty(panel, 'width', 5000, DirtyFlags.Layout);
+      graph.updateNodeProperty(panel, 'height', 5000, DirtyFlags.Layout);
+      main.calls.length = 0;
+      frame();
+      // Once by the frame's walk, and again by the walk of the whole canvas.
+      expect(renderer.takeLiftRefusals()).toEqual({ tooLarge: 2 });
+      expect(renderer.takeSurfaceUpdate!(engine)!.liftsGone).toHaveLength(1);
+      // Under no rectangle of the damage, it was drawn nowhere.
+      expect(renderer.canvasDrawn).toBe(true);
+      expect(filled(main, '#123456')).toBe(true);
+    });
+  });
 
   it('is drawn on the GPU and sent from a copy on the processor, which the page writes faster', () => {
     setMotionLift(panel, LIFT);
@@ -379,8 +474,13 @@ describe('a node lifted to the page', () => {
     frame();
     const [lift] = renderer.takeSurfaceUpdate!(engine)!.lifts!;
     expect(lift!.clips).toBeDefined();
-    expect(lift!.landing).toBeDefined();
     expect(lift!.bitmap).toBeDefined();
+    // Not drawn on the frame its picture is, which it would make later: on the next.
+    expect(lift!.landing).toBeUndefined();
+    const next = landingFrame();
+    expect(next.landing).toBeDefined();
+    expect(next.bitmap).toBeUndefined();
+    expect(renderer.nextRepaint!()).toBeUndefined();
   });
 
   it('is sent with no landing picture when its motion ends away from where it rests', () => {
@@ -434,11 +534,12 @@ describe('a node lifted to the page', () => {
     expect(lift!.base.c).toBeCloseTo(-Math.sin(turn));
     expect(lift!.base.d).toBeCloseTo(Math.cos(turn));
     expect(lift!.bitmap).toBeDefined();
-    expect(lift!.landing).toBeDefined();
-    expect(lift!.landingAt).toBeDefined();
     // Its picture in layout pixels at 2 a pixel, the scale of the map at 2 device pixels a CSS pixel.
     expect(lift!.extent.width * 2).toBeCloseTo((lift!.bitmap as unknown as { width: number }).width);
     expect(filled(main, '#123456')).toBe(false);
+    const next = landingFrame();
+    expect(next.landing).toBeDefined();
+    expect(next.landingAt).toBeDefined();
   });
 
   it('says its landing picture still holds when it is sent again without a new picture', () => {
@@ -448,6 +549,7 @@ describe('a node lifted to the page', () => {
     setMotionLift(panel, LIFT);
     frame();
     renderer.takeSurfaceUpdate!(engine);
+    landingFrame();
     // Its motion described again, a little later: sent again, its picture as it was.
     setMotionLift(panel, {
       ...LIFT,
@@ -474,9 +576,10 @@ describe('a node lifted to the page', () => {
     expect(lift!.base.e).toBeCloseTo(300);
     // Its picture unmirrored, at 2 device pixels a layout pixel: the page mirrors it.
     expect(lift!.extent.width * 2).toBeCloseTo((lift!.bitmap as unknown as { width: number }).width);
-    expect(lift!.landing).toBeDefined();
-    expect(lift!.landingAt).toBeDefined();
     expect(filled(main, '#123456')).toBe(false);
+    const next = landingFrame();
+    expect(next.landing).toBeDefined();
+    expect(next.landingAt).toBeDefined();
   });
 
   it('is sent under a clip a turn put askew, the clip in its own units with its map to the page', () => {
@@ -503,9 +606,9 @@ describe('a node lifted to the page', () => {
     // The holder's middle stays where it is.
     expect(clip!.map![0] * 150 + clip!.map![2] * 100 + clip!.map![4]).toBeCloseTo(150);
     expect(clip!.map![1] * 150 + clip!.map![3] * 100 + clip!.map![5]).toBeCloseTo(100);
-    // Cut by it as the frame cuts it, for where it lands.
-    expect(lift!.landing).toBeDefined();
     expect(filled(main, '#123456')).toBe(false);
+    // Cut by it as the frame cuts it, for where it lands.
+    expect(landingFrame().landing).toBeDefined();
   });
 
   it('leaves out a clip a turn put askew that holds all of where it goes', () => {
@@ -595,6 +698,33 @@ describe('a node lifted to the page', () => {
     frame();
     expect(renderer.takeSurfaceUpdate!(engine)!.liftsGone).toEqual([id]);
     expect(filled(main, '#123456')).toBe(true);
+  });
+
+  it('copies its text from the text cache into its picture, as the frame draws it, not drawing it again', () => {
+    // Drawn directly into the picture, a tray's text in Mockz moved a device pixel as the frame took it back.
+    const surface = new CanvasSurface(new FakeCanvasHost(main));
+    surface.setLogicalSize(400, 300, 2);
+    renderer = new Canvas2DRenderer({ surface, textCache: true, scrollLayers: true, liveDisplayLists: false });
+    const text = graph.createNode('name', UiNodeType.Text);
+    text.setProperty('text', 'Cold Pressed Rosin');
+    text.setProperty('fontSize', 16);
+    graph.appendChild(panel, text);
+    engine.layout(root, constraints);
+    frame();
+    const glyphs = (): number =>
+      [main, ...pictures].reduce(
+        (count, each) => count + each.calls.filter(call => call.name === 'fillText').length,
+        0
+      );
+    expect(glyphs()).toBeGreaterThan(0);
+    for (const each of [main, ...pictures]) {
+      each.calls.length = 0;
+    }
+    setMotionLift(panel, LIFT);
+    graph.markDirty(panel, DirtyFlags.Paint);
+    frame();
+    expect(renderer.takeSurfaceUpdate!(engine)!.lifts![0]!.bitmap).toBeDefined();
+    expect(glyphs()).toBe(0);
   });
 
   it('is sent as a fill when it paints one colour and nothing else', () => {

@@ -49,6 +49,51 @@ describe('InspectionService', () => {
     expect(inspection.box(stack[1]!)).toMatchObject({ x: 20, y: 20, width: 200, height: 100 });
   });
 
+  it("says where a text's lines are drawn in its own box, where it is wider than its words", () => {
+    let inspection!: InspectionService;
+    function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
+      inspection = ctx.inject(InspectionService);
+      // A label stretched across its card, as a web page's text is only as wide as its words.
+      return (
+        <column padding={20} gap={10}>
+          <row>
+            <text text="2 Media" />
+          </row>
+          <text text="2 Media" width={200} padding={8} />
+          <text text="2 Media" width={200} padding={8} textAlign="center" />
+          <box width={40} height={20} />
+        </column>
+      );
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Canvas />
+      </column>
+    );
+    mounted.frame();
+
+    const all: UiNode[] = [];
+    const visit = (node: UiNode): void => {
+      all.push(node);
+      for (let child = node.firstChild; child !== null; child = child.nextSibling) {
+        visit(child);
+      }
+    };
+    visit(mounted.runtime.debugRoot());
+    const texts = all.filter(node => node.type === 'text');
+    const [own, start, centered] = texts.map(node => inspection.textLines(node));
+    const words = own![0]!.width;
+    expect(words).toBeGreaterThan(0);
+    expect(own).toEqual([{ text: '2 Media', x: 0, y: 0, width: words, height: own![0]!.height }]);
+    expect(inspection.box(texts[0]!).width).toBeCloseTo(words, 3);
+    // Stretched: the words keep their width, at the start of its content box or in its middle.
+    expect(start![0]).toMatchObject({ x: 8, width: words });
+    expect(centered![0]!.x).toBeCloseTo(8 + (184 - words) / 2, 3);
+    // A node with no text has none.
+    const box = all.find(node => node.type === 'box' && node.getProperty('width') === 40)!;
+    expect(inspection.textLines(box)).toEqual([]);
+  });
+
   it('tells where a node is seen under a scaled parent, and where it is laid out', () => {
     let inspection!: InspectionService;
     function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
@@ -259,6 +304,46 @@ describe('InspectionService', () => {
     inspection.endInputPreview(anchor);
     mounted.frame();
     expect(texts()).toEqual(['Email', '', 'on']);
+  });
+
+  it('gives what a parent supplied a component as it is: its data, its elements and its handlers', () => {
+    let inspection!: InspectionService;
+    const company = { name: 'Birch Retail', locations: 2 };
+    const onPick = () => {};
+    function Row(
+      inputs: Inputs<{ company: { name: string; locations: number }; badge?: UiChild; onPick?: () => void }>
+    ): UiChild {
+      return (
+        <row>
+          <text text={inputs.company.pipe(map(each => each.name))} />
+          {inputs.badge.pipe(map(badge => badge ?? []))}
+        </row>
+      );
+    }
+    function Canvas(_inputs: unknown, ctx: ComponentContext): UiChild {
+      inspection = ctx.inject(InspectionService);
+      return (
+        <column>
+          <Row company={company} badge={<text text="New" />} onPick={onPick} />
+        </column>
+      );
+    }
+    const mounted = mountRuntime(
+      <column>
+        <Canvas />
+      </column>
+    );
+    mounted.frame();
+    const text = inspection.nodesAt(5, 5).find(node => node.type === 'text')!;
+    const owner = inspection.inspect(text).owners.find(each => each.name === 'Row')!;
+
+    // The report, which another thread may read, has only what plain words can say.
+    expect(owner.inputs).toEqual({ badge: { element: true } });
+    const supplied = inspection.suppliedInputs(owner.anchorId);
+    expect([...supplied.keys()]).toEqual(['company', 'badge', 'onPick']);
+    expect(supplied.get('company')).toBe(company);
+    expect(supplied.get('onPick')).toBe(onPick);
+    expect(inspection.suppliedInputs('nowhere').size).toBe(0);
   });
 
   it('starts a live component again from inputs, which its parent takes back by passing something new', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { handleMcpMessage, STRUCTURED_META } from './mcp';
 import { combineSurfaces } from './remote';
 import { agentImages, agentText, toolSurface, type AgentToolDefinition } from './tools';
 
@@ -52,6 +53,38 @@ describe("an application's own agent tools", () => {
     });
   });
 
+  it('answer over MCP in words alone, unless their schema lists the data or the call asks for it', async () => {
+    const declared: AgentToolDefinition = {
+      ...measure,
+      name: 'board_declared',
+      outputSchema: { type: 'object' }
+    };
+    const surface = toolSurface(() => [measure, declared]);
+    const over = async (name: string, meta?: Record<string, unknown>) => {
+      const params = {
+        name,
+        arguments: { screen: 'SignIn' },
+        ...(meta === undefined ? {} : { _meta: meta })
+      };
+      const answer = await handleMcpMessage(surface, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params
+      });
+      return (answer as { result: Record<string, unknown> }).result;
+    };
+    expect(await over('board_measure')).toEqual({
+      content: [{ type: 'text', text: 'SignIn is 390 wide.' }],
+      isError: false
+    });
+    expect((await over('board_measure', { [STRUCTURED_META]: true })).structuredContent).toEqual({ width: 390 });
+    expect((await over('board_declared')).structuredContent).toEqual({
+      width: 390
+    });
+    expect((await surface.tools()).map(tool => tool.outputSchema)).toEqual([undefined, { type: 'object' }]);
+  });
+
   it('answer with pictures as PNG data', () => {
     expect(agentImages('Two.', [new Uint8Array([137, 80, 78, 71])]).content).toEqual([
       { type: 'text', text: 'Two.' },
@@ -76,10 +109,21 @@ describe("an application's own agent tools", () => {
         properties: {
           name: { type: 'string' },
           at: { type: 'array', items: { type: 'number' } },
-          profile: { type: ['object', 'null'], properties: { id: { type: 'string' } } },
+          profile: {
+            type: ['object', 'null'],
+            properties: { id: { type: 'string' } }
+          },
           holes: {
             type: 'array',
-            items: { type: 'object', properties: { shape: { type: 'object', properties: { d: { type: 'number' } } } } }
+            items: {
+              type: 'object',
+              properties: {
+                shape: {
+                  type: 'object',
+                  properties: { d: { type: 'number' } }
+                }
+              }
+            }
           },
           note: { anyOf: [{ type: 'string' }, { type: 'object' }] }
         }
@@ -117,7 +161,13 @@ describe("an application's own agent tools", () => {
           properties: {
             files: {
               type: 'array',
-              items: { type: 'object', properties: { path: { type: 'string' }, contents: { type: 'string' } } }
+              items: {
+                type: 'object',
+                properties: {
+                  path: { type: 'string' },
+                  contents: { type: 'string' }
+                }
+              }
             }
           }
         },
@@ -130,7 +180,9 @@ describe("an application's own agent tools", () => {
     await surface.call('files_write', {
       files: '[{"path": "a.tsx", "contents": "line one\n\tline two \\"quoted\\""}]'
     });
-    expect(seen[0]).toEqual({ files: [{ path: 'a.tsx', contents: 'line one\n\tline two "quoted"' }] });
+    expect(seen[0]).toEqual({
+      files: [{ path: 'a.tsx', contents: 'line one\n\tline two "quoted"' }]
+    });
   });
 
   it('leave out an optional value an agent sent as null, where null is not taken', async () => {
@@ -156,11 +208,20 @@ describe("an application's own agent tools", () => {
         }
       }
     ]);
-    await surface.call('comment_add', { text: 'Hi', thread: null, at: { x: 1 }, status: null });
+    await surface.call('comment_add', {
+      text: 'Hi',
+      thread: null,
+      at: { x: 1 },
+      status: null
+    });
     expect(seen[0]).toEqual({ text: 'Hi', at: { x: 1 }, status: null });
     const missing = await surface.call('comment_add', { text: 'Hi', at: null });
     expect(JSON.stringify(missing)).toContain('input.at must be an object');
-    await surface.call('comment_add', { text: 'Hi', at: { x: 1 }, thread: 'null' });
+    await surface.call('comment_add', {
+      text: 'Hi',
+      at: { x: 1 },
+      thread: 'null'
+    });
     expect(seen[1]).toEqual({ text: 'Hi', at: { x: 1 }, thread: 'null' });
   });
 
@@ -188,7 +249,13 @@ describe("an application's own agent tools", () => {
         }
       }
     ]);
-    await surface.call('region_add', { text: 'x', note: '', after: '', kind: '', id: 'r1' });
+    await surface.call('region_add', {
+      text: 'x',
+      note: '',
+      after: '',
+      kind: '',
+      id: 'r1'
+    });
     // Free text keeps its "": it is a value there.
     expect(seen[0]).toEqual({ text: 'x', note: '', id: 'r1' });
     // A required one is not guessed at.
@@ -201,7 +268,10 @@ describe("an application's own agent tools", () => {
       {
         name: 'list_take',
         description: 'Takes a list.',
-        inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } } },
+        inputSchema: {
+          type: 'object',
+          properties: { ids: { type: 'array', items: { type: 'string' } } }
+        },
         run: () => agentText('taken')
       }
     ]);
@@ -270,7 +340,10 @@ describe("an application's own agent tools", () => {
       {
         name: 'list_take',
         description: 'Takes a list.',
-        inputSchema: { type: 'object', properties: { add: { type: 'array', items: { type: 'object' } } } },
+        inputSchema: {
+          type: 'object',
+          properties: { add: { type: 'array', items: { type: 'object' } } }
+        },
         run: () => agentText('taken')
       }
     ]);
@@ -283,13 +356,21 @@ describe("an application's own agent tools", () => {
       anyOf: [
         {
           type: 'object',
-          properties: { kind: { const: 'circle' }, x: { type: 'number' }, d: { type: 'number' } },
+          properties: {
+            kind: { const: 'circle' },
+            x: { type: 'number' },
+            d: { type: 'number' }
+          },
           required: ['kind', 'x', 'd'],
           additionalProperties: false
         },
         {
           type: 'object',
-          properties: { kind: { const: 'rect' }, w: { type: 'number' }, h: { type: 'number' } },
+          properties: {
+            kind: { const: 'rect' },
+            w: { type: 'number' },
+            h: { type: 'number' }
+          },
           required: ['kind', 'w', 'h'],
           additionalProperties: false
         }
@@ -299,7 +380,11 @@ describe("an application's own agent tools", () => {
       {
         name: 'shape_add',
         description: 'Adds a shape.',
-        inputSchema: { type: 'object', properties: { shape: { $ref: '#/$defs/shape' } }, $defs: { shape } },
+        inputSchema: {
+          type: 'object',
+          properties: { shape: { $ref: '#/$defs/shape' } },
+          $defs: { shape }
+        },
         run: args => {
           seen.push(args);
           return agentText('added');
@@ -307,7 +392,9 @@ describe("an application's own agent tools", () => {
       }
     ]);
     const said = async (shape: unknown) => JSON.stringify(await surface.call('shape_add', { shape }));
-    expect(await said({ kind: 'circle', x: 1, w: 4 })).toContain('input.shape.d is required.');
+    expect(await said({ kind: 'circle', x: 1, w: 4 })).toContain(
+      'input.shape.d is required, and w is not expected; the fields are kind, x, d.'
+    );
     expect(await said({ kind: 'circle', x: 1, d: 4, w: 4 })).toContain(
       'input.shape.w is not expected; the fields are kind, x, d.'
     );
@@ -332,7 +419,11 @@ describe("an application's own agent tools", () => {
                 type: 'object',
                 properties: {
                   text: { type: 'string' },
-                  beam: { type: 'object', properties: { length: { type: 'string' } }, additionalProperties: false }
+                  beam: {
+                    type: 'object',
+                    properties: { length: { type: 'string' } },
+                    additionalProperties: false
+                  }
                 },
                 additionalProperties: false
               }
@@ -354,6 +445,10 @@ describe("an application's own agent tools", () => {
     expect(await said({ regions: [], units: 'SI' })).toContain('Did you mean unitSystem?');
     expect(await said({ regions: [{ length: '6m' }] })).toContain(
       'input.regions[0].length is not expected; the fields are text, beam. length belongs inside beam: {beam: {length: …}}.'
+    );
+    // The keys sent in place of a required one are named, with where they belong.
+    expect(await said({ text: 'hi' })).toContain(
+      'input.regions is required, and text is not expected; the fields are regions, expression, unitSystem. text belongs inside regions[…]: {regions: [{text: …}]}.'
     );
     // A short name is never taken for another: x is not y.
     expect(await said({ regions: [], q: 1 })).toContain('the fields are regions, expression, unitSystem."');

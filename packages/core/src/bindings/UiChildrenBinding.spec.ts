@@ -2,6 +2,7 @@ import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { UiChild } from '../composition/UiElement';
+import { onBuildFailure, type UiBuildFailure } from '../graph/BuildFailures';
 import { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
 import { UiChildrenBinding } from './UiChildrenBinding';
@@ -67,5 +68,38 @@ describe('UiChildrenBinding', () => {
     );
     children.next('good' as never);
     expect(built).toEqual(['good']);
+  });
+
+  it('tells what hears build failures which node failed, and what the console says', () => {
+    // A design editor draws other apps' components in its frames: one whose stream throws was drawn blank, said only in the console.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const parent = new UiNode('root:2', UiNodeType.Box);
+    const graph = { getNode: (id: string) => (id === 'root:2' ? parent : undefined) };
+    const builder = { sourceOf: () => undefined };
+    const heard: UiBuildFailure[] = [];
+    const stop = onBuildFailure(failure => heard.push(failure));
+    const children = new Subject<UiChild>();
+    const binding = new UiChildrenBinding(
+      11,
+      'root:2',
+      'root:2:fragment:0',
+      children,
+      graph as never,
+      builder as never
+    );
+    binding.connect();
+    const thrown = new TypeError("Cannot read properties of undefined (reading 'map')");
+
+    children.error(thrown);
+    stop();
+    children.error(thrown);
+
+    expect(heard).toHaveLength(1);
+    expect(heard[0]!.nodeId).toBe('root:2');
+    expect(heard[0]!.node).toBe(parent);
+    expect(heard[0]!.error).toBe(thrown);
+    expect(heard[0]!.message).toMatch(
+      /^Children binding 11 failed: TypeError: Cannot read properties of undefined \(reading 'map'\)\./
+    );
   });
 });

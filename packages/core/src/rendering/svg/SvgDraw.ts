@@ -1,7 +1,7 @@
 import { percent } from '../../layout/UiLength';
 import { parseColor, type UiColor } from '../../properties/UiColor';
 import type { UiGradient, UiGradientStop } from '../../properties/UiGradient';
-import type { UiColorValue } from '../../properties/UiPropertyValues';
+import type { UiColorValue, UiObjectPosition } from '../../properties/UiPropertyValues';
 import { tracePathData } from '../PaintPathData';
 import type { PaintBox, PaintFillRule, PaintLineCap, PaintLineJoin, PaintSurface, UiPaint } from '../PaintSurface';
 import {
@@ -20,12 +20,16 @@ import {
 } from './SvgDocument';
 import type { SvgXmlElement } from './SvgXml';
 
+const CENTER: UiObjectPosition = { x: 0.5, y: 0.5 };
+
 /** How a drawing fills a box whose shape is not its own: `objectFit`'s values. */
 export type SvgFit = 'contain' | 'cover' | 'fill' | 'none' | 'scale-down';
 
 export interface SvgDrawOptions {
   /** How the drawing fills the box. `contain` by default, as an `<img>` of an SVG keeps its proportions. */
   readonly fit?: SvgFit;
+  /** Where the drawing sits in the room `fit` leaves or the part it cuts off, as CSS's `object-position`: a share on each axis. Centered by default. */
+  readonly position?: UiObjectPosition;
   /**
    * What \`currentColor\` is: a palette name or a colour. By default the
    * node's own text colour, inherited, so an icon set authored in
@@ -65,7 +69,8 @@ export function drawSvg(
             : contain;
     const width = document.width * scale;
     const height = document.height * scale;
-    viewport = { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height };
+    const at = options.position ?? CENTER;
+    viewport = { x: (box.width - width) * at.x, y: (box.height - height) * at.y, width, height };
   }
   surface.save();
   if (!sameRect(viewport, { x: 0, y: 0, width: box.width, height: box.height })) {
@@ -121,7 +126,7 @@ export function svgPaint(document: SvgDocument, options: SvgDrawOptions = {}): U
     byOptions = new Map();
     paints.set(document, byOptions);
   }
-  const key = JSON.stringify([options.fit ?? 'contain', options.color ?? 'currentColor']);
+  const key = JSON.stringify([options.fit ?? 'contain', options.color ?? 'currentColor', options.position ?? CENTER]);
   let paint = byOptions.get(key);
   if (paint === undefined) {
     paint = {

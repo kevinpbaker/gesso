@@ -40,7 +40,7 @@
  * the path, or where the Electrobun npm bootstrap leaves it.
  *
  * With `--launch` it goes on to the window, on a machine with a desktop
- * session (a macOS or Windows runner, or a developer's machine): it
+ * session (a macOS or Windows runner, a Linux one on Xvfb, or a developer's machine): it
  * opens the scaffold with `hutch electrobun dev` and checks the rows of
  * the engine table a page can report on. `lib/desktopLaunch.ts` says
  * what those are and how the page reports.
@@ -248,7 +248,7 @@ function findHutch(): string {
   }
   throw new Error(
     'hutch was not found. Set HUTCH to the binary, put it on the path, or run\n' +
-      '`npx electrobun@2.0.1 --help` once, which caches the launcher under ~/.hutch/npm.'
+      '`npx electrobun@2.0.8 --help` once, which caches the launcher under ~/.hutch/npm.'
   );
 }
 

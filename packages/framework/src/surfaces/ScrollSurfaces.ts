@@ -1,9 +1,12 @@
 import {
   allowOwnSurface,
+  isPaintVisible,
   overflowsForScrollbar,
+  paintStateOf,
   parseTransform,
   scrollBounds,
   surfaceIdOf,
+  UiNodeType,
   type LayoutRecord,
   type StickyTerms,
   type UiNode
@@ -166,7 +169,7 @@ export class ScrollSurfaces {
       }
       if (
         node.properties.get('surface') === true &&
-        (inNamedSurface(node) || inPicture(node) || scaleOf(node) === null)
+        (inNamedSurface(node) || inPicture(node) || scaleOf(node) === null || paintedUnder(node, layout))
       ) {
         kept.add(node);
       }
@@ -272,6 +275,103 @@ function overflows(record: LayoutRecord | undefined): boolean {
   // Past a rounding error, as the wheel takes it (\`overflowsForScrollbar\`): a box placed at a fraction of a pixel
   // has content a hair wider than itself, and a row of categories kept a whole page off the page (2026-12-20).
   return record !== undefined && (overflowsForScrollbar(record, 'x') || overflowsForScrollbar(record, 'y'));
+}
+
+/**
+ * Whether something the page cannot draw is painted under a view: a box
+ * painted before it where it stands, or a picture or gradient on a box it
+ * is drawn over. The page cuts the view's box out of the canvas and fills
+ * it with one colour, the view's own or the nearest background above it
+ * (\`Canvas2DRenderer.openSurface\`), so what else was under it is lost: the
+ * photo behind a sign-in screen's scrolling card was cut away to its
+ * page's flat colour (2026-12-21). A view with an opaque background of
+ * its own hides what is under it anyway, and the page fills it with that.
+ */
+function paintedUnder(view: UiNode, layout: ScrollSurfaceLayout): boolean {
+  const box = layout.recordFor(view);
+  if (box === undefined) {
+    return false;
+  }
+  const own = paintStateOf(view);
+  if (own.image !== undefined || own.backgroundGradient !== undefined) {
+    return true;
+  }
+  if (opaque(own.backgroundColor)) {
+    return false;
+  }
+  // Boxes are placed in one space, before scrolling: a scroll box between two levels moves what is in it by its offset.
+  const under = { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + box.height };
+  let child = view;
+  for (let at = view.parent; at !== null; at = at.parent) {
+    if (at.type === UiNodeType.Fragment) {
+      continue;
+    }
+    for (const sibling of paintedFirst(at, layout)) {
+      if (sibling === child) {
+        break;
+      }
+      const record = layout.recordFor(sibling);
+      if (record !== undefined && isPaintVisible(sibling) && overlaps(record, under)) {
+        return true;
+      }
+    }
+    const paint = paintStateOf(at);
+    if (paint.image !== undefined || paint.backgroundGradient !== undefined) {
+      return true;
+    }
+    if (opaque(paint.backgroundColor)) {
+      return false;
+    }
+    const record = layout.recordFor(at);
+    if (record?.scrollable === true) {
+      under.minX -= record.scrollX;
+      under.maxX -= record.scrollX;
+      under.minY -= record.scrollY;
+      under.maxY -= record.scrollY;
+    }
+    child = at;
+  }
+  return false;
+}
+
+/** A box's children in the order it paints them: by \`zIndex\` where layout reordered them, fragments opened. */
+function paintedFirst(parent: UiNode, layout: ScrollSurfaceLayout): readonly UiNode[] {
+  const order = layout.recordFor(parent)?.paintOrder;
+  if (order !== null && order !== undefined) {
+    return order;
+  }
+  const children: UiNode[] = [];
+  const open = (from: UiNode): void => {
+    for (let next = from.firstChild; next !== null; next = next.nextSibling) {
+      if (next.type === UiNodeType.Fragment) {
+        open(next);
+      } else {
+        children.push(next);
+      }
+    }
+  };
+  open(parent);
+  return children;
+}
+
+/** Whether a colour hides what is under it. */
+function opaque(color: { readonly a: number } | undefined): boolean {
+  return color !== undefined && color.a >= 1;
+}
+
+/** Whether what a subtree may paint (its record's extent) reaches into an area. */
+function overlaps(
+  record: LayoutRecord,
+  area: { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number }
+): boolean {
+  return (
+    record.extentMaxX > record.extentMinX &&
+    record.extentMaxY > record.extentMinY &&
+    record.extentMinX < area.maxX &&
+    area.minX < record.extentMaxX &&
+    record.extentMinY < area.maxY &&
+    area.minY < record.extentMaxY
+  );
 }
 
 /** Whether a box is in the content of a scroll view with \`surface: true\` that is not kept here: one the page scrolls. */

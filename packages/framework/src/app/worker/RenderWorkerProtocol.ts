@@ -23,7 +23,8 @@ import type {
   SurfaceCameraMessage,
   SurfaceCommand,
   SurfaceResetMessage,
-  SurfaceShellUpdate
+  SurfaceShellUpdate,
+  SurfacesUnavailableMessage
 } from '../../surfaces/SurfaceProtocol';
 
 /**
@@ -378,6 +379,7 @@ export type ShellToRuntimeMessage =
   | IslandShellMessage
   | SurfaceCameraMessage
   | SurfaceResetMessage
+  | SurfacesUnavailableMessage
   | { type: 'dispose' };
 
 /**
