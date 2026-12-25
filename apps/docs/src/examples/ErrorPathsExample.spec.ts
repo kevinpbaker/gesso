@@ -44,19 +44,24 @@ describe('what an application error reaches', () => {
   // #endregion listener-spec
 
   // #region binding-spec
-  it('sends a failed binding to the console and leaves the last value on screen', () => {
-    const console_ = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('reports a failed binding and leaves the last value on screen', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reported: string[] = [];
     const totals = new Subject<string>();
-    const ui = renderTest(createComponent(RawPaymentsTotal, { feed: { totals } }), { width: 360, height: 80 });
+    const ui = renderTest(createComponent(RawPaymentsTotal, { feed: { totals } }), {
+      width: 360,
+      height: 80,
+      onCreate: runtime => runtime.onBuildError(message => reported.push(message))
+    });
 
     totals.next('$212.00');
     ui.frame();
     totals.error(new Error('The payments API closed the stream.'));
     ui.frame();
 
-    // Not `onError`, and not the overlay: the graph logs it and unbinds.
-    expect(console_).toHaveBeenCalledTimes(1);
-    expect(String(console_.mock.calls[0]?.[0])).toContain('UI binding');
+    // One report, naming the property. The binding is gone with its stream.
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain('The payments API closed the stream. (binding: text on ');
     // The text keeps what arrived before the failure.
     expect(ui.getByText('$212.00')).toBeDefined();
   });

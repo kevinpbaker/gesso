@@ -1230,6 +1230,9 @@ export class RenderWorkerApp {
     this.runtime.onListenerError((message, stack) => {
       this.reportError(message, stack, 'listener');
     });
+    this.runtime.onBuildError((message, stack) => {
+      this.reportError(message, stack, 'build');
+    });
     /**
      * A frame that threw, which the shell has to hear about.
      *

@@ -260,6 +260,15 @@ declare function slideFrom(edge: 'left' | 'right' | 'top' | 'bottom', distance?:
 declare function scaleFrom(scale?: number): MotionState;
 declare function rotateFrom(radians: number): MotionState;
 declare function pop(scale?: number): MotionState;
+interface UiBuildFailure {
+  readonly nodeId: NodeId;
+  readonly node: UiNode | undefined;
+  readonly part: string;
+  readonly message: string;
+  readonly error: unknown;
+}
+declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
+declare function reportBuildFailure(failure: UiBuildFailure, own?: ((failure: UiBuildFailure) => void) | null): void;
 declare class DirtyNodeSet {
   private readonly nodes;
   mark(node: UiNode): boolean;
@@ -1810,6 +1819,7 @@ declare class UiGraph {
   unbindNode(node: UiNode): void;
   private retireNode;
   private retireChildren;
+  buildFailureListener: ((failure: UiBuildFailure) => void) | null;
   handleBindingError(binding: UiBinding<unknown>, error: unknown): void;
   handleModifierError(name: string, node: UiNode, phase: 'attach' | 'update' | 'detach', error: unknown): void;
   getBindingsForNode(node: UiNode): UiBinding<unknown>[];
@@ -2434,14 +2444,6 @@ declare class UiFindController {
   private geometryEndOf;
   private geometryOf;
 }
-interface UiBuildFailure {
-  readonly nodeId: NodeId;
-  readonly node: UiNode | undefined;
-  readonly message: string;
-  readonly error: unknown;
-}
-declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
-declare function reportBuildFailure(failure: UiBuildFailure): void;
 declare function writeDeclaredProperty(graph: UiGraph, node: UiNode, property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
 declare function writeOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, override: Omit<UiPropertyOverride, 'value'> & {
   value: unknown;

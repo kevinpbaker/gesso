@@ -154,7 +154,8 @@ import {
   shownChildren,
   nodeMoving,
   layoutTextLines,
-  paintStateOf
+  paintStateOf,
+  type UiBuildFailure
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { ScrollSurfaces } from '../surfaces/ScrollSurfaces';
@@ -733,6 +734,9 @@ export class GessoRuntime {
   private laidOutOnce = false;
   /** `UiGraph.layoutMarks` as the tree was laid out before any frame, until the first frame takes it; -1 otherwise. */
   private mountLaidOutAt = -1;
+  private buildErrorListener: ((message: string, stack?: string) => void) | null = null;
+  /** What failed to build before anybody was listening; see `onBuildError`. */
+  private readonly unheardBuildFailures: UiBuildFailure[] = [];
   /** Frames in a row that threw; see `reportFrameError`. */
   private framesFailed = 0;
   /** Nodes that declare `holdUnseen`, as frames have found them, and where each was last told it stands (null: not yet); see `updateHolds`. */
@@ -878,6 +882,7 @@ export class GessoRuntime {
         this.requestRepaint();
       }
     });
+    this.graph.buildFailureListener = failure => this.reportBuildFailure(failure);
     this.graph.setEnvironmentChangedListener(node => this.environmentNotifier.handleEnvironmentChange(node));
     this.builder = new UiGraphBuilder(this.graph, {
       components: this.resolver,
@@ -1431,6 +1436,42 @@ export class GessoRuntime {
               error instanceof Error ? error.stack : undefined
             );
           }
+    );
+  }
+
+  /**
+   * Receives what failed to build: a stream bound to a property or to a
+   * node's children that threw, a screen whose component threw as the
+   * router showed it, a modifier that threw.
+   *
+   * Each is caught where it is, so the rest of the screen goes on, and
+   * what the part last showed stays. That makes it the quietest of the
+   * failures: a route that never opens looks like a button that does
+   * nothing. The console is told as well, as it always was.
+   *
+   * The first tree is built in the constructor, before anybody can call
+   * this, so what failed there is kept and told to the first listener.
+   */
+  onBuildError(listener: ((message: string, stack?: string) => void) | null): void {
+    this.buildErrorListener = listener;
+    if (listener !== null) {
+      for (const failure of this.unheardBuildFailures.splice(0)) {
+        this.reportBuildFailure(failure);
+      }
+    }
+  }
+
+  private reportBuildFailure(failure: UiBuildFailure): void {
+    if (this.buildErrorListener === null) {
+      if (this.unheardBuildFailures.length < UNHEARD_BUILD_FAILURES) {
+        this.unheardBuildFailures.push(failure);
+      }
+      return;
+    }
+    const { error, node, nodeId, part } = failure;
+    this.buildErrorListener(
+      `${error instanceof Error ? error.message : String(error)} (${part} on ${node === undefined ? nodeId : this.pathOf(node)})`,
+      error instanceof Error ? error.stack : undefined
     );
   }
 
@@ -6029,6 +6070,9 @@ const MAX_LAYOUT_PASSES = 8;
 
 /** Dirt that makes a frame lay out; `frameNeedsLayout` asks the same of a collected frame. */
 const LAYOUT_DIRT = DirtyFlags.Layout | DirtyFlags.Children | DirtyFlags.SubtreeLayout | DirtyFlags.Transform;
+
+/** How many build failures are kept for a listener that may never come. */
+const UNHEARD_BUILD_FAILURES = 20;
 
 function emptyPhaseTimings(): FramePhaseTimings {
   return { ticks: 0, patches: 0, environment: 0, virtualize: 0, layout: 0, semantics: 0, render: 0 };

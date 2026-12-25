@@ -403,6 +403,13 @@ export type RuntimeErrorSource =
   | 'channel'
   | 'listener'
   /**
+   * Part of the tree failed to build: a stream bound to a property or to
+   * a node's children threw, a screen's component threw as the router
+   * showed it, or a modifier threw. The rest of the screen goes on, and
+   * that part keeps what it last showed, so nothing on it says so.
+   */
+  | 'build'
+  /**
    * A frame threw. The frame was abandoned and the clock kept
    * running, so the application is still drawing: this is a report,
    * not an obituary.

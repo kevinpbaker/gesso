@@ -22,7 +22,7 @@ export interface WebMcpChoice {
 import type { ChannelSource } from '../channel/provide';
 import type { ChannelToken } from '../channel/ChannelToken';
 import type { ColorSchemePreference } from './colorScheme';
-import { GessoApp } from './GessoApp';
+import { GessoApp, type SyncErrorListener } from './GessoApp';
 import type { RouterRoutes } from '../router/RouterService';
 import type { ShellHistory, ShellHistoryOptions } from './shellHistory';
 import type { FrameMetrics, RendererChoice } from './GessoRuntime';
@@ -44,9 +44,7 @@ export class GessoAppBuilder {
   private frameListener: ((metrics: FrameMetrics) => void) | undefined;
   private inspectListener: ((report: UiNodeReport | null) => void) | undefined;
   private devtoolsListener: ((event: DevtoolsEvent) => void) | null = null;
-  private errorListener:
-    | ((message: string, stack: string | undefined, source: 'renderer' | 'listener') => void)
-    | undefined;
+  private errorListener: SyncErrorListener | undefined;
   private rendererChoice: RendererChoice | undefined;
   private opaque = false;
   private routes: RouterRoutes | undefined;
@@ -213,7 +211,7 @@ export class GessoAppBuilder {
    * Receives errors the runtime would otherwise only log, mirroring
    * WorkerAppOptions.onError. See `GessoApp.onError`.
    */
-  onError(listener: (message: string, stack: string | undefined, source: 'renderer' | 'listener') => void): this {
+  onError(listener: SyncErrorListener): this {
     this.errorListener = listener;
     return this;
   }

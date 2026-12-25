@@ -81,7 +81,7 @@ export { isComponentElement, type ComponentElement, type FrameworkChild } from '
 export { createApp, type CreateAppOptions } from './app/createApp';
 export { createSyncApp } from './app/createSyncApp';
 export { GessoAppBuilder, type WebMcpChoice } from './app/GessoAppBuilder';
-export { GessoApp, type GessoAppOptions } from './app/GessoApp';
+export { GessoApp, type GessoAppOptions, type SyncErrorListener } from './app/GessoApp';
 export {
   GessoRuntime,
   UI_FRAME_PHASES,
