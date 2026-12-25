@@ -46,7 +46,9 @@ A frame that throws is reported as `frame`, and the work it was doing is lost: t
 
 ## Across a barrier
 
-A channel is served on the thread that owns its data. A command that throws there is reported rather than thrown back, because a throw would leave the view waiting for a patch that never comes. A view key whose Observable errors, and a command name the far side does not declare, are reported the same way. All three arrive as `channel`, with the channel's name before the message, and the view keeps what it last had.
+A channel is served on the thread that owns its data. A command that throws there is reported rather than thrown back, because a throw would leave the view waiting for a patch that never comes. A view key whose Observable errors, and a command name the far side does not declare, are reported the same way. All three arrive as `channel`, with the channel's name before the message, and the view keeps what it last had. An `async` command that rejects is the same as one that throws.
+
+A command that was [requested](/structure/channels-and-the-barrier#request) rejects its caller's promise instead, and is reported only if nothing catches it, as `uncaught`.
 
 ## In a part of the tree
 

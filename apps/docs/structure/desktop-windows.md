@@ -172,7 +172,7 @@ Decide what belongs to a window and what belongs to the application. A selection
 
 Each message is `JSON.stringify`, then AES through WebCrypto, then a WebSocket.
 
-- **Latency is a frame and more, so never wait for a command in an interaction.** A command is fire and forget and its effect comes back as a patch. Keep hover, the caret, a pressed state and a scroll offset in the render worker, and publish a `status` key when a screen must show progress.
+- **Latency is a frame and more, so never wait for a command in an interaction.** A command's effect comes back as a patch, and a [request](/structure/channels-and-the-barrier#request) for how it ended takes as long. Keep hover, the caret, a pressed state and a scroll offset in the render worker, and show progress while a request is out.
 - **A message over about 8 MiB fails, and only a timeout says so.** So the adapter splits any serialized message longer than `DEFAULT_CHUNK_BYTES` (1 MiB) and joins it on the other side. You do not turn this on; `chunkBytes` exists for tests.
 
 ## Limits

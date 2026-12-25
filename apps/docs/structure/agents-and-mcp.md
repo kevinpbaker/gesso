@@ -49,7 +49,7 @@ For each channel:
 
 Over MCP, a tool that lists no output schema is answered in words alone, because a client may hand its model the data as well and pay for the answer twice. Your own tool can list one (`AgentToolDefinition.outputSchema`), and its data is sent. A program that reads a tool's data without one asks for it in the call: `_meta: { 'gesso/structured': true }` (`STRUCTURED_META` from `gesso-framework/agent`).
 
-A command returns the view after it, so an agent sees what its call did. The call waits for the view to change and stay quiet for `quietMs` (50), or at most `settleMs` (1000). A command that changes nothing says the view is the same as before, which is how an agent learns an id matched nothing.
+A command returns the view after it, so an agent sees what its call did. The call waits for the view to change and stay quiet for `quietMs` (50), or at most `settleMs` (1000). A command that changes nothing says the view is the same as before, which is how an agent learns an id matched nothing. A command that throws, or returns a promise that rejects in that time, is a failed call with its message.
 
 ### Queries: reading without moving the screen
 
