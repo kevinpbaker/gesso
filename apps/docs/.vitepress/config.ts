@@ -47,7 +47,8 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Workers', link: '/guide/workers' },
         { text: 'DOM islands', link: '/guide/dom-islands' },
         { text: 'When an island moves', link: '/guide/island-motion' },
-        { text: 'Testing', link: '/guide/testing' }
+        { text: 'Testing', link: '/guide/testing' },
+        { text: 'Testing in a browser', link: '/guide/browser-tests' }
       ]
     },
     {

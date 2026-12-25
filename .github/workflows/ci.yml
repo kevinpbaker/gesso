@@ -24,6 +24,9 @@
 # neither a canvas nor its own screenshots, so there it can only fail.
 # The check runs in both locally.
 #
+# `playwright` runs `gesso-testing/playwright` in the three browsers
+# Playwright brings, which it downloads.
+#
 # `desktop` is the Electrobun template opened in a real window, on a
 # macOS, a Windows and a Linux runner: WKWebView, WebView2 and WebKitGTK,
 # the three webviews an Electrobun window can be. Linux has no desktop
@@ -516,6 +519,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi gir1.2-atspi-2.0 at-spi2-core xvfb dbus
           pnpm check:a11y:webkitgtk
+
+  playwright:
+    name: ordinary Playwright clicks land on the canvas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Playwright drives its own builds of Firefox and WebKit, not the
+      # ones on the runner, and each release of it one build of each.
+      - name: Playwright's browsers
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      # `gesso-testing/playwright` against the docs site's examples: a
+      # click, a drag, a typed field, a control scrolled out of view and
+      # one behind a dialog, and the test the docs page quotes. The only
+      # place that runs is a real browser: what it works round is where a
+      # browser says a click would land. Compares no pixels.
+      - name: The Playwright helper
+        run: pnpm check:playwright
 
   firefox:
     name: the playground works in Firefox

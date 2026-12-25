@@ -111,6 +111,7 @@ because they are slow:
 | `pnpm parity:webgpu`                    | Canvas2D and WebGPU draw the same pixels                                                                      |
 | `pnpm fixtures:text:check`              | Text still breaks where Chrome breaks                                                                         |
 | `pnpm screenshots:docker`               | Every covered route and docs page still paints its committed baseline                                         |
+| `pnpm check:playwright`                 | `withGesso` puts ordinary Playwright actions on the canvas, in Playwright's Chromium, Firefox and WebKit      |
 | `pnpm check:browsers --browser firefox` | The playground works in Firefox (or `safari`); see below                                                      |
 | `pnpm bench:latency`                    | How soon input reaches the screen in Chrome and WebKitGTK, hop by hop (`--budget` judges it)                  |
 

@@ -284,5 +284,5 @@ the same answers on a running canvas.
 
 ## Next
 
-[Flex in full](/layout/flex) starts the Layout group: every flex prop,
-and how a row or column shares its space.
+[Testing in a browser](/guide/browser-tests): the same controls in the
+built app, pressed by Playwright.
