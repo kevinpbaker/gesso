@@ -40,6 +40,9 @@
  *   - `counter_setDark`, to the opposite of what the main process
  *     holds, over MCP changes both pictures (the
  *     appearance is pushed to every window).
+ *   - Window 2, closed natively rather than through its handle, as a
+ *     person's click on its title bar closes it, leaves window 1 saying
+ *     it is the only one.
  *
  * Two rows are only reported: what `prefers-color-scheme` says and
  * whether there is a `navigator.gpu`. Neither has a right answer the
@@ -246,12 +249,35 @@ setTimeout(report, 0);
 `;
 }
 
+/**
+ * What is added to the main process where it makes a window: window 2
+ * asks the check whether to close, and closes itself when told to, past
+ * the adapter. `requestClose` is what a title bar's button does; `close`
+ * stands in where the SDK has none.
+ */
+function closeProbeSource(port: number): string {
+  return `
+    if (handle.id === 2) {
+      const native = window as unknown as { requestClose?: () => void; close: () => void };
+      const asking = setInterval(async () => {
+        const answer = await fetch('http://127.0.0.1:${port}/close').then(reply => reply.json(), () => false);
+        if (answer !== true) return;
+        clearInterval(asking);
+        if (native.requestClose) native.requestClose();
+        else native.close();
+      }, 250);
+    }
+`;
+}
+
 /** The pages that have reported, in the order they first did. */
 class Pages {
   readonly order: string[] = [];
   readonly latest = new Map<string, PageState>();
   readonly orders = new Map<string, Order[]>();
   readonly shots: { id: string; name: string; png: Buffer }[] = [];
+  /** Whether window 2 is to close itself; see `closeProbeSource`. */
+  closeSecond = false;
 
   update(state: PageState): Order[] {
     if (!this.latest.has(state.id)) {
@@ -298,6 +324,8 @@ function startServer(pages: Pages): Promise<Server> {
             png: Buffer.from(shot.png.replace(/^data:image\/png;base64,/, ''), 'base64')
           });
           response.end('[]');
+        } else if (request.url === '/close') {
+          response.end(String(pages.closeSecond));
         } else {
           response.statusCode = 404;
           response.end('[]');
@@ -398,6 +426,14 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     writeFileSync(join(app, 'src', 'view', 'launchProbe.ts'), probeSource(port));
     const mainPath = join(app, 'src', 'view', 'main.ts');
     writeFileSync(mainPath, `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}`);
+    const processPath = join(app, 'src', 'main', 'index.ts');
+    const processSource = readFileSync(processPath, 'utf8');
+    const made = /new BrowserWindow\(\{[\s\S]*?\n    \}\);\r?\n/.exec(processSource);
+    if (made === null) {
+      throw new Error(`${processPath} no longer makes its window where this check looks for it.`);
+    }
+    const after = made.index + made[0].length;
+    writeFileSync(processPath, processSource.slice(0, after) + closeProbeSource(port) + processSource.slice(after));
     execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
 
     // `hutch run start` without its first three steps, which have run.
@@ -570,6 +606,21 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       `  prefers-color-scheme in the webview: ${first.scheme}; navigator.gpu: ${first.gpu ? 'present' : 'absent'}`
     );
     await saveShots('passed');
+
+    // Last, because the window is gone after it.
+    if (pages.window(1)!.mirror?.text.includes('2 windows') !== true) {
+      throw new Error(`Window 1 does not say there are two windows: ${pages.window(1)!.mirror?.text}`);
+    }
+    pages.closeSecond = true;
+    await race(
+      waitFor(
+        'window 1 to say it is the only one, after window 2 was closed natively',
+        async () => (pages.window(1)!.mirror?.text.includes('One window') === true ? true : undefined),
+        15_000
+      )
+    );
+    findings.push('a window closed natively is forgotten');
+    console.log('  window 2 was closed natively, and window 1 says "One window"');
     console.log(`\ndesktop launch ok on ${process.platform}: ${findings.join('; ')}.`);
   } catch (error) {
     if (findings.length > 0) {

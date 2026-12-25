@@ -61,18 +61,35 @@ function fakeWindow(receive: (frame: GessoFrame) => void): {
     token: import('gesso-framework').ChannelToken<View, Commands>
   ) => ChannelReplica<View, Commands>;
   closed: () => boolean;
+  onClosed: (listener: () => void) => void;
+  onFocused: (listener: () => void) => void;
+  /** The person's click on the title bar's close button. */
+  closeFromTitleBar: () => void;
+  focus: () => void;
 } {
   let closed = false;
+  let heard = (): void => {};
+  let focused = (): void => {};
   const bridge = createElectrobunBridge({ send: frame => receive(frame) });
   const hub = new MessageChannel();
   bridge.endpoint.postMessage({ type: 'gesso:hub' }, [hub.port2]);
   const handle = portHandle(hub.port1);
   return {
     send: frame => bridge.receive(frame),
+    // Electrobun fires a window's `close` whoever closed it.
     close: () => {
       closed = true;
       bridge.dispose();
+      heard();
     },
+    onClosed: listener => (heard = listener),
+    onFocused: listener => (focused = listener),
+    closeFromTitleBar: () => {
+      closed = true;
+      bridge.dispose();
+      heard();
+    },
+    focus: () => focused(),
     attach: token => new ChannelReplica(token, handle.open(token.name) as unknown as ChannelPort),
     closed: () => closed
   };
@@ -103,7 +120,7 @@ function standApp(extra?: (app: DesktopApp, window: DesktopWindowHandle) => Serv
     open: receive => {
       const window = fakeWindow(receive);
       windows.push(window);
-      return { send: window.send, close: window.close };
+      return { send: window.send, close: window.close, onClosed: window.onClosed, onFocused: window.onFocused };
     },
     onLastWindowClosed: () => {
       lastClosed++;
@@ -197,6 +214,40 @@ describe('createDesktopApp', () => {
     first.close();
     expect(lastClosed()).toBe(0);
     second.close();
+    expect(lastClosed()).toBe(1);
+  });
+
+  it('forgets a window the person closed from its title bar', async () => {
+    const { app, windows, count, lastClosed } = standApp((application, window) => [
+      windowsChannel(application, window)
+    ]);
+    app.openWindow();
+    app.openWindow();
+    const first = windows[0].attach(DesktopWindows);
+    windows[1].attach(Counter);
+    await settle();
+    expect(first.view.count.value).toBe(2);
+    expect(count.observed).toBe(true);
+
+    windows[1].closeFromTitleBar();
+    await settle();
+
+    expect(app.windows.map(window => window.id)).toEqual([1]);
+    expect(first.view.count.value).toBe(1);
+    // Nothing is served to the closed window any more.
+    expect(count.observed).toBe(false);
+    expect(lastClosed()).toBe(0);
+
+    windows[0].closeFromTitleBar();
+    expect(lastClosed()).toBe(1);
+    expect(app.windows).toHaveLength(0);
+  });
+
+  it('hears of a window it closes itself once', () => {
+    const { app, lastClosed } = standApp();
+    const only = app.openWindow();
+    only.close();
+    only.close();
     expect(lastClosed()).toBe(1);
   });
 

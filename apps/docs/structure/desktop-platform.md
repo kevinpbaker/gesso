@@ -135,7 +135,7 @@ ctx.effect(native.deepLinks, url => router.navigate(new URL(url).pathname));
 
 Where the two cannot do the same thing, `native.capabilities` says so rather than pretending. A browser and Linux have no menu bar, so `capabilities.menuBar` is false there: draw `native.menu` with the [Menu bar](/components/menu-bar) and call `native.activate(action)` from its items, and `actions` emits exactly as the native menu would. A browser gives no file paths, so `file.path` is null. On macOS the menus you set are put inside the application and Edit menus, so ⌘C and ⌘V keep working.
 
-A menu click goes to the window in front, which is the newest until you call `app.setFrontWindow(handle)` from Electrobun's focus event. A deep link goes there too; one that arrives before any window is listening is kept for the first that is, unless `onDeepLink` takes it. On the web a deep link is the `gesso-link` query parameter the page was opened with, which is what a `navigator.registerProtocolHandler('web+myapp', '/?gesso-link=%s')` produces.
+A menu click goes to the window in front, which is the one last focused when `open` returns `onFocused`, and otherwise the newest until you call `app.setFrontWindow(handle)`. A deep link goes there too; one that arrives before any window is listening is kept for the first that is, unless `onDeepLink` takes it. On the web a deep link is the `gesso-link` query parameter the page was opened with, which is what a `navigator.registerProtocolHandler('web+myapp', '/?gesso-link=%s')` produces.
 
 ## Limits
 
