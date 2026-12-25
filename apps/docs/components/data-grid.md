@@ -7,7 +7,7 @@ description: 'Show and edit a spreadsheet of any size with DataGrid: cells a per
 `DataGrid` is a spreadsheet: rows and columns of values that a person
 walks with the keyboard and edits where they sit. Use it when every row
 has the same shape and the cells are values to change. When the rows are
-records to sort and choose between, use [DataTable](/components/data-table).
+records to choose between, use [DataTable](/components/data-table).
 
 <LiveExample id="datagrid" height="400" />
 
@@ -45,6 +45,37 @@ view again:
   }}
 />
 ```
+
+## Rows that are loaded, sorted and filtered {#source}
+
+Give the grid a `source` instead of `rowCount` and `getValue` when the
+rows are not all in memory. A `rowSource` loads them as they are
+scrolled to, and has whoever holds them do the sorting and filtering:
+
+```tsx
+const orders = rowSource({
+  load: query => shop.request.orders(query),
+  by: order => order.id
+});
+
+<DataGrid columns={COLUMNS} source={orders} />;
+```
+
+A cell shows what its row holds under the column's `key`, or what
+`getValue` makes of it when you pass that too. Until its row has loaded a
+cell draws a bar, cannot be edited, and is announced as loading. Rows in
+memory work the same way, and need no wait.
+[A grid over rows on a server](/recipes/server-rows) builds a whole
+screen, with a filter and edits.
+
+A column with `sortable` sorts from its header: ascending, descending,
+then the data's own order. Without a source the grid has no rows to sort,
+so `sort` says which header has the arrow, and `onSortChange` asks you to
+sort the data and change `revision`.
+
+A copy, a cut, a clear or a paste over rows that have not loaded loads
+them first, up to 10,000 rows. `formulas` and `source` cannot be used
+together, because a total would miss the rows that are not loaded.
 
 ## Frozen columns, frozen rows and row headers
 
@@ -97,8 +128,12 @@ own them with `columnWidths`, and the grid asks for each new one through
 | Prop                 | Type                                                   | Default  | What it does                                                                                     |
 | -------------------- | ------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
 | `columns`            | `readonly DataGridColumn[]`                            | required | The columns, and the sheet's geometry. Read once, when the grid is built.                        |
-| `rowCount`           | `number`                                               | required | How many rows there are. Bound, so the data may grow and shrink.                                 |
-| `getValue`           | `(row: number, column: string) => string`              | required | The stored value of one cell. Asked only for the cells in view, so it must be cheap.             |
+| `source`             | `RowSource<T, F>`                                      | none     | Rows loaded as they come into view: the row count, the values and the sort. Read once.           |
+| `rowCount`           | `number`                                               | `0`      | How many rows there are. Bound, so the data may grow and shrink. Not used with a `source`.       |
+| `getValue`           | `(row: number, column: string) => string`              | none     | The stored value of one cell, asked only for cells in view. Required without a `source`.         |
+| `sort`               | `RowSort \| null`                                      | none     | Which header has the arrow, in a grid without a `source`.                                        |
+| `onSortChange`       | `(sort: RowSort \| null) => void`                      | none     | Called with the order a header or a key asked for, `null` for the data's own.                    |
+| `onRowsInView`       | `(first: number, last: number) => void`                | none     | Called with the first and last row mounted: those in view, and a few beyond each edge.           |
 | `onCellChange`       | `(row: number, column: string, value: string) => void` | none     | A committed edit, a cell cleared or cut, or one value of a paste. The grid reads that cell back. |
 | `revision`           | `unknown`                                              | none     | Change it when the data changes for a reason the grid did not cause, and the cells are re-read.  |
 | `frozenColumns`      | `number`                                               | `0`      | How many columns at the start stay in view while the rest scroll. Read once.                     |
@@ -135,6 +170,7 @@ the [API reference](/reference/api).
 | `minWidth`  | `number`                       | `40`      | The narrowest a person can resize the column to.                                        |
 | `resizable` | `boolean`                      | `true`    | Whether a person may resize the column.                                                 |
 | `editable`  | `boolean`                      | `false`   | Whether a person may change this column's cells.                                        |
+| `sortable`  | `boolean`                      | `false`   | Whether a person may sort the rows by this column.                                      |
 | `align`     | `'start' \| 'center' \| 'end'` | `'start'` | Where the value sits in its cell, in the header and in every row.                       |
 | `format`    | `(value: string) => string`    | none      | How a value is drawn and announced. The editor opens on the stored value, not on this.  |
 
@@ -158,6 +194,7 @@ whatever moves the active cell scrolls it into view.
 | Home, End           | The first or last cell of the row                                      |
 | Ctrl+Home, Ctrl+End | The first cell of the grid, or the last; Cmd works as Ctrl does        |
 | Alt+Shift+Right     | Widen the active cell's column by 10 pixels; Alt+Shift+Left narrows it |
+| Alt+Shift+Up        | Sort by the active cell's column, ascending; Alt+Shift+Down descending |
 | Page Up, Page Down  | As many rows as the viewport shows                                     |
 | Shift and any above | Stretch the range from the active cell instead of moving it            |
 | Ctrl+A              | Select every cell, leaving the active cell where it is                 |
@@ -202,11 +239,13 @@ so a screen reader reads each cell as the keyboard reaches it.
 | Range       | the `selected` state on every cell in it                                            |
 | Header row  | `role="row"`, named `Column headers`, with `rowIndex` 1                             |
 | Header cell | `role="columnheader"`, named by the column's `header`, with its `columnIndex`       |
+| Sorted by   | a `description` of `sorted ascending` or `sorted descending`, on that header        |
 | Row         | `role="row"`, with `rowIndex` its place among all rows, the header counted          |
 | Cell        | `role="gridcell"`, named by its value as drawn, with `columnIndex` its column       |
 | Row header  | `role="rowheader"`, named by its number or `rowHeader`'s text, `columnIndex` 1      |
 | Corner      | `role="columnheader"`, named `Row`, heading the row header column                   |
 | Read-only   | the `readonly` state, on every cell that cannot be edited, and on a `readOnly` grid |
+| Loading     | the `busy` state, on the grid and on each cell still waiting, named `Loading`       |
 | Disabled    | `disabled`, on the grid                                                             |
 | Editor      | `role="textbox"`, named by the column's `header`, while a cell is being edited      |
 
