@@ -352,6 +352,70 @@ describe('GessoRuntime editing', () => {
     expect(model().text).toBe('12');
   });
 
+  describe('a correction, which names the word it replaces', () => {
+    const teh = { start: 2, end: 5, text: 'teh' };
+
+    it('replaces the word where it stands and leaves the caret where it was', () => {
+      const values: string[] = [];
+      const { runtime, press, model } = mount(
+        Column(EditableText({ value: 'a teh zz', onInput: event => values.push(event.value) }))
+      );
+      press(100, 5);
+      runtime.input.editing.beforeInput('insertReplacementText', 'the', teh);
+      expect(model().text).toBe('a the zz');
+      expect(model().focus).toBe(8);
+      runtime.input.editing.beforeInput('insertReplacementText', 'their', { ...teh, text: 'the' });
+      expect(model().text).toBe('a their zz');
+      expect(model().focus).toBe(10);
+      expect(values).toEqual(['a the zz', 'a their zz']);
+      runtime.input.editing.beforeInput('historyUndo', null);
+      expect(model().text).toBe('a the zz');
+    });
+
+    it('is dropped when the text there has changed since', () => {
+      const { runtime, press, model } = mount(Column(EditableText({ value: 'a tea zz' })));
+      press(100, 5);
+      runtime.input.editing.beforeInput('insertReplacementText', 'the', teh);
+      expect(model().text).toBe('a tea zz');
+      expect(model().focus).toBe(8);
+    });
+
+    it('can be refused by a listener, told which word it would replace', () => {
+      const heard: unknown[] = [];
+      const { runtime, press, model } = mount(
+        Column(
+          EditableText({
+            value: 'a teh',
+            onBeforeInput: event => {
+              heard.push(event.replaces);
+              event.preventDefault();
+            }
+          })
+        )
+      );
+      press(100, 5);
+      runtime.input.editing.beforeInput('insertReplacementText', 'the', teh);
+      expect(heard).toEqual([teh]);
+      expect(model().text).toBe('a teh');
+    });
+
+    it('leaves a read-only field alone', () => {
+      const { runtime, press, model } = mount(Column(EditableText({ value: 'a teh', readOnly: true })));
+      press(100, 5);
+      runtime.input.editing.beforeInput('insertReplacementText', 'the', teh);
+      expect(model().text).toBe('a teh');
+    });
+
+    it('does not reach into an atomic run', () => {
+      const { runtime, press, model } = mount(
+        Column(EditableText({ value: 'a teh', spans: [{ text: 'a ' }, { text: 'teh', atomic: true }] }))
+      );
+      press(100, 5);
+      runtime.input.editing.beforeInput('insertReplacementText', 'the', teh);
+      expect(model().text).toBe('a teh');
+    });
+  });
+
   it('allows selection but no edits in a read-only field', () => {
     const { press, type, key, model } = mount(Column(EditableText({ value: 'abc', readOnly: true })));
     press(100, 5);

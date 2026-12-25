@@ -856,7 +856,7 @@ export class RenderWorkerApp {
         runtime.input.keyboard.keyUp(message.key, message.modifiers, message.code);
         break;
       case 'beforeInput':
-        runtime.input.editing.beforeInput(message.inputType, message.data);
+        runtime.input.editing.beforeInput(message.inputType, message.data, message.replaces);
         break;
       case 'compositionStart':
         runtime.input.editing.compositionStart();

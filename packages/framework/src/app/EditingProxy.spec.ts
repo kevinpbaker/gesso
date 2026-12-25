@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { EditingState } from 'gesso-core';
-import { EditingProxy, type EditingProxySink } from './EditingProxy';
+import { EditingProxy, replacementBetween, type EditingProxySink } from './EditingProxy';
 
 /**
  * Just enough DOM for the proxy: elements with listeners, focus that
@@ -257,8 +257,77 @@ describe('EditingProxy', () => {
     const event = textarea.dispatch('beforeinput', { inputType: 'insertText', data: 'x' });
     expect(event.defaultPrevented).toBe(true);
     expect(sink.calls).toEqual([['beforeInput', 'insertText', 'x']]);
-    textarea.dispatch('beforeinput', { inputType: 'insertReplacementText', data: 'y' });
-    expect(sink.calls.at(-1)).toEqual(['beforeInput', 'insertReplacementText', 'y']);
+  });
+
+  /**
+   * A browser that corrects a word does it in one of two ways, and says
+   * which word in neither: a textarea's `getTargetRanges()` is empty.
+   */
+  describe('replacing a word rather than the selection', () => {
+    const teh = { text: 'a teh z', selectionStart: 7, selectionEnd: 7 };
+
+    it('takes the word the browser selected first, as a spelling suggestion does in WebKitGTK', () => {
+      const { proxy, textarea, sink, state } = setup();
+      proxy.update(state(teh));
+      textarea.setSelectionRange(2, 5);
+      const event = textarea.dispatch('beforeinput', { inputType: 'insertText', data: 'the' });
+      expect(event.defaultPrevented).toBe(true);
+      expect(sink.calls).toEqual([['beforeInput', 'insertText', 'the', { start: 2, end: 5, text: 'teh' }]]);
+      // The runtime's selection is back, so what is typed next is typed there.
+      expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([7, 7]);
+      textarea.dispatch('beforeinput', { inputType: 'insertText', data: '!' });
+      expect(sink.calls.at(-1)).toEqual(['beforeInput', 'insertText', '!']);
+    });
+
+    it('lets the browser apply a correction it has not placed yet, reads it, and puts the text back', () => {
+      const { proxy, textarea, sink, state } = setup();
+      proxy.update(state(teh));
+      const event = textarea.dispatch('beforeinput', { inputType: 'insertReplacementText', data: 'the' });
+      expect(event.defaultPrevented).toBe(false);
+      expect(sink.calls).toEqual([]);
+      textarea.value = 'a the z';
+      textarea.setSelectionRange(5, 5);
+      textarea.dispatch('input', { inputType: 'insertReplacementText' });
+      expect(sink.calls).toEqual([['beforeInput', 'insertReplacementText', 'the', { start: 2, end: 5, text: 'teh' }]]);
+      expect(textarea.value).toBe('a teh z');
+      expect(textarea.selectionStart).toBe(7);
+    });
+
+    it('takes a selection a key moved for the selection, which the runtime hears about itself', () => {
+      const { proxy, textarea, sink, state } = setup();
+      proxy.update(state(teh));
+      textarea.dispatch('keydown', { key: 'ArrowLeft' });
+      textarea.setSelectionRange(6, 7);
+      textarea.dispatch('keydown', { key: 'x' });
+      textarea.dispatch('beforeinput', { inputType: 'insertText', data: 'x' });
+      expect(sink.calls.filter(call => call[0] === 'beforeInput')).toEqual([['beforeInput', 'insertText', 'x']]);
+    });
+
+    it('forgets a correction the browser never applied', () => {
+      const { proxy, textarea, sink, state } = setup();
+      proxy.update(state(teh));
+      textarea.dispatch('beforeinput', { inputType: 'insertReplacementText', data: 'the' });
+      textarea.dispatch('beforeinput', { inputType: 'insertText', data: '!' });
+      proxy.update(state({ text: 'a teh z!', selectionStart: 8, selectionEnd: 8 }));
+      textarea.dispatch('input');
+      expect(sink.calls).toEqual([['beforeInput', 'insertText', '!']]);
+    });
+
+    it.each([
+      ['a teh z', 'a the z', 'the', 'the', 2, 5],
+      ['a teh z', 'a the z', null, 'he', 3, 5],
+      ['omw', 'on my way!', 'on my way!', 'on my way!', 0, 3],
+      ['aa', 'aaa', 'aa', 'aa', 1, 2],
+      ['one two', 'one ', '', '', 4, 7]
+    ])('reads %j becoming %j by %j', (before, after, data, inserted, start, end) => {
+      const edit = replacementBetween(before, after, data)!;
+      expect(edit).toEqual({ data: inserted, replaces: { start, end, text: before.slice(start, end) } });
+      expect(before.slice(0, start) + inserted + before.slice(end)).toBe(after);
+    });
+
+    it('reads nothing from text that did not change', () => {
+      expect(replacementBetween('same', 'same', 'same')).toBeNull();
+    });
   });
 
   it('cancels but does not forward the edits the keys already carry', () => {

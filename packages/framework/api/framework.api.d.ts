@@ -1140,6 +1140,7 @@ import {
   UiPointerDevice,
   UiProvision,
   UiReducedMotionPolicy,
+  UiReplacedRange,
   UiRole,
   UiRole as UiRole$1,
   UiScrollability,
@@ -3214,7 +3215,7 @@ declare class FocusService {
   private sync;
 }
 interface EditingProxySink {
-  beforeInput(inputType: string, data: string | null): void;
+  beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange): void;
   compositionStart(): void;
   compositionUpdate(text: string, caret: number): void;
   compositionEnd(text: string): void;
@@ -3234,6 +3235,8 @@ declare class EditingProxy {
   private readonly view;
   private state;
   private composing;
+  private known;
+  private replacing;
   private disposed;
   private refocusing;
   private detach;
@@ -3252,6 +3255,9 @@ declare class EditingProxy {
   dispose(): void;
   private position;
   private mirror;
+  private chosenRange;
+  private noteSelection;
+  private restore;
   private listen;
   private selectedText;
   setSelectedText(text: string): void;
@@ -3440,6 +3446,7 @@ type ShellToRuntimeMessage = {
   type: 'beforeInput';
   inputType: string;
   data: string | null;
+  replaces?: UiReplacedRange;
   at?: number;
 } | {
   type: 'compositionStart';
