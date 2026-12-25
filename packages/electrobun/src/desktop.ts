@@ -74,6 +74,20 @@ export {
   type WindowMemory,
   type WindowPlace
 } from './windowMemory';
+export {
+  desktopTray,
+  type DesktopTray,
+  type DesktopTrayOptions,
+  type ElectrobunTray,
+  type ElectrobunTrayItem,
+  type TrayMenuItem
+} from './tray';
+export {
+  globalShortcuts,
+  type ElectrobunGlobalShortcut,
+  type GlobalShortcuts,
+  type GlobalShortcutsOptions
+} from './globalShortcuts';
 
 /** What the application does with the window it opened. */
 export interface DesktopWindowTransport {
@@ -98,6 +112,15 @@ export interface DesktopWindowTransport {
    * `setFrontWindow` does by hand.
    */
   onFocused?: (focused: () => void) => void;
+  /**
+   * Brings the window to the front, for `DesktopApp.show`:
+   *
+   *   show: () => {
+   *     if (window.isMinimized()) window.unminimize();
+   *     window.show();
+   *   }
+   */
+  show?: () => void;
   /**
    * The native window, Electrobun's `window.ptr`. A save dialog the
    * window's page asks for stays in front of it, and with `ffi` its title
@@ -213,7 +236,9 @@ export interface DesktopAppOptions {
    * Called when the last window closes, by its title bar too when the
    * transport has `onClosed`. A desktop application usually
    * stops here; one with a tray or a menu bar does not, which is why
-   * this is a callback rather than an exit.
+   * this is a callback rather than an exit. For such a one Electrobun has
+   * to be told as well, or it quits by itself:
+   * `runtime: { exitOnLastWindowClosed: false }` in `electrobun.config.ts`.
    */
   onLastWindowClosed?: () => void;
   /**
@@ -257,6 +282,14 @@ export interface DesktopApp {
    * in front.
    */
   setFrontWindow(window: DesktopWindowHandle): void;
+  /**
+   * Brings the application to the person: the window they used last comes
+   * to the front, by its transport's `show`, or one is opened when there
+   * is none. It is what a tray's Open, a global shortcut and a click on
+   * the Dock icon (`Electrobun.events.on('reopen', () => app.show())`)
+   * come to.
+   */
+  show(): void;
   /** Closes every window and stops serving. */
   dispose(): void;
 }
@@ -439,6 +472,14 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
     },
     setFrontWindow(window: DesktopWindowHandle): void {
       front = window.id;
+    },
+    show(): void {
+      const entry = frontEntry();
+      if (entry === undefined) {
+        app.openWindow();
+      } else {
+        entry.transport.show?.();
+      }
     },
     get windows(): readonly DesktopWindowHandle[] {
       return [...order];

@@ -52,6 +52,12 @@
  *   - Window 1, put somewhere else and closed with the application, opens
  *     there, to the pixel, when the application is launched again.
  *
+ *   - A global shortcut, pressed from outside the application, reaches the
+ *     main process.
+ *   - An item chosen from the tray's menu does too; and with its only
+ *     window closed the application goes on, and the tray's Open brings a
+ *     window back.
+ *
  * Two rows are only reported: what `prefers-color-scheme` says and
  * whether there is a `navigator.gpu`. Neither has a right answer the
  * check could know. A resize by hand is not attempted; the main process
@@ -277,9 +283,9 @@ setTimeout(report, 0);
 }
 
 /**
- * What is added to the main process once it has a window. Window 2 asks
- * the check whether to close, and closes itself when told to, past the
- * adapter. `requestClose` is what a title bar's button does; `close`
+ * What is added to the main process once it has a window. Each window
+ * asks the check whether to close, and closes itself when told to, past
+ * the adapter. `requestClose` is what a title bar's button does; `close`
  * stands in where the SDK has none. Window 1 says where it is, and goes
  * where it is told.
  */
@@ -300,16 +306,42 @@ function windowProbeSource(port: number): string {
         window.setFrame(answer.x, answer.y, answer.width, answer.height);
       }, 250);
     }
-    if (handle.id === 2) {
-      const native = window as unknown as { requestClose?: () => void; close: () => void };
-      const asking = setInterval(async () => {
-        const answer = await fetch('http://127.0.0.1:${port}/close').then(reply => reply.json(), () => false);
-        if (answer !== true) return;
-        clearInterval(asking);
-        if (native.requestClose) native.requestClose();
-        else native.close();
-      }, 250);
-    }
+    const native = window as unknown as { requestClose?: () => void; close: () => void };
+    const asking = setInterval(async () => {
+      const answer = await fetch('http://127.0.0.1:${port}/close').then(reply => reply.json(), () => null);
+      if (answer !== handle.id) return;
+      clearInterval(asking);
+      if (native.requestClose) native.requestClose();
+      else native.close();
+    }, 250);
+`;
+}
+
+/** What the application is given a shortcut for, as `pressShortcut` presses it. */
+const SHORTCUT = 'Control+Alt+Shift+G';
+/** The tray's menu, in order; `chooseFromTray` counts down it. */
+const TRAY = ['Add ten', 'Open'] as const;
+const TRAY_TAG = '[gesso-launch-tray]';
+
+/**
+ * What is added to the end of the main process: a shortcut and a tray,
+ * which the scaffold has neither of. The shortcut adds a hundred to the
+ * count and the tray ten, so the count says which was heard.
+ */
+function trayProbeSource(): string {
+  return `
+import { GlobalShortcut, Tray } from 'electrobun/main';
+import { desktopTray, globalShortcuts } from 'gesso-electrobun/desktop';
+import { map as mapCount } from 'rxjs';
+const refused = globalShortcuts({ GlobalShortcut }).set('add', '${SHORTCUT}', () => count.next(count.value + 100));
+if (refused !== null) console.error('The shortcut was refused:', refused);
+const tray = desktopTray({
+  Tray,
+  title: 'Gesso check',
+  menu: count.pipe(mapCount(now => [${TRAY.map(label => `{ label: '${label}', action: '${label}' }`).join(', ')}, { label: 'The count is ' + now }])),
+  onAction: action => (action === 'Open' ? app.show() : count.next(count.value + 10))
+});
+console.log('${TRAY_TAG} ' + JSON.stringify({ pid: process.pid, shown: tray.shown }));
 `;
 }
 
@@ -319,8 +351,8 @@ class Pages {
   readonly latest = new Map<string, PageState>();
   readonly orders = new Map<string, Order[]>();
   readonly shots: { id: string; name: string; png: Buffer }[] = [];
-  /** Whether window 2 is to close itself; see `windowProbeSource`. */
-  closeSecond = false;
+  /** The window that is to close itself; see `windowProbeSource`. */
+  closing: number | null = null;
   /** Where window 1 last said it is, and where it is to go. */
   frame: (Frame & { run: number }) | undefined;
   /** The launch that has been stopped, whose window may still have something to say. */
@@ -377,7 +409,7 @@ function startServer(pages: Pages): Promise<Server> {
           if (frame.run !== pages.stopped) pages.frame = frame;
           response.end(JSON.stringify(pages.putFirst));
         } else if (request.url === '/close') {
-          response.end(String(pages.closeSecond));
+          response.end(JSON.stringify(pages.closing));
         } else {
           response.statusCode = 404;
           response.end('[]');
@@ -483,6 +515,110 @@ function pressSave(): string {
   return run('xdotool', ['search', '--onlyvisible', '--name', '^Save', 'windowfocus', '--sync', 'key', 'Return']);
 }
 
+/** Runs a command to press something with, and says what it said. */
+function press(command: string, args: readonly string[]): string {
+  try {
+    return execFileSync(command, args, { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  } catch (error) {
+    const { stderr, message } = error as { stderr?: string; message: string };
+    return `${command}: ${stderr?.trim() || message}`;
+  }
+}
+
+/** Presses `SHORTCUT`, as keys for whatever application is in front. */
+function pressShortcut(): string {
+  if (process.platform === 'darwin') {
+    const keys = 'key code 5 using {control down, option down, shift down}';
+    return press('osascript', ['-e', `tell application "System Events" to ${keys}`]);
+  }
+  if (process.platform === 'win32') {
+    const script = `
+      Add-Type -Namespace Gesso -Name Keys -MemberDefinition @'
+        [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+'@
+      $keys = 0x11, 0x12, 0x10, 0x47
+      foreach ($key in $keys) { [Gesso.Keys]::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
+      [array]::Reverse($keys)
+      foreach ($key in $keys) { [Gesso.Keys]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }`;
+    return press('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]);
+  }
+  return press('xdotool', ['key', 'ctrl+alt+shift+g']);
+}
+
+/** Something to show the tray in: Linux has a panel for it, which Xvfb does not. */
+interface TrayHost {
+  /** Chooses an item of the tray's menu, as a person does. Says what came of it. */
+  choose(label: (typeof TRAY)[number], pid: number): Promise<string>;
+  stop(): void;
+}
+
+async function startTrayHost(): Promise<TrayHost> {
+  if (process.platform === 'darwin') {
+    return {
+      // An application's status items are its second menu bar.
+      choose: async (label, pid) =>
+        press('osascript', [
+          ...['-e', 'tell application "System Events"'],
+          ...['-e', `tell menu bar item 1 of menu bar 2 of (first process whose unix id is ${pid})`],
+          ...['-e', 'ignoring application responses', '-e', 'click', '-e', 'end ignoring', '-e', 'delay 1'],
+          ...['-e', `click menu item "${label}" of menu 1`, '-e', 'end tell', '-e', 'end tell']
+        ]),
+      stop: () => {}
+    };
+  }
+  if (process.platform === 'win32') {
+    return {
+      // The icon's click is a message to the window Electrobun keeps for
+      // it, and the menu it opens is worked with the arrow and Return keys.
+      choose: async label =>
+        press('powershell', [
+          ...['-NoProfile', '-NonInteractive', '-Command'],
+          `
+      Add-Type -Namespace Gesso -Name Tray -MemberDefinition @'
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string kind, string title);
+        [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wide, IntPtr low);
+'@
+      $tray = [Gesso.Tray]::FindWindowExW([IntPtr](-3), [IntPtr]::Zero, 'TrayWindowClass', 'TrayWindow')
+      if ($tray -eq [IntPtr]::Zero) { 'there is no tray icon'; exit }
+      [void][Gesso.Tray]::PostMessageW($tray, 0x464, [IntPtr]1, [IntPtr]0x205)
+      Start-Sleep -Milliseconds 700
+      foreach ($key in ${[...Array<string>(TRAY.indexOf(label) + 1).fill('0x28'), '0x0D'].join(', ')}) {
+        [void][Gesso.Tray]::PostMessageW($tray, 0x100, [IntPtr]$key, [IntPtr]0)
+        Start-Sleep -Milliseconds 100
+      }
+      'chosen'`
+        ]),
+      stop: () => {}
+    };
+  }
+  const host = spawn('python3', [join(import.meta.dirname, 'trayHost.py')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const said: string[] = [];
+  let hear = (): void => {};
+  host.stdout.setEncoding('utf8').on('data', (text: string) => {
+    said.push(...text.split('\n').filter(line => line !== ''));
+    hear();
+  });
+  const next = async (): Promise<string> => {
+    if (said.length === 0) {
+      await Promise.race([
+        new Promise<void>(resolve => (hear = resolve)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('The tray host said nothing.')), 10_000))
+      ]);
+    }
+    return said.shift()!;
+  };
+  if ((await next()) !== 'ready') {
+    throw new Error('The tray host did not start.');
+  }
+  return {
+    choose: label => {
+      host.stdin.write(`choose ${label}\n`);
+      return next();
+    },
+    stop: () => void host.kill()
+  };
+}
+
 export interface LaunchOptions {
   /** Where to write each window's picture, at the end and on a failure. */
   shotsDir?: string;
@@ -497,6 +633,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
   const server = await startServer(pages);
   const port = (server.address() as AddressInfo).port;
   let launch: ChildProcess | undefined;
+  let trayHost: TrayHost | undefined;
   let output = '';
   // By its real name, and compared by it: a Mac's temporary folder is reached through a link.
   const saves = realpathSync.native(mkdtempSync(join(tmpdir(), 'gesso-saves-')));
@@ -535,7 +672,26 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       throw new Error(`${processPath} no longer makes its window where this check looks for it.`);
     }
     const after = made.index + made[0].length;
-    writeFileSync(processPath, processSource.slice(0, after) + windowProbeSource(port) + processSource.slice(after));
+    const ending = 'process.exit(0);';
+    if (!processSource.includes(ending)) {
+      throw new Error(`${processPath} no longer ends with its last window where this check looks for it.`);
+    }
+    writeFileSync(
+      processPath,
+      processSource.slice(0, after) +
+        windowProbeSource(port) +
+        // With a tray to come back from, it stays.
+        processSource.slice(after).replace(ending, `if (!tray.shown) ${ending}`) +
+        trayProbeSource()
+    );
+    const configPath = join(app, 'electrobun.config.ts');
+    writeFileSync(
+      configPath,
+      readFileSync(configPath, 'utf8').replace(
+        /export default \{/,
+        'export default {\n  runtime: { exitOnLastWindowClosed: false },'
+      )
+    );
     execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
 
     const echo = (chunk: Buffer): void => {
@@ -564,6 +720,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       );
       exited.catch(() => undefined);
     };
+    trayHost = await startTrayHost();
     const race = <T>(promise: Promise<T>): Promise<T> => Promise.race([promise, exited]);
     start();
 
@@ -765,7 +922,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     if (pages.window(1)!.mirror?.text.includes('2 windows') !== true) {
       throw new Error(`Window 1 does not say there are two windows: ${pages.window(1)!.mirror?.text}`);
     }
-    pages.closeSecond = true;
+    pages.closing = 2;
     await race(
       waitFor(
         'window 1 to say it is the only one, after window 2 was closed natively',
@@ -773,6 +930,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         15_000
       )
     );
+    pages.closing = null;
     findings.push('a window closed natively is forgotten');
     console.log('  window 2 was closed natively, and window 1 says "One window"');
 
@@ -799,6 +957,54 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     });
     findings.push('a window opens where it was left');
     console.log(`  launched again, window 1 opened at ${JSON.stringify(pages.frame)}`);
+    const trayLines = output.split(/\r?\n/).filter(text => text.startsWith(TRAY_TAG));
+    if (trayLines.length === 0) {
+      throw new Error('The main process has no tray and no shortcut: see its own lines above.');
+    }
+    const { pid, shown } = JSON.parse(trayLines.at(-1)!.slice(TRAY_TAG.length)) as { pid: number; shown: boolean };
+    if (!shown) {
+      throw new Error('The tray says that nothing shows it.');
+    }
+    const reach = async (count: number, what: string, act: () => string | Promise<string>): Promise<void> => {
+      const said = await act();
+      await race(
+        waitFor(
+          what,
+          async () => ((await callTool(agent, 'counter_view', {})).count === count ? true : undefined),
+          10_000
+        )
+      ).catch(async () => {
+        const { count: now } = await callTool(agent, 'counter_view', {});
+        throw new Error(`Timed out waiting for ${what}. The count is ${now}, not ${count}. Pressing it said: ${said}`);
+      });
+    };
+    await reach(100, 'the shortcut to reach the main process', pressShortcut);
+    findings.push('a global shortcut reaches the main process');
+    console.log(`  ${SHORTCUT}, pressed from outside, reached the main process`);
+
+    const host = trayHost!;
+    await reach(110, "the tray's Add ten to reach the main process", () => host.choose('Add ten', pid));
+    // Again, because the menu was replaced: its last item says the count.
+    await reach(120, "the new menu's Add ten to reach the main process", () => host.choose('Add ten', pid));
+    findings.push("an item of the tray's menu reaches the main process");
+    console.log("  Add ten, chosen from the tray's menu, reached the main process twice");
+
+    const before = pages.order.length;
+    pages.closing = 1;
+    await new Promise(resolve => setTimeout(resolve, 3_000));
+    const alone = await race(callTool(agent, 'counter_view', {}));
+    const opened = await host.choose('Open', pid);
+    await race(
+      waitFor(
+        "a window opened from the tray's menu",
+        async () => (CONTROLS.every(c => pages.window(before + 1)?.mirror?.controls.includes(c)) ? true : undefined),
+        30_000
+      )
+    ).catch(error => {
+      throw new Error(`${(error as Error).message} Choosing Open said: ${opened}`);
+    });
+    findings.push('an application with no window left is opened again from its tray');
+    console.log(`  with no window open it answered ${JSON.stringify(alone)}, and Open in the tray opened one`);
     console.log(`\ndesktop launch ok on ${process.platform}: ${findings.join('; ')}.`);
   } catch (error) {
     if (findings.length > 0) {
@@ -810,6 +1016,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     if (launch !== undefined) {
       stopTree(launch);
     }
+    trayHost?.stop();
     server.close();
     rmSync(saves, { recursive: true, force: true });
   }

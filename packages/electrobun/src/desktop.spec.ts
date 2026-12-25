@@ -680,3 +680,38 @@ describe('standardMenu', () => {
     );
   });
 });
+
+describe('DesktopApp.show', () => {
+  function stand() {
+    const shown: number[] = [];
+    const windows: ReturnType<typeof fakeWindow>[] = [];
+    const app = createDesktopApp({
+      channels: [],
+      open: (receive, handle) => {
+        const window = fakeWindow(receive);
+        windows.push(window);
+        return { ...window, show: () => shown.push(handle.id) };
+      }
+    });
+    return { app, shown, windows };
+  }
+
+  it('brings the window the person used last to the front', () => {
+    const { app, shown, windows } = stand();
+    app.openWindow();
+    app.openWindow();
+    app.show();
+    windows[0]!.focus();
+    app.show();
+    expect(shown).toEqual([2, 1]);
+  });
+
+  it('opens a window when there is none', () => {
+    const { app, shown, windows } = stand();
+    app.openWindow();
+    windows[0]!.closeFromTitleBar();
+    app.show();
+    expect(shown).toEqual([]);
+    expect(app.windows.map(window => window.id)).toEqual([2]);
+  });
+});
