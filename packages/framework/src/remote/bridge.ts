@@ -18,7 +18,7 @@
  */
 import type { ColorSchemePreference } from '../app/colorScheme';
 import type { AppLogicEndpoint } from '../app/worker/WorkerApp';
-import { isHubMessage, isPortHandshake } from '../worker/WorkerPorts';
+import { isHubMessage, isPortHandshake, portClosed } from '../worker/WorkerPorts';
 
 import { nativeResult, type NativeEvent, type NativeHost, type NativeResult } from '../app/native';
 
@@ -255,7 +255,9 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
       }
       if (frame.kind === 'close') {
         assembler.forget(frame.stream);
-        ports.get(frame.stream)?.close();
+        const closing = ports.get(frame.stream);
+        closing?.postMessage(portClosed());
+        closing?.close();
         ports.delete(frame.stream);
         return;
       }
@@ -285,6 +287,8 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
       disposed = true;
       for (const [stream, port] of ports) {
         options.send({ kind: 'close', stream });
+        // A save in the air has to hear that its connection went.
+        port.postMessage(portClosed());
         port.close();
       }
       ports.clear();

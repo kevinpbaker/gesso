@@ -85,6 +85,8 @@ It is a count, not a flag, because two presses are two saves, and a flag cleared
 
 None of this is required. `serveChannels` takes plain Observables from anywhere, and a resource is one way to make one. Without `resource`, a screen keeps a request counter, a status field and a pair of guards. Without `mutate`, it writes an optimistic change, a rollback and a comparison. These two helpers are those, named. Use them when a screen has that shape.
 
+When the screen itself asks and waits, for a save that has nothing to show until it lands, `request` a command and await it: [asking how a command ended](/structure/channels-and-the-barrier#request).
+
 To send a form field's edits to the application worker as they happen, see [a field the application owns](/guide/forms#a-field-the-application-owns).
 
 ## Next

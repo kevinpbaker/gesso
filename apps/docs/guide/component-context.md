@@ -22,15 +22,15 @@ chosen day.
 
 ## What `ctx` offers
 
-| On `ctx`             | What it does                                                     |
-| -------------------- | ---------------------------------------------------------------- |
-| `inject(Service)`    | The runtime service of this class                                |
-| `channel(token)`     | The replica of a channel: `view` keys to read, `send` to command |
-| `onMount(fn)`        | Runs once after the nodes exist and the bindings are connected   |
-| `onUnmount(fn)`      | Runs once when the component leaves the tree                     |
-| `effect(source, fn)` | Follows a stream for as long as the component is in the tree     |
-| `bounds()`           | A cell that holds a node's box, with the modifier that fills it  |
-| `environment(key)`   | The value that a node above provides for a key, as the body runs |
+| On `ctx`             | What it does                                                                   |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `inject(Service)`    | The runtime service of this class                                              |
+| `channel(token)`     | The replica of a channel: `view` keys to read, `send` and `request` to command |
+| `onMount(fn)`        | Runs once after the nodes exist and the bindings are connected                 |
+| `onUnmount(fn)`      | Runs once when the component leaves the tree                                   |
+| `effect(source, fn)` | Follows a stream for as long as the component is in the tree                   |
+| `bounds()`           | A cell that holds a node's box, with the modifier that fills it                |
+| `environment(key)`   | The value that a node above provides for a key, as the body runs               |
 
 Services are in [State and services](/guide/state-and-services), and
 channels in [Channels and the barrier](/structure/channels-and-the-barrier).

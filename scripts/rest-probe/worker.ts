@@ -45,6 +45,13 @@ serveChannels([
     commands: {
       move: (from, to, why) => {
         calls.value = [...calls.value, [from, to, why]];
+      },
+      half: async of => {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        if (of % 2 !== 0) {
+          throw new RangeError(`${of} is odd.`);
+        }
+        return of / 2;
       }
     }
   })

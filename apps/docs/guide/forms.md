@@ -85,6 +85,11 @@ file picker only while the gesture that asked for it is fresh, so a
 submit that always awaited would break every handler that opens one.
 Await the promise when a field has an asynchronous check in flight.
 
+A handler that saves returns the save's promise, and `submit()` settles
+when it does:
+`onSubmit: values => shop.request.book(values)` asks a channel, as in
+[asking how a command ended](/structure/channels-and-the-barrier#request).
+
 ## Validators
 
 A validator is a function from a value to a message or `null`, so

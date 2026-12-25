@@ -146,10 +146,14 @@ pass.
 
 ## What a command costs, and what it does not do
 
-A command is fire and forget. It takes as many arguments as it needs,
-each is structured-cloned onto the owning thread, and it returns
-nothing. There is no synchronous answer to be had across a thread, so
-the effect arrives as a patch on the view keys it changed.
+A sent command is fire and forget. It takes as many arguments as it
+needs, each is structured-cloned onto the owning thread, and `send`
+returns nothing. There is no synchronous answer to be had across a
+thread, so the effect arrives as a patch on the view keys it changed.
+
+When the screen has to know how a command ended, a save above all, ask
+with `request` in place of `send` and await it: see [asking how a
+command ended](/structure/channels-and-the-barrier#request).
 
 The spec beside this example measures both halves of that. After a
 click on `+`, a frame drawn in the same turn still shows the old total,

@@ -5,8 +5,8 @@ description: 'What a channel sends across the barrier: one token, typed commands
 # Channels and the barrier
 
 A channel is the contract between an application's data and the
-screen that shows it. Commands go out from the view, batches of patches
-come back, and nothing else crosses. [State and
+screen that shows it. Commands go out from the view and batches of
+patches come back, with an answer for a command that asked for one. [State and
 services](/guide/state-and-services) shows how to declare, register and
 read one; this page is what happens on the wire, and what that means
 for how you shape the data.
@@ -18,7 +18,7 @@ crosses. Tick an order:
 <LiveExample id="barrier" height="340" />
 
 `↑` is a command leaving the view, and `↓` is a batch of patches
-arriving at it. There is no third kind of line.
+arriving at it.
 
 ## The token is the whole contract
 
@@ -92,20 +92,55 @@ in one task is posted once, with its last value. On the view side,
 patches are queued and applied in the frame's first phase, so a burst
 between two frames costs one pass.
 
-## The wire is a port and four messages
+## Asking how a command ended {#request}
+
+`send` tells the application and goes on. A save button, or a page that
+has to be loaded, needs to know what happened, and `request` is the
+same command with a promise:
+
+<<< @/src/examples/RequestExample.tsx#save
+
+The promise resolves when the handler has finished, with whatever it
+returned, and rejects with the `message`, `name` and `stack` of what it
+failed with. By then `view` already holds what the command published.
+The handler is an ordinary function, `async` when it has to wait:
+
+<<< @/src/examples/RequestExample.spec.ts#serve
+
+Declare a return type for a command that answers with data:
+
+<<< @/src/examples/RequestExample.tsx#contract
+
+A load on the screen is then a
+[`resource`](/recipes/loading-and-saving) that asks the channel, with
+its statuses, its retry, and an old answer never kept over a new one:
+
+<<< @/src/examples/RequestExample.tsx#load
+
+- **Any command can be requested,** also one that declares `void`.
+- **The failure is yours to show.** It does not go to `onError` as well.
+  One that nothing catches does, as `uncaught`. A failure of a command
+  that was only sent is reported as `channel`.
+- **Return an outcome the person can act on,** such as
+  `{ conflict: theirs }`, as data. Reject when the command did not work.
+- **What comes back is plain data or bytes,** cloned once and not
+  diffed. Data that a screen follows belongs in the view.
+
+## The wire is a port and five messages
 
 | Direction   | Message           | Carries                          |
 | ----------- | ----------------- | -------------------------------- |
 | view → data | `channel:sync`    | nothing: "send me everything"    |
 | view → data | `channel:command` | a command name and its arguments |
 | data → view | `channel:patch`   | a batch of patches               |
+| data → view | `channel:answer`  | how one request ended            |
 | data → view | `channel:error`   | a message and a stack            |
 
 The replica asks for a sync rather than waiting to be pushed to, so
 neither end depends on which started first, and a client that
-reattaches gets every key again in full. Commands are fire and forget:
-their arguments are structured-cloned onto the owning thread, they
-return nothing, and the effect comes back as a patch or not at all.
+reattaches gets every key again in full. A command's arguments are
+structured-cloned onto the owning thread. A request carries an id, and
+its answer comes back under it, after every patch the command published.
 
 A `ChannelPort` is `postMessage` and `onmessage`, so anything
 port-shaped can sit in the middle. The example's tap relays both
@@ -165,8 +200,9 @@ agent. A token can also declare `queries`, which only agents ask; see
 
 ## Limits
 
-- **A command has no completion signal.** A submit that disables its
-  button until the write lands publishes a `status` key and binds to it.
+- **A request has no time limit and cannot be cancelled.** It rejects
+  when its channel closes, but an application worker that is stuck never
+  answers. Race it with a timer of your own if the screen must move on.
 - **The differ's cost at `DataTable` scale has not been measured.** It
   runs on the thread that owns the data, not the one that draws.
 - **This example serves its channel from the render worker,** over a

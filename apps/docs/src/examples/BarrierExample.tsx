@@ -159,6 +159,9 @@ export function describe(data: unknown): string | null {
     return `↑ ${data.command}(${args})`;
   }
   if (isChannelHostMessage(data)) {
+    if (data.type === 'channel:answer') {
+      return data.error === undefined ? `↓ answer ${data.id}` : `! ${data.error.message}`;
+    }
     return data.type === 'channel:error' ? `! ${data.message}` : `↓ ${data.patches.map(patchLine).join(', ')}`;
   }
   return null;
