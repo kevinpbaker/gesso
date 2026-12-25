@@ -39,7 +39,6 @@ import { SemanticsMirror } from '../SemanticsMirror';
 import type { IslandRegistration } from '../../islands/islandToken';
 import type { IslandHost } from '../../islands/IslandHost';
 import type { SurfaceHost } from '../../surfaces/SurfaceHost';
-import { pageCanShowSurfaces } from '../../surfaces/pageCanShowSurfaces';
 import type { SurfaceShellUpdate } from '../../surfaces/SurfaceProtocol';
 import type { IslandUpdate } from '../../islands/IslandProtocol';
 import { performShellStorage } from '../shellStorage';
@@ -803,9 +802,7 @@ export class WorkerApp {
         appPort,
         ...(picturePort === undefined ? {} : { picturePort }),
         url,
-        ...(this.options.tabExit === true ? { tabExit: true } : {}),
-        // Without WebGL 2 the page cannot show a surface, and the worker draws every view itself.
-        ...(pageCanShowSurfaces() ? {} : { surfaces: false })
+        ...(this.options.tabExit === true ? { tabExit: true } : {})
       } as ShellToRuntimeMessage,
       transfer
     );
