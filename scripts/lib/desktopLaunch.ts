@@ -289,6 +289,10 @@ function windowProbeSource(port: number): string {
       let put = '';
       const run = Math.random();
       setInterval(async () => {
+        // Collected on every tick, so memory the system was handed and
+        // nothing here holds on to fails this check every time. The save
+        // dialog on Windows had some, and crashed one run in three.
+        globalThis.Bun?.gc?.(true);
         const frame = { run, ...window.getFrame() };
         const answer = await fetch('http://127.0.0.1:${port}/frame', { method: 'POST', body: JSON.stringify(frame) }).then(reply => reply.json(), () => null);
         if (answer === null || JSON.stringify(answer) === put) return;
