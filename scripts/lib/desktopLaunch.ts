@@ -3,8 +3,8 @@
  *
  * `check-scaffold.ts --template electrobun` stops at a build, because
  * nothing headless can open a window. A macOS or Windows runner has a
- * desktop session, so there the window can be opened, and this is what
- * does it: the engine table in `apps/docs/structure/gesso-on-electrobun.md`
+ * desktop session, and a Linux one has Xvfb, so there the window can be
+ * opened, and this is what does it: the engine table in `apps/docs/structure/gesso-on-electrobun.md`
  * had a column of "not run" for WebView2 and most of one for WKWebView,
  * and each row it fills here is a row that was a claim and is now a run.
  *

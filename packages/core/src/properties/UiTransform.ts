@@ -8,7 +8,9 @@
  * `WebGPURenderData`), so `{ x: 50, y: 50 }` alone moves nothing,
  * which is what `UiHitTester.spec`'s "unaffected by an identity
  * transform" asserts. A node that wants to rotate about its middle
- * passes half its width and height.
+ * passes `originX: 0.5, originY: 0.5`, which stays its middle as its
+ * size changes; half its width and height in `x` and `y` does too, but
+ * only while that size is the one written.
  *
  * Those two fields were documented as "additional translation" until
  * the Media tier's `Spinner` was written against that description and
@@ -22,6 +24,16 @@ export interface UiTransform {
   readonly x: number;
   /** The pivot's offset from the node's top edge, in logical pixels. */
   readonly y: number;
+  /**
+   * A share of the node's laid-out width added to `x`: 0.5 puts the
+   * pivot in the middle across, as CSS's `transform-origin: 50%`. A share
+   * rather than pixels, so the pivot stays where it is meant to be when
+   * the node's size changes, at every breakpoint. 0, or absent, adds
+   * nothing.
+   */
+  readonly originX?: number;
+  /** The same share of the node's laid-out height, added to `y`. */
+  readonly originY?: number;
   /**
    * Moves the node right by this many logical pixels, after the pivot,
    * rotation and scale have been applied.
@@ -74,10 +86,23 @@ export function transform(partial: Partial<UiTransform> = {}): UiTransform {
     scaleX: partial.scaleX ?? 1,
     scaleY: partial.scaleY ?? 1,
     rotation: partial.rotation ?? 0,
+    // Left out when not set, so a transform without them is the same object it always was.
+    ...(partial.originX === undefined || partial.originX === 0 ? {} : { originX: partial.originX }),
+    ...(partial.originY === undefined || partial.originY === 0 ? {} : { originY: partial.originY }),
     // Left out when not turned, so a flat transform is the same object it always was.
     ...(partial.rotateY === undefined || partial.rotateY === 0 ? {} : { rotateY: partial.rotateY }),
     ...(partial.perspective === undefined || partial.perspective === 0 ? {} : { perspective: partial.perspective })
   };
+}
+
+/** Where a transform's pivot sits from its node's left edge, for a node `width` wide: `x`, plus `originX` of it. */
+export function pivotX(transform: UiTransform, width: number): number {
+  return transform.x + (transform.originX ?? 0) * width;
+}
+
+/** Where a transform's pivot sits from its node's top edge, for a node `height` tall: `y`, plus `originY` of it. */
+export function pivotY(transform: UiTransform, height: number): number {
+  return transform.y + (transform.originY ?? 0) * height;
 }
 
 /** Whether a transform turns its node in depth (`rotateY`), which no 2D affine matrix draws. */
@@ -251,6 +276,8 @@ export function parseTransform(value: unknown): UiTransform | undefined {
   if (
     (candidate.x !== undefined && !isValidNumber(candidate.x)) ||
     (candidate.y !== undefined && !isValidNumber(candidate.y)) ||
+    (candidate.originX !== undefined && !isValidNumber(candidate.originX)) ||
+    (candidate.originY !== undefined && !isValidNumber(candidate.originY)) ||
     (candidate.translateX !== undefined && !isValidNumber(candidate.translateX)) ||
     (candidate.translateY !== undefined && !isValidNumber(candidate.translateY)) ||
     (candidate.scaleX !== undefined && !isValidNumber(candidate.scaleX)) ||
@@ -276,6 +303,8 @@ export function transformsEqual(a: UiTransform, b: UiTransform): boolean {
   return (
     Math.abs(a.x - b.x) < epsilon &&
     Math.abs(a.y - b.y) < epsilon &&
+    Math.abs((a.originX ?? 0) - (b.originX ?? 0)) < epsilon &&
+    Math.abs((a.originY ?? 0) - (b.originY ?? 0)) < epsilon &&
     Math.abs(a.translateX - b.translateX) < epsilon &&
     Math.abs(a.translateY - b.translateY) < epsilon &&
     Math.abs(a.scaleX - b.scaleX) < epsilon &&

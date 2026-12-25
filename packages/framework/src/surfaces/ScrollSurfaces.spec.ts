@@ -5,6 +5,7 @@ import {
   Box,
   Column,
   isImplicitNode,
+  percent,
   pageScrollByDefault,
   ScrollView,
   shownChildren,
@@ -243,6 +244,61 @@ describe('pageScroll', () => {
     expect(paged()).toEqual([2020, 1000]);
   });
 
+  it('sizes and aligns its children by the view, as it does without pageScroll', () => {
+    // A page that centres its card in a column `minHeight: percent(100)` (a sign-in page) drew it at the top: the
+    // percentages resolved against the view's content column, which wraps its children, so the column was only as
+    // tall as the card. The view's own alignment stays as it is without pageScroll: across it, not along it.
+    const view = new BehaviorSubject(1080);
+    const boxes = (pageScroll: boolean) => {
+      const refs: Record<string, UiNode | null> = {};
+      const ref = (name: string) => (node: UiNode | null) => (refs[name] = node);
+      const mounted = mountRuntime(
+        Box(
+          { width: 1920, height: view },
+          Box(
+            { width: percent(100), height: percent(100) },
+            ScrollView(
+              { width: percent(100), height: percent(100), padding: 20, pageScroll },
+              Column(
+                { width: percent(100), minHeight: percent(100), x: 'center', y: 'center', ref: ref('page') },
+                Box({ width: 450, height: 600, ref: ref('card') })
+              ),
+              Box({ width: percent(50), height: percent(25), ref: ref('half') })
+            )
+          ),
+          ScrollView(
+            { width: 800, height: 600, y: 'center', x: 'center', pageScroll },
+            Box({ width: 200, height: 100, ref: ref('centred') })
+          )
+        )
+      );
+      return () => {
+        drain(mounted);
+        const engine = mounted.runtime['engine'];
+        return Object.fromEntries(
+          Object.entries(refs).map(([name, node]) => {
+            const record = engine.recordFor(node!)!;
+            return [name, [record.x, record.y, record.width, record.height]];
+          })
+        );
+      };
+    };
+    const plain = boxes(false);
+    const paged = boxes(true);
+    expect(paged()).toEqual(plain());
+    expect(paged()).toMatchObject({
+      page: [20, 20, 1880, 1040],
+      card: [735, 240, 450, 600],
+      half: [20, 1060, 940, 260]
+    });
+    expect(paged()['centred']).toEqual([300, 0, 200, 100]);
+
+    // Sized by the view still when the view changes size, with nothing in it changing.
+    view.next(800);
+    expect(paged()).toEqual(plain());
+    expect(paged()).toMatchObject({ page: [20, 20, 1880, 760], card: [735, 100, 450, 600] });
+  });
+
   it('keeps its id while the node lives, and gives each view one of its own', () => {
     const views = [0, 1].map(() =>
       ScrollView({ width: 400, height: 300, pageScroll: true }, Box({ width: 400, height: 1000 }))
@@ -472,6 +528,190 @@ describe('pageScroll where the page cannot scroll it', () => {
       maxScale: 1,
       bounds: { width: 800, height: 600 }
     });
+  });
+});
+
+describe('pageScroll over what is painted under it', () => {
+  // The page cuts a surface's box out of the canvas and fills it with one colour, so a view drawn over a photo (a
+  // sign-in screen's scrolling card) showed the page's flat colour where the photo was (2026-12-21).
+  function scrollerIn(build: (view: ReturnType<typeof ScrollView>) => ReturnType<typeof Box>): UiNode {
+    let scroller: UiNode | null = null;
+    const view = ScrollView(
+      {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: percent(100),
+        height: percent(100),
+        pageScroll: true,
+        ref: (node: UiNode | null) => (scroller = node)
+      },
+      Box({ width: 800, height: 2000 })
+    );
+    drain(mountRuntime(build(view)));
+    return scroller!;
+  }
+
+  const photo = () =>
+    Box({
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: percent(100),
+      height: percent(100),
+      backgroundColor: '#3a6'
+    });
+
+  it('is not, over a box painted before it, which the page would cut away', () => {
+    const scroller = scrollerIn(view =>
+      Box(
+        {
+          width: 800,
+          height: 600,
+          position: 'relative',
+          backgroundColor: '#222'
+        },
+        photo(),
+        view
+      )
+    );
+    expect(surfaceIdOf(scroller)).toBeUndefined();
+  });
+
+  it('is not, over a box painted before the box that holds it', () => {
+    const scroller = scrollerIn(view =>
+      Box(
+        { width: 800, height: 600, position: 'relative' },
+        photo(),
+        Box({ position: 'absolute', top: 0, left: 0, width: 800, height: 600 }, view)
+      )
+    );
+    expect(surfaceIdOf(scroller)).toBeUndefined();
+  });
+
+  it('is not, over a box painted before a scroll box that has scrolled it there', () => {
+    let scroller: UiNode | null = null;
+    let outer: UiNode | null = null;
+    const offset = new BehaviorSubject(0);
+    const mounted = mountRuntime(
+      Box(
+        { width: 800, height: 600, position: 'relative' },
+        Box({
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: 800,
+          height: 300,
+          backgroundColor: '#3a6'
+        }),
+        ScrollView(
+          {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: 800,
+            height: 600,
+            pageScroll: false,
+            scrollY: offset,
+            ref: (node: UiNode | null) => (outer = node)
+          },
+          Box({ width: 800, height: 600 }),
+          ScrollView(
+            {
+              width: 800,
+              height: 600,
+              pageScroll: true,
+              ref: (node: UiNode | null) => (scroller = node)
+            },
+            Box({ width: 800, height: 2000 })
+          )
+        )
+      )
+    );
+    drain(mounted);
+    expect(surfaceIdOf(scroller!)).toBeDefined();
+    offset.next(600);
+    drain(mounted);
+    expect(mounted.runtime['engine'].recordFor(outer!)!.scrollY).toBe(600);
+    expect(surfaceIdOf(scroller!)).toBeUndefined();
+  });
+
+  it('is, over a box painted after it, or beside it, which the page leaves alone', () => {
+    const after = scrollerIn(view =>
+      Box(
+        {
+          width: 800,
+          height: 600,
+          position: 'relative',
+          backgroundColor: '#222'
+        },
+        view,
+        photo()
+      )
+    );
+    expect(surfaceIdOf(after)).toBeDefined();
+    const beside = scrollerIn(view =>
+      Box(
+        { width: 1600, height: 600, position: 'relative' },
+        Box({
+          position: 'absolute',
+          top: 0,
+          left: 800,
+          width: 800,
+          height: 600,
+          backgroundColor: '#3a6'
+        }),
+        Box({ position: 'absolute', top: 0, left: 0, width: 800, height: 600 }, view)
+      )
+    );
+    expect(surfaceIdOf(beside)).toBeDefined();
+  });
+
+  it('is, over a box hidden behind an opaque background of its own, which the page fills with that', () => {
+    let scroller: UiNode | null = null;
+    drain(
+      mountRuntime(
+        Box(
+          { width: 800, height: 600, position: 'relative' },
+          photo(),
+          ScrollView(
+            {
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: 800,
+              height: 600,
+              backgroundColor: '#fff',
+              pageScroll: true,
+              ref: (node: UiNode | null) => (scroller = node)
+            },
+            Box({ width: 800, height: 2000 })
+          )
+        )
+      )
+    );
+    expect(surfaceIdOf(scroller!)).toBeDefined();
+  });
+
+  it('is, over a box behind an opaque background between them, which hides that box anyway', () => {
+    const scroller = scrollerIn(view =>
+      Box(
+        { width: 800, height: 600, position: 'relative' },
+        photo(),
+        Box(
+          {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: 800,
+            height: 600,
+            backgroundColor: '#fff'
+          },
+          view
+        )
+      )
+    );
+    expect(surfaceIdOf(scroller)).toBeDefined();
   });
 });
 

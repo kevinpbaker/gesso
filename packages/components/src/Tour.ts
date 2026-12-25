@@ -14,6 +14,7 @@ import {
 } from 'rxjs';
 
 import {
+  autoFocus,
   Box,
   Column,
   defineModifier,
@@ -780,7 +781,10 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
                 label: content.nextLabel,
                 size: 'small',
                 variant: 'filled',
-                onClick: content.next
+                onClick: content.next,
+                // The way on has the keyboard on each step, not the ✕ before it: Enter goes on, and never ends the tour
+                // on its first card. A tour that is not modal leaves the keyboard where the person works.
+                rootModifiers: modal.value ? [autoFocus({ preventScroll: true })] : []
               })
             ]
           : [])

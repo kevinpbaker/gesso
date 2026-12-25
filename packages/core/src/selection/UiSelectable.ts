@@ -57,7 +57,7 @@ export function clearSelectionRange(node: UiNode): boolean {
  * Undefined for anything that is not selectable text: another node
  * type, an empty or absent string, an inert subtree, or a subtree that
  * opted out through `selectable: false` — which, as in a browser's
- * default stylesheet, a `Button` does for its label.
+ * default stylesheet, a button does for its label.
  */
 export function selectableTextOf(node: UiNode): string | undefined {
   if (node.type !== UiNodeType.Text || !isNodeSelectable(node) || isUnderInert(node)) {

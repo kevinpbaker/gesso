@@ -14,6 +14,7 @@ import {
   ObjectFit,
   PaintSurface,
   Reactive,
+  UiBorderRadiusValue,
   UiChild,
   UiColorValue,
   UiCursor,
@@ -23,6 +24,7 @@ import {
   UiModifier,
   UiNode,
   UiNodeRef,
+  UiObjectPosition,
   UiPointerEvent,
   UiSelfAlignment,
   UiShortcutBinding,
@@ -305,6 +307,8 @@ interface TextInputProps extends ControlLayoutProps {
   inputMode?: UiInputMode;
   spellCheck?: boolean;
   onSubmit?: () => void;
+  onBlur?: () => void;
+  onCancel?: () => void;
   labelHidden?: boolean;
 }
 declare function TextInput(inputs: Inputs<TextInputProps>, ctx: ComponentContext): UiChild;
@@ -1080,6 +1084,7 @@ interface ToastProps {
   onAction?: () => void;
   placement?: ToastPlacement;
   offset?: number;
+  maxWidth?: number;
   enter?: MotionStateInput | null;
   exit?: MotionStateInput | null;
   swipeToDismiss?: boolean;
@@ -1123,6 +1128,7 @@ interface OverlayOptions {
   readonly placement?: OverlayPlacement;
   readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
+  readonly alignOffset?: number;
   readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;
@@ -1190,6 +1196,7 @@ interface MenuItem {
   readonly badge?: string;
   readonly checked?: boolean;
   readonly items?: readonly MenuItem[];
+  readonly foot?: boolean;
   readonly keywords?: readonly string[];
 }
 interface MenuProps {
@@ -1205,6 +1212,7 @@ interface MenuProps {
     readonly y: number;
   };
   compact?: boolean;
+  maxHeight?: number;
   submenu?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
@@ -1736,6 +1744,7 @@ interface PopoverProps {
   side?: PopoverSide;
   align?: PopoverAlign;
   offset?: number;
+  alignOffset?: number;
   initialFocus?: UiNode | null;
   width?: number | 'anchor';
   framed?: boolean;
@@ -1820,7 +1829,8 @@ interface ImageProps extends ControlLayoutProps, MediaPlaceholderProps {
   src: string | readonly string[];
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  objectPosition?: UiObjectPosition;
+  borderRadius?: UiBorderRadiusValue;
   onState?: (state: 'loading' | 'loaded' | 'failed', error?: unknown) => void;
 }
 declare function Image(inputs: Inputs<ImageProps>, ctx: ComponentContext): UiChild;
@@ -1829,7 +1839,8 @@ interface VideoProps extends ControlLayoutProps, MediaPlaceholderProps {
   src: string;
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  objectPosition?: UiObjectPosition;
+  borderRadius?: UiBorderRadiusValue;
   loop?: boolean;
   autoplay?: boolean;
   rate?: number;
@@ -1877,7 +1888,8 @@ interface PictureProps extends ControlLayoutProps {
   version?: string | number;
   alt?: string;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  objectPosition?: UiObjectPosition;
+  borderRadius?: UiBorderRadiusValue;
   placeholderColor?: UiColorValue;
 }
 declare function Picture(inputs: Inputs<PictureProps>, ctx: ComponentContext): UiChild;
@@ -2024,7 +2036,7 @@ interface ScrollAreaProps extends ControlLayoutProps {
 }
 declare function ScrollArea(inputs: Inputs<ScrollAreaProps>, ctx: ComponentContext): UiChild;
 interface SkeletonProps extends ControlLayoutProps {
-  radius?: number;
+  radius?: UiBorderRadiusValue;
   shimmer?: boolean;
   circle?: boolean;
   label?: string;
@@ -2179,7 +2191,7 @@ interface VideoPlayerProps extends ControlLayoutProps, MediaPlaceholderProps {
   autoplay?: boolean;
   loop?: boolean;
   objectFit?: ObjectFit;
-  borderRadius?: number;
+  borderRadius?: UiBorderRadiusValue;
   onTransport?: (transport: VideoTransport) => void;
   onVolume?: (volume: number, muted: boolean) => void;
   onState?: (state: VideoState, error?: unknown) => void;

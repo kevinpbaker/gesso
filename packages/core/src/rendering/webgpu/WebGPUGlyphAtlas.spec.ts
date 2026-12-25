@@ -229,6 +229,19 @@ describe('GlyphShaper', () => {
     expect(clusters[1].x + clusters[1].advance).toBe(11);
   });
 
+  it('places the second letter of a kerned pair at its kern, and still ends at the line width', () => {
+    // Ten a character, and the pair Yo three closer.
+    const kerned = (text: string): number => text.length * 10 - (text.includes('Yo') ? 3 : 0);
+    const clusters = new GlyphShaper().shape('You Yo', FONT, kerned('You Yo'), kerned);
+    expect(clusters.slice(0, 3).map(c => [c.text, c.x, c.advance])).toEqual([
+      ['Y', 0, 10],
+      ['o', 7, 10],
+      ['u', 17, 10]
+    ]);
+    const last = clusters[clusters.length - 1];
+    expect(last.x + last.advance).toBe(kerned('You Yo'));
+  });
+
   it('marks whitespace clusters as blank so the frame loop skips them', () => {
     const shaper = new GlyphShaper();
     const clusters = shaper.shape('a b', FONT, 18, measure);

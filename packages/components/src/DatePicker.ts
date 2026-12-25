@@ -135,16 +135,20 @@ export function DatePicker(inputs: Inputs<DatePickerProps>, ctx: ComponentContex
   const cursor = new BehaviorSubject(today());
   const cells = new Map<string, UiNode>();
   const cellsChanged = new BehaviorSubject(0);
-  let trapped = false;
+  /** The open calendar's node while focus is trapped in it. */
+  let trapped: UiNode | null = null;
 
   const inRange = (day: string): boolean =>
     (min.value === '' || day >= min.value) && (max.value === '' || day <= max.value);
   const bounds = combineLatest([min, max]);
 
   const release = (): void => {
-    if (trapped) {
-      trapped = false;
-      focusStore.releaseTrap();
+    if (trapped !== null) {
+      const scope = trapped;
+      trapped = null;
+      // Its own trap, named: this one may have ended as the calendar left the
+      // tree, and the innermost is then the dialog's it is in.
+      focusStore.releaseTrap(scope);
     }
   };
   ctx.onUnmount(release);
@@ -214,8 +218,8 @@ export function DatePicker(inputs: Inputs<DatePickerProps>, ctx: ComponentContex
     Column(
       {
         ref: (node: UiNode | null) => {
-          if (node !== null && !trapped) {
-            trapped = true;
+          if (node !== null && trapped === null) {
+            trapped = node;
             focusStore.trap(node);
           }
         },

@@ -139,7 +139,8 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
   /** The open list's rows, by index, for keeping the highlight in view. */
   const rows = new Map<number, UiNode>();
   const scrollerBox = new Subject<LayoutBox>();
-  let trapped = false;
+  /** The open list's node while focus is trapped in it. */
+  let trapped: UiNode | null = null;
   /** The type-ahead search so far, lower-cased, and when its last character came. */
   let search = '';
   let typedAt = -Infinity;
@@ -197,9 +198,12 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
     inputs.options.value.find(option => option.value === chosen)?.label ?? '';
 
   const release = (): void => {
-    if (trapped) {
-      trapped = false;
-      focusStore.releaseTrap();
+    if (trapped !== null) {
+      const scope = trapped;
+      trapped = null;
+      // Its own trap, named: this one may have ended as the list left the
+      // tree, and the innermost is then the dialog's it is in.
+      focusStore.releaseTrap(scope);
     }
   };
   ctx.onUnmount(release);
@@ -352,8 +356,8 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
     Column(
       {
         ref: (node: UiNode | null) => {
-          if (node !== null && !trapped) {
-            trapped = true;
+          if (node !== null && trapped === null) {
+            trapped = node;
             focusStore.trap(node);
           }
         },

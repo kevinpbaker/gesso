@@ -33,6 +33,8 @@ describe('surfaceLive', () => {
   let host: FakeCanvasHost;
   /** Every OffscreenCanvas made, in order: tiles, and what a backdrop blur copies into. */
   let canvases: { width: number; height: number; tile: boolean; getContext(): RecordingCanvasContext }[];
+  /** Each copy of one canvas into another that sent the page a tile: what it was copied from, and where to. */
+  let copies: { from: { width: number; height: number }; x: number; y: number }[];
   const constraints = Constraints.tight(400, 300);
 
   function box(id: string, color: string | null): UiNode {
@@ -56,6 +58,7 @@ describe('surfaceLive', () => {
   beforeEach(() => {
     // Tiles are painted on OffscreenCanvases, each bitmap remembering what painted it.
     canvases = [];
+    copies = [];
     vi.stubGlobal(
       'OffscreenCanvas',
       class {
@@ -76,8 +79,31 @@ describe('surfaceLive', () => {
         transferToImageBitmap(): object {
           this.tile = true;
           const bitmap = {};
-          painted.set(bitmap, this.context.calls.splice(0));
+          painted.set(bitmap, this.copied());
           return bitmap;
+        }
+        /**
+         * What this canvas was painted with. A canvas copied into it, as a tile
+         * drawn past its edges is copied out from between them, brings the calls
+         * that painted it, as a browser brings its pixels: that canvas had a tile
+         * painted on it.
+         */
+        copied(): RecordedCall[] {
+          return this.context.calls.splice(0).flatMap(call => {
+            const from = call.args[0];
+            if (call.name !== 'drawImage' || !canvases.includes(from as never)) {
+              return [call];
+            }
+            const source = from as {
+              width: number;
+              height: number;
+              tile: boolean;
+              getContext(): RecordingCanvasContext;
+            };
+            source.tile = true;
+            copies.push({ from: source, x: call.args[1] as number, y: call.args[2] as number });
+            return source.getContext().calls.splice(0);
+          });
         }
       }
     );
@@ -181,6 +207,44 @@ describe('surfaceLive', () => {
     return page.calls;
   }
 
+  it('clears a live label that hung below the frame that clips its subtree, once it moves', () => {
+    const clip = graph.createNode('clip', UiNodeType.Box);
+    for (const [name, value] of Object.entries({ position: 'absolute', left: 0, top: 0, width: 100, height: 40 })) {
+      clip.setProperty(name, value);
+    }
+    clip.setProperty('overflow', 'hidden');
+    const marks = graph.createNode('marks', UiNodeType.Box);
+    marks.setProperty('width', 100);
+    marks.setProperty('height', 40);
+    marks.setProperty('surfaceLive', true);
+    const label = graph.createNode('label', UiNodeType.Box);
+    for (const [name, value] of Object.entries({ position: 'absolute', left: 4, top: 70, width: 20, height: 10 })) {
+      label.setProperty(name, value);
+    }
+    label.setProperty('backgroundColor', '#00ff00');
+    graph.appendChild(marks, label);
+    graph.appendChild(clip, marks);
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, clip);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    // Drawn whole: a live subtree is not cut by what clips it.
+    expect(sent().some(tile => tile.live && filled(tile.calls, '#0f0'))).toBe(true);
+    frame();
+    sent();
+    graph.updateProperty('label', 'left', 60, DirtyFlags.Layout);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine);
+    const parts = (update?.layers ?? []).filter(layer => layer.live === true && layer.region !== undefined);
+    // Where it was, at two pixels a unit, is in a part painted again without it.
+    const cleared = parts.some(({ region, bitmap }) => {
+      const clear = painted.get(bitmap!)!.find(call => call.name === 'clearRect')!;
+      const [, , width, height] = clear.args as number[];
+      return region!.x <= 8 && region!.y <= 140 && region!.x + width! >= 48 && region!.y + height! >= 160;
+    });
+    expect(cleared).toBe(true);
+  });
+
   it("sends a live subtree as a display list in the content tiles' units, and paints no live tiles", () => {
     withLists();
     frame();
@@ -193,6 +257,20 @@ describe('surfaceLive', () => {
     expect(filled(calls, '#f00')).toBe(false);
     // Laid out at 10,10 inside the live box at 10,10, unscaled: the page's camera scales it.
     expect(calls.find(call => call.name === 'fillRect')).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
+  });
+
+  it("casts a scaled box's shadow under the box, as the page draws the list at its own scale", () => {
+    surface.setLogicalSize(400, 300, 2);
+    withLists();
+    const outline = graph.getNode('outline')!;
+    outline.setProperty('boxShadows', [{ offsetX: 0, offsetY: 4, blurRadius: 8, spreadRadius: 0, color: '#000000' }]);
+    outline.setProperty('transform', { x: 0, y: 0, scaleX: 2.5, scaleY: 2.5 });
+    frame();
+    const ops = listsSent().lists[0]!.ops;
+    const set = (name: string) => ops.find(op => op[0] === '=' && op[1] === name)![2] as number;
+    // Thrown by the box's 100 and twice what the shadow reaches (21), which the list's transform draws at 2.5.
+    expect(set('shadowOffsetX')).toBeCloseTo(-142 * 2.5 * 2);
+    expect(set('shadowBlur')).toBeCloseTo(8 * 2.5 * 2);
   });
 
   it('sends the list again only on a frame that changes a live subtree', () => {
@@ -300,6 +378,52 @@ describe('surfaceLive', () => {
     expect(content.some(tile => filled(tile.calls, '#00f'))).toBe(false);
   });
 
+  it('clears a live subtree from where it was as the frame it is in moves', () => {
+    // A frame beside a column that goes, as a screen on a board beside its notes: the frame moves left, all in it with it.
+    const content = graph.getNode('content')!;
+    const row = graph.createNode('row', UiNodeType.Row);
+    const column = graph.createNode('column', UiNodeType.Box);
+    column.setProperty('width', 60);
+    column.setProperty('height', 60);
+    const moving = graph.createNode('moving', UiNodeType.Box);
+    moving.setProperty('width', 60);
+    moving.setProperty('height', 60);
+    moving.setProperty('overflow', 'hidden');
+    const cover = graph.createNode('cover', UiNodeType.Box);
+    cover.setProperty('position', 'absolute');
+    cover.setProperty('left', 0);
+    cover.setProperty('top', 0);
+    cover.setProperty('width', { unit: 'percent', value: 100 });
+    cover.setProperty('height', { unit: 'percent', value: 100 });
+    cover.setProperty('surfaceLive', true);
+    const picked = box('picked', '#00ff00');
+    picked.setProperty('width', 40);
+    graph.appendChild(cover, picked);
+    graph.appendChild(moving, cover);
+    graph.appendChild(row, column);
+    graph.appendChild(row, moving);
+    graph.appendChild(content, row);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    sent();
+    frame();
+    sent();
+    graph.removeNode(column);
+    graph.markDirty(row, DirtyFlags.Children);
+    frame();
+    // The parts of the live tiles painted again, in content units: two tile pixels each at this camera.
+    const parts = (renderer.takeSurfaceUpdate(engine)?.layers ?? [])
+      .filter(layer => layer.live === true && layer.bitmap !== undefined)
+      .map(layer => {
+        const width = painted.get(layer.bitmap!)!.find(call => call.name === 'clearRect')!.args[2] as number;
+        const left = (layer.region?.x ?? 0) / 2;
+        return { left, right: left + width / 2 };
+      });
+    // It was at 70 to 110, and is at 10 to 50.
+    expect(parts.some(part => part.left <= 70 && part.right >= 110)).toBe(true);
+    expect(parts.some(part => part.left <= 10 && part.right >= 50)).toBe(true);
+  });
+
   it('paints it alone in live tiles, under the content units', () => {
     frame();
     const live = sent().filter(tile => tile.live);
@@ -307,13 +431,26 @@ describe('surfaceLive', () => {
     expect(live.some(tile => filled(tile.calls, '#f00'))).toBe(false);
     const tile = live.find(each => filled(each.calls, '#00f'))!;
     const fill = tile.calls.findIndex(call => call.name === 'fillRect');
-    // The content's camera scales by 2, so the tiles are painted at 2 device pixels a unit, from its corner.
+    // The content's camera scales by 2, so the tiles are painted at 2 device pixels a unit, from its corner,
+    // 4 pixels in from the edges of the canvas the tile is copied out from between.
     const transform = tile.calls
       .slice(0, fill)
       .reverse()
       .find(call => call.name === 'setTransform');
-    expect(transform?.args).toEqual([2, 0, 0, 2, 0, 0]);
+    expect(transform?.args).toEqual([2, 0, 0, 2, 4, 4]);
     expect(tile.calls[fill]).toEqual({ name: 'fillRect', args: [20, 20, 100, 40] });
+  });
+
+  it('paints a tile 4 pixels past each of its edges, and sends only its middle', () => {
+    // A curve cut by a canvas's edge is smoothed otherwise than one away from it: drawn past
+    // the tile's edges, a corner the edge cuts is smoothed as the same corner drawn whole.
+    frame();
+    expect(sent().length).toBeGreaterThan(0);
+    expect(copies.length).toBeGreaterThan(0);
+    for (const copy of copies) {
+      expect([copy.x, copy.y]).toEqual([-4, -4]);
+      expect([copy.from.width, copy.from.height]).toEqual([264, 264]);
+    }
   });
 
   it('blurs what the tile holds behind a frosted box, not what the canvas shows', () => {

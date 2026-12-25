@@ -12,6 +12,7 @@ import {
 import type {
   SurfaceCameraMessage,
   SurfaceResetMessage,
+  SurfacesUnavailableMessage,
   SurfaceCommand,
   SurfaceCover,
   SurfaceOptions,
@@ -22,6 +23,7 @@ import { PageHover, PROVISIONAL_MS, type HoverOutline } from './PageHover';
 import { PanResampler } from './PanResampler';
 import { canPan, limitCamera, panOnAxis, scrollThumbs, THUMB_THICKNESS } from './SurfaceLimits';
 import { SurfaceUploads } from './SurfaceUploads';
+import { showsWebGlLate } from './showsWebGlLate';
 import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 
 /**
@@ -75,8 +77,15 @@ export class SurfaceHost {
   private readonly uploads = new SurfaceUploads();
   private program: Programs | null = null;
   private frame = 0;
+  /** Whether the frame asked for has something new to draw, rather than only pushing out the last (`pushOut`). */
+  private changed = false;
+  private readonly late = showsWebGlLate();
   /** Pictures of the worker's frames waiting for the draw that shows their changes (\`present\`), oldest first. */
   private readonly pictures: (() => void)[] = [];
+  /** The last frame's update said the worker has more tiles to send (\`SurfaceShellUpdate.tilesComing\`). */
+  private tilesComing = false;
+  /** The lifts the frame \`apply\` took lets go of, let go of when its picture shows (\`present\`). */
+  private readonly liftsLanding: string[] = [];
   /** When the oldest of \`pictures\` began to wait. */
   private picturesSince = 0;
   /** Whether what \`pictures\` waits on opened a surface: they wait until its changes are all up. */
@@ -96,7 +105,7 @@ export class SurfaceHost {
   constructor(
     host: HTMLElement,
     private readonly canvas: HTMLCanvasElement,
-    private readonly post: (message: SurfaceCameraMessage | SurfaceResetMessage) => void
+    private readonly post: (message: SurfaceCameraMessage | SurfaceResetMessage | SurfacesUnavailableMessage) => void
   ) {
     this.glCanvas = document.createElement('canvas');
     this.glCanvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0';
@@ -131,6 +140,11 @@ export class SurfaceHost {
       // Marks where tiles show, so a surface's floor fills only what they leave.
       stencil: true
     });
+    if (this.gl === null) {
+      // Nothing here can draw a surface's layers: the worker draws them on its canvas instead
+      // (\`SurfacesUnavailableMessage\`). Its frames until then leave a hole the page's background shows through.
+      this.post({ type: 'surfacesUnavailable' });
+    }
     // WebKit drops a context under GPU memory pressure or when the GPU
     // resets. Kept from the default, which is never to give it back, the
     // board goes blank for good; restored, every texture is gone, so the
@@ -203,21 +217,28 @@ export class SurfaceHost {
   /**
    * Takes what the worker sent with a frame, drawn on the next animation
    * frame; whether it opened a surface, a box this did not show (see
-   * \`present\`).
+   * \`present\`). \`pictured\` when the frame's picture follows (\`present\`):
+   * the lifts it lets go of are let go of with it.
    */
-  apply(update: SurfaceShellUpdate): boolean {
+  apply(update: SurfaceShellUpdate, pictured = false): boolean {
     let opened = false;
+    this.tilesComing = update.tilesComing === true;
     if (update.covers !== undefined) {
       this.covers = update.covers;
     }
     for (const id of update.gone ?? []) {
       this.leave(id);
     }
+    if (update.hidden !== undefined) {
+      opened ||= this.hide(new Set(update.hidden));
+    }
     if (update.order !== undefined) {
       this.order = update.order;
       this.ordered = null;
     }
-    for (const box of update.surfaces) {
+    // With no WebGL2 nothing here can show a surface, and the worker, told so (\`SurfacesUnavailableMessage\`), draws
+    // them itself: a box kept from what it sent before it heard would take the wheel from the list it now scrolls.
+    for (const box of this.gl === null ? [] : update.surfaces) {
       const surface = this.surfaceFor(box.id);
       opened ||= surface.box === null;
       surface.box = box;
@@ -240,7 +261,12 @@ export class SurfaceHost {
     }
     this.hover.apply(update.hovers ?? []);
     this.hover.ack(update.inputSeq, listed, this.drawsHover);
-    this.liftCanvas.apply(update.lifts, update.liftsGone, update.liftOrder);
+    if (pictured && update.liftsGone !== undefined) {
+      this.liftsLanding.push(...update.liftsGone);
+      this.liftCanvas.apply(update.lifts, undefined, update.liftOrder);
+    } else {
+      this.liftCanvas.apply(update.lifts, update.liftsGone, update.liftOrder);
+    }
     this.uploads.endUpdate();
     this.requestDraw();
     return opened;
@@ -258,7 +284,18 @@ export class SurfaceHost {
    * the page scrolls. At most \`PICTURE_HOLD_MS\`; at once on a hidden
    * page, which has no animation frames, and with no WebGL to draw them.
    */
-  present(show: () => void, opened: boolean): void {
+  present(picture: () => void, opened: boolean): void {
+    // The lifts its frame let go of, which its picture draws: let go of as it shows, in the same task, so the two
+    // change on the same refresh. Let go of first, the tray Play slides in was drawn nowhere for a refresh or two,
+    // while its picture waited for the tiles of the scroll view it opened.
+    const landing = this.liftsLanding.splice(0);
+    const show =
+      landing.length === 0
+        ? picture
+        : (): void => {
+            picture();
+            this.liftCanvas.letGo(landing);
+          };
     if (!opened && this.pictures.length === 0) {
       show();
       return;
@@ -279,16 +316,23 @@ export class SurfaceHost {
 
   /**
    * Shows the pictures waiting (\`present\`), after a draw: once the surface
-   * they opened has nothing left to upload, or they have waited
+   * they opened has nothing left to upload, and the worker has no more
+   * tiles to send for it (\`tilesComing\`), or they have waited
    * \`PICTURE_HOLD_MS\`, or at once (\`now\`). In the same task as the draw,
-   * so both are on the next refresh.
+   * so both are on the next refresh. Shown before the tiles that come
+   * later, the surface filled in by steps; and the lifts their frames let
+   * go of with them, which drew it whole, went with the first.
    */
   private showPictures(now = false): void {
     if (this.pictures.length === 0) {
       return;
     }
-    if (!now && this.opening && this.uploads.pending && performance.now() - this.picturesSince < PICTURE_HOLD_MS) {
-      // \`draw\` asked for the next frame already, for what is left to upload.
+    const waiting = this.uploads.pending || this.tilesComing;
+    if (!now && this.opening && waiting && performance.now() - this.picturesSince < PICTURE_HOLD_MS) {
+      if (!this.uploads.pending) {
+        // Nothing to upload asks for a frame: one to look again, by the hold's end at the latest.
+        this.requestDraw();
+      }
       return;
     }
     this.opening = false;
@@ -520,7 +564,9 @@ export class SurfaceHost {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
     }
+    this.changed = false;
     this.draw();
+    this.pushOut();
     const gl = this.gl;
     const glDrawn = gl !== null && !gl.isContextLost();
     const dpr = window.devicePixelRatio || 1;
@@ -764,19 +810,45 @@ export class SurfaceHost {
     this.requestDraw();
   }
 
+  /**
+   * The surfaces the worker hides (\`SurfaceFrameUpdate.hidden\`): not drawn,
+   * and no wheel, pinch or hover over where they are is theirs. Their box,
+   * camera and tiles stay, for when they show again. Whether one shown
+   * again has a box: its picture then waits for its tiles, as an opened
+   * one's does, which the worker paints whole on showing it.
+   */
+  private hide(hidden: ReadonlySet<string>): boolean {
+    let shown = false;
+    for (const id of this.hidden) {
+      shown ||= !hidden.has(id) && this.surfaces.get(id)?.box != null;
+    }
+    this.hidden = hidden;
+    this.ordered = null;
+    if (this.dragging !== null && hidden.has(this.dragging.surface.id)) {
+      this.dragging = null;
+    }
+    if (this.pinch !== null && hidden.has(this.pinch.surface.id)) {
+      this.pinch = null;
+    }
+    this.requestDraw();
+    return shown;
+  }
+
+  /** The surfaces the worker hides, as it last sent them. */
+  private hidden: ReadonlySet<string> = new Set();
   /** The order the worker paints the surfaces in, bottom first (\`SurfaceFrameUpdate.order\`). */
   private order: readonly string[] = [];
-  /** The surfaces in that order, those it does not name last as they came; null until asked again. */
+  /** The shown surfaces in that order, those it does not name last as they came; null until asked again. */
   private ordered: HostSurface[] | null = null;
 
-  /** The surfaces bottom first, as they are drawn and as a wheel finds the top one. */
+  /** The shown surfaces bottom first, as they are drawn and as a wheel finds the top one. */
   private surfacesInOrder(): HostSurface[] {
     if (this.ordered === null) {
       const at = new Map(this.order.map((id, index) => [id, index]));
       // Sorted stably: those it does not name keep the order they came in, over the named ones.
-      this.ordered = [...this.surfaces.values()].sort(
-        (a, b) => (at.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (at.get(b.id) ?? Number.MAX_SAFE_INTEGER)
-      );
+      this.ordered = [...this.surfaces.values()]
+        .filter(surface => !this.hidden.has(surface.id))
+        .sort((a, b) => (at.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (at.get(b.id) ?? Number.MAX_SAFE_INTEGER));
     }
     return this.ordered;
   }
@@ -913,12 +985,35 @@ export class SurfaceHost {
   }
 
   private requestDraw(): void {
+    this.changed = true;
+    this.requestFrame();
+  }
+
+  private requestFrame(): void {
     if (this.frame === 0) {
       this.frame = requestAnimationFrame(time => {
         this.frame = 0;
+        const changed = this.changed;
+        this.changed = false;
         this.stepCameras(time);
         this.draw(performance.timeOrigin + time);
+        if (changed) {
+          this.pushOut();
+        }
       });
+    }
+  }
+
+  /**
+   * Draws the same once more on the next frame, where the browser shows a
+   * WebGL canvas one draw late (`showsWebGlLate`): the last draw before a
+   * rest is not on screen until another follows it. While draws keep
+   * coming each pushes out the one before, so this adds one draw at the
+   * end of them, not one to each.
+   */
+  private pushOut(): void {
+    if (this.late) {
+      this.requestFrame();
     }
   }
 
@@ -1359,7 +1454,13 @@ export class SurfaceHost {
     return true;
   }
 
-  /** Draws each surface's display list over its tiles, under its camera and inside its box. */
+  /**
+   * Draws each surface's display list over its tiles, under its camera and
+   * inside its box, and under the surfaces painted after it: the lists are
+   * on a canvas over the one the surfaces are drawn on, so where a later
+   * surface fills its box, what the earlier lists drew there is cleared.
+   * A menu's scroll box over a board was drawn on with the board's outline.
+   */
   private drawLists(dpr: number, width: number, height: number): void {
     const ctx = this.lists;
     const now = performance.now();
@@ -1380,17 +1481,23 @@ export class SurfaceHost {
     this.listsShown = false;
     const hideHover = this.hover.hidesWorkerHover();
     const listed = new Set([...this.listOps.keys(), ...this.listHoverOps.keys()]);
-    for (const id of this.surfacesInOrder()
-      .map(surface => surface.id)
-      .filter(each => listed.has(each))) {
+    for (const surface of this.surfacesInOrder()) {
+      const { id, box } = surface;
+      if (box === null) {
+        continue;
+      }
+      if (this.listsShown && box.background !== null) {
+        ctx.save();
+        clipTo(ctx, box, dpr);
+        ctx.clearRect(box.x * dpr, box.y * dpr, box.width * dpr, box.height * dpr);
+        ctx.restore();
+      }
+      if (!listed.has(id)) {
+        continue;
+      }
       const ops = this.listOps.get(id) ?? [];
       const hoverOps = hideHover ? [] : (this.listHoverOps.get(id) ?? []);
       const outline = this.hover.outlineOn(id);
-      const surface = this.surfaces.get(id);
-      const box = surface?.box;
-      if (surface === undefined || box === null || box === undefined) {
-        continue;
-      }
       const camera = surface.camera;
       const scale = camera.scale * dpr;
       ctx.save();

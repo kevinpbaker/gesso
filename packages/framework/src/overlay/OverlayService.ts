@@ -121,6 +121,12 @@ export interface OverlayEntry {
   readonly fallbackPlacements?: readonly OverlayPlacement[];
   /** Gap between content and anchor. */
   readonly offset?: number;
+  /**
+   * How far along the anchor's edge from where `placement` lines it up:
+   * in from a `-start` or `-end` edge, out past it when negative. See the
+   * `anchorAlignOffset` property.
+   */
+  readonly alignOffset?: number;
   /** Lay the entry out as wide as its anchor, as a field's dropdown is; see the `anchorWidth` property. */
   readonly anchorWidth?: boolean;
   readonly top?: number;

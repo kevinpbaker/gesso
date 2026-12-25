@@ -171,6 +171,30 @@ describe('UiHitTester', () => {
       expect(tester.hitTest(50, 50)).toBeNull();
     });
 
+    it('turns about a pivot given as a share of the size, which follows the size', () => {
+      const h = new InputTestHarness();
+      const box = h.node('box', UiNodeType.Box, {
+        width: 200,
+        height: 100,
+        transform: { originX: 0.5, originY: 0.5, rotation: Math.PI / 2 }
+      });
+      h.add(h.root, box);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      // About its middle (100, 50): local (20, 50) is 80 left of it, turned to 80 above it.
+      let hit = h.createHitTester().hitTest(100, -30);
+      expect(hit?.node).toBe(box);
+      expect(hit?.localX).toBeCloseTo(20);
+      expect(hit?.localY).toBeCloseTo(50);
+      // Narrower, the pivot is still its middle (50, 50): local (20, 50) is 30 above it.
+      box.setProperty('width', 100);
+      h.layoutTree();
+      hit = h.createHitTester().hitTest(50, 20);
+      expect(hit?.node).toBe(box);
+      expect(hit?.localX).toBeCloseTo(20);
+      expect(hit?.localY).toBeCloseTo(50);
+    });
+
     it('composes scale and rotation like the renderer CTM', () => {
       const h = new InputTestHarness();
       const box = h.node('box', UiNodeType.Box, {

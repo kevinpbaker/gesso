@@ -1,3 +1,4 @@
+import { reportBuildFailure } from './BuildFailures';
 import { DirtyFlags } from './DirtyFlags';
 import { removeDeclaredProperty, writeDeclaredProperty } from './UiPropertyOverrides';
 import { DirtyNodeSet } from './DirtyNodeSet';
@@ -429,7 +430,9 @@ export class UiGraph {
   }
 
   public handleBindingError(binding: UiBinding<unknown>, error: unknown): void {
-    console.error(`UI binding ${binding.id} failed ` + `(${binding.nodeId}.${binding.property})`, error);
+    const message = `UI binding ${binding.id} failed ` + `(${binding.nodeId}.${binding.property})`;
+    console.error(message, error);
+    reportBuildFailure({ nodeId: binding.nodeId, node: this.getNode(binding.nodeId), message, error });
     this.unbind(binding);
   }
 
@@ -448,7 +451,9 @@ export class UiGraph {
    * to add, not two.
    */
   public handleModifierError(name: string, node: UiNode, phase: 'attach' | 'update' | 'detach', error: unknown): void {
-    console.error(`UI modifier '${name}' threw in ${phase} on node '${node.id}'`, error);
+    const message = `UI modifier '${name}' threw in ${phase} on node '${node.id}'`;
+    console.error(message, error);
+    reportBuildFailure({ nodeId: node.id, node, message, error });
   }
 
   public getBindingsForNode(node: UiNode): UiBinding<unknown>[] {

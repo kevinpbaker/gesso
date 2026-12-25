@@ -135,6 +135,21 @@ describe('Popover, rendering', () => {
     expect(box.y + box.height / 2).toBeCloseTo(trigger.y + trigger.height / 2, 5);
   });
 
+  it('moves along the anchor’s edge by alignOffset: out past the edge it lines up with, or in', () => {
+    // A menu from a button inside a bar, lined up with the bar's edge, 8 before the button's.
+    const out = mount({ defaultOpen: true, alignOffset: -8 });
+    const trigger = out.getLayout(out.getByLabel('Filters'));
+    expect(out.getLayout(panel(out)).x).toBe(trigger.x - 8);
+    // From the end edge, in toward the anchor's middle.
+    const ended = mount(
+      { defaultOpen: true, align: 'end', alignOffset: 4, width: 200 },
+      { at: { x: 'center', y: 'start' } }
+    );
+    const endTrigger = ended.getLayout(ended.getByLabel('Filters'));
+    const box = ended.getLayout(panel(ended));
+    expect(box.x + box.width).toBe(endTrigger.x + endTrigger.width - 4);
+  });
+
   it('flips above an anchor at the bottom of the window', () => {
     const ui = mount({ defaultOpen: true }, { at: { x: 'start', y: 'end' }, height: 300 });
     const trigger = ui.getLayout(ui.getByLabel('Filters'));
@@ -704,6 +719,16 @@ describe('Popover, right to left', () => {
     const trigger = ui.getLayout(ui.getByLabel('Filters'));
     const box = ui.getLayout(panel(ui));
     expect(box.x + box.width).toBe(trigger.x + trigger.width);
+  });
+
+  it('moves alignOffset out past its start edge, which is the anchor’s right', () => {
+    const ui = mount(
+      { defaultOpen: true, width: 200, alignOffset: -8 },
+      { direction: 'rtl', at: { x: 'center', y: 'start' } }
+    );
+    const trigger = ui.getLayout(ui.getByLabel('Filters'));
+    const box = ui.getLayout(panel(ui));
+    expect(box.x + box.width).toBe(trigger.x + trigger.width + 8);
   });
 
   it('opens on the end side to the anchor’s left', () => {

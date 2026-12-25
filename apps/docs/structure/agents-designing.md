@@ -6,13 +6,13 @@ description: "Give an AI agent the project's own components, theme tokens and a 
 
 An agent asked for a screen draws it from boxes unless it knows the project already has a `PageHeader`, a `StatusPill` and an `EmptyState`, what each takes, and how the project writes them. So the dev server reads the project's components from its source, with the same checker that [describes its channels](/tooling/vite-plugin#channels-described), and offers them as MCP tools beside the [channel](/structure/agents-and-mcp) and [screen](/structure/agents-on-the-screen) tools:
 
-| Tool               | Gives                                                                            |
-| ------------------ | -------------------------------------------------------------------------------- |
-| `library_overview` | Every component, one line each: what it is for, where it is from, how often used |
-| `library_search`   | The components a few words find, best first                                      |
-| `library_get`      | One in full: each input's type, default and meaning, and the files that use it   |
-| `tokens_view`      | The theme's colours, type, radii, spacing, shadows and motion, by name           |
-| `render_frame`     | A module drawn to a PNG at a width, in the app's own pixels                      |
+| Tool               | Gives                                                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `library_overview` | Every component, one line each: what it is for, where it is from, how often used. A big catalog comes a page at a time with its folders; `folder` narrows it to one |
+| `library_search`   | The components a few words find, best first                                                                                                                         |
+| `library_get`      | One in full: each input's type, default and meaning, and the files that use it                                                                                      |
+| `tokens_view`      | The theme's colours, type, radii, spacing, shadows and motion, by name                                                                                              |
+| `render_frame`     | A module drawn to a PNG at a width, in the app's own pixels                                                                                                         |
 
 ## The project's components
 

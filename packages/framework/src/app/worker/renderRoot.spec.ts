@@ -9,6 +9,8 @@ import {
   Box,
   Column,
   lightTheme,
+  ScrollView,
+  surfaceIdOf,
   Text,
   UiEnvironmentKeys,
   UiInsetRegistry,
@@ -446,6 +448,36 @@ describe('RenderWorkerApp', () => {
 
     const Late = channel<{ value: number }>('late', { value: 0 });
     expect(() => app.useChannel(Late)).toThrow(/after the runtime started/);
+  });
+});
+
+let pageScrolled: UiNode | null = null;
+
+@Define('page-scroll-root')
+class PageScrollRoot extends Component {
+  override render() {
+    return ScrollView(
+      { width: 800, height: 600, pageScroll: true, ref: (node: UiNode | null) => (pageScrolled = node) },
+      ...Array.from({ length: 20 }, () => Box({ width: 800, height: 100 }))
+    );
+  }
+}
+
+describe('RenderWorkerApp surfaces', () => {
+  it('draws a view the page would scroll on its own canvas once the page says it cannot show surfaces', async () => {
+    const { host, sent, send } = createFakeWorkerGlobal();
+    new RenderWorkerApp(createComponent(PageScrollRoot), host);
+    const canvas = createMockCanvas();
+    // Opening a surface reads where the context draws.
+    Object.assign(canvas.getContext('2d')!, { getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) });
+    send(initMessage(canvas));
+    await vi.waitFor(() => expect(surfaceIdOf(pageScrolled!)).toBeDefined());
+
+    // A page with no WebGL2 context (\`SurfaceHost\`), as headless Chrome with no GPU.
+    send({ type: 'surfacesUnavailable' });
+
+    await vi.waitFor(() => expect(surfaceIdOf(pageScrolled!)).toBeUndefined());
+    expect(sent.filter(m => m.type === 'error')).toEqual([]);
   });
 });
 

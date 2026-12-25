@@ -93,7 +93,7 @@ import { standardMenu } from 'gesso-electrobun/desktop';
 ApplicationMenu.setApplicationMenu(standardMenu('Juniper Stock'));
 ```
 
-Your own menus go in its second argument, between Edit and Window.
+Your own menus go in its second argument, between Edit and Window. On Windows and Linux it leaves out the Mac's own items (the application menu, Paste and Match Style, Zoom, Bring All to Front): the first menu is File, ending with Quit, and Window has Minimize.
 
 ## Native services
 

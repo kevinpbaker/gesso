@@ -114,6 +114,18 @@ export type UiVerticalAlign = 'top' | 'middle' | 'bottom';
 
 export type UiObjectFit = 'fill' | 'cover' | 'contain' | 'none';
 
+/**
+ * Where a picture sits in its box when `objectFit` leaves room or cuts
+ * some off, as CSS's `object-position`: each of `x` and `y` is a share
+ * of the room, 0 at the start (left, top), 0.5 in the middle, 1 at the
+ * end (right, bottom). CSS's `right` is `{ x: 1, y: 0.5 }`, and
+ * `center bottom` is `{ x: 0.5, y: 1 }`.
+ */
+export interface UiObjectPosition {
+  readonly x: number;
+  readonly y: number;
+}
+
 /** `'none'` blocks the node and its subtree; `'auto'` cannot re-enable a node under a `'none'` ancestor. See the `pointerEvents` property. */
 export type UiPointerEvents = 'auto' | 'none';
 

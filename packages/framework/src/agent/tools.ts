@@ -2,6 +2,7 @@ import type { JsonSchema } from '../channel/ChannelSchema';
 import {
   SCOPE_META,
   WAITS_UP_TO,
+  type AgentCallContext,
   type AgentContent,
   type AgentSurfaceLike,
   type AgentTool,
@@ -37,6 +38,14 @@ export interface AgentToolDefinition {
   readonly description: string;
   /** An object schema: the tool's arguments, by name. */
   readonly inputSchema: JsonSchema;
+  /**
+   * What its data (`agentText`'s second argument) is, for a tool whose
+   * data a client should get. Without one, the data stays in the
+   * application: an agent over MCP is answered in words alone, unless its
+   * call asks for the data (`STRUCTURED_META`). So the text says all an
+   * agent needs.
+   */
+  readonly outputSchema?: JsonSchema;
   /** It changes nothing. */
   readonly readOnly?: boolean;
   /** It may undo or overwrite something a person made. */
@@ -80,7 +89,20 @@ export function agentImages(
   for (const png of pictures) {
     content.push({ type: 'image', data: base64(png), mimeType: 'image/png' });
   }
-  return { content, ...(structured === undefined ? {} : { structuredContent: structured }), isError: false };
+  return {
+    content,
+    ...(structured === undefined ? {} : { structuredContent: structured }),
+    isError: false
+  };
+}
+
+/** The answer of a tool that lists no `outputSchema`, as this caller gets it: without its data when the call is one that must ask for it and did not. */
+export function withoutUnaskedData(answer: AgentToolResult, context: AgentCallContext | undefined): AgentToolResult {
+  if (context?.data !== false || answer.structuredContent === undefined) {
+    return answer;
+  }
+  const { structuredContent: _data, ...words } = answer;
+  return words;
 }
 
 /** Serves a list of tool definitions as a surface, read afresh each time so a list may change. */
@@ -90,6 +112,7 @@ export function toolSurface(definitions: () => readonly AgentToolDefinition[]): 
     ...(definition.title === undefined ? {} : { title: definition.title }),
     description: definition.description,
     inputSchema: definition.inputSchema,
+    ...(definition.outputSchema === undefined ? {} : { outputSchema: definition.outputSchema }),
     annotations: {
       ...(definition.title === undefined ? {} : { title: definition.title }),
       readOnlyHint: definition.readOnly === true,
@@ -106,7 +129,7 @@ export function toolSurface(definitions: () => readonly AgentToolDefinition[]): 
     tools: () => definitions().map(listed),
     resources: () => [],
     read: () => undefined,
-    call: async (name, args) => {
+    call: async (name, args, context) => {
       const definition = definitions().find(each => each.name === name);
       if (definition === undefined) {
         return agentError(`There is no tool called ${name}.`);
@@ -117,7 +140,8 @@ export function toolSurface(definitions: () => readonly AgentToolDefinition[]): 
         return agentError(`${name}: ${problem}`);
       }
       try {
-        return await definition.run(input);
+        const answer = await definition.run(input);
+        return definition.outputSchema === undefined ? withoutUnaskedData(answer, context) : answer;
       } catch (error) {
         return agentError(`${name} failed: ${error instanceof Error ? error.message : String(error)}`);
       }

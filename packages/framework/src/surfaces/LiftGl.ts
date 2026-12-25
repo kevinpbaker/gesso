@@ -143,6 +143,8 @@ export class LiftGl {
   private readonly groups: GroupTarget[] = [];
   private lost = false;
   private shown = false;
+  /** Whether the canvas is hidden, for a frame that drew nothing on it (\`end\`). */
+  private hidden = false;
   /** How many textures this frame has written. */
   private written = 0;
   private width = 1;
@@ -319,7 +321,18 @@ export class LiftGl {
     this.shown ||= target === 0;
   }
 
-  /** Ends a frame: the textures it did not draw with are let go of. Whether it drew anything. */
+  /**
+   * Ends a frame: the textures it did not draw with are let go of, and the
+   * canvas is hidden when the frame drew nothing on it. Whether it drew
+   * anything.
+   *
+   * **Why hidden.** A frame that only clears the canvas is not always
+   * shown: WebKitGTK, drawing without compositing as the Linux app does,
+   * kept the last lift drawn here on the page after the frame that let go
+   * of it cleared the canvas. A tour's card stayed where its glide had
+   * left it, over the card the worker drew where it came to rest, and a
+   * press went to the one under it. A hidden canvas is not painted at all.
+   */
   end(): boolean {
     const gl = this.gl!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -330,6 +343,10 @@ export class LiftGl {
       }
     }
     this.used.clear();
+    if (this.hidden === this.shown) {
+      this.hidden = !this.shown;
+      this.canvas.style.visibility = this.hidden ? 'hidden' : '';
+    }
     return this.shown;
   }
 

@@ -19,6 +19,7 @@ import {
   DesktopWindows,
   standardMenu,
   windowsChannel,
+  type MenuItem,
   withWindowRoute,
   type DesktopApp,
   type DesktopWindowHandle
@@ -592,7 +593,7 @@ describe("a window's title bar", () => {
 
 describe('standardMenu', () => {
   it('gives the window an Edit menu, so the keys for paste, copy, cut, select all and undo reach its text fields', () => {
-    const menu = standardMenu('Espalier');
+    const menu = standardMenu('Espalier', [], 'darwin');
     const edit = menu.find(item => 'label' in item && item.label === 'Edit');
     const roles =
       edit !== undefined && 'submenu' in edit
@@ -603,9 +604,28 @@ describe('standardMenu', () => {
   });
 
   it('puts an application’s own menus between Edit and Window', () => {
-    const labels = standardMenu('App', [{ label: 'View', submenu: [] }]).map(item =>
+    const labels = standardMenu('App', [{ label: 'View', submenu: [] }], 'darwin').map(item =>
       'label' in item ? item.label : ''
     );
     expect(labels).toEqual(['App', 'Edit', 'View', 'Window']);
+  });
+
+  it('keeps the Mac’s own items to the Mac: on Windows File ends with Quit, and Window has Minimize', () => {
+    const roles = (items: readonly MenuItem[]): string[] =>
+      items.flatMap(item => [
+        ...('role' in item && item.role !== undefined ? [item.role] : []),
+        ...('submenu' in item ? roles(item.submenu ?? []) : [])
+      ]);
+    const menu = standardMenu('App', [{ label: 'View', submenu: [] }], 'win32');
+    expect(menu.map(item => ('label' in item ? item.label : ''))).toEqual(['File', 'Edit', 'View', 'Window']);
+    expect(menu[0]).toMatchObject({ submenu: [{ role: 'quit' }] });
+    expect(menu.at(-1)).toMatchObject({ submenu: [{ role: 'minimize' }] });
+    const mine = roles(menu);
+    for (const macs of ['about', 'hide', 'hideOthers', 'showAll', 'pasteAndMatchStyle', 'zoom', 'bringAllToFront'])
+      expect(mine).not.toContain(macs);
+    expect(mine).toEqual(expect.arrayContaining(['undo', 'redo', 'cut', 'copy', 'paste', 'delete', 'selectAll']));
+    expect(roles(standardMenu('App', [], 'darwin'))).toEqual(
+      expect.arrayContaining(['about', 'hide', 'pasteAndMatchStyle', 'zoom', 'bringAllToFront'])
+    );
   });
 });

@@ -95,9 +95,16 @@ function validateObject(
   for (const key of (schema.required as string[] | undefined) ?? []) {
     if (value[key] === undefined) {
       const misnamed = strangers.find(stranger => nearName(stranger, [key]) !== undefined);
-      return misnamed === undefined
-        ? `${at}.${key} is required.`
-        : `${at}.${key} is required. Send it as ${key}, not ${misnamed}.`;
+      if (misnamed !== undefined) {
+        return `${at}.${key} is required. Send it as ${key}, not ${misnamed}.`;
+      }
+      // The keys sent instead are named too: "files is required" alone left an agent that sent path and content
+      // guessing (they belong inside files[…]).
+      if (strangers.length > 0) {
+        const named = strangers.join(', ');
+        return `${at}.${key} is required, and ${named} ${strangers.length === 1 ? 'is' : 'are'} not expected; the fields are ${known.join(', ')}.${unexpectedHint(strangers[0]!, properties, root)}`;
+      }
+      return `${at}.${key} is required.`;
     }
   }
   for (const [key, property] of Object.entries(value)) {

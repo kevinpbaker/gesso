@@ -196,6 +196,29 @@ describe('Tour', () => {
     expect(free.pressed).toEqual([]);
   });
 
+  it('gives Next the keyboard on each step, so Enter goes on and ends the tour only at its last', async () => {
+    const { ui } = mount({});
+    const turn = async () => {
+      for (let i = 0; i < 2; i++) {
+        ui.frame();
+        await new Promise(done => setTimeout(done, 0));
+      }
+      ui.frame();
+    };
+    await turn();
+    expect(ui.getByRole('button', { name: 'Next' })).toHaveFocus();
+    ui.fireEvent.keyDown('Enter');
+    await turn();
+    expect(ui.getByText('2 of 3')).toBeDefined();
+    expect(ui.getByRole('button', { name: 'Next' })).toHaveFocus();
+    ui.fireEvent.keyDown('Enter');
+    await turn();
+    expect(ui.getByRole('button', { name: 'Done' })).toHaveFocus();
+    ui.fireEvent.keyDown('Enter');
+    await turn();
+    expect(ui.queryByRole('dialog')).toBeNull();
+  });
+
   it('when not modal, gives the keyboard back to where the person was working if the next step points there', async () => {
     const field = tourTarget();
     const other = tourTarget();

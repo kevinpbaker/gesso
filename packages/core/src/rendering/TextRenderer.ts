@@ -539,6 +539,20 @@ export function drawText(ctx: Canvas2DContext, box: LayoutBox, state: PaintState
   }
 }
 
+/**
+ * What carries a shadow's throw and blur into device pixels, which a
+ * canvas takes them in: the context's own transform; in a display list,
+ * the list's at `dpr`; else `dpr` alone.
+ */
+export function shadowMatrix(ctx: Canvas2DContext, dpr: number): { a: number; b: number; c: number; d: number } {
+  const own = ctx.getTransform?.();
+  if (own !== undefined) {
+    return own;
+  }
+  const m = ctx.shadowTransform?.() ?? { a: 1, b: 0, c: 0, d: 1 };
+  return { a: m.a * dpr, b: m.b * dpr, c: m.c * dpr, d: m.d * dpr };
+}
+
 /** How far, in device pixels, a text shadow's glyphs are drawn from where the shadow lands: off any surface. */
 const SHADOW_THROW = 65536;
 const SOLID = { r: 0, g: 0, b: 0, a: 1 };
@@ -555,13 +569,14 @@ const SOLID = { r: 0, g: 0, b: 0, a: 1 };
 export function drawTextShadows(
   ctx: Canvas2DContext,
   placements: readonly TextLinePlacement[],
-  state: PaintState
+  state: PaintState,
+  dpr = 1
 ): void {
   const shadows = state.textShadows;
   if (shadows.length === 0 || placements.length === 0) {
     return;
   }
-  const m = ctx.getTransform?.() ?? { a: 1, b: 0, c: 0, d: 1 };
+  const m = shadowMatrix(ctx, dpr);
   const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
   if (!(scale > 0)) {
     return;

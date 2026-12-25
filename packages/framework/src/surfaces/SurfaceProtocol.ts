@@ -85,6 +85,8 @@ export interface SurfaceShellUpdate {
   readonly hovers?: readonly SurfaceHoverUpdate[];
   /** The surfaces whose box left the layout (see \`SurfaceFrameUpdate.gone\`): drawn no more, nor wheeled. */
   readonly gone?: readonly string[];
+  /** Every surface hidden now, when it changed (see \`SurfaceFrameUpdate.hidden\`): drawn no more, nor wheeled, till shown. */
+  readonly hidden?: readonly string[];
   /** The surfaces in the order they are painted, bottom first, when it changed (see \`SurfaceFrameUpdate.order\`). */
   readonly order?: readonly string[];
   /** Nodes lifted to the page while they move, new or changed (see \`SurfaceFrameUpdate.lifts\`). */
@@ -93,6 +95,8 @@ export interface SurfaceShellUpdate {
   readonly liftsGone?: readonly string[];
   /** The lifted nodes in the order they are painted, bottom first, when it changed. */
   readonly liftOrder?: readonly string[];
+  /** Tiles the surfaces still want, which later frames send (see \`SurfaceFrameUpdate.tilesComing\`). */
+  readonly tilesComing?: true;
   /** The last pointer move the worker took before drawing this (its `seq`), for the page's hover to know it is caught up. */
   readonly inputSeq?: number;
   /**
@@ -135,6 +139,18 @@ export type SurfaceCommand =
 /** The page lost the layers it held (its WebGL context was reset) and needs them sent again. */
 export interface SurfaceResetMessage {
   readonly type: 'surfaceReset';
+}
+
+/**
+ * The page cannot show surfaces: it has no WebGL2 context (a browser
+ * with no GPU, or one on the blocklist, which Chrome no longer backs with
+ * software WebGL). The worker then draws every scroll view and every
+ * motion on its own canvas, as it does with no page at all; otherwise it
+ * leaves each one a hole that nothing fills, and the page's background
+ * shows through it.
+ */
+export interface SurfacesUnavailableMessage {
+  readonly type: 'surfacesUnavailable';
 }
 
 /** Where the page has moved a surface's camera; `moving` false once it has held still a moment. */

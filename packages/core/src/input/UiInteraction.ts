@@ -139,9 +139,11 @@ export function isNodeTabStop(node: UiNode): boolean {
  *
  * `selectable` inherits down the tree the way CSS `user-select` does:
  * the nearest ancestor that sets it decides, and text is selectable
- * when nothing along the path says otherwise. A `Button` opts its
+ * when nothing along the path says otherwise. A button opts its
  * subtree out, as browsers' default stylesheets do — dragging across a
- * control should press it, not highlight its label.
+ * control should press it, not highlight its label. Anything playing
+ * one counts, a `Button` node or a `role` of `button`, as it does for
+ * `isPressable`.
  */
 export function isNodeSelectable(node: UiNode): boolean {
   for (let current: UiNode | null = node; current !== null; current = current.parent) {
@@ -152,7 +154,7 @@ export function isNodeSelectable(node: UiNode): boolean {
     if (value === false) {
       return false;
     }
-    if (current.type === UiNodeType.Button) {
+    if (current.type === UiNodeType.Button || current.properties.get('role') === 'button') {
       return false;
     }
   }

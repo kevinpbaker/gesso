@@ -143,6 +143,19 @@ export class LiftCanvas {
   }
 
   /**
+   * Lets go of lifts whose nodes a picture shown in this task draws, and
+   * draws the rest now, so both change on the same refresh.
+   */
+  letGo(gone: readonly string[]): void {
+    this.apply(undefined, gone, undefined);
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    if (this.draw(performance.timeOrigin + performance.now())) {
+      this.requestDraw();
+    }
+  }
+
+  /**
    * The surfaces are drawn at \`wall\`: a lift in one is drawn now, where
    * that frame has it, moved with the camera.
    */

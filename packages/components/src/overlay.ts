@@ -38,6 +38,8 @@ export interface OverlayOptions {
   /** Where else to open, in order, when it does not fit on `placement`'s side; see `OverlayEntry.fallbackPlacements`. */
   readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
+  /** Along the anchor's edge from where `placement` lines it up; see `OverlayEntry.alignOffset`. */
+  readonly alignOffset?: number;
   /** As wide as the anchor; see `OverlayEntry.anchorWidth`. */
   readonly anchorWidth?: boolean;
   readonly top?: number;

@@ -719,7 +719,17 @@ export class UiHitTester implements HitTester {
     if (typeof raw === 'object' && raw !== null) {
       const transform = raw as Partial<
         Record<
-          'x' | 'y' | 'translateX' | 'translateY' | 'scaleX' | 'scaleY' | 'rotation' | 'rotateY' | 'perspective',
+          | 'x'
+          | 'y'
+          | 'originX'
+          | 'originY'
+          | 'translateX'
+          | 'translateY'
+          | 'scaleX'
+          | 'scaleY'
+          | 'rotation'
+          | 'rotateY'
+          | 'perspective',
           unknown
         >
       >;
@@ -728,8 +738,9 @@ export class UiHitTester implements HitTester {
       scaleX = toFinite(transform.scaleX) ?? 1;
       scaleY = toFinite(transform.scaleY) ?? 1;
       rotation = toFinite(transform.rotation) ?? 0;
-      offsetX = toFinite(transform.x) ?? 0;
-      offsetY = toFinite(transform.y) ?? 0;
+      // The pivot, as `pivotX` and `pivotY` place it: `x`, plus `originX` of the node's width.
+      offsetX = (toFinite(transform.x) ?? 0) + (toFinite(transform.originX) ?? 0) * rec.width;
+      offsetY = (toFinite(transform.y) ?? 0) + (toFinite(transform.originY) ?? 0) * rec.height;
       translateX = toFinite(transform.translateX) ?? 0;
       translateY = toFinite(transform.translateY) ?? 0;
     }

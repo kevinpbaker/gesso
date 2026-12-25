@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SurfaceClip } from 'gesso-core';
 
 import { SurfaceHost } from './SurfaceHost';
-import type { SurfaceCameraMessage, SurfaceResetMessage } from './SurfaceProtocol';
+import type { SurfaceCameraMessage, SurfaceResetMessage, SurfacesUnavailableMessage } from './SurfaceProtocol';
 
 type Listener = (event: object) => void;
+type Posted = SurfaceCameraMessage | SurfaceResetMessage | SurfacesUnavailableMessage;
 
 /**
  * Just enough DOM for the host's input: elements and a window that keep
- * their listeners, and canvases with no context. Vitest runs in Node, as
+ * their listeners, and canvases whose WebGL2 context is lost and draws nothing. Vitest runs in Node, as
  * `SemanticsMirror.spec` says; these specs pin the drag, not the drawing.
  */
 class FakeTarget {
@@ -32,8 +33,9 @@ class FakeTarget {
   }
 
   setAttribute(): void {}
-  getContext(): null {
-    return null;
+  /** WebGL2 as a context the GPU took back, which draws nothing; no 2D context. See \`noWebGl\` for a page with none. */
+  getContext(kind: string): typeof lostContext | null {
+    return kind === 'webgl2' ? lostContext : null;
   }
   getBoundingClientRect(): { left: number; top: number } {
     return { left: 0, top: 0 };
@@ -47,6 +49,13 @@ const fakeWindow = new FakeTarget();
 /** A WebGL context the GPU took back: every call on it does nothing, and it says it is lost. */
 const lostContext = { isContextLost: () => true };
 
+/** Elements as on a page with no WebGL2 (no GPU, and no software WebGL): every canvas has no context. */
+function noWebGl(): void {
+  vi.stubGlobal('document', {
+    createElement: () => Object.assign(new FakeTarget(), { getContext: () => null })
+  });
+}
+
 function pointer(x: number, y: number, buttons: number): object {
   return { clientX: x, clientY: y, buttons, pointerType: 'mouse' };
 }
@@ -54,7 +63,7 @@ function pointer(x: number, y: number, buttons: number): object {
 describe('SurfaceHost drag', () => {
   let canvas: FakeTarget;
   let host: SurfaceHost;
-  let posted: (SurfaceCameraMessage | SurfaceResetMessage)[];
+  let posted: Posted[];
 
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: () => new FakeTarget() });
@@ -157,6 +166,22 @@ describe('SurfaceHost drag', () => {
     expect(() => frames.splice(0).forEach(draw => draw())).not.toThrow();
   });
 
+  it('tells the worker it cannot show surfaces when it has no WebGL2 context, so the worker draws them', () => {
+    host.dispose();
+    noWebGl();
+    const told: Posted[] = [];
+    host = new SurfaceHost(
+      new FakeTarget() as unknown as HTMLElement,
+      canvas as unknown as HTMLCanvasElement,
+      message => told.push(message)
+    );
+    expect(told).toEqual([{ type: 'surfacesUnavailable' }]);
+  });
+
+  it('says nothing of it with a WebGL2 context, though the GPU has taken that one back', () => {
+    expect(posted).toEqual([]);
+  });
+
   it('ends a drag on a move with nothing held, when the page never heard the release', () => {
     canvas.fire('pointerdown', pointer(10, 10, 1));
     host.command({ kind: 'drag', id: 'board' });
@@ -169,7 +194,7 @@ describe('SurfaceHost drag', () => {
 describe('SurfaceHost wheel', () => {
   let canvas: FakeTarget;
   let host: SurfaceHost;
-  let posted: (SurfaceCameraMessage | SurfaceResetMessage)[];
+  let posted: Posted[];
 
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: () => new FakeTarget() });
@@ -240,6 +265,23 @@ describe('SurfaceHost wheel', () => {
     expect(wheel(95, 55).taken).toBe(false);
   });
 
+  it('takes no wheel over a surface the worker sent before it heard the page has no WebGL2: it draws that one itself', () => {
+    host.dispose();
+    noWebGl();
+    host = new SurfaceHost(
+      new FakeTarget() as unknown as HTMLElement,
+      canvas as unknown as HTMLCanvasElement,
+      message => posted.push(message)
+    );
+    host.command({ kind: 'configure', id: 'board', gestures: 'camera', minScale: 0.1, maxScale: 8, dots: null });
+    host.apply({
+      surfaces: [{ id: 'board', x: 0, y: 0, width: 800, height: 600, background: null }],
+      layers: [],
+      drops: []
+    });
+    expect(wheel(400, 300).taken).toBe(false);
+  });
+
   it('takes no wheel over a surface that is gone, and takes it again when it comes back', () => {
     host.apply({ surfaces: [], layers: [], drops: [], gone: ['board'] });
     expect(wheel(400, 300).taken).toBe(false);
@@ -249,6 +291,26 @@ describe('SurfaceHost wheel', () => {
       drops: []
     });
     expect(wheel(400, 300).taken).toBe(true);
+  });
+
+  it('takes no wheel over a surface the worker hides, and takes it again once shown, though no box came', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: ['board'] });
+    expect(wheel(400, 300).taken).toBe(false);
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: [] });
+    expect(wheel(400, 300).taken).toBe(true);
+  });
+
+  it('gives a wheel to the surface under a hidden one, as on a card of tabs', () => {
+    addList(['board', 'list']);
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: ['list'] });
+    wheel(150, 150);
+    expect(wheeled()).toEqual(['board']);
+  });
+
+  it('keeps what it hides when an update says nothing of it', () => {
+    host.apply({ surfaces: [], layers: [], drops: [], hidden: ['board'] });
+    host.apply({ surfaces: [], layers: [], drops: [] });
+    expect(wheel(400, 300).taken).toBe(false);
   });
 
   /** Which surface the last wheel went to: the one whose \`wheelAt\` it set. */

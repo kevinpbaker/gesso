@@ -134,7 +134,8 @@ export function ColorPalette(inputs: Inputs<ColorPaletteProps>, ctx: ComponentCo
   const focus = ctx.inject(FocusService);
   const overlay = useOverlay(ctx, 'color-palette');
   const active = new BehaviorSubject<At>({ row: 0, column: 0 });
-  let trapped = false;
+  /** The open palette's node while focus is trapped in it. */
+  let trapped: UiNode | null = null;
   let placeholder: UiNode | null = null;
 
   /** Every row the keyboard walks: the automatic choice, the recent colours, then the grid. */
@@ -152,9 +153,12 @@ export function ColorPalette(inputs: Inputs<ColorPaletteProps>, ctx: ComponentCo
   };
 
   const release = (): void => {
-    if (trapped) {
-      trapped = false;
-      focus.releaseTrap();
+    if (trapped !== null) {
+      const scope = trapped;
+      trapped = null;
+      // Its own trap, named: this one may have ended as the palette left the
+      // tree, and the innermost is then the dialog's it is in.
+      focus.releaseTrap(scope);
     }
   };
   ctx.onUnmount(release);
@@ -273,8 +277,8 @@ export function ColorPalette(inputs: Inputs<ColorPaletteProps>, ctx: ComponentCo
     return Column(
       {
         ref: (node: UiNode | null) => {
-          if (node !== null && !trapped) {
-            trapped = true;
+          if (node !== null && trapped === null) {
+            trapped = node;
             focus.trap(node);
           }
         },

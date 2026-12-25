@@ -6,6 +6,9 @@
 
 // ==== agent/index.d.ts ====
 import {
+  ChannelToken
+} from "../FunctionComponent.js";
+import {
   AGENT_CONFIRM_MS,
   AgentActivitySink,
   agentAnswer,
@@ -89,6 +92,7 @@ declare function protectedResourceMetadataUrl(resource: string): string;
 declare function grantedSurface(surface: AgentSurfaceLike, grant: AgentGrant): AgentSurfaceLike;
 declare const AGENT_META = "gesso/agent";
 declare const AGENT_SESSION_META = "gesso/session";
+declare const STRUCTURED_META = "gesso/structured";
 declare const OPERATE_INSTRUCTIONS: string;
 declare const MCP_PROTOCOL_VERSIONS: readonly ['2025-11-25', '2025-06-18', '2025-03-26'];
 interface McpServerInfo {
@@ -148,6 +152,9 @@ interface McpHandlerOptions extends McpServerInfo {
 }
 declare function mcpHandler(surface: AgentSurfaceLike, options?: McpHandlerOptions): (request: Request) => Promise<Response>;
 declare function validate(schema: JsonSchema, value: unknown, root?: JsonSchema, at?: string): string | null;
+declare function firstSentence(text: string): string;
+declare function briefSchema(schema: JsonSchema): JsonSchema;
+declare function viewFieldsText(token: ChannelToken<object, object>): string | undefined;
 declare const AGENT_PORT = "gesso:agent";
 type AgentPortRequest = {
   id: number;
@@ -291,6 +298,7 @@ export {
   agentImages,
   agentSurface,
   agentText,
+  briefSchema,
   combineSurfaces,
   confirmInWindow,
   connectDevAgent,
@@ -300,6 +308,7 @@ export {
   DEV_AGENT_EVENTS,
   errorNote,
   fillQuestion,
+  firstSentence,
   formatThemeTokens,
   FULL_GRANT,
   grantAllows,
@@ -331,6 +340,7 @@ export {
   SCREEN_TOOL_NAMES,
   serveAgentPort,
   serveApplicationAgent,
+  STRUCTURED_META,
   themeTokens,
   toolSurface,
   type AgentActivitySink,
@@ -387,6 +397,7 @@ export {
   UiRefs,
   uiSurface,
   validate,
+  viewFieldsText,
   WAITS_UP_TO
 };
 // ==== app.d.ts ====
@@ -605,6 +616,7 @@ declare function agentAnswer(answer: AgentAnswer | boolean): AgentAnswer;
 interface AgentCallContext {
   readonly agent?: string;
   readonly session?: string;
+  readonly data?: boolean;
 }
 interface AgentSurfaceOptions {
   confirm?: (request: AgentConfirmation) => AgentConfirmResult;
@@ -872,6 +884,7 @@ interface AgentToolDefinition {
   readonly title?: string;
   readonly description: string;
   readonly inputSchema: JsonSchema;
+  readonly outputSchema?: JsonSchema;
   readonly readOnly?: boolean;
   readonly destructive?: boolean;
   readonly idempotent?: boolean;
@@ -1415,10 +1428,12 @@ interface SurfaceShellUpdate {
   readonly lists?: readonly SurfaceListUpdate[];
   readonly hovers?: readonly SurfaceHoverUpdate[];
   readonly gone?: readonly string[];
+  readonly hidden?: readonly string[];
   readonly order?: readonly string[];
   readonly lifts?: readonly SurfaceLiftUpdate[];
   readonly liftsGone?: readonly string[];
   readonly liftOrder?: readonly string[];
+  readonly tilesComing?: true;
   readonly inputSeq?: number;
   readonly covers?: readonly SurfaceCover[];
 }
@@ -1447,6 +1462,9 @@ type SurfaceCommand = ({
 };
 interface SurfaceResetMessage {
   readonly type: 'surfaceReset';
+}
+interface SurfacesUnavailableMessage {
+  readonly type: 'surfacesUnavailable';
 }
 interface SurfaceCameraMessage {
   readonly type: 'surfaceCamera';
@@ -1942,6 +1960,7 @@ interface OverlayEntry {
   readonly placement?: OverlayPlacement;
   readonly fallbackPlacements?: readonly OverlayPlacement[];
   readonly offset?: number;
+  readonly alignOffset?: number;
   readonly anchorWidth?: boolean;
   readonly top?: number;
   readonly right?: number;
@@ -2846,6 +2865,7 @@ declare class InspectionService {
     readonly width: number;
     readonly height: number;
   };
+  textLines(node: UiNode): readonly UiTextLine[];
   screenBox(node: UiNode): {
     readonly x: number;
     readonly y: number;
@@ -2854,6 +2874,7 @@ declare class InspectionService {
   };
   preview(node: UiNode, property: string, value: unknown): void;
   endPreview(node: UiNode, property?: string): void;
+  suppliedInputs(anchorId: string): ReadonlyMap<string, unknown>;
   previewInputs(anchorId: string, inputs: Readonly<Record<string, unknown>>): void;
   endInputPreview(anchorId: string): void;
   startInputs(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
@@ -2876,6 +2897,7 @@ interface InspectionHost {
     readonly width: number;
     readonly height: number;
   };
+  textLines?(node: UiNode): readonly UiTextLine[];
   screenBox?(node: UiNode): {
     readonly x: number;
     readonly y: number;
@@ -2884,6 +2906,7 @@ interface InspectionHost {
   };
   preview?(node: UiNode, property: string, value: unknown): void;
   endPreview?(node: UiNode, property?: string): void;
+  suppliedInputs?(anchorId: string): ReadonlyMap<string, unknown> | undefined;
   previewInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   startInputs?(anchorId: string, inputs: Readonly<Record<string, unknown>> | null): void;
   pointer?(phase: 'down' | 'move' | 'up', x: number, y: number): void;
@@ -2891,6 +2914,13 @@ interface InspectionHost {
   capture?(node: UiNode, scale: number): Promise<UiNodeCapture | string>;
   picture?(node: UiNode): UiKeptPicture | null;
   takeLiftRefusals?(): Readonly<Partial<Record<MotionLiftRefusal, number>>>;
+}
+interface UiTextLine {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 interface UiNodeCapture {
   readonly png: Uint8Array;
@@ -2950,12 +2980,19 @@ declare class AudioSink {
   private timer;
   private waiting;
   private refused;
+  private endedAt;
+  private movedTo;
+  private again;
   private readonly onEvent;
   constructor(out: AudioSinkOutput, options?: AudioSinkOptions);
   handle(request: AudioRequest): void;
   private preload;
   private swap;
   dispose(): void;
+  private pause;
+  private seek;
+  private loadIfGone;
+  private takeUp;
   private play;
   private handleEvent;
   private status;
@@ -3534,7 +3571,7 @@ UiFileDropMessage |
   ms: number;
   origin: number;
 } |
-IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | {
+IslandShellMessage | SurfaceCameraMessage | SurfaceResetMessage | SurfacesUnavailableMessage | {
   type: 'dispose';
 };
 type RuntimeErrorSource = 'message' | 'uncaught' | 'renderer' | 'channel' | 'listener' |
@@ -3782,6 +3819,11 @@ declare class RenderWorkerApp {
   useAgentNote(note: AgentNote): this;
   useAgentConfirm(ask: AgentConfirmAsk): this;
   onError(listener: (error: RenderWorkerError) => void): this;
+  capture(scale?: number): Promise<{
+    png: Uint8Array;
+    scale: number;
+    note?: string;
+  } | string>;
   useRoutes(routes: RouterRoutes): this;
   useMedia(media: MediaOptions): this;
   useFonts(families: readonly FontFamilyDeclaration[]): this;
@@ -5072,6 +5114,7 @@ export {
   SurfaceResetMessage,
   SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
+  SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
   TextService,
@@ -5105,6 +5148,7 @@ export {
   UiSemanticsReport,
   UiSemanticState,
   UiStreamReport,
+  UiTextLine,
   UiTreeNode,
   UiTreeSnapshot,
   undoable,
@@ -5802,6 +5846,7 @@ import {
   SurfaceResetMessage,
   SurfaceRuntimeUpdate,
   SurfaceShellUpdate,
+  SurfacesUnavailableMessage,
   surfaceView,
   SurfaceView,
   TextService,
@@ -5835,6 +5880,7 @@ import {
   UiSemanticsReport,
   UiSemanticState,
   UiStreamReport,
+  UiTextLine,
   UiTreeNode,
   UiTreeSnapshot,
   undoable,
@@ -6254,6 +6300,7 @@ export {
   type SurfaceResetMessage,
   type SurfaceRuntimeUpdate,
   type SurfaceShellUpdate,
+  type SurfacesUnavailableMessage,
   type Translations,
   type UiDuration,
   type UiEasingChoice,
@@ -6276,6 +6323,7 @@ export {
   type UiSemanticsReport,
   type UiSemanticState,
   type UiStreamReport,
+  type UiTextLine,
   type UiTreeNode,
   type UiTreeSnapshot,
   type UndoableOptions,

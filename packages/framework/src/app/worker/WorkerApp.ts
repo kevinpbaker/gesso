@@ -1947,7 +1947,7 @@ export class WorkerApp {
     let opened = false;
     for (const update of surfaces) {
       this.withSurfaces(host => {
-        opened = host.apply(update) || opened;
+        opened = host.apply(update, true) || opened;
       });
     }
     const transfer = (): void => {
