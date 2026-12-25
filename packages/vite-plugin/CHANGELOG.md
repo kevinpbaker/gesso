@@ -1,5 +1,25 @@
 # gesso-vite-plugin
 
+## 0.13.0
+
+### Minor Changes
+
+- 3ab0f3e: An agent's call over MCP is answered in words alone by a tool that lists no `outputSchema`: the application's own tools, `tokens_view`, `render_frame` and the component catalog. A tool of the application's can list one (`AgentToolDefinition.outputSchema`), and its data is sent. A program that reads a tool's data without one asks for it with `_meta: { 'gesso/structured': true }` (`STRUCTURED_META`).
+- 3ab0f3e: `library_search` gives the 15 best matches and says how many there are; `from` goes on, and `most` asks for up to 50. A component that every word finds comes before one that a single word finds, and of two alike the more used one is first.
+
+### Patch Changes
+
+- 2669018: A page says it is open to an agent once its app is mounted and lists its tools, also when the page loaded before its dev server could hear it. A dev server started again holds an agent's calls while its page comes back, rather than refusing them.
+- a86721a: An agent's call no longer fails because the page reloaded under it, as a page does when the application's source changes. A tool's call made while the page is gone waits up to `reloadWaitMs` (default 30 seconds) for it to come back. A call the page went before answering is sent to the page that comes back, once, if the page had not taken it or the tool is marked read-only. For any other tool, the agent is told the call may or may not have been done, and to look before calling it again. Before, the agent was told to call again, or that no page was open.
+- 9ee8a21: An agent is told the application's own version as it connects, with the plugin's new `agentVersion` option; it was always told 0.0.0. The screen tools (`ui_*`, `tokens_view`, `render_frame`) say what they do in about half the words, as every session reads them before its first call.
+- 615fa4e: library_search puts a component whose name the words say, and that many files use, before one whose text only has the words: "primary button dashboard" finds ButtonPrimary first. library_get lists ten of the files that use a component and how many there are, with `uses` to go on. A library_overview page is about 3k tokens.
+- 07400b1: library_overview answers a big catalog a page at a time (about 14k tokens, text and structured content together), with its folders and how many each holds and the `from` of the next page, and `folder` lists one folder or library alone. Read whole, a catalog of 850 components was 560 KB, which Claude Code refuses as one answer. A catalog that fits on one page is answered as before.
+- c6e9153: An application built with the plugin takes rxjs's modern build in place of its ES5 one, through the `es2015` export condition. A render worker that draws one `Text` is 257.8 kB gzipped instead of 259.3, and 299.5 instead of 301.3 from the published packages. `workerConditions: false` turns it off, with the `worker` condition.
+- ae193cb: A component's uses include the file it is declared in, where that file draws it (a part drawn by the page beside it). The catalog left that file out of `usedIn` always, as it did when a use was found by name and the declaring file named every component it declared. Uses are found by the tags a file writes now, so a part drawn only in its own file was said to be used nowhere: in budsense-mockz, 114 of 550 components are drawn in their own file, and all 86 that the catalog said were used nowhere are among them.
+- a6d61d7: Two fixes found by the first Windows run of the desktop template. `gesso-channels --check` no longer reports a described module as out of date only because Git checked it out with CRLF line endings. `create-gesso-app --local` now starts `pnpm` through `cmd` on Windows, where it is a `.cmd` shim and failed with `ENOENT`.
+- 49cefff: The plugin finds a worker entry that ends in `.tsx`. It looked for `RenderWorker.tsx` and `AppWorker.tsx`, and for every other name only as `.ts`, so an application whose render worker was `worker.tsx`, which is what the README showed, failed to build with "found no render worker". Every name it looks for now works with either ending, `.ts` first.
+- bc464b3: A worker's build puts the modules it loads at start and a lazy chunk also imports in a chunk of their own, `worker-shared`, so no lazy chunk imports the worker's entry chunk. WebKit runs a worker's entry again when a chunk imports it: in a render worker that was a second `renderRoot`, which took every message from the one drawing. Calcwright's desktop app on Linux drew its first frame and then answered no click, key or resize, and a resized window showed that frame stretched. A worker that loads nothing on demand is built as before, and an application that sets its workers' `codeSplitting`, `advancedChunks` or `manualChunks` keeps its own.
+
 ## 0.12.0
 
 ### Patch Changes

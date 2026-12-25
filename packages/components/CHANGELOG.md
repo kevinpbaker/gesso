@@ -1,5 +1,118 @@
 # gesso-components
 
+## 0.13.0
+
+### Minor Changes
+
+- 602860a: The canvas editing kit snaps a move to equal spacing as well as to edges and centres, draws its guides from end to end of what lines up with the size of each equal gap, and shows the distances to another shape while Alt is held. A shape can be turned (`CanvasShape.rotation`): its outline and handles turn with it, and a resize keeps the far side still. `CanvasSnapOptions.whole` moves, resizes and draws in whole steps. A box under 28 pixels across shows its corner handles only.
+- 5280625: `Image`, `Video` and `Picture` take `objectPosition`, as CSS's `object-position`: where the picture sits when `objectFit` leaves room or cuts some off. Each of `x` and `y` is a share of that room, 0 at the start, 0.5 in the middle and 1 at the end, so CSS's `right` is `{ x: 1, y: 0.5 }` and `center bottom` is `{ x: 0.5, y: 1 }`. Any box with a picture takes it as a property, and an SVG picture is placed by it too. Unset, a picture is placed as before: centered for `contain` and `cover`, at the top left for `none`.
+- 065c39a: `Menu` takes `maxHeight`, so a long list scrolls in it rather than covering what it was opened over, and an item takes `foot`, which keeps it at the menu's foot, in sight under the list as it scrolls and as it is searched.
+- e141e72: Named pictures can be drawn on a picture worker. `definePictures` names the picture components, `pictureRoot` is the picture worker's entry, and `createApp({ pictureWorker })` starts it beside the render worker with a channel between them. `Picture` asks for one by name when it is in view, at its size in device pixels, in the theme, scheme and fonts where it is shown. It keeps drawn pictures within `PICTURE_MEMORY_BUDGET`. With no picture worker, `renderRoot(App).usePictures` lets the render worker draw them itself, one picture per task.
+- 0d18aef: An anchored node can move along its anchor's edge from where its placement lines it up: `anchorAlignOffset` on a node, `alignOffset` on an overlay entry and on `Popover`. A positive value moves it in from a `-start` or `-end` edge, toward the anchor's middle; a negative one moves it out past that edge. A menu that opens from a button inside a bar can now line up with the bar's edge rather than the button's, as Mockz's menu does from the mark inside its Find pill. It has no effect when centred, and the node is still kept inside its containing block. In right-to-left text it moves the same way from the edge it lines up with.
+- 68b9977: `Toast` takes `maxWidth`: a longer message wraps onto more lines instead of stretching the toast across the page. Without it a toast is as wide as its message, as before.
+
+### Patch Changes
+
+- 602860a: A dialog that is fading out lets the next press through; the click right after Escape was lost. It also grows from its centre as it opens, not from its top edge. A `Tour` gives the keyboard to its Next button, not to its close button. A `Select` takes its corner radius from the theme's `radius.field`, as the other fields do.
+- 6a94859: An `Image` or `Picture` with an empty `alt=""` is decorative, as in HTML: no role and no name, so a screen reader skips it. Before, it was an `image` with an empty name.
+- 069bf15: `CommandPalette` and a searchable `Menu` find a word in an item's keywords, detail or group only as a run of its letters or as the initials of its words (`sm` for "Steps method"), no longer as letters scattered anywhere in them. The label still takes a loose subsequence. Calcwright's command search listed every command under "Format → Steps method · off" for `pdf`, for the p, d and f in it.
+- 2c3496e: A Select, a DatePicker or a ColorPalette opened and closed in a dialog gives the keyboard back to the dialog. Its focus trap ended as the list left the tree, and the release that came after ended the dialog's trap under it, so Escape then closed nothing.
+- 12d6110: `Image`, `Video`, `Picture` and `VideoPlayer` take a theme radius name for `borderRadius`, and `Skeleton` for `radius`, as a box does: `<Image borderRadius="small" />` type-checks. They took only a number in their types, while what they draw always took the name.
+- c4f64a9: A `Popover` with `framed={false}` no longer cuts the shadow of the frame its content brings. The scroll that holds the content reached only to the panel's edge, so a card's `boxShadows` was clipped away. It now reaches 24 pixels past the panel on every side. A press there is still outside the panel and closes it.
+- bcabdfc: `TextInput` and `TextArea` take `onBlur`, called when the field loses focus: Tab, a click elsewhere, or the window left. A field whose value is taken as it is left, as a design tool's number fields are, writes it there as well as on `onSubmit`, so what was typed is not lost when the person moves on without Enter.
+- 0b90ecd: `TextInput` and `TextArea` take `onCancel`, called on Escape after the field puts back the value it held when it got focus (`onChange` hears it). A field whose value is taken as it is left uses it to write nothing, as a design tool's number fields drop what was typed on Escape. Without `onCancel`, Escape is left to what holds the field.
+- Updated dependencies [2669018]
+- Updated dependencies [9ee8a21]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [c1cbe32]
+- Updated dependencies [6485627]
+- Updated dependencies [a43bf7a]
+- Updated dependencies [bd32958]
+- Updated dependencies [3e2fa25]
+- Updated dependencies [b6ef2a4]
+- Updated dependencies [e4511fa]
+- Updated dependencies [329d4ef]
+- Updated dependencies [7768b82]
+- Updated dependencies [98f29a4]
+- Updated dependencies [5280625]
+- Updated dependencies [b7cdaf1]
+- Updated dependencies [010b041]
+- Updated dependencies [f8aa521]
+- Updated dependencies [b12d60b]
+- Updated dependencies [602860a]
+- Updated dependencies [9401cb9]
+- Updated dependencies [11970a3]
+- Updated dependencies [30a797b]
+- Updated dependencies [c23cbde]
+- Updated dependencies [b4d68f0]
+- Updated dependencies [a8f6bf4]
+- Updated dependencies [87b1567]
+- Updated dependencies [eca62da]
+- Updated dependencies [46c3f0a]
+- Updated dependencies [88f667f]
+- Updated dependencies [b337001]
+- Updated dependencies [ed5591e]
+- Updated dependencies [4147807]
+- Updated dependencies [9ab40a8]
+- Updated dependencies [78c51c4]
+- Updated dependencies [0be62d9]
+- Updated dependencies [27a73db]
+- Updated dependencies [f7c9f4b]
+- Updated dependencies [4cd804a]
+- Updated dependencies [4805dfd]
+- Updated dependencies [2684bd1]
+- Updated dependencies [66a8132]
+- Updated dependencies [bf3a242]
+- Updated dependencies [d9813fc]
+- Updated dependencies [7ede2e1]
+- Updated dependencies [eda3041]
+- Updated dependencies [869a307]
+- Updated dependencies [20549c4]
+- Updated dependencies [52c1ade]
+- Updated dependencies [f70007e]
+- Updated dependencies [976a126]
+- Updated dependencies [7b044f5]
+- Updated dependencies [74c668c]
+- Updated dependencies [602860a]
+- Updated dependencies [bdb0614]
+- Updated dependencies [757c4c5]
+- Updated dependencies [97fa1fd]
+- Updated dependencies [05afb5b]
+- Updated dependencies [e141e72]
+- Updated dependencies [0d18aef]
+- Updated dependencies [602860a]
+- Updated dependencies [b32154f]
+- Updated dependencies [ac063a5]
+- Updated dependencies [602860a]
+- Updated dependencies [625a4fe]
+- Updated dependencies [0a842f4]
+- Updated dependencies [07a8ad0]
+- Updated dependencies [cf30adb]
+- Updated dependencies [82198a2]
+- Updated dependencies [7c06fdf]
+- Updated dependencies [1b4adf0]
+- Updated dependencies [4bfe766]
+- Updated dependencies [88f4b01]
+- Updated dependencies [1dc4493]
+- Updated dependencies [7b044f5]
+- Updated dependencies [fd3c6e9]
+- Updated dependencies [f71be4b]
+- Updated dependencies [df58fa9]
+- Updated dependencies [b2675fb]
+- Updated dependencies [7e38897]
+- Updated dependencies [a069ca4]
+- Updated dependencies [32da08c]
+- Updated dependencies [602860a]
+- Updated dependencies [f892dc5]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [946df94]
+- Updated dependencies [003e598]
+- Updated dependencies [df48d9f]
+- Updated dependencies [7b5e082]
+- Updated dependencies [72d4ab5]
+  - gesso-framework@0.13.0
+  - gesso-core@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

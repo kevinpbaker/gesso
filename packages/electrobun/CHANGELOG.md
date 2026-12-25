@@ -1,5 +1,84 @@
 # gesso-electrobun
 
+## 0.13.0
+
+### Minor Changes
+
+- 8a5e645: `systemColorScheme()` in `gesso-electrobun/desktop` reads the desktop's own light or dark setting in the main process and follows it, for `createDesktopApp({ colorScheme })`. On Linux it asks the freedesktop portal, then GNOME's settings, then the GTK theme's name, and hears changes from the portal; on macOS and Windows it reads the system setting every five seconds. A WebKitGTK window reported light on a desktop made dark through the portal, because WebKitGTK follows the GTK theme only. The Electrobun scaffold now starts in the desktop's appearance and follows it.
+- a280b81: `keepWebView2Running(ffi)` keeps a Windows window's page running while it is hidden or covered, as `keepRunningWhenCovered` does on macOS. WebView2 slows a hidden page's timers to one a second, stops its frames, and counts a covered window as hidden, so an agent's calls crawled while the person's AI app was in front. Called before the first window is made, it sets `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to Electrobun's own arguments (the same in 2.0.1 and 2.0.8) with Chromium's switches for a hidden page added, in the process's own environment through kernel32. It does nothing on macOS and Linux, and leaves a value the person set. Not yet run on a Windows computer.
+
+  `standardMenu` keeps the Mac's own items to the Mac. On Windows and Linux the first menu is File, ending with Quit, Window has Minimize alone, and Edit has no Paste and Match Style; before, Windows got an application menu with About, Hide, Hide Others and Show All, and Window's Zoom and Bring All to Front, which Electrobun does not do there. It takes the platform as a third argument, for a check on another system.
+
+### Patch Changes
+
+- fdb4c22: Ship an Electrobun application, signed and self-updating. `keepUpToDate` in `gesso-electrobun/desktop` looks for a newer release shortly after launch and every six hours, downloads it in the background and asks with a native dialog (`messageBoxRestart`, Later by default) before restarting into it. An optional `verify` can refuse a download first, and `signingTeam` with `macSignedBySameTeam` hold a signed Mac application to updates signed by its own Apple team. It does nothing in a dev build or one with no release url. The Electrobun template now calls it, signs and notarizes on macOS and signs on Windows when the build's environment carries the credentials, and comes with a release workflow that builds five desktop targets (no Intel Mac until Electrobun 2.0.5) from a `v<version>` tag onto a draft GitHub Release, plus a `RELEASING.md` that lists every credential and where it comes from.
+- 66a8132: Add `NativeService`: file pickers, the clipboard, notifications, menus and deep links, asked for the same way in a browser tab and in a desktop window. A tab answers with the web's own APIs; an Electrobun window answers with the operating system's when the shell is given `native: bridge.native` and `createDesktopApp` is given `native: electrobunNative({ Utils, ApplicationMenu, ContextMenu, events, readFile })`. `capabilities` says what the host cannot do (a browser and Linux have no menu bar, a browser gives no paths), and `menu` with `activate` let an app draw its own menu bar from the same source. `createDesktopApp` sends menu clicks and deep links to the front window (`setFrontWindow`), and keeps a deep link that arrives before any window is listening.
+- 6ea703f: A desktop window closed from its title bar is noticed. Only `handle.close()` was, so a window the person closed stayed in `windows` and `windowCount`, its channels went on being served, menu clicks and deep links could go to it, and `onLastWindowClosed` never fired. What `open` returns takes two more functions, `onClosed` and `onFocused`, and the Electrobun template passes both. In an app you already have, add them beside `close`:
+
+  ```ts
+  onClosed: closed => window.on('close', closed),
+  onFocused: focused => window.on('focus', focused)
+  ```
+
+- Updated dependencies [2669018]
+- Updated dependencies [9ee8a21]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [a43bf7a]
+- Updated dependencies [b6ef2a4]
+- Updated dependencies [329d4ef]
+- Updated dependencies [b7cdaf1]
+- Updated dependencies [010b041]
+- Updated dependencies [f8aa521]
+- Updated dependencies [602860a]
+- Updated dependencies [11970a3]
+- Updated dependencies [30a797b]
+- Updated dependencies [c23cbde]
+- Updated dependencies [b4d68f0]
+- Updated dependencies [87b1567]
+- Updated dependencies [4147807]
+- Updated dependencies [78c51c4]
+- Updated dependencies [27a73db]
+- Updated dependencies [f7c9f4b]
+- Updated dependencies [4805dfd]
+- Updated dependencies [2684bd1]
+- Updated dependencies [66a8132]
+- Updated dependencies [bf3a242]
+- Updated dependencies [eda3041]
+- Updated dependencies [869a307]
+- Updated dependencies [20549c4]
+- Updated dependencies [52c1ade]
+- Updated dependencies [976a126]
+- Updated dependencies [7b044f5]
+- Updated dependencies [bdb0614]
+- Updated dependencies [757c4c5]
+- Updated dependencies [97fa1fd]
+- Updated dependencies [05afb5b]
+- Updated dependencies [e141e72]
+- Updated dependencies [0d18aef]
+- Updated dependencies [602860a]
+- Updated dependencies [b32154f]
+- Updated dependencies [ac063a5]
+- Updated dependencies [602860a]
+- Updated dependencies [625a4fe]
+- Updated dependencies [07a8ad0]
+- Updated dependencies [82198a2]
+- Updated dependencies [7c06fdf]
+- Updated dependencies [4bfe766]
+- Updated dependencies [88f4b01]
+- Updated dependencies [7b044f5]
+- Updated dependencies [fd3c6e9]
+- Updated dependencies [f71be4b]
+- Updated dependencies [df58fa9]
+- Updated dependencies [b2675fb]
+- Updated dependencies [a069ca4]
+- Updated dependencies [f892dc5]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [003e598]
+- Updated dependencies [df48d9f]
+- Updated dependencies [7b5e082]
+- Updated dependencies [72d4ab5]
+  - gesso-framework@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

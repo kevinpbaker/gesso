@@ -1,5 +1,29 @@
 # create-gesso-app
 
+## 0.13.0
+
+### Patch Changes
+
+- 3452268: A desktop application made from the Electrobun template no longer answers any program on the machine that finds its agent server. The template started that server in every build, released ones included, with no token, so another program could read the application's channels and send their commands. It now starts in a development build only (`hutch run dev`), and answers only requests that carry a token made for that install and kept in the application's data folder. **This changes how an agent connects to a new project**: the line the main process prints now carries the token, and a build made with `hutch run build` serves no agents until the application offers it.
+
+  Applications already made from the template keep the old code, because it is in their own `src/main/index.ts`. To bring one up to date, take `src/main/agent.ts` from the template, and call `startAgent` where `serveDesktopAgent` is called. [Agents in a desktop app](https://gesso-docs.vercel.app/structure/agents-on-the-desktop#who-may-connect) shows how.
+
+- fdb4c22: Ship an Electrobun application, signed and self-updating. `keepUpToDate` in `gesso-electrobun/desktop` looks for a newer release shortly after launch and every six hours, downloads it in the background and asks with a native dialog (`messageBoxRestart`, Later by default) before restarting into it. An optional `verify` can refuse a download first, and `signingTeam` with `macSignedBySameTeam` hold a signed Mac application to updates signed by its own Apple team. It does nothing in a dev build or one with no release url. The Electrobun template now calls it, signs and notarizes on macOS and signs on Windows when the build's environment carries the credentials, and comes with a release workflow that builds five desktop targets (no Intel Mac until Electrobun 2.0.5) from a `v<version>` tag onto a draft GitHub Release, plus a `RELEASING.md` that lists every credential and where it comes from.
+- 1bdf0ed: The Electrobun template moves to Electrobun 2.0.8 and the Hutch it pairs with (0.31.0), and its release workflow builds for Intel Macs again: a sixth runner, `macos-15-intel`, makes `macos-x64-<App>.dmg` with its own update feed, signed and notarized like the Apple silicon one. The Mac update check in `src/main/updates.ts` reads the staged-update record Electrobun 2.0.8 writes.
+- 17dd0dc: The Electrobun template's release workflow checks a build's signature whenever it had signing credentials, so a hand-run **Release** proves signing and notarization before any tag. `ALLOW_UNSIGNED` can now name one system (`windows` or `macos`), so a tag can publish while Windows signing is not set up and the Mac build is still held to its Developer ID. The signing keychain also lets `codesign` in, which a self-hosted Mac runner needs.
+
+  The Windows build now gets through Hutch's bootstrap and its own unpacking: Windows' `tar` goes ahead of Git Bash's in every step that unpacks, and the launcher's path goes onto `GITHUB_PATH` in a form PowerShell can follow.
+
+- 8a5e645: `systemColorScheme()` in `gesso-electrobun/desktop` reads the desktop's own light or dark setting in the main process and follows it, for `createDesktopApp({ colorScheme })`. On Linux it asks the freedesktop portal, then GNOME's settings, then the GTK theme's name, and hears changes from the portal; on macOS and Windows it reads the system setting every five seconds. A WebKitGTK window reported light on a desktop made dark through the portal, because WebKitGTK follows the GTK theme only. The Electrobun scaffold now starts in the desktop's appearance and follows it.
+- 6ea703f: A desktop window closed from its title bar is noticed. Only `handle.close()` was, so a window the person closed stayed in `windows` and `windowCount`, its channels went on being served, menu clicks and deep links could go to it, and `onLastWindowClosed` never fired. What `open` returns takes two more functions, `onClosed` and `onFocused`, and the Electrobun template passes both. In an app you already have, add them beside `close`:
+
+  ```ts
+  onClosed: closed => window.on('close', closed),
+  onFocused: focused => window.on('focus', focused)
+  ```
+
+- a6d61d7: Two fixes found by the first Windows run of the desktop template. `gesso-channels --check` no longer reports a described module as out of date only because Git checked it out with CRLF line endings. `create-gesso-app --local` now starts `pnpm` through `cmd` on Windows, where it is a `.cmd` shim and failed with `ENOENT`.
+
 ## 0.12.0
 
 ## 0.11.1

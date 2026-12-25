@@ -1,5 +1,73 @@
 # gesso-devtools
 
+## 0.13.0
+
+### Patch Changes
+
+- a43bf7a: `onError` hears what fails to build. A stream bound to a property or to a node's children that threw, a screen whose component threw as the router showed it, and a modifier that threw reached only the console of the thread they happened on, so a route that never opened looked like a button that did nothing. Each now arrives with the new source `build`, naming the part and the node, in the error overlay as well.
+
+  A single-thread app's `onError` also hears a frame that threw, which only a render worker's did. Its listener's `source` is now `'renderer' | 'listener' | 'build' | 'frame'`, exported as `SyncErrorListener`. A `switch` over every `RuntimeErrorSource` needs a case for `build`.
+
+- 7c06fdf: In development, a render-worker task that takes longer than 50 ms is now reported, with what took the time: each component that built or reconciled in it (and the line that used it), each frame phase, each font face parsed and each picture drawn, the most first, with the time spent in each alone. The render worker's console says it at most once in two seconds, the devtools panel shows it in its console, and `InspectionService.slowTasks` emits each one. Gesso watches tasks once the JSX development runtime is used, which a production build never does: a production build does not carry the code that times tasks, and each frame and component reads one empty field. `watchSlowTasks(true)` or `watchSlowTasks({ thresholdMs })` turns the reports on in any build, and `globalThis.__GESSO_SLOW_TASKS__ = false`, set before the first element is made, keeps them off in development.
+- Updated dependencies [2669018]
+- Updated dependencies [9ee8a21]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [a43bf7a]
+- Updated dependencies [b6ef2a4]
+- Updated dependencies [329d4ef]
+- Updated dependencies [b7cdaf1]
+- Updated dependencies [010b041]
+- Updated dependencies [f8aa521]
+- Updated dependencies [602860a]
+- Updated dependencies [11970a3]
+- Updated dependencies [30a797b]
+- Updated dependencies [c23cbde]
+- Updated dependencies [b4d68f0]
+- Updated dependencies [87b1567]
+- Updated dependencies [4147807]
+- Updated dependencies [78c51c4]
+- Updated dependencies [27a73db]
+- Updated dependencies [f7c9f4b]
+- Updated dependencies [4805dfd]
+- Updated dependencies [2684bd1]
+- Updated dependencies [66a8132]
+- Updated dependencies [bf3a242]
+- Updated dependencies [eda3041]
+- Updated dependencies [869a307]
+- Updated dependencies [20549c4]
+- Updated dependencies [52c1ade]
+- Updated dependencies [976a126]
+- Updated dependencies [7b044f5]
+- Updated dependencies [bdb0614]
+- Updated dependencies [757c4c5]
+- Updated dependencies [97fa1fd]
+- Updated dependencies [05afb5b]
+- Updated dependencies [e141e72]
+- Updated dependencies [0d18aef]
+- Updated dependencies [602860a]
+- Updated dependencies [b32154f]
+- Updated dependencies [ac063a5]
+- Updated dependencies [602860a]
+- Updated dependencies [625a4fe]
+- Updated dependencies [07a8ad0]
+- Updated dependencies [82198a2]
+- Updated dependencies [7c06fdf]
+- Updated dependencies [4bfe766]
+- Updated dependencies [88f4b01]
+- Updated dependencies [7b044f5]
+- Updated dependencies [fd3c6e9]
+- Updated dependencies [f71be4b]
+- Updated dependencies [df58fa9]
+- Updated dependencies [b2675fb]
+- Updated dependencies [a069ca4]
+- Updated dependencies [f892dc5]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [003e598]
+- Updated dependencies [df48d9f]
+- Updated dependencies [7b5e082]
+- Updated dependencies [72d4ab5]
+  - gesso-framework@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes
