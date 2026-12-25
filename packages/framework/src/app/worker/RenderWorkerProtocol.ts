@@ -11,7 +11,8 @@ import type {
   UiSemanticsUpdate,
   UiFileDropMessage,
   UiContrast,
-  UiPointer
+  UiPointer,
+  UiReplacedRange
 } from 'gesso-core';
 import type { AudioAction, AudioRequest, AudioSample } from '../AudioService';
 import type { ColorScheme, ColorSchemePreference } from '../colorScheme';
@@ -183,8 +184,11 @@ export type ShellToRuntimeMessage =
    */
   | { type: 'keyDown'; key: string; code?: string; modifiers: UiKeyModifiers; at?: number; textFollows?: boolean }
   | { type: 'keyUp'; key: string; code?: string; modifiers: UiKeyModifiers; at?: number }
-  /** A `beforeinput` from the editing proxy, in the DOM's inputType vocabulary. */
-  | { type: 'beforeInput'; inputType: string; data: string | null; at?: number }
+  /**
+   * A `beforeinput` from the editing proxy, in the DOM's inputType
+   * vocabulary. `replaces` is the word an autocorrection corrects.
+   */
+  | { type: 'beforeInput'; inputType: string; data: string | null; replaces?: UiReplacedRange; at?: number }
   | { type: 'compositionStart'; at?: number }
   /** The composition text so far and the caret offset within it. */
   | { type: 'compositionUpdate'; text: string; caret: number; at?: number }

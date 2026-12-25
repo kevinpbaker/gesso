@@ -385,12 +385,19 @@ declare class UiKeyboardEvent extends UiInputEvent {
   textFollows?: boolean,
   code?: string);
 }
+interface UiReplacedRange {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
 declare class UiBeforeInputEvent extends UiInputEvent {
   readonly inputType: string;
   readonly data: string | null;
   readonly html: string | null;
+  readonly replaces: UiReplacedRange | null;
   constructor(inputType: string, data: string | null,
-  html?: string | null);
+  html?: string | null,
+  replaces?: UiReplacedRange | null);
 }
 declare class UiPasteEvent extends UiInputEvent {
   readonly text: string;
@@ -2998,7 +3005,8 @@ declare class UiEditingController {
   private leavesField;
   private entryOffset;
   private moveInField;
-  beforeInput(inputType: string, data: string | null): boolean;
+  beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange | null): boolean;
+  private replaceInPlace;
   insertText(text: string): boolean;
   replaceText(text: string): boolean;
   paste(text: string, html?: string | null): boolean;
@@ -5924,6 +5932,7 @@ export {
   UiPropertyValues,
   UiProps,
   UiPropValue,
+  UiReplacedRange,
   UiResolvedTextSpan,
   UiRole,
   UiScheduler,
@@ -7117,6 +7126,7 @@ import {
   UiPropertyValues,
   UiProps,
   UiPropValue,
+  UiReplacedRange,
   UiResolvedTextSpan,
   UiRole,
   UiScheduler,
@@ -8168,6 +8178,7 @@ export {
   type UiPropValue,
   type UiReducedMotionPolicy,
   type UiRenderer,
+  type UiReplacedRange,
   type UiSchedulerOptions,
   type UiScrollability,
   type UiScrollBehavior,

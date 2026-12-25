@@ -100,7 +100,11 @@ function surface(state: Partial<UiTextInputState> = {}, onKeyDown?: (event: UiKe
           heard.push(`key ${event.key}${event.textFollows ? ' (text follows)' : ''}`);
           onKeyDown?.(event);
         },
-        onBeforeInput: (event: UiBeforeInputEvent) => heard.push(`${event.inputType} ${JSON.stringify(event.data)}`),
+        onBeforeInput: (event: UiBeforeInputEvent) => {
+          const { inputType, data, replaces } = event;
+          const over = replaces === null ? '' : ` over ${JSON.stringify(replaces.text)} at ${replaces.start}`;
+          heard.push(`${inputType} ${JSON.stringify(data)}${over}`);
+        },
         onCompositionStart: () => heard.push('composition start'),
         onCompositionUpdate: (event: UiCompositionEvent) => heard.push(`composition ${event.text} @${event.caret}`),
         onCompositionEnd: (event: UiCompositionEvent) => heard.push(`composition end ${JSON.stringify(event.text)}`),
@@ -157,6 +161,16 @@ describe('a textInput surface', () => {
       'paste pasted',
       'deleteByCut null'
     ]);
+  });
+
+  it('is told which part of its text a correction replaces, unless that text has gone', () => {
+    const { heard, element } = surface();
+    const { runtime, node } = mount(element);
+    runtime.input.focus.focus(node());
+    const editing = runtime.input.editing;
+    editing.beforeInput('insertReplacementText', 'LI', { start: 0, end: 2, text: 'li' });
+    editing.beforeInput('insertReplacementText', 'LI', { start: 0, end: 2, text: 'no' });
+    expect(heard).toEqual(['insertReplacementText "LI" over "li" at 0']);
   });
 
   it('drops the text of a key its listener cancelled, as a browser does', () => {

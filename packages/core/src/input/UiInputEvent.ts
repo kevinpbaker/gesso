@@ -368,6 +368,21 @@ export class UiKeyboardEvent extends UiInputEvent {
 }
 
 /**
+ * The part of a field's text an edit replaces, when that is not the
+ * selection: an autocorrection names the word it corrects.
+ */
+export interface UiReplacedRange {
+  readonly start: number;
+  readonly end: number;
+  /**
+   * What the range held when the edit was made. The edit may cross to
+   * another thread behind keys already on their way, and is dropped if
+   * the text there has changed since.
+   */
+  readonly text: string;
+}
+
+/**
  * An edit about to reach an editable node's text.
  *
  * `inputType` follows the DOM Input Events vocabulary
@@ -388,7 +403,14 @@ export class UiBeforeInputEvent extends UiInputEvent {
      * field inserts; an editor that keeps structure (a heading, a list,
      * a link) can cancel the edit and convert this instead.
      */
-    readonly html: string | null = null
+    readonly html: string | null = null,
+    /**
+     * What `data` replaces, for an autocorrection or a spelling
+     * suggestion: a word, wherever the caret is. Null for every edit
+     * that replaces the selection. A `textInput` surface applies it to
+     * the `text` it last reported.
+     */
+    readonly replaces: UiReplacedRange | null = null
   ) {
     super(UiEventType.BeforeInput);
   }

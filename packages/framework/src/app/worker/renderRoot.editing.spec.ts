@@ -153,6 +153,15 @@ describe('RenderWorkerApp editing', () => {
     expect(caretAfter - caretBefore).toBe(7);
   });
 
+  it('replaces the word a correction names, not the caret', async () => {
+    const { send, press } = start();
+    press(100, 5);
+    const replaces = { start: 0, end: 1, text: 'a' };
+    send({ type: 'beforeInput', inputType: 'insertReplacementText', data: 'xy', replaces });
+    await settle();
+    expect(values).toEqual(['xyb']);
+  });
+
   it('runs a composition and a paste through the protocol', async () => {
     const { send, press, editing } = start();
     press(100, 5);

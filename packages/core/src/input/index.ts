@@ -4,6 +4,7 @@ export {
   MOUSE_POINTER,
   noKeyModifiers,
   UiBeforeInputEvent,
+  type UiReplacedRange,
   UiCompositionEvent,
   UiEventType,
   UiFocusEvent,

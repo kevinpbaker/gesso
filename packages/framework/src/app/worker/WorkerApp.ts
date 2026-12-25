@@ -832,7 +832,8 @@ export class WorkerApp {
     // worker. It has DOM focus while the worker reports a focused
     // editable, so its key events are forwarded like the canvas's.
     this.proxy = new EditingProxy(canvas, {
-      beforeInput: (inputType, data) => this.post({ type: 'beforeInput', inputType, data }),
+      beforeInput: (inputType, data, replaces) =>
+        this.post({ type: 'beforeInput', inputType, data, ...(replaces === undefined ? {} : { replaces }) }),
       compositionStart: () => this.post({ type: 'compositionStart' }),
       compositionUpdate: (text, caret) => this.post({ type: 'compositionUpdate', text, caret }),
       compositionEnd: text => this.post({ type: 'compositionEnd', text }),
