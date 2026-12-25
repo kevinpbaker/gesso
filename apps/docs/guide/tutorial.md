@@ -98,24 +98,33 @@ export function glazeBook(storage: StorageAdapter) {
   const opening = internalState(true);
   void book.hydrated.then(() => (opening.value = false));
 
+  const edit = async (change: (list: readonly Glaze[]) => readonly Glaze[]) => {
+    await book.hydrated;
+    book.set(change(book.current));
+  };
+
   return serve(Glazes, {
     view: {
-      list: book.value,
+      list: computed(() => (opening.value ? [] : book.value.value)),
       opening,
       problem: computed(() => book.error.value ?? book.saveError.value)
     },
     commands: {
-      add: glaze => book.set([glaze, ...book.current]),
-      change: (id, changes) =>
-        book.set(book.current.map(glaze => (glaze.id === id ? { ...glaze, ...changes } : glaze))),
-      remove: id => book.set(book.current.filter(glaze => glaze.id !== id))
+      add: glaze => edit(list => [glaze, ...list]),
+      change: (id, changes) => edit(list => list.map(glaze => (glaze.id === id ? { ...glaze, ...changes } : glaze))),
+      remove: id => edit(list => list.filter(glaze => glaze.id !== id))
     }
   });
 }
 ```
 
-Each command replaces the list and does not change it in place, because a
-new array is what tells the screen that something changed.
+Two rules keep the data right:
+
+- **Nothing uses the list before the saved one has been read.** Reading
+  takes a moment, and until it ends `persisted` holds the samples. So the
+  screens get an empty list and `opening`, and a command waits its turn.
+- **A command makes a new list** and does not change the old one in
+  place. A new array is what tells the screens that something changed.
 
 Last, the worker that runs it. The name of this file matters:
 `gesso-vite-plugin` looks for `AppWorker.ts` beside `main.ts` and starts

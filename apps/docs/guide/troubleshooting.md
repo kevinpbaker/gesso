@@ -142,8 +142,9 @@ Let the field keep its own text, and send the changes:
 <TextArea label="Notes" defaultValue={note} onChange={text => notes.send.write(text)} />
 ```
 
-`defaultValue` is read once, when the field is made. If the same field
-can show another record, put it in an `Each` keyed by the record's id, as
+`defaultValue` is read once, when the field is made, so make the field
+after its data has arrived. If the same field can show another record, put
+it in an `Each` keyed by the record's id, as
 [the tutorial](/guide/tutorial#_4-open-one-glaze) does.
 
 ### A link or a button does nothing

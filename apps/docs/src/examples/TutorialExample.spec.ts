@@ -20,10 +20,23 @@ import { NewGlaze } from './tutorial/NewGlaze';
 
 const FOLDER = join(import.meta.dirname, 'tutorial');
 
+/** A store that answers its first read when the test says so. */
+class SlowStorage extends MemoryStorage {
+  answer!: () => void;
+  private readonly ready = new Promise<void>(resolve => (this.answer = resolve));
+
+  override async read(key: string) {
+    await this.ready;
+    return super.read(key);
+  }
+}
+
 /** The app, with the shell's half of routing: a url, and somewhere to go back to. */
-async function open(): Promise<{ ui: Rendered; visit: (url: string) => Promise<void>; url: () => string }> {
+async function open(
+  storage = new MemoryStorage()
+): Promise<{ ui: Rendered; visit: (url: string) => Promise<void>; url: () => string }> {
   const ui = renderTest(createComponent(App, {}), {
-    channels: createChannelRegistry([glazeBook(new MemoryStorage())]).registry,
+    channels: createChannelRegistry([glazeBook(storage)]).registry,
     routes: { routes: [GlazeList, GlazePage, NewGlaze], notFound: GlazeList }
   });
   const router = ui.runtime.services.get(RouterService);
@@ -94,6 +107,39 @@ describe('the tutorial', () => {
     await visit('/glazes/celadon');
     await visit('/glazes/iron-red');
     expect(noteOn(ui)).toBe('Too thick. It ran onto the shelf.');
+  });
+
+  it('starts a note from what was saved, however long the store takes to answer', async () => {
+    const storage = new SlowStorage();
+    await storage.write(
+      'glazes',
+      JSON.stringify([{ id: 'celadon', name: 'Celadon', temperature: 1250, result: 'Drop', note: 'Crawled.' }])
+    );
+    const { ui, visit } = await open(storage);
+    await visit('/glazes/celadon');
+    expect(ui.queryByRole('textbox', { name: 'Notes' })).toBeNull();
+    expect(ui.queryByText('There is no glaze here.')).toBeNull();
+
+    storage.answer();
+    await ui.findByRole('textbox', { name: 'Notes' });
+    expect(noteOn(ui)).toBe('Crawled.');
+  });
+
+  it('keeps what was saved when a glaze is added before the store has answered', async () => {
+    const storage = new SlowStorage();
+    await storage.write(
+      'glazes',
+      JSON.stringify([{ id: 'ash', name: 'Ash', temperature: 1280, result: 'Keep', note: '' }])
+    );
+    const { ui, visit } = await open(storage);
+    await visit('/new');
+    ui.fireEvent.focus(ui.getByRole('textbox', { name: 'Name' }));
+    ui.fireEvent.type('Tenmoku');
+    await press(ui, 'button', 'Add glaze');
+
+    storage.answer();
+    await ui.findByRole('link', { name: 'Tenmoku' });
+    expect(glazesOn(ui)).toEqual(['Tenmoku', 'Ash']);
   });
 
   it('says so when a url names no glaze', async () => {

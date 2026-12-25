@@ -16,17 +16,21 @@ export function glazeBook(storage: StorageAdapter) {
   const opening = internalState(true);
   void book.hydrated.then(() => (opening.value = false));
 
+  const edit = async (change: (list: readonly Glaze[]) => readonly Glaze[]) => {
+    await book.hydrated;
+    book.set(change(book.current));
+  };
+
   return serve(Glazes, {
     view: {
-      list: book.value,
+      list: computed(() => (opening.value ? [] : book.value.value)),
       opening,
       problem: computed(() => book.error.value ?? book.saveError.value)
     },
     commands: {
-      add: glaze => book.set([glaze, ...book.current]),
-      change: (id, changes) =>
-        book.set(book.current.map(glaze => (glaze.id === id ? { ...glaze, ...changes } : glaze))),
-      remove: id => book.set(book.current.filter(glaze => glaze.id !== id))
+      add: glaze => edit(list => [glaze, ...list]),
+      change: (id, changes) => edit(list => list.map(glaze => (glaze.id === id ? { ...glaze, ...changes } : glaze))),
+      remove: id => edit(list => list.filter(glaze => glaze.id !== id))
     }
   });
 }
