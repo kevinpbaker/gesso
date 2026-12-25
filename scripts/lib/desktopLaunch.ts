@@ -428,7 +428,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     writeFileSync(mainPath, `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}`);
     const processPath = join(app, 'src', 'main', 'index.ts');
     const processSource = readFileSync(processPath, 'utf8');
-    const made = /new BrowserWindow\(\{[\s\S]*?\n    \}\);\n/.exec(processSource);
+    const made = /new BrowserWindow\(\{[\s\S]*?\n    \}\);\r?\n/.exec(processSource);
     if (made === null) {
       throw new Error(`${processPath} no longer makes its window where this check looks for it.`);
     }
