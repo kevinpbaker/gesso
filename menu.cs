@@ -58,9 +58,10 @@ public static class T {
       var high = (IntPtr)((m.ToInt64() & 0xffff) | 0xffff0000L);
       Console.WriteLine("  with FFFF on top: IsMenu " + IsMenu(high) + ", count " + GetMenuItemCount(high));
       var a = new int[10]; a[0] = 40; a[1] = unchecked((int)0x80000010);
-      Console.WriteLine("  cleared by low half: " + SetMenuInfo(low, a) + " error " + Marshal.GetLastWin32Error() + ", style now " + Style(m).ToString("X"));
-      var watch = Stopwatch.StartNew(); int n = 0; for (int i = 1; i < 0xffff; i++) if (IsMenu((IntPtr)i)) n++;
-      Console.WriteLine("  scan of low halves: " + n + " menus in " + watch.ElapsedMilliseconds + " ms");
+      Console.WriteLine("  cleared with FFFF on top: " + SetMenuInfo(high, a) + " error " + Marshal.GetLastWin32Error() + ", style now " + Style(m).ToString("X"));
+      var watch = Stopwatch.StartNew(); int n = 0; for (int i = 1; i < 0xffff; i++) if (IsMenu((IntPtr)(i | 0xffff0000L))) n++;
+      Console.WriteLine("  scan with FFFF on top: " + n + " menus in " + watch.ElapsedMilliseconds + " ms");
+      Console.WriteLine("  chose item 2 again: " + Choose(m, 2, ret));
       watch = Stopwatch.StartNew(); n = 0; string where = ""; for (long u = 0; u < 256; u++) for (long i = 1; i < 0xffff; i++) if (IsMenu((IntPtr)(i | (u << 16)))) { n++; if (n < 8) where += " " + (i | (u << 16)).ToString("X"); }
       Console.WriteLine("  scan with 256 tops: " + n + " menus in " + watch.ElapsedMilliseconds + " ms:" + where);
     }
