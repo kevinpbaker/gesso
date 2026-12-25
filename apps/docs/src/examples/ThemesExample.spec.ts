@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { createPaintState, resolvePaintState, UiEnvironmentKeys, type UiNode } from 'gesso-core';
+import { createPaintState, darkTheme, lightTheme, resolvePaintState, UiEnvironmentKeys, type UiNode } from 'gesso-core';
 import { createComponent } from 'gesso-framework';
+import { jsx } from 'gesso-framework/jsx-runtime';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
 
@@ -59,5 +60,31 @@ describe('the docs themes example', () => {
 
     expect(themeOf(title)).toBe(STUDIO_THEME);
     expect(paint(title.parent!).backgroundColor).toEqual(STUDIO_THEME.colors.surface);
+  });
+});
+
+/**
+ * What the page says about providing only `theme`: the nearest
+ * `textStyle` gives unnamed text its colour, and the theme's `text`
+ * does where there is none.
+ */
+describe('text that names no colour', () => {
+  const inkUnder = (outer: object, inner: object) => {
+    const Panel = () =>
+      jsx('box', { ...outer, children: jsx('box', { ...inner, children: jsx('text', { text: 'Kiln 2' }) }) });
+    const ui = renderTest(createComponent(Panel, {}), { width: 200, height: 80 });
+    return paint(ui.getByText('Kiln 2')).textColor;
+  };
+
+  it("takes the theme's own where no style is provided", () => {
+    expect(inkUnder({}, { theme: darkTheme })).toEqual(darkTheme.colors.text);
+    expect(inkUnder({ theme: lightTheme }, { theme: darkTheme })).toEqual(darkTheme.colors.text);
+  });
+
+  it('keeps the colour of a style further up, until the same node provides one', () => {
+    const app = { theme: lightTheme, textStyle: 'body' };
+
+    expect(inkUnder(app, { theme: darkTheme })).toEqual(lightTheme.colors.text);
+    expect(inkUnder(app, { theme: darkTheme, textStyle: 'body' })).toEqual(darkTheme.colors.text);
   });
 });
