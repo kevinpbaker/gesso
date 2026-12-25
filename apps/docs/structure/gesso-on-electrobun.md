@@ -117,23 +117,37 @@ Electrobun's window is WebKitGTK on Linux, WKWebView on macOS and WebView2 (Chro
 
 The Linux column is a person's machine, and every row of it that `pnpm check:desktop` checks has since passed on CI too: an Ubuntu 26.04 runner with WebKitGTK 2.52.6, in a window on Xvfb with no GPU. The macOS and Windows columns are `pnpm check:desktop` on CI runners, whose presses are pointer events dispatched from inside the page (see below), plus, for the resize on macOS, apps in daily use. The check also compares the two windows' pictures, and reports the answer without judging it. In the runs of 25 December 2026 they were identical on macOS and, in all but one run, on Linux, which is the shared state shown. On Windows they differed every time, and nobody has looked into why. The Linux runner's webview reported `prefers-color-scheme: light` and no `navigator.gpu`.
 
+### Frame rate
+
+**A window draws at its display's own rate.** WebKit holds a page near 60 frames a second on any display, on macOS and on Linux, so `createDesktopApp` turns that off in every window as its page loads. It needs `ffi`, the `bun:ffi` module, which the scaffold passes; there is nothing else to turn on. WebView2 follows the display by itself.
+
+`measureFrameRate` counts what a window reaches, from its main thread:
+
+```ts
+import { measureFrameRate } from 'gesso-electrobun/view';
+
+measureFrameRate().then(rate => console.log(`${rate} frames a second`));
+```
+
+- **NVIDIA's own driver on Linux still gives 60.** WebKitGTK asks the driver when the display refreshes, that one does not answer, and WebKit counts to 60 by itself. Nothing in Gesso changes that yet.
+- **A frame has to fit.** At 165 Hz there are 6 ms between refreshes, and a screen whose frames typically take more than three quarters of that is drawn on every second one. [Frames and phases](/tooling/frames-and-phases) shows where the time goes.
+- **What has been measured.** 120 a second on a Mac, in Mockz. On Linux the setting is checked in a window on every change, on a virtual display that refreshes 60 times a second, so no rate above 60 has been seen there yet.
+
 ### What macOS adds
 
-WKWebView needs two calls from the main process, each given `bun:ffi` once the page has loaded:
+WKWebView needs a call from the main process, given `bun:ffi` once the page has loaded:
 
 ```ts
 import * as ffi from 'bun:ffi';
-import { drawAtDisplayRate, keepRunningWhenCovered } from 'gesso-electrobun/desktop';
+import { keepRunningWhenCovered } from 'gesso-electrobun/desktop';
 
 window.webview.on('dom-ready', () => {
-  const covered = keepRunningWhenCovered(window.webview.ptr, ffi);
-  const rate = drawAtDisplayRate(window.webview.ptr, ffi);
-  for (const why of [covered, rate]) if (why !== null) console.warn(why);
+  const why = keepRunningWhenCovered(window.webview.ptr, ffi);
+  if (why !== null) console.warn(why);
 });
 ```
 
 - **`keepRunningWhenCovered`.** WebKit treats a window that another app fully covers as hidden and stops its page about four minutes in, so an AI agent working the app gets no answer. This turns occlusion detection off for the web view. A minimized window, or an app hidden with ⌘H, still stops.
-- **`drawAtDisplayRate`.** On a 120 Hz display, WebKit holds a page near 60 frames a second, so scrolling and dragging move at half the display's rate. This turns that preference off for the web view.
 - **The title bar** keeps the system's appearance unless told; [the platform in a desktop window](/structure/desktop-platform#the-appearance) shows how `createDesktopApp` draws it in the page's.
 
 A Mac app also needs an **Edit** menu for ⌘C and ⌘V to reach a text field: [menus](/structure/desktop-platform#menus).
@@ -165,7 +179,7 @@ It has not been run on a Windows computer yet.
 
 `pnpm check:scaffold:electrobun` scaffolds the template into a temporary directory, runs `hutch install` and `hutch run typecheck`, builds the development bundle and reads it, and builds the distributable. It asserts what the template has to keep: the worker written where Vite can see it, the SDK alias, the two JSX lines, the Hutch pin and the npm selection. It needs Hutch (from `HUTCH`, the path, or the bootstrap's cache) and downloads nothing itself. It cannot open a window; nothing headless can.
 
-`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark`, to the opposite of the current appearance, repainting both. It saves a file through the system's save dialog, kills the process a window's page runs in and checks that the window draws the same picture again at the same route. Then it moves a window, kills the app, and checks that the next launch opens the window where it was, at its route, with the same count and picture. Last, it presses a global shortcut and chooses from a tray menu, both from outside the app, closes the only window, opens one again from the tray, and quits from it, leaving nothing to restore. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize a window by hand. CI runs it on macOS (Apple silicon and Intel), Windows and Ubuntu runners, the last in a window on Xvfb with `WEBKIT_DISABLE_DMABUF_RENDERER=1`, because a machine with no GPU has no GBM device for WebKitGTK's DMA-BUF renderer. The WKWebView and WebView2 columns above come from it, and it checks the Linux column on every change.
+`pnpm check:desktop` goes on to the window, on a machine with a desktop session. It writes a small probe into the scaffold's page, opens it with `hutch electrobun dev`, and checks what the page reports: a module worker, the canvas painted by the render worker, a command sent over MCP repainting the window, a press on **Count** reaching the main process, a press on **New window** opening a second window that paints, and `setDark`, to the opposite of the current appearance, repainting both. It checks that WebKit's limit on the frame rate is off, and prints the rate the window draws at. It saves a file through the system's save dialog, kills the process a window's page runs in and checks that the window draws the same picture again at the same route. Then it moves a window, kills the app, and checks that the next launch opens the window where it was, at its route, with the same count and picture. Last, it presses a global shortcut and chooses from a tray menu, both from outside the app, closes the only window, opens one again from the tray, and quits from it, leaving nothing to restore. It prints the webview's `prefers-color-scheme` and whether it has `navigator.gpu` without judging either, and does not resize a window by hand. CI runs it on macOS (Apple silicon and Intel), Windows and Ubuntu runners, the last in a window on Xvfb with `WEBKIT_DISABLE_DMABUF_RENDERER=1`, because a machine with no GPU has no GBM device for WebKitGTK's DMA-BUF renderer. The WKWebView and WebView2 columns above come from it, and it checks the Linux column on every change.
 
 ## Next
 

@@ -42,6 +42,7 @@ import { channel, type ChannelToken, type ColorSchemePreference, type ServedChan
 import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 
 import { showAppearance } from './appearance';
+import { followDisplayRate } from './frameRate';
 import type { BunFfi } from './awake';
 import type { GessoFrame } from './frames';
 import type { DesktopNative } from './native';
@@ -55,7 +56,7 @@ export { keepRunningWhenCovered, type BunFfi } from './awake';
 export { askForAttention } from './attention';
 export { showAppearance } from './appearance';
 export { readSystemColorScheme, systemColorScheme, type SystemColorSchemeOptions } from './systemAppearance';
-export { drawAtDisplayRate } from './frameRate';
+export { drawAtDisplayRate, followDisplayRate } from './frameRate';
 export { keepWebView2Running, webview2Arguments } from './webview2';
 export {
   aroundStandardMenu,
@@ -245,8 +246,14 @@ export interface DesktopAppOptions {
    */
   colorScheme?: Observable<'light' | 'dark'>;
   /**
-   * The `bun:ffi` module, for drawing each window's title bar in the
-   * appearance its page is asked for, on macOS.
+   * The `bun:ffi` module, for what Electrobun has no option for: letting
+   * each window draw at its display's own rate, on macOS and Linux, and
+   * drawing its title bar in the appearance its page is asked for, on
+   * macOS.
+   *
+   * WebKit holds a page near 60 frames a second on any display. Given
+   * this, every window is let go of that as its page first speaks
+   * (`followDisplayRate`), and there is nothing to turn on.
    *
    * The page draws itself in the appearance its shell is asked for
    * (`createApp({ colorScheme })`, `ShellService.preferColorScheme`), and
@@ -385,6 +392,8 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
    * another goes on with its list, so the two together stop trying.
    */
   let carried: number[] | null = null;
+  /** Whether it has been said that windows could not be let follow their display. */
+  let rateWarned = false;
   /** Deep links that arrived with no window able to take them. */
   const heldLinks: string[] = [];
   const frontEntry = (): Entry | undefined => {
@@ -516,6 +525,14 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
           console.warn(`A window's title bar keeps the system's appearance: ${why}`);
         }
       };
+      const drawAtFullRate = (): void => {
+        if (options.ffi === undefined) return;
+        followDisplayRate(options.ffi).catch((error: unknown) => {
+          if (rateWarned) return;
+          rateWarned = true;
+          console.warn(`Windows may draw at 60 frames a second on a faster display. ${String(error)}`);
+        });
+      };
       const host = serveChannelsToWindow(
         typeof options.channels === 'function' ? options.channels(handle) : options.channels,
         {
@@ -572,6 +589,8 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
       transport = options.open(frame => {
         if (!greeted) {
           greeted = true;
+          // Its web view exists by now, which it did not when the window was made.
+          drawAtFullRate();
           if (latest !== undefined) {
             host.setColorScheme(latest);
           }

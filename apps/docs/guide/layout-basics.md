@@ -121,4 +121,5 @@ formatExplanation(runtime.explain(node));
 ## Next
 
 [Inputs and outputs](/guide/inputs-and-outputs) starts the Essentials:
-how a component takes values from its parent and sends events back.
+how a component takes values from its parent and sends events back. Or
+[build a whole app](/guide/tutorial) with what you know now.

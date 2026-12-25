@@ -25,7 +25,9 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Cells and bindings', link: '/guide/cells-and-bindings' },
         { text: 'Lists and conditionals', link: '/guide/lists-and-conditionals' },
         { text: 'Layout basics', link: '/guide/layout-basics' },
-        { text: 'Gesso for React developers', link: '/guide/from-react' }
+        { text: 'Build a whole app', link: '/guide/tutorial' },
+        { text: 'Gesso for React developers', link: '/guide/from-react' },
+        { text: 'Troubleshooting', link: '/guide/troubleshooting' }
       ]
     },
     {
