@@ -121,6 +121,7 @@ because `App.tsx` binds its theme to what the shell reports.
 | `src/shared/Counter.ts`         | The channel both processes import. The whole of what they share.        |
 | `src/shared/rpc.ts`             | The one message a window and the main process exchange.                 |
 | `src/main/index.ts`             | The main process: the state, the windows, and what a link outside does. |
+| `src/main/agent.ts`             | The server AI agents connect to, in development.                        |
 | `src/view/main.ts`              | A window's main thread: build the bridge, mount, and nothing else.      |
 | `src/view/render.worker.ts`     | The render worker: the root component and the channels it attaches.     |
 | `src/render/App.tsx`            | The screen.                                                             |
@@ -189,12 +190,19 @@ Without them every build still works, unsigned.
 
 ## AI agents
 
-The main process serves the counter to AI agents over MCP as it starts,
-and prints the line to connect Claude Code:
+In a development build (`hutch run dev`), the main process serves the
+counter to AI agents over MCP as it starts, and prints the line to
+connect Claude Code:
 
 ```sh
-claude mcp add --transport http {{name}} http://127.0.0.1:7310/mcp
+claude mcp add --transport http {{name}} http://127.0.0.1:7310/mcp --header "Authorization: Bearer <token>"
 ```
+
+The token is made once for each install and kept in the application's
+data folder, so any other program on the machine that finds the port is
+refused. A build made with `hutch run build` serves no agents at all.
+`src/main/agent.ts` says how to offer it there, as something the person
+turns on.
 
 An agent can then read the count and send `increment` and `setDark` the
 way a window does, and every window follows. Mark a command `@confirm`
