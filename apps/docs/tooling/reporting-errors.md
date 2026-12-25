@@ -59,8 +59,9 @@ one object with `message`, `stack` and `source`.
   reporter above marks both `urgent`.
 - **A `frame` that repeats every frame** is a bug the person can see,
   so alert on its rate, not on one report.
-- **A `build` report** means a part of the screen is missing or out of
-  date, and nothing the person sees says so.
+- **A `build` report** means a part of the screen is missing or
+  [out of date](#when-a-value-stops-updating), and nothing the person
+  sees says so.
 - **A `listener` or a `channel` report** is a bug like any other: one
   handler did not run, or data stopped arriving.
 
@@ -100,16 +101,17 @@ error service has to as well, or it stops at the `dist` file.
   error of the session and covers the app. A person using a shipped app
   needs whatever your product says when something goes wrong.
 
-## What only reaches the console
+## When a value stops updating
 
-Two failures take neither route, in development or in production: a
-binding whose stream errors, and a modifier that throws in `attach`,
-`update` or `detach`. The graph catches each one, logs it and unbinds.
-In the worker configuration that log is the render worker's console,
-which nothing outside the worker reads.
-[Errors and the overlay](/structure/errors-and-the-overlay) says why,
-and is the page to read when a value on screen has stopped updating
-with nothing reported.
+A binding whose stream errors ends there. The node keeps the last value
+it had, so the screen shows a number that is no longer true. The failure
+reaches `onError` as `build`, and so does a modifier that throws in
+`attach`, `update` or `detach`. The message names the part and the node:
+`The till is offline. (binding: text on text root:0:0:0)`.
+
+[Errors and the overlay](/structure/errors-and-the-overlay#in-a-part-of-the-tree)
+shows how to have the screen say so as well. Before 0.13, these two
+failures reached only the render worker's console.
 
 ## Next
 
