@@ -1,0 +1,13 @@
+name: windows menu test
+on: { push: { branches: ['tmp/windows-menu-test'] } }
+permissions: { contents: read }
+jobs:
+  menu:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /out:menu.exe menu.cs
+          .\menu.exe
