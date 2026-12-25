@@ -89,6 +89,8 @@ interface PageState {
   agent: string;
   presses: { press: string; result: string }[];
   saved: { outcome: string; path: string | null; error: string | null } | null;
+  /** Frames a second, once counted. */
+  rate: number | null;
 }
 
 /** A window's place, as Electrobun's `getFrame` says it. */
@@ -118,11 +120,14 @@ function probeSource(port: number): string {
   return `// @ts-nocheck
 // Written by scripts/check-scaffold.ts --launch into a scaffold it will
 // delete. It is not part of the template.
+import { measureFrameRate } from 'gesso-electrobun/view';
 const REPORT = 'http://127.0.0.1:${port}';
 const id = Math.random().toString(36).slice(2, 10);
 const errors = [];
 const presses = [];
 let saved = null;
+let rate = null;
+measureFrameRate().then(counted => (rate = counted));
 let worker = 'not constructed';
 
 // Imported before main.ts runs, so the render worker is constructed
@@ -243,7 +248,8 @@ async function report() {
     scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     agent: navigator.userAgent,
     presses,
-    saved
+    saved,
+    rate
   };
   // Also to the console, which a development build prints from the main
   // process, so a page that cannot reach the check still says why.
@@ -281,7 +287,9 @@ setTimeout(report, 0);
  * the check whether to close, and closes itself when told to, past the
  * adapter. `requestClose` is what a title bar's button does; `close`
  * stands in where the SDK has none. Window 1 says where it is, and goes
- * where it is told.
+ * where it is told. It also says how many web views follow their
+ * display, asking on every tick, so a mistake in reaching them has every
+ * chance to show.
  */
 function windowProbeSource(port: number): string {
   return `
@@ -293,7 +301,8 @@ function windowProbeSource(port: number): string {
         // nothing here holds on to fails this check every time. The save
         // dialog on Windows had some, and crashed one run in three.
         globalThis.Bun?.gc?.(true);
-        const frame = { run, ...window.getFrame() };
+        const following = await followDisplayRate(ffi).catch(String);
+        const frame = { run, following, ...window.getFrame() };
         const answer = await fetch('http://127.0.0.1:${port}/frame', { method: 'POST', body: JSON.stringify(frame) }).then(reply => reply.json(), () => null);
         if (answer === null || JSON.stringify(answer) === put) return;
         put = JSON.stringify(answer);
@@ -322,7 +331,7 @@ class Pages {
   /** Whether window 2 is to close itself; see `windowProbeSource`. */
   closeSecond = false;
   /** Where window 1 last said it is, and where it is to go. */
-  frame: (Frame & { run: number }) | undefined;
+  frame: (Frame & { run: number; following: number | string }) | undefined;
   /** The launch that has been stopped, whose window may still have something to say. */
   stopped: number | undefined;
   putFirst: Frame | null = null;
@@ -373,7 +382,7 @@ function startServer(pages: Pages): Promise<Server> {
           });
           response.end('[]');
         } else if (request.url === '/frame') {
-          const frame = JSON.parse(body) as Frame & { run: number };
+          const frame = JSON.parse(body) as Frame & { run: number; following: number | string };
           if (frame.run !== pages.stopped) pages.frame = frame;
           response.end(JSON.stringify(pages.putFirst));
         } else if (request.url === '/close') {
@@ -535,7 +544,13 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       throw new Error(`${processPath} no longer makes its window where this check looks for it.`);
     }
     const after = made.index + made[0].length;
-    writeFileSync(processPath, processSource.slice(0, after) + windowProbeSource(port) + processSource.slice(after));
+    writeFileSync(
+      processPath,
+      "import { followDisplayRate } from 'gesso-electrobun/desktop';\n" +
+        processSource.slice(0, after) +
+        windowProbeSource(port) +
+        processSource.slice(after)
+    );
     execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
 
     const echo = (chunk: Buffer): void => {
@@ -622,6 +637,24 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     }
     findings.push('the render worker owns the canvas and paints it');
     console.log(`  window 1 painted ${painted.picture!.width}×${painted.picture!.height}, drawn by the worker`);
+
+    // The scaffold asks for nothing: `createDesktopApp` lets go of WebKit's limit by itself. The rate is reported and
+    // not judged, since a runner's display is a virtual one at 60.
+    const webKit = process.platform !== 'win32';
+    await race(
+      waitFor(
+        'the window to follow its display',
+        async () => (pages.window(1)!.rate !== null && pages.frame?.following === (webKit ? 1 : 0) ? true : undefined),
+        20_000
+      )
+    ).catch(() => {
+      throw new Error(`Asked how many web views follow their display, window 1 said ${pages.frame?.following}.`);
+    });
+    if (output.includes('Windows may draw at 60')) {
+      throw new Error('The scaffold said its windows may not follow their display; the line is above.');
+    }
+    if (webKit) findings.push("WebKit's 60-a-second limit is off");
+    console.log(`  window 1 draws ${pages.window(1)!.rate} frames a second`);
 
     const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output);
     if (line === null) {
