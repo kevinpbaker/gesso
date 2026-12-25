@@ -80,6 +80,7 @@ The shape is the same. These are the differences:
 | `useContext`, or a store                           | [A service](/guide/state-and-services), or a channel when the data lives in another worker         |
 | A theme provider                                   | [The `theme` prop](/appearance/themes-and-the-environment), which everything below inherits        |
 | A router library                                   | [`route` and `RouterOutlet`](/structure/routing)                                                   |
+| `React.lazy` for a screen                          | [`load`](/structure/screens-on-demand) on its route                                                |
 | `createPortal`                                     | [`Dialog`](/components/dialog), [`Popover`](/components/popover) and the other overlays            |
 | `<div>` and CSS                                    | `<row>`, `<column>` and `<box>` with [layout props](/guide/layout-basics)                          |
 | A component library                                | [`gesso-components`](/components/)                                                                 |

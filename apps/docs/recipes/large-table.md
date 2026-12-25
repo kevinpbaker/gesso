@@ -10,7 +10,7 @@ This recipe builds the request log of Juniper Ceramics' payments API: 100,000 re
 
 Press a header to sort by it: ascending, then descending, then back to the order the requests arrived in. Click a row, or tab into the table and use the arrows, Page Up, Page Down, Home and End. The line under the table names the chosen request, and still names it after a sort.
 
-The recipe uses [DataTable](/components/data-table), so read that page first for the props. It assumes that the data is in memory as an array. A set too large to hold is a query on your server, and `rows` is the page of it that you have.
+The recipe uses [DataTable](/components/data-table), so read that page first for the props. It assumes that the data is in memory as an array. For a set too large to hold, [a grid over rows on a server](/recipes/server-rows) loads the rows as they are scrolled to.
 
 ## The data
 
@@ -60,4 +60,4 @@ A sort is the one step that costs in proportion to the data. It compares all 100
 
 ## Next
 
-[A virtualized feed](/recipes/virtualized-feed) is the next recipe: a list of entries of different heights, which grows at both ends. [DataTable](/components/data-table) has every prop and the full keyboard map, and [Tree](/components/tree) applies the same window to data that nests.
+[A grid over rows on a server](/recipes/server-rows) is the next recipe: the same window over rows that are not in memory, sorted and filtered where they are kept. [DataTable](/components/data-table) has every prop and the full keyboard map, and [Tree](/components/tree) applies the same window to data that nests.

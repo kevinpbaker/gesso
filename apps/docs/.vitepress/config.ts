@@ -119,6 +119,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       collapsed: true,
       items: [
         { text: 'Routing', link: '/structure/routing' },
+        { text: 'Screens on demand', link: '/structure/screens-on-demand' },
         { text: 'Channels and the barrier', link: '/structure/channels-and-the-barrier' },
         { text: 'Channels from another process', link: '/structure/channels-from-another-process' },
         { text: 'Embedding in a page', link: '/structure/embedding' },
@@ -299,6 +300,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Signing in', link: '/recipes/signing-in' },
         { text: 'Staying signed in', link: '/recipes/staying-signed-in' },
         { text: 'A table over 100,000 rows', link: '/recipes/large-table' },
+        { text: 'A grid over rows on a server', link: '/recipes/server-rows' },
         { text: 'A virtualized feed', link: '/recipes/virtualized-feed' }
       ]
     }
