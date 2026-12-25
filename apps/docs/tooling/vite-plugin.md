@@ -60,12 +60,12 @@ until you wire them too.
 
 The shell is the module that calls `createApp` from `gesso-framework`.
 Beside it, the plugin asks the bundler's resolver for the first of
-these names that exists:
+these names that exists, each as `.ts` and then as `.tsx`:
 
-| Entry              | Names tried, in order                                                                          |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| Render worker      | `RenderWorker.ts`, `RenderWorker.tsx`, `render.worker.ts`, `app.render.worker.ts`, `worker.ts` |
-| Application worker | `AppWorker.ts`, `AppWorker.tsx`, `app.worker.ts`, `app.logic.worker.ts`                        |
+| Entry              | Names tried, in order                                          |
+| ------------------ | -------------------------------------------------------------- |
+| Render worker      | `RenderWorker`, `render.worker`, `app.render.worker`, `worker` |
+| Application worker | `AppWorker`, `app.worker`, `app.logic.worker`                  |
 
 An app with no application worker gets no `appLogicWorker`, which is
 what the scaffold makes. When a file with one of these names appears or
