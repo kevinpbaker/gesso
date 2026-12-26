@@ -103,6 +103,8 @@ async function performInBrowser(window: Win, request: NativeRequest): Promise<Na
       return readClipboard(window, request.kind);
     case 'notify':
       return notify(window, request.notification);
+    case 'print':
+      return (await import('./printPages')).printPages(window, request);
     case 'setMenu':
       return nativeUnsupported('A browser has no application menu bar. Draw NativeService.menu in the app.');
     case 'contextMenu':
