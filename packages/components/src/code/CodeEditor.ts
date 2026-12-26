@@ -1261,7 +1261,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       textDirection: 'ltr',
       focusable: true,
       cursor: 'text',
-      ...(flush ? {} : { backgroundColor: 'controlBackground', borderRadius: 6 }),
+      ...(flush ? {} : { backgroundColor: 'controlBackground', borderRadius: 0 }),
       role: 'textbox',
       label: orWord(inputs.label, say('gesso.codeEditor.label')),
       description: combined([readOnly, say('gesso.codeEditor.keys')], ([locked, keys]) => (locked ? '' : keys)),
