@@ -4718,7 +4718,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * pixels that change unannounced), which draws it here as before. One in
    * a surface's content is sent in its units, for the page's camera.
    */
-  private liftToPage(
+  protected liftToPage(
     node: UiNode,
     rec: LayoutRecord,
     lift: MotionLift,
@@ -6173,7 +6173,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * frame may not redraw before it, so the area is noted to be drawn
    * again whole on the next frame, as a video's is.
    */
-  private paintBackdrop(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
+  protected paintBackdrop(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void {
     const source =
       this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 || this.tileMode
         ? canvasDrawnInto(ctx)
@@ -6439,7 +6439,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * it asks the same cache for it. That is the whole of the parity
    * story for a painted node.
    */
-  private paintPicture(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, context: RenderContext): void {
+  protected paintPicture(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, context: RenderContext): void {
     // `draw` rather than `pictureFor`: a picture that changed this frame
     // is replayed onto this context instead of rasterised into a bitmap
     // used once. See `PaintPictureCache.draw`.
@@ -6470,7 +6470,7 @@ export class Canvas2DRenderer implements UiRenderer {
    * different number of pixels every frame, and a copy made for the
    * untransformed size would be resampled again on the way down.
    */
-  private scaledFor(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): ImageBitmap {
+  protected scaledFor(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): ImageBitmap {
     const transform = ctx.getTransform?.();
     const scaleX = transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b);
     const scaleY = transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d);
