@@ -89,6 +89,10 @@ params argument, so `go(Today, { number: '1' })` does not compile.
 A match's `query` is a record of strings. `formatUrl(path, query)`
 writes one back and leaves commas readable: `?status=Paid,Packed`.
 
+An address is whatever somebody typed or a mailer added to, so the
+router never throws at one. A `%` that starts no escape stays as it was
+written: `?utm=50%off` gives `utm` the value `50%off`.
+
 ## Links, and opening a screen somewhere new
 
 A [Link](/components/link) with `to` navigates to one of the app's own
