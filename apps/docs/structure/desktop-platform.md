@@ -292,12 +292,17 @@ It answers `failed`, with why, for a file that is no longer there or when no fil
 
 In the main process it is `showInFolder(path, { Utils })`, which resolves with null or with why not. Use it on Linux in place of Electrobun's `Utils.showItemInFolder`, which passes the path through a shell and only opens the folder.
 
+### Files dragged out of the window
+
+A [`dragOut`](/interaction/drag-and-drop#out-of-the-application) with files needs nothing more than the `native` above. The main process puts the files on disk, and on macOS and Windows runs the system's own drag through `ffi`, so any number of files go at once. `capabilities.dragFiles` is false without `ffi` there.
+
 ## Limits
 
 - **A window opened at a route has not been opened natively.** The frame, the default `openWindow({ route })` and the fragment are specced; that `views://` keeps the fragment in a real webview is reasoned, not run.
 - **`print` is the webview's own**, not Electrobun's, and macOS has none; see [Printing and PDF files](/rendering/printing#printing-on-a-desktop).
 - **Of the native services, only `saveFile`, `showInFolder` and the badge have run in a webview.** `pnpm check:desktop` saves a file through the real dialog on macOS, Windows and Linux (through the portal; `zenity` was tried by hand and `kdialog` was not) and shows it in Finder and File Explorer, where it looks for the folder and not for which file is chosen. On Linux a script stands in for the file manager and for the panel that would show the badge. The rest are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
 - **The tray and global shortcuts have run in CI and nobody has used them.** `pnpm check:desktop` presses a shortcut and chooses from the tray's menu from outside the application on macOS, Windows and Linux. On Linux a script stands in for the panel, so no real one has shown the icon, and there the shortcut was pressed on X11.
+- **Files dragged out of a window have run in CI and nobody has used them.** `pnpm check:desktop` drags two with the real pointer into a folder open in Finder and in File Explorer, and reads them there. On Linux a script stands in for the file manager and is handed one.
 - **The drawn title bar has run in CI and nobody has used it.** `pnpm check:desktop` drags a window by it on macOS, Windows and Linux, presses a button in it, and on Windows maximizes and restores the window from it. Linux there has no window manager, so its Maximize has run nowhere.
 - **On Windows only the scaffold has run, on a CI runner**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.
 
