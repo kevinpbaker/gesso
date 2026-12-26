@@ -132,6 +132,7 @@ is told the list has fifty thousand rows, not eleven.
 | A long sequence, selectable, keyed  | [`LazyList`](/components/lazy-list)                      |
 | Rows with fields that line up       | [`DataTable`](/components/data-table)                    |
 | Rows that are not all in memory     | A [`source`](/recipes/server-rows) for either grid       |
+| Rows under headings that open       | A `source` with a [`group`](/recipes/grouped-rows)       |
 | Nested data                         | [`Tree`](/components/tree)                               |
 | Fewer rows than fill two screens    | A plain [`<scrollview>`](/layout/overflow-and-scrolling) |
 

@@ -4,7 +4,7 @@ description: "The names an application imports from Gesso, grouped by what they 
 
 # API index
 
-Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 185 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
+Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 187 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
 
 ## Starting an app
 
@@ -36,6 +36,8 @@ A component runs once. These are the pieces that let it change afterwards.
 | [`pagesOf`](/recipes/server-rows) | function | `gesso-framework` | Answers a `RowQuery` from an array: one page, filtered and sorted. |
 | [`RowQuery`](/recipes/server-rows) | interface | `gesso-framework` | One range of rows asked for: where it starts, how many, the sort and the filter. |
 | [`RowPage`](/recipes/server-rows) | interface | `gesso-framework` | The answer to a `RowQuery`: the rows, and how many there are in all. |
+| [`RowGroup`](/recipes/grouped-rows) | interface | `gesso-framework` | One group of the rows in a `RowPage`: the value they share, and how many there are. |
+| [`RowHeading`](/recipes/grouped-rows) | interface | `gesso-framework` | The heading of a group as a grid has it: what it is grouped by, its value, its count and whether it is open. |
 | [`resource`](/recipes/loading-and-saving) | function | `gesso-framework` | A keyed request with a status, a value, an error and a retry. A stale answer cannot win. |
 | [`mutate`](/recipes/loading-and-saving) | function | `gesso-framework` | An optimistic change to a cell, with a rollback that does not clobber a newer one. |
 | [`debounced`](/recipes/loading-and-saving) | function | `gesso-framework` | A cell that follows its source once it has stopped moving. |

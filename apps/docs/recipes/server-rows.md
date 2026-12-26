@@ -18,12 +18,13 @@ The screen asks for one range at a time, as a `RowQuery`, and gets back a `RowPa
 
 <<< @/src/examples/RecipeServerRowsExample.tsx#contract
 
-| `RowQuery` | Holds                                                           |
-| ---------- | --------------------------------------------------------------- |
-| `start`    | The first row wanted, counted after the filter and the sort     |
-| `limit`    | How many rows are wanted                                        |
-| `sort`     | `{ column, direction }`, or `null` for the data's own order     |
-| `filter`   | Whatever you filter by: a text here, or a record of the choices |
+| `RowQuery` | Holds                                                            |
+| ---------- | ---------------------------------------------------------------- |
+| `start`    | The first row wanted, counted after the filter and the sort      |
+| `limit`    | How many rows are wanted                                         |
+| `sort`     | `{ column, direction }`, or `null` for the data's own order      |
+| `filter`   | Whatever you filter by: a text here, or a record of the choices  |
+| `group`    | What the rows are [grouped by](/recipes/grouped-rows), or absent |
 
 A `RowPage` is `{ rows, total }`. The total counts every row that passes the filter, which is how the grid knows how far it scrolls.
 
@@ -86,4 +87,4 @@ The sort runs on the thread that calls `pagesOf`. For a very long array, keep it
 
 ## Next
 
-[A virtualized feed](/recipes/virtualized-feed) is a list of entries of different heights that grows at both ends. [DataGrid](/components/data-grid) has every prop and key of the grid.
+[Rows in groups](/recipes/grouped-rows) puts the rows under headings that open and close. [A virtualized feed](/recipes/virtualized-feed) is a list of entries of different heights that grows at both ends. [DataGrid](/components/data-grid) has every prop and key of the grid.

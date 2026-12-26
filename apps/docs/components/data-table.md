@@ -100,6 +100,19 @@ row, `onSelect` gives its new index, or `-1` when it is not among the rows
 loaded. [A grid over rows on a server](/recipes/server-rows) has the whole
 of `rowSource`.
 
+### Rows in groups {#groups}
+
+A source with a `group` puts its rows under headings that open and
+close. A heading is a row of the table, with one cell across its columns
+that shows the group's value, or what `groupLabel` makes of it, and how
+many rows it has. It is chosen like a row, so `onSelect` can give the
+index of one: `orders.groupAt(index)` is then the heading, and
+`orders.row(index)` is `undefined`. When a group closes over the chosen
+row, its heading is chosen.
+
+For rows in memory, make the source with `pagesOf`.
+[Rows in groups](/recipes/grouped-rows) shows both.
+
 ## Props
 
 | Prop                 | Type                                    | Default   | What it does                                                                                        |
@@ -107,6 +120,7 @@ of `rowSource`.
 | `columns`            | `readonly DataColumn<T>[]`              | required  | The columns, and the table's track list. Read once, when the table is built.                        |
 | `rows`               | `readonly T[]`                          | none      | The data, in its natural order. Sorting orders a view of it and leaves the array alone.             |
 | `source`             | `RowSource<T, F>`                       | none      | Rows loaded as they come into view, in place of `rows`. Read once.                                  |
+| `groupLabel`         | `(heading: RowHeading) => string`       | none      | What the heading of a group says, for a `source` with a `group`. Its value when left out.           |
 | `sort`               | `DataTableSort \| null`                 | none      | The sort, when the application owns it. Supplying it makes the sort controlled.                     |
 | `defaultSort`        | `DataTableSort \| null`                 | none      | The sort to start with, for a table that owns its own. Supplying both throws.                       |
 | `onSortChange`       | `(sort: DataTableSort \| null) => void` | none      | Called with the sort a header press asks for, including `null` for the third press.                 |
@@ -146,15 +160,16 @@ sort is `null`.
 The table is one tab stop, and every sortable header is another. The
 keys move the chosen row, and scroll it into view below the header.
 
-| Key          | What it does                           |
-| ------------ | -------------------------------------- |
-| Down         | The next row                           |
-| Up           | The previous row                       |
-| Page Down    | Ten rows down                          |
-| Page Up      | Ten rows up                            |
-| Home         | The first row                          |
-| End          | The last row                           |
-| Enter, Space | Calls `onActivate` with the chosen row |
+| Key          | What it does                                                                    |
+| ------------ | ------------------------------------------------------------------------------- |
+| Down         | The next row                                                                    |
+| Up           | The previous row                                                                |
+| Page Down    | Ten rows down                                                                   |
+| Page Up      | Ten rows up                                                                     |
+| Home         | The first row                                                                   |
+| End          | The last row                                                                    |
+| Enter, Space | Calls `onActivate` with the chosen row. On a heading, opens or closes its group |
+| Right, Left  | On a heading, opens or closes its group, mirrored under right to left           |
 
 A page is ten rows, because the height of rows the table has not mounted
 is not known. Every key stops at the ends rather than wrapping. On a
@@ -163,16 +178,17 @@ does not use, Tab among them, go on to the application.
 
 ## What a screen reader hears
 
-| What        | Value                                                                                        |
-| ----------- | -------------------------------------------------------------------------------------------- |
-| Role        | `grid`, on the node that takes focus and scrolls                                             |
-| Name        | `label`                                                                                      |
-| Header row  | `role="row"`, named `Column headers`                                                         |
-| Header cell | `role="columnheader"`, named by the column's `header`                                        |
-| Sorted by   | a `description` of `sorted ascending` or `sorted descending`, on that header alone           |
-| Row         | `role="row"`, with `posInSet` its place in the sorted order and `setSize` the number of rows |
-| Chosen row  | the `selected` state, on that row                                                            |
-| Cell        | `role="cell"`                                                                                |
+| What        | Value                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| Role        | `grid`, on the node that takes focus and scrolls                                                               |
+| Name        | `label`                                                                                                        |
+| Header row  | `role="row"`, named `Column headers`                                                                           |
+| Header cell | `role="columnheader"`, named by the column's `header`                                                          |
+| Sorted by   | a `description` of `sorted ascending` or `sorted descending`, on that header alone                             |
+| Row         | `role="row"`, with `posInSet` its place in the sorted order and `setSize` the number of rows                   |
+| Chosen row  | the `selected` state, on that row                                                                              |
+| Group       | a row with one `gridcell`, named by its label and its number of rows, with the `expanded` or `collapsed` state |
+| Cell        | `role="cell"`                                                                                                  |
 
 `posInSet` and `setSize` count the whole data set, so a mounted row says
 it is row 4,213 of 100,000, not its place among the dozen mounted rows.

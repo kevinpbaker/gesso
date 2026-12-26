@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EditingState } from 'gesso-core';
 
 import { clampUiScale, UiScaleBoundary } from './uiScale';
 import type { RuntimeToShellMessage, ShellToRuntimeMessage } from './RenderWorkerProtocol';
@@ -124,6 +125,15 @@ describe('UiScaleBoundary', () => {
       }
     });
     expect(caret).toMatchObject({ state: { caret: { x: 20, y: 10, width: 2, height: 32 } } });
+    // A spellchecked field's look: where it is in the page's pixels, its own lengths as they are, drawn at the scale.
+    const look = { x: 4, y: 8, scale: 1.5, width: 90, height: 40, lineHeight: 20, font: '400 14px sans-serif' };
+    const box = { x: 1, y: 2, width: 30, height: 40 };
+    const looked = boundary.outbound({
+      type: 'editing',
+      state: { caret: box, look: { ...look, clip: box, cuts: [box] } } as unknown as EditingState
+    });
+    const twice = { x: 2, y: 4, width: 60, height: 80 };
+    expect(looked).toMatchObject({ state: { look: { ...look, x: 8, y: 16, scale: 3, clip: twice, cuts: [twice] } } });
     expect(
       boundary.outbound({
         type: 'semantics',

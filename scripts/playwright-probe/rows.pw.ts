@@ -131,15 +131,16 @@ function blank(ink: readonly number[]): number {
  * Looks until there is a row of text everywhere one belongs: nowhere is
  * as much as a row blank. The page's mirror has the rows a moment before
  * a busy worker has drawn them, so this waits for the drawing itself. A
- * row that is never drawn still fails.
+ * row that is never drawn still fails. Among headings only the first of the
+ * two columns has text on every line.
  */
-async function lookForRows(page: Page, name: string): Promise<Looked> {
+async function lookForRows(page: Page, name: string, columns = 2): Promise<Looked> {
   let looked: Looked | undefined;
   await expect
     .poll(
       async () => {
         looked = await look(page, name);
-        return Math.max(...looked.ink.map(blank));
+        return Math.max(...looked.ink.slice(0, columns).map(blank));
       },
       { message: `${name}: pixels without text` }
     )
@@ -203,10 +204,10 @@ const difference = (page: Page, one: Buffer, other: Buffer): Promise<string> =>
   );
 
 /** Expects what is drawn to be what the same rows look like drawn from nothing, on a canvas made anew. */
-async function expectFresh(page: Page, name: string): Promise<void> {
-  const { picture } = await lookForRows(page, name);
+async function expectFresh(page: Page, name: string, columns = 2): Promise<void> {
+  const { picture } = await lookForRows(page, name, columns);
   await app(page).evaluate(element => (element.style.width = '441px'));
-  await lookForRows(page, `${name}, a pixel wider`);
+  await lookForRows(page, `${name}, a pixel wider`, columns);
   await app(page).evaluate(element => (element.style.width = '440px'));
   await expect
     .poll(async () => difference(page, picture, (await look(page, `${name}, drawn again`)).picture), {
@@ -382,4 +383,81 @@ test('shows bars where a load failed, and rows once it is tried again', async ({
   expect(pieces).toContain(500_000);
   expect(consecutive(pieces)).toBe(true);
   await lookForRows(page, 'tried again');
+});
+
+const heading = (page: Page, name: string) =>
+  page.getByRole('gridcell', { name: new RegExp(`^${name}, 250,?000 rows$`) });
+
+test('groups a million rows, and opens and closes the groups', async ({ page }) => {
+  test.slow();
+  await page.getByRole('button', { name: 'Group' }).click();
+  await expect(status(page)).toHaveText(/^1000004 rows/);
+  await settled(page);
+  expect((await rowsOf(page)).slice(0, 3).map(([first]) => first)).toEqual(['Mug, 250,000 rows', '1', '5']);
+  await expect(heading(page, 'Mug')).toHaveAttribute('aria-expanded', 'true');
+  await lookForRows(page, 'a heading and its rows', 1);
+
+  // To where one group ends and the next begins, half a million rows down.
+  await page.getByRole('button', { name: 'Go to 500,000' }).click();
+  await expect(heading(page, 'Plate')).toHaveCount(1);
+  await grid(page).hover();
+  await page.mouse.wheel(0, 140);
+  await expect(page.getByRole('gridcell', { name: '15', exact: true })).toHaveCount(1);
+  await settled(page);
+  const firsts = async (): Promise<string[]> => (await rowsOf(page)).map(([first]) => first!);
+  let rows = await firsts();
+  let at = rows.indexOf('Plate, 250,000 rows');
+  expect(rows.slice(at - 2, at + 4)).toEqual(['999994', '999998', 'Plate, 250,000 rows', '3', '7', '11']);
+  await expectFresh(page, 'between two groups', 1);
+
+  // The heading stays under the pointer, and the next one comes up to it.
+  const before = (await heading(page, 'Plate').boundingBox())!;
+  await heading(page, 'Plate').click();
+  await expect(status(page)).toHaveText(/^750004 rows/);
+  await expect(heading(page, 'Plate')).toHaveAttribute('aria-expanded', 'false');
+  await settled(page);
+  rows = await firsts();
+  at = rows.indexOf('Plate, 250,000 rows');
+  expect(rows.slice(at - 1, at + 4)).toEqual(['999998', 'Plate, 250,000 rows', 'Planter, 250,000 rows', '4', '8']);
+  expect((await heading(page, 'Plate').boundingBox())!.y).toBeCloseTo(before.y, 0);
+  await expectFresh(page, 'a group closed', 1);
+
+  await heading(page, 'Plate').click();
+  await expect(status(page)).toHaveText(/^1000004 rows/);
+  await settled(page);
+  expect((await firsts()).slice(at, at + 3)).toEqual(['Plate, 250,000 rows', '3', '7']);
+  await expectFresh(page, 'a group opened again', 1);
+});
+
+test('goes over groups from the keyboard, and edits a row under a closed one', async ({ page }) => {
+  await page.getByRole('button', { name: 'Group' }).click();
+  await expect(status(page)).toHaveText(/^1000004 rows/);
+  await settled(page);
+  await heading(page, 'Mug').click();
+  await expect(status(page)).toHaveText(/^750004 rows/);
+  // Opened and closed again by the arrows, then on to the Bowls.
+  await page.keyboard.press('ArrowRight');
+  await expect(status(page)).toHaveText(/^1000004 rows/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(status(page)).toHaveText(/^750004 rows/);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await page.keyboard.type('42');
+  await page.keyboard.press('Enter');
+  const bowl = async (): Promise<string[] | undefined> => (await rowsOf(page)).find(([piece]) => piece === '2');
+  await expect.poll(bowl).toEqual(['2', 'Bowl', '42']);
+  await settled(page);
+
+  // All of them closed is four rows, and what was typed is there when they open.
+  for (const name of ['Bowl', 'Plate', 'Planter']) {
+    await heading(page, name).click();
+    await expect(heading(page, name)).toHaveAttribute('aria-expanded', 'false');
+  }
+  await expect(status(page)).toHaveText(/^4 rows/);
+  await look(page, 'every group closed');
+  await heading(page, 'Bowl').click();
+  await expect.poll(bowl).toEqual(['2', 'Bowl', '42']);
+  await settled(page);
+  await lookForRows(page, 'one group open', 1);
 });

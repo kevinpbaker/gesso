@@ -16,6 +16,7 @@ import {
   themeTokenCell,
   type ComponentContext,
   type Inputs,
+  type RowHeading,
   type RowSort,
   type RowSource,
   type RowsReplaced
@@ -58,6 +59,7 @@ import {
   isFormulaError,
   type FormulaEvaluator
 } from './formula';
+import { groupHeading, headingWords, type HeadingText } from './groupHeading';
 import { CONTROL_EDGE, CONTROL_FOCUS_RING, layoutOf, modifiersOf, type ControlLayoutProps } from './internals';
 import { controlTokens } from './tokens';
 import { wordNow, wordsFor } from './messages';
@@ -89,8 +91,10 @@ import { wordNow, wordsFor } from './messages';
  * `revision`.
  *
  * Data that is not in memory comes through `source` instead: a
- * `rowSource`, which loads the rows as they come into view, and sorts
- * and filters them where they are kept.
+ * `rowSource`, which loads the rows as they come into view, and sorts,
+ * filters and groups them where they are kept. A group's heading is a row
+ * of the grid with one cell across all of it, which opens and closes the
+ * rows below.
  */
 export interface DataGridColumn {
   /** Identity: what `getValue`, `onCellChange` and an active cell name. */
@@ -165,6 +169,12 @@ export interface DataGridProps extends ControlLayoutProps {
    * the row holds under the column's `key`. Read once.
    */
   source?: RowSource<any, any>;
+  /**
+   * The text of a group's heading, for a `source` whose rows are in
+   * groups. The group's value when left out, through the `format` of the
+   * column it is grouped by. The number of rows is drawn after it.
+   */
+  groupLabel?: (heading: RowHeading) => string;
   /** How many rows there are. Bound, so the data may grow and shrink. Required without a `source`. */
   rowCount?: number;
   /**
@@ -353,6 +363,18 @@ interface GutterCell {
   readonly fill: BehaviorSubject<string>;
 }
 
+/** One mounted heading of a group, kept by its slot like a row's cells. */
+interface HeadingCell {
+  /** The row the heading is at now; -1 while it shows none. */
+  row: number;
+  node: UiNode | null;
+  readonly element: UiElement;
+  readonly text: BehaviorSubject<HeadingText>;
+  readonly states: BehaviorSubject<readonly UiSemanticState[]>;
+  readonly outline: BehaviorSubject<number>;
+  readonly fill: BehaviorSubject<string>;
+}
+
 /** The padding either side of a cell's text, which a fitted column leaves room for. */
 const CELL_PADDING = 8;
 /** How far Alt+Shift and an arrow resizes a column. */
@@ -518,7 +540,9 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     };
   };
 
-  /** Whether a row's values are here, which without a source they always are. */
+  /** The heading a row is, or null for a row of values, which without a source every row is. */
+  const headingAt = (row: number): RowHeading | null => source?.groupAt(row) ?? null;
+  /** Whether a row's values are here, which without a source they always are. A heading has none. */
   const isLoaded = (row: number): boolean => source === undefined || source.row(row) !== undefined;
   const canEdit = (column: number): boolean => columns[column]?.editable === true && !readOnly.value && !disabled.value;
   const read = (row: number, column: number): string => {
@@ -576,12 +600,15 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    * looking at the others.
    */
   const mounted = new Map<number, SlotCell>();
+  /** The headings mounted now, by row, and each slot's own. */
+  const headings = new Map<number, HeadingCell>();
+  const headingSlots = new Map<number, HeadingCell>();
   const cellsChanged = new BehaviorSubject(0);
   // The active cell's node, so it can be the grid's `activeDescendant`
   // and a screen reader reads each cell as the keyboard reaches it
   // while focus stays on the grid.
   const activeNode = combineLatest([activeKey, cellsChanged]).pipe(
-    map(([key]) => mounted.get(key)?.node ?? null),
+    map(([key]) => (mounted.get(key) ?? headings.get(Math.floor(key / columnCount)))?.node ?? null),
     distinctUntilChanged()
   );
 
@@ -677,11 +704,60 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       refresh(cell);
     }
   };
+  const words = headingWords(ctx);
+  /** What a heading says: its group's label, how many rows it has and whether they are shown. */
+  const headingText = (heading: RowHeading): HeadingText => {
+    const column = indexOfColumn.get(heading.by);
+    const text =
+      inputs.groupLabel.value?.(heading) ??
+      (heading.value === null || heading.value === ''
+        ? ''
+        : column === undefined
+          ? String(heading.value)
+          : formatted(column, String(heading.value)));
+    return words(text, heading);
+  };
+  /** Pushes what a heading shows. The active cell's outline is around all of it, whichever column that is in. */
+  const paintHeading = (cell: HeadingCell): void => {
+    const heading = headingAt(cell.row);
+    if (heading === null) {
+      return;
+    }
+    const isActive = cell.row === Math.floor(activeNow / columnCount);
+    const inRange = cell.row >= rectNow.top && cell.row <= rectNow.bottom;
+    const text = headingText(heading);
+    if (cell.text.value.name !== text.name || cell.text.value.open !== text.open) {
+      cell.text.next(text);
+    }
+    set(cell.states, OPEN_STATES[(heading.open ? 1 : 0) | (isActive || inRange ? 2 : 0)]);
+    set(cell.outline, isActive ? 2 : 0);
+    set(cell.fill, rangeNow && inRange && !isActive ? 'selectionBackground' : 'surface');
+  };
+  /** Whether a mounted row was built as a heading and is not one now, or the other way about. */
+  const regrouped = (): boolean => {
+    for (const cell of mounted.values()) {
+      if (headingAt(cell.row) !== null) {
+        return true;
+      }
+    }
+    for (const row of headings.keys()) {
+      if (headingAt(row) === null) {
+        return true;
+      }
+    }
+    return false;
+  };
   const refreshAll = (): void => {
     evaluator?.invalidate();
+    if (source !== undefined && regrouped()) {
+      sheet?.invalidate();
+    }
     for (const cell of mounted.values()) {
       refresh(cell);
       paint(cell);
+    }
+    for (const cell of headings.values()) {
+      paintHeading(cell);
     }
   };
 
@@ -764,6 +840,9 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     for (const cell of gutters.values()) {
       paintGutter(cell);
     }
+    for (const cell of headings.values()) {
+      paintHeading(cell);
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -774,11 +853,24 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    * Another order or filter starts at its top, as opening the data did:
    * the row that was active is somewhere else now, or gone, and the
    * offset it was at means nothing. A reload stays where it was, unless
-   * the data has ended above it.
+   * the data has ended above it. When groups open or close the rows are
+   * the same ones in other places, so the active cell and the range go
+   * with them, a row that is hidden now to its heading.
    */
-  const onReplaced = (what: RowsReplaced): void => {
+  const onReplaced = (what: RowsReplaced, moved: (index: number) => number): void => {
     const { row, column } = indexOf(active.current());
-    if (what === 'order') {
+    if (what === 'groups') {
+      const place = (cell: DataGridCell): DataGridCell => ({ ...cell, row: Math.max(0, moved(cell.row)) });
+      const cell = place(active.current());
+      const { from, to } = selection.current();
+      if (!sameCell(cell, active.current())) {
+        active.change(cell);
+      }
+      const range = { from: place(from), to: place(to) };
+      if (!sameCell(range.from, selection.current().from) || !sameCell(range.to, selection.current().to)) {
+        selection.change(range);
+      }
+    } else if (what === 'order') {
       scrollY.next(0);
       moveTo(0, column);
     } else if (row >= rowCount.value) {
@@ -841,7 +933,8 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
         scrollY.next(Math.max(0, bottom - box.height));
       }
     }
-    if (column >= frozen) {
+    // Nor does a heading, which is across all of the grid.
+    if (column >= frozen && headingAt(row) === null) {
       // The sheet's column offsets are measured past the row headers,
       // and so is `lead`, which is everything that stays at the start.
       const sign = readsRtl() ? -1 : 1;
@@ -1068,7 +1161,7 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    */
   const withRows = (top: number, bottom: number, run: () => void): void => {
     let row = top;
-    while (row <= bottom && isLoaded(row)) {
+    while (row <= bottom && (isLoaded(row) || headingAt(row) !== null)) {
       row++;
     }
     if (source === undefined || row > bottom) {
@@ -1115,10 +1208,16 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    * another application, or two rows down in this one, since nothing
    * here moves a reference along with its cell) they would name other
    * cells and work out to something the person never saw.
+   *
+   * The headings of groups are left out, which a paste steps over too:
+   * what is copied is rows, each with a field for each column.
    */
   const rangeText = (rect: Rect): string => {
     const lines: string[] = [];
     for (let row = rect.top; row <= rect.bottom; row++) {
+      if (headingAt(row) !== null) {
+        continue;
+      }
       const fields: string[] = [];
       for (let column = rect.first; column <= rect.last; column++) {
         fields.push(tsvField(copyValue(row, column)));
@@ -1140,6 +1239,13 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       return false;
     }
     const rect = rectOf(selection.current());
+    const heading = rect.top === rect.bottom ? headingAt(rect.top) : null;
+    if (heading !== null) {
+      // On its own a heading is copied as what it says: an empty copy
+      // would lose whatever the person had copied before.
+      void shell.copyText(headingText(heading).text);
+      return true;
+    }
     withRows(rect.top, rect.bottom, () => {
       void shell.copyText(rangeText(rect));
       then?.(rect);
@@ -1154,26 +1260,42 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    *
    * Clipped at the grid's edges rather than growing it, since the rows
    * are the application's. A read-only cell under the block keeps its
-   * value and the rest are written around it. The range becomes the
-   * block that landed, so a person sees where it went.
+   * value and the rest are written around it. The heading of a group is
+   * stepped over, so each line lands on a row; nothing is pasted onto one.
+   * The range becomes the block that landed, so a person sees where it
+   * went.
    */
   const paste = (event: UiPasteEvent): void => {
     if (disabled.value || readOnly.value || editing.value !== null || rowCount.value <= 0 || columnCount === 0) {
       return;
     }
     const block = parseTsv(event.text);
-    if (block.length === 0) {
+    const { row: top, column: first } = indexOf(active.current());
+    if (block.length === 0 || headingAt(top) !== null) {
       return;
     }
     event.preventDefault();
-    const { row: top, column: first } = indexOf(active.current());
-    const bottom = Math.min(rowCount.value - 1, top + block.length - 1);
+    let bottom = top;
+    for (let left = block.length - 1; bottom < rowCount.value - 1;) {
+      if (headingAt(bottom + 1) === null && left-- === 0) {
+        break;
+      }
+      bottom++;
+    }
+    // Not to end on a heading, when there is no row after it.
+    while (headingAt(bottom) !== null) {
+      bottom--;
+    }
     const widest = block.reduce((most, values) => Math.max(most, values.length), 1);
     const last = Math.min(columnCount - 1, first + widest - 1);
     withRows(top, bottom, () => {
       let wrote = false;
+      let line = 0;
       for (let row = top; row <= bottom; row++) {
-        const values = block[row - top];
+        if (headingAt(row) !== null) {
+          continue;
+        }
+        const values = block[line++];
         const end = Math.min(columnCount - 1, first + values.length - 1);
         for (let column = first; column <= end; column++) {
           wrote = write(row, column, values[column - first]) || wrote;
@@ -1344,6 +1466,33 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
   };
 
   // ---------------------------------------------------------------------------
+  // Groups
+  // ---------------------------------------------------------------------------
+
+  /** Opens or closes the group whose heading is at a row; the other way from how it is, when not told. */
+  const fold = (row: number, open?: boolean): boolean => {
+    const heading = headingAt(row);
+    if (heading === null || disabled.value) {
+      return false;
+    }
+    source!.setOpen(heading.value, open ?? !heading.open);
+    return true;
+  };
+  /**
+   * The keys of a heading, as a tree's branch has them: Enter and Space
+   * turn it, and the arrows along the row open and close it, since there
+   * are no cells in it to move across. Tab leaves the grid, for the same
+   * reason.
+   */
+  const headingKeys = (row: number): GridKeymap => ({
+    Enter: () => fold(row),
+    ' ': () => fold(row),
+    [readsRtl() ? 'ArrowLeft' : 'ArrowRight']: () => fold(row, true),
+    [readsRtl() ? 'ArrowRight' : 'ArrowLeft']: () => fold(row, false),
+    Tab: () => false
+  });
+
+  // ---------------------------------------------------------------------------
   // Keys
   // ---------------------------------------------------------------------------
 
@@ -1485,7 +1634,9 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       const handler = chords[event.key.toLowerCase()];
       consumed = handler !== undefined && handler(event) !== false;
     } else {
-      const handler = gridKeys[event.key];
+      const { row } = indexOf(active.current());
+      const turns = headingAt(row) === null || event.modifiers.shift ? undefined : headingKeys(row)[event.key];
+      const handler = turns ?? gridKeys[event.key];
       if (handler !== undefined) {
         consumed = handler(event) !== false;
       } else if (isCharacter(event)) {
@@ -1566,6 +1717,22 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     }
     choose(cell.row, cell.column, event.modifiers.shift);
   };
+  /** A press on a heading goes to it in the column the active cell is in, so going on down stays in that column. */
+  const pressHeading = (cell: HeadingCell, event: UiPointerEvent): void => {
+    choose(cell.row, indexOf(active.current()).column, event.modifiers.shift);
+    pressed = true;
+    dragging = !disabled.value;
+  };
+  /** A click on a heading turns it, but for one that ends a drag or stretches the range. */
+  const clickHeading = (cell: HeadingCell, event: UiPointerEvent): void => {
+    if (!pressed) {
+      choose(cell.row, indexOf(active.current()).column, event.modifiers.shift);
+    }
+    pressed = false;
+    if (!event.modifiers.shift) {
+      fold(cell.row);
+    }
+  };
   /**
    * A drag across cells stretches the range to the cell under the
    * pointer.
@@ -1632,6 +1799,8 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       slots.clear();
       mounted.clear();
       gutters.clear();
+      headings.clear();
+      headingSlots.clear();
       headers.clear();
       sheet?.invalidate();
     }
@@ -1981,8 +2150,87 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
       gutters.set(id, cell);
     }
     cell.row = row;
-    set(cell.shown, rowLabel(row));
+    // A function names rows of data, and a heading is not one.
+    set(cell.shown, typeof rowHeaderInput === 'function' && headingAt(row) !== null ? '' : rowLabel(row));
     paintGutter(cell);
+    return cell;
+  };
+
+  /**
+   * How wide a heading is: as much of the grid as is in view, past the
+   * row headers. It is held at the start edge, so what it says stays in
+   * view however far the columns have scrolled.
+   */
+  const headingWidth = combineLatest([viewport, ...widthSubjects]).pipe(
+    map(([box, ...all]) =>
+      Math.max(0, Math.min((box as LayoutBox).width - gutter, offsetIn(all as number[], columnCount)))
+    ),
+    distinctUntilChanged()
+  );
+  /** A heading, built once for its slot and pointed at whatever group the slot shows. */
+  const headingCell = (id: number, row: number, under: 1 | 2): HeadingCell => {
+    let cell = headingSlots.get(id);
+    if (cell === undefined) {
+      const text = new BehaviorSubject(NO_HEADING);
+      const states = new BehaviorSubject<readonly UiSemanticState[]>(NONE);
+      const outline = new BehaviorSubject(0);
+      const fill = new BehaviorSubject('surface');
+      const made: HeadingCell = {
+        row: -1,
+        node: null,
+        text,
+        states,
+        outline,
+        fill,
+        element: Box(
+          {
+            key: 'heading',
+            ref: (node: UiNode | null) => {
+              made.node = node;
+              if (node === null) {
+                if (headings.get(made.row) === made) {
+                  headings.delete(made.row);
+                }
+                made.row = -1;
+              }
+              cellsChanged.next(cellsChanged.value + 1);
+            },
+            role: 'gridcell',
+            label: text.pipe(map(({ name }) => name)),
+            states,
+            columnIndex: columnBase,
+            width: headingWidth,
+            height: rowHeight,
+            flexShrink: 0,
+            paddingLeft: CELL_PADDING,
+            paddingRight: CELL_PADDING,
+            y: 'center',
+            cursor: disabled.pipe(map(off => (off ? ('default' as const) : ('pointer' as const)))),
+            backgroundColor: fill,
+            borderWidth: outline,
+            borderColor: 'controlAccent',
+            modifiers: [borders({ bottom: under, color: 'controlBorder' })],
+            onPointerDown: (event: UiPointerEvent) => pressHeading(made, event),
+            onClick: (event: UiPointerEvent) => clickHeading(made, event),
+            position: 'sticky',
+            ...(rtl ? { right: gutter } : { left: gutter }),
+            zIndex: 1
+          },
+          groupHeading(text, textColor)
+        )
+      };
+      cell = made;
+      headingSlots.set(id, cell);
+    }
+    if (cell.row !== row) {
+      if (headings.get(cell.row) === cell) {
+        headings.delete(cell.row);
+      }
+      cell.row = row;
+      headings.set(row, cell);
+      cellsChanged.next(cellsChanged.value + 1);
+    }
+    paintHeading(cell);
     return cell;
   };
 
@@ -2008,6 +2256,26 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
    */
   const renderRow = (row: number, first: number, last: number, slot?: number): UiElement => {
     const id = slot ?? -(row + 1);
+    // A frozen row has a slot of its own that holds no other row, so
+    // the last of them can be built with the heavier line under it.
+    const under = row === frozenRows - 1 && slot === undefined ? 2 : 1;
+    if (headingAt(row) !== null) {
+      // Its slot had a row of cells, or will have one again. They go with
+      // the reconcile, and until then none of them is where this is.
+      for (const cell of slots.get(id)?.values() ?? []) {
+        if (mounted.get(keyOf(cell.row, cell.column)) === cell) {
+          mounted.delete(keyOf(cell.row, cell.column));
+        }
+        cell.row = -1;
+      }
+      slots.delete(id);
+      return placed(row, gutter > 0 ? [gutterCell(id, row, under).element] : [], [headingCell(id, row, under).element]);
+    }
+    const heading = headingSlots.get(id);
+    if (heading !== undefined && headings.get(heading.row) === heading) {
+      headings.delete(heading.row);
+      heading.row = -1;
+    }
     let cells = slots.get(id);
     if (cells === undefined) {
       cells = new Map();
@@ -2022,9 +2290,6 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
         cells.delete(column);
       }
     }
-    // A frozen row has a slot of its own that holds no other row, so
-    // the last of them can be built with the heavier line under it.
-    const under = row === frozenRows - 1 && slot === undefined ? 2 : 1;
     let moved = false;
     const children = wanted.map(column => {
       let cell = cells.get(column);
@@ -2038,10 +2303,11 @@ export function DataGrid(inputs: Inputs<DataGridProps>, ctx: ComponentContext): 
     if (moved) {
       cellsChanged.next(cellsChanged.value + 1);
     }
-    // The sheet takes a gutter as the row's first child.
-    if (gutter > 0) {
-      children.unshift(gutterCell(id, row, under).element);
-    }
+    return placed(row, gutter > 0 ? [gutterCell(id, row, under).element] : [], children);
+  };
+  /** A row of the grid at its place, with its header, which the sheet takes as the first child, and what is in it. */
+  const placed = (row: number, header: UiElement[], content: UiElement[]): UiElement => {
+    const children = [...header, ...content];
     // Where the row sits in the whole grid, not among the dozens
     // mounted: row 4,213 of 100,000 says so. The header row is row 1.
     const place = { role: 'row' as const, rowIndex: row + 2 };
@@ -2280,6 +2546,15 @@ const STATES: readonly (readonly UiSemanticState[])[] = Array.from({ length: 8 }
 function statesOf(selected: boolean, locked: boolean, busy: boolean): readonly UiSemanticState[] {
   return STATES[(locked ? 1 : 0) | (selected ? 2 : 0) | (busy ? 4 : 0)];
 }
+
+/** What a heading can be, as shared arrays: open 1, selected 2. */
+const OPEN_STATES: readonly (readonly UiSemanticState[])[] = [
+  ['collapsed'],
+  ['expanded'],
+  ['collapsed', 'selected'],
+  ['expanded', 'selected']
+];
+const NO_HEADING: HeadingText = { text: '', count: '', name: '', open: true };
 
 /** A field of a loaded row as the text a cell stores: nothing for one the row does not have. */
 function fieldText(value: unknown): string {

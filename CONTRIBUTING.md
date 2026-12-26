@@ -113,6 +113,7 @@ because they are slow:
 | `pnpm parity:webgpu`                    | Canvas2D and WebGPU draw the same pixels                                                                      |
 | `pnpm fixtures:text:check`              | Text still breaks where Chrome breaks                                                                         |
 | `pnpm screenshots:docker`               | Every covered route and docs page still paints its committed baseline                                         |
+| `pnpm check:spelling`                   | The browser's spelling marks lie under the misspelled words a canvas drew, in Chromium, Firefox and WebKitGTK |
 | `pnpm check:playwright`                 | `withGesso` puts ordinary Playwright actions on the canvas, in Playwright's Chromium, Firefox and WebKit      |
 | `pnpm check:devtools`                   | A new application's devtools open in its page in the same three browsers, and its build has none of them      |
 | `pnpm check:browsers --browser firefox` | The playground works in Firefox (or `safari`); see below                                                      |

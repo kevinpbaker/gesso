@@ -2,7 +2,6 @@ import { isContextMenuKey, type UiSemanticsAction, type UiSemanticsRecord, type 
 import type { IslandMirrorLink, IslandMirrorTarget } from '../islands/IslandHost';
 import { answerCopy } from './EditingProxy';
 import type { MirrorScroller } from './MirrorScroller';
-import { isMirrorScroll } from './mirrorScroll';
 
 /**
  * How long after the Menu key or Shift+F10 a browser's `contextmenu` on
@@ -74,21 +73,13 @@ export interface EditingMirrorTarget {
   focus(): void;
 }
 
-/** Which ARIA attribute each semantic state becomes, and with what value. */
-const STATE_ATTRIBUTES: Record<string, [attribute: string, value: string]> = {
-  checked: ['aria-checked', 'true'],
-  mixed: ['aria-checked', 'mixed'],
-  expanded: ['aria-expanded', 'true'],
-  collapsed: ['aria-expanded', 'false'],
-  selected: ['aria-selected', 'true'],
-  pressed: ['aria-pressed', 'true'],
-  busy: ['aria-busy', 'true'],
-  invalid: ['aria-invalid', 'true'],
-  required: ['aria-required', 'true'],
-  readonly: ['aria-readonly', 'true'],
-  modal: ['aria-modal', 'true'],
-  multiselectable: ['aria-multiselectable', 'true'],
-  current: ['aria-current', 'true']
+/**
+ * The states that are the other answer of an ARIA attribute. The rest
+ * are one each, of the state's own name, and true.
+ */
+const OTHER_ANSWERS: Record<string, readonly [attribute: string, value: string]> = {
+  mixed: ['checked', 'mixed'],
+  collapsed: ['expanded', 'false']
 };
 
 /**
@@ -114,44 +105,26 @@ const CHECKABLE_ROLES: ReadonlySet<string> = new Set([
   'menuitemradio'
 ]);
 
-/**
- * The fields of a record that are written as they are, each with its
- * attribute: the field's own name, but for the two about columns.
- */
-const FIELD_ATTRIBUTES: readonly (readonly [field: keyof UiSemanticsRecord, attribute: string])[] = [
-  ...(
-    [
-      'description',
-      'live',
-      'valueNow',
-      'valueMin',
-      'valueMax',
-      'valueText',
-      'posInSet',
-      'setSize',
-      'level',
-      'rowIndex',
-      'rowCount',
-      'orientation',
-      'autocomplete'
-    ] as const
-  ).map(field => [field, `aria-${field.toLowerCase()}`] as const),
-  ['columnIndex', 'aria-colindex'],
-  ['columnCount', 'aria-colcount']
-];
-
-/** Every attribute a record can write, so clearing one is a fixed list. */
-const RECORD_ATTRIBUTES: readonly string[] = [
-  'role',
-  'aria-label',
-  'aria-disabled',
-  'aria-activedescendant',
-  'aria-controls',
-  'aria-owns',
-  'lang',
-  ...FIELD_ATTRIBUTES.map(([, attribute]) => attribute),
-  ...Object.values(STATE_ATTRIBUTES).map(([attribute]) => attribute)
-];
+/** The fields of a record that are written as they are, each with its attribute. */
+const FIELD_ATTRIBUTES = (
+  [
+    'description',
+    'live',
+    'valueNow',
+    'valueMin',
+    'valueMax',
+    'valueText',
+    'posInSet',
+    'setSize',
+    'level',
+    'rowIndex',
+    'rowCount',
+    'columnIndex',
+    'columnCount',
+    'orientation',
+    'autocomplete'
+  ] as const
+).map(field => [field, `aria-${field.replace('column', 'col').toLowerCase()}`] as const);
 
 let mirrors = 0;
 
@@ -438,19 +411,13 @@ export class SemanticsMirror implements IslandMirrorLink {
     }
   }
 
-  /** Runs with what an assistive technology's scrolls and steps need, loading it the first time. */
+  /** Runs with what an assistive technology's scrolls and steps need, once it has loaded. */
   private withReader(run: (reader: MirrorReader) => void): void {
     if (this.reader !== null) {
       run(this.reader);
       return;
     }
-    void import('./MirrorScroller').then(
-      reader => {
-        this.reader = reader;
-        run(reader);
-      },
-      (error: unknown) => console.warn('[gesso] Scrolling for a screen reader could not load:', error)
-    );
+    import('./MirrorScroller').then(reader => run((this.reader = reader)), console.warn);
   }
 
   /** Whether a DOM node is one of the mirror's, which hold focus for the app's nodes. */
@@ -558,9 +525,7 @@ export class SemanticsMirror implements IslandMirrorLink {
     if (islands !== null && islands.has(record.id)) {
       // Generic and empty: the real element is the control, and says
       // its own role and name.
-      for (const attribute of RECORD_ATTRIBUTES) {
-        element.removeAttribute(attribute);
-      }
+      clearRecord(element);
       setText(element, '');
       const owned = islands.elementId(record.id);
       if (owned !== undefined) {
@@ -576,9 +541,7 @@ export class SemanticsMirror implements IslandMirrorLink {
       element.style.userSelect = select;
       element.style.webkitUserSelect = select;
     }
-    for (const attribute of RECORD_ATTRIBUTES) {
-      element.removeAttribute(attribute);
-    }
+    clearRecord(element);
     const label = record.label;
     if (record.role !== undefined) {
       element.setAttribute('role', record.role);
@@ -610,10 +573,8 @@ export class SemanticsMirror implements IslandMirrorLink {
       element.setAttribute('aria-disabled', 'true');
     }
     for (const state of record.states ?? []) {
-      const attribute = STATE_ATTRIBUTES[state];
-      if (attribute !== undefined) {
-        element.setAttribute(attribute[0], attribute[1]);
-      }
+      const [attribute, value] = OTHER_ANSWERS[state] ?? [state, 'true'];
+      element.setAttribute(`aria-${attribute}`, value);
     }
     const saysChecked = (record.states ?? []).some(state => state === 'checked' || state === 'mixed');
     if (record.role !== undefined && CHECKABLE_ROLES.has(record.role) && !saysChecked) {
@@ -825,15 +786,19 @@ export class SemanticsMirror implements IslandMirrorLink {
     // was made by the browser, for an assistive technology acting on that
     // element: Chrome and Safari turn "increment" on a slider into an
     // arrow. Passed on as a key it went to whatever the app had focused.
-    const aimed = (event: KeyboardEvent): string | null =>
-      event.target === this.doc.activeElement ? null : this.idOf(event.target);
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const at = aimed(event);
+    const aimed = (event: KeyboardEvent): string | null => {
+      const at = event.target === this.doc.activeElement ? null : this.idOf(event.target);
       if (at !== null) {
         // Not on to the window either, where a shell that listens there
         // would take it for a key pressed.
         event.preventDefault();
         event.stopPropagation();
+      }
+      return at;
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const at = aimed(event);
+      if (at !== null) {
         const { key } = event;
         this.withReader(reader => {
           const entry = this.entries.get(at);
@@ -848,7 +813,6 @@ export class SemanticsMirror implements IslandMirrorLink {
     };
     const onKeyUp = (event: KeyboardEvent): void => {
       if (aimed(event) !== null) {
-        event.stopPropagation();
         return;
       }
       // The Menu key's menu comes on its release on Windows.
@@ -949,7 +913,8 @@ export class SemanticsMirror implements IslandMirrorLink {
    */
   private trackCanvas(): void {
     const sync = (event?: Event): void => {
-      if (event !== undefined && isMirrorScroll(event)) {
+      // One of these elements' own, which moves nothing anyone sees.
+      if (event !== undefined && this.owns(event.target as Node)) {
         return;
       }
       const rect = this.canvas.getBoundingClientRect();
@@ -972,6 +937,15 @@ export class SemanticsMirror implements IslandMirrorLink {
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => sync());
       this.resizeObserver.observe(this.canvas);
+    }
+  }
+}
+
+/** Takes off every attribute a record can write. */
+function clearRecord(element: HTMLElement): void {
+  for (const name of element.getAttributeNames()) {
+    if (/^(role|lang|aria-.*)$/.test(name)) {
+      element.removeAttribute(name);
     }
   }
 }

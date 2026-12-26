@@ -201,7 +201,7 @@ describe('rowSource, sorting and filtering', () => {
 
     await settle();
     expect(rows.row(0)?.id).toBe(999);
-    expect(replaced.mock.calls).toEqual([['order']]);
+    expect(replaced.mock.calls.map(([what]) => what)).toEqual(['order']);
   });
 
   it('takes the count of a filter, and drops the answer to an older one', async () => {
@@ -251,7 +251,7 @@ describe('rowSource, sorting and filtering', () => {
     await settle();
     expect(rows.rowCount.value).toBe(205);
     expect(rows.row(204)?.id).toBe(204);
-    expect(replaced.mock.calls).toEqual([['reload']]);
+    expect(replaced.mock.calls.map(([what]) => what)).toEqual(['reload']);
   });
 
   it('holds a reload back while an editor is open over the rows', async () => {
@@ -528,5 +528,240 @@ describe('pagesOf', () => {
       filter: ''
     });
     expectTypeOf(found.filterBy).parameter(0).toEqualTypeOf<string>();
+  });
+});
+
+describe('rowSource, rows in groups', () => {
+  /** What the grid has from one index to another: a heading as `+` or `-` and its value, a row as its id. */
+  const places = (rows: RowSource<Order, string>, first = 0, last = rows.rowCount.value - 1): unknown[] =>
+    Array.from({ length: last - first + 1 }, (_, at) => {
+      const heading = rows.groupAt(first + at);
+      return heading === null ? rows.row(first + at)?.id : `${heading.open ? '+' : '-'}${String(heading.value)}`;
+    });
+
+  it('asks for rows by group, and gives every heading a place of its own', async () => {
+    const { rows, asked, settle } = held(9, { group: 'city' });
+    expect(asked.map(({ query }) => query)).toEqual([{ start: 0, limit: 10, sort: null, filter: '', group: 'city' }]);
+    expect(rows.rowCount.value).toBe(0);
+    await settle();
+    expect(places(rows)).toEqual(['+Kyoto', 2, 5, 8, '+Lagos', 1, 4, 7, '+Regina', 0, 3, 6]);
+    expect(rows.rowCount.value).toBe(12);
+    expect(rows.total.value).toBe(9);
+    expect(rows.groupAt(4)).toEqual({ by: 'city', value: 'Lagos', count: 3, open: true });
+    expect(rows.row(4)).toBeUndefined();
+    expect([rows.groupAt(-1), rows.groupAt(12), rows.row(12)]).toEqual([null, null, undefined]);
+    expect(rows.indexOf(4)).toBe(6);
+  });
+
+  it('closes and opens a group without loading anything', async () => {
+    const { rows, asked, settle } = held(9, { group: 'city' });
+    rows.open().show(0, 11);
+    await settle();
+    rows.setOpen('Lagos', false);
+    expect(places(rows)).toEqual(['+Kyoto', 2, 5, 8, '-Lagos', '+Regina', 0, 3, 6]);
+    expect(rows.indexOf(4)).toBe(-1);
+    expect(rows.total.value).toBe(9);
+    rows.setAllOpen(false);
+    expect(places(rows)).toEqual(['-Kyoto', '-Lagos', '-Regina']);
+    rows.setOpen('Regina', true);
+    expect(places(rows)).toEqual(['-Kyoto', '-Lagos', '+Regina', 0, 3, 6]);
+    rows.setAllOpen(true);
+    expect(rows.rowCount.value).toBe(12);
+    expect(asked).toEqual([]);
+  });
+
+  it('loads what is in view of the open groups, and nothing of the closed ones', async () => {
+    // Three groups of 1,000 rows, on pages of ten.
+    const { rows, asked, settle } = held(3000, { group: 'city', groupsOpen: false });
+    const window = rows.open();
+    window.show(0, 9);
+    await settle();
+    expect(rows.rowCount.value).toBe(3);
+
+    // Its rows are 2,000 on in the data, and right under the heading in the grid.
+    rows.setOpen('Regina', true);
+    // And the page after it, a screenful ahead.
+    expect(starts(asked)).toEqual([2000, 2010]);
+    expect(rows.loading.value).toBe(true);
+    await settle();
+    expect(places(rows, 0, 5)).toEqual(['-Kyoto', '-Lagos', '+Regina', 0, 3, 6]);
+
+    // Across the end of one group and the start of the next.
+    rows.setAllOpen(true);
+    window.show(995, 1010);
+    expect(starts(asked)).toEqual(expect.arrayContaining([990, 1000]));
+    await settle();
+    expect(places(rows, 999, 1004)).toEqual([2996, 2999, '+Lagos', 1, 4, 7]);
+  });
+
+  it('keeps what is closed closed through a sort, a filter and a reload, and forgets it with another grouping', async () => {
+    const { rows, settle } = held(9, { group: 'city' });
+    await settle();
+    rows.setOpen('Lagos', false);
+    rows.sortBy({ column: 'id', direction: 'descending' });
+    await settle();
+    expect(places(rows)).toEqual(['+Kyoto', 8, 5, 2, '-Lagos', '+Regina', 6, 3, 0]);
+    rows.sortBy({ column: 'city', direction: 'descending' });
+    await settle();
+    expect(places(rows)).toEqual(['+Regina', 0, 3, 6, '-Lagos', '+Kyoto', 2, 5, 8]);
+    rows.reload();
+    await settle();
+    expect(places(rows)[4]).toBe('-Lagos');
+    rows.filterBy('o');
+    await settle();
+    expect(places(rows)).toEqual(['-Lagos', '+Kyoto', 2, 5, 8]);
+
+    rows.filterBy('');
+    rows.groupBy(null);
+    // The rows on screen stay as they are until the others have come.
+    expect(places(rows)).toEqual(['-Lagos', '+Kyoto', 2, 5, 8]);
+    await settle();
+    expect(rows.rowCount.value).toBe(9);
+    expect(rows.groupAt(0)).toBeNull();
+    rows.groupBy('city');
+    expect(rows.group.value).toBe('city');
+    await settle();
+    expect(places(rows)).toContain('+Lagos');
+  });
+
+  it('says where a row or a heading has gone', async () => {
+    const { rows, settle, become } = held(9, { group: 'city' });
+    const told: unknown[] = [];
+    rows
+      .open((what, moved) => told.push([what, [0, 2, 4, 6, 8, 10].map(moved)]))
+      // Kyoto 2 5 8, Lagos 1 4 7, Regina 0 3 6
+      .show(0, 11);
+    await settle();
+    expect(told).toEqual([]);
+
+    rows.setOpen('Lagos', false);
+    // A row of the closed group is at its heading.
+    expect(told.pop()).toEqual(['groups', [0, 2, 4, 4, 5, 7]]);
+    rows.setOpen('Lagos', true);
+    expect(told.pop()).toEqual(['groups', [0, 2, 4, 9, 11, -1]]);
+
+    // Another row at the front, and one city gone.
+    become([{ id: 99, city: 'Accra', total: 1 }, ...orders(9).filter(order => order.city !== 'Lagos')]);
+    rows.reload();
+    await settle();
+    expect(places(rows)).toEqual(['+Accra', 99, '+Kyoto', 2, 5, 8, '+Regina', 0, 3, 6]);
+    expect(told.pop()).toEqual(['reload', [2, 4, -1, -1, 6, 8]]);
+  });
+
+  it('changes and saves the row that was edited, wherever its group has put it since', async () => {
+    const { rows, settle } = held(9, { group: 'city' });
+    await settle();
+    let save!: () => void;
+    const saved = rows.edit(9, { total: 7 }, () => new Promise<void>(resolve => (save = resolve)));
+    rows.setOpen('Kyoto', false);
+    expect(rows.row(6)).toMatchObject({ id: 0, total: 7 });
+    save();
+    expect(await saved).toBe(true);
+    expect(rows.row(6)).toMatchObject({ id: 0, total: 7 });
+    rows.setOpen('Kyoto', true);
+    expect(rows.row(9)).toMatchObject({ id: 0, total: 7 });
+
+    rows.error.subscribe(() => {});
+    expect(await rows.edit(0, { total: 1 }, async () => {})).toBe(false);
+    expect(rows.error.value).toBe('Row 0 is not loaded, so it was not changed.');
+  });
+
+  it('waits with opening and closing while the rows are held', async () => {
+    const { rows, settle } = held(9, { group: 'city' });
+    const window = rows.open();
+    window.show(0, 11);
+    await settle();
+    window.hold(true);
+    rows.setOpen('Kyoto', false);
+    expect(rows.row(1)?.id).toBe(2);
+    expect(rows.groupAt(0)?.open).toBe(true);
+    window.hold(false);
+    expect(places(rows).slice(0, 2)).toEqual(['-Kyoto', '+Lagos']);
+  });
+
+  it('does not run something over a range whose rows have moved while it loaded', async () => {
+    const { rows, asked, settle } = held(3000, { group: 'city' });
+    rows.open().show(0, 5);
+    await settle();
+    const ran = vi.fn();
+    const over = rows.withRows(500, 505, ran);
+    expect(starts(asked)).toEqual([490, 500]);
+    rows.setOpen('Kyoto', false);
+    await settle();
+    expect(await over).toBeUndefined();
+    expect(ran).not.toHaveBeenCalled();
+    // Across a heading, and with nothing at all to load.
+    expect(await Promise.all([rows.withRows(0, 0, () => 'headings'), settle()])).toEqual(['headings', undefined]);
+  });
+
+  it('follows groups that changed under the rows on screen', async () => {
+    const { rows, settle, become } = held(30, { group: 'city' });
+    const told: string[] = [];
+    const window = rows.open(what => told.push(what));
+    window.show(0, 5);
+    await settle();
+    expect(rows.groupAt(11)?.value).toBe('Lagos');
+    become([{ id: 99, city: 'Kyoto', total: 1 }, ...orders(60)]);
+    window.show(20, 25);
+    await settle();
+    expect(told).toContain('groups');
+    expect(rows.groupAt(0)?.count).toBe(21);
+    expect(rows.groupAt(22)?.value).toBe('Lagos');
+  });
+
+  it('says what is wrong with an answer that does not place every row', async () => {
+    const rows: Order[] = orders(4);
+    const wrong = async (groups: unknown): Promise<string | null> => {
+      const source = rowSource<Order>({
+        load: () => ({ rows, total: 4, groups }) as RowPage<Order>,
+        by: order => order.id,
+        group: 'city'
+      });
+      return source.error.value;
+    };
+    // Followed, or each would go to onError.
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    expect(await wrong(undefined)).toMatch(/grouped by "city", and must answer \{ rows, total, groups \}/);
+    expect(await wrong([{ value: 'Kyoto', count: 3 }])).toMatch(/groups of 3 rows in all, and a total of 4/);
+    expect(await wrong([{ value: 'Kyoto', count: 2 }, { value: 'Kyoto', count: 2 }])).toMatch(/"Kyoto" twice/); // prettier-ignore
+    expect(await wrong([{ value: 'Kyoto' }])).toMatch(/must be \{ value, count \}/);
+    await landed();
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('pagesOf, in groups', () => {
+  const ask = { start: 0, limit: 100, sort: null, filter: undefined } as const;
+
+  it('groups by the value under the key, with an empty one last', () => {
+    const page = pagesOf(orders(12))({ ...ask, group: 'total', limit: 3 });
+    expect(page.total).toBe(12);
+    expect(page.rows).toHaveLength(3);
+    expect(page.groups!.at(-1)).toEqual({ value: null, count: 3 });
+    expect(page.groups!.slice(0, 2).map(({ value }) => value)).toEqual([3, 10]);
+    expect(pagesOf(orders(12))(ask)).not.toHaveProperty('groups');
+  });
+
+  it('groups by what it is told a row belongs to, and orders the groups as it is told to', () => {
+    const size: Record<string, (row: Order) => string> = {
+      size: row => (row.total === null ? 'none' : row.total > 50 ? 'large' : 'small')
+    };
+    const page = pagesOf(orders(12), { groupValue: size })({ ...ask, group: 'size' });
+    expect(page.groups!.map(({ value }) => value)).toEqual(['large', 'none', 'small']);
+    const by = { size: (a: Order, b: Order) => (a.total ?? 0) - (b.total ?? 0) };
+    const ordered = pagesOf(orders(12), { groupValue: size, compare: by });
+    expect(ordered({ ...ask, group: 'size' }).groups!.map(({ value }) => value)).toEqual(['none', 'small', 'large']);
+    expect(
+      ordered({ ...ask, group: 'size', sort: { column: 'size', direction: 'descending' } }).groups!.map(
+        ({ value }) => value
+      )
+    ).toEqual(['large', 'small', 'none']);
+  });
+
+  it('keeps the rows of a group together when compare finds two groups equal', () => {
+    const page = pagesOf(orders(9), { compare: { city: () => 0 } })({ ...ask, group: 'city' });
+    expect(page.rows.map(({ city }) => city)).toEqual([...CITIES].flatMap(city => [city, city, city]));
   });
 });

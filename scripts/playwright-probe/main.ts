@@ -13,8 +13,9 @@ import { createApp, createSyncApp } from '../../packages/framework/src/index.ts'
  * `/?shelf` is the one that is written here, and it runs without a
  * worker (`createSyncApp`), so that configuration is driven too. So does
  * `/?textlayout`, paragraphs to hold beside the browser's own.
- * `/?rows` is a grid over a million rows, in a worker of its own, and
- * `/?assistive` what a screen reader scrolls and steps.
+ * `/?rows` is a grid over a million rows, in a worker of its own,
+ * `/?assistive` what a screen reader scrolls and steps, and `/?spelling`
+ * the fields of `check-spelling-marks.ts`, each in another.
  */
 const query = new URLSearchParams(location.search);
 const example = query.get('example') ?? '';
@@ -39,10 +40,12 @@ if (query.has('frame')) {
           ? new Worker(new URL('./rows.worker.ts', import.meta.url), { type: 'module' })
           : query.has('assistive')
             ? new Worker(new URL('./assistive.worker.ts', import.meta.url), { type: 'module' })
-            : new Worker(new URL('../../apps/docs/src/exampleWorker.ts', import.meta.url), {
-                type: 'module',
-                name: workerName(example)
-              }),
+            : query.has('spelling')
+              ? new Worker(new URL('./spelling.worker.ts', import.meta.url), { type: 'module' })
+              : new Worker(new URL('../../apps/docs/src/exampleWorker.ts', import.meta.url), {
+                  type: 'module',
+                  name: workerName(example)
+                }),
       colorScheme: 'light',
       onError: (message, stack, source) => console.error(`[gesso ${source}] ${message}`, stack)
     })

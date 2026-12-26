@@ -304,6 +304,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Staying signed in', link: '/recipes/staying-signed-in' },
         { text: 'A table over 100,000 rows', link: '/recipes/large-table' },
         { text: 'A grid over rows on a server', link: '/recipes/server-rows' },
+        { text: 'Rows in groups', link: '/recipes/grouped-rows' },
         { text: 'A virtualized feed', link: '/recipes/virtualized-feed' }
       ]
     }

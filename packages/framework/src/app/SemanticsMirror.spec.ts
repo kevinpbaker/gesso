@@ -134,6 +134,10 @@ class FakeElement {
     return this.attributes.get(name) ?? null;
   }
 
+  getAttributeNames(): string[] {
+    return [...this.attributes.keys()];
+  }
+
   removeAttribute(name: string): void {
     this.attributes.delete(name);
   }

@@ -3,7 +3,15 @@ import { map } from 'rxjs/operators';
 
 import { percent } from 'gesso-core';
 import { Button, DataGrid, TextInput, type DataGridCell, type DataGridColumn } from 'gesso-components';
-import { computed, internalState, rowSource, type ComponentContext, type Inputs, type RowQuery } from 'gesso-framework';
+import {
+  computed,
+  internalState,
+  pagesOf,
+  rowSource,
+  type ComponentContext,
+  type Inputs,
+  type RowQuery
+} from 'gesso-framework';
 import type { WorkbenchFixture } from '../fixture';
 
 const NAMES = ['Ravi', 'Ana', 'Mikael', 'Yuki', 'Priya', 'Tomas', 'Noor', 'Elif', 'Sam', 'Ines', 'Kofi', 'Wei'];
@@ -348,6 +356,47 @@ function RemoteGrid(_inputs: Inputs<{}>, _ctx: ComponentContext) {
   );
 }
 
+interface GroupedPerson {
+  readonly id: number;
+  readonly name: string;
+  readonly score: string;
+  readonly band: string | null;
+}
+const GROUPED: readonly GroupedPerson[] = Array.from({ length: 600 }, (_, row) => ({
+  id: row + 1,
+  name: seed(row, 'name'),
+  score: seed(row, 'score'),
+  band: ['Bronze', 'Silver', 'Gold', null][(row * 7) % 4]!
+}));
+
+/** People in groups by a column the grid shows, over an array. */
+function GroupedGrid(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+  const people = rowSource<GroupedPerson>({ load: pagesOf(GROUPED), by: person => person.id, group: 'band' });
+  return (
+    <column gap={8} width={percent(100)} height={percent(100)}>
+      <row gap={6}>
+        <Button label="Open all" size="small" variant="outlined" onClick={() => people.setAllOpen(true)} />
+        <Button label="Close all" size="small" variant="outlined" onClick={() => people.setAllOpen(false)} />
+        <Button
+          label={computed(() => (people.group.value === null ? 'Group' : 'Ungroup'))}
+          size="small"
+          variant="outlined"
+          onClick={() => people.groupBy(people.group.value === null ? 'band' : null)}
+        />
+      </row>
+      <DataGrid
+        label="People by band"
+        columns={[...REMOTE_COLUMNS, { key: 'band', header: 'Band', width: 100 }]}
+        source={people}
+        rowHeader
+        onCellChange={(row, column, value) => void people.edit(row, { [column]: value }, async () => {})}
+        flexGrow={1}
+        minHeight={0}
+      />
+    </column>
+  );
+}
+
 export const dataGridFixture: WorkbenchFixture = {
   id: 'data-grid',
   name: 'DataGrid',
@@ -492,6 +541,14 @@ export const dataGridFixture: WorkbenchFixture = {
       height: 300,
       stretch: true,
       render: () => <LiveGrid rows={30} columns={COLUMNS} disabled />
+    },
+    {
+      name: 'Rows in groups',
+      try: 'Four headings, each with a chevron, a name in bold and a grey count: Bronze, Gold, Silver and "No value". Click one: it closes, the chevron turns to point right, and the heading does not move. With the keyboard: Down from the last row of a group lands on the next heading, outlined across the whole grid; Left closes it, Right opens it, Enter and Space turn it. Select from one group into the next with Shift+Down and copy: no heading is in the text. Edit a Name, close its group with Close all and open it again: the edit is there. Click the # header twice: each group is sorted on its own.',
+      width: 520,
+      height: 400,
+      stretch: true,
+      render: () => <GroupedGrid />
     },
     {
       name: 'A million rows from a slow server',

@@ -1,14 +1,8 @@
 import type { IslandContext, IslandFactory, IslandInstance, IslandRegistration } from './islandToken';
+import { clipPathFor } from './clipPath';
 import { intersect, subtractRects } from './islandGeometry';
 import { isMirrorScroll } from '../app/mirrorScroll';
-import type {
-  IslandMount,
-  IslandPlacement,
-  IslandRect,
-  IslandShellMessage,
-  IslandStandIn,
-  IslandUpdate
-} from './IslandProtocol';
+import type { IslandMount, IslandPlacement, IslandShellMessage, IslandStandIn, IslandUpdate } from './IslandProtocol';
 
 /**
  * Where the host sends what its elements do. `WorkerApp` posts to the
@@ -667,22 +661,4 @@ export class IslandHost implements IslandMirrorTarget {
       observer?.disconnect();
     };
   }
-}
-
-/**
- * A `clip-path` showing `pieces` (rectangles that do not overlap) of an
- * element whose top-left corner is at `box`'s. One sub-path per piece,
- * all wound the same way, so the nonzero rule fills their union.
- */
-export function clipPathFor(pieces: readonly IslandRect[], box: IslandRect): string {
-  const paths = pieces.map(piece => {
-    const x = round(piece.x - box.x);
-    const y = round(piece.y - box.y);
-    return `M${x} ${y}H${round(x + piece.width)}V${round(y + piece.height)}H${x}Z`;
-  });
-  return `path('${paths.join(' ')}')`;
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

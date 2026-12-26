@@ -661,6 +661,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "RecipeGroupedRowsExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 3,
+    "arrows": 1,
+    "wheel": 16
+  },
   "RecipeLoadingExample": "not mounted alone: ReferenceError: page is not defined",
   "RecipeServerRowsExample": "not mounted alone: Error: Channel 'docs-stockroom' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
   "RecipeSettingsExample": {

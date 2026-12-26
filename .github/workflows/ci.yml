@@ -568,6 +568,33 @@ jobs:
           sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi gir1.2-atspi-2.0 at-spi2-core xvfb dbus
           pnpm check:a11y:webkitgtk
 
+  spelling:
+    name: the browser's spelling marks lie under the canvas's words
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Playwright's Chromium and Firefox
+        run: pnpm exec playwright install --with-deps chromium firefox
+      # Playwright's WebKit cannot check spelling. WebKitGTK can, with a
+      # dictionary of the system's.
+      - name: WebKitGTK and its dictionary
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi python3-gi-cairo hunspell-en-us xvfb xauth dbus
+
+      # Types into real fields and finds the red marks in a picture of
+      # them, since no browser says where its marks are.
+      - name: Spelling marks
+        run: pnpm check:spelling
+
   playwright:
     name: ordinary Playwright clicks land on the canvas
     runs-on: ubuntu-latest
