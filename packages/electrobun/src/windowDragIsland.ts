@@ -1,5 +1,6 @@
 import { provideIsland, type IslandRegistration } from 'gesso-framework';
 
+import { hearLostPresses } from './lostPress';
 import { WindowDrag } from './windowDrag';
 
 /** The class Electrobun looks for under a press, and gives its style to for WebView2 to find. */
@@ -34,6 +35,7 @@ export const windowDragIsland: IslandRegistration = provideIsland(WindowDrag, {
     const observer = new MutationObserver(follow);
     observer.observe(element, { attributes: true, attributeFilter: ['style'] });
     follow();
+    const unhear = hearLostPresses(document);
     const isLinux = /Linux/.test(document.defaultView?.navigator.userAgent ?? '');
     element.addEventListener('mousedown', event => {
       if (event.button !== 0) return;
@@ -45,6 +47,12 @@ export const windowDragIsland: IslandRegistration = provideIsland(WindowDrag, {
         emit('doublePress');
       }
     });
-    return { element, dispose: () => observer.disconnect() };
+    return {
+      element,
+      dispose: () => {
+        observer.disconnect();
+        unhear();
+      }
+    };
   }
 });

@@ -39,7 +39,10 @@ function make(userAgent: string) {
   };
   const said: WindowDragEvent[] = [];
   const context = {
-    document: { createElement: () => element, defaultView: { navigator: { userAgent } } },
+    document: Object.assign(new EventTarget(), {
+      createElement: () => element,
+      defaultView: { navigator: { userAgent } }
+    }),
     emit: (event: WindowDragEvent) => said.push(event)
   } as unknown as IslandContext<WindowDragEvent>;
   const instance = (windowDragIsland.load as IslandFactory<object, WindowDragEvent>).create({}, context);
