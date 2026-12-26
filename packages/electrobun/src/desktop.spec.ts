@@ -10,7 +10,7 @@
  * application hears about.
  */
 import { BehaviorSubject, type Observable } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { channel, ChannelReplica, portHandle, type ChannelPort, type ServedChannel } from 'gesso-framework';
 
@@ -22,6 +22,8 @@ import {
   type MenuItem,
   withWindowRoute,
   type DesktopApp,
+  type DesktopAppOptions,
+  type DesktopSession,
   type DesktopWindowHandle
 } from './desktop';
 import type { GessoFrame } from './frames';
@@ -69,6 +71,8 @@ function fakeWindow(receive: (frame: GessoFrame) => void): {
   /** The person's click on the title bar's close button. */
   closeFromTitleBar: () => void;
   focus: () => void;
+  /** The page's router going somewhere, as the shell tells its bridge. */
+  goTo: (url: string) => void;
 } {
   let closed = false;
   let heard = (): void => {};
@@ -93,6 +97,7 @@ function fakeWindow(receive: (frame: GessoFrame) => void): {
       heard();
     },
     focus: () => focused(),
+    goTo: url => bridge.endpoint.routeChanged!(url),
     attach: token => new ChannelReplica(token, handle.open(token.name) as unknown as ChannelPort),
     closed: () => closed
   };
@@ -684,6 +689,213 @@ describe('standardMenu', () => {
   });
 });
 
+describe('a window whose page dies', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** An application whose windows' pages can be killed: a killed one hears and says nothing. */
+  function stand(options: Partial<DesktopAppOptions> = {}, reloads = true) {
+    const loads: (string | null)[] = [];
+    const lost: string[] = [];
+    const pages: { alive: boolean; bridge: ReturnType<typeof createElectrobunBridge> }[] = [];
+    let revive = true;
+    let loadPage!: (route: string | null) => void;
+    const app = createDesktopApp({
+      channels: [],
+      colorScheme: new BehaviorSubject('dark' as const),
+      onPageLost: (window, { recovery }) => lost.push(`${window.id} ${recovery}`),
+      ...options,
+      open: (receive, handle) => {
+        let page!: (typeof pages)[number];
+        const load = (route: string | null): void => {
+          loads.push(route);
+          const mine = { alive: revive } as (typeof pages)[number];
+          mine.bridge = createElectrobunBridge({ send: frame => mine.alive && receive(frame) });
+          page = mine;
+          pages.push(mine);
+          // Its first word, as a page's first channel is.
+          mine.bridge.native.listen(() => {});
+        };
+        loadPage = load;
+        load(handle.route);
+        return {
+          send: frame => page.alive && page.bridge.receive(frame),
+          close: () => {},
+          ...(reloads ? { reload: load } : {})
+        };
+      }
+    });
+    return {
+      app,
+      loads,
+      lost,
+      page: () => pages.at(-1)!,
+      kill: () => (pages.at(-1)!.alive = false),
+      /** WebKit on macOS loads a page that died again itself, at the url it was last given. */
+      loadAgain: (route: string | null = '/orders') => loadPage(route),
+      /** From here on, no page that is loaded ever runs. */
+      breakPages: () => (revive = false)
+    };
+  }
+
+  it('is given a new one where it was, and told the appearance again', () => {
+    const { app, loads, lost, page, kill } = stand();
+    const window = app.openWindow({ route: '/orders' });
+    vi.advanceTimersByTime(60_000);
+    page().bridge.endpoint.routeChanged!('/orders/7');
+    expect(window.location).toBe('/orders/7');
+    expect(window.route).toBe('/orders');
+
+    kill();
+    vi.advanceTimersByTime(13_000);
+    expect(lost).toEqual(['1 reload']);
+    expect(loads).toEqual(['/orders', '/orders/7']);
+    vi.advanceTimersByTime(600_000);
+    expect(lost).toHaveLength(1);
+    expect(app.windows).toEqual([window]);
+  });
+
+  it('is replaced by one at the start when that did not last, and then left', () => {
+    const { app, loads, lost, kill, breakPages } = stand();
+    app.openWindow({ route: '/crashes' });
+    vi.advanceTimersByTime(5_000);
+    kill();
+    breakPages();
+    vi.advanceTimersByTime(45_000);
+    expect(lost).toEqual(['1 reload', '1 replace']);
+    expect(loads).toEqual(['/crashes', '/crashes', null]);
+    // The new window was opened before the old one closed.
+    expect(app.windows.map(window => window.id)).toEqual([2]);
+  });
+
+  it('is left as it is the third time in a minute', () => {
+    const { app, lost, kill } = stand();
+    app.openWindow();
+    for (let time = 0; time < 4; time++) {
+      vi.advanceTimersByTime(5_000);
+      kill();
+      vi.advanceTimersByTime(12_500);
+    }
+    expect(lost).toEqual(['1 reload', '1 replace', '2 none']);
+    expect(app.windows).toHaveLength(1);
+  });
+
+  it('starts over when the losses are far apart', () => {
+    const { app, lost, kill } = stand();
+    app.openWindow();
+    for (let time = 0; time < 3; time++) {
+      vi.advanceTimersByTime(120_000);
+      kill();
+      vi.advanceTimersByTime(13_000);
+    }
+    expect(lost).toEqual(['1 reload', '1 reload', '1 reload']);
+  });
+
+  it.each([
+    ['whose transport cannot reload it', {}, false],
+    ['when the timeout is 0', { pageTimeoutMs: 0 }, true]
+  ])('is left alone %s', (_, options, reloads) => {
+    const { app, lost, kill } = stand(options, reloads);
+    app.openWindow();
+    vi.advanceTimersByTime(5_000);
+    kill();
+    vi.advanceTimersByTime(60_000);
+    expect(lost).toEqual([]);
+  });
+
+  it('is taken back to where it was when the webview loads it again by itself', () => {
+    const { app, loads, page, loadAgain } = stand();
+    app.openWindow({ route: '/orders' });
+    page().bridge.endpoint.routeChanged!('/orders/7');
+    loadAgain();
+    expect(loads).toEqual(['/orders', '/orders', '/orders/7']);
+    // And once more: it is where it should be, so nothing is loaded over it.
+    loadAgain('/orders/7');
+    expect(loads).toHaveLength(4);
+  });
+});
+
+describe('the windows of a run that crashed', () => {
+  function stand(left: readonly (string | null)[]) {
+    const kept: (readonly (string | null)[])[] = [];
+    const routes: (string | null)[] = [];
+    const windows: ReturnType<typeof fakeWindow>[] = [];
+    const app = createDesktopApp({
+      channels: [],
+      session: { windows: left, setWindows: (now: (string | null)[]) => kept.push(now) } as unknown as DesktopSession,
+      open: (receive, handle) => {
+        routes.push(handle.route);
+        const window = fakeWindow(receive);
+        windows.push(window);
+        return window;
+      }
+    });
+    return { app, kept, routes, windows };
+  }
+
+  it('are opened again, each where it was', () => {
+    const { app, routes } = stand([null, '/orders/7']);
+    expect(app.restoreWindows()).toBe(true);
+    expect(routes).toEqual([null, '/orders/7']);
+  });
+
+  it('are none after an ordinary quit, and none are opened', () => {
+    const { app, routes } = stand([]);
+    expect(app.restoreWindows()).toBe(false);
+    expect(routes).toEqual([]);
+  });
+
+  it('are kept as they open, go somewhere and close', () => {
+    const { app, kept, windows } = stand([]);
+    app.openWindow();
+    app.openWindow({ route: '/a' });
+    windows[1]!.goTo('/b');
+    windows[0]!.closeFromTitleBar();
+    expect(kept).toEqual([[null], [null, '/a'], [null, '/b'], ['/b']]);
+  });
+});
+
+describe('DesktopApp.show', () => {
+  function stand() {
+    const shown: number[] = [];
+    const windows: ReturnType<typeof fakeWindow>[] = [];
+    const app = createDesktopApp({
+      channels: [],
+      open: (receive, handle) => {
+        const window = fakeWindow(receive);
+        windows.push(window);
+        return { ...window, show: () => shown.push(handle.id) };
+      }
+    });
+    return { app, shown, windows };
+  }
+
+  it('brings the window the person used last to the front', () => {
+    const { app, shown, windows } = stand();
+    app.openWindow();
+    app.openWindow();
+    app.show();
+    windows[0]!.focus();
+    app.show();
+    expect(shown).toEqual([2, 1]);
+  });
+
+  it('opens a window when there is none', () => {
+    const { app, shown, windows } = stand();
+    app.openWindow();
+    windows[0]!.closeFromTitleBar();
+    app.show();
+    expect(shown).toEqual([]);
+    expect(app.windows.map(window => window.id)).toEqual([2]);
+  });
+});
+
 describe("a window's frame rate", () => {
   const ffi = { dlopen: () => undefined, FFIType: {} } as unknown as BunFfi;
   const followed = vi.mocked(followDisplayRate);
@@ -718,6 +930,33 @@ describe("a window's frame rate", () => {
     app.openWindow();
     speak(1);
     expect(followed).toHaveBeenCalledTimes(2);
+  });
+
+  it('is let go of too in a window opened to replace one whose page died, or restored after a crash', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = createDesktopApp({
+      channels: [],
+      ffi,
+      session: { windows: [null, '/orders'], setWindows: () => {} } as unknown as DesktopSession,
+      open: receive => {
+        // Each page speaks once, and dies.
+        const bridge = createElectrobunBridge({ send: frame => receive(frame) });
+        queueMicrotask(() => bridge.endpoint.colorSchemePreference!('auto'));
+        let alive = true;
+        setTimeout(() => (alive = false), 5_000);
+        return { send: frame => alive && bridge.receive(frame), close: () => {}, reload: () => {} };
+      }
+    });
+    app.restoreWindows();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(followed).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(app.windows.map(window => window.id)).toEqual([3, 4]);
+    expect(followed).toHaveBeenCalledTimes(4);
+    app.dispose();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('is left alone without ffi', () => {

@@ -277,11 +277,12 @@ jobs:
       # the image does not ship; Xvfb for a display and dbus for the
       # session bus GTK and WebKit expect. The save dialog is the desktop
       # portal's, drawn by its GTK backend, and xdotool presses Save.
+      # The tray is shown by lib/trayHost.py, there being no panel.
       - name: WebKitGTK and a virtual display
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core xdg-desktop-portal xdg-desktop-portal-gtk xdotool
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core xdg-desktop-portal xdg-desktop-portal-gtk xdotool python3-gi
 
       # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
       # does, then `hutch electrobun dev` and the window's own report:
