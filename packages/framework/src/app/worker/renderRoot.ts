@@ -989,6 +989,9 @@ export class RenderWorkerApp {
       case 'fileDrop':
         runtime.applyFileDrop(message);
         break;
+      case 'dragOut':
+        runtime.applyDragOut(message);
+        break;
       case 'islandEvent':
       case 'islandFocus':
       case 'islandSubmit':
@@ -1151,6 +1154,7 @@ export class RenderWorkerApp {
     this.runtime.onCursor(cursor => {
       this.host.postMessage({ type: 'cursor', cursor });
     });
+    this.runtime.onDragOut(message => this.host.postMessage(message));
     this.runtime.onScrollability((scrollability, scrollsAnything) => {
       this.host.postMessage({ type: 'scrollability', scrollability, scrollsAnything });
     });

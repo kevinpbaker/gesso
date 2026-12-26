@@ -820,6 +820,22 @@ describe('keys pressed on the page', () => {
   });
 });
 
+/** A browser starts no drag from a press it was told to ignore. */
+describe('a press while a field is being typed in', () => {
+  it("is kept from taking the field's focus, unless something could be dragged out from under it", () => {
+    const shell = setup();
+    shell.internals.attachInput(shell.canvas as unknown as HTMLCanvasElement);
+    Object.assign(shell.app, { proxy: { active: true, dispose: () => {} } });
+    let prevented = 0;
+    const press = (): void => shell.canvas.dispatch('mousedown', { preventDefault: () => prevented++ });
+    press();
+    expect(prevented).toBe(1);
+    Object.assign(shell.canvas, { draggable: true });
+    press();
+    expect(prevented).toBe(1);
+  });
+});
+
 /**
  * A trackpad pinch in WebKit, which sends gesture events where
  * Chromium sends a ctrl-wheel. A web view that magnifies zooms the

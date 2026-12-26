@@ -73,7 +73,8 @@ export function browserCapabilities(window: Win): NativeCapabilities {
     clipboardImages:
       typeof window.ClipboardItem === 'function' && typeof window.navigator.clipboard?.write === 'function',
     showInFolder: false,
-    badge: typeof window.navigator.setAppBadge === 'function'
+    badge: typeof window.navigator.setAppBadge === 'function',
+    dragFiles: false
   };
 }
 
@@ -111,6 +112,9 @@ async function performInBrowser(window: Win, request: NativeRequest): Promise<Na
       return nativeUnsupported('A browser has no folder to show.');
     case 'badge':
       return badge(window, request.count);
+    case 'stageFiles':
+    case 'dragFiles':
+      return nativeUnsupported('A browser drags one file out by itself, where it can.');
     case 'setMenu':
       return nativeUnsupported('A browser has no application menu bar. Draw NativeService.menu in the app.');
     case 'contextMenu':

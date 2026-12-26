@@ -14,7 +14,8 @@ const desktop: NativeCapabilities = {
   saveDialog: true,
   clipboardImages: true,
   showInFolder: true,
-  badge: true
+  badge: true,
+  dragFiles: true
 };
 
 /** A service whose host answers from `answer`, with every request kept. */

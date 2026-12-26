@@ -53,6 +53,8 @@ describe('browserNativeHost', () => {
       showInFolder: false
     });
     expect((await without.perform({ op: 'showInFolder', path: '/a' })).outcome).toBe('unsupported');
+    expect((await without.perform({ op: 'stageFiles', files: [] })).outcome).toBe('unsupported');
+    expect((await without.perform({ op: 'dragFiles', paths: ['/a'] })).outcome).toBe('unsupported');
 
     const counts: (number | undefined)[] = [];
     Object.assign(window.navigator, { setAppBadge: async (count?: number) => void counts.push(count) });
