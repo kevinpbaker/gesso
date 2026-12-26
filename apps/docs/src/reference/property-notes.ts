@@ -468,7 +468,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   spellCheck: {
     group: 'Editing',
-    note: 'Whether the platform checks spelling and offers corrections. Off by default.'
+    note: 'Whether the browser checks spelling and marks the misspelled words of the field being edited. Off by default.'
   },
   caretColor: { group: 'Editing', note: 'Colour of the caret. Falls back to the text colour.' },
   selectionColor: { group: 'Editing', note: 'Fill behind selected text.' },

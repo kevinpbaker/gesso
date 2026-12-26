@@ -76,7 +76,7 @@ A key that reaches a focused editable, and that no handler took, becomes a comma
 
 A key is not a character. The keyboard layout decides which character a key types, dead keys combine across presses, and an IME builds a word over several keys before it commits it. Only a focused DOM element on the main thread can resolve that, and in a worker app the caret is in the render worker.
 
-So the shell keeps a hidden `<textarea>`. While an editable has focus, the textarea takes DOM focus and sits at the caret, so the IME's candidate window opens beside the text. It forwards text and the composition to the runtime, cancels its own edits so it never becomes a second copy of the text, and mirrors the field's text so copy and the IME's context are right.
+So the shell keeps a hidden `<textarea>`. While an editable has focus, the textarea takes DOM focus and sits at the caret, so the IME's candidate window opens beside the text. It forwards text and the composition to the runtime, cancels its own edits so it never becomes a second copy of the text, and mirrors the field's text so copy and the IME's context are right. In a field that checks [spelling](#spelling) it lies over the whole field between compositions.
 
 While a composition is open:
 
@@ -88,6 +88,18 @@ While a composition is open:
 A committed composition raises no `onBeforeInput`. Vet IME text in `onInput` if it matters.
 
 A key you cancel in `onKeyDown` keeps its text out, as in a browser: cancel Option+Z on a Mac and no Ω is typed. `event.textFollows` says whether a key will type text at all.
+
+## Spelling
+
+`spellCheck` has the browser check what is typed and mark the misspelled words, in the language of [`lang`](/guide/text-language). It is off unless you set it, and on in a [TextArea](/components/text-input).
+
+No browser tells a page which words it finds misspelled. So while a field with `spellCheck` is edited, the shell lays its `<textarea>` over the field with the same text in the same font, see-through, and the browser's own marks show under the words drawn on the canvas. That gives them limits:
+
+- Only the field being edited has marks. They go when it loses focus.
+- Chrome and Edge check a field from the first key typed in it, not when it is opened.
+- A field whose runs differ in font, size or weight has none, nor has one turned at an angle or longer than 20,000 characters.
+- With a finger, the phone's keyboard marks and corrects words itself.
+- There is no menu of suggestions: a right-click is your app's.
 
 ## What the platform still owns
 

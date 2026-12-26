@@ -213,6 +213,8 @@ async function check(name: string, browser: Browser): Promise<void> {
       }
     }
   };
+  // The first Tab goes into the app, as embedded in a page, and the second to its first field.
+  await browser.press('Tab');
   await browser.press('Tab');
   await browser.press('End', true);
   const NOTE = 'Thank you for the lovley bowl. It arived today, and we eat';
