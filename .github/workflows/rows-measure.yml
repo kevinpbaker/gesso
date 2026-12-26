@@ -14,10 +14,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: webkit, what: measure, part: 1, workers: 2 }
-          - { os: ubuntu-latest, browser: webkit, what: measure, part: 2, workers: 4 }
-          - { os: ubuntu-latest, browser: chromium, what: measure, part: 1, workers: 2 }
-          - { os: ubuntu-latest, browser: firefox, what: measure, part: 1, workers: 2 }
+          - { os: ubuntu-latest, browser: webkit, what: tests, part: 1, workers: 2 }
+          - { os: ubuntu-latest, browser: webkit, what: tests, part: 2, workers: 3 }
+          - { os: ubuntu-latest, browser: webkit, what: tests, part: 3, workers: 3 }
+          - { os: ubuntu-latest, browser: webkit, what: tests, part: 4, workers: 4 }
+          - { os: ubuntu-latest, browser: webkit, what: tests, part: 5, workers: 3 }
+          - { os: ubuntu-latest, browser: webkit, what: tests, part: 6, workers: 3 }
+          - { os: ubuntu-latest, browser: firefox, what: tests, part: 1, workers: 3 }
+          - { os: ubuntu-latest, browser: chromium, what: tests, part: 1, workers: 3 }
+          - { os: macos-latest, browser: webkit, what: tests, part: 1, workers: 1 }
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
@@ -34,4 +39,4 @@ jobs:
       - if: matrix.what == 'tests'
         env:
           PLAYWRIGHT_PROJECTS: ${{ matrix.browser }}
-        run: pnpm check:playwright rows.pw -g "fast scroll on rows, after|drags the scrollbar" --repeat-each=15 --workers=3
+        run: pnpm check:playwright rows.pw --repeat-each=${{ matrix.os == 'macos-latest' && 5 || 10 }} --workers=${{ matrix.workers }}
