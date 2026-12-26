@@ -506,7 +506,8 @@ function brokenWithRuns(
     };
   };
   const hidden = (index: number): boolean => index >= 0 && spans[index].hidden === true;
-  const space = runs.measureRunWidth(' ', { ...request, spans: undefined });
+  const space =
+    runs.measureRunWidth(' ', { ...request, spans: undefined, wordSpacing: undefined }) + (request.wordSpacing ?? 0);
   const tabAt = (x: number): number => {
     const stop = (request.tabSize ?? 8) * space;
     const left = stop > 0 ? stop - (x % stop) : 0;

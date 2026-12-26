@@ -335,7 +335,9 @@ export function spannedRunsOver(
   let space = -1;
   const tabWidth = (x: number): number => {
     if (space < 0) {
-      space = runs.measureRunWidth(' ', base);
+      // The word spacing is added here: Chrome's canvas leaves it off a space measured alone.
+      const { wordSpacing = 0 } = base;
+      space = runs.measureRunWidth(' ', wordSpacing === 0 ? base : { ...base, wordSpacing: 0 }) + wordSpacing;
     }
     const stop = (request.tabSize ?? DEFAULT_TAB_SIZE) * space;
     if (!(stop > 0)) {
