@@ -5953,7 +5953,10 @@ export class Canvas2DRenderer implements UiRenderer {
   private clipsHardOn(raw: PixelContext): boolean {
     if (raw.canvas === (this.surface.host as unknown) || this.onGpu.has(raw.canvas as object)) {
       if (this.hardFrameClips === undefined) {
-        const probe = canvasLike(this.surface.host)?.getContext('2d') as unknown as Canvas2DContext | null | undefined;
+        const probe = canvasLike(this.surface.host)?.getContext(
+          '2d',
+          this.options.surface.onCpu === true ? OFFSCREEN_RASTER : undefined
+        ) as unknown as Canvas2DContext | null | undefined;
         this.hardFrameClips = clipsHard(probe === undefined || probe === null ? null : pixelContext(probe));
       }
       return this.hardFrameClips;
@@ -5967,9 +5970,13 @@ export class Canvas2DRenderer implements UiRenderer {
   /**
    * A context on the GPU for a canvas of the renderer's own that is copied
    * to the frame, so that what it holds is smoothed as the frame smooths
-   * what it draws directly. The rest are on the processor (\`OFFSCREEN_RASTER\`).
+   * what it draws directly. The rest are on the processor (\`OFFSCREEN_RASTER\`),
+   * and so are these when the frame is (\`CanvasSurfaceOptions.onCpu\`).
    */
   private gpuContext(canvas: CanvasHost): Canvas2DContext | null {
+    if (this.options.surface.onCpu === true) {
+      return canvas.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
+    }
     this.onGpu.add(canvas);
     return canvas.getContext('2d') as unknown as Canvas2DContext | null;
   }

@@ -104,4 +104,16 @@ describe('CanvasSurface integration', () => {
     expect(opaque.contextSettings).toEqual([{ alpha: false }]);
     expect(surface.opaque).toBe(true);
   });
+
+  it('asks for a context on the processor only when told to, after a resize too', () => {
+    const canvas = new FakeCanvasHost(new RecordingCanvasContext());
+    const surface = new CanvasSurface(canvas, { onCpu: true });
+    surface.getContext2D();
+    surface.setLogicalSize(20, 10, 2);
+    expect(canvas.contextSettings).toEqual([{ willReadFrequently: true }, { willReadFrequently: true }]);
+
+    const both = new FakeCanvasHost(new RecordingCanvasContext());
+    new CanvasSurface(both, { onCpu: true, opaque: true }).getContext2D();
+    expect(both.contextSettings).toEqual([{ alpha: false, willReadFrequently: true }]);
+  });
 });

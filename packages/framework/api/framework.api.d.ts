@@ -5882,6 +5882,7 @@ interface GessoRuntimeOptions {
   layoutOnFirstFrame?: boolean;
   stillFrames?: boolean;
   opaqueCanvas?: boolean;
+  drawOnCpu?: boolean;
   measureCanvas?: CanvasHost;
   textMeasurer?: TextMeasurer;
   media?: MediaOptions;
@@ -5931,6 +5932,7 @@ declare class GessoRuntime {
   private width;
   private height;
   private readonly opaqueCanvas;
+  private readonly drawOnCpu;
   private readonly layoutOnFirstFrame;
   private root;
   private appRoot;
