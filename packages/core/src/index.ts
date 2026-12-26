@@ -23,6 +23,7 @@ export {
   UiSharedElements,
   cubicBezier,
   cycleAt,
+  easingCss,
   easings,
   fade,
   keyframes,
@@ -198,6 +199,7 @@ export {
   durationIn,
   easingIn,
   highContrastColors,
+  isColorName,
   lengths,
   lightColors,
   lightTheme,
@@ -263,6 +265,7 @@ export { DirtyFlags, UiNode, UiNodeType } from './graph';
 export type { NodeId, NodeProperty, UiNodeTransitions, UiPropertyOverride, UiPropertyOverrides } from './graph';
 export type { HyphenationSource, Hyphenator } from './layout';
 export {
+  EXTERNAL_FILES,
   UiBeforeInputEvent,
   UiCompositionEvent,
   UiDragSession,
@@ -324,6 +327,10 @@ export {
   auto,
   formatExplanation,
   fr,
+  isAutoLength,
+  isFrLength,
+  isMinMaxTrack,
+  isPercentLength,
   layoutParagraph,
   minmax,
   percent,
@@ -468,6 +475,7 @@ export {
   resolveString,
   rgb8,
   rgba,
+  textContentOf,
   textShadow,
   transform,
   visualState
@@ -553,6 +561,7 @@ export {
   FetchTimeoutError,
   IconRasterizer,
   PaintTarget,
+  colorToCss,
   drawSvg,
   inputsEqual,
   measurePaintText,

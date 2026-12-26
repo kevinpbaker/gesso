@@ -8,11 +8,11 @@ import {
   type MotionTiming,
   type SharedElementArgs,
   type SwipeToDismissOptions,
-  type UiSpringSpec
+  type UiSpringSpec,
+  easingCss
 } from 'gesso-core';
 import {
   MOTION_REST,
-  easingCss,
   isMotionKeyframes,
   isMotionStagger,
   keyframeChannels,

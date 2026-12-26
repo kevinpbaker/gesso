@@ -5,9 +5,9 @@ import {
   type UiColor,
   type UiMotion,
   type UiSpringSpec,
-  type UiTheme
+  type UiTheme,
+  easingCss
 } from 'gesso-core';
-import { easingCss } from 'gesso-core/internal';
 
 /**
  * A theme, as the design tokens an agent designs with.

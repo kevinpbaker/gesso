@@ -14,9 +14,9 @@ import {
   ScrollView,
   UiClock,
   UiEnvironmentKeys,
-  type UiNode
+  type UiNode,
+  colorToCss
 } from 'gesso-core';
-import { colorToCss } from 'gesso-core/internal';
 import { AnimationService, createComponent, OverlayScope } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 

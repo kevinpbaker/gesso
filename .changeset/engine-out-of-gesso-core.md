@@ -6,7 +6,7 @@
 
 **Breaking:** `gesso-core` exports what an application builds against, and the engine has moved to `gesso-core/internal`.
 
-It exported 1,218 names, and about half of them were the engine's own: the graph, the layout engine, the two renderers, the input controllers and their helpers. Those 619 are now in `gesso-core/internal`. The 599 that stay are the elements, properties and their types, modifiers, theming, events, motion, painting and media, and everything their types mention.
+It exported 1,218 names, and about half of them were the engine's own: the graph, the layout engine, the two renderers, the input controllers and their helpers. Those 610 are now in `gesso-core/internal`. The 608 that stay are the elements, properties and their types, modifiers, theming, events, motion, painting and media, and everything their types mention.
 
 If TypeScript says `gesso-core` has no exported member of some name, take it from the other entry:
 
