@@ -689,7 +689,10 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         'the devtools to open in window 1 with its tree',
         async () => {
           const { devtools, tall: left } = pages.window(1)!;
-          return devtools?.text.includes('<App>') === true && left === tall - devtools.height ? devtools : undefined;
+          // By its own name, which a minified build would not have. A pixel either way: a webview rounds the canvas's box.
+          return devtools?.text.includes('<Switch>') === true && Math.abs(tall - devtools.height - left) < 1
+            ? devtools
+            : undefined;
         },
         15_000
       )
@@ -700,16 +703,14 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
           `The panel: ${JSON.stringify(devtools)}. Errors: ${errors.join(' | ') || 'none'}.`
       );
     });
-    console.log(
-      `  the devtools opened in window 1, ${opened.height} of its ${tall} pixels: ${opened.text.slice(0, 80)}`
-    );
+    console.log(`  the devtools opened in window 1, ${opened.height} of its ${tall} pixels`);
     pages.send(1, devtoolsKey);
     await race(
       waitFor(
         'the devtools to close and give the room back',
         async () => {
           const page = pages.window(1)!;
-          return page.devtools === null && page.tall === tall ? true : undefined;
+          return page.devtools === null && Math.abs(page.tall - tall) < 1 ? true : undefined;
         },
         10_000
       )

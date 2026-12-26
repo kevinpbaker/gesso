@@ -54,7 +54,9 @@ condition and leaves the branch and the package out of the build you
 ship. To add the panel to a desktop app you already have, add
 `gesso-devtools` to its `devDependencies`, those lines after
 `shell.mount(host)`, and `--mode development` to the `vite build` of its
-`start` and `dev` scripts, and to no other script.
+`start` and `dev` scripts, and to no other script. A minified build
+gives your components names like `Hi`, so the template's `vite.config.ts`
+also sets `minify: mode !== 'development'`.
 
 ### Without the plugin
 

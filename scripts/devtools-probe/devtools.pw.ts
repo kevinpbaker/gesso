@@ -50,7 +50,7 @@ test('the key opens the panel beside the application, which goes on working', as
   const before = await canvasBox(page);
   await open(page);
 
-  await expect(row(page, '<App>')).toHaveCount(1);
+  await expect(row(page, '<Switch>')).toHaveCount(1);
   const pane = (await dock(page).boundingBox())!;
   await expect.poll(async () => (await canvasBox(page)).height).toBe(before.height - pane.height);
   expect(pane.y).toBe(before.height - pane.height);
