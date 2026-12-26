@@ -283,7 +283,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core xdg-desktop-portal xdg-desktop-portal-gtk xdotool python3-gi
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core xdg-desktop-portal xdg-desktop-portal-gtk xdotool python3-gi gir1.2-gtk-3.0
 
       # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
       # does, then `hutch electrobun dev` and the window's own report:
