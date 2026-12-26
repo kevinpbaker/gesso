@@ -4719,7 +4719,16 @@ export class GessoRuntime {
       if (rec === undefined) {
         continue;
       }
-      out.push({ index, extent: this.extentOf(child, column) });
+      const extent = this.extentOf(child, column);
+      // A row whose components wait for a later task (`staged`) is laid
+      // out empty, hidden until they have run and changed when they do.
+      // Its height then is nobody's: taken for the row's, a list on a slow
+      // machine opened some twenty rows down, past rows it had none for,
+      // and could not be scrolled back to them.
+      if (extent === 0 && (child.properties.get('visible') === false || child.dirtyFlags !== DirtyFlags.None)) {
+        continue;
+      }
+      out.push({ index, extent });
     }
     return lead;
   }
