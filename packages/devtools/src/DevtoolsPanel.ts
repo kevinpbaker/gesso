@@ -867,7 +867,7 @@ const STYLES = `
 .disclosure { width: 10px; color: var(--gd-muted); }
 .type { color: var(--gd-accent); }
 .component { color: var(--gd-purple); }
-.text { color: var(--gd-info); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.text { flex: none; color: var(--gd-info); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 .id { color: var(--gd-fainter); }
 .count { padding: 4px 8px; color: var(--gd-faint); }
 .report { overflow: auto; padding: 8px 12px; }

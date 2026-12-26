@@ -119,6 +119,9 @@ test('it docks to the side, is dragged wider, and comes back where it was after 
   await tab(page, 'Dock').click();
   const view = page.viewportSize()!;
   await expect.poll(async () => (await dock(page).boundingBox())!.height).toBe(view.height);
+  // Where a row has no room, the end of its path is what goes, and not its words.
+  const words = row(page, 'Hello from a render worker').locator('.text');
+  expect((await words.boundingBox())!.width).toBeGreaterThan(100);
 
   const edge = (await dock(page).getByRole('separator').boundingBox())!;
   await page.mouse.move(edge.x + 2, 300);
@@ -179,37 +182,4 @@ test('a build has none of it', async ({ page }) => {
   await expect(dock(page)).toHaveCount(0);
   await expect(button(page)).toHaveCount(0);
   expect(await page.evaluate(() => '__GESSO_DEVTOOLS__' in window)).toBe(false);
-});
-
-// TEMPORARY: pictures in the job log, because this branch's author has no browser. Removed before review.
-test('pictures', async ({ page }, info) => {
-  const shot = async (name: string) =>
-    console.log(
-      `SHOT ${info.project.name}-${name} ${(await page.screenshot({ type: 'jpeg', quality: 55, scale: 'css' })).toString('base64')}`
-    );
-  await asAPerson(page);
-  await page.setViewportSize({ width: 1000, height: 700 });
-  await start(page);
-  await expect(button(page)).toBeVisible();
-  await page.waitForTimeout(500);
-  await shot('button');
-  await open(page);
-  await row(page, 'Hello from a render worker').click();
-  await page.waitForTimeout(500);
-  await shot('bottom');
-  if (info.project.name !== 'chromium') return;
-  await tab(page, 'Dock').click();
-  await page.waitForTimeout(500);
-  await shot('right');
-  await tab(page, 'Frames').click();
-  await page.waitForTimeout(1500);
-  await shot('frames');
-  await tab(page, 'Dock').click();
-  await tab(page, 'Tree').click();
-  await page.setViewportSize({ width: 460, height: 360 });
-  await page.waitForTimeout(500);
-  await shot('small');
-  await tab(page, 'Actions').click();
-  await page.waitForTimeout(200);
-  await shot('actions');
 });
