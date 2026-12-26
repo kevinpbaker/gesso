@@ -16,7 +16,7 @@
  *   const native = electrobunNative({
  *     Utils, ApplicationMenu, ContextMenu, events: Electrobun.events,
  *     readFile: path => Bun.file(path).bytes(),
- *     writeFile: (path, bytes) => Bun.write(path, bytes),
+ *     writeFile: replaceFile,
  *     ffi
  *   });
  *   createDesktopApp({ native, … });
@@ -39,6 +39,7 @@ import {
 import type { BunFfi } from './awake';
 import { hasBadge, showBadge, type BadgeOptions } from './badge';
 import { dragFiles, hasDragFiles, readyToDragFiles } from './dragFiles';
+import { replaceFile, replaceFileWith, replaceModules } from './replaceFile';
 import { hasSaveDialog, showSaveDialog } from './saveDialog';
 import { showInFolder, type ShowInFolderOptions } from './showInFolder';
 import { fileStage, stageModules } from './stageFiles';
@@ -91,9 +92,15 @@ export interface ElectrobunNativeOptions {
    */
   readonly readFile?: (path: string) => Promise<Uint8Array>;
   /**
-   * Writes a file where the person chose to save it:
-   * `(path, bytes) => Bun.write(path, bytes)`. Without it a save that
-   * carries bytes is unsupported, before anyone is asked where.
+   * Writes a file the person chose to save: `replaceFile`, from this
+   * package. Without it a save that carries bytes is unsupported, before
+   * anyone is asked where.
+   *
+   * One of your own, such as `(path, bytes) => Bun.write(path, bytes)`,
+   * is given a new file beside the one chosen, with the same extension,
+   * and what it writes is then moved over that one, so a save that fails
+   * leaves the old file as it was. Return its promise. Where the file was
+   * saved is in what `saveFile` resolves with, not in this `path`.
    */
   readonly writeFile?: (path: string, bytes: Uint8Array) => unknown;
   /**
@@ -241,6 +248,20 @@ export function aroundStandardMenu(appName: string): (menu: ElectrobunMenuItem[]
   };
 }
 
+/** Writes a file where the person chose, by way of a new one beside it: `replaceFile`, or that around an application's own. */
+async function writeChosen(
+  path: string,
+  bytes: Uint8Array,
+  writeFile: NonNullable<ElectrobunNativeOptions['writeFile']>
+): Promise<void> {
+  const modules = replaceModules();
+  if (writeFile === replaceFile || modules === null) {
+    await writeFile(path, bytes);
+    return;
+  }
+  await replaceFileWith(path, bytes.length, staged => writeFile(staged, bytes), modules);
+}
+
 /** `NativeService` answered with Electrobun's own. See the module comment for wiring. */
 export function electrobunNative(options: ElectrobunNativeOptions): DesktopNative {
   const system = options.platform ?? (globalThis as { process?: { platform?: string } }).process?.platform ?? '';
@@ -373,7 +394,7 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
       return nativeResult('cancelled');
     }
     if (bytes !== undefined) {
-      await options.writeFile!(path, bytes);
+      await writeChosen(path, bytes, options.writeFile!);
     }
     const saved = baseName(path);
     return nativeResult('ok', {
