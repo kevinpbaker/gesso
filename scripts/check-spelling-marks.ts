@@ -172,7 +172,7 @@ function marked(png: Buffer, top: number, text: string): { words: string[]; seen
   for (let line = 0; at < words.length && line < 6; line++) {
     const y = top + line * LINE;
     const drawn = stretches(picture, y, 4, (r, g, b) => r < 120 && g < 120 && b < 120);
-    const marks = stretches(picture, y, 5, (r, g, b) => r > 150 && g < 150 && b < 150);
+    const marks = stretches(picture, y, 3, (r, g, b) => r > 150 && g < 150 && b < 150);
     seen.push(`${JSON.stringify(drawn)} marked ${JSON.stringify(marks)}`);
     for (const mark of marks) {
       // As wide as the word but for a full stop or a comma after it, and the squiggle's own ends.
