@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -25,7 +25,11 @@ jobs:
       - if: runner.os == 'Linux'
         run: for h in electrobun chrome firefox; do xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- sh -c "openbox & sleep 1; timeout 240 node scripts/dragProbe/run.ts $h" || true; done
       - if: runner.os == 'macOS'
-        run: for h in 'electrobun' 'electrobun folder' 'chrome folder' 'firefox folder' 'safari folder' 'chrome' 'firefox' 'safari'; do echo "##### $h"; perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts $h || true; done
+        run: |
+          export ONLY=native1,native2,imgAlt,downloadBlob
+          perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts electrobun || true
+          perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts electrobun folder || true
+          perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts chrome folder || true
       - if: runner.os == 'Windows'
         shell: bash
         run: |
