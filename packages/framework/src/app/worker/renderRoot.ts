@@ -30,6 +30,7 @@ import type { MediaOptions } from '../MediaService';
 import type { FontFamilyDeclaration } from '../FontService';
 import type { PictureRegistry } from '../../pictures/definePictures';
 import type { RouterRoutes } from '../../router/RouterService';
+import { drawsOnCpu } from './drawsOnCpu';
 import { FramePresenter, type FrameCopy } from './FramePresenter';
 import {
   isDiscreteInputMessage,
@@ -1058,12 +1059,15 @@ export class RenderWorkerApp {
   ): void {
     this.runtime?.dispose();
     this.presenter?.dispose();
+    const onCpu = present && (renderer === undefined || renderer === 'canvas2d') && drawsOnCpu();
+    console.log(`PROBE on the processor: ${onCpu}`);
     this.presenter = present
       ? new FramePresenter(
           canvas,
           (message, transfer) => this.host.postMessage(message, transfer),
           (width, height) => new OffscreenCanvas(width, height) as unknown as FrameCopy,
-          opaqueCanvas
+          opaqueCanvas,
+          onCpu
         )
       : null;
     // Cleared before the tree is built: a root that throws leaves no runtime, not a disposed one.
@@ -1098,6 +1102,7 @@ export class RenderWorkerApp {
       canvas,
       renderer,
       opaqueCanvas,
+      drawOnCpu: onCpu,
       channels: this.channels.registry,
       // A worker has no requestAnimationFrame tied to the compositor,
       // so the shell forwards the display's own refresh and this clock

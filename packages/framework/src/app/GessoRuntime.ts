@@ -333,6 +333,11 @@ export interface GessoRuntimeOptions {
    */
   opaqueCanvas?: boolean;
   /**
+   * Draws a Canvas2D frame on the processor, for a host that takes a
+   * picture of each one; see `CanvasSurfaceOptions.onCpu`. Off by default.
+   */
+  drawOnCpu?: boolean;
+  /**
    * A canvas for text measurement when the draw canvas is WebGPU's — a
    * canvas holds one context, so the measurer needs its own. Defaults
    * to a 1×1 OffscreenCanvas; tests pass a double.
@@ -497,6 +502,8 @@ export class GessoRuntime {
   private height: number;
   /** Whether a Canvas2D context is asked for opaque; see `GessoRuntimeOptions.opaqueCanvas`. */
   private readonly opaqueCanvas: boolean;
+  /** See `GessoRuntimeOptions.drawOnCpu`. */
+  private readonly drawOnCpu: boolean;
   /** See `GessoRuntimeOptions.layoutOnFirstFrame`. */
   private readonly layoutOnFirstFrame: boolean;
 
@@ -786,11 +793,12 @@ export class GessoRuntime {
     // GPU path on an engine that has no entry point, so that it can
     // report what it could not have.
     this.opaqueCanvas = options.opaqueCanvas === true;
+    this.drawOnCpu = options.drawOnCpu === true;
     this.layoutOnFirstFrame = options.layoutOnFirstFrame === true;
     const choice = options.renderer ?? 'canvas2d';
     const drawWithWebGPU = choice === 'webgpu' || (choice === 'auto' && isWebGPUAvailable());
     if (!drawWithWebGPU) {
-      this.canvasSurface = createCanvasSurface(options.canvas, { opaque: this.opaqueCanvas });
+      this.canvasSurface = createCanvasSurface(options.canvas, { opaque: this.opaqueCanvas, onCpu: this.drawOnCpu });
       this.textMeasurer = options.textMeasurer ?? new CanvasTextMeasurer(this.canvasSurface.getContext2D());
       this.renderer = new Canvas2DRenderer({ surface: this.canvasSurface, stillFrames: options.stillFrames === true });
       this.rendererState = 'canvas2d';
@@ -1501,7 +1509,7 @@ export class GessoRuntime {
       return;
     }
     failed.dispose();
-    this.canvasSurface = createCanvasSurface(this.canvas, { opaque: this.opaqueCanvas });
+    this.canvasSurface = createCanvasSurface(this.canvas, { opaque: this.opaqueCanvas, onCpu: this.drawOnCpu });
     this.renderer = new Canvas2DRenderer({ surface: this.canvasSurface });
     this.rendererState = 'canvas2d';
     this.renderer.resize(this.width, this.height, this.pixelRatio);

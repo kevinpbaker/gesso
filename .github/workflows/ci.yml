@@ -599,6 +599,26 @@ jobs:
       - name: The devtools in a new application
         run: pnpm check:devtools
 
+  # Temporary: the same timing in Playwright's WebKit for macOS.
+  measure-mac:
+    name: measure on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install webkit
+      - run: PLAYWRIGHT_PROJECTS=webkit pnpm exec playwright test -c scripts/playwright-probe/playwright.config.ts measure codeeditor
+
   firefox:
     name: the playground works in Firefox
     # Headless Firefox has no WebGL, so this is also the check that Gesso

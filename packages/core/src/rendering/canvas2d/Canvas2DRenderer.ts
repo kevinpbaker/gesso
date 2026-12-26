@@ -5967,9 +5967,13 @@ export class Canvas2DRenderer implements UiRenderer {
   /**
    * A context on the GPU for a canvas of the renderer's own that is copied
    * to the frame, so that what it holds is smoothed as the frame smooths
-   * what it draws directly. The rest are on the processor (\`OFFSCREEN_RASTER\`).
+   * what it draws directly. The rest are on the processor (\`OFFSCREEN_RASTER\`),
+   * and so are these when the frame is (\`CanvasSurfaceOptions.onCpu\`).
    */
   private gpuContext(canvas: CanvasHost): Canvas2DContext | null {
+    if (this.options.surface.onCpu === true) {
+      return canvas.getContext('2d', OFFSCREEN_RASTER) as unknown as Canvas2DContext | null;
+    }
     this.onGpu.add(canvas);
     return canvas.getContext('2d') as unknown as Canvas2DContext | null;
   }

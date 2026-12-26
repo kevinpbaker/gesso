@@ -1,56 +1,38 @@
-import { test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-/** Temporary: what handing a frame to the page costs, each way it can be done. */
+import { expect, test } from '../../apps/docs/src/examples/BrowserTestsFixture.ts';
+
+/** Temporary: what handing a frame to the page costs, on the GPU and on the processor. */
 const WORKER = `
-const draw = (ctx, i, w) => { ctx.clearRect(20, 100, w - 40, 40); ctx.fillStyle = '#123'; ctx.font = '26px monospace';
+const light = (ctx, i, w) => { ctx.clearRect(20, 100, w - 40, 40); ctx.fillStyle = '#123'; ctx.font = '26px monospace';
   for (let k = 0; k < 8; k++) ctx.fillText('word' + (i + k), 30 + k * 90, 130); };
+const heavy = (ctx, i, w, h) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#123'; ctx.font = '26px monospace';
+  for (let y = 40; y < h; y += 40) for (let k = 0; k < w / 100; k++) ctx.fillText('word' + ((i + k + y) % 50), 30 + k * 100, y); };
 let answer = null;
 const shown = () => new Promise(done => { answer = done; });
 onmessage = async ({ data }) => {
   if (data === 'shown') { answer?.(); return; }
-  const { how, width, height, turns, canvas } = data;
-  const [kind, srcWrf, copyWrf] = how.split(',');
-  const src = kind === 'direct' ? canvas : new OffscreenCanvas(width, height);
-  src.width = width; src.height = height;
-  const ctx = src.getContext('2d', srcWrf === 'cpu' ? { willReadFrequently: true } : undefined);
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
-  for (let y = 40; y < height; y += 40) draw(ctx, y, width);
-  let copy = null, out = null;
-  const rows = { draw: [], copy: [], take: [], post: [], round: [] };
+  const { how, width, height, turns } = data;
+  const [load, place] = how.split(',');
+  const settings = place === 'cpu' ? { willReadFrequently: true } : undefined;
+  const src = new OffscreenCanvas(width, height), copy = new OffscreenCanvas(width, height);
+  const ctx = src.getContext('2d', settings), out = copy.getContext('2d', settings);
+  const rows = { draw: [], copy: [], take: [], round: [] };
   for (let i = 0; i < turns; i++) {
     const t0 = performance.now();
-    draw(ctx, i, width);
+    (load === 'heavy' ? heavy : light)(ctx, i, width, height);
     const t1 = performance.now();
-    let bitmap = null, at = [0, 0, width, height];
-    let t2 = t1;
-    if (kind === 'whole') {
-      if (!copy) { copy = new OffscreenCanvas(width, height); out = copy.getContext('2d', copyWrf === 'cpu' ? { willReadFrequently: true } : undefined); }
-      out.globalCompositeOperation = 'copy'; out.drawImage(src, 0, 0); t2 = performance.now();
-      bitmap = copy.transferToImageBitmap();
-    } else if (kind === 'part') {
-      at = [0, 90, width, 60];
-      if (!copy) { copy = new OffscreenCanvas(width, 60); out = copy.getContext('2d', copyWrf === 'cpu' ? { willReadFrequently: true } : undefined); }
-      out.globalCompositeOperation = 'copy'; out.drawImage(src, 0, 90, width, 60, 0, 0, width, 60); t2 = performance.now();
-      bitmap = copy.transferToImageBitmap();
-    } else if (kind === 'create') {
-      bitmap = await createImageBitmap(src);
-    } else if (kind === 'createpart') {
-      at = [0, 90, width, 60]; bitmap = await createImageBitmap(src, 0, 90, width, 60);
-    } else if (kind === 'back') {
-      bitmap = src.transferToImageBitmap(); t2 = performance.now(); ctx.globalCompositeOperation = 'copy'; ctx.drawImage(bitmap, 0, 0); ctx.globalCompositeOperation = 'source-over';
-    }
+    out.globalCompositeOperation = 'copy'; out.drawImage(src, 0, 0); const t2 = performance.now();
+    const bitmap = copy.transferToImageBitmap();
     const t3 = performance.now();
     const wait = shown();
-    if (kind === 'direct') { await new Promise(requestAnimationFrame); postMessage({ direct: true }); }
-    else postMessage({ bitmap, at }, [bitmap]);
-    const t4 = performance.now();
+    postMessage({ bitmap }, [bitmap]);
     await wait;
-    const t5 = performance.now();
-    rows.draw.push(t1 - t0); rows.copy.push(t2 - t1); rows.take.push(t3 - t2); rows.post.push(t4 - t3); rows.round.push(t5 - t0);
+    rows.draw.push(t1 - t0); rows.copy.push(t2 - t1); rows.take.push(t3 - t2); rows.round.push(performance.now() - t0);
     await new Promise(r => setTimeout(r, 12));
   }
   const mid = all => all.slice(3).sort((a, b) => a - b)[(all.length - 3) >> 1];
-  postMessage({ done: Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, +mid(v).toFixed(1)])) });
+  postMessage({ done: Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, +mid(v).toFixed(1)])), first: +(rows.draw[0] + rows.copy[0] + rows.take[0]).toFixed(1) });
 };`;
 
 const time = (page: Page, how: string, width: number, height: number): Promise<string> =>
@@ -60,77 +42,48 @@ const time = (page: Page, how: string, width: number, height: number): Promise<s
         const canvas = document.createElement('canvas');
         canvas.style.cssText = `position:absolute;left:0;top:0;width:${width / 2}px;height:${height / 2}px`;
         document.body.replaceChildren(canvas);
-        canvas.width = width;
-        canvas.height = height;
         const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
-        const part = how.includes('part');
-        const direct = how.startsWith('direct');
-        const offscreen = direct ? canvas.transferControlToOffscreen() : undefined;
-        const context = direct ? null : canvas.getContext(part ? '2d' : 'bitmaprenderer');
-        const main: number[] = [];
+        const context = canvas.getContext('bitmaprenderer')!;
         worker.onmessage = ({ data }) => {
           if (data.done !== undefined) {
             worker.terminate();
-            main.sort((a, b) => a - b);
-            resolve(JSON.stringify({ ...data.done, main: +(main[main.length >> 1] ?? 0).toFixed(1) }));
+            resolve(JSON.stringify({ ...data.done, first: data.first }));
             return;
           }
-          const start = performance.now();
-          if (part) {
-            (context as CanvasRenderingContext2D).drawImage(data.bitmap, data.at[0], data.at[1]);
-            data.bitmap.close();
-          } else if (!direct) {
-            (context as ImageBitmapRenderingContext).transferFromImageBitmap(data.bitmap);
-          }
-          main.push(performance.now() - start);
+          context.transferFromImageBitmap(data.bitmap);
           requestAnimationFrame(() => setTimeout(() => worker.postMessage('shown')));
         };
-        worker.postMessage(
-          { how, width, height, turns: 23, canvas: offscreen },
-          offscreen === undefined ? [] : [offscreen]
-        );
+        worker.postMessage({ how, width, height, turns: 15 });
       }),
     [WORKER, how, width, height] as const
   );
 
-for (const [width, height] of [
-  [880, 840],
-  [2560, 1440]
-] as const) {
-  test(`hands over ${width} by ${height}`, async ({ page, browserName }) => {
-    test.setTimeout(120_000);
-    await page.goto('/?example=codeeditor');
-    for (const how of [
-      'whole,gpu,gpu',
-      'whole,gpu,cpu',
-      'whole,cpu,gpu',
-      'whole,cpu,cpu',
-      'part,gpu,gpu',
-      'part,gpu,cpu',
-      'part,cpu,cpu',
-      'create,gpu',
-      'create,cpu',
-      'createpart,gpu',
-      'back,gpu',
-      'back,cpu',
-      'direct,gpu',
-      'direct,cpu'
-    ]) {
+test('hands over', async ({ page, browserName }) => {
+  test.setTimeout(150_000);
+  await page.goto('/?example=codeeditor');
+  for (const [width, height] of [
+    [512, 512],
+    [880, 840],
+    [2560, 1440]
+  ] as const) {
+    for (const how of ['light,gpu', 'light,cpu', 'heavy,gpu', 'heavy,cpu']) {
       const took = await Promise.race([
         time(page, how, width, height).catch(error => String(error).slice(0, 120)),
-        new Promise<string>(done => setTimeout(() => done('timed out'), 8000))
+        new Promise<string>(done => setTimeout(() => done('timed out'), 9000))
       ]);
-      console.log(`HANDS ${browserName} ${width}x${height} ${how}: ${took}`);
+      console.log(`HANDS ${process.platform} ${browserName} ${width}x${height} ${how}: ${took}`);
     }
-  });
-}
+  }
+});
 
 /** Temporary: where a key's frame goes in the editor itself. */
 test('a key in the editor', async ({ page, browserName }) => {
   test.setTimeout(60_000);
+  page.on('console', message => message.text().startsWith('PROBE') && console.log(browserName, message.text()));
   await page.goto('/?example=codeeditor');
-  await page.getByRole('textbox', { name: 'discount.ts' }).waitFor();
-  const box = (await page.getByRole('textbox', { name: 'discount.ts' }).boundingBox())!;
+  const editor = page.getByRole('textbox', { name: 'discount.ts' });
+  await expect(editor).toContainText('import');
+  const box = (await editor.boundingBox())!;
   const worker = page.workers()[0];
   await worker.evaluate(() => {
     const spent: Record<string, number[]> = {};
@@ -158,35 +111,43 @@ test('a key in the editor', async ({ page, browserName }) => {
       return `fillText onto ${onto.width}x${onto.height}`;
     });
     wrap(OffscreenCanvasRenderingContext2D.prototype, 'getImageData', () => 'getImageData');
-    wrap(globalThis, 'postMessage', () => 'postMessage');
   });
-  await page.mouse.click(box.x + 100, box.y + 58);
+  await page.mouse.click(box.x + 200, box.y + 58);
+  const report = async (what: string): Promise<void> => {
+    const rows = await worker.evaluate(() => {
+      const all = (globalThis as unknown as { spent: Record<string, number[]> }).spent;
+      const text = Object.entries(all)
+        .map(([name, each]) => ({ name, n: each.length, ms: each.reduce((a, b) => a + b, 0), most: Math.max(...each) }))
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 6)
+        .map(({ name, n, ms, most }) => `${name}: ${n}x ${ms.toFixed(0)} ms, most ${most.toFixed(1)}`);
+      for (const name of Object.keys(all)) delete all[name];
+      return text;
+    });
+    for (const row of rows) console.log(`KEYS ${process.platform} ${browserName} ${what} ${row}`);
+  };
   for (const file of ['14 lines', '100,000 lines']) {
     if (file !== '14 lines') {
       await page.getByRole('radio', { name: file }).click();
-      await page.getByRole('textbox', { name: 'stock.ts' }).waitFor();
+      await expect(page.getByRole('textbox', { name: 'stock.ts' })).toBeAttached();
       await page.waitForTimeout(500);
-      await page.mouse.click(box.x + 100, box.y + 98);
+      await page.mouse.click(box.x + 200, box.y + 98);
     }
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       await page.keyboard.press('x');
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(100);
     }
-    await worker.evaluate(() => {
-      const all = (globalThis as unknown as { spent: Record<string, number[]> }).spent;
-      for (const name of Object.keys(all)) delete all[name];
-    });
+    await report(`${file} before`);
     for (let i = 0; i < 20; i++) {
       await page.keyboard.press('x');
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(100);
     }
-    const rows = await worker.evaluate(() =>
-      Object.entries((globalThis as unknown as { spent: Record<string, number[]> }).spent)
-        .map(([name, all]) => ({ name, n: all.length, ms: all.reduce((a, b) => a + b, 0), most: Math.max(...all) }))
-        .sort((a, b) => b.ms - a.ms)
-        .slice(0, 9)
-        .map(({ name, n, ms, most }) => `${name}: ${n}x ${ms.toFixed(0)} ms, most ${most.toFixed(1)}`)
-    );
-    for (const row of rows) console.log(`KEYS ${browserName} ${file} ${row}`);
+    await report(`${file}, 20 keys`);
+    await page.mouse.move(box.x + 200, box.y + 200);
+    for (let i = 0; i < 20; i++) {
+      await page.mouse.wheel(0, 90);
+      await page.waitForTimeout(100);
+    }
+    await report(`${file}, 20 scrolls`);
   }
 });
