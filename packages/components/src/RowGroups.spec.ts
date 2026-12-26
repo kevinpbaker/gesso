@@ -494,15 +494,19 @@ describe('DataTable, rows in groups', () => {
       { key: 'id', header: 'Id', width: 80, cell: pot => Text({ text: `#${pot.id}`, height: 40 }) }
     ];
     const { ui, grid } = mount(shelf(300).rows, { columns: tall });
-    const box = ui.getLayout(grid);
     const find = (): UiNode | null => ui.queryByRole('gridcell', { name: /^Celadon/ });
-    for (let turn = 0; turn < 200 && (find() === null || ui.getVisibleBox(find()!).y > box.y + 150); turn++) {
-      ui.fireEvent.wheel({ x: box.x + 20, y: box.y + 100, deltaY: 60 });
+    // By the keyboard: a wheel's steps are smoothed over the frames after
+    // them, by the real time between them, and would still be moving it.
+    for (let turn = 0; turn < 10; turn++) {
+      press(ui, 'PageDown');
       ui.frame();
+    }
+    for (let turn = 0; turn < 6; turn++) {
+      press(ui, 'ArrowDown');
       ui.frame();
     }
     const before = ui.getVisibleBox(find()!).y;
-    expect(before).toBeGreaterThan(box.y + 30);
+    expect(before).toBeGreaterThan(ui.getLayout(grid).y + 30);
     for (let turn = 0; turn < 2; turn++) {
       ui.fireEvent.click(find()!.parent!);
       ui.frame();
