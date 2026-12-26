@@ -21,7 +21,7 @@ const ole32 = dlopen('ole32.dll', {
 }).symbols;
 const shell32 = dlopen('shell32.dll', {
   ILCreateFromPathW: { args: [pointer], returns: u64 },
-  SHCreateDataObject: { args: [u64, u32, pointer, u64, pointer, pointer], returns: i32 },
+  SHCreateShellItemArrayFromIDLists: { args: [u32, pointer, pointer], returns: i32 },
   SHDoDragDrop: { args: [u64, u64, u64, u32, pointer], returns: i32 }
 }).symbols;
 const user32 = dlopen('user32.dll', {
@@ -35,9 +35,12 @@ const hex = result => '0x' + (result >>> 0).toString(16);
 const wide = text => Uint16Array.from(text + '\\0', letter => letter.charCodeAt(0));
 // {0000010e-0000-0000-C000-000000000046}, IDataObject.
 const IID = new Uint8Array([0x0e, 1, 0, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
-// The third of any object's own functions, which lets go of it.
-const release = object =>
-  CFunction({ ptr: read.ptr(read.ptr(Number(object), 0), 16), args: [u64], returns: u32 })(object);
+// {b8c0bb9f-ed24-455c-83e6-d5390c4fe8c4}, the handler that has the data of a list of files.
+const DATA_OF = new Uint8Array([0x9f, 0xbb, 0xc0, 0xb8, 0x24, 0xed, 0x5c, 0x45, 0x83, 0xe6, 0xd5, 0x39, 0x0c, 0x4f, 0xe8, 0xc4]);
+/** One of an object's own functions, by its place among them. */
+const its = (object, index, args, returns) =>
+  CFunction({ ptr: read.ptr(read.ptr(Number(object), 0), index * 8), args: [u64, ...args], returns });
+const release = object => object !== 0n && its(object, 2, [], u32)(object);
 
 function drag(paths, window) {
   const started = ole32.OleInitialize(0n);
@@ -46,11 +49,15 @@ function drag(paths, window) {
   const here = kernel32.GetCurrentThreadId();
   const there = user32.GetWindowThreadProcessId(BigInt(user32.GetForegroundWindow()), 0n);
   const joined = user32.AttachThreadInput(here, there, 1);
+  const list = new BigUint64Array(1);
   const data = new BigUint64Array(1);
   try {
     if (items.includes(0n)) return { error: 'Windows found no such file.' };
     if ((user32.GetAsyncKeyState(1) & 0x8000) === 0) return { error: 'The button is up already.' };
-    const made = shell32.SHCreateDataObject(0n, items.length, new BigUint64Array(items), 0n, IID, data);
+    let made = shell32.SHCreateShellItemArrayFromIDLists(items.length, new BigUint64Array(items), list);
+    if (made >= 0) {
+      made = its(list[0], 3, [u64, pointer, pointer, pointer], i32)(list[0], 0n, DATA_OF, IID, data);
+    }
     if (made < 0) return { error: 'The shell made no data of the files: ' + hex(made) };
     const effect = new Uint32Array(1);
     // Copy, or a shortcut. Not a move: the file stays the application's.
@@ -60,7 +67,8 @@ function drag(paths, window) {
     return { effect: result === 0x40100 ? effect[0] : 0 };
   } finally {
     if (joined) user32.AttachThreadInput(here, there, 0);
-    if (data[0] !== 0n) release(data[0]);
+    release(data[0]);
+    release(list[0]);
     for (const item of items) if (item !== 0n) ole32.CoTaskMemFree(item);
     // Not kept: a thread that has OLE and reads no messages holds others up.
     ole32.OleUninitialize();
