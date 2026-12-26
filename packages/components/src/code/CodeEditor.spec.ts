@@ -39,48 +39,49 @@ const lines = (count: number): string => Array.from({ length: count }, (_, i) =>
 /** What the editor scrolls: its text, its carets, then its numbers. */
 const content = (node: UiNode): UiNode => node.firstChild!.firstChild!;
 
-type Call = { readonly name: string; readonly args: unknown[] };
-
-/** Every call the editor's pictures make: the text's, then the line numbers'. */
-function calls(node: UiNode): Call[][] {
-  const all: Call[][] = [];
+/** The painted nodes under one, from the top down: its strips of rows. */
+function strips(node: UiNode): { node: UiNode; paint: UiPaint; top: number }[] {
+  const found: { node: UiNode; paint: UiPaint; top: number }[] = [];
   const walk = (inside: UiNode): void => {
     const paint = inside.properties.get('paint') as UiPaint | undefined;
-    if (paint !== undefined) {
-      const made: Call[] = [];
-      const surface = new Proxy({} as PaintSurface, {
-        get:
-          (_, name: string) =>
-          (...args: unknown[]) => {
-            made.push({ name, args });
-            return name === 'measureText' ? (args[0] as string).length * CHAR : undefined;
-          }
-      });
-      paint.draw(surface, {
-        width: 800,
-        height: 600,
-        paddingTop: 0,
-        paddingRight: 0,
-        paddingBottom: 0,
-        paddingLeft: 0,
-        scale: 1
-      });
-      all.push(made);
+    if (paint !== undefined && (inside.properties.get('height') as number) > 0) {
+      found.push({ node: inside, paint, top: inside.properties.get('top') as number });
     }
     for (let child = inside.firstChild; child !== null; child = child.nextSibling) {
       walk(child);
     }
   };
   walk(node);
-  return all;
+  return found.sort((a, b) => a.top - b.top);
 }
 
-const textIn = (made: Call[]): string[] =>
-  made.filter(call => call.name === 'text').map(call => (call.args[0] as string).trim());
+/** The words a painter draws, in the order it draws them. */
+function words(paint: UiPaint): string[] {
+  const made: string[] = [];
+  const surface = new Proxy({} as PaintSurface, {
+    get:
+      (_, name: string) =>
+      (...args: unknown[]) => {
+        if (name === 'text') {
+          made.push((args[0] as string).trim());
+        }
+        return name === 'measureText' ? (args[0] as string).length * CHAR : undefined;
+      }
+  });
+  const none = { paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 };
+  paint.draw(surface, { width: 800, height: 600, ...none, scale: 1 });
+  return made;
+}
 
-/** What the text layer draws, and what the numbers beside it say. */
-const drawn = (node: UiNode): string[] => textIn(calls(node)[0]);
-const numbered = (node: UiNode): string[] => textIn(calls(node)[1]);
+const gutterOf = (node: UiNode): UiNode => content(node).lastChild!;
+
+/** What the text's strips draw, and what the numbers beside them say. */
+const textStrips = (node: UiNode) => {
+  const numbers = new Set(strips(gutterOf(node)).map(strip => strip.node));
+  return strips(content(node)).filter(strip => !numbers.has(strip.node));
+};
+const drawn = (node: UiNode): string[] => textStrips(node).flatMap(strip => words(strip.paint));
+const numbered = (node: UiNode): string[] => strips(gutterOf(node)).flatMap(strip => words(strip.paint));
 
 /** Where the carets are, in the window. */
 function carets(ui: Rendered, node: UiNode): { x: number; y: number }[] {
@@ -118,15 +119,45 @@ describe('CodeEditor', () => {
       expect(drawn(node).length).toBeLessThan(60);
     });
 
-    it('draws nothing again for a scroll inside the rows it has drawn', () => {
+    it('draws nothing again for a scroll inside the rows it has drawn, and one strip for one past them', () => {
       const { ui, node } = mount({ value: lines(1000) });
-      const paint = () => content(node).firstChild!.properties.get('paint');
-      expect(paint()).toBeDefined();
-      const before = paint();
+      const paints = () => new Set(textStrips(node).map(strip => strip.paint));
+      const before = paints();
       ui.fireEvent.wheel({ x: 400, y: 300, deltaY: 20 });
       ui.frame();
       expect(ui.getVisibleBox(content(node)).y).toBe(-20);
-      expect(paint()).toBe(before);
+      expect(paints()).toEqual(before);
+      ui.fireEvent.wheel({ x: 400, y: 300, deltaY: 160 });
+      ui.frame();
+      expect([...paints()].filter(paint => !before.has(paint))).toHaveLength(1);
+    });
+
+    it('draws again only the strip a key changed', () => {
+      const { ui, node, editor } = mount({ value: lines(1000), language: typescriptLanguage });
+      ui.fireEvent.focus(node);
+      editor.select({
+        anchor: editor.offsetOf({ line: 12, column: 3 }),
+        head: editor.offsetOf({ line: 12, column: 3 })
+      });
+      ui.frame();
+      const before = textStrips(node).map(strip => strip.paint);
+      ui.fireEvent.type('a');
+      ui.frame();
+      expect(textStrips(node).map((strip, i) => strip.paint === before[i])).toEqual([true, false, true, true]);
+    });
+
+    it('keeps what is selected in its place when text goes in above it', () => {
+      const { ui, node, editor } = mount({ value: lines(100) });
+      ui.fireEvent.focus(node);
+      editor.select({
+        anchor: editor.offsetOf({ line: 9, column: 1 }),
+        head: editor.offsetOf({ line: 20, column: 1 })
+      });
+      ui.frame();
+      const before = textStrips(node).map(strip => strip.paint);
+      editor.edit([{ from: 0, to: 0, insert: 'abc ' }]);
+      ui.frame();
+      expect(textStrips(node).map((strip, i) => strip.paint === before[i])).toEqual([false, true, true, true]);
     });
 
     it('colours the text with its language', () => {
@@ -151,7 +182,7 @@ describe('CodeEditor', () => {
 
     it('leaves out the numbers when asked', () => {
       const { node } = mount({ value: 'one', lineNumbers: false });
-      expect(calls(node)).toHaveLength(1);
+      expect(numbered(node)).toEqual([]);
     });
 
     it('wraps a line that does not fit, and numbers it once', () => {
@@ -162,7 +193,7 @@ describe('CodeEditor', () => {
 
     it('keeps the numbers in place when it scrolls across', () => {
       const { ui, node } = mount({ value: 'x'.repeat(500) });
-      const gutter = content(node).lastChild!;
+      const gutter = gutterOf(node);
       expect(ui.getVisibleBox(gutter)).toMatchObject({ x: 0, width: 40 });
       ui.fireEvent.wheel({ x: 400, y: 300, deltaX: 900 });
       ui.frame();

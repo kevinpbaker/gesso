@@ -123,8 +123,12 @@ test('types at two carets put down with the pointer', async ({ page }) => {
 
 // Without the helper, which hides the field being typed in from Playwright's roles.
 plain('is an editor to a screen reader, with the lines about the caret in it', async ({ page }) => {
-  await open(page);
-  const focused = page.locator(':focus');
+  await page.goto('/?example=codeeditor');
+  const box = (await page.getByRole('textbox', { name: 'discount.ts' }).boundingBox())!;
+  await page.mouse.click(box.x + 200, box.y + 18);
+  const focused = page.locator('textarea:focus');
+  await expect(focused).toBeAttached();
+  await page.keyboard.press('Home');
   await expect(focused).toHaveRole('textbox');
   await expect(focused).toHaveAccessibleName('discount.ts');
   await expect(focused).toHaveAttribute('aria-description', 'Tab indents. Escape, then Tab, moves on.');
@@ -148,7 +152,7 @@ const middle = (all: number[]): number => all.sort((a, b) => a - b)[all.length >
 
 /** What typing and scrolling take where the caret is. */
 async function measure(page: Page, box: { x: number; y: number }): Promise<Took> {
-  type Measured = Window & { frames: { ms: number; at: number }[]; keys: number[] };
+  type Measured = Window & { frames: { ms: number; at: number; phases: object }[]; keys: number[] };
   await page.evaluate(() => {
     const shared = window as unknown as Measured;
     shared.keys = [];
@@ -193,6 +197,10 @@ test('types and scrolls in 100,000 lines within a frame, as it does in fourteen'
 
   const say = ({ key, frame, scroll }: Took): string =>
     `a key ${key.toFixed(1)} ms to its frame, of which the frame ${frame.toFixed(1)}; a scroll's frame ${scroll.toFixed(1)}`;
+  console.log(
+    `PHASES ${browserName} ` +
+      (await page.evaluate(() => JSON.stringify((window as unknown as { frames: object[] }).frames.slice(-6))))
+  );
   console.log(`[code editor] ${browserName}, 100,000 lines: ${say(long)}`);
   console.log(`[code editor] ${browserName}, 14 lines: ${say(short)}`);
   expect(long.frame).toBeLessThan(16.7);

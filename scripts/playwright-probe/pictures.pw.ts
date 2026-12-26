@@ -5,7 +5,12 @@ test('pictures of the code editor', async ({ page, browserName }) => {
   const show = async (name: string): Promise<void> => {
     await page.waitForTimeout(400);
     const data = (
-      await page.screenshot({ type: 'jpeg', quality: 70, clip: { x: 30, y: 30, width: 460, height: 440 } })
+      await page.screenshot({
+        type: 'jpeg',
+        quality: 70,
+        clip: { x: 30, y: 30, width: 460, height: 440 },
+        scale: 'css'
+      })
     ).toString('base64');
     for (let i = 0; i * 30_000 < data.length; i++) {
       console.log(`PIC ${browserName}-${name} ${i} ${data.slice(i * 30_000, (i + 1) * 30_000)} END`);
@@ -21,6 +26,10 @@ test('pictures of the code editor', async ({ page, browserName }) => {
   await page.keyboard.type(' // 日本語 é 🙂 abc');
   await page.keyboard.press('Shift+ArrowUp');
   await show('typed');
+  console.log(
+    `TYPED ${browserName} ` +
+      (await page.evaluate(() => JSON.stringify((document.activeElement as HTMLTextAreaElement).value.split('\n')[4])))
+  );
   await page.getByRole('checkbox', { name: 'Wrap lines' }).click();
   await show('wrapped');
   await page.getByRole('radio', { name: '100,000 lines' }).click();
@@ -50,7 +59,7 @@ test('a space before an inserted character', async ({ page, browserName }) => {
   const read = () =>
     page.evaluate(() =>
       JSON.stringify([
-        (document.activeElement as HTMLTextAreaElement).value?.slice(0, 40),
+        (document.activeElement as HTMLTextAreaElement).value?.slice(0, 120),
         (window as unknown as { seen: string[] }).seen
       ])
     );

@@ -28,10 +28,12 @@ if (query.has('frame')) {
   createSyncApp(shelf).mountSync(host);
 } else {
   // How long each frame took and when the page heard of it, for a test that measures.
-  const frames: { ms: number; at: number }[] = [];
+  const frames: { ms: number; at: number; phases: object }[] = [];
   Object.assign(window, { frames });
   const app = createApp({
-    ...(query.has('frames') ? { onFrame: frame => frames.push({ ms: frame.durationMs, at: performance.now() }) } : {}),
+    ...(query.has('frames')
+      ? { onFrame: frame => frames.push({ ms: frame.durationMs, at: performance.now(), phases: frame.phases }) }
+      : {}),
     ...embeddedAppOptions({
       renderWorker: () =>
         query.has('rows')
