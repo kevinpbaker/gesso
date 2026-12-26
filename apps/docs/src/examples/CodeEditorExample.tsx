@@ -7,6 +7,9 @@ import {
   jsonLanguage,
   SegmentedControl,
   typescriptLanguage,
+  wordCompletions,
+  type CodeCompletion,
+  type CodeCompletionSource,
   type CodeEditorHandle
 } from 'gesso-components';
 import { computed, FindService, internalState, type ComponentContext, type Inputs } from 'gesso-framework';
@@ -45,6 +48,19 @@ const catalogue = (): string => {
   return lines.join('\n');
 };
 
+// #region completions
+/** What an order and its lines hold, as a language server would answer. */
+const MEMBERS: readonly CodeCompletion[] = [
+  { label: 'lines', detail: 'OrderLine[]', kind: 'property' },
+  { label: 'cents', detail: 'number', kind: 'property' },
+  { label: 'count', detail: 'number', kind: 'property' },
+  { label: 'customer', detail: 'string', kind: 'property' }
+];
+
+/** After a dot, the members; anywhere else, the words of the file. */
+const complete: CodeCompletionSource = request => (/\.\w*$/.test(request.before) ? MEMBERS : wordCompletions(request));
+// #endregion completions
+
 // #region editor
 const FILES = [
   { value: 'discount.ts', label: 'discount.ts', language: typescriptLanguage, text: () => DISCOUNT },
@@ -82,6 +98,7 @@ export function ShopCode(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
           label={name}
           value={computed(() => file.value.text())}
           language={computed(() => file.value.language)}
+          completions={complete}
           wrap={wrap}
           onSelectionChange={({ position }) => (place.value = position)}
           editorRef={next => {
@@ -95,6 +112,8 @@ export function ShopCode(_inputs: Inputs<{}>, ctx: ComponentContext): UiChild {
         <text textStyle="bodySmall" color="textMuted" flexGrow={1}>
           {computed(() => `Line ${place.value.line}, column ${place.value.column}`)}
         </text>
+        <Button label="Fold all" size="small" variant="plain" onClick={() => editor?.run('foldAll')} />
+        <Button label="Unfold all" size="small" variant="plain" onClick={() => editor?.run('unfoldAll')} />
         <Button label="Undo" size="small" variant="plain" onClick={() => editor?.run('undo')} />
         <Button label="Redo" size="small" variant="plain" onClick={() => editor?.run('redo')} />
       </row>

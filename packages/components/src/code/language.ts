@@ -26,6 +26,8 @@ export interface CodeLanguage<State = unknown> {
   tokenize(line: string, state: State, token: (from: number, to: number, kind: CodeTokenKind) => void): State;
   /** What starts a comment that runs to the end of the line: Mod+/ needs it. */
   readonly lineComment?: string;
+  /** Its own words, which `wordCompletions` offers with the file's. */
+  readonly words?: readonly string[];
   /** A line that ends with one of these characters indents the next one step more. Default `{[(`. */
   readonly indentAfter?: string;
 }
@@ -92,6 +94,7 @@ export const typescriptLanguage: CodeLanguage<Open> = {
   name: 'TypeScript',
   start: '',
   lineComment: '//',
+  words: [...KEYWORDS, ...CONSTANTS, ...PRIMITIVES],
   tokenize(line, state, token) {
     let open = state;
     let i = 0;
@@ -298,6 +301,7 @@ export const jsonLanguage: CodeLanguage<'' | '/'> = {
   name: 'JSON',
   start: '',
   lineComment: '//',
+  words: ['true', 'false', 'null'],
   tokenize(line, state, token) {
     let i = 0;
     if (state === '/') {

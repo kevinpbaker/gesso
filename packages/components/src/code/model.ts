@@ -1,6 +1,6 @@
 import { nextGraphemeEnd, previousGraphemeStart } from 'gesso-core';
 
-import { CodeDocument, type CodeChange } from './document';
+import { CodeDocument, type CodeChange, type CodeFold } from './document';
 import { applyChanges, CodeHistory, type EditKind } from './history';
 import type { CodeLanguage } from './language';
 import {
@@ -114,12 +114,16 @@ export class CodeModel {
         : list.map(range => ({ ...range, anchor: clamp(range.anchor), head: clamp(range.head) })),
       Math.max(0, main)
     );
+    this.openHeld();
     this.history.breakRun();
     this.changed({ text: false, composing: false, reveal });
   }
 
   selectAll(): void {
-    this.select([{ anchor: 0, head: this.document.length }], 0, false);
+    // Not `select`, which would open a fold the text ends in.
+    this.held = one({ anchor: 0, head: this.document.length });
+    this.history.breakRun();
+    this.changed({ text: false, composing: false, reveal: false });
   }
 
   /** Back to one caret, or from a selection to its caret. False when there was nothing to give up. */
@@ -149,11 +153,25 @@ export class CodeModel {
               ? startOf(range)
               : endOf(range)
             : range.head;
-        const { offset, goal } = this.step(from, unit, direction, from === range.head ? range.goal : undefined);
+        const { offset: to, goal } = this.step(from, unit, direction, from === range.head ? range.goal : undefined);
+        const offset = this.shown(to, direction);
         return { anchor: extend ? range.anchor : offset, head: offset, goal };
       }),
       this.held.main
     );
+  }
+
+  /** An offset, or the nearest one that way that is not folded away. */
+  private shown(offset: number, direction: -1 | 1): number {
+    const { document } = this;
+    const { line } = document.position(offset);
+    const holder = document.shownLine(line);
+    const next = holder + document.line(holder).folded + 1;
+    return holder === line
+      ? offset
+      : direction > 0 && next < document.lineCount
+        ? document.offsetOfLine(next)
+        : document.offset(holder, Infinity);
   }
 
   /** Where a step from an offset lands. */
@@ -242,10 +260,19 @@ export class CodeModel {
     return { anchor: offset - column + word.start, head: offset - column + word.end };
   }
 
-  /** A whole line with its break, which a third press selects. */
+  /** A whole line with its break and what is folded behind it, which a third press selects. */
   lineAt(offset: number): CodeSelection {
     const { line } = this.document.position(offset);
-    return { anchor: this.document.offsetOfLine(line), head: this.document.offset(line + 1, 0) };
+    const last = this.lastWith(line);
+    return {
+      anchor: this.document.offsetOfLine(line),
+      head: last + 1 < this.document.lineCount ? this.document.offsetOfLine(last + 1) : this.document.length
+    };
+  }
+
+  /** The last of the lines that go with one: what is folded behind it is moved, copied and deleted with it. */
+  private lastWith(line: number): number {
+    return line + this.document.line(line).folded;
   }
 
   /** Another caret on the row above or below each one, where there is a row. */
@@ -320,6 +347,7 @@ export class CodeModel {
         })),
         before.main
       );
+    this.openHeld();
     this.history.record(changes, inverse, before, this.held, kind);
     this.changed({ text: true, composing: false, reveal: true });
     return true;
@@ -406,12 +434,18 @@ export class CodeModel {
     const { all } = this.held;
     if (all.every(isCaret)) {
       const lines = new Set(all.map(range => this.document.position(range.head).line));
-      return [...lines].map(line => this.document.line(line).text + '\n').join('');
+      return [...lines]
+        .map(line => this.document.slice(this.document.offsetOfLine(line), this.endOfLine(this.lastWith(line))) + '\n')
+        .join('');
     }
     return all
       .filter(range => !isCaret(range))
       .map(range => this.document.slice(startOf(range), endOf(range)))
       .join('\n');
+  }
+
+  private endOfLine(line: number): number {
+    return this.document.offset(line, Infinity);
   }
 
   /** Told that a copy or a cut is being made, so a paste knows whole lines when it gets them back. */
@@ -528,7 +562,7 @@ export class CodeModel {
       const first = this.document.position(startOf(range)).line;
       const end = this.document.position(endOf(range));
       // A selection that ends at the very start of a line does not have that line in it.
-      const last = end.column === 0 && end.line > first ? end.line - 1 : end.line;
+      const last = this.lastWith(end.column === 0 && end.line > first ? end.line - 1 : end.line);
       const before = blocks[blocks.length - 1];
       if (before !== undefined && first <= before.last + 1) {
         before.last = Math.max(before.last, last);
@@ -640,30 +674,41 @@ export class CodeModel {
     );
   }
 
-  /** Moves the selected lines past the one above or below. */
+  /** Moves the selected lines past the one above or below, with what is folded behind any of them. */
   moveLines(direction: -1 | 1): boolean {
+    const { document } = this;
     const blocks = this.lineBlocks();
-    const { lineCount } = this.document;
-    if (blocks[0].first + direction < 0 || blocks[blocks.length - 1].last + direction >= lineCount) {
+    if (blocks[0].first + direction < 0 || blocks[blocks.length - 1].last + direction >= document.lineCount) {
       return false;
     }
+    const textOf = (first: number, last: number): string =>
+      document.slice(document.offsetOfLine(first), this.endOfLine(last));
     const shifts: { readonly from: number; readonly to: number; readonly by: number }[] = [];
+    const folds: CodeFold[] = [];
     const changes = blocks.map(({ first, last }) => {
-      // The line passed goes to the block's other side: one change over all of them.
-      const from = this.document.offsetOfLine(direction < 0 ? first - 1 : first);
-      const end = direction < 0 ? last : last + 1;
-      const to = this.document.offsetOfLine(end) + this.document.line(end).text.length;
-      const passed = this.document.line(direction < 0 ? first - 1 : last + 1).text;
-      const start = this.document.offsetOfLine(first);
-      const block = this.document.slice(start, this.document.offsetOfLine(last) + this.document.line(last).text.length);
+      // The lines passed go to the block's other side: one change over all of them.
+      const passedFirst = direction < 0 ? document.shownLine(first - 1) : last + 1;
+      const passedLast = direction < 0 ? first - 1 : this.lastWith(last + 1);
+      const passed = textOf(passedFirst, passedLast);
+      const block = textOf(first, last);
+      const start = document.offsetOfLine(first);
       shifts.push({ from: start, to: start + block.length, by: direction * (passed.length + 1) });
-      return { from, to, insert: direction < 0 ? `${block}\n${passed}` : `${passed}\n${block}` };
+      const moved = (from: number, to: number, by: number): number =>
+        folds.push(...document.folds(from, to).map(({ line, count }) => ({ line: line + by, count })));
+      moved(first, last, direction * (passedLast - passedFirst + 1));
+      moved(passedFirst, passedLast, -direction * (last - first + 1));
+      return {
+        from: document.offsetOfLine(Math.min(first, passedFirst)),
+        to: this.endOfLine(Math.max(last, passedLast)),
+        insert: direction < 0 ? `${block}\n${passed}` : `${passed}\n${block}`
+      };
     });
     const { all, main } = this.held;
     return this.edit(changes, 'other', () => {
+      folds.forEach(fold => document.setFold(fold));
       const move = (offset: number): number => {
         const shift = shifts.find(one => offset >= one.from && offset <= one.to + 1);
-        return Math.min(this.document.length, offset + (shift?.by ?? 0));
+        return Math.min(document.length, offset + (shift?.by ?? 0));
       };
       return ranges(
         all.map(range => ({ anchor: move(range.anchor), head: move(range.head) })),
@@ -720,8 +765,87 @@ export class CodeModel {
       return false;
     }
     this.held = held;
+    this.openHeld();
     this.changed({ text: true, composing: false, reveal: true });
     return true;
+  }
+
+  // ------------------------------------------------------------------ folding
+
+  /**
+   * Folds, or opens again, the block each caret is in: the one its line
+   * holds, or the nearest about it when that is folded or there is none.
+   */
+  fold(): boolean {
+    const { document } = this;
+    const lines = new Set(
+      this.held.all.map(range => {
+        const { line } = document.position(range.head);
+        return document.line(line).folded === 0 && document.foldable(line) ? line : document.foldAround(line);
+      })
+    );
+    return this.refold(() => [...lines].filter(line => line >= 0 && document.fold(line)).length > 0);
+  }
+
+  unfold(): boolean {
+    const lines = this.held.all.map(range => this.document.position(range.head).line);
+    return this.refold(() => lines.filter(line => this.document.unfold(line)).length > 0);
+  }
+
+  foldAll(): boolean {
+    return this.refold(() => this.document.foldAll());
+  }
+
+  unfoldAll(): boolean {
+    return this.refold(() => this.document.unfoldAll());
+  }
+
+  /** Folds what a line holds, or opens it, wherever the carets are. */
+  setFolded(line: number, folded: boolean): boolean {
+    return this.refold(() => (folded ? this.document.fold(line) : this.document.unfold(line)));
+  }
+
+  private refold(change: () => boolean): boolean {
+    if (!change()) {
+      return false;
+    }
+    // A caret folded away goes to the end of the line it is behind, and so does the end of a selection.
+    this.held = ranges(
+      this.held.all.map(range => {
+        const [anchor, head] = [this.shown(range.anchor, -1), this.shown(range.head, -1)];
+        return anchor === range.anchor && head === range.head ? range : { anchor, head };
+      }),
+      this.held.main
+    );
+    this.history.breakRun();
+    this.changed({ text: false, composing: false, reveal: false });
+    return true;
+  }
+
+  /** Opens the folds a selection has an end in, however it came there: a caret is always in view. */
+  private openHeld(): void {
+    const { document } = this;
+    for (const range of this.held.all) {
+      for (const offset of [range.anchor, range.head]) {
+        this.openTo(document.position(offset).line);
+      }
+    }
+  }
+
+  /** Opens every fold a line is behind. */
+  private openTo(line: number): boolean {
+    let opened = false;
+    while (this.document.line(line).hidden) {
+      opened = this.document.unfold(this.document.shownLine(line));
+    }
+    return opened;
+  }
+
+  /** Opens what a line is folded behind, for an application that goes to it. */
+  reveal(line: number): void {
+    if (this.openTo(line)) {
+      this.changed({ text: false, composing: false, reveal: false });
+    }
   }
 
   // ------------------------------------------------------------------ composing

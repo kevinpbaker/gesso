@@ -6,10 +6,11 @@ import { createComponent, type ComponentProps } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 
 import { CodeEditor, type CodeEditorHandle, type CodeSelectionChange } from './CodeEditor';
+import { wordCompletions } from './completion';
 import { typescriptLanguage, type CodeLanguage } from './language';
 
-/** Where the text starts in the box, and how far on each character and row is: three digits of numbers, 13px, 0.6 wide. */
-const LEFT = 48;
+/** Where the text starts in the box, and how far on each character and row is: three digits of numbers and the arrows that fold, 13px, 0.6 wide. */
+const LEFT = 60;
 const TOP = 8;
 const CHAR = 13 * 0.6;
 const ROW = 20;
@@ -270,11 +271,11 @@ describe('CodeEditor', () => {
     it('keeps the numbers in place when it scrolls across', () => {
       const { ui, node } = mount({ value: 'x'.repeat(500) });
       const gutter = gutterOf(node);
-      expect(ui.getVisibleBox(gutter)).toMatchObject({ x: 0, width: 40 });
+      expect(ui.getVisibleBox(gutter)).toMatchObject({ x: 0, width: 52 });
       ui.fireEvent.wheel({ x: 400, y: 300, deltaX: 900 });
       ui.frame();
       expect(ui.getVisibleBox(content(node)).x).toBe(-900);
-      expect(ui.getVisibleBox(gutter)).toMatchObject({ x: 0, width: 40 });
+      expect(ui.getVisibleBox(gutter)).toMatchObject({ x: 0, width: 52 });
     });
 
     it('draws the part of a very long line that is in view', () => {
@@ -782,6 +783,296 @@ describe('CodeEditor', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('folding', () => {
+    const CODE = 'function a() {\n  b();\n  c();\n}\nlast';
+    const press = (ui: Rendered, x: number, y: number): void => {
+      ui.fireEvent.pointerDown(x, y);
+      ui.fireEvent.pointerUp(x, y);
+    };
+    /** The arrow beside a line. */
+    const arrow = (line: number): [number, number] => [44, TOP + line * ROW + 10];
+
+    it('folds from the arrow beside a line and opens from the mark at its end', () => {
+      const { ui, node, editor } = mount({ value: CODE });
+      press(ui, ...arrow(0));
+      ui.frame();
+      expect(drawn(node)).toEqual(['function a() {', '}', 'last']);
+      expect(numbered(node)).toEqual(['1', '4', '5']);
+      expect(editor.foldedLines).toEqual([1]);
+      // The press was the arrow's: it did not select the line.
+      expect(editor.main).toMatchObject({ anchor: 0, head: 0 });
+      press(ui, ...at(0, 16));
+      ui.frame();
+      expect(numbered(node)).toEqual(['1', '2', '3', '4', '5']);
+    });
+
+    it('leaves a press where there is no arrow to select the line', () => {
+      const { ui, editor } = mount({ value: CODE });
+      press(ui, ...arrow(1));
+      expect(editor.main).toMatchObject({ anchor: 15, head: 22 });
+    });
+
+    it('folds with a finger', () => {
+      const { ui, editor } = mount({ value: CODE });
+      ui.fireEvent.pointerDown(...arrow(0), { pointer: 'touch' });
+      ui.fireEvent.pointerUp(...arrow(0), { pointer: 'touch' });
+      expect(editor.foldedLines).toEqual([1]);
+    });
+
+    it('folds and opens from the keyboard, and says what it did', () => {
+      const { ui, node, editor } = mount({ value: CODE });
+      ui.fireEvent.focus(node);
+      editor.select({ anchor: 18, head: 18 });
+      ui.fireEvent.press('{', { ctrl: true, shift: true });
+      ui.frame();
+      expect(editor.foldedLines).toEqual([1]);
+      expect(editor.positionOf(editor.main.head)).toEqual({ line: 1, column: 15 });
+      expect(ui.getByRole('status').properties.get('text')).toBe('2 lines folded');
+      ui.fireEvent.press('}', { ctrl: true, shift: true });
+      expect(editor.foldedLines).toEqual([]);
+      ui.fireEvent.press('[', { ctrl: true, alt: true });
+      expect(editor.foldedLines).toEqual([1]);
+      ui.fireEvent.press(']', { ctrl: true, alt: true });
+      expect(editor.foldedLines).toEqual([]);
+      // Without Shift they are the keys that indent.
+      ui.fireEvent.press(']', { ctrl: true });
+      expect(editor.text).toContain('function a() {  \n');
+    });
+
+    it('is the application’s to do, by line', () => {
+      const { ui, node, editor } = mount({ value: CODE });
+      expect(editor.fold(1)).toBe(true);
+      expect(editor.fold(1)).toBe(false);
+      expect(editor.fold(4)).toBe(false);
+      expect(editor.fold(99)).toBe(false);
+      editor.revealLine(3);
+      expect(editor.foldedLines).toEqual([]);
+      expect(editor.run('foldAll')).toBe(true);
+      expect(editor.unfold(1)).toBe(true);
+      ui.frame();
+      expect(numbered(node)).toHaveLength(5);
+    });
+
+    it('finds and replaces in what is folded away, and opens it to show a match', () => {
+      const { ui, editor } = mount({ value: CODE });
+      editor.fold(1);
+      expect(editor.find.search('c()', { matchCase: true })).toBe(1);
+      ui.frame();
+      expect(editor.foldedLines).toEqual([1]);
+      editor.find.replaceAll!('dd()');
+      expect(editor.text).toContain('  dd();');
+      expect(editor.foldedLines).toEqual([1]);
+      expect(editor.find.search('dd', { matchCase: true })).toBe(1);
+      editor.find.activate(0);
+      expect(editor.foldedLines).toEqual([]);
+    });
+
+    it('is not there when it is turned off', () => {
+      const folding = new BehaviorSubject(true);
+      const { ui, node, editor } = mount({ value: CODE, folding });
+      editor.fold(1);
+      folding.next(false);
+      ui.frame();
+      expect(numbered(node)).toHaveLength(5);
+      expect(ui.getVisibleBox(gutterOf(node)).width).toBe(40);
+      expect(editor.fold(1)).toBe(false);
+      expect(editor.run('fold')).toBe(false);
+    });
+  });
+
+  describe('completing', () => {
+    const NAMES = [
+      { label: 'total', detail: 'number' },
+      { label: 'toFixed', insert: 'toFixed(2)' },
+      { label: 'order' }
+    ];
+    const options = (ui: Rendered): UiNode[] => (ui.queryByRole('listbox') === null ? [] : ui.getAllByRole('option'));
+    const listed = (ui: Rendered): unknown[] => options(ui).map(option => option.properties.get('label'));
+    const lit = (ui: Rendered): unknown[] =>
+      options(ui)
+        .filter(option => (option.properties.get('states') as string[]).includes('selected'))
+        .map(option => option.properties.get('label'));
+    /** A key at a time, as people type. */
+    const type = (ui: Rendered, text: string): void => {
+      for (const key of text) ui.fireEvent.type(key);
+    };
+
+    function open(props: EditorProps = {}): Mounted {
+      const made = mount({ completions: () => NAMES, language: typescriptLanguage, ...props });
+      made.ui.fireEvent.focus(made.node);
+      return made;
+    }
+
+    it('lists what a word can be as it is typed, and writes the one its keys are on', () => {
+      const { ui, node, editor } = open({ value: 'x = ' });
+      editor.select({ anchor: 4, head: 4 });
+      type(ui, 't');
+      ui.frame();
+      expect(listed(ui)).toEqual(['total', 'toFixed']);
+      expect(node.properties.get('role')).toBe('combobox');
+      expect(node.properties.get('activeDescendant')).toBe(ui.getAllByRole('option')[0]);
+      type(ui, 'o');
+      ui.fireEvent.press('ArrowDown');
+      ui.frame();
+      expect(lit(ui)).toEqual(['toFixed']);
+      ui.fireEvent.press('Enter');
+      ui.frame();
+      expect(editor.text).toBe('x = toFixed(2)');
+      expect(editor.main).toMatchObject({ anchor: 14, head: 14 });
+      expect(listed(ui)).toEqual([]);
+      expect(node.properties.get('role')).toBe('textbox');
+      ui.fireEvent.press('z', { ctrl: true });
+      expect(editor.text).toBe('x = to');
+    });
+
+    it('asks once a word, and again for the next', () => {
+      const asked: string[] = [];
+      const { ui } = open({
+        completions: ({ word, before, line, column }) => {
+          asked.push(`${word}|${before}|${line}:${column}`);
+          return NAMES;
+        }
+      });
+      type(ui, 'to or');
+      expect(asked).toEqual(['t|t|1:2', 'o|to o|1:5']);
+    });
+
+    it('opens after a dot, and at Ctrl+Space with nothing typed', () => {
+      const { ui, editor } = open({ value: 'order' });
+      editor.select({ anchor: 5, head: 5 });
+      type(ui, '.');
+      ui.frame();
+      expect(listed(ui)).toEqual(['total', 'toFixed', 'order']);
+      ui.fireEvent.press('Escape');
+      ui.frame();
+      expect(listed(ui)).toEqual([]);
+      ui.fireEvent.press(' ', { ctrl: true });
+      ui.frame();
+      expect(listed(ui)).toHaveLength(3);
+      ui.fireEvent.press('Tab');
+      expect(editor.text).toBe('order.total');
+    });
+
+    it('shows a slow answer for the word as it then is, and drops one nobody waits for', async () => {
+      const answers: ((all: typeof NAMES) => void)[] = [];
+      const signals: AbortSignal[] = [];
+      const { ui } = open({
+        completions: ({ signal }) => {
+          signals.push(signal);
+          return new Promise(resolve => answers.push(resolve as never));
+        }
+      });
+      type(ui, 't');
+      type(ui, 'of');
+      answers[0](NAMES);
+      await Promise.resolve();
+      ui.frame();
+      expect(listed(ui)).toEqual(['toFixed']);
+      type(ui, ' o');
+      expect(signals.map(signal => signal.aborted)).toEqual([true, false]);
+      ui.fireEvent.press('Escape');
+      type(ui, ' ');
+      answers[1](NAMES);
+      await Promise.resolve();
+      ui.frame();
+      expect(listed(ui)).toEqual([]);
+    });
+
+    it('goes when the caret leaves the word, and comes back to a shorter one', () => {
+      const { ui, editor } = open();
+      type(ui, 'tota');
+      ui.frame();
+      expect(listed(ui)).toEqual(['total']);
+      ui.fireEvent.press('Backspace');
+      ui.fireEvent.press('Backspace');
+      ui.frame();
+      expect(listed(ui)).toEqual(['total', 'toFixed']);
+      editor.select({ anchor: 0, head: 0 });
+      ui.frame();
+      expect(listed(ui)).toEqual([]);
+    });
+
+    it('keeps out of comments and strings, unless asked', () => {
+      const { ui } = open();
+      type(ui, '// to');
+      ui.frame();
+      expect(listed(ui)).toEqual([]);
+      ui.fireEvent.press(' ', { ctrl: true });
+      ui.frame();
+      expect(listed(ui)).toEqual(['total', 'toFixed']);
+    });
+
+    it('completes at every caret with the same word', () => {
+      const { ui, editor } = open({ value: 'a\nb' });
+      editor.select([
+        { anchor: 1, head: 1 },
+        { anchor: 3, head: 3 }
+      ]);
+      type(ui, ' to');
+      ui.frame();
+      expect(listed(ui)).toEqual(['total', 'toFixed']);
+      ui.fireEvent.press('Enter');
+      expect(editor.text).toBe('a total\nb total');
+    });
+
+    it('shows eight at a time, and brings the one its keys are on into view', () => {
+      const { ui } = open({ completions: () => Array.from({ length: 30 }, (_, i) => ({ label: `name${i}` })) });
+      type(ui, 'name');
+      ui.frame();
+      expect(listed(ui)).toHaveLength(8);
+      ui.fireEvent.press('ArrowUp');
+      ui.frame();
+      expect(lit(ui)).toHaveLength(1);
+      expect(ui.getAllByRole('option').at(-1)!.properties.get('posInSet')).toBe(30);
+      ui.fireEvent.press('ArrowDown');
+      ui.frame();
+      expect(lit(ui)).toEqual(['name0']);
+    });
+
+    it('is picked with the pointer, and leaves the keyboard with the editor', () => {
+      const { ui, node, editor } = open();
+      type(ui, 'to');
+      ui.frame();
+      ui.fireEvent.click(ui.getAllByRole('option')[1]);
+      ui.frame();
+      expect(editor.text).toBe('toFixed(2)');
+      expect(ui.runtime.input.focus.focusedNode).toBe(node);
+    });
+
+    it('says when there is nothing, to somebody who asked, and leaves Enter to the text', () => {
+      const { ui, editor } = open({ completions: () => [] });
+      type(ui, 'q');
+      ui.frame();
+      expect(ui.queryByText('No suggestions')).toBeNull();
+      ui.fireEvent.press(' ', { ctrl: true });
+      ui.frame();
+      expect(ui.queryByText('No suggestions')).not.toBeNull();
+      ui.fireEvent.press('Enter');
+      expect(editor.text).toBe('q\n');
+    });
+
+    it('offers the words of the file, the nearest first', () => {
+      const { ui, editor } = open({ value: 'far fact\n\nfarther\nf', completions: wordCompletions });
+      editor.select({ anchor: editor.text.length, head: editor.text.length });
+      type(ui, 'a');
+      ui.frame();
+      expect(listed(ui).slice(0, 3)).toEqual(['farther', 'far', 'fact']);
+    });
+
+    it('goes on without a list when a source fails, and says so once', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { ui, editor } = open({
+        completions: () => {
+          throw new Error('no');
+        }
+      });
+      type(ui, 'to to');
+      expect(editor.text).toBe('to to');
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockRestore();
     });
   });
 
