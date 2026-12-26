@@ -4,7 +4,7 @@ description: "The names an application imports from Gesso, grouped by what they 
 
 # API index
 
-Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 181 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
+Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 182 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
 
 ## Starting an app
 
@@ -247,6 +247,7 @@ A selection of what `gesso-components` exports, with the option types they take.
 | [`NavigationRail`](/components/navigation-rail) | function | `gesso-components` | An application's destinations down its side, the current one marked, with one tab stop. |
 | [`NumberInput`](/components/number-input) | function | `gesso-components` | A numeric field with steppers, a range, and keyboard stepping. |
 | [`Pagination`](/components/pagination) | function | `gesso-components` | The strip of page numbers under a paged list. |
+| [`DockLayout`](/components/dock-layout) | function | `gesso-components` | Panels the reader drags beside one another, stacks as tabs and resizes, in a layout to save. |
 | [`PanelGroup`](/components/panel-group) | function | `gesso-components` | Three or more resizable panels, sized in pixels, that can fold away. |
 | [`Popover`](/components/popover) | function | `gesso-components` | A non-modal panel anchored to its trigger, closed by a click outside it. |
 | [`ProgressBar`](/components/progress-bar) | function | `gesso-components` | Determinate or indeterminate progress. |

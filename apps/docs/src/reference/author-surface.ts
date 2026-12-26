@@ -1125,6 +1125,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/pagination'
   },
   {
+    name: 'DockLayout',
+    package: 'components',
+    group: 'Components',
+    what: 'Panels the reader drags beside one another, stacks as tabs and resizes, in a layout to save.',
+    page: '/components/dock-layout'
+  },
+  {
     name: 'PanelGroup',
     package: 'components',
     group: 'Components',

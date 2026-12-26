@@ -88,6 +88,22 @@ export type {
   AccordionSection
 } from './Structure';
 export { SplitPane, type SplitPaneProps } from './SplitPane';
+export { DockLayout, type DockLayoutProps, type DockPanel } from './dock/DockLayout';
+export {
+  closeDockPanel,
+  dockColumn,
+  dockRow,
+  dockTabs,
+  moveDockPanel,
+  openDockPanels,
+  reviveDock,
+  showDockPanel,
+  type DockNode,
+  type DockPlace,
+  type DockSide,
+  type DockSplit,
+  type DockTabs
+} from './dock/dockTree';
 export { PanelGroup, type PanelGroupPanel, type PanelGroupProps } from './PanelGroup';
 export { StatusBar, zoomStep, type StatusBarItem, type StatusBarProps, type StatusBarTone } from './StatusBar';
 export { FindBar, type FindBarProps } from './FindBar';

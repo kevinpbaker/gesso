@@ -80,6 +80,13 @@ export const componentMessages = defineMessages({
   'gesso.datePicker.clear': 'Clear',
   'gesso.datePicker.clearDate': 'Clear date',
 
+  'gesso.dock.menu': 'Panel',
+  'gesso.dock.splitMenu': 'Split',
+  'gesso.dock.split': '{side, select, left {Left} right {Right} top {Up} other {Down}}',
+  'gesso.dock.joinMenu': 'Move to the tabs with',
+  'gesso.dock.edgeMenu': 'Move to the edge',
+  'gesso.dock.edge': '{side, select, left {Left} right {Right} top {Top} other {Bottom}}',
+
   'gesso.findBar.label': 'Find on page',
   'gesso.findBar.field': 'Find',
   'gesso.findBar.noResults': 'No results',

@@ -558,6 +558,17 @@ jobs:
       - name: The Playwright helper
         run: pnpm check:playwright
 
+      # The pictures tests attach, to look at whether they passed or not.
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-pictures
+          path: node_modules/.cache/gesso/playwright
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   firefox:
     name: the playground works in Firefox
     # Headless Firefox has no WebGL, so this is also the check that Gesso

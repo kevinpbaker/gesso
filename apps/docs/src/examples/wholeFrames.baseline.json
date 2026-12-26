@@ -203,6 +203,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "DockLayoutExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "DrawerExample": {
     "idle": 0,
     "hover": 0,
