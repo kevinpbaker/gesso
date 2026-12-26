@@ -346,11 +346,25 @@ test('edits a cell, and puts back what is refused', async ({ page }) => {
   await settled(page);
   expect(await count()).toBe('42');
 
-  // Over it, and drawn before the server has said no.
+  // Over it, and there before the server has said no. That is a fifth of
+  // a second, which looking now and then can miss, so this is told.
+  const drawn = grid(page).evaluate(
+    element =>
+      new Promise<boolean>(done => {
+        const seen = new MutationObserver(() => {
+          if (element.querySelector('[role=gridcell][aria-label="500"]') !== null) {
+            seen.disconnect();
+            done(true);
+          }
+        });
+        seen.observe(element, { attributes: true, childList: true, subtree: true });
+        setTimeout(() => done(false), 5000);
+      })
+  );
   await cell.click();
   await page.keyboard.type('500');
   await page.keyboard.press('Enter');
-  await expect.poll(count).toBe('500');
+  expect(await drawn, 'the count was there before it was refused').toBe(true);
   await expect(status(page)).toHaveText('A shelf holds 99.');
   expect(await count()).toBe('42');
   await lookForRows(page, 'a count refused');

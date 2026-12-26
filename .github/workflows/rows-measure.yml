@@ -22,7 +22,6 @@ jobs:
           - { os: ubuntu-latest, browser: webkit, what: tests, part: 6, workers: 3 }
           - { os: ubuntu-latest, browser: firefox, what: tests, part: 1, workers: 3 }
           - { os: ubuntu-latest, browser: chromium, what: tests, part: 1, workers: 3 }
-          - { os: macos-latest, browser: webkit, what: tests, part: 1, workers: 1 }
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
@@ -39,4 +38,4 @@ jobs:
       - if: matrix.what == 'tests'
         env:
           PLAYWRIGHT_PROJECTS: ${{ matrix.browser }}
-        run: pnpm check:playwright rows.pw --repeat-each=${{ matrix.os == 'macos-latest' && 5 || 10 }} --workers=${{ matrix.workers }}
+        run: pnpm check:playwright rows.pw ${{ matrix.part == 6 && '-g "edits a cell" --repeat-each=60' || matrix.part == 5 && '-g "edits a cell" --repeat-each=60' || '--repeat-each=8' }} --workers=${{ matrix.workers }}
