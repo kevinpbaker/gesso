@@ -322,7 +322,7 @@ describe('an agent surface', () => {
           }
         })
       ],
-      fast
+      { ...fast, confirm: () => true }
     );
     const result = await surface.call('broken_go', { arguments: [] });
     expect(result).toMatchObject({ isError: true, content: [{ text: 'broken.go failed: disk full' }] });
@@ -342,7 +342,7 @@ describe('an agent surface', () => {
           }
         })
       ],
-      { quietMs: 5, settleMs: 60_000 }
+      { quietMs: 5, settleMs: 60_000, confirm: () => true }
     );
     const result = await surface.call('remote_save', { arguments: [] });
     expect(result).toMatchObject({ isError: true, content: [{ text: 'remote.save failed: the server refused it' }] });
@@ -353,7 +353,7 @@ describe('an agent surface', () => {
     const count = new BehaviorSubject(0);
     const surface = agentSurface(
       [serve(Bare, { view: { count }, commands: { add: (by: number) => count.next(count.value + by) } })],
-      fast
+      { ...fast, confirm: () => true }
     );
 
     const [view, add] = surface.tools();

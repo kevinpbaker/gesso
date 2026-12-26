@@ -84,6 +84,11 @@ import { repairedArguments, validate } from './validate';
  * and an agent's press, typing or key on it, or on anything inside it,
  * is put to the person first through `confirm`, as a `@confirm` command
  * is. The outline marks such a control `(asks the person first)`.
+ *
+ * A question put to the person that way is theirs alone. While one is
+ * open (`asking`), the tools that act on the screen are refused,
+ * whichever agent calls and whatever control they name, and the ones
+ * that read it still answer.
  */
 
 /** What the tools need of the running application. */
@@ -190,6 +195,11 @@ export interface UiSurfaceOptions {
    */
   confirm?: (request: AgentConfirmation) => AgentConfirmResult;
   /**
+   * Whether the application is putting a question to the person now. The
+   * tools that act on the screen are refused until it is answered.
+   */
+  asking?: () => boolean;
+  /**
    * What went wrong when the application's code threw as it loaded: as
    * it started, so there is no screen, or as a change to it was taken
    * in, so the screen is the one from before the change. Said in place
@@ -215,6 +225,14 @@ const MOVING_KEYS = new Set([
   'PageUp',
   'PageDown'
 ]);
+
+/** The controls whose value a moving key changes, so on them one asks as any other key does. */
+const MOVED_BY_KEYS = new Set(['slider', 'spinbutton', 'radio', 'radiogroup', 'combobox', 'listbox', 'option', 'tab']);
+
+/** Said for an action while a question to the person is open. */
+const ASKING =
+  'The app is asking the person to approve something, and only the person can answer, so nothing on the screen can be ' +
+  'operated until they have. Reading it still works. Wait for their answer, then try again.';
 
 const OPERATING_SYSTEMS: readonly UiOperatingSystem[] = ['ios', 'android', 'macos', 'windows', 'linux', 'other'];
 const FORM_FACTORS: readonly UiFormFactor[] = ['phone', 'tablet', 'desktop'];
@@ -574,6 +592,16 @@ function refsFor(host: object): UiRefs {
   return refs;
 }
 
+/** Whether a moving key changes the value of the control it is pressed on. */
+function isMovedByKey(record: UiSemanticsRecord | undefined, key: string): boolean {
+  return key !== 'Tab' && key !== 'Escape' && record?.role !== undefined && MOVED_BY_KEYS.has(record.role);
+}
+
+/** Said when the control a person approved an action on is no longer the one that was there. */
+function changedMeanwhile(record: UiSemanticsRecord): string {
+  return `${describeRecord(record)} changed or went away while the person was asked, so nothing was done. Read ui_snapshot, and ask again if it is still wanted.`;
+}
+
 /** Said before the screen when a press changed nothing on it in time: what it started may still be on its way. */
 const NOTHING_YET =
   'The press was made, and nothing on the screen has changed yet. If it started something that takes a while, read the screen with ui_snapshot before you press again.';
@@ -731,6 +759,13 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     return refusal(answer, what);
   };
 
+  /** Whether the control an action named is the one still there, after the person was asked about it. */
+  const same = (ui: UiHost, record: UiSemanticsRecord): boolean => {
+    ui.flush();
+    const now = ui.semanticsTree().get(record.id);
+    return now !== undefined && now.disabled !== true && describeRecord(now) === describeRecord(record);
+  };
+
   const act = async (
     args: Readonly<Record<string, unknown>>,
     doing: {
@@ -744,6 +779,9 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     const ui = host();
     if (ui === undefined) {
       return notStarted();
+    }
+    if (options.asking?.() === true) {
+      return failure(ASKING);
     }
     ui.flush();
     const tree = ui.semanticsTree();
@@ -768,10 +806,17 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
     if (found.disabled === true) {
       return failure(`${describeRecord(found)} is disabled.`);
     }
-    if (doing.command !== 'focus') {
+    if (doing.command !== 'focus' && ui.agentConfirmAt?.(found.id) !== undefined) {
       const refused = await approval(ui, found, doing, context);
       if (refused !== null) {
         return refused;
+      }
+      // They took a while to answer: what they approved is done only to the control they were asked about.
+      if (options.asking?.() === true) {
+        return failure(ASKING);
+      }
+      if (!same(ui, found)) {
+        return failure(changedMeanwhile(found));
       }
     }
     const before = doing.command === 'press' ? wholeOutline(outlineOf(ui, null)) : undefined;
@@ -862,13 +907,19 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
         if (typeof args.key !== 'string' || args.key === '') {
           return failure('ui_key needs key: a KeyboardEvent key name, such as "Enter".');
         }
+        if (options.asking?.() === true) {
+          return failure(ASKING);
+        }
         // A key that acts (Enter, Space, a letter) acts on what has focus, so it asks as a press of that would.
         const focusedId = ui.focusedNodeId();
         const focusedRecord = focusedId === null ? undefined : ui.semanticsTree().get(focusedId);
-        if (focusedRecord !== undefined && !MOVING_KEYS.has(args.key)) {
+        const acts = !MOVING_KEYS.has(args.key) || isMovedByKey(focusedRecord, args.key);
+        if (focusedId !== null && acts && ui.agentConfirmAt?.(focusedId) !== undefined) {
+          // Focus can be on a node the screen announces nothing for, inside one that asks.
+          const record = focusedRecord ?? ({ id: focusedId } as UiSemanticsRecord);
           const refused = await approval(
             ui,
-            focusedRecord,
+            record,
             {
               command: 'key',
               verb: `pressing ${args.key} on`,
@@ -878,6 +929,17 @@ export function uiSurface(host: () => UiHost | undefined, options: UiSurfaceOpti
           );
           if (refused !== null) {
             return refused;
+          }
+          if (options.asking?.() === true) {
+            return failure(ASKING);
+          }
+          // The question took focus, and gives it back; the key goes to the control the person was asked about.
+          ui.flush();
+          if (ui.focusedNodeId() !== focusedId) {
+            ui.applySemanticsAction({ id: focusedId, action: 'focus' });
+          }
+          if (ui.focusedNodeId() !== focusedId || (focusedRecord !== undefined && !same(ui, focusedRecord))) {
+            return failure(changedMeanwhile(record));
           }
         }
         ui.key(args.key, {
