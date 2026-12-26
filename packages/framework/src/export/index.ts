@@ -8,3 +8,6 @@
  */
 export { exportSvg, type ExportedSvg, type ExportSvgOptions } from './exportSvg';
 export type { ExportOptions, ExportReport } from './settleScene';
+export { exportPdf, type ExportedPdf, type ExportPdfOptions } from './exportPdf';
+export { exportPages, type ExportedPages, type ExportPagesOptions } from './exportPages';
+export type { PageMargins, PageNumber, PageSize, PagesOptions } from './layoutPages';

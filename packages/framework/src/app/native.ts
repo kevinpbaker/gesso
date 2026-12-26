@@ -134,6 +134,18 @@ export type NativeRequest =
   | { readonly op: 'setMenu'; readonly menu: readonly NativeMenuItem[] }
   /** Show a context menu at the pointer, answered with the action chosen or none. */
   | { readonly op: 'contextMenu'; readonly items: readonly NativeMenuItem[] }
+  /**
+   * Show the print dialog for pages drawn already, each an SVG file, on
+   * paper this size in CSS pixels. Answered once the dialog has been
+   * shown: no browser says whether anything was printed.
+   */
+  | {
+      readonly op: 'print';
+      readonly pages: readonly string[];
+      readonly width: number;
+      readonly height: number;
+      readonly title?: string;
+    }
   /** What this host can do; see `NativeCapabilities`. */
   | { readonly op: 'capabilities' };
 

@@ -6,9 +6,9 @@
  * it cannot say is whether Electrobun itself takes those shapes; that
  * is for a run on each platform, and the module marks its guesses.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { nativeResult, type NativeEvent } from 'gesso-framework';
+import { NO_NATIVE_CAPABILITIES, nativeResult, type NativeEvent } from 'gesso-framework';
 
 import { createDesktopApp } from './desktop';
 import type { GessoFrame } from './frames';
@@ -247,6 +247,34 @@ describe('createDesktopApp with native', () => {
     app.openWindow();
     await bridge.native.perform({ op: 'save', name: 'a.csv', accept: [] });
     expect(asked).toEqual([['save', 42]]);
+  });
+
+  it('prints from the window itself, and only asks the other process what it is', async () => {
+    vi.stubGlobal('window', { document: {} });
+    const asked: string[] = [];
+    let bridge!: ReturnType<typeof createElectrobunBridge>;
+    const app = createDesktopApp({
+      channels: [],
+      native: {
+        perform: async request => {
+          asked.push(request.op);
+          return nativeResult('ok', {
+            capabilities: { ...NO_NATIVE_CAPABILITIES, host: 'desktop', platform: 'macos' }
+          });
+        },
+        listen: () => () => {}
+      },
+      open: receive => {
+        bridge = createElectrobunBridge({ send: receive });
+        return { send: frame => bridge.receive(frame), close: () => bridge.dispose() };
+      }
+    });
+    app.openWindow();
+    const result = await bridge.native.perform({ op: 'print', pages: ['<svg/>'], width: 816, height: 1056 });
+    vi.unstubAllGlobals();
+    // Electrobun's macOS webview does nothing with `print()`, and says so rather than seeming to have printed.
+    expect(result.outcome).toBe('unsupported');
+    expect(asked).toEqual(['capabilities']);
   });
 
   it('keeps a deep link that arrives before any window can hear it, and gives it to the first that can', () => {
