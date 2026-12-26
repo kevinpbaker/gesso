@@ -724,6 +724,73 @@ describe('CodeEditor', () => {
     });
   });
 
+  describe('undo', () => {
+    const WINDOWS = 'a\r\nb\r\nc\r\n';
+
+    it('takes back Windows text however it is put in: by a caller, a find bar, a completion, a correction', () => {
+      const ways: [string, (made: Mounted) => void][] = [
+        ['edit', ({ editor }) => editor.edit([{ from: 0, to: 0, insert: WINDOWS }])],
+        ['insert', ({ editor }) => editor.insert(WINDOWS)],
+        ['paste', ({ ui }) => ui.fireEvent.paste(WINDOWS)],
+        [
+          'replace',
+          ({ editor }) => {
+            editor.find.search('keep', { matchCase: true });
+            editor.find.replace!(0, WINDOWS);
+          }
+        ],
+        [
+          'replaceAll',
+          ({ editor }) => {
+            editor.find.search('keep', { matchCase: true });
+            editor.find.replaceAll!(WINDOWS);
+          }
+        ],
+        [
+          'a correction',
+          ({ ui }) => ui.fireEvent.beforeInput('insertReplacementText', WINDOWS, { start: 0, end: 4, text: 'keep' })
+        ]
+      ];
+      for (const [name, put] of ways) {
+        const made = mount({ value: 'keep1\nkeep2' });
+        made.ui.fireEvent.focus(made.node);
+        made.editor.select({ anchor: 0, head: 0 });
+        put(made);
+        const { text } = made.editor;
+        expect(text, name).toContain('a\nb\nc\n');
+        made.editor.run('undo');
+        expect(made.editor.text, name).toBe('keep1\nkeep2');
+        made.editor.run('redo');
+        expect(made.editor.text, name).toBe(text);
+      }
+      const { ui, editor, node } = mount({
+        value: '\nkeep',
+        completions: () => [{ label: 'loop', insert: 'for {\r\n}' }]
+      });
+      ui.fireEvent.focus(node);
+      ui.fireEvent.type('l');
+      ui.frame();
+      ui.fireEvent.press('Enter');
+      expect(editor.text).toBe('for {\n}\nkeep');
+      expect(editor.main).toEqual({ anchor: 7, head: 7 });
+      editor.run('undo');
+      expect(editor.text).toBe('l\nkeep');
+    });
+
+    it('takes back Tab at several carets, and leaves each after its own spaces', () => {
+      const { ui, editor, node } = mount({ value: 'a = 1\nbb = 2\nccc = 3' });
+      ui.fireEvent.focus(node);
+      editor.select([1, 8, 16].map(offset => ({ anchor: offset, head: offset })));
+      ui.fireEvent.press('Tab');
+      ui.fireEvent.type('=');
+      expect(editor.text).toBe('a = = 1\nbb  = = 2\nccc = = 3');
+      editor.run('undo');
+      editor.run('undo');
+      expect(editor.text).toBe('a = 1\nbb = 2\nccc = 3');
+      expect(editor.canUndo).toBe(false);
+    });
+  });
+
   describe('a screen reader', () => {
     it('hears an editor with a name and how to leave it', () => {
       const { ui, node } = mount({ label: 'server.ts', value: 'one' });
