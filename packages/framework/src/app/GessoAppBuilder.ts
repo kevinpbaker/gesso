@@ -1,3 +1,4 @@
+import { registerHyphenation, type HyphenationSource } from 'gesso-core';
 import { createComponent } from '../createComponent';
 import { AgentActivityService } from './AgentActivityService';
 import type { FrameworkChild } from '../ComponentElement';
@@ -156,6 +157,25 @@ export class GessoAppBuilder {
    */
   useFonts(families: readonly FontFamilyDeclaration[]): this {
     this.fontDeclarations = families;
+    return this;
+  }
+
+  /**
+   * Gives `hyphens="auto"` a language's hyphenation, by its BCP 47 tag:
+   *
+   *   createSyncApp(AppRoot).useHyphenation({
+   *     en: () => import('gesso-core/hyphenation/en-us'),
+   *     de: () => import('gesso-core/hyphenation/de')
+   *   });
+   *
+   * Each is loaded the first time a text is hyphenated in it, and the
+   * text is laid out again when it arrives. `en` answers for `en-GB`
+   * too, and the first one listed for text that names no language.
+   */
+  useHyphenation(languages: Readonly<Record<string, HyphenationSource>>): this {
+    for (const [lang, source] of Object.entries(languages)) {
+      registerHyphenation(lang, source);
+    }
     return this;
   }
 

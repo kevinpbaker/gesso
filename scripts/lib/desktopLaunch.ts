@@ -60,6 +60,11 @@
  *     window back when it is pressed again.
  *   - A global shortcut, pressed from outside the application, reaches the
  *     main process.
+ *   - A second window, whose page draws its title bar: dragged by it with
+ *     the real pointer it moves, a button in the bar is pressed and moves
+ *     nothing, and on Windows its Maximize and Restore do.
+ *   - A count put on the application's icon reaches the Dock, the taskbar
+ *     or the session bus, and a saved file is shown by the file manager.
  *   - An item chosen from the tray's menu does too; and with its only
  *     window closed the application goes on, and the tray's Open brings a
  *     window back. Its Quit quits, and leaves nothing to restore.
@@ -78,8 +83,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
+import { dockBadge, redInTaskbar, shownByFileManager, usePointer, type Point } from './desktopHands.ts';
 import { waitFor } from './devtools.ts';
 
 /** What one page says about itself on each report. */
@@ -101,6 +107,10 @@ interface PageState {
   agent: string;
   presses: { press: string; result: string }[];
   saved: { outcome: string; path: string | null; error: string | null } | null;
+  /** What came of showing a file in its folder. */
+  shown: { outcome: string; error: string | null } | null;
+  /** Where each control is on the page: x, y, width, height. */
+  boxes: Record<string, [number, number, number, number]>;
   /** Frames a second, once counted. */
   rate: number | null;
   /** The devtools' panel while it is open: how tall it is, and what it says. */
@@ -125,6 +135,14 @@ interface Said extends Frame {
   following: number | string;
   /** The file the scaffold keeps what a crash is to restore in. */
   session: string;
+  /** What runs the main process, and its version. */
+  runtime: string;
+}
+
+/** What the window whose page draws its title bar says from the main process. */
+interface Titled extends Frame {
+  /** What came of the last badge it was told to set: null once set, and undefined before. */
+  badge?: string | null;
 }
 
 /** An instruction for a page, sent back as the answer to its next report. */
@@ -133,6 +151,7 @@ type Order =
   | { key: { key: string; code: string; altKey: boolean; shiftKey: boolean } }
   | { shot: string }
   | { route: string }
+  | { show: string }
   | { save: { name: string; startIn: string; text: string } };
 
 /** The controls the scaffold's screen has to offer before anything is pressed. */
@@ -157,6 +176,7 @@ const id = Math.random().toString(36).slice(2, 10);
 const errors = [];
 const presses = [];
 let saved = null;
+let shown = null;
 let rate = null;
 measureFrameRate().then(counted => (rate = counted));
 let worker = 'not constructed';
@@ -184,6 +204,15 @@ addEventListener('unhandledrejection', event => errors.push('unhandled: ' + Stri
 
 const canvas = () => document.querySelector('#app canvas');
 
+function boxes() {
+  const found = {};
+  for (const control of document.querySelectorAll('[data-gesso-semantics] [role=button]')) {
+    const { x, y, width, height } = control.getBoundingClientRect();
+    found[control.getAttribute('aria-label')] = [x, y, width, height];
+  }
+  return found;
+}
+
 function mirror() {
   const root = document.querySelector('[data-gesso-semantics]');
   if (!root || root.children.length === 0) return null;
@@ -210,15 +239,15 @@ function ownership(target) {
 // its 300 by 150 attributes. So each frame is copied as it is shown,
 // at its own size; a canvas handed to the worker whole (WebGPU) is
 // drawn as it is.
-const shown = document.createElement('canvas');
+const frame = document.createElement('canvas');
 let framed = false;
 if (typeof ImageBitmapRenderingContext === 'function') {
   const transfer = ImageBitmapRenderingContext.prototype.transferFromImageBitmap;
   ImageBitmapRenderingContext.prototype.transferFromImageBitmap = function (bitmap) {
     if (bitmap) {
-      shown.width = bitmap.width;
-      shown.height = bitmap.height;
-      shown.getContext('2d').drawImage(bitmap, 0, 0);
+      frame.width = bitmap.width;
+      frame.height = bitmap.height;
+      frame.getContext('2d').drawImage(bitmap, 0, 0);
       framed = true;
     }
     return transfer.call(this, bitmap);
@@ -227,7 +256,7 @@ if (typeof ImageBitmapRenderingContext === 'function') {
 
 const scratch = document.createElement('canvas');
 function picture(target) {
-  const source = framed ? shown : target;
+  const source = framed ? frame : target;
   if (!source || source.width === 0 || source.height === 0) return null;
   scratch.width = source.width;
   scratch.height = source.height;
@@ -287,6 +316,8 @@ async function report() {
     agent: navigator.userAgent,
     presses,
     saved,
+    shown,
+    boxes: boxes(),
     rate,
     devtools: devtools(),
     tall: canvas()?.getBoundingClientRect().height ?? 0
@@ -310,6 +341,11 @@ async function report() {
         globalThis.gessoLaunchBridge.native
           .perform({ op: 'save', name, startIn, accept: [{ description: 'Text', extensions: ['.txt'] }], bytes: new TextEncoder().encode(text) })
           .then(result => (saved = { outcome: result.outcome, path: result.files[0]?.path ?? null, error: result.error }));
+      }
+      if (order.show) {
+        globalThis.gessoLaunchBridge.native
+          .perform({ op: 'showInFolder', path: order.show })
+          .then(result => (shown = { outcome: result.outcome, error: result.error }));
       }
       if (order.shot && state.picture) {
         await fetch(REPORT + '/shot', { method: 'POST', body: JSON.stringify({ id, name: order.shot, png: scratch.toDataURL('image/png') }) });
@@ -344,12 +380,26 @@ function windowProbeSource(port: number): string {
         // dialog on Windows had some, and crashed one run in three.
         globalThis.Bun?.gc?.(true);
         const following = await followDisplayRate(ffi).catch(String);
-        const frame = { run, following, pid: process.pid, session: join(Utils.paths.userData, 'session.json'), ...window.getFrame() };
+        // Cottontail gives a Bun version too, for what asks for one.
+        const runtime = process.versions.cottontail ? 'Cottontail ' + process.versions.cottontail : 'Bun ' + process.versions.bun;
+        const frame = { run, following, runtime, pid: process.pid, session: join(Utils.paths.userData, 'session.json'), ...window.getFrame() };
         const answer = await fetch('http://127.0.0.1:${port}/frame', { method: 'POST', body: JSON.stringify(frame) }).then(reply => reply.json(), () => null);
         if (answer === null || JSON.stringify(answer) === put) return;
         put = JSON.stringify(answer);
         window.setFrame(answer.x, answer.y, answer.width, answer.height);
       }, 250);
+    }
+    if (handle.id === ${TITLED}) {
+      let badge: string | null | undefined;
+      let count: number | null = null;
+      const telling = setInterval(async () => {
+        const said = { ...window.getFrame(), badge };
+        const answer = await fetch('http://127.0.0.1:${port}/titled', { method: 'POST', body: JSON.stringify(said) }).then(reply => reply.json(), () => null);
+        if (answer === null || answer.badge === count) return;
+        count = answer.badge;
+        badge = app.setBadge(count);
+      }, 250);
+      window.on('close', () => clearInterval(telling));
     }
     const native = window as unknown as { requestClose?: () => void; close: () => void };
     const asking = setInterval(async () => {
@@ -360,6 +410,32 @@ function windowProbeSource(port: number): string {
       else native.close();
     }, 250);
 `;
+}
+
+/** The window whose page draws its title bar. The rest have the system's. */
+const TITLED = 2;
+/** What the application's badge goes by on Linux, where a development build has no desktop entry. */
+const DESKTOP_FILE = 'gesso-check.desktop';
+
+/** The bar that window draws, with a button in it that adds one to the count. */
+const TITLE_BAR = `
+        <Show when={windows.view.id.pipe(map(id => id === ${TITLED}))}>
+          {() => (
+            <box position="absolute" top={0} left={0} right={0}>
+              <WindowTitleBar title="Gesso check">
+                <BarButton label="Add one" size="small" onClick={() => counter.send.increment(1)} />
+              </WindowTitleBar>
+            </box>
+          )}
+        </Show>`;
+
+/** `source` with `added` after the one place `marker` is in it. */
+function insert(source: string, marker: string, added: string): string {
+  const at = source.indexOf(marker);
+  if (at < 0) {
+    throw new Error(`The scaffold no longer has \`${marker}\`, where this check adds to it.`);
+  }
+  return source.slice(0, at + marker.length) + added + source.slice(at + marker.length);
 }
 
 /** What the application is given a shortcut for, as `pressShortcut` presses it. */
@@ -408,6 +484,9 @@ class Pages {
   /** The launch that has been stopped, whose window may still have something to say. */
   stopped: number | undefined;
   putFirst: Frame | null = null;
+  /** What the window with the drawn title bar last said, and the badge it is to set. */
+  titled: Titled | undefined;
+  badge: number | null = null;
 
   update(state: PageState): Order[] {
     if (!this.latest.has(state.id)) {
@@ -458,6 +537,9 @@ function startServer(pages: Pages): Promise<Server> {
           const frame = JSON.parse(body) as Said;
           if (frame.run !== pages.stopped) pages.frame = frame;
           response.end(JSON.stringify(pages.putFirst));
+        } else if (request.url === '/titled') {
+          pages.titled = JSON.parse(body) as Titled;
+          response.end(JSON.stringify({ badge: pages.badge }));
         } else if (request.url === '/close') {
           response.end(JSON.stringify(pages.closing));
         } else {
@@ -630,6 +712,8 @@ function pressShortcut(): string {
 interface TrayHost {
   /** Chooses an item of the tray's menu, as a person does. Says what came of it. */
   choose(label: (typeof TRAY)[number], pid: number): Promise<string>;
+  /** What the stand-in on Linux was last told, as a file manager and as whoever shows a badge. */
+  told?(what: 'shown' | 'badge'): Promise<string>;
   stop(): void;
 }
 
@@ -725,8 +809,130 @@ async function startTrayHost(): Promise<TrayHost> {
       host.stdin.write(`choose ${label}\n`);
       return next();
     },
+    told: what => {
+      host.stdin.write(`${what}\n`);
+      return next();
+    },
     stop: () => void host.kill()
   };
+}
+
+/** Moves a window by the bar its page draws, presses what is in the bar, and maximizes it where the bar has the button. */
+async function checkTitleBar(
+  pages: Pages,
+  agent: AgentServer,
+  reach: (count: number, what: string, act: () => string) => Promise<void>,
+  findings: string[]
+): Promise<void> {
+  const n = pages.order.length + 1;
+  pages.titled = undefined;
+  pages.send(n - 1, { press: 'New window' });
+  const page = (): PageState => pages.window(n)!;
+  await waitFor(
+    'a window with a title bar its page draws',
+    async () => (pages.titled !== undefined && pages.window(n)?.boxes['Add one'] !== undefined ? true : undefined),
+    30_000
+  );
+  // For the window to be in front, and its place to be told.
+  await new Promise(resolve => setTimeout(resolve, 1_500));
+  // Windows counts the edge a window is resized by, which nobody sees, in its frame.
+  const edge = process.platform === 'win32' ? 8 : 0;
+  const middle = (name: string): Point => {
+    const [x, y, width, height] = page().boxes[name]!;
+    return { x: Math.round(pages.titled!.x + edge + x + width / 2), y: Math.round(pages.titled!.y + y + height / 2) };
+  };
+
+  const from = pages.titled!;
+  const grip = { x: from.x + edge + 170, y: from.y + 18 };
+  const by = { x: 70, y: 50 };
+  const said = usePointer(grip, { x: grip.x + by.x, y: grip.y + by.y });
+  // A drag starts a few pixels after the press does, by the system's own idea of one.
+  const near = (now: number, then: number): boolean => Math.abs(now - then) <= 12;
+  await waitFor(
+    'the window to follow its title bar',
+    async () => (near(pages.titled!.x, from.x + by.x) && near(pages.titled!.y, from.y + by.y) ? true : undefined),
+    10_000
+  ).catch(() => {
+    throw new Error(
+      `Dragged by its title bar from ${JSON.stringify(from)}, by ${JSON.stringify(by)}, the window is at ` +
+        `${JSON.stringify(pages.titled)}. The pointer said: ${said}`
+    );
+  });
+  const moved = pages.titled!;
+  console.log(
+    `  dragged by the title bar its page draws, the window went from ${from.x},${from.y} to ${moved.x},${moved.y}`
+  );
+
+  const had = Number((await callTool(agent, 'counter_view', {})).count);
+  await reach(had + 1, 'a button in the title bar to be pressed', () => usePointer(middle('Add one')));
+  await new Promise(resolve => setTimeout(resolve, 500));
+  if (pages.titled!.x !== moved.x || pages.titled!.y !== moved.y) {
+    throw new Error(`A press on a button in the title bar moved the window to ${JSON.stringify(pages.titled)}.`);
+  }
+  findings.push('a window is moved by the title bar its page draws, and not by what is in it');
+
+  const buttons = ['Minimize', 'Maximize', 'Close'].filter(name => page().boxes[name] !== undefined);
+  if (buttons.length !== (process.platform === 'darwin' ? 0 : 3)) {
+    throw new Error(`The title bar has ${buttons.join(', ') || 'no buttons'}.`);
+  }
+  // Xvfb has no window manager, which is what maximizes a window on Linux.
+  if (process.platform === 'win32') {
+    for (const [name, then] of [
+      ['Maximize', 'Restore'],
+      ['Restore', 'Maximize']
+    ] as const) {
+      const pressed = usePointer(middle(name));
+      await waitFor(
+        `${name} to be pressed, and the button to say ${then}`,
+        async () => (page().boxes[then] !== undefined ? true : undefined),
+        10_000
+      ).catch(error => {
+        throw new Error(`${(error as Error).message} The window is at ${JSON.stringify(pages.titled)}: ${pressed}`);
+      });
+      // Told of its new frame as well as of its state.
+      await new Promise(resolve => setTimeout(resolve, 1_000));
+    }
+    findings.push("the title bar's own Maximize and Restore work");
+    console.log('  its Maximize and Restore were pressed, and did');
+  }
+}
+
+/** Puts a count on the application's icon, and looks at the icon. */
+async function checkIcon(pages: Pages, host: TrayHost, findings: string[]): Promise<void> {
+  const redBefore = process.platform === 'win32' ? redInTaskbar() : '';
+  pages.badge = 5;
+  const why = await waitFor(
+    'a badge to be set',
+    async () => (pages.titled?.badge === undefined ? undefined : { said: pages.titled.badge }),
+    10_000
+  );
+  if (why.said !== null) {
+    throw new Error(`The badge was not set: ${why.said}`);
+  }
+  await new Promise(resolve => setTimeout(resolve, 1_500));
+  if (host.told !== undefined) {
+    const told = await host.told('badge');
+    if (told !== `application://${DESKTOP_FILE} 5 True`) {
+      throw new Error(`The session bus was told of the badge: ${told}`);
+    }
+    findings.push("a count goes to the panel's icon");
+    console.log(`  the badge went over the session bus: ${told}`);
+    return;
+  }
+  if (process.platform === 'win32') {
+    const red = redInTaskbar();
+    if (!(Number(red) > Number(redBefore) + 40)) {
+      throw new Error(`The taskbar shows no badge. It had ${redBefore} pixels of its red, and has ${red}.`);
+    }
+    console.log(`  the badge is over the taskbar's button: ${red} pixels of its red, where there were ${redBefore}`);
+  } else {
+    const said = dockBadge('my-app-dev');
+    if (said !== '5') {
+      throw new Error(`The Dock says the badge is: ${said}`);
+    }
+    console.log(`  the Dock says the badge is ${said}`);
+  }
+  findings.push("a count goes to the application's icon");
 }
 
 export interface LaunchOptions {
@@ -773,7 +979,17 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     const mainPath = join(app, 'src', 'view', 'main.ts');
     writeFileSync(
       mainPath,
-      `import './launchProbe';\n${readFileSync(mainPath, 'utf8')}\nObject.assign(globalThis, { gessoLaunchBridge: bridge });\n`
+      `import './launchProbe';\nimport { windowDragIsland } from 'gesso-electrobun/view';\n` +
+        `${insert(readFileSync(mainPath, 'utf8'), 'createApp({', ' islands: [windowDragIsland],')}\n` +
+        `Object.assign(globalThis, { gessoLaunchBridge: bridge });\n`
+    );
+    const screenPath = join(app, 'src', 'render', 'App.tsx');
+    writeFileSync(
+      screenPath,
+      "import { WindowTitleBar } from 'gesso-electrobun/title-bar';\n" +
+        "import { Button as BarButton } from 'gesso-components';\n" +
+        "import { Show } from 'gesso-framework';\n" +
+        insert(readFileSync(screenPath, 'utf8'), 'position="relative">', TITLE_BAR)
     );
     const processPath = join(app, 'src', 'main', 'index.ts');
     const processSource = readFileSync(processPath, 'utf8');
@@ -788,11 +1004,19 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     }
     writeFileSync(
       processPath,
-      "import { followDisplayRate } from 'gesso-electrobun/desktop';\n" +
-        processSource.slice(0, after) +
+      "import { drawnTitleBar, followDisplayRate } from 'gesso-electrobun/desktop';\n" +
+        insert(
+          processSource.slice(0, after),
+          'new BrowserWindow({',
+          ` ...(handle.id === ${TITLED} ? drawnTitleBar() : {}),`
+        ) +
         windowProbeSource(port) +
         // With a tray to come back from, it stays.
-        processSource.slice(after).replace(ending, `if (!tray.shown) ${ending}`) +
+        insert(
+          processSource.slice(after).replace(ending, `if (!tray.shown) ${ending}`),
+          'electrobunNative({',
+          ` desktopFile: '${DESKTOP_FILE}',`
+        ) +
         trayProbeSource()
     );
     const configPath = join(app, 'electrobun.config.ts');
@@ -912,6 +1136,11 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       throw new Error('The scaffold said its windows may not follow their display; the line is above.');
     }
     if (webKit) findings.push("WebKit's 60-a-second limit is off");
+    const { runtime } = pages.frame!;
+    if (!runtime.startsWith('Bun ')) {
+      throw new Error(`The main process runs on ${runtime}, where the scaffold asks for Bun.`);
+    }
+    findings.push(`the main process runs on ${runtime}`);
     console.log(`  window 1 draws ${pages.window(1)!.rate} frames a second`);
 
     const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output);
@@ -1222,7 +1451,34 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     findings.push("an item of the tray's menu reaches the main process");
     console.log("  Add ten, chosen from the tray's menu, reached the main process twice");
 
+    await checkTitleBar(pages, agent, reach, findings);
+    await checkIcon(pages, host, findings);
+    pages.send(pages.order.length, { show: target });
+    const answered = await race(
+      waitFor('the file manager to be asked', async () => pages.window(pages.order.length)!.shown ?? undefined, 20_000)
+    );
+    if (answered.outcome !== 'ok') {
+      throw new Error(`Showing ${target} in its folder answered ${JSON.stringify(answered)}.`);
+    }
+    // Finder and File Explorer say which folders are open. The stand-in on Linux is told which file.
+    const expected = process.platform === 'linux' ? basename(target) : basename(saves);
+    let seen = '';
+    await waitFor(
+      'the file manager to show the saved file',
+      async () => {
+        seen = decodeURIComponent((await host.told?.('shown')) ?? shownByFileManager());
+        return seen.includes(expected) ? true : undefined;
+      },
+      30_000
+    ).catch(() => {
+      throw new Error(`The file manager does not show ${expected}. It shows: ${seen || 'nothing'}`);
+    });
+    findings.push('a saved file is shown in its folder');
+    console.log(`  the file manager shows ${seen}`);
+
     const before = pages.order.length;
+    pages.closing = TITLED;
+    await new Promise(resolve => setTimeout(resolve, 2_000));
     pages.closing = 1;
     await new Promise(resolve => setTimeout(resolve, 3_000));
     const alone = await race(callTool(agent, 'counter_view', {}));

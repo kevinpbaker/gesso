@@ -17,8 +17,8 @@ import {
  * `createDesktopApp` serves to each window. So it is also where an
  * agent connects. This serves those same sources with MCP's HTTP
  * transport on the person's own machine, through `Bun.serve`, which
- * Cottontail provides as Bun does, and an agent such as Claude Code
- * connects by URL:
+ * both of Electrobun's JavaScript runtimes have, and an agent such as
+ * Claude Code connects by URL:
  *
  *   const agent = serveDesktopAgent([counter], { name: 'my-app', confirm: messageBoxConfirm(Utils.showMessageBox) });
  *   // claude mcp add --transport http my-app http://127.0.0.1:7310/mcp

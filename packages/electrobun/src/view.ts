@@ -12,6 +12,7 @@ import { AGENT_PORT } from 'gesso-framework/agent';
 import { createRemoteBridge, type RemoteBridge, type RemoteBridgeOptions } from 'gesso-framework/remote';
 
 export { windowRoute } from './route';
+export { windowDragIsland } from './windowDragIsland';
 
 export type ElectrobunBridgeOptions = RemoteBridgeOptions;
 export type ElectrobunBridge = RemoteBridge;

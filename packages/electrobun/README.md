@@ -28,7 +28,8 @@ createDesktopApp({ channels: [{ token: Notes, source }] }).open('/');
 - `gesso-electrobun` -- the shared vocabulary, including the frame protocol
 - `gesso-electrobun/main` -- the main process side
 - `gesso-electrobun/view` -- inside a window
-- `gesso-electrobun/desktop` -- `createDesktopApp` (whose windows draw at their display's own rate, not WebKit's 60), `windowsChannel`, the agent server, `keepRunningWhenCovered` (a covered window keeps running on macOS), `desktopTray` and `globalShortcuts` (an icon in the menu bar or notification area, and keys that work in any application), `keepUpToDate` (a released build downloads its next release and asks before restarting into it) and `rememberSession` (after a crash, the next run opens the windows the last one had)
+- `gesso-electrobun/title-bar` -- `WindowTitleBar`, a title bar your page draws, with the window's buttons on Windows and Linux
+- `gesso-electrobun/desktop` -- `createDesktopApp` (whose windows draw at their display's own rate, not WebKit's 60), `windowsChannel`, the agent server, `keepRunningWhenCovered` (a covered window keeps running on macOS), `desktopTray` and `globalShortcuts` (an icon in the menu bar or notification area, and keys that work in any application), `showBadge` and `showInFolder` (a count on the application's icon, and a file shown in Finder, File Explorer or a Linux desktop's own), `keepUpToDate` (a released build downloads its next release and asks before restarting into it) and `rememberSession` (after a crash, the next run opens the windows the last one had)
 
 ## What is checked, and what is not
 
