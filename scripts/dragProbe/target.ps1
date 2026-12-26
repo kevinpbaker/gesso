@@ -12,7 +12,7 @@ $form.Add_DragDrop({
   foreach ($f in $_.Data.GetFormats($false)) {
     try {
       $d = $_.Data.GetData($f, $false)
-      if ($f -eq 'FileDrop') { $got[$f] = @($d | ForEach-Object { "$_ (" + $(if (Test-Path -LiteralPath $_) { (Get-Item -LiteralPath $_).Length } else { 'absent' }) + ')' }) }
+      if ($f -eq 'FileDrop') { $got[$f] = @($d | Where-Object { $_ } | ForEach-Object { "$_ (" + $(if (Test-Path -LiteralPath $_) { (Get-Item -LiteralPath $_).Length } else { 'absent' }) + ')' }) }
       elseif ($d -is [System.IO.Stream]) { $b = New-Object byte[] 200; $n = $d.Read($b, 0, 200); $got[$f] = "stream $($d.Length): " + ([Text.Encoding]::UTF8.GetString($b, 0, $n) -replace '[^ -~]', '.') }
       elseif ($null -eq $d) { $got[$f] = 'null' }
       else { $s = "$d"; $got[$f] = $s.Substring(0, [Math]::Min(160, $s.Length)) }

@@ -11,23 +11,18 @@ const bytes = Uint8Array.from(atob(pngUrl.split(',')[1]), c => c.charCodeAt(0));
 const text = new Blob(['a,b\n1,2\n'], { type: 'text/csv' });
 const textUrl = URL.createObjectURL(text), pngBlob = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
 const file = new File(['a,b\n1,2\n'], 'Q3 é numbers.csv', { type: 'text/csv' });
+const native = n => (d, e) => { e.preventDefault(); say({ page: 'asked', n }); fetch(REPORT + '/order', { method: 'POST', body: JSON.stringify({ n }) }); };
 const cases = {
+  native1: native(1), native2: native(2),
   text: d => { d.setData('text/plain', 'Hello é'); d.setData('text/html', '<b>Hello é</b>'); },
   link: d => { d.setData('text/uri-list', 'https://example.com/a%20b'); d.setData('text/plain', 'https://example.com/a%20b'); },
-  mozlink: d => { d.setData('text/x-moz-url', 'https://example.com/a%20b\nThe title'); d.setData('text/uri-list', 'https://example.com/a%20b'); },
   downloadBlob: d => d.setData('DownloadURL', 'text/csv:Q3 é numbers.csv:' + textUrl),
-  downloadData: d => d.setData('DownloadURL', 'text/csv:Q3 numbers.csv:data:text/csv;base64,' + btoa('a,b\n1,2\n')),
   downloadText: d => { d.setData('DownloadURL', 'text/csv:Q3 numbers.csv:' + textUrl); d.setData('text/plain', 'a,b\n1,2\n'); },
-  items: d => d.items.add(file),
   fileUri: d => d.setData('text/uri-list', FILE),
-  fileUris: d => d.setData('text/uri-list', FILE + '\r\n' + FILE.replace('one', 'two')),
   imgBlob: { src: pngBlob },
   imgAlt: { src: pngBlob, alt: 'Sales chart.png', title: 'Sales chart.png' },
-  imgData: { src: pngUrl, alt: 'Sales chart.png' },
-  imgHttp: { src: REPORT + '/Sales%20chart.png' },
   imgText: { src: pngBlob, set: d => d.setData('text/plain', 'Sales chart') },
   imgDownload: { src: pngBlob, set: d => d.setData('DownloadURL', 'image/png:Sales chart.png:' + pngBlob) },
-  imgClear: { src: pngBlob, set: d => { d.clearData(); d.setData('text/plain', 'only text'); } }
 };
 const names = Object.keys(cases);
 names.forEach((name, i) => {
@@ -40,13 +35,14 @@ names.forEach((name, i) => {
   el.addEventListener('dragstart', e => {
     const before = [...e.dataTransfer.types]; let threw = null;
     e.dataTransfer.effectAllowed = 'copyLink';
-    try { (typeof c === 'function' ? c : c.set || (() => {}))(e.dataTransfer); } catch (x) { threw = String(x); }
+    try { (typeof c === 'function' ? c : c.set || (() => {}))(e.dataTransfer, e); } catch (x) { threw = String(x); }
     say({ page: 'dragstart', name, before, types: [...e.dataTransfer.types], threw });
   });
   el.addEventListener('dragend', e => say({ page: 'dragend', name, effect: e.dataTransfer.dropEffect }));
   document.body.append(el);
 });
 addEventListener('pointermove', e => say({ page: 'move', x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY, buttons: e.buttons }));
+addEventListener('mouseup', () => say({ page: 'mouseup' }));
 addEventListener('error', e => say({ page: 'error', message: e.message }));
-say({ page: 'ready', names, agent: navigator.userAgent, href: location.href, w: innerWidth, h: innerHeight });
+say({ page: 'ready', names, agent: navigator.userAgent, href: location.href, moz: 'mozInnerScreenX' in window ? [mozInnerScreenX, mozInnerScreenY] : null, w: innerWidth, h: innerHeight });
 </script>

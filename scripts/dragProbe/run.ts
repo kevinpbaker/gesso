@@ -11,6 +11,8 @@ const PORT = 47391;
 const mac = process.platform === 'darwin', win = process.platform === 'win32';
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const said: any[] = [];
+let waiting: ((n: string) => void) | null = null;
+const folder = process.argv[3] === 'folder';
 let png: Buffer = Buffer.alloc(0);
 const html = readFileSync(join(here, 'page.html'), 'utf8');
 createServer((q, r) => {
@@ -18,6 +20,8 @@ createServer((q, r) => {
   q.on('data', c => (body += c)).on('end', () => {
     r.setHeader('access-control-allow-origin', '*');
     if (q.url === '/say') { const o = JSON.parse(body); said.push(o); r.end('{}'); }
+    else if (q.url === '/order') { waiting?.(body); waiting = null; r.end('{}'); }
+    else if (q.url === '/wait') { waiting = n => r.end(n); }
     else if (q.url!.endsWith('.png')) { r.setHeader('content-type', 'image/png'); r.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')); }
     else { r.setHeader('content-type', 'text/html'); r.end(html); }
   });
@@ -28,7 +32,21 @@ const query = `?file=${encodeURIComponent(pathToFileURL(join(dir, 'one é.txt'))
 // The target, on the right.
 const T = { x: 640, y: 120, w: 260, h: 300 };
 const at = [T.x, T.y, T.w, T.h].map(String);
-const target = win
+const box = join(dir, 'Dropped here'); mkdirSync(box);
+if (folder) {
+  if (win) execFileSync('powershell', ['-NoProfile', '-Command', `
+    Start-Process explorer.exe '"${box}"'; Start-Sleep 5
+    Add-Type -Namespace G -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr a, int x, int y, int cx, int cy, uint f);'
+    foreach ($w in (New-Object -ComObject Shell.Application).Windows()) { [void][G.W]::SetWindowPos([IntPtr]$w.HWND, [IntPtr](-1), ${T.x - 200}, ${T.y}, 700, 480, 0x40); "$($w.LocationURL)" }`], { stdio: 'inherit' });
+  if (mac) execFileSync('osascript', ['-e', `tell application "Finder"
+    activate
+    set w to make new Finder window to (POSIX file "${box}" as alias)
+    set current view of w to icon view
+    set bounds of w to {${T.x - 60}, ${T.y}, ${T.x + 380}, ${T.y + 380}}
+  end tell`], { stdio: 'inherit' });
+  said.push({ target: 'ready' });
+}
+const target = folder ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)']) : win
   ? spawn('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'target.ps1'), ...at])
   : mac
     ? spawn('swift', [join(here, 'target.swift'), ...at])
@@ -49,7 +67,16 @@ if (host === 'electrobun') {
   writeFileSync(join(app, 'package.json'), '{"name":"probe","version":"0.0.1","type":"module"}');
   writeFileSync(join(app, 'page/index.html'), html);
   writeFileSync(join(app, 'electrobun.config.ts'), `export default { app: { name: 'probe', identifier: 'com.example.probe', version: '0.0.1' }, build: { mainProcess: 'bun', bun: { entrypoint: 'src/index.ts' }, copy: { 'page/index.html': 'views/mainview/index.html' }, mac: { bundleCEF: false }, linux: { bundleCEF: false }, win: { bundleCEF: false } } };`);
-  writeFileSync(join(app, 'src/index.ts'), `import { BrowserWindow } from 'electrobun/main';\nnew BrowserWindow({ title: 'probe', url: 'views://mainview/index.html${query}', frame: { x: 60, y: 60, width: 420, height: 580 } });\n`);
+  for (const name of ['dragOutMac.ts', 'dragOutWindows.ts']) cpSync(join(here, '../../packages/electrobun/src', name), join(app, 'src', name));
+  const LOOP = `
+const say = (o: unknown) => fetch('http://127.0.0.1:${PORT}/say', { method: 'POST', body: JSON.stringify(o) });
+(async () => { for (;;) { try {
+  const { n } = await fetch('http://127.0.0.1:${PORT}/wait').then(r => r.json()) as { n: number };
+  const paths = files.slice(0, n); const from = performance.now();
+  const came = process.platform === 'darwin' ? dragFilesOnMac({ paths }, ffi) : process.platform === 'win32' ? await dragFilesOnWindows(paths, window.ptr) : 'not here';
+  await say({ page: 'native', came, ms: Math.round(performance.now() - from) });
+} catch (e) { await say({ page: 'native', error: String(e) }).catch(() => {}); await new Promise(r => setTimeout(r, 500)); } } })();`;
+  writeFileSync(join(app, 'src/index.ts'), `import { BrowserWindow } from 'electrobun/main';\nimport * as ffi from 'bun:ffi';\nimport { dragFilesOnMac } from './dragOutMac';\nimport { dragFilesOnWindows } from './dragOutWindows';\nconst files = ${JSON.stringify([join(dir, 'one é.txt'), join(dir, 'two é.txt')])};\n${LOOP}\nconst window = new BrowserWindow({ title: 'probe', url: 'views://mainview/index.html${query}', frame: { x: 60, y: 60, width: 420, height: 580 } });\n`);
   const bin = win ? 'hutch.exe' : 'hutch', root = join(homedir(), '.hutch/npm/electrobun');
   let hutch = '';
   for (const v of readdirSync(root)) for (const p of readdirSync(join(root, v))) if (existsSync(join(root, v, p, 'bin', bin))) hutch = join(root, v, p, 'bin', bin);
@@ -82,13 +109,16 @@ for (const p of [{ x: 260, y: 400 }, { x: 250, y: 420 }, { x: 330, y: 300 }]) {
   const m = said.filter(s => s.page === 'move').at(-1);
   if (m) { off = { x: p.x + 6 - m.x, y: p.y + 6 - m.y }; console.log('calibrated', JSON.stringify(m), JSON.stringify(off)); }
 }
+if (ready.moz) off = { x: ready.moz[0], y: ready.moz[1] };
+console.log('offset', JSON.stringify(off));
 if (!off) { console.log('NO MOVES reach the page'); process.exit(1); }
 for (const [i, name] of (ready.names as string[]).entries()) {
   const mark = said.length;
   const top = 10 + i * 30;
-  const hand = usePointer({ x: Math.round(off.x + 70), y: Math.round(off.y + top + 13) }, { x: T.x + 100, y: T.y + 100 });
-  await until('', () => said.slice(mark).some(s => s.target) && said.slice(mark).some(s => s.page === 'dragend'), 4000);
-  await wait(300);
+  const hand = usePointer({ x: Math.round(off.x + 70), y: Math.round(off.y + top + 13) }, { x: T.x + 100, y: T.y + (folder ? 240 : 100) });
+  await until('', () => said.slice(mark).some(s => s.target || folder) && said.slice(mark).some(s => s.page === 'dragend'), 4000);
+  await wait(folder ? 1200 : 300);
+  if (folder) console.log('FOLDER', name, JSON.stringify(readdirSync(box)));
   console.log(`\n=== ${host} ${process.platform} ${name} ${hand === 'done' ? '' : hand}`);
   for (const s of said.slice(mark)) if (s.page !== 'move') console.log('   ', JSON.stringify(s));
 }
