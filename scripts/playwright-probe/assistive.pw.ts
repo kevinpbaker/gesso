@@ -91,7 +91,8 @@ test('has the elements where a wheel scrolled the app to', async ({ page }) => {
   const { x, y } = await box(line);
   await page.mouse.move(x + 20, y + 40);
   await page.mouse.wheel(0, 700);
-  await expect.poll(async () => (await box(line)).y).toBeLessThan(y - 600);
+  // All the way: a row picked while the list still glides may be gone by the press.
+  await expect.poll(async () => (await box(line)).y).toBeLessThanOrEqual(y - 699);
   const seen = await page.evaluate(top => {
     const lines = [...document.querySelectorAll('[data-gesso-semantics] [aria-label^="Line "]')];
     return lines.find(element => element.getBoundingClientRect().y > top + 30)!.getAttribute('aria-label')!;
