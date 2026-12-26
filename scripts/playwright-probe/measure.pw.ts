@@ -85,7 +85,10 @@ async function say(page: Page, name: string, from: number, end: number): Promise
   await expect(status(page)).toHaveText(/rows, \d+ requests$/);
   await expect(loading(page)).toHaveCount(0);
   await page.waitForTimeout(800);
-  const { frames, canvases } = await page.evaluate(() => window as unknown as { frames: Frame[]; canvases: number });
+  const { frames, canvases } = await page.evaluate(() => {
+    const w = window as unknown as { frames: Frame[]; canvases: number };
+    return { frames: w.frames, canvases: w.canvases };
+  });
   const seen = frames.filter(frame => frame.t >= from);
   const longest = { text: 0, bars: 0, blank: 0 };
   const total = { text: 0, bars: 0, blank: 0 };
