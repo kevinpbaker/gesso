@@ -86,7 +86,7 @@ What an agent reads about a tool comes from the contract's types and JSDoc, whic
 - `@hidden` keeps a command or a query from agents, and keeps a view key out of everything an agent reads.
 - `@confirm` asks the person first.
 
-A channel nobody described is still offered, with its commands taking a positional `arguments` list, as the example's is.
+A channel nobody described is still offered, with its commands taking a positional `arguments` list. Whether one of them is marked `@confirm` is not known, so the person is asked before each. Describe the channel, or call `describeChannel` by hand, and only the commands you marked ask.
 
 ## Asking the person
 
@@ -122,6 +122,8 @@ A bare `@confirm` asks "Allow refund in orders?" with the arguments as the detai
 
 The answer is `approved`, `declined` or `unavailable`. `unavailable` is not a no: the command is not sent, and the agent is told why nobody could be asked (the window is hidden, or no answer came in `AGENT_CONFIRM_MS`, 110 seconds), so it can ask the person to bring the window forward. On a server, pass `confirm` to `agentSurface`; without one, a `@confirm` command is refused.
 
+Only the person answers. While a question is open, the [screen tools](/structure/agents-on-the-screen) that act are refused for every agent connected, wherever the question is shown, and the ones that read still answer. The person's own pointer, keyboard and screen reader work as they always do.
+
 ### The screen tools act as the person
 
 An agent can also press what the person sees ([agents on the screen](/structure/agents-on-the-screen)), including a Delete button that sends a command the contract never marked. Mark the control with `agentConfirm`, and an agent's press, typing or key on it, or on anything inside it, is put to the person through the same `confirm`:
@@ -132,7 +134,7 @@ An agent can also press what the person sees ([agents on the screen](/structure/
 </box>
 ```
 
-A string is the question; `true` asks one written from the control's name; `agentConfirm={false}` lets a control inside a marked one through. Focus, Tab, Escape and the arrow keys never ask, and a person's own clicks are untouched.
+A string is the question; `true` asks one written from the control's name; `agentConfirm={false}` lets a control inside a marked one through. Focus, Tab and Escape never ask, nor do the arrow keys, except on a control whose value they change, such as a slider. A person's own clicks are untouched.
 
 ## What agents did
 
@@ -147,7 +149,9 @@ A browser tab cannot listen on a port, so a web app cannot host the server itsel
              claude mcp add --transport http my-app http://localhost:5173/__gesso/mcp
 ```
 
-Open the app in a browser and connect. The agent sees every channel the open page can reach, and its commands change the page in front of you: each message goes down the hot-reload socket to the page, which answers it against its workers. With several tabs open the newest answers, and `windows_list` and `windows_use` let an agent pick one. The endpoint refuses requests from browser pages, and a build carries none of it.
+Open the app in a browser and connect. The agent sees every channel the open page can reach, and its commands change the page in front of you: each message goes down the hot-reload socket to the page, which answers it against its workers. With several tabs open the newest on your machine answers, and `windows_list` and `windows_use` let an agent pick one, a phone's included. The endpoint refuses requests from browser pages, and a build carries none of it.
+
+The endpoint answers agents on the machine the dev server runs on, also when the server listens on the network (`vite --host`) for a phone to open the page. To let an agent on another machine in, give [the plugin](/tooling/vite-plugin#an-endpoint-for-agents) an `agentToken`.
 
 ## More of the surface
 
@@ -170,7 +174,7 @@ A desktop app serves its channels to agents from the main process, and relays th
 ## Limits
 
 - **The surface runs where the data does.** It needs the channel sources, so it lives in the process or worker that serves them. A web app in production cannot host the server in the tab; in development the dev server does it for the page.
-- **Descriptions come from the Vite plugin or `gesso-channels`.** A bundle neither has seen offers its channels undescribed.
+- **Descriptions come from the Vite plugin or `gesso-channels`.** A bundle neither has seen offers its channels undescribed, and asks the person before every command.
 
 ## Next
 

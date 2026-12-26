@@ -107,6 +107,50 @@ describe('serveDesktopAgent', () => {
   });
 });
 
+describe('serveDesktopAgent, with a window to operate', () => {
+  it('takes no action in the window while the person is asked, and still reads it', async () => {
+    const app = counter();
+    const server = fakeServe();
+    let answer: ((approved: boolean) => void) | undefined;
+    const called: string[] = [];
+    const screen = {
+      tools: () =>
+        ['ui_snapshot', 'ui_press', 'ui_key'].map(name => ({
+          name,
+          description: name,
+          inputSchema: { type: 'object' },
+          annotations: { readOnlyHint: name === 'ui_snapshot', openWorldHint: false as const }
+        })),
+      call: async (name: string) => {
+        called.push(name);
+        return { content: [], isError: false };
+      },
+      resources: () => [],
+      read: () => undefined
+    };
+    serveDesktopAgent([app.served], {
+      serve: server.serve,
+      screen,
+      confirm: () => new Promise<boolean>(resolve => (answer = resolve))
+    });
+    const { fetch } = server.started[0];
+    const say = async (name: string) => (await (await fetch(call(name, {}))).json()).result;
+
+    const pending = say('counter_reset');
+    await expect.poll(() => answer).toBeDefined();
+    for (const name of ['ui_press', 'ui_key']) {
+      expect(await say(name)).toMatchObject({ isError: true });
+    }
+    await say('ui_snapshot');
+    expect(called).toEqual(['ui_snapshot']);
+    answer!(true);
+    await pending;
+    expect(app.count.value).toBe(0);
+    await say('ui_press');
+    expect(called).toEqual(['ui_snapshot', 'ui_press']);
+  });
+});
+
 describe('serveDesktopAgent, with the catalog', () => {
   const rpc = (method: string, params: object = {}) =>
     new Request('http://127.0.0.1:7310/mcp', {
