@@ -4,9 +4,14 @@
  * the Dock, the taskbar and the file manager then show.
  *
  * Linux has none of the last two on Xvfb. There `lib/trayHost.py` stands in
- * for the panel and the file manager, and says what it was told.
+ * for the panel and the file manager, and says what it was told, and
+ * `lib/dropTarget.py` for a folder that files are dropped in.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { createInterface } from 'node:readline';
 
 export interface Point {
   readonly x: number;
@@ -24,6 +29,102 @@ export function say(command: string, args: readonly string[]): string {
 }
 
 const powershell = (script: string): string => say('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]);
+
+/** Moves the pointer to `at` and leaves it there. */
+export function restPointer(at: Point): string {
+  if (process.platform === 'darwin') {
+    const script = `
+      ObjC.import('CoreGraphics');
+      for (const x of [${at.x - 4}, ${at.x}]) {
+        $.CGEventPost(0, $.CGEventCreateMouseEvent($(), 5, $.CGPointMake(x, ${at.y}), 0));
+        delay(0.05);
+      }
+      'done'`;
+    return say('osascript', ['-l', 'JavaScript', '-e', script]);
+  }
+  if (process.platform === 'win32') {
+    return powershell(`
+      Add-Type -Namespace Gesso -Name Rest -MemberDefinition @'
+        [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+'@
+      [void][Gesso.Rest]::SetCursorPos(${at.x - 4}, ${at.y})
+      [Gesso.Rest]::mouse_event(1, 4, 0, 0, [UIntPtr]::Zero)
+      'done'`);
+  }
+  return say('xdotool', ['mousemove', String(at.x - 4), String(at.y), 'mousemove', String(at.x), String(at.y)]) || 'done';
+}
+
+/** Where files can be dropped: a folder open in the file manager, or on Linux a window that stands in for one. */
+export interface DropPlace {
+  readonly at: Point;
+  /** The files dropped so far, by name, with what is in them. */
+  dropped(): Record<string, string>;
+  close(): void;
+}
+
+/** Opens somewhere to drop files, in the part of the screen to the right of `left`. */
+export async function openDropPlace(left: number): Promise<DropPlace> {
+  if (process.platform === 'linux') {
+    const box = { x: left, y: 260, width: 220, height: 200 };
+    const place = spawn('python3', [join(import.meta.dirname, 'dropTarget.py'), ...Object.values(box).map(String)], {
+      stdio: ['ignore', 'pipe', 'inherit']
+    });
+    let files: Record<string, string> = {};
+    await new Promise<void>((resolve, reject) => {
+      place.on('exit', () => reject(new Error('The window to drop files on did not open.')));
+      createInterface(place.stdout).on('line', line => {
+        const said = JSON.parse(line) as 'ready' | { files?: Record<string, string> };
+        if (said === 'ready') resolve();
+        else if (said.files) files = { ...files, ...said.files };
+        else console.log(`  the window to drop files on was offered ${line}`);
+      });
+    });
+    return { at: { x: left + 110, y: 360 }, dropped: () => files, close: () => void place.kill() };
+  }
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gesso-dropped-')));
+  const at = { x: left + 130, y: 400 };
+  let close: () => string;
+  if (process.platform === 'darwin') {
+    const said = say('osascript', [
+      ...['-e', 'tell application "Finder"', '-e', 'activate'],
+      ...['-e', `set shown to make new Finder window to (POSIX file "${folder}" as alias)`],
+      ...['-e', 'set current view of shown to icon view', '-e', 'set toolbar visible of shown to false'],
+      ...['-e', `set bounds of shown to {${left}, 200, ${left + 260}, 560}`, '-e', 'get bounds of shown', '-e', 'end tell']
+    ]);
+    console.log(`  a folder to drop files in is open in Finder: ${said}`);
+    close = () => say('osascript', ['-e', `tell application "Finder" to close (every window whose name is "${basename(folder)}")`]);
+  } else {
+    // In front of everything: what opens a window from a script may not put it there.
+    const windows = `(New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -like '*${basename(folder)}*' }`;
+    const said = powershell(`
+      Add-Type -Namespace Gesso -Name Place -MemberDefinition @'
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+'@
+      Start-Process explorer.exe '"${folder}"'
+      for ($wait = 0; $wait -lt 40; $wait++) {
+        Start-Sleep -Milliseconds 500
+        $open = @(${windows})
+        if ($open.Count -gt 0) { break }
+      }
+      Start-Sleep -Milliseconds 1000
+      foreach ($one in $open) { [void][Gesso.Place]::SetWindowPos([IntPtr]$one.HWND, [IntPtr](-1), ${left - 240}, 200, 520, 440, 0x40) }
+      "$($open.Count) open"`);
+    console.log(`  a folder to drop files in is open in File Explorer: ${said}`);
+    close = () => powershell(`foreach ($one in @(${windows})) { $one.Quit() }`);
+  }
+  return {
+    at,
+    // Not the ones a file manager keeps for itself.
+    dropped: () =>
+      Object.fromEntries(
+        readdirSync(folder)
+          .filter(name => !name.startsWith('.') && name !== 'desktop.ini')
+          .map(name => [name.normalize('NFC'), readFileSync(join(folder, name), 'utf8')])
+      ),
+    close: () => void close()
+  };
+}
 
 const STEPS = 12;
 

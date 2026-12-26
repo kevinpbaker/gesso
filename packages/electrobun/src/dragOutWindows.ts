@@ -35,8 +35,8 @@ const hex = result => '0x' + (result >>> 0).toString(16);
 const wide = text => Uint16Array.from(text + '\\0', letter => letter.charCodeAt(0));
 // {0000010e-0000-0000-C000-000000000046}, IDataObject.
 const IID = new Uint8Array([0x0e, 1, 0, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
-// {b8c0bb9f-ed24-455c-83e6-d5390c4fe8c4}, the handler that has the data of a list of files.
-const DATA_OF = new Uint8Array([0x9f, 0xbb, 0xc0, 0xb8, 0x24, 0xed, 0x5c, 0x45, 0x83, 0xe6, 0xd5, 0x39, 0x0c, 0x4f, 0xe8, 0xc4]);
+// {b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4}, the handler that has the data of a list of files.
+const DATA_OF = new Uint8Array([0x9f, 0xbd, 0xc0, 0xb8, 0x24, 0xed, 0x5c, 0x45, 0x83, 0xe6, 0xd5, 0x39, 0x0c, 0x4f, 0xe8, 0xc4]);
 /** One of an object's own functions, by its place among them. */
 const its = (object, index, args, returns) =>
   CFunction({ ptr: read.ptr(read.ptr(Number(object), 0), index * 8), args: [u64, ...args], returns });
