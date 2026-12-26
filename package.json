@@ -41,6 +41,7 @@
     "check:rest": "node scripts/check-rest-across-worker.ts",
     "check:touch": "node scripts/check-touch-scroll.ts",
     "check:clip-edges": "node scripts/check-clip-edges.ts",
+    "check:export": "node scripts/check-export.ts",
     "check:motion-lifts": "node scripts/check-motion-lifts.ts",
     "check:islands": "node scripts/check-dom-islands.ts",
     "check:playwright": "playwright test -c scripts/playwright-probe/playwright.config.ts",
