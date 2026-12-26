@@ -1,13 +1,13 @@
 name: drag probe (temporary)
 on:
   push:
-    branches: [feat/drag-out]
+    branches: [probe/drag-mac]
 jobs:
   probe:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -29,7 +29,7 @@ jobs:
           export ONLY=downloadBlob,imgDownload,imgAlt
           perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts chrome folder || true
           ls -la ~/Downloads ~/Desktop
-          ONLY=native1,native2 perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts electrobun folder || true
+          ONLY=native1,native2,imgAlt perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts electrobun folder || true
       - if: runner.os == 'Windows'
         shell: bash
         run: |
