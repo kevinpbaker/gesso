@@ -232,7 +232,7 @@ export const textCases: readonly TextCase[] = [
     name: 'hyphens/in-the-font-of-the-run-it-ends',
     text: 'use dis\u00adcre\u00adtion at once',
     maxWidth: 110,
-    spans: [{ start: 4, end: 11, fontSize: 13 }]
+    spans: [{ start: 4, end: 11, fontVariant: 'small-caps' }]
   },
   {
     name: 'hyphens/clamped-in-an-ellipsis',
