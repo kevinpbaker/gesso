@@ -34,7 +34,12 @@ let turn: Promise<unknown> = Promise.resolve();
  * still instead, for the millisecond this takes: it is asked to wait on
  * an empty queue, a queue's length goes below zero while a thread waits
  * on it, and everything between that and `GO_ON` runs with GTK stopped.
- * That part never awaits. WebKit sends its page the changed preference
+ *
+ * Nothing here awaits once it has asked, the wait for GTK included. Any
+ * call to Electrobun waits for the GTK thread, with no limit, so one made
+ * from other code while GTK waits on the queue would never return, nor
+ * would this, and the application would freeze for good. It did, as a
+ * tray's menu was set. WebKit sends its page the changed preference
  * from the GTK thread afterwards, by its own hand
  * (`AuxiliaryProcessProxy::sendMessage` in 2.52).
  *
@@ -63,6 +68,7 @@ async function lift({ dlopen, FFIType }: DialogFfi): Promise<number> {
     g_async_queue_length: { args: [u64], returns: i32 },
     g_async_queue_push: { args: [u64, u64], returns: nothing },
     g_idle_add: { args: [u64, u64], returns: u32 },
+    g_usleep: { args: [u64], returns: nothing },
     g_list_length: { args: [u64], returns: u32 },
     g_list_nth_data: { args: [u64, u32], returns: u64 },
     g_list_free: { args: [u64], returns: nothing }
@@ -136,7 +142,7 @@ async function lift({ dlopen, FFIType }: DialogFfi): Promise<number> {
   const waiting = () => Number(glib.g_async_queue_length!(gate)) < 0;
   glib.g_idle_add!(wait, gate);
   const giveUp = Date.now() + PATIENCE_MS;
-  while (!waiting() && Date.now() < giveUp) await new Promise(resolve => setTimeout(resolve, 5));
+  while (!waiting() && Date.now() < giveUp) glib.g_usleep!(500n);
   try {
     if (!waiting()) throw new Error('The GTK thread did not come round.');
     return work();

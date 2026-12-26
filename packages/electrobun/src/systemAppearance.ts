@@ -252,7 +252,8 @@ function nodeChildProcess(): NodeChildProcess | undefined {
   return process?.getBuiltinModule?.('node:child_process') as NodeChildProcess | undefined;
 }
 
-function defaultRun(): (command: readonly string[]) => string | null {
+/** Runs a command to completion with whatever this runtime has: its output, or null when it failed. */
+export function defaultRun(): (command: readonly string[]) => string | null {
   return command => {
     try {
       const spawnSync = bun()?.spawnSync;

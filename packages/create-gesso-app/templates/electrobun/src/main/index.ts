@@ -22,6 +22,7 @@ import type { GessoFrame } from 'gesso-electrobun';
 import {
   createDesktopApp,
   electrobunNative,
+  rememberSession,
   rememberWindows,
   standardMenu,
   systemColorScheme,
@@ -40,8 +41,20 @@ import { startUpdates } from './updates';
 // Without an Edit menu, macOS sends ⌘V and ⌘C nowhere, and text fields cannot be pasted into.
 ApplicationMenu.setApplicationMenu(standardMenu('Gesso app'));
 
+/**
+ * What was going on when the application last crashed, if it did: the
+ * windows, which `restoreWindows` below opens again, and whatever is kept
+ * here by name. After an ordinary quit there is none of it.
+ */
+const session = rememberSession({
+  file: join(Utils.paths.userData, 'session.json'),
+  fs,
+  events: Electrobun.events
+});
+
 /** The application's whole state, in the process that owns it. */
-const count = new BehaviorSubject(0);
+const count = new BehaviorSubject(session.kept<number>('count') ?? 0);
+session.keep('count', count);
 
 /**
  * The appearance every window is told about.
@@ -71,7 +84,11 @@ const memory = rememberWindows({
   displays: () => Screen.getAllDisplays()
 });
 
+/** The window's page, at a route when it has one to start at; see `windowRoute` in the view. */
+const page = (route: string | null) => withWindowRoute('views://mainview/index.html', route);
+
 const app = createDesktopApp({
+  session,
   channels: window => [
     counter,
     // What a window opens another window through. Without it a screen
@@ -98,9 +115,8 @@ const app = createDesktopApp({
     });
     const window = new BrowserWindow({
       title: '{{name}}',
-      // The route a Cmd-click asked for, if any, for the window to
-      // start at; see `windowRoute` in the view.
-      url: withWindowRoute('views://mainview/index.html', handle.route),
+      // The route a Cmd-click asked for, if any.
+      url: page(handle.route),
       frame: place.frame,
       rpc
     });
@@ -108,6 +124,8 @@ const app = createDesktopApp({
     return {
       send: (frame: GessoFrame) => window.webview.rpc?.send.gessoFrame(frame),
       close: () => window.close(),
+      // A window whose page has died is given a new one, where it was.
+      reload: route => window.webview.loadURL(page(route)),
       // A window closed from its title bar, or brought to the front, is
       // heard of only here: it is what keeps the window count true and
       // sends a menu click to the window in use.
@@ -150,7 +168,9 @@ const app = createDesktopApp({
   }
 });
 
-app.openWindow();
+if (!app.restoreWindows()) {
+  app.openWindow();
+}
 
 /**
  * The same channel, served to AI agents over MCP on this machine, in a

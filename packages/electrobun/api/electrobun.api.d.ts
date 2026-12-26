@@ -106,24 +106,6 @@ interface DesktopNative {
 declare function toElectrobunMenu(items: readonly NativeMenuItem[], prefix?: string): ElectrobunMenuItem[];
 declare function aroundStandardMenu(appName: string): (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
 declare function electrobunNative(options: ElectrobunNativeOptions): DesktopNative;
-declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
-declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
-declare function systemColorScheme(options?: SystemColorSchemeOptions): Observable<'light' | 'dark'>;
-declare function readSystemColorScheme(options?: Pick<SystemColorSchemeOptions, 'platform' | 'run'>): 'light' | 'dark' | null;
-interface SystemColorSchemeOptions {
-  platform?: string;
-  run?: (command: readonly string[]) => string | null;
-  watch?: ((command: readonly string[], onLine: (line: string) => void) => (() => void) | null) | null;
-  pollMs?: number;
-  timers?: {
-    setInterval: typeof setInterval;
-    clearInterval: typeof clearInterval;
-  };
-}
-declare function followDisplayRate(ffi: BunFfi, platform?: string): Promise<number>;
-declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
-declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
-declare function webview2Arguments(base?: string): string;
 interface WindowFrame {
   readonly x: number;
   readonly y: number;
@@ -173,6 +155,111 @@ interface WindowPlace {
   follow(window: RememberedWindow): void;
 }
 declare function rememberWindows(options: RememberWindowsOptions): WindowMemory;
+interface RememberSessionOptions {
+  readonly file: string;
+  readonly fs: RememberWindowsOptions['fs'];
+  readonly events?: {
+    on(name: string, handler: (event?: {
+      response?: {
+        allow?: boolean;
+      };
+    }) => void): unknown;
+  };
+  readonly isRunning?: (pid: number) => boolean;
+}
+interface DesktopSession {
+  readonly crashed: boolean;
+  readonly restoring: boolean;
+  readonly windows: readonly (string | null)[];
+  kept<T>(name: string): T | undefined;
+  keep(name: string, value: Observable<unknown>): () => void;
+  setWindows(routes: readonly (string | null)[]): void;
+  end(): void;
+}
+declare function rememberSession(options: RememberSessionOptions): DesktopSession;
+declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
+declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
+declare function systemColorScheme(options?: SystemColorSchemeOptions): Observable<'light' | 'dark'>;
+declare function readSystemColorScheme(options?: Pick<SystemColorSchemeOptions, 'platform' | 'run'>): 'light' | 'dark' | null;
+interface SystemColorSchemeOptions {
+  platform?: string;
+  run?: (command: readonly string[]) => string | null;
+  watch?: ((command: readonly string[], onLine: (line: string) => void) => (() => void) | null) | null;
+  pollMs?: number;
+  timers?: {
+    setInterval: typeof setInterval;
+    clearInterval: typeof clearInterval;
+  };
+}
+declare function followDisplayRate(ffi: BunFfi, platform?: string): Promise<number>;
+declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
+declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
+declare function webview2Arguments(base?: string): string;
+type TrayMenuItem = {
+  readonly type: 'divider';
+} | {
+  readonly label: string;
+  readonly action?: string;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+  readonly submenu?: readonly TrayMenuItem[];
+};
+interface ElectrobunTray {
+  readonly visible: boolean;
+  setMenu(menu: ElectrobunTrayItem[]): unknown;
+  on(name: 'tray-clicked', handler: (event: unknown) => void): unknown;
+  remove(): unknown;
+}
+type ElectrobunTrayItem = {
+  type: 'divider';
+} | {
+  type: 'normal';
+  label: string;
+  action?: string;
+  enabled?: boolean;
+  checked?: boolean;
+  submenu?: ElectrobunTrayItem[];
+};
+interface DesktopTrayOptions {
+  readonly Tray: new (options: {
+    title?: string;
+    image?: string;
+    template?: boolean;
+    width?: number;
+    height?: number;
+  }) => ElectrobunTray;
+  readonly ffi: BunFfi;
+  readonly title: string;
+  readonly image?: string;
+  readonly icon?: string;
+  readonly template?: boolean;
+  readonly size?: number;
+  readonly menu: readonly TrayMenuItem[] | Observable<readonly TrayMenuItem[]>;
+  readonly onAction: (action: string) => void;
+  readonly platform?: string;
+  readonly run?: (command: readonly string[]) => string | null;
+}
+interface DesktopTray {
+  readonly shown: boolean;
+  remove(): void;
+}
+declare function desktopTray(options: DesktopTrayOptions): DesktopTray;
+interface ElectrobunGlobalShortcut {
+  register(accelerator: string, callback: () => void): boolean;
+  unregister(accelerator: string): boolean;
+}
+interface GlobalShortcutsOptions {
+  readonly GlobalShortcut: ElectrobunGlobalShortcut;
+  readonly platform?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+interface GlobalShortcuts {
+  set(name: string, accelerator: string, run: () => void): string | null;
+  get(name: string): string | null;
+  clear(name: string): void;
+  dispose(): void;
+}
+declare function globalShortcuts(options: GlobalShortcutsOptions): GlobalShortcuts;
 type DesktopServe = (options: {
   hostname: string;
   port: number;
@@ -282,12 +369,18 @@ interface DesktopWindowTransport {
   close: () => void;
   onClosed?: (closed: () => void) => void;
   onFocused?: (focused: () => void) => void;
+  show?: () => void;
   nativeWindow?: number | bigint | null;
+  reload?: (route: string | null) => void;
 }
 interface DesktopWindowHandle {
   readonly id: number;
   readonly route: string | null;
+  readonly location: string | null;
   close(): void;
+}
+interface LostPage {
+  readonly recovery: 'reload' | 'replace' | 'none';
 }
 interface DesktopWindowOptions {
   readonly route?: string;
@@ -302,13 +395,18 @@ interface DesktopAppOptions {
   onLastWindowClosed?: () => void;
   native?: DesktopNative;
   onDeepLink?: (url: string) => boolean;
+  pageTimeoutMs?: number;
+  onPageLost?: (window: DesktopWindowHandle, page: LostPage) => void;
+  session?: DesktopSession;
   chunkBytes?: number;
 }
 interface DesktopApp {
   openWindow(options?: DesktopWindowOptions): DesktopWindowHandle;
+  restoreWindows(): boolean;
   readonly windows: readonly DesktopWindowHandle[];
   readonly windowCount: Observable<number>;
   setFrontWindow(window: DesktopWindowHandle): void;
+  show(): void;
   dispose(): void;
 }
 declare function createDesktopApp(options: DesktopAppOptions): DesktopApp;
@@ -339,6 +437,7 @@ export {
   createScreenAgent,
   DesktopApp,
   DesktopAppOptions,
+  desktopTray,
   DesktopWindowHandle,
   DesktopWindowOptions,
   DesktopWindows,
@@ -348,14 +447,17 @@ export {
   drawAtDisplayRate,
   electrobunNative,
   followDisplayRate,
+  globalShortcuts,
   keepRunningWhenCovered,
   keepUpToDate,
   keepWebView2Running,
+  LostPage,
   macSignedBySameTeam,
   MenuItem,
   messageBoxConfirm,
   messageBoxRestart,
   readSystemColorScheme,
+  rememberSession,
   rememberWindows,
   serveDesktopAgent,
   showAppearance,
@@ -370,12 +472,21 @@ export {
   type DesktopAgentOptions,
   type DesktopNative,
   type DesktopServe,
+  type DesktopSession,
+  type DesktopTray,
+  type DesktopTrayOptions,
   type DesktopUpdater,
+  type ElectrobunGlobalShortcut,
   type ElectrobunMenuItem,
   type ElectrobunNativeOptions,
+  type ElectrobunTray,
+  type ElectrobunTrayItem,
   type ElectrobunUtils,
+  type GlobalShortcuts,
+  type GlobalShortcutsOptions,
   type KeepUpToDateOptions,
   type RememberedWindow,
+  type RememberSessionOptions,
   type RememberWindowsOptions,
   type RunDialog,
   type SaveDialogOptions,
@@ -384,6 +495,7 @@ export {
   type ScreenAttachOptions,
   type ShowMessageBox,
   type SystemColorSchemeOptions,
+  type TrayMenuItem,
   type UpdateKeeper,
   type UpdateOutcome,
   type WindowDisplay,

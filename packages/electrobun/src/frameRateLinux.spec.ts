@@ -13,7 +13,7 @@ interface Widget {
 
 /**
  * GLib, GTK and WebKitGTK, faked with a GTK thread that comes round after
- * `lateMs`. Every GTK and WebKit call checks that the thread is waiting on
+ * `lateMs`, slept for by its caller. Every GTK and WebKit call checks that the thread is waiting on
  * the queue, which is the only time JavaScript may make one.
  */
 function fakeGtk(
@@ -37,6 +37,8 @@ function fakeGtk(
   const features = (options.features ?? ['CanvasFilters', FEATURE]).map(name => ({ name }));
   const queue: bigint[] = [];
   let waiters = 0;
+  /** For each wait the GTK thread has been asked for, how long until it comes round to it. */
+  let lateUs: number[] = [];
   const lists = new Set<bigint>();
   const calls = { set: 0, parks: 0, released: [] as bigint[], most: 0 };
   const list = (held: unknown[]) => {
@@ -67,13 +69,21 @@ function fakeGtk(
     },
     g_idle_add: (call: bigint) => {
       expect(call).toBe(99n);
-      setTimeout(() => {
+      lateUs.push((options.lateMs ?? 0) * 1_000);
+      return 1;
+    },
+    g_usleep: (us: bigint) => {
+      lateUs = lateUs.map(left => left - Number(us));
+      while (lateUs.some(left => left <= 0)) {
+        lateUs.splice(
+          lateUs.findIndex(left => left <= 0),
+          1
+        );
         waiters++;
         calls.parks++;
         calls.most = Math.max(calls.most, waiters);
         settle();
-      }, options.lateMs ?? 0);
-      return 1;
+      }
     },
     g_list_length: (l: bigint) => at<unknown[]>(l).length,
     g_list_nth_data: (l: bigint, index: number) => id(at<unknown[]>(l)[index]),
@@ -104,7 +114,7 @@ function fakeGtk(
       symbols: Object.fromEntries(Object.keys(asked).map(name => [name, symbols[name]!]))
     })
   };
-  return { ffi: ffi as unknown as BunFfi, calls, lists, waiters: () => waiters };
+  return { ffi: ffi as unknown as BunFfi, symbols, calls, lists, waiters: () => waiters };
 }
 
 describe('liftOnLinux', () => {
@@ -142,6 +152,27 @@ describe('liftOnLinux', () => {
     await expect(Promise.all([liftOnLinux(gtk.ffi), liftOnLinux(gtk.ffi)])).resolves.toEqual([1, 1]);
     expect(gtk.calls).toMatchObject({ set: 1, parks: 2, most: 1 });
     expect(gtk.waiters()).toBe(0);
+  });
+
+  it('lets no other code run between asking the GTK thread to wait and letting it go', async () => {
+    const gtk = fakeGtk([{ children: [{ settings: { on: true } }] }], { lateMs: 10 });
+    const seen: string[] = [];
+    const ask = gtk.symbols.g_idle_add!;
+    const push = gtk.symbols.g_async_queue_push!;
+    gtk.symbols.g_idle_add = (...args) => {
+      seen.push('asked');
+      // Such as setting a tray's menu, a call to Electrobun that waits for the GTK thread too.
+      queueMicrotask(() => seen.push('other code'));
+      setTimeout(() => seen.push('other code'), 0);
+      return ask(...args);
+    };
+    gtk.symbols.g_async_queue_push = (...args) => {
+      seen.push('let go');
+      return push(...args);
+    };
+    await liftOnLinux(gtk.ffi);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(seen).toEqual(['asked', 'let go', 'other code', 'other code']);
   });
 
   it('says why it could not, and lets the GTK thread go all the same', async () => {
