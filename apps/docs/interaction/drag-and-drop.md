@@ -129,22 +129,11 @@ Each `UiDroppedFile` has `name`, `mediaType`, `size`, `lastModified` and an opti
 
 ## Out of the application
 
-`dragOut` lets a person drag something out of your application: a total into a mail, a link into another tab, a chart into a document, an export into a folder.
+`dragOut` lets a person drag something out of your application: a line of text into a mail, a link into another tab, a picture into a document, a file into a folder. Drag one of these into another window.
 
-```ts
-<box modifiers={[dragOut({ data: { text: order.id, url: `https://desk.example/orders/${order.id}` } })]} />
+<LiveExample id="dragout" height="290" />
 
-<image
-  source={chart}
-  modifiers={[
-    dragOut({
-      data: async () => ({
-        files: [{ name: 'Sales.png', mediaType: 'image/png', bytes: await drawChart() }]
-      })
-    })
-  ]}
-/>
-```
+<<< @/src/examples/DragOutExample.tsx#out
 
 It is the platform's own drag, because nothing else can leave the window. So the pointer carries a picture of the element while the element stays where it is, and `dragSource`, whose drag ends at the window's edge, is a modifier of its own.
 
@@ -156,7 +145,7 @@ It is the platform's own drag, because nothing else can leave the window. So the
 | `onStart`    | Hears the drag start                                                                                 |
 | `onEnd(end)` | Hears it end. `end.effect` is what was done with it, and `end.inside` the zone of yours that took it |
 
-`data` has any of `text`, `html`, `url` and `files`, and the application it is dropped on takes the one it likes best. A file has a `name`, and either its `bytes` (a string, a `Blob` or a buffer) or, in a desktop window, the `path` of one that is on disk already.
+`data` has any of `text`, `html`, `url` and `files`, and the application it is dropped on takes the one it likes best. A file has a `name`, and either its `bytes` (a `Blob` or a buffer) or, in a desktop window, the `path` of one that is on disk already.
 
 A function is asked as the pointer comes to rest on the element, not as the drag starts, because a browser takes the data in the event that starts the drag and at no other time. Until it has answered there is nothing to drag. So answer quickly, and keep what was slow to make.
 

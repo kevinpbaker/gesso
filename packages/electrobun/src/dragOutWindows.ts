@@ -60,11 +60,11 @@ function drag(paths, window) {
     }
     if (made < 0) return { error: 'The shell made no data of the files: ' + hex(made) };
     const effect = new Uint32Array(1);
-    // Copy, or a shortcut. Not a move: the file stays the application's.
-    const result = shell32.SHDoDragDrop(window, data[0], 0n, 1 | 4, effect);
+    // Only a copy. The file stays the application's, and may not be here for long.
+    const result = shell32.SHDoDragDrop(window, data[0], 0n, 1, effect);
     // DRAGDROP_S_DROP and DRAGDROP_S_CANCEL.
     if (result !== 0x40100 && result !== 0x40101) return { error: 'Windows did not drag: ' + hex(result) };
-    return { effect: result === 0x40100 ? effect[0] : 0 };
+    return { copied: result === 0x40100 && effect[0] !== 0 };
   } finally {
     if (joined) user32.AttachThreadInput(here, there, 0);
     release(data[0]);
@@ -83,7 +83,7 @@ self.onmessage = ({ data: { paths, window } }) => {
 
 /** Bun's own `Worker`, as far as this uses it. */
 interface Thread {
-  onmessage: ((event: { data: { error?: string; effect?: number } }) => void) | null;
+  onmessage: ((event: { data: { error?: string; copied?: boolean } }) => void) | null;
   onerror: ((event: { message?: string }) => void) | null;
   postMessage(message: unknown): void;
   unref?(): void;
@@ -106,19 +106,19 @@ export function readyToDragOnWindows(): void {
 
 /**
  * Runs Windows' own drag of files that are on disk, and answers what was
- * done with them once the button is up: `copy`, `link`, or `none`. One at
- * a time, there being one pointer.
+ * done with them once the button is up. One at a time, there being one
+ * pointer.
  */
 export function dragFilesOnWindows(
   paths: readonly string[],
   window: number | bigint | null | undefined
-): Promise<'copy' | 'link' | 'none'> {
+): Promise<'copy' | 'none'> {
   readyToDragOnWindows();
   const on = thread!;
   return new Promise((resolve, reject) => {
     on.onmessage = ({ data }) => {
       if (data.error !== undefined) reject(new Error(data.error));
-      else resolve(data.effect === 1 ? 'copy' : data.effect === 4 ? 'link' : 'none');
+      else resolve(data.copied === true ? 'copy' : 'none');
     };
     on.onerror = event => {
       thread = null;

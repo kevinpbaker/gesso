@@ -30,9 +30,10 @@ const STEPS = 12;
 /**
  * Presses the pointer at `from`, moves it to `to` if it is given one, and
  * lets go. In steps with a rest between them, as a hand moves: a window
- * manager follows the moves it sees. `rest` is that rest, in ms.
+ * manager follows the moves it sees. `rest` is that rest, and `hold` how
+ * long it stays at `to` before it lets go, both in ms.
  */
-export function usePointer(from: Point, to: Point = from, rest = 40): string {
+export function usePointer(from: Point, to: Point = from, { rest = 40, hold = 200 } = {}): string {
   const path = Array.from({ length: to === from ? 0 : STEPS }, (_, i) => ({
     x: Math.round(from.x + ((to.x - from.x) * (i + 1)) / STEPS),
     y: Math.round(from.y + ((to.y - from.y) * (i + 1)) / STEPS)
@@ -50,7 +51,7 @@ export function usePointer(from: Point, to: Point = from, rest = 40): string {
       post(5, ${from.x}, ${from.y}); delay(0.3);
       post(1, ${from.x}, ${from.y}); delay(0.2);
       for (const { x, y } of ${JSON.stringify(path)}) post(6, x, y);
-      delay(0.2);
+      delay(${hold / 1000});
       post(2, ${to.x}, ${to.y});
       'done'`;
     return say('osascript', ['-l', 'JavaScript', '-e', script]);
@@ -73,7 +74,7 @@ export function usePointer(from: Point, to: Point = from, rest = 40): string {
         [Gesso.Pointer]::mouse_event(1, 0, 0, 0, $none)
         Start-Sleep -Milliseconds ${rest}
       }
-      Start-Sleep -Milliseconds 200
+      Start-Sleep -Milliseconds ${hold}
       [Gesso.Pointer]::mouse_event(4, 0, 0, 0, $none)
       'done'`);
   }
@@ -82,7 +83,7 @@ export function usePointer(from: Point, to: Point = from, rest = 40): string {
     say('xdotool', [
       ...[...move(from), 'sleep', '0.3', 'mousedown', '1', 'sleep', '0.2'],
       ...path.flatMap(move),
-      ...['sleep', '0.2', 'mouseup', '1']
+      ...['sleep', String(hold / 1000), 'mouseup', '1']
     ]) || 'done'
   );
 }

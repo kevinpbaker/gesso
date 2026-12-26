@@ -16,13 +16,13 @@ const cases = {
   native1: native(1), native2: native(2),
   text: d => { d.setData('text/plain', 'Hello é'); d.setData('text/html', '<b>Hello é</b>'); },
   link: d => { d.setData('text/uri-list', 'https://example.com/a%20b'); d.setData('text/plain', 'https://example.com/a%20b'); },
-  downloadBlob: d => d.setData('DownloadURL', 'text/csv:Q3 é numbers.csv:' + textUrl),
+  downloadBlob: d => (d.effectAllowed = 'copy', d.setData('DownloadURL', 'text/csv:Q3 é numbers.csv:' + textUrl)),
   downloadText: d => { d.setData('DownloadURL', 'text/csv:Q3 numbers.csv:' + textUrl); d.setData('text/plain', 'a,b\n1,2\n'); },
   fileUri: d => d.setData('text/uri-list', FILE),
   imgBlob: { src: pngBlob },
   imgAlt: { src: pngBlob, alt: 'Sales chart.png', title: 'Sales chart.png' },
   imgText: { src: pngBlob, set: d => d.setData('text/plain', 'Sales chart') },
-  imgDownload: { src: pngBlob, set: d => d.setData('DownloadURL', 'image/png:Sales chart.png:' + pngBlob) },
+  imgDownload: { src: pngBlob, set: d => { d.effectAllowed = 'copy'; d.setData('DownloadURL', 'image/png:Sales chart.png:' + pngBlob); } },
 };
 const names = Object.keys(cases);
 names.forEach((name, i) => {

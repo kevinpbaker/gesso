@@ -35,7 +35,7 @@ describe('dragFilesOnWindows', () => {
   it('has one thread, ready before there is a drag, which does not keep the application open', async () => {
     readyToDragOnWindows();
     readyToDragOnWindows();
-    FakeThread.answer = { effect: 1 };
+    FakeThread.answer = { copied: true };
     expect(await dragFilesOnWindows(['C:/a b/c.csv'], 7)).toBe('copy');
     expect(FakeThread.all).toHaveLength(1);
     expect(FakeThread.all[0]!.held).toBe(false);
@@ -43,13 +43,8 @@ describe('dragFilesOnWindows', () => {
   });
 
   it('says what was done with the files, and why there was no drag', async () => {
-    for (const [answer, effect] of [
-      [{ effect: 4 }, 'link'],
-      [{ effect: 0 }, 'none']
-    ] as const) {
-      FakeThread.answer = answer;
-      expect(await dragFilesOnWindows(['C:\\a'], null)).toBe(effect);
-    }
+    FakeThread.answer = { copied: false };
+    expect(await dragFilesOnWindows(['C:\\a'], null)).toBe('none');
     FakeThread.answer = { error: 'The button is up already.' };
     await expect(dragFilesOnWindows(['C:\\a'], null)).rejects.toThrow('The button is up already.');
   });
@@ -58,7 +53,7 @@ describe('dragFilesOnWindows', () => {
     readyToDragOnWindows();
     FakeThread.answer = null;
     await expect(dragFilesOnWindows(['C:\\a'], null)).rejects.toThrow('no thread');
-    FakeThread.answer = { effect: 1 };
+    FakeThread.answer = { copied: true };
     expect(await dragFilesOnWindows(['C:\\a'], null)).toBe('copy');
     expect(FakeThread.all).toHaveLength(1);
   });

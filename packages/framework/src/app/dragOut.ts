@@ -290,7 +290,8 @@ export function attachDragOut(
         .then(result => ended(result.outcome === 'ok' ? effectOf(result) : 'none'));
       return;
     }
-    data.effectAllowed = 'copyLink';
+    // A file is there to be copied: what a shortcut to it would lead to is not kept.
+    data.effectAllowed = from.files.length > 0 ? 'copy' : 'copyLink';
     // WebKit carries a picture out itself, and only where the page has put nothing in the drag.
     if (!(webKit && event.currentTarget === picture)) {
       fill(data, from);

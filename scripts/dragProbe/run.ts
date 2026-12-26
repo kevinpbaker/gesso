@@ -10,8 +10,8 @@ const host = process.argv[2]!;
 const PORT = 47391;
 const mac = process.platform === 'darwin', win = process.platform === 'win32';
 // In a process of its own: this one has the server that the application asks.
-const handOf = (from: object, to: object, rest: number) => new Promise<string>(done => {
-  const code = `import { usePointer } from ${JSON.stringify(pathToFileURL(join(here, '../lib/desktopHands.ts')).href)}; console.log(usePointer(${JSON.stringify(from)}, ${JSON.stringify(to)}, ${rest}));`;
+const handOf = (from: object, to: object, rest: object) => new Promise<string>(done => {
+  const code = `import { usePointer } from ${JSON.stringify(pathToFileURL(join(here, '../lib/desktopHands.ts')).href)}; console.log(usePointer(${JSON.stringify(from)}, ${JSON.stringify(to)}, ${JSON.stringify(rest)}));`;
   const hand = spawn(process.execPath, ['--input-type=module', '-e', code]); let out = '';
   hand.stdout.on('data', d => (out += d)); hand.stderr.on('data', d => (out += d)); hand.on('close', () => done(out.trim()));
 });
@@ -132,10 +132,10 @@ for (const [i, name] of (ready.names as string[]).entries()) {
   if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) continue;
   const mark = said.length;
   const top = 10 + i * 30;
-  const hand = await handOf({ x: Math.round(off.x + 70), y: Math.round(off.y + top + 13) }, { x: T.x + 100, y: T.y + (folder ? 240 : 100) }, Number(process.env.REST ?? 40));
+  const hand = await handOf({ x: Math.round(off.x + 70), y: Math.round(off.y + top + 13) }, { x: T.x + 100, y: T.y + (folder ? 240 : 100) }, { rest: Number(process.env.REST ?? 40), hold: 1000 });
   said.push({ page: 'hand is done', t: Date.now() % 1e6 });
   await until('', () => said.slice(mark).some(s => s.target || folder) && said.slice(mark).some(s => s.page === 'dragend'), 4000);
-  await wait(folder ? 1200 : 300);
+  await wait(folder ? 5000 : 300);
   if (folder) console.log('FOLDER', name, JSON.stringify(readdirSync(box)), mac ? JSON.stringify(readdirSync(join(homedir(), 'Desktop'))) : '');
   console.log(`\n=== ${host} ${process.platform} ${name} ${hand === 'done' ? '' : hand}`);
   for (const s of said.slice(mark)) if (s.page !== 'move') console.log('   ', JSON.stringify(s));

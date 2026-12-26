@@ -34,7 +34,7 @@ export async function dragFiles(
   nativeWindow: number | bigint | null | undefined,
   ffi: BunFfi,
   platform: string
-): Promise<'copy' | 'link' | 'none' | null> {
+): Promise<'copy' | 'none' | null> {
   if (platform === 'win32') {
     return dragFilesOnWindows(drag.paths, nativeWindow);
   }

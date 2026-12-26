@@ -145,7 +145,7 @@ export type NativeRequest =
   /**
    * Start the system's own drag of files that are on disk, from the
    * window whose page the pointer is pressed in. Answered once the button
-   * is up, with an `action` of `copy`, `link` or `none`, or no action
+   * is up, with an `action` of `copy` or `none`, or no action
    * where the system does not say. `picture` is a PNG for the pointer to
    * carry, and the size to draw it at. A page's own `dragstart` is where
    * this is asked from; see `dragOut`.
