@@ -51,6 +51,10 @@ class FakeElement extends EventTarget {
     this.parent?.children.splice(this.parent.children.indexOf(this), 1);
     this.parent = null;
   }
+  captured = 0;
+  setPointerCapture() {
+    this.captured++;
+  }
   focus() {
     this.focused++;
   }
@@ -238,6 +242,7 @@ describe('attachDragOut', () => {
     image.dispatchEvent(new FakeEvent('focus'));
     expect(heard).toEqual(['pointermove', 'pointerdown', 'wheel']);
     expect(canvas.focused).toBe(1);
+    expect(image.captured).toBe(1);
     const { data } = start(image);
     expect(data.kept.DownloadURL).toMatch(/^image\/png:Sales\.png:blob:/);
     expect(data.kept['text/html']).toBe('<img src="data:image/png;base64,cG5n" alt="Sales.png">');
