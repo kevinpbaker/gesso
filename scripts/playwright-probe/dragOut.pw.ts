@@ -21,7 +21,8 @@ test.beforeEach(async ({ page }) => {
         const { target } = event;
         heard.push(`${type} on ${(target as Element).tagName}`);
         // What Chromium is to fetch, which it keeps to itself once the drag has started.
-        const fetches = event instanceof DragEvent && type === 'dragstart' && event.dataTransfer!.getData('DownloadURL');
+        const fetches =
+          event instanceof DragEvent && type === 'dragstart' && event.dataTransfer!.getData('DownloadURL');
         if (fetches) Object.assign(window, { fetches });
       });
     }
@@ -49,12 +50,7 @@ async function dragToElsewhere(page: Page, name: string): Promise<Record<string,
   await page.mouse.move(at.x, at.y);
   // The page is told what is here before the press; see `attachDragOut`.
   await expect
-    .poll(() =>
-      page.evaluate(
-        ({ x, y }) => (document.elementFromPoint(x, y) as HTMLElement).draggable,
-        at
-      )
-    )
+    .poll(() => page.evaluate(({ x, y }) => (document.elementFromPoint(x, y) as HTMLElement).draggable, at))
     .toBe(true);
   await page.mouse.down();
   await page.mouse.move(at.x + 40, at.y, { steps: 4 });

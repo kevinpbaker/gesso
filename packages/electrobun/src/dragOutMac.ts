@@ -117,15 +117,16 @@ export function dragFilesOnMac(drag: MacDrag, ffi: BunFfi): string | null {
     const content = object(window, 'contentView');
     const web = content === 0n ? 0n : find(content);
     if (web === 0n) return 'The window under the pointer has no web view.';
-    const [x, y] = new Float64Array(onMain(web, 'convertPoint:fromView:', [inWindow, u64(0n)], 16).buffer) as unknown as [
-      number,
-      number
-    ];
+    const [x, y] = new Float64Array(
+      onMain(web, 'convertPoint:fromView:', [inWindow, u64(0n)], 16).buffer
+    ) as unknown as [number, number];
 
     const { picture } = drag;
     let image = 0n;
     if (picture !== undefined) {
-      const data = own(obj(sendData(make('NSData'), sel('initWithBytes:length:'), picture.png, picture.png.byteLength)));
+      const data = own(
+        obj(sendData(make('NSData'), sel('initWithBytes:length:'), picture.png, picture.png.byteLength))
+      );
       image = own(obj(sendObject(make('NSImage'), sel('initWithData:'), data)));
     }
     const { width, height } = image === 0n ? { width: 32, height: 32 } : picture!;

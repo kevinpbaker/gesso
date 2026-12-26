@@ -2042,6 +2042,8 @@ import {
   UiClock,
   UiContrast,
   UiDevice,
+  UiDragOffer,
+  UiDragOutMessage,
   UiDurationToken,
   UiEasing,
   UiEasingToken,
@@ -2487,6 +2489,158 @@ interface UiSemanticsReport {
 declare function printPropValue(value: unknown): string;
 declare function formatSourceLocation(source: UiSourceLocation): string;
 declare function formatNodeReport(report: UiNodeReport): string;
+interface NativeFileFilter {
+  readonly description?: string;
+  readonly extensions: readonly string[];
+}
+interface NativeFile {
+  readonly name: string;
+  readonly kind: 'file' | 'directory';
+  readonly path: string | null;
+  readonly mediaType: string;
+  readonly bytes: Uint8Array;
+}
+type NativeMenuRole = 'about' | 'quit' | 'hide' | 'hideOthers' | 'showAll' | 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'delete' | 'selectAll' | 'minimize' | 'zoom' | 'bringAllToFront' | 'toggleFullScreen';
+type NativeMenuItem = {
+  readonly type: 'divider';
+} | {
+  readonly type?: 'item';
+  readonly label?: string;
+  readonly action?: string;
+  readonly role?: NativeMenuRole;
+  readonly accelerator?: string;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+  readonly submenu?: readonly NativeMenuItem[];
+};
+interface NativeNotification {
+  readonly title: string;
+  readonly body?: string;
+  readonly subtitle?: string;
+  readonly silent?: boolean;
+}
+type NativeRequest =
+{
+  readonly op: 'pick';
+  readonly directory: boolean;
+  readonly multiple: boolean;
+  readonly accept: readonly NativeFileFilter[];
+  readonly read: boolean;
+  readonly startIn?: string;
+} |
+{
+  readonly op: 'save';
+  readonly name: string;
+  readonly accept: readonly NativeFileFilter[];
+  readonly bytes?: Uint8Array;
+  readonly startIn?: string;
+} |
+{
+  readonly op: 'clipboardWrite';
+  readonly text?: string;
+  readonly png?: Uint8Array;
+} |
+{
+  readonly op: 'clipboardRead';
+  readonly kind: 'text' | 'image';
+} |
+{
+  readonly op: 'notify';
+  readonly notification: NativeNotification;
+} |
+{
+  readonly op: 'showInFolder';
+  readonly path: string;
+} |
+{
+  readonly op: 'stageFiles';
+  readonly files: readonly {
+    readonly name: string;
+    readonly bytes?: Uint8Array;
+    readonly path?: string;
+  }[];
+} |
+{
+  readonly op: 'dragFiles';
+  readonly paths: readonly string[];
+  readonly picture?: {
+    readonly png: Uint8Array;
+    readonly width: number;
+    readonly height: number;
+  };
+} |
+{
+  readonly op: 'badge';
+  readonly count: number | null;
+} |
+{
+  readonly op: 'setMenu';
+  readonly menu: readonly NativeMenuItem[];
+} |
+{
+  readonly op: 'contextMenu';
+  readonly items: readonly NativeMenuItem[];
+} |
+{
+  readonly op: 'print';
+  readonly pages: readonly string[];
+  readonly width: number;
+  readonly height: number;
+  readonly title?: string;
+} |
+{
+  readonly op: 'capabilities';
+};
+interface NativeCapabilities {
+  readonly host: 'web' | 'desktop';
+  readonly platform: 'web' | 'macos' | 'windows' | 'linux';
+  readonly menuBar: boolean;
+  readonly contextMenu: boolean;
+  readonly notifications: boolean;
+  readonly filePaths: boolean;
+  readonly startIn: boolean;
+  readonly saveDialog: boolean;
+  readonly clipboardImages: boolean;
+  readonly showInFolder: boolean;
+  readonly badge: boolean;
+  readonly dragFiles: boolean;
+}
+interface NativeResult {
+  readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
+  readonly files: readonly NativeFile[];
+  readonly text: string | null;
+  readonly png: Uint8Array | null;
+  readonly action: string | null;
+  readonly capabilities: NativeCapabilities | null;
+  readonly error: string | null;
+}
+type NativeEvent =
+{
+  readonly type: 'menu';
+  readonly action: string;
+} |
+{
+  readonly type: 'deepLink';
+  readonly url: string;
+} |
+{
+  readonly type: 'capabilities';
+  readonly capabilities: NativeCapabilities;
+};
+interface NativeHost {
+  perform(request: NativeRequest): Promise<NativeResult>;
+  listen(listener: (event: NativeEvent) => void): () => void;
+}
+declare function nativeResult(outcome: NativeResult['outcome'], fields?: Partial<Omit<NativeResult, 'outcome'>>): NativeResult;
+declare function nativeUnsupported(why: string): NativeResult;
+declare const NO_NATIVE_CAPABILITIES: NativeCapabilities;
+type DragOutRuntimeMessage = {
+  readonly type: 'dragOffer';
+  readonly offer: UiDragOffer | null;
+} | {
+  readonly type: 'dragAccepted';
+  readonly accepted: boolean;
+};
 type Equality<T> = 'reference' | 'structural' | ((a: T, b: T) => boolean);
 interface DeriveOptions<T> {
   readonly equal?: Equality<T>;
@@ -3064,133 +3218,6 @@ declare class ComponentHostResolver implements ComponentResolver {
   get size(): number;
   hostFor(anchorId: string): ComponentHost | undefined;
 }
-interface NativeFileFilter {
-  readonly description?: string;
-  readonly extensions: readonly string[];
-}
-interface NativeFile {
-  readonly name: string;
-  readonly kind: 'file' | 'directory';
-  readonly path: string | null;
-  readonly mediaType: string;
-  readonly bytes: Uint8Array;
-}
-type NativeMenuRole = 'about' | 'quit' | 'hide' | 'hideOthers' | 'showAll' | 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'delete' | 'selectAll' | 'minimize' | 'zoom' | 'bringAllToFront' | 'toggleFullScreen';
-type NativeMenuItem = {
-  readonly type: 'divider';
-} | {
-  readonly type?: 'item';
-  readonly label?: string;
-  readonly action?: string;
-  readonly role?: NativeMenuRole;
-  readonly accelerator?: string;
-  readonly enabled?: boolean;
-  readonly checked?: boolean;
-  readonly submenu?: readonly NativeMenuItem[];
-};
-interface NativeNotification {
-  readonly title: string;
-  readonly body?: string;
-  readonly subtitle?: string;
-  readonly silent?: boolean;
-}
-type NativeRequest =
-{
-  readonly op: 'pick';
-  readonly directory: boolean;
-  readonly multiple: boolean;
-  readonly accept: readonly NativeFileFilter[];
-  readonly read: boolean;
-  readonly startIn?: string;
-} |
-{
-  readonly op: 'save';
-  readonly name: string;
-  readonly accept: readonly NativeFileFilter[];
-  readonly bytes?: Uint8Array;
-  readonly startIn?: string;
-} |
-{
-  readonly op: 'clipboardWrite';
-  readonly text?: string;
-  readonly png?: Uint8Array;
-} |
-{
-  readonly op: 'clipboardRead';
-  readonly kind: 'text' | 'image';
-} |
-{
-  readonly op: 'notify';
-  readonly notification: NativeNotification;
-} |
-{
-  readonly op: 'showInFolder';
-  readonly path: string;
-} |
-{
-  readonly op: 'badge';
-  readonly count: number | null;
-} |
-{
-  readonly op: 'setMenu';
-  readonly menu: readonly NativeMenuItem[];
-} |
-{
-  readonly op: 'contextMenu';
-  readonly items: readonly NativeMenuItem[];
-} |
-{
-  readonly op: 'print';
-  readonly pages: readonly string[];
-  readonly width: number;
-  readonly height: number;
-  readonly title?: string;
-} |
-{
-  readonly op: 'capabilities';
-};
-interface NativeCapabilities {
-  readonly host: 'web' | 'desktop';
-  readonly platform: 'web' | 'macos' | 'windows' | 'linux';
-  readonly menuBar: boolean;
-  readonly contextMenu: boolean;
-  readonly notifications: boolean;
-  readonly filePaths: boolean;
-  readonly startIn: boolean;
-  readonly saveDialog: boolean;
-  readonly clipboardImages: boolean;
-  readonly showInFolder: boolean;
-  readonly badge: boolean;
-}
-interface NativeResult {
-  readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
-  readonly files: readonly NativeFile[];
-  readonly text: string | null;
-  readonly png: Uint8Array | null;
-  readonly action: string | null;
-  readonly capabilities: NativeCapabilities | null;
-  readonly error: string | null;
-}
-type NativeEvent =
-{
-  readonly type: 'menu';
-  readonly action: string;
-} |
-{
-  readonly type: 'deepLink';
-  readonly url: string;
-} |
-{
-  readonly type: 'capabilities';
-  readonly capabilities: NativeCapabilities;
-};
-interface NativeHost {
-  perform(request: NativeRequest): Promise<NativeResult>;
-  listen(listener: (event: NativeEvent) => void): () => void;
-}
-declare function nativeResult(outcome: NativeResult['outcome'], fields?: Partial<Omit<NativeResult, 'outcome'>>): NativeResult;
-declare function nativeUnsupported(why: string): NativeResult;
-declare const NO_NATIVE_CAPABILITIES: NativeCapabilities;
 interface IslandToken<P, E> {
   readonly kind: string;
   readonly types?: {
@@ -3324,6 +3351,7 @@ declare class WorkerApp {
   private heldIslands;
   private islandInput;
   private audio;
+  private dragOut;
   private filesModule;
   private audioModule;
   private loadFiles;
@@ -3731,6 +3759,7 @@ declare class GessoApp {
   private ownsHistory;
   private detachVisibility;
   private detachFileDrop;
+  private dragOut;
   private files;
   private pickers;
   private filesModule;
@@ -5535,6 +5564,7 @@ type ShellToRuntimeMessage = {
   action: UiSemanticsAction;
 } |
 UiFileDropMessage |
+UiDragOutMessage |
 {
   type: 'audioSample';
   sample: AudioSample;
@@ -5599,6 +5629,7 @@ type RuntimeToShellMessage = {
   type: 'cursor';
   cursor: string | null;
 } |
+DragOutRuntimeMessage |
 {
   type: 'scrollability';
   scrollability: UiScrollability;
@@ -5967,6 +5998,7 @@ declare class GessoRuntime {
   private selectedId;
   private lastSelectedReport;
   private cursorListener;
+  private dragOutListener;
   private lastCursor;
   private scrollabilityListener;
   private lastScrollability;
@@ -6197,6 +6229,9 @@ declare class GessoRuntime {
   private orderedSemantics;
   private semanticsIndexOf;
   applyFileDrop(message: UiFileDropMessage): void;
+  onDragOut(listener: ((message: DragOutRuntimeMessage) => void) | null): void;
+  private offerDrags;
+  applyDragOut(message: UiDragOutMessage): void;
   applySemanticsAction(action: UiSemanticsAction): void;
   private actOn;
   private applyTextRunAction;

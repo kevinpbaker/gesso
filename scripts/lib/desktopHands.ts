@@ -52,7 +52,9 @@ export function restPointer(at: Point): string {
       [Gesso.Rest]::mouse_event(1, 4, 0, 0, [UIntPtr]::Zero)
       'done'`);
   }
-  return say('xdotool', ['mousemove', String(at.x - 4), String(at.y), 'mousemove', String(at.x), String(at.y)]) || 'done';
+  return (
+    say('xdotool', ['mousemove', String(at.x - 4), String(at.y), 'mousemove', String(at.x), String(at.y)]) || 'done'
+  );
 }
 
 /** Where files can be dropped: a folder open in the file manager, or on Linux a window that stands in for one. */
@@ -90,10 +92,18 @@ export async function openDropPlace(left: number): Promise<DropPlace> {
       ...['-e', 'tell application "Finder"', '-e', 'activate'],
       ...['-e', `set shown to make new Finder window to (POSIX file "${folder}" as alias)`],
       ...['-e', 'set current view of shown to icon view', '-e', 'set toolbar visible of shown to false'],
-      ...['-e', `set bounds of shown to {${left}, 200, ${left + 260}, 560}`, '-e', 'get bounds of shown', '-e', 'end tell']
+      ...[
+        '-e',
+        `set bounds of shown to {${left}, 200, ${left + 260}, 560}`,
+        '-e',
+        'get bounds of shown',
+        '-e',
+        'end tell'
+      ]
     ]);
     console.log(`  a folder to drop files in is open in Finder: ${said}`);
-    close = () => say('osascript', ['-e', `tell application "Finder" to close (every window whose name is "${basename(folder)}")`]);
+    close = () =>
+      say('osascript', ['-e', `tell application "Finder" to close (every window whose name is "${basename(folder)}")`]);
   } else {
     // In front of everything: what opens a window from a script may not put it there.
     const windows = `(New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -like '*${basename(folder)}*' }`;
