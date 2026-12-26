@@ -275,11 +275,13 @@ async function main(): Promise<void> {
     page?.on('console', message => {
       const { url } = message.location();
       // Chrome asks every site for an icon, and a new project has none. And a step that is the first to import part of a
-      // package makes Vite bundle the packages again: what the page asks for just then is turned away with this answer,
-      // and Vite reloads the page.
+      // package makes Vite bundle the packages again: what the page asks for just then is turned away, and Vite reloads
+      // the page. An address with a version on it is answered "504 (Outdated Optimize Dep)". The files the packages
+      // share have a hash in their name and no version, and the new bundle names them afresh: those are a plain 404.
       const expected =
         url.endsWith('/favicon.ico') ||
-        (url.includes('/.vite/deps/') && message.text().includes('Outdated Optimize Dep'));
+        (url.includes('/.vite/deps/') && message.text().includes('Outdated Optimize Dep')) ||
+        (/\/\.vite\/deps\/[^/?]+-[\w-]{8}\.js$/.test(url) && message.text().includes('404 (Not Found)'));
       if (message.type() === 'error' && !expected) {
         problems.push(`${message.text()} (${url})`);
       }
