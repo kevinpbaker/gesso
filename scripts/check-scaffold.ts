@@ -52,7 +52,7 @@
  *   node scripts/check-scaffold.ts --template electrobun --launch [--shots <dir>]
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
@@ -377,7 +377,8 @@ async function checkElectrobun(app: string): Promise<void> {
   if (!existsSync(launcher) || archives.length === 0) {
     throw new Error(`The distributable at ${stable} has no launcher or no archive.`);
   }
-  console.log(`  ${stable} has a launcher and ${archives[0]}`);
+  const size = Math.round(statSync(join(resources, archives[0]!)).size / 1e6);
+  console.log(`  ${stable} has a launcher and ${archives[0]}, ${size} MB`);
   if (launch) {
     await checkDesktopLaunch(app, hutch, { shotsDir });
     console.log(

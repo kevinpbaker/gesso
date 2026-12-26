@@ -45,6 +45,19 @@ Two lines in `hutch.config.ts` exist because the first fresh scaffold needed the
 - **`packageManager: 'npm'`**: Hutch's own resolver reads a relative `file:` override against the package that asked, not the project, and fails on the vendored packages. npm resolves it from the project.
 - **`// @hutch cli=0.31.0`** on the first line pins the launcher to the one Electrobun 2.0.8 pairs with. Without it `hutch run` takes the newest launcher, and under Electrobun 2.0.1 the newest one (0.26.0) failed the distributable build, because it expected a `cottontail-core` binary that release's Cottontail did not ship.
 
+## The runtime
+
+The main process runs on Bun, Electrobun's default. A project scaffolded with Gesso 0.13 or earlier runs on Cottontail, a smaller runtime that Electrobun calls experimental. To move one, change `electrobun.config.ts`; nothing in the application's own code changes:
+
+```ts
+build: {
+  mainProcess: 'bun', // was 'cottontail'
+  bun: { entrypoint: 'src/main/index.ts' } // was `cottontail: { … }`
+}
+```
+
+`gesso-electrobun` runs on either. `pnpm check:desktop` opens the window on Bun.
+
 ## Developing
 
 ```bash
