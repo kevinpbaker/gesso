@@ -118,6 +118,8 @@ export class UiScaleBoundary {
           : { ...message, x: message.x / s, y: message.y / s };
       case 'fileDrop':
         return { ...message, x: message.x / s, y: message.y / s };
+      case 'dragOut':
+        return 'x' in message ? { ...message, x: message.x / s, y: message.y / s } : message;
       case 'viewportInsets': {
         const { top, right, bottom, left } = message.insets;
         return { ...message, insets: { top: top / s, right: right / s, bottom: bottom / s, left: left / s } };
@@ -149,6 +151,10 @@ export class UiScaleBoundary {
         return message.state === null ? message : { ...message, state: editingOut(message.state, s) };
       case 'semantics':
         return { ...message, update: semanticsOut(message.update, s) };
+      case 'dragOffer':
+        return message.offer === null
+          ? message
+          : { ...message, offer: { ...message.offer, box: boxOut(message.offer.box, s) } };
       case 'surfaces':
         return { ...message, update: surfacesOut(message.update, s) };
       case 'present':

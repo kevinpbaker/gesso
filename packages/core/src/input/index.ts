@@ -42,7 +42,13 @@ export { UiShortcutRegistry, describeShortcut, formatShortcut, parseShortcut, sh
 export type { ShortcutRegistryOptions, UiShortcut, UiShortcutBinding, UiShortcutStep } from './UiShortcuts';
 export { dragSessionFor, EXTERNAL_FILES, UiDragSession } from './UiDragSession';
 export type {
+  UiDragOffer,
+  UiDragOutContent,
+  UiDragOutFile,
+  UiDragOutMessage,
+  UiDragOutSource,
   UiDragPayload,
+  UiDragResult,
   UiDragState,
   UiDropEffect,
   UiDroppedFile,

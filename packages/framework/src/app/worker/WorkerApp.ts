@@ -27,6 +27,7 @@ import {
   type UiScrollability
 } from 'gesso-core';
 import type { AudioSink } from '../AudioSink';
+import type { DragOutShell } from '../dragOut';
 import { attachFileDrop } from '../fileDrop';
 import type { ShellFiles } from '../shellFiles';
 import { openPicker, type ShellPickers, windowPickers } from '../shellPicker';
@@ -578,6 +579,8 @@ export class WorkerApp {
   private islandInput: { wheel(event: WheelEvent): void; hover(event: PointerEvent): void } | null = null;
   /** The one audio element, behind `AudioService`; see `AudioSink`. Made on the first audio request. */
   private audio: AudioSink | null = null;
+  /** Starts drags out of the application, once something can be dragged out; see `attachDragOut`. */
+  private dragOut: Promise<DragOutShell> | null = null;
   /**
    * Files and sound, loaded once the app is on screen rather than before
    * it. Neither is needed to draw the first frame, and together they were
@@ -1319,6 +1322,7 @@ export class WorkerApp {
     this.detachTabEntry?.();
     this.detachTabEntry = null;
     this.audio?.dispose();
+    void this.dragOut?.then(shell => shell.dispose());
     this.audio = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -1415,6 +1419,21 @@ export class WorkerApp {
       // show it. An empty string restores the stylesheet's cursor.
       if (this.canvas !== undefined) {
         this.canvas.style.cursor = message.cursor ?? '';
+      }
+      return;
+    }
+    if (message.type === 'dragOffer' || message.type === 'dragAccepted') {
+      const canvas = this.canvas;
+      if (canvas !== undefined) {
+        this.dragOut ??= import('../dragOut').then(({ attachDragOut }) =>
+          attachDragOut(
+            canvas,
+            message => this.post(message),
+            () => this.native()
+          )
+        );
+        // In the order they were sent: each waits on the same load.
+        void this.dragOut.then(shell => shell.hear(message));
       }
       return;
     }
@@ -2068,7 +2087,9 @@ export class WorkerApp {
       });
     };
     const onMouseDown = (event: MouseEvent): void => {
-      if (this.proxy?.active ?? false) {
+      // A press on something that can be dragged out is left to the
+      // browser, which starts no drag from one it was told to ignore.
+      if ((this.proxy?.active ?? false) && !canvas.draggable) {
         // The default would move focus to the canvas before the worker
         // has said where the press landed.
         event.preventDefault();

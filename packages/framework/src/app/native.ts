@@ -132,6 +132,29 @@ export type NativeRequest =
   | { readonly op: 'notify'; readonly notification: NativeNotification }
   /** Show a file or a folder in the system's file manager, chosen among what is beside it. */
   | { readonly op: 'showInFolder'; readonly path: string }
+  /**
+   * Have files on disk, ahead of a drag that carries them out of the
+   * application. Answered with `files` that have a `path`: one given
+   * with `bytes` is written to a folder of the application's own, which
+   * is emptied by itself, and one given with a `path` is left where it is.
+   */
+  | {
+      readonly op: 'stageFiles';
+      readonly files: readonly { readonly name: string; readonly bytes?: Uint8Array; readonly path?: string }[];
+    }
+  /**
+   * Start the system's own drag of files that are on disk, from the
+   * window whose page the pointer is pressed in. Answered once the button
+   * is up, with an `action` of `copy`, `link` or `none`, or no action
+   * where the system does not say. `picture` is a PNG for the pointer to
+   * carry, and the size to draw it at. A page's own `dragstart` is where
+   * this is asked from; see `dragOut`.
+   */
+  | {
+      readonly op: 'dragFiles';
+      readonly paths: readonly string[];
+      readonly picture?: { readonly png: Uint8Array; readonly width: number; readonly height: number };
+    }
   /** Put a count on the application's icon, or take it off with null. */
   | { readonly op: 'badge'; readonly count: number | null }
   /** Replace the application's menu bar. */
@@ -184,6 +207,11 @@ export interface NativeCapabilities {
    * application's icon, and nothing in an ordinary tab.
    */
   readonly badge: boolean;
+  /**
+   * Whether `stageFiles` and `dragFiles` can: any file can be dragged out
+   * of the window. Without them a browser takes one, and not every browser.
+   */
+  readonly dragFiles: boolean;
 }
 
 /**
@@ -202,7 +230,7 @@ export interface NativeResult {
   readonly text: string | null;
   /** What `clipboardRead` of an image found: PNG bytes. */
   readonly png: Uint8Array | null;
-  /** The action `contextMenu` chose. */
+  /** The action `contextMenu` chose, or what `dragFiles` came to. */
   readonly action: string | null;
   /** What `capabilities` reported. */
   readonly capabilities: NativeCapabilities | null;
@@ -273,7 +301,8 @@ export const NO_NATIVE_CAPABILITIES: NativeCapabilities = {
   saveDialog: false,
   clipboardImages: false,
   showInFolder: false,
-  badge: false
+  badge: false,
+  dragFiles: false
 };
 
 /**

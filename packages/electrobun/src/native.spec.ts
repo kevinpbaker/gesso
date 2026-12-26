@@ -162,6 +162,48 @@ describe('electrobunNative', () => {
     expect((await without.perform({ op: 'badge', count: 3 })).outcome).toBe('unsupported');
   });
 
+  it('puts files on disk to be dragged, and has the system drag them', async () => {
+    const dragged: unknown[] = [];
+    const native = (platform: string, ffi?: object) =>
+      electrobunNative({
+        ...fakeElectrobun().options,
+        platform,
+        ...(ffi && { ffi: ffi as never }),
+        stageFiles: files => files.map(({ name, path }) => path ?? `/tmp/${name}`),
+        dragFiles: async ({ paths }, window, _ffi, system) => {
+          dragged.push([paths, window, system]);
+          return system === 'win32' ? 'copy' : null;
+        }
+      });
+    const files = [{ name: 'a.csv', bytes: new Uint8Array([1]) }, { name: 'b.pdf', path: '/data/b.pdf' }];
+    // The page does the dragging on Linux, and only needs the files.
+    const linux = native('linux');
+    expect((await linux.perform({ op: 'capabilities' })).capabilities?.dragFiles).toBe(true);
+    const staged = await linux.perform({ op: 'stageFiles', files });
+    expect(staged.files.map(({ name, path, mediaType }) => [name, path, mediaType])).toEqual([
+      ['a.csv', '/tmp/a.csv', 'text/csv'],
+      ['b.pdf', '/data/b.pdf', 'application/pdf']
+    ]);
+    expect((await linux.perform({ op: 'dragFiles', paths: ['/a'] })).outcome).toBe('unsupported');
+
+    expect(await native('win32', {}).perform({ op: 'dragFiles', paths: ['/a'] }, 7)).toMatchObject({
+      outcome: 'ok',
+      action: 'copy'
+    });
+    expect(await native('darwin', {}).perform({ op: 'dragFiles', paths: ['/a'] }, 7)).toMatchObject({
+      outcome: 'ok',
+      action: null
+    });
+    expect(dragged).toEqual([
+      [['/a'], 7, 'win32'],
+      [['/a'], 7, 'darwin']
+    ]);
+    // macOS and Windows are asked through `bun:ffi`.
+    const without = native('darwin');
+    expect((await without.perform({ op: 'capabilities' })).capabilities?.dragFiles).toBe(false);
+    expect((await without.perform({ op: 'stageFiles', files })).outcome).toBe('unsupported');
+  });
+
   it('writes and reads the clipboard, and shows a notification', async () => {
     const fake = fakeElectrobun();
     const native = electrobunNative({ ...fake.options, platform: 'linux' });
