@@ -9,14 +9,23 @@ import type {
   TextRunSpan,
   TextWrap
 } from './TextMeasurer';
-import { spanListKey, spannedRunsFor, spannedRunsOver, spansKey } from './TextMeasurer';
+import { spanListKey, spannedRunsFor, spannedRunsOver, spansKey, TAB } from './TextMeasurer';
 import { clusterBoundaries, IDEOGRAPHIC_SPACE, segmentParagraph } from './LineBreaks';
 import type { TextSegment } from './LineBreaks';
+import { hyphenPointsFor } from './Hyphenation';
+import type { HyphenPoints } from './Hyphenation';
 import { nextGraphemeEnd } from '../editing/TextBoundaries';
 
 export { DEFAULT_LINE_HEIGHT_FACTOR } from '../properties/UiTextFont';
 import { DEFAULT_LINE_HEIGHT_FACTOR, LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
 export const ELLIPSIS = '…';
+
+/**
+ * What a word broken at a hyphen point ends in. Chrome draws U+2010 where
+ * the font has it and this where not; a canvas cannot be asked which, and
+ * the two are one glyph in nearly every font.
+ */
+const HYPHEN = '-';
 
 /**
  * The width of a stretch of the paragraph.
@@ -67,6 +76,13 @@ const FIT_EPSILON = 1 / 64;
  *                  widest cluster rather than the widest segment, so a
  *                  box that sizes to its text shrinks rather than
  *                  grows (Chrome's `word-break: break-word` is this).
+ *
+ * Where `hyphens` allows it, a word that does not fit what is left of
+ * its line is broken at the last hyphen point that does, and a hyphen is
+ * drawn there that the text does not hold (`Hyphenation.ts`).
+ *
+ * A tab reaches the next tab stop, counted from its line's start, so its
+ * width is known only once the line is (`SpannedRuns.width`).
  *
  * Blanks at a break hang: they neither count toward the line width nor
  * start the next line. Blanks at the start of a paragraph are kept, as
@@ -197,7 +213,11 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
       const whole = measure(paragraph, paragraphStart, paragraphEnd);
       paragraphs.push({ start: paragraphStart, text: paragraph, segments, whole });
       maxContentWidth = Math.max(maxContentWidth, whole);
-      minContentWidth = Math.max(minContentWidth, widestUnit(paragraph, paragraphStart, segments, wrap, measure));
+      const points = hyphenPointsFor(paragraph, request);
+      minContentWidth = Math.max(
+        minContentWidth,
+        widestUnit(paragraph, paragraphStart, segments, wrap, points, measure, spanned)
+      );
     }
     if (paragraphEnd >= text.length) {
       break;
@@ -255,6 +275,7 @@ export function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasur
         advancesOf(paragraph.text, paragraph.start, paragraph.segments, measure, spanned),
         width,
         splitsWide(wrap),
+        hyphenPointsFor(paragraph.text, request),
         measure,
         spanned,
         lines
@@ -514,7 +535,7 @@ function hardLinesFor(runs: TextRunMeasurer): HardLineMemo {
 function styleKey(request: TextMeasureRequest): string {
   return `${request.fontSize}\0${request.fontFamily ?? ''}\0${request.fontWeight ?? ''}\0${request.letterSpacing ?? ''}\0${request.wordSpacing ?? ''}\0${
     request.fontStyle ?? ''
-  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontVariantNumeric ?? ''}\0${request.fontKerning ?? ''}\0${request.lang ?? ''}`;
+  }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontVariantNumeric ?? ''}\0${request.fontKerning ?? ''}\0${request.lang ?? ''}\0${request.hyphens ?? ''}\0${request.tabSize ?? ''}`;
 }
 
 function hardLine(
@@ -540,7 +561,7 @@ function hardLine(
     text: own,
     segments,
     maxContentWidth: measure(own, 0, own.length),
-    minContentWidth: widestUnit(own, 0, segments, wrap, measure),
+    minContentWidth: widestUnit(own, 0, segments, wrap, hyphenPointsFor(own, request), measure, runsOver.spanned),
     unwrapped: undefined,
     fitting: undefined,
     advances: undefined,
@@ -574,25 +595,52 @@ function splitsWide(wrap: TextWrap): boolean {
   return wrap === 'break-word' || wrap === 'anywhere';
 }
 
+/** The width of `[start, end)` of a paragraph with a hyphen after it, in the font it ends in. */
+function hyphenatedWidth(
+  paragraph: string,
+  offset: number,
+  start: number,
+  end: number,
+  measure: Measure,
+  spanned: SpannedRuns | undefined
+): number {
+  const text = paragraph.slice(start, end);
+  return spanned === undefined
+    ? measure(text + HYPHEN, offset + start, offset + end)
+    : measure(text, offset + start, offset + end) + spanned.widthOf(HYPHEN, offset + end - 1);
+}
+
 /**
- * The min-content width of a hard line: its widest segment, or under
- * 'anywhere' its widest grapheme cluster, as `overflow-wrap: anywhere`
- * counts the breaks it may make inside a word.
+ * The min-content width of a hard line: its widest segment, or the widest
+ * piece of one that may be broken with hyphens, or under 'anywhere' its
+ * widest grapheme cluster, as `overflow-wrap: anywhere` counts the breaks
+ * it may make inside a word.
  */
 function widestUnit(
   paragraph: string,
   offset: number,
   segments: readonly TextSegment[],
   wrap: TextWrap,
-  measure: Measure
+  points: HyphenPoints | undefined,
+  measure: Measure,
+  spanned: SpannedRuns | undefined
 ): number {
   let widest = 0;
   for (const segment of segments) {
     if (wrap !== 'anywhere') {
-      widest = Math.max(
-        widest,
-        measure(paragraph.slice(segment.start, segment.end), offset + segment.start, offset + segment.end)
-      );
+      let { start } = segment;
+      let width = measure(paragraph.slice(start, segment.end), offset + start, offset + segment.end);
+      if (points !== undefined && width > widest) {
+        for (const point of points(segment)) {
+          widest = Math.max(widest, hyphenatedWidth(paragraph, offset, start, point, measure, spanned));
+          start = point;
+          width = -1;
+        }
+        if (width < 0) {
+          width = measure(paragraph.slice(start, segment.end), offset + start, offset + segment.end);
+        }
+      }
+      widest = Math.max(widest, width);
       continue;
     }
     const clusters = clusterBoundaries(paragraph.slice(segment.start, segment.end));
@@ -665,7 +713,20 @@ function brokenLines(
     line.advances = advances;
   }
   const lines: TextLine[] = [];
-  const taken = breakGreedy(text, text, 0, segments, advances, available, splitWide, measure, own.spanned, lines);
+  const points = hyphenPointsFor(text, request);
+  const taken = breakGreedy(
+    text,
+    text,
+    0,
+    segments,
+    advances,
+    available,
+    splitWide,
+    points,
+    measure,
+    own.spanned,
+    lines
+  );
   if (lines.length === 0) {
     // An all-space line wider than the box still occupies a line.
     lines.push({ start: 0, end: 0, text: '', width: 0 });
@@ -819,7 +880,8 @@ function halfLeading(lineHeight: number, metrics: FontMetrics): number {
 /**
  * What breaking a hard line adds up: for each segment, the width of the
  * blanks before it (from the segment before, or from the start) and
- * then its own, in one flat array.
+ * then its own, in one flat array. Blanks with a tab among them are NaN:
+ * how wide they are depends on where in its line they come.
  */
 function advancesOf(
   paragraph: string,
@@ -834,6 +896,9 @@ function advancesOf(
   const blanks = (from: number, to: number): number => {
     let width = 0;
     for (let i = from; i < to; i++) {
+      if (paragraph.charCodeAt(i) === TAB) {
+        return NaN;
+      }
       const blank = paragraph.charCodeAt(i) === IDEOGRAPHIC_SPACE ? '　' : ' ';
       if (spanned !== undefined) {
         width += spanned.hiddenAt(offset + i) ? 0 : spanned.widthOf(blank, offset + i);
@@ -872,9 +937,11 @@ interface Taken {
  * on it, so an oversized segment overflows rather than vanishing.
  *
  * Blanks between two segments on one line are counted at their own
- * widths: a space or a tab as one space (a tab stop is a position the
- * renderer does not know; the fixture that pins it says so), an
- * ideographic space as itself. Blanks before the first segment of the
+ * widths: a tab as far as the next stop, an ideographic space as itself.
+ * With `points`, a segment that does not fit gives the line as much of
+ * itself as does, up to a hyphen point, and the rest starts the next; one
+ * that starts a line and has no piece that fits it is broken at its first
+ * point, unless `splitWide` can do better. Blanks before the first segment of the
  * paragraph are part of its first line; blanks before the first segment
  * of any later line hang off the line before, as pre-wrap hangs them.
  *
@@ -894,6 +961,7 @@ function breakGreedy(
   advances: readonly number[],
   available: number,
   splitWide: boolean,
+  points: HyphenPoints | undefined,
   measure: Measure,
   spanned: SpannedRuns | undefined,
   out: TextLine[]
@@ -904,15 +972,40 @@ function breakGreedy(
   let widest = 0;
   let refused = Infinity;
 
+  /** The last of `ends` a line can reach from `from` and end in a hyphen, `lead` wide before it; -1 where it reaches none. */
+  const reach = (ends: readonly number[], from: number, lead: number): number => {
+    let reached = -1;
+    for (const end of ends) {
+      if (end <= from) {
+        continue;
+      }
+      const candidate = lead + hyphenatedWidth(paragraph, offset, from, end, measure, spanned);
+      if (candidate > available + FIT_EPSILON) {
+        refused = Math.min(refused, candidate);
+        break;
+      }
+      widest = Math.max(widest, candidate);
+      reached = end;
+    }
+    return reached;
+  };
+
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i];
-    const segmentWidth = advances[2 * i + 1];
+    let segmentWidth = advances[2 * i + 1];
+    let blanks = advances[2 * i];
+    if (Number.isNaN(blanks)) {
+      blanks = spanned!.width(source, offset + Math.max(0, lineEnd), offset + segment.start, lineWidth);
+    }
+    /** Where what is left of the segment starts, once some of it is on a line. */
+    let rest = segment.start;
+    let ends: readonly number[] = [];
     if (lineStart < 0) {
       lineStart = 0;
       lineEnd = segment.end;
-      lineWidth = advances[2 * i] + segmentWidth;
+      lineWidth = blanks + segmentWidth;
     } else {
-      const candidate = lineWidth + advances[2 * i] + segmentWidth;
+      const candidate = lineWidth + blanks + segmentWidth;
       if (candidate <= available + FIT_EPSILON) {
         widest = Math.max(widest, candidate);
         lineEnd = segment.end;
@@ -920,12 +1013,43 @@ function breakGreedy(
         continue;
       }
       refused = Math.min(refused, candidate);
-      pushLine(source, paragraph, offset, lineStart, lineEnd, measure, spanned, out);
-      lineStart = segment.start;
+      if (points !== undefined) {
+        ends = points(segment);
+        const end = reach(ends, rest, lineWidth + blanks);
+        if (end >= 0) {
+          pushLine(source, paragraph, offset, lineStart, end, measure, spanned, out, HYPHEN);
+          rest = end;
+          segmentWidth = measure(paragraph.slice(rest, segment.end), offset + rest, offset + segment.end);
+        }
+      }
+      if (rest === segment.start) {
+        pushLine(source, paragraph, offset, lineStart, lineEnd, measure, spanned, out);
+      }
+      lineStart = rest;
       lineEnd = segment.end;
       lineWidth = segmentWidth;
     }
+    // What starts a line and is too wide for it, broken with hyphens for as long as it is.
+    while (points !== undefined && lineWidth > available + FIT_EPSILON) {
+      refused = Math.min(refused, lineWidth);
+      if (ends.length === 0) {
+        ends = points(segment);
+      }
+      let end = reach(ends, rest, lineWidth - segmentWidth);
+      if (end < 0 && !splitWide) {
+        end = ends.find(point => point > rest) ?? -1;
+      }
+      if (end < 0) {
+        break;
+      }
+      pushLine(source, paragraph, offset, lineStart, end, measure, spanned, out, HYPHEN);
+      lineStart = rest = end;
+      lineWidth = segmentWidth = measure(paragraph.slice(rest, segment.end), offset + rest, offset + segment.end);
+    }
     if (!splitWide) {
+      if (points !== undefined && lineWidth <= available + FIT_EPSILON) {
+        widest = Math.max(widest, lineWidth);
+      }
       continue;
     }
     if (lineWidth <= available + FIT_EPSILON) {
@@ -937,7 +1061,7 @@ function breakGreedy(
     // the ones kept track of here, so these lines are for this width.
     widest = Infinity;
     const lead = lineWidth - segmentWidth;
-    const clusters = clusterBoundaries(paragraph.slice(segment.start, segment.end)).map(at => segment.start + at);
+    const clusters = clusterBoundaries(paragraph.slice(rest, segment.end)).map(at => rest + at);
     let from = 0;
     let room = available - lead;
     while (from < clusters.length - 1) {
@@ -985,9 +1109,10 @@ function pushLine(
   end: number,
   measure: Measure,
   spanned: SpannedRuns | undefined,
-  out: TextLine[]
+  out: TextLine[],
+  hyphen = ''
 ): void {
-  const text = paragraph.slice(start, end);
+  const text = paragraph.slice(start, end) + hyphen;
   const from = offset + start;
   const to = offset + end;
   if (spanned === undefined) {
@@ -996,10 +1121,14 @@ function pushLine(
   }
   // Cutting the line measures each piece, and their widths sum to the
   // line's, so the line is not measured a second time as a whole.
-  const runs = spanned.cut(source, from, to, 0);
+  let runs: readonly TextLineRun[] = spanned.cut(source, from, to, 0);
   let width = 0;
   for (const run of runs) {
     width += run.width;
+  }
+  if (hyphen !== '') {
+    width += spanned.widthOf(hyphen, to - 1);
+    runs = runsWithTail(source, spanned, from, to, hyphen, width);
   }
   out.push({ start: from, end: to, text, width, runs });
 }
@@ -1026,7 +1155,9 @@ function ellipsize(
   if (!isFinite(maxWidth)) {
     return line;
   }
-  let text = line.text;
+  // Without the hyphen it may end in: the ellipsis takes its place.
+  const own = line.text.slice(0, line.end - line.start);
+  let text = own;
   let first = -1;
   for (;;) {
     const trimmed = text.replace(/\s+$/, '');
@@ -1037,7 +1168,7 @@ function ellipsize(
         ? measure(candidate, line.start, end)
         : measure(trimmed, line.start, end) + spanned.widthOf(ELLIPSIS, Math.max(line.start, end - 1));
     if (width > maxWidth && first < 0) {
-      first = nextGraphemeEnd(line.text, 0);
+      first = nextGraphemeEnd(own, 0);
     }
     if (width <= maxWidth || trimmed.length <= first) {
       return {
@@ -1045,31 +1176,32 @@ function ellipsize(
         end,
         text: candidate,
         width,
-        runs: spanned === undefined ? undefined : ellipsisRuns(source, spanned, line.start, end, width)
+        runs: spanned === undefined ? undefined : runsWithTail(source, spanned, line.start, end, ELLIPSIS, width)
       };
     }
     text = trimmed.slice(0, previousCharacterStart(trimmed, trimmed.length));
   }
 }
 
-/** The clamped line's runs, with the ellipsis on the end of the last. */
-function ellipsisRuns(
+/** A line's runs, with the ellipsis or the hyphen it ends in on the end of the last. */
+function runsWithTail(
   source: string,
   spanned: SpannedRuns,
   start: number,
   end: number,
+  tail: string,
   width: number
 ): readonly TextLineRun[] {
   const runs = spanned.cut(source, start, end, 0);
   if (runs.length === 0) {
-    return [{ span: -1, start, end, text: ELLIPSIS, x: 0, width }];
+    return [{ span: -1, start, end, text: tail, x: 0, width }];
   }
   const last = runs[runs.length - 1];
   runs[runs.length - 1] = {
     span: last.span,
     start: last.start,
     end: last.end,
-    text: last.text + ELLIPSIS,
+    text: last.text + tail,
     x: last.x,
     width: width - last.x
   };

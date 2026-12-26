@@ -1999,6 +1999,7 @@ import {
   EditingState,
   EditingState as EditingState$1,
   FocusOptions,
+  HyphenationSource,
   IconRasterizer,
   ImageResolver,
   LayoutExplanation,
@@ -3767,6 +3768,7 @@ declare class GessoAppBuilder {
   useRoutes(routes: RouterRoutes): this;
   useMedia(media: MediaOptions): this;
   useFonts(families: readonly FontFamilyDeclaration[]): this;
+  useHyphenation(languages: Readonly<Record<string, HyphenationSource>>): this;
   useHistory(history: ShellHistoryOptions | ShellHistory): this;
   renderer(choice: RendererChoice): this;
   opaqueCanvas(on?: boolean): this;
@@ -4895,6 +4897,7 @@ declare class RenderWorkerApp {
   useRoutes(routes: RouterRoutes): this;
   useMedia(media: MediaOptions): this;
   useFonts(families: readonly FontFamilyDeclaration[]): this;
+  useHyphenation(languages: Readonly<Record<string, HyphenationSource>>): this;
   usePictures(load: () => Promise<PictureRegistry>): this;
   receive(message: ShellToRuntimeMessage): void;
   private underlay;
@@ -5969,6 +5972,7 @@ declare class GessoRuntime {
   private replicas;
   private phaseTimings;
   private readonly stopSlowTasks;
+  private stopHyphenation;
   private started;
   private laidOutOnce;
   private mountLaidOutAt;

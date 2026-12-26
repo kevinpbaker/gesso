@@ -196,7 +196,7 @@ A figure in this README is written by a script, and CI fails when the repository
 | Claim                           | Evidence                                                                                                                                | Run it                     |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | Layout matches Chrome           | <!-- proof:layout-cases -->280<!-- /proof --> conformance cases, every box within 0.1 px of Chrome's                                    | `pnpm test:run`            |
-| Text breaks where Chrome breaks | <!-- proof:text-paragraphs -->151<!-- /proof --> paragraphs in seven scripts, from Latin and CJK to Arabic, Devanagari and colour emoji | `pnpm fixtures:text:check` |
+| Text breaks where Chrome breaks | <!-- proof:text-paragraphs -->176<!-- /proof --> paragraphs in seven scripts, from Latin and CJK to Arabic, Devanagari and colour emoji | `pnpm fixtures:text:check` |
 | The main thread stays small     | The shell is under its <!-- proof:shell-budget-kb -->20<!-- /proof --> kB budget, and holds no Canvas2D call                            | `pnpm check:bundle`        |
 | The packages work as published  | Each package is packed, installed into a fresh Vite app, typechecked, built and clicked in Chrome                                       | `pnpm check:install`       |
 | This README's code compiles     | Every code block above is typechecked under `strict` against the packages                                                               | `pnpm readme:check`        |
