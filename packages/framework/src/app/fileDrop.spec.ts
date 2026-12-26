@@ -4,10 +4,10 @@ import {
   Box,
   Column,
   dropTarget,
-  EXTERNAL_FILES,
   type UiDragPayload,
   type UiDroppedFile,
-  type UiFileDropMessage
+  type UiFileDropMessage,
+  EXTERNAL_FILES
 } from 'gesso-core';
 
 import { attachFileDrop, type FileDropTarget } from './fileDrop';

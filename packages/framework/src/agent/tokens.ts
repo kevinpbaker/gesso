@@ -1,12 +1,12 @@
 import {
   colorToHex,
-  easingCss,
   springCurve,
   type UiBoxShadow,
   type UiColor,
   type UiMotion,
   type UiSpringSpec,
-  type UiTheme
+  type UiTheme,
+  easingCss
 } from 'gesso-core';
 
 /**

@@ -1,5 +1,4 @@
 import {
-  MOUSE_POINTER,
   noKeyModifiers,
   UiEventType,
   UiPointerEvent,
@@ -9,6 +8,7 @@ import {
   type UiPointerKind,
   type UiReplacedRange
 } from 'gesso-core';
+import { MOUSE_POINTER } from 'gesso-core/internal';
 import type { GessoRuntime } from 'gesso-framework';
 
 export interface PointAt {

@@ -11,6 +11,7 @@ import { defineConfig } from 'tsdown';
 export default defineConfig({
   entry: [
     'src/index.ts',
+    'src/internal.ts',
     'src/testing.ts',
     'src/webgpu.ts',
     'src/video.ts',

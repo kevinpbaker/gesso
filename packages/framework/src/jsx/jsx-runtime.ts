@@ -26,9 +26,9 @@ import {
   ScrollView,
   Stack,
   Text,
-  UiNodeType,
-  isObservable
+  UiNodeType
 } from 'gesso-core';
+import { isObservable } from 'gesso-core/internal';
 import type { Component } from '../Component';
 import type { InputCell } from '../Input';
 import { createComponent } from '../createComponent';

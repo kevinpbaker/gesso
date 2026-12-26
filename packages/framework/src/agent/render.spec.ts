@@ -6,11 +6,11 @@ import {
   UiEnvironmentKeys,
   darkTheme,
   lightTheme,
-  platformDevice,
   type UiChild,
   type UiContainerSize,
   type UiDevice
 } from 'gesso-core';
+import { platformDevice } from 'gesso-core/internal';
 import type { ComponentContext, Inputs } from '../FunctionComponent';
 import { ShellService } from '../app/ShellService';
 import { mockCanvas } from '../app/RuntimeTestUtils';

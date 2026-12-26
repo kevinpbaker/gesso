@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  describeSlowTask,
-  saySlowTasksInConsole,
-  slowTaskWatching,
-  watchSlowTasks,
-  type SlowTask,
-  type UiChild
-} from 'gesso-core';
+import { watchSlowTasks, type SlowTask, type UiChild } from 'gesso-core';
+import { describeSlowTask, saySlowTasksInConsole, slowTaskWatching } from 'gesso-core/internal';
 import { BehaviorSubject, map } from 'rxjs';
 
 import type { ComponentContext } from '../FunctionComponent';

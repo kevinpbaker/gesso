@@ -4,7 +4,8 @@ import { BehaviorSubject } from 'rxjs';
 import { FocusService, type ComponentContext, type Inputs } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import { lightTheme, normalizeColor, type UiChild, type UiNode } from 'gesso-core';
+import { lightTheme, type UiChild, type UiNode } from 'gesso-core';
+import { normalizeColor } from 'gesso-core/internal';
 
 import { TextInput } from '../TextInput';
 import { DockLayout, type DockPanel } from './DockLayout';

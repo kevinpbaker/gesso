@@ -1,4 +1,5 @@
-import { insetsEqual, noInsets, type UiInsets } from 'gesso-core';
+import { noInsets, type UiInsets } from 'gesso-core';
+import { insetsEqual } from 'gesso-core/internal';
 
 import { internalState } from '../InternalState';
 import type { UiContrast, UiPointer } from 'gesso-core';

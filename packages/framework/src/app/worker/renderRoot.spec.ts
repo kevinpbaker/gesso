@@ -11,13 +11,13 @@ import {
   Column,
   lightTheme,
   ScrollView,
-  surfaceIdOf,
   Text,
   UiEnvironmentKeys,
   UiInsetRegistry,
   type CanvasHost,
   type UiNode
 } from 'gesso-core';
+import { surfaceIdOf } from 'gesso-core/internal';
 import { claimErrors } from '../claimedErrors';
 import { RenderWorkerApp } from './renderRoot';
 import { channel } from '../../channel/ChannelToken';

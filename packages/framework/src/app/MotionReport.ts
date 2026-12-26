@@ -1,12 +1,5 @@
 import {
   MOTION_CHANNELS,
-  MOTION_REST,
-  easingCss,
-  isMotionKeyframes,
-  isMotionStagger,
-  keyframeChannels,
-  motionKeyframesPlaying,
-  resolveMotionState,
   type AnimateLayoutOptions,
   type MotionArgs,
   type MotionChannel,
@@ -15,8 +8,17 @@ import {
   type MotionTiming,
   type SharedElementArgs,
   type SwipeToDismissOptions,
-  type UiSpringSpec
+  type UiSpringSpec,
+  easingCss
 } from 'gesso-core';
+import {
+  MOTION_REST,
+  isMotionKeyframes,
+  isMotionStagger,
+  keyframeChannels,
+  motionKeyframesPlaying,
+  resolveMotionState
+} from 'gesso-core/internal';
 
 /** A motion state's channels that differ from rest, as plain numbers: `{ opacity: 0, y: 12 }`. */
 export type UiMotionChannels = Partial<Record<MotionChannel, number>>;

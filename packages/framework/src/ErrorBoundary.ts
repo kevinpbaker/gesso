@@ -1,6 +1,7 @@
 import { BehaviorSubject, map, of, switchMap } from 'rxjs';
 
-import { onBuildFailure, UiNodeType, type UiBuildFailure, type UiChild, type UiElement, type UiNode } from 'gesso-core';
+import { UiNodeType, type UiChild, type UiElement, type UiNode } from 'gesso-core';
+import { onBuildFailure, type UiBuildFailure } from 'gesso-core/internal';
 
 import { createComponent } from './createComponent';
 import type { Inputs } from './FunctionComponent';

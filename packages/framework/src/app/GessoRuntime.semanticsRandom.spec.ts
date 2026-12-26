@@ -7,12 +7,11 @@ import {
   Column,
   EditableText,
   Text,
-  buildSemanticsTree,
-  type UiGraph,
   type UiNode,
   type UiSemanticsRecord,
   type UiSemanticsUpdate
 } from 'gesso-core';
+import { buildSemanticsTree, type UiGraph } from 'gesso-core/internal';
 import type { FrameworkChild } from '../ComponentElement';
 import { mountRuntime } from './RuntimeTestUtils';
 import { SemanticsMirror } from './SemanticsMirror';

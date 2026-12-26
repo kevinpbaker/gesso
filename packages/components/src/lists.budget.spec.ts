@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
-import { Box, Column, Text, UiGraph, type UiNode } from 'gesso-core';
+import { Box, Column, Text, type UiNode } from 'gesso-core';
+import { UiGraph } from 'gesso-core/internal';
 
 import { Combobox, type ComboboxOption } from './Combobox';
 import { DataTable, type DataColumn } from './DataTable';

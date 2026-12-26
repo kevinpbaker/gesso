@@ -6,8 +6,6 @@ import {
   Column,
   UiClock,
   UiEnvironmentKeys,
-  mediaLoadingNodes,
-  mediaLoadsInFlight,
   provided,
   videoSource,
   type UiVideoSurface,
@@ -16,6 +14,7 @@ import {
   type VideoResolver,
   type VideoTransport
 } from 'gesso-core';
+import { mediaLoadingNodes, mediaLoadsInFlight } from 'gesso-core/internal';
 import { internalState } from '../InternalState';
 import { mountRuntime, type MountedRuntime } from './RuntimeTestUtils';
 

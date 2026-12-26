@@ -309,7 +309,8 @@ export { FocusService, isFocusBound } from './app/FocusService';
 export { EditingProxy, writeClipboard, writeClipboardImage, type EditingProxySink } from './app/EditingProxy';
 export { SemanticsMirror, type EditingMirrorTarget, type SemanticsMirrorSink } from './app/SemanticsMirror';
 export type { EditingState, UiSemanticsMap, UiSemanticsPatch, UiSemanticsRecord } from 'gesso-core';
-export { UI_ROLES, UI_SEMANTIC_STATES, type UiRole, type UiSemanticState } from 'gesso-core';
+export { UI_ROLES, type UiRole, type UiSemanticState } from 'gesso-core';
+export { UI_SEMANTIC_STATES } from 'gesso-core/internal';
 export {
   markInstant,
   MARK_PREFIX,
@@ -317,7 +318,7 @@ export {
   measureSpan,
   performanceMarksEnabled,
   setPerformanceMarks
-} from 'gesso-core';
+} from 'gesso-core/internal';
 export { renderRoot, RenderWorkerApp, type RenderWorkerError } from './app/worker/renderRoot';
 export type {
   ShellToRuntimeMessage,

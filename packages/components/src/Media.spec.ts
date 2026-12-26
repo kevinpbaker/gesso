@@ -26,10 +26,9 @@ import {
   type VideoPlayback,
   type VideoResolver,
   type VideoTransport,
-  Canvas2DRenderer,
-  PaintRecorder,
   type UiPaint
 } from 'gesso-core';
+import { Canvas2DRenderer, PaintRecorder } from 'gesso-core/internal';
 import { Icon, Image, ProgressBar, Spinner, Video } from './Media';
 
 /**

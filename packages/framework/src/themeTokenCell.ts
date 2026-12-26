@@ -1,6 +1,7 @@
 import { distinctUntilChanged, map, Observable, Subscriber, Subscription, throwError, type Observer } from 'rxjs';
 
-import { themeTokens, type UiModifier, type UiThemeExtension } from 'gesso-core';
+import { type UiModifier, type UiThemeExtension } from 'gesso-core';
+import { themeTokens } from 'gesso-core/internal';
 import { InternalState } from './InternalState';
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { PaintRecorder, measurePaintText, type PaintOp } from 'gesso-core';
+import { measurePaintText } from 'gesso-core';
+import { PaintRecorder, type PaintOp } from 'gesso-core/internal';
 import { EMPTY_OVERLAY, overlayExtent, paintCanvasOverlay, paintReadout } from './overlay';
 
 function record(draw: (surface: PaintRecorder) => void): readonly PaintOp[] {

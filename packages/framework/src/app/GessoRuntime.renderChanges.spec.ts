@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Box, Canvas2DRenderer, Column, DirtyFlags, ScrollView, scrollPosition, type RenderContext } from 'gesso-core';
+import { Box, Column, DirtyFlags, ScrollView, scrollPosition } from 'gesso-core';
+import { Canvas2DRenderer, type RenderContext } from 'gesso-core/internal';
 import { internalState } from '../InternalState';
 import { mountRuntime, type MountedRuntime } from './RuntimeTestUtils';
 

@@ -20,7 +20,8 @@ import {
 } from '../../channel/createChannelRegistry';
 import type { ChannelSource } from '../../channel/provide';
 import type { ChannelToken } from '../../channel/ChannelToken';
-import { registerHyphenation, slowTaskWatching, UiHostFrameClock, type HyphenationSource } from 'gesso-core';
+import { registerHyphenation, type HyphenationSource } from 'gesso-core';
+import { slowTaskWatching, UiHostFrameClock } from 'gesso-core/internal';
 import { FrameService } from '../FrameService';
 import { ShellService } from '../ShellService';
 import { UiScaleBoundary } from './uiScale';

@@ -1,11 +1,6 @@
+import { DirtyFlags, UiNodeType, type UiNode, UiEventType, UiKeyboardEvent, UiPointerEvent } from 'gesso-core';
 import {
-  DirtyFlags,
-  UiNodeType,
-  type UiNode,
   UiInputDispatcher,
-  UiEventType,
-  UiKeyboardEvent,
-  UiPointerEvent,
   UiHitTester,
   UiPointerController,
   UiWheelController,
@@ -14,7 +9,7 @@ import {
   UiFocusManager,
   UiKeyboardController,
   UiTimerFrameClock
-} from 'gesso-core';
+} from 'gesso-core/internal';
 import { CanvasPreview } from './CanvasPreview';
 import { LayoutPlayground } from './LayoutPlayground';
 import { scrollStatsText } from './scrollStats';

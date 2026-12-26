@@ -1,4 +1,4 @@
-import { HOVER_BOX_STRIDE, pickHoverBox, type SurfaceHoverRoot, type SurfaceHoverUpdate } from 'gesso-core';
+import { HOVER_BOX_STRIDE, pickHoverBox, type SurfaceHoverRoot, type SurfaceHoverUpdate } from 'gesso-core/internal';
 
 /**
  * Hover answered on the page, from the boxes the worker sends of each

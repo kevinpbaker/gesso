@@ -13,19 +13,18 @@ import {
   type RuntimeToShellMessage,
   type ShellToRuntimeMessage
 } from './RenderWorkerProtocol';
+import { observeViewportInsets, type UiScrollability } from 'gesso-core';
 import {
   capturePointer,
   isContextMenuKey,
   isImeKey,
   isScrollingKey,
-  observeViewportInsets,
   pointerDeviceOf,
   pressureOf,
   prepareInputSurface,
   touchActionFor,
-  wheelDeltaYOf,
-  type UiScrollability
-} from 'gesso-core';
+  wheelDeltaYOf
+} from 'gesso-core/internal';
 import type { AudioSink } from '../AudioSink';
 import type { DragOutShell } from '../dragOut';
 import { attachFileDrop } from '../fileDrop';

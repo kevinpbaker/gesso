@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  Box,
-  Column,
-  DirtyFlags,
-  UiManualFrameClock,
-  UiWheelDeltaMode,
-  noKeyModifiers,
-  scrollbarThumb
-} from 'gesso-core';
+import { Box, Column, DirtyFlags, UiManualFrameClock, UiWheelDeltaMode, noKeyModifiers } from 'gesso-core';
+import { scrollbarThumb } from 'gesso-core/internal';
 import { GessoRuntime } from './GessoRuntime';
 import { mockCanvas } from './RuntimeTestUtils';
 

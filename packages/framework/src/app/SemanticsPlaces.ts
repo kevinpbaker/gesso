@@ -1,13 +1,5 @@
-import {
-  scrollBounds,
-  scrollLeaderOf,
-  type LayoutBox,
-  type LayoutEngine,
-  type LayoutRecord,
-  type UiNode,
-  type UiSemanticsBox,
-  type UiSemanticsScroll
-} from 'gesso-core';
+import { type LayoutBox, type UiNode, type UiSemanticsBox, type UiSemanticsScroll } from 'gesso-core';
+import { scrollBounds, scrollLeaderOf, type LayoutEngine, type LayoutRecord } from 'gesso-core/internal';
 
 /** What the mirrored places are read from. */
 export interface SemanticsPlacesHost {

@@ -1,12 +1,11 @@
+import { type UiNode, type CanvasHost } from 'gesso-core';
 import {
-  type UiNode,
   Canvas2DRenderer,
   CanvasSurface,
   CanvasTextMeasurer,
   createCanvasSurface,
-  type CanvasHost,
   type LayoutReader
-} from 'gesso-core';
+} from 'gesso-core/internal';
 
 /**
  * The real rendering pipeline for the playground, exposed so the

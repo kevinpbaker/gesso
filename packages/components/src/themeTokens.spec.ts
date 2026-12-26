@@ -4,7 +4,6 @@ import { BehaviorSubject, combineLatest, map } from 'rxjs';
 import {
   Box,
   Text,
-  UiGraph,
   defineThemeExtension,
   lightTheme,
   withThemeExtension,
@@ -12,6 +11,7 @@ import {
   type UiNode,
   type UiTheme
 } from 'gesso-core';
+import { UiGraph } from 'gesso-core/internal';
 import { renderTest, type Rendered } from 'gesso-testing';
 import { createComponent, internalState, ThemeTokenCell, themeTokenCell, type Inputs } from 'gesso-framework';
 

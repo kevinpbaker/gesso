@@ -1,4 +1,4 @@
-import type { SurfaceClip } from 'gesso-core';
+import type { SurfaceClip } from 'gesso-core/internal';
 
 import { parseColor } from './parseColor';
 import { uploadsStraightAlpha } from './uploadsStraightAlpha';

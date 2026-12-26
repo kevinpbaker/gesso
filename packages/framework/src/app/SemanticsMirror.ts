@@ -1,4 +1,5 @@
-import { isContextMenuKey, type UiSemanticsAction, type UiSemanticsRecord, type UiSemanticsUpdate } from 'gesso-core';
+import { type UiSemanticsAction, type UiSemanticsRecord, type UiSemanticsUpdate } from 'gesso-core';
+import { isContextMenuKey } from 'gesso-core/internal';
 import type { IslandMirrorLink, IslandMirrorTarget } from '../islands/IslandHost';
 import { answerCopy } from './EditingProxy';
 import type { MirrorScroller } from './MirrorScroller';

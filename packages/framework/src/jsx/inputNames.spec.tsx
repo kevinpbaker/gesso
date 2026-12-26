@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { UiGraph, UiGraphBuilder, type UiNode } from 'gesso-core';
+import { type UiNode } from 'gesso-core';
+import { UiGraph, UiGraphBuilder } from 'gesso-core/internal';
 import { map } from 'rxjs/operators';
 
 import { Component } from '../Component';

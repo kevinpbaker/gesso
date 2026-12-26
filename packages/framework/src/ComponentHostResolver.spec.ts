@@ -3,16 +3,8 @@ import { map } from 'rxjs/operators';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  UiGraph,
-  UiGraphBuilder,
-  UiNodeType,
-  type UiNode,
-  Column,
-  Text,
-  type UiChild,
-  type UiElement
-} from 'gesso-core';
+import { UiNodeType, type UiNode, Column, Text, type UiChild, type UiElement } from 'gesso-core';
+import { UiGraph, UiGraphBuilder } from 'gesso-core/internal';
 import { Component } from './Component';
 import { Define, Input } from './decorators';
 import { createComponent } from './createComponent';
