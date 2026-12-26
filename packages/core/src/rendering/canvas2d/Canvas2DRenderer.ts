@@ -465,7 +465,9 @@ export class Canvas2DRenderer implements UiRenderer {
    * (\`setMotionLift\`), which it cannot from inside a layer and so draws
    * here. A layer's walk compares it before and after, and refuses the
    * layer if it moved, so the next frame draws the container directly and
-   * the node goes to the page.
+   * the node goes to the page. A surface met there is counted too: its box
+   * is a hole in the canvas at its place on the screen, and a layer has
+   * neither.
    */
   private liftsInLayers = 0;
   /** The ancestors of the nodes lifted to the page that \`liftChangedFrame\` dirtied. */
@@ -1298,8 +1300,9 @@ export class Canvas2DRenderer implements UiRenderer {
         candidates.delete(node);
         continue;
       }
-      if (this.holdsPageLift(node)) {
-        // Its walk would draw the lift into it, and let go of it on the page mid-push: built once it has landed.
+      if (this.holdsPageLift(node) || this.holdsSurface(node)) {
+        // Its walk would draw the lift into it, and let go of it on the page mid-push: built once it has landed. One
+        // with a surface in it would be refused as soon as it was built.
         continue;
       }
       if (clock() >= deadline) {
@@ -1393,6 +1396,18 @@ export class Canvas2DRenderer implements UiRenderer {
   private holdsPageLift(container: UiNode): boolean {
     for (const sent of this.pageLifts.values()) {
       for (let at = sent.node.parent; at !== null; at = at.parent) {
+        if (at === container) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Whether a surface the page shows lies inside \`container\`, which a scroll layer cannot hold (\`liftsInLayers\`). */
+  private holdsSurface(container: UiNode): boolean {
+    for (const { owner } of this.surfaceContents.values()) {
+      for (let at = owner.parent; at !== null; at = at.parent) {
         if (at === container) {
           return true;
         }
@@ -2192,12 +2207,18 @@ export class Canvas2DRenderer implements UiRenderer {
     const surface = surfaceIdOf(node);
     // Nor in a tile: a view in the content of one that stops being a surface this frame is painted into its last tiles
     // too, where its box is a place in the tile, not on the screen.
-    const opensSurface =
+    const mayOpenSurface =
       surface !== undefined &&
       this.rasters !== null &&
       !this.tileMode &&
       this.rasterDepth === 0 &&
       this.groupDepth === 0;
+    // Nor in a scroll layer, for the same reason: its content is drawn into the layer for this frame, and the layer is
+    // refused, so the next frame draws the container directly and opens it.
+    const opensSurface = mayOpenSurface && this.layerDepth === 0;
+    if (mayOpenSurface && !opensSurface) {
+      this.liftsInLayers++;
+    }
     if (opensSurface) {
       this.openSurface(draw, node, rec, paint, surface);
     } else if (
@@ -6931,6 +6952,10 @@ export class Canvas2DRenderer implements UiRenderer {
     const liftedBefore = this.liftedPass.length;
     const liftsBefore = this.liftsInLayers;
     if (layer === undefined) {
+      if (this.holdsSurface(node)) {
+        // Refused once built, and built again some frames of scrolling later, for as long as the surface is in it.
+        return false;
+      }
       if (!layers.wants(node)) {
         if (rec.contentHeight > rec.height + 0.5 || rec.contentWidth > rec.width + 0.5) {
           this.layerCandidates.set(node, { placement, rec });
