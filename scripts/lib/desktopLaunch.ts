@@ -132,6 +132,9 @@ type Order =
   | { press: string }
   | { key: { key: string; code: string; altKey: boolean; shiftKey: boolean } }
   | { shot: string }
+  | { mark: string }
+  | { compare: string }
+  | { squeeze: string }
   | { route: string }
   | { save: { name: string; startIn: string; text: string } };
 
@@ -270,6 +273,29 @@ function devtools() {
   return { height: dock.getBoundingClientRect().height, text: panel.shadowRoot.querySelector('.tree').textContent };
 }
 
+// TEMPORARY: what a canvas made smaller and then given its room back draws, against what it drew before.
+const marks = {};
+const grab = () => {
+  picture(canvas());
+  return scratch.getContext('2d').getImageData(0, 0, scratch.width, scratch.height);
+};
+function compare(name) {
+  const was = marks[name];
+  const now = grab();
+  if (was.width !== now.width || was.height !== now.height) return name + ': sizes ' + was.width + 'x' + was.height + ' ' + now.width + 'x' + now.height;
+  let count = 0, most = 0, left = 1e9, top = 1e9, right = -1, bottom = -1;
+  const rows = {};
+  for (let i = 0; i < now.data.length; i += 4) {
+    const by = Math.max(...[0, 1, 2, 3].map(c => Math.abs(now.data[i + c] - was.data[i + c])));
+    if (by === 0) continue;
+    const x = (i >> 2) % now.width, y = Math.floor((i >> 2) / now.width);
+    count++; most = Math.max(most, by);
+    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+    rows[y] = Math.max(rows[y] ?? 0, by);
+  }
+  return name + ': ' + count + ' pixels, by up to ' + most + ', x ' + left + '-' + right + ', y ' + top + '-' + bottom + ' rows ' + JSON.stringify(rows);
+}
+
 let said = '';
 async function report() {
   const screen = mirror();
@@ -303,6 +329,9 @@ async function report() {
     for (const order of await answer.json()) {
       if (order.press) presses.push({ press: order.press, result: press(order.press) });
       if (order.key) window.dispatchEvent(new KeyboardEvent('keydown', { ...order.key, bubbles: true, cancelable: true }));
+      if (order.mark) marks[order.mark] = grab();
+      if (order.compare) console.log('COMPARE ' + compare(order.compare));
+      if (order.squeeze !== undefined) document.querySelector('#app').style.maxHeight = order.squeeze;
       if (order.route) globalThis.gessoLaunchBridge.endpoint.routeChanged(order.route);
       if (order.save) {
         const { name, startIn, text } = order.save;
@@ -914,6 +943,30 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     if (webKit) findings.push("WebKit's 60-a-second limit is off");
     console.log(`  window 1 draws ${pages.window(1)!.rate} frames a second`);
 
+    // TEMPORARY
+    const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+    const dark0 = (await callTool(
+      (() => {
+        const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output)!;
+        return { url: line[1]!, token: line[2]! };
+      })(),
+      'counter_increment',
+      { by: 0 }
+    ).catch(error => ({ error: String(error) }))) as object;
+    console.log('  COMPARE state', JSON.stringify(dark0));
+    await pause(2_000);
+    pages.send(1, { mark: 'start' });
+    await pause(1_000);
+    pages.send(1, { compare: 'start' });
+    pages.send(1, { squeeze: '120px' });
+    await pause(1_500);
+    pages.send(1, { squeeze: '' });
+    await pause(1_500);
+    pages.send(1, { compare: 'start' });
+    await pause(1_500);
+    pages.send(1, { compare: 'start' });
+    pages.send(1, { mark: 'squeezed' });
+    await pause(1_000);
     const { tall } = pages.window(1)!;
     const devtoolsKey: Order = { key: { key: 'D', code: 'KeyD', altKey: true, shiftKey: true } };
     pages.send(1, devtoolsKey);
@@ -951,6 +1004,9 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     // The canvas is drawn again at its size before anything below compares pictures.
     await new Promise(resolve => setTimeout(resolve, 1_000));
     findings.push('the devtools open in the window');
+    pages.send(1, { compare: 'start' });
+    pages.send(1, { compare: 'squeezed' });
+    await pause(1_000);
 
     const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output);
     if (line === null) {
