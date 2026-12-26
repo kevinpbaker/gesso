@@ -251,6 +251,20 @@ describe('DockLayout', () => {
       expect(focused).toBe(stripOf('Orders'));
     });
 
+    it('is driven by keys alone: the menu, its submenu and what it does', async () => {
+      const { layout } = mount();
+      key(stripOf('Orders'), 'F10', { shift: true });
+      for (const name of ['ArrowRight', 'ArrowDown', 'Enter']) {
+        ui.fireEvent.keyDown(name);
+        ui.frame();
+      }
+      await ui.settle();
+      expect(say(layout.value)).toBe('[NOTES 13, ORDERS 13, {CHART 75, LOG 25} 75]');
+      expect(ui.queryByRole('menuitem')).toBeNull();
+      // The keyboard went along, so the same keys act on the tab that moved.
+      expect(ui.runtime.services.get(FocusService).focused.value).toBe(stripOf('Orders'));
+    });
+
     it('closes a panel that can be closed, and only that', async () => {
       const { layout } = mount();
       key(stripOf('Log'), 'Delete');

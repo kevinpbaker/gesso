@@ -40,22 +40,15 @@ async function carry(page: Page, name: string, over: string, across: number, dow
   await page.mouse.move(to.x + to.width * across, to.y + to.height * down, { steps: 12 });
 }
 
-/** Keeps a picture with the test's results, for a person to look at. */
-const keep = async (page: Page, name: string): Promise<void> =>
-  test.info().attach(name, { body: await page.locator('#app').screenshot(), contentType: 'image/png' });
-
 test('drags a tab to a side, into other tabs, and along the edge', async ({ page }) => {
-  await keep(page, 'as it starts');
   await expect(strips(page)).toHaveCount(3);
   const whole = await boxOf(page, 'Packing');
 
   await carry(page, 'Note', 'Packing', 0.9, 0.6);
-  await keep(page, 'held at a side');
   await page.mouse.up();
   await expect(strips(page)).toHaveCount(4);
   await expect.poll(async () => (await boxOf(page, 'Note')).width).toBeLessThan(whole.width * 0.6);
   expect((await boxOf(page, 'Note')).x).toBeGreaterThan((await boxOf(page, 'Packing')).x);
-  await keep(page, 'split');
 
   await carry(page, 'Orders', 'Packing', 0.5, 0.6);
   await page.mouse.up();
@@ -67,7 +60,6 @@ test('drags a tab to a side, into other tabs, and along the edge', async ({ page
   await page.mouse.up();
   await expect(strips(page)).toHaveCount(4);
   await expect.poll(async () => (await boxOf(page, 'Packing')).y).toBeGreaterThan((await boxOf(page, 'Low stock')).y);
-  await keep(page, 'along the edge');
 });
 
 test('puts a tab back when Escape is pressed', async ({ page }) => {
@@ -86,9 +78,9 @@ test('keeps what was typed in a panel that moves', async ({ page }) => {
   await carry(page, 'Note', 'Orders', 0.5, 0.6);
   await page.mouse.up();
   await expect(tab(page, 'Packing')).toHaveAttribute('aria-selected', 'true');
-  await expect(note).toHaveValue('Two boxes.');
+  await expect(note).toHaveText('Two boxes.');
   await note.fill('Three boxes.');
-  await expect(note).toHaveValue('Three boxes.');
+  await expect(note).toHaveText('Three boxes.');
 });
 
 test('is arranged from the keyboard', async ({ page }) => {
@@ -98,12 +90,13 @@ test('is arranged from the keyboard', async ({ page }) => {
   await expect(tab(page, 'Note')).toHaveAttribute('aria-selected', 'true');
 
   await page.keyboard.press('Shift+F10');
-  await page.getByRole('menuitem', { name: 'Split' }).press('ArrowRight');
+  await expect(page.getByRole('menuitem', { name: 'Split' })).toBeAttached();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menuitem', { name: 'Left' })).toBeAttached();
   await page.keyboard.press('Enter');
   await expect(strips(page)).toHaveCount(4);
   await expect.poll(async () => (await boxOf(page, 'Note')).x).toBe(x);
   await expect.poll(async () => (await boxOf(page, 'Packing')).x).toBeGreaterThan(x);
-  await keep(page, 'split from the menu');
 
   // The keyboard went along: the same keys act on the tab that moved.
   await page.keyboard.press('Shift+F10');
@@ -133,10 +126,13 @@ test('comes back as it was left after a reload', async ({ page }) => {
   await carry(page, 'Note', 'Packing', 0.9, 0.6);
   await page.mouse.up();
   await expect(strips(page)).toHaveCount(4);
+  const { height } = await boxOf(page, 'Note');
   await tab(page, 'Low stock').click();
   await page.keyboard.press('Delete');
   await expect(tab(page, 'Low stock')).toHaveCount(0);
   await expect(strips(page)).toHaveCount(3);
+  // The note has the height the stock gave up.
+  await expect.poll(async () => (await boxOf(page, 'Note')).height).toBeGreaterThan(height);
   const left = await boxOf(page, 'Note');
   // Longer than a change waits to be written.
   await page.waitForTimeout(600);
@@ -145,7 +141,6 @@ test('comes back as it was left after a reload', async ({ page }) => {
   await expect(strips(page)).toHaveCount(3);
   await expect(tab(page, 'Low stock')).toHaveCount(0);
   await expect.poll(() => boxOf(page, 'Note')).toEqual(left);
-  await keep(page, 'after a reload');
 
   await page.getByRole('button', { name: 'Low stock' }).click();
   await expect(panel(page, 'Low stock')).toHaveCount(1);

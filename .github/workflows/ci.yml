@@ -447,6 +447,38 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  export:
+    name: an exported drawing looks like the screen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Draws each scene on a canvas and as an SVG file Chrome opens as a
+      # picture, and compares the two: the specs can say what a file
+      # says, and not what it looks like.
+      - name: Export
+        run: pnpm check:export
+        env:
+          CHROME_BIN: google-chrome
+          EXPORT_CHECK_SHOTS: ${{ runner.temp }}/exports
+
+      # Every scene, passed or not: the screen's, the file's, and where
+      # they differ, to look at.
+      - name: Upload the drawings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exported-drawings
+          path: ${{ runner.temp }}/exports
+          if-no-files-found: ignore
+          retention-days: 7
+
   islands:
     name: native fields over the canvas are what a password manager reads
     runs-on: ubuntu-latest
@@ -557,17 +589,6 @@ jobs:
       # browser says a click would land. Compares no pixels.
       - name: The Playwright helper
         run: pnpm check:playwright
-
-      # The pictures tests attach, to look at whether they passed or not.
-      - name: Keep the pictures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-pictures
-          path: node_modules/.cache/gesso/playwright
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
 
   firefox:
     name: the playground works in Firefox
