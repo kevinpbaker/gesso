@@ -178,16 +178,19 @@ word and line steps follow the platform, and Shift extends each of them.
 
 Pasting as many lines as there are carets puts one at each.
 
-In a browser `Mod+D` is also the bookmark key, and a render worker hears
-it too late to cancel that. Pass `interceptKey` to `createApp` so the
-page cancels it:
+A browser has uses of its own for some of these: `Mod+D` bookmarks the
+page, and on a Mac `Mod+[` goes back to the one before. A render worker
+hears a key too late to cancel that, so tell the page which keys are
+yours, with `interceptKey` on `createApp`:
 
 ```ts
 createApp({
   renderWorker: () => new Worker(url),
-  interceptKey: event => (event.ctrlKey || event.metaKey) && event.key === 'd'
+  interceptKey: event => (event.ctrlKey || event.metaKey) && ['d', '[', ']'].includes(event.key)
 });
 ```
+
+In a desktop window there is no browser in the way.
 
 ## What a screen reader hears
 
