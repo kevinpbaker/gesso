@@ -8,6 +8,7 @@ import type {
   UiSemanticStates,
   UiLiveRegion
 } from '../properties/UiSemantics';
+import { isScrollContainer, scrollLeaderOf } from '../layout/Scrollbars';
 import { textInputOf } from '../editing/UiTextInput';
 import { maskText } from '../editing/UiEditable';
 import { normalizeStates } from '../properties/UiSemantics';
@@ -128,7 +129,7 @@ const PRESENTATIONAL_CHILDREN: ReadonlySet<UiRole> = new Set<UiRole>([
 /**
  * Builds the semantics tree under `root`.
  *
- * Three rules, in order:
+ * Four rules, in order:
  *
  *   1. A node is a **semantics node** when it declares a `role` or a
  *      `label`, or its type has an implicit role, or it is a `Text`
@@ -143,6 +144,11 @@ const PRESENTATIONAL_CHILDREN: ReadonlySet<UiRole> = new Set<UiRole>([
  *   3. An invisible subtree is not in the tree at all. A disabled one
  *      is, carrying `disabled` — unavailable is a thing to announce,
  *      hidden is not.
+ *   4. A node that **scrolls** and has nothing to say is still a record,
+ *      with no role and no name (`isBareScroller`). A screen reader asks
+ *      whatever holds an element to bring it into view, so what holds it
+ *      has to be there to be asked. It changes nothing else: text inside
+ *      it is what it would be without it.
  */
 export function buildSemanticsTree(root: UiNode, memory?: SemanticsMemory): Map<string, UiSemanticsRecord> {
   return walk(root, null, false, memory);
@@ -462,8 +468,9 @@ function walk(
     } else {
       records.set(record.id, record);
     }
+    const bare = isBareScroller(node);
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-      if (claimedByName(node, child)) {
+      if (!bare && claimedByName(node, child)) {
         warnIfFocusableInside(node, child);
         // Text gathered into a list item's or a cell's name is spoken
         // for, but a button beside that text is not: a row of a list
@@ -567,7 +574,7 @@ function describe(
   // Asking the cheap question first — three property reads and a type
   // check — leaves the name to the nodes that can actually carry one.
   if (role === undefined && declaredLabel === undefined && !isText) {
-    return null;
+    return isBareScroller(node) ? { id: node.id, parent, index: nextIndex(parent) } : null;
   }
   const name = declaredLabel ?? accessibleText(node);
   // Prose with nothing else to say is still a record: a screen reader
@@ -628,6 +635,22 @@ function describe(
   const lang = langOf(node);
   if (lang !== undefined) record.lang = lang;
   return record;
+}
+
+/**
+ * Whether a node has a record only because it scrolls: it declares
+ * neither a role nor a label. One that follows another's scroll
+ * (`scrollWith`) is moved by that one and not a scroller itself.
+ */
+function isBareScroller(node: UiNode): boolean {
+  return (
+    isScrollContainer(node) &&
+    node.properties.get('role') === undefined &&
+    node.properties.get('label') === undefined &&
+    IMPLICIT_ROLES[node.type as UiNodeType] === undefined &&
+    node.type !== UiNodeType.Text &&
+    scrollLeaderOf(node) === null
+  );
 }
 
 /**

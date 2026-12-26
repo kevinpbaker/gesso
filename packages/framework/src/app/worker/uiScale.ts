@@ -116,6 +116,19 @@ export class UiScaleBoundary {
         return (message.deltaMode ?? 0) === 0
           ? { ...message, x: message.x / s, y: message.y / s, deltaX: message.deltaX / s, deltaY: message.deltaY / s }
           : { ...message, x: message.x / s, y: message.y / s };
+      case 'semanticsAction': {
+        const { x, y } = message.action;
+        return x === undefined && y === undefined
+          ? message
+          : {
+              ...message,
+              action: {
+                ...message.action,
+                ...(x === undefined ? {} : { x: x / s }),
+                ...(y === undefined ? {} : { y: y / s })
+              }
+            };
+      }
       case 'fileDrop':
         return { ...message, x: message.x / s, y: message.y / s };
       case 'viewportInsets': {
@@ -200,7 +213,15 @@ function editingOut(state: EditingState, s: number): EditingState {
 }
 
 function semanticsOut(update: UiSemanticsUpdate, s: number): UiSemanticsUpdate {
-  return { ...update, boxes: update.boxes.map(entry => ({ ...entry, box: boxOut(entry.box, s) })) };
+  return {
+    ...update,
+    boxes: update.boxes.map(entry => ({
+      ...entry,
+      box: boxOut(entry.box, s),
+      ...(entry.scrolled === undefined ? {} : { scrolled: { x: entry.scrolled.x * s, y: entry.scrolled.y * s } })
+    })),
+    ...(update.scrolls === undefined ? {} : { scrolls: update.scrolls.map(scroll => boxOut(scroll, s)) })
+  };
 }
 
 /**

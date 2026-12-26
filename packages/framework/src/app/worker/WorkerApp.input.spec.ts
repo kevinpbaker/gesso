@@ -108,10 +108,10 @@ function harness(options: Partial<WorkerAppOptions> = {}): Harness {
     frames.delete(id);
   };
 
-  const windowListeners = new Map<string, () => void>();
+  const windowListeners = new Map<string, (event: object) => void>();
   scope.window = {
     devicePixelRatio: 2,
-    addEventListener: (type: string, listener: () => void) => windowListeners.set(type, listener),
+    addEventListener: (type: string, listener: (event: object) => void) => windowListeners.set(type, listener),
     removeEventListener: (type: string) => windowListeners.delete(type)
   };
   const documentListeners = new Map<string, (event: unknown) => void>();
@@ -173,7 +173,7 @@ function harness(options: Partial<WorkerAppOptions> = {}): Harness {
       if (listener === undefined) {
         throw new Error(`the shell is not listening for window '${type}'`);
       }
-      listener();
+      listener({ type, target: body });
     },
     restore: () => {
       for (const [key, value] of Object.entries(before)) {

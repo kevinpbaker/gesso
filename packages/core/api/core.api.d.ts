@@ -2586,6 +2586,7 @@ declare const SCROLLBAR_INSET = 2;
 declare const SCROLLBAR_MIN_THUMB = 24;
 declare const SCROLLBAR_HOVER_ZONE = 16;
 type ScrollbarAxis = 'x' | 'y';
+declare function isScrollContainer(node: UiNode): boolean;
 declare function scrollLeaderOf(node: UiNode): UiNode | null;
 declare function scrollRange(rec: LayoutRecord, axis: ScrollbarAxis): number;
 declare function scrollsFromRight(rec: LayoutRecord): boolean;
@@ -2968,7 +2969,6 @@ declare class UiWheelController {
   advance(time?: number): boolean;
   private toPixels;
 }
-declare function isScrollContainer(node: UiNode): boolean;
 interface UiWheelControllerOptions {
   readonly pace?: boolean;
 }
@@ -5473,17 +5473,31 @@ declare function recordsEqual(a: UiSemanticsRecord, b: UiSemanticsRecord): boole
 interface UiSemanticsBox {
   readonly id: string;
   readonly box: LayoutBox;
+  readonly scrolled?: {
+    readonly x: number;
+    readonly y: number;
+  };
+}
+interface UiSemanticsScroll {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 interface UiSemanticsUpdate {
   readonly patches: readonly UiSemanticsPatch[];
   readonly boxes: readonly UiSemanticsBox[];
+  readonly scrolls?: readonly UiSemanticsScroll[];
   readonly focused?: string | null;
   readonly reached?: readonly [asked: string, hit: string | undefined];
 }
 interface UiSemanticsAction {
   readonly id: string;
-  readonly action: 'click' | 'focus' | 'setValue' | 'showMenu' | 'reveal';
+  readonly action: 'click' | 'focus' | 'setValue' | 'showMenu' | 'reveal' | 'increment' | 'decrement' | 'scroll' | 'key';
   readonly value?: string;
+  readonly x?: number;
+  readonly y?: number;
 }
 export {
   accumulatedOffsetTo,
@@ -6245,6 +6259,7 @@ export {
   UiSemanticsMap,
   UiSemanticsPatch,
   UiSemanticsRecord,
+  UiSemanticsScroll,
   UiSemanticState,
   UiSemanticStates,
   UiSemanticsUpdate,
@@ -7443,6 +7458,7 @@ import {
   UiSemanticsMap,
   UiSemanticsPatch,
   UiSemanticsRecord,
+  UiSemanticsScroll,
   UiSemanticState,
   UiSemanticStates,
   UiSemanticsUpdate,
@@ -8489,6 +8505,7 @@ export {
   type UiSemanticsMap,
   type UiSemanticsPatch,
   type UiSemanticsRecord,
+  type UiSemanticsScroll,
   type UiSemanticsUpdate,
   type UiShortcut,
   type UiShortcutBinding,

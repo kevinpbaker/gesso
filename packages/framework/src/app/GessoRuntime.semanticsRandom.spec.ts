@@ -159,6 +159,8 @@ const VALUES = {
   disabled: [undefined, undefined, true],
   lang: [undefined, undefined, 'fr'],
   states: [undefined, ['selected'], ['busy', 'selected']],
+  // What scrolls has a record though it says nothing.
+  overflow: [undefined, undefined, undefined, 'auto'],
   valueNow: [undefined, 1, 2],
   description: [undefined, 'more']
 } as const;

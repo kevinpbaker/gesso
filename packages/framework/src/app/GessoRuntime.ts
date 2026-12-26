@@ -66,6 +66,7 @@ import {
   UiNodeType,
   UiInputDispatcher,
   UiPointerEvent,
+  UiKeyboardEvent,
   UiEventType,
   UiGestureRecognizer,
   UiHitTester,
@@ -115,6 +116,7 @@ import {
   type UiSemanticsPatch,
   type SemanticsRewalk,
   type UiSemanticsRecord,
+  type UiSemanticsScroll,
   type UiSemanticsUpdate,
   type LayoutBox,
   LayoutEngine,
@@ -195,6 +197,7 @@ import {
   type BackgroundWorkHost
 } from './BackgroundWork';
 import { ScrollSnapper } from './ScrollSnapper';
+import { SemanticsPlaces } from './SemanticsPlaces';
 import { SmoothScroller } from './SmoothScroller';
 import { ChannelRegistry } from '../channel/ChannelRegistry';
 import { ServiceRegistry } from '../service/ServiceRegistry';
@@ -657,18 +660,34 @@ export class GessoRuntime {
   private semanticsChildren = new Map<string | null, string[]>();
   /** The tree in document order with every index current, built when asked for. */
   private semanticsOrdered: Map<string, UiSemanticsRecord> | null = null;
+  /** What scrolls a container, for the controllers and for a screen reader's ask. */
+  private scrollSink: ScrollSink | null = null;
   private semanticsListener: ((update: UiSemanticsUpdate) => void) | null = null;
   /**
-   * The box last reported for each mirrored node, so a frame that
+   * Where each mirrored node was last reported to be, so a frame that
    * moved three rows of a list sends three boxes rather than all of
    * them. Only populated while a listener is attached.
    */
-  private semanticsBoxes = new Map<string, LayoutBox>();
+  private readonly semanticsPlaces = new SemanticsPlaces({
+    // Read late: the engine is made with the root.
+    engine: () => this.engine,
+    has: id => this.semantics.has(id),
+    count: () => this.semantics.size,
+    focused: () => this.focusManager.focusedNode ?? null,
+    root: () => this.root,
+    onScreen: box => this.onScreen(box)
+  });
   /** When a frame last moved something, and when the boxes were last swept; see `updateSemantics`. */
   private semanticsMovedAt = -Infinity;
   private semanticsSweptAt = -Infinity;
   /** When a frame last patched the tree; see `patchedSemanticsBoxes`. */
   private semanticsPatchedAt = -Infinity;
+  /**
+   * When what is out of sight in the scroll containers may be walked, and
+   * when the change that asked for it was made; see `farJob`.
+   */
+  private semanticsFarAt = 0;
+  private semanticsFarAskedAt: number | null = null;
   /** The sweep owed once a run of moving frames stops. */
   private semanticsSweepTimer: ReturnType<typeof setTimeout> | null = null;
   /** What each semantics walk leaves for the next; see `SemanticsMemory`. */
@@ -3482,7 +3501,7 @@ export class GessoRuntime {
     this.hitTester = hitTester;
     const focus = this.focusManager;
     focus.setRoot(root);
-    const scrollSink = this.createScrollSink();
+    const scrollSink = (this.scrollSink = this.createScrollSink());
     this.selectionScroller = new UiSelectionAutoScroller(scrollSink, node => this.engine.screenBox(node));
     // Editing is a default behaviour of the pointer and keyboard
     // controllers for EditableText targets; the shell's text input
@@ -3646,7 +3665,8 @@ export class GessoRuntime {
    */
   onSemantics(listener: ((update: UiSemanticsUpdate) => void) | null): void {
     this.semanticsListener = listener;
-    this.semanticsBoxes.clear();
+    this.semanticsPlaces.clear();
+    this.semanticsFarAskedAt = null;
     if (listener !== null) {
       // Frames that ran while nothing was listening left it stale, and
       // a mirror must not be handed a tree from before them.
@@ -3663,8 +3683,10 @@ export class GessoRuntime {
     listener({
       patches: [...this.orderedSemantics().values()].map(node => ({ op: 'add', node }) as const),
       boxes: this.sweepSemanticsBoxes(),
+      ...scrollsOf(this.semanticsPlaces.collectScrolls()),
       focused: this.focusManager.focusedNode?.id ?? null
     });
+    this.owesFarSweep();
   }
 
   /**
@@ -3790,7 +3812,7 @@ export class GessoRuntime {
    * refused (an open dialog's trap holds it elsewhere), or a field that
    * takes no text.
    */
-  private actOn(node: UiNode, action: Pick<UiSemanticsAction, 'action' | 'value'>): boolean {
+  private actOn(node: UiNode, action: Omit<UiSemanticsAction, 'id'>): boolean {
     if (action.action === 'focus') {
       return this.focusManager.focus(node);
     }
@@ -3823,9 +3845,19 @@ export class GessoRuntime {
         // Every box, not only this one: a scroll that is still going on, or
         // that this has just made, has left the rest out of date as well.
         boxes: this.sweepSemanticsBoxes(),
+        ...scrollsOf(this.semanticsPlaces.collectScrolls()),
         reached: [node.id, this.hitTester.hitTest(box.x + box.width / 2, box.y + box.height / 2)?.node.id]
       });
       return true;
+    }
+    if (action.action === 'scroll') {
+      return this.scrollForReader(node, action.x, action.y);
+    }
+    if (action.action === 'increment' || action.action === 'decrement') {
+      return this.stepValue(node, action.action === 'increment');
+    }
+    if (action.action === 'key') {
+      return action.value !== undefined && this.keyAt(node, action.value);
     }
     this.focusManager.focus(node);
     // The centre the node is drawn at, which is where a pointer press
@@ -3843,6 +3875,61 @@ export class GessoRuntime {
   }
 
   /**
+   * Scrolls a container to where an assistive technology, or the browser
+   * bringing an element into view for one, put its element.
+   *
+   * To a place and not by a distance: focus moved by a screen reader
+   * scrolls the browser's element and the app's container both, and a
+   * distance on top of the app's own would go past what was wanted.
+   */
+  private scrollForReader(node: UiNode, x: number | undefined, y: number | undefined): boolean {
+    const sink = this.scrollSink;
+    const state = sink?.containerState(node);
+    if (sink === null || state === undefined || this.engine.recordFor(node)?.scrollable !== true) {
+      return false;
+    }
+    // The element is where it was put, and has to be told where the
+    // container is even if that is where it was: it may not go that far.
+    this.semanticsPlaces.resendScroll(node.id);
+    sink.scrollBy(node, x === undefined ? 0 : x - state.scrollX, y === undefined ? 0 : y - state.scrollY, 'instant');
+    return true;
+  }
+
+  /**
+   * Steps a value up or down, as the arrow key for it would with focus
+   * there. Focus stays where it is: a screen reader adjusts what its
+   * cursor is on.
+   *
+   * Across first for a slider, turned round where the slider reads right
+   * to left, and up or down where it takes no key across. A splitter
+   * takes the keys along the way it moves and ignores the other two, so
+   * it is given both. A field's arrows across move its caret.
+   */
+  private stepValue(node: UiNode, up: boolean): boolean {
+    const record = this.semantics.get(node.id);
+    const vertical = up ? 'ArrowUp' : 'ArrowDown';
+    if (record?.role === 'separator') {
+      const across = this.keyAt(node, up ? 'ArrowRight' : 'ArrowLeft');
+      return this.keyAt(node, up ? 'ArrowDown' : 'ArrowUp') || across;
+    }
+    if (record?.role === 'spinbutton' || record?.orientation === 'vertical') {
+      return this.keyAt(node, vertical);
+    }
+    const right = up === (resolveString(node, 'textDirection') !== 'rtl');
+    return this.keyAt(node, right ? 'ArrowRight' : 'ArrowLeft') || this.keyAt(node, vertical);
+  }
+
+  /** Gives a node a key press as if it had focus; true when something took it. A disabled node is given none. */
+  private keyAt(node: UiNode, key: string): boolean {
+    if (this.semantics.get(node.id)?.disabled === true) {
+      return false;
+    }
+    const event = new UiKeyboardEvent(UiEventType.KeyDown, key);
+    this.dispatcher.dispatch(event, node);
+    return event.defaultPrevented;
+  }
+
+  /**
    * An action on an inline link, which is a run and not a node.
    *
    * A run borrows its paragraph's id and adds its position, so the
@@ -3852,7 +3939,7 @@ export class GessoRuntime {
    * from the keyboard and a link opened with the pointer go through one
    * path rather than two.
    *
-   * `focus`, `setValue` and `showMenu` are not answered. A run cannot
+   * Nothing else is answered. A run cannot
    * hold focus, because focus is a node in `UiFocusManager`, a run has
    * no value to set, and a menu is asked of a node. Returning true for them anyway is deliberate: the id did
    * name a run, so falling through to the node lookup would only find
@@ -3902,13 +3989,17 @@ export class GessoRuntime {
     }
     const boxes =
       patches.length > 0 ? this.patchedSemanticsBoxes(patches) : moved ? this.movedSemanticsBoxes() : EMPTY_BOXES;
+    const scrolls = patches.length > 0 || moved ? this.semanticsPlaces.collectScrolls() : EMPTY_SCROLLS;
+    if (patches.length > 0 || frame.anyFlags(LAID_AFRESH)) {
+      this.owesFarSweep();
+    }
     const focused = this.focusManager.focusedNode?.id ?? null;
     const focusMoved = focused !== this.lastFocusedId;
     this.lastFocusedId = focused;
-    if (patches.length === 0 && boxes.length === 0 && !focusMoved) {
+    if (patches.length === 0 && boxes.length === 0 && scrolls.length === 0 && !focusMoved) {
       return;
     }
-    listener(focusMoved ? { patches, boxes, focused } : { patches, boxes });
+    listener({ patches, boxes, ...scrollsOf(scrolls), ...(focusMoved ? { focused } : {}) });
   }
 
   /** Walks the whole tree and diffs it against the last one. */
@@ -4146,7 +4237,7 @@ export class GessoRuntime {
     if (this.semanticsSweepTimer === null) {
       this.scheduleSemanticsSweep(SEMANTICS_SETTLE_MS);
     }
-    return this.focusedSemanticsBox();
+    return this.semanticsPlaces.focusedBox();
   }
 
   /**
@@ -4173,7 +4264,7 @@ export class GessoRuntime {
         // Its element went with the box it had. A node hidden and shown
         // again keeps its id and its place, and compared with the old box
         // its new element would never be given one.
-        this.semanticsBoxes.delete(patch.id);
+        this.semanticsPlaces.forget(patch.id);
       }
     }
     if (resting || at - this.semanticsSweptAt > SEMANTICS_MOST_STALE_MS) {
@@ -4183,21 +4274,16 @@ export class GessoRuntime {
     if (this.semanticsSweepTimer === null) {
       this.scheduleSemanticsSweep(SEMANTICS_SETTLE_MS);
     }
-    const changed = [...this.focusedSemanticsBox()];
+    const changed = [...this.semanticsPlaces.focusedBox()];
     for (const patch of patches) {
       if (patch.op === 'remove') {
         continue;
       }
       // A run's record has no node of its own, and no box in a sweep either.
       const node = this.graph.getNode(patch.node.id);
-      if (node === undefined || this.engine.recordFor(node) === undefined) {
-        continue;
-      }
-      const box = this.engine.screenBox(node);
-      const last = this.semanticsBoxes.get(node.id);
-      if (last === undefined || !boxesEqual(last, box)) {
-        this.semanticsBoxes.set(node.id, box);
-        changed.push({ id: node.id, box });
+      const box = node === undefined ? null : this.semanticsPlaces.boxOf(node);
+      if (box !== null) {
+        changed.push(box);
       }
     }
     return changed;
@@ -4232,175 +4318,46 @@ export class GessoRuntime {
       clearTimeout(this.semanticsSweepTimer);
       this.semanticsSweepTimer = null;
     }
-    return this.collectSemanticsBoxes();
-  }
-
-  /** The focused node's box when it differs from the one last sent, as `collectSemanticsBoxes` would give it. */
-  private focusedSemanticsBox(): readonly UiSemanticsBox[] {
-    const focused = this.focusManager.focusedNode;
-    if (
-      focused === null ||
-      focused === undefined ||
-      !this.semantics.has(focused.id) ||
-      this.engine.recordFor(focused) === undefined
-    ) {
-      return EMPTY_BOXES;
-    }
-    const box = this.engine.screenBox(focused);
-    const last = this.semanticsBoxes.get(focused.id);
-    if (last !== undefined && boxesEqual(last, box)) {
-      return EMPTY_BOXES;
-    }
-    this.semanticsBoxes.set(focused.id, box);
-    return [{ id: focused.id, box }];
+    return this.semanticsPlaces.sweep();
   }
 
   /**
-   * The mirrored nodes whose box differs from the one last sent, and
-   * which are on screen.
-   *
-   * This runs on every frame that laid out, and `frameNeedsLayout`
-   * counts a transform — so it runs on every scrolled frame, where
-   * every box beneath the scroll container has moved. Whatever it
-   * returns crosses to the shell and is written as four inline styles
-   * per element, on the main thread, before the next paint. That is
-   * the one per-frame cost this architecture puts back on the thread
-   * it exists to keep free, and it was proportional to the whole
-   * mounted tree.
-   *
-   * So it is bounded by the viewport instead. A node scrolled out of
-   * sight keeps the last box the mirror was told about; there is
-   * nothing on screen for it to be wrong about, and the sweep picks it
-   * up again on the frame it comes back, because the box it is
-   * compared against is still the stale one. The focused node is
-   * always included whether or not it is on screen: the focus ring is
-   * drawn from its rectangle, and focus moving to something off screen
-   * is answered by `scrollIntoView`, whose own frame reports it.
-   *
-   * Ids that have left the tree are dropped here rather than tracked,
-   * since a removal patch has already told the mirror about them.
-   *
-   * **Found by walking what is on screen, not by checking everything.**
-   * Bounding what was sent still computed every node's box to find out
-   * whether it was on screen: a 5,000-line document has three thousand
-   * fields, and the sweep cost 4 to 24 ms of every keystroke. The walk
-   * goes down from the root carrying the scroll and sticky offsets that
-   * `visibleBox` adds up per node, and passes over any subtree whose
-   * bounds (the hit tester's, see `subtreeBoundsFor`) are off screen.
-   * A node it passes over is one this skipped before anyway. Below a
-   * `transform` the walk asks `screenBox` instead, which carries the
-   * box through it.
+   * Something was laid out: what is out of sight in the scroll containers
+   * is walked again (`SemanticsPlaces.sweepFar`) once the layout has
+   * rested, or after a while if it does not.
    */
-  private collectSemanticsBoxes(): UiSemanticsBox[] {
-    const changed: UiSemanticsBox[] = [];
-    const focused = this.focusManager.focusedNode;
-    let focusedSeen = false;
-    const offer = (id: string, box: LayoutBox): void => {
-      const last = this.semanticsBoxes.get(id);
-      if (last !== undefined && boxesEqual(last, box)) {
-        return;
-      }
-      this.semanticsBoxes.set(id, box);
-      changed.push({ id, box });
-    };
-    const root = this.root;
-    if (root !== undefined) {
-      // Fills the bounds for every record, if anything moved since.
-      this.engine.subtreeBoundsFor(root);
-      const stack: [UiNode, number, number, boolean][] = [[root, 0, 0, false]];
-      while (stack.length > 0) {
-        const [node, dx, dy, inherited] = stack.pop()!;
-        const rec = this.engine.recordFor(node);
-        let childX = dx;
-        let childY = dy;
-        const own = node.properties.get('transform');
-        const transformed = inherited || (typeof own === 'object' && own !== null);
-        if (rec !== undefined && inherited) {
-          // Under a transform the offsets carried down are not the whole
-          // story: a panned, zoomed map draws a card far from its record,
-          // and the mirror put the card's element at the record. The
-          // engine projects such a node through every transform above
-          // it, at a walk up per node. A node's own transform is not one
-          // of them (see `screenBox`), so a spinner's turning does not
-          // move its element every step.
-          //
-          // Its subtree's bounds are projected the same way, and a
-          // subtree none of which is on screen is passed over whole, as
-          // it is outside a transform: a design tool's board of hundreds
-          // of frames under one camera walked every node of every frame
-          // on every step of a pan.
-          const reach = node === focused ? null : this.engine.screenBounds(node);
-          if (reach !== null && !this.onScreen(reach)) {
-            continue;
-          }
-          if (this.semantics.has(node.id)) {
-            const box = this.engine.screenBox(node);
-            if (node === focused) {
-              focusedSeen = true;
-              offer(node.id, box);
-            } else if (this.onScreen(box)) {
-              offer(node.id, box);
-            }
-          }
-        } else if (rec !== undefined) {
-          const x = dx + rec.stickyOffsetX;
-          const y = dy + rec.stickyOffsetY;
-          if (
-            !rec.boundsUnbounded &&
-            node !== focused &&
-            !this.onScreen({
-              x: rec.boundsMinX + x,
-              y: rec.boundsMinY + y,
-              width: rec.boundsMaxX - rec.boundsMinX,
-              height: rec.boundsMaxY - rec.boundsMinY
-            })
-          ) {
-            // Left where it was, deliberately: `semanticsBoxes` is what
-            // the mirror has been told, and leaving the two in step is
-            // what makes the box arrive on the frame this node returns.
-            continue;
-          }
-          if (this.semantics.has(node.id)) {
-            const box = { x: rec.x + x, y: rec.y + y, width: rec.width, height: rec.height };
-            if (node === focused) {
-              focusedSeen = true;
-              offer(node.id, box);
-            } else if (this.onScreen(box)) {
-              offer(node.id, box);
-            }
-          }
-          childX = x - (rec.scrollable ? rec.scrollX : 0);
-          childY = y - (rec.scrollable ? rec.scrollY : 0);
-        }
-        // A held subtree is out of view or too small to read, and stays
-        // where the mirror was last told it was until it is let go: a
-        // board's hundreds of frames are its node alone.
-        if (node.hold !== null && !(focused != null && focused.heldBy === node)) {
-          continue;
-        }
-        // Last child first, so the boxes come out in document order.
-        for (let child = node.lastChild; child !== null; child = child.previousSibling) {
-          stack.push([child, childX, childY, transformed]);
-        }
-      }
+  private owesFarSweep(): void {
+    if (!this.semanticsPlaces.scrolls) {
+      return;
     }
-    // The focused node always, on screen or not: the focus ring is drawn
-    // from its rectangle.
-    if (focused !== null && focused !== undefined && !focusedSeen && this.semantics.has(focused.id)) {
-      if (this.engine.recordFor(focused) !== undefined) {
-        // Through any transform above it, as the walk would have.
-        offer(focused.id, this.engine.screenBox(focused));
-      }
+    const at = now();
+    this.semanticsFarAskedAt ??= at;
+    this.semanticsFarAt = Math.min(at + SEMANTICS_FAR_REST_MS, this.semanticsFarAskedAt + SEMANTICS_FAR_MOST_MS);
+    if (!this.background.has(this.farJob)) {
+      this.background.post(this.farJob);
     }
-    if (this.semanticsBoxes.size > this.semantics.size) {
-      for (const id of this.semanticsBoxes.keys()) {
-        if (!this.semantics.has(id)) {
-          this.semanticsBoxes.delete(id);
-        }
-      }
-    }
-    return changed;
   }
+
+  private readonly farJob: BackgroundJob = {
+    run: deadline => {
+      const listener = this.semanticsListener;
+      if (listener === null || this.root === undefined) {
+        return false;
+      }
+      if (!this.semanticsPlaces.farUnderWay) {
+        if (now() < this.semanticsFarAt) {
+          return this.semanticsFarAt;
+        }
+        this.semanticsFarAskedAt = null;
+      }
+      const more = this.semanticsPlaces.sweepFar(
+        boxes => listener({ patches: EMPTY_PATCHES, boxes }),
+        () => now() < deadline
+      );
+      // Laid out again while it was being walked: once more, after that.
+      return more || (this.semanticsFarAskedAt === null ? false : this.semanticsFarAt);
+    }
+  };
 
   /**
    * Whether a box in viewport coordinates overlaps the canvas at all.
@@ -6166,11 +6123,20 @@ const SEMANTICS_SETTLE_MS = 120;
 /** The longest the mirrored boxes go unswept while something keeps moving: an endless animation still gets them. */
 const SEMANTICS_MOST_STALE_MS = 1000;
 
+/** How long a layout has to have rested before what is out of sight is walked, and the longest that waits for one that doesn't. */
+const SEMANTICS_FAR_REST_MS = 300;
+const SEMANTICS_FAR_MOST_MS = 3000;
+
+/** Dirt that puts nodes in other places than a scroll does. */
+const LAID_AFRESH = DirtyFlags.Layout | DirtyFlags.Children | DirtyFlags.SubtreeLayout;
+
 const EMPTY_PATCHES: readonly UiSemanticsPatch[] = [];
 const EMPTY_BOXES: readonly UiSemanticsBox[] = [];
+const EMPTY_SCROLLS: readonly UiSemanticsScroll[] = [];
 
-function boxesEqual(a: LayoutBox, b: LayoutBox): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+/** `scrolls` for an update, left out when there are none. */
+function scrollsOf(scrolls: readonly UiSemanticsScroll[]): { scrolls?: readonly UiSemanticsScroll[] } {
+  return scrolls.length === 0 ? {} : { scrolls };
 }
 
 /**

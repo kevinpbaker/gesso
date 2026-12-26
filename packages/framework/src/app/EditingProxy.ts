@@ -1,5 +1,7 @@
 import type { EditingState, UiReplacedRange, UiSemanticsRecord } from 'gesso-core';
 
+import { isMirrorScroll } from './mirrorScroll';
+
 /**
  * Where the proxy sends what it hears. `WorkerApp` posts each call to
  * the render worker; `GessoApp` calls the runtime's editing controller
@@ -736,8 +738,8 @@ export class EditingProxy {
       }
     };
 
-    const onReposition = (): void => {
-      if (this.state !== null) {
+    const onReposition = (event: Event): void => {
+      if (this.state !== null && !isMirrorScroll(event)) {
         this.position(this.state);
       }
     };

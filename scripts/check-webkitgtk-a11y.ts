@@ -17,6 +17,9 @@
  *     mirror element is where the button is drawn: the pair stays
  *     centred in the window, as the layout puts it.
  *   - AT-SPI, which Orca reads, reports the same rectangles as the page.
+ *   - Asked over AT-SPI to show something out of sight, the app scrolls to
+ *     it: a button far down a column, and one row after another of a lazy
+ *     list, each bringing rows that weren't there. Focus stays where it is.
  *
  * What it cannot say: anything about Electrobun's own window around the
  * web view (which widget has the keyboard, how it is resized), or what a
@@ -76,7 +79,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
     } else {
       console.log(
-        '\nWebKitGTK accessibility check ok: Tab, Space, Enter and Shift+Tab reach the buttons, and the mirror follows a resize.'
+        '\nWebKitGTK accessibility check ok: Tab, Space, Enter and Shift+Tab reach the buttons, the mirror follows a resize, and what a reader asks for scrolls into view.'
       );
     }
   } finally {
@@ -165,8 +168,49 @@ function judge(steps: Map<string, unknown>): string[] {
       }
     }
   }
+  failures.push(...judgeScrolling(steps));
   if (steps.get('atspi-before') === null) {
     console.warn('AT-SPI was not reachable, so only the page side of the mirror was checked.');
+  }
+  return failures;
+}
+
+interface Acted {
+  readonly farBefore: Box | null;
+  readonly far: Box | null;
+  /** The last row of the lazy list there was each time, before it was asked for. */
+  readonly reached: readonly number[];
+  readonly row: Box | null;
+}
+
+/** What came of asking for things out of sight, on the probe's second screen. */
+function judgeScrolling(steps: Map<string, unknown>): string[] {
+  const acted = steps.get('atspi-acted') as Acted | null | undefined;
+  if (acted === null || acted === undefined) {
+    return [];
+  }
+  const failures: string[] = [];
+  const page = steps.get('scroll-after') as { focused: string | null; boxes: readonly Box[] };
+  const within = (box: Box | null, holder: string): boolean => {
+    const around = page.boxes.find(one => one.name === holder)!;
+    return box !== null && box.y >= around.y - SLACK && box.y + box.height <= around.y + around.height + SLACK;
+  };
+  if (within(acted.farBefore, 'Lines')) {
+    failures.push('the button asked for was in sight already, so the check says nothing');
+  }
+  if (!within(acted.far, 'Lines')) {
+    failures.push(
+      `asked to show Line 35, AT-SPI has it at ${JSON.stringify(acted.far)}, out of the box that scrolls it`
+    );
+  }
+  if (acted.reached.length < 4 || acted.reached.some((row, index) => index > 0 && row <= acted.reached[index - 1]!)) {
+    failures.push(`showing the last row there was brought no more of the list: ${acted.reached.join(', ')}`);
+  }
+  if (!within(acted.row, 'Orders')) {
+    failures.push(`the list's last row asked for is at ${JSON.stringify(acted.row)}, out of the list`);
+  }
+  if (page.focused !== 'First') {
+    failures.push(`being asked to show things moved focus to ${page.focused}`);
   }
   return failures;
 }

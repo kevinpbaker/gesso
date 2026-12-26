@@ -36,6 +36,7 @@ import { redirectWith } from '../shellRedirect';
 import { portHandle, type WorkerHandle } from '../../worker/WorkerPorts';
 import { EditingProxy, readClipboard, writeClipboard, writeClipboardImage } from '../EditingProxy';
 import { SemanticsMirror } from '../SemanticsMirror';
+import { isMirrorScroll } from '../mirrorScroll';
 import type { IslandRegistration } from '../../islands/islandToken';
 import type { IslandHost } from '../../islands/IslandHost';
 import type { SurfaceHost } from '../../surfaces/SurfaceHost';
@@ -2256,7 +2257,10 @@ export class WorkerApp {
      * the scroll — and a scroll that nothing is pointing at costs
      * nothing at all.
      */
-    const onCanvasMayHaveMoved = (): void => {
+    const onCanvasMayHaveMoved = (event: Event): void => {
+      if (isMirrorScroll(event)) {
+        return;
+      }
       this.canvasOrigin = null;
     };
 

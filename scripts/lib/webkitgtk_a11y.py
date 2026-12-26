@@ -93,6 +93,79 @@ if not found:
 print(json.dumps(found))
 """
 
+# What a screen reader asks of an element, through AT-SPI, on the probe's
+# second screen: to be shown. In a process of its own for the reason above,
+# which leaves it free to wait. Not a slider's value: WebKitGTK 2.52 refuses
+# to set an ARIA slider's, and its web process ends itself as it does.
+ATSPI_ACTOR = r"""
+import json, time, gi
+gi.require_version('Atspi', '2.0')
+from gi.repository import Atspi
+desktop = Atspi.get_desktop(0)
+def walk(node, wanted):
+    try:
+        if wanted(node):
+            return node
+        for index in range(node.get_child_count()):
+            child = node.get_child_at_index(index)
+            found = walk(child, wanted) if child is not None else None
+            if found is not None:
+                return found
+    except Exception:
+        pass
+    return None
+def named(name):
+    # Asked again from the top each time: a row that scrolled away is another object when it comes back.
+    Atspi.Accessible.clear_cache(desktop)
+    for index in range(desktop.get_child_count()):
+        app = desktop.get_child_at_index(index)
+        found = walk(app, lambda node: node.get_name() == name) if app is not None else None
+        if found is not None:
+            return found
+    return None
+def box(name):
+    node = named(name)
+    if node is None:
+        return None
+    at = node.get_extents(Atspi.CoordType.WINDOW)
+    return {'name': name, 'x': at.x, 'y': at.y, 'width': at.width, 'height': at.height}
+said = {}
+def show(name):
+    node = named(name)
+    if node is None:
+        return False
+    node.scroll_to(Atspi.ScrollType.ANYWHERE)
+    time.sleep(0.6)
+    return True
+said['farBefore'] = box('Line 35')
+said['farAsked'] = show('Line 35')
+said['far'] = box('Line 35')
+# A lazy list: only what is near is there, and each row shown brings more.
+def rows():
+    found = []
+    def note(node):
+        name = node.get_name() or ''
+        if name.startswith('Order '):
+            found.append(int(name.split(' ')[1]))
+        return False
+    Atspi.Accessible.clear_cache(desktop)
+    for index in range(desktop.get_child_count()):
+        app = desktop.get_child_at_index(index)
+        if app is not None:
+            walk(app, note)
+    return found
+reached = []
+for _ in range(4):
+    there = rows()
+    if not there:
+        break
+    reached.append(max(there))
+    show('Order ' + str(max(there)))
+said['reached'] = reached
+said['row'] = box('Order ' + str(reached[-1])) if reached else None
+print(json.dumps(said))
+"""
+
 
 def finish(line):
     print(line, flush=True)
@@ -130,12 +203,12 @@ def key(name, state=0):
         view.event(event)
 
 
-def read_atspi(then):
-    """AT-SPI's buttons, handed to `then`, or None. Not waited on: the
-    reader's questions are answered by this process's main loop."""
+def ask_atspi(script, seconds, then):
+    """What an AT-SPI client printed, handed to `then`, or None. Not waited
+    on: the client's questions are answered by this process's main loop."""
     try:
         reader = subprocess.Popen(
-            [sys.executable, "-c", ATSPI_READER], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            [sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
         )
     except Exception:  # noqa: BLE001
         then(None)
@@ -144,7 +217,7 @@ def read_atspi(then):
 
     def poll():
         if reader.poll() is None:
-            if GLib.get_monotonic_time() - started > 10_000_000:
+            if GLib.get_monotonic_time() - started > seconds * 1_000_000:
                 reader.kill()
                 then(None)
                 return False
@@ -211,7 +284,7 @@ def run():
                 print("STEP atspi-" + name + " " + json.dumps(found), flush=True)
                 next()
 
-            read_atspi(got)
+            ask_atspi(ATSPI_READER, 10, got)
 
         return go
 
@@ -222,6 +295,44 @@ def run():
     steps.append(drag(1000, 700))
     steps.append(lambda next: report("wider", next))
     steps.append(atspi("wider"))
+
+    # The second screen: something that scrolls, and a lazy list.
+    def screen(name, next):
+        def loaded(tries=0):
+            if tries > 100:
+                finish("ERROR the " + name + " screen never drew")
+                return
+
+            def answered(ready):
+                if ready:
+                    later(1000, next)
+                else:
+                    later(100, lambda: loaded(tries + 1))
+
+            evaluate("typeof a11yProbe !== 'undefined' && a11yProbe.shows('Orders')", answered)
+
+        view.load_uri(URL + "?screen=" + name)
+        later(1000, loaded)
+
+    def act(next):
+        def got(found):
+            print("STEP atspi-acted " + json.dumps(found), flush=True)
+            next()
+
+        ask_atspi(ATSPI_ACTOR, 40, got)
+
+    def state(name, next):
+        def read(value):
+            print("STEP " + name + " " + value, flush=True)
+            next()
+
+        evaluate("a11yProbe.scrolled()", read)
+
+    steps.append(lambda next: screen("scroll", next))
+    steps.append(lambda next: (key("Tab"), later(300, next)))
+    steps.append(lambda next: state("scroll-before", next))
+    steps.append(act)
+    steps.append(lambda next: state("scroll-after", next))
 
     def go(index=0):
         if index >= len(steps):
@@ -251,5 +362,5 @@ def wait_ready(tries=[0]):  # noqa: B006
 
 view.load_uri(URL)
 later(1000, wait_ready)
-GLib.timeout_add(90000, lambda: finish("ERROR timed out"))
+GLib.timeout_add(150000, lambda: finish("ERROR timed out"))
 Gtk.main()

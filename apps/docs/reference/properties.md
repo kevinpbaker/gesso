@@ -121,12 +121,12 @@ Clipping, scroll containers, and what a wheel does when it reaches the end.
 
 | Property | Default | Inherited | Invalidates | What it does |
 | -------- | ------- | --------- | ----------- | ------------ |
-| `overflow` | `unset` | no | Paint, Layout | `visible`, `hidden`, or `scroll` and `auto`, which make the box a scroll container. |
+| `overflow` | `unset` | no | Paint, Layout, Semantics | `visible`, `hidden`, or `scroll` and `auto`, which make the box a scroll container. |
 | `scrollbars` | `unset` | no | Paint, Layout | `auto` (what `unset` means) shows a scroll container's overlay scrollbars while it scrolls; `none` never shows them, for a container scrolled by something else. |
 | `scrollX` | `unset` | no | Transform | Current horizontal scroll offset. Readable and writable. |
 | `scrollBehavior` | `unset` | no | None | Whether a wheel moves this container at once or animates it. Read by input, not by layout. |
 | `scrollY` | `unset` | no | Transform | Current vertical scroll offset. Readable and writable. |
-| `scrollWith` | `unset` | no | Layout, Transform | Another node whose scroll offset this container takes, in the same frame. A gutter beside a field. |
+| `scrollWith` | `unset` | no | Layout, Transform, Semantics | Another node whose scroll offset this container takes, in the same frame. A gutter beside a field. |
 | `scrollWithAxis` | `unset` | no | Transform | Which axes `scrollWith` follows: `both` (what `unset` means), `x` or `y`. |
 | `overscrollBehavior` | `unset` | no | None | What happens to a wheel delta this node cannot use: chain it to an ancestor, or keep it. |
 | `scrollSnapType` | `unset` | no | None | Makes a scroll container glide to the nearest snap point when a scroll ends: always (`'mandatory'`) or only when one is near (`'proximity'`). |

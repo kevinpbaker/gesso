@@ -1,6 +1,8 @@
 import { isContextMenuKey, type UiSemanticsAction, type UiSemanticsRecord, type UiSemanticsUpdate } from 'gesso-core';
 import type { IslandMirrorLink, IslandMirrorTarget } from '../islands/IslandHost';
 import { answerCopy } from './EditingProxy';
+import type { MirrorScroller } from './MirrorScroller';
+import { isMirrorScroll } from './mirrorScroll';
 
 /**
  * How long after the Menu key or Shift+F10 a browser's `contextmenu` on
@@ -20,7 +22,7 @@ const MENU_KEY_ECHO_MS = 1000;
  * function call or a thread away.
  */
 export interface SemanticsMirrorSink {
-  /** An assistive technology pressed, focused or set the value of a node. */
+  /** An assistive technology pressed, focused, adjusted or scrolled a node. */
   action(action: UiSemanticsAction): void;
   /**
    * Key events reach a mirrored element, not the canvas, whenever the
@@ -112,41 +114,43 @@ const CHECKABLE_ROLES: ReadonlySet<string> = new Set([
   'menuitemradio'
 ]);
 
+/**
+ * The fields of a record that are written as they are, each with its
+ * attribute: the field's own name, but for the two about columns.
+ */
+const FIELD_ATTRIBUTES: readonly (readonly [field: keyof UiSemanticsRecord, attribute: string])[] = [
+  ...(
+    [
+      'description',
+      'live',
+      'valueNow',
+      'valueMin',
+      'valueMax',
+      'valueText',
+      'posInSet',
+      'setSize',
+      'level',
+      'rowIndex',
+      'rowCount',
+      'orientation',
+      'autocomplete'
+    ] as const
+  ).map(field => [field, `aria-${field.toLowerCase()}`] as const),
+  ['columnIndex', 'aria-colindex'],
+  ['columnCount', 'aria-colcount']
+];
+
 /** Every attribute a record can write, so clearing one is a fixed list. */
 const RECORD_ATTRIBUTES: readonly string[] = [
   'role',
   'aria-label',
-  'aria-description',
-  'aria-live',
   'aria-disabled',
-  'aria-valuenow',
-  'aria-valuemin',
-  'aria-valuemax',
-  'aria-valuetext',
-  'aria-posinset',
-  'aria-setsize',
-  'aria-level',
-  'aria-rowindex',
-  'aria-colindex',
-  'aria-rowcount',
-  'aria-colcount',
-  'aria-checked',
-  'aria-expanded',
-  'aria-selected',
-  'aria-pressed',
-  'aria-busy',
-  'aria-invalid',
-  'aria-required',
-  'aria-readonly',
-  'aria-modal',
-  'aria-multiselectable',
-  'aria-current',
   'aria-activedescendant',
   'aria-controls',
-  'aria-autocomplete',
-  'aria-orientation',
   'aria-owns',
-  'lang'
+  'lang',
+  ...FIELD_ATTRIBUTES.map(([, attribute]) => attribute),
+  ...Object.values(STATE_ATTRIBUTES).map(([attribute]) => attribute)
 ];
 
 let mirrors = 0;
@@ -174,11 +178,19 @@ const LIVE_ROLES: ReadonlySet<string> = new Set(['status', 'alert']);
  */
 const VALUE_IN_CONTENT: ReadonlySet<string> = new Set(['textbox', 'searchbox']);
 
+type MirrorReader = typeof import('./MirrorScroller');
+
 interface MirrorEntry {
   readonly element: HTMLElement;
   record: UiSemanticsRecord;
-  /** The node's box in canvas coordinates, once one has been sent. */
+  /**
+   * Where the node is in canvas coordinates, with every scrolled element
+   * above this one at its start; once a box has been sent. A scroll does
+   * not change it (`UiSemanticsBox.scrolled`).
+   */
   box?: MirrorBox;
+  /** Keeps the element of a scroll container at the app's place. */
+  scroller?: MirrorScroller;
   /**
    * What `position` last wrote into this element's style, so a frame
    * that recomputes the same four numbers can leave the style alone.
@@ -242,6 +254,8 @@ export class SemanticsMirror implements IslandMirrorLink {
   /** The DOM islands' host: which records are islands, and their elements. */
   private islands: IslandMirrorTarget | null = null;
   private readonly doc: Document;
+  /** What scrolls elements and answers a reader's steps, once it has loaded; see `withReader`. */
+  private reader: MirrorReader | null = null;
   private readonly entries = new Map<string, MirrorEntry>();
   /** Element back to record id, for the events an assistive technology sends. */
   private readonly ids = new WeakMap<HTMLElement, string>();
@@ -361,13 +375,21 @@ export class SemanticsMirror implements IslandMirrorLink {
     // parent came first — a wrong offset that the child's own turn
     // happened to correct a moment later.
     const moved = new Set<MirrorEntry>();
-    for (const { id, box } of update.boxes) {
+    for (const { id, box, scrolled } of update.boxes) {
       const entry = this.entries.get(id);
       if (entry === undefined) {
         continue;
       }
-      entry.box = box;
+      entry.box = scrolled === undefined ? box : { ...box, x: box.x + scrolled.x, y: box.y + scrolled.y };
       moved.add(entry);
+    }
+    const { scrolls } = update;
+    if (scrolls !== undefined) {
+      if (this.reader === null) {
+        this.withReader(() => this.apply({ patches: [], boxes: [], scrolls }));
+      } else {
+        this.reader.takeScrolls(scrolls, this.entries, moved, action => this.sink.action(action));
+      }
     }
     for (const entry of moved) {
       this.position(entry);
@@ -396,6 +418,11 @@ export class SemanticsMirror implements IslandMirrorLink {
         }
       }
     }
+    // After every style: putting an element somewhere makes the browser
+    // lay the mirror out, and once is enough.
+    for (const { id } of scrolls ?? []) {
+      this.entries.get(id)?.scroller?.write();
+    }
     if (update.focused !== undefined) {
       this.applyFocus(update.focused);
     }
@@ -411,6 +438,21 @@ export class SemanticsMirror implements IslandMirrorLink {
     }
   }
 
+  /** Runs with what an assistive technology's scrolls and steps need, loading it the first time. */
+  private withReader(run: (reader: MirrorReader) => void): void {
+    if (this.reader !== null) {
+      run(this.reader);
+      return;
+    }
+    void import('./MirrorScroller').then(
+      reader => {
+        this.reader = reader;
+        run(reader);
+      },
+      (error: unknown) => console.warn('[gesso] Scrolling for a screen reader could not load:', error)
+    );
+  }
+
   /** Whether a DOM node is one of the mirror's, which hold focus for the app's nodes. */
   owns(node: Node): boolean {
     return this.container.contains(node);
@@ -423,6 +465,9 @@ export class SemanticsMirror implements IslandMirrorLink {
     this.stopTracking = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    for (const entry of this.entries.values()) {
+      entry.scroller?.dispose();
+    }
     this.entries.clear();
     this.container.remove();
   }
@@ -496,7 +541,8 @@ export class SemanticsMirror implements IslandMirrorLink {
       // reached past its box was left scrolled, and every element in
       // it was described 49 pixels above where it is drawn and hit, so
       // activating one by its position activated its neighbour. A
-      // `clip` box cannot be scrolled at all.
+      // `clip` box cannot be scrolled at all. The elements of the app's
+      // own scroll containers can, and the app follows: `MirrorScroller`.
       overflow: 'clip',
       // The container is `pointer-events: none`, but an element that
       // opted back in would take presses from the canvas.
@@ -554,11 +600,11 @@ export class SemanticsMirror implements IslandMirrorLink {
       // an empty box.
       setText(element, label ?? '');
     }
-    if (record.description !== undefined) {
-      element.setAttribute('aria-description', record.description);
-    }
-    if (record.live !== undefined) {
-      element.setAttribute('aria-live', record.live);
+    for (const [field, attribute] of FIELD_ATTRIBUTES) {
+      const value = record[field];
+      if (value !== undefined) {
+        element.setAttribute(attribute, String(value));
+      }
     }
     if (record.disabled === true) {
       element.setAttribute('aria-disabled', 'true');
@@ -573,31 +619,12 @@ export class SemanticsMirror implements IslandMirrorLink {
     if (record.role !== undefined && CHECKABLE_ROLES.has(record.role) && !saysChecked) {
       element.setAttribute('aria-checked', 'false');
     }
-    setNumber(element, 'aria-valuenow', record.valueNow);
-    setNumber(element, 'aria-valuemin', record.valueMin);
-    setNumber(element, 'aria-valuemax', record.valueMax);
-    setNumber(element, 'aria-posinset', record.posInSet);
-    setNumber(element, 'aria-setsize', record.setSize);
-    setNumber(element, 'aria-level', record.level);
-    setNumber(element, 'aria-rowindex', record.rowIndex);
-    setNumber(element, 'aria-colindex', record.columnIndex);
-    setNumber(element, 'aria-rowcount', record.rowCount);
-    setNumber(element, 'aria-colcount', record.columnCount);
-    if (record.valueText !== undefined) {
-      element.setAttribute('aria-valuetext', record.valueText);
-    }
     if (record.activeDescendant !== undefined) {
       element.setAttribute('aria-activedescendant', this.idPrefix + record.activeDescendant);
     }
     // A relation, like the active descendant: the id of another record's element.
     if (record.controls !== undefined) {
       element.setAttribute('aria-controls', this.idPrefix + record.controls);
-    }
-    if (record.orientation !== undefined) {
-      element.setAttribute('aria-orientation', record.orientation);
-    }
-    if (record.autocomplete !== undefined) {
-      element.setAttribute('aria-autocomplete', record.autocomplete);
     }
     // A screen reader reads what is under a `lang` in that language's
     // voice; without it Japanese is spelled out by an English one.
@@ -615,7 +642,8 @@ export class SemanticsMirror implements IslandMirrorLink {
    * means "not yet", and appending is right.
    */
   private place(element: HTMLElement, record: UiSemanticsRecord): void {
-    const parent = record.parent === null ? this.container : this.entries.get(record.parent)?.element;
+    const above = record.parent === null ? undefined : this.entries.get(record.parent);
+    const parent = record.parent === null ? this.container : above?.element;
     if (parent === undefined) {
       return;
     }
@@ -623,7 +651,8 @@ export class SemanticsMirror implements IslandMirrorLink {
     if (at === element) {
       return;
     }
-    parent.insertBefore(element, at ?? null);
+    // Last, but before what marks how far a scroll container's content goes.
+    parent.insertBefore(element, at ?? above?.scroller?.end ?? null);
   }
 
   /**
@@ -668,9 +697,10 @@ export class SemanticsMirror implements IslandMirrorLink {
     if (box === undefined) {
       return;
     }
-    const parent = entry.record.parent === null ? undefined : this.entries.get(entry.record.parent)?.box;
-    const left = Math.round(box.x - (parent?.x ?? 0));
-    const top = Math.round(box.y - (parent?.y ?? 0));
+    const above = entry.record.parent === null ? undefined : this.entries.get(entry.record.parent);
+    const parent = above?.box;
+    const left = Math.round(box.x - (parent?.x ?? 0) - (above?.scroller?.shiftX ?? 0));
+    const top = Math.round(box.y - (parent?.y ?? 0) - (above?.scroller?.shiftY ?? 0));
     const width = Math.round(box.width);
     const height = Math.round(box.height);
     const written = entry.written;
@@ -707,6 +737,7 @@ export class SemanticsMirror implements IslandMirrorLink {
       return;
     }
     this.entries.delete(id);
+    entry.scroller?.dispose();
     entry.element.remove();
     if (this.focusedId === id) {
       this.focusedId = null;
@@ -790,11 +821,36 @@ export class SemanticsMirror implements IslandMirrorLink {
         this.menuKeyAt = event.timeStamp;
       }
     };
+    // A key pressed goes to what has focus. One that arrives anywhere else
+    // was made by the browser, for an assistive technology acting on that
+    // element: Chrome and Safari turn "increment" on a slider into an
+    // arrow. Passed on as a key it went to whatever the app had focused.
+    const aimed = (event: KeyboardEvent): string | null =>
+      event.target === this.doc.activeElement ? null : this.idOf(event.target);
     const onKeyDown = (event: KeyboardEvent): void => {
+      const at = aimed(event);
+      if (at !== null) {
+        // Not on to the window either, where a shell that listens there
+        // would take it for a key pressed.
+        event.preventDefault();
+        event.stopPropagation();
+        const { key } = event;
+        this.withReader(reader => {
+          const entry = this.entries.get(at);
+          if (entry !== undefined) {
+            this.sink.action(reader.keyAction(entry, key));
+          }
+        });
+        return;
+      }
       noteMenuKey(event);
       this.sink.keyDown?.(event);
     };
     const onKeyUp = (event: KeyboardEvent): void => {
+      if (aimed(event) !== null) {
+        event.stopPropagation();
+        return;
+      }
       // The Menu key's menu comes on its release on Windows.
       noteMenuKey(event);
       this.sink.keyUp?.(event);
@@ -892,7 +948,10 @@ export class SemanticsMirror implements IslandMirrorLink {
    * exists to avoid.
    */
   private trackCanvas(): void {
-    const sync = (): void => {
+    const sync = (event?: Event): void => {
+      if (event !== undefined && isMirrorScroll(event)) {
+        return;
+      }
       const rect = this.canvas.getBoundingClientRect();
       this.container.style.left = `${rect.left}px`;
       this.container.style.top = `${rect.top}px`;
@@ -911,15 +970,9 @@ export class SemanticsMirror implements IslandMirrorLink {
       view.removeEventListener('scroll', sync, true);
     };
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(sync);
+      this.resizeObserver = new ResizeObserver(() => sync());
       this.resizeObserver.observe(this.canvas);
     }
-  }
-}
-
-function setNumber(element: HTMLElement, attribute: string, value: number | undefined): void {
-  if (value !== undefined) {
-    element.setAttribute(attribute, String(value));
   }
 }
 
