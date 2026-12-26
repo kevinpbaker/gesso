@@ -4,7 +4,7 @@ import { BehaviorSubject } from 'rxjs';
 import { FocusService, type ComponentContext, type Inputs } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import type { UiChild, UiNode } from 'gesso-core';
+import { lightTheme, normalizeColor, type UiChild, type UiNode } from 'gesso-core';
 
 import { TextInput } from '../TextInput';
 import { DockLayout, type DockPanel } from './DockLayout';
@@ -180,6 +180,17 @@ describe('DockLayout', () => {
       expect(built.log).toBe(1);
     });
 
+    it('tints the room it would take, over all else', () => {
+      mount();
+      ui.clearDraws();
+      carry('Notes', 760, 300);
+      const last = ui.draws.map(call => call.name).lastIndexOf('set:fillStyle');
+      const tint = ui.draws.slice(last);
+      expect(normalizeColor(tint[0]!.args[0])).toEqual(lightTheme.colors.primary);
+      expect(tint.filter(call => call.name === 'arcTo')[0]!.args.slice(0, 4)).toEqual([800, 0, 800, 450]);
+      expect(tint.some(call => call.name === 'fill')).toBe(true);
+    });
+
     it('is put back by Escape', () => {
       const { changes } = mount();
       carry('Notes', 760, 250);
@@ -208,6 +219,18 @@ describe('DockLayout', () => {
       expect(ui.getLayout(body('Orders')).width).toBeCloseTo(400, 0);
       expect(built).toEqual({ orders: 1, chart: 1, log: 1 });
       expect(tab('Notes')).toBe(shown);
+    });
+
+    it('that turn are drawn and moved the new way', () => {
+      const { layout } = mount(dockRow(['orders', 'chart']));
+      expect(ui.getLayout(divider('Resize Orders')).height).toBe(600);
+      layout.next(dockColumn(['orders', 'chart']));
+      ui.frame();
+      const turned = divider('Resize Orders');
+      expect(ui.getLayout(turned).width).toBe(800);
+      expect(ui.getLayout(turned.firstChild!)).toMatchObject({ width: 800, height: 1 });
+      key(turned, 'ArrowDown');
+      expect(ui.getLayout(body('Orders')).height).toBeCloseTo(310, 1);
     });
 
     it('move with the arrows, ten pixels or fifty, and stop at the least', () => {

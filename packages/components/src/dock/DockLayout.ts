@@ -623,7 +623,7 @@ export function DockLayout(inputs: Inputs<DockLayoutProps>, ctx: ComponentContex
                 height: share(lastLanding, each => each.height),
                 zIndex: 3,
                 hitTestable: false,
-                backgroundColor: 'accent',
+                backgroundColor: 'primary',
                 opacity: 0.2,
                 borderRadius: 6
               })

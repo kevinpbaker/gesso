@@ -326,7 +326,9 @@ export interface DockPlan {
   readonly order: readonly ({ readonly group: string } | { readonly seam: string })[];
 }
 
-export const seamKey = (seam: Pick<DockSeam, 'path' | 'index'>): string => `${seam.path}:${seam.index}`;
+/** Names a divider. One that turns is another: what draws and moves it goes by which way it lies. */
+export const seamKey = (seam: Pick<DockSeam, 'path' | 'index' | 'direction'>): string =>
+  `${seam.path}:${seam.index} ${seam.direction}`;
 
 export function planDock(tree: DockPart | null): DockPlan {
   const groups: { group: DockGroup; box: DockBox }[] = [];

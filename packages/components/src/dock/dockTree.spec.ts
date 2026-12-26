@@ -147,7 +147,13 @@ describe('measuring out', () => {
       { x: 0.25, y: 0, width: 0.75, height: 0.25 },
       { x: 0.25, y: 0.25, width: 0.75, height: 0.75 }
     ]);
-    expect(plan.order).toEqual([{ group: 'g1' }, { seam: ':0' }, { group: 'g2' }, { seam: '/1:0' }, { group: 'g3' }]);
+    expect(plan.order).toEqual([
+      { group: 'g1' },
+      { seam: ':0 row' },
+      { group: 'g2' },
+      { seam: '/1:0 column' },
+      { group: 'g3' }
+    ]);
   });
 
   it('moves one seam and leaves the rest', () => {
