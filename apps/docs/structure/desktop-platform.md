@@ -225,6 +225,7 @@ Read `outcome` rather than testing for a file. `cancelled` is the person decidin
 ## Limits
 
 - **A window opened at a route has not been opened natively.** The frame, the default `openWindow({ route })` and the fragment are specced; that `views://` keeps the fragment in a real webview is reasoned, not run.
+- **`print` is the webview's own**, not Electrobun's, and macOS has none; see [Printing and PDF files](/rendering/printing#printing-on-a-desktop).
 - **Of the native services, only `saveFile` has run in a webview.** `pnpm check:desktop` saves a file through the real dialog on macOS, Windows and Linux (through the portal; `zenity` was tried by hand and `kdialog` was not). The rest are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
 - **The tray and global shortcuts have run in CI and nobody has used them.** `pnpm check:desktop` presses a shortcut and chooses from the tray's menu from outside the application on macOS, Windows and Linux. On Linux a script stands in for the panel, so no real one has shown the icon, and there the shortcut was pressed on X11.
 - **On Windows only the scaffold has run, on a CI runner**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.

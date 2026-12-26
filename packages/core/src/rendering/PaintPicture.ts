@@ -522,23 +522,7 @@ export class PaintPictureCache {
     deviceScale: number
   ): void {
     this.stats.direct++;
-    ctx.save();
-    // On whole device pixels, as its bitmap is drawn (`place`).
-    const m = ctx.getTransform?.();
-    const at =
-      m === undefined || !snapsUnder(m.a, m.b, m.c, m.d, deviceScale)
-        ? rec
-        : snapBox(rec, m.a, m.e, m.f, { x: 0, y: 0, width: 0, height: 0 });
-    ctx.translate(at.x, at.y);
-    ctx.beginPath();
-    ctx.rect(0, 0, at.width, at.height);
-    ctx.clip();
-    freshStroke(ctx);
-    // A masked layer is cut to the box on the frame, as the bitmap would be.
-    const layers =
-      m === undefined ? undefined : { create: this.createCanvas, bounds: deviceBox(m, rec.width, rec.height) };
-    replayPaint(recording, new PaintTarget(ctx, resolverFor(node), layers));
-    ctx.restore();
+    replayInBox(node, recording, rec, ctx, deviceScale, this.createCanvas);
   }
 
   /** A slot's bitmap, made now if it has not been. */
@@ -634,24 +618,7 @@ export class PaintPictureCache {
     box: PaintBox
   ): PaintRecording {
     this.stats.recorded++;
-    const recorder = new PaintRecorder();
-    // `clipPath` and `blur` are properties of the node rather than
-    // calls a painter makes, so they wrap everything the node draws:
-    // the rounded mask and the frosted panel a design asks for first,
-    // without the painter restating them.
-    if (clipPath !== undefined) {
-      recorder.beginPath();
-      recorder.path(clipPath);
-      recorder.clip();
-    }
-    if (blur !== undefined && blur > 0) {
-      recorder.blur(blur);
-    }
-    if (path !== undefined) {
-      drawPath(recorder, path, box);
-    }
-    paint?.draw(recorder, box);
-    return recorder.finish();
+    return recordPainter(paint, path, clipPath, blur, box);
   }
 
   private rasterize(node: UiNode, recording: PaintRecording, box: PaintBox): UiImage | null {
@@ -685,6 +652,103 @@ export class PaintPictureCache {
     );
     return canvas.take();
   }
+}
+
+/** What a node's `paint` and `path` draw in a box of this size, as calls. */
+function recordPainter(
+  paint: UiPaint | undefined,
+  path: UiPath | undefined,
+  clipPath: string | undefined,
+  blur: number | undefined,
+  box: PaintBox
+): PaintRecording {
+  const recorder = new PaintRecorder();
+  // `clipPath` and `blur` are properties of the node rather than
+  // calls a painter makes, so they wrap everything the node draws:
+  // the rounded mask and the frosted panel a design asks for first,
+  // without the painter restating them.
+  if (clipPath !== undefined) {
+    recorder.beginPath();
+    recorder.path(clipPath);
+    recorder.clip();
+  }
+  if (blur !== undefined && blur > 0) {
+    recorder.blur(blur);
+  }
+  if (path !== undefined) {
+    drawPath(recorder, path, box);
+  }
+  paint?.draw(recorder, box);
+  return recorder.finish();
+}
+
+/**
+ * Draws a node's picture on a context as the calls its painter makes, and
+ * keeps nothing: for a drawing made to be written to a file, where a
+ * bitmap would lose the shapes (`export/recordScene.ts`). It reads the
+ * node as `PaintPictureCache` does and leaves that cache alone, which
+ * the screen is drawing from.
+ */
+export function drawPictureOnce(
+  node: UiNode,
+  rec: LayoutRecord,
+  deviceScale: number,
+  ctx: PaintContext2D,
+  createCanvas: PaintCanvasFactory
+): void {
+  const m = ctx.getTransform?.();
+  const key = keyFor(node, rec, m === undefined ? deviceScale : pictureScale(m, deviceScale));
+  if (key === null) {
+    return;
+  }
+  const recording = recordPainter(key.paint, key.path, key.clipPath, key.blur, key.box);
+  // On the screen the picture is a bitmap laid down as one: what is in it fades together, and blends with the rest of
+  // it and not with what is under the node. Drawn part by part it would do neither, so then it gets a canvas too.
+  const canvas =
+    ctx.globalAlpha !== 1 || recording.ops.some(op => op.op === 'blend')
+      ? createCanvas(Math.ceil(rec.width * deviceScale), Math.ceil(rec.height * deviceScale))
+      : null;
+  const own = canvas?.context() ?? null;
+  if (canvas === null || own === null) {
+    replayInBox(node, recording, rec, ctx, deviceScale, createCanvas);
+    return;
+  }
+  own.scale(deviceScale, deviceScale);
+  replayInBox(node, recording, { x: 0, y: 0, width: rec.width, height: rec.height }, own, deviceScale, createCanvas);
+  const picture = canvas.take();
+  const at =
+    m === undefined || !snapsUnder(m.a, m.b, m.c, m.d, deviceScale)
+      ? rec
+      : snapBox(rec, m.a, m.e, m.f, { x: 0, y: 0, width: 0, height: 0 });
+  ctx.drawImage(picture, at.x, at.y, picture.width / deviceScale, picture.height / deviceScale);
+}
+
+/** A recording drawn straight onto a context, clipped to the box its bitmap would fill. */
+function replayInBox(
+  node: UiNode,
+  recording: PaintRecording,
+  rec: Pick<LayoutRecord, 'x' | 'y' | 'width' | 'height'>,
+  ctx: PaintContext2D,
+  deviceScale: number,
+  createCanvas: PaintCanvasFactory
+): void {
+  ctx.save();
+  // On whole device pixels, as its bitmap is drawn (`place`).
+  const m = ctx.getTransform?.();
+  const at =
+    m === undefined || !snapsUnder(m.a, m.b, m.c, m.d, deviceScale)
+      ? rec
+      : snapBox(rec, m.a, m.e, m.f, { x: 0, y: 0, width: 0, height: 0 });
+  ctx.translate(at.x, at.y);
+  ctx.beginPath();
+  ctx.rect(0, 0, at.width, at.height);
+  ctx.clip();
+  freshStroke(ctx);
+  // A masked layer is cut to the box on the frame, as the bitmap would be: the box where it is now, at the origin.
+  const placed = ctx.getTransform?.();
+  const layers = placed && { create: createCanvas, bounds: deviceBox(placed, rec.width, rec.height) };
+  replayPaint(recording, new PaintTarget(ctx, resolverFor(node), layers));
+  ctx.restore();
 }
 
 /**

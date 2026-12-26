@@ -80,11 +80,12 @@ export interface RemoteChannelHostOptions {
    */
   onRoute?: (url: string) => void;
   /**
-   * The page answered `ping`, or said unasked that it was hidden or
-   * shown. A hidden page may be stopped until it is shown, so silence
-   * from one means nothing.
+   * The page answered `ping`, or said unasked that it was hidden, shown,
+   * printing or done with it. A hidden page may be stopped until it is
+   * shown, and a print dialog may stop one until it is closed, so silence
+   * from either means nothing.
    */
-  onAlive?: (page: { hidden: boolean }) => void;
+  onAlive?: (page: { hidden: boolean; printing: boolean }) => void;
   /**
    * The page has loaded again, over the same transport: a webview that
    * was reloaded, or whose process died and was started again. Called
@@ -227,7 +228,8 @@ export function serveRemoteChannels(
             options.onRoute?.(url);
           }
         } else if (frame.name === 'pong') {
-          options.onAlive?.({ hidden: (JSON.parse(frame.body) as { hidden?: unknown }).hidden === true });
+          const { hidden, printing } = JSON.parse(frame.body) as { hidden?: unknown; printing?: unknown };
+          options.onAlive?.({ hidden: hidden === true, printing: printing === true });
         }
         return;
       }

@@ -8,11 +8,13 @@
  * frame it drew, and every press on it goes nowhere.
  *
  * So the page is asked, over the transport it already has, and a page
- * that has not answered for `limitMs` is lost. Three things that are not
+ * that has not answered for `limitMs` is lost. Four things that are not
  * a dead page look like one, and are not counted:
  *
  *   - **A hidden page.** WebKit stops one after a few minutes. It says so
  *     as it is hidden, and is not expected to answer until it is shown.
+ *   - **A page showing a print dialog**, which may hold its thread until
+ *     the person is done with it. It says so before and after.
  *   - **This process busy, or the computer asleep.** The answers are
  *     waiting, unread. Only a check that came when it was due counts.
  *   - **A page that has never answered**, which was built before there
@@ -22,8 +24,8 @@
  * that window either, and nothing here can tell it from a dead one.
  */
 export interface PageWatch {
-  /** The page answered, or said that it was hidden or shown. */
-  alive(hidden: boolean): void;
+  /** The page answered, or said that it was hidden, shown, printing or done with it. */
+  alive(page: { hidden: boolean; printing: boolean }): void;
   /** The window came to the front, so a page that was hidden no longer is. */
   shown(): void;
   /**
@@ -59,14 +61,15 @@ export function watchPage({ ask, lost, limitMs }: PageWatchOptions): PageWatch {
     }
     ask();
   }, everyMs);
-  let known = false;
+  /** It has answered, and is not printing: a window that comes to the front has a page that can answer. */
+  let ready = false;
   return {
-    alive(hidden) {
-      known = true;
-      left = hidden ? null : ASKS;
+    alive({ hidden, printing }) {
+      ready = !printing;
+      left = hidden || printing ? null : ASKS;
     },
     shown() {
-      if (known && left === null) {
+      if (ready && left === null) {
         left = ASKS;
       }
     },

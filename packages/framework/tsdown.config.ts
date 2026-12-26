@@ -14,6 +14,7 @@ export default defineConfig({
     'src/agent/index.ts',
     'src/remote/index.ts',
     'src/embed/index.ts',
+    'src/export/index.ts',
     'src/jsx/jsx-runtime.ts',
     'src/jsx/jsx-dev-runtime.ts'
   ],

@@ -302,6 +302,22 @@ const FACE_WAIT_MS = 100;
  */
 const createdFaces = new Map<string, FontFaceLike>();
 
+/** A face added to this thread's fonts from a URL. */
+export interface ThreadFontFace {
+  /** The name it is in the font set under. */
+  readonly family: string;
+  readonly source: string;
+  readonly descriptors: FontFaceDescriptors;
+}
+
+/** Every face this thread draws with that came from a URL: what a file drawn in them can carry (`exportSvg`). */
+export function threadFontFaces(): ThreadFontFace[] {
+  return [...createdFaces.keys()].map(key => {
+    const [family, source, descriptors] = key.split('\0') as [string, string, string];
+    return { family, source, descriptors: JSON.parse(descriptors) as FontFaceDescriptors };
+  });
+}
+
 /** The feature a tabular twin turns on: CSS `font-variant-numeric: tabular-nums`. */
 const TABULAR_FEATURES = '"tnum"';
 

@@ -278,7 +278,7 @@ describe('a page that is loaded again over the same transport', () => {
         },
         onReload: () => heard.push('reload'),
         onRoute: url => heard.push(url),
-        onAlive: page => heard.push(page.hidden ? 'hidden' : 'alive'),
+        onAlive: page => heard.push(page.printing ? 'printing' : page.hidden ? 'hidden' : 'alive'),
         onNative: async () => ({ outcome: 'ok' }) as never
       }
     );
@@ -360,11 +360,30 @@ describe('a page that is loaded again over the same transport', () => {
     page.dispatchEvent(new Event('visibilitychange'));
     view.dispatchEvent(new Event('beforeprint'));
     view.dispatchEvent(new Event('afterprint'));
-    expect(heard).toEqual(['alive', 'alive', 'hidden', 'alive', 'hidden', 'alive']);
+    expect(heard).toEqual(['alive', 'alive', 'hidden', 'alive', 'printing', 'alive']);
 
     bridge().dispose();
     page.dispatchEvent(new Event('visibilitychange'));
     expect(heard).toHaveLength(6);
+    vi.unstubAllGlobals();
+  });
+
+  it('says that it is printing before the dialog of its own pages can hold it, and until that is over', async () => {
+    // Its own frame prints, so the window hears no `beforeprint`.
+    const { load, bridge, host, heard } = pair();
+    let close!: () => void;
+    const dialog = new Promise<void>(resolve => (close = resolve));
+    const printPages = vi.fn(() => (heard.push('dialog'), dialog.then(() => ({ outcome: 'ok' as const }))));
+    vi.doMock('../app/printPages', () => ({ printPages }));
+    vi.stubGlobal('window', {});
+    load();
+    const printed = bridge().native.perform({ op: 'print', pages: ['<svg/>'], width: 816, height: 1056 });
+    await vi.waitFor(() => expect(printPages).toHaveBeenCalled());
+    host.ping();
+    close();
+    await expect(printed).resolves.toEqual({ outcome: 'ok' });
+    expect(heard).toEqual(['printing', 'dialog', 'printing', 'alive']);
+    vi.doUnmock('../app/printPages');
     vi.unstubAllGlobals();
   });
 });

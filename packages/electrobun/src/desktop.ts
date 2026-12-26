@@ -554,7 +554,7 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
             location = url;
             noteWindows();
           },
-          onAlive: page => watch?.alive(page.hidden),
+          onAlive: page => watch?.alive(page),
           onReload: () => {
             // It has none of what the page before it was told.
             if (latest !== undefined) {

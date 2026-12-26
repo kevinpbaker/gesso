@@ -4,31 +4,337 @@
 // comments stripped and chunk hashes normalised. Committed so that a change
 // to the public surface is a reviewable diff. Do not edit by hand.
 
+// ==== CanvasSurface.d.ts ====
+import {
+  Canvas2DContext
+} from "./PaintSurface.js";
+interface CanvasHost {
+  width: number;
+  height: number;
+  getContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+}
+interface CanvasSurfaceOptions {
+  readonly opaque?: boolean;
+}
+declare class CanvasSurface {
+  private readonly canvas;
+  private logicalW;
+  private logicalH;
+  private pixelRatio;
+  private context;
+  readonly opaque: boolean;
+  constructor(canvas: CanvasHost, options?: CanvasSurfaceOptions);
+  get logicalWidth(): number;
+  get logicalHeight(): number;
+  get dpr(): number;
+  get physicalWidth(): number;
+  get physicalHeight(): number;
+  get host(): CanvasHost;
+  getContext2D(): Canvas2DContext;
+  private acquireContext;
+  setLogicalSize(width: number, height: number, dpr?: number): void;
+}
+declare function createCanvasSurface(host: CanvasHost, options?: CanvasSurfaceOptions): CanvasSurface;
+export {
+  CanvasHost,
+  CanvasSurface,
+  CanvasSurfaceOptions,
+  createCanvasSurface
+};
+// ==== export.d.ts ====
+import {
+  Canvas2DContext,
+  LayoutReader,
+  PaintBlendMode,
+  PaintFillRule,
+  PaintLineCap,
+  PaintLineJoin,
+  PaintMaskMode,
+  TextMeasurer,
+  UiNode
+} from "./PaintSurface.js";
+import {
+  CanvasHost
+} from "./CanvasSurface.js";
+interface VectorScene {
+  readonly width: number;
+  readonly height: number;
+  readonly items: readonly VectorItem[];
+}
+type VectorItem = VectorPathItem | VectorTextItem | VectorImageItem | VectorGroupItem;
+interface VectorDrawn {
+  readonly clip: VectorClip | null;
+  readonly alpha: number;
+  readonly blend: PaintBlendMode;
+  readonly blur: number;
+  readonly bounds: VectorBounds;
+}
+interface VectorPathItem extends VectorDrawn {
+  readonly kind: 'path';
+  readonly path: VectorPath;
+  readonly rule: PaintFillRule;
+  readonly fill: VectorPaint | null;
+  readonly stroke: VectorStroke | null;
+}
+interface VectorTextItem extends VectorDrawn {
+  readonly kind: 'text';
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly align: 'left' | 'center' | 'right';
+  readonly rtl: boolean;
+  readonly matrix: VectorMatrix;
+  readonly style: VectorTextStyle;
+  readonly fill: VectorPaint;
+}
+interface VectorImageItem extends VectorDrawn {
+  readonly kind: 'image';
+  readonly source: CanvasImageSource;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly matrix: VectorMatrix;
+}
+interface VectorGroupItem extends VectorDrawn {
+  readonly kind: 'group';
+  readonly items: readonly VectorItem[];
+  readonly matrix: VectorMatrix;
+  readonly grayscale: number;
+  readonly mask: VectorMask | null;
+}
+interface VectorMask {
+  readonly items: readonly VectorItem[];
+  readonly mode: PaintMaskMode;
+  readonly width: number;
+  readonly height: number;
+}
+interface VectorStroke {
+  readonly paint: VectorPaint;
+  readonly width: number;
+  readonly cap: PaintLineCap;
+  readonly join: PaintLineJoin;
+  readonly miterLimit: number;
+  readonly dash: readonly number[];
+  readonly dashOffset: number;
+  readonly matrix: VectorMatrix;
+}
+interface VectorTextStyle {
+  readonly family: string;
+  readonly size: number;
+  readonly weight: string;
+  readonly slant: string;
+  readonly smallCaps: boolean;
+  readonly tabular: boolean;
+  readonly stretch: string;
+  readonly letterSpacing: number;
+  readonly wordSpacing: number;
+  readonly kerning: string;
+  readonly lang: string;
+  readonly font: string;
+}
+type VectorPaint = VectorColor | VectorGradient;
+interface VectorColor {
+  readonly kind: 'color';
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+  readonly a: number;
+}
+interface VectorGradient {
+  readonly kind: 'linear' | 'radial';
+  readonly points: readonly number[];
+  readonly stops: readonly {
+    readonly offset: number;
+    readonly color: VectorColor;
+  }[];
+  readonly matrix: VectorMatrix;
+}
+interface VectorClip {
+  readonly parent: VectorClip | null;
+  readonly path: VectorPath;
+  readonly rule: PaintFillRule;
+  readonly bounds: VectorBounds;
+  readonly rect: boolean;
+}
+interface VectorBounds {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+type VectorMatrix = readonly [number, number, number, number, number, number];
+type VectorPath = readonly number[];
+type TextGauge = Pick<Canvas2DContext, 'font' | 'measureText'> & Partial<Canvas2DContext>;
+interface SceneBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+interface RecordSceneOptions {
+  readonly box?: SceneBox;
+  readonly gauge?: TextGauge | null;
+}
+declare function recordScene(root: UiNode, layout: LayoutReader, text: TextMeasurer, options?: RecordSceneOptions): VectorScene;
+declare function measuringContext(): TextGauge | null;
+declare function blankCanvas(width: number, height: number, gauge?: TextGauge | null): CanvasHost;
+interface GlyphOutline {
+  readonly path: VectorPath;
+  readonly coloured: boolean;
+  readonly pixels?: GlyphPixels;
+}
+interface GlyphPixels {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+  readonly placed: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  };
+}
+interface TraceCanvas {
+  width: number;
+  height: number;
+  getContext(kind: '2d', options?: CanvasRenderingContext2DSettings): unknown;
+}
+declare class GlyphTracer {
+  private readonly canvas;
+  private readonly pictures;
+  private readonly traced;
+  constructor(canvas: TraceCanvas,
+  pictures?: boolean);
+  outline(text: string, style: VectorTextStyle, rtl: boolean): GlyphOutline;
+  private context;
+  private trace;
+  private coloured;
+  private draw;
+}
+interface SvgFontFace {
+  readonly family: string;
+  readonly src: string;
+  readonly weight?: string;
+  readonly style?: string;
+  readonly stretch?: string;
+  readonly unicodeRange?: string;
+}
+interface WriteSvgOptions {
+  readonly title?: string;
+  readonly images?: ReadonlyMap<CanvasImageSource, string>;
+  readonly fonts?: readonly SvgFontFace[];
+  readonly outlines?: {
+    readonly tracer: GlyphTracer;
+    readonly gauge: TextGauge;
+  };
+}
+declare function writeSvg(scene: VectorScene, options?: WriteSvgOptions): string;
+interface EncodeCanvas {
+  getContext(kind: '2d'): unknown;
+  convertToBlob(options?: {
+    type?: string;
+    quality?: number;
+  }): Promise<Blob>;
+}
+interface EncodeImagesOptions {
+  readonly density?: number;
+  readonly createCanvas?: (width: number, height: number) => EncodeCanvas | null;
+  readonly pixels?: boolean;
+}
+interface EncodedImage {
+  readonly type: 'image/png' | 'image/jpeg';
+  readonly bytes: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+  readonly pixels?: Uint8ClampedArray;
+}
+declare function encodeImages(scene: VectorScene, options?: EncodeImagesOptions): Promise<Map<CanvasImageSource, EncodedImage>>;
+declare function dataUrl(type: string, bytes: Uint8Array): string;
+type Deflate = (data: Uint8Array) => Promise<Uint8Array | null>;
+type RasterCanvasFactory = (width: number, height: number) => OffscreenCanvas | null;
+interface WritePdfOptions {
+  readonly title?: string;
+  readonly lang?: string;
+  readonly images?: ReadonlyMap<CanvasImageSource, EncodedImage>;
+  readonly tracer?: GlyphTracer | null;
+  readonly gauge?: TextGauge | null;
+  readonly createCanvas?: RasterCanvasFactory;
+  readonly deflate?: Deflate;
+}
+declare function writePdf(pages: readonly VectorScene[], options?: WritePdfOptions): Promise<Uint8Array>;
+interface PageStretch {
+  readonly top: number;
+  readonly bottom: number;
+}
+declare function paginate(scene: VectorScene, height: number): PageStretch[];
+declare function stretchOf(scene: VectorScene, { top, bottom }: PageStretch): VectorItem;
+declare function groupAt(items: readonly VectorItem[], matrix: VectorMatrix, bounds: VectorBounds): VectorItem;
+export {
+  blankCanvas,
+  dataUrl,
+  encodeImages,
+  GlyphTracer,
+  groupAt,
+  measuringContext,
+  paginate,
+  recordScene,
+  stretchOf,
+  type Deflate,
+  type EncodeCanvas,
+  type EncodedImage,
+  type EncodeImagesOptions,
+  type GlyphOutline,
+  type GlyphPixels,
+  type PageStretch,
+  type RasterCanvasFactory,
+  type RecordSceneOptions,
+  type SceneBox,
+  type SvgFontFace,
+  type TextGauge,
+  type TraceCanvas,
+  type VectorBounds,
+  type VectorClip,
+  type VectorColor,
+  type VectorDrawn,
+  type VectorGradient,
+  type VectorGroupItem,
+  type VectorImageItem,
+  type VectorItem,
+  type VectorMask,
+  type VectorMatrix,
+  type VectorPaint,
+  type VectorPath,
+  type VectorPathItem,
+  type VectorScene,
+  type VectorStroke,
+  type VectorTextItem,
+  type VectorTextStyle,
+  type WritePdfOptions,
+  type WriteSvgOptions,
+  writePdf,
+  writeSvg
+};
 // ==== index.d.ts ====
 import {
   AnimatedCell,
   Canvas2DContext,
   Constraints,
-  DamageRect,
   DecorationShape,
   DirtyFlags,
   FontMetrics,
-  FrameDamageStats,
   LayoutBox,
   LayoutEngine,
   LayoutExplanation,
   LayoutReader,
   LayoutRecord,
-  MotionLift,
-  MotionLiftRefusal,
   MovedFrom,
   NodeId,
   NodeProperty,
   OverlayShape,
   PaintBlendMode,
   PaintBox,
-  PaintCanvasFactory,
-  PaintContext2D,
   PaintFillRule,
   PaintLineCap,
   PaintLineJoin,
@@ -39,11 +345,9 @@ import {
   ParagraphTextMeasurer,
   RenderChanges,
   RenderContext,
-  RendererBackend,
   ResolvedGradient,
   Size,
   SubtreeBounds,
-  SurfaceFrameUpdate,
   TextMeasurer,
   TextMeasureRequest,
   TextOverflow,
@@ -75,7 +379,6 @@ import {
   UiGridAutoFlow,
   UiHitSlop,
   UiImage,
-  UiKeptPicture,
   UiKeyframesOptions,
   UiKeyframeStop,
   UiLength,
@@ -94,7 +397,6 @@ import {
   UiPropertyOverride,
   UiProvision,
   UiReducedMotionPolicy,
-  UiRenderer,
   UiSelfAlignment,
   UiSpringOptions,
   UiSpringSpec,
@@ -112,6 +414,22 @@ import {
   UiTransitionValue,
   UiTweenOptions,
   UiVerticalAlign
+} from "./PaintSurface.js";
+import {
+  CanvasHost,
+  CanvasSurface
+} from "./CanvasSurface.js";
+import {
+  DamageRect,
+  FrameDamageStats,
+  MotionLift,
+  MotionLiftRefusal,
+  PaintCanvasFactory,
+  PaintContext2D,
+  RendererBackend,
+  SurfaceFrameUpdate,
+  UiKeptPicture,
+  UiRenderer
 } from "./WebGPURenderer.js";
 import {
   UiVideoSurface,
@@ -3783,33 +4101,6 @@ declare function resolvePropertyByName<T>(node: UiNode, name: string): T | undef
 declare function resolveNumber(node: UiNode, name: string): number | undefined;
 declare function resolveString(node: UiNode, name: string): string | undefined;
 declare function resolveBoolean(node: UiNode, name: string): boolean | undefined;
-interface CanvasHost {
-  width: number;
-  height: number;
-  getContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-}
-interface CanvasSurfaceOptions {
-  readonly opaque?: boolean;
-}
-declare class CanvasSurface {
-  private readonly canvas;
-  private logicalW;
-  private logicalH;
-  private pixelRatio;
-  private context;
-  readonly opaque: boolean;
-  constructor(canvas: CanvasHost, options?: CanvasSurfaceOptions);
-  get logicalWidth(): number;
-  get logicalHeight(): number;
-  get dpr(): number;
-  get physicalWidth(): number;
-  get physicalHeight(): number;
-  get host(): CanvasHost;
-  getContext2D(): Canvas2DContext;
-  private acquireContext;
-  setLogicalSize(width: number, height: number, dpr?: number): void;
-}
-declare function createCanvasSurface(host: CanvasHost, options?: CanvasSurfaceOptions): CanvasSurface;
 type LayerCanvasFactory = (width: number, height: number) => CanvasHost | null;
 declare class TextRasterCache {
   private readonly createCanvas;
@@ -4198,7 +4489,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   surfaceMoving(id: string, moving: boolean): void;
   private walkLiveLifts;
   private recordAtRest;
-  private liftToPage;
+  protected liftToPage(node: UiNode, rec: LayoutRecord, lift: MotionLift, context: RenderContext, ctx: Canvas2DContext): boolean;
   private sendLift;
   private sendNested;
   private paintAtRest;
@@ -4235,14 +4526,14 @@ declare class Canvas2DRenderer implements UiRenderer {
   private renderLifted;
   private applyAncestors;
   private snappedBox;
-  private paintBackdrop;
+  protected paintBackdrop(ctx: Canvas2DContext, rec: LayoutRecord, paint: PaintState): void;
   private backdropScratch;
   private paintBackground;
   private paintShadows;
   private fillBox;
   private paintImage;
-  private paintPicture;
-  private scaledFor;
+  protected paintPicture(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, context: RenderContext): void;
+  protected scaledFor(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): ImageBitmap;
   private paintBorder;
   private paintDashedRoundedBorder;
   private paintDashedSquareBorder;
@@ -5242,10 +5533,7 @@ export {
   ByteSource,
   Canvas2DRenderer,
   Canvas2DRendererOptions,
-  CanvasHost,
   CanvasPlatformSurface,
-  CanvasSurface,
-  CanvasSurfaceOptions,
   CanvasTextMeasurer,
   CanvasTextStyle,
   capturePointer,
@@ -5288,7 +5576,6 @@ export {
   contextMenu,
   ContextMenuOptions,
   contrastRatio,
-  createCanvasSurface,
   createCanvasTextStyle,
   createElement,
   createPaintState,
@@ -6051,7 +6338,6 @@ export {
 };
 // ==== index.d.ts ====
 import {
-  allowOwnSurface,
   AnimatedCell,
   AnimationTrack,
   assertTransitionMap,
@@ -6065,23 +6351,18 @@ import {
   borderRadiusIsZero,
   borderRadiusValuesEqual,
   Canvas2DContext,
-  CapturedFrame,
   CharacterCountTextMeasurer,
   clampSize,
-  clipsThatCut,
   clockOf,
-  collectHoverBoxes,
   colorsEqual,
   colorsEqualPalette,
   colorToHex,
   colorToRgba,
   colorValuesEqual,
-  composeLift,
   Constraints,
   constraintsEqual,
   createEnvironmentKey,
   createTween,
-  createWebGPUSurface,
   cubicBezier,
   CustomLayoutExplanation,
   darkColors,
@@ -6099,12 +6380,7 @@ import {
   describeLength,
   describeOverrides,
   DirtyFlags,
-  DisplayGradient,
-  displayListDraws,
-  DisplayListRecorder,
-  DisplayOp,
   drawOverlayShapes,
-  DrawStats,
   durationIn,
   easingCss,
   easingFromCss,
@@ -6119,17 +6395,12 @@ import {
   formatConstraints,
   formatExplanation,
   fr,
-  FrameDamageStats,
   FrLength,
   gradientPaint,
   GradientPaint,
   gradientsEqual,
   hasDecorationPhase,
   hitSlopsEqual,
-  holdsNestedLifts,
-  HOVER_BOX_STRIDE,
-  HoverMatrix,
-  HoverTransformer,
   inputsEqual,
   interpolateColor,
   interpolateNumber,
@@ -6154,21 +6425,12 @@ import {
   LayoutResult,
   LayoutStateExplanation,
   LayoutStats,
-  LiftPose,
-  LiftRect,
   lightColors,
   linear,
   linearGradient,
   MAX_GRADIENT_STOPS,
   minmax,
   MinMaxTrack,
-  MotionLift,
-  MotionLiftChannel,
-  MotionLiftLayer,
-  motionLiftOf,
-  motionLiftReach,
-  MotionLiftRefusal,
-  motionLiftWithin,
   motionOf,
   MovedFrom,
   NodeId,
@@ -6182,22 +6444,12 @@ import {
   OverrideSources,
   PaintBlendMode,
   PaintBox,
-  PaintCanvas,
-  PaintCanvasFactory,
-  PaintContext2D,
-  PaintDeviceRect,
   PaintFillRule,
-  PaintGradient,
-  PaintLayers,
   PaintLineCap,
   PaintLineJoin,
   PaintMaskMode,
-  PaintMatrix,
-  PaintPixels,
-  PaintResolver,
   paintsAfterChildren,
   PaintSurface,
-  PaintTarget,
   PaintTextAlign,
   PaintTextStyle,
   paintValuesEqual,
@@ -6208,19 +6460,14 @@ import {
   pathValuesEqual,
   percent,
   PercentLength,
-  pickHoverBox,
   pivotX,
   pivotY,
-  poseMatrix,
   provided,
   radialGradient,
   RelayoutExplanation,
   RenderChanges,
   RenderContext,
-  RendererBackend,
-  RenderHooks,
   repeat,
-  replayDisplayList,
   ResolvedGradient,
   ResolvedGradientStop,
   resolveLength,
@@ -6231,7 +6478,6 @@ import {
   ScrollAnchor,
   SCROLLBAR_FADE_MS,
   SCROLLBAR_LINGER_MS,
-  setMotionLift,
   shapesEqual,
   Size,
   SizeDecision,
@@ -6246,16 +6492,6 @@ import {
   StickyTerm,
   StickyTerms,
   SubtreeBounds,
-  SurfaceBoxUpdate,
-  SurfaceClip,
-  SurfaceFrameUpdate,
-  SurfaceHoverRoot,
-  SurfaceHoverUpdate,
-  surfaceIdOf,
-  SurfaceLayerUpdate,
-  SurfaceLiftUpdate,
-  SurfaceListUpdate,
-  SurfaceStick,
   TextLine,
   TextLineRun,
   TextMeasurer,
@@ -6323,7 +6559,6 @@ import {
   UiHostFrameClockOptions,
   UiImage,
   UiInterpolator,
-  UiKeptPicture,
   UiKeyframes,
   UiKeyframesOptions,
   UiKeyframeStop,
@@ -6348,7 +6583,6 @@ import {
   UiProvision,
   UiRadialGradient,
   UiReducedMotionPolicy,
-  UiRenderer,
   UiSelfAlignment,
   UiShapeExtensions,
   UiShapeName,
@@ -6382,11 +6616,72 @@ import {
   unturnPoint,
   validateGradient,
   validateSubgrid,
+  withOverrideSource
+} from "./PaintSurface.js";
+import {
+  CanvasHost,
+  CanvasSurface,
+  CanvasSurfaceOptions,
+  createCanvasSurface
+} from "./CanvasSurface.js";
+import {
+  allowOwnSurface,
+  CapturedFrame,
+  clipsThatCut,
+  collectHoverBoxes,
+  composeLift,
+  createWebGPUSurface,
+  DisplayGradient,
+  displayListDraws,
+  DisplayListRecorder,
+  DisplayOp,
+  DrawStats,
+  FrameDamageStats,
+  holdsNestedLifts,
+  HOVER_BOX_STRIDE,
+  HoverMatrix,
+  HoverTransformer,
+  LiftPose,
+  LiftRect,
+  MotionLift,
+  MotionLiftChannel,
+  MotionLiftLayer,
+  motionLiftOf,
+  motionLiftReach,
+  MotionLiftRefusal,
+  motionLiftWithin,
+  PaintCanvas,
+  PaintCanvasFactory,
+  PaintContext2D,
+  PaintDeviceRect,
+  PaintGradient,
+  PaintLayers,
+  PaintMatrix,
+  PaintPixels,
+  PaintResolver,
+  PaintTarget,
+  pickHoverBox,
+  poseMatrix,
+  RendererBackend,
+  RenderHooks,
+  replayDisplayList,
+  setMotionLift,
+  SurfaceBoxUpdate,
+  SurfaceClip,
+  SurfaceFrameUpdate,
+  SurfaceHoverRoot,
+  SurfaceHoverUpdate,
+  surfaceIdOf,
+  SurfaceLayerUpdate,
+  SurfaceLiftUpdate,
+  SurfaceListUpdate,
+  SurfaceStick,
+  UiKeptPicture,
+  UiRenderer,
   WebGPUCanvasHost,
   WebGPURenderer,
   WebGPURendererOptions,
-  WebGPUSurface,
-  withOverrideSource
+  WebGPUSurface
 } from "./WebGPURenderer.js";
 import {
   accumulatedOffsetTo,
@@ -6436,10 +6731,7 @@ import {
   ByteSource,
   Canvas2DRenderer,
   Canvas2DRendererOptions,
-  CanvasHost,
   CanvasPlatformSurface,
-  CanvasSurface,
-  CanvasSurfaceOptions,
   CanvasTextMeasurer,
   CanvasTextStyle,
   capturePointer,
@@ -6482,7 +6774,6 @@ import {
   contextMenu,
   ContextMenuOptions,
   contrastRatio,
-  createCanvasSurface,
   createCanvasTextStyle,
   createElement,
   createPaintState,
@@ -8454,476 +8745,10 @@ export {
   writeDeclaredProperty,
   writeOverrideProperty
 };
-// ==== testing.d.ts ====
-import {
-  Canvas2DContext,
-  Canvas2DGradient,
-  Constraints,
-  LayoutBox,
-  LayoutEngine,
-  LayoutRecord,
-  LayoutResult,
-  TextMeasurer,
-  UiNode,
-  UiNodeType
-} from "./WebGPURenderer.js";
-import {
-  Canvas2DRenderer,
-  CanvasHost,
-  CanvasSurface,
-  PlatformEventTarget,
-  PlatformSurface,
-  PointerControllerOptions,
-  ScrollContainerState,
-  ScrollSink,
-  TouchScrollerOptions,
-  UiEditingController,
-  UiFocusManager,
-  UiGestureRecognizer,
-  UiGraph,
-  UiHitTester,
-  UiInputDispatcher,
-  UiKeyboardController,
-  UiPlatformAdapter,
-  UiPointerController,
-  UiTouchScroller,
-  UiWheelController
-} from "./index.js";
-declare class LayoutHarness {
-  readonly graph: UiGraph;
-  readonly engine: LayoutEngine;
-  constructor(textMeasurer?: TextMeasurer);
-  createNode(id: string, type: UiNodeType): UiNode;
-  append(parent: UiNode, ...children: UiNode[]): void;
-  layout(node: UiNode, constraints?: Constraints): LayoutResult;
-  record(node: UiNode): LayoutRecord;
-  box(node: UiNode): LayoutBox;
-  boxOf(node: UiNode): LayoutBox;
-  visibleBox(node: UiNode): LayoutBox;
-}
-declare class InputTestHarness {
-  readonly layout: LayoutHarness;
-  readonly root: UiNode;
-  readonly dispatcher: UiInputDispatcher;
-  readonly scrollSink: HarnessScrollSink;
-  private readonly textMeasurer;
-  constructor(width?: number, height?: number, textMeasurer?: TextMeasurer);
-  node(id: string, type: UiNodeType, props?: Record<string, unknown>): UiNode;
-  add(parent: UiNode, ...children: UiNode[]): void;
-  layoutTree(): void;
-  createHitTester(): UiHitTester;
-  createPointerController(): UiPointerController;
-  createGestureRecognizer(): UiGestureRecognizer;
-  createFocusManager(): UiFocusManager;
-  createKeyboardController(): UiKeyboardController;
-  createEditingController(focus?: UiFocusManager): UiEditingController;
-  createWheelController(): UiWheelController;
-  createGesturePointerController(options?: PointerControllerOptions): UiPointerController;
-  createTouchScroller(options?: TouchScrollerOptions): UiTouchScroller;
-  createPlatformAdapter(): UiPlatformAdapter;
-  box(node: UiNode): {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
-}
-declare class FakeEventTarget implements PlatformEventTarget {
-  private readonly listeners;
-  addEventListener(type: string, listener: ((event: Event) => void) | null): void;
-  removeEventListener(type: string, listener: ((event: Event) => void) | null): void;
-  emit(type: string, event: Event): void;
-}
-declare class FakePlatformSurface implements PlatformSurface {
-  readonly pointerTarget: FakeEventTarget;
-  readonly keyboardTarget: FakeEventTarget;
-  localX: number;
-  localY: number;
-  touchAction: string;
-  clientToLocal(_clientX: number, _clientY: number): {
-    x: number;
-    y: number;
-  };
-  setTouchAction(value: string): void;
-}
-declare class HarnessScrollSink implements ScrollSink {
-  private readonly harness;
-  readonly calls: {
-    node: UiNode;
-    dx: number;
-    dy: number;
-    behavior: string;
-  }[];
-  readonly revealed: UiNode[];
-  constructor(harness: InputTestHarness);
-  containerState(node: UiNode): ScrollContainerState | undefined;
-  scrollBy(node: UiNode, dx: number, dy: number, behavior?: string): void;
-  scrollContainers(): Iterable<UiNode>;
-  revealScrollbars(node: UiNode): void;
-}
-interface RecordedCall {
-  name: string;
-  args: unknown[];
-  target?: string;
-}
-interface RecordingOptions {
-  calls?: RecordedCall[];
-  target?: string;
-  transform?: boolean;
-}
-declare class RecordedGradient implements Canvas2DGradient {
-  readonly kind: 'linear' | 'radial';
-  readonly args: readonly number[];
-  readonly stops: {
-    offset: number;
-    color: string;
-  }[];
-  constructor(kind: 'linear' | 'radial', args: readonly number[]);
-  addColorStop(offset: number, color: string): void;
-}
-declare class RecordingCanvasContext implements Canvas2DContext {
-  readonly calls: RecordedCall[];
-  private readonly target;
-  private matrix;
-  private readonly matrices;
-  getTransform?: () => {
-    a: number;
-    b: number;
-    c: number;
-    d: number;
-    e: number;
-    f: number;
-  };
-  constructor(options?: RecordingOptions);
-  private compose;
-  private _fillStyle;
-  private _strokeStyle;
-  private _lineWidth;
-  private _lineJoin;
-  private _globalAlpha;
-  private _font;
-  private _textAlign;
-  private _textBaseline;
-  private _shadowColor;
-  private _shadowBlur;
-  private _shadowOffsetX;
-  private _shadowOffsetY;
-  letterSpacing: string;
-  wordSpacing: string;
-  private _direction;
-  get direction(): CanvasDirection;
-  set direction(value: CanvasDirection);
-  get fillStyle(): string | Canvas2DGradient | CanvasPattern;
-  set fillStyle(value: string | Canvas2DGradient | CanvasPattern);
-  get strokeStyle(): string | Canvas2DGradient | CanvasPattern;
-  set strokeStyle(value: string | Canvas2DGradient | CanvasPattern);
-  get lineWidth(): number;
-  set lineWidth(value: number);
-  get lineJoin(): CanvasLineJoin;
-  set lineJoin(value: CanvasLineJoin);
-  get globalAlpha(): number;
-  set globalAlpha(value: number);
-  get font(): string;
-  set font(value: string);
-  get textAlign(): CanvasTextAlign;
-  set textAlign(value: CanvasTextAlign);
-  get textBaseline(): CanvasTextBaseline;
-  set textBaseline(value: CanvasTextBaseline);
-  get shadowColor(): string;
-  set shadowColor(value: string);
-  get shadowBlur(): number;
-  set shadowBlur(value: number);
-  get shadowOffsetX(): number;
-  set shadowOffsetX(value: number);
-  get shadowOffsetY(): number;
-  set shadowOffsetY(value: number);
-  private readonly saved;
-  save(): void;
-  restore(): void;
-  translate(x: number, y: number): void;
-  scale(x: number, y: number): void;
-  rotate(angle: number): void;
-  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
-  clearRect(x: number, y: number, width: number, height: number): void;
-  fillRect(x: number, y: number, width: number, height: number): void;
-  strokeRect(x: number, y: number, width: number, height: number): void;
-  beginPath(): void;
-  moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
-  closePath(): void;
-  rect(x: number, y: number, width: number, height: number): void;
-  clip(): void;
-  fill(): void;
-  stroke(): void;
-  fillText(text: string, x: number, y: number, maxWidth?: number): void;
-  measureText(text: string): TextMetrics;
-  drawImage(image: ImageBitmap, dx: number, dy: number, dw: number, dh: number): void;
-  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
-  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
-  setLineDash(segments: readonly number[]): void;
-  createLinearGradient(x0: number, y0: number, x1: number, y1: number): RecordedGradient;
-  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): RecordedGradient;
-  private record;
-}
-declare function callNames(context: RecordingCanvasContext): string[];
-declare function callsOf(context: RecordingCanvasContext, name: string): RecordedCall[];
-declare function callArgs(context: RecordingCanvasContext, name: string): unknown[][];
-declare function savedDepth(context: RecordingCanvasContext): number;
-declare class FakeCanvasHost implements CanvasHost {
-  private readonly context;
-  readonly label?: string | undefined;
-  width: number;
-  height: number;
-  private contextRequests;
-  readonly contextSettings: (CanvasRenderingContext2DSettings | undefined)[];
-  constructor(context: Canvas2DContext | null, label?: string | undefined);
-  getContext(_contextId: '2d', settings?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-  get contextRequestCount(): number;
-}
-declare class RenderHarness {
-  readonly graph: UiGraph;
-  readonly measurer: TextMeasurer;
-  readonly engine: LayoutEngine;
-  readonly context: RecordingCanvasContext;
-  readonly host: FakeCanvasHost;
-  readonly surface: CanvasSurface;
-  readonly renderer: Canvas2DRenderer;
-  readonly groupLayers: Map<string, FakeCanvasHost>;
-  constructor(logicalWidth?: number, logicalHeight?: number, dpr?: number, options?: {
-    groups?: boolean;
-  });
-  createNode(id: string, type: UiNodeType): UiNode;
-  append(parent: UiNode, ...children: UiNode[]): void;
-  layout(node: UiNode, constraints?: Constraints): LayoutResult;
-  render(node: UiNode): void;
-  record(node: UiNode): LayoutRecord;
-  box(node: UiNode): LayoutBox;
-}
-declare function box(type: string, ...payload: number[][]): number[];
-declare function fullBox(type: string, version: number, ...payload: number[][]): number[];
-interface AudioTrackSpec {
-  timescale: number;
-  deltas: {
-    count: number;
-    delta: number;
-  }[];
-  sizes: number[];
-  chunkOffsets: number[];
-  chunkRuns: {
-    firstChunk: number;
-    samplesPerChunk: number;
-  }[];
-  channels: number;
-  sampleRate: number;
-  config?: number[];
-}
-interface TrackSpec {
-  timescale: number;
-  deltas: {
-    count: number;
-    delta: number;
-  }[];
-  compositionOffsets?: {
-    count: number;
-    offset: number;
-  }[];
-  sizes: number[];
-  chunkOffsets: number[];
-  chunkRuns: {
-    firstChunk: number;
-    samplesPerChunk: number;
-  }[];
-  syncSamples?: number[];
-  width: number;
-  height: number;
-  handler?: string;
-  codec?: 'avc1' | 'av01' | 'vp09';
-  configBytes?: number[];
-}
-declare function buildMp4(spec: TrackSpec, options?: {
-  fragmented?: boolean;
-  audio?: AudioTrackSpec;
-}): ArrayBuffer;
-interface FragmentSpec {
-  baseMediaDecodeTime?: number;
-  samples: {
-    duration: number;
-    size: number;
-    isKey: boolean;
-  }[];
-}
-interface FragmentedSpec {
-  trackId: number;
-  timescale: number;
-  width: number;
-  height: number;
-  fragments: FragmentSpec[];
-  defaultSampleDuration?: number;
-  defaultSampleSize?: number;
-  omit?: {
-    duration?: boolean;
-    size?: boolean;
-  };
-}
-declare function buildFragmentedMp4(spec: FragmentedSpec): ArrayBuffer;
-declare function mdatStart(data: ArrayBuffer): number;
-interface DecodedChunk {
-  readonly timestamp: number;
-  readonly type: 'key' | 'delta';
-}
-declare class FakeVideoDecoder {
-  static readonly submitted: DecodedChunk[];
-  static configures: number;
-  static resets: number;
-  static emit: boolean;
-  static install(): () => void;
-  static reset(): void;
-  static get sinceConfigure(): number[];
-  static isConfigSupported(): Promise<{
-    supported: boolean;
-  }>;
-  state: 'unconfigured' | 'configured' | 'closed';
-  decodeQueueSize: number;
-  private readonly output;
-  constructor(init: {
-    output: (frame: {
-      timestamp: number;
-      close(): void;
-    }) => void;
-    error: (e: unknown) => void;
-  });
-  configure(): void;
-  decode(chunk: DecodedChunk): void;
-  reset(): void;
-  close(): void;
-}
-declare function svgDrawingSettled(): Promise<void>;
-export {
-  box,
-  buildFragmentedMp4,
-  buildMp4,
-  callArgs,
-  callNames,
-  callsOf,
-  FakeCanvasHost,
-  FakeEventTarget,
-  FakePlatformSurface,
-  FakeVideoDecoder,
-  fullBox,
-  InputTestHarness,
-  mdatStart,
-  RecordingCanvasContext,
-  RenderHarness,
-  savedDepth,
-  svgDrawingSettled,
-  type AudioTrackSpec,
-  type DecodedChunk,
-  type FragmentedSpec,
-  type FragmentSpec,
-  type RecordedCall,
-  type TrackSpec
-};
-// ==== video.d.ts ====
-import {
-  DefaultVideoResolver
-} from "./VideoResolver.js";
-export {
-  DefaultVideoResolver
-};
-// ==== VideoResolver.d.ts ====
-interface UiVideoSurface {
-  readonly frame: VideoFrame | ImageBitmap | null;
-  readonly version: number;
-  readonly width: number;
-  readonly height: number;
-}
-declare function isVideoSurface(value: unknown): value is UiVideoSurface;
-declare function videoFrameSize(surface: UiVideoSurface): {
-  width: number;
-  height: number;
-};
-interface VideoPlayback {
-  readonly surface: UiVideoSurface;
-  readonly width: number;
-  readonly height: number;
-  readonly duration: number;
-  readonly frameDurationMs: number;
-  readonly positionMs: number;
-  present(positionMs: number): boolean;
-  readonly seeking?: boolean;
-  onError(listener: (error: unknown) => void): () => void;
-  onFrame?(listener: () => void): () => void;
-}
-interface VideoResolver {
-  resolve(source: string): Promise<VideoPlayback>;
-  release(source: string): void;
-  dispose(): void;
-}
-interface RangeResponse {
-  readonly data: ArrayBuffer;
-  readonly total: number;
-}
-interface DefaultVideoResolverOptions {
-  capacity?: number;
-  fetch?: (source: string) => Promise<ArrayBuffer>;
-  fetchRange?: (source: string, start: number, end: number) => Promise<RangeResponse>;
-}
-declare function canDecodeVideo(): boolean;
-declare class DefaultVideoResolver implements VideoResolver {
-  private readonly entries;
-  private readonly evictable;
-  private readonly capacity;
-  private readonly fetchBuffer;
-  private readonly fetchRange;
-  private disposed;
-  constructor(options?: DefaultVideoResolverOptions);
-  get size(): number;
-  resolve(source: string): Promise<VideoPlayback>;
-  release(source: string): void;
-  dispose(): void;
-  private open;
-  private openWhole;
-  private openRanged;
-}
-export {
-  canDecodeVideo,
-  DefaultVideoResolver,
-  DefaultVideoResolverOptions,
-  isVideoSurface,
-  RangeResponse,
-  UiVideoSurface,
-  videoFrameSize,
-  VideoPlayback,
-  VideoResolver
-};
-// ==== webgpu.d.ts ====
-import {
-  createWebGPUSurface,
-  WebGPURenderer
-} from "./WebGPURenderer.js";
-export {
-  createWebGPUSurface,
-  WebGPURenderer
-};
-// ==== WebGPURenderer.d.ts ====
+// ==== PaintSurface.d.ts ====
 import {
   Observable
 } from "rxjs";
-type UiEasing = (t: number) => number;
-declare function easingCss(easing: UiEasing): string | undefined;
-declare const linear: UiEasing;
-declare function cubicBezier(x1: number, y1: number, x2: number, y2: number): UiEasing;
-declare function steps(count: number): UiEasing;
-declare const easings: {
-  readonly linear: UiEasing;
-  readonly standard: UiEasing;
-  readonly decelerate: UiEasing;
-  readonly accelerate: UiEasing;
-  readonly emphasized: UiEasing;
-};
 interface UiColor {
   readonly r: number;
   readonly g: number;
@@ -9037,6 +8862,18 @@ declare const interpolateNumber: UiInterpolator<number>;
 declare const interpolateColor: UiInterpolator<UiColor>;
 declare const interpolateTransform: UiInterpolator<Partial<UiTransform>>;
 declare function interpolatorFor(from: unknown, to: unknown): UiInterpolator<unknown> | undefined;
+type UiEasing = (t: number) => number;
+declare function easingCss(easing: UiEasing): string | undefined;
+declare const linear: UiEasing;
+declare function cubicBezier(x1: number, y1: number, x2: number, y2: number): UiEasing;
+declare function steps(count: number): UiEasing;
+declare const easings: {
+  readonly linear: UiEasing;
+  readonly standard: UiEasing;
+  readonly decelerate: UiEasing;
+  readonly accelerate: UiEasing;
+  readonly emphasized: UiEasing;
+};
 type UiDurationToken = 'instant' | 'fast' | 'normal' | 'slow' | 'deliberate' | (keyof UiDurationExtensions & string);
 type UiEasingToken = keyof typeof easings | (keyof UiEasingExtensions & string);
 type UiSpringToken = 'gentle' | 'snappy' | 'stiff' | (keyof UiSpringExtensions & string);
@@ -9063,6 +8900,67 @@ declare function defineMotion(changes: UiMotionChanges): UiMotion;
 declare function durationIn(motion: UiMotion, duration: number | UiDurationToken | undefined): number;
 declare function easingIn(motion: UiMotion, easing: UiEasing | UiEasingToken | undefined): UiEasing;
 declare function springIn(motion: UiMotion, spring: UiSpringSpec | UiSpringToken | undefined): UiSpringSpec;
+declare class UiClock {
+  private rate;
+  private anchor;
+  private lastReal;
+  settled: boolean;
+  holding: boolean;
+  moves: number;
+  constructor(options?: {
+    readonly speed?: number;
+    readonly settled?: boolean;
+  });
+  get speed(): number;
+  set speed(next: number);
+  get now(): number;
+  seek(at: number): void;
+  local(now: number): number;
+  real(at: number): number;
+}
+declare function motionOf(node: UiNode | null | undefined): UiMotion;
+declare function clockOf(node: UiNode | null | undefined): UiClock | null;
+type AnimationTrack = TweenTrack | KeyframesTrack | SpringTrack;
+interface TrackTiming {
+  readonly startedAt: number;
+  readonly delay: number;
+  readonly rate?: number;
+}
+interface TweenTrack extends TrackTiming {
+  readonly kind: 'tween';
+  readonly from: number;
+  readonly to: number;
+  readonly duration: number;
+  readonly easing: string;
+  readonly repeat: boolean;
+}
+interface KeyframesTrack extends TrackTiming {
+  readonly kind: 'keyframes';
+  readonly stops: readonly {
+    readonly at: number;
+    readonly value: number;
+    readonly easing?: string;
+  }[];
+  readonly duration: number;
+  readonly easing: string;
+  readonly repeat: boolean;
+}
+interface SpringTrack extends TrackTiming {
+  readonly kind: 'spring';
+  readonly from: number;
+  readonly to: number;
+  readonly velocity: number;
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly mass: number;
+  readonly restDelta: number;
+}
+declare function easingFromCss(css: string): UiEasing | null;
+declare function trackValueAt(track: AnimationTrack, now: number): {
+  readonly value: number;
+  readonly done: boolean;
+};
+declare function trackOnWallClock(track: AnimationTrack, clock: UiClock | undefined, toWallClock: (time: number) => number): AnimationTrack | null;
 interface AnimatedCell<T> {
   value: T;
 }
@@ -9838,236 +9736,6 @@ declare class UiNode {
   setProperty<T>(property: NodeProperty, value: T): void;
   removeProperty(property: NodeProperty): boolean;
 }
-declare class UiClock {
-  private rate;
-  private anchor;
-  private lastReal;
-  settled: boolean;
-  holding: boolean;
-  moves: number;
-  constructor(options?: {
-    readonly speed?: number;
-    readonly settled?: boolean;
-  });
-  get speed(): number;
-  set speed(next: number);
-  get now(): number;
-  seek(at: number): void;
-  local(now: number): number;
-  real(at: number): number;
-}
-declare function motionOf(node: UiNode | null | undefined): UiMotion;
-declare function clockOf(node: UiNode | null | undefined): UiClock | null;
-type AnimationTrack = TweenTrack | KeyframesTrack | SpringTrack;
-interface TrackTiming {
-  readonly startedAt: number;
-  readonly delay: number;
-  readonly rate?: number;
-}
-interface TweenTrack extends TrackTiming {
-  readonly kind: 'tween';
-  readonly from: number;
-  readonly to: number;
-  readonly duration: number;
-  readonly easing: string;
-  readonly repeat: boolean;
-}
-interface KeyframesTrack extends TrackTiming {
-  readonly kind: 'keyframes';
-  readonly stops: readonly {
-    readonly at: number;
-    readonly value: number;
-    readonly easing?: string;
-  }[];
-  readonly duration: number;
-  readonly easing: string;
-  readonly repeat: boolean;
-}
-interface SpringTrack extends TrackTiming {
-  readonly kind: 'spring';
-  readonly from: number;
-  readonly to: number;
-  readonly velocity: number;
-  readonly stiffness: number;
-  readonly damping: number;
-  readonly mass: number;
-  readonly restDelta: number;
-}
-declare function easingFromCss(css: string): UiEasing | null;
-declare function trackValueAt(track: AnimationTrack, now: number): {
-  readonly value: number;
-  readonly done: boolean;
-};
-declare function trackOnWallClock(track: AnimationTrack, clock: UiClock | undefined, toWallClock: (time: number) => number): AnimationTrack | null;
-interface PercentLength {
-  readonly unit: 'percent';
-  readonly value: number;
-  readonly offset?: number;
-}
-interface AutoLength {
-  readonly unit: 'auto';
-}
-type UiLength = number | PercentLength | AutoLength | 'auto';
-interface FrLength {
-  readonly unit: 'fr';
-  readonly value: number;
-}
-interface MinMaxTrack {
-  readonly unit: 'minmax';
-  readonly min: number | PercentLength | AutoLength;
-  readonly max: number | PercentLength | AutoLength | FrLength;
-}
-interface AutoRepeat {
-  readonly unit: 'repeat';
-  readonly mode: 'fit' | 'fill';
-  readonly sizes: readonly (number | PercentLength | AutoLength | FrLength | MinMaxTrack)[];
-}
-type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack | AutoRepeat;
-declare function fr(value: number): FrLength;
-declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMaxTrack;
-declare function repeat(count: number | 'auto-fit' | 'auto-fill', ...sizes: UiTrackSize[]): UiTrackSize[];
-declare function isFrLength(value: unknown): value is FrLength;
-declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
-declare function percent(value: number, offset?: number): PercentLength;
-declare const auto: AutoLength;
-declare function isAutoLength(value: unknown): value is AutoLength | 'auto';
-declare function isPercentLength(value: unknown): value is PercentLength;
-declare function resolveLength(value: unknown, base: number | undefined, property: string, keepAuto?: boolean): number | undefined | 'auto';
-type UiGradientOffset = number | PercentLength;
-interface UiGradientStop {
-  readonly offset?: UiGradientOffset;
-  readonly color: UiColorValue;
-  readonly opacity?: number;
-}
-interface UiLinearGradient {
-  readonly kind: 'linear';
-  readonly angle: number;
-  readonly stops: readonly UiGradientStop[];
-}
-interface UiRadialGradient {
-  readonly kind: 'radial';
-  readonly centerX?: UiGradientOffset;
-  readonly centerY?: UiGradientOffset;
-  readonly radius?: UiGradientOffset;
-  readonly stops: readonly UiGradientStop[];
-}
-type UiGradient = UiLinearGradient | UiRadialGradient;
-declare const MAX_GRADIENT_STOPS = 8;
-declare function linearGradient(angle: number, stops: readonly UiGradientStop[]): UiLinearGradient;
-declare function radialGradient(stops: readonly UiGradientStop[], options?: Omit<UiRadialGradient, 'kind' | 'stops'>): UiRadialGradient;
-declare function validateGradient(value: unknown): string | undefined;
-declare function gradientsEqual(a: UiGradient | undefined, b: UiGradient | undefined): boolean;
-interface ResolvedGradientStop {
-  readonly offset: UiGradientOffset | undefined;
-  readonly color: UiColor;
-}
-type ResolvedGradient = {
-  readonly kind: 'linear';
-  readonly angle: number;
-  readonly stops: readonly ResolvedGradientStop[];
-} | {
-  readonly kind: 'radial';
-  readonly centerX: UiGradientOffset | undefined;
-  readonly centerY: UiGradientOffset | undefined;
-  readonly radius: UiGradientOffset | undefined;
-  readonly stops: readonly ResolvedGradientStop[];
-};
-interface GradientPaint {
-  readonly kind: 'linear' | 'radial';
-  readonly x0: number;
-  readonly y0: number;
-  readonly x1: number;
-  readonly y1: number;
-  readonly radius: number;
-  readonly stops: readonly {
-    readonly offset: number;
-    readonly color: UiColor;
-  }[];
-}
-declare function gradientPaint(gradient: ResolvedGradient, width: number, height: number): GradientPaint;
-type UiImage = ImageBitmap;
-interface PaintSurface {
-  save(): void;
-  restore(): void;
-  translate(x: number, y: number): void;
-  scale(x: number, y: number): void;
-  rotate(angle: number): void;
-  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
-  beginPath(): void;
-  moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
-  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
-  rect(x: number, y: number, width: number, height: number): void;
-  roundRect(x: number, y: number, width: number, height: number, radius: number): void;
-  closePath(): void;
-  path(d: string): void;
-  fillColor(color: UiColorValue): void;
-  fillGradient(gradient: UiGradient, x: number, y: number, width: number, height: number): void;
-  strokeColor(color: UiColorValue): void;
-  lineWidth(width: number): void;
-  lineCap(cap: PaintLineCap): void;
-  lineJoin(join: PaintLineJoin): void;
-  miterLimit(limit: number): void;
-  lineDash(segments: readonly number[], offset?: number): void;
-  alpha(value: number): void;
-  blend(mode: PaintBlendMode): void;
-  blur(radius: number): void;
-  beginMaskedLayer(x: number, y: number, width: number, height: number): void;
-  layerMask(mode?: PaintMaskMode): void;
-  endMaskedLayer(): void;
-  fill(rule?: PaintFillRule): void;
-  stroke(): void;
-  clip(rule?: PaintFillRule): void;
-  text(value: string, x: number, y: number, style?: PaintTextStyle): void;
-  measureText(value: string, style?: PaintTextStyle): number;
-  image(image: UiImage, x: number, y: number, width: number, height: number): void;
-}
-type PaintFillRule = 'nonzero' | 'evenodd';
-type PaintLineCap = 'butt' | 'round' | 'square';
-type PaintLineJoin = 'miter' | 'round' | 'bevel';
-type PaintTextAlign = 'left' | 'center' | 'right';
-type PaintMaskMode = 'luminance' | 'alpha';
-type PaintBlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
-interface PaintTextStyle {
-  readonly fontSize?: number;
-  readonly fontFamily?: string;
-  readonly fontWeight?: number | string;
-  readonly fontStyle?: 'normal' | 'italic' | 'oblique';
-  readonly align?: PaintTextAlign;
-}
-interface PaintBox {
-  readonly width: number;
-  readonly height: number;
-  readonly paddingTop: number;
-  readonly paddingRight: number;
-  readonly paddingBottom: number;
-  readonly paddingLeft: number;
-  readonly scale: number;
-}
-interface UiPaint {
-  readonly draw: (surface: PaintSurface, box: PaintBox) => void;
-  readonly inputs?: readonly unknown[];
-  readonly intrinsicWidth?: number;
-  readonly intrinsicHeight?: number;
-}
-interface UiPath {
-  readonly d: string;
-  readonly viewBox?: number;
-  readonly fill?: UiColorValue;
-  readonly fillRule?: PaintFillRule;
-  readonly stroke?: UiColorValue;
-  readonly strokeWidth?: number;
-  readonly lineCap?: PaintLineCap;
-  readonly lineJoin?: PaintLineJoin;
-  readonly miterLimit?: number;
-  readonly dash?: readonly number[];
-  readonly dashOffset?: number;
-}
-declare function paintValuesEqual(a: UiPaint | undefined, b: UiPaint | undefined): boolean;
-declare function inputsEqual(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean;
-declare function pathValuesEqual(a: UiPath | undefined, b: UiPath | undefined): boolean;
 interface Canvas2DGradient {
   addColorStop(offset: number, color: string): void;
 }
@@ -10129,13 +9797,6 @@ interface Canvas2DContext {
   shadowBlur: number;
   shadowOffsetX: number;
   shadowOffsetY: number;
-}
-interface SubtreeBounds {
-  readonly boundsMinX: number;
-  readonly boundsMinY: number;
-  readonly boundsMaxX: number;
-  readonly boundsMaxY: number;
-  readonly boundsUnbounded: boolean;
 }
 type UiFrameTime = number;
 interface UiFrameClock {
@@ -10261,6 +9922,13 @@ declare class UiFrame {
   get size(): number;
   isEmpty(): boolean;
   dirtyFlagsFor(node: UiNode): DirtyFlags;
+}
+interface SubtreeBounds {
+  readonly boundsMinX: number;
+  readonly boundsMinY: number;
+  readonly boundsMaxX: number;
+  readonly boundsMaxY: number;
+  readonly boundsUnbounded: boolean;
 }
 interface MovedFrom {
   readonly extentMinX: number;
@@ -10640,6 +10308,995 @@ declare class LayoutEngine {
   private toNumber;
   private clamp;
 }
+type OverlayShape = {
+  kind: 'fill';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+} | {
+  kind: 'stroke';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  lineWidth: number;
+} | {
+  kind: 'label';
+  box: LayoutBox;
+  text: string;
+  font: string;
+  fontSize: number;
+  fontFamily: string;
+  textColor: string;
+  background: string;
+  height: number;
+};
+declare function labelOrigin(shape: Extract<OverlayShape, {
+  kind: 'label';
+}>): {
+  x: number;
+  y: number;
+};
+declare const LABEL_PADDING_X = 4;
+declare function drawOverlayShapes(ctx: Canvas2DContext, shapes: readonly OverlayShape[]): void;
+interface LayoutReader {
+  recordFor(node: UiNode): LayoutRecord | undefined;
+  allStickyNodes?(): ReadonlySet<UiNode>;
+  stickyTerms?(node: UiNode): StickyTerms | null;
+  allPaintNodes?(): ReadonlySet<UiNode>;
+  allRasterizedNodes?(): ReadonlySet<UiNode>;
+  readonly flowVersion?: number;
+  trackMoves?(node: UiNode): void;
+  untrackMoves?(node: UiNode): void;
+  screenBox?(node: UiNode): LayoutBox;
+  screenBoxVia?(node: UiNode, ways: ScreenWays): LayoutBox;
+}
+interface RenderContext {
+  readonly layout: LayoutReader;
+  readonly text: TextMeasurer;
+  readonly now?: number;
+  readonly overlay?: readonly OverlayShape[];
+  readonly changes?: RenderChanges;
+}
+interface RenderChanges {
+  readonly frame: UiFrame;
+  readonly geometryVersion: number;
+  readonly moved?: LayoutMoves;
+}
+interface PercentLength {
+  readonly unit: 'percent';
+  readonly value: number;
+  readonly offset?: number;
+}
+interface AutoLength {
+  readonly unit: 'auto';
+}
+type UiLength = number | PercentLength | AutoLength | 'auto';
+interface FrLength {
+  readonly unit: 'fr';
+  readonly value: number;
+}
+interface MinMaxTrack {
+  readonly unit: 'minmax';
+  readonly min: number | PercentLength | AutoLength;
+  readonly max: number | PercentLength | AutoLength | FrLength;
+}
+interface AutoRepeat {
+  readonly unit: 'repeat';
+  readonly mode: 'fit' | 'fill';
+  readonly sizes: readonly (number | PercentLength | AutoLength | FrLength | MinMaxTrack)[];
+}
+type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack | AutoRepeat;
+declare function fr(value: number): FrLength;
+declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMaxTrack;
+declare function repeat(count: number | 'auto-fit' | 'auto-fill', ...sizes: UiTrackSize[]): UiTrackSize[];
+declare function isFrLength(value: unknown): value is FrLength;
+declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
+declare function percent(value: number, offset?: number): PercentLength;
+declare const auto: AutoLength;
+declare function isAutoLength(value: unknown): value is AutoLength | 'auto';
+declare function isPercentLength(value: unknown): value is PercentLength;
+declare function resolveLength(value: unknown, base: number | undefined, property: string, keepAuto?: boolean): number | undefined | 'auto';
+type UiGradientOffset = number | PercentLength;
+interface UiGradientStop {
+  readonly offset?: UiGradientOffset;
+  readonly color: UiColorValue;
+  readonly opacity?: number;
+}
+interface UiLinearGradient {
+  readonly kind: 'linear';
+  readonly angle: number;
+  readonly stops: readonly UiGradientStop[];
+}
+interface UiRadialGradient {
+  readonly kind: 'radial';
+  readonly centerX?: UiGradientOffset;
+  readonly centerY?: UiGradientOffset;
+  readonly radius?: UiGradientOffset;
+  readonly stops: readonly UiGradientStop[];
+}
+type UiGradient = UiLinearGradient | UiRadialGradient;
+declare const MAX_GRADIENT_STOPS = 8;
+declare function linearGradient(angle: number, stops: readonly UiGradientStop[]): UiLinearGradient;
+declare function radialGradient(stops: readonly UiGradientStop[], options?: Omit<UiRadialGradient, 'kind' | 'stops'>): UiRadialGradient;
+declare function validateGradient(value: unknown): string | undefined;
+declare function gradientsEqual(a: UiGradient | undefined, b: UiGradient | undefined): boolean;
+interface ResolvedGradientStop {
+  readonly offset: UiGradientOffset | undefined;
+  readonly color: UiColor;
+}
+type ResolvedGradient = {
+  readonly kind: 'linear';
+  readonly angle: number;
+  readonly stops: readonly ResolvedGradientStop[];
+} | {
+  readonly kind: 'radial';
+  readonly centerX: UiGradientOffset | undefined;
+  readonly centerY: UiGradientOffset | undefined;
+  readonly radius: UiGradientOffset | undefined;
+  readonly stops: readonly ResolvedGradientStop[];
+};
+interface GradientPaint {
+  readonly kind: 'linear' | 'radial';
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly radius: number;
+  readonly stops: readonly {
+    readonly offset: number;
+    readonly color: UiColor;
+  }[];
+}
+declare function gradientPaint(gradient: ResolvedGradient, width: number, height: number): GradientPaint;
+type UiImage = ImageBitmap;
+interface PaintSurface {
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  roundRect(x: number, y: number, width: number, height: number, radius: number): void;
+  closePath(): void;
+  path(d: string): void;
+  fillColor(color: UiColorValue): void;
+  fillGradient(gradient: UiGradient, x: number, y: number, width: number, height: number): void;
+  strokeColor(color: UiColorValue): void;
+  lineWidth(width: number): void;
+  lineCap(cap: PaintLineCap): void;
+  lineJoin(join: PaintLineJoin): void;
+  miterLimit(limit: number): void;
+  lineDash(segments: readonly number[], offset?: number): void;
+  alpha(value: number): void;
+  blend(mode: PaintBlendMode): void;
+  blur(radius: number): void;
+  beginMaskedLayer(x: number, y: number, width: number, height: number): void;
+  layerMask(mode?: PaintMaskMode): void;
+  endMaskedLayer(): void;
+  fill(rule?: PaintFillRule): void;
+  stroke(): void;
+  clip(rule?: PaintFillRule): void;
+  text(value: string, x: number, y: number, style?: PaintTextStyle): void;
+  measureText(value: string, style?: PaintTextStyle): number;
+  image(image: UiImage, x: number, y: number, width: number, height: number): void;
+}
+type PaintFillRule = 'nonzero' | 'evenodd';
+type PaintLineCap = 'butt' | 'round' | 'square';
+type PaintLineJoin = 'miter' | 'round' | 'bevel';
+type PaintTextAlign = 'left' | 'center' | 'right';
+type PaintMaskMode = 'luminance' | 'alpha';
+type PaintBlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
+interface PaintTextStyle {
+  readonly fontSize?: number;
+  readonly fontFamily?: string;
+  readonly fontWeight?: number | string;
+  readonly fontStyle?: 'normal' | 'italic' | 'oblique';
+  readonly align?: PaintTextAlign;
+}
+interface PaintBox {
+  readonly width: number;
+  readonly height: number;
+  readonly paddingTop: number;
+  readonly paddingRight: number;
+  readonly paddingBottom: number;
+  readonly paddingLeft: number;
+  readonly scale: number;
+}
+interface UiPaint {
+  readonly draw: (surface: PaintSurface, box: PaintBox) => void;
+  readonly inputs?: readonly unknown[];
+  readonly intrinsicWidth?: number;
+  readonly intrinsicHeight?: number;
+}
+interface UiPath {
+  readonly d: string;
+  readonly viewBox?: number;
+  readonly fill?: UiColorValue;
+  readonly fillRule?: PaintFillRule;
+  readonly stroke?: UiColorValue;
+  readonly strokeWidth?: number;
+  readonly lineCap?: PaintLineCap;
+  readonly lineJoin?: PaintLineJoin;
+  readonly miterLimit?: number;
+  readonly dash?: readonly number[];
+  readonly dashOffset?: number;
+}
+declare function paintValuesEqual(a: UiPaint | undefined, b: UiPaint | undefined): boolean;
+declare function inputsEqual(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean;
+declare function pathValuesEqual(a: UiPath | undefined, b: UiPath | undefined): boolean;
+export {
+  AnimatedCell,
+  AnimationTrack,
+  assertTransitionMap,
+  auto,
+  AutoLength,
+  AxisExplanation,
+  borderRadius,
+  borderRadiusCorners,
+  borderRadiusEqual,
+  borderRadiusIsUniform,
+  borderRadiusIsZero,
+  borderRadiusValuesEqual,
+  Canvas2DContext,
+  Canvas2DGradient,
+  CharacterCountTextMeasurer,
+  clampSize,
+  clockOf,
+  colorsEqual,
+  colorsEqualPalette,
+  colorToHex,
+  colorToRgba,
+  colorValuesEqual,
+  Constraints,
+  constraintsEqual,
+  createEnvironmentKey,
+  createTween,
+  cubicBezier,
+  CustomLayoutExplanation,
+  darkColors,
+  decorationColor,
+  DecorationFill,
+  decorationPieces,
+  decorationRect,
+  DecorationRect,
+  DecorationShape,
+  DecorationStroke,
+  defaultMotion,
+  defaultShapes,
+  defineMotion,
+  depthDivisor,
+  describeLength,
+  describeOverrides,
+  DirtyFlags,
+  drawOverlayShapes,
+  durationIn,
+  easingCss,
+  easingFromCss,
+  easingIn,
+  easings,
+  Edges,
+  findEnvironmentKey,
+  fitBorderRadius,
+  FixedMetricsOptions,
+  flatTurn,
+  FontMetrics,
+  formatConstraints,
+  formatExplanation,
+  fr,
+  FrLength,
+  gradientPaint,
+  GradientPaint,
+  gradientsEqual,
+  hasDecorationPhase,
+  hitSlopsEqual,
+  inputsEqual,
+  interpolateColor,
+  interpolateNumber,
+  interpolateTransform,
+  interpolatorFor,
+  isAutoLength,
+  isColorName,
+  isFrLength,
+  isMinMaxTrack,
+  isPercentLength,
+  isShapeName,
+  KeyframesTrack,
+  LABEL_PADDING_X,
+  labelNode,
+  labelOrigin,
+  LayoutBox,
+  LayoutEngine,
+  LayoutExplanation,
+  LayoutMoves,
+  LayoutReader,
+  LayoutRecord,
+  LayoutResult,
+  LayoutStateExplanation,
+  LayoutStats,
+  lightColors,
+  linear,
+  linearGradient,
+  MAX_GRADIENT_STOPS,
+  minmax,
+  MinMaxTrack,
+  motionOf,
+  MovedFrom,
+  NodeId,
+  NodeProperty,
+  normalizeBorderRadius,
+  normalizeColor,
+  normalizeHitSlop,
+  normalizeTransition,
+  offsetBorderRadius,
+  OverlayShape,
+  OverrideSources,
+  PaintBlendMode,
+  PaintBox,
+  PaintFillRule,
+  PaintLineCap,
+  PaintLineJoin,
+  PaintMaskMode,
+  paintsAfterChildren,
+  PaintSurface,
+  PaintTextAlign,
+  PaintTextStyle,
+  paintValuesEqual,
+  ParagraphLayout,
+  ParagraphTextMeasurer,
+  parseColor,
+  parseTransform,
+  pathValuesEqual,
+  percent,
+  PercentLength,
+  pivotX,
+  pivotY,
+  provided,
+  radialGradient,
+  RelayoutExplanation,
+  RenderChanges,
+  RenderContext,
+  repeat,
+  ResolvedGradient,
+  ResolvedGradientStop,
+  resolveLength,
+  rgb8,
+  rgba,
+  ScreenWays,
+  ScrollAdjustment,
+  ScrollAnchor,
+  SCROLLBAR_FADE_MS,
+  SCROLLBAR_LINGER_MS,
+  shapesEqual,
+  Size,
+  SizeDecision,
+  SpannedRuns,
+  spannedRunsFor,
+  spring,
+  springCurve,
+  springIn,
+  SpringTrack,
+  steps,
+  stickyShift,
+  StickyTerm,
+  StickyTerms,
+  SubtreeBounds,
+  TextLine,
+  TextLineRun,
+  TextMeasurer,
+  TextMeasureRequest,
+  TextOverflow,
+  TextRunMeasurer,
+  TextRunSpan,
+  TextRunStyle,
+  TextWrap,
+  tightenConstraints,
+  TightenOptions,
+  toward,
+  trackOnWallClock,
+  trackValueAt,
+  transform,
+  transformIsIdentity,
+  transformsEqual,
+  transitionFor,
+  turnBox,
+  turnPoint,
+  turnsInDepth,
+  TurnStrip,
+  turnStrips,
+  turnsWithPerspective,
+  tween,
+  TweenTrack,
+  UI_SUBGRID_AXES,
+  UiAlignment,
+  UiAnimation,
+  UiAnimationFrameClock,
+  UiAnimationOptions,
+  UiBasicColors,
+  UiBorderRadius,
+  UiBorderRadiuses,
+  UiBorderRadiusValue,
+  UiClock,
+  UiColor,
+  UiColorExtensions,
+  UiColorName,
+  UiColors,
+  UiColorValue,
+  UiContentDistribution,
+  UiCursor,
+  UiDirection,
+  UiDurationExtensions,
+  UiDurationToken,
+  UiEasing,
+  UiEasingExtensions,
+  UiEasingToken,
+  UiEnvironment,
+  UiEnvironmentKey,
+  UiFlexWrap,
+  UiFontWeight,
+  UiFrame,
+  UiFrameClock,
+  UiFrameClockFactory,
+  UiFrameTime,
+  UiGradient,
+  UiGradientOffset,
+  UiGradientStop,
+  UiGridAutoFlow,
+  UiHitSlop,
+  UiHitSlopEdges,
+  UiHostFrameClock,
+  UiHostFrameClockOptions,
+  UiImage,
+  UiInterpolator,
+  UiKeyframes,
+  UiKeyframesOptions,
+  UiKeyframeStop,
+  UiLength,
+  UiLinearGradient,
+  UiManualFrameClock,
+  UiMotion,
+  UiMotionChanges,
+  UiNode,
+  UiNodeTransitions,
+  UiNodeType,
+  UiObjectFit,
+  UiObjectPosition,
+  UiOverflow,
+  UiPaint,
+  UiPath,
+  UiPlacement,
+  UiPointerEvents,
+  UiPosition,
+  UiPropertyOverride,
+  UiPropertyOverrides,
+  UiProvision,
+  UiRadialGradient,
+  UiReducedMotionPolicy,
+  UiSelfAlignment,
+  UiShapeExtensions,
+  UiShapeName,
+  UiShapes,
+  UiSpring,
+  UiSpringCurve,
+  UiSpringExtensions,
+  UiSpringOptions,
+  UiSpringSpec,
+  UiSpringToken,
+  UiSubgridAxis,
+  UiTextAlign,
+  UiTextDirection,
+  UiTextOverflowValue,
+  UiTextWrapValue,
+  UiThemeColorName,
+  UiThemeColors,
+  UiThemeShapes,
+  UiTimerFrameClock,
+  UiTimerFrameClockOptions,
+  UiTrackSize,
+  UiTransform,
+  UiTransforms,
+  UiTransitionChoice,
+  UiTransitionSpec,
+  UiTransitionValue,
+  UiTween,
+  UiTweenOptions,
+  UiVerticalAlign,
+  uniformBorderRadius,
+  unturnPoint,
+  validateGradient,
+  validateSubgrid,
+  withOverrideSource
+};
+// ==== testing.d.ts ====
+import {
+  Canvas2DContext,
+  Canvas2DGradient,
+  Constraints,
+  LayoutBox,
+  LayoutEngine,
+  LayoutRecord,
+  LayoutResult,
+  TextMeasurer,
+  UiNode,
+  UiNodeType
+} from "./PaintSurface.js";
+import {
+  CanvasHost,
+  CanvasSurface
+} from "./CanvasSurface.js";
+import {
+  Canvas2DRenderer,
+  PlatformEventTarget,
+  PlatformSurface,
+  PointerControllerOptions,
+  ScrollContainerState,
+  ScrollSink,
+  TouchScrollerOptions,
+  UiEditingController,
+  UiFocusManager,
+  UiGestureRecognizer,
+  UiGraph,
+  UiHitTester,
+  UiInputDispatcher,
+  UiKeyboardController,
+  UiPlatformAdapter,
+  UiPointerController,
+  UiTouchScroller,
+  UiWheelController
+} from "./index.js";
+declare class LayoutHarness {
+  readonly graph: UiGraph;
+  readonly engine: LayoutEngine;
+  constructor(textMeasurer?: TextMeasurer);
+  createNode(id: string, type: UiNodeType): UiNode;
+  append(parent: UiNode, ...children: UiNode[]): void;
+  layout(node: UiNode, constraints?: Constraints): LayoutResult;
+  record(node: UiNode): LayoutRecord;
+  box(node: UiNode): LayoutBox;
+  boxOf(node: UiNode): LayoutBox;
+  visibleBox(node: UiNode): LayoutBox;
+}
+declare class InputTestHarness {
+  readonly layout: LayoutHarness;
+  readonly root: UiNode;
+  readonly dispatcher: UiInputDispatcher;
+  readonly scrollSink: HarnessScrollSink;
+  private readonly textMeasurer;
+  constructor(width?: number, height?: number, textMeasurer?: TextMeasurer);
+  node(id: string, type: UiNodeType, props?: Record<string, unknown>): UiNode;
+  add(parent: UiNode, ...children: UiNode[]): void;
+  layoutTree(): void;
+  createHitTester(): UiHitTester;
+  createPointerController(): UiPointerController;
+  createGestureRecognizer(): UiGestureRecognizer;
+  createFocusManager(): UiFocusManager;
+  createKeyboardController(): UiKeyboardController;
+  createEditingController(focus?: UiFocusManager): UiEditingController;
+  createWheelController(): UiWheelController;
+  createGesturePointerController(options?: PointerControllerOptions): UiPointerController;
+  createTouchScroller(options?: TouchScrollerOptions): UiTouchScroller;
+  createPlatformAdapter(): UiPlatformAdapter;
+  box(node: UiNode): {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+}
+declare class FakeEventTarget implements PlatformEventTarget {
+  private readonly listeners;
+  addEventListener(type: string, listener: ((event: Event) => void) | null): void;
+  removeEventListener(type: string, listener: ((event: Event) => void) | null): void;
+  emit(type: string, event: Event): void;
+}
+declare class FakePlatformSurface implements PlatformSurface {
+  readonly pointerTarget: FakeEventTarget;
+  readonly keyboardTarget: FakeEventTarget;
+  localX: number;
+  localY: number;
+  touchAction: string;
+  clientToLocal(_clientX: number, _clientY: number): {
+    x: number;
+    y: number;
+  };
+  setTouchAction(value: string): void;
+}
+declare class HarnessScrollSink implements ScrollSink {
+  private readonly harness;
+  readonly calls: {
+    node: UiNode;
+    dx: number;
+    dy: number;
+    behavior: string;
+  }[];
+  readonly revealed: UiNode[];
+  constructor(harness: InputTestHarness);
+  containerState(node: UiNode): ScrollContainerState | undefined;
+  scrollBy(node: UiNode, dx: number, dy: number, behavior?: string): void;
+  scrollContainers(): Iterable<UiNode>;
+  revealScrollbars(node: UiNode): void;
+}
+interface RecordedCall {
+  name: string;
+  args: unknown[];
+  target?: string;
+}
+interface RecordingOptions {
+  calls?: RecordedCall[];
+  target?: string;
+  transform?: boolean;
+}
+declare class RecordedGradient implements Canvas2DGradient {
+  readonly kind: 'linear' | 'radial';
+  readonly args: readonly number[];
+  readonly stops: {
+    offset: number;
+    color: string;
+  }[];
+  constructor(kind: 'linear' | 'radial', args: readonly number[]);
+  addColorStop(offset: number, color: string): void;
+}
+declare class RecordingCanvasContext implements Canvas2DContext {
+  readonly calls: RecordedCall[];
+  private readonly target;
+  private matrix;
+  private readonly matrices;
+  getTransform?: () => {
+    a: number;
+    b: number;
+    c: number;
+    d: number;
+    e: number;
+    f: number;
+  };
+  constructor(options?: RecordingOptions);
+  private compose;
+  private _fillStyle;
+  private _strokeStyle;
+  private _lineWidth;
+  private _lineJoin;
+  private _globalAlpha;
+  private _font;
+  private _textAlign;
+  private _textBaseline;
+  private _shadowColor;
+  private _shadowBlur;
+  private _shadowOffsetX;
+  private _shadowOffsetY;
+  letterSpacing: string;
+  wordSpacing: string;
+  private _direction;
+  get direction(): CanvasDirection;
+  set direction(value: CanvasDirection);
+  get fillStyle(): string | Canvas2DGradient | CanvasPattern;
+  set fillStyle(value: string | Canvas2DGradient | CanvasPattern);
+  get strokeStyle(): string | Canvas2DGradient | CanvasPattern;
+  set strokeStyle(value: string | Canvas2DGradient | CanvasPattern);
+  get lineWidth(): number;
+  set lineWidth(value: number);
+  get lineJoin(): CanvasLineJoin;
+  set lineJoin(value: CanvasLineJoin);
+  get globalAlpha(): number;
+  set globalAlpha(value: number);
+  get font(): string;
+  set font(value: string);
+  get textAlign(): CanvasTextAlign;
+  set textAlign(value: CanvasTextAlign);
+  get textBaseline(): CanvasTextBaseline;
+  set textBaseline(value: CanvasTextBaseline);
+  get shadowColor(): string;
+  set shadowColor(value: string);
+  get shadowBlur(): number;
+  set shadowBlur(value: number);
+  get shadowOffsetX(): number;
+  set shadowOffsetX(value: number);
+  get shadowOffsetY(): number;
+  set shadowOffsetY(value: number);
+  private readonly saved;
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  rotate(angle: number): void;
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  clearRect(x: number, y: number, width: number, height: number): void;
+  fillRect(x: number, y: number, width: number, height: number): void;
+  strokeRect(x: number, y: number, width: number, height: number): void;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+  closePath(): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  clip(): void;
+  fill(): void;
+  stroke(): void;
+  fillText(text: string, x: number, y: number, maxWidth?: number): void;
+  measureText(text: string): TextMetrics;
+  drawImage(image: ImageBitmap, dx: number, dy: number, dw: number, dh: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  setLineDash(segments: readonly number[]): void;
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): RecordedGradient;
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): RecordedGradient;
+  private record;
+}
+declare function callNames(context: RecordingCanvasContext): string[];
+declare function callsOf(context: RecordingCanvasContext, name: string): RecordedCall[];
+declare function callArgs(context: RecordingCanvasContext, name: string): unknown[][];
+declare function savedDepth(context: RecordingCanvasContext): number;
+declare class FakeCanvasHost implements CanvasHost {
+  private readonly context;
+  readonly label?: string | undefined;
+  width: number;
+  height: number;
+  private contextRequests;
+  readonly contextSettings: (CanvasRenderingContext2DSettings | undefined)[];
+  constructor(context: Canvas2DContext | null, label?: string | undefined);
+  getContext(_contextId: '2d', settings?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  get contextRequestCount(): number;
+}
+declare class RenderHarness {
+  readonly graph: UiGraph;
+  readonly measurer: TextMeasurer;
+  readonly engine: LayoutEngine;
+  readonly context: RecordingCanvasContext;
+  readonly host: FakeCanvasHost;
+  readonly surface: CanvasSurface;
+  readonly renderer: Canvas2DRenderer;
+  readonly groupLayers: Map<string, FakeCanvasHost>;
+  constructor(logicalWidth?: number, logicalHeight?: number, dpr?: number, options?: {
+    groups?: boolean;
+  });
+  createNode(id: string, type: UiNodeType): UiNode;
+  append(parent: UiNode, ...children: UiNode[]): void;
+  layout(node: UiNode, constraints?: Constraints): LayoutResult;
+  render(node: UiNode): void;
+  record(node: UiNode): LayoutRecord;
+  box(node: UiNode): LayoutBox;
+}
+declare function box(type: string, ...payload: number[][]): number[];
+declare function fullBox(type: string, version: number, ...payload: number[][]): number[];
+interface AudioTrackSpec {
+  timescale: number;
+  deltas: {
+    count: number;
+    delta: number;
+  }[];
+  sizes: number[];
+  chunkOffsets: number[];
+  chunkRuns: {
+    firstChunk: number;
+    samplesPerChunk: number;
+  }[];
+  channels: number;
+  sampleRate: number;
+  config?: number[];
+}
+interface TrackSpec {
+  timescale: number;
+  deltas: {
+    count: number;
+    delta: number;
+  }[];
+  compositionOffsets?: {
+    count: number;
+    offset: number;
+  }[];
+  sizes: number[];
+  chunkOffsets: number[];
+  chunkRuns: {
+    firstChunk: number;
+    samplesPerChunk: number;
+  }[];
+  syncSamples?: number[];
+  width: number;
+  height: number;
+  handler?: string;
+  codec?: 'avc1' | 'av01' | 'vp09';
+  configBytes?: number[];
+}
+declare function buildMp4(spec: TrackSpec, options?: {
+  fragmented?: boolean;
+  audio?: AudioTrackSpec;
+}): ArrayBuffer;
+interface FragmentSpec {
+  baseMediaDecodeTime?: number;
+  samples: {
+    duration: number;
+    size: number;
+    isKey: boolean;
+  }[];
+}
+interface FragmentedSpec {
+  trackId: number;
+  timescale: number;
+  width: number;
+  height: number;
+  fragments: FragmentSpec[];
+  defaultSampleDuration?: number;
+  defaultSampleSize?: number;
+  omit?: {
+    duration?: boolean;
+    size?: boolean;
+  };
+}
+declare function buildFragmentedMp4(spec: FragmentedSpec): ArrayBuffer;
+declare function mdatStart(data: ArrayBuffer): number;
+interface DecodedChunk {
+  readonly timestamp: number;
+  readonly type: 'key' | 'delta';
+}
+declare class FakeVideoDecoder {
+  static readonly submitted: DecodedChunk[];
+  static configures: number;
+  static resets: number;
+  static emit: boolean;
+  static install(): () => void;
+  static reset(): void;
+  static get sinceConfigure(): number[];
+  static isConfigSupported(): Promise<{
+    supported: boolean;
+  }>;
+  state: 'unconfigured' | 'configured' | 'closed';
+  decodeQueueSize: number;
+  private readonly output;
+  constructor(init: {
+    output: (frame: {
+      timestamp: number;
+      close(): void;
+    }) => void;
+    error: (e: unknown) => void;
+  });
+  configure(): void;
+  decode(chunk: DecodedChunk): void;
+  reset(): void;
+  close(): void;
+}
+declare function svgDrawingSettled(): Promise<void>;
+export {
+  box,
+  buildFragmentedMp4,
+  buildMp4,
+  callArgs,
+  callNames,
+  callsOf,
+  FakeCanvasHost,
+  FakeEventTarget,
+  FakePlatformSurface,
+  FakeVideoDecoder,
+  fullBox,
+  InputTestHarness,
+  mdatStart,
+  RecordingCanvasContext,
+  RenderHarness,
+  savedDepth,
+  svgDrawingSettled,
+  type AudioTrackSpec,
+  type DecodedChunk,
+  type FragmentedSpec,
+  type FragmentSpec,
+  type RecordedCall,
+  type TrackSpec
+};
+// ==== video.d.ts ====
+import {
+  DefaultVideoResolver
+} from "./VideoResolver.js";
+export {
+  DefaultVideoResolver
+};
+// ==== VideoResolver.d.ts ====
+interface UiVideoSurface {
+  readonly frame: VideoFrame | ImageBitmap | null;
+  readonly version: number;
+  readonly width: number;
+  readonly height: number;
+}
+declare function isVideoSurface(value: unknown): value is UiVideoSurface;
+declare function videoFrameSize(surface: UiVideoSurface): {
+  width: number;
+  height: number;
+};
+interface VideoPlayback {
+  readonly surface: UiVideoSurface;
+  readonly width: number;
+  readonly height: number;
+  readonly duration: number;
+  readonly frameDurationMs: number;
+  readonly positionMs: number;
+  present(positionMs: number): boolean;
+  readonly seeking?: boolean;
+  onError(listener: (error: unknown) => void): () => void;
+  onFrame?(listener: () => void): () => void;
+}
+interface VideoResolver {
+  resolve(source: string): Promise<VideoPlayback>;
+  release(source: string): void;
+  dispose(): void;
+}
+interface RangeResponse {
+  readonly data: ArrayBuffer;
+  readonly total: number;
+}
+interface DefaultVideoResolverOptions {
+  capacity?: number;
+  fetch?: (source: string) => Promise<ArrayBuffer>;
+  fetchRange?: (source: string, start: number, end: number) => Promise<RangeResponse>;
+}
+declare function canDecodeVideo(): boolean;
+declare class DefaultVideoResolver implements VideoResolver {
+  private readonly entries;
+  private readonly evictable;
+  private readonly capacity;
+  private readonly fetchBuffer;
+  private readonly fetchRange;
+  private disposed;
+  constructor(options?: DefaultVideoResolverOptions);
+  get size(): number;
+  resolve(source: string): Promise<VideoPlayback>;
+  release(source: string): void;
+  dispose(): void;
+  private open;
+  private openWhole;
+  private openRanged;
+}
+export {
+  canDecodeVideo,
+  DefaultVideoResolver,
+  DefaultVideoResolverOptions,
+  isVideoSurface,
+  RangeResponse,
+  UiVideoSurface,
+  videoFrameSize,
+  VideoPlayback,
+  VideoResolver
+};
+// ==== webgpu.d.ts ====
+import {
+  createWebGPUSurface,
+  WebGPURenderer
+} from "./WebGPURenderer.js";
+export {
+  createWebGPUSurface,
+  WebGPURenderer
+};
+// ==== WebGPURenderer.d.ts ====
+import {
+  AnimationTrack,
+  Canvas2DContext,
+  Canvas2DGradient,
+  LayoutReader,
+  LayoutRecord,
+  PaintBlendMode,
+  PaintFillRule,
+  PaintLineCap,
+  PaintLineJoin,
+  PaintMaskMode,
+  PaintSurface,
+  PaintTextStyle,
+  RenderContext,
+  ResolvedGradient,
+  StickyTerm,
+  UiColor,
+  UiColorValue,
+  UiGradient,
+  UiImage,
+  UiNode,
+  UiTransform
+} from "./PaintSurface.js";
 interface PaintContext2D {
   save(): void;
   restore(): void;
@@ -11058,64 +11715,6 @@ interface LiftPose {
 declare function composeLift(motion: MotionLift, wall: number): LiftPose;
 declare function poseMatrix(box: LiftRect, motion: MotionLift, pose: LiftPose): [number, number, number, number, number, number];
 declare function motionLiftReach(motion: MotionLift, box: LiftRect, rect: LiftRect, wall: number): LiftRect;
-type OverlayShape = {
-  kind: 'fill';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  color: string;
-} | {
-  kind: 'stroke';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  color: string;
-  lineWidth: number;
-} | {
-  kind: 'label';
-  box: LayoutBox;
-  text: string;
-  font: string;
-  fontSize: number;
-  fontFamily: string;
-  textColor: string;
-  background: string;
-  height: number;
-};
-declare function labelOrigin(shape: Extract<OverlayShape, {
-  kind: 'label';
-}>): {
-  x: number;
-  y: number;
-};
-declare const LABEL_PADDING_X = 4;
-declare function drawOverlayShapes(ctx: Canvas2DContext, shapes: readonly OverlayShape[]): void;
-interface LayoutReader {
-  recordFor(node: UiNode): LayoutRecord | undefined;
-  allStickyNodes?(): ReadonlySet<UiNode>;
-  stickyTerms?(node: UiNode): StickyTerms | null;
-  allPaintNodes?(): ReadonlySet<UiNode>;
-  allRasterizedNodes?(): ReadonlySet<UiNode>;
-  readonly flowVersion?: number;
-  trackMoves?(node: UiNode): void;
-  untrackMoves?(node: UiNode): void;
-  screenBox?(node: UiNode): LayoutBox;
-  screenBoxVia?(node: UiNode, ways: ScreenWays): LayoutBox;
-}
-interface RenderContext {
-  readonly layout: LayoutReader;
-  readonly text: TextMeasurer;
-  readonly now?: number;
-  readonly overlay?: readonly OverlayShape[];
-  readonly changes?: RenderChanges;
-}
-interface RenderChanges {
-  readonly frame: UiFrame;
-  readonly geometryVersion: number;
-  readonly moved?: LayoutMoves;
-}
 interface UiKeptPicture {
   readonly bitmap: ImageBitmap;
   readonly x: number;
@@ -11277,118 +11876,24 @@ declare class WebGPURenderer implements UiRenderer {
 }
 export {
   allowOwnSurface,
-  AnimatedCell,
-  AnimationTrack,
-  assertTransitionMap,
-  auto,
-  AutoLength,
-  AxisExplanation,
-  borderRadius,
-  borderRadiusCorners,
-  borderRadiusEqual,
-  borderRadiusIsUniform,
-  borderRadiusIsZero,
-  borderRadiusValuesEqual,
-  Canvas2DContext,
-  Canvas2DGradient,
   CapturedFrame,
-  CharacterCountTextMeasurer,
-  clampSize,
   clipsThatCut,
-  clockOf,
   collectHoverBoxes,
-  colorsEqual,
-  colorsEqualPalette,
-  colorToHex,
-  colorToRgba,
-  colorValuesEqual,
   composeLift,
-  Constraints,
-  constraintsEqual,
-  createEnvironmentKey,
-  createTween,
   createWebGPUSurface,
-  cubicBezier,
-  CustomLayoutExplanation,
   DamageRect,
-  darkColors,
-  decorationColor,
-  DecorationFill,
-  decorationPieces,
-  decorationRect,
-  DecorationRect,
-  DecorationShape,
-  DecorationStroke,
-  defaultMotion,
-  defaultShapes,
-  defineMotion,
-  depthDivisor,
-  describeLength,
-  describeOverrides,
-  DirtyFlags,
   DisplayGradient,
   displayListDraws,
   DisplayListRecorder,
   DisplayOp,
-  drawOverlayShapes,
   DrawStats,
-  durationIn,
-  easingCss,
-  easingFromCss,
-  easingIn,
-  easings,
-  Edges,
-  findEnvironmentKey,
-  fitBorderRadius,
-  FixedMetricsOptions,
-  flatTurn,
-  FontMetrics,
-  formatConstraints,
-  formatExplanation,
-  fr,
   FrameDamageStats,
-  FrLength,
-  gradientPaint,
-  GradientPaint,
-  gradientsEqual,
-  hasDecorationPhase,
-  hitSlopsEqual,
   holdsNestedLifts,
   HOVER_BOX_STRIDE,
   HoverMatrix,
   HoverTransformer,
-  inputsEqual,
-  interpolateColor,
-  interpolateNumber,
-  interpolateTransform,
-  interpolatorFor,
-  isAutoLength,
-  isColorName,
-  isFrLength,
-  isMinMaxTrack,
-  isPercentLength,
-  isShapeName,
-  KeyframesTrack,
-  LABEL_PADDING_X,
-  labelNode,
-  labelOrigin,
-  LayoutBox,
-  LayoutEngine,
-  LayoutExplanation,
-  LayoutMoves,
-  LayoutReader,
-  LayoutRecord,
-  LayoutResult,
-  LayoutStateExplanation,
-  LayoutStats,
   LiftPose,
   LiftRect,
-  lightColors,
-  linear,
-  linearGradient,
-  MAX_GRADIENT_STOPS,
-  minmax,
-  MinMaxTrack,
   MotionLift,
   MotionLiftChannel,
   MotionLiftLayer,
@@ -11396,83 +11901,22 @@ export {
   motionLiftReach,
   MotionLiftRefusal,
   motionLiftWithin,
-  motionOf,
-  MovedFrom,
-  NodeId,
-  NodeProperty,
-  normalizeBorderRadius,
-  normalizeColor,
-  normalizeHitSlop,
-  normalizeTransition,
-  offsetBorderRadius,
-  OverlayShape,
-  OverrideSources,
-  PaintBlendMode,
-  PaintBox,
   PaintCanvas,
   PaintCanvasFactory,
   PaintContext2D,
   PaintDeviceRect,
-  PaintFillRule,
   PaintGradient,
   PaintLayers,
-  PaintLineCap,
-  PaintLineJoin,
-  PaintMaskMode,
   PaintMatrix,
   PaintPixels,
   PaintResolver,
-  paintsAfterChildren,
-  PaintSurface,
   PaintTarget,
-  PaintTextAlign,
-  PaintTextStyle,
-  paintValuesEqual,
-  ParagraphLayout,
-  ParagraphTextMeasurer,
-  parseColor,
-  parseTransform,
-  pathValuesEqual,
-  percent,
-  PercentLength,
   pickHoverBox,
-  pivotX,
-  pivotY,
   poseMatrix,
-  provided,
-  radialGradient,
-  RelayoutExplanation,
-  RenderChanges,
-  RenderContext,
   RendererBackend,
   RenderHooks,
-  repeat,
   replayDisplayList,
-  ResolvedGradient,
-  ResolvedGradientStop,
-  resolveLength,
-  rgb8,
-  rgba,
-  ScreenWays,
-  ScrollAdjustment,
-  ScrollAnchor,
-  SCROLLBAR_FADE_MS,
-  SCROLLBAR_LINGER_MS,
   setMotionLift,
-  shapesEqual,
-  Size,
-  SizeDecision,
-  SpannedRuns,
-  spannedRunsFor,
-  spring,
-  springCurve,
-  springIn,
-  SpringTrack,
-  steps,
-  stickyShift,
-  StickyTerm,
-  StickyTerms,
-  SubtreeBounds,
   SurfaceBoxUpdate,
   SurfaceClip,
   SurfaceFrameUpdate,
@@ -11483,135 +11927,10 @@ export {
   SurfaceLiftUpdate,
   SurfaceListUpdate,
   SurfaceStick,
-  TextLine,
-  TextLineRun,
-  TextMeasurer,
-  TextMeasureRequest,
-  TextOverflow,
-  TextRunMeasurer,
-  TextRunSpan,
-  TextRunStyle,
-  TextWrap,
-  tightenConstraints,
-  TightenOptions,
-  toward,
-  trackOnWallClock,
-  trackValueAt,
-  transform,
-  transformIsIdentity,
-  transformsEqual,
-  transitionFor,
-  turnBox,
-  turnPoint,
-  turnsInDepth,
-  TurnStrip,
-  turnStrips,
-  turnsWithPerspective,
-  tween,
-  TweenTrack,
-  UI_SUBGRID_AXES,
-  UiAlignment,
-  UiAnimation,
-  UiAnimationFrameClock,
-  UiAnimationOptions,
-  UiBasicColors,
-  UiBorderRadius,
-  UiBorderRadiuses,
-  UiBorderRadiusValue,
-  UiClock,
-  UiColor,
-  UiColorExtensions,
-  UiColorName,
-  UiColors,
-  UiColorValue,
-  UiContentDistribution,
-  UiCursor,
-  UiDirection,
-  UiDurationExtensions,
-  UiDurationToken,
-  UiEasing,
-  UiEasingExtensions,
-  UiEasingToken,
-  UiEnvironment,
-  UiEnvironmentKey,
-  UiFlexWrap,
-  UiFontWeight,
-  UiFrame,
-  UiFrameClock,
-  UiFrameClockFactory,
-  UiFrameTime,
-  UiGradient,
-  UiGradientOffset,
-  UiGradientStop,
-  UiGridAutoFlow,
-  UiHitSlop,
-  UiHitSlopEdges,
-  UiHostFrameClock,
-  UiHostFrameClockOptions,
-  UiImage,
-  UiInterpolator,
   UiKeptPicture,
-  UiKeyframes,
-  UiKeyframesOptions,
-  UiKeyframeStop,
-  UiLength,
-  UiLinearGradient,
-  UiManualFrameClock,
-  UiMotion,
-  UiMotionChanges,
-  UiNode,
-  UiNodeTransitions,
-  UiNodeType,
-  UiObjectFit,
-  UiObjectPosition,
-  UiOverflow,
-  UiPaint,
-  UiPath,
-  UiPlacement,
-  UiPointerEvents,
-  UiPosition,
-  UiPropertyOverride,
-  UiPropertyOverrides,
-  UiProvision,
-  UiRadialGradient,
-  UiReducedMotionPolicy,
   UiRenderer,
-  UiSelfAlignment,
-  UiShapeExtensions,
-  UiShapeName,
-  UiShapes,
-  UiSpring,
-  UiSpringCurve,
-  UiSpringExtensions,
-  UiSpringOptions,
-  UiSpringSpec,
-  UiSpringToken,
-  UiSubgridAxis,
-  UiTextAlign,
-  UiTextDirection,
-  UiTextOverflowValue,
-  UiTextWrapValue,
-  UiThemeColorName,
-  UiThemeColors,
-  UiThemeShapes,
-  UiTimerFrameClock,
-  UiTimerFrameClockOptions,
-  UiTrackSize,
-  UiTransform,
-  UiTransforms,
-  UiTransitionChoice,
-  UiTransitionSpec,
-  UiTransitionValue,
-  UiTween,
-  UiTweenOptions,
-  UiVerticalAlign,
-  uniformBorderRadius,
-  unturnPoint,
-  validateGradient,
-  validateSubgrid,
   WebGPUCanvasHost,
   WebGPURenderer,
   WebGPURendererOptions,
-  WebGPUSurface,
-  withOverrideSource
+  WebGPUSurface
 };

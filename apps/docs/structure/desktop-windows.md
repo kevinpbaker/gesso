@@ -207,7 +207,7 @@ reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.
 
 What it showed comes back by itself, because the state it replicates is in the main process. What only the page held is lost: a scroll offset, and text not yet sent to a channel. The transport asks each page whether it is there, and one that has not answered for 10 seconds is taken to have died; `pageTimeoutMs` changes that, and 0 turns it off. A page that dies again within a minute has its window replaced by one at the application's start, in case the route was the cause, and after a third time the window is left alone. `onPageLost(window, { recovery })` hears of each, with `reload`, `replace` or `none`.
 
-A page whose main thread is stuck counts as dead, so a breakpoint in `view/main.ts` reloads it. One in a component does not, since components run in a worker.
+A page whose main thread is stuck counts as dead, so a breakpoint in `view/main.ts` reloads it. One in a component does not, since components run in a worker. A page that is hidden, or has a print dialog up, is left alone until it is back.
 
 **A main process that dies** takes the state with it, so what the next run should have is kept in a file as it changes:
 
