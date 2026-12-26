@@ -14,6 +14,17 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/?example=dragout');
   await expect(card(page, 'Low stock')).toBeAttached();
   await page.evaluate(() => {
+    const heard: string[] = [];
+    Object.assign(window, { heard });
+    for (const type of ['pointerdown', 'dragstart', 'dragend']) {
+      addEventListener(type, event => {
+        const { target } = event;
+        heard.push(`${type} on ${(target as Element).tagName}`);
+        // What Chromium is to fetch, which it keeps to itself once the drag has started.
+        const fetches = event instanceof DragEvent && type === 'dragstart' && event.dataTransfer!.getData('DownloadURL');
+        if (fetches) Object.assign(window, { fetches });
+      });
+    }
     const box = document.createElement('div');
     box.id = 'elsewhere';
     box.style.cssText = 'position: fixed; left: 520px; top: 40px; width: 200px; height: 200px; background: #eee';
@@ -49,7 +60,9 @@ async function dragToElsewhere(page: Page, name: string): Promise<Record<string,
   await page.mouse.move(at.x + 40, at.y, { steps: 4 });
   await page.mouse.move(620, 140, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(() => page.evaluate(() => 'got' in window)).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => ('got' in window ? 'dropped' : (window as unknown as { heard: string[] }).heard)))
+    .toBe('dropped');
   return page.evaluate(() => (window as unknown as { got: Record<string, unknown> }).got);
 }
 
@@ -65,11 +78,12 @@ test('text and a link leave the canvas, and the application hears where the drag
 
 test('a file leaves as one that Chromium fetches from the page', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'No other engine takes a file from a page.');
-  const got = await dragToElsewhere(page, 'Low stock');
-  expect(got.downloadurl).toMatch(/^text\/csv:Low stock\.csv:blob:/);
+  await dragToElsewhere(page, 'Low stock');
+  const fetches = await page.evaluate(() => (window as unknown as { fetches: string }).fetches);
+  expect(fetches).toMatch(/^text\/csv:Low stock\.csv:blob:/);
   const fetched = await page.evaluate(
     url => fetch(url).then(answer => answer.text()),
-    String(got.downloadurl).replace(/^text\/csv:Low stock\.csv:/, '')
+    fetches.replace('text/csv:Low stock.csv:', '')
   );
   expect(fetched).toContain('Moss mug,4');
 });

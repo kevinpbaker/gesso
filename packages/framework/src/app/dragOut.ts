@@ -182,6 +182,10 @@ export function attachDragOut(
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) {
       image.addEventListener(type, event => {
         canvas.dispatchEvent(new PointerEvent(type, event));
+        if (type === 'pointerdown') {
+          // Taken back from the canvas, which captures what is pressed on it: a drag starts from what has the pointer.
+          image.setPointerCapture(event.pointerId);
+        }
         image.style.cursor = canvas.style.cursor;
       });
     }
@@ -367,11 +371,11 @@ export function attachDragOut(
     const heard = (): void => forgetPress?.();
     forgetPress = () => {
       forgetPress = null;
-      document.removeEventListener('pointerdown', heard, true);
-      document.removeEventListener('mousedown', onMouseDown, true);
+      document.removeEventListener('pointerdown', heard, { capture: true });
+      document.removeEventListener('mousedown', onMouseDown, { capture: true });
     };
-    document.addEventListener('pointerdown', heard, true);
-    document.addEventListener('mousedown', onMouseDown, true);
+    document.addEventListener('pointerdown', heard, { capture: true });
+    document.addEventListener('mousedown', onMouseDown, { capture: true });
   };
 
   /**
@@ -408,7 +412,7 @@ export function attachDragOut(
 
   const SURFACE = ['dragenter', 'dragover', 'dragleave', 'drop'] as const;
   for (const type of SURFACE) {
-    document.addEventListener(type, onSurface, true);
+    document.addEventListener(type, onSurface, { capture: true });
   }
   canvas.addEventListener('pointerdown', onPress);
   canvas.addEventListener('dragstart', onStart);
@@ -428,7 +432,7 @@ export function attachDragOut(
       clear();
       forgetPress?.();
       for (const type of SURFACE) {
-        document.removeEventListener(type, onSurface, true);
+        document.removeEventListener(type, onSurface, { capture: true });
       }
       canvas.removeEventListener('pointerdown', onPress);
       canvas.removeEventListener('dragstart', onStart);
