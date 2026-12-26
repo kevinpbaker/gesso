@@ -107,7 +107,7 @@ export function mountFrameProfiler(host: HTMLElement, options: FrameProfilerOpti
 
   const draw = (): void => {
     const ctx = strip.getContext('2d');
-    if (ctx === null || samples.length === 0) {
+    if (ctx === null) {
       return;
     }
     const width = strip.width;
@@ -153,7 +153,7 @@ export function mountFrameProfiler(host: HTMLElement, options: FrameProfilerOpti
       stat(doc, 'input', totals.worstInput === null ? '—' : `${totals.worstInput.toFixed(0)} ms`),
       stat(doc, 'peak', `${peak.toFixed(1)} ms`)
     );
-    legend.textContent = '';
+    legend.textContent = samples.length === 0 ? 'No frames yet: an app with nothing to change draws none.' : '';
     for (const phase of UI_FRAME_PHASES) {
       const worst = totals.worstPhase[phase];
       // A phase that never had work in the whole window is dropped

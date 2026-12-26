@@ -87,7 +87,8 @@ test('a node picked on the canvas is the one reported, and the press is not the 
 
   const target = (await addOne(page).boundingBox())!;
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 4 });
-  await expect(dock(page).locator('.row.hovered')).toBeVisible();
+  // The pointer crosses the column on its way, and each report takes a trip to the worker.
+  await expect(dock(page).locator('.row.hovered')).toContainText(/button|Add one/);
   await page.mouse.down();
   await page.mouse.up();
   await expect(report(page)).toContainText('Button');
@@ -193,7 +194,7 @@ test('pictures', async ({ page }, info) => {
   await page.waitForTimeout(500);
   await shot('button');
   await open(page);
-  await row(page, 'Add one').first().click();
+  await row(page, 'Hello from a render worker').click();
   await page.waitForTimeout(500);
   await shot('bottom');
   if (info.project.name !== 'chromium') return;
