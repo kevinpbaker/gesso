@@ -691,6 +691,11 @@ export class WorkerApp {
     return this.appLogicWorker === undefined ? undefined : portHandle(this.appLogicWorker);
   }
 
+  /** The element the app is mounted in, or undefined before `mount` and once disposed. */
+  get element(): HTMLElement | undefined {
+    return this.host;
+  }
+
   /**
    * Opens a port to whatever the render worker serves under `key`, or
    * returns undefined before `mount` has started it. The development

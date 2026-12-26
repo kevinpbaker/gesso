@@ -35,6 +35,8 @@ export interface DevtoolsApp {
    * itself. In practice the events only exist for panels.
    */
   onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
+  /** Where the application is mounted, once it is: what `mountDevtools` makes room beside and picks a node in. */
+  readonly element?: HTMLElement | undefined;
 }
 
 export interface ConnectDevtoolsOptions {
@@ -65,10 +67,22 @@ export interface ConnectDevtoolsOptions {
 export interface DevtoolsHook {
   /** The connected applications, in the order they connected. */
   readonly apps: readonly DevtoolsAppInfo[];
-  /** Connects an application. Returns a function that disconnects it. */
+  /**
+   * Connects an application. Returns a function that disconnects it.
+   *
+   * An application connected twice, by its own `connectDevtools` and by
+   * the panel `mountDevtools` opens in the page, is one application: it
+   * keeps its id, takes each option from the first connection that gave
+   * it, and stays until both have let go.
+   */
   register(app: DevtoolsApp, options?: Omit<ConnectDevtoolsOptions, 'window'>): () => void;
   /** Attaches a panel's port. Returns a function that detaches it. */
   attach(port: PagePort): () => void;
+  /**
+   * Answers a panel outside the page as well, over the window's messages.
+   * Once, however often it is called.
+   */
+  listen(win: WindowLike): void;
 }
 
 /** The property the hook is kept under. */
@@ -79,11 +93,18 @@ export interface HookHost {
   [HOOK_PROPERTY]?: DevtoolsHook;
 }
 
+type Connection = Omit<ConnectDevtoolsOptions, 'window'>;
+
 interface Registered {
-  readonly info: DevtoolsAppInfo;
+  readonly id: string;
   readonly app: DevtoolsApp;
-  readonly picker: DevtoolsPicker | undefined;
-  readonly release: () => void;
+  /** Every connection still holding the application, in the order they were made. */
+  readonly connections: Connection[];
+  name: string;
+  picker: DevtoolsPicker | undefined;
+  picking: boolean;
+  actions: ActionLog | undefined;
+  stopActions: () => void;
 }
 
 /**
@@ -97,14 +118,22 @@ export function getDevtoolsHook(win: (WindowLike & HookHost) | null = defaultWin
   if (win === null) {
     return createHook();
   }
-  const existing = win[HOOK_PROPERTY];
-  if (existing !== undefined) {
-    return existing;
-  }
-  const hook = createHook();
-  win[HOOK_PROPERTY] = hook;
-  hook.attach(windowPagePort(win));
+  const hook = getPageHook(win);
+  hook.listen(win);
   return hook;
+}
+
+/**
+ * The page's hook, without the transport: what `mountDevtools` uses.
+ *
+ * The transport answers any script that can post a message to the
+ * window, a frame from another site included. An application that calls
+ * `connectDevtools` asked for that; one whose dev server put a panel in
+ * its page did not, so the panel reaches the hook through ports joined
+ * in memory and the window hears nothing.
+ */
+export function getPageHook(win: HookHost): DevtoolsHook {
+  return (win[HOOK_PROPERTY] ??= createHook());
 }
 
 /**
@@ -121,8 +150,9 @@ function createHook(): DevtoolsHook {
   const registered = new Map<string, Registered>();
   const ports = new Set<PagePort>();
   let nextId = 1;
+  let listening = false;
 
-  const infos = (): DevtoolsAppInfo[] => [...registered.values()].map(entry => entry.info);
+  const infos = (): DevtoolsAppInfo[] => [...registered.values()].map(({ id, name }) => ({ id, name }));
   const broadcast = (message: Parameters<PagePort['post']>[0]): void => {
     for (const port of Array.from(ports)) {
       port.post(message);
@@ -134,45 +164,91 @@ function createHook(): DevtoolsHook {
       from.post({ type: 'apps', apps: infos() });
       return;
     }
+    const entry = registered.get(message.app);
     if (message.type === 'pick') {
       // An application registered without a picker simply cannot be
       // picked from; the panel's toggle then does nothing, which is
       // better than the panel refusing to show the toggle to some
       // applications and not others.
-      registered.get(message.app)?.picker?.setEnabled(message.enabled);
+      if (entry !== undefined) {
+        entry.picking = message.enabled;
+        entry.picker?.setEnabled(message.enabled);
+      }
       return;
     }
     // A request for an application that has gone is dropped: the panel
     // has been sent the new list and will catch up.
-    registered.get(message.app)?.app.devtools(message.request);
+    entry?.app.devtools(message.request);
   };
 
-  return {
+  const release = (entry: Registered): void => {
+    entry.picker?.onPick(null);
+    entry.picker?.setEnabled(false);
+    entry.picker = undefined;
+  };
+
+  /** Wires an application to the ports, from what its connections gave between them. */
+  const wire = (entry: Registered): void => {
+    const { id, app, connections } = entry;
+    entry.name = connections.find(({ name }) => name !== undefined)?.name ?? defaultName();
+    app.onDevtools(event => broadcast({ type: 'event', app: id, event }));
+
+    const actions = connections.find(connection => connection.actions !== undefined)?.actions;
+    // Only when the log itself changed: a log is sent from its first
+    // entry, and an open panel already has them.
+    if (actions !== entry.actions) {
+      entry.stopActions();
+      entry.actions = actions;
+      entry.stopActions = forwardActions(actions, action => broadcast({ type: 'action', app: id, entry: action }));
+    }
+
+    release(entry);
+    entry.picker = connections.find(({ picker }) => picker !== undefined)?.picker;
+    entry.picker?.onPick(picked => broadcast({ type: 'picked', app: id, id: picked }));
+    if (entry.picking) {
+      entry.picker?.setEnabled(true);
+    }
+  };
+
+  const hook: DevtoolsHook = {
     get apps() {
       return infos();
     },
     register(app, options = {}) {
-      const id = `app-${nextId++}`;
-      const info: DevtoolsAppInfo = { id, name: options.name ?? defaultName() };
-      app.onDevtools(event => broadcast({ type: 'event', app: id, event }));
-      const stopActions = forwardActions(options.actions, entry => broadcast({ type: 'action', app: id, entry }));
-      const picker = options.picker;
-      picker?.onPick(picked => broadcast({ type: 'picked', app: id, id: picked }));
-      const release = (): void => {
-        app.onDevtools(null);
-        stopActions();
-        picker?.onPick(null);
-        picker?.setEnabled(false);
-      };
-      registered.set(id, { info, app, picker, release });
+      const connection = { ...options };
+      let entry = [...registered.values()].find(candidate => candidate.app === app);
+      if (entry === undefined) {
+        entry = {
+          id: `app-${nextId++}`,
+          app,
+          connections: [],
+          name: '',
+          picker: undefined,
+          picking: false,
+          actions: undefined,
+          stopActions: () => {}
+        };
+        registered.set(entry.id, entry);
+      }
+      const { id, connections } = entry;
+      connections.push(connection);
+      wire(entry);
       broadcast({ type: 'apps', apps: infos() });
       return () => {
-        const entry = registered.get(id);
-        if (entry === undefined) {
+        const at = connections.indexOf(connection);
+        const held = registered.get(id);
+        if (at === -1 || held === undefined) {
           return;
         }
-        registered.delete(id);
-        entry.release();
+        connections.splice(at, 1);
+        if (connections.length > 0) {
+          wire(held);
+        } else {
+          registered.delete(id);
+          app.onDevtools(null);
+          held.stopActions();
+          release(held);
+        }
         broadcast({ type: 'apps', apps: infos() });
       };
     },
@@ -183,8 +259,15 @@ function createHook(): DevtoolsHook {
         stop();
         ports.delete(port);
       };
+    },
+    listen(win) {
+      if (!listening) {
+        listening = true;
+        hook.attach(windowPagePort(win));
+      }
     }
   };
+  return hook;
 }
 
 /** Sends each new action log entry as it is recorded, when there is a log to read. */

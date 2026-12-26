@@ -102,6 +102,10 @@ export class IslandHost implements IslandMirrorTarget {
   private readonly detach: () => void;
   private readonly prefix = `gesso-island-${hosts++}-`;
   private pendingFocus: string | null = null;
+  /** The island the runtime last said holds its focus. */
+  private runtimeFocus: string | null = null;
+  /** The islands a person has moved focus to since, oldest first, that the runtime has not answered about. */
+  private unanswered: string[] = [];
   /** True while this class is the one moving DOM focus or submitting a form. */
   private applying = false;
   private disposed = false;
@@ -186,7 +190,7 @@ export class IslandHost implements IslandMirrorTarget {
         this.place(island);
       }
     }
-    if (update.focused !== undefined) {
+    if (update.focused !== undefined && !this.isOutdated(update.focused)) {
       this.applyFocus(update.focused);
     }
     for (const { id, message } of update.posts ?? []) {
@@ -457,6 +461,20 @@ export class IslandHost implements IslandMirrorTarget {
   // Focus and input
   // ---------------------------------------------------------------------------
 
+  /**
+   * Whether the runtime is answering about a field the person has left
+   * again. Each answer is a message behind, so going quickly from one
+   * field to the next is met by the answer about the first: following it
+   * would take focus back, and what is typed next would go into the wrong
+   * field. The answer about the field they are in is on its way.
+   */
+  private isOutdated(focused: string | null): boolean {
+    this.runtimeFocus = focused;
+    const at = focused === null ? -1 : this.unanswered.indexOf(focused);
+    this.unanswered = at === -1 ? [] : this.unanswered.slice(at + 1);
+    return this.unanswered.length > 0;
+  }
+
   private applyFocus(id: string | null): void {
     this.pendingFocus = id;
     if (id === null) {
@@ -526,6 +544,10 @@ export class IslandHost implements IslandMirrorTarget {
       }
       this.place(island);
       if (!this.applying) {
+        // Where the runtime's focus is already, there is nothing for it to answer.
+        if (this.unanswered.length > 0 || island.id !== this.runtimeFocus) {
+          this.unanswered.push(island.id);
+        }
         this.sink.post({ type: 'islandFocus', id: island.id });
       }
     };

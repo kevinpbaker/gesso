@@ -9,9 +9,9 @@ import { defineConfig } from 'vite';
  * construction for the render worker, the `import.meta.hot.accept`
  * wiring that replaces the screen on a save instead of reloading the
  * page, and the error overlay that draws what the worker threw over
- * the application that was running when it threw it. The last two are
- * development only; a production build carries no reference to
- * `gesso-devtools` at all.
+ * the application that was running when it threw it. It also opens the
+ * devtools on Alt+Shift+D. All but the first are development only; a
+ * production build carries no reference to `gesso-devtools` at all.
  *
  * None of it is required. Write `renderWorker` in `createApp` yourself
  * and the plugin leaves the construction alone; take the plugin out

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { IslandHost, clipPathFor, type IslandHostSink } from './IslandHost';
 import { island, provideIsland, type IslandContext, type IslandFactory } from './islandToken';
 import { nativeInputIsland, type NativeInputIslandProps } from './nativeInput';
-import type { IslandPlacement, IslandShellMessage } from './IslandProtocol';
+import type { IslandMount, IslandPlacement, IslandShellMessage } from './IslandProtocol';
 
 /**
  * Just enough DOM for the host and the native field: elements in a
@@ -331,6 +331,40 @@ describe('IslandHost', () => {
     expect(posted).toEqual([]);
     host.apply({ focused: null });
     expect(doc.activeElement).toBe(canvas);
+  });
+
+  it('leaves focus where a person has moved it since, when the runtime answers about where it was', () => {
+    const { host, layer, doc, posted } = setup();
+    const mount = (id: string): IslandMount => ({ id, kind: 'spec:plain', props: { n: 1 }, standIn: 'never' });
+    host.apply({ mounts: [mount('email'), mount('password')] });
+    const [email, password] = [layer.children[0]!, layer.children[1]!];
+    email.focus();
+    password.focus();
+    // Each answer is a message behind: this one is about the field that has been left.
+    host.apply({ focused: 'email' });
+    expect(doc.activeElement).toBe(password);
+    host.apply({ focused: 'password' });
+    expect(doc.activeElement).toBe(password);
+    expect(posted).toEqual([
+      { type: 'islandFocus', id: 'email' },
+      { type: 'islandFocus', id: 'password' }
+    ]);
+    // Answered, so what the application asks for from here is followed.
+    host.apply({ focused: 'email' });
+    expect(doc.activeElement).toBe(email);
+  });
+
+  it('follows the application out of a field the runtime had focus in already', () => {
+    const { host, layer, doc, canvas } = setup();
+    const mount = (id: string): IslandMount => ({ id, kind: 'spec:plain', props: { n: 1 }, standIn: 'never' });
+    host.apply({ mounts: [mount('email'), mount('password')], focused: 'email' });
+    canvas.focus();
+    // Nothing is answered to this, since it changes nothing.
+    layer.children[0]!.focus();
+    host.apply({ focused: 'password' });
+    expect(doc.activeElement).toBe(layer.children[1]);
+    host.apply({ focused: 'email' });
+    expect(doc.activeElement).toBe(layer.children[0]);
   });
 
   it('tells the runtime when DOM focus goes into an element, and sends Tab and Escape on', () => {

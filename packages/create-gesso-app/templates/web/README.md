@@ -48,6 +48,9 @@ running:
 - draws what the render worker threw over the application that was
   running when it threw it, source-mapped, with the node named as a path
   through your components rather than as an id;
+- opens the devtools on `Alt+Shift+D`, or from the button in the corner:
+  the tree of everything on screen, a report on any node in it, the
+  workers' consoles and where each frame's time went;
 - says so when a save is about to reload the page, which happens when a
   module is reachable from the main thread as well as from the worker.
 

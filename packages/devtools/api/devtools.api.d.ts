@@ -234,6 +234,7 @@ declare function windowPanelPort(win: WindowLike): PanelPort;
 interface DevtoolsApp {
   devtools(request: DevtoolsRequest): void;
   onDevtools(listener: ((event: DevtoolsEvent) => void) | null): void;
+  readonly element?: HTMLElement | undefined;
 }
 interface ConnectDevtoolsOptions {
   readonly name?: string;
@@ -245,6 +246,7 @@ interface DevtoolsHook {
   readonly apps: readonly DevtoolsAppInfo[];
   register(app: DevtoolsApp, options?: Omit<ConnectDevtoolsOptions, 'window'>): () => void;
   attach(port: PagePort): () => void;
+  listen(win: WindowLike): void;
 }
 declare const HOOK_PROPERTY = "__GESSO_DEVTOOLS__";
 interface HookHost {
@@ -264,8 +266,31 @@ interface DevtoolsPanelOptions {
   readonly openDepth?: number;
   readonly consoleLimit?: number;
   readonly actionLimit?: number;
+  readonly tab?: DevtoolsPanelTab;
+  readonly onTab?: (tab: DevtoolsPanelTab) => void;
+  readonly buttons?: readonly DevtoolsPanelButton[];
 }
+interface DevtoolsPanelButton {
+  readonly label: string;
+  readonly title: string;
+  run(): void;
+}
+type DevtoolsPanelTab = 'tree' | 'streams' | 'console' | 'frames' | 'actions';
 declare function mountDevtoolsPanel(host: HTMLElement, port: PanelPort, options?: DevtoolsPanelOptions): DevtoolsPanel;
+interface Devtools {
+  readonly opened: boolean;
+  open(): void;
+  close(): void;
+  dispose(): void;
+}
+type DevtoolsCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+interface DevtoolsOptions extends Pick<ConnectDevtoolsOptions, 'name' | 'actions'> {
+  readonly button?: DevtoolsCorner | false;
+  readonly shortcut?: string | false;
+  readonly theme?: DevtoolsPanelTheme;
+  readonly window?: Window;
+}
+declare function mountDevtools(app: DevtoolsApp, options?: DevtoolsOptions): Devtools;
 interface TreeRow {
   readonly node: UiTreeNode;
   readonly depth: number;
@@ -423,6 +448,7 @@ export {
   isEnvelope,
   mapStack,
   mountActionLogPanel,
+  mountDevtools,
   mountDevtoolsPanel,
   mountErrorOverlay,
   mountFrameProfiler,
@@ -455,11 +481,16 @@ export {
   type CodeFrameLine,
   type CommandEntry,
   type ConnectDevtoolsOptions,
+  type Devtools,
   type DevtoolsApp,
   type DevtoolsAppInfo,
+  type DevtoolsCorner,
   type DevtoolsHook,
+  type DevtoolsOptions,
   type DevtoolsPanel,
+  type DevtoolsPanelButton,
   type DevtoolsPanelOptions,
+  type DevtoolsPanelTab,
   type DevtoolsPanelTheme,
   type DevtoolsPicker,
   type DevtoolsPort,

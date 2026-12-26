@@ -55,6 +55,9 @@
  *     window 1 where it was put, to the pixel, at that route and with the
  *     count it had.
  *
+ *   - The devtools' key opens their panel in the window, beside the
+ *     application, with the application's own tree in it, and puts the
+ *     window back when it is pressed again.
  *   - A global shortcut, pressed from outside the application, reaches the
  *     main process.
  *   - An item chosen from the tray's menu does too; and with its only
@@ -100,6 +103,10 @@ interface PageState {
   saved: { outcome: string; path: string | null; error: string | null } | null;
   /** Frames a second, once counted. */
   rate: number | null;
+  /** The devtools' panel while it is open: how tall it is, and what it says. */
+  devtools: { height: number; text: string } | null;
+  /** How tall the canvas is on the page. */
+  tall: number;
 }
 
 /** A window's place, as Electrobun's `getFrame` says it. */
@@ -123,6 +130,7 @@ interface Said extends Frame {
 /** An instruction for a page, sent back as the answer to its next report. */
 type Order =
   | { press: string }
+  | { key: { key: string; code: string; altKey: boolean; shiftKey: boolean } }
   | { shot: string }
   | { route: string }
   | { save: { name: string; startIn: string; text: string } };
@@ -255,6 +263,13 @@ function press(name) {
   return 'pressed at ' + Math.round(at.clientX) + ',' + Math.round(at.clientY);
 }
 
+function devtools() {
+  const dock = document.querySelector('.gesso-devtools-dock');
+  const panel = dock?.shadowRoot.querySelector('.gesso-devtools');
+  if (!panel) return null;
+  return { height: dock.getBoundingClientRect().height, text: panel.shadowRoot.querySelector('.tree').textContent };
+}
+
 let said = '';
 async function report() {
   const screen = mirror();
@@ -272,7 +287,9 @@ async function report() {
     agent: navigator.userAgent,
     presses,
     saved,
-    rate
+    rate,
+    devtools: devtools(),
+    tall: canvas()?.getBoundingClientRect().height ?? 0
   };
   // Also to the console, which a development build prints from the main
   // process, so a page that cannot reach the check still says why.
@@ -285,6 +302,7 @@ async function report() {
     const answer = await fetch(REPORT + '/report', { method: 'POST', body: JSON.stringify(state) });
     for (const order of await answer.json()) {
       if (order.press) presses.push({ press: order.press, result: press(order.press) });
+      if (order.key) window.dispatchEvent(new KeyboardEvent('keydown', { ...order.key, bubbles: true, cancelable: true }));
       if (order.route) globalThis.gessoLaunchBridge.endpoint.routeChanged(order.route);
       if (order.save) {
         const { name, startIn, text } = order.save;
@@ -785,7 +803,11 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         'export default {\n  runtime: { exitOnLastWindowClosed: false },'
       )
     );
-    execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], { cwd: app, stdio: 'inherit' });
+    // As `hutch run dev` builds it.
+    execFileSync(hutch, ['pm', 'exec', '--', 'vite', 'build', '--mode', 'development', '--logLevel', 'warn'], {
+      cwd: app,
+      stdio: 'inherit'
+    });
 
     const echo = (chunk: Buffer): void => {
       const text = chunk.toString();
@@ -1127,6 +1149,45 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     });
     findings.push('an application that crashed comes back with its windows and its state');
     console.log('  and drew the same as before the crash, at the route it was at');
+
+    // After every picture that has to be the same to the bit: a window that was resized and put back, by a person or by
+    // the panel, is drawn a level or two out of 255 away in places on a Mac and on Windows.
+    const last = pages.order.length;
+    const { tall } = pages.window(last)!;
+    const devtoolsKey: Order = { key: { key: 'D', code: 'KeyD', altKey: true, shiftKey: true } };
+    pages.send(last, devtoolsKey);
+    const panel = await race(
+      waitFor(
+        "the devtools to open with the window's tree",
+        async () => {
+          const { devtools, tall: left } = pages.window(last)!;
+          // By its own name, which a minified build would not have. A pixel either way: a webview rounds the canvas's box.
+          return devtools?.text.includes('<Switch>') === true && Math.abs(tall - devtools.height - left) < 1
+            ? devtools
+            : undefined;
+        },
+        15_000
+      )
+    ).catch(() => {
+      const { devtools, tall: left, errors } = pages.window(last)!;
+      throw new Error(
+        `The devtools did not open beside the application. The canvas was ${tall} tall and is ${left}. ` +
+          `The panel: ${JSON.stringify(devtools)}. Errors: ${errors.join(' | ') || 'none'}.`
+      );
+    });
+    console.log(`  the devtools opened in the window, ${panel.height} of its ${tall} pixels`);
+    pages.send(last, devtoolsKey);
+    await race(
+      waitFor(
+        'the devtools to close and give the room back',
+        async () => {
+          const page = pages.window(last)!;
+          return page.devtools === null && Math.abs(page.tall - tall) < 1 ? true : undefined;
+        },
+        10_000
+      )
+    );
+    findings.push('the devtools open in the window');
 
     const trayLines = output.split(/\r?\n/).filter(text => text.startsWith(TRAY_TAG));
     if (trayLines.length === 0) {

@@ -4,7 +4,7 @@ description: "The names an application imports from Gesso, grouped by what they 
 
 # API index
 
-Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 184 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
+Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 185 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
 
 ## Starting an app
 
@@ -306,7 +306,8 @@ Panels mounted on the shell thread, beside the canvas rather than inside it.
 | [`mountNodeInspector`](/tooling/inspecting-a-node) | function | `gesso-devtools` | Mounts the inspector: pick a node, read its resolved properties. |
 | [`mountFrameProfiler`](/tooling/frames-and-phases) | function | `gesso-devtools` | Mounts the frame timeline, phase by phase. |
 | [`mountErrorOverlay`](/tooling/devtools) | function | `gesso-devtools` | Shows an error from the worker over the canvas, with its stack. |
-| [`connectDevtools`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Registers the app with the page so the devtools panel, or the Chrome extension, finds it. |
+| [`mountDevtools`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Puts the devtools panel in the page, behind a button and a key. The Vite plugin calls it for you. |
+| [`connectDevtools`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Registers the app with the page so the Chrome extension, or a panel of your own, finds it. |
 | [`mountDevtoolsPanel`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Mounts the panel itself, over a port, anywhere in a page. |
 
 ## How this page is made

@@ -1444,10 +1444,17 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/tooling/devtools'
   },
   {
+    name: 'mountDevtools',
+    package: 'devtools',
+    group: 'Devtools',
+    what: 'Puts the devtools panel in the page, behind a button and a key. The Vite plugin calls it for you.',
+    page: '/tooling/the-devtools-panel'
+  },
+  {
     name: 'connectDevtools',
     package: 'devtools',
     group: 'Devtools',
-    what: 'Registers the app with the page so the devtools panel, or the Chrome extension, finds it.',
+    what: 'Registers the app with the page so the Chrome extension, or a panel of your own, finds it.',
     page: '/tooling/the-devtools-panel'
   },
   {
