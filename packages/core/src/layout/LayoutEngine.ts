@@ -2,7 +2,7 @@ import { DirtyFlags } from '../graph/DirtyFlags';
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
 import { subtreeBlurOf } from '../properties/UiBlur';
-import { resolveOwnFontInto } from '../properties/UiTextFont';
+import { DEFAULT_TAB_SIZE, resolveOwnFontInto } from '../properties/UiTextFont';
 import { resolveFitText, setFittedFont } from '../properties/UiFitText';
 import { FitGroups } from './FitGroups';
 import { fitFont, fittedLineHeight } from './FitText';
@@ -795,6 +795,8 @@ export class LayoutEngine {
     lineHeight: 0,
     letterSpacing: 0,
     wordSpacing: 0,
+    tabSize: DEFAULT_TAB_SIZE,
+    hyphens: 'manual',
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
@@ -4288,6 +4290,8 @@ export class LayoutEngine {
           lineHeight: font.lineHeight,
           letterSpacing: font.letterSpacing,
           wordSpacing: font.wordSpacing,
+          tabSize: font.tabSize,
+          hyphens: font.hyphens,
           fontStyle: font.fontStyle,
           fontStretch: font.fontStretch,
           fontVariant: font.fontVariant,
@@ -4361,6 +4365,8 @@ export class LayoutEngine {
         last.lineHeight === font.lineHeight &&
         last.letterSpacing === font.letterSpacing &&
         last.wordSpacing === font.wordSpacing &&
+        last.tabSize === font.tabSize &&
+        last.hyphens === font.hyphens &&
         last.fontStyle === font.fontStyle &&
         last.fontStretch === font.fontStretch &&
         last.fontVariant === font.fontVariant &&
@@ -4385,6 +4391,8 @@ export class LayoutEngine {
           lineHeight: font.lineHeight,
           letterSpacing: font.letterSpacing,
           wordSpacing: font.wordSpacing,
+          tabSize: font.tabSize,
+          hyphens: font.hyphens,
           fontStyle: font.fontStyle,
           fontStretch: font.fontStretch,
           fontVariant: font.fontVariant,

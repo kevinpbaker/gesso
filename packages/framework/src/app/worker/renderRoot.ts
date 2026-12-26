@@ -20,7 +20,7 @@ import {
 } from '../../channel/createChannelRegistry';
 import type { ChannelSource } from '../../channel/provide';
 import type { ChannelToken } from '../../channel/ChannelToken';
-import { slowTaskWatching, UiHostFrameClock } from 'gesso-core';
+import { registerHyphenation, slowTaskWatching, UiHostFrameClock, type HyphenationSource } from 'gesso-core';
 import { FrameService } from '../FrameService';
 import { ShellService } from '../ShellService';
 import { UiScaleBoundary } from './uiScale';
@@ -537,6 +537,25 @@ export class RenderWorkerApp {
       throw new Error('Fonts were declared after the runtime started.');
     }
     this.fonts = families;
+    return this;
+  }
+
+  /**
+   * Gives `hyphens="auto"` a language's hyphenation, by its BCP 47 tag:
+   *
+   *   renderRoot(AppRoot).useHyphenation({
+   *     en: () => import('gesso-core/hyphenation/en-us'),
+   *     de: () => import('gesso-core/hyphenation/de')
+   *   });
+   *
+   * Each is loaded the first time a text is hyphenated in it, and the
+   * text is laid out again when it arrives. `en` answers for `en-GB`
+   * too, and the first one listed for text that names no language.
+   */
+  useHyphenation(languages: Readonly<Record<string, HyphenationSource>>): this {
+    for (const [lang, source] of Object.entries(languages)) {
+      registerHyphenation(lang, source);
+    }
     return this;
   }
 

@@ -1,4 +1,4 @@
-import type { TextOverflow, TextWrap } from '../TextMeasurer.ts';
+import type { TextHyphens, TextOverflow, TextWrap } from '../TextMeasurer.ts';
 import type { ConformanceFontId } from './fonts.ts';
 
 /**
@@ -60,6 +60,10 @@ export interface TextCase {
   readonly letterSpacing?: number;
   /** CSS `word-spacing`, in px. */
   readonly wordSpacing?: number;
+  /** CSS `tab-size`, in spaces. Default 8. */
+  readonly tabSize?: number;
+  /** CSS `hyphens`. Default 'manual'. 'auto' is not for a case: whether Chrome has a language's dictionary is the machine's. */
+  readonly hyphens?: Exclude<TextHyphens, 'auto'>;
   /** Available width. Unbounded when absent. */
   readonly maxWidth?: number;
   /** Default 'word'. */
@@ -155,8 +159,7 @@ export const textCases: readonly TextCase[] = [
   {
     name: 'wrap/soft-hyphen',
     text: 'super\u00adcalifragilistic',
-    maxWidth: 60,
-    divergence: 'Breaks at U+00AD SOFT HYPHEN and draws a hyphen there; Gesso neither breaks nor draws it.'
+    maxWidth: 60
   },
   {
     name: 'wrap/slash-is-not-a-break-opportunity',
@@ -193,6 +196,74 @@ export const textCases: readonly TextCase[] = [
   { name: 'wrap/hyphenated-chain', text: 'state-of-the-art up-to-date know-how', maxWidth: 45 },
   { name: 'wrap/leading-spaces-centered', text: '   led', maxWidth: 200, align: 'center' },
 
+  // Soft hyphens: a hyphen is drawn where a line ends at one and nowhere else (Hyphenation.ts).
+  { name: 'hyphens/not-drawn-where-the-word-fits', text: 'dis\u00adcre\u00adtion wins', maxWidth: 300 },
+  { name: 'hyphens/fills-the-line-to-the-last-that-fits', text: 'use dis\u00adcre\u00adtion at once', maxWidth: 80 },
+  {
+    name: 'hyphens/breaks-one-word-over-several-lines',
+    text: 'in\u00adcom\u00adpre\u00adhen\u00adsi\u00adble',
+    maxWidth: 50
+  },
+  { name: 'hyphens/none-breaks-at-none', text: 'use dis\u00adcre\u00adtion at once', maxWidth: 80, hyphens: 'none' },
+  {
+    name: 'hyphens/no-piece-fits-a-fixed-box',
+    text: 'a dis\u00adcre\u00adtion b',
+    maxWidth: 24,
+    box: 'fixed'
+  },
+  {
+    name: 'hyphens/before-breaking-anywhere',
+    text: 'use dis\u00adcretionary words',
+    maxWidth: 60,
+    box: 'fixed',
+    wrap: 'break-word'
+  },
+  { name: 'hyphens/beside-a-hyphen-in-the-text', text: 'well-be\u00adhaved well-be\u00adhaved', maxWidth: 65 },
+  { name: 'hyphens/centred', text: 'use dis\u00adcre\u00adtion at once', maxWidth: 80, align: 'center' },
+  {
+    name: 'hyphens/letter-spaced',
+    text: 'use dis\u00adcre\u00adtion at once',
+    maxWidth: 110,
+    letterSpacing: 2,
+    divergence:
+      'Adds no letter spacing after the hyphen it draws; Gesso draws the hyphen with the line, spaced as its letters are. The glyphs are in the same places, and the line is measured one spacing wider.'
+  },
+  {
+    name: 'hyphens/in-the-font-of-the-run-it-ends',
+    text: 'use dis\u00adcre\u00adtion at once',
+    maxWidth: 110,
+    spans: [{ start: 4, end: 11, fontVariant: 'small-caps' }]
+  },
+  {
+    name: 'hyphens/clamped-in-an-ellipsis',
+    text: 'use dis\u00adcre\u00adtion at once and again',
+    maxWidth: 80,
+    box: 'fixed',
+    maxLines: 1,
+    overflow: 'ellipsis'
+  },
+  { name: 'hyphens/right-to-left', text: 'שלום של\u00adום עולם', font: 'hebrew', direction: 'rtl', maxWidth: 60 },
+
+  // Tab stops, counted from the start of the line.
+  { name: 'tabs/columns', text: 'name\tprice\tstock\ncup\t12\t140\nlong pitcher\t9\t3', maxWidth: 400 },
+  { name: 'tabs/four-spaces-apart', text: 'a\tbb\tccc\tdddd', maxWidth: 300, tabSize: 4 },
+  { name: 'tabs/none', text: 'a\tb\tc', maxWidth: 300, tabSize: 0 },
+  { name: 'tabs/leading', text: '\tindented\n\t\ttwice', maxWidth: 300 },
+  { name: 'tabs/a-stop-too-near-is-passed', text: 'iiiiiiii\tb', maxWidth: 300 },
+  { name: 'tabs/spaces-and-a-tab', text: 'a  \t  b', maxWidth: 300 },
+  { name: 'tabs/hang-at-a-break', text: 'alpha\tbeta\tgamma\tdelta', maxWidth: 75 },
+  { name: 'tabs/start-again-on-the-next-line', text: 'alpha beta gamma\tdelta\tnu', maxWidth: 130 },
+  { name: 'tabs/unwrapped', text: 'a\tb c\td', wrap: 'none' },
+  { name: 'tabs/letter-and-word-spaced', text: 'a\tb\tc', maxWidth: 300, letterSpacing: 1, wordSpacing: 3 },
+  {
+    name: 'tabs/in-the-paragraphs-font-whatever-the-run',
+    text: 'a\tbig\tc',
+    maxWidth: 300,
+    spans: [{ start: 1, end: 6, fontSize: 24 }]
+  },
+  { name: 'tabs/centred', text: 'a\tb', maxWidth: 300, align: 'center', box: 'fixed' },
+  { name: 'tabs/right-to-left', text: 'שלום\tעולם', font: 'hebrew', direction: 'rtl', maxWidth: 300 },
+
   // Whitespace: pre-wrap keeps a paragraph's leading blanks.
   { name: 'wrap/leading-spaces-first-line', text: '  two leading spaces', maxWidth: 300 },
   { name: 'wrap/leading-spaces-after-newline', text: 'first\n   three after break', maxWidth: 300 },
@@ -200,8 +271,7 @@ export const textCases: readonly TextCase[] = [
   {
     name: 'wrap/tab-advances-to-tab-stop',
     text: 'a\tb\tc',
-    maxWidth: 300,
-    divergence: 'Advances a tab to the next tab stop (tab-size 8); Gesso gives it the width of one space.'
+    maxWidth: 300
   },
   {
     name: 'wrap/trailing-newline',

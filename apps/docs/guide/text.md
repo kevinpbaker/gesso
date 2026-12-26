@@ -63,6 +63,25 @@ same row shares its width. The layout conformance cases
 `automin/nowrap-ellipsis-*` and `automin/clamped-line-keeps-longest-word`
 pin both against Chrome.
 
+A word too long for its line can be broken with a hyphen instead:
+[hyphenation](/guide/hyphenation) covers `hyphens` and the languages it
+knows.
+
+## Tab stops
+
+A tab in the text (`\t`) reaches the next tab stop, counted from the
+start of its line, so short columns line up without a grid:
+
+```tsx
+<text text={'Speckled mug\t$18.00\nFog bowl\t$64.00'} tabSize={16} />
+```
+
+`tabSize` is how far apart the stops are, in spaces of the text's font,
+as CSS `tab-size`; it is 8 unless you set it. A stop nearer than half a
+space is passed for the next one, as in a browser. A field takes
+`tabSize` too. For columns whose text can be any length, or can wrap, use
+a [grid](/layout/grid).
+
 ## How a paragraph sizes its box
 
 Width is CSS `fit-content`: given room to choose, a paragraph takes what

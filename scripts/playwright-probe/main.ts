@@ -11,7 +11,8 @@ import { createApp, createSyncApp } from '../../packages/framework/src/index.ts'
  * every component, so there is little here to write a second time.
  *
  * `/?shelf` is the one that is written here, and it runs without a
- * worker (`createSyncApp`), so that configuration is driven too.
+ * worker (`createSyncApp`), so that configuration is driven too. So does
+ * `/?textlayout`, paragraphs to hold beside the browser's own.
  * `/?rows` is a grid over a million rows, in a worker of its own.
  */
 const query = new URLSearchParams(location.search);
@@ -26,6 +27,9 @@ if (query.has('frame')) {
 } else if (query.has('shelf')) {
   const { shelf } = await import('./Shelf.tsx');
   createSyncApp(shelf).mountSync(host);
+} else if (query.has('textlayout')) {
+  const { textLayout } = await import('./TextLayout.tsx');
+  createSyncApp(textLayout).mountSync(host);
 } else {
   const app = createApp(
     embeddedAppOptions({

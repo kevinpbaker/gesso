@@ -37,6 +37,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Inputs and outputs', link: '/guide/inputs-and-outputs' },
         { text: 'Text', link: '/guide/text' },
         { text: 'Text in another language', link: '/guide/text-language' },
+        { text: 'Hyphenation', link: '/guide/hyphenation' },
         { text: 'Rich text', link: '/guide/rich-text' },
         { text: 'Using components', link: '/guide/using-components' },
         { text: 'Forms', link: '/guide/forms' },

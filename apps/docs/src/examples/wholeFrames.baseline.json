@@ -320,6 +320,13 @@
     "arrows": 1,
     "wheel": 16
   },
+  "HyphenationExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "IconExample": {
     "idle": 0,
     "hover": 0,

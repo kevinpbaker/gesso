@@ -15,7 +15,15 @@ import * as ffi from 'bun:ffi';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 
-import Electrobun, { ApplicationMenu, BrowserView, BrowserWindow, ContextMenu, Screen, Utils } from 'electrobun/main';
+import Electrobun, {
+  ApplicationMenu,
+  BrowserView,
+  BrowserWindow,
+  ContextMenu,
+  Dock,
+  Screen,
+  Utils
+} from 'electrobun/main';
 import { BehaviorSubject, map } from 'rxjs';
 
 import type { GessoFrame } from 'gesso-electrobun';
@@ -133,13 +141,16 @@ const app = createDesktopApp({
       onFocused: focused => window.on('focus', focused),
       // A save dialog stays in front of the window that asked for it, and
       // with `ffi` below the title bar is drawn in the page's appearance.
-      nativeWindow: window.ptr
+      nativeWindow: window.ptr,
+      // What a title bar your own page draws needs (`WindowTitleBar`).
+      window
     };
   },
   colorScheme: dark.pipe(map(on => (on ? 'dark' : 'light'))),
   // What a screen's `NativeService` is answered with: Electrobun's file
   // dialog, clipboard, notifications and menus, the system's own save
-  // dialog, and the urls the operating system opens the application at
+  // dialog, a file shown in its folder, a count on the application's icon,
+  // and the urls the operating system opens the application at
   // (`app.urlSchemes` in electrobun.config.ts). A menu a screen sets
   // replaces the one above.
   native: electrobunNative({
@@ -149,6 +160,7 @@ const app = createDesktopApp({
     events: Electrobun.events,
     readFile: path => Bun.file(path).bytes(),
     writeFile: (path, bytes) => Bun.write(path, bytes),
+    Dock,
     ffi
   }),
   // For the title bar, on macOS: this package does not import `bun:ffi` itself.

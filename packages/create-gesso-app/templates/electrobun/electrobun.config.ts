@@ -60,8 +60,11 @@ export default {
     version: '0.0.1'
   },
   build: {
-    mainProcess: 'cottontail',
-    cottontail: {
+    // Bun is Electrobun's own default. It is written out because the
+    // others it offers, Cottontail among them, are experimental or are
+    // not JavaScript.
+    mainProcess: 'bun',
+    bun: {
       // A TypeScript entrypoint, which Electrobun bundles for itself.
       // It reaches `gesso-electrobun` through `node_modules` like any
       // other dependency, which is why this project vendors the
