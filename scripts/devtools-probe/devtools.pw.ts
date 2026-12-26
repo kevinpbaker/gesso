@@ -150,9 +150,13 @@ test('it follows a saved screen without closing', async ({ page }) => {
     writeFileSync(file, source.replace('Hello from a render worker', 'Hello from a saved file'));
     await expect(row(page, 'Hello from a saved file')).toBeVisible();
   } finally {
-    writeFileSync(file, source);
+    // Saved until it is seen: this comes milliseconds after the save above, nearer than a person's would, and Vite's
+    // watcher can miss a second change that close. Every test after this one would then have the first.
+    await expect(async () => {
+      writeFileSync(file, source);
+      await expect(row(page, 'Hello from a render worker')).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
   }
-  await expect(row(page, 'Hello from a render worker')).toBeVisible();
 });
 
 test('nothing outside the page can ask it anything', async ({ page }) => {
