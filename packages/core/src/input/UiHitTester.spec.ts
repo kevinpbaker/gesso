@@ -900,6 +900,31 @@ describe('UiHitTester', () => {
       expect(tester.hitTest(50, 350)).toBeNull();
     });
 
+    it('hits what a scroll container shows once its transform is taken away', () => {
+      const h = new InputTestHarness();
+      const list = h.node('list', UiNodeType.ScrollView, {
+        width: 100,
+        height: 100,
+        transform: { translateY: 300 }
+      });
+      const row = h.node('row', UiNodeType.Box, { width: 100, height: 40, flexShrink: 0 });
+      h.add(list, row);
+      h.add(h.root, list);
+      h.root.setProperty('hitTestable', false);
+      h.layoutTree();
+      const tester = h.createHitTester();
+      expect(tester.hitTest(50, 310)?.node).toBe(row);
+
+      list.setProperty('transform', undefined);
+      h.layout.engine.layoutForFrame(
+        new UiFrame(1, 0, new Map([[list, DirtyFlags.Transform]])),
+        Constraints.loose(400, 400)
+      );
+
+      expect(tester.hitTest(50, 10)?.node).toBe(row);
+      expect(tester.hitTest(50, 310)).toBeNull();
+    });
+
     it('hits an anchored overlay that moved after its frame had placed everything else', () => {
       const h = new InputTestHarness();
       const page = h.node('page', UiNodeType.Column);
