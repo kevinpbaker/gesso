@@ -141,8 +141,9 @@ export class SpellingMarks {
     if (look === null) {
       return;
     }
+    // Also a text that was there before this was: the first field's, whose marks had to load.
+    this.unchecked ||= whole || this.holds !== look.field;
     this.holds = look.field;
-    this.unchecked ||= whole;
     const lines = `${look.width} ${look.height} ${look.font} ${textarea.value}`;
     if (this.counted !== lines) {
       this.counted = lines;

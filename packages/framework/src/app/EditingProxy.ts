@@ -268,34 +268,26 @@ export class EditingProxy {
     if (state.look !== undefined) {
       this.askForMarks(state.look.faces);
     }
-    this.position(state);
-    this.mirror(state);
     // What the phone's Return key should say. A single-line field has
     // nothing to insert a newline into, and a keyboard offering one is
     // offering a key that does nothing.
-    this.field.setAttribute('enterkeyhint', state.multiline ? 'enter' : 'done');
+    setOrClear(this.field, 'enterkeyhint', state.multiline ? 'enter' : 'done');
     // The keyboard a phone shows, and whether the platform marks and
     // corrects spelling. Both default off in `prepare`, because a field
     // in an application is more often a name or a code than prose, and
     // both are the field's to turn on.
-    if (state.inputMode === undefined) {
-      this.field.removeAttribute('inputmode');
-    } else {
-      this.field.setAttribute('inputmode', state.inputMode);
-    }
+    setOrClear(this.field, 'inputmode', state.inputMode);
     const spell = state.spellCheck === true;
-    this.field.setAttribute('spellcheck', spell ? 'true' : 'false');
-    this.field.setAttribute('autocorrect', spell ? 'on' : 'off');
+    setOrClear(this.field, 'spellcheck', spell ? 'true' : 'false');
+    setOrClear(this.field, 'autocorrect', spell ? 'on' : 'off');
     // The language the spellchecker checks against and an input method
     // may switch to, and the direction the platform's own editing reads
     // the text in. Without them a German field is checked as the page's
     // English, and every word of it is marked.
-    if (state.lang === undefined) {
-      this.field.removeAttribute('lang');
-    } else {
-      this.field.setAttribute('lang', state.lang);
-    }
-    this.field.setAttribute('dir', state.dir ?? 'ltr');
+    setOrClear(this.field, 'lang', state.lang);
+    setOrClear(this.field, 'dir', state.dir ?? 'ltr');
+    this.position(state);
+    this.mirror(state);
     if (!wasActive || this.doc.activeElement !== this.field) {
       const active = this.doc.activeElement;
       // Take focus only from the canvas or from nothing: an editable
@@ -961,7 +953,8 @@ function copyWithExecCommand(text: string, doc: Document): boolean {
 function setOrClear(element: HTMLElement, attribute: string, value: string | undefined): void {
   if (value === undefined) {
     element.removeAttribute(attribute);
-  } else {
+  } else if (element.getAttribute(attribute) !== value) {
+    // Only a change: Chromium drops a check it was about to make when `spellcheck` is written, whatever to.
     element.setAttribute(attribute, value);
   }
 }

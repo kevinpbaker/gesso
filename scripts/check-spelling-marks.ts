@@ -225,8 +225,13 @@ async function check(name: string, browser: Browser): Promise<void> {
   await browser.press('Home', true);
   await browser.press('Delete');
   await browser.type('Tt');
+  // No browser marks the word the caret is in.
+  await browser.press('End', true);
   await see('a word broken at the start', 0, `Tt${note.slice(1)}`, ['Tthank', 'lovley', 'arived', 'brekfast']);
-  await browser.press('Backspace');
+  await browser.press('Home', true);
+  await browser.press('Delete');
+  await browser.press('Delete');
+  await browser.type('T');
   await browser.press('End', true);
   await browser.type('So ');
   await see('and mended', 0, `${note} So`, ['lovley', 'arived', 'brekfast']);
