@@ -121,8 +121,11 @@ export class EditingProxy {
   private state: EditingState | null = null;
   /** The last key down was a phone keyboard's, which the runtime was not told of; see `deletedByKeyboard`. */
   private unnamedKey = false;
-  /** The last key down moves the element's caret, so that move is not the platform's; see `followSelection`. */
-  private caretKey = false;
+  /**
+   * When a key that moves the element's caret last went down, whose move is then not the platform's; see
+   * `followSelection`. Not for longer than an answer takes: End at the end of a field has none.
+   */
+  private caretKeyAt = 0;
   /** Text left for the runtime that its state does not show yet, so the element's offsets are not its. */
   private unsettled = false;
   private settling: ReturnType<typeof setTimeout> | undefined;
@@ -274,7 +277,7 @@ export class EditingProxy {
     const wasActive = this.state !== null;
     this.state = state;
     this.settle();
-    this.caretKey = false;
+    this.caretKeyAt = 0;
     if (state === null) {
       this.marks?.clear();
       if (wasActive) {
@@ -600,7 +603,7 @@ export class EditingProxy {
       return;
     }
     this.noteSelection();
-    if (!this.caretKey) {
+    if (Date.now() - this.caretKeyAt > ANSWER_MS) {
       this.reported.push(this.known.join());
       this.reportedAt = Date.now();
       this.sink.select?.(...this.known);
@@ -808,7 +811,8 @@ export class EditingProxy {
       this.followSelection();
       this.noteSelection();
       this.unnamedKey = key.keyCode === 229 && !key.isComposing;
-      this.caretKey = !this.unnamedKey && (CARET_KEYS.test(key.key) || key.ctrlKey || key.metaKey || key.altKey);
+      const moves = CARET_KEYS.test(key.key) || key.ctrlKey || key.metaKey || key.altKey;
+      this.caretKeyAt = moves && !this.unnamedKey ? Date.now() : 0;
       this.sink.keyDown?.(key);
     };
     const onKeyUp = (event: Event): void => {

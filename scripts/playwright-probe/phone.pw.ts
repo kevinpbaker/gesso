@@ -40,12 +40,13 @@ const field = (page: Page): Promise<{ text: string; selected: string; left: numb
   });
 const text = async (page: Page): Promise<string> => (await field(page)).text;
 
-/** Puts the caret at the end of the order number, which reads #4987. */
+/** Presses beside the order number, which reads #4987, and so puts the caret at its end. */
 async function openOrder(page: Page): Promise<void> {
+  const caret = () => page.evaluate(() => (document.activeElement as HTMLTextAreaElement).selectionStart);
   await page.goto('/?example=textinput');
   await page.getByRole('textbox', { name: 'Order number' }).click();
   await expect.poll(() => text(page)).toBe('#4987');
-  await page.keyboard.press('End');
+  await expect.poll(caret).toBe(5);
 }
 
 /** The keyboard moves the element's caret, and says nothing. */

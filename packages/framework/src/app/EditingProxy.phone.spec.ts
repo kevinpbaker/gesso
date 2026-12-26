@@ -373,6 +373,19 @@ describe("moving the caret with a phone keyboard's space bar", () => {
     expect(page.heard).toEqual([]);
   });
 
+  it('follows the finger again after a key that had nowhere to go', () => {
+    vi.useFakeTimers();
+    const tablet = phone('two bowls');
+    // End, with the caret already there: the runtime has nothing to answer.
+    tablet.field().dispatch('keydown', { key: 'End', keyCode: 35 });
+    vi.advanceTimersByTime(300);
+    tablet.moveTo(3);
+    tablet.told();
+    tablet.settle();
+    expect(tablet.seen()).toBe('two| bowls');
+    vi.useRealTimers();
+  });
+
   it('leaves a move by a key to the key, and every move to the runtime at a desk', () => {
     const tablet = phone('two bowls');
     const at = tablet.field();

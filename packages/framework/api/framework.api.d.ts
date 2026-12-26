@@ -4812,7 +4812,7 @@ declare class EditingProxy {
   private readonly view;
   private state;
   private unnamedKey;
-  private caretKey;
+  private caretKeyAt;
   private unsettled;
   private settling;
   private reported;
