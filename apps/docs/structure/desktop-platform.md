@@ -221,7 +221,7 @@ createApp({ appLogicWorker: bridge.endpoint, native: bridge.native /* … */ });
 // the main process
 import * as ffi from 'bun:ffi';
 import Electrobun, { ApplicationMenu, ContextMenu, Dock, Utils } from 'electrobun/main';
-import { createDesktopApp, electrobunNative } from 'gesso-electrobun/desktop';
+import { createDesktopApp, electrobunNative, replaceFile } from 'gesso-electrobun/desktop';
 
 createDesktopApp({
   native: electrobunNative({
@@ -230,7 +230,7 @@ createDesktopApp({
     ContextMenu,
     events: Electrobun.events,
     readFile: path => Bun.file(path).bytes(),
-    writeFile: (path, bytes) => Bun.write(path, bytes),
+    writeFile: replaceFile,
     Dock,
     ffi
   })
@@ -274,9 +274,21 @@ Read `outcome` rather than testing for a file. `cancelled` is the person decidin
 **The dialog is the system's own**, and asks before it replaces a file. Electrobun has none, so gesso shows `NSSavePanel` on macOS, `GetSaveFileNameW` on Windows, and the desktop portal's on Linux, with `zenity` or `kdialog` where there is no portal. The first two need `ffi`. The main process goes on serving its windows while a dialog is open.
 
 - **In a browser** it is the save picker, or a download where the browser has none; `capabilities.saveDialog` says which. Call it from the click handler, before anything slow.
-- **For a file the main process holds**, leave out `contents`: a desktop only asks, and `path` is where your own code writes. A save that starts in the main process calls `showSaveDialog(options, ffi)`, which resolves with the path or null.
-- **For Save after the first Save As**, send the path to a [channel](/structure/channels-and-the-barrier) command and write it there. `saveFile` always asks, so a page cannot write to a path nobody chose.
+- **For a file the main process holds**, leave out `contents`: a desktop only asks, and `path` is where your own code writes, with `replaceFile`. A save that starts in the main process calls `showSaveDialog(options, ffi)`, which resolves with the path or null.
+- **For Save after the first Save As**, send the path to a [channel](/structure/channels-and-the-barrier) command and write it there with `replaceFile`. `saveFile` always asks, so a page cannot write to a path nobody chose.
 - **On macOS and Windows** a name typed without an extension gets the first one in `accept`. Linux leaves the name as typed.
+
+**A save that fails leaves the old file as it was.** On a desktop the new file is written beside the old one, put on the disk, and moved over it, so a full disk or a crash part way costs the person nothing they had. The file keeps its permissions and its owner, and a link still leads to it. For that moment the disk needs room for both.
+
+`replaceFile(path, contents)` is that write, for the saves your main process makes itself. `Bun.write` and `writeFile` empty the file first, so keep them for files nobody would miss:
+
+```ts
+import { replaceFile } from 'gesso-electrobun/desktop';
+
+await replaceFile(path, csv); // a string, or bytes; rejects with why it could not
+```
+
+A `writeFile` of your own given to `electrobunNative` is protected the same way: it is handed a new file beside the one the person chose, with the same extension, and what it wrote is moved into place once its promise resolves. So return that promise, and take the path the person chose from what `saveFile` resolves with.
 
 ### Showing a file in its folder
 
