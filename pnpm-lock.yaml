@@ -212,10 +212,16 @@ importers:
 
   packages/electrobun:
     dependencies:
+      gesso-core:
+        specifier: workspace:^
+        version: link:../core
       gesso-framework:
         specifier: workspace:^
         version: link:../framework
     devDependencies:
+      gesso-testing:
+        specifier: workspace:^
+        version: link:../testing
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2

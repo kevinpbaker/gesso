@@ -247,7 +247,7 @@ const HeroBlockButton = defineClientComponent(() => import('./HeroBlockButton.vu
           <li>
             <a href="/guide/text">Text in every script</a>
             <p>
-              <!-- proof:text-paragraphs -->151<!-- /proof -->
+              <!-- proof:text-paragraphs -->176<!-- /proof -->
               paragraphs in six scripts break on the same lines as Chrome, with colour emoji and right to left.
             </p>
           </li>

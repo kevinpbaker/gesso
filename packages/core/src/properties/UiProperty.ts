@@ -63,6 +63,7 @@ import type {
   UiSubgridAxis,
   UiTextAlign,
   UiTextDirection,
+  UiHyphensValue,
   UiTextOverflowValue,
   UiTextWrapValue,
   UiVerticalAlign
@@ -1393,6 +1394,32 @@ export const UiProperties = {
    */
   wordSpacing: defineProperty<number | undefined>({
     name: 'wordSpacing',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L | P
+  }),
+
+  /**
+   * How far apart the tab stops of a text are, in spaces of its font, as
+   * CSS `tab-size`: 8 where none is set. A tab reaches the next stop,
+   * counted from the start of its line. It does not cascade.
+   */
+  tabSize: defineProperty<number | undefined>({
+    name: 'tabSize',
+    defaultValue: undefined,
+    inherited: false,
+    affects: L | P
+  }),
+
+  /**
+   * Whether a word too long for its line is broken with a hyphen, as CSS
+   * `hyphens`. 'manual', the default, breaks at the soft hyphens
+   * (U+00AD) in the text; 'auto' also where the patterns of the text's
+   * language allow it, once the app has given them (`useHyphenation`);
+   * 'none' breaks at neither. It does not cascade.
+   */
+  hyphens: defineProperty<UiHyphensValue | undefined>({
+    name: 'hyphens',
     defaultValue: undefined,
     inherited: false,
     affects: L | P

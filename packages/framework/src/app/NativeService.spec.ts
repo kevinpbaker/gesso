@@ -12,7 +12,9 @@ const desktop: NativeCapabilities = {
   filePaths: true,
   startIn: true,
   saveDialog: true,
-  clipboardImages: true
+  clipboardImages: true,
+  showInFolder: true,
+  badge: true
 };
 
 /** A service whose host answers from `answer`, with every request kept. */
@@ -51,6 +53,18 @@ describe('NativeService', () => {
       read: true
     });
     expect(files.map(file => file.path)).toEqual(['/a.md']);
+  });
+
+  it('asks for a file to be shown in its folder, and for a badge', async () => {
+    const { service, asked } = attached();
+    await service.showInFolder('/home/k/a.md');
+    await service.setBadge(4);
+    await service.setBadge(null);
+    expect(asked).toEqual([
+      { op: 'showInFolder', path: '/home/k/a.md' },
+      { op: 'badge', count: 4 },
+      { op: 'badge', count: null }
+    ]);
   });
 
   it('asks for a folder without reading it, and resolves null when the person cancels', async () => {

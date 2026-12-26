@@ -34,7 +34,16 @@
     "./testing": "./src/testing.ts",
     "./webgpu": "./src/webgpu.ts",
     "./video": "./src/video.ts",
-    "./export": "./src/export.ts"
+    "./export": "./src/export.ts",
+    "./hyphenation": "./src/hyphenation.ts",
+    "./hyphenation/de": "./src/hyphenation/de.ts",
+    "./hyphenation/en-gb": "./src/hyphenation/en-gb.ts",
+    "./hyphenation/en-us": "./src/hyphenation/en-us.ts",
+    "./hyphenation/es": "./src/hyphenation/es.ts",
+    "./hyphenation/fr": "./src/hyphenation/fr.ts",
+    "./hyphenation/it": "./src/hyphenation/it.ts",
+    "./hyphenation/nl": "./src/hyphenation/nl.ts",
+    "./hyphenation/pt": "./src/hyphenation/pt.ts"
   },
   "publishConfig": {
     "exports": {
@@ -57,6 +66,42 @@
       "./export": {
         "types": "./dist/export.d.ts",
         "default": "./dist/export.js"
+      },
+      "./hyphenation": {
+        "types": "./dist/hyphenation.d.ts",
+        "default": "./dist/hyphenation.js"
+      },
+      "./hyphenation/de": {
+        "types": "./dist/hyphenation/de.d.ts",
+        "default": "./dist/hyphenation/de.js"
+      },
+      "./hyphenation/en-gb": {
+        "types": "./dist/hyphenation/en-gb.d.ts",
+        "default": "./dist/hyphenation/en-gb.js"
+      },
+      "./hyphenation/en-us": {
+        "types": "./dist/hyphenation/en-us.d.ts",
+        "default": "./dist/hyphenation/en-us.js"
+      },
+      "./hyphenation/es": {
+        "types": "./dist/hyphenation/es.d.ts",
+        "default": "./dist/hyphenation/es.js"
+      },
+      "./hyphenation/fr": {
+        "types": "./dist/hyphenation/fr.d.ts",
+        "default": "./dist/hyphenation/fr.js"
+      },
+      "./hyphenation/it": {
+        "types": "./dist/hyphenation/it.d.ts",
+        "default": "./dist/hyphenation/it.js"
+      },
+      "./hyphenation/nl": {
+        "types": "./dist/hyphenation/nl.d.ts",
+        "default": "./dist/hyphenation/nl.js"
+      },
+      "./hyphenation/pt": {
+        "types": "./dist/hyphenation/pt.d.ts",
+        "default": "./dist/hyphenation/pt.js"
       }
     },
     "access": "public"

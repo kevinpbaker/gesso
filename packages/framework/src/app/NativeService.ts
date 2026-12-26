@@ -256,6 +256,30 @@ export class NativeService {
   }
 
   /**
+   * Shows a file or a folder in the system's file manager: Finder, File
+   * Explorer, or the Linux desktop's own. A file this saved or picked
+   * has the path on a desktop, and none in a browser:
+   *
+   *   const { files } = await native.saveFile({ name: 'orders.csv', contents: csv });
+   *   if (files[0]?.path) await native.showInFolder(files[0].path);
+   *
+   * `failed` says why it was not shown: a file that has gone, say.
+   */
+  showInFolder(path: string): Promise<NativeResult> {
+    return this.request({ op: 'showInFolder', path });
+  }
+
+  /**
+   * Puts a count on the application's icon, in the Dock or the taskbar:
+   * the messages nobody has read, the jobs that failed. 0 and null take
+   * it off. It belongs to the application and not to the window that
+   * asked, so the last count set is the one shown.
+   */
+  setBadge(count: number | null): Promise<NativeResult> {
+    return this.request({ op: 'badge', count });
+  }
+
+  /**
    * Sets the application's menu bar. Remembered in `menu` whatever the
    * platform does with it, so an application that draws its own has
    * the same source as one the platform draws.

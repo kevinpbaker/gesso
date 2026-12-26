@@ -4,7 +4,7 @@ description: "Every property in the core registry: what it defaults to, whether 
 
 # Properties
 
-Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 202 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
+Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 204 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
 
 Every element accepts every property, because a property is a slot on a node rather than something an element declares. A property that nothing sets costs nothing: it is not stored, and it resolves to its default.
 
@@ -197,6 +197,8 @@ The text style properties are the inherited ones. Set them on a container and ev
 | `fitText` | `unset` | no | Paint, Layout | Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`. Texts with one `group` take the smallest size any of them shrank to. |
 | `fitTextScope` | `false` | no | Layout | The texts below share their `fitText` groups only with each other: one card, one frame. |
 | `wordSpacing` | `unset` | no | Paint, Layout | Extra space after each space, as CSS `word-spacing`. Set on the text itself. |
+| `tabSize` | 8 | no | Paint, Layout | How far apart the tab stops are, in spaces of the text's font, as CSS `tab-size`. Set on the text itself. |
+| `hyphens` | 'manual' | no | Paint, Layout | Whether a word that does not fit its line is broken with a hyphen, as CSS `hyphens`: `manual` at the soft hyphens (U+00AD) in the text, `auto` also by the rules of its language (`useHyphenation`), `none` at neither. Set on the text itself. |
 | `textOverflow` | `unset` | no | Paint, Layout | What happens to a line that does not fit its box: `clip` cuts it at the edge, `ellipsis` ends it in "…". Left out, it runs on past the box. |
 | `text` | `unset` | no | Content, Layout, Semantics | The string a text node draws. Changing it remeasures and relayouts. |
 

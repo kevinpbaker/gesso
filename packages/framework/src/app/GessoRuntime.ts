@@ -157,7 +157,8 @@ import {
   nodeMoving,
   layoutTextLines,
   paintStateOf,
-  type UiBuildFailure
+  type UiBuildFailure,
+  onHyphenation
 } from 'gesso-core';
 import type { SurfaceRuntimeUpdate } from '../surfaces/SurfaceProtocol';
 import { ScrollSurfaces } from '../surfaces/ScrollSurfaces';
@@ -744,6 +745,7 @@ export class GessoRuntime {
   private phaseTimings: FramePhaseTimings = emptyPhaseTimings();
   /** Stops hearing slow tasks; see `publishSlowTask`. */
   private readonly stopSlowTasks: () => void;
+  private stopHyphenation: () => void = () => {};
   private started = false;
   /**
    * Whether the engine holds a laid-out tree, so `resize` knows which
@@ -1071,6 +1073,8 @@ export class GessoRuntime {
       this.services.register(FontService);
     }
     this.services.get(FontService).setListener(() => this.fontsChanged());
+    // A language's hyphenation that arrived breaks text at other widths, as a font does.
+    this.stopHyphenation = onHyphenation(() => this.fontsChanged());
     // And where its pictures are drawn, read by the picture code an application that shows one loads.
     if (!this.services.has(PictureChannel)) {
       this.services.register(PictureChannel);
@@ -3395,6 +3399,7 @@ export class GessoRuntime {
     // And pictures, for the same reason, when this runtime showed any.
     (this.services.get(PictureChannel).service as { dispose(): void } | undefined)?.dispose();
     this.services.get(FontService).dispose();
+    this.stopHyphenation();
     this.graph.setEnvironmentChangedListener(null);
     this.graph.setDirtyListener(null);
     this.graph.setNodeRemovedListener(null);

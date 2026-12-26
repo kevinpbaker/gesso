@@ -196,6 +196,8 @@ export function textMeasureRequest(
     | 'lineHeight'
     | 'letterSpacing'
     | 'wordSpacing'
+    | 'tabSize'
+    | 'hyphens'
     | 'fontStyle'
     | 'fontStretch'
     | 'fontVariant'
@@ -221,6 +223,8 @@ export function textMeasureRequest(
     // another way to be drawn, and cost two cache entries doing it.
     letterSpacing: state.letterSpacing,
     wordSpacing: state.wordSpacing,
+    tabSize: state.tabSize,
+    hyphens: state.hyphens,
     fontStyle: state.fontStyle,
     fontStretch: state.fontStretch,
     fontVariant: state.fontVariant,
@@ -327,7 +331,8 @@ export function placeLines(
  * Whether a line is justified, as CSS's `text-align: justify` does: a
  * wrapped line with a space between two words, narrower than its box.
  * A paragraph's last line, a line ending in a forced break and a line
- * of one word start-align.
+ * of one word start-align, and so does one with a tab, whose stops the
+ * wider spaces would leave.
  */
 export function justifies(paragraph: ParagraphLayout, index: number, text: string, width: number): boolean {
   const line = paragraph.lines[index];
@@ -342,7 +347,7 @@ export function justifies(paragraph: ParagraphLayout, index: number, text: strin
   if (next === '\n' || next === '\r' || next === '\u2028' || next === '\u2029' || text[line.end - 1] === '\n') {
     return false;
   }
-  return /\S {1,}\S/.test(line.text);
+  return !line.text.includes('\t') && /\S {1,}\S/.test(line.text);
 }
 
 /**
@@ -398,7 +403,8 @@ function justifyLine(
       out.push({
         span: piece.span,
         start: piece.start + each.word.start,
-        end: piece.start + each.word.start + each.word.text.length,
+        // A hyphen or an ellipsis at the end is not in the text.
+        end: Math.min(line.end, piece.start + each.word.start + each.word.text.length),
         text: each.word.text,
         x: at,
         width: each.width,
