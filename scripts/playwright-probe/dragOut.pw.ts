@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-const card = (page: Page, name: string) => page.getByRole('img', { name });
+const card = (page: Page, name: string) => page.getByRole('group', { name });
 
 /** Rests on a card, takes it, and lets go on the box outside the canvas. */
 async function dragToElsewhere(page: Page, name: string): Promise<Record<string, unknown>> {
