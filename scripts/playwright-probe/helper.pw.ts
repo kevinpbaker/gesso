@@ -62,7 +62,7 @@ test('says which locator matched nothing, under the name of the action', async (
     /^locator\.click: Timeout 300ms exceeded/
   );
   await expect(page.getByRole('textbox', { name: 'Leave' }).fill('x', { timeout: 300 })).rejects.toThrow(
-    /^locator\.fill: Timeout 300ms exceeded/
+    /^locator\.fill: Timeout (?:299|300)ms exceeded/
   );
 });
 

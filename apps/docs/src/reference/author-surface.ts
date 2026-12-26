@@ -540,6 +540,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/restyling'
   },
   {
+    name: 'codeTokens',
+    package: 'components',
+    group: 'Colour, theme and type',
+    what: 'The theme extension `CodeEditor` draws with: its font and the colour of each kind of run. Change it with `withThemeExtension`.',
+    page: '/components/code-editor'
+  },
+  {
     name: 'darkTheme',
     package: 'core',
     group: 'Colour, theme and type',
@@ -955,6 +962,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     group: 'Components',
     what: 'A pill that is on or off, for a row of filters; a toggle button that reports pressed.',
     page: '/components/chip'
+  },
+  {
+    name: 'CodeEditor',
+    package: 'components',
+    group: 'Components',
+    what: 'An editor for source code of any length, with colours, several carets, undo and wrapping.',
+    page: '/components/code-editor'
   },
   {
     name: 'Combobox',

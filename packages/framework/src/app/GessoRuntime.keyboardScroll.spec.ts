@@ -86,6 +86,42 @@ describe('keyboard scrolling', () => {
     expect(y()).toBe(87.5);
   });
 
+  it('leaves a Space to a surface that takes text, and scrolls it by the keys it has no use for', () => {
+    const seen: ScrollOffset[] = [];
+    let surface: UiNode | null = null;
+    const mounted = mountRuntime(
+      ScrollView(
+        {
+          width: 200,
+          height: 100,
+          focusable: true,
+          ref: (node: UiNode | null) => (surface = node),
+          textInput: () => ({
+            text: '',
+            selectionStart: 0,
+            selectionEnd: 0,
+            caret: { x: 0, y: 0, width: 1, height: 20 }
+          }),
+          modifiers: [scrollPosition({ onChange: at => seen.push(at) })]
+        },
+        Box({ width: 200, height: 600 })
+      )
+    );
+    drain(mounted);
+    mounted.runtime.input.focus.focus(surface!);
+    const press = (key: string): void => {
+      mounted.runtime.input.keyboard.keyDown(key, noKeyModifiers());
+      drain(mounted);
+    };
+    // The page's shell cancels a claimed key, and a cancelled Space is never typed.
+    expect(mounted.runtime.claimedKeys()).not.toContain(' ');
+    press(' ');
+    expect(seen.at(-1)?.y ?? 0).toBe(0);
+    expect(mounted.runtime.claimedKeys()).toContain('PageDown');
+    press('PageDown');
+    expect(seen.at(-1)?.y).toBe(87.5);
+  });
+
   it('hands the key on to the pane outside once the inner one is at its end', () => {
     const outer: ScrollOffset[] = [];
     const inner: ScrollOffset[] = [];
