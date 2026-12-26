@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BehaviorSubject } from 'rxjs';
 
-import { ShellService, createComponent, type ShellRequest } from 'gesso-framework';
+import { ShellService, createComponent, rowSource, type ShellRequest } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import { Box, Column, type UiNode } from 'gesso-core';
 import { DataGrid, type DataGridCell, type DataGridColumn, type DataGridProps, type DataGridRange } from './DataGrid';
@@ -1360,5 +1360,87 @@ describe('DataGrid, formulas', () => {
     const { ui } = sheet({ B1: '=1+1' }, { formulas: false });
     expect(cellNamed(ui, '$=1+1')).toBeTruthy();
     expect(ui.getAllByRole('columnheader').map(node => ui.getSemantics(node).label)).toEqual(['Item', 'Cost', 'Note']);
+  });
+});
+
+describe('DataGrid over rows that are saved elsewhere', () => {
+  interface Order {
+    readonly id: number;
+    readonly name: string;
+    readonly amount: string;
+  }
+  const settled = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+
+  /** A grid whose saves the spec answers, and what the server has. */
+  async function served() {
+    let server: Order[] = Array.from({ length: 5 }, (_, id) => ({ id, name: `name ${id}`, amount: '10' }));
+    const saves: { accept(): Promise<void>; refuse(): Promise<void> }[] = [];
+    const rows = rowSource<Order>({ load: async () => ({ rows: server, total: server.length }), by: row => row.id });
+    const save = (row: Order): Promise<void> =>
+      new Promise((resolve, reject) =>
+        saves.push({
+          accept: () => {
+            server = server.with(row.id, row);
+            resolve();
+            return settled();
+          },
+          refuse: () => (reject(new Error('Offline.')), settled())
+        })
+      );
+    const { ui } = mount({
+      props: {
+        rowCount: undefined,
+        getValue: undefined,
+        source: rows,
+        onCellChange: (row, column, value) => void rows.edit(row, { [column]: value }, save)
+      }
+    });
+    rows.error.subscribe(() => {});
+    await settled();
+    ui.frame();
+    focusGrid(ui);
+    const cells = (): string[] => {
+      ui.frame();
+      return ui
+        .getAllByRole('gridcell')
+        .slice(0, 3)
+        .map(node => ui.getSemantics(node).label ?? '');
+    };
+    /** Types over the active cell. */
+    const type = (text: string): void => {
+      for (const key of [...text, 'Enter', 'ArrowUp']) {
+        ui.fireEvent.press(key);
+        ui.frame();
+      }
+    };
+    return { ui, saves, rows, cells, type, server: () => server };
+  }
+
+  it('shows the last value typed into a cell, and the server ends with it too', async () => {
+    const { saves, cells, type, server } = await served();
+    type('A');
+    type('B');
+    expect(cells()[0]).toBe('B');
+    // Whatever can be answered is, the newest first.
+    while (saves.length > 0) {
+      await saves.pop()!.accept();
+      expect(cells()[0]).toBe('B');
+    }
+    expect(server()[0]!.name).toBe('B');
+  });
+
+  it('does not send a refused value with the next cell of its row', async () => {
+    const { ui, saves, rows, cells, type, server } = await served();
+    type('A');
+    ui.fireEvent.press('ArrowRight');
+    ui.fireEvent.press('ArrowRight');
+    type('7');
+    expect(cells()[0]).toBe('A');
+    await saves.shift()!.refuse();
+    expect(cells()[0]).toBe('name 0');
+    expect(rows.error.value).toBe('Offline.');
+    await saves.shift()!.accept();
+    expect([cells()[0], cells()[2]]).toEqual(['name 0', '$7']);
+    expect(server()[0]).toEqual({ id: 0, name: 'name 0', amount: '7' });
   });
 });
