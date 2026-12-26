@@ -4,6 +4,7 @@ on:
     branches: [probe/press-*]
 jobs:
   desktop:
+    strategy: { fail-fast: false, matrix: { turn: [1, 2] } }
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -12,4 +13,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - run: npx --yes electrobun@2.0.8 --help
       - run: pnpm check:desktop
