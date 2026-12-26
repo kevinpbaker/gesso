@@ -28,3 +28,54 @@ test('pictures of the code editor', async ({ page, browserName }) => {
   await page.mouse.wheel(0, 700_000);
   await show('long');
 });
+
+/** Temporary: which of a space's and an inserted character's events each kind of field hears. */
+test('a space before an inserted character', async ({ page, browserName }) => {
+  const log = (name: string, what: string): void => console.log(`SPACE ${browserName} ${name}: ${what}`);
+  const listen = () =>
+    page.evaluate(() => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      for (const type of ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionend', 'keyup']) {
+        document.addEventListener(
+          type,
+          event =>
+            seen.push(
+              `${type}(${(event as InputEvent).inputType ?? ''} ${(event as InputEvent).data ?? (event as KeyboardEvent).key ?? ''}|${(event.target as HTMLTextAreaElement).selectionStart}-${(event.target as HTMLTextAreaElement).selectionEnd})`
+            ),
+          { capture: true }
+        );
+      }
+    });
+  const read = () =>
+    page.evaluate(() =>
+      JSON.stringify([
+        (document.activeElement as HTMLTextAreaElement).value?.slice(0, 40),
+        (window as unknown as { seen: string[] }).seen
+      ])
+    );
+  await page.goto('/?example=codeeditor');
+  const editor = page.getByRole('textbox', { name: 'discount.ts' });
+  await expect(editor).toBeVisible();
+  const box = (await editor.boundingBox())!;
+  await page.mouse.click(box.x + 49, box.y + 38);
+  await page.waitForTimeout(300);
+  await listen();
+  await page.keyboard.type('a 日 é b');
+  await page.waitForTimeout(300);
+  log('code editor', await read());
+  await page.goto('/?example=browsertests');
+  await page.getByRole('textbox', { name: 'Your name' }).click();
+  await page.waitForTimeout(300);
+  await listen();
+  await page.keyboard.type('a 日 é b');
+  await page.waitForTimeout(300);
+  log('text field', await read());
+  await page.evaluate(() => {
+    document.body.innerHTML = '<textarea></textarea>';
+    document.querySelector('textarea')!.focus();
+  });
+  await listen();
+  await page.keyboard.type('a 日 é b');
+  log('plain textarea', await read());
+});

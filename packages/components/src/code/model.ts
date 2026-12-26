@@ -87,14 +87,19 @@ export class CodeModel {
     return open === null ? [] : open.starts.map(start => ({ anchor: start, head: start + open.length }));
   }
 
-  /** Another text, as opening another file is: its history starts empty. */
+  /**
+   * Another text, as opening another file is: its history starts empty.
+   * The caret stays where it was, since a file read again, or put in
+   * order by a formatter, is mostly the same one; what was selected is not
+   * there to select.
+   */
   load(text: string): void {
-    const { anchor, head } = this.main;
+    const { head } = this.main;
     this.composition = null;
     this.document = new CodeDocument(text, this.document.tabSize);
     this.history = new CodeHistory(() => this.now());
-    const most = this.document.length;
-    this.held = one({ anchor: Math.min(anchor, most), head: Math.min(head, most) });
+    const at = Math.min(head, this.document.length);
+    this.held = one({ anchor: at, head: at });
     this.changed({ text: true, composing: false, reveal: false });
   }
 

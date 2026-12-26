@@ -26,6 +26,11 @@ gave, coming back as `value`, changes nothing, however late it arrives,
 so an application may hold the text in its own state and save it over a
 network.
 
+The caret and the scroll stay where they were in the new text, which
+suits a file read again or put in order by a formatter. To open each file at
+its top, with nothing of the last one, give the editor a `key`: the
+file's name.
+
 `onChange` is given the whole text, which has to be joined to give it. In
 a file of megabytes that is a few milliseconds a key. Leave `onChange`
 out there, and read `text` from the editor's handle when it is saved.

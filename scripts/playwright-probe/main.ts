@@ -27,8 +27,12 @@ if (query.has('frame')) {
   const { shelf } = await import('./Shelf.tsx');
   createSyncApp(shelf).mountSync(host);
 } else {
-  const app = createApp(
-    embeddedAppOptions({
+  // How long each frame took and when the page heard of it, for a test that measures.
+  const frames: { ms: number; at: number }[] = [];
+  Object.assign(window, { frames });
+  const app = createApp({
+    ...(query.has('frames') ? { onFrame: frame => frames.push({ ms: frame.durationMs, at: performance.now() }) } : {}),
+    ...embeddedAppOptions({
       renderWorker: () =>
         query.has('rows')
           ? new Worker(new URL('./rows.worker.ts', import.meta.url), { type: 'module' })
@@ -39,6 +43,6 @@ if (query.has('frame')) {
       colorScheme: 'light',
       onError: (message, stack, source) => console.error(`[gesso ${source}] ${message}`, stack)
     })
-  );
+  });
   app.mount(host);
 }

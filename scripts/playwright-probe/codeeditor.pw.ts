@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { test as plain, type Page } from '@playwright/test';
 
 import { expect, test } from '../../apps/docs/src/examples/BrowserTestsFixture.ts';
 
@@ -21,14 +21,19 @@ const selected = async (page: Page): Promise<string> => (await field(page)).sele
 const appKey = (page: Page): Promise<string> =>
   page.evaluate(() => (/Mac/.test(navigator.userAgent) ? 'Meta' : 'Control'));
 
-/** Opens the example, one of its files, and puts the caret at its start with a press. */
-async function open(page: Page, file = 'discount.ts', name = file): Promise<{ x: number; y: number }> {
-  await page.goto('/?example=codeeditor');
-  await page.getByRole('radio', { name: file }).click();
-  const editor = page.getByRole('textbox', { name });
-  await expect(editor).toBeVisible();
+const FIRST = { 'discount.ts': 'import { formatMoney', 'shop.json': '"name": "Juniper"', 'stock.ts': 'Generated from' };
+
+/** Opens the example and one of its files, and puts the caret at its start with a press. */
+async function open(page: Page, file: keyof typeof FIRST = 'discount.ts'): Promise<{ x: number; y: number }> {
+  await page.goto('/?example=codeeditor&frames');
+  await page.getByRole('radio', { name: file === 'stock.ts' ? '100,000 lines' : file }).click();
+  const editor = page.getByRole('textbox', { name: file });
+  // Before it has focus, the lines about its caret are the element's own text.
+  await expect(editor).toContainText(FIRST[file]);
   const box = (await editor.boundingBox())!;
-  await page.mouse.click(box.x + 49, box.y + 18);
+  await page.mouse.click(box.x + box.width / 2, box.y + 18);
+  await expect(page.locator('textarea:focus')).toBeAttached();
+  await page.keyboard.press('Home');
   await expect(page.getByText('Line 1, column 1')).toBeVisible();
   return box;
 }
@@ -116,63 +121,82 @@ test('types at two carets put down with the pointer', async ({ page }) => {
   await expect.poll(() => text(page)).toMatch(/^> import .*\n> \n/);
 });
 
-test('is an editor to a screen reader, with the lines about the caret in it', async ({ page }) => {
-  await page.goto('/?example=codeeditor');
-  // Before it has focus, the text is the element's own.
-  await expect(page.getByRole('textbox', { name: 'discount.ts' })).toContainText('import { formatMoney');
+// Without the helper, which hides the field being typed in from Playwright's roles.
+plain('is an editor to a screen reader, with the lines about the caret in it', async ({ page }) => {
   await open(page);
   const focused = page.locator(':focus');
+  await expect(focused).toHaveRole('textbox');
   await expect(focused).toHaveAccessibleName('discount.ts');
   await expect(focused).toHaveAttribute('aria-description', 'Tab indents. Escape, then Tab, moves on.');
   await expect(focused).toHaveValue(/^import \{ formatMoney/);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByText('Line 2, column 1')).toBeVisible();
+  expect(await focused.evaluate(at => (at as HTMLTextAreaElement).selectionStart)).toBe(
+    (await text(page)).indexOf('\n') + 1
+  );
 });
 
-/** From each key's event on the page to the page hearing where the caret now is: there and back through the worker. */
-async function answered(page: Page, keys: number): Promise<number> {
-  await page.evaluate(() => {
-    const place = (): string => document.body.innerText.match(/Line \d+, column \d+/)?.[0] ?? '';
-    const times: number[] = [];
-    let pressed = 0;
-    let before = place();
-    window.addEventListener('keydown', () => (pressed = performance.now()), { capture: true });
-    new MutationObserver(() => {
-      const now = place();
-      if (now !== before && pressed > 0) {
-        times.push(performance.now() - pressed);
-        pressed = 0;
-      }
-      before = now;
-    }).observe(document.body, { subtree: true, childList: true, characterData: true });
-    Object.assign(window, { times });
-  });
-  for (let i = 0; i < keys; i++) {
-    await page.keyboard.press('x');
-    await page.waitForTimeout(40);
-  }
-  const times = await page.evaluate(() => (window as unknown as { times: number[] }).times);
-  expect(times.length).toBeGreaterThan(keys / 2);
-  return times.sort((a, b) => a - b)[times.length >> 1];
+interface Took {
+  /** From a key's event on the page to the page hearing that the frame it made is drawn. */
+  readonly key: number;
+  /** The worker's own time for that frame, and for one of a scroll. */
+  readonly frame: number;
+  readonly scroll: number;
 }
 
-test('takes a key in 100,000 lines as it does in twelve', async ({ page, browserName }) => {
-  await open(page);
-  const short = await answered(page, 40);
+const middle = (all: number[]): number => all.sort((a, b) => a - b)[all.length >> 1];
 
-  const box = await open(page, '100,000 lines', 'stock.ts');
+/** What typing and scrolling take where the caret is. */
+async function measure(page: Page, box: { x: number; y: number }): Promise<Took> {
+  type Measured = Window & { frames: { ms: number; at: number }[]; keys: number[] };
+  await page.evaluate(() => {
+    const shared = window as unknown as Measured;
+    shared.keys = [];
+    window.addEventListener('keydown', () => shared.keys.push(performance.now()), { capture: true });
+  });
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('x');
+    await page.waitForTimeout(50);
+  }
+  const typed = await page.evaluate(() => {
+    const { frames, keys } = window as unknown as Measured;
+    const answers = keys.flatMap(key => {
+      const first = frames.find(frame => frame.at > key);
+      return first === undefined ? [] : [{ key: first.at - key, frame: first.ms }];
+    });
+    frames.length = 0;
+    return answers;
+  });
+  expect(typed.length).toBeGreaterThan(30);
   await page.mouse.move(box.x + 200, box.y + 200);
-  // To the end, as a thumb dragged there would, and back to somewhere near the middle.
-  const mod = await appKey(page);
-  await page.keyboard.press(mod === 'Meta' ? 'Meta+ArrowDown' : 'Control+End');
-  await expect(page.getByText('Line 100000, column 3')).toBeVisible();
-  await page.mouse.wheel(0, -1_000_000);
-  await page.waitForTimeout(300);
+  for (let i = 0; i < 40; i++) {
+    await page.mouse.wheel(0, i % 20 < 10 ? 90 : -90);
+    await page.waitForTimeout(16);
+  }
+  const scrolled = await page.evaluate(() => (window as unknown as Measured).frames.map(frame => frame.ms));
+  return {
+    key: middle(typed.map(one => one.key)),
+    frame: middle(typed.map(one => one.frame)),
+    scroll: middle(scrolled)
+  };
+}
+
+test('types and scrolls in 100,000 lines within a frame, as it does in fourteen', async ({ page, browserName }) => {
+  const short = await measure(page, await open(page));
+  const box = await open(page, 'stock.ts');
+  await page.mouse.move(box.x + 200, box.y + 200);
+  await page.mouse.wheel(0, 1_000_000);
+  await page.waitForTimeout(400);
   await page.mouse.click(box.x + 200, box.y + 200);
   await expect(page.getByText(/^Line [45]\d{4}, /)).toBeVisible();
-  const long = await answered(page, 40);
+  const long = await measure(page, box);
 
-  console.log(
-    `[code editor] ${browserName}: a key is answered in ${long.toFixed(1)} ms in 100,000 lines, ${short.toFixed(1)} in 12`
-  );
-  // Both wait for a refresh, so the length of the file would have to cost one more to show.
-  expect(long).toBeLessThan(short + 34);
+  const say = ({ key, frame, scroll }: Took): string =>
+    `a key ${key.toFixed(1)} ms to its frame, of which the frame ${frame.toFixed(1)}; a scroll's frame ${scroll.toFixed(1)}`;
+  console.log(`[code editor] ${browserName}, 100,000 lines: ${say(long)}`);
+  console.log(`[code editor] ${browserName}, 14 lines: ${say(short)}`);
+  expect(long.frame).toBeLessThan(16.7);
+  expect(long.scroll).toBeLessThan(16.7);
+  // What the length of the file adds, on a machine that may be busy.
+  expect(long.key).toBeLessThan(short.key + 16.7);
 });
