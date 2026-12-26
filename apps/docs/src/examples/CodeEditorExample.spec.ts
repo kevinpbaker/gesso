@@ -34,6 +34,35 @@ describe('the docs code editor example', () => {
     expect(text()).toContain('\n// /** Ten per cent');
   });
 
+  it('folds and opens everything', () => {
+    const editor = open();
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Fold all' }));
+    ui.fireEvent.focus(editor);
+    ui.fireEvent.press('End', { ctrl: true });
+    for (let i = 0; i < 5; i++) ui.fireEvent.press('ArrowUp');
+    ui.frame();
+    // Up from the end, over the function's lines, to the line that is left of it.
+    expect(ui.getByText(/^Line 4, /)).toBeDefined();
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Unfold all' }));
+    ui.fireEvent.focus(editor);
+    ui.fireEvent.press('ArrowDown');
+    ui.frame();
+    expect(ui.getByText(/^Line 5, /)).toBeDefined();
+  });
+
+  it('completes a member after a dot, and a word of the file elsewhere', () => {
+    const editor = open();
+    ui.fireEvent.focus(editor);
+    for (const key of 'order.co') ui.fireEvent.type(key);
+    ui.frame();
+    expect(ui.getAllByRole('option').map(option => option.properties.get('label'))).toEqual(['count', 'customer']);
+    ui.fireEvent.press('Enter');
+    for (const key of ';form') ui.fireEvent.type(key);
+    ui.frame();
+    expect(ui.getAllByRole('option')[0].properties.get('label')).toBe('formatMoney');
+    expect(ui.runtime.input.editing.state()!.text).toMatch(/^order\.count;form/);
+  });
+
   it('opens the long file, and goes to its end', () => {
     const editor = open();
     ui.fireEvent.click(ui.getByRole('radio', { name: '100,000 lines' }));

@@ -1,5 +1,5 @@
 ---
-description: 'Edit code with CodeEditor: syntax colours, several carets, undo, wrapping, find and replace, and a file of 100,000 lines that types like a short one.'
+description: 'Edit code with CodeEditor: syntax colours, several carets, folding, completion, undo, find and replace, and 100,000 lines that type like ten.'
 ---
 
 # CodeEditor
@@ -14,8 +14,9 @@ a key takes as long in a hundred thousand lines as in ten.
 <<< @/src/examples/CodeEditorExample.tsx#editor
 
 Type in the function, then press `Mod+/` to comment a line out. Hold Alt
-and click to put down a second caret, and type at both. Open the
-100,000 lines, press `Mod+End` and type there.
+and click to put down a second caret, and type at both. Press the arrow
+beside line 4 to fold the function, and type `order.` to see what an
+order holds. Open the 100,000 lines, press `Mod+End` and type there.
 
 ## The text
 
@@ -82,8 +83,55 @@ changed. The lines past the screen are read between frames. A language
 that throws is reported once to the console, and the text is drawn
 plain.
 
-A language colours text. It does not check it: this version has no
-completion, no error marks and no folding.
+A language colours text. It does not check it: this version has no error
+marks. `words`, the language's own words, is for
+[completion](#completion) to offer.
+
+## Folding
+
+An arrow beside a line's number folds the lines it holds behind it, and
+a mark at the end of the line opens them again. A line holds the lines
+after it that start further in, so any language folds that is set out
+with indentation, with nothing to write for it.
+
+What is folded away is still in the text. Find looks through it, and
+opens it to show a match. A line that is moved, copied, commented out or
+deleted takes what is folded behind it along. A caret is never left in
+a fold: whatever puts it there, an undo say, opens the fold.
+
+To open a file folded as it was left, keep `foldedLines` from the
+handle, and give each to `fold(line)` when the file is next opened. Set
+`folding={false}` to leave the arrows out.
+
+## Completion
+
+Give `completions` a function, and the editor lists what it answers as a
+word is typed, after a `.`, and at Ctrl+Space. The arrows move through the
+list, Enter or Tab writes the choice, and Escape closes it.
+
+<<< @/src/examples/CodeEditorExample.tsx#completions
+
+`wordCompletions` offers the words within a thousand lines of the caret,
+the nearest first, and the language's own. It is a good start, and all a
+language with no server may need.
+
+The function is told the `word` so far, the line's text `before` the
+caret, and where the caret is. It answers with a list or a promise of
+one. It is asked once for each word: the editor narrows the list itself
+as the word grows, so a slow server is waited for once and not at every
+key. When the caret goes elsewhere first, `signal` is aborted and the
+answer is dropped.
+
+| In a `CodeCompletion` | What it is                                                               |
+| --------------------- | ------------------------------------------------------------------------ |
+| `label`               | What the list shows, and what is typed is matched against                |
+| `insert`              | What is written in place of the word. Default the label                  |
+| `detail`              | A quieter second part, such as a type                                    |
+| `kind`                | What it is, one of the [kinds of run](#colours-and-font), for its colour |
+
+Nothing is listed in a comment or a string until Ctrl+Space asks for it.
+`completionTriggers` are the characters that open the list with no word
+yet: `completionTriggers=".:"`, say.
 
 ## Find and replace
 
@@ -107,10 +155,12 @@ does.
 | `select(selections)`     | Selects one or several, and scrolls to the last                                                |
 | `insert(text)`           | Types over every selection                                                                     |
 | `edit(changes)`          | Makes `{ from, to, insert }` changes as one step of undo, and keeps the carets in their places |
-| `run(command)`           | Does what a key does: `'undo'`, `'toggleComment'`, `'addCaretBelow'`                           |
+| `run(command)`           | Does what a key does: `'undo'`, `'toggleComment'`, `'foldAll'`                                 |
 | `canUndo`, `canRedo`     | Whether there is a step to take                                                                |
 | `positionOf`, `offsetOf` | Between an offset and a line and column                                                        |
 | `revealLine(line)`       | Scrolls a line to the middle, and leaves the caret                                             |
+| `fold`, `unfold`         | Folds what a line holds, or opens it: `fold(4)`                                                |
+| `foldedLines`            | The lines with others folded behind them                                                       |
 | `focus()`                | Gives it the keyboard                                                                          |
 | `find`                   | The text for `FindService`                                                                     |
 
@@ -130,24 +180,27 @@ slower on long lines.
 
 ## Props
 
-| Prop                | Type                                    | Default   | What it does                                                                         |
-| ------------------- | --------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
-| `value`             | `string`                                | none      | The text. One the editor did not report opens as another file.                       |
-| `defaultValue`      | `string`                                | `''`      | The text to start from, when nothing outside follows it.                             |
-| `onChange`          | `(value: string) => void`               | none      | Told the whole text after each change.                                               |
-| `onSelectionChange` | `(change: CodeSelectionChange) => void` | none      | Told every selection, the main one, and the caret's line and column.                 |
-| `onBlur`            | `() => void`                            | none      | The editor lost focus.                                                               |
-| `language`          | `CodeLanguage`                          | none      | Colours the text, and knows its comments.                                            |
-| `label`             | `string`                                | `'Code'`  | Its accessible name. The file's name is a good one.                                  |
-| `readOnly`          | `boolean`                               | `false`   | Takes a caret, a selection and a copy, and no change.                                |
-| `lineNumbers`       | `boolean`                               | `true`    | Shows them. A press on one selects its line.                                         |
-| `wrap`              | `boolean`                               | `false`   | Breaks lines that do not fit, rather than scrolling sideways.                        |
-| `tabSize`           | `number`                                | `2`       | How many columns a tab is drawn, and how many spaces Tab puts in.                    |
-| `insertTabs`        | `boolean`                               | `false`   | Tab puts in a tab rather than spaces.                                                |
-| `fontSize`          | `number`                                | the theme | The font's size in pixels.                                                           |
-| `fontFamily`        | `string`                                | the theme | A monospace font.                                                                    |
-| `flush`             | `boolean`                               | `false`   | Drawn as part of the surface it sits in: no border, no ground of its own. Read once. |
-| `editorRef`         | `(editor) => void`                      | none      | Receives the handle above, and `null` when the editor goes.                          |
+| Prop                 | Type                                    | Default   | What it does                                                                         |
+| -------------------- | --------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
+| `value`              | `string`                                | none      | The text. One the editor did not report opens as another file.                       |
+| `defaultValue`       | `string`                                | `''`      | The text to start from, when nothing outside follows it.                             |
+| `onChange`           | `(value: string) => void`               | none      | Told the whole text after each change.                                               |
+| `onSelectionChange`  | `(change: CodeSelectionChange) => void` | none      | Told every selection, the main one, and the caret's line and column.                 |
+| `onBlur`             | `() => void`                            | none      | The editor lost focus.                                                               |
+| `language`           | `CodeLanguage`                          | none      | Colours the text, and knows its comments.                                            |
+| `label`              | `string`                                | `'Code'`  | Its accessible name. The file's name is a good one.                                  |
+| `readOnly`           | `boolean`                               | `false`   | Takes a caret, a selection and a copy, and no change.                                |
+| `lineNumbers`        | `boolean`                               | `true`    | Shows them, with the arrows that fold. A press on a number selects its line.         |
+| `folding`            | `boolean`                               | `true`    | Lets the lines a line holds be folded behind it.                                     |
+| `completions`        | `CodeCompletionSource`                  | none      | What can be written at the caret: `wordCompletions`, or your own.                    |
+| `completionTriggers` | `string`                                | `'.'`     | The characters that open the list with no word typed yet.                            |
+| `wrap`               | `boolean`                               | `false`   | Breaks lines that do not fit, rather than scrolling sideways.                        |
+| `tabSize`            | `number`                                | `2`       | How many columns a tab is drawn, and how many spaces Tab puts in.                    |
+| `insertTabs`         | `boolean`                               | `false`   | Tab puts in a tab rather than spaces.                                                |
+| `fontSize`           | `number`                                | the theme | The font's size in pixels.                                                           |
+| `fontFamily`         | `string`                                | the theme | A monospace font.                                                                    |
+| `flush`              | `boolean`                               | `false`   | Drawn as part of the surface it sits in: no border, no ground of its own. Read once. |
+| `editorRef`          | `(editor) => void`                      | none      | Receives the handle above, and `null` when the editor goes.                          |
 
 Every prop takes a plain value or an Observable of one. The layout props
 on [the components overview](/components/) apply too: the editor needs a
@@ -171,12 +224,17 @@ word and line steps follow the platform, and Shift extends each of them.
 | `Mod+D`                | Selects the word, then the next place it stands as well                   |
 | `Mod+Alt+Up`, Down     | Adds a caret on the row above or below                                    |
 | Alt+click              | Adds a caret there                                                        |
+| Ctrl+Space             | Lists what can be written at the caret                                    |
+| Ctrl+Shift+`[`, `]`    | Folds the block the caret is in, or opens it. On a Mac, Cmd+Option        |
+| Ctrl+Alt+`[`, `]`      | Folds or opens everything, on a Mac too                                   |
 | `Mod+Z`, `Mod+Shift+Z` | Undoes and redoes                                                         |
 | `Mod+C`, `Mod+X`       | With nothing selected, copies or cuts the whole line                      |
 | Escape                 | Back to one caret, then to no selection                                   |
 | Escape, then Tab       | Moves on, out of the editor                                               |
 
-Pasting as many lines as there are carets puts one at each.
+Pasting as many lines as there are carets puts one at each. A Mac may
+use Ctrl+Space for its input sources, so Option+Escape opens the list there
+too.
 
 A browser has uses of its own for some of these: `Mod+D` bookmarks the
 page, and on a Mac `Mod+[` goes back to the one before. A render worker
@@ -194,13 +252,15 @@ In a desktop window there is no browser in the way.
 
 ## What a screen reader hears
 
-| What       | Value                                                           |
-| ---------- | --------------------------------------------------------------- |
-| Role       | `textbox`, on the node that takes focus and scrolls             |
-| Name       | `label`                                                         |
-| How to use | "Tab indents. Escape, then Tab, moves on."                      |
-| Text       | The ten lines about the caret, with the caret and the selection |
-| Read only  | the `readonly` state                                            |
+| What       | Value                                                             |
+| ---------- | ----------------------------------------------------------------- |
+| Role       | `textbox`, on the node that takes focus and scrolls               |
+| Name       | `label`                                                           |
+| How to use | "Tab indents. Escape, then Tab, moves on."                        |
+| Text       | The ten lines about the caret, with the caret and the selection   |
+| Read only  | the `readonly` state                                              |
+| Folding    | "6 lines folded", and "Unfolded", as it is done                   |
+| Completion | A `combobox` while the list is up, and the choice the keys are on |
 
 As the caret moves, the reader says the line or the character it moves
 to, as in any text box. It is given ten lines at a time, so the command

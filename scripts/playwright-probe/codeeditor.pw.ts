@@ -65,7 +65,7 @@ test('types, selects, undoes and goes on after Tab', async ({ page }) => {
   await expect.poll(() => text(page)).toMatch(/^const {2}a = 1;/);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Fold all', exact: true })).toBeFocused();
 });
 
 test('copies, cuts and pastes through the browser’s own clipboard', async ({ page }) => {
@@ -122,7 +122,7 @@ test('loses nothing typed as fast as a machine can', async ({ page }) => {
 test('types at two carets put down with the pointer', async ({ page }) => {
   const box = await open(page);
   await page.keyboard.down('Alt');
-  await page.mouse.click(box.x + 49, box.y + 38);
+  await page.mouse.click(box.x + 61, box.y + 38);
   await page.keyboard.up('Alt');
   await page.keyboard.type('> ');
   await expect.poll(() => text(page)).toMatch(/^> import .*\n> \n/);
@@ -170,4 +170,37 @@ test('types in the middle of 100,000 lines', async ({ page }) => {
   // The field holds ten lines about the caret, and the one above may be in the ten before.
   await page.keyboard.press('ArrowUp');
   await expect.poll(() => text(page)).toMatch(/^ {2}here $/m);
+});
+
+test('folds with the pointer and the keyboard, and steps over what is folded', async ({ page }) => {
+  const box = await open(page);
+  // The arrow beside line 4, which starts the function.
+  await page.mouse.click(box.x + 45, box.y + 8 + 3 * 20 + 10);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect(page.getByText('Line 4, column 1')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByText('Line 10, column 1')).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  const mac = (await appKey(page)) === 'Meta';
+  await page.keyboard.press(mac ? 'Meta+Alt+BracketRight' : 'Control+Shift+BracketRight');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByText('Line 5, column 1')).toBeVisible();
+});
+
+test('completes as it is typed, by the keyboard and the pointer', async ({ page }) => {
+  await open(page);
+  await page.keyboard.type('order.c');
+  await expect(page.getByRole('option')).toHaveCount(3);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option', { name: 'count' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => text(page)).toMatch(/^order\.countimport/);
+  await page.keyboard.type(' ');
+  await page.keyboard.press('Control+Space');
+  await page.keyboard.type('form');
+  await page.getByRole('option', { name: 'formatMoney' }).click();
+  await expect.poll(() => text(page)).toMatch(/^order\.count formatMoneyimport/);
+  // The keyboard is still the editor's.
+  await page.keyboard.type('!');
+  await expect.poll(() => text(page)).toMatch(/^order\.count formatMoney!import/);
 });

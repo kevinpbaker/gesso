@@ -1303,6 +1303,10 @@ declare const componentMessages: {
   readonly 'gesso.chart.showChart': "Show as chart";
   readonly 'gesso.codeEditor.label': "Code";
   readonly 'gesso.codeEditor.keys': "Tab indents. Escape, then Tab, moves on.";
+  readonly 'gesso.codeEditor.folded': "{count, plural, one {# line folded} other {# lines folded}}";
+  readonly 'gesso.codeEditor.unfolded': "Unfolded";
+  readonly 'gesso.codeEditor.completions': "Suggestions";
+  readonly 'gesso.codeEditor.noCompletions': "No suggestions";
   readonly 'gesso.combobox.noMatches': "No matches";
   readonly 'gesso.combobox.remove': "Remove {item}";
   readonly 'gesso.contextMenu.label': "Context menu";
@@ -2338,16 +2342,12 @@ declare function describeChart(rows: readonly ChartRow[], spec: ChartSpec, optio
   readonly locale?: string;
   readonly say?: ChartSay;
 }): string;
-interface CodeChange {
-  readonly from: number;
-  readonly to: number;
-  readonly insert: string;
-}
 interface CodeLanguage<State = unknown> {
   readonly name: string;
   readonly start: State;
   tokenize(line: string, state: State, token: (from: number, to: number, kind: CodeTokenKind) => void): State;
   readonly lineComment?: string;
+  readonly words?: readonly string[];
   readonly indentAfter?: string;
 }
 declare const CODE_TOKEN_KINDS: readonly ['keyword', 'string', 'number', 'comment', 'type', 'function', 'property', 'constant', 'tag', 'punctuation', 'invalid'];
@@ -2355,6 +2355,31 @@ type CodeTokenKind = (typeof CODE_TOKEN_KINDS)[number];
 type Open = string;
 declare const typescriptLanguage: CodeLanguage<Open>;
 declare const jsonLanguage: CodeLanguage<'' | '/'>;
+interface CodeCompletion {
+  readonly label: string;
+  readonly insert?: string;
+  readonly detail?: string;
+  readonly kind?: CodeTokenKind;
+}
+interface CodeCompletionRequest {
+  readonly word: string;
+  readonly before: string;
+  readonly offset: number;
+  readonly line: number;
+  readonly column: number;
+  readonly asked: boolean;
+  readonly language: CodeLanguage | null;
+  text(): string;
+  words(): readonly string[];
+  readonly signal: AbortSignal;
+}
+type CodeCompletionSource = (request: CodeCompletionRequest) => readonly CodeCompletion[] | null | undefined | PromiseLike<readonly CodeCompletion[] | null | undefined>;
+declare const wordCompletions: CodeCompletionSource;
+interface CodeChange {
+  readonly from: number;
+  readonly to: number;
+  readonly insert: string;
+}
 interface CodeSelection {
   readonly anchor: number;
   readonly head: number;
@@ -2368,7 +2393,7 @@ interface CodeSelectionChange {
   readonly main: CodeSelection;
   readonly position: CodePosition;
 }
-type CodeCommand = 'undo' | 'redo' | 'indent' | 'outdent' | 'toggleComment' | 'moveLinesUp' | 'moveLinesDown' | 'copyLinesUp' | 'copyLinesDown' | 'deleteLines' | 'addCaretAbove' | 'addCaretBelow' | 'selectNextMatch' | 'selectAll';
+type CodeCommand = 'undo' | 'redo' | 'indent' | 'outdent' | 'toggleComment' | 'moveLinesUp' | 'moveLinesDown' | 'copyLinesUp' | 'copyLinesDown' | 'deleteLines' | 'addCaretAbove' | 'addCaretBelow' | 'selectNextMatch' | 'selectAll' | 'fold' | 'unfold' | 'foldAll' | 'unfoldAll' | 'complete';
 interface CodeEditorHandle {
   readonly text: string;
   readonly lineCount: number;
@@ -2382,6 +2407,9 @@ interface CodeEditorHandle {
   insert(text: string): void;
   edit(changes: readonly CodeChange[]): void;
   run(command: CodeCommand): boolean;
+  readonly foldedLines: readonly number[];
+  fold(line: number): boolean;
+  unfold(line: number): boolean;
   revealLine(line: number): void;
   focus(): void;
   readonly find: FindSource;
@@ -2396,6 +2424,9 @@ interface CodeEditorProps extends ControlLayoutProps {
   label?: string;
   readOnly?: boolean;
   lineNumbers?: boolean;
+  folding?: boolean;
+  completions?: CodeCompletionSource;
+  completionTriggers?: string;
   wrap?: boolean;
   tabSize?: number;
   insertTabs?: boolean;
@@ -2646,6 +2677,9 @@ export {
   type ChipVariant,
   type CodeChange,
   type CodeCommand,
+  type CodeCompletion,
+  type CodeCompletionRequest,
+  type CodeCompletionSource,
   type CodeEditorHandle,
   type CodeEditorProps,
   type CodeLanguage,
@@ -2844,6 +2878,7 @@ export {
   VideoPlayer,
   Viewport,
   virtualList,
+  wordCompletions,
   zoomCameraAt,
   zoomStep
 };

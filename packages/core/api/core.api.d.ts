@@ -15,6 +15,7 @@ interface CanvasHost {
 }
 interface CanvasSurfaceOptions {
   readonly opaque?: boolean;
+  readonly onCpu?: boolean;
 }
 declare class CanvasSurface {
   private readonly canvas;
@@ -23,6 +24,7 @@ declare class CanvasSurface {
   private pixelRatio;
   private context;
   readonly opaque: boolean;
+  readonly onCpu: boolean;
   constructor(canvas: CanvasHost, options?: CanvasSurfaceOptions);
   get logicalWidth(): number;
   get logicalHeight(): number;
