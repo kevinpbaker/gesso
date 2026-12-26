@@ -53,7 +53,14 @@ export { UiTouchScroller } from './UiTouchScroller';
 export type { TouchScrollerOptions } from './UiTouchScroller';
 export type { GestureInput, GestureRecognizerOptions } from './UiGestureRecognizer';
 export { UiEditingController } from './UiEditingController';
-export type { EditingControllerOptions, EditingHost, EditingState } from './UiEditingController';
+export type {
+  EditingControllerOptions,
+  EditingHost,
+  EditingLook,
+  EditingLookFace,
+  EditingState,
+  EditingTextLook
+} from './UiEditingController';
 export {
   CanvasPlatformSurface,
   capturePointer,

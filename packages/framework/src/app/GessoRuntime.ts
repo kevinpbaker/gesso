@@ -86,6 +86,8 @@ import {
   type UiInsets,
   UiKeyboardController,
   UiEditingController,
+  type EditingLook,
+  type EditingLookFace,
   type EditingState,
   UiSelectionController,
   UiFindController,
@@ -183,6 +185,7 @@ import { TextService } from './TextService';
 import { AnimationService } from './AnimationService';
 import { FrameService } from './FrameService';
 import { MotionLifts } from '../surfaces/MotionLifts';
+import { intersect } from '../islands/islandGeometry';
 import { IslandService } from '../islands/IslandService';
 import type { IslandShellMessage, IslandUpdate } from '../islands/IslandProtocol';
 import { InspectionService } from './InspectionService';
@@ -5698,12 +5701,58 @@ export class GessoRuntime {
 
   /** Hands the listener the focused editable's state, when it changed. */
   private sendEditingState(): void {
-    const state = this.input.editing.state();
+    const read = this.input.editing.state();
+    const look = read?.spellCheck === true ? this.editingLook() : undefined;
+    const state = read === null || look === undefined ? read : { ...read, look };
     if (editingStatesEqual(state, this.lastEditingState)) {
       return;
     }
     this.lastEditingState = state;
     this.editingListener?.(state);
+  }
+
+  /** The declared families whose faces the page has been given to draw fields' text in. */
+  private readonly pageFonts = new Set<string>();
+
+  /** How the focused field's text lies on the canvas, and what covers it: `EditingState.look`. */
+  private editingLook(): EditingLook | undefined {
+    const text = this.input.editing.look();
+    const node = this.input.editing.focused;
+    if (text === null || node === null) {
+      return undefined;
+    }
+    const seen = this.services
+      .get(IslandService)
+      .geometryOf(node, this.engine, { x: 0, y: 0, width: this.width, height: this.height });
+    const clip = seen.visible ? intersect(seen.clip, seen.box) : null;
+    if (clip === null) {
+      return undefined;
+    }
+    const { family, tabular, ...own } = text;
+    let { font } = own;
+    let faces: readonly EditingLookFace[] | undefined;
+    // A worker's fonts are its own: the page is given the faces, once, under names that are not the page's either.
+    if (typeof document === 'undefined') {
+      const known = this.services.get(FontService).facesOf(family, tabular, PAGE_FONT_PREFIX);
+      if (known.length > 0) {
+        const names = [...new Set(known.map(face => face.family))].toReversed();
+        // After the size, which ends the part of the shorthand before the families.
+        font = font.replace(/(\dpx )/, `$1${names.map(name => JSON.stringify(name)).join(', ')}, `);
+        const key = `${family}\0${tabular}`;
+        if (!this.pageFonts.has(key)) {
+          this.pageFonts.add(key);
+          faces = known;
+        }
+      }
+    }
+    return {
+      ...own,
+      font,
+      clip,
+      cuts: seen.cuts,
+      opacity: seen.opacity,
+      ...(faces === undefined ? {} : { faces })
+    };
   }
 
   /** Hands the listener the selected static text, when the selection changed. */
@@ -6045,9 +6094,23 @@ function editingStatesEqual(a: EditingState | null, b: EditingState | null): boo
     a.caret.x === b.caret.x &&
     a.caret.y === b.caret.y &&
     a.caret.width === b.caret.width &&
-    a.caret.height === b.caret.height
+    a.caret.height === b.caret.height &&
+    a.spellCheck === b.spellCheck &&
+    a.lang === b.lang &&
+    looksEqual(a.look, b.look)
   );
 }
+
+/** Whether two looks are one; the faces, given once, are no difference. */
+function looksEqual(a: EditingLook | undefined, b: EditingLook | undefined): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+  return JSON.stringify({ ...a, faces: undefined }) === JSON.stringify({ ...b, faces: undefined });
+}
+
+/** What the names of an app's fonts begin with on the page; see `GessoRuntime.editingLook`. */
+const PAGE_FONT_PREFIX = 'gesso ';
 
 /** A canvas for the text measurer when the draw canvas is not a 2D one. */
 function createMeasureCanvas(): CanvasHost {

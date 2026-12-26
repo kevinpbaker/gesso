@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { IslandHost, clipPathFor, type IslandHostSink } from './IslandHost';
+import { clipPathFor } from './clipPath';
+import { IslandHost, type IslandHostSink } from './IslandHost';
 import { island, provideIsland, type IslandContext, type IslandFactory } from './islandToken';
 import { nativeInputIsland, type NativeInputIslandProps } from './nativeInput';
 import type { IslandMount, IslandPlacement, IslandShellMessage } from './IslandProtocol';
