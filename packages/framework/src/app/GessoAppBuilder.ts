@@ -42,6 +42,8 @@ export class GessoAppBuilder {
   private readonly agentTools: AgentToolDefinition[] = [];
   /** How the application asks the person itself (`useAgentConfirm`). */
   private agentConfirm: AgentConfirmAsk | undefined;
+  /** The questions agents have put to the person that are still open, across every agent port. */
+  private readonly agentQuestions = { open: 0 };
   private frameListener: ((metrics: FrameMetrics) => void) | undefined;
   private inspectListener: ((report: UiNodeReport | null) => void) | undefined;
   private devtoolsListener: ((event: DevtoolsEvent) => void) | null = null;
@@ -403,6 +405,7 @@ export class GessoAppBuilder {
         ui: () => (this.app === app ? app.uiHost() : undefined),
         tools: () => this.agentTools,
         confirm: () => this.agentConfirm,
+        questions: this.agentQuestions,
         activity: () => (this.app === app ? app.services.get(AgentActivityService) : undefined)
       })
     );

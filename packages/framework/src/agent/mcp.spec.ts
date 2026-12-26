@@ -1,12 +1,17 @@
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
+import { describeChannel } from '../channel/ChannelSchema';
 import { defineChannel } from '../channel/ChannelToken';
 import { serve } from '../channel/serveChannels';
 import { agentSurface, type AgentCallContext, type AgentSurfaceLike } from './AgentSurface';
 import { handleMcpMessage, mcpHandler, OPERATE_INSTRUCTIONS } from './mcp';
 
 const Counter = defineChannel('counter', { view: { count: 0 }, commands: {} as { add(by: number): void } });
+describeChannel(Counter, {
+  view: { type: 'object', properties: { count: { type: 'number' } } },
+  commands: { add: { parameters: ['by'], input: { type: 'object', properties: { by: { type: 'number' } } } } }
+});
 
 function surface() {
   const count = new BehaviorSubject(0);
@@ -54,10 +59,9 @@ describe('handleMcpMessage', () => {
     const tools = (await handleMcpMessage(s, rpc(1, 'tools/list'))) as { result: { tools: { name: string }[] } };
     expect(tools.result.tools.map(tool => tool.name)).toEqual(['counter_view', 'counter_add']);
 
-    const call = (await handleMcpMessage(
-      s,
-      rpc(2, 'tools/call', { name: 'counter_add', arguments: { arguments: [2] } })
-    )) as { result: { structuredContent: unknown } };
+    const call = (await handleMcpMessage(s, rpc(2, 'tools/call', { name: 'counter_add', arguments: { by: 2 } }))) as {
+      result: { structuredContent: unknown };
+    };
     expect(call.result.structuredContent).toEqual({ count: 2 });
 
     const read = await handleMcpMessage(s, rpc(3, 'resources/read', { uri: 'gesso://counter/view' }));
@@ -227,7 +231,7 @@ describe('mcpHandler', () => {
     expect(second.headers.get('mcp-session-id')).not.toBe(session);
 
     await handler(
-      post(rpc(2, 'tools/call', { name: 'counter_add', arguments: { arguments: [1] } }), { 'mcp-session-id': session })
+      post(rpc(2, 'tools/call', { name: 'counter_add', arguments: { by: 1 } }), { 'mcp-session-id': session })
     );
     await handler(post(rpc(3, 'ping')));
     // A session it does not know is answered 404, as the transport says, so the client begins again.

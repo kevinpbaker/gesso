@@ -10,6 +10,10 @@ import { agentText, toolSurface } from './tools';
 
 const Counter = defineChannel('counter', { view: { count: 0 }, commands: {} as { add(by: number): void } });
 const Clock = defineChannel('clock', { view: { now: 0 }, commands: {} });
+describeChannel(Counter, {
+  view: { type: 'object', properties: { count: { type: 'number' } } },
+  commands: { add: { parameters: ['by'], input: { type: 'object', properties: { by: { type: 'number' } } } } }
+});
 
 const open: MessagePort[] = [];
 afterEach(() => {
@@ -39,7 +43,7 @@ describe('a surface across a port', () => {
   it('lists, calls and reads exactly as it would in its own thread', async () => {
     const remote = across([counter()]);
     expect((await remote.tools()).map(tool => tool.name)).toEqual(['counter_view', 'counter_add']);
-    expect((await remote.call('counter_add', { arguments: [4] })).structuredContent).toEqual({ count: 4 });
+    expect((await remote.call('counter_add', { by: 4 })).structuredContent).toEqual({ count: 4 });
     expect(await remote.read('gesso://counter/view')).toEqual({ count: 4 });
     expect(await remote.read('gesso://nothing/view')).toBeUndefined();
     expect((await remote.resources()).map(resource => resource.uri)).toEqual(['gesso://counter/view']);
@@ -159,13 +163,13 @@ describe('combined surfaces', () => {
 
     expect((await combined.tools()).map(tool => tool.name)).toEqual(['counter_view', 'counter_add', 'clock_view']);
     expect((await combined.call('clock_view', {})).structuredContent).toEqual({ now: 1000 });
-    expect((await combined.call('counter_add', { arguments: [2] })).structuredContent).toEqual({ count: 2 });
+    expect((await combined.call('counter_add', { by: 2 })).structuredContent).toEqual({ count: 2 });
     expect(await combined.read('gesso://clock/view')).toEqual({ now: 1000 });
   });
 
   it('finds a tool it was never asked to list', async () => {
     const combined = combineSurfaces([across([counter()])]);
-    expect((await combined.call('counter_add', { arguments: [1] })).isError).toBe(false);
+    expect((await combined.call('counter_add', { by: 1 })).isError).toBe(false);
   });
 
   it('keeps the first of two tools with one name, and names a tool that is nowhere', async () => {

@@ -13,6 +13,7 @@ import {
   AGENT_PATH,
   connectLines,
   createAgentBridge,
+  networkLine,
   type BridgeRequest,
   type BridgeResponse,
   type BridgeSocket,
@@ -186,6 +187,16 @@ export interface GessoPluginOptions {
    * name.
    */
   readonly agentName?: string;
+  /**
+   * Lets agents on other machines use the endpoint of a dev server that
+   * listens on the network (`--host`): each request from one must carry
+   * this as `Authorization: Bearer <token>`. Without it the endpoint
+   * answers only the machine the server runs on, which needs no token
+   * either way. An agent can do in the app what the person can, so make it
+   * long and random, and keep it out of the repository:
+   * `agentToken: process.env.AGENT_TOKEN`.
+   */
+  readonly agentToken?: string;
   /** The application's version, which an agent is told with its name as it connects. */
   readonly agentVersion?: string;
   /**
@@ -440,6 +451,7 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
         ...(options.agentVersion === undefined ? {} : { version: options.agentVersion }),
         memory: pageMemory(root, join(server.config.cacheDir, 'gesso-agent-page.json')),
         paths: [...new Set([options.agentPath ?? AGENT_PATH, AGENT_PATH])],
+        ...(options.agentToken === undefined ? {} : { token: options.agentToken }),
         ...(options.agentGate === undefined ? {} : { gate: options.agentGate }),
         ...(() => {
           const local = localAgentPart(catalog, options.agentInstructions, options.agentPrompts);
@@ -454,6 +466,9 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
         if (base !== undefined) {
           const url = new URL(options.agentPath ?? AGENT_PATH, base).href;
           server.config.logger.info(connectLines(options.agentName ?? agentName(server.config.root), url));
+          if ((server.resolvedUrls?.network.length ?? 0) > 0) {
+            server.config.logger.info(networkLine(options.agentToken));
+          }
         }
       });
     },

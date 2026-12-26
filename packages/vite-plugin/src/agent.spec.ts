@@ -10,6 +10,7 @@ import {
   type BridgeRequest,
   type BridgeResponse,
   type BridgeSocket,
+  networkLine,
   type RememberedPage
 } from './agent.ts';
 import { transformShell, transformSyncShell } from './shell.ts';
@@ -38,7 +39,13 @@ function fakePage(emit: ReturnType<typeof fakeSocket>['emit'], answer: (message:
 /** One request through the middleware, resolved with what the response ended with. */
 function request(
   bridge: ReturnType<typeof createAgentBridge>,
-  init: { method?: string; url?: string; body?: string; headers?: Record<string, string> }
+  init: {
+    method?: string;
+    url?: string;
+    body?: string;
+    headers?: Record<string, string>;
+    from?: BridgeRequest['socket'];
+  }
 ): Promise<{ status: number; body: string | undefined; passed: boolean; headers: Record<string, string> }> {
   return new Promise(resolve => {
     const headers: Record<string, string> = {};
@@ -47,6 +54,7 @@ function request(
       method: init.method ?? 'POST',
       url: init.url ?? AGENT_PATH,
       headers: init.headers ?? {},
+      socket: 'from' in init ? init.from : { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' },
       on: ((event: string, listener: (chunk?: unknown) => void) =>
         handlers[event].push(listener)) as BridgeRequest['on']
     };
@@ -76,6 +84,112 @@ describe('the lines to connect an agent', () => {
       `             codex mcp add my-app --url ${url}`,
       `             gemini mcp add --transport http my-app ${url}`
     ]);
+  });
+});
+
+describe('which machine the endpoint answers', () => {
+  const here = { remoteAddress: '::ffff:127.0.0.1', localAddress: '::ffff:127.0.0.1' };
+  const away = { remoteAddress: '192.0.2.7', localAddress: '192.0.2.1' };
+  const local = { tools: [{ name: 'library_overview' }], call: async () => ({ content: [], isError: false }) };
+  const bridge = (token?: string) =>
+    createAgentBridge(fakeSocket().socket, { local, ...(token === undefined ? {} : { token }) });
+
+  it.each([
+    ['its loopback address', here, {}],
+    ['its loopback address, over IPv6', { remoteAddress: '::1', localAddress: '::1' }, {}],
+    ['its own address on the network', { remoteAddress: '192.0.2.1', localAddress: '192.0.2.1' }, {}],
+    ['a proxy here that speaks for this machine', here, { 'x-forwarded-for': '127.0.0.1, ::1' }],
+    ['a proxy here that says so in Forwarded', here, { forwarded: 'for="[::1]:4711";proto=http, for=127.0.0.1' }]
+  ])('is the one it runs on, with nothing to set: %s', async (_name, from, headers) => {
+    for (const token of [undefined, 'secret']) {
+      expect((await request(bridge(token), { body: ping, from, headers })).status).toBe(200);
+    }
+  });
+
+  it.each([
+    ['another machine', away, {}],
+    ['a connection that does not say', undefined, {}],
+    ['one that has closed', {}, {}],
+    ['a tunnel here that speaks for another machine', here, { 'x-forwarded-for': '203.0.113.9' }],
+    ['one that adds itself to who it speaks for', here, { 'x-forwarded-for': '203.0.113.9, 127.0.0.1' }],
+    ['one that says so in Forwarded', here, { forwarded: 'for=127.0.0.1, For="203.0.113.9:80"' }],
+    ['one that says so in X-Real-IP', here, { 'x-real-ip': '203.0.113.9' }]
+  ])('is not %s, unless the request carries the token', async (_name, from, headers) => {
+    const refused = await request(bridge(), { body: ping, from, headers });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toContain('agentToken');
+    // An empty one, as an unset environment variable can leave, lets nobody in.
+    const empty = { ...headers, authorization: 'Bearer ' };
+    expect((await request(bridge(''), { body: ping, from, headers: empty })).status).toBe(403);
+
+    const wrong = await request(bridge('secret'), {
+      body: ping,
+      from,
+      headers: { ...headers, authorization: 'Bearer secre' }
+    });
+    expect(wrong.status).toBe(401);
+    expect(wrong.headers['www-authenticate']).toBe('Bearer');
+    const right = { ...headers, authorization: 'Bearer secret' };
+    expect((await request(bridge('secret'), { body: ping, from, headers: right })).status).toBe(200);
+  });
+
+  it('is said under the lines to connect when the server listens on the network', () => {
+    expect(networkLine(undefined)).toContain('set agentToken');
+    expect(networkLine('')).toContain('set agentToken');
+    expect(networkLine('secret')).toContain('Authorization: Bearer');
+    expect(networkLine('secret')).not.toContain('secret');
+  });
+
+  it('asks the newest page on this machine, and one on another only when it is chosen or alone', async () => {
+    const { socket, emit } = fakeSocket();
+    const answering = createAgentBridge(socket);
+    const page = (title: string, connection: object) => {
+      const client = {
+        ...fakePage(emit, message => ({ jsonrpc: '2.0', id: (message as { id: number }).id, result: { title } })),
+        socket: { _socket: connection }
+      };
+      const send = client.send;
+      // The page answers as the client the server knows it by.
+      client.send = (event, payload) => {
+        if (event !== EVENTS.request) return send(event, payload);
+        const { id, message } = payload as { id: number; message: { id: number } };
+        queueMicrotask(() =>
+          emit(EVENTS.response, { id, response: { jsonrpc: '2.0', id: message.id, result: { title } } }, client)
+        );
+      };
+      emit(EVENTS.ready, { title }, client);
+      return client;
+    };
+    const asked = async () => JSON.parse((await request(answering, { body: ping })).body!).result.title;
+    const phone = page('phone', away);
+    expect(await asked()).toBe('phone');
+    const desk = page('desk', here);
+    emit(EVENTS.ready, { title: 'phone' }, phone);
+    expect(await asked()).toBe('desk');
+    const list = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'windows_list' } });
+    const listed = JSON.parse((await request(answering, { body: list })).body!).result.content[0].text;
+    expect(listed).toBe('1. "phone"  (newest) (on another machine)\n2. "desk"  (answers your calls)');
+    emit('vite:client:disconnect', undefined, desk);
+    expect(await asked()).toBe('phone');
+  });
+
+  it('takes an answer only from the page that was asked', async () => {
+    const { socket, emit } = fakeSocket();
+    const answering = createAgentBridge(socket);
+    const other: BridgeClient = { send: () => {} };
+    const page: BridgeClient = {
+      send: (event, payload) => {
+        if (event !== EVENTS.request) return;
+        const { id, message } = payload as { id: number; message: { id: number } };
+        const answer = (from: string) => ({ id, response: { jsonrpc: '2.0', id: message.id, result: { from } } });
+        queueMicrotask(() => {
+          emit(EVENTS.response, answer('another page'), other);
+          emit(EVENTS.response, answer('the page'), page);
+        });
+      }
+    };
+    emit(EVENTS.ready, {}, page);
+    expect(JSON.parse((await request(answering, { body: ping })).body!).result.from).toBe('the page');
   });
 });
 
@@ -724,6 +838,7 @@ describe('what the dev server says unasked', () => {
     const req: BridgeRequest = {
       method: 'GET',
       url: AGENT_PATH,
+      socket: { remoteAddress: '127.0.0.1' },
       headers: { 'mcp-session-id': session, accept: 'text/event-stream' },
       on: ((event: string, listener: () => void) => {
         if (event === 'close') closers.push(listener);

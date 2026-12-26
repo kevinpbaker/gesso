@@ -181,7 +181,8 @@ The plugin also checks each contract:
   per channel (`agentReadiness`).
 
 Describing needs TypeScript 7 in the project; without it the plugin
-says so once and the app runs undescribed. A bundle Vite does not
+says so once and the app runs undescribed: an agent's every command then
+asks the person first, since none can be told from one marked `@confirm`. A bundle Vite does not
 build, such as an Electrobun main process, is described ahead of time
 with `gesso-channels`
 ([agents on the desktop](/structure/agents-on-the-desktop#describing-the-contracts-ahead-of-time)).
@@ -192,6 +193,23 @@ While the dev server runs, the plugin serves MCP at `/__gesso/mcp` and
 prints the lines that connect an agent to it.
 [Agents and MCP](/structure/agents-and-mcp#in-development-with-nothing-to-write)
 covers what the agent sees and does there.
+
+It answers agents on the machine the dev server runs on, and refuses a
+request from any other, also with `--host`, or from a tunnel or proxy
+that speaks for another machine. In a container or a virtual machine,
+the host counts as another machine. To let one in, set `agentToken`, and
+have the agent send it:
+
+```ts
+gesso({ agentToken: process.env.AGENT_TOKEN });
+```
+
+```bash
+claude mcp add --transport http my-app http://192.168.1.20:5173/__gesso/mcp --header "Authorization: Bearer $AGENT_TOKEN"
+```
+
+An agent can do in the app what the person can, so make the token long
+and random, and keep it out of the repository.
 
 ## Options
 
@@ -209,6 +227,7 @@ covers what the agent sees and does there.
 | `agent`             | `true`         | Serve MCP for AI agents in the dev server                                                    |
 | `agentPath`         | `/__gesso/mcp` | Where MCP is served; `/__gesso/mcp` keeps answering too                                      |
 | `agentName`         | root folder    | The name the printed lines connect the endpoint under                                        |
+| `agentToken`        | none           | What an agent on another machine must send as a bearer token; without it, none is answered   |
 | `agentInstructions` | none           | What an agent is told when it connects                                                       |
 | `agentPrompts`      | none           | Prompts the person runs in their agent, as slash commands                                    |
 | `agentGate`         | none           | Decides, per tool call, whether an agent's call may go ahead                                 |
