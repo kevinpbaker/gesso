@@ -84,7 +84,8 @@ test('a file leaves as one that Chromium fetches from the page', async ({ page, 
   expect(fetched).toContain('Moss mug,4');
 });
 
-test('a picture leaves from the image over its place', async ({ page }) => {
+test('a picture leaves from the image over its place', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', "Playwright's WebKit hangs on any picture dragged from a page, a bare one too.");
   const got = await dragToElsewhere(page, 'Shelf label');
   // Each engine has its own way of saying that there is a picture in the drag.
   expect(JSON.stringify(got)).toMatch(/image\/png|text\/html|Files/i);
