@@ -45,7 +45,7 @@ export function DragOut(): UiChild {
       backgroundColor="surface"
       cursor="grab"
       label={label}
-      role="img"
+      role="group"
       modifiers={[
         dragOut({
           data,

@@ -12,7 +12,7 @@ describe('the docs drag-out example', () => {
     const ui = renderTest(createComponent(DragOut, {}), { width: 380, height: 280 });
     expect(ui.getByText('Drag one into another window')).toBeTruthy();
     for (const name of ['Order #4800', 'Low stock', 'Shelf label']) {
-      expect(ui.getByRole('img', { name })).toBeTruthy();
+      expect(ui.getByRole('group', { name })).toBeTruthy();
     }
   });
 
