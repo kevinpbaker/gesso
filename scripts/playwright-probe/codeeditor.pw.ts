@@ -112,6 +112,13 @@ test('takes a composition, and one the browser itself makes', async ({ page, bro
   await expect.poll(() => text(page)).toContain('🙂{');
 });
 
+test('loses nothing typed as fast as a machine can', async ({ page }) => {
+  await open(page);
+  const typed = '// 日本語 é 🙂 abc, 名前 x ';
+  await page.keyboard.type(typed.repeat(4));
+  await expect.poll(() => text(page)).toMatch(new RegExp(`^(${typed}){4}import`));
+});
+
 test('types at two carets put down with the pointer', async ({ page }) => {
   const box = await open(page);
   await page.keyboard.down('Alt');
