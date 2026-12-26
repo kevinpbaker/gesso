@@ -8,7 +8,7 @@ replica of one source and two windows agree without anything
 synchronising them.
 
 ```
-main process (Cottontail)               window 1              window 2
+main process (Bun)                      window 1              window 2
   count: BehaviorSubject             shell + worker        shell + worker
   Counter channel          ------>   replica -> screen     replica -> screen
   DesktopWindows channel   <------   commands              commands
@@ -176,7 +176,7 @@ draws, and a frame can be late because of it.
 
 ## Why the main process is not pre-bundled
 
-`electrobun.config.ts` points Cottontail at `src/main/index.ts` and lets
+`electrobun.config.ts` points Bun at `src/main/index.ts` and lets
 Electrobun bundle it, which is the ordinary arrangement. Gesso's own
 Electrobun applications do not do this: they pre-bundle their main
 process with esbuild first, because they import the framework out of a
@@ -188,7 +188,7 @@ the right one.
 If a future toolchain ever fails to resolve `gesso-electrobun` from the
 main process, that is the escape hatch: bundle `src/main/index.ts` to a
 plain `.js` file with `electrobun/main` left external, and point the
-`cottontail.entrypoint` at the bundle instead.
+`bun.entrypoint` at the bundle instead.
 
 ## Shipping it
 

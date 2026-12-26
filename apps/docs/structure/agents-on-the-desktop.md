@@ -4,7 +4,7 @@ description: "Let an AI agent operate an Electrobun desktop app: serve its chann
 
 # Agents in a desktop app
 
-A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`, which Cottontail (Electrobun's main-process runtime) provides. A project from `create-gesso-app --template electrobun` has this wired already, in `src/main/agent.ts`, for development builds only.
+A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`. A project from `create-gesso-app --template electrobun` has this wired already, in `src/main/agent.ts`, for development builds only.
 
 ## Serving the channels
 

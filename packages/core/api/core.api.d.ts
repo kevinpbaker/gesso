@@ -318,6 +318,102 @@ export {
   writePdf,
   writeSvg
 };
+// ==== hyphenation.d.ts ====
+import {
+  HyphenationPatterns,
+  HyphenationSource,
+  hyphenator,
+  Hyphenator
+} from "./hyphenator.js";
+export {
+  hyphenator,
+  type HyphenationPatterns,
+  type HyphenationSource,
+  type Hyphenator
+};
+// ==== hyphenation/de.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenation/en-gb.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenation/en-us.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenation/es.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenation/fr.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenation/it.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenation/nl.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenation/pt.d.ts ====
+import {
+  Hyphenator
+} from "../hyphenator.js";
+declare const _default: Hyphenator;
+export {
+  _default as default
+};
+// ==== hyphenator.d.ts ====
+type Hyphenator = (word: string) => readonly number[];
+type HyphenationSource = () => Promise<Hyphenator | {
+  readonly default: Hyphenator;
+}>;
+interface HyphenationPatterns {
+  readonly patterns: string;
+  readonly exceptions?: string;
+  readonly left?: number;
+  readonly right?: number;
+  readonly skipCapitalized?: boolean;
+}
+declare function hyphenator(language: HyphenationPatterns): Hyphenator;
+export {
+  HyphenationPatterns,
+  HyphenationSource,
+  hyphenator,
+  Hyphenator
+};
 // ==== index.d.ts ====
 import {
   AnimatedCell,
@@ -350,6 +446,7 @@ import {
   ResolvedGradient,
   Size,
   SubtreeBounds,
+  TextHyphens,
   TextMeasurer,
   TextMeasureRequest,
   TextOverflow,
@@ -380,6 +477,7 @@ import {
   UiGradient,
   UiGridAutoFlow,
   UiHitSlop,
+  UiHyphensValue,
   UiImage,
   UiKeyframesOptions,
   UiKeyframeStop,
@@ -433,6 +531,9 @@ import {
   UiKeptPicture,
   UiRenderer
 } from "./WebGPURenderer.js";
+import {
+  HyphenationSource
+} from "./hyphenator.js";
 import {
   UiVideoSurface,
   VideoResolver
@@ -1843,6 +1944,8 @@ declare const UiProperties: {
   readonly fitText: UiPropertyDefinition<UiFitText | undefined>;
   readonly fitTextScope: UiPropertyDefinition<boolean>;
   readonly wordSpacing: UiPropertyDefinition<number | undefined>;
+  readonly tabSize: UiPropertyDefinition<number | undefined>;
+  readonly hyphens: UiPropertyDefinition<UiHyphensValue | undefined>;
   readonly textOverflow: UiPropertyDefinition<UiTextOverflowValue | undefined>;
   readonly value: UiPropertyDefinition<string | undefined>;
   readonly placeholder: UiPropertyDefinition<string | undefined>;
@@ -1999,9 +2102,9 @@ type TransitionProps = {
 type CommonProps = IdentityProps & UiEventProps & BoxModelProps & FlexItemProps & GridItemProps & PositionProps & PaintProps & TypographyProps & InteractionProps & SemanticsProps & ModifierProps & TransitionProps & EnvironmentProps;
 type ContainerProps = CommonProps & PropsOf<'overflow' | 'scrollbars' | 'scrollX' | 'scrollY' | 'scrollWith' | 'scrollWithAxis' | 'scrollBehavior' | 'overscrollBehavior' | 'scrollSnapType' | 'layout'>;
 type FlexContainerProps = ContainerProps & PropsOf<'gap' | 'rowGap' | 'columnGap' | 'x' | 'y' | 'flexWrap' | 'alignContent' | 'direction'>;
-type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'fitText' | 'wordSpacing' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
+type TextContentProps = PropsOf<'text' | 'spans' | 'textWrap' | 'maxLines' | 'textOverflow' | 'fitText' | 'wordSpacing' | 'tabSize' | 'hyphens' | 'verticalAlign' | 'selectionColor' | 'matchColor'>;
 type TextProps = CommonProps & TextContentProps;
-type EditableTextProps = CommonProps & PropsOf<'value' | 'spans' | 'placeholder' | 'multiline' | 'readOnly' | 'secret' | 'inputMode' | 'spellCheck' | 'textWrap' | 'verticalAlign' | 'caretColor' | 'selectionColor' | 'placeholderColor'>;
+type EditableTextProps = CommonProps & PropsOf<'value' | 'spans' | 'placeholder' | 'multiline' | 'readOnly' | 'secret' | 'inputMode' | 'spellCheck' | 'textWrap' | 'tabSize' | 'verticalAlign' | 'caretColor' | 'selectionColor' | 'placeholderColor'>;
 type BoxProps = ContainerProps & PropsOf<'x' | 'y' | 'image' | 'objectFit' | 'objectPosition'>;
 type StackProps = BoxProps;
 type PaintElementProps = BoxProps & PropsOf<'paint' | 'path' | 'clipPath' | 'blur'>;
@@ -2279,7 +2382,7 @@ interface PlacedPiece {
   readonly width: number;
   readonly rtl: boolean;
 }
-type RunMeasure = (text: string, start?: number) => number;
+type RunMeasure = (text: string, start?: number, x?: number) => number;
 interface CaretRect {
   x: number;
   y: number;
@@ -2341,6 +2444,8 @@ interface PaintState {
   lineHeight: number;
   letterSpacing: number;
   wordSpacing: number;
+  tabSize: number;
+  hyphens: TextHyphens;
   fontStyle: UiFontStyle;
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
@@ -3477,6 +3582,9 @@ declare class LayoutNotifier {
   handleNodeRemoved(node: UiNode): void;
   private notifyFlowSome;
 }
+declare function registerHyphenation(lang: string, source: HyphenationSource): void;
+declare function onHyphenation(listener: () => void): () => void;
+declare function hyphenationsLoading(): number;
 declare const ELLIPSIS = "…";
 declare function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasurer): ParagraphLayout;
 declare function proportionalFontMetrics(fontSize: number, ascentFactor?: number, descentFactor?: number): FontMetrics;
@@ -5713,6 +5821,7 @@ export {
   HitTestResult,
   hostOf,
   hoverable,
+  hyphenationsLoading,
   IconCanvas,
   IconContext,
   iconKey,
@@ -5873,6 +5982,7 @@ export {
   offsetAtX,
   offsetForVerticalMove,
   onBuildFailure,
+  onHyphenation,
   onSlowTask,
   overflowsForScrollbar,
   overrideSources,
@@ -5947,6 +6057,7 @@ export {
   readMp3Header,
   recordsEqual,
   registerFontStack,
+  registerHyphenation,
   relativeLuminance,
   RenderCommand,
   RenderList,
@@ -6494,6 +6605,7 @@ import {
   StickyTerm,
   StickyTerms,
   SubtreeBounds,
+  TextHyphens,
   TextLine,
   TextLineRun,
   TextMeasurer,
@@ -6559,6 +6671,7 @@ import {
   UiHitSlopEdges,
   UiHostFrameClock,
   UiHostFrameClockOptions,
+  UiHyphensValue,
   UiImage,
   UiInterpolator,
   UiKeyframes,
@@ -6685,6 +6798,10 @@ import {
   WebGPURendererOptions,
   WebGPUSurface
 } from "./WebGPURenderer.js";
+import {
+  HyphenationSource,
+  Hyphenator
+} from "./hyphenator.js";
 import {
   accumulatedOffsetTo,
   adjacentField,
@@ -6911,6 +7028,7 @@ import {
   HitTestResult,
   hostOf,
   hoverable,
+  hyphenationsLoading,
   IconCanvas,
   IconContext,
   iconKey,
@@ -7071,6 +7189,7 @@ import {
   offsetAtX,
   offsetForVerticalMove,
   onBuildFailure,
+  onHyphenation,
   onSlowTask,
   overflowsForScrollbar,
   overrideSources,
@@ -7145,6 +7264,7 @@ import {
   readMp3Header,
   recordsEqual,
   registerFontStack,
+  registerHyphenation,
   relativeLuminance,
   RenderCommand,
   RenderList,
@@ -7769,6 +7889,7 @@ export {
   HOVER_BOX_STRIDE,
   hoverable,
   HoverMatrix,
+  hyphenationsLoading,
   iconKey,
   IconRasterizer,
   iconSource,
@@ -7917,6 +8038,7 @@ export {
   offsetBorderRadius,
   offsetForVerticalMove,
   onBuildFailure,
+  onHyphenation,
   onSlowTask,
   overflowsForScrollbar,
   overrideSources,
@@ -7979,6 +8101,7 @@ export {
   readMp3Header,
   recordsEqual,
   registerFontStack,
+  registerHyphenation,
   relativeLuminance,
   reorderable,
   repeat,
@@ -8218,6 +8341,8 @@ export {
   type HitTestLayoutReader,
   type HitTestResult,
   type HoverTransformer,
+  type HyphenationSource,
+  type Hyphenator,
   type IconCanvas,
   type IconContext,
   type IconRasterizerOptions,
@@ -8405,6 +8530,7 @@ export {
   type SwipeToDismissOptions,
   type TextAlign,
   type TextContentProps,
+  type TextHyphens,
   type TextLine,
   type TextLinePlacement,
   type TextLineRun,
@@ -8602,6 +8728,7 @@ export {
   UiHoldState,
   UiHoldUnseen,
   UiHostFrameClock,
+  UiHyphensValue,
   UiInputDispatcher,
   UiInputEvent,
   UiInputMode,
@@ -9236,6 +9363,7 @@ declare function constraintsEqual(a: Constraints, b: Constraints): boolean;
 declare function tightenConstraints(constraints: Constraints, options: TightenOptions): Constraints;
 type TextWrap = 'word' | 'char' | 'none' | 'break-word' | 'anywhere';
 type TextOverflow = 'clip' | 'ellipsis';
+type TextHyphens = 'none' | 'manual' | 'auto';
 interface TextRunStyle {
   fontFamily?: string;
   fontWeight?: string | number;
@@ -9269,6 +9397,8 @@ interface TextMeasureRequest {
   fontKerning?: string;
   lang?: string;
   wrap?: TextWrap;
+  hyphens?: TextHyphens;
+  tabSize?: number;
   maxLines?: number;
   overflow?: TextOverflow;
   spans?: readonly TextRunSpan[];
@@ -9322,7 +9452,7 @@ interface SpannedRuns {
   indexAt(offset: number): number;
   requestAt(offset: number): TextMeasureRequest;
   hiddenAt(offset: number): boolean;
-  width(text: string, start: number, end: number): number;
+  width(text: string, start: number, end: number, x?: number): number;
   widthOf(run: string, offset: number): number;
   cut(text: string, start: number, end: number, x: number): TextLineRun[];
 }
@@ -9616,6 +9746,7 @@ type UiOverflow = 'visible' | 'hidden' | 'scroll' | 'auto';
 type UiPlacement = 'over' | 'top' | 'top-start' | 'top-end' | 'bottom' | 'bottom-start' | 'bottom-end' | 'left' | 'left-start' | 'left-end' | 'right' | 'right-start' | 'right-end';
 type UiTextWrapValue = 'word' | 'char' | 'none' | 'break-word' | 'anywhere';
 type UiTextOverflowValue = 'clip' | 'ellipsis';
+type UiHyphensValue = 'none' | 'manual' | 'auto';
 type UiTextAlign = 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
 type UiTextDirection = 'ltr' | 'rtl';
 type UiVerticalAlign = 'top' | 'middle' | 'bottom';
@@ -10693,6 +10824,7 @@ export {
   StickyTerm,
   StickyTerms,
   SubtreeBounds,
+  TextHyphens,
   TextLine,
   TextLineRun,
   TextMeasurer,
@@ -10758,6 +10890,7 @@ export {
   UiHitSlopEdges,
   UiHostFrameClock,
   UiHostFrameClockOptions,
+  UiHyphensValue,
   UiImage,
   UiInterpolator,
   UiKeyframes,

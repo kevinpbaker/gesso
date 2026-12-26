@@ -37,7 +37,9 @@ import {
 } from 'gesso-framework';
 
 import type { BunFfi } from './awake';
+import { hasBadge, showBadge, type BadgeOptions } from './badge';
 import { hasSaveDialog, showSaveDialog } from './saveDialog';
+import { showInFolder, type ShowInFolderOptions } from './showInFolder';
 
 /** The `Utils` functions this calls, as `electrobun/main` exports them. */
 export interface ElectrobunUtils {
@@ -53,6 +55,7 @@ export interface ElectrobunUtils {
   clipboardWriteImage?(png: Uint8Array): unknown;
   clipboardReadImage?(): Uint8Array | null | undefined;
   showNotification(options: { title: string; subtitle?: string; body?: string; silent?: boolean }): unknown;
+  showItemInFolder?(path: string): unknown;
 }
 
 /** One menu item, in the shape Electrobun's menus take. */
@@ -94,11 +97,18 @@ export interface ElectrobunNativeOptions {
   /**
    * The `bun:ffi` module, for the save dialog, which Electrobun does not
    * have; see `showSaveDialog`. Without it there is none on macOS and
-   * Windows, and Linux needs `zenity` or `kdialog` installed.
+   * Windows, and Linux needs `zenity` or `kdialog` installed. A badge on
+   * Windows and Linux needs it too.
    */
   readonly ffi?: BunFfi;
+  /** `Dock` from `electrobun/main`, for a badge on macOS. Without it there is none there. */
+  readonly Dock?: BadgeOptions['Dock'];
+  /** The name of the application's desktop entry on Linux, for its badge; see `BadgeOptions.desktopFile`. */
+  readonly desktopFile?: string;
   /** Shows the save dialog in place of `showSaveDialog`. For tests, or a dialog of your own. */
   readonly saveDialog?: typeof showSaveDialog;
+  /** Shows a file in its folder in place of `showInFolder`. For tests. */
+  readonly showInFolder?: (path: string, options: ShowInFolderOptions) => Promise<string | null>;
   /** `process.platform`. Defaults to it where there is a `process`. */
   readonly platform?: string;
   /**
@@ -114,6 +124,11 @@ export interface ElectrobunNativeOptions {
 export interface DesktopNative {
   /** `nativeWindow` is the window that asked, when its transport says; see `DesktopWindowTransport.nativeWindow`. */
   perform(request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult>;
+  /**
+   * Puts a count on the application's icon, over `windows` where the icon
+   * is each window's own. `app.setBadge` calls it.
+   */
+  setBadge?(count: number | null, windows: readonly (number | bigint)[]): NativeResult;
   listen(listener: (event: NativeEvent) => void): () => void;
 }
 
@@ -284,7 +299,18 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
     filePaths: true,
     startIn: true,
     saveDialog: options.saveDialog !== undefined || hasSaveDialog(options.ffi, system),
-    clipboardImages: options.Utils.clipboardWriteImage !== undefined
+    clipboardImages: options.Utils.clipboardWriteImage !== undefined,
+    showInFolder: platform === 'linux' || options.Utils.showItemInFolder !== undefined,
+    badge: hasBadge(options, system)
+  };
+  const setBadge = (count: number | null, windows: readonly (number | bigint)[]): NativeResult => {
+    if (!capabilities.badge) {
+      return nativeUnsupported(
+        `A badge needs electrobunNative to be passed ${platform === 'macos' ? '`Dock`' : '`ffi`'}.`
+      );
+    }
+    const why = showBadge(count, windows, { ...options, platform: system });
+    return why === null ? nativeResult('ok') : nativeResult('failed', { error: why });
   };
 
   const pick = async (request: Extract<NativeRequest, { op: 'pick' }>): Promise<NativeResult> => {
@@ -381,6 +407,18 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
         });
         return nativeResult('ok');
       }
+      case 'showInFolder': {
+        if (!capabilities.showInFolder) {
+          return nativeUnsupported('This Electrobun has no showItemInFolder.');
+        }
+        const why = await (options.showInFolder ?? showInFolder)(request.path, {
+          Utils: options.Utils,
+          platform: system
+        });
+        return why === null ? nativeResult('ok') : nativeResult('failed', { error: why });
+      }
+      case 'badge':
+        return setBadge(request.count, nativeWindow ? [nativeWindow] : []);
       case 'print':
         return nativeUnsupported('The window prints for itself: its bridge does not send this here.');
       case 'setMenu':
@@ -413,6 +451,7 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
       perform(request, nativeWindow).catch((error: unknown) =>
         nativeResult('failed', { error: error instanceof Error ? error.message : String(error) })
       ),
+    setBadge,
     listen(listener) {
       listeners.add(listener);
       return () => {

@@ -7,6 +7,7 @@ import {
   DefaultImageResolver,
   DefaultSvgResolver,
   imageSource,
+  registerHyphenation,
   Text,
   UiNodeType
 } from 'gesso-core';
@@ -47,6 +48,17 @@ describe('exportSvg', () => {
     });
     expect(drawn.height).toBe(50);
     expect(drawn.clipped).toBe(true);
+  });
+
+  it('waits for the hyphenation of the language its text is in', async () => {
+    registerHyphenation('nb', async () => {
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return word => (word === 'steintøyskål' ? [5, 8] : []);
+    });
+    const drawn = await exportSvg(Text({ text: 'en steintøyskål', width: 80, hyphens: 'auto', lang: 'nb' }), {
+      width: 200
+    });
+    expect(drawn.svg).toContain('>en stein-</text>');
   });
 
   it('waits for an SVG picture, and draws its shapes as shapes', async () => {

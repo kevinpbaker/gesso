@@ -4,6 +4,7 @@ import { resolveProperty } from './UiPropertyResolver';
 import { textScaleOf } from '../environment/UiTextScale';
 import { fittedFontOf } from './UiFitText';
 import type { UiFontWeight } from './UiPropertyValues';
+import type { TextHyphens } from '../layout/TextMeasurer';
 import type { UiFontKerning, UiFontStretch, UiFontStyle, UiFontVariant, UiFontVariantNumeric } from './UiTextStyle';
 
 /**
@@ -11,6 +12,9 @@ import type { UiFontKerning, UiFontStretch, UiFontStyle, UiFontVariant, UiFontVa
  * no line height is set. Shared by ParagraphLayout and PaintState.
  */
 export const DEFAULT_LINE_HEIGHT_FACTOR = 1.2;
+
+/** CSS's `tab-size` where none is set, in spaces. Shared by TextMeasurer and PaintState. */
+export const DEFAULT_TAB_SIZE = 8;
 
 /**
  * A resolved line height that says `lineHeight: 'normal'`: the line is
@@ -38,6 +42,10 @@ export interface UiResolvedFont {
   readonly letterSpacing: number;
   /** Extra space after each space, as CSS `word-spacing`; the text's own, never inherited. */
   readonly wordSpacing: number;
+  /** How far apart the tab stops are, in spaces; the text's own, never inherited. */
+  readonly tabSize: number;
+  /** Where a word may be broken with a hyphen; the text's own, never inherited. */
+  readonly hyphens: TextHyphens;
   readonly fontStyle: UiFontStyle;
   readonly fontStretch: UiFontStretch;
   readonly fontVariant: UiFontVariant;
@@ -73,6 +81,8 @@ export function resolveFont(node: UiNode): UiResolvedFont {
     lineHeight: 0,
     letterSpacing: 0,
     wordSpacing: 0,
+    tabSize: DEFAULT_TAB_SIZE,
+    hyphens: 'manual',
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
@@ -101,6 +111,8 @@ export interface UiFontFields {
   lineHeight: number;
   letterSpacing: number;
   wordSpacing: number;
+  tabSize: number;
+  hyphens: TextHyphens;
   fontStyle: string;
   fontStretch: string;
   fontVariant: string;
@@ -150,6 +162,9 @@ export function resolveOwnFontInto(node: UiNode, out: UiFontFields): void {
   out.fontWeight = weight(resolveProperty(node, UiProperties.fontWeight)) ?? UiProperties.fontWeight.defaultValue;
   out.letterSpacing = (finite(resolveProperty(node, UiProperties.letterSpacing)) ?? 0) * scale;
   out.wordSpacing = (finite(node.properties.get('wordSpacing')) ?? 0) * scale;
+  out.tabSize = Math.max(0, finite(node.properties.get('tabSize')) ?? DEFAULT_TAB_SIZE);
+  const hyphens = node.properties.get('hyphens');
+  out.hyphens = hyphens === 'auto' || hyphens === 'none' ? hyphens : 'manual';
   out.fontStyle = nonEmpty(resolveProperty(node, UiProperties.fontStyle)) ?? 'normal';
   out.fontStretch = nonEmpty(resolveProperty(node, UiProperties.fontStretch)) ?? 'normal';
   out.fontVariant = nonEmpty(resolveProperty(node, UiProperties.fontVariant)) ?? 'normal';

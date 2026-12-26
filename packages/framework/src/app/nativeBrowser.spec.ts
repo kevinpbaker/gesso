@@ -44,6 +44,25 @@ describe('browserNativeHost', () => {
     expect((await host.perform({ op: 'contextMenu', items: [] })).outcome).toBe('unsupported');
   });
 
+  it('puts a count on an installed application, where the browser can, and shows no folder', async () => {
+    const { window } = fakeWindow();
+    const without = browserNativeHost(window);
+    expect((await without.perform({ op: 'badge', count: 3 })).outcome).toBe('unsupported');
+    expect((await without.perform({ op: 'capabilities' })).capabilities).toMatchObject({
+      badge: false,
+      showInFolder: false
+    });
+    expect((await without.perform({ op: 'showInFolder', path: '/a' })).outcome).toBe('unsupported');
+
+    const counts: (number | undefined)[] = [];
+    Object.assign(window.navigator, { setAppBadge: async (count?: number) => void counts.push(count) });
+    const host = browserNativeHost(window);
+    expect((await host.perform({ op: 'capabilities' })).capabilities?.badge).toBe(true);
+    await host.perform({ op: 'badge', count: 3 });
+    await host.perform({ op: 'badge', count: null });
+    expect(counts).toEqual([3, 0]);
+  });
+
   it("uses the browser's clipboard", async () => {
     const host = browserNativeHost(fakeWindow().window);
     expect((await host.perform({ op: 'clipboardWrite', text: 'hi' })).outcome).toBe('ok');
