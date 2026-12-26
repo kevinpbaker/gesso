@@ -214,7 +214,7 @@ All are on npm under MIT. `pnpm create gesso-app` installs the ones a new app ne
 | `gesso-core`        | The retained graph, layout, text, the two renderers, input and theming                                                                               |
 | `gesso-components`  | <!-- proof:components Words -->Fifty-nine<!-- /proof --> components under one contract: themed, keyboard operable, announced to assistive technology |
 | `gesso-testing`     | Mount a component with no browser and query it as a screen reader would                                                                              |
-| `gesso-devtools`    | The error overlay, node inspector, frame profiler and action log                                                                                     |
+| `gesso-devtools`    | The error overlay, and the devtools panel that opens inside the app while you develop it                                                             |
 | `gesso-vite-plugin` | Finds an app's worker entries and writes their wiring and hot replacement. Optional                                                                  |
 | `gesso-electrobun`  | Runs an app in an Electrobun window, with its state in the main process                                                                              |
 | `gesso-react`       | Mounts a Gesso app inside a React app, one panel at a time                                                                                           |
