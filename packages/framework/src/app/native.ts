@@ -130,6 +130,10 @@ export type NativeRequest =
   | { readonly op: 'clipboardRead'; readonly kind: 'text' | 'image' }
   /** Show a system notification. */
   | { readonly op: 'notify'; readonly notification: NativeNotification }
+  /** Show a file or a folder in the system's file manager, chosen among what is beside it. */
+  | { readonly op: 'showInFolder'; readonly path: string }
+  /** Put a count on the application's icon, or take it off with null. */
+  | { readonly op: 'badge'; readonly count: number | null }
   /** Replace the application's menu bar. */
   | { readonly op: 'setMenu'; readonly menu: readonly NativeMenuItem[] }
   /** Show a context menu at the pointer, answered with the action chosen or none. */
@@ -173,6 +177,13 @@ export interface NativeCapabilities {
    */
   readonly saveDialog: boolean;
   readonly clipboardImages: boolean;
+  /** Whether `showInFolder` can. A browser never can: it has no path to show. */
+  readonly showInFolder: boolean;
+  /**
+   * Whether `setBadge` can. A browser that can shows it on an installed
+   * application's icon, and nothing in an ordinary tab.
+   */
+  readonly badge: boolean;
 }
 
 /**
@@ -260,7 +271,9 @@ export const NO_NATIVE_CAPABILITIES: NativeCapabilities = {
   filePaths: false,
   startIn: false,
   saveDialog: false,
-  clipboardImages: false
+  clipboardImages: false,
+  showInFolder: false,
+  badge: false
 };
 
 /**
