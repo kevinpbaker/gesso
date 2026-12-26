@@ -3701,7 +3701,7 @@ export class LayoutEngine {
     for (const item of items) {
       const outer = item.hypotheticalMain + item.marginMainStart + item.marginMainEnd;
       const candidate = current.length === 0 ? outer : used + config.gapMain + outer;
-      if (current.length > 0 && candidate > availableMain) {
+      if (current.length > 0 && candidate > availableMain + FREE_SPACE_TOLERANCE) {
         lines.push({ items: current, cross: 0, crossStart: 0 });
         current = [item];
         used = outer;
