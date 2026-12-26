@@ -1,0 +1,22 @@
+name: spell scratch
+on:
+  push:
+    branches: [probe/spelling-marks]
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { browser: [chromium, firefox, webkitgtk] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+        if: matrix.browser != 'webkitgtk'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi python3-gi-cairo python3-cairo hunspell-en-us enchant-2 xvfb xauth dbus
+        if: matrix.browser == 'webkitgtk'
+      - run: GESSO_SHOTS=/tmp/shots timeout 300 node scripts/check-spelling-marks.ts --browser ${{ matrix.browser }}
+      - if: always()
+        run: for f in /tmp/shots/*.png; do echo "SHOT $f"; base64 -w 4000 $f | sed 's/^/B64 /'; done
