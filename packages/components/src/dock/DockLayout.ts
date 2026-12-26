@@ -33,6 +33,7 @@ import {
   showDockPanel,
   tidyDock,
   type DockBox,
+  type DockGroup,
   type DockNode,
   type DockPart,
   type DockPlace,
@@ -199,14 +200,15 @@ export function DockLayout(inputs: Inputs<DockLayoutProps>, ctx: ComponentContex
 
   const groupStream = <T>(
     id: string,
-    read: (group: ReturnType<typeof groupsOf<DockPart>>[number]) => T
+    read: (group: DockGroup) => T,
+    same: (a: T, b: T) => boolean = Object.is
   ): Observable<T> =>
     tree.pipe(
       map(each => groupsOf(each).find(group => group.id === id)),
       // Gone from the layout, it is about to go from the tree of nodes.
       filter(group => group !== undefined),
       map(read),
-      distinctUntilChanged()
+      distinctUntilChanged(same)
     );
   const boxStream = (id: string): Observable<DockBox> =>
     plan.pipe(
@@ -232,7 +234,7 @@ export function DockLayout(inputs: Inputs<DockLayoutProps>, ctx: ComponentContex
   const barOf = (id: string): UiElement => {
     const made = bars.get(id);
     if (made !== undefined) return made;
-    const tabs = combineLatest([groupStream(id, group => group.panels), inputs.panels]).pipe(
+    const tabs = combineLatest([groupStream(id, group => group.panels, sameList), inputs.panels]).pipe(
       map(([keys, panels]): readonly TabBarTab[] =>
         keys.flatMap(key => {
           const panel = panels.find(each => each.key === key);
@@ -573,7 +575,7 @@ export function DockLayout(inputs: Inputs<DockLayoutProps>, ctx: ComponentContex
         return [`tabs ${each.group}`, ...panels.map(panel => `panel ${panel}`)];
       })
     ),
-    distinctUntilChanged((a, b) => a.length === b.length && a.every((part, index) => part === b[index])),
+    distinctUntilChanged(sameList),
     map(names => {
       const present = new Set(names);
       const elements = names.map(name => {
@@ -643,6 +645,9 @@ export function DockLayout(inputs: Inputs<DockLayoutProps>, ctx: ComponentContex
     })
   );
 }
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((each, index) => each === b[index]);
 
 const WHOLE: DockBox = { x: 0, y: 0, width: 1, height: 1 };
 

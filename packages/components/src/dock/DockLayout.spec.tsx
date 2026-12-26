@@ -195,6 +195,7 @@ describe('DockLayout', () => {
 
     it('are named by what they resize, and drag it', () => {
       const { layout } = mount();
+      const shown = tab('Notes');
       expect(ui.getAllByRole('separator').length).toBe(2);
       const from = middle(divider('Resize Orders'));
       expect(from.x).toBe(200);
@@ -206,6 +207,7 @@ describe('DockLayout', () => {
       expect(say(layout.value)).toMatch(/^\[ORDERS\|notes 5[0], /);
       expect(ui.getLayout(body('Orders')).width).toBeCloseTo(400, 0);
       expect(built).toEqual({ orders: 1, chart: 1, log: 1 });
+      expect(tab('Notes')).toBe(shown);
     });
 
     it('move with the arrows, ten pixels or fifty, and stop at the least', () => {
