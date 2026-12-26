@@ -1,0 +1,42 @@
+# Throwaway, on a scratch branch: the grid's scrolling tests many times over.
+name: Rows, many times
+on:
+  push:
+    branches: ['claude/rows-webkit-measure']
+permissions:
+  contents: read
+jobs:
+  rows:
+    name: ${{ matrix.what }} ${{ matrix.browser }} on ${{ matrix.os }} ${{ matrix.part }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        browser: [webkit]
+        what: [tests]
+        part: [1, 2, 3, 4]
+        include:
+          - { os: ubuntu-latest, browser: webkit, what: measure, part: 1 }
+          - { os: ubuntu-latest, browser: chromium, what: measure, part: 1 }
+          - { os: ubuntu-latest, browser: firefox, what: measure, part: 1 }
+          - { os: macos-latest, browser: webkit, what: measure, part: 1 }
+          - { os: macos-latest, browser: webkit, what: tests, part: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - if: matrix.what == 'measure'
+        env:
+          PLAYWRIGHT_PROJECTS: ${{ matrix.browser }}
+        run: pnpm check:playwright measure.pw --repeat-each=12 --workers=2
+      - if: matrix.what == 'tests'
+        env:
+          PLAYWRIGHT_PROJECTS: ${{ matrix.browser }}
+        run: pnpm check:playwright rows.pw -g "fast scroll on rows, after|drags the scrollbar" --repeat-each=15 --workers=3
