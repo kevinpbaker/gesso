@@ -154,7 +154,8 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       collapsed: true,
       items: [
         { text: 'Canvas2D and WebGPU', link: '/rendering/canvas2d-and-webgpu' },
-        { text: 'Painting your own content', link: '/rendering/painting' }
+        { text: 'Painting your own content', link: '/rendering/painting' },
+        { text: 'Exporting an SVG file', link: '/rendering/export-svg' }
       ]
     },
     {

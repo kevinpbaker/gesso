@@ -120,6 +120,8 @@ export interface RenderFrameOptions {
   readonly device?: UiDevice;
   /** The theme it is drawn in (default the light theme). */
   readonly theme?: UiTheme;
+  /** Leaves the theme's background out, so what the tree does not cover is see-through. Off by default. */
+  readonly transparent?: boolean;
   /** The tallest a frame grows to fit its content (default 4000). */
   readonly maxHeight?: number;
   /** Channels for the components in it to replicate: the running application's, to show its data. */
@@ -260,7 +262,36 @@ export interface RenderedFrame {
   readonly failed: readonly string[];
 }
 
+/** A frame that has settled, before it is taken down: what `settleFrame` hands to `read`. */
+export interface FrameToRead extends Omit<RenderedFrame, 'png' | 'bitmap' | 'blank'> {
+  readonly runtime: GessoRuntime;
+  readonly canvas: PictureCanvas;
+}
+
 export async function renderFrame(root: FrameworkChild, options: RenderFrameOptions): Promise<RenderedFrame> {
+  return settleFrame(root, options, async ({ runtime: _runtime, canvas, ...frame }) => {
+    if (options.output === 'bitmap') {
+      return { ...frame, png: new Uint8Array(0), bitmap: canvas.transferToImageBitmap!(), blank: false };
+    }
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    return {
+      ...frame,
+      png: new Uint8Array(await blob.arrayBuffer()),
+      blank: oneColour(canvas, frame.width * frame.scale, frame.height * frame.scale)
+    };
+  });
+}
+
+/**
+ * Lays a tree out off screen, runs it until it settles, and hands it to
+ * `read` while it still stands: what `renderFrame` takes a picture of and
+ * an export (`gesso-framework/export`) writes to a file.
+ */
+export async function settleFrame<T>(
+  root: FrameworkChild,
+  options: RenderFrameOptions,
+  read: (frame: FrameToRead) => Promise<T>
+): Promise<T> {
   const width = Math.round(options.width);
   if (!(width > 0)) {
     throw new Error(`A frame needs a width above zero, not ${options.width}.`);
@@ -296,7 +327,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
     root: Column(
       {
         theme: options.theme ?? lightTheme,
-        backgroundColor: 'background',
+        ...(options.transparent === true ? {} : { backgroundColor: 'background' }),
         ...(options.pointer === undefined ? {} : { pointer: options.pointer }),
         // The frame's size is the runtime's own viewportSize, given at its root: the canvas is the frame.
         ...(options.device === undefined ? {} : { provide: [provided(UiEnvironmentKeys.device, options.device)] })
@@ -474,34 +505,7 @@ export async function renderFrame(root: FrameworkChild, options: RenderFrameOpti
       await settle();
     }
 
-    if (options.output === 'bitmap') {
-      return {
-        png: new Uint8Array(0),
-        bitmap: canvas.transferToImageBitmap!(),
-        scale,
-        width,
-        height,
-        clipped,
-        empty,
-        blank: false,
-        errors,
-        unloaded,
-        failed
-      };
-    }
-    const blob = await canvas.convertToBlob({ type: 'image/png' });
-    return {
-      png: new Uint8Array(await blob.arrayBuffer()),
-      scale,
-      width,
-      height,
-      clipped,
-      empty,
-      blank: oneColour(canvas, width * scale, height * scale),
-      errors,
-      unloaded,
-      failed
-    };
+    return await read({ runtime, canvas, scale, width, height, clipped, empty, errors, unloaded, failed });
   } finally {
     runtime.dispose();
     // RxJS rethrows what a subscriber did not catch from a timer, so an

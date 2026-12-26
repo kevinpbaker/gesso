@@ -82,11 +82,18 @@ the subtree in the same way:
 | `textStyle` | The type of every text node that names no style of its own                |
 | `color`     | The colour of text that names none, unless a nearer `textStyle` gives one |
 
-Provide `textStyle` together with `theme`. A palette answers a colour
-name, but text that names no colour takes its colour from the type
-scale. If you provide only `theme`, unstyled text keeps the style
-provided above, and at a root that is the default black ink. In the example, `textStyle="body"` is a role name,
-so it is looked up in the theme that the same element provides.
+Provide `textStyle` together with `theme`. A style holds a colour as well
+as a font, and text that names no colour takes the colour of the nearest
+style above it. If you provide only `theme`, one of two things happens:
+
+- **With a `textStyle` further up**, the text keeps that style's colour,
+  whatever the new palette says. A dark panel in a light application
+  then has dark text on a dark background.
+- **With none**, the text takes the new theme's `text`, in the default
+  font and size.
+
+In the example, `textStyle="body"` is a role name, so it is looked up in
+the theme that the same element provides.
 
 Nothing between the provider and the card passes the theme along. Any
 value of a prop can be a cell, so the example's `computed` theme is
