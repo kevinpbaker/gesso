@@ -148,6 +148,45 @@ describe('LayoutEngine flex completeness', () => {
   });
 
   describe('wrapping', () => {
+    it('keeps on one line what fits to within float noise', () => {
+      // The row is as wide as its items, gaps and padding summed. Less the
+      // padding again, that is short of the items by some 1e-14: no reason
+      // to put the last one on a line of its own, outside the row's height.
+      for (const [size, gap, padding] of [
+        [70.1, 14.4, 8],
+        [33.3, 5.6, 0.7],
+        [0.1, 0.2, 0.3],
+        [81.37, 14.4, 1.1]
+      ] as const) {
+        const h = new LayoutHarness();
+        const top = h.createNode('app', UiNodeType.Row);
+        top.setProperty('width', 900);
+        top.setProperty('height', 100);
+        const root = h.createNode('legend', UiNodeType.Row);
+        for (const [name, value] of Object.entries({
+          flexWrap: 'wrap',
+          columnGap: gap,
+          rowGap: 3.2,
+          paddingLeft: padding,
+          paddingRight: padding
+        }))
+          root.setProperty(name, value);
+        const items = [size, size + 0.1, size + 0.7].map((width, at) => {
+          const item = h.createNode(`item${at}`, UiNodeType.Box);
+          item.setProperty('width', width);
+          item.setProperty('height', 10);
+          return item;
+        });
+        h.append(top, root);
+        h.append(root, ...items);
+        h.layout(top, Constraints.loose(900, 100));
+        expect(
+          items.map(item => h.record(item).y),
+          `${size} ${gap} ${padding}`
+        ).toEqual([h.record(items[0]!).y, h.record(items[0]!).y, h.record(items[0]!).y]);
+      }
+    });
+
     it('breaks items into lines and stacks them with the line gap', () => {
       const h = new LayoutHarness();
       const root = row(h, 'top', { width: 100, flexWrap: 'wrap', rowGap: 8, columnGap: 4, y: 'start' });
