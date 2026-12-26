@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -28,4 +28,7 @@ jobs:
         run: for h in 'electrobun' 'electrobun folder' 'chrome folder' 'firefox folder' 'safari folder' 'chrome' 'firefox' 'safari'; do echo "##### $h"; perl -e 'alarm 200; exec @ARGV' node scripts/dragProbe/run.ts $h || true; done
       - if: runner.os == 'Windows'
         shell: bash
-        run: for h in 'electrobun' 'electrobun folder' 'edge folder' 'firefox folder' 'firefox'; do echo "##### $h"; timeout 200 node scripts/dragProbe/run.ts $h || true; done
+        run: |
+          ONLY=native1,native2 timeout 200 node scripts/dragProbe/run.ts electrobun || true
+          ONLY=native1,native2,downloadBlob,link timeout 200 node scripts/dragProbe/run.ts electrobun folder || true
+          for only in downloadBlob downloadText imgDownload; do ONLY=$only timeout 200 node scripts/dragProbe/run.ts edge folder || true; done

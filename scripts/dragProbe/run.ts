@@ -76,7 +76,7 @@ const say = (o: unknown) => fetch('http://127.0.0.1:${PORT}/say', { method: 'POS
   const came = process.platform === 'darwin' ? dragFilesOnMac({ paths }, ffi) : process.platform === 'win32' ? await dragFilesOnWindows(paths, window.ptr) : 'not here';
   await say({ page: 'native', came, ms: Math.round(performance.now() - from) });
 } catch (e) { await say({ page: 'native', error: String(e) }).catch(() => {}); await new Promise(r => setTimeout(r, 500)); } } })();`;
-  writeFileSync(join(app, 'src/index.ts'), `import { BrowserWindow } from 'electrobun/main';\nimport * as ffi from 'bun:ffi';\nimport { dragFilesOnMac } from './dragOutMac';\nimport { dragFilesOnWindows } from './dragOutWindows';\nconst files = ${JSON.stringify([join(dir, 'one é.txt'), join(dir, 'two é.txt')])};\n${LOOP}\nconst window = new BrowserWindow({ title: 'probe', url: 'views://mainview/index.html${query}', frame: { x: 60, y: 60, width: 420, height: 580 } });\n`);
+  writeFileSync(join(app, 'src/index.ts'), `import { BrowserWindow } from 'electrobun/main';\nimport * as ffi from 'bun:ffi';\nimport { dragFilesOnMac } from './dragOutMac';\nimport { dragFilesOnWindows, readyToDragOnWindows } from './dragOutWindows';\nif (process.platform === 'win32') readyToDragOnWindows();\nconst files = ${JSON.stringify([join(dir, 'one é.txt'), join(dir, 'two é.txt')])};\n${LOOP}\nconst window = new BrowserWindow({ title: 'probe', url: 'views://mainview/index.html${query}', frame: { x: 60, y: 60, width: 420, height: 580 } });\n`);
   const bin = win ? 'hutch.exe' : 'hutch', root = join(homedir(), '.hutch/npm/electrobun');
   let hutch = '';
   for (const v of readdirSync(root)) for (const p of readdirSync(join(root, v))) if (existsSync(join(root, v, p, 'bin', bin))) hutch = join(root, v, p, 'bin', bin);
@@ -113,6 +113,7 @@ if (ready.moz) off = { x: ready.moz[0], y: ready.moz[1] };
 console.log('offset', JSON.stringify(off));
 if (!off) { console.log('NO MOVES reach the page'); process.exit(1); }
 for (const [i, name] of (ready.names as string[]).entries()) {
+  if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) continue;
   const mark = said.length;
   const top = 10 + i * 30;
   const hand = usePointer({ x: Math.round(off.x + 70), y: Math.round(off.y + top + 13) }, { x: T.x + 100, y: T.y + (folder ? 240 : 100) });
