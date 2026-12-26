@@ -3088,6 +3088,14 @@ type NativeRequest =
   readonly notification: NativeNotification;
 } |
 {
+  readonly op: 'showInFolder';
+  readonly path: string;
+} |
+{
+  readonly op: 'badge';
+  readonly count: number | null;
+} |
+{
   readonly op: 'setMenu';
   readonly menu: readonly NativeMenuItem[];
 } |
@@ -3115,6 +3123,8 @@ interface NativeCapabilities {
   readonly startIn: boolean;
   readonly saveDialog: boolean;
   readonly clipboardImages: boolean;
+  readonly showInFolder: boolean;
+  readonly badge: boolean;
 }
 interface NativeResult {
   readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
@@ -4075,6 +4085,8 @@ declare class NativeService {
   readText(): Promise<string | null>;
   readImage(): Promise<Uint8Array | null>;
   notify(notification: NativeNotification): Promise<NativeResult>;
+  showInFolder(path: string): Promise<NativeResult>;
+  setBadge(count: number | null): Promise<NativeResult>;
   setMenu(menu: readonly NativeMenuItem[]): Promise<NativeResult>;
   activate(action: string): void;
   showContextMenu(items: readonly NativeMenuItem[]): Promise<string | null>;

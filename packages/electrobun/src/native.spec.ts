@@ -132,6 +132,36 @@ describe('electrobunNative', () => {
     expect((await save({ saveDialog: async () => 'C:\\a.csv' })).files[0]?.path).toBe('C:\\a.csv');
   });
 
+  it('shows a file in its folder, and says why it was not shown', async () => {
+    const show = (options: Partial<Parameters<typeof electrobunNative>[0]>) =>
+      electrobunNative({ ...fakeElectrobun().options, ...options }).perform({ op: 'showInFolder', path: '/a.md' });
+    const asked: unknown[] = [];
+    expect(
+      await show({
+        platform: 'linux',
+        showInFolder: async (path, { platform }) => (asked.push([path, platform]), null)
+      })
+    ).toMatchObject({ outcome: 'ok' });
+    expect(asked).toEqual([['/a.md', 'linux']]);
+    expect(await show({ platform: 'linux', showInFolder: async () => 'It has gone.' })).toMatchObject({
+      outcome: 'failed',
+      error: 'It has gone.'
+    });
+    // An Electrobun without it.
+    expect((await show({ platform: 'darwin' })).outcome).toBe('unsupported');
+  });
+
+  it('puts a count on the application, where it was given what it needs to', async () => {
+    const labels: string[] = [];
+    const options = { ...fakeElectrobun().options, platform: 'darwin' };
+    const native = electrobunNative({ ...options, Dock: { setBadge: label => labels.push(label) > 0 } });
+    expect((await native.perform({ op: 'badge', count: 3 }, 7)).outcome).toBe('ok');
+    expect(labels).toEqual(['3']);
+    const without = electrobunNative(options);
+    expect((await without.perform({ op: 'capabilities' })).capabilities?.badge).toBe(false);
+    expect((await without.perform({ op: 'badge', count: 3 })).outcome).toBe('unsupported');
+  });
+
   it('writes and reads the clipboard, and shows a notification', async () => {
     const fake = fakeElectrobun();
     const native = electrobunNative({ ...fake.options, platform: 'linux' });

@@ -50,6 +50,7 @@ import type { NativeRequest } from 'gesso-framework';
 import { serveChannelsToWindow, type ChannelHost } from './main';
 import { watchPage, type PageWatch } from './pageWatch';
 import type { DesktopSession } from './session';
+import { windowState, type DesktopWindowState, type FramedWindow } from './windowState';
 
 export { withWindowRoute } from './route';
 export { keepRunningWhenCovered, type BunFfi } from './awake';
@@ -68,6 +69,10 @@ export {
   type ElectrobunUtils
 } from './native';
 export { showSaveDialog, type RunDialog, type SaveDialogOptions } from './saveDialog';
+export { showInFolder, type ShowInFolderOptions } from './showInFolder';
+export { showBadge, type BadgeOptions } from './badge';
+export { drawnTitleBar, TITLE_BAR_HEIGHT } from './titleBarHeight';
+export type { DesktopWindowState, FramedWindow } from './windowState';
 export {
   rememberWindows,
   type RememberedWindow,
@@ -133,6 +138,12 @@ export interface DesktopWindowTransport {
    */
   nativeWindow?: number | bigint | null;
   /**
+   * Electrobun's `BrowserWindow` itself, for a page that draws its own
+   * title bar: its buttons minimize and maximize the window, and it draws
+   * what the window is. See `WindowTitleBar` in `gesso-electrobun/title-bar`.
+   */
+  window?: FramedWindow;
+  /**
    * Loads the window's page again, at `route`:
    *
    *   reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.html', route))
@@ -166,6 +177,15 @@ export interface DesktopWindowHandle {
    * again after a crash.
    */
   readonly location: string | null;
+  /**
+   * What the window is: maximized, full screen, in use. It follows the
+   * window only when its transport has `window`.
+   */
+  readonly state: Observable<DesktopWindowState>;
+  /** Puts the window away. Nothing without the transport's `window`. */
+  minimize(): void;
+  /** Maximizes the window, or puts it back as it was. Nothing without the transport's `window`. */
+  toggleMaximize(): void;
   /** Closes the window and disposes the channels it was served. */
   close(): void;
 }
@@ -361,6 +381,17 @@ export interface DesktopApp {
    * come to.
    */
   show(): void;
+  /**
+   * Puts a count on the application's icon, in the Dock or the taskbar,
+   * and on every window opened after it; 0 or null takes it off. It is
+   * what a screen's `NativeService.setBadge` comes to, and needs the
+   * same `native`:
+   *
+   *   unread.subscribe(count => app.setBadge(count));
+   *
+   * @returns null once the system was told, else why it was not. See `showBadge`.
+   */
+  setBadge(count: number | null): string | null;
   /** Closes every window and stops serving. */
   dispose(): void;
 }
@@ -377,6 +408,8 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
     transport: DesktopWindowTransport;
     host: ChannelHost;
     watch?: PageWatch;
+    /** Stops following what the window is. */
+    unfollow?: () => void;
   }
   const entries = new Map<number, Entry>();
   /** One appearance subscription per window, ended when it closes. */
@@ -392,6 +425,10 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
    * another goes on with its list, so the two together stop trying.
    */
   let carried: number[] | null = null;
+  /** The count on the application's icon. */
+  let badge: number | null = null;
+  const nativeWindows = (): (number | bigint)[] =>
+    [...entries.values()].flatMap(entry => entry.transport.nativeWindow || []);
   /** Whether it has been said that windows could not be let follow their display. */
   let rateWarned = false;
   /** Deep links that arrived with no window able to take them. */
@@ -461,6 +498,7 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
       order.splice(at, 1);
     }
     entry.watch?.stop();
+    entry.unfollow?.();
     entry.host.dispose();
     if (closeNative) {
       entry.transport.close();
@@ -484,11 +522,19 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
       let location = route;
       /** Where its page was last told to start. */
       let loaded = route;
+      const following = windowState();
       const handle: DesktopWindowHandle = {
         id,
         route,
         get location() {
           return location;
+        },
+        state: following.state,
+        minimize: () => void transport?.window?.minimize(),
+        toggleMaximize: () => {
+          const window = transport?.window;
+          if (window?.isMaximized()) window.unmaximize();
+          else window?.maximize();
         },
         close: () => forget(id, true)
       };
@@ -569,7 +615,17 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
           },
           ...(options.native === undefined
             ? {}
-            : { onNative: (request: NativeRequest) => options.native!.perform(request, transport?.nativeWindow) }),
+            : {
+                onNative: async (request: NativeRequest) => {
+                  const native = options.native!;
+                  // The application's icon, not this window's.
+                  if (request.op === 'badge' && native.setBadge !== undefined) {
+                    badge = request.count;
+                    return native.setBadge(badge, nativeWindows());
+                  }
+                  return native.perform(request, transport?.nativeWindow);
+                }
+              }),
           // A window that can now hear the platform takes any deep link kept for it.
           onNativeReady: flushLinks
         }
@@ -594,6 +650,10 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
           if (latest !== undefined) {
             host.setColorScheme(latest);
           }
+          // And its place in the taskbar, where the badge is each window's own.
+          if (badge !== null && transport?.nativeWindow) {
+            options.native?.setBadge?.(badge, [transport.nativeWindow]);
+          }
         }
         host.receive(frame);
       }, handle);
@@ -613,7 +673,10 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
           limitMs
         });
       }
-      entries.set(id, { handle, transport, host, watch });
+      if (transport.window !== undefined) {
+        following.follow(transport.window);
+      }
+      entries.set(id, { handle, transport, host, watch, unfollow: following.stop });
       // Closing it from here ends at the same event, by when it is
       // already forgotten.
       transport.onClosed?.(() => forget(id, false));
@@ -657,6 +720,14 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
         entry.transport.show?.();
       }
     },
+    setBadge(count): string | null {
+      const set = options.native?.setBadge;
+      if (set === undefined) {
+        return 'A badge needs `native`: pass electrobunNative to createDesktopApp.';
+      }
+      badge = count;
+      return set(count, nativeWindows()).error;
+    },
     get windows(): readonly DesktopWindowHandle[] {
       return [...order];
     },
@@ -680,11 +751,16 @@ export interface DesktopWindowsView {
   count: number;
   /** Which one this is, so a screen can say "window 2 of 3" without asking. */
   id: number;
+  /** What this window is, for a page that draws its title bar; see `DesktopWindowHandle.state`. */
+  window: DesktopWindowState;
 }
 
 export interface DesktopWindowsCommands {
   open: () => void;
   closeThis: () => void;
+  minimizeThis: () => void;
+  /** Maximizes this window, or puts it back as it was. */
+  toggleMaximizeThis: () => void;
 }
 
 /**
@@ -700,23 +776,26 @@ export interface DesktopWindowsCommands {
 export const DesktopWindows: ChannelToken<DesktopWindowsView, DesktopWindowsCommands> = channel<
   DesktopWindowsView,
   DesktopWindowsCommands
->('gesso:windows', { count: 0, id: 0 });
+>('gesso:windows', { count: 0, id: 0, window: { platform: '', maximized: false, fullScreen: false, focused: true } });
 
 /** Serves `DesktopWindows` to one window. Put it in `channels`. */
 export function windowsChannel(app: DesktopApp, window: DesktopWindowHandle): ServedChannel {
   return {
     token: DesktopWindows,
     source: {
-      view: {
-        count: app.windowCount,
-        id: new BehaviorSubject(window.id)
-      },
+      view: { count: app.windowCount, id: new BehaviorSubject(window.id), window: window.state },
       commands: {
         open: () => {
           app.openWindow();
         },
         closeThis: () => {
           window.close();
+        },
+        minimizeThis: () => {
+          window.minimize();
+        },
+        toggleMaximizeThis: () => {
+          window.toggleMaximize();
         }
       }
     }

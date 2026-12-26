@@ -24,12 +24,13 @@ The pump never reads a message body. It takes the port handshakes the render wor
 
 ## The package
 
-| Import                     | Runs in                 | Holds                                                  |
-| -------------------------- | ----------------------- | ------------------------------------------------------ |
-| `gesso-electrobun`         | both                    | `GessoFrame`, the wire format                          |
-| `gesso-electrobun/view`    | a webview's main thread | `createElectrobunBridge`, `windowRoute`                |
-| `gesso-electrobun/main`    | the main process        | `serveChannelsToWindow`                                |
-| `gesso-electrobun/desktop` | the main process        | `createDesktopApp`, `windowsChannel`, `DesktopWindows` |
+| Import                       | Runs in                  | Holds                                                       |
+| ---------------------------- | ------------------------ | ----------------------------------------------------------- |
+| `gesso-electrobun`           | both                     | `GessoFrame`, the wire format                               |
+| `gesso-electrobun/view`      | a webview's main thread  | `createElectrobunBridge`, `windowRoute`, `windowDragIsland` |
+| `gesso-electrobun/main`      | the main process         | `serveChannelsToWindow`                                     |
+| `gesso-electrobun/desktop`   | the main process         | `createDesktopApp`, `windowsChannel`, `DesktopWindows`      |
+| `gesso-electrobun/title-bar` | a window's render worker | `WindowTitleBar`                                            |
 
 The halves have opposite dependencies, so neither can import the other's entry. The package imports nothing from Electrobun either: Electrobun's toolchain puts its SDK into a project rather than installing it from a registry, so your code passes in the two Electrobun-shaped pieces, a function that opens a window and a `send` for each one.
 
@@ -101,9 +102,10 @@ app.openWindow();
 | `windowCount`          | How many, as an `Observable` a channel can publish                        |
 | `show()`               | Brings the window used last to the front, or opens one when there is none |
 | `restoreWindows()`     | Opens the windows a run that crashed had open; false when there are none  |
+| `setBadge(count)`      | Puts a count on the application's icon; null or 0 takes it off            |
 | `dispose()`            | Closes every window and stops serving                                     |
 
-A `DesktopWindowHandle` has an `id` that is never reused, the `route` it was opened at (or null), the `location` it is at now, and `close()`.
+A `DesktopWindowHandle` has an `id` that is never reused, the `route` it was opened at (or null), the `location` it is at now, and `close()`. When `open` returns Electrobun's window as `window`, it also has `state` (whether the window is maximized, full screen or in use), `minimize()` and `toggleMaximize()`, which a [title bar of your own](/structure/desktop-platform#a-title-bar-of-your-own) uses.
 
 **The window's main thread** builds the bridge and hands its `endpoint` to `createApp` where a second worker goes on the web:
 
@@ -156,7 +158,7 @@ renderRoot(App).useChannel(Stock).useChannel(DesktopWindows);
 
 A second window costs no code. `provide` keeps a separate record of what it has sent each client, so a second window is a second handshake against the same observables. The windows agree because they read one source, not because anything keeps them in step, and a window that opens late starts from the current state.
 
-A screen opens a window through a channel, not a native call. `DesktopWindows` publishes `count` and this window's `id`, and takes `open()` and `closeThis()`:
+A screen opens a window through a channel, not a native call. `DesktopWindows` publishes `count` and this window's `id`, and takes `open()` and `closeThis()` (and, for a title bar the page draws, `window`, `minimizeThis()` and `toggleMaximizeThis()`):
 
 ```tsx
 const windows = ctx.channel(DesktopWindows);
@@ -255,4 +257,4 @@ Each message is `JSON.stringify`, then AES through WebCrypto, then a WebSocket.
 
 ## Next
 
-[The platform in a desktop window](/structure/desktop-platform): the appearance, links, new windows at a route, and menus.
+[The platform in a desktop window](/structure/desktop-platform): the appearance, a title bar of your own, links, new windows at a route, menus and the badge.

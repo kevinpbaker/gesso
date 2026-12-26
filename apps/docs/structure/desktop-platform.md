@@ -1,5 +1,5 @@
 ---
-description: 'What changes for a Gesso application inside an Electrobun window: the appearance the main process pushes, links that leave the app or open a new window, redirects and menus.'
+description: 'What changes for a Gesso application inside an Electrobun window: the appearance the main process pushes, a title bar the page draws, links that leave the app or open a new window, menus, and the badge on its icon.'
 ---
 
 # The platform in a desktop window
@@ -45,6 +45,46 @@ createDesktopApp({
   }
 });
 ```
+
+## A title bar of your own
+
+`WindowTitleBar` is a title bar your page draws, so it can hold a menu, a search field or whatever else the window needs. It moves the window when dragged and maximizes it when pressed twice. On Windows and Linux it draws the buttons to minimize, maximize and close; a Mac keeps its own three, and the bar leaves them room.
+
+```tsx
+// the render worker
+import { WindowTitleBar } from 'gesso-electrobun/title-bar';
+
+<column width={percent(100)} height={percent(100)}>
+  <WindowTitleBar title="Juniper Stock" leading={<AppMenus />}>
+    <Button label="Share" size="small" variant="plain" onClick={share} />
+  </WindowTitleBar>
+  <StockList />
+</column>;
+```
+
+`leading` goes before the title and the children after it, before the window's buttons. The window is dragged by the title and the empty part around it, and by nothing else, so a control in the bar needs no marking. `labels` translates the names of the buttons.
+
+It needs a line in each of the other two places:
+
+```ts
+// the window: what the system finds under the pointer is an element of the page
+import { windowDragIsland } from 'gesso-electrobun/view';
+
+createApp({ islands: [windowDragIsland] /* … */ });
+
+// the main process: a window without the system's bar, and what the drawn one asks of it
+import { drawnTitleBar } from 'gesso-electrobun/desktop';
+
+const window = new BrowserWindow({ ...drawnTitleBar(), title: 'Juniper Stock' /* … */ });
+return { window /* … and the rest of what `open` returns */ };
+```
+
+The render worker uses the `DesktopWindows` channel, and `channels` serves `windowsChannel(app, window)`, as on [desktop windows](/structure/desktop-windows#the-files). For a bar of another height, give the same `height` to `WindowTitleBar` and to `drawnTitleBar`, which is how a Mac's buttons stay in the middle of it.
+
+For a bar that is not like this one, draw your own. `windows.view.window` on the channel is what the window is (`platform`, `maximized`, `fullScreen` and `focused`), `windows.send` has `minimizeThis`, `toggleMaximizeThis` and `closeThis`, and an [`Island`](/guide/dom-islands) of `WindowDrag`, which `gesso-electrobun/title-bar` exports, is a part that moves the window.
+
+- **A window made with `drawnTitleBar()` has no menu bar on Windows.** Electrobun gives none to a window without a title bar. Put a [Menu bar](/components/menu-bar) in `leading`, as on Linux.
+- **Windows shows no layout choices over Maximize.** It shows them only over its own button. Dragging the window to an edge of the screen, or Windows and an arrow key, still arranges it.
 
 ## A link that leaves the window
 
@@ -138,6 +178,21 @@ onLastWindowClosed: () => {
 
 A Linux desktop may have nowhere to show one. GNOME needs its AppIndicator extension for it. `tray.shown` is false there, and an application that stayed would have no way back to its window.
 
+## A badge on the icon
+
+A count over the application's icon, in the Dock or the taskbar, for the messages nobody has read. From the main process:
+
+```ts
+unread.subscribe(count => app.setBadge(count));
+```
+
+0 or null takes it off. `setBadge` answers null, or why no badge was set. A screen can set it too, with `ctx.inject(NativeService).setBadge(3)`. Both need the `native` below, given Electrobun's `Dock` for macOS and `ffi` for the other two.
+
+- **On macOS** it is the Dock's own badge.
+- **On Windows** the count is drawn over each window's button in the taskbar, 99+ at the most. An application with no window open has no button to draw it on.
+- **On Linux** it goes to whatever panel shows one: KDE's, Ubuntu's dock, Dash to Dock. Plain GNOME shows none, and nothing says so. A panel knows an application by its desktop entry, which one that is installed has and `hutch run dev` has not, so there `setBadge` says it found none. Pass `desktopFile: 'juniper-stock.desktop'` to `electrobunNative` if yours is not in the person's own applications folder.
+- **In a browser** it shows on an installed application and in no ordinary tab, by the web's Badging API.
+
 ## Global shortcuts
 
 A menu's `accelerator` works while your application is in front. A global shortcut works whatever is in front:
@@ -165,7 +220,7 @@ createApp({ appLogicWorker: bridge.endpoint, native: bridge.native /* … */ });
 
 // the main process
 import * as ffi from 'bun:ffi';
-import Electrobun, { ApplicationMenu, ContextMenu, Utils } from 'electrobun/main';
+import Electrobun, { ApplicationMenu, ContextMenu, Dock, Utils } from 'electrobun/main';
 import { createDesktopApp, electrobunNative } from 'gesso-electrobun/desktop';
 
 createDesktopApp({
@@ -176,6 +231,7 @@ createDesktopApp({
     events: Electrobun.events,
     readFile: path => Bun.file(path).bytes(),
     writeFile: (path, bytes) => Bun.write(path, bytes),
+    Dock,
     ffi
   })
   /* … */
@@ -222,12 +278,27 @@ Read `outcome` rather than testing for a file. `cancelled` is the person decidin
 - **For Save after the first Save As**, send the path to a [channel](/structure/channels-and-the-barrier) command and write it there. `saveFile` always asks, so a page cannot write to a path nobody chose.
 - **On macOS and Windows** a name typed without an extension gets the first one in `accept`. Linux leaves the name as typed.
 
+### Showing a file in its folder
+
+`showInFolder` opens the system's file manager with the file chosen in it:
+
+```ts
+const { files } = await native.saveFile({ name: 'orders.csv', contents: csv });
+const path = files[0]?.path;
+if (path) await native.showInFolder(path);
+```
+
+It answers `failed`, with why, for a file that is no longer there or when no file manager answered. Finder and File Explorer do not say whether they showed it. A browser has no path to show, so `capabilities.showInFolder` is false there and the button for it should not be drawn.
+
+In the main process it is `showInFolder(path, { Utils })`, which resolves with null or with why not. Use it on Linux in place of Electrobun's `Utils.showItemInFolder`, which passes the path through a shell and only opens the folder.
+
 ## Limits
 
 - **A window opened at a route has not been opened natively.** The frame, the default `openWindow({ route })` and the fragment are specced; that `views://` keeps the fragment in a real webview is reasoned, not run.
 - **`print` is the webview's own**, not Electrobun's, and macOS has none; see [Printing and PDF files](/rendering/printing#printing-on-a-desktop).
-- **Of the native services, only `saveFile` has run in a webview.** `pnpm check:desktop` saves a file through the real dialog on macOS, Windows and Linux (through the portal; `zenity` was tried by hand and `kdialog` was not). The rest are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
+- **Of the native services, only `saveFile`, `showInFolder` and the badge have run in a webview.** `pnpm check:desktop` saves a file through the real dialog on macOS, Windows and Linux (through the portal; `zenity` was tried by hand and `kdialog` was not) and shows it in Finder and File Explorer, where it looks for the folder and not for which file is chosen. On Linux a script stands in for the file manager and for the panel that would show the badge. The rest are specced against a stand-in for Electrobun's API. The payload of a menu click (`data.action`), where Electrobun has menus, and a context menu that closes with nothing chosen (it is answered only when the next one opens) are guesses until they run.
 - **The tray and global shortcuts have run in CI and nobody has used them.** `pnpm check:desktop` presses a shortcut and chooses from the tray's menu from outside the application on macOS, Windows and Linux. On Linux a script stands in for the panel, so no real one has shown the icon, and there the shortcut was pressed on X11.
+- **The drawn title bar has run in CI and nobody has used it.** `pnpm check:desktop` drags a window by it on macOS, Windows and Linux, presses a button in it, and on Windows maximizes and restores the window from it. Linux there has no window manager, so its Maximize has run nowhere.
 - **On Windows only the scaffold has run, on a CI runner**; [Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine) has what each engine has run.
 
 ## Next

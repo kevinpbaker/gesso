@@ -71,7 +71,9 @@ export function browserCapabilities(window: Win): NativeCapabilities {
     startIn: false,
     saveDialog: 'showSaveFilePicker' in window,
     clipboardImages:
-      typeof window.ClipboardItem === 'function' && typeof window.navigator.clipboard?.write === 'function'
+      typeof window.ClipboardItem === 'function' && typeof window.navigator.clipboard?.write === 'function',
+    showInFolder: false,
+    badge: typeof window.navigator.setAppBadge === 'function'
   };
 }
 
@@ -105,6 +107,10 @@ async function performInBrowser(window: Win, request: NativeRequest): Promise<Na
       return notify(window, request.notification);
     case 'print':
       return (await import('./printPages')).printPages(window, request);
+    case 'showInFolder':
+      return nativeUnsupported('A browser has no folder to show.');
+    case 'badge':
+      return badge(window, request.count);
     case 'setMenu':
       return nativeUnsupported('A browser has no application menu bar. Draw NativeService.menu in the app.');
     case 'contextMenu':
@@ -268,6 +274,15 @@ async function readClipboard(window: Win, kind: 'text' | 'image'): Promise<Nativ
   } catch (error) {
     return (error as { name?: unknown }).name === 'NotAllowedError' ? nativeResult('denied') : failed(error);
   }
+}
+
+async function badge(window: Win, count: number | null): Promise<NativeResult> {
+  if (typeof window.navigator.setAppBadge !== 'function') {
+    return nativeUnsupported('This browser puts no badge on an application.');
+  }
+  // 0 clears it, by the web's own rule.
+  await window.navigator.setAppBadge(count ?? 0);
+  return nativeResult('ok');
 }
 
 async function notify(

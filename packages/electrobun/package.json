@@ -30,7 +30,8 @@
     ".": "./src/index.ts",
     "./view": "./src/view.ts",
     "./main": "./src/main.ts",
-    "./desktop": "./src/desktop.ts"
+    "./desktop": "./src/desktop.ts",
+    "./title-bar": "./src/titleBar.ts"
   },
   "publishConfig": {
     "exports": {
@@ -49,6 +50,10 @@
       "./desktop": {
         "types": "./dist/desktop.d.ts",
         "default": "./dist/desktop.js"
+      },
+      "./title-bar": {
+        "types": "./dist/title-bar.d.ts",
+        "default": "./dist/title-bar.js"
       }
     },
     "access": "public"
@@ -60,12 +65,14 @@
     "LICENSE"
   ],
   "dependencies": {
+    "gesso-core": "workspace:^",
     "gesso-framework": "workspace:^"
   },
   "peerDependencies": {
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
+    "gesso-testing": "workspace:^",
     "rxjs": "^7.8.2"
   },
   "scripts": {

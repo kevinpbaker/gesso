@@ -13,6 +13,10 @@ import {
   withWindowRoute
 } from "./view.js";
 import {
+  drawnTitleBar,
+  TITLE_BAR_HEIGHT
+} from "./titleBarHeight.js";
+import {
   AgentConfirmation,
   AgentConfirmResult,
   AgentOnAsking,
@@ -38,6 +42,16 @@ interface BunFfi {
   readonly dlopen: (...args: never[]) => unknown;
   readonly FFIType: object;
 }
+interface BadgeOptions {
+  readonly Dock?: {
+    setBadge(label: string): unknown;
+  };
+  readonly ffi?: BunFfi;
+  readonly desktopFile?: string;
+  readonly platform?: string;
+  readonly run?: (command: readonly string[]) => string | null;
+}
+declare function showBadge(count: number | null, windows: readonly (number | bigint)[], options: BadgeOptions): string | null;
 interface SaveDialogOptions {
   readonly name: string;
   readonly accept?: readonly NativeFileFilter[];
@@ -49,6 +63,13 @@ type RunDialog = (command: readonly string[]) => Promise<{
   out: string;
 } | null>;
 declare function showSaveDialog(options: SaveDialogOptions, ffi?: BunFfi, platform?: string, run?: RunDialog): Promise<string | null>;
+interface ShowInFolderOptions {
+  readonly Utils: Pick<ElectrobunUtils, 'showItemInFolder'>;
+  readonly platform?: string;
+  readonly exists?: (path: string) => boolean;
+  readonly run?: RunDialog;
+}
+declare function showInFolder(path: string, options: ShowInFolderOptions): Promise<string | null>;
 interface ElectrobunUtils {
   openFileDialog(options: {
     startingFolder?: string;
@@ -67,6 +88,7 @@ interface ElectrobunUtils {
     body?: string;
     silent?: boolean;
   }): unknown;
+  showItemInFolder?(path: string): unknown;
 }
 type ElectrobunMenuItem = {
   type: 'divider';
@@ -95,12 +117,16 @@ interface ElectrobunNativeOptions {
   readonly readFile?: (path: string) => Promise<Uint8Array>;
   readonly writeFile?: (path: string, bytes: Uint8Array) => unknown;
   readonly ffi?: BunFfi;
+  readonly Dock?: BadgeOptions['Dock'];
+  readonly desktopFile?: string;
   readonly saveDialog?: typeof showSaveDialog;
+  readonly showInFolder?: (path: string, options: ShowInFolderOptions) => Promise<string | null>;
   readonly platform?: string;
   readonly frameMenu?: (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
 }
 interface DesktopNative {
   perform(request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult>;
+  setBadge?(count: number | null, windows: readonly (number | bigint)[]): NativeResult;
   listen(listener: (event: NativeEvent) => void): () => void;
 }
 declare function toElectrobunMenu(items: readonly NativeMenuItem[], prefix?: string): ElectrobunMenuItem[];
@@ -177,6 +203,20 @@ interface DesktopSession {
   end(): void;
 }
 declare function rememberSession(options: RememberSessionOptions): DesktopSession;
+interface DesktopWindowState {
+  readonly platform: 'macos' | 'windows' | 'linux' | '';
+  readonly maximized: boolean;
+  readonly fullScreen: boolean;
+  readonly focused: boolean;
+}
+interface FramedWindow {
+  minimize(): unknown;
+  maximize(): unknown;
+  unmaximize(): unknown;
+  isMaximized(): boolean;
+  isFullScreen(): boolean;
+  on(name: string, handler: (event: unknown) => void): unknown;
+}
 declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
 declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
 declare function systemColorScheme(options?: SystemColorSchemeOptions): Observable<'light' | 'dark'>;
@@ -371,12 +411,16 @@ interface DesktopWindowTransport {
   onFocused?: (focused: () => void) => void;
   show?: () => void;
   nativeWindow?: number | bigint | null;
+  window?: FramedWindow;
   reload?: (route: string | null) => void;
 }
 interface DesktopWindowHandle {
   readonly id: number;
   readonly route: string | null;
   readonly location: string | null;
+  readonly state: Observable<DesktopWindowState>;
+  minimize(): void;
+  toggleMaximize(): void;
   close(): void;
 }
 interface LostPage {
@@ -407,16 +451,20 @@ interface DesktopApp {
   readonly windowCount: Observable<number>;
   setFrontWindow(window: DesktopWindowHandle): void;
   show(): void;
+  setBadge(count: number | null): string | null;
   dispose(): void;
 }
 declare function createDesktopApp(options: DesktopAppOptions): DesktopApp;
 interface DesktopWindowsView {
   count: number;
   id: number;
+  window: DesktopWindowState;
 }
 interface DesktopWindowsCommands {
   open: () => void;
   closeThis: () => void;
+  minimizeThis: () => void;
+  toggleMaximizeThis: () => void;
 }
 declare const DesktopWindows: ChannelToken<DesktopWindowsView, DesktopWindowsCommands>;
 declare function windowsChannel(app: DesktopApp, window: DesktopWindowHandle): ServedChannel;
@@ -445,6 +493,7 @@ export {
   DesktopWindowsView,
   DesktopWindowTransport,
   drawAtDisplayRate,
+  drawnTitleBar,
   electrobunNative,
   followDisplayRate,
   globalShortcuts,
@@ -461,12 +510,16 @@ export {
   rememberWindows,
   serveDesktopAgent,
   showAppearance,
+  showBadge,
+  showInFolder,
   showSaveDialog,
   signingTeam,
   standardMenu,
   systemColorScheme,
+  TITLE_BAR_HEIGHT,
   toElectrobunMenu,
   type AvailableUpdate,
+  type BadgeOptions,
   type BunFfi,
   type DesktopAgent,
   type DesktopAgentOptions,
@@ -476,12 +529,14 @@ export {
   type DesktopTray,
   type DesktopTrayOptions,
   type DesktopUpdater,
+  type DesktopWindowState,
   type ElectrobunGlobalShortcut,
   type ElectrobunMenuItem,
   type ElectrobunNativeOptions,
   type ElectrobunTray,
   type ElectrobunTrayItem,
   type ElectrobunUtils,
+  type FramedWindow,
   type GlobalShortcuts,
   type GlobalShortcutsOptions,
   type KeepUpToDateOptions,
@@ -493,6 +548,7 @@ export {
   type ScreenAgent,
   type ScreenAgentOptions,
   type ScreenAttachOptions,
+  type ShowInFolderOptions,
   type ShowMessageBox,
   type SystemColorSchemeOptions,
   type TrayMenuItem,
@@ -552,13 +608,68 @@ export {
   ChannelHostOptions,
   serveChannelsToWindow
 };
+// ==== title-bar.d.ts ====
+import {
+  TITLE_BAR_HEIGHT
+} from "./titleBarHeight.js";
+import {
+  ComponentContext,
+  Inputs,
+  IslandToken
+} from "gesso-framework";
+import {
+  UiChild,
+  UiColorValue
+} from "gesso-core";
+type WindowDragEvent = 'doublePress';
+declare const WindowDrag: IslandToken<Record<string, never>, WindowDragEvent>;
+interface WindowButtonLabels {
+  readonly minimize: string;
+  readonly maximize: string;
+  readonly restore: string;
+  readonly close: string;
+}
+interface WindowTitleBarProps {
+  title?: string;
+  height?: number;
+  backgroundColor?: UiColorValue;
+  leading?: UiChild;
+  children?: UiChild;
+  labels?: WindowButtonLabels;
+}
+declare function WindowTitleBar(inputs: Inputs<WindowTitleBarProps>, ctx: ComponentContext): UiChild;
+export {
+  TITLE_BAR_HEIGHT,
+  type WindowDragEvent,
+  WindowButtonLabels,
+  WindowDrag,
+  WindowTitleBar,
+  WindowTitleBarProps
+};
+// ==== titleBarHeight.d.ts ====
+declare const TITLE_BAR_HEIGHT = 36;
+declare function drawnTitleBar(height?: number): {
+  readonly titleBarStyle: 'hiddenInset';
+  readonly trafficLightOffset: {
+    readonly x: number;
+    readonly y: number;
+  };
+};
+export {
+  drawnTitleBar,
+  TITLE_BAR_HEIGHT
+};
 // ==== view.d.ts ====
 import {
   RemoteBridge,
   RemoteBridgeOptions
 } from "gesso-framework/remote";
+import {
+  IslandRegistration
+} from "gesso-framework";
 declare function withWindowRoute(viewUrl: string, route: string | null | undefined): string;
 declare function windowRoute(hash?: string): string;
+declare const windowDragIsland: IslandRegistration;
 type ElectrobunBridgeOptions = RemoteBridgeOptions;
 type ElectrobunBridge = RemoteBridge;
 declare const createElectrobunBridge: (options: ElectrobunBridgeOptions) => ElectrobunBridge;
@@ -574,6 +685,7 @@ export {
   measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
+  windowDragIsland,
   windowRoute,
   withWindowRoute
 };
@@ -585,6 +697,7 @@ import {
   measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
+  windowDragIsland,
   windowRoute
 } from "./view.js";
 export {
@@ -594,5 +707,6 @@ export {
   measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
+  windowDragIsland,
   windowRoute
 };
