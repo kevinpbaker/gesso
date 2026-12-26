@@ -44,6 +44,7 @@
     "check:export": "node scripts/check-export.ts",
     "check:motion-lifts": "node scripts/check-motion-lifts.ts",
     "check:islands": "node scripts/check-dom-islands.ts",
+    "check:spelling": "node scripts/check-spelling-marks.ts",
     "check:playwright": "playwright test -c scripts/playwright-probe/playwright.config.ts",
     "check:devtools": "node scripts/check-devtools.ts",
     "check:browsers": "node scripts/check-browsers.ts",

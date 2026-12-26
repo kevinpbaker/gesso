@@ -214,7 +214,7 @@ The properties an editable node adds. Set by `TextInput` and `TextArea`; usable 
 | `readOnly` | `unset` | no | Properties | Selectable and focusable, but not editable. |
 | `secret` | `unset` | no | Paint, Layout, Semantics | A password field: drawn as bullets, copies nothing, and is edited through a password input. Single-line. |
 | `inputMode` | `unset` | no | Properties | Which keyboard a phone shows, as HTML `inputmode` names them: `numeric`, `decimal`, `email`, `tel`, `url`, `search`, `text` (the full keyboard, as when unset) or `none`. |
-| `spellCheck` | `unset` | no | Properties | Whether the platform checks spelling and offers corrections. Off by default. |
+| `spellCheck` | `unset` | no | Properties | Whether the browser checks spelling and marks the misspelled words of the field being edited. Off by default. |
 | `caretColor` | `unset` | no | Paint | Colour of the caret. Falls back to the text colour. |
 | `selectionColor` | `unset` | no | Paint | Fill behind selected text. |
 | `matchColor` | `unset` | no | Paint | Fill behind a find match. |

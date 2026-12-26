@@ -1,7 +1,7 @@
 import { BehaviorSubject, type Observable } from 'rxjs';
 import type { UiNode } from 'gesso-core';
 
-import { coversSparing, islandGeometry, type IslandGeometrySource } from './islandGeometry';
+import { coversSparing, islandGeometry, type IslandGeometry, type IslandGeometrySource } from './islandGeometry';
 import type {
   IslandMount,
   IslandPlacement,
@@ -198,6 +198,11 @@ export class IslandService {
     } else {
       this.layers.delete(node);
     }
+  }
+
+  /** Where a node shows and what the overlay layers draw over it, as for an island: for an element laid over a field. */
+  geometryOf(node: UiNode, source: IslandGeometrySource, viewport: IslandRect): IslandGeometry {
+    return islandGeometry(node, source, viewport, this.layers);
   }
 
   /**

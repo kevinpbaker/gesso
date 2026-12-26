@@ -196,7 +196,24 @@ function boxOut<T extends { x: number; y: number; width: number; height: number 
 }
 
 function editingOut(state: EditingState, s: number): EditingState {
-  return { ...state, caret: boxOut(state.caret, s) };
+  const { look } = state;
+  return {
+    ...state,
+    caret: boxOut(state.caret, s),
+    ...(look === undefined
+      ? {}
+      : {
+          // The field's own lengths stay as they are: its scale takes them to the page's pixels.
+          look: {
+            ...look,
+            x: look.x * s,
+            y: look.y * s,
+            scale: look.scale * s,
+            clip: boxOut(look.clip, s),
+            cuts: look.cuts.map(cut => boxOut(cut, s))
+          }
+        })
+  };
 }
 
 function semanticsOut(update: UiSemanticsUpdate, s: number): UiSemanticsUpdate {
