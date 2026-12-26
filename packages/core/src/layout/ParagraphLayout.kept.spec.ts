@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import { registerHyphenation } from './Hyphenation';
 import { clusterBoundaries, segmentParagraph } from './LineBreaks';
 import { forgetHardLines, hardLineMemoSize, layoutParagraph, proportionalFontMetrics } from './ParagraphLayout';
 import { spannedRunsFor } from './TextMeasurer';
@@ -22,8 +23,18 @@ import type {
  * paragraph laid out after any others is the paragraph a measurer that
  * has seen nothing gives, and that its lines are where a breaker that
  * keeps nothing puts them. `brokenPlainly` is that breaker, the
- * algorithm as it was when every word was measured at every width.
+ * algorithm as it was when every word was measured at every width; a text
+ * with tabs or hyphen points goes to `brokenWithRuns`, which knows them.
  */
+
+/** A language that breaks its words after every third letter, for text that names none. */
+beforeAll(async () => {
+  const everyThird = (word: string): number[] =>
+    Array.from({ length: Math.floor(word.length / 3) }, (_, i) => 3 * (i + 1));
+  registerHyphenation('en', () => Promise.resolve(everyThird));
+  layoutParagraph({ text: 'asked', fontSize: 10, hyphens: 'auto' }, new Plain());
+  await Promise.resolve();
+});
 
 /** Every glyph 0.6 em, so that sums are exact more often than not and widths land on a line's own. */
 class Plain implements TextRunMeasurer {
@@ -88,7 +99,7 @@ const WRAPS: (TextWrap | undefined)[] = [undefined, 'word', 'word', 'char', 'non
 
 const VARIED = [
   ...(['fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'letterSpacing', 'wordSpacing'] as const),
-  ...(['lang', 'wrap', 'wrap', 'spans'] as const)
+  ...(['lang', 'wrap', 'wrap', 'spans', 'hyphens', 'hyphens', 'tabSize'] as const)
 ];
 
 type Random = () => number;
@@ -133,6 +144,8 @@ function randomRequest(random: Random, text: string): TextMeasureRequest {
     wordSpacing: pick(random, [undefined, undefined, 3]),
     lang: pick(random, [undefined, undefined, 'ja']),
     wrap: pick(random, WRAPS),
+    hyphens: pick(random, [undefined, undefined, 'manual', 'none', 'auto']),
+    tabSize: pick(random, [undefined, undefined, 4, 2.5, 0]),
     maxLines: pick(random, [undefined, undefined, 1, 2, 3]),
     overflow: pick(random, [undefined, 'ellipsis']),
     spans: random() < 0.2 ? randomSpans(random, text.length) : undefined
@@ -230,7 +243,9 @@ describe.each([
   it('are each what a measurer that has seen nothing gives, broken where a breaker that keeps nothing breaks', () => {
     const random = seeded(0x9a7a);
     let compared = 0;
-    for (let round = 0; round < 60; round++) {
+    let placed = 0;
+    let hyphenated = 0;
+    for (let round = 0; round < 120; round++) {
       const runs = new Measurer();
       // Two texts, each in a style and in others that differ from it by
       // one field, so that what is kept for one is there to be mistaken
@@ -267,6 +282,12 @@ describe.each([
         }
         const asked = request.maxWidth ?? Infinity;
         const available = request.exactWidth === true ? asked : Math.max(asked, laid.minContentWidth);
+        if (request.hyphens === 'auto' || /[\t\u00ad]/.test(request.text)) {
+          expect(laid.lines, JSON.stringify(request)).toEqual(brokenWithRuns(request, available, runs).lines);
+          placed += request.text.includes('\t') ? 1 : 0;
+          hyphenated += laid.lines.some(line => line.text.length > line.end - line.start) ? 1 : 0;
+          continue;
+        }
         const plainly = request.text.split('\n').flatMap(line => brokenPlainly(line, available, request, runs));
         expect(
           laid.lines.map(line => line.text),
@@ -280,6 +301,8 @@ describe.each([
       }
     }
     expect(compared).toBeGreaterThan(400);
+    expect(placed).toBeGreaterThan(400);
+    expect(hyphenated).toBeGreaterThan(100);
   });
 });
 
@@ -483,43 +506,87 @@ function brokenWithRuns(
     };
   };
   const hidden = (index: number): boolean => index >= 0 && spans[index].hidden === true;
-  const pieces = (from: number, to: number): TextLineRun[] => {
+  const space = runs.measureRunWidth(' ', { ...request, spans: undefined });
+  const tabAt = (x: number): number => {
+    const stop = (request.tabSize ?? 8) * space;
+    const left = stop > 0 ? stop - (x % stop) : 0;
+    return stop > 0 && left < space / 2 ? left + stop : left;
+  };
+  /** Whether the text is measured and cut in stretches: it has runs, or a tab, whose width is where it is. */
+  const cutUp = spans.length > 0 || text.includes('\t');
+  const pieces = (from: number, to: number, startX = 0): TextLineRun[] => {
     const out: TextLineRun[] = [];
-    let x = 0;
+    let x = startX;
     for (let at = from; at < to;) {
       // A piece ends where any run starts or ends.
       const index = runAt(at);
       let end = at + 1;
-      while (end < to && !spans.some(span => span.start === end || span.end === end)) {
+      const tab = text[at] === '\t';
+      while (end < to && !tab && text[end] !== '\t' && !spans.some(span => span.start === end || span.end === end)) {
         end++;
       }
       if (!hidden(index)) {
-        const width = runs.measureRunWidth(text.slice(at, end), fontOf(index));
-        out.push({ span: index, start: at, end, text: text.slice(at, end), x, width });
+        const width = tab ? tabAt(x) : runs.measureRunWidth(text.slice(at, end), fontOf(index));
+        out.push({ span: index, start: at, end, text: tab ? ' ' : text.slice(at, end), x, width });
         x += width;
       }
       at = end;
     }
     return out;
   };
-  const width = (from: number, to: number): number => pieces(from, to).reduce((sum, piece) => sum + piece.width, 0);
-  const blanks = (from: number, to: number): number => {
+  const width = (from: number, to: number, x = 0): number =>
+    pieces(from, to, x).reduce((sum, piece) => sum + piece.width, 0);
+  const hyphenWidth = (end: number): number => runs.measureRunWidth('-', fontOf(runAt(end - 1)));
+  const hyphened = (from: number, to: number): number =>
+    cutUp ? width(from, to) + hyphenWidth(to) : runs.measureRunWidth(`${text.slice(from, to)}-`, request);
+  /** Where a segment may be broken with a hyphen. */
+  const pointsIn = (from: number, to: number): number[] => {
+    const points: number[] = [];
+    if (request.hyphens === 'none' || wrap === 'none' || wrap === 'char') {
+      return points;
+    }
+    for (const word of text.slice(from, to).matchAll(/[\p{L}\p{M}\u00ad]+/gu)) {
+      const at = from + word.index;
+      const { length } = word[0];
+      for (let i = 1; i <= length; i++) {
+        const soft = word[0][i - 1] === '\u00ad' && at + i - 1 > from && at + i < to;
+        const known = request.hyphens === 'auto' && request.lang === undefined && !word[0].includes('\u00ad');
+        if (soft || (known && length >= 5 && i % 3 === 0 && i <= length - 2)) {
+          points.push(at + i);
+        }
+      }
+    }
+    return points;
+  };
+  const blanks = (from: number, to: number, x: number): number => {
+    if (text.slice(from, to).includes('\t')) {
+      return width(from, to, x);
+    }
     let sum = 0;
     for (let i = from; i < to; i++) {
       sum += hidden(runAt(i)) ? 0 : runs.measureRunWidth(text[i] === '　' ? '　' : ' ', fontOf(runAt(i)));
     }
     return sum;
   };
-  const line = (from: number, to: number): TextLine => {
+  const line = (from: number, to: number, hyphen = false): TextLine => {
     const cut = pieces(from, to);
-    if (spans.length === 0) {
+    if (!cutUp) {
       // No runs is a paragraph without them, whose lines have none.
       return {
         start: from,
         end: to,
-        text: text.slice(from, to),
-        width: cut.reduce((sum, piece) => sum + piece.width, 0)
+        text: hyphen ? `${text.slice(from, to)}-` : text.slice(from, to),
+        width: hyphen ? hyphened(from, to) : cut.reduce((sum, piece) => sum + piece.width, 0)
       };
+    }
+    if (hyphen) {
+      const whole = cut.reduce((sum, piece) => sum + piece.width, 0) + hyphenWidth(to);
+      const last = cut.pop();
+      const ending =
+        last === undefined
+          ? { span: -1, start: from, end: to, text: '-', x: 0, width: whole }
+          : { ...last, text: `${last.text}-`, width: whole - last.x };
+      return { start: from, end: to, text: `${text.slice(from, to)}-`, width: whole, runs: [...cut, ending] };
     }
     return {
       start: from,
@@ -542,7 +609,11 @@ function brokenWithRuns(
       const from = start + segment.start;
       const to = start + segment.end;
       if (wrap !== 'anywhere') {
-        minContentWidth = Math.max(minContentWidth, width(from, to));
+        const points = pointsIn(from, to);
+        points.forEach((point, i) => {
+          minContentWidth = Math.max(minContentWidth, hyphened(i === 0 ? from : points[i - 1], point));
+        });
+        minContentWidth = Math.max(minContentWidth, width(points.at(-1) ?? from, to));
         continue;
       }
       const clusters = clusterBoundaries(text.slice(from, to));
@@ -576,24 +647,53 @@ function brokenWithRuns(
     let lineEnd = start;
     let sum = 0;
     segments.forEach((segment, i) => {
-      const own = width(segment.start, segment.end);
-      const grown = sum + blanks(lineEnd, segment.start) + own;
+      let own = width(segment.start, segment.end);
+      const gap = blanks(lineEnd, segment.start, sum);
+      const grown = sum + gap + own;
       if (i > 0 && grown <= available + EPSILON) {
         lineEnd = segment.end;
         sum = grown;
         return;
       }
+      const points = pointsIn(segment.start, segment.end);
+      let rest = segment.start;
+      /** The last point a line `x` wide already can reach with a hyphen. */
+      const reach = (x: number): number | undefined => {
+        const after = points.filter(point => point > rest);
+        const past = after.findIndex(point => x + hyphened(rest, point) > available + EPSILON);
+        return past < 0 ? after.at(-1) : after[past - 1];
+      };
+      const breakAt = (point: number): void => {
+        lines.push(line(lineStart, point, true));
+        lineStart = rest = point;
+        sum = own = width(rest, segment.end);
+      };
       if (i > 0) {
-        lines.push(line(lineStart, lineEnd));
-        lineStart = segment.start;
+        const point = reach(sum + gap);
+        if (point === undefined) {
+          lines.push(line(lineStart, lineEnd));
+          lineStart = segment.start;
+          sum = own;
+        } else {
+          breakAt(point);
+        }
+      } else {
+        sum = grown;
       }
-      const lead = i > 0 ? 0 : grown - own;
-      sum = i > 0 ? own : grown;
+      const splits = wrap === 'break-word' || wrap === 'anywhere';
+      while (sum > available + EPSILON) {
+        const point = reach(sum - own) ?? (splits ? undefined : points.find(at => at > rest));
+        if (point === undefined) {
+          break;
+        }
+        breakAt(point);
+      }
+      const lead = sum - own;
       lineEnd = segment.end;
       if ((wrap !== 'break-word' && wrap !== 'anywhere') || sum <= available + EPSILON) {
         return;
       }
-      const clusters = clusterBoundaries(text.slice(segment.start, segment.end)).map(at => segment.start + at);
+      const clusters = clusterBoundaries(text.slice(rest, segment.end)).map(at => rest + at);
       let from = 0;
       for (let room = available - lead; ; room = available) {
         let to = from + 1;

@@ -57,6 +57,7 @@ export type {
   TextRunMeasurer,
   TextLine,
   TextWrap,
+  TextHyphens,
   TextOverflow,
   FontMetrics,
   ParagraphLayout,
@@ -67,6 +68,8 @@ export type {
   SpannedRuns
 } from './TextMeasurer';
 export { spannedRunsFor } from './TextMeasurer';
+export { registerHyphenation, onHyphenation } from './Hyphenation';
+export type { Hyphenator, HyphenationSource } from './Hyphenation';
 export {
   layoutParagraph,
   normalLineHeight,
