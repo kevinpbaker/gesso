@@ -917,7 +917,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     const { tall } = pages.window(1)!;
     const devtoolsKey: Order = { key: { key: 'D', code: 'KeyD', altKey: true, shiftKey: true } };
     pages.send(1, devtoolsKey);
-    const opened = await race(
+    const panel = await race(
       waitFor(
         'the devtools to open in window 1 with its tree',
         async () => {
@@ -936,7 +936,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
           `The panel: ${JSON.stringify(devtools)}. Errors: ${errors.join(' | ') || 'none'}.`
       );
     });
-    console.log(`  the devtools opened in window 1, ${opened.height} of its ${tall} pixels`);
+    console.log(`  the devtools opened in window 1, ${panel.height} of its ${tall} pixels`);
     pages.send(1, devtoolsKey);
     await race(
       waitFor(
