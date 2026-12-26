@@ -16,7 +16,9 @@ class FakeThread {
   postMessage(message: unknown) {
     this.asked.push(message);
     const { answer } = FakeThread;
-    queueMicrotask(() => (answer === null ? this.onerror?.({ message: 'no thread' }) : this.onmessage?.({ data: answer })));
+    queueMicrotask(() =>
+      answer === null ? this.onerror?.({ message: 'no thread' }) : this.onmessage?.({ data: answer })
+    );
   }
   unref() {
     this.held = false;

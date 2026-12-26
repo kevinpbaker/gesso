@@ -175,7 +175,10 @@ describe('electrobunNative', () => {
           return system === 'win32' ? 'copy' : null;
         }
       });
-    const files = [{ name: 'a.csv', bytes: new Uint8Array([1]) }, { name: 'b.pdf', path: '/data/b.pdf' }];
+    const files = [
+      { name: 'a.csv', bytes: new Uint8Array([1]) },
+      { name: 'b.pdf', path: '/data/b.pdf' }
+    ];
     // The page does the dragging on Linux, and only needs the files.
     const linux = native('linux');
     expect((await linux.perform({ op: 'capabilities' })).capabilities?.dragFiles).toBe(true);

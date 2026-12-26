@@ -52,6 +52,15 @@ interface BadgeOptions {
   readonly run?: (command: readonly string[]) => string | null;
 }
 declare function showBadge(count: number | null, windows: readonly (number | bigint)[], options: BadgeOptions): string | null;
+interface MacDrag {
+  readonly paths: readonly string[];
+  readonly picture?: {
+    readonly png: Uint8Array;
+    readonly width: number;
+    readonly height: number;
+  };
+}
+declare function dragFiles(drag: MacDrag, nativeWindow: number | bigint | null | undefined, ffi: BunFfi, platform: string): Promise<'copy' | 'none' | null>;
 interface SaveDialogOptions {
   readonly name: string;
   readonly accept?: readonly NativeFileFilter[];
@@ -70,6 +79,25 @@ interface ShowInFolderOptions {
   readonly run?: RunDialog;
 }
 declare function showInFolder(path: string, options: ShowInFolderOptions): Promise<string | null>;
+interface StageModules {
+  readonly fs: {
+    mkdtempSync(prefix: string): string;
+    mkdirSync(path: string): unknown;
+    writeFileSync(path: string, bytes: Uint8Array): void;
+    rmSync(path: string, options: {
+      recursive: boolean;
+      force: boolean;
+    }): void;
+  };
+  readonly folder: string;
+  onExit(run: () => void): void;
+}
+interface StagedFile {
+  readonly name: string;
+  readonly bytes?: Uint8Array;
+  readonly path?: string;
+}
+declare function fileStage(modules: () => StageModules): (files: readonly StagedFile[]) => string[];
 interface ElectrobunUtils {
   openFileDialog(options: {
     startingFolder?: string;
@@ -121,6 +149,8 @@ interface ElectrobunNativeOptions {
   readonly desktopFile?: string;
   readonly saveDialog?: typeof showSaveDialog;
   readonly showInFolder?: (path: string, options: ShowInFolderOptions) => Promise<string | null>;
+  readonly stageFiles?: ReturnType<typeof fileStage>;
+  readonly dragFiles?: typeof dragFiles;
   readonly platform?: string;
   readonly frameMenu?: (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
 }

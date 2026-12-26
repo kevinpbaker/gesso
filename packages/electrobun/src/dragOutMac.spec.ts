@@ -101,7 +101,10 @@ describe('dragFilesOnMac', () => {
   it('says why there is no drag, before it has made anything', () => {
     for (const [answers, why] of [
       [{ pressedMouseButtons: 0n }, 'The button is up already.'],
-      [{ pressedMouseButtons: 1n, 'windowWithWindowNumber:': 0n }, 'The pointer is over no window of this application.'],
+      [
+        { pressedMouseButtons: 1n, 'windowWithWindowNumber:': 0n },
+        'The pointer is over no window of this application.'
+      ],
       [{ pressedMouseButtons: 1n, contentView: 0n }, 'The window under the pointer has no web view.']
     ] as const) {
       const { ffi, sent, left } = fakeAppKit(answers);

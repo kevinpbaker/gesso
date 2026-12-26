@@ -955,7 +955,9 @@ async function checkDragOut(
       async () => (page().draggable ? true : undefined),
       20_000
     ).catch(() => {
-      throw new Error(`With the pointer resting on two files the page has nothing to drag. ${page().errors.join(' | ')}`);
+      throw new Error(
+        `With the pointer resting on two files the page has nothing to drag. ${page().errors.join(' | ')}`
+      );
     });
     const said = usePointer(from, place.at, { rest: 80, hold: 1_000 });
     const wanted = process.platform === 'linux' ? Object.entries(FILES).slice(0, 1) : Object.entries(FILES);

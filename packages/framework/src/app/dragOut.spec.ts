@@ -16,7 +16,8 @@ class FakeEvent extends Event {
   constructor(type: string, init: object = {}) {
     super(type, { bubbles: true, cancelable: true });
     for (const [name, value] of Object.entries(init)) {
-      if (!['bubbles', 'cancelable', 'composed', 'isTrusted', 'stopped'].includes(name)) Object.assign(this, { [name]: value });
+      if (!['bubbles', 'cancelable', 'composed', 'isTrusted', 'stopped'].includes(name))
+        Object.assign(this, { [name]: value });
     }
   }
   override stopPropagation() {
@@ -140,7 +141,17 @@ function shell(options: { agent?: string; platform?: 'macos' | 'windows' | 'linu
     from.dispatchEvent(event);
     return { data, event };
   };
-  return { body, canvas, document, drags, posts, asked, over, start, answer: (action: string | null) => answer(action) };
+  return {
+    body,
+    canvas,
+    document,
+    drags,
+    posts,
+    asked,
+    over,
+    start,
+    answer: (action: string | null) => answer(action)
+  };
 }
 
 const offer = (more: Partial<UiDragOffer>): UiDragOffer => ({
