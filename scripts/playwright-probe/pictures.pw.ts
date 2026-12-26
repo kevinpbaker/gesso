@@ -46,6 +46,7 @@ interface Took {
   /** The worker's own time for that frame, and for one of a scroll. */
   readonly frame: number;
   readonly scroll: number;
+  readonly phases: object;
 }
 
 const middle = (all: number[]): number => all.sort((a, b) => a - b)[all.length >> 1];
@@ -66,7 +67,7 @@ async function measure(page: Page, box: { x: number; y: number }, keyed = true):
     const { frames, keys } = window as unknown as Measured;
     const answers = keys.flatMap(key => {
       const first = frames.find(frame => frame.at > key);
-      return first === undefined ? [] : [{ key: first.at - key, frame: first.ms }];
+      return first === undefined ? [] : [{ key: first.at - key, frame: first.ms, phases: first.phases }];
     });
     frames.length = 0;
     return answers;
@@ -81,17 +82,21 @@ async function measure(page: Page, box: { x: number; y: number }, keyed = true):
   return {
     key: middle(typed.map(one => one.key)),
     frame: middle(typed.map(one => one.frame)),
-    scroll: middle(scrolled)
+    scroll: middle(scrolled),
+    phases: typed[typed.length >> 1]?.phases ?? {}
   };
 }
 
 /** Temporary: how long a key and a scroll take, with a list and the short file to hold them against. */
 for (const turn of [1, 2, 3]) {
   test(`measured, turn ${turn}`, async ({ page, browserName }) => {
-    const say = (what: string, { key, frame, scroll }: Took): void =>
+    const say = (what: string, took: Partial<Took>): void => {
+      const { key = 0, frame = 0, scroll = 0 } = took;
+
       console.log(
-        `WHERE ${browserName} ${turn} ${what}: a key ${key.toFixed(1)} ms to its frame, the frame ${frame.toFixed(1)}; a scroll's frame ${scroll.toFixed(1)}`
+        `WHERE ${browserName} ${turn} ${what}: a key ${key.toFixed(1)} ms to its frame, the frame ${frame.toFixed(1)}; a scroll's frame ${scroll.toFixed(1)}; phases ${JSON.stringify(took.phases)}`
       );
+    };
     await page.goto('/?example=codeeditor&frames');
     const editor = page.getByRole('textbox', { name: 'discount.ts' });
     await expect(editor).toBeVisible();
@@ -107,8 +112,12 @@ for (const turn of [1, 2, 3]) {
     await page.mouse.click(box.x + 100, box.y + 98);
     await page.waitForTimeout(500);
     say('100,000 lines', await measure(page, box));
-    await page.goto('/?example=lazylist&frames');
-    await page.waitForTimeout(1000);
-    say('a list', await measure(page, { x: 30, y: 60 }, false));
+    await page.goto('/?example=form&frames');
+    const field = page.getByRole('textbox', { name: 'Work email' });
+    await expect(field).toBeVisible();
+    const at = (await field.boundingBox())!;
+    await page.mouse.click(at.x + 20, at.y + 20);
+    await page.waitForTimeout(500);
+    say('a plain text field', await measure(page, at));
   });
 }

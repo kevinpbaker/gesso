@@ -170,6 +170,9 @@ export interface CodeEditorProps extends ControlLayoutProps {
 const PAD = 8;
 /** The step the part drawn moves in across, in pixels, so that most scrolls draw nothing. */
 const STRIP = 256;
+
+/** How far the text goes across at a time, for a caret at the edge: a step per key would draw the whole view at each. */
+const ACROSS = 128;
 const CARET_WIDTH = 2;
 const BLINK_MS = 530;
 const MULTI_CLICK_MS = 500;
@@ -422,10 +425,8 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     }
     model.options.page = Math.max(1, Math.floor((viewport.height - 2 * PAD) / rowHeight) - 1);
 
-    const width = wrap.value
-      ? viewport.width
-      : Math.max(viewport.width, Math.ceil(gutter + document.columns * step + 2 * PAD + CARET_WIDTH));
-    set(contentWidth, width);
+    const beyond = wrap.value ? 0 : gutter + document.columns * step + 2 * PAD + CARET_WIDTH - viewport.width;
+    set(contentWidth, viewport.width + Math.max(0, Math.ceil(beyond / ACROSS)) * ACROSS);
     set(contentHeight, Math.max(viewport.height, document.rowCount * rowHeight + 2 * PAD));
     set(gutterWidth, gutter);
     set(caretHeight, rowHeight);
@@ -473,12 +474,12 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     } else if (y + rowHeight + PAD > toY + viewport.height) {
       toY = y + rowHeight + PAD - viewport.height;
     }
-    // Across, with a little of what is beyond it, so that typing at the edge does not scroll at every key.
+    // Across, with some of what is beyond it, so that typing at the edge does not scroll at every key.
     if (x - gutter - PAD < toX) {
       toX =
         x - gutter - PAD > viewport.width - gutter - 2 * PAD ? x - gutter - 4 * PAD : Math.max(0, x - gutter - 4 * PAD);
-    } else if (x + 4 * PAD > toX + viewport.width) {
-      toX = x + 4 * PAD - viewport.width;
+    } else if (x + PAD > toX + viewport.width) {
+      toX = x + Math.min(ACROSS, viewport.width / 3) - viewport.width;
     }
     scrollTo(wrap.value ? 0 : toX, toY);
   }

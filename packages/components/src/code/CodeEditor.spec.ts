@@ -146,6 +146,30 @@ describe('CodeEditor', () => {
       expect(textStrips(node).map((strip, i) => strip.paint === before[i])).toEqual([true, false, true, true]);
     });
 
+    it('draws only that strip as a line goes on past the edge, but for a step across now and then', () => {
+      const { ui, node } = mount({ value: lines(40) });
+      ui.fireEvent.focus(node);
+      ui.fireEvent.type('x'.repeat(100));
+      ui.frame();
+      let whole = 0;
+      let across = 0;
+      for (let key = 0; key < 64; key++) {
+        const before = textStrips(node).map(strip => strip.paint);
+        const { x } = ui.getVisibleBox(content(node));
+        ui.fireEvent.type('x');
+        ui.frame();
+        const after = textStrips(node).map(strip => strip.paint);
+        expect(after[0]).not.toBe(before[0]);
+        whole += after[1] === before[1] ? 0 : 1;
+        across += ui.getVisibleBox(content(node)).x === x ? 0 : 1;
+        expect(carets(ui, node)[0].x).toBeLessThan(800);
+      }
+      // 64 characters are 500 pixels: a step is 128, and the part drawn moves by 256.
+      expect(whole).toBeLessThanOrEqual(6);
+      expect(across).toBeGreaterThan(2);
+      expect(across).toBeLessThanOrEqual(5);
+    });
+
     it('keeps what is selected in its place when text goes in above it', () => {
       const { ui, node, editor } = mount({ value: lines(100) });
       ui.fireEvent.focus(node);

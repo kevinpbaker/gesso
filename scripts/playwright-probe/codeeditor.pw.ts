@@ -150,6 +150,7 @@ plain('is an editor to a screen reader, with the lines about the caret in it', a
 test('types in the middle of 100,000 lines', async ({ page }) => {
   // That it costs no more than in a short one is held by `CodeEditor.budget.spec.ts`: this machine has no steady clock.
   const box = await open(page, 'stock.ts');
+  const mod = await appKey(page);
   await page.mouse.move(box.x + 200, box.y + 200);
   await page.mouse.wheel(0, 1_000_000);
   // The wheel glides, and a press lands on the line that is there.
@@ -161,9 +162,10 @@ test('types in the middle of 100,000 lines', async ({ page }) => {
     .toBe(1);
   await page.keyboard.press('Home');
   await page.keyboard.type('here ');
-  await expect.poll(() => text(page)).toMatch(/\n {2}here \{ id: 'jn-[45]\d{4}'/);
+  await expect.poll(() => text(page)).toMatch(/^ {2}here \{ id: 'jn-[45]\d{4}'/m);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('ControlOrMeta+z');
-  await page.keyboard.press(`${await appKey(page)}+Shift+z`);
-  await expect.poll(() => text(page)).toMatch(/\n {2}here \n/);
+  await page.keyboard.press(`${mod}+z`);
+  await expect.poll(() => text(page)).toMatch(/^ {2}here \{/m);
+  await page.keyboard.press(`${mod}+Shift+z`);
+  await expect.poll(() => text(page)).toMatch(/^ {2}here $/m);
 });
