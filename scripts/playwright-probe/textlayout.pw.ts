@@ -103,7 +103,7 @@ test('hyphenates each language once it has loaded, and gives a screen reader the
   });
   await page.goto('/?example=hyphenation');
   const german = page.getByText(/^Unsere Steinzeugschalen sind spülmaschinenfest/);
-  const english = page.getByText(/^Every stoneware bowl is dishwasher-safe/);
+  const english = page.getByText(/^Dishwasher and microwave safe/);
   const heights = async () => [(await german.boundingBox())!.height, (await english.boundingBox())!.height];
 
   await expect(german).toBeAttached();

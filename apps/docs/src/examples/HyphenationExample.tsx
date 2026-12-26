@@ -6,7 +6,7 @@ import { computed, internalState, type Inputs } from 'gesso-framework';
 export const LEAFLETS = {
   en: {
     title: 'Care',
-    text: 'Every stoneware bowl is dishwasher-safe. Avoid sudden temperature differences: straight from the refrigerator to the oven, any ceramic can crack.'
+    text: 'Dishwasher and microwave safe. Avoid extraordinary temperature differences: earthenware straight from the refrigerator can nevertheless fracture.'
   },
   de: {
     title: 'Pflegehinweise',
