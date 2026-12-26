@@ -98,6 +98,9 @@ test('is arranged from the keyboard', async ({ page }) => {
   await expect.poll(async () => (await boxOf(page, 'Note')).x).toBe(x);
   await expect.poll(async () => (await boxOf(page, 'Packing')).x).toBeGreaterThan(x);
 
+  // The first menu has gone, so the next press is not one it takes.
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+
   // The keyboard went along: the same keys act on the tab that moved.
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Split' })).toBeDisabled();
