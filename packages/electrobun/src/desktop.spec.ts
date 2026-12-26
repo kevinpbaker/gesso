@@ -12,7 +12,14 @@
 import { BehaviorSubject, type Observable } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { channel, ChannelReplica, portHandle, type ChannelPort, type ServedChannel } from 'gesso-framework';
+import {
+  channel,
+  ChannelReplica,
+  nativeResult,
+  portHandle,
+  type ChannelPort,
+  type ServedChannel
+} from 'gesso-framework';
 
 import {
   createDesktopApp,
@@ -192,6 +199,97 @@ describe('createDesktopApp', () => {
     const second = windows[1].attach(DesktopWindows);
     await settle();
     expect(second.view.id.value).toBe(2);
+  });
+
+  it('lets a page that draws its title bar see to its window, and see what the window is', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    try {
+      const calls: string[] = [];
+      const heard = new Map<string, (event: unknown) => void>();
+      let maximized = false;
+      const window = {
+        minimize: () => calls.push('minimize'),
+        maximize: () => ((maximized = true), calls.push('maximize')),
+        unmaximize: () => ((maximized = false), calls.push('unmaximize')),
+        isMaximized: () => maximized,
+        isFullScreen: () => false,
+        on: (name: string, handler: (event: unknown) => void) => heard.set(name, handler)
+      };
+      const app = createDesktopApp({ channels: [], open: () => ({ send: () => {}, close: () => {}, window }) });
+      const handle = app.openWindow();
+      const states: object[] = [];
+      let done = false;
+      handle.state.subscribe({ next: state => states.push(state), complete: () => (done = true) });
+      const at = { platform: 'windows', maximized: false, fullScreen: false, focused: true };
+
+      handle.toggleMaximize();
+      heard.get('resize')!({});
+      heard.get('resize')!({});
+      // Asked once it has held still, since a window manager is slow to say.
+      expect(states).toEqual([at]);
+      vi.advanceTimersByTime(200);
+      heard.get('blur')!({});
+      heard.get('focus')!({});
+      handle.toggleMaximize();
+      heard.get('resize')!({});
+      vi.advanceTimersByTime(200);
+      handle.minimize();
+      expect(calls).toEqual(['maximize', 'unmaximize', 'minimize']);
+      expect(states).toEqual([
+        at,
+        { ...at, maximized: true },
+        { ...at, maximized: true, focused: false },
+        { ...at, maximized: true },
+        at
+      ]);
+
+      window.isMaximized = () => expect.fail('asked a window that has closed');
+      heard.get('resize')!({});
+      handle.close();
+      expect(done).toBe(true);
+      heard.get('resize')!({});
+      vi.advanceTimersByTime(200);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('puts one badge on the application, and on a window opened after it once its page has spoken', async () => {
+    const set: [number | null, readonly unknown[]][] = [];
+    const receive: ((frame: GessoFrame) => void)[] = [];
+    let next = 100;
+    const app = createDesktopApp({
+      channels: [],
+      native: {
+        perform: async () => nativeResult('ok'),
+        setBadge: (count, windows) => {
+          set.push([count, windows]);
+          return count === 9 ? nativeResult('failed', { error: 'No taskbar.' }) : nativeResult('ok');
+        },
+        listen: () => () => {}
+      },
+      open: hear => {
+        receive.push(hear);
+        return { send: () => {}, close: () => {}, nativeWindow: next++ };
+      }
+    });
+    app.openWindow();
+    expect(app.setBadge(3)).toBeNull();
+    app.openWindow();
+    const alive: GessoFrame = { kind: 'control', name: 'alive', body: 'null' };
+    receive[1]!(alive);
+    receive[1]!(alive);
+    expect(app.setBadge(9)).toBe('No taskbar.');
+    expect(set).toEqual([
+      [3, [100]],
+      [3, [101]],
+      [9, [100, 101]]
+    ]);
+    expect(createDesktopApp({ channels: [], open: () => ({ send: () => {}, close: () => {} }) }).setBadge(1)).toContain(
+      '`native`'
+    );
   });
 
   it('leaves the other window running when one closes', async () => {

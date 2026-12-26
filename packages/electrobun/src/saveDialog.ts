@@ -63,7 +63,7 @@ export async function showSaveDialog(
   options: SaveDialogOptions,
   ffi?: BunFfi,
   platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? '',
-  run: RunDialog = runDialog
+  run: RunDialog = runCommand
 ): Promise<string | null> {
   const asked = { ...options, name: fileName(options.name, platform) };
   if (platform === 'darwin' || platform === 'win32') {
@@ -125,7 +125,8 @@ interface Spawned {
   on(event: 'close', listener: (code: number | null) => void): void;
 }
 
-const runDialog: RunDialog = async command => {
+/** Runs a command to its end with whatever this runtime has, without holding this thread. */
+export const runCommand: RunDialog = async command => {
   const { Bun, process } = globalThis as {
     Bun?: {
       spawn?: (
