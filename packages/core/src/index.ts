@@ -464,6 +464,7 @@ export {
   UiProperties,
   UiVisualState,
   borderRadius,
+  borderRadiusCorners,
   boxShadow,
   colorToHex,
   colorToRgba,
