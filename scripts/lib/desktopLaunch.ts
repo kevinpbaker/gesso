@@ -135,6 +135,8 @@ interface Said extends Frame {
   following: number | string;
   /** The file the scaffold keeps what a crash is to restore in. */
   session: string;
+  /** What runs the main process, and its version. */
+  runtime: string;
 }
 
 /** What the window whose page draws its title bar says from the main process. */
@@ -378,7 +380,9 @@ function windowProbeSource(port: number): string {
         // dialog on Windows had some, and crashed one run in three.
         globalThis.Bun?.gc?.(true);
         const following = await followDisplayRate(ffi).catch(String);
-        const frame = { run, following, pid: process.pid, session: join(Utils.paths.userData, 'session.json'), ...window.getFrame() };
+        // Cottontail gives a Bun version too, for what asks for one.
+        const runtime = process.versions.cottontail ? 'Cottontail ' + process.versions.cottontail : 'Bun ' + process.versions.bun;
+        const frame = { run, following, runtime, pid: process.pid, session: join(Utils.paths.userData, 'session.json'), ...window.getFrame() };
         const answer = await fetch('http://127.0.0.1:${port}/frame', { method: 'POST', body: JSON.stringify(frame) }).then(reply => reply.json(), () => null);
         if (answer === null || JSON.stringify(answer) === put) return;
         put = JSON.stringify(answer);
@@ -1132,6 +1136,11 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       throw new Error('The scaffold said its windows may not follow their display; the line is above.');
     }
     if (webKit) findings.push("WebKit's 60-a-second limit is off");
+    const { runtime } = pages.frame!;
+    if (!runtime.startsWith('Bun ')) {
+      throw new Error(`The main process runs on ${runtime}, where the scaffold asks for Bun.`);
+    }
+    findings.push(`the main process runs on ${runtime}`);
     console.log(`  window 1 draws ${pages.window(1)!.rate} frames a second`);
 
     const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output);

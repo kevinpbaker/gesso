@@ -52,7 +52,7 @@
  *   node scripts/check-scaffold.ts --template electrobun --launch [--shots <dir>]
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
@@ -377,7 +377,8 @@ async function checkElectrobun(app: string): Promise<void> {
   if (!existsSync(launcher) || archives.length === 0) {
     throw new Error(`The distributable at ${stable} has no launcher or no archive.`);
   }
-  console.log(`  ${stable} has a launcher and ${archives[0]}`);
+  const size = Math.round(statSync(join(resources, archives[0]!)).size / 1e6);
+  console.log(`  ${stable} has a launcher and ${archives[0]}, ${size} MB`);
   if (launch) {
     await checkDesktopLaunch(app, hutch, { shotsDir });
     console.log(
@@ -463,7 +464,9 @@ async function main(): Promise<void> {
   // Found before anything is scaffolded, so a machine without a browser
   // fails in a sentence rather than after an install.
   const chrome = template === 'web' ? findChrome() : undefined;
-  const work = mkdtempSync(join(tmpdir(), 'gesso-scaffold-'));
+  // By its real name. A Windows runner's temporary folder is `RUNNER~1`, Bun says its own path without the short
+  // name, and Electrobun's updater refuses to start in an application whose two paths differ.
+  const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gesso-scaffold-')));
   const app = join(work, 'my-app');
   const profile = join(work, 'chrome-profile');
   let dev: ChildProcess | undefined;
