@@ -29,6 +29,5 @@ jobs:
       - if: runner.os == 'Windows'
         shell: bash
         run: |
-          ONLY=native1,native2 timeout 200 node scripts/dragProbe/run.ts electrobun || true
-          ONLY=native1,native2,downloadBlob,link timeout 200 node scripts/dragProbe/run.ts electrobun folder || true
-          for only in downloadBlob downloadText imgDownload; do ONLY=$only timeout 200 node scripts/dragProbe/run.ts edge folder || true; done
+          REST=150 ONLY=native1,native2 timeout 200 node scripts/dragProbe/run.ts electrobun || true
+          REST=150 ONLY=native1,native2 timeout 200 node scripts/dragProbe/run.ts electrobun folder || true

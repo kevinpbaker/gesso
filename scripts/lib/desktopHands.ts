@@ -30,9 +30,9 @@ const STEPS = 12;
 /**
  * Presses the pointer at `from`, moves it to `to` if it is given one, and
  * lets go. In steps with a rest between them, as a hand moves: a window
- * manager follows the moves it sees.
+ * manager follows the moves it sees. `rest` is that rest, in ms.
  */
-export function usePointer(from: Point, to: Point = from): string {
+export function usePointer(from: Point, to: Point = from, rest = 40): string {
   const path = Array.from({ length: to === from ? 0 : STEPS }, (_, i) => ({
     x: Math.round(from.x + ((to.x - from.x) * (i + 1)) / STEPS),
     y: Math.round(from.y + ((to.y - from.y) * (i + 1)) / STEPS)
@@ -45,7 +45,7 @@ export function usePointer(from: Point, to: Point = from): string {
         const event = $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x, y), 0);
         $.CGEventSetIntegerValueField(event, 1, 1);
         $.CGEventPost(0, event);
-        delay(0.04);
+        delay(${rest / 1000});
       };
       post(5, ${from.x}, ${from.y}); delay(0.3);
       post(1, ${from.x}, ${from.y}); delay(0.2);
@@ -71,13 +71,13 @@ export function usePointer(from: Point, to: Point = from): string {
       foreach ($at in ${path.length === 0 ? '@()' : path.map(({ x, y }) => `,@(${x}, ${y})`).join(' + ')}) {
         [void][Gesso.Pointer]::SetCursorPos($at[0], $at[1])
         [Gesso.Pointer]::mouse_event(1, 0, 0, 0, $none)
-        Start-Sleep -Milliseconds 40
+        Start-Sleep -Milliseconds ${rest}
       }
       Start-Sleep -Milliseconds 200
       [Gesso.Pointer]::mouse_event(4, 0, 0, 0, $none)
       'done'`);
   }
-  const move = ({ x, y }: Point) => ['mousemove', String(x), String(y), 'sleep', '0.04'];
+  const move = ({ x, y }: Point) => ['mousemove', String(x), String(y), 'sleep', String(rest / 1000)];
   return (
     say('xdotool', [
       ...[...move(from), 'sleep', '0.3', 'mousedown', '1', 'sleep', '0.2'],

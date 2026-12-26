@@ -19,7 +19,7 @@ createServer((q, r) => {
   let body = '';
   q.on('data', c => (body += c)).on('end', () => {
     r.setHeader('access-control-allow-origin', '*');
-    if (q.url === '/say') { const o = JSON.parse(body); said.push(o); r.end('{}'); }
+    if (q.url === '/say') { const o = JSON.parse(body); o.t = Date.now() % 1e6; said.push(o); r.end('{}'); }
     else if (q.url === '/order') { waiting?.(body); waiting = null; r.end('{}'); }
     else if (q.url === '/wait') { waiting = n => r.end(n); }
     else if (q.url!.endsWith('.png')) { r.setHeader('content-type', 'image/png'); r.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')); }
@@ -68,14 +68,22 @@ if (host === 'electrobun') {
   writeFileSync(join(app, 'page/index.html'), html);
   writeFileSync(join(app, 'electrobun.config.ts'), `export default { app: { name: 'probe', identifier: 'com.example.probe', version: '0.0.1' }, build: { mainProcess: 'bun', bun: { entrypoint: 'src/index.ts' }, copy: { 'page/index.html': 'views/mainview/index.html' }, mac: { bundleCEF: false }, linux: { bundleCEF: false }, win: { bundleCEF: false } } };`);
   for (const name of ['dragOutMac.ts', 'dragOutWindows.ts']) cpSync(join(here, '../../packages/electrobun/src', name), join(app, 'src', name));
+  const wsrc = join(app, 'src/dragOutWindows.ts');
+  let w = readFileSync(wsrc, 'utf8');
+  w = w.replace("if ((user32.GetAsyncKeyState(1) & 0x8000) === 0) return { error: 'The button is up already.' };", "diag = { async: user32.GetAsyncKeyState(1), key: user32.GetKeyState(1), joined, here, there, fg: String(user32.GetForegroundWindow()), t0: Date.now() % 1e6 };")
+    .replace("GetAsyncKeyState: {", "GetKeyState: { args: [i32], returns: i32 }, GetAsyncKeyState: {")
+    .replace('function drag(', 'let diag;\nfunction drag(')
+    .replace('self.postMessage(said)', 'self.postMessage({ ...said, diag: { ...diag, t1: Date.now() % 1e6 } })')
+    .replace('on.onmessage = ({ data }) => {', 'on.onmessage = ({ data }) => { (globalThis as any).DIAG = { ...(data as any).diag, effect: data.effect };');
+  writeFileSync(wsrc, w);
   const LOOP = `
 const say = (o: unknown) => fetch('http://127.0.0.1:${PORT}/say', { method: 'POST', body: JSON.stringify(o) });
 (async () => { for (;;) { try {
   const { n } = await fetch('http://127.0.0.1:${PORT}/wait').then(r => r.json()) as { n: number };
   const paths = files.slice(0, n); const from = performance.now();
   const came = process.platform === 'darwin' ? dragFilesOnMac({ paths }, ffi) : process.platform === 'win32' ? await dragFilesOnWindows(paths, window.ptr) : 'not here';
-  await say({ page: 'native', came, ms: Math.round(performance.now() - from) });
-} catch (e) { await say({ page: 'native', error: String(e) }).catch(() => {}); await new Promise(r => setTimeout(r, 500)); } } })();`;
+  await say({ page: 'native', came, diag: (globalThis as any).DIAG, ms: Math.round(performance.now() - from) });
+} catch (e) { await say({ page: 'native', error: String(e), diag: (globalThis as any).DIAG }).catch(() => {}); await new Promise(r => setTimeout(r, 500)); } } })();`;
   writeFileSync(join(app, 'src/index.ts'), `import { BrowserWindow } from 'electrobun/main';\nimport * as ffi from 'bun:ffi';\nimport { dragFilesOnMac } from './dragOutMac';\nimport { dragFilesOnWindows, readyToDragOnWindows } from './dragOutWindows';\nif (process.platform === 'win32') readyToDragOnWindows();\nconst files = ${JSON.stringify([join(dir, 'one é.txt'), join(dir, 'two é.txt')])};\n${LOOP}\nconst window = new BrowserWindow({ title: 'probe', url: 'views://mainview/index.html${query}', frame: { x: 60, y: 60, width: 420, height: 580 } });\n`);
   const bin = win ? 'hutch.exe' : 'hutch', root = join(homedir(), '.hutch/npm/electrobun');
   let hutch = '';
@@ -116,7 +124,8 @@ for (const [i, name] of (ready.names as string[]).entries()) {
   if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) continue;
   const mark = said.length;
   const top = 10 + i * 30;
-  const hand = usePointer({ x: Math.round(off.x + 70), y: Math.round(off.y + top + 13) }, { x: T.x + 100, y: T.y + (folder ? 240 : 100) });
+  const hand = usePointer({ x: Math.round(off.x + 70), y: Math.round(off.y + top + 13) }, { x: T.x + 100, y: T.y + (folder ? 240 : 100) }, Number(process.env.REST ?? 40));
+  said.push({ page: 'hand is done', t: Date.now() % 1e6 });
   await until('', () => said.slice(mark).some(s => s.target || folder) && said.slice(mark).some(s => s.page === 'dragend'), 4000);
   await wait(folder ? 1200 : 300);
   if (folder) console.log('FOLDER', name, JSON.stringify(readdirSync(box)));
