@@ -4389,6 +4389,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private buildLayerAhead;
   private fillBands;
   private holdsPageLift;
+  private holdsSurface;
   private bandFor;
   private lastContext;
   private lastRenderAt;

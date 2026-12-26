@@ -1,5 +1,111 @@
 # create-gesso-app
 
+## 0.14.0
+
+### Minor Changes
+
+- ff8336d: A desktop app can come back from a crash, of a window or of the whole application.
+
+  A window's page runs in a process of its own, and when that process died the window froze for good. Give the transport your `open` returns a `reload`, and `createDesktopApp` notices within about 10 seconds (`pageTimeoutMs`) and loads the page again at the route it was at. It shows what it showed, because the application layer is in the main process; a scroll offset, or text no channel has heard of, is lost. `onPageLost` says when it happens.
+
+  `rememberSession({ file, fs, events })` keeps what was going on for the next run, should this one be killed or throw: the open windows and their routes, and any value you `keep` by name. The Electrobun template does both. In an app you already have:
+
+  ```ts
+  const session = rememberSession({
+    file: join(Utils.paths.userData, 'session.json'),
+    fs,
+    events: Electrobun.events
+  });
+  const draft = new BehaviorSubject(session.kept<string>('draft') ?? '');
+  session.keep('draft', draft);
+
+  const app = createDesktopApp({
+    session,
+    open: (receive, handle) => {
+      // …the RPC and the window
+      return {
+        // …what it returns now
+        reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.html', route))
+      };
+    }
+  });
+  if (!app.restoreWindows()) app.openWindow();
+  ```
+
+  `serveRemoteChannels` now serves a page that is loaded again over the same transport as a new page. The connection of the page before it used to stay open and patch the new one's channels as well. If you drive it yourself, it has `ping`, `onAlive`, `onRoute` and `onReload` to do the same with.
+
+- 31da0c3: `NativeService.saveFile({ name, contents, accept })` asks where to save a file and writes it there. A desktop window shows the system's own save dialog, which Electrobun does not have: `NSSavePanel` on macOS, `GetSaveFileNameW` on Windows, and on Linux the desktop portal's, or `zenity` or `kdialog` without one. A browser tab uses its save picker, or a download. The answer tells a save that failed from one the person cancelled. The main process can ask for itself with `showSaveDialog` from `gesso-electrobun/desktop`.
+
+  In an app you already have, give `electrobunNative` two more things:
+
+  ```ts
+  import * as ffi from 'bun:ffi';
+
+  electrobunNative({
+    Utils,
+    // …what it has now
+    writeFile: (path, bytes) => Bun.write(path, bytes),
+    ffi
+  });
+  ```
+
+  If you wrote a `NativeHost` of your own, it has a `save` request to answer (`nativeUnsupported(why)` will do), and `NativeCapabilities` has a `saveDialog` to fill in.
+
+- 8f20457: A desktop project made with the Electrobun template runs its main process on Bun, which is Electrobun's default. It ran on Cottontail, which Electrobun calls experimental. To move a project you already have, change `electrobun.config.ts`:
+
+  ```ts
+  build: {
+    mainProcess: 'bun', // was 'cottontail'
+    bun: { entrypoint: 'src/main/index.ts' } // was `cottontail: { … }`
+  }
+  ```
+
+- ff17ebe: A desktop app can draw its own title bar, put a count on its icon, and show a file in its folder.
+
+  `WindowTitleBar`, from the new `gesso-electrobun/title-bar`, is a title bar your page draws, with room for your own controls in it. It moves the window when dragged, maximizes it when pressed twice, and has the window's buttons on Windows and Linux; a Mac keeps its own. The page registers `windowDragIsland`, and the main process makes the window with `drawnTitleBar()` and returns it as `window`:
+
+  ```tsx
+  // the render worker
+  <WindowTitleBar title="Juniper Stock">
+    <Button label="Share" size="small" variant="plain" onClick={share} />
+  </WindowTitleBar>;
+
+  // the window
+  createApp({ islands: [windowDragIsland] /* … */ });
+
+  // the main process, in `open`
+  const window = new BrowserWindow({ ...drawnTitleBar(), title: 'Juniper Stock' /* … */ });
+  return { window /* … */ };
+  ```
+
+  `app.setBadge(3)`, or `NativeService.setBadge(3)` in a screen, puts a count on the application's icon: in the Dock, over the taskbar button on Windows, on a Linux panel that shows one, and on an installed web app. Pass Electrobun's `Dock` to `electrobunNative` for macOS.
+
+  `NativeService.showInFolder(path)` shows a file in Finder, File Explorer or a Linux desktop's own file manager, and says when it could not. In the main process it is `showInFolder(path, { Utils })`.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `showInFolder` and `badge`, and two more capabilities by the same names.
+
+- 31da0c3: Desktop windows can open where the person left them. `rememberWindows({ file, fs, displays })` in `gesso-electrobun/desktop` keeps each window's position, size and whether it was maximized, by a name you give each kind of window. A window whose display has gone opens on one that is there. The Electrobun template uses it; in an app you already have, it goes around the window that `open` makes:
+
+  ```ts
+  const place = memory.place('main', { width: 980, height: 660 });
+  const window = new BrowserWindow({ frame: place.frame /* … */ });
+  place.follow(window);
+  ```
+
+- 678b0a7: The devtools panel opens inside your app while you develop it. Press `Alt+Shift+D`, or the button in the corner, and the node tree, a node's report, the streams, the workers' consoles and the frame profiler open beside the app, which gets smaller to make room. Before, the panel had to be put on the page by hand, or loaded as an extension built from the repository, and a desktop window could not have the extension at all.
+
+  - **With `gesso-vite-plugin`** there is nothing to add: a dev server puts the panel in the page of a project that has `gesso-devtools` installed. `gesso({ devtools: { button: 'top-right', shortcut: 'Mod+J' } })` changes the corner and the key, and `devtools: false` leaves it out. A browser that a test drives has no button.
+  - **In a desktop window** made from the Electrobun template, `hutch run dev` and `hutch run start` have it. An app you already have needs `gesso-devtools`, a few lines in its view and `--mode development` on two scripts; [the devtools panel](https://gesso-docs.vercel.app/tooling/the-devtools-panel#in-a-desktop-window) has them.
+  - **Anywhere else**, `mountDevtools(app)` from `gesso-devtools` is the one call.
+
+  A production build has no trace of it. The panel in the page listens to nothing from outside the page; only `connectDevtools`, which the Chrome extension needs, still does.
+
+  The frame profiler also says how often the display refreshes, beside the frames the app drew. `createApp` and `createSyncApp` apps say which `element` they are mounted in.
+
+### Patch Changes
+
+- 2fe0676: The desktop README and the Electrobun template's README say what has run on macOS and Windows. Both said nothing had. Gesso's CI opens the template in a real window on macOS (Apple silicon and Intel), Windows and Linux for every change; what is still missing is a person using it on macOS or Windows.
+
 ## 0.13.0
 
 ### Patch Changes
