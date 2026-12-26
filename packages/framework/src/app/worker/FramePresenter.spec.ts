@@ -10,11 +10,12 @@ interface FakeBitmap {
   close(): void;
 }
 
-function setup() {
+function setup(onCpu?: boolean) {
   const canvas = { width: 40, height: 30, frame: 1 };
   const sent: { message: RuntimeToShellMessage; transfer: Transferable[] }[] = [];
   const drawn: unknown[] = [];
   const copies: FrameCopy[] = [];
+  const settings: unknown[] = [];
   const presenter = new FramePresenter(
     canvas,
     (message, transfer) => sent.push({ message, transfer }),
@@ -22,11 +23,13 @@ function setup() {
       const copy: FrameCopy = {
         width,
         height,
-        getContext: () =>
-          ({
+        getContext: (_, asked) => {
+          settings.push(asked);
+          return {
             globalCompositeOperation: 'source-over',
             drawImage: (source: unknown) => drawn.push(source)
-          }) as unknown as OffscreenCanvasRenderingContext2D,
+          } as unknown as OffscreenCanvasRenderingContext2D;
+        },
         transferToImageBitmap: () => {
           const bitmap: FakeBitmap = {
             frame: canvas.frame,
@@ -40,7 +43,9 @@ function setup() {
       };
       copies.push(copy);
       return copy;
-    }
+    },
+    false,
+    onCpu
   );
   const change = (name: string): { update: SurfaceShellUpdate; transfer: Transferable[] } => ({
     update: { surfaces: [], layers: [], drops: [], name } as unknown as SurfaceShellUpdate,
@@ -52,7 +57,7 @@ function setup() {
       : message.type === 'surfaces'
         ? [(message.update as unknown as { name: string }).name]
         : [];
-  return { canvas, sent, drawn, copies, presenter, change, names };
+  return { canvas, sent, drawn, copies, settings, presenter, change, names };
 }
 
 describe('FramePresenter', () => {
@@ -140,5 +145,16 @@ describe('FramePresenter', () => {
     presenter.frame(null);
     expect(copies).toHaveLength(1);
     expect(copies[0]!.width).toBe(80);
+  });
+
+  it('keeps its copy on the processor when the canvas is there', () => {
+    for (const [onCpu, asked] of [
+      [undefined, { alpha: true }],
+      [true, { alpha: true, willReadFrequently: true }]
+    ] as const) {
+      const { presenter, settings } = setup(onCpu);
+      presenter.frame(null);
+      expect(settings).toEqual([asked]);
+    }
   });
 });

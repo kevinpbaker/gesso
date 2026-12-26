@@ -12,19 +12,19 @@ type MakeCanvas = (width: number, height: number) => OffscreenCanvas;
  * every canvas it copies from, on the processor (`willReadFrequently`).
  *
  * Each frame leaves the worker as a bitmap taken from a copy of its
- * canvas (`FramePresenter`). Chromium and Firefox take one in a
- * millisecond or two, wherever the canvas is. WebKit puts a canvas on the
- * GPU, and taking a bitmap from one there waits for everything drawn on
- * it: with no graphics card behind it, 56 ms for a window of 880 by 840,
- * which was most of what a key took to be on screen. The same canvases on
- * the processor take 2.
+ * canvas (`FramePresenter`). WebKit puts a canvas on the GPU, and taking
+ * a bitmap from one there waits for everything drawn on it. With no
+ * graphics card behind it, as on a server, in a virtual machine or on a
+ * Linux desktop whose driver is missing, that was 45 ms for a window of
+ * 880 by 840, and most of what a key took to be on screen. The same
+ * canvases on the processor take 1.
  *
- * With a graphics card the GPU can be the quicker place, for a frame
- * that draws much of a large window most of all. So nothing is assumed:
- * a small canvas is handed over as a frame is, and only where that is
- * slow is it tried on the processor, and only a clear difference counts.
- * WebKit alone is asked, since the others have nothing to gain and the
- * asking takes a moment before the first frame.
+ * On a Mac the GPU hands a frame over in under a millisecond and draws a
+ * large one sooner. So nothing is assumed: a small canvas is handed over
+ * as a frame is, and only where that is slow is it tried on the
+ * processor, and only a clear difference counts. WebKit alone is asked.
+ * The others take a bitmap as quickly from either, and the asking takes a
+ * moment before the first frame.
  */
 export function drawsOnCpu(
   agent: string = globalThis.navigator?.userAgent ?? '',

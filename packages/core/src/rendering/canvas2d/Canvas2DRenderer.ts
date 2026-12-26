@@ -5953,7 +5953,10 @@ export class Canvas2DRenderer implements UiRenderer {
   private clipsHardOn(raw: PixelContext): boolean {
     if (raw.canvas === (this.surface.host as unknown) || this.onGpu.has(raw.canvas as object)) {
       if (this.hardFrameClips === undefined) {
-        const probe = canvasLike(this.surface.host)?.getContext('2d') as unknown as Canvas2DContext | null | undefined;
+        const probe = canvasLike(this.surface.host)?.getContext(
+          '2d',
+          this.options.surface.onCpu === true ? OFFSCREEN_RASTER : undefined
+        ) as unknown as Canvas2DContext | null | undefined;
         this.hardFrameClips = clipsHard(probe === undefined || probe === null ? null : pixelContext(probe));
       }
       return this.hardFrameClips;

@@ -1060,7 +1060,6 @@ export class RenderWorkerApp {
     this.runtime?.dispose();
     this.presenter?.dispose();
     const onCpu = present && (renderer === undefined || renderer === 'canvas2d') && drawsOnCpu();
-    console.log(`PROBE on the processor: ${onCpu}`);
     this.presenter = present
       ? new FramePresenter(
           canvas,
