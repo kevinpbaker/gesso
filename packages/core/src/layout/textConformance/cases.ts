@@ -220,12 +220,19 @@ export const textCases: readonly TextCase[] = [
   },
   { name: 'hyphens/beside-a-hyphen-in-the-text', text: 'well-be\u00adhaved well-be\u00adhaved', maxWidth: 65 },
   { name: 'hyphens/centred', text: 'use dis\u00adcre\u00adtion at once', maxWidth: 80, align: 'center' },
-  { name: 'hyphens/letter-spaced', text: 'use dis\u00adcre\u00adtion at once', maxWidth: 110, letterSpacing: 2 },
+  {
+    name: 'hyphens/letter-spaced',
+    text: 'use dis\u00adcre\u00adtion at once',
+    maxWidth: 110,
+    letterSpacing: 2,
+    divergence:
+      'Adds no letter spacing after the hyphen it draws; Gesso draws the hyphen with the line, spaced as its letters are. The glyphs are in the same places, and the line is measured one spacing wider.'
+  },
   {
     name: 'hyphens/in-the-font-of-the-run-it-ends',
     text: 'use dis\u00adcre\u00adtion at once',
     maxWidth: 110,
-    spans: [{ start: 4, end: 11, fontSize: 24 }]
+    spans: [{ start: 4, end: 11, fontSize: 13 }]
   },
   {
     name: 'hyphens/clamped-in-an-ellipsis',
