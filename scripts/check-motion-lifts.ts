@@ -365,10 +365,13 @@ async function checkStage(driver: Driver, stage: Stage, keep: string | undefined
     }
     await at(busy + 150);
     const early = await driver.shot();
-    await at(busy + 150 + WATCHED_MS);
+    // From when that one came back. A runner's first shots can take most of `WATCHED_MS` by themselves, and the
+    // second, timed from the click, then came straight after the first and showed next to no motion between them.
+    const watchedAt = Math.max(busy + 150, performance.now() - started) + WATCHED_MS;
+    await at(watchedAt);
     const later = await driver.shot();
     // Past the push's end, the worker still busy: the page's last frame of it.
-    await at(Math.max(PUSH_MS, busy + 150 + WATCHED_MS) + 250);
+    await at(Math.max(PUSH_MS, watchedAt) + 250);
     const { pixels: played, at: playedAt } = await settled(driver, box, started, busy + STALL_MS - 100);
     if (playedAt === null) {
       failures.push(
