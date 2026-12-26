@@ -1,6 +1,7 @@
 import type { IslandContext, IslandFactory, IslandInstance, IslandRegistration } from './islandToken';
 import { clipPathFor } from './clipPath';
 import { intersect, subtractRects } from './islandGeometry';
+import { isMirrorScroll } from '../app/mirrorScroll';
 import type { IslandMount, IslandPlacement, IslandShellMessage, IslandStandIn, IslandUpdate } from './IslandProtocol';
 
 /**
@@ -627,7 +628,10 @@ export class IslandHost implements IslandMirrorTarget {
     const view = this.doc.defaultView;
     let left = 0;
     let top = 0;
-    const sync = (): void => {
+    const sync = (event?: Event): void => {
+      if (event !== undefined && isMirrorScroll(event)) {
+        return;
+      }
       const canvasBox = this.canvas.getBoundingClientRect();
       const layerBox = layer.getBoundingClientRect();
       const nextLeft = left + canvasBox.left - layerBox.left;
@@ -642,7 +646,7 @@ export class IslandHost implements IslandMirrorTarget {
     sync();
     view?.addEventListener('resize', sync);
     view?.addEventListener('scroll', sync, true);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => sync());
     observer?.observe(this.canvas);
     return () => {
       layer.removeEventListener('focusin', onFocusIn);

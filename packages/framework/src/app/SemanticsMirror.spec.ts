@@ -39,6 +39,39 @@ class FakeElement {
   readonly children: FakeElement[] = [];
   parent: FakeElement | null = null;
   tabIndex = 0;
+  /** Scrolled as a browser does it: held to what there is, and a `scroll` event that does not bubble. */
+  private readonly offset = { x: 0, y: 0 };
+
+  get scrollLeft(): number {
+    return this.offset.x;
+  }
+
+  set scrollLeft(value: number) {
+    this.scrollTo(value, this.offset.y);
+  }
+
+  get scrollTop(): number {
+    return this.offset.y;
+  }
+
+  set scrollTop(value: number) {
+    this.scrollTo(this.offset.x, value);
+  }
+
+  scrollTo(x: number, y: number): void {
+    const range = (side: 'width' | 'height'): number =>
+      this.style.overflow === 'auto'
+        ? Math.max(0, parseFloat(this.children.at(-1)!.style[side]!) - parseFloat(this.style[side]!))
+        : 0;
+    this.offset.x = Math.min(Math.max(0, x), range('width'));
+    this.offset.y = Math.min(Math.max(0, y), range('height'));
+    this.dispatch('scroll');
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
   rect = { left: 24, top: 16, width: 800, height: 600 };
 
   /**
@@ -99,6 +132,10 @@ class FakeElement {
 
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
+  }
+
+  getAttributeNames(): string[] {
+    return [...this.attributes.keys()];
   }
 
   removeAttribute(name: string): void {
@@ -214,6 +251,8 @@ class FakeEvent {
   preventDefault(): void {
     this.defaultPrevented = true;
   }
+
+  stopPropagation(): void {}
 }
 
 /** A text node, which the mirror makes only to put in front of an element's children. */
@@ -224,16 +263,22 @@ class FakeText {
 
 class FakeDocument {
   readonly body: FakeElement;
+  readonly head: FakeElement;
   activeElement: FakeElement | null;
   readonly defaultView = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
 
   constructor() {
     this.body = new FakeElement(this, 'body');
+    this.head = new FakeElement(this, 'head');
     this.activeElement = this.body;
   }
 
   createElement(tag: string): FakeElement {
     return new FakeElement(this, tag);
+  }
+
+  getElementById(id: string): FakeElement | null {
+    return this.head.children.find(element => element.id === id) ?? null;
   }
 
   createTextNode(value: string): FakeText {
@@ -263,6 +308,9 @@ function update(overrides: Partial<UiSemanticsUpdate> = {}): UiSemanticsUpdate {
   return { patches: [], boxes: [], ...overrides };
 }
 
+/** What a reader's scrolls and steps need, which the mirror loads when it first has to: once here, it answers at once. */
+const reader = await import('./MirrorScroller');
+
 function setup(
   editing: (EditingMirrorTarget & { described: UiSemanticsRecord | null }) | null = null,
   selectedText?: () => string
@@ -284,6 +332,7 @@ function setup(
     sink,
     editing as EditingMirrorTarget | null
   );
+  (mirror as unknown as { reader: typeof reader }).reader = reader;
   const container = mirror.element as unknown as FakeElement;
   const elementFor = (id: string): FakeElement => mirror.elementFor(id) as unknown as FakeElement;
   const apply = (next: Partial<UiSemanticsUpdate>): void => mirror.apply(update(next));
@@ -596,7 +645,7 @@ describe('SemanticsMirror', () => {
 
   it('forwards keys that reached a mirrored element', () => {
     const { elementFor, keys, apply } = setup();
-    apply({ patches: [{ op: 'add', node: record('n1', { role: 'button', label: 'Save' }) }] });
+    apply({ patches: [{ op: 'add', node: record('n1', { role: 'button', label: 'Save' }) }], focused: 'n1' });
 
     elementFor('n1').dispatch('keydown', { key: 'Enter' });
     elementFor('n1').dispatch('keyup', { key: 'Enter' });
@@ -610,6 +659,206 @@ describe('SemanticsMirror', () => {
    * menu is for an element nobody can see, so it is held back, and the
    * request goes to the node.
    */
+  it('passes a key a browser aimed at an element on as an action there, and not as a key', () => {
+    const { apply, actions, keys, elementFor } = setup();
+    apply({
+      patches: [
+        { op: 'add', node: record('name', { role: 'textbox', label: 'Name' }) },
+        { op: 'add', node: record('volume', { index: 1, role: 'slider', label: 'Volume', valueNow: 3 }) },
+        { op: 'add', node: record('dialog', { index: 2, role: 'dialog', label: 'Settings' }) }
+      ],
+      focused: 'name'
+    });
+    // What Chrome and Safari make of an increment and a decrement asked of a slider, focused or not.
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']) {
+      expect(elementFor('volume').dispatch('keydown', { key }).defaultPrevented).toBe(true);
+      elementFor('volume').dispatch('keyup', { key });
+    }
+    // And Safari of VoiceOver's scrub to dismiss.
+    elementFor('dialog').dispatch('keydown', { key: 'Escape' });
+    expect(actions).toEqual([
+      { id: 'volume', action: 'increment' },
+      { id: 'volume', action: 'decrement' },
+      { id: 'volume', action: 'increment' },
+      { id: 'volume', action: 'decrement' },
+      { id: 'dialog', action: 'key', value: 'Escape' }
+    ]);
+    expect(keys).toEqual([]);
+
+    // A key pressed is on its way to what has focus, slider or not.
+    actions.length = 0;
+    elementFor('name').dispatch('keydown', { key: 'ArrowRight' });
+    expect(keys).toEqual(['down:ArrowRight']);
+    expect(actions).toEqual([]);
+  });
+
+  it.each([
+    ['Safari on a system in Arabic', { navigator: { vendor: 'Apple Computer, Inc.', language: 'ar-EG' } }],
+    [
+      'Chrome on a page that reads right to left',
+      { navigator: { vendor: 'Google Inc.', language: 'en' }, getComputedStyle: () => ({ direction: 'rtl' }) }
+    ]
+  ])('reads the arrows across the other way for %s', (_name, view) => {
+    const { doc, apply, actions, elementFor } = setup();
+    Object.assign(doc.defaultView, view);
+    apply({ patches: [{ op: 'add', node: record('volume', { role: 'slider', label: 'Volume', valueNow: 3 }) }] });
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp']) {
+      elementFor('volume').dispatch('keydown', { key });
+    }
+    expect(actions).toEqual([
+      { id: 'volume', action: 'increment' },
+      { id: 'volume', action: 'decrement' },
+      { id: 'volume', action: 'increment' }
+    ]);
+  });
+
+  describe('scroll containers', () => {
+    const list = (rows: number, scrollY = 0): Partial<UiSemanticsUpdate> => ({
+      patches: [
+        { op: 'add', node: record('list', { role: 'list' }) },
+        ...Array.from({ length: rows }, (_, index) => ({
+          op: 'add' as const,
+          node: record(`row${index}`, { parent: 'list', index, role: 'listitem', label: `Row ${index}` })
+        }))
+      ],
+      boxes: [
+        { id: 'list', box: { x: 10, y: 20, width: 100, height: 60 } },
+        ...Array.from({ length: rows }, (_, index) => ({
+          id: `row${index}`,
+          box: { x: 10, y: 20 + index * 30 - scrollY, width: 100, height: 30 },
+          ...(scrollY === 0 ? {} : { scrolled: { x: 0, y: scrollY } })
+        }))
+      ],
+      scrolls: [{ id: 'list', x: 0, y: scrollY, width: 100, height: rows * 30 }]
+    });
+
+    it('scrolls the element of one, and leaves what is in it where it is', () => {
+      const { apply, elementFor, actions } = setup();
+      apply(list(10));
+      expect(elementFor('list').style.overflow).toBe('auto');
+      expect(elementFor('row9').style.top).toBe('270px');
+      const before = elementFor('row9').styleWrites.length;
+      apply({ scrolls: [{ id: 'list', x: 0, y: 90, width: 100, height: 300 }] });
+      expect(elementFor('list').scrollTop).toBe(90);
+      expect(elementFor('row9').styleWrites).toHaveLength(before);
+      // Its own doing, so nothing to tell the app.
+      expect(actions).toEqual([]);
+    });
+
+    it('has them all where they are once what scrolls an element has loaded', async () => {
+      const { mirror, apply, elementFor, actions } = setup();
+      (mirror as unknown as { reader: null }).reader = null;
+      apply(list(10));
+      apply({ patches: [{ op: 'add', node: record('volume', { index: 1, role: 'slider', valueNow: 3 }) }] });
+      apply({ scrolls: [{ id: 'list', x: 0, y: 90, width: 100, height: 300 }] });
+      elementFor('volume').dispatch('keydown', { key: 'ArrowUp' });
+      expect(elementFor('list').scrollTop).toBe(0);
+      await vi.waitFor(() => expect(elementFor('list').scrollTop).toBe(90));
+      expect(actions).toEqual([{ id: 'volume', action: 'increment' }]);
+    });
+
+    it('keeps the rows in order in front of what marks where the content ends', () => {
+      const { apply, elementFor } = setup();
+      apply(list(3));
+      const node = (id: string, index: number) => ({
+        op: 'add' as const,
+        node: record(id, { parent: 'list', index, role: 'listitem', label: id })
+      });
+      // The last one's place is taken before the ones ahead of it have come.
+      apply({ patches: [node('late', 5), node('first', 0), node('fourth', 4)] });
+      expect(elementFor('list').children.map(child => child.attributes.get('aria-label') ?? 'end')).toEqual([
+        'first',
+        'Row 0',
+        'Row 1',
+        'Row 2',
+        'fourth',
+        'late',
+        'end'
+      ]);
+    });
+
+    it('places a row first told of while the list is scrolled where it is in the list', () => {
+      const { apply, elementFor } = setup();
+      apply(list(10, 120));
+      expect(elementFor('row9').style.top).toBe('270px');
+      expect(elementFor('list').scrollTop).toBe(120);
+    });
+
+    it('tells the app where an assistive technology scrolled one', () => {
+      vi.useFakeTimers();
+      try {
+        const { apply, elementFor, actions } = setup();
+        apply(list(10));
+        elementFor('list').scrollTop = 200;
+        expect(actions).toEqual([{ id: 'list', action: 'scroll', x: 0, y: 200 }]);
+
+        // An answer to the first step of a longer scroll does not stop it there.
+        apply({ scrolls: [{ id: 'list', x: 0, y: 100, width: 100, height: 300 }] });
+        expect(elementFor('list').scrollTop).toBe(200);
+        vi.advanceTimersByTime(1000);
+        expect(elementFor('list').scrollTop).toBe(100);
+        expect(actions).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not take a reader back to where an app still drawing had it', () => {
+      vi.useFakeTimers();
+      try {
+        const { apply, elementFor } = setup();
+        const answer = (y: number) => apply({ scrolls: [{ id: 'list', x: 0, y, width: 100, height: 300 }] });
+        apply(list(10));
+        elementFor('list').scrollTop = 90;
+        elementFor('list').scrollTop = 200;
+        // The frame for the first of the two, and a long one for the second.
+        answer(90);
+        vi.advanceTimersByTime(400);
+        expect(elementFor('list').scrollTop).toBe(200);
+        answer(200);
+        // Answered, so the app's own next place is taken at once.
+        answer(120);
+        expect(elementFor('list').scrollTop).toBe(120);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('clips one again once its content fits', () => {
+      const { apply, elementFor } = setup();
+      apply(list(10, 120));
+      apply({ scrolls: [{ id: 'list', x: 0, y: 0, width: 100, height: 60 }] });
+      expect(elementFor('list').style.overflow).toBe('clip');
+      expect(elementFor('list').scrollTop).toBe(0);
+    });
+
+    it('holds a stretch of a list longer than a browser can place, and moves on through it', () => {
+      const { apply, elementFor, actions } = setup();
+      const at = (y: number): Partial<UiSemanticsUpdate> => ({
+        boxes: [{ id: 'row', box: { x: 0, y: 40, width: 100, height: 30 }, scrolled: { x: 0, y } }],
+        scrolls: [{ id: 'list', x: 0, y, width: 100, height: 300_000_000 }]
+      });
+      apply({
+        patches: [
+          { op: 'add', node: record('list', { role: 'list' }) },
+          { op: 'add', node: record('row', { parent: 'list', role: 'listitem', label: 'Row' }) }
+        ],
+        ...at(0),
+        boxes: [{ id: 'list', box: { x: 0, y: 0, width: 100, height: 60 } }, ...at(0).boxes!]
+      });
+      for (const y of [1000, 7_999_999, 8_000_000, 150_000_000, 299_999_940]) {
+        apply(at(y));
+        const { scrollTop, children } = elementFor('list');
+        // On screen 40 down, wherever the stretch starts, and in reach of every browser.
+        expect(parseFloat(elementFor('row').style.top!) - scrollTop).toBe(40);
+        expect(scrollTop).toBeLessThan(12_000_000);
+        expect(children.at(-1)!.style.height).toBe('12000000px');
+      }
+      elementFor('list').scrollTop -= 500;
+      expect(actions).toEqual([{ id: 'list', action: 'scroll', x: 0, y: 299_999_440 }]);
+    });
+  });
+
   it('turns a screen reader asking for a menu into a showMenu action, and holds back the browser menu', () => {
     const { elementFor, actions, apply } = setup();
     apply({ patches: [{ op: 'add', node: record('n1', { role: 'button', label: 'Save' }) }] });
@@ -683,7 +932,7 @@ describe('SemanticsMirror', () => {
    */
   it('asks nothing for the contextmenu a Menu key or Shift+F10 brings with it', () => {
     const { elementFor, actions, keys, apply } = setup();
-    apply({ patches: [{ op: 'add', node: record('n1', { role: 'button', label: 'Save' }) }] });
+    apply({ patches: [{ op: 'add', node: record('n1', { role: 'button', label: 'Save' }) }], focused: 'n1' });
 
     elementFor('n1').dispatch('keydown', { key: 'F10', shiftKey: true, timeStamp: 1000 });
     expect(elementFor('n1').dispatch('contextmenu', { timeStamp: 1010 }).defaultPrevented).toBe(true);

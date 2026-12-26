@@ -656,8 +656,10 @@ describe('GessoRuntime semantics', () => {
       frame();
       runtime.applySemanticsAction({ id: last.id, action: 'reveal' });
 
+      // Told once where it is in the list, and then how far the list is scrolled.
       const told = updates.flatMap(update => update.boxes).filter(({ id }) => id === last.id);
-      expect(told.at(-1)!.box).toEqual({ x: 0, y: 60, width: 200, height: 40 });
+      expect(told).toEqual([{ id: last.id, box: { x: 0, y: 360, width: 200, height: 40 } }]);
+      expect(updates.flatMap(update => update.scrolls ?? []).at(-1)).toMatchObject({ y: 300, height: 400 });
       const [asked, hit] = updates.at(-1)!.reached!;
       expect(asked).toBe(last.id);
       // The label drawn in the button, whose id is under the button's.

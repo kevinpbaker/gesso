@@ -71,6 +71,9 @@ over the vocabulary's `slow` duration.
   What scrolls it from the keyboard is focus: `Tab` to a row's control
   that is out of view and the area scrolls to show it. See
   [Overflow and scrolling](/layout/overflow-and-scrolling#keys).
+- A screen reader scrolls the area with its own commands and by reading
+  on, with focus left where it is
+  ([how](/access/the-mirror#elements-that-scroll)).
 - The back-to-top button is a `button` named by `backToTopLabel`. It is
   a tab stop and in the semantics tree even before it fades in, so a
   keyboard reader meets it at the end of the area's content.

@@ -174,6 +174,18 @@ class FailingAtOnceRoot extends Component {
   }
 }
 
+const pressedRows: number[] = [];
+
+@Define('list-root')
+class ListRoot extends Component {
+  override render() {
+    return ScrollView(
+      { width: 200, height: 100, label: 'Rows' },
+      ...Array.from({ length: 30 }, (_, row) => Box({ height: 50, onClick: () => pressedRows.push(row) }))
+    );
+  }
+}
+
 function initMessage(canvas: CanvasHost, width = 800, height = 600): ShellToRuntimeMessage {
   return { type: 'init', canvas: canvas as unknown as OffscreenCanvas, width, height, dpr: 2 };
 }
@@ -233,6 +245,22 @@ describe('RenderWorkerApp', () => {
     send({ type: 'pointerUp', x: 40, y: 40, buttons: 0, modifiers: noKeyModifiers });
 
     expect(clicks).toEqual(['clicked']);
+  });
+
+  it('presses what an assistive technology scrolled to, before a frame has drawn it', async () => {
+    const { host, sent, send } = createFakeWorkerGlobal();
+    new RenderWorkerApp(createComponent(ListRoot), host);
+    send(initMessage(createMockCanvas()));
+    const listId = (): string | undefined =>
+      sent
+        .flatMap(message => (message.type === 'semantics' ? message.update.patches : []))
+        .flatMap(patch => (patch.op === 'add' && patch.node.label === 'Rows' ? [patch.node.id] : []))[0];
+    await vi.waitFor(() => expect(listId()).toBeDefined());
+
+    send({ type: 'semanticsAction', action: { id: listId()!, action: 'scroll', x: 0, y: 500 } });
+    send({ type: 'pointerDown', x: 40, y: 20, buttons: 1, modifiers: noKeyModifiers });
+    send({ type: 'pointerUp', x: 40, y: 20, buttons: 0, modifiers: noKeyModifiers });
+    expect(pressedRows).toEqual([10]);
   });
 
   it('repaints when the shell forwards a resize', async () => {

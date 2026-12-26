@@ -922,7 +922,8 @@ export const UiProperties = {
     name: 'overflow',
     defaultValue: undefined,
     inherited: false,
-    affects: L | P
+    // Semantics as well: what scrolls has a record of its own.
+    affects: L | P | S
   }),
 
   /**
@@ -2295,7 +2296,8 @@ export const UiProperties = {
     defaultValue: undefined,
     inherited: false,
     // Layout as well: it can make an `overflow: 'hidden'` box scrolled.
-    affects: L | T
+    // And semantics: a follower is not a scroller of its own.
+    affects: L | T | S
   }),
 
   /** Which axes `scrollWith` follows: 'both' (default), 'x' or 'y'. */

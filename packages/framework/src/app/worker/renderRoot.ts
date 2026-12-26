@@ -823,6 +823,7 @@ export class RenderWorkerApp {
     }
     switch (message.type) {
       case 'pointerDown':
+        runtime.drawReaderScroll();
         runtime.input.pointer.pointerDown(
           message.x,
           message.y,

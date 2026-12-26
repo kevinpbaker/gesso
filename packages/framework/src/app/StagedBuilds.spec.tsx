@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { STAGED_BUILD_MS, stagedBuildsPending, type UiChild, type UiNode } from 'gesso-core';
+import { LazyColumn, STAGED_BUILD_MS, stagedBuildsPending, type UiChild, type UiNode } from 'gesso-core';
 import { BehaviorSubject, map } from 'rxjs';
 
 import { EmbeddedScreen } from '../EmbeddedScreen';
@@ -154,6 +154,52 @@ describe('staged builds', () => {
     }
     expect(built).toHaveLength(10);
   });
+
+  it.each([
+    ['a frame is drawn while they wait', true],
+    ['no frame is drawn until they are', false]
+  ])(
+    'starts a lazy list at its first row, though it is laid out before its rows are built, and %s',
+    async (_, between) => {
+      const open = new BehaviorSubject(false);
+      const mounted = mountRuntime(
+        <column height={400}>
+          {open.pipe(
+            map(shown =>
+              shown
+                ? [
+                    // The task's time is spent before the list is built, so not one of its rows is.
+                    ...cells(0, 3),
+                    LazyColumn({ key: 'list', height: 100, count: 1000, estimatedExtent: 20, overscan: 2 }, index => (
+                      <Cell n={index} />
+                    ))
+                  ]
+                : []
+            )
+          )}
+        </column>
+      );
+      mounted.frame();
+      await Promise.resolve();
+      open.next(true);
+      expect(stagedBuildsPending()).toBeGreaterThan(0);
+      // Drawn while the rows wait, empty: none of them has a height to be told.
+      mounted.frame();
+      while (stagedBuildsPending() > 0) {
+        await vi.runOnlyPendingTimersAsync();
+        if (between) mounted.frame();
+      }
+      mounted.frame();
+      mounted.frame();
+      const rows: (string | undefined)[] = [];
+      const walk = (node: UiNode): void => {
+        if (node.properties.get('staged') === true) rows.push(node.id.split('lazy%3A').at(-1));
+        for (let at = node.firstChild; at !== null; at = at.nextSibling) walk(at);
+      };
+      walk(mounted.runtime.debugRoot());
+      expect(rows).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
+    }
+  );
 
   it('goes on past a component that throws in a later slice, and says it failed to build', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

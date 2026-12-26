@@ -4873,6 +4873,7 @@ declare class SemanticsMirror implements IslandMirrorLink {
   private readonly container;
   private islands;
   private readonly doc;
+  private reader;
   private readonly entries;
   private readonly ids;
   private readonly detach;
@@ -4889,6 +4890,7 @@ declare class SemanticsMirror implements IslandMirrorLink {
   refreshIsland(id: string): void;
   elementFor(id: string): HTMLElement | undefined;
   apply(update: UiSemanticsUpdate): void;
+  private withReader;
   owns(node: Node): boolean;
   dispose(): void;
   private upsert;
@@ -5987,6 +5989,7 @@ declare class GessoRuntime {
   private lastEarlyFrame;
   private lastDiscreteInput;
   private heldWheel;
+  private readerScrolled;
   private frameTime;
   private frameBegan;
   private frameListener;
@@ -6032,11 +6035,14 @@ declare class GessoRuntime {
   private semantics;
   private semanticsChildren;
   private semanticsOrdered;
+  private scrollSink;
   private semanticsListener;
-  private semanticsBoxes;
+  private readonly semanticsPlaces;
   private semanticsMovedAt;
   private semanticsSweptAt;
   private semanticsPatchedAt;
+  private semanticsFarAt;
+  private semanticsFarAskedAt;
   private semanticsSweepTimer;
   private readonly semanticsMemory;
   private lastFocusedId;
@@ -6102,6 +6108,7 @@ declare class GessoRuntime {
   answerInput(): void;
   wheel(...step: Parameters<UiWheelController['wheel']>): void;
   releaseWheel(): void;
+  drawReaderScroll(): void;
   private drawEarly;
   setInspectorEnabled(enabled: boolean): void;
   onInspect(listener: ((report: UiNodeReport | null) => void) | null): void;
@@ -6238,6 +6245,9 @@ declare class GessoRuntime {
   applyDragOut(message: UiDragOutMessage): void;
   applySemanticsAction(action: UiSemanticsAction): void;
   private actOn;
+  private scrollForReader;
+  private stepValue;
+  private keyAt;
   private applyTextRunAction;
   private updateSemantics;
   private rebuildSemantics;
@@ -6247,8 +6257,8 @@ declare class GessoRuntime {
   private patchedSemanticsBoxes;
   private scheduleSemanticsSweep;
   private sweepSemanticsBoxes;
-  private focusedSemanticsBox;
-  private collectSemanticsBoxes;
+  private owesFarSweep;
+  private readonly farJob;
   private onScreen;
   private revealBox;
   private handleHoverChange;

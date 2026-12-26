@@ -12,9 +12,9 @@
  * press on an element of the mirror is done in three parts:
  *
  *   1. **The app brings the control into view**, and says where it is.
- *      The scrolling is the app's, so the browser cannot do this, and the
- *      mirror's box alone is not to be trusted: a control that scrolled
- *      away keeps the last one it had on screen.
+ *      The scrolling is the app's, and the mirror's box alone is not to
+ *      be trusted: a control outside every scroll container that moved
+ *      out of sight keeps the last one it had on screen.
  *   2. **Playwright checks it, on the mirror.** That one element can be
  *      hit for as long as this takes, and the action runs as a trial. So
  *      the waiting for it to be visible, enabled and still is
@@ -120,7 +120,9 @@ export async function withGesso<P extends PlaywrightPage>(page: P): Promise<P> {
  * edge of what holds it would be cut out of Playwright's reach, though the
  * app draws it and takes its presses. So in a test nothing in the mirror
  * clips. It is there to stop a browser scrolling an element, and one that
- * overflows visibly cannot be scrolled either.
+ * overflows visibly cannot be scrolled either. The elements of the app's
+ * scroll containers are left as they are: they do scroll, and are where
+ * they are because of it.
  *
  * And the field being edited is on the page twice: as its mirrored element,
  * and as the hidden field the shell gives it for the keyboard, which has
@@ -139,7 +141,7 @@ function preparePage(): void {
     doc[prepared] = true;
 
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync('[data-gesso-semantics] * { overflow: visible !important }');
+    sheet.replaceSync('[data-gesso-semantics] :not([data-gesso-scroll]) { overflow: visible !important }');
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
 
     const settle = (field: Element): void => {

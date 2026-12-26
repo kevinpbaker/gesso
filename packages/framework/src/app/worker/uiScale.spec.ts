@@ -97,6 +97,26 @@ describe('UiScaleBoundary', () => {
     });
   });
 
+  it('takes where a scrolled element is to the page and what a reader scrolled it to back', () => {
+    const boundary = at(2);
+    const update = {
+      patches: [],
+      boxes: [{ id: 'row', box: { x: 0, y: -10, width: 50, height: 20 }, scrolled: { x: 0, y: 40 } }],
+      scrolls: [{ id: 'list', x: 0, y: 40, width: 50, height: 500 }]
+    };
+    expect(boundary.outbound({ type: 'semantics', update })).toEqual({
+      type: 'semantics',
+      update: {
+        patches: [],
+        boxes: [{ id: 'row', box: { x: 0, y: -20, width: 100, height: 40 }, scrolled: { x: 0, y: 80 } }],
+        scrolls: [{ id: 'list', x: 0, y: 80, width: 100, height: 1000 }]
+      }
+    });
+    expect(
+      boundary.inbound({ type: 'semanticsAction', action: { id: 'list', action: 'scroll', x: 0, y: 80 } })
+    ).toEqual({ type: 'semanticsAction', action: { id: 'list', action: 'scroll', x: 0, y: 40 } });
+  });
+
   it("puts the caret, the mirror's boxes, a surface's box and what covers it into the page's pixels", () => {
     const boundary = at(2);
     const caret = boundary.outbound({

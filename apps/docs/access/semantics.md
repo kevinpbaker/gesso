@@ -67,7 +67,7 @@ cannot disagree.
 ## Which nodes become records
 
 The semantics tree is flat: a map of records, each with its parent and
-its place among its siblings. Three rules decide what is in it.
+its place among its siblings. Four rules decide what is in it.
 
 1. **A node is a record when it says something.** It has a `role` or a
    `label`, its type has a role of its own, or it draws text. Every
@@ -78,6 +78,9 @@ its place among its siblings. Three rules decide what is in it.
 3. **An invisible subtree is absent.** `visible={false}` removes the
    records with the pixels. That is why the "Emailed Joseph Begay"
    status is not in the tree until the button is pressed.
+4. **What scrolls is a record, even with nothing to say.** It has no role
+   and no name, and a screen reader passes over it. It is there to be
+   scrolled: see [elements that scroll](/access/the-mirror#elements-that-scroll).
 
 Two element types have a role without being asked: `<button>` is a
 `button` and `<editabletext>` is a `textbox`.
@@ -114,8 +117,8 @@ in the same way. Hiding a node removes its record, so a screen reader
 never finds a message that is not on screen.
 
 A frame that only repaints (a hover tint, a caret blink) changes no
-record and sends nothing. A frame that only moves things (a scroll, an
-animation) sends their new boxes and no records. With no mirror or devtools
+record and sends nothing. A frame that only moves things (an animation, a
+scroll) sends where they are now and no records. With no mirror or devtools
 panel listening, the semantics phase does no work at all;
 [frames and phases](/tooling/frames-and-phases) shows what it costs
 when something listens.
