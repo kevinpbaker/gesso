@@ -32,6 +32,7 @@ everything else on this table is shared.
 | `required`     | `boolean`                 | `false` | Announced as `required`. It validates nothing on its own; the message is `error`'s job.                                                                 |
 | `multiline`    | `boolean`                 | `false` | Wraps the text instead of scrolling it, raises the field's minimum height from 32 to 72, and hands Enter to the text. `TextArea` sets it, and drops it. |
 | `secret`       | `boolean`                 | `false` | A password field. See [Secret fields](#secret-fields).                                                                                                  |
+| `spellCheck`   | `boolean`                 | `false` | Whether the browser checks spelling and marks misspelled words. `true` in a `TextArea`.                                                                 |
 | `onSubmit`     | `() => void`              | none    | Called on Enter in a single-line field, and on Command-Enter or Control-Enter in a multiline one, where Enter alone is a new line.                      |
 | `ref`          | `UiNodeRef`               | none    | Receives the node that _is_ the field, which is what a form focuses and an overlay anchors to, rather than the component's outer column.                |
 
@@ -59,6 +60,7 @@ Editing is what the field's `EditableText` node is, so none of this is yours to 
 - **Grapheme steps.** Moves and deletes step by grapheme through `Intl.Segmenter`, so the caret never splits an emoji, and a CJK word is a word.
 - **Undo** that takes a run of typing back as one step.
 - **IME composition.** The candidate window opens at the caret, and both renderers draw the composition underline.
+- **Spelling marks** in a `TextArea`, or wherever `spellCheck` is on: the browser's own, [while the field is edited](/interaction/text-editing-and-ime#spelling).
 - **The clipboard.** Copy, cut and paste are the platform's own. Newlines pasted into a single-line field become spaces.
 - **Scrolling.** A single-line field scrolls its text to follow the caret; a multiline one wraps, and shows an overlay scrollbar while it scrolls.
 

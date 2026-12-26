@@ -1,4 +1,11 @@
-import { bumpFontStack, registerFontStack, slowTaskWatching, tabularFamilyName, type DeclaredFace } from 'gesso-core';
+import {
+  bumpFontStack,
+  registerFontStack,
+  slowTaskWatching,
+  tabularFamilyName,
+  type DeclaredFace,
+  type EditingLookFace
+} from 'gesso-core';
 
 /**
  * One face of a family: where its bytes come from and what it covers.
@@ -163,6 +170,34 @@ export class FontService {
 
   get families(): readonly string[] {
     return [...this.statuses.keys()];
+  }
+
+  /**
+   * The declared faces of a family, for the page to draw the same text
+   * in: under the names this thread has them by, each behind `prefix`,
+   * so that they take no name from the page's own fonts.
+   */
+  facesOf(family: string, tabular: boolean, prefix: string): EditingLookFace[] {
+    return this.declared
+      .filter(declaration => declaration.family === family)
+      .flatMap(({ faceFamily = family, faces }) =>
+        faces.flatMap(face => {
+          const source =
+            typeof face.source === 'string' ? new URL(face.source, globalThis.location?.href).href : face.source;
+          const descriptors = descriptorsOf(face) as Record<string, string>;
+          const own = { family: `${prefix}${faceFamily}`, source, descriptors };
+          return tabular
+            ? [
+                own,
+                {
+                  family: `${prefix}${tabularFamilyName(faceFamily)}`,
+                  source,
+                  descriptors: { ...descriptors, featureSettings: TABULAR_FEATURES }
+                }
+              ]
+            : [own];
+        })
+      );
   }
 
   /**
