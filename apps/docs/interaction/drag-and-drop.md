@@ -149,20 +149,25 @@ It is the platform's own drag, because nothing else can leave the window. So the
 
 A function is asked as the pointer comes to rest on the element, not as the drag starts, because a browser takes the data in the event that starts the drag and at no other time. Until it has answered there is nothing to drag. So answer quickly, and keep what was slow to make.
 
-A mouse or a pen drags out, and a finger does not: a finger on the canvas pans. There is no keyboard way to drag either, so give the same thing a **Copy** or a **Save** button. [`ShellService`](/structure/services) has both.
+A mouse or a pen drags out, and a finger does not: a finger on the canvas pans. There is no keyboard way to drag either, so give the same thing a **Copy** or a **Save** button. [Shell services](/structure/shell-services) has both.
 
 ### What each system lets out
 
-Text, HTML and a link leave every window there is. A file is up to the system:
+Text, HTML and a link leave every browser and every window. A file is up to the system:
 
-| Where                       | A picture                       | Another file       | Several files |
-| --------------------------- | ------------------------------- | ------------------ | ------------- |
-| Desktop, macOS and Windows  | Yes                             | Yes                | Yes           |
-| Desktop, Linux              | Yes                             | Yes                | The first     |
-| Chrome and Edge             | Yes                             | macOS and Windows  | The first     |
-| Safari and Firefox          | Yes, into what takes an image   | No                 | No            |
+| Where                      | A picture                    | Another file      | Several files |
+| -------------------------- | ---------------------------- | ----------------- | ------------- |
+| Desktop, macOS and Windows | Yes                          | Yes               | Yes           |
+| Desktop, Linux             | Yes                          | Yes               | The first     |
+| Chrome and Edge            | Yes                          | macOS and Windows | The first     |
+| Safari and Firefox         | As the browser drags its own | No                | No            |
 
-PLACEHOLDER
+So offer text beside a file where the text is any use: a spreadsheet takes the lines of a CSV as well as the file, and every browser can carry them.
+
+- **In a desktop window** the files are put on disk as the pointer comes to rest, in the system's folder for temporary files, and taken away later. A file you give by its `path` is dragged from where it is. macOS and Windows run the drag from the main process, which needs `ffi` passed to `electrobunNative`, as the template does; only the files go then, and not the text beside them. `NativeService.capabilities.dragFiles` says whether a window can.
+- **On Linux** WebKitGTK reads the addresses of two files as one that leads nowhere, so the first goes alone.
+- **In a browser** a page may not put a file in a drag. Chromium fetches one from the page once it is dropped, except on Linux. `DataTransferItemList.add(file)`, which looks like the way, reaches the same page only: what lands elsewhere is the file's name.
+- **macOS does not say** what became of files from a desktop window, so `end.effect` is null there.
 
 ## Next
 
