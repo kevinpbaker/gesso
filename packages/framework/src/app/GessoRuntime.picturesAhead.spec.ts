@@ -10,18 +10,23 @@ import { mountRuntime } from './RuntimeTestUtils';
  * until `drain` runs them, on the real clock, which the renderer's
  * deadlines are on. Waited for with a real 40 ms timer instead, a slice
  * a busy machine had not yet run left the pictures unmade.
+ *
+ * A timer is run once its time has come and not before. Run at once, one
+ * that waits for the next frame's time found it still to come and set
+ * itself again, and a fast machine did that a thousand times over in the
+ * few milliseconds that were left.
  */
 function heldHost() {
   const waiting: (() => void)[] = [];
-  const timers = new Map<number, () => void>();
+  const timers = new Map<number, { readonly run: () => void; readonly at: number }>();
   let ids = 0;
   const host: BackgroundWorkHost = {
     now: () => performance.now(),
     framePending: () => false,
     yieldTo: run => void waiting.push(run),
-    setTimer: run => {
+    setTimer: (run, ms) => {
       const id = ++ids;
-      timers.set(id, run);
+      timers.set(id, { run, at: performance.now() + ms });
       return id;
     },
     clearTimer: id => void timers.delete(id as number)
@@ -29,14 +34,21 @@ function heldHost() {
   /** Runs every slice the queue asks for, timers included, until it asks for none. */
   const drain = () => {
     for (let turns = 0; turns < 1000; turns++) {
-      const next = waiting.shift() ?? timers.values().next().value;
-      if (next === undefined) {
+      const task = waiting.shift();
+      if (task !== undefined) {
+        task();
+        continue;
+      }
+      const [due] = [...timers].sort(([, a], [, b]) => a.at - b.at);
+      if (due === undefined) {
         return;
       }
-      for (const [id, run] of timers) {
-        if (run === next) timers.delete(id);
+      const [id, timer] = due;
+      while (performance.now() < timer.at) {
+        // The renderer's deadlines are on this clock, so it is waited out.
       }
-      next();
+      timers.delete(id);
+      timer.run();
     }
     throw new Error('The background queue never ran dry.');
   };
