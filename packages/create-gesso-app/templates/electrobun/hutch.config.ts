@@ -38,8 +38,11 @@ export default {
     // `gesso-channels` writes the module the main process imports, and
     // every script that builds runs it first.
     channels: 'hutch pm exec -- gesso-channels src/shared/Counter.ts --out src/shared/channels.described.ts',
-    start: 'hutch electrobun prepare && hutch run channels && hutch pm exec -- vite build && hutch electrobun dev',
-    dev: 'hutch electrobun prepare && hutch run channels && hutch pm exec -- vite build && hutch electrobun dev --watch',
+    // `--mode development` puts the devtools in the window (`src/view/main.ts`);
+    // `build` and `build:canary` leave them out.
+    start:
+      'hutch electrobun prepare && hutch run channels && hutch pm exec -- vite build --mode development && hutch electrobun dev',
+    dev: 'hutch electrobun prepare && hutch run channels && hutch pm exec -- vite build --mode development && hutch electrobun dev --watch',
     // The window's assets on Vite's dev server, and the application
     // around them, so a change to a component reloads the webview
     // without rebuilding the native side.

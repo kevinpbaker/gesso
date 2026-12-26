@@ -26,7 +26,13 @@ import { ContractReader, declaresChannel, describeCalls, type TypeScriptApi } fr
 import { wholePath } from './paths.ts';
 import { transformRenderWorker } from './render.ts';
 import { agentReadiness } from './readiness.ts';
-import { findShellCall, transformShell, transformSyncShell, type WorkerEntries } from './shell.ts';
+import {
+  findShellCall,
+  transformShell,
+  transformSyncShell,
+  type DevtoolsPluginOptions,
+  type WorkerEntries
+} from './shell.ts';
 import { splitsItself, workerCodeSplitting } from './workerChunks.ts';
 
 export {
@@ -49,6 +55,7 @@ export {
   findShellCall,
   transformShell,
   transformSyncShell,
+  type DevtoolsPluginOptions,
   type ShellCall,
   type ShellTransformOptions,
   type WorkerEntries
@@ -110,6 +117,13 @@ export interface GessoPluginOptions {
    * development as well.
    */
   readonly overlay?: boolean;
+  /**
+   * Put the devtools panel in the page, behind a button in the corner
+   * and `Alt+Shift+D` (default true, when the project has
+   * `gesso-devtools`). Only ever in a dev server, like the overlay. An
+   * object moves the button or changes the key; see `mountDevtools`.
+   */
+  readonly devtools?: boolean | DevtoolsPluginOptions;
   /** Emit the `import.meta.hot.accept` wiring (default true). */
   readonly hmr?: boolean;
   /**
@@ -487,8 +501,9 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
       }
 
       const call = findShellCall(code);
+      const devtools = serving ? await devtoolsFor(this, id, code, options, message => this.warn(message)) : false;
       if (call === null) {
-        const sync = serving && options.agent !== false ? transformSyncShell(code) : null;
+        const sync = serving ? transformSyncShell(code, { agent: options.agent !== false, devtools }) : null;
         if (sync !== null) {
           return { code: sync, map: null };
         }
@@ -499,7 +514,8 @@ export function gesso(options: GessoPluginOptions = {}): Plugin {
       const shell = transformShell(code, {
         entries,
         overlay: serving && options.overlay !== false,
-        agent: serving && options.agent !== false
+        agent: serving && options.agent !== false,
+        devtools
       });
       return shell === null ? (described === null ? null : { code, map: null }) : { code: shell, map: null };
     },
@@ -584,7 +600,12 @@ function scanShell(options: GessoPluginOptions) {
       };
       const entries = call.needsWorkers ? await resolveEntries(resolver, id, options).catch(() => null) : null;
       const shell =
-        transformShell(code, { entries, overlay: options.overlay !== false, agent: options.agent !== false }) ?? code;
+        transformShell(code, {
+          entries,
+          overlay: options.overlay !== false,
+          agent: options.agent !== false,
+          devtools: await devtoolsFor(resolver, id, code, options)
+        }) ?? code;
       const workers = [entries?.renderWorker, entries?.appLogicWorker].filter(entry => typeof entry === 'string');
       return { code: `${shell}\n${workers.map(entry => `import ${JSON.stringify(entry)};`).join('\n')}\n`, map: null };
     }
@@ -752,6 +773,35 @@ function isWorkerEntry(shellId: string, file: string, options: GessoPluginOption
         : [options.appLogicWorker])
   ];
   return names.includes(name);
+}
+
+/**
+ * What `mountDevtools` is to be called with from this module, or false
+ * when it is not to be: the option is off, the module creates no app, or
+ * the project does not have `gesso-devtools`.
+ *
+ * The last is said only to a project that asked. The package was never
+ * needed by one that turned the overlay off, and an import of a package
+ * that is not there stops the page.
+ */
+async function devtoolsFor(
+  context: Resolver,
+  id: string,
+  code: string,
+  options: GessoPluginOptions,
+  warn?: (message: string) => void
+): Promise<DevtoolsPluginOptions | false> {
+  const { devtools = true } = options;
+  if (devtools === false || !/\bcreate(?:Sync)?App\b/.test(code)) {
+    return false;
+  }
+  if ((await context.resolve('gesso-devtools', id)) === null) {
+    if (options.devtools !== undefined) {
+      warn?.('The devtools are left out, because gesso-devtools is not installed. Add it to devDependencies.');
+    }
+    return false;
+  }
+  return devtools === true ? {} : devtools;
 }
 
 /** The first specifier that resolves beside `importer`, as written. */

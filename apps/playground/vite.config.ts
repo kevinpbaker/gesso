@@ -27,6 +27,6 @@ import { defineConfig } from 'vite';
  * overlay mount one themselves.
  */
 export default defineConfig({
-  plugins: [gesso({ overlay: false })],
+  plugins: [gesso({ overlay: false, devtools: false })],
   server: { port: 5173 }
 });
