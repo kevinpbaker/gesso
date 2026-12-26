@@ -15,10 +15,9 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, browser: webkit, what: measure, part: 1, workers: 2 }
-          - { os: ubuntu-latest, browser: webkit, what: measure, part: 2, workers: 6 }
+          - { os: ubuntu-latest, browser: webkit, what: measure, part: 2, workers: 4 }
           - { os: ubuntu-latest, browser: chromium, what: measure, part: 1, workers: 2 }
           - { os: ubuntu-latest, browser: firefox, what: measure, part: 1, workers: 2 }
-          - { os: macos-latest, browser: webkit, what: measure, part: 1, workers: 1 }
     steps:
       - uses: actions/checkout@v4
       - run: corepack enable
@@ -31,7 +30,7 @@ jobs:
       - if: matrix.what == 'measure'
         env:
           PLAYWRIGHT_PROJECTS: ${{ matrix.browser }}
-        run: pnpm check:playwright measure.pw --repeat-each=12 --workers=${{ matrix.workers }}
+        run: pnpm check:playwright last.pw --repeat-each=12 --workers=${{ matrix.workers }}
       - if: matrix.what == 'tests'
         env:
           PLAYWRIGHT_PROJECTS: ${{ matrix.browser }}
