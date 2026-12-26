@@ -97,13 +97,7 @@ const OTHER_ANSWERS: Record<string, readonly [attribute: string, value: string]>
  * the next control somebody writes. Found on a `RadioGroup` in a native
  * window, where the unselected radio carried no `aria-checked` at all.
  */
-const CHECKABLE_ROLES: ReadonlySet<string> = new Set([
-  'checkbox',
-  'radio',
-  'switch',
-  'menuitemcheckbox',
-  'menuitemradio'
-]);
+const CHECKABLE_ROLES = /^(checkbox|radio|switch|menuitemcheckbox|menuitemradio)$/;
 
 /** The fields of a record that are written as they are, each with its attribute. */
 const FIELD_ATTRIBUTES = (
@@ -133,7 +127,7 @@ let mirrors = 0;
  * rather than from an `aria-label`, plus prose, which has no role at
  * all. Everything else is a control, and a control is named.
  */
-const NAMED_BY_CONTENT: ReadonlySet<string> = new Set(['heading', 'paragraph']);
+const NAMED_BY_CONTENT = /^(heading|paragraph)$/;
 
 /**
  * Live regions. Their name comes from an `aria-label` like any control's,
@@ -142,14 +136,14 @@ const NAMED_BY_CONTENT: ReadonlySet<string> = new Set(['heading', 'paragraph']);
  * `aria-label` changing is silent, so the name is written as the text
  * as well. Chrome reports both, and reads the text out on change.
  */
-const LIVE_ROLES: ReadonlySet<string> = new Set(['status', 'alert']);
+const LIVE_ROLES = /^(status|alert)$/;
 
 /**
  * Roles whose value the platform reads out of the element's content
  * rather than off an attribute — a text field, in other words, whose
  * `value` in the accessibility tree is the text inside it.
  */
-const VALUE_IN_CONTENT: ReadonlySet<string> = new Set(['textbox', 'searchbox']);
+const VALUE_IN_CONTENT = /^(textbox|searchbox)$/;
 
 type MirrorReader = typeof import('./MirrorScroller');
 
@@ -432,9 +426,6 @@ export class SemanticsMirror implements IslandMirrorLink {
     this.stopTracking = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
-    for (const entry of this.entries.values()) {
-      entry.scroller?.dispose();
-    }
     this.entries.clear();
     this.container.remove();
   }
@@ -521,41 +512,37 @@ export class SemanticsMirror implements IslandMirrorLink {
 
   /** Writes a record onto its element as ARIA, clearing what it no longer says. */
   private describe(element: HTMLElement, record: UiSemanticsRecord): void {
+    const write = (attribute: string, value: string | number | undefined): void => {
+      if (value !== undefined) {
+        element.setAttribute(attribute, String(value));
+      }
+    };
+    clearRecord(element);
     const islands = this.islands;
     if (islands !== null && islands.has(record.id)) {
       // Generic and empty: the real element is the control, and says
       // its own role and name.
-      clearRecord(element);
       setText(element, '');
-      const owned = islands.elementId(record.id);
-      if (owned !== undefined) {
-        element.setAttribute('aria-owns', owned);
-      }
+      write('aria-owns', islands.elementId(record.id));
       return;
     }
     // A text field's value is its content, which a person may select;
     // the rest of the mirror is not text to select. Written only when it
     // changes, as every style write here costs the element its style.
-    const select = record.role !== undefined && VALUE_IN_CONTENT.has(record.role) ? 'text' : '';
+    const { label, role = '' } = record;
+    const select = VALUE_IN_CONTENT.test(role) ? 'text' : '';
     if ((element.style.userSelect || '') !== select) {
       element.style.userSelect = select;
       element.style.webkitUserSelect = select;
     }
-    clearRecord(element);
-    const label = record.label;
-    if (record.role !== undefined) {
-      element.setAttribute('role', record.role);
-    }
-    if (label !== undefined && record.role !== undefined && !NAMED_BY_CONTENT.has(record.role)) {
+    write('role', record.role);
+    if (label !== undefined && role !== '' && !NAMED_BY_CONTENT.test(role)) {
       element.setAttribute('aria-label', label);
       // A text box's *value* is its content, and a screen reader reads
       // it from there: `aria-valuetext` is for a slider, not a field.
       // Without this a person could hear that a note's body exists and
       // never hear a word of it.
-      setText(
-        element,
-        VALUE_IN_CONTENT.has(record.role) ? (record.valueText ?? '') : LIVE_ROLES.has(record.role) ? label : ''
-      );
+      setText(element, VALUE_IN_CONTENT.test(role) ? (record.valueText ?? '') : LIVE_ROLES.test(role) ? label : '');
     } else {
       // Prose, a heading and a paragraph are named by what they
       // contain — and prose is most of what a screen reader reads, so
@@ -564,34 +551,29 @@ export class SemanticsMirror implements IslandMirrorLink {
       setText(element, label ?? '');
     }
     for (const [field, attribute] of FIELD_ATTRIBUTES) {
-      const value = record[field];
-      if (value !== undefined) {
-        element.setAttribute(attribute, String(value));
-      }
+      write(attribute, record[field]);
     }
     if (record.disabled === true) {
-      element.setAttribute('aria-disabled', 'true');
+      write('aria-disabled', 'true');
+    }
+    // Before the states, one of which may say otherwise.
+    if (CHECKABLE_ROLES.test(role)) {
+      write('aria-checked', 'false');
     }
     for (const state of record.states ?? []) {
       const [attribute, value] = OTHER_ANSWERS[state] ?? [state, 'true'];
-      element.setAttribute(`aria-${attribute}`, value);
-    }
-    const saysChecked = (record.states ?? []).some(state => state === 'checked' || state === 'mixed');
-    if (record.role !== undefined && CHECKABLE_ROLES.has(record.role) && !saysChecked) {
-      element.setAttribute('aria-checked', 'false');
+      write(`aria-${attribute}`, value);
     }
     if (record.activeDescendant !== undefined) {
-      element.setAttribute('aria-activedescendant', this.idPrefix + record.activeDescendant);
+      write('aria-activedescendant', this.idPrefix + record.activeDescendant);
     }
     // A relation, like the active descendant: the id of another record's element.
     if (record.controls !== undefined) {
-      element.setAttribute('aria-controls', this.idPrefix + record.controls);
+      write('aria-controls', this.idPrefix + record.controls);
     }
     // A screen reader reads what is under a `lang` in that language's
     // voice; without it Japanese is spelled out by an English one.
-    if (record.lang !== undefined) {
-      element.setAttribute('lang', record.lang);
-    }
+    write('lang', record.lang);
   }
 
   /**
