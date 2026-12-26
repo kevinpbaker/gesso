@@ -273,9 +273,15 @@ async function main(): Promise<void> {
     const page = await browser?.newPage({ viewport: { width: 900, height: 700 } });
     page?.on('pageerror', error => problems.push(error.message));
     page?.on('console', message => {
-      // Chrome asks every site for an icon, and a new project has none.
-      if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico')) {
-        problems.push(`${message.text()} (${message.location().url})`);
+      const { url } = message.location();
+      // Chrome asks every site for an icon, and a new project has none. And a step that is the first to import part of a
+      // package makes Vite bundle the packages again: what the page asks for just then is turned away with this answer,
+      // and Vite reloads the page.
+      const expected =
+        url.endsWith('/favicon.ico') ||
+        (url.includes('/.vite/deps/') && message.text().includes('Outdated Optimize Dep'));
+      if (message.type() === 'error' && !expected) {
+        problems.push(`${message.text()} (${url})`);
       }
     });
 

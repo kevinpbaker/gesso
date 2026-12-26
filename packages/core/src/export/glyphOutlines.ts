@@ -11,6 +11,16 @@ export interface GlyphOutline {
   readonly path: VectorPath;
   /** Whether it is drawn in colours of its own (an emoji), which an outline cannot say. `path` is then empty. */
   readonly coloured: boolean;
+  /** The picture of a coloured one, asked for with `pictures`. */
+  readonly pixels?: GlyphPixels;
+}
+
+/** A coloured glyph's pixels, and where they are from its origin, in the units its font size is in. */
+export interface GlyphPixels {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+  readonly placed: { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
 }
 
 /** One cluster of a run: what it says, where it starts, and how wide it is. */
@@ -36,6 +46,8 @@ type TraceContext = CanvasRenderingContext2D & { lang?: string };
  * version of it.
  */
 const EM = 320;
+/** A coloured glyph's, which is kept as pixels: 144 to an em is 300 to the inch at 34 px. */
+const COLOURED_EM = 144;
 
 /**
  * Reads the shapes of glyphs back from a canvas.
@@ -53,7 +65,11 @@ const EM = 320;
 export class GlyphTracer {
   private readonly traced = new Map<string, GlyphOutline>();
 
-  constructor(private readonly canvas: TraceCanvas) {}
+  constructor(
+    private readonly canvas: TraceCanvas,
+    /** Whether a glyph with colours of its own is handed back as pixels, for a file that can hold them. */
+    private readonly pictures = false
+  ) {}
 
   outline(text: string, style: VectorTextStyle, rtl: boolean): GlyphOutline {
     const key = `${style.font}\0${style.stretch}\0${style.kerning}\0${style.lang}\0${text.length > 1 ? style.letterSpacing : 0}\0${rtl}\0${text}`;
@@ -73,7 +89,37 @@ export class GlyphTracer {
     if (text.trim().length === 0 || !(style.size > 0)) {
       return { path: [], coloured: false };
     }
-    const scale = EM / style.size;
+    const drawn = this.draw(text, style, rtl, EM);
+    if (drawn === null) {
+      return { path: [], coloured: false };
+    }
+    const { data, width, height, scale, left, up } = drawn;
+    const alpha = new Uint8Array(width * height);
+    for (let i = 0; i < alpha.length; i++) {
+      const at = i * 4;
+      alpha[i] = data[at + 3]!;
+      // Black ink, unless the font brought its own.
+      if (alpha[i]! > 128 && data[at]! + data[at + 1]! + data[at + 2]! > 48) {
+        return { path: [], coloured: true, ...this.coloured(text, style, rtl) };
+      }
+    }
+    const path = traceContours(alpha, width, height);
+    return { path: transformPath(path, [1 / scale, 0, 0, 1 / scale, -left / scale, -up / scale]), coloured: false };
+  }
+
+  private coloured(text: string, style: VectorTextStyle, rtl: boolean): { pixels?: GlyphPixels } {
+    const drawn = this.pictures ? this.draw(text, style, rtl, COLOURED_EM) : null;
+    if (drawn === null) {
+      return {};
+    }
+    const { data, width, height, scale, left, up } = drawn;
+    const placed = { left: -left / scale, top: -up / scale, width: width / scale, height: height / scale };
+    return { pixels: { data, width, height, placed } };
+  }
+
+  /** Draws text in black, large, on a canvas its own size, and reads it back. */
+  private draw(text: string, style: VectorTextStyle, rtl: boolean, em: number): Drawn | null {
+    const scale = em / style.size;
     applyTextStyle(this.context(), style, rtl);
     const box = this.context().measureText(text);
     // Measured at the font's own size, where a glyph's box may be to the whole pixel.
@@ -83,7 +129,7 @@ export class GlyphTracer {
     const width = left + Math.ceil((box.actualBoundingBoxRight ?? box.width) * scale) + spare;
     const height = up + Math.ceil((box.actualBoundingBoxDescent ?? style.size / 2) * scale) + spare;
     if (!(width > spare * 2) || !(height > spare * 2)) {
-      return { path: [], coloured: false };
+      return null;
     }
     this.canvas.width = width;
     this.canvas.height = height;
@@ -93,19 +139,18 @@ export class GlyphTracer {
     ctx.fillStyle = '#000';
     ctx.setTransform(scale, 0, 0, scale, left, up);
     ctx.fillText(text, 0, 0);
-    const { data } = ctx.getImageData(0, 0, width, height);
-    const alpha = new Uint8Array(width * height);
-    for (let i = 0; i < alpha.length; i++) {
-      const at = i * 4;
-      alpha[i] = data[at + 3]!;
-      // Black ink, unless the font brought its own.
-      if (alpha[i]! > 128 && data[at]! + data[at + 1]! + data[at + 2]! > 48) {
-        return { path: [], coloured: true };
-      }
-    }
-    const path = traceContours(alpha, width, height);
-    return { path: transformPath(path, [1 / scale, 0, 0, 1 / scale, -left / scale, -up / scale]), coloured: false };
+    return { data: ctx.getImageData(0, 0, width, height).data, width, height, scale, left, up };
   }
+}
+
+interface Drawn {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+  /** Pixels to one of the font size's units, and the origin's place among them. */
+  readonly scale: number;
+  readonly left: number;
+  readonly up: number;
 }
 
 /** Sets a run's whole text style on a canvas's context. */
