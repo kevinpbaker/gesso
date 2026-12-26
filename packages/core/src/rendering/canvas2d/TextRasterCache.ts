@@ -322,6 +322,8 @@ class TextRaster {
   private textColor: PaintState['textColor'] | undefined;
   private letterSpacing = 0;
   private wordSpacing = 0;
+  private tabSize = 0;
+  private hyphens: PaintState['hyphens'] | undefined;
   private fontKerning: PaintState['fontKerning'] | undefined;
   private lang = '';
   private textDecoration: PaintState['textDecoration'] | undefined;
@@ -383,6 +385,8 @@ class TextRaster {
       sameColor(this.textColor, paint.textColor) &&
       this.letterSpacing === paint.letterSpacing &&
       this.wordSpacing === paint.wordSpacing &&
+      this.tabSize === paint.tabSize &&
+      this.hyphens === paint.hyphens &&
       this.fontKerning === paint.fontKerning &&
       this.lang === paint.lang &&
       this.textDecoration === paint.textDecoration &&
@@ -429,6 +433,8 @@ class TextRaster {
     this.textColor = paint.textColor;
     this.letterSpacing = paint.letterSpacing;
     this.wordSpacing = paint.wordSpacing;
+    this.tabSize = paint.tabSize;
+    this.hyphens = paint.hyphens;
     this.fontKerning = paint.fontKerning;
     this.lang = paint.lang;
     this.textDecoration = paint.textDecoration;
