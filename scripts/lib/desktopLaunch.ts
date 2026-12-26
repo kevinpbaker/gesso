@@ -28,9 +28,6 @@
  *     by the worker rather than the page (`OffscreenCanvas` transfers
  *     and the render worker paints). The canvas has to hold more than
  *     one colour.
- *   - The devtools' key opens their panel in the window, beside the
- *     application, with the application's own tree in it, and puts the
- *     window back when it is pressed again.
  *   - The MCP server refuses a request that carries no token.
  *   - `counter_increment` over MCP changes the picture (a channel
  *     replicates from the main process).
@@ -58,6 +55,9 @@
  *     window 1 where it was put, to the pixel, at that route and with the
  *     count it had.
  *
+ *   - The devtools' key opens their panel in the window, beside the
+ *     application, with the application's own tree in it, and puts the
+ *     window back when it is pressed again.
  *   - A global shortcut, pressed from outside the application, reaches the
  *     main process.
  *   - An item chosen from the tray's menu does too; and with its only
@@ -132,9 +132,6 @@ type Order =
   | { press: string }
   | { key: { key: string; code: string; altKey: boolean; shiftKey: boolean } }
   | { shot: string }
-  | { mark: string }
-  | { compare: string }
-  | { squeeze: string }
   | { route: string }
   | { save: { name: string; startIn: string; text: string } };
 
@@ -273,29 +270,6 @@ function devtools() {
   return { height: dock.getBoundingClientRect().height, text: panel.shadowRoot.querySelector('.tree').textContent };
 }
 
-// TEMPORARY: what a canvas made smaller and then given its room back draws, against what it drew before.
-const marks = {};
-const grab = () => {
-  picture(canvas());
-  return scratch.getContext('2d').getImageData(0, 0, scratch.width, scratch.height);
-};
-function compare(name) {
-  const was = marks[name];
-  const now = grab();
-  if (was.width !== now.width || was.height !== now.height) return name + ': sizes ' + was.width + 'x' + was.height + ' ' + now.width + 'x' + now.height;
-  let count = 0, most = 0, left = 1e9, top = 1e9, right = -1, bottom = -1;
-  const rows = {};
-  for (let i = 0; i < now.data.length; i += 4) {
-    const by = Math.max(...[0, 1, 2, 3].map(c => Math.abs(now.data[i + c] - was.data[i + c])));
-    if (by === 0) continue;
-    const x = (i >> 2) % now.width, y = Math.floor((i >> 2) / now.width);
-    count++; most = Math.max(most, by);
-    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
-    rows[y] = Math.max(rows[y] ?? 0, by);
-  }
-  return name + ': ' + count + ' pixels, by up to ' + most + ', x ' + left + '-' + right + ', y ' + top + '-' + bottom + ' rows ' + JSON.stringify(rows);
-}
-
 let said = '';
 async function report() {
   const screen = mirror();
@@ -329,9 +303,6 @@ async function report() {
     for (const order of await answer.json()) {
       if (order.press) presses.push({ press: order.press, result: press(order.press) });
       if (order.key) window.dispatchEvent(new KeyboardEvent('keydown', { ...order.key, bubbles: true, cancelable: true }));
-      if (order.mark) marks[order.mark] = grab();
-      if (order.compare) console.log('COMPARE ' + compare(order.compare));
-      if (order.squeeze !== undefined) document.querySelector('#app').style.maxHeight = order.squeeze;
       if (order.route) globalThis.gessoLaunchBridge.endpoint.routeChanged(order.route);
       if (order.save) {
         const { name, startIn, text } = order.save;
@@ -943,71 +914,6 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     if (webKit) findings.push("WebKit's 60-a-second limit is off");
     console.log(`  window 1 draws ${pages.window(1)!.rate} frames a second`);
 
-    // TEMPORARY
-    const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
-    const dark0 = (await callTool(
-      (() => {
-        const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output)!;
-        return { url: line[1]!, token: line[2]! };
-      })(),
-      'counter_increment',
-      { by: 0 }
-    ).catch(error => ({ error: String(error) }))) as object;
-    console.log('  COMPARE state', JSON.stringify(dark0));
-    await pause(2_000);
-    pages.send(1, { mark: 'start' });
-    await pause(1_000);
-    pages.send(1, { compare: 'start' });
-    pages.send(1, { squeeze: '120px' });
-    await pause(1_500);
-    pages.send(1, { squeeze: '' });
-    await pause(1_500);
-    pages.send(1, { compare: 'start' });
-    await pause(1_500);
-    pages.send(1, { compare: 'start' });
-    pages.send(1, { mark: 'squeezed' });
-    await pause(1_000);
-    const { tall } = pages.window(1)!;
-    const devtoolsKey: Order = { key: { key: 'D', code: 'KeyD', altKey: true, shiftKey: true } };
-    pages.send(1, devtoolsKey);
-    const panel = await race(
-      waitFor(
-        'the devtools to open in window 1 with its tree',
-        async () => {
-          const { devtools, tall: left } = pages.window(1)!;
-          // By its own name, which a minified build would not have. A pixel either way: a webview rounds the canvas's box.
-          return devtools?.text.includes('<Switch>') === true && Math.abs(tall - devtools.height - left) < 1
-            ? devtools
-            : undefined;
-        },
-        15_000
-      )
-    ).catch(() => {
-      const { devtools, tall: left, errors } = pages.window(1)!;
-      throw new Error(
-        `The devtools did not open beside the application. The canvas was ${tall} tall and is ${left}. ` +
-          `The panel: ${JSON.stringify(devtools)}. Errors: ${errors.join(' | ') || 'none'}.`
-      );
-    });
-    console.log(`  the devtools opened in window 1, ${panel.height} of its ${tall} pixels`);
-    pages.send(1, devtoolsKey);
-    await race(
-      waitFor(
-        'the devtools to close and give the room back',
-        async () => {
-          const page = pages.window(1)!;
-          return page.devtools === null && Math.abs(page.tall - tall) < 1 ? true : undefined;
-        },
-        10_000
-      )
-    );
-    // The canvas is drawn again at its size before anything below compares pictures.
-    await new Promise(resolve => setTimeout(resolve, 1_000));
-    findings.push('the devtools open in the window');
-    pages.send(1, { compare: 'start' });
-    pages.send(1, { compare: 'squeezed' });
-    await pause(1_000);
-
     const line = /(http:\/\/127\.0\.0\.1:\d+\/mcp) --header "Authorization: Bearer ([\w-]+)"/.exec(output);
     if (line === null) {
       throw new Error('The main process never printed the line an agent connects with.');
@@ -1035,7 +941,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
         )
       );
 
-    let hash = pages.window(1)!.picture!.hash;
+    let hash = painted.picture!.hash;
     const incremented = await callTool(agent, 'counter_increment', {
       by: 1
     });
@@ -1243,6 +1149,45 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     });
     findings.push('an application that crashed comes back with its windows and its state');
     console.log('  and drew the same as before the crash, at the route it was at');
+
+    // After every picture that has to be the same to the bit: a window that was resized and put back, by a person or by
+    // the panel, is drawn a level or two out of 255 away in places on a Mac and on Windows.
+    const last = pages.order.length;
+    const { tall } = pages.window(last)!;
+    const devtoolsKey: Order = { key: { key: 'D', code: 'KeyD', altKey: true, shiftKey: true } };
+    pages.send(last, devtoolsKey);
+    const panel = await race(
+      waitFor(
+        "the devtools to open with the window's tree",
+        async () => {
+          const { devtools, tall: left } = pages.window(last)!;
+          // By its own name, which a minified build would not have. A pixel either way: a webview rounds the canvas's box.
+          return devtools?.text.includes('<Switch>') === true && Math.abs(tall - devtools.height - left) < 1
+            ? devtools
+            : undefined;
+        },
+        15_000
+      )
+    ).catch(() => {
+      const { devtools, tall: left, errors } = pages.window(last)!;
+      throw new Error(
+        `The devtools did not open beside the application. The canvas was ${tall} tall and is ${left}. ` +
+          `The panel: ${JSON.stringify(devtools)}. Errors: ${errors.join(' | ') || 'none'}.`
+      );
+    });
+    console.log(`  the devtools opened in the window, ${panel.height} of its ${tall} pixels`);
+    pages.send(last, devtoolsKey);
+    await race(
+      waitFor(
+        'the devtools to close and give the room back',
+        async () => {
+          const page = pages.window(last)!;
+          return page.devtools === null && Math.abs(page.tall - tall) < 1 ? true : undefined;
+        },
+        10_000
+      )
+    );
+    findings.push('the devtools open in the window');
 
     const trayLines = output.split(/\r?\n/).filter(text => text.startsWith(TRAY_TAG));
     if (trayLines.length === 0) {
