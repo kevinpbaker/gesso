@@ -116,6 +116,14 @@
     "type": 0,
     "wheel": 0
   },
+  "CodeEditorExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 2,
+    "arrows": 0,
+    "type": 0,
+    "wheel": 0
+  },
   "CollaborationExample": "not mounted alone: ReferenceError: tokens is not defined",
   "ComboboxExample": {
     "idle": 0,

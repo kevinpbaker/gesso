@@ -145,6 +145,7 @@ the example works at 340 px wide.
 
 - For a line or a paragraph of plain text, with no formatting,
   [TextArea](/components/text-input) is lighter.
+- For source code, use [CodeEditor](/components/code-editor).
 - To show markdown without editing it, use
   [RichTextView](/components/rich-text-view), which
   draws it with the same parser.

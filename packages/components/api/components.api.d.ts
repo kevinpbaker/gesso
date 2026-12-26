@@ -42,6 +42,7 @@ import {
   ComponentContext,
   controlled,
   ControlledValue,
+  FindSource,
   InputCell,
   Inputs,
   InternalState,
@@ -1246,6 +1247,8 @@ declare const componentMessages: {
   readonly 'gesso.chart.noValue': "no value";
   readonly 'gesso.chart.showTable': "Show as table";
   readonly 'gesso.chart.showChart': "Show as chart";
+  readonly 'gesso.codeEditor.label': "Code";
+  readonly 'gesso.codeEditor.keys': "Tab indents. Escape, then Tab, moves on.";
   readonly 'gesso.combobox.noMatches': "No matches";
   readonly 'gesso.combobox.remove': "Remove {item}";
   readonly 'gesso.contextMenu.label': "Context menu";
@@ -2270,6 +2273,81 @@ declare function describeChart(rows: readonly ChartRow[], spec: ChartSpec, optio
   readonly locale?: string;
   readonly say?: ChartSay;
 }): string;
+interface CodeChange {
+  readonly from: number;
+  readonly to: number;
+  readonly insert: string;
+}
+interface CodeLanguage<State = unknown> {
+  readonly name: string;
+  readonly start: State;
+  tokenize(line: string, state: State, token: (from: number, to: number, kind: CodeTokenKind) => void): State;
+  readonly lineComment?: string;
+  readonly indentAfter?: string;
+}
+declare const CODE_TOKEN_KINDS: readonly ['keyword', 'string', 'number', 'comment', 'type', 'function', 'property', 'constant', 'tag', 'punctuation', 'invalid'];
+type CodeTokenKind = (typeof CODE_TOKEN_KINDS)[number];
+type Open = string;
+declare const typescriptLanguage: CodeLanguage<Open>;
+declare const jsonLanguage: CodeLanguage<'' | '/'>;
+interface CodeSelection {
+  readonly anchor: number;
+  readonly head: number;
+}
+interface CodePosition {
+  readonly line: number;
+  readonly column: number;
+}
+interface CodeSelectionChange {
+  readonly selections: readonly CodeSelection[];
+  readonly main: CodeSelection;
+  readonly position: CodePosition;
+}
+type CodeCommand = 'undo' | 'redo' | 'indent' | 'outdent' | 'toggleComment' | 'moveLinesUp' | 'moveLinesDown' | 'copyLinesUp' | 'copyLinesDown' | 'deleteLines' | 'addCaretAbove' | 'addCaretBelow' | 'selectNextMatch' | 'selectAll';
+interface CodeEditorHandle {
+  readonly text: string;
+  readonly lineCount: number;
+  readonly selections: readonly CodeSelection[];
+  readonly main: CodeSelection;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  positionOf(offset: number): CodePosition;
+  offsetOf(position: CodePosition): number;
+  select(selections: CodeSelection | readonly CodeSelection[]): void;
+  insert(text: string): void;
+  edit(changes: readonly CodeChange[]): void;
+  run(command: CodeCommand): boolean;
+  revealLine(line: number): void;
+  focus(): void;
+  readonly find: FindSource;
+}
+interface CodeEditorProps extends ControlLayoutProps {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  onSelectionChange?: (change: CodeSelectionChange) => void;
+  onBlur?: () => void;
+  language?: CodeLanguage;
+  label?: string;
+  readOnly?: boolean;
+  lineNumbers?: boolean;
+  wrap?: boolean;
+  tabSize?: number;
+  insertTabs?: boolean;
+  fontSize?: number;
+  fontFamily?: string;
+  flush?: boolean;
+  editorRef?: (editor: CodeEditorHandle | null) => void;
+}
+declare function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContext): UiChild;
+interface CodeTokens {
+  readonly fontFamily: string;
+  readonly fontSize: number;
+  readonly lineHeight: number;
+  readonly light: Readonly<Record<CodeTokenKind, string>>;
+  readonly dark: Readonly<Record<CodeTokenKind, string>>;
+}
+declare const codeTokens: UiThemeExtension<CodeTokens>;
 export {
   Accordion,
   addDays,
@@ -2298,6 +2376,9 @@ export {
   Chip,
   clampCamera,
   clockTime,
+  CODE_TOKEN_KINDS,
+  CodeEditor,
+  codeTokens,
   ColorPalette,
   ColorPicker,
   columnIndex,
@@ -2346,6 +2427,7 @@ export {
   isFormulaError,
   isMenuBarSubmenu,
   isoDate,
+  jsonLanguage,
   KeyCap,
   keymap,
   LazyList,
@@ -2488,6 +2570,16 @@ export {
   type ChipProps,
   type ChipSize,
   type ChipVariant,
+  type CodeChange,
+  type CodeCommand,
+  type CodeEditorHandle,
+  type CodeEditorProps,
+  type CodeLanguage,
+  type CodePosition,
+  type CodeSelection,
+  type CodeSelectionChange,
+  type CodeTokenKind,
+  type CodeTokens,
   type ColorPaletteProps,
   type ColorPickerProps,
   type ComboboxOption,
@@ -2662,6 +2754,7 @@ export {
   type ViewportFrame,
   type ViewportProps,
   type VirtualList,
+  typescriptLanguage,
   unionRect,
   UnitField,
   useOverlay,
