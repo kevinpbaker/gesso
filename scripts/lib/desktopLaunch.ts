@@ -941,12 +941,16 @@ async function checkDragOut(
 ): Promise<void> {
   const n = pages.order.length;
   const page = (): PageState => pages.window(n)!;
-  const place = await openDropPlace(pages.titled!.x + pages.titled!.width + 20);
-  try {
+  // Finder is in front while it has a folder open. macOS gives the first press on another window to bringing it
+  // forward, and tells only the window in front that the pointer moves over it.
+  const toFront = (): void => {
     if (process.platform === 'darwin') {
-      // Finder is in front, and macOS tells only the window in front that the pointer moves over it.
       usePointer({ x: pages.titled!.x + 170, y: pages.titled!.y + 18 });
     }
+  };
+  const place = await openDropPlace(pages.titled!.x + pages.titled!.width + 20);
+  try {
+    toFront();
     const from = inTitled(pages, n, 'Two files');
     restPointer(from);
     // A person rests on what they are about to take, and the page has the files ready by then.
@@ -982,7 +986,8 @@ async function checkDragOut(
   } finally {
     place.close();
   }
-  // WebKit loses the press after a drag, and the page makes up for it.
+  // WebKit is not told of the release that ends a drag, and loses the press after it unless something makes up for it.
+  toFront();
   const had = Number((await callTool(agent, 'counter_view', {})).count);
   await reach(had + 1, 'a button to be pressed after a drag', () => usePointer(inTitled(pages, n, 'Add one')));
 }
