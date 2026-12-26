@@ -25,7 +25,7 @@ const FIRST = { 'discount.ts': 'import { formatMoney', 'shop.json': '"name": "Ju
 
 /** Opens the example and one of its files, and puts the caret at its start with a press. */
 async function open(page: Page, file: keyof typeof FIRST = 'discount.ts'): Promise<{ x: number; y: number }> {
-  await page.goto('/?example=codeeditor&frames');
+  await page.goto('/?example=codeeditor');
   await page.getByRole('radio', { name: file === 'stock.ts' ? '100,000 lines' : file }).click();
   const editor = page.getByRole('textbox', { name: file });
   // Before it has focus, the lines about its caret are the element's own text.
@@ -147,71 +147,23 @@ plain('is an editor to a screen reader, with the lines about the caret in it', a
   );
 });
 
-interface Took {
-  /** From a key's event on the page to the page hearing that the frame it made is drawn. */
-  readonly key: number;
-  /** The worker's own time for that frame, and for one of a scroll. */
-  readonly frame: number;
-  readonly scroll: number;
-}
-
-const middle = (all: number[]): number => all.sort((a, b) => a - b)[all.length >> 1];
-
-/** What typing and scrolling take where the caret is. */
-async function measure(page: Page, box: { x: number; y: number }): Promise<Took> {
-  type Measured = Window & { frames: { ms: number; at: number; phases: object }[]; keys: number[] };
-  await page.evaluate(() => {
-    const shared = window as unknown as Measured;
-    shared.keys = [];
-    window.addEventListener('keydown', () => shared.keys.push(performance.now()), { capture: true });
-  });
-  for (let i = 0; i < 40; i++) {
-    await page.keyboard.press('x');
-    await page.waitForTimeout(50);
-  }
-  const typed = await page.evaluate(() => {
-    const { frames, keys } = window as unknown as Measured;
-    const answers = keys.flatMap(key => {
-      const first = frames.find(frame => frame.at > key);
-      return first === undefined ? [] : [{ key: first.at - key, frame: first.ms }];
-    });
-    frames.length = 0;
-    return answers;
-  });
-  expect(typed.length).toBeGreaterThan(30);
-  await page.mouse.move(box.x + 200, box.y + 200);
-  for (let i = 0; i < 40; i++) {
-    await page.mouse.wheel(0, i % 20 < 10 ? 90 : -90);
-    await page.waitForTimeout(16);
-  }
-  const scrolled = await page.evaluate(() => (window as unknown as Measured).frames.map(frame => frame.ms));
-  return {
-    key: middle(typed.map(one => one.key)),
-    frame: middle(typed.map(one => one.frame)),
-    scroll: middle(scrolled)
-  };
-}
-
-test('types and scrolls in 100,000 lines within a frame, as it does in fourteen', async ({ page, browserName }) => {
-  const short = await measure(page, await open(page));
+test('types in the middle of 100,000 lines', async ({ page }) => {
+  // That it costs no more than in a short one is held by `CodeEditor.budget.spec.ts`: this machine has no steady clock.
   const box = await open(page, 'stock.ts');
   await page.mouse.move(box.x + 200, box.y + 200);
   await page.mouse.wheel(0, 1_000_000);
-  await page.waitForTimeout(400);
-  await page.mouse.click(box.x + 200, box.y + 200);
-  await expect(page.getByText(/^Line [45]\d{4}, /)).toBeVisible();
-  const long = await measure(page, box);
-
-  const say = ({ key, frame, scroll }: Took): string =>
-    `a key ${key.toFixed(1)} ms to its frame, of which the frame ${frame.toFixed(1)}; a scroll's frame ${scroll.toFixed(1)}`;
-  console.log(
-    `PHASES ${browserName} ` +
-      (await page.evaluate(() => JSON.stringify((window as unknown as { frames: object[] }).frames.slice(-6))))
-  );
-  console.log(`[code editor] ${browserName}, 100,000 lines: ${say(long)}`);
-  console.log(`[code editor] ${browserName}, 14 lines: ${say(short)}`);
-  expect(long.frame).toBeLessThan(16.7);
-  expect(long.scroll).toBeLessThan(16.7);
-  // What the length of the file adds, on a machine that may be busy.
-  expect(long.key).toBeLessThan(short.key + 16.7);
+  // The wheel glides, and a press lands on the line that is there.
+  await expect
+    .poll(async () => {
+      await page.mouse.click(box.x + 200, box.y + 200);
+      return page.getByText(/^Line 4\d{4}|^Line 5\d{4}/).count();
+    })
+    .toBe(1);
+  await page.keyboard.press('Home');
+  await page.keyboard.type('here ');
+  await expect.poll(() => text(page)).toMatch(/\n {2}here \{ id: 'jn-[45]\d{4}'/);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press(`${await appKey(page)}+Shift+z`);
+  await expect.poll(() => text(page)).toMatch(/\n {2}here \n/);
 });
