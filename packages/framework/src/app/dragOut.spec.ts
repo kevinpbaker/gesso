@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UiDragOffer, UiDragOutMessage } from 'gesso-core';
+import { Box, Column, dragOut, dropTarget, type UiDragOffer, type UiDragOutMessage } from 'gesso-core';
 
-import { attachDragOut } from './dragOut';
+import { attachDragOut, type DragOutRuntimeMessage } from './dragOut';
+import { mountRuntime } from './RuntimeTestUtils';
 import { nativeResult, NO_NATIVE_CAPABILITIES, type NativeHost, type NativeRequest } from './native';
 
 /**
@@ -346,5 +347,47 @@ describe('attachDragOut', () => {
       await settle();
       expect(canvas.draggable).toBe(false);
     });
+  });
+});
+
+describe('a drag out reaching the tree, and what it offers reaching the page', () => {
+  it('offers what the pointer rests on, and says which zone of its own would take it', async () => {
+    const ends: unknown[] = [];
+    const dropped: unknown[] = [];
+    const card = dragOut({
+      data: () => ({ text: 'Total: 12' }),
+      payload: { type: 'card', data: 7 },
+      onEnd: end => ends.push(end)
+    });
+    const zone = dropTarget({ accepts: 'card', onDrop: payload => void dropped.push(payload.data) });
+    const { runtime, frame } = mountRuntime(
+      Column(
+        { width: 800, height: 600 },
+        Box({ width: 200, height: 100, modifiers: [card] }),
+        Box({ width: 200, height: 100, modifiers: [zone] })
+      )
+    );
+    const sent: DragOutRuntimeMessage[] = [];
+    runtime.onDragOut(message => sent.push(message));
+    frame();
+    runtime.input.pointer.pointerMove(20, 20);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(sent[0]).toMatchObject({
+      type: 'dragOffer',
+      offer: { text: 'Total: 12', files: [], box: { x: 0, y: 0, width: 200, height: 100 } }
+    });
+    const { id } = (sent[0] as { offer: UiDragOffer }).offer;
+    sent.length = 0;
+    runtime.applyDragOut({ type: 'dragOut', id, phase: 'start', x: 20, y: 20 });
+    runtime.applyDragOut({ type: 'dragOut', id, phase: 'over', x: 20, y: 40 });
+    runtime.applyDragOut({ type: 'dragOut', id, phase: 'over', x: 20, y: 150 });
+    expect(sent).toEqual([
+      { type: 'dragAccepted', accepted: false },
+      { type: 'dragAccepted', accepted: true }
+    ]);
+    runtime.applyDragOut({ type: 'dragOut', id, phase: 'drop', x: 20, y: 150 });
+    runtime.applyDragOut({ type: 'dragOut', id, phase: 'end', effect: 'copy' });
+    expect(dropped).toEqual([7]);
+    expect(ends).toHaveLength(1);
   });
 });

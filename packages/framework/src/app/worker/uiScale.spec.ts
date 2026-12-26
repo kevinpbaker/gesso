@@ -84,6 +84,12 @@ describe('UiScaleBoundary', () => {
       x: 20,
       y: 30
     });
+    expect(boundary.inbound({ type: 'dragOut', id: 1, phase: 'over', x: 40, y: 60 })).toMatchObject({ x: 20, y: 30 });
+    expect(boundary.inbound({ type: 'dragOut', id: 1, phase: 'leave' })).toEqual({
+      type: 'dragOut',
+      id: 1,
+      phase: 'leave'
+    });
     expect(boundary.inbound({ type: 'viewportInsets', insets: { top: 20, right: 0, bottom: 300, left: 0 } })).toEqual({
       type: 'viewportInsets',
       insets: { top: 10, right: 0, bottom: 150, left: 0 }
@@ -104,6 +110,12 @@ describe('UiScaleBoundary', () => {
       }
     });
     expect(caret).toMatchObject({ state: { caret: { x: 20, y: 10, width: 2, height: 32 } } });
+    const offer = { id: 1, text: 'a', files: [], box: { x: 1, y: 2, width: 3, height: 4 } };
+    expect(boundary.outbound({ type: 'dragOffer', offer })).toEqual({
+      type: 'dragOffer',
+      offer: { ...offer, box: { x: 2, y: 4, width: 6, height: 8 } }
+    });
+    expect(boundary.outbound({ type: 'dragOffer', offer: null })).toEqual({ type: 'dragOffer', offer: null });
     expect(
       boundary.outbound({
         type: 'semantics',
