@@ -10,7 +10,7 @@ import { brandDarkTheme, brandLightTheme } from './brandTheme';
  * The root every live example on this site is mounted inside.
  *
  * A canvas inherits nothing from the page: no stylesheet reaches it, so
- * an example that sets no colours would paint the default theme's black
+ * an example that sets no colours would paint the default theme's dark
  * text whatever appearance the page is in, which is invisible against a
  * dark one. This is the eight lines that fix that for every example at once,
  * and it is also the shape an application uses.
@@ -22,11 +22,9 @@ import { brandDarkTheme, brandLightTheme } from './brandTheme';
  * the signal onto a palette of its own instead, which is what any
  * application with a brand does. See `brandTheme.ts`.
  *
- * `textStyle` has to go with it. A theme's palette answers a colour
- * *token*, as in `backgroundColor="surface"`, but text that names no colour
- * at all takes it from the type scale in the environment, not from the
- * theme, so a root that provides only `theme` leaves every unstyled
- * line painting the default black.
+ * `textStyle` goes with it, for the theme's font and size. It brings a
+ * colour as well, and text that names no colour takes that one, so the
+ * style comes from the same theme and changes with it.
  */
 function ExampleRoot(inputs: Inputs<{ content: UiChild }>, ctx: ComponentContext) {
   const theme = ctx
