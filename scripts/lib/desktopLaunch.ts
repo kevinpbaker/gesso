@@ -1451,8 +1451,8 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     if (answered.outcome !== 'ok') {
       throw new Error(`Showing ${target} in its folder answered ${JSON.stringify(answered)}.`);
     }
-    // A Mac names the folders it has open, and the others the file that is chosen.
-    const expected = process.platform === 'darwin' ? basename(saves) : basename(target);
+    // Finder and File Explorer say which folders are open. The stand-in on Linux is told which file.
+    const expected = process.platform === 'linux' ? basename(target) : basename(saves);
     let seen = '';
     await waitFor(
       'the file manager to show the saved file',
