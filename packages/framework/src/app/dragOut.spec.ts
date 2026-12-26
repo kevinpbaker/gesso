@@ -252,6 +252,8 @@ describe('attachDragOut', () => {
     image.dispatchEvent(new FakeEvent('wheel'));
     image.dispatchEvent(new FakeEvent('focus'));
     expect(heard).toEqual(['pointermove', 'pointerdown', 'wheel']);
+    expect(canvas.focused).toBe(0);
+    await settle();
     expect(canvas.focused).toBe(1);
     expect(image.captured).toBe(1);
     const { data } = start(image);

@@ -195,7 +195,8 @@ export function attachDragOut(
       }
     });
     image.addEventListener('contextmenu', event => event.preventDefault());
-    image.addEventListener('focus', () => canvas.focus({ preventScroll: true }));
+    // Not at once: Chromium and WebKit start no drag from a press that the focus was moved during.
+    image.addEventListener('focus', () => setTimeout(() => canvas.focus({ preventScroll: true })));
     image.addEventListener('dragstart', onStart);
     image.addEventListener('dragend', onEnd);
     document.body.appendChild(image);
