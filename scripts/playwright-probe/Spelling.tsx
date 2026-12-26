@@ -3,7 +3,8 @@ import { percent, type UiChild } from 'gesso-core';
 /**
  * Fields for `check-spelling-marks.ts`: black text on white, each line
  * 24px tall, and a caret nobody sees, so that what is black in a picture
- * of them is words and what is red is the browser's marks.
+ * of them is words and what is red is the browser's marks. The title is
+ * in a font only the worker has, which the page has to be given.
  */
 export const spelling: UiChild = (
   <column width={percent(100)} height={percent(100)} backgroundColor="#ffffff">
@@ -26,7 +27,7 @@ export const spelling: UiChild = (
         width={260}
         height={height}
         flexShrink={0}
-        fontFamily="sans-serif"
+        fontFamily={label === 'Title' ? 'Inter' : 'sans-serif'}
         fontSize={16}
         lineHeight={24}
         color="#000000"
