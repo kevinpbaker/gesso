@@ -338,7 +338,7 @@ describe('attachDragOut', () => {
       expect(asked[2]).toEqual({
         op: 'dragFiles',
         paths: ['/tmp/a b/a.csv', '/data/b.pdf'],
-        picture: { png: new TextEncoder().encode('png'), width: 200, height: 80 }
+        picture: { png: new TextEncoder().encode('png'), width: 200, height: 80, x: 10, y: 15 }
       });
       expect(posts.map(post => post.phase)).toEqual(['start']);
       answer(null);

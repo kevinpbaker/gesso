@@ -41,9 +41,9 @@ export async function dragFiles(
   if (platform !== 'darwin') {
     throw new Error('Only the page can start a drag here.');
   }
-  const why = dragFilesOnMac(drag, ffi);
-  if (why !== null) {
-    throw new Error(why);
+  const started = dragFilesOnMac(drag, ffi);
+  if (typeof started === 'string') {
+    throw new Error(started);
   }
   const { dlopen, FFIType } = ffi as unknown as Ffi;
   const { CGEventSourceButtonState } = dlopen(
@@ -55,6 +55,7 @@ export async function dragFiles(
     await wait(LOOK_MS);
     // The left button, of everything that presses one in this session.
   } while (CGEventSourceButtonState!(0n, 0n) === true);
+  started();
   await wait(HEARD_MS);
   return null;
 }

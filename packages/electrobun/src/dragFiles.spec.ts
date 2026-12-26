@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BunFfi } from './awake';
 import { dragFiles, hasDragFiles } from './dragFiles';
 
+const released = vi.hoisted(() => vi.fn());
 vi.mock('./dragOutMac', () => ({
   dragFilesOnMac: ({ paths }: { paths: readonly string[] }) =>
-    paths[0] === '/late' ? 'The button is up already.' : null
+    paths[0] === '/late' ? 'The button is up already.' : released
 }));
 
 describe('dragFiles', () => {
@@ -28,9 +29,12 @@ describe('dragFiles', () => {
     void dragFiles({ paths: ['/a'] }, null, ffi, 'darwin').then(answer => answers.push(answer));
     await vi.advanceTimersByTimeAsync(2_000);
     expect(answers).toEqual([]);
+    expect(released).not.toHaveBeenCalled();
     down = false;
     await vi.advanceTimersByTimeAsync(300);
     expect(answers).toEqual([null]);
+    // AppKit kept the release, so WebKit is given one.
+    expect(released).toHaveBeenCalledTimes(1);
   });
 
   it('says why there was no drag', async () => {

@@ -147,13 +147,19 @@ export type NativeRequest =
    * window whose page the pointer is pressed in. Answered once the button
    * is up, with an `action` of `copy` or `none`, or no action
    * where the system does not say. `picture` is a PNG for the pointer to
-   * carry, and the size to draw it at. A page's own `dragstart` is where
+   * carry, the size to draw it at, and where in it the pointer is. A page's own `dragstart` is where
    * this is asked from; see `dragOut`.
    */
   | {
       readonly op: 'dragFiles';
       readonly paths: readonly string[];
-      readonly picture?: { readonly png: Uint8Array; readonly width: number; readonly height: number };
+      readonly picture?: {
+        readonly png: Uint8Array;
+        readonly width: number;
+        readonly height: number;
+        readonly x: number;
+        readonly y: number;
+      };
     }
   /** Put a count on the application's icon, or take it off with null. */
   | { readonly op: 'badge'; readonly count: number | null }

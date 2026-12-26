@@ -1,14 +1,24 @@
 import type { BunFfi, Ffi } from './awake';
 
-/** `NSEventTypeLeftMouseDragged`. */
+/** `NSEventTypeLeftMouseUp` and `NSEventTypeLeftMouseDragged`. */
+const UP = 2n;
 const DRAGGED = 6n;
 
 /** What `dragFilesOnMac` is given. */
 export interface MacDrag {
   /** The files, by their full paths. */
   readonly paths: readonly string[];
-  /** A PNG of what is carried, drawn under the pointer, and how large it is drawn. Without one, the files' icons are. */
-  readonly picture?: { readonly png: Uint8Array; readonly width: number; readonly height: number };
+  /**
+   * A PNG of what is carried, how large it is drawn, and where in it the
+   * pointer is. Without one, the files' icons are carried.
+   */
+  readonly picture?: {
+    readonly png: Uint8Array;
+    readonly width: number;
+    readonly height: number;
+    readonly x: number;
+    readonly y: number;
+  };
 }
 
 /**
@@ -22,16 +32,17 @@ export interface MacDrag {
  *
  * The web view is the drag's source as well as its place, because it is
  * one already: it says that what leaves the application is a copy, never
- * a move, and it tells its page when the drag has ended, so that the page
- * is not left thinking that the button is down.
+ * a move.
  *
  * Every message goes to the main thread as an `NSInvocation`, by the
  * rules of `drawAtDisplayRate`. An argument that is a rectangle or a point
  * goes in as its bytes, which is the same on both kinds of Mac.
  *
- * @returns null once the drag is under way, else why it is not.
+ * @returns why there is no drag, or once it is under way what to call when
+ * the button is up. AppKit kept the release for itself, and WebKit would
+ * take the button for being down still, and lose the next press.
  */
-export function dragFilesOnMac(drag: MacDrag, ffi: BunFfi): string | null {
+export function dragFilesOnMac(drag: MacDrag, ffi: BunFfi): string | (() => void) {
   const { dlopen, FFIType } = ffi as unknown as Ffi;
   const objc = '/usr/lib/libobjc.A.dylib';
   const id = FFIType.u64;
@@ -93,12 +104,40 @@ export function dragFilesOnMac(drag: MacDrag, ffi: BunFfi): string | null {
   const tell = (target: bigint, selector: string, args: readonly Uint8Array[]): void =>
     void onMain(target, selector, args, 0);
 
-  const pool = names.objc_autoreleasePoolPush!();
-  try {
+  /** Runs `act` with a pool of its own, and lets go of what it made. */
+  const pooled = <T>(act: () => T): T => {
+    const pool = names.objc_autoreleasePoolPush!();
+    try {
+      return act();
+    } finally {
+      for (const o of owned.splice(0).reverse())
+        sendOnMain(o, sel('performSelectorOnMainThread:withObject:waitUntilDone:'), sel('release'), 0n, false);
+      names.objc_autoreleasePoolPop!(pool);
+    }
+  };
+  const NSApp = obj(send(cls('NSApplication'), sel('sharedApplication')));
+  /** The pointer doing `kind` at a point of a window, as AppKit would say it. */
+  const mouse = (kind: bigint, at: Uint8Array, windowNumber: Uint8Array): bigint =>
+    object(
+      cls('NSEvent'),
+      'mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:',
+      [
+        u64(kind),
+        at,
+        u64(0n),
+        onMain(object(cls('NSProcessInfo'), 'processInfo'), 'systemUptime'),
+        windowNumber,
+        u64(0n),
+        u64(0n),
+        u64(1n),
+        new Uint8Array(new Float32Array([kind === UP ? 0 : 1]).buffer)
+      ]
+    );
+
+  return pooled(() => {
     if ((number(cls('NSEvent'), 'pressedMouseButtons') & 1n) === 0n) return 'The button is up already.';
     // Where the pointer is, and which window is there, and which web view in it.
     const at = onMain(cls('NSEvent'), 'mouseLocation', [], 16);
-    const NSApp = obj(send(cls('NSApplication'), sel('sharedApplication')));
     const windowNumber = onMain(cls('NSWindow'), 'windowNumberAtPoint:belowWindowWithWindowNumber:', [at, u64(0n)]);
     const window = object(NSApp, 'windowWithWindowNumber:', [windowNumber]);
     if (window === 0n) return 'The pointer is over no window of this application.';
@@ -129,7 +168,7 @@ export function dragFilesOnMac(drag: MacDrag, ffi: BunFfi): string | null {
       );
       image = own(obj(sendObject(make('NSImage'), sel('initWithData:'), data)));
     }
-    const { width, height } = image === 0n ? { width: 32, height: 32 } : picture!;
+    const { width, height, x: across, y: down } = image === 0n ? { width: 32, height: 32, x: 16, y: 16 } : picture!;
     const workspace = object(cls('NSWorkspace'), 'sharedWorkspace');
     const items = own(obj(send(make('NSMutableArray'), sel('init'))));
     drag.paths.forEach((path, index) => {
@@ -139,32 +178,22 @@ export function dragFilesOnMac(drag: MacDrag, ffi: BunFfi): string | null {
       const contents = image === 0n ? object(workspace, 'iconForFile:', [u64(name)]) : index === 0 ? image : 0n;
       // Each a little further down, as Finder has a pile.
       const offset = index * 4;
-      const frame = f64(x - width / 2 + offset, y - height / 2 + offset, width, height);
+      const frame = f64(x - across + offset, y - down + offset, width, height);
       tell(item, 'setDraggingFrame:contents:', [frame, u64(contents)]);
       sendObject(items, sel('addObject:'), item);
     });
 
-    const event = object(
-      cls('NSEvent'),
-      'mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:',
-      [
-        u64(DRAGGED),
-        inWindow,
-        u64(0n),
-        onMain(object(cls('NSProcessInfo'), 'processInfo'), 'systemUptime'),
-        windowNumber,
-        u64(0n),
-        u64(0n),
-        u64(1n),
-        new Uint8Array(new Float32Array([1]).buffer)
-      ]
-    );
+    const event = mouse(DRAGGED, inWindow, windowNumber);
     if (event === 0n) return 'AppKit made no event to start the drag with.';
     const session = object(web, 'beginDraggingSessionWithItems:event:source:', [u64(items), u64(event), u64(web)]);
-    return session === 0n ? 'AppKit started no drag.' : null;
-  } finally {
-    for (const o of owned.reverse())
-      sendOnMain(o, sel('performSelectorOnMainThread:withObject:waitUntilDone:'), sel('release'), 0n, false);
-    names.objc_autoreleasePoolPop!(pool);
-  }
+    if (session === 0n) return 'AppKit started no drag.';
+    return () =>
+      pooled(() => {
+        const there = object(NSApp, 'windowWithWindowNumber:', [windowNumber]);
+        if (there === 0n) return;
+        const now = onMain(there, 'convertPointFromScreen:', [onMain(cls('NSEvent'), 'mouseLocation', [], 16)], 16);
+        const up = mouse(UP, now, windowNumber);
+        if (up !== 0n) tell(there, 'sendEvent:', [u64(up)]);
+      });
+  });
 }

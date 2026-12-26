@@ -282,13 +282,13 @@ export function attachDragOut(
     if (staged !== null && desktop!.platform !== 'linux') {
       event.preventDefault();
       begin(from, at);
-      const { width, height } = from.box;
+      const { x, y, width, height } = from.box;
       void bytesOf(from.picture)
         .then(png =>
           desktop!.host.perform({
             op: 'dragFiles',
             paths: staged!,
-            ...(png === undefined ? {} : { picture: { png, width, height } })
+            ...(png === undefined ? {} : { picture: { png, width, height, x: at.x - x, y: at.y - y } })
           })
         )
         .then(result => ended(result.outcome === 'ok' ? effectOf(result) : 'none'));

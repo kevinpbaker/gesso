@@ -90,11 +90,15 @@ function fakeAppKit(answers: Record<string, bigint> = {}) {
 describe('dragFilesOnMac', () => {
   it('starts one drag with an item for each file, and lets go of what it made', () => {
     const { ffi, sent, left } = fakeAppKit({ pressedMouseButtons: 1n });
-    const picture = { png: new Uint8Array([1]), width: 100, height: 40 };
-    expect(dragFilesOnMac({ paths: ['/a é.csv', '/b.txt'], picture }, ffi)).toBeNull();
+    const picture = { png: new Uint8Array([1]), width: 100, height: 40, x: 10, y: 20 };
+    const release = dragFilesOnMac({ paths: ['/a é.csv', '/b.txt'], picture }, ffi);
     expect(sent.filter(selector => selector === 'addObject:')).toHaveLength(2);
     expect(sent.filter(selector => selector === 'setDraggingFrame:contents:')).toHaveLength(2);
     expect(sent.at(-1)).toBe('beginDraggingSessionWithItems:event:source:');
+    expect(left()).toEqual({ pools: 0, retained: 0 });
+    // The window is told that the button is up, which AppKit kept for itself.
+    (release as () => void)();
+    expect(sent.at(-1)).toBe('sendEvent:');
     expect(left()).toEqual({ pools: 0, retained: 0 });
   });
 
