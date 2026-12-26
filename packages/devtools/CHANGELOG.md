@@ -1,5 +1,64 @@
 # gesso-devtools
 
+## 0.14.0
+
+### Minor Changes
+
+- 678b0a7: The devtools panel opens inside your app while you develop it. Press `Alt+Shift+D`, or the button in the corner, and the node tree, a node's report, the streams, the workers' consoles and the frame profiler open beside the app, which gets smaller to make room. Before, the panel had to be put on the page by hand, or loaded as an extension built from the repository, and a desktop window could not have the extension at all.
+
+  - **With `gesso-vite-plugin`** there is nothing to add: a dev server puts the panel in the page of a project that has `gesso-devtools` installed. `gesso({ devtools: { button: 'top-right', shortcut: 'Mod+J' } })` changes the corner and the key, and `devtools: false` leaves it out. A browser that a test drives has no button.
+  - **In a desktop window** made from the Electrobun template, `hutch run dev` and `hutch run start` have it. An app you already have needs `gesso-devtools`, a few lines in its view and `--mode development` on two scripts; [the devtools panel](https://gesso-docs.vercel.app/tooling/the-devtools-panel#in-a-desktop-window) has them.
+  - **Anywhere else**, `mountDevtools(app)` from `gesso-devtools` is the one call.
+
+  A production build has no trace of it. The panel in the page listens to nothing from outside the page; only `connectDevtools`, which the Chrome extension needs, still does.
+
+  The frame profiler also says how often the display refreshes, beside the frames the app drew. `createApp` and `createSyncApp` apps say which `element` they are mounted in.
+
+### Patch Changes
+
+- 63009c4: A component can learn whether a command worked. `ctx.channel(Notes).request.save(note)` sends the command that `send.save(note)` sends and returns a promise: it resolves with what the handler returned once the handler has finished, and rejects with the message, name and stack of what it failed with. A save button no longer needs a status key of its own, and a load can return its data: `resource(id, key => shop.request.product(key))`.
+
+  ```ts
+  commands: {} as { save(note: Note): Promise<void>; load(id: string): Promise<Note | null> }
+
+  try {
+    await notes.request.save(draft);
+  } catch (error) {
+    problem.value = (error as Error).message;
+  }
+  ```
+
+  The view already holds what the command published when the promise settles. Any command can be requested, also one that declares `void`. A request is rejected when its provider stops, when a remote bridge or host is disposed, or when nothing serves the channel. It has no time limit.
+
+  Also:
+
+  - An `async` command that rejects after it was only sent now reaches `onError` as a `channel` error. It was an unhandled rejection in the application worker, which nothing outside that worker heard. An AI agent that sent one is told it failed.
+  - `send` is typed as returning nothing for every command. One declared to return a promise used to say so on `send` too, where awaiting it waited for nothing: use `request`.
+  - `ChannelHostMessage` has a new member, `channel:answer`. Code that sits on a channel's port and reads its messages needs a case for it.
+
+- Updated dependencies [ff8336d]
+- Updated dependencies [31da0c3]
+- Updated dependencies [ff17ebe]
+- Updated dependencies [678b0a7]
+- Updated dependencies [e6d29c9]
+- Updated dependencies [feeeec3]
+- Updated dependencies [1aea53e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [39d42f8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [feeeec3]
+- Updated dependencies [0a5a39e]
+- Updated dependencies [446615c]
+- Updated dependencies [63009c4]
+- Updated dependencies [a631ffa]
+- Updated dependencies [4de73c8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [6f40c18]
+- Updated dependencies [a631ffa]
+- Updated dependencies [1e2725a]
+- Updated dependencies [cab0008]
+  - gesso-framework@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes

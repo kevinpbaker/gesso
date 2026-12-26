@@ -166,6 +166,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       items: [
         { text: 'Why Gesso', link: '/guide/why-gesso' },
         { text: 'Built for AI agents', link: '/guide/built-for-agents' },
+        { text: 'Upgrading to 0.14', link: '/guide/upgrading-to-0-14' },
         { text: 'Upgrading to 0.13', link: '/guide/upgrading-to-0-13' }
       ]
     }
