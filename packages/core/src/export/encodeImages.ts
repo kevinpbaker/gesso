@@ -14,6 +14,8 @@ export interface EncodeImagesOptions {
    */
   readonly density?: number;
   readonly createCanvas?: (width: number, height: number) => EncodeCanvas | null;
+  /** Hands back the pixels of what is not a JPEG, for a file that keeps them its own way (`writePdf`). */
+  readonly pixels?: boolean;
 }
 
 /** A picture as a file holds one. */
@@ -22,6 +24,8 @@ export interface EncodedImage {
   readonly bytes: Uint8Array;
   readonly width: number;
   readonly height: number;
+  /** Red, green, blue and alpha, where they were asked for. */
+  readonly pixels?: Uint8ClampedArray;
 }
 
 /** How much smaller a JPEG has to be to be worth what it loses. */
@@ -59,8 +63,13 @@ export function encodeImages(
     }
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, 0, 0, width, height);
-    const opaque = isOpaque(ctx, width, height);
-    work.push(encode(canvas, width, height, opaque).then(image => [source, image] as const));
+    const { data } = ctx.getImageData(0, 0, width, height);
+    work.push(
+      encode(canvas, width, height, isOpaque(data)).then(image => {
+        const kept = options.pixels === true && image?.type === 'image/png' ? { ...image, pixels: data } : image;
+        return [source, kept] as const;
+      })
+    );
   }
   return Promise.all(work).then(
     done => new Map(done.filter((entry): entry is readonly [CanvasImageSource, EncodedImage] => entry[1] !== null))
@@ -123,8 +132,7 @@ function sizeOf(source: CanvasImageSource): { width: number; height: number } | 
   return w > 0 && h > 0 ? { width: w, height: h } : null;
 }
 
-function isOpaque(ctx: CanvasRenderingContext2D, width: number, height: number): boolean {
-  const { data } = ctx.getImageData(0, 0, width, height);
+function isOpaque(data: Uint8ClampedArray): boolean {
   for (let i = 3; i < data.length; i += 4) {
     if (data[i] !== 255) {
       return false;

@@ -56,7 +56,7 @@ const MAX_HEIGHT = 1_000_000;
 export function settleScene(
   root: FrameworkChild,
   options: ExportOptions & Pick<RenderFrameOptions, 'width' | 'height' | 'maxHeight'>,
-  encode: Pick<EncodeImagesOptions, 'createCanvas'> = {}
+  encode: Pick<EncodeImagesOptions, 'pixels'> = {}
 ): Promise<SettledScene> {
   const gauge = measuringContext();
   const { imageDensity, ...layout } = options;
@@ -64,6 +64,7 @@ export function settleScene(
     root,
     {
       maxHeight: MAX_HEIGHT,
+      pace: 'fast',
       ...layout,
       // Nothing of the frame is looked at, so nothing is drawn: it is laid out, and then recorded.
       createCanvas: (width, height) => blankCanvas(width, height, gauge) as PictureCanvas

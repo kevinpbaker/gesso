@@ -75,6 +75,13 @@ describe('NativeService', () => {
     expect(asked[1]).toEqual({ op: 'save', name: 'a.csv', accept: [], startIn: '/home/k' });
   });
 
+  it('prints the pages of an export, and only them', async () => {
+    const { service, asked } = attached();
+    const exported = { pages: ['<svg/>'], width: 816, height: 1056, errors: [], failed: [], unloaded: [] };
+    expect((await service.print({ ...exported, title: 'Invoice 12' })).outcome).toBe('ok');
+    expect(asked).toEqual([{ op: 'print', pages: ['<svg/>'], width: 816, height: 1056, title: 'Invoice 12' }]);
+  });
+
   it('reads and writes the clipboard', async () => {
     const { service, asked } = attached(request =>
       request.op === 'clipboardRead' ? nativeResult('ok', { text: 'pasted' }) : nativeResult('ok')

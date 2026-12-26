@@ -381,6 +381,8 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
         });
         return nativeResult('ok');
       }
+      case 'print':
+        return nativeUnsupported('The window prints for itself: its bridge does not send this here.');
       case 'setMenu':
         if (!menuBar || options.ApplicationMenu === undefined) {
           return nativeUnsupported(
