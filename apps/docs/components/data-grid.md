@@ -77,6 +77,24 @@ A copy, a cut, a clear or a paste over rows that have not loaded loads
 them first, up to 10,000 rows. `formulas` and `source` cannot be used
 together, because a total would miss the rows that are not loaded.
 
+## Rows in groups {#groups}
+
+A `source` with a `group` puts its rows under headings that open and
+close, one for each value of that column:
+
+```tsx
+const orders = rowSource({
+  load: query => shop.request.orders(query),
+  by: order => order.id,
+  group: 'status'
+});
+```
+
+A heading is a row of the grid with one cell across it, so rows are
+numbered with the headings counted. `groupLabel` says what a heading
+reads, in place of its value. [Rows in groups](/recipes/grouped-rows)
+has the whole of it, and what a server answers.
+
 ## Frozen columns, frozen rows and row headers
 
 `frozenColumns` keeps that many columns at the start in view while the
@@ -129,6 +147,7 @@ own them with `columnWidths`, and the grid asks for each new one through
 | -------------------- | ------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
 | `columns`            | `readonly DataGridColumn[]`                            | required | The columns, and the sheet's geometry. Read once, when the grid is built.                        |
 | `source`             | `RowSource<T, F>`                                      | none     | Rows loaded as they come into view: the row count, the values and the sort. Read once.           |
+| `groupLabel`         | `(heading: RowHeading) => string`                      | none     | What the heading of a group says. Its value, through its column's `format`, when left out.       |
 | `rowCount`           | `number`                                               | `0`      | How many rows there are. Bound, so the data may grow and shrink. Not used with a `source`.       |
 | `getValue`           | `(row: number, column: string) => string`              | none     | The stored value of one cell, asked only for cells in view. Required without a `source`.         |
 | `sort`               | `RowSort \| null`                                      | none     | Which header has the arrow, in a grid without a `source`.                                        |
@@ -207,6 +226,18 @@ whatever moves the active cell scrolls it into view.
 | Ctrl+X              | Copy the range, then clear its editable cells                          |
 | Ctrl+V              | Paste tab-separated text from the active cell across and down          |
 
+On the heading of a group, these keys do something else:
+
+| Key          | What it does                                          |
+| ------------ | ----------------------------------------------------- |
+| Enter, Space | Open the group, or close it                           |
+| Right        | Open it; Left closes it, mirrored under right to left |
+| Up, Down     | The row above or below, in the column you came from   |
+| Ctrl+C       | Copy what the heading says                            |
+
+A range over a heading copies the rows and not the heading, and a paste
+steps over it.
+
 While a cell is being edited, the arrows, Home and End move the caret,
 and these keys close the editor:
 
@@ -230,24 +261,25 @@ clipboard of its own.
 Focus stays on the grid, and the active cell is its active descendant,
 so a screen reader reads each cell as the keyboard reaches it.
 
-| What        | Value                                                                               |
-| ----------- | ----------------------------------------------------------------------------------- |
-| Role        | `grid`, on the node that takes focus and scrolls                                    |
-| Name        | `label`                                                                             |
-| Size        | `rowCount` and `columnCount` on the grid: every row and column in the data          |
-| Active cell | the grid's `activeDescendant`, and the `selected` state on the cell                 |
-| Range       | the `selected` state on every cell in it                                            |
-| Header row  | `role="row"`, named `Column headers`, with `rowIndex` 1                             |
-| Header cell | `role="columnheader"`, named by the column's `header`, with its `columnIndex`       |
-| Sorted by   | a `description` of `sorted ascending` or `sorted descending`, on that header        |
-| Row         | `role="row"`, with `rowIndex` its place among all rows, the header counted          |
-| Cell        | `role="gridcell"`, named by its value as drawn, with `columnIndex` its column       |
-| Row header  | `role="rowheader"`, named by its number or `rowHeader`'s text, `columnIndex` 1      |
-| Corner      | `role="columnheader"`, named `Row`, heading the row header column                   |
-| Read-only   | the `readonly` state, on every cell that cannot be edited, and on a `readOnly` grid |
-| Loading     | the `busy` state, on the grid and on each cell still waiting, named `Loading`       |
-| Disabled    | `disabled`, on the grid                                                             |
-| Editor      | `role="textbox"`, named by the column's `header`, while a cell is being edited      |
+| What        | Value                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| Role        | `grid`, on the node that takes focus and scrolls                                                               |
+| Name        | `label`                                                                                                        |
+| Size        | `rowCount` and `columnCount` on the grid: every row and column in the data                                     |
+| Active cell | the grid's `activeDescendant`, and the `selected` state on the cell                                            |
+| Range       | the `selected` state on every cell in it                                                                       |
+| Header row  | `role="row"`, named `Column headers`, with `rowIndex` 1                                                        |
+| Header cell | `role="columnheader"`, named by the column's `header`, with its `columnIndex`                                  |
+| Sorted by   | a `description` of `sorted ascending` or `sorted descending`, on that header                                   |
+| Row         | `role="row"`, with `rowIndex` its place among all rows, the header counted                                     |
+| Cell        | `role="gridcell"`, named by its value as drawn, with `columnIndex` its column                                  |
+| Group       | a row with one `gridcell`, named by its label and its number of rows, with the `expanded` or `collapsed` state |
+| Row header  | `role="rowheader"`, named by its number or `rowHeader`'s text, `columnIndex` 1                                 |
+| Corner      | `role="columnheader"`, named `Row`, heading the row header column                                              |
+| Read-only   | the `readonly` state, on every cell that cannot be edited, and on a `readOnly` grid                            |
+| Loading     | the `busy` state, on the grid and on each cell still waiting, named `Loading`                                  |
+| Disabled    | `disabled`, on the grid                                                                                        |
+| Editor      | `role="textbox"`, named by the column's `header`, while a cell is being edited                                 |
 
 Each row and cell says where it sits in the whole sheet, not among the
 mounted cells, and the mirror writes that as `aria-rowindex` and

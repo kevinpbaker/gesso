@@ -112,6 +112,10 @@ export const componentMessages = defineMessages({
 
   'gesso.panelGroup.resize': 'Resize {panel}',
 
+  'gesso.rowGroup.noValue': 'No value',
+  'gesso.rowGroup.count': '{count, number}',
+  'gesso.rowGroup.name': '{name}, {count, plural, one {# row} other {# rows}}',
+
   'gesso.scrollArea.backToTop': 'Back to top',
 
   'gesso.shortcutSheet.filterPlaceholder': 'Filter shortcuts…',

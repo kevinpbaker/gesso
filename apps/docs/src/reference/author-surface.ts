@@ -259,6 +259,20 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/recipes/server-rows'
   },
   {
+    name: 'RowGroup',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'One group of the rows in a `RowPage`: the value they share, and how many there are.',
+    page: '/recipes/grouped-rows'
+  },
+  {
+    name: 'RowHeading',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'The heading of a group as a grid has it: what it is grouped by, its value, its count and whether it is open.',
+    page: '/recipes/grouped-rows'
+  },
+  {
     name: 'resource',
     package: 'framework',
     group: 'Components and state',

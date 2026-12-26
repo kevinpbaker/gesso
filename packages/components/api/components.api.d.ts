@@ -54,6 +54,7 @@ import {
   ReadableCell,
   ResourceStatus,
   RouteTarget,
+  RowHeading,
   RowSort,
   RowSource
 } from "gesso-framework";
@@ -1343,6 +1344,9 @@ declare const componentMessages: {
   readonly 'gesso.pagination.next': "Next page";
   readonly 'gesso.pagination.page': "Page {page, number}";
   readonly 'gesso.panelGroup.resize': "Resize {panel}";
+  readonly 'gesso.rowGroup.noValue': "No value";
+  readonly 'gesso.rowGroup.count': "{count, number}";
+  readonly 'gesso.rowGroup.name': "{name}, {count, plural, one {# row} other {# rows}}";
   readonly 'gesso.scrollArea.backToTop': "Back to top";
   readonly 'gesso.shortcutSheet.filterPlaceholder': "Filter shortcuts…";
   readonly 'gesso.shortcutSheet.filter': "Filter shortcuts";
@@ -1716,6 +1720,7 @@ interface DataTableProps<T> extends ControlLayoutProps {
   columns: readonly DataColumn<T>[];
   rows?: readonly T[];
   source?: RowSource<T, any>;
+  groupLabel?: (heading: RowHeading) => string;
   sort?: DataTableSort | null;
   defaultSort?: DataTableSort | null;
   onSortChange?: (sort: DataTableSort | null) => void;
@@ -1753,6 +1758,7 @@ interface DataGridProps extends ControlLayoutProps {
   ref?: UiNodeRef;
   columns: readonly DataGridColumn[];
   source?: RowSource<any, any>;
+  groupLabel?: (heading: RowHeading) => string;
   rowCount?: number;
   getValue?: (row: number, column: string) => string;
   onCellChange?: (row: number, column: string, value: string) => void;
