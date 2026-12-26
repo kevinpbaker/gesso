@@ -4792,6 +4792,7 @@ declare class FocusService {
 }
 interface EditingProxySink {
   beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange): void;
+  select?(start: number, end: number): void;
   compositionStart(): void;
   compositionUpdate(text: string, caret: number): void;
   compositionEnd(text: string): void;
@@ -4810,6 +4811,12 @@ declare class EditingProxy {
   private readonly doc;
   private readonly view;
   private state;
+  private unnamedKey;
+  private caretKey;
+  private unsettled;
+  private settling;
+  private reported;
+  private reportedAt;
   private composing;
   private known;
   private replacing;
@@ -4836,6 +4843,11 @@ declare class EditingProxy {
   private position;
   private mirror;
   private chosenRange;
+  private readonly followSelection;
+  private overtaken;
+  private goAhead;
+  private settle;
+  private deletedByKeyboard;
   private noteSelection;
   private restore;
   private listen;
@@ -5459,6 +5471,12 @@ type ShellToRuntimeMessage = {
   inputType: string;
   data: string | null;
   replaces?: UiReplacedRange;
+  at?: number;
+} |
+{
+  type: 'moveSelection';
+  start: number;
+  end: number;
   at?: number;
 } | {
   type: 'compositionStart';

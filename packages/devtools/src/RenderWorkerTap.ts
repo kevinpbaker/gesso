@@ -231,6 +231,8 @@ export function inputLabel(message: ShellToRuntimeMessage | undefined): string |
       return `keyUp ${message.key}`;
     case 'beforeInput':
       return `beforeInput ${message.inputType}`;
+    case 'moveSelection':
+      return `moveSelection ${message.start}, ${message.end}`;
     case 'paste':
       return 'paste';
     case 'semanticsAction':

@@ -266,7 +266,7 @@ const HeroBlockButton = defineClientComponent(() => import('./HeroBlockButton.vu
             <a href="/guide/workers">A small main thread</a>
             <p>
               The shell stays under a
-              <!-- proof:shell-budget-kb -->20<!-- /proof -->
+              <!-- proof:shell-budget-kb -->21<!-- /proof -->
               kB gzipped budget that CI enforces.
             </p>
           </li>

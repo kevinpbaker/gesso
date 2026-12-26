@@ -12,7 +12,7 @@
  * meant one module graph, and a bundler cannot know which half of it a
  * given call reaches — so the engine was in every shell whether or not
  * anything called it. The measurement then: 169.3 kB gzipped. Now:
- * about eighteen and a half.
+ * about twenty and a half.
  *
  * Two assertions, because the number alone is the weaker one.
  *
@@ -49,8 +49,8 @@ const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url
 /**
  * The ceiling for a worker application's main thread, gzipped.
  *
- * About sixteen kilobytes today. The headroom is for the shell growing a
- * feature, not for the engine coming back: the engine is a hundred and
+ * About twenty and a half kilobytes today. The headroom is for the shell
+ * growing a feature, not for the engine coming back: the engine is a hundred and
  * fifty, so this fails by an order of magnitude on the one regression it
  * exists to catch.
  *
@@ -59,8 +59,14 @@ const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url
  * those kilobytes, now load on an idle callback after mount instead of
  * before it (`WorkerApp.filesModule`): neither is needed to draw, and
  * this counts only what the entry imports statically.
+ *
+ * Raised to 21 when the editing proxy came to follow what a phone's
+ * keyboard does with no key (2026-12-26): Backspace on Android, and a
+ * caret moved by the space bar, which took it from 19.97 to 20.66. The
+ * first key in the first field may need it, so it is not one to load
+ * later.
  */
-const SHELL_BUDGET = 20_000;
+const SHELL_BUDGET = 21_000;
 
 /**
  * The ceiling for a render worker that draws one `Text`, gzipped.

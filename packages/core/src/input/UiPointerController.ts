@@ -78,6 +78,8 @@ export interface PointerControllerOptions {
     fieldNear?(target: UiNode, y: number, handlesPress: (node: UiNode) => boolean): UiNode | null;
     /** The text offset under a point in a field, as the field is drawn now; see `UiEditingController.offsetAt`. */
     offsetAt?(node: UiNode, x: number, y: number): number;
+    /** Whether that offset is inside the field's selection; see `UiEditingController.isSelected`. */
+    isSelected?(node: UiNode, offset: number): boolean;
     /** `offset`, when given, is where the press landed, found before it moved focus. */
     pointerDown(node: UiNode, x: number, y: number, modifiers: UiKeyModifiers, offset?: number): void;
     pointerMove(node: UiNode, x: number, y: number): void;
@@ -95,6 +97,8 @@ export interface PointerControllerOptions {
    * node boundaries while the press is captured.
    */
   selection?: {
+    /** Whether the point is on selected text of the node; see `heldPress`. */
+    isSelectedAt?(node: UiNode, x: number, y: number): boolean;
     pointerDown(node: UiNode | null, x: number, y: number, modifiers: UiKeyModifiers): void;
     pointerMove(x: number, y: number): void;
     pointerUp(): void;
@@ -154,6 +158,10 @@ interface ScrollbarDrag {
  *     establishes no press at all, so nothing is dragged, nothing is
  *     focused and no Click follows the release. A finger asks for the
  *     same thing by holding, which the gesture recognizer answers.
+ *   - Selections under a finger: a finger or a pen that lands on
+ *     selected text leaves it selected until it lifts or moves on, since
+ *     holding there is how a touchscreen asks to copy it. A mouse has a
+ *     second button for that, and its press takes the selection at once.
  *   - Touch hover: a finger's hover is dropped when it lifts, because
  *     the finger is no longer anywhere. A mouse keeps its hover.
  *   - Touch emulation: over a `touchEmulation` subtree a mouse is taken
@@ -215,6 +223,14 @@ export class UiPointerController {
    * the drag jumps between the two contacts.
    */
   private activePointer: UiPointerDevice | null = null;
+
+  /**
+   * What a finger's press on selected text would do to the caret and the
+   * selection, while it may still be a hold for the menu that copies it;
+   * null otherwise. Done once the finger lifts as a tap or moves past
+   * the slop, and never when the press became a long press.
+   */
+  private heldPress: (() => void) | null = null;
 
   private scrollbarDrag: ScrollbarDrag | null = null;
 
@@ -406,12 +422,25 @@ export class UiPointerController {
         // and the caret belongs where the press was in what was drawn.
         const editable = this.editing !== undefined && this.editing.isEditable(pressed);
         const offset = editable ? this.editing!.offsetAt?.(pressed, x, y) : undefined;
-        this.onPress?.(pressed);
-        if (editable) {
-          this.editing!.pointerDown(pressed, x, y, modifiers, offset);
-          this.selection?.clear();
+        const press = (): void => {
+          this.onPress?.(pressed);
+          if (editable) {
+            this.editing!.pointerDown(pressed, x, y, modifiers, offset);
+            this.selection?.clear();
+          } else {
+            this.selection?.pointerDown(target, x, y, modifiers);
+          }
+        };
+        const onSelection =
+          pointer.kind !== 'mouse' &&
+          this.gestures !== null &&
+          (editable
+            ? offset !== undefined && this.editing!.isSelected?.(pressed, offset) === true
+            : this.selection?.isSelectedAt?.(target, x, y) === true);
+        if (onSelection) {
+          this.heldPress = press;
         } else {
-          this.selection?.pointerDown(target, x, y, modifiers);
+          press();
         }
       }
     } else {
@@ -456,8 +485,14 @@ export class UiPointerController {
       const event = new UiPointerEvent(UiEventType.PointerMove, x, y, buttons, modifiers, pointer, pressure);
       const captured = this.captured();
       this.dispatcher.dispatch(event, captured);
+      if (!event.defaultPrevented && this.heldPress !== null && !this.gestures!.claimed() && !this.withinSlop(x, y)) {
+        // Moving on, so it was no hold: a drag from here, as from any other press.
+        this.takeHeldPress();
+      }
       this.gestures?.pointerMove(event, captured);
-      if (!event.defaultPrevented) {
+      if (this.heldPress !== null) {
+        this.selecting = false;
+      } else if (!event.defaultPrevented) {
         this.extendSelection(captured, x, y);
       } else {
         this.selecting = false;
@@ -552,6 +587,11 @@ export class UiPointerController {
       return null;
     }
     const target = this.captured();
+    if (this.gestures?.claimed() !== true) {
+      this.takeHeldPress();
+    }
+    this.heldPress = null;
+    const within = this.withinSlop(x, y);
     this.downTarget = null;
     this.selecting = false;
     this.downPath = [];
@@ -565,10 +605,7 @@ export class UiPointerController {
 
     const gestureClaimed = this.gestures?.claimed() ?? false;
     if (!this.downDefaultPrevented && !gestureClaimed) {
-      const dx = Math.abs(x - this.downX);
-      const dy = Math.abs(y - this.downY);
-      const slop = pointer.kind === 'touch' ? this.touchSlop : this.slop;
-      if (dx <= slop && dy <= slop) {
+      if (within) {
         const click = new UiPointerEvent(UiEventType.Click, x, y, buttons, modifiers, pointer);
         this.dispatcher.dispatch(click, target);
         this.countClick(target, x, y, buttons, modifiers, pointer);
@@ -580,6 +617,19 @@ export class UiPointerController {
     }
     this.releaseHover(x, y, modifiers, pointer);
     return event;
+  }
+
+  /** Whether a point is near enough to where the press began to be the same place for the contact that made it. */
+  private withinSlop(x: number, y: number): boolean {
+    const slop = this.activePointer?.kind === 'touch' ? this.touchSlop : this.slop;
+    return Math.abs(x - this.downX) <= slop && Math.abs(y - this.downY) <= slop;
+  }
+
+  /** Does what the press on selected text was held back from; see `heldPress`. */
+  private takeHeldPress(): void {
+    const press = this.heldPress;
+    this.heldPress = null;
+    press?.();
   }
 
   /**
@@ -628,6 +678,7 @@ export class UiPointerController {
       return;
     }
     this.scrollbarDrag = null;
+    this.heldPress = null;
     this.editing?.pointerUp();
     this.selection?.pointerUp();
     if (this.downTarget === null) {

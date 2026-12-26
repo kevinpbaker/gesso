@@ -880,6 +880,9 @@ export class RenderWorkerApp {
       case 'beforeInput':
         runtime.input.editing.beforeInput(message.inputType, message.data, message.replaces);
         break;
+      case 'moveSelection':
+        runtime.input.editing.moveSelection(message.start, message.end);
+        break;
       case 'compositionStart':
         runtime.input.editing.compositionStart();
         break;

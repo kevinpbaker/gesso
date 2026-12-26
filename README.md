@@ -68,7 +68,7 @@ Gesso moves the **interface** instead, and moves it once. Layout and paint run i
 
 One run in headless Chrome, the one in the GIF. [Press the button yourself](https://gesso-docs.vercel.app/guide/why-gesso).
 
-- **A small main thread.** The shell is held under a <!-- proof:shell-budget-kb -->20<!-- /proof --> kB gzipped budget, and CI greps its bytes for Canvas2D calls so the engine cannot creep back.
+- **A small main thread.** The shell is held under a <!-- proof:shell-budget-kb -->21<!-- /proof --> kB gzipped budget, and CI greps its bytes for Canvas2D calls so the engine cannot creep back.
 - **Cost follows the change, not the tree.** A text edit deep in a 10k-node page re-measures fewer than 20 nodes. A scroll frame re-measures none. Both are CI budgets.
 - **A hundred thousand rows.** `LazyColumn` mounts what is on screen plus an overscan band, and keeps the row under your eye still when estimates above it change.
 - **Idle means idle.** An app with nothing moving reports `ticks 0.00` in its frame metrics.
@@ -197,7 +197,7 @@ A figure in this README is written by a script, and CI fails when the repository
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | Layout matches Chrome           | <!-- proof:layout-cases -->280<!-- /proof --> conformance cases, every box within 0.1 px of Chrome's                                    | `pnpm test:run`            |
 | Text breaks where Chrome breaks | <!-- proof:text-paragraphs -->176<!-- /proof --> paragraphs in seven scripts, from Latin and CJK to Arabic, Devanagari and colour emoji | `pnpm fixtures:text:check` |
-| The main thread stays small     | The shell is under its <!-- proof:shell-budget-kb -->20<!-- /proof --> kB budget, and holds no Canvas2D call                            | `pnpm check:bundle`        |
+| The main thread stays small     | The shell is under its <!-- proof:shell-budget-kb -->21<!-- /proof --> kB budget, and holds no Canvas2D call                            | `pnpm check:bundle`        |
 | The packages work as published  | Each package is packed, installed into a fresh Vite app, typechecked, built and clicked in Chrome                                       | `pnpm check:install`       |
 | This README's code compiles     | Every code block above is typechecked under `strict` against the packages                                                               | `pnpm readme:check`        |
 | It stays this way               | More than <!-- proof:tests -->11,000<!-- /proof --> tests in more than <!-- proof:test-files -->800<!-- /proof --> files, on every push | `pnpm test:run`            |

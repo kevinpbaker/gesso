@@ -1045,6 +1045,7 @@ interface UiTextInputState {
   readonly caret: LayoutBox;
   readonly multiline?: boolean;
   readonly clipboard?: string;
+  readonly select?: (start: number, end: number) => void;
 }
 declare function textInputOf(node: UiNode): UiTextInput | undefined;
 interface UiContainerSize {
@@ -3014,11 +3015,13 @@ interface PointerControllerOptions {
     isEditable(node: UiNode): boolean;
     fieldNear?(target: UiNode, y: number, handlesPress: (node: UiNode) => boolean): UiNode | null;
     offsetAt?(node: UiNode, x: number, y: number): number;
+    isSelected?(node: UiNode, offset: number): boolean;
     pointerDown(node: UiNode, x: number, y: number, modifiers: UiKeyModifiers, offset?: number): void;
     pointerMove(node: UiNode, x: number, y: number): void;
     pointerUp(): void;
   };
   selection?: {
+    isSelectedAt?(node: UiNode, x: number, y: number): boolean;
     pointerDown(node: UiNode | null, x: number, y: number, modifiers: UiKeyModifiers): void;
     pointerMove(x: number, y: number): void;
     pointerUp(): void;
@@ -3048,6 +3051,7 @@ declare class UiPointerController {
   private downY;
   private downDefaultPrevented;
   private activePointer;
+  private heldPress;
   private scrollbarDrag;
   constructor(hitTester: HitTester, dispatcher: UiInputDispatcher, options?: PointerControllerOptions);
   get position(): {
@@ -3078,6 +3082,8 @@ declare class UiPointerController {
   refreshHover(): void;
   pointerUp(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice,
   pressure?: number): UiPointerEvent | null;
+  private withinSlop;
+  private takeHeldPress;
   private countClick;
   pointerCancel(device?: UiPointerDevice): void;
   private ownsPress;
@@ -3442,6 +3448,7 @@ declare class UiEditingController {
   private moveInField;
   beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange | null): boolean;
   private replaceInPlace;
+  moveSelection(start: number, end: number): void;
   insertText(text: string): boolean;
   replaceText(text: string): boolean;
   paste(text: string, html?: string | null): boolean;
@@ -3452,6 +3459,7 @@ declare class UiEditingController {
   compositionEnd(text: string): void;
   fieldNear(target: UiNode, y: number, handlesPress: (node: UiNode) => boolean): UiNode | null;
   offsetAt(node: UiNode, x: number, y: number): number;
+  isSelected(node: UiNode, offset: number): boolean;
   pointerDown(node: UiNode, x: number, y: number, modifiers: UiKeyModifiers, pressedAt?: number): void;
   pointerMove(node: UiNode, x: number, y: number): void;
   pointerUp(): void;
@@ -8792,6 +8800,7 @@ declare class UiSelectionController {
   get revision(): number;
   get endNode(): UiNode | null;
   isSelectable(node: UiNode): boolean;
+  isSelectedAt(node: UiNode, x: number, y: number): boolean;
   pointerDown(node: UiNode | null, x: number, y: number, modifiers: UiKeyModifiers): boolean;
   pointerMove(x: number, y: number): void;
   pointerUp(): void;

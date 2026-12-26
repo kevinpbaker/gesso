@@ -61,6 +61,8 @@ export function ContextMenus(inputs: Inputs<ContextMenusProps>, ctx: ComponentCo
   const items = internalState<readonly MenuItem[]>([]);
   let field: UiNode | null = null;
   let link: LinkMenuEntry | null = null;
+  /** What was selected when the menu was asked for. Text no field holds is let go as the menu takes the focus. */
+  let selected = '';
 
   const request = (event: UiPointerEvent): void => {
     field = nearest(event.target, isEditableNode);
@@ -71,7 +73,8 @@ export function ContextMenus(inputs: Inputs<ContextMenusProps>, ctx: ComponentCo
       // is about, so it takes the focus, and its selection with it.
       focus.focus(field);
     }
-    const offered = menuFor(field, link, editing.selectedText(), wordNow(ctx));
+    selected = editing.selectedText();
+    const offered = menuFor(field, link, selected, wordNow(ctx));
     if (offered.length === 0) {
       return;
     }
@@ -91,7 +94,7 @@ export function ContextMenus(inputs: Inputs<ContextMenusProps>, ctx: ComponentCo
         void editing.cut();
         break;
       case 'copy':
-        void editing.copy();
+        void (field === null ? editing.copyText(selected) : editing.copy());
         break;
       case 'paste':
         void editing.paste();
