@@ -48,6 +48,8 @@ import type { GessoFrame } from './frames';
 import type { DesktopNative } from './native';
 import type { NativeRequest } from 'gesso-framework';
 import { serveChannelsToWindow, type ChannelHost } from './main';
+import { watchPage, type PageWatch } from './pageWatch';
+import type { DesktopSession } from './session';
 
 export { withWindowRoute } from './route';
 export { keepRunningWhenCovered, type BunFfi } from './awake';
@@ -75,6 +77,21 @@ export {
   type WindowMemory,
   type WindowPlace
 } from './windowMemory';
+export { rememberSession, type DesktopSession, type RememberSessionOptions } from './session';
+export {
+  desktopTray,
+  type DesktopTray,
+  type DesktopTrayOptions,
+  type ElectrobunTray,
+  type ElectrobunTrayItem,
+  type TrayMenuItem
+} from './tray';
+export {
+  globalShortcuts,
+  type ElectrobunGlobalShortcut,
+  type GlobalShortcuts,
+  type GlobalShortcutsOptions
+} from './globalShortcuts';
 
 /** What the application does with the window it opened. */
 export interface DesktopWindowTransport {
@@ -100,12 +117,32 @@ export interface DesktopWindowTransport {
    */
   onFocused?: (focused: () => void) => void;
   /**
+   * Brings the window to the front, for `DesktopApp.show`:
+   *
+   *   show: () => {
+   *     if (window.isMinimized()) window.unminimize();
+   *     window.show();
+   *   }
+   */
+  show?: () => void;
+  /**
    * The native window, Electrobun's `window.ptr`. A save dialog the
    * window's page asks for stays in front of it, and with `ffi` its title
    * bar is drawn in the appearance its page is asked for. See
    * `DesktopAppOptions.ffi`.
    */
   nativeWindow?: number | bigint | null;
+  /**
+   * Loads the window's page again, at `route`:
+   *
+   *   reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.html', route))
+   *
+   * With it, a window whose page has died is given a new one. The page
+   * runs in a process of its own, which the system may end for its
+   * memory or a fault may; the window then stays up and answers nothing.
+   * See `DesktopAppOptions.pageTimeoutMs`.
+   */
+  reload?: (route: string | null) => void;
 }
 
 /** A window this application opened. */
@@ -123,8 +160,26 @@ export interface DesktopWindowHandle {
    * with `windowRoute` before its shell starts.
    */
   readonly route: string | null;
+  /**
+   * The application url the window is at now, as its page last said, or
+   * `route` until it has gone anywhere. It is where the window is opened
+   * again after a crash.
+   */
+  readonly location: string | null;
   /** Closes the window and disposes the channels it was served. */
   close(): void;
+}
+
+/** A window whose page stopped running, and what is being done about it. */
+export interface LostPage {
+  /**
+   *   - `reload`: the page is being loaded again, where it was.
+   *   - `replace`: that did not help, or did not last a minute, so the
+   *     window is being replaced by one at the application's start.
+   *   - `none`: neither did that. The window is left as it is, and what
+   *     the person is told is for the application to say.
+   */
+  readonly recovery: 'reload' | 'replace' | 'none';
 }
 
 /** What `openWindow` may be told about the window it opens. */
@@ -220,7 +275,9 @@ export interface DesktopAppOptions {
    * Called when the last window closes, by its title bar too when the
    * transport has `onClosed`. A desktop application usually
    * stops here; one with a tray or a menu bar does not, which is why
-   * this is a callback rather than an exit.
+   * this is a callback rather than an exit. For such a one Electrobun has
+   * to be told as well, or it quits by itself:
+   * `runtime: { exitOnLastWindowClosed: false }` in `electrobun.config.ts`.
    */
   onLastWindowClosed?: () => void;
   /**
@@ -243,6 +300,30 @@ export interface DesktopAppOptions {
    * application: `app.openWindow()` here, then return false.
    */
   onDeepLink?: (url: string) => boolean;
+  /**
+   * How long a window's page may go without answering before it is taken
+   * to have died and is loaded again, for a window whose transport has
+   * `reload`. Default 10 seconds; 0 never.
+   *
+   * What the window shows comes back by itself, because the application
+   * layer is in this process and the new page replicates it again. What
+   * only the page held does not: a scroll offset, text not yet sent to a
+   * channel. A page whose main thread is stuck counts as dead, so a
+   * breakpoint in `view/main.ts`, or an `alert()`, is one too; one in a
+   * component is not, since components run in a worker.
+   */
+  pageTimeoutMs?: number;
+  /**
+   * A window's page died, and what is being done about it. Nothing has to
+   * be done here; it is for a log, or for telling the person when
+   * `recovery` is `none`.
+   */
+  onPageLost?: (window: DesktopWindowHandle, page: LostPage) => void;
+  /**
+   * Keeps which windows are open and where, for `restoreWindows` after a
+   * crash of the whole application: `rememberSession({ … })`.
+   */
+  session?: DesktopSession;
   /** Overrides the frame size messages are split at. Only a test should need to. */
   chunkBytes?: number;
 }
@@ -253,6 +334,14 @@ export interface DesktopApp {
    * at `options.route` when one is given.
    */
   openWindow(options?: DesktopWindowOptions): DesktopWindowHandle;
+  /**
+   * Opens the windows the last run had open, each where it was, if that
+   * run crashed and `session` kept them. False when it opened none, as
+   * after an ordinary quit:
+   *
+   *   if (!app.restoreWindows()) app.openWindow();
+   */
+  restoreWindows(): boolean;
   /** The windows open now, in the order they were opened. */
   readonly windows: readonly DesktopWindowHandle[];
   /** How many windows are open, as something a channel can publish. */
@@ -264,15 +353,30 @@ export interface DesktopApp {
    * in front.
    */
   setFrontWindow(window: DesktopWindowHandle): void;
+  /**
+   * Brings the application to the person: the window they used last comes
+   * to the front, by its transport's `show`, or one is opened when there
+   * is none. It is what a tray's Open, a global shortcut and a click on
+   * the Dock icon (`Electrobun.events.on('reopen', () => app.show())`)
+   * come to.
+   */
+  show(): void;
   /** Closes every window and stops serving. */
   dispose(): void;
 }
+
+const PAGE_TIMEOUT_MS = 10_000;
+/** How long a page that was loaded again has to answer: a webview starting on a busy computer takes a while. */
+const RELOAD_MS = 30_000;
+/** Losses further apart than this are each the first. */
+const LOSSES_MS = 60_000;
 
 export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
   interface Entry {
     handle: DesktopWindowHandle;
     transport: DesktopWindowTransport;
     host: ChannelHost;
+    watch?: PageWatch;
   }
   const entries = new Map<number, Entry>();
   /** One appearance subscription per window, ended when it closes. */
@@ -283,6 +387,11 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
   let disposed = false;
   /** The window menu clicks and deep links go to: the one in front, else the newest. */
   let front: number | null = null;
+  /**
+   * When each page a window has had was lost. A window opened to replace
+   * another goes on with its list, so the two together stop trying.
+   */
+  let carried: number[] | null = null;
   /** Whether it has been said that windows could not be let follow their display. */
   let rateWarned = false;
   /** Deep links that arrived with no window able to take them. */
@@ -312,6 +421,33 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
     frontEntry()?.host.sendNativeEvent(event);
   });
 
+  const noteWindows = (): void => options.session?.setWindows(order.map(window => window.location));
+
+  /** The first loss reloads the page, a second within the minute replaces the window, and a third is left. */
+  const recover = (id: number, losses: number[]): void => {
+    const entry = entries.get(id);
+    if (entry === undefined) {
+      return;
+    }
+    const now = Date.now();
+    losses.splice(0, losses.length, ...losses.filter(at => now - at < LOSSES_MS), now);
+    const recovery = losses.length === 1 ? 'reload' : losses.length === 2 ? 'replace' : 'none';
+    console.warn(`The page of window ${id} stopped running. Recovery: ${recovery}.`);
+    options.onPageLost?.(entry.handle, { recovery });
+    if (recovery === 'reload') {
+      entry.watch?.restarted(RELOAD_MS);
+      entry.transport.reload?.(entry.handle.location);
+    } else if (recovery === 'replace') {
+      // Opened before the other closes: closing the only window can end
+      // the application.
+      carried = losses;
+      app.openWindow();
+      forget(id, true);
+    } else {
+      entry.watch?.stop();
+    }
+  };
+
   const forget = (id: number, closeNative: boolean): void => {
     const entry = entries.get(id);
     if (entry === undefined) {
@@ -324,11 +460,13 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
     if (at >= 0) {
       order.splice(at, 1);
     }
+    entry.watch?.stop();
     entry.host.dispose();
     if (closeNative) {
       entry.transport.close();
     }
     count.next(order.length);
+    noteWindows();
     if (order.length === 0 && !disposed) {
       options.onLastWindowClosed?.();
     }
@@ -340,9 +478,18 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
         throw new Error('This desktop application has been disposed; it cannot open a window.');
       }
       const id = nextId++;
+      const route = windowOptions.route ?? null;
+      const losses = carried ?? [];
+      carried = null;
+      let location = route;
+      /** Where its page was last told to start. */
+      let loaded = route;
       const handle: DesktopWindowHandle = {
         id,
-        route: windowOptions.route ?? null,
+        route,
+        get location() {
+          return location;
+        },
         close: () => forget(id, true)
       };
 
@@ -350,6 +497,7 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
       // deliver a frame synchronously and a window whose first
       // handshake was dropped never replicates anything.
       let transport: DesktopWindowTransport | undefined;
+      let watch: PageWatch | undefined;
       /** What the page last asked for, and what its frame was last drawn in. */
       let preferred: ColorSchemePreference | undefined;
       let drawn: ColorSchemePreference | undefined;
@@ -402,6 +550,23 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
             preferred = preference;
             drawFrame();
           },
+          onRoute: url => {
+            location = url;
+            noteWindows();
+          },
+          onAlive: page => watch?.alive(page),
+          onReload: () => {
+            // It has none of what the page before it was told.
+            if (latest !== undefined) {
+              host.setColorScheme(latest);
+            }
+            // Not this process's doing: WebKit on macOS loads a page that
+            // died again by itself, at the url it was first given.
+            if (loaded !== location) {
+              loaded = location;
+              transport?.reload?.(location);
+            }
+          },
           ...(options.native === undefined
             ? {}
             : { onNative: (request: NativeRequest) => options.native!.perform(request, transport?.nativeWindow) }),
@@ -432,13 +597,30 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
         }
         host.receive(frame);
       }, handle);
-      entries.set(id, { handle, transport, host });
+      const limitMs = options.pageTimeoutMs ?? PAGE_TIMEOUT_MS;
+      if (transport.reload !== undefined && limitMs > 0) {
+        const ask = (): void => {
+          if (greeted) {
+            host.ping();
+          }
+        };
+        watch = watchPage({
+          ask,
+          lost: () => {
+            loaded = location;
+            recover(id, losses);
+          },
+          limitMs
+        });
+      }
+      entries.set(id, { handle, transport, host, watch });
       // Closing it from here ends at the same event, by when it is
       // already forgotten.
       transport.onClosed?.(() => forget(id, false));
       transport.onFocused?.(() => {
         if (entries.has(id)) {
           front = id;
+          watch?.shown();
         }
       });
       // A page that spoke while `open` was still running.
@@ -454,10 +636,26 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
         subscriptions.set(id, appearance);
       }
       count.next(order.length);
+      noteWindows();
       return handle;
+    },
+    restoreWindows(): boolean {
+      const routes = options.session?.windows ?? [];
+      for (const route of routes) {
+        app.openWindow(route === null ? {} : { route });
+      }
+      return routes.length > 0;
     },
     setFrontWindow(window: DesktopWindowHandle): void {
       front = window.id;
+    },
+    show(): void {
+      const entry = frontEntry();
+      if (entry === undefined) {
+        app.openWindow();
+      } else {
+        entry.transport.show?.();
+      }
     },
     get windows(): readonly DesktopWindowHandle[] {
       return [...order];
