@@ -58,6 +58,8 @@ interface MacDrag {
     readonly png: Uint8Array;
     readonly width: number;
     readonly height: number;
+    readonly x: number;
+    readonly y: number;
   };
 }
 declare function dragFiles(drag: MacDrag, nativeWindow: number | bigint | null | undefined, ffi: BunFfi, platform: string): Promise<'copy' | 'none' | null>;

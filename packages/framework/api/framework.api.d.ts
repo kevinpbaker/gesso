@@ -2567,6 +2567,8 @@ type NativeRequest =
     readonly png: Uint8Array;
     readonly width: number;
     readonly height: number;
+    readonly x: number;
+    readonly y: number;
   };
 } |
 {
