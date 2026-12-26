@@ -473,6 +473,20 @@ describe('CodeEditor', () => {
       ui.fireEvent.beforeInput('insertReplacementText', 'the', { start, end: start + 3, text: 'teh' });
       expect(editor.text.endsWith('\nthe end')).toBe(true);
     });
+
+    it('goes where a phone’s keyboard put the caret, and deletes what it took', () => {
+      const { ui, node, editor } = mount({ value: `${lines(30)}\none two three` });
+      ui.fireEvent.focus(node);
+      ui.fireEvent.press('End', { ctrl: true });
+      const { editing } = ui.runtime.input;
+      const start = editing.state()!.text.indexOf('two');
+      editing.moveSelection(start, start);
+      ui.fireEvent.beforeInput('insertText', '2 ');
+      expect(editor.text.endsWith('\none 2 two three')).toBe(true);
+      expect(editing.state()).toMatchObject({ selectionStart: start + 2, selectionEnd: start + 2 });
+      ui.fireEvent.beforeInput('deleteContentBackward', null, { start: start - 4, end: start + 2, text: 'one 2 ' });
+      expect(editor.text.endsWith('\ntwo three')).toBe(true);
+    });
   });
 
   describe('the pointer', () => {

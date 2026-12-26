@@ -156,6 +156,31 @@ describe('a popover', () => {
 });
 
 describe('a menu', () => {
+  it('lets the focus go as it starts to leave, and holds it again when it turns round', () => {
+    const { ui, open, run } = mount(o =>
+      Column(
+        Button({ text: 'Behind', label: 'Behind' }),
+        createComponent(Menu, { open: o, items: [{ value: 'a', label: 'First' }] })
+      )
+    );
+    const { focus } = ui.runtime.input;
+    const behind = ui.getByRole('button', { name: 'Behind' });
+    open.next(true);
+    run(400);
+    focus.focus(behind);
+    expect(focus.focusedNode).not.toBe(behind);
+
+    open.next(false);
+    run(48);
+    focus.focus(behind);
+    expect(focus.focusedNode).toBe(behind);
+
+    open.next(true);
+    run(400);
+    focus.focus(behind);
+    expect(focus.focusedNode).not.toBe(behind);
+  });
+
   it('fades out after Escape before it goes, and says it closed when it has', () => {
     const changes: boolean[] = [];
     const { ui, open, entries, run } = mount(o =>

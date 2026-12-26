@@ -62,6 +62,12 @@ export interface UiTextInputState {
    * `deleteByCut` whenever this is non-empty, selection or not.
    */
   readonly clipboard?: string;
+  /**
+   * Told when the platform moved the caret or the selection in `text` by
+   * itself, with no key press: a phone's space bar slid along. Offsets
+   * are into `text`. Left out, the surface's caret stays where it was.
+   */
+  readonly select?: (start: number, end: number) => void;
 }
 
 /** The node's text input surface, if it is one. */

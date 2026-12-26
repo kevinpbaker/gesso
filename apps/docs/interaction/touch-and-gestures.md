@@ -78,7 +78,7 @@ Ctrl with the wheel zooms it too, because that is how a trackpad pinch reaches a
 
 ## Asking for a menu
 
-A finger has no second button, so a hold asks for the commands that apply to something. An `onContextMenu` follows the `onLongPress` at the same point, unless the `onLongPress` handler called `preventDefault()`, which a node that is picked up on a hold does. A mouse's secondary button sends `onContextMenu` at once, with no press, so nothing is dragged or focused. The `contextMenu` modifier and [ContextMenus](/components/context-menus) open a menu from it, and the Menu key and Shift+F10 ask the same way.
+A finger has no second button, so a hold asks for the commands that apply to something. An `onContextMenu` follows the `onLongPress` at the same point, unless the `onLongPress` handler called `preventDefault()`, which a node that is picked up on a hold does. A finger held on selected text leaves it selected, so the menu can copy it. A mouse's secondary button sends `onContextMenu` at once, with no press, so nothing is dragged or focused. The `contextMenu` modifier and [ContextMenus](/components/context-menus) open a menu from it, and the Menu key and Shift+F10 ask the same way.
 
 ## Swipe to dismiss
 

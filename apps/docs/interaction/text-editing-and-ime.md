@@ -59,6 +59,8 @@ To keep your own undo history, cancel `historyUndo` and `historyRedo` in `onBefo
 | A third press                | Selects the line                            |
 | A drag after any of them     | Extends the selection from where it started |
 
+A finger that lands on the selection leaves it until it lifts or moves on, because a hold there [asks for the menu](/components/context-menus) that copies it.
+
 Moves and deletes step by grapheme with `Intl.Segmenter`, so the caret never splits an emoji, and the same segmenter finds words, so a word in Chinese or Japanese is a word. The caret's position comes from the same paragraph layout the renderers draw, so it cannot land between two characters drawn somewhere else.
 
 The caret blinks 530 ms on and 530 ms off from the last activity. Nothing is scheduled while no field has focus, while a composition is open, or while the page is hidden. Typing, a run of backspaces and a whole composition are each one undo step, and a press ends the run.
@@ -88,6 +90,15 @@ While a composition is open:
 A committed composition raises no `onBeforeInput`. Vet IME text in `onInput` if it matters.
 
 A key you cancel in `onKeyDown` keeps its text out, as in a browser: cancel Option+Z on a Mac and no Ω is typed. `event.textFollows` says whether a key will type text at all.
+
+## A phone's keyboard
+
+A phone's keyboard edits text without saying which key it was. The shell reads what it did to the hidden `<textarea>` instead:
+
+- **Backspace on Android** arrives as a key with no name and then a delete. The field deletes one character, or what the keyboard took when it took more, as a held key does. It is a `deleteContentBackward` in `onBeforeInput`, and `onKeyDown` hears nothing.
+- **Sliding along the space bar** moves the caret in the `<textarea>` with no key and no input. On a device whose main pointer is a finger, the field's caret follows it.
+
+So do not wait for the Backspace key in `onKeyDown` to learn that text was deleted: `onBeforeInput` and `onInput` hear it from every keyboard.
 
 ## Spelling
 
@@ -121,7 +132,7 @@ Two props are for editors that one field cannot hold. `editingGroup` makes many 
 
 - There is no `maxLength` and no drag and drop of text. Refuse long insertions in `onBeforeInput`.
 - A drag after a double click extends by character, not by whole words.
-- The soft keyboard path is checked against a simulated DOM and synthetic touch in Chrome, not on an iOS device.
+- The soft keyboard path is checked against a simulated DOM, and against synthetic touch and events in desktop browsers, not on a phone.
 
 ## Next
 

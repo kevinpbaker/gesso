@@ -846,6 +846,7 @@ export class WorkerApp {
     this.proxy = new EditingProxy(canvas, {
       beforeInput: (inputType, data, replaces) =>
         this.post({ type: 'beforeInput', inputType, data, ...(replaces === undefined ? {} : { replaces }) }),
+      select: (start, end) => this.post({ type: 'moveSelection', start, end }),
       compositionStart: () => this.post({ type: 'compositionStart' }),
       compositionUpdate: (text, caret) => this.post({ type: 'compositionUpdate', text, caret }),
       compositionEnd: text => this.post({ type: 'compositionEnd', text }),
