@@ -943,6 +943,10 @@ async function checkDragOut(
   const page = (): PageState => pages.window(n)!;
   const place = await openDropPlace(pages.titled!.x + pages.titled!.width + 20);
   try {
+    if (process.platform === 'darwin') {
+      // Finder is in front, and macOS tells only the window in front that the pointer moves over it.
+      usePointer({ x: pages.titled!.x + 170, y: pages.titled!.y + 18 });
+    }
     const from = inTitled(pages, n, 'Two files');
     restPointer(from);
     // A person rests on what they are about to take, and the page has the files ready by then.
