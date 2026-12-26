@@ -98,6 +98,11 @@ export interface AppLogicEndpoint {
    * worker has no such method, and is not told.
    */
   colorSchemePreference?: (preference: ColorSchemePreference) => void;
+  /**
+   * Told the url the page is at, each time it goes somewhere. A remote bridge passes it to the process outside the page,
+   * which can then open the page there again if it dies.
+   */
+  routeChanged?: (url: string) => void;
 }
 
 export interface WorkerAppOptions {
@@ -1489,7 +1494,7 @@ export class WorkerApp {
         // the history as the router would have, and reported back as
         // the url the window is now at, which the router resolves.
         url => {
-          this.history?.push(url);
+          this.applyHistory('push', url);
           this.post({ type: 'url', url });
         }
       );
@@ -1683,6 +1688,7 @@ export class WorkerApp {
         history.replace(url);
       }
     }
+    this.appLogicWorker?.routeChanged?.(history.url);
   }
 
   /**

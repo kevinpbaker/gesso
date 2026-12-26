@@ -120,6 +120,16 @@ replicates the same source rather than being handed a copy. Flip
 appearance is the main process's setting and not the window's, and
 because `App.tsx` binds its theme to what the shell reports.
 
+## After a crash
+
+If the process a window's page runs in dies, the window loads it again
+where it was. If the application itself is killed or throws, the next
+launch opens the windows it had, each at its route, with the count it
+had. `session.keep('count', count)` in `src/main/index.ts` is the line
+that keeps the count: add one for each value you would not want a
+person to lose, and leave passwords and tokens out, because the file is
+plain text. Quit in the ordinary way and there is nothing to restore.
+
 ## What is where
 
 | Path                            | What it is                                                              |
