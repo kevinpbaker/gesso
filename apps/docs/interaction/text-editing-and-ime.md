@@ -96,7 +96,7 @@ A key you cancel in `onKeyDown` keeps its text out, as in a browser: cancel Opti
 No browser tells a page which words it finds misspelled. So while a field with `spellCheck` is edited, the shell lays its `<textarea>` over the field with the same text in the same font, see-through, and the browser's own marks show under the words drawn on the canvas. That gives them limits:
 
 - Only the field being edited has marks. They go when it loses focus.
-- Chrome and Edge check a field from the first key typed in it, not when it is opened.
+- Chrome and Edge check when something is typed: a field that opens with text has its marks from the first key, and a word you go back and change has its mark with the next one.
 - A field whose runs differ in font, size or weight has none, nor has one turned at an angle or longer than 20,000 characters.
 - With a finger, the phone's keyboard marks and corrects words itself.
 - There is no menu of suggestions: a right-click is your app's.

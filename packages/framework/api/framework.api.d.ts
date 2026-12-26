@@ -1996,6 +1996,7 @@ import {
   CaretRect,
   ComponentLikeElement,
   ComponentResolver,
+  EditingLookFace,
   EditingState,
   EditingState as EditingState$1,
   FocusOptions,
@@ -2920,6 +2921,14 @@ interface IslandGeometrySource {
   screenBox(node: UiNode): IslandRect;
   allStickyNodes(): ReadonlySet<UiNode>;
 }
+interface IslandGeometry {
+  readonly visible: boolean;
+  readonly box: IslandRect;
+  readonly clip: IslandRect;
+  readonly cuts: IslandRect[];
+  readonly opacity: number;
+  readonly inert: boolean;
+}
 interface IslandSpec {
   readonly kind: string;
   readonly standIn: IslandStandIn;
@@ -2949,6 +2958,7 @@ declare class IslandService {
   attach(node: UiNode, spec: IslandSpec, props: unknown): IslandHandle;
   submitForm(name: string): void;
   markLayer(node: UiNode, on: boolean): void;
+  geometryOf(node: UiNode, source: IslandGeometrySource, viewport: IslandRect): IslandGeometry;
   covers(source: IslandGeometrySource, viewport: IslandRect, surfaces?: ReadonlyMap<string, UiNode>): (IslandRect & {
     spares?: readonly string[];
   })[];
@@ -3630,6 +3640,7 @@ declare class FontService {
   get ready(): Promise<void>;
   statusOf(family: string): FontFamilyStatus;
   get families(): readonly string[];
+  facesOf(family: string, tabular: boolean, prefix: string): EditingLookFace[];
   setListener(listener: ((family: string) => void) | null): void;
   dispose(): void;
   private loadFace;
@@ -4731,6 +4742,9 @@ declare class EditingProxy {
   private composing;
   private known;
   private replacing;
+  private marks;
+  private marksAsked;
+  private faces;
   private disposed;
   private refocusing;
   private detach;
@@ -4747,6 +4761,7 @@ declare class EditingProxy {
   describe(record: UiSemanticsRecord | null, activeDescendant?: string, controls?: string): void;
   private write;
   dispose(): void;
+  private askForMarks;
   private position;
   private mirror;
   private chosenRange;
@@ -6186,6 +6201,8 @@ declare class GessoRuntime {
   private scheduleScrollbarFade;
   private scheduleCaretBlink;
   private sendEditingState;
+  private readonly pageFonts;
+  private editingLook;
   private sendSelectionText;
   private scheduleInspectorRepaint;
   private sendCursor;

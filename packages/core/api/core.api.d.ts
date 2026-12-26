@@ -3386,6 +3386,36 @@ interface EditingHost {
   reveal(node: UiNode, box: LayoutBox): void;
   now(): number;
 }
+interface EditingLookFace {
+  readonly family: string;
+  readonly source: string | ArrayBuffer;
+  readonly descriptors: Readonly<Record<string, string>>;
+}
+interface EditingLook {
+  readonly field: string;
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly width: number;
+  readonly height: number;
+  readonly lineHeight: number;
+  readonly font: string;
+  readonly fontStretch: string;
+  readonly fontKerning: string;
+  readonly letterSpacing: number;
+  readonly wordSpacing: number;
+  readonly tabSize: number;
+  readonly textAlign: 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
+  readonly textWrap: 'word' | 'none' | 'char' | 'break-word' | 'anywhere';
+  readonly clip: LayoutBox;
+  readonly cuts: readonly LayoutBox[];
+  readonly opacity: number;
+  readonly faces?: readonly EditingLookFace[];
+}
+type EditingTextLook = Omit<EditingLook, 'clip' | 'cuts' | 'opacity' | 'faces'> & {
+  readonly family: string;
+  readonly tabular: boolean;
+};
 interface EditingState {
   readonly text: string;
   readonly selectionStart: number;
@@ -3399,6 +3429,7 @@ interface EditingState {
   readonly secret?: true;
   readonly inputMode?: UiInputMode;
   readonly spellCheck?: true;
+  readonly look?: EditingLook;
   readonly lang?: string;
   readonly dir?: 'ltr' | 'rtl';
 }
@@ -3453,6 +3484,7 @@ declare class UiEditingController {
   pointerMove(node: UiNode, x: number, y: number): void;
   pointerUp(): void;
   state(): EditingState | null;
+  look(): EditingTextLook | null;
   nextCaretChange(now: number): number | undefined;
   setVisible(visible: boolean): void;
   get caretEnabled(): boolean;
@@ -5752,8 +5784,11 @@ export {
   EditingControllerOptions,
   editingGroupOf,
   EditingHost,
+  EditingLook,
+  EditingLookFace,
   EditingPlatform,
   EditingState,
+  EditingTextLook,
   EDITOR_PROP,
   editorFor,
   editorOf,
@@ -6959,8 +6994,11 @@ import {
   EditingControllerOptions,
   editingGroupOf,
   EditingHost,
+  EditingLook,
+  EditingLookFace,
   EditingPlatform,
   EditingState,
+  EditingTextLook,
   EDITOR_PROP,
   editorFor,
   editorOf,
@@ -8303,8 +8341,11 @@ export {
   type EditCommand,
   type EditingControllerOptions,
   type EditingHost,
+  type EditingLook,
+  type EditingLookFace,
   type EditingPlatform,
   type EditingState,
+  type EditingTextLook,
   type EditUnit,
   type EnvironmentProps,
   type FetchPriority,

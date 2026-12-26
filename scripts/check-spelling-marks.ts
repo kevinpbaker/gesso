@@ -38,6 +38,8 @@ const DICTIONARY = 'https://redirector.gvt1.com/edgedl/chrome/dict/en-us-10-1.bd
 const LEFT = 40;
 const TOP = 40;
 const LINE = 24;
+/** How far a mark may start or end from its word's own edge. */
+const SLACK = 4;
 /** A browser checks once the person rests; this long after the last key at most. */
 const PATIENCE_MS = 8000;
 
@@ -172,19 +174,33 @@ function marked(png: Buffer, top: number, text: string): { words: string[]; seen
   for (let line = 0; at < words.length && line < 6; line++) {
     const y = top + line * LINE;
     const drawn = stretches(picture, y, 4, (r, g, b) => r < 120 && g < 120 && b < 120);
-    const marks = stretches(picture, y, 3, (r, g, b) => r > 150 && g < 150 && b < 150);
+    const marks = stretches(picture, y, 0, (r, g, b) => r > 150 && g < 150 && b < 150);
     seen.push(`${JSON.stringify(drawn)} marked ${JSON.stringify(marks)}`);
-    for (const mark of marks) {
-      // As wide as the word but for a full stop or a comma after it, and the squiggle's own ends.
-      const on = drawn.findIndex(word => Math.abs(word[0] - mark[0]) <= 4 && Math.abs(word[1] - mark[1]) <= 7);
-      found.push(on < 0 ? `something at ${mark.join(' to ')} on line ${line + 1}` : (words[at + on] ?? '?'));
+    // In pieces where a letter reaches down over it, or where the engine draws dots.
+    const under = drawn.map((): number[] => []);
+    for (const [start, end] of marks) {
+      const on = drawn.findIndex(word => start >= word[0] - SLACK && end <= word[1] + SLACK);
+      if (on < 0) {
+        found.push(`something at ${start} to ${end} on line ${line + 1}`);
+      }
+      under[on]?.push(start, end);
     }
+    drawn.forEach((word, index) => {
+      const mark = under[index]!;
+      if (mark.length === 0) {
+        return;
+      }
+      const name = (words[at + index] ?? '?').replace(/[.,]$/, '');
+      // As wide as the word but for a full stop or a comma after it, and the squiggle's own ends.
+      const whole = mark[0]! <= word[0] + SLACK && mark.at(-1)! >= word[1] - 2 * SLACK;
+      found.push(whole ? name : `part of ${name}`);
+    });
     at += drawn.length;
   }
   if (at !== words.length) {
     found.push(`${at} words where ${words.length} were typed`);
   }
-  return { words: found.map(word => word.replace(/[.,]$/, '')), seen: seen.join('\n      ') };
+  return { words: found, seen: seen.join('\n      ') };
 }
 
 const failures: string[] = [];
@@ -225,21 +241,22 @@ async function check(name: string, browser: Browser): Promise<void> {
   await browser.press('Home', true);
   await browser.press('Delete');
   await browser.type('Tt');
-  // No browser marks the word the caret is in.
+  // No browser marks the word the caret is in, and Chromium looks at one it has left when the next is typed.
   await browser.press('End', true);
-  await see('a word broken at the start', 0, `Tt${note.slice(1)}`, ['Tthank', 'lovley', 'arived', 'brekfast']);
+  await browser.type('So ');
+  await see('a word broken at the start', 0, `Tt${note.slice(1)} So`, ['Tthank', 'lovley', 'arived', 'brekfast']);
   await browser.press('Home', true);
   await browser.press('Delete');
   await browser.press('Delete');
   await browser.type('T');
   await browser.press('End', true);
-  await browser.type('So ');
-  await see('and mended', 0, `${note} So`, ['lovley', 'arived', 'brekfast']);
+  await browser.type('are ');
+  await see('and mended', 0, `${note} So are`, ['lovley', 'arived', 'brekfast']);
 
   await browser.press('Tab');
   await browser.type('Helo wrold and ');
   await see('the next field, from nothing', 6, 'Helo wrold and', ['Helo', 'wrold']);
-  await see('the field that was left', 0, `${note} So`, []);
+  await see('the field that was left', 0, `${note} So are`, []);
 
   await browser.press('Tab');
   await browser.type('Helo wrold and ');
