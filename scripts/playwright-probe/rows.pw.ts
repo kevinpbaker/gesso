@@ -17,6 +17,7 @@ test.beforeEach(async ({ page }) => {
   await expect(status(page)).toHaveText(/^1000000 rows, /);
 });
 
+const TOTAL = 1_000_000;
 const ROW = 28;
 const HEADER = 32;
 /** The columns `Rows.tsx` has, past which is the scrollbar, which fades. */
@@ -126,16 +127,47 @@ function blank(ink: readonly number[]): number {
   return tallest;
 }
 
-/** Looks, and expects a row of text everywhere one belongs: nowhere is as much as a row blank. */
+/**
+ * Looks until there is a row of text everywhere one belongs: nowhere is
+ * as much as a row blank. The page's mirror has the rows a moment before
+ * a busy worker has drawn them, so this waits for the drawing itself. A
+ * row that is never drawn still fails.
+ */
 async function lookForRows(page: Page, name: string): Promise<Looked> {
-  const looked = await look(page, name);
-  for (const ink of looked.ink) {
-    expect(blank(ink), `${name}: pixels without text`).toBeLessThan(ROW);
-  }
-  return looked;
+  let looked: Looked | undefined;
+  await expect
+    .poll(
+      async () => {
+        looked = await look(page, name);
+        return Math.max(...looked.ink.map(blank));
+      },
+      { message: `${name}: pixels without text` }
+    )
+    .toBeLessThan(ROW);
+  return looked!;
 }
 
-/** Where two pictures differ within the columns, or `nowhere`. */
+/** Waits for the grid to have come to a row, with everything it wants loaded. */
+async function arrived(page: Page, piece: number): Promise<number[]> {
+  // The row first. Until the grid has moved nothing is loading either.
+  await expect(page.getByRole('gridcell', { name: String(piece), exact: true })).toHaveCount(1);
+  return settled(page);
+}
+
+/** How far down its row the digits of the first column start, which tells how far a scroll has got to the pixel. */
+function phase(ink: readonly number[]): number {
+  const under = ink.findIndex((dark, y) => dark > 0 && y > 0 && ink[y - 1] === 0);
+  return under % ROW;
+}
+
+/**
+ * Where two pictures differ within the columns, or `nowhere`.
+ *
+ * By more than a shade: while a scroll rests the engine goes from copying
+ * what it drew to drawing it again, which smooths an edge a little
+ * differently (`ScrollLayers.ts`). A row that is blank, stale or a pixel
+ * off is hundreds of levels out.
+ */
 const difference = (page: Page, one: Buffer, other: Buffer): Promise<string> =>
   page.evaluate(
     async ({ pngs, across }) => {
@@ -155,7 +187,7 @@ const difference = (page: Page, one: Buffer, other: Buffer): Promise<string> =>
       let most = 0;
       a!.data.forEach((value, at) => {
         const by = Math.abs(value - b!.data[at]!);
-        if (by > 0) {
+        if (by > 32) {
           xs.push((at >> 2) % across);
           ys.push(Math.floor((at >> 2) / across));
           most = Math.max(most, by);
@@ -172,13 +204,15 @@ const difference = (page: Page, one: Buffer, other: Buffer): Promise<string> =>
 
 /** Expects what is drawn to be what the same rows look like drawn from nothing, on a canvas made anew. */
 async function expectFresh(page: Page, name: string): Promise<void> {
-  const { picture } = await look(page, name);
-  for (const width of ['441px', '440px']) {
-    await app(page).evaluate((element, to) => (element.style.width = to), width);
-    await still(page);
-  }
-  const { picture: again } = await look(page, `${name}, drawn again`);
-  expect(await difference(page, picture, again), `${name}: where it changed when drawn again`).toBe('nowhere');
+  const { picture } = await lookForRows(page, name);
+  await app(page).evaluate(element => (element.style.width = '441px'));
+  await lookForRows(page, `${name}, a pixel wider`);
+  await app(page).evaluate(element => (element.style.width = '440px'));
+  await expect
+    .poll(async () => difference(page, picture, (await look(page, `${name}, drawn again`)).picture), {
+      message: `${name}: where it changed when drawn again`
+    })
+    .toBe('nowhere');
 }
 
 /**
@@ -219,20 +253,25 @@ function moved(was: readonly number[], now: readonly number[]): number | null {
 
 test('ends a fast scroll on rows, after few requests', async ({ page }) => {
   test.slow();
-  await lookForRows(page, 'the first rows');
+  const first = await lookForRows(page, 'the first rows');
   await grid(page).hover();
   for (let turn = 0; turn < 40; turn++) {
     await page.mouse.wheel(0, 20_000);
   }
-  await still(page);
-  const pieces = await settled(page);
-  expect(pieces[0]).toBeGreaterThan(1000);
-  expect(consecutive(pieces)).toBe(true);
+  // The wheel glides on after the last turn, to exactly where the turns
+  // add up to.
+  const down = 40 * 20_000;
+  expect(consecutive(await arrived(page, Math.floor(down / ROW) + 1))).toBe(true);
+  await expect
+    .poll(async () => phase((await lookForRows(page, 'after a fast scroll')).ink[0]!), {
+      message: 'where in its row the scroll ended'
+    })
+    .toBe((phase(first.ink[0]!) + ROW - (down % ROW)) % ROW);
 
-  // The wheel went over hundreds of pages, and a page passed at speed is
-  // not asked for.
+  // The wheel went over 286 pages, and a page passed at speed is not
+  // asked for. How many are depends on how long the wheel took.
   const requests = Number(/, (\d+) requests/.exec((await status(page).textContent())!)![1]);
-  expect(requests).toBeLessThan(120);
+  expect(requests).toBeLessThan(200);
 
   await expectFresh(page, 'after a fast scroll');
   await creep(page, 40, 'a slow scroll');
@@ -245,17 +284,16 @@ test('drags the scrollbar to the last of a million rows', async ({ page }) => {
   await page.mouse.move(x, box.y + 12);
   await page.mouse.down();
   await page.mouse.move(x, box.y + box.height / 2, { steps: 12 });
-  await expect(loading(page)).toHaveCount(0);
+  await expect.poll(async () => Number((await rowsOf(page))[0]?.[0])).toBeGreaterThan(TOTAL / 3);
+  expect(consecutive(await settled(page))).toBe(true);
   await lookForRows(page, 'half way');
   await page.mouse.move(x, box.y + box.height + 40, { steps: 12 });
   await page.mouse.up();
   await page.mouse.move(2, 2);
 
-  await expect(page.getByRole('gridcell', { name: '1000000', exact: true })).toHaveCount(1);
-  const pieces = await settled(page);
-  expect(pieces.at(-1)).toBe(1_000_000);
+  const pieces = await arrived(page, TOTAL);
+  expect(pieces.at(-1)).toBe(TOTAL);
   expect(consecutive(pieces)).toBe(true);
-  await lookForRows(page, 'the last rows');
   await expectFresh(page, 'the last rows');
   await creep(page, -40, 'a slow scroll back up');
 });
@@ -268,9 +306,8 @@ test('sorts and filters from the top', async ({ page }) => {
 
   await header(page, 'Piece').click();
   await header(page, 'Piece').click();
-  await expect(page.getByRole('gridcell', { name: '1000000', exact: true })).toHaveCount(1);
-  let pieces = await settled(page);
-  expect(pieces[0]).toBe(1_000_000);
+  let pieces = await arrived(page, TOTAL);
+  expect(pieces[0]).toBe(TOTAL);
   expect(consecutive(pieces, -1)).toBe(true);
   await lookForRows(page, 'the last piece first');
 
@@ -292,7 +329,7 @@ test('sorts and filters from the top', async ({ page }) => {
 
   await page.getByRole('textbox', { name: 'Find' }).clear();
   await expect(status(page)).toHaveText(/^1000000 rows/);
-  expect((await settled(page))[0]).toBe(1_000_000);
+  expect((await settled(page))[0]).toBe(TOTAL);
   await lookForRows(page, 'all of them again');
 });
 
@@ -309,11 +346,25 @@ test('edits a cell, and puts back what is refused', async ({ page }) => {
   await settled(page);
   expect(await count()).toBe('42');
 
-  // Over it, and drawn before the server has said no.
+  // Over it, and there before the server has said no. That is a fifth of
+  // a second, which looking now and then can miss, so this is told.
+  const drawn = grid(page).evaluate(
+    element =>
+      new Promise<boolean>(done => {
+        const seen = new MutationObserver(() => {
+          if (element.querySelector('[role=gridcell][aria-label="500"]') !== null) {
+            seen.disconnect();
+            done(true);
+          }
+        });
+        seen.observe(element, { attributes: true, childList: true, subtree: true });
+        setTimeout(() => done(false), 5000);
+      })
+  );
   await cell.click();
   await page.keyboard.type('500');
   await page.keyboard.press('Enter');
-  await expect.poll(count).toBe('500');
+  expect(await drawn, 'the count was there before it was refused').toBe(true);
   await expect(status(page)).toHaveText('A shelf holds 99.');
   expect(await count()).toBe('42');
   await lookForRows(page, 'a count refused');
