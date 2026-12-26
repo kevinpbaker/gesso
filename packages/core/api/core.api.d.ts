@@ -3330,11 +3330,59 @@ interface UiFileDropMessage {
   readonly files: readonly UiDroppedFile[];
 }
 declare const EXTERNAL_FILES = "gesso/files";
+interface UiDragOutFile {
+  readonly name: string;
+  readonly mediaType?: string;
+  readonly bytes?: Uint8Array | ArrayBuffer | Blob;
+  readonly path?: string;
+}
+interface UiDragOutContent {
+  readonly text?: string;
+  readonly html?: string;
+  readonly url?: string;
+  readonly files?: readonly UiDragOutFile[];
+}
+interface UiDragOffer {
+  readonly id: number;
+  readonly text?: string;
+  readonly html?: string;
+  readonly url?: string;
+  readonly files: readonly {
+    readonly name: string;
+    readonly mediaType: string;
+    readonly bytes?: Blob;
+    readonly path?: string;
+  }[];
+  readonly box: LayoutBox;
+  readonly picture?: Blob;
+}
+type UiDragOutMessage = {
+  readonly type: 'dragOut';
+  readonly id: number;
+} & ({
+  readonly phase: 'start' | 'over' | 'drop';
+  readonly x: number;
+  readonly y: number;
+} | {
+  readonly phase: 'leave';
+} |
+{
+  readonly phase: 'end';
+  readonly effect: UiDropEffect | null;
+});
+interface UiDragOutSource {
+  readonly offer: UiDragOffer;
+  heard(message: UiDragOutMessage): void;
+}
 declare class UiDragSession {
   private readonly zones;
   private current;
   private inside;
   private hovering;
+  private source;
+  onOut: ((source: UiDragOutSource | null) => void) | null;
+  get out(): UiDragOutSource | null;
+  set out(source: UiDragOutSource | null);
   addZone(zone: UiDropZone): () => void;
   get state(): UiDragState | null;
   get overNode(): UiNode | null;
@@ -3797,6 +3845,18 @@ interface DraggableOptions {
 }
 declare function draggable(options?: DraggableOptions): UiModifier<DraggableOptions>;
 declare function dragHandle(name: string): UiModifier<string>;
+interface DragOutEnd {
+  readonly effect: UiDropEffect | null;
+  readonly inside: UiDragResult | null;
+}
+interface DragOutOptions {
+  readonly data: UiDragOutContent | (() => UiDragOutContent | null | undefined | Promise<UiDragOutContent | null | undefined>);
+  readonly payload?: UiDragPayload | (() => UiDragPayload);
+  readonly dragging?: Readonly<Record<string, unknown>>;
+  readonly onStart?: () => void;
+  readonly onEnd?: (end: DragOutEnd) => void;
+}
+declare function dragOut(options: DragOutOptions): UiModifier<DragOutOptions>;
 interface AutoScrollOptions {
   readonly edge?: number;
   readonly speed?: number;
@@ -5766,6 +5826,9 @@ export {
   DraggableOptions,
   dragHandle,
   DragOffset,
+  dragOut,
+  DragOutEnd,
+  DragOutOptions,
   dragSessionFor,
   dragSource,
   DragSourceOptions,
@@ -6293,7 +6356,13 @@ export {
   UiDefinition,
   UiDensity,
   UiDevice,
+  UiDragOffer,
+  UiDragOutContent,
+  UiDragOutFile,
+  UiDragOutMessage,
+  UiDragOutSource,
   UiDragPayload,
+  UiDragResult,
   UiDragSession,
   UiDragState,
   UiDropEffect,
@@ -6976,6 +7045,9 @@ import {
   DraggableOptions,
   dragHandle,
   DragOffset,
+  dragOut,
+  DragOutEnd,
+  DragOutOptions,
   dragSessionFor,
   dragSource,
   DragSourceOptions,
@@ -7503,7 +7575,13 @@ import {
   UiDefinition,
   UiDensity,
   UiDevice,
+  UiDragOffer,
+  UiDragOutContent,
+  UiDragOutFile,
+  UiDragOutMessage,
+  UiDragOutSource,
   UiDragPayload,
+  UiDragResult,
   UiDragSession,
   UiDragState,
   UiDropEffect,
@@ -7857,6 +7935,7 @@ export {
   DisplayListRecorder,
   draggable,
   dragHandle,
+  dragOut,
   dragSessionFor,
   dragSource,
   drawOverlayShapes,
@@ -8335,6 +8414,8 @@ export {
   type DisplayOp,
   type DraggableOptions,
   type DragOffset,
+  type DragOutEnd,
+  type DragOutOptions,
   type DragSourceOptions,
   type DrawStats,
   type DropTargetOptions,
@@ -8597,7 +8678,13 @@ export {
   type UiChild,
   type UiCycle,
   type UiDefinition,
+  type UiDragOffer,
+  type UiDragOutContent,
+  type UiDragOutFile,
+  type UiDragOutMessage,
+  type UiDragOutSource,
   type UiDragPayload,
+  type UiDragResult,
   type UiDragState,
   type UiDropEffect,
   type UiDroppedFile,

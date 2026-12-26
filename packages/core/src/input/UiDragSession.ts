@@ -125,6 +125,82 @@ export interface UiFileDropMessage {
 /** The payload type an OS file drop arrives under. */
 export const EXTERNAL_FILES = 'gesso/files';
 
+/** A file that a drag carries out of the application; see `dragOut`. */
+export interface UiDragOutFile {
+  /** Its name where it lands, extension included. */
+  readonly name: string;
+  /** Its MIME type. Told from `bytes` when that is a Blob with one, and `application/octet-stream` otherwise. */
+  readonly mediaType?: string;
+  /** What it holds. Left out for a file that is on disk already, at `path`. */
+  readonly bytes?: Uint8Array | ArrayBuffer | Blob;
+  /** Where it is on disk, in a desktop window. A browser can do nothing with it. */
+  readonly path?: string;
+}
+
+/**
+ * What a drag carries out of the application, in as many forms as it
+ * has: the application it is dropped on takes the one it likes best. A
+ * chart might be a picture for a document, and its numbers as text for
+ * a spreadsheet.
+ */
+export interface UiDragOutContent {
+  readonly text?: string;
+  readonly html?: string;
+  /** An address, which a browser opens and a document makes a link. `text` beside it is what the link says. */
+  readonly url?: string;
+  /**
+   * Files, for a folder or an attachment. A picture is one too, by its
+   * media type, and lands in a document as a picture. A browser takes
+   * the first and leaves the rest.
+   */
+  readonly files?: readonly UiDragOutFile[];
+}
+
+/**
+ * What the shell is told can be dragged out from under the pointer. It
+ * is told ahead of the drag, because the platform takes a drag's data in
+ * the event that starts it and waits for nobody.
+ */
+export interface UiDragOffer {
+  /** One for each time a source offers, so that what is heard later can say which it is about. */
+  readonly id: number;
+  readonly text?: string;
+  readonly html?: string;
+  readonly url?: string;
+  readonly files: readonly {
+    readonly name: string;
+    readonly mediaType: string;
+    /** A Blob, which crosses to the shell without its bytes being copied. */
+    readonly bytes?: Blob;
+    readonly path?: string;
+  }[];
+  /** Where the source is, on the canvas. */
+  readonly box: LayoutBox;
+  /** A PNG of the source as it is drawn, for the pointer to carry. Sent with the same offer again, once there is one. */
+  readonly picture?: Blob;
+}
+
+/**
+ * How a drag out of the application goes, as the shell hears it from the
+ * platform. `over`, `leave` and `drop` are about this application's own
+ * surface, which the drag can cross and be let go on too.
+ */
+export type UiDragOutMessage = {
+  readonly type: 'dragOut';
+  readonly id: number;
+} & (
+  | { readonly phase: 'start' | 'over' | 'drop'; readonly x: number; readonly y: number }
+  | { readonly phase: 'leave' }
+  /** `effect` is what the other application did, and null where the platform does not say. */
+  | { readonly phase: 'end'; readonly effect: UiDropEffect | null }
+);
+
+/** What `UiDragSession.out` holds: the source under the pointer, for the shell to start a drag from. */
+export interface UiDragOutSource {
+  readonly offer: UiDragOffer;
+  heard(message: UiDragOutMessage): void;
+}
+
 /**
  * The drag in flight, and everywhere it could be put down.
  *
@@ -162,6 +238,21 @@ export class UiDragSession {
   private inside: UiDropZone | null = null;
   /** Every zone the point is in that would take the payload, winner or not. */
   private hovering = new Set<UiDropZone>();
+  /** What the pointer is over that can be dragged out of the application; `dragOut` sets it. */
+  private source: UiDragOutSource | null = null;
+  /** Hears `out` change: the runtime, which tells the shell. */
+  onOut: ((source: UiDragOutSource | null) => void) | null = null;
+
+  get out(): UiDragOutSource | null {
+    return this.source;
+  }
+
+  set out(source: UiDragOutSource | null) {
+    if (source !== this.source) {
+      this.source = source;
+      this.onOut?.(source);
+    }
+  }
 
   /** Registers a drop target. The returned function unregisters it. */
   addZone(zone: UiDropZone): () => void {

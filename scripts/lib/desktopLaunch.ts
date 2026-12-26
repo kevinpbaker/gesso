@@ -63,6 +63,9 @@
  *   - A second window, whose page draws its title bar: dragged by it with
  *     the real pointer it moves, a button in the bar is pressed and moves
  *     nothing, and on Windows its Maximize and Restore do.
+ *   - Two files dragged out of that window with the real pointer land in a
+ *     folder open beside it, in Finder or File Explorer. Xvfb has neither,
+ *     so there a window takes what a file manager would, and one file.
  *   - A count put on the application's icon reaches the Dock, the taskbar
  *     or the session bus, and a saved file is shown by the file manager.
  *   - An item chosen from the tray's menu does too; and with its only
@@ -85,7 +88,15 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { dockBadge, redInTaskbar, shownByFileManager, usePointer, type Point } from './desktopHands.ts';
+import {
+  dockBadge,
+  openDropPlace,
+  redInTaskbar,
+  restPointer,
+  shownByFileManager,
+  usePointer,
+  type Point
+} from './desktopHands.ts';
 import { waitFor } from './devtools.ts';
 
 /** What one page says about itself on each report. */
@@ -117,6 +128,8 @@ interface PageState {
   devtools: { height: number; text: string } | null;
   /** How tall the canvas is on the page. */
   tall: number;
+  /** Whether a press on the canvas would drag something out of the window. */
+  draggable: boolean;
 }
 
 /** A window's place, as Electrobun's `getFrame` says it. */
@@ -320,7 +333,8 @@ async function report() {
     boxes: boxes(),
     rate,
     devtools: devtools(),
-    tall: canvas()?.getBoundingClientRect().height ?? 0
+    tall: canvas()?.getBoundingClientRect().height ?? 0,
+    draggable: canvas()?.draggable === true
   };
   // Also to the console, which a development build prints from the main
   // process, so a page that cannot reach the check still says why.
@@ -421,13 +435,29 @@ const DESKTOP_FILE = 'gesso-check.desktop';
 const TITLE_BAR = `
         <Show when={windows.view.id.pipe(map(id => id === ${TITLED}))}>
           {() => (
-            <box position="absolute" top={0} left={0} right={0}>
+            <column position="absolute" top={0} left={0} right={0} x="start">
               <WindowTitleBar title="Gesso check">
                 <BarButton label="Add one" size="small" onClick={() => counter.send.increment(1)} />
               </WindowTitleBar>
-            </box>
+              <button
+                label="Two files"
+                width={120}
+                height={40}
+                margin={16}
+                backgroundColor="primary"
+                modifiers={[
+                  dragOut({
+                    data: { files: FILES.map(([name, text]) => ({ name, bytes: new TextEncoder().encode(text) })) },
+                    onEnd: ({ effect }) => (dragged.value = 'dragged: ' + effect)
+                  })
+                ]}
+              />
+              <text role="status" text={dragged} />
+            </column>
           )}
         </Show>`;
+/** What is dragged out of it, all of it on macOS and Windows and the first on Linux. */
+const FILES = { 'Sales é 2026.csv': 'a,b\n1,2\n', 'Notes.txt': 'Two at once' };
 
 /** `source` with `added` after the one place `marker` is in it. */
 function insert(source: string, marker: string, added: string): string {
@@ -817,6 +847,16 @@ async function startTrayHost(): Promise<TrayHost> {
   };
 }
 
+/** Windows counts the edge a window is resized by, which nobody sees, in its frame. */
+const EDGE = process.platform === 'win32' ? 8 : 0;
+
+/** Where the middle of a control is on the screen, in the window that draws its own title bar: the `n`th. */
+function inTitled(pages: Pages, n: number, name: string): Point {
+  const [x, y, width, height] = pages.window(n)!.boxes[name]!;
+  const { x: left, y: top } = pages.titled!;
+  return { x: Math.round(left + EDGE + x + width / 2), y: Math.round(top + y + height / 2) };
+}
+
 /** Moves a window by the bar its page draws, presses what is in the bar, and maximizes it where the bar has the button. */
 async function checkTitleBar(
   pages: Pages,
@@ -835,15 +875,10 @@ async function checkTitleBar(
   );
   // For the window to be in front, and its place to be told.
   await new Promise(resolve => setTimeout(resolve, 1_500));
-  // Windows counts the edge a window is resized by, which nobody sees, in its frame.
-  const edge = process.platform === 'win32' ? 8 : 0;
-  const middle = (name: string): Point => {
-    const [x, y, width, height] = page().boxes[name]!;
-    return { x: Math.round(pages.titled!.x + edge + x + width / 2), y: Math.round(pages.titled!.y + y + height / 2) };
-  };
+  const middle = (name: string): Point => inTitled(pages, n, name);
 
   const from = pages.titled!;
-  const grip = { x: from.x + edge + 170, y: from.y + 18 };
+  const grip = { x: from.x + EDGE + 170, y: from.y + 18 };
   const by = { x: 70, y: 50 };
   const said = usePointer(grip, { x: grip.x + by.x, y: grip.y + by.y });
   // A drag starts a few pixels after the press does, by the system's own idea of one.
@@ -895,6 +930,66 @@ async function checkTitleBar(
     findings.push("the title bar's own Maximize and Restore work");
     console.log('  its Maximize and Restore were pressed, and did');
   }
+}
+
+/** Drags files out of a window into a folder open beside it, and presses something in the window afterwards. */
+async function checkDragOut(
+  pages: Pages,
+  agent: AgentServer,
+  reach: (count: number, what: string, act: () => string) => Promise<void>,
+  findings: string[]
+): Promise<void> {
+  const n = pages.order.length;
+  const page = (): PageState => pages.window(n)!;
+  // Finder is in front while it has a folder open. macOS gives the first press on another window to bringing it
+  // forward, and tells only the window in front that the pointer moves over it.
+  const toFront = (): void => {
+    if (process.platform === 'darwin') {
+      usePointer({ x: pages.titled!.x + 170, y: pages.titled!.y + 18 });
+    }
+  };
+  const place = await openDropPlace(pages.titled!.x + pages.titled!.width + 20);
+  try {
+    toFront();
+    const from = inTitled(pages, n, 'Two files');
+    restPointer(from);
+    // A person rests on what they are about to take, and the page has the files ready by then.
+    await waitFor(
+      'the page to have something to drag',
+      async () => (page().draggable ? true : undefined),
+      20_000
+    ).catch(() => {
+      throw new Error(
+        `With the pointer resting on two files the page has nothing to drag. ${page().errors.join(' | ')}`
+      );
+    });
+    const said = usePointer(from, place.at, { rest: 80, hold: 1_000 });
+    const wanted = process.platform === 'linux' ? Object.entries(FILES).slice(0, 1) : Object.entries(FILES);
+    await waitFor(
+      'the files to be where they were dropped',
+      async () => (wanted.every(([name, text]) => place.dropped()[name] === text) ? true : undefined),
+      20_000
+    ).catch(() => {
+      throw new Error(
+        `Two files were dragged from ${JSON.stringify(from)} to ${JSON.stringify(place.at)}. What is there: ` +
+          `${JSON.stringify(place.dropped())}. The screen says: ${/dragged: [\w ]*/.exec(page().mirror!.text)?.[0]}. The pointer said: ${said}`
+      );
+    });
+    const effect = process.platform === 'darwin' ? 'null' : 'copy';
+    await waitFor(
+      'the screen to hear what came of the drag',
+      async () => (page().mirror!.text.includes(`dragged: ${effect}`) ? true : undefined),
+      10_000
+    );
+    console.log(`  ${Object.keys(place.dropped()).join(' and ')} went from the window into a folder`);
+    findings.push('files are dragged out of a window into a folder');
+  } finally {
+    place.close();
+  }
+  // WebKit is not told of the release that ends a drag, and loses the press after it unless something makes up for it.
+  toFront();
+  const had = Number((await callTool(agent, 'counter_view', {})).count);
+  await reach(had + 1, 'a button to be pressed after a drag', () => usePointer(inTitled(pages, n, 'Add one')));
 }
 
 /** Puts a count on the application's icon, and looks at the icon. */
@@ -988,7 +1083,10 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       screenPath,
       "import { WindowTitleBar } from 'gesso-electrobun/title-bar';\n" +
         "import { Button as BarButton } from 'gesso-components';\n" +
-        "import { Show } from 'gesso-framework';\n" +
+        "import { dragOut } from 'gesso-core';\n" +
+        "import { internalState, Show } from 'gesso-framework';\n" +
+        `const FILES = ${JSON.stringify(Object.entries(FILES))};\n` +
+        "const dragged = internalState('dragged: not yet');\n" +
         insert(readFileSync(screenPath, 'utf8'), 'position="relative">', TITLE_BAR)
     );
     const processPath = join(app, 'src', 'main', 'index.ts');
@@ -1452,6 +1550,7 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
     console.log("  Add ten, chosen from the tray's menu, reached the main process twice");
 
     await checkTitleBar(pages, agent, reach, findings);
+    await checkDragOut(pages, agent, reach, findings);
     await checkIcon(pages, host, findings);
     pages.send(pages.order.length, { show: target });
     const answered = await race(

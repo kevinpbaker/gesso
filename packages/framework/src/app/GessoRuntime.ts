@@ -110,6 +110,7 @@ import {
   type UiUnknownProp,
   type UiTheme,
   type UiMotion,
+  type UiDragOutMessage,
   type UiFileDropMessage,
   dragSessionFor,
   type UiSemanticsBox,
@@ -183,6 +184,7 @@ import { PictureChannel } from '../pictures/PictureChannel';
 import type { PictureRegistry } from '../pictures/definePictures';
 import { TextService } from './TextService';
 import { AnimationService } from './AnimationService';
+import type { DragOutRuntimeMessage } from './dragOut';
 import { FrameService } from './FrameService';
 import { MotionLifts } from '../surfaces/MotionLifts';
 import { intersect } from '../islands/islandGeometry';
@@ -583,6 +585,7 @@ export class GessoRuntime {
   /** The selected node's last report, serialised, which is what tells two apart. */
   private lastSelectedReport: string | null = null;
   private cursorListener: ((cursor: string | null) => void) | null = null;
+  private dragOutListener: ((message: DragOutRuntimeMessage) => void) | null = null;
   private lastCursor: string | null = null;
   private scrollabilityListener: ((scrollability: UiScrollability, scrollsAnything: boolean) => void) | null = null;
   private lastScrollability: UiScrollability = { up: false, down: false, left: false, right: false };
@@ -3354,6 +3357,7 @@ export class GessoRuntime {
     this.inspectListener = null;
     this.devtoolsListener = null;
     this.cursorListener = null;
+    this.dragOutListener = null;
     this.scrollabilityListener = null;
     this.claimedKeysListener = null;
     this.focusManager.edgeExit = null;
@@ -3446,6 +3450,7 @@ export class GessoRuntime {
       throw new Error('The app root produced no node.');
     }
     this.appRoot = appRoot;
+    this.offerDrags();
     this.graph.propagateEnvironment(this.root);
     // The registry the platform's insets go into is an environment
     // value on this node, so a new root, or a root whose environment is
@@ -3786,6 +3791,57 @@ export class GessoRuntime {
       return;
     }
     dragSessionFor(this.root).applyFileDrop(message);
+  }
+
+  /**
+   * Receives what the pointer is over that can be dragged out of the
+   * application (`dragOut`), and null once it is over nothing that can;
+   * and, during such a drag, whether something here would take it.
+   *
+   * Pushed ahead of the drag, as the scrollability is of the wheel: the
+   * platform wants the data in the event that starts the drag.
+   */
+  onDragOut(listener: ((message: DragOutRuntimeMessage) => void) | null): void {
+    this.dragOutListener = listener;
+    this.offerDrags();
+  }
+
+  private offerDrags(): void {
+    if (this.root === undefined || this.dragOutListener === null) {
+      return;
+    }
+    const session = dragSessionFor(this.root);
+    session.onOut = source => {
+      const offer = source?.offer ?? null;
+      this.dragOutListener?.({ type: 'dragOffer', offer });
+      if (offer === null) {
+        return;
+      }
+      // What the pointer carries. A canvas that cannot be read back leaves that to the shell.
+      void this.capture(offer.box, this.pixelRatio).then(
+        shot => {
+          if (typeof shot !== 'string' && session.out === source) {
+            const { png, x, y, width, height } = shot;
+            const picture = new Blob([png as BlobPart], { type: 'image/png' });
+            const box = { x, y, width, height };
+            this.dragOutListener?.({ type: 'dragOffer', offer: { ...offer, box, picture } });
+          }
+        },
+        () => {}
+      );
+    };
+  }
+
+  /** How a drag out of the application goes, from the shell that started it. */
+  applyDragOut(message: UiDragOutMessage): void {
+    if (this.root === undefined) {
+      return;
+    }
+    const session = dragSessionFor(this.root);
+    session.out?.heard(message);
+    if (message.phase === 'over') {
+      this.dragOutListener?.({ type: 'dragAccepted', accepted: session.accepted });
+    }
   }
 
   applySemanticsAction(action: UiSemanticsAction): void {

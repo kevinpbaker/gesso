@@ -38,8 +38,10 @@ import {
 
 import type { BunFfi } from './awake';
 import { hasBadge, showBadge, type BadgeOptions } from './badge';
+import { dragFiles, hasDragFiles, readyToDragFiles } from './dragFiles';
 import { hasSaveDialog, showSaveDialog } from './saveDialog';
 import { showInFolder, type ShowInFolderOptions } from './showInFolder';
+import { fileStage, stageModules } from './stageFiles';
 
 /** The `Utils` functions this calls, as `electrobun/main` exports them. */
 export interface ElectrobunUtils {
@@ -98,7 +100,8 @@ export interface ElectrobunNativeOptions {
    * The `bun:ffi` module, for the save dialog, which Electrobun does not
    * have; see `showSaveDialog`. Without it there is none on macOS and
    * Windows, and Linux needs `zenity` or `kdialog` installed. A badge on
-   * Windows and Linux needs it too.
+   * Windows and Linux needs it too, and so do files dragged out of the
+   * window on macOS and Windows.
    */
   readonly ffi?: BunFfi;
   /** `Dock` from `electrobun/main`, for a badge on macOS. Without it there is none there. */
@@ -109,6 +112,9 @@ export interface ElectrobunNativeOptions {
   readonly saveDialog?: typeof showSaveDialog;
   /** Shows a file in its folder in place of `showInFolder`. For tests. */
   readonly showInFolder?: (path: string, options: ShowInFolderOptions) => Promise<string | null>;
+  /** Puts files on disk in place of `fileStage`, and drags them in place of `dragFiles`. For tests. */
+  readonly stageFiles?: ReturnType<typeof fileStage>;
+  readonly dragFiles?: typeof dragFiles;
   /** `process.platform`. Defaults to it where there is a `process`. */
   readonly platform?: string;
   /**
@@ -134,6 +140,8 @@ export interface DesktopNative {
 
 /** A context menu's actions carry this prefix and a number, so a click is told from an application menu's. */
 const CONTEXT_PREFIX = 'gesso-context:';
+
+const NO_DRAG = nativeUnsupported('Dragging files out needs `bun:ffi` here: pass it to electrobunNative as `ffi`.');
 
 const MEDIA_TYPES: Readonly<Record<string, string>> = {
   txt: 'text/plain',
@@ -301,7 +309,8 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
     saveDialog: options.saveDialog !== undefined || hasSaveDialog(options.ffi, system),
     clipboardImages: options.Utils.clipboardWriteImage !== undefined,
     showInFolder: platform === 'linux' || options.Utils.showItemInFolder !== undefined,
-    badge: hasBadge(options, system)
+    badge: hasBadge(options, system),
+    dragFiles: hasDragFiles(options.ffi, system)
   };
   const setBadge = (count: number | null, windows: readonly (number | bigint)[]): NativeResult => {
     if (!capabilities.badge) {
@@ -312,6 +321,8 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
     const why = showBadge(count, windows, { ...options, platform: system });
     return why === null ? nativeResult('ok') : nativeResult('failed', { error: why });
   };
+
+  const stage = options.stageFiles ?? fileStage(stageModules);
 
   const pick = async (request: Extract<NativeRequest, { op: 'pick' }>): Promise<NativeResult> => {
     const extensions = request.accept.flatMap(filter => filter.extensions).map(ext => ext.replace(/^\./, ''));
@@ -419,6 +430,26 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
       }
       case 'badge':
         return setBadge(request.count, nativeWindow ? [nativeWindow] : []);
+      case 'stageFiles': {
+        if (!capabilities.dragFiles) {
+          return NO_DRAG;
+        }
+        const paths = stage(request.files);
+        readyToDragFiles(system);
+        return nativeResult('ok', {
+          files: paths.map((path): NativeFile => {
+            const name = baseName(path);
+            return { name, kind: 'file', path, mediaType: mediaTypeOf(name), bytes: new Uint8Array() };
+          })
+        });
+      }
+      case 'dragFiles': {
+        if (!capabilities.dragFiles || options.ffi === undefined) {
+          return NO_DRAG;
+        }
+        const effect = await (options.dragFiles ?? dragFiles)(request, nativeWindow, options.ffi, system);
+        return effect === null ? nativeResult('ok') : nativeResult('ok', { action: effect });
+      }
       case 'print':
         return nativeUnsupported('The window prints for itself: its bridge does not send this here.');
       case 'setMenu':
