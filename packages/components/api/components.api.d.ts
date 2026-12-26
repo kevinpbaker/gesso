@@ -1009,6 +1009,59 @@ interface SplitPaneProps extends ControlLayoutProps {
   divider?: 'bar' | 'line';
 }
 declare function SplitPane(inputs: Inputs<SplitPaneProps>, ctx: ComponentContext): UiChild;
+type DockNode = DockTabs | DockSplit;
+interface DockTabs {
+  readonly kind: 'tabs';
+  readonly id?: string;
+  readonly panels: readonly string[];
+  readonly active?: string;
+}
+interface DockSplit {
+  readonly kind: 'split';
+  readonly direction: 'row' | 'column';
+  readonly children: readonly DockNode[];
+  readonly sizes?: readonly number[];
+}
+type DockSide = 'left' | 'right' | 'top' | 'bottom';
+type DockPlace =
+{
+  readonly kind: 'tabs';
+  readonly group: string;
+  readonly index?: number;
+} |
+{
+  readonly kind: 'beside';
+  readonly group: string;
+  readonly side: DockSide;
+} |
+{
+  readonly kind: 'edge';
+  readonly side: DockSide;
+};
+declare function dockTabs(panels: readonly string[], active?: string): DockTabs;
+declare function dockRow(children: readonly (DockNode | string)[], sizes?: readonly number[]): DockSplit;
+declare function dockColumn(children: readonly (DockNode | string)[], sizes?: readonly number[]): DockSplit;
+declare function openDockPanels(layout: DockNode | null): readonly string[];
+declare function closeDockPanel(layout: DockNode | null, panel: string): DockNode | null;
+declare function showDockPanel(layout: DockNode | null, panel: string, place?: DockPlace): DockNode;
+declare function moveDockPanel(layout: DockNode, panel: string, place: DockPlace): DockNode;
+declare function reviveDock(raw: unknown): DockNode | null;
+interface DockPanel {
+  readonly key: string;
+  readonly title: string;
+  readonly content: UiChild;
+  readonly icon?: NavigationIcon;
+  readonly dirty?: boolean;
+  readonly closable?: boolean;
+}
+interface DockLayoutProps extends ControlLayoutProps {
+  panels: readonly DockPanel[];
+  layout?: DockNode | null;
+  defaultLayout?: DockNode | null;
+  onLayoutChange?: (layout: DockNode | null) => void;
+  label?: string;
+}
+declare function DockLayout(inputs: Inputs<DockLayoutProps>, ctx: ComponentContext): UiChild;
 interface PanelGroupPanel {
   readonly key: string;
   readonly content: UiChild;
@@ -1266,6 +1319,12 @@ declare const componentMessages: {
   readonly 'gesso.datePicker.today': "Today";
   readonly 'gesso.datePicker.clear': "Clear";
   readonly 'gesso.datePicker.clearDate': "Clear date";
+  readonly 'gesso.dock.menu': "Panel";
+  readonly 'gesso.dock.splitMenu': "Split";
+  readonly 'gesso.dock.split': "{side, select, left {Left} right {Right} top {Up} other {Down}}";
+  readonly 'gesso.dock.joinMenu': "Move to the tabs with";
+  readonly 'gesso.dock.edgeMenu': "Move to the edge";
+  readonly 'gesso.dock.edge': "{side, select, left {Left} right {Right} top {Top} other {Bottom}}";
   readonly 'gesso.findBar.label': "Find on page";
   readonly 'gesso.findBar.field': "Find";
   readonly 'gesso.findBar.noResults': "No results";
@@ -2376,6 +2435,7 @@ export {
   Chip,
   clampCamera,
   clockTime,
+  closeDockPanel,
   CODE_TOKEN_KINDS,
   CodeEditor,
   codeTokens,
@@ -2400,6 +2460,10 @@ export {
   describeChart,
   Dialog,
   Divider,
+  dockColumn,
+  DockLayout,
+  dockRow,
+  dockTabs,
   Drawer,
   email,
   EMPTY_OVERLAY,
@@ -2445,10 +2509,12 @@ export {
   Meter,
   minLength,
   monthGrid,
+  moveDockPanel,
   NativeInput,
   NavigationRail,
   normalizeHex,
   NumberInput,
+  openDockPanels,
   overlayExtent,
   Pagination,
   paintCanvasOverlay,
@@ -2477,6 +2543,7 @@ export {
   referenceCompletions,
   required,
   resizeRect,
+  reviveDock,
   RICH_TEXT_SLASH_COMMANDS,
   RichTextEditor,
   richTextShortcuts,
@@ -2488,6 +2555,7 @@ export {
   shortcutCommands,
   shortcutSections,
   ShortcutSheet,
+  showDockPanel,
   SIDE_HANDLES_ROOM,
   Skeleton,
   SkeletonText,
@@ -2605,6 +2673,13 @@ export {
   type DatePickerProps,
   type DialogProps,
   type DividerProps,
+  type DockLayoutProps,
+  type DockNode,
+  type DockPanel,
+  type DockPlace,
+  type DockSide,
+  type DockSplit,
+  type DockTabs,
   type DrawerProps,
   type DrawerSide,
   type Field,

@@ -253,7 +253,7 @@ const HeroBlockButton = defineClientComponent(() => import('./HeroBlockButton.vu
           </li>
           <li>
             <a href="/components/"
-              ><!-- proof:components Words -->Sixty<!-- /proof -->
+              ><!-- proof:components Words -->Sixty-one<!-- /proof -->
               components</a
             >
             <p>Inputs, overlays, tables, trees and media, themed, keyboard operable and announced to screen readers.</p>

@@ -261,6 +261,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Accordion', link: '/components/accordion' },
         { text: 'SplitPane', link: '/components/split-pane' },
         { text: 'PanelGroup', link: '/components/panel-group' },
+        { text: 'DockLayout', link: '/components/dock-layout' },
         { text: 'ScrollArea', link: '/components/scroll-area' },
         { text: 'Viewport', link: '/components/viewport' },
         { text: 'StatusBar', link: '/components/status-bar' }
