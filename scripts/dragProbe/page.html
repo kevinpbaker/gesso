@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><title>drag probe</title>
+<style>body{margin:0;font:12px sans-serif;background:#eee}#s{position:absolute;left:0;top:30px}.c{position:absolute;left:20px;width:120px;height:26px;display:block}</style>
+<div id="log" style="position:absolute;left:160px;top:30px;width:200px"></div>
+<script>
+const REPORT = new URLSearchParams(location.search).get('report') || 'http://127.0.0.1:47391';
+const FILE = new URLSearchParams(location.search).get('file') || '';
+const say = o => fetch(REPORT + '/say', { method: 'POST', body: JSON.stringify(o) }).catch(() => {});
+const png = document.createElement('canvas'); png.width = 60; png.height = 40; { const g = png.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 60, 40); g.fillStyle = '#fff'; g.fillRect(10, 10, 20, 20); }
+const pngUrl = png.toDataURL('image/png');
+const bytes = Uint8Array.from(atob(pngUrl.split(',')[1]), c => c.charCodeAt(0));
+const text = new Blob(['a,b\n1,2\n'], { type: 'text/csv' });
+const textUrl = URL.createObjectURL(text), pngBlob = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+const file = new File(['a,b\n1,2\n'], 'Q3 é numbers.csv', { type: 'text/csv' });
+const cases = {
+  text: d => { d.setData('text/plain', 'Hello é'); d.setData('text/html', '<b>Hello é</b>'); },
+  link: d => { d.setData('text/uri-list', 'https://example.com/a%20b'); d.setData('text/plain', 'https://example.com/a%20b'); },
+  mozlink: d => { d.setData('text/x-moz-url', 'https://example.com/a%20b\nThe title'); d.setData('text/uri-list', 'https://example.com/a%20b'); },
+  downloadBlob: d => d.setData('DownloadURL', 'text/csv:Q3 é numbers.csv:' + textUrl),
+  downloadData: d => d.setData('DownloadURL', 'text/csv:Q3 numbers.csv:data:text/csv;base64,' + btoa('a,b\n1,2\n')),
+  downloadText: d => { d.setData('DownloadURL', 'text/csv:Q3 numbers.csv:' + textUrl); d.setData('text/plain', 'a,b\n1,2\n'); },
+  items: d => d.items.add(file),
+  fileUri: d => d.setData('text/uri-list', FILE),
+  fileUris: d => d.setData('text/uri-list', FILE + '\r\n' + FILE.replace('one', 'two')),
+  imgBlob: { src: pngBlob },
+  imgAlt: { src: pngBlob, alt: 'Sales chart.png', title: 'Sales chart.png' },
+  imgData: { src: pngUrl, alt: 'Sales chart.png' },
+  imgHttp: { src: REPORT + '/Sales%20chart.png' },
+  imgText: { src: pngBlob, set: d => d.setData('text/plain', 'Sales chart') },
+  imgDownload: { src: pngBlob, set: d => d.setData('DownloadURL', 'image/png:Sales chart.png:' + pngBlob) },
+  imgClear: { src: pngBlob, set: d => { d.clearData(); d.setData('text/plain', 'only text'); } }
+};
+const names = Object.keys(cases);
+names.forEach((name, i) => {
+  const c = cases[name]; let el;
+  if (typeof c === 'function') { el = document.createElement('canvas'); el.width = 120; el.height = 26; const g = el.getContext('2d'); g.fillStyle = '#357'; g.fillRect(0, 0, 120, 26); g.fillStyle = '#fff'; g.fillText(name, 6, 16); }
+  else { el = new Image(); if (c.src.startsWith('http')) el.crossOrigin = 'anonymous'; el.src = c.src; if (c.alt) el.alt = c.alt; if (c.title) el.title = c.title; }
+  el.draggable = true; el.className = 'c'; el.style.top = 10 + i * 30 + 'px';
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); say({ page: 'pointerdown', name }); });
+  el.addEventListener('pointercancel', () => say({ page: 'pointercancel', name }));
+  el.addEventListener('dragstart', e => {
+    const before = [...e.dataTransfer.types]; let threw = null;
+    e.dataTransfer.effectAllowed = 'copyLink';
+    try { (typeof c === 'function' ? c : c.set || (() => {}))(e.dataTransfer); } catch (x) { threw = String(x); }
+    say({ page: 'dragstart', name, before, types: [...e.dataTransfer.types], threw });
+  });
+  el.addEventListener('dragend', e => say({ page: 'dragend', name, effect: e.dataTransfer.dropEffect }));
+  document.body.append(el);
+});
+addEventListener('pointermove', e => say({ page: 'move', x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY, buttons: e.buttons }));
+addEventListener('error', e => say({ page: 'error', message: e.message }));
+say({ page: 'ready', names, agent: navigator.userAgent, href: location.href, w: innerWidth, h: innerHeight });
+</script>

@@ -1,0 +1,31 @@
+name: drag probe (temporary)
+on:
+  push:
+    branches: [feat/drag-out]
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npx --yes electrobun@2.0.8 --help
+      - if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 gir1.2-gtk-3.0 libayatana-appindicator3-1 xvfb dbus dbus-x11 xdotool python3-gi openbox
+      - if: runner.os == 'Linux'
+        run: for h in electrobun chrome firefox; do xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- sh -c "openbox & sleep 1; timeout 240 node scripts/dragProbe/run.ts $h" || true; done
+      - if: runner.os == 'macOS'
+        run: for h in electrobun chrome firefox safari; do perl -e 'alarm 300; exec @ARGV' node scripts/dragProbe/run.ts $h || true; done
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: for h in electrobun edge chrome firefox; do timeout 300 node scripts/dragProbe/run.ts $h || true; done
