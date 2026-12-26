@@ -915,12 +915,20 @@ async function checkIcon(pages: Pages, host: TrayHost, findings: string[]): Prom
     console.log(`  the badge went over the session bus: ${told}`);
     return;
   }
-  const seen =
-    process.platform === 'darwin'
-      ? `the Dock says ${dockBadge('my-app-dev')}`
-      : `the taskbar had ${redBefore} red pixels and has ${redInTaskbar()}`;
+  if (process.platform === 'win32') {
+    const red = redInTaskbar();
+    if (!(Number(red) > Number(redBefore) + 40)) {
+      throw new Error(`The taskbar shows no badge. It had ${redBefore} pixels of its red, and has ${red}.`);
+    }
+    console.log(`  the badge is over the taskbar's button: ${red} pixels of its red, where there were ${redBefore}`);
+  } else {
+    const said = dockBadge('my-app-dev');
+    if (said !== '5') {
+      throw new Error(`The Dock says the badge is: ${said}`);
+    }
+    console.log(`  the Dock says the badge is ${said}`);
+  }
   findings.push("a count goes to the application's icon");
-  console.log(`  the badge was set: ${seen}`);
 }
 
 export interface LaunchOptions {

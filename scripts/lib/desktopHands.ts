@@ -124,8 +124,15 @@ export function shownByFileManager(): string {
   if (process.platform === 'darwin') {
     return say('osascript', ['-e', 'tell application "System Events" to get name of windows of process "Finder"']);
   }
+  // A window with nothing chosen says where it is, so a failure says what there was to see.
   return powershell(`
-      foreach ($window in (New-Object -ComObject Shell.Application).Windows()) {
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $windows = (New-Object -ComObject Shell.Application).Windows()
+      "$($windows.Count) window(s)"
+      for ($i = 0; $i -lt $windows.Count; $i++) {
+        $window = $windows.Item($i)
+        "$($window.Name) at $($window.LocationURL)"
         foreach ($item in $window.Document.SelectedItems()) { $item.Path }
-      }`);
+      }
+      Get-Process explorer | ForEach-Object { "explorer $($_.Id), '$($_.MainWindowTitle)'" }`);
 }
