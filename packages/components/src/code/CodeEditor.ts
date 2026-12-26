@@ -12,6 +12,7 @@ import {
   raiseContrast,
   relativeLuminance,
   ScrollView,
+  Text,
   themeExtension,
   UiEnvironmentKeys,
   type LayoutBox,
@@ -43,12 +44,25 @@ import { combined, mapped } from '../derived';
 import { trackFocus } from '../focus';
 import { CONTROL_EDGE, CONTROL_FOCUS_RING, layoutOf, modifiersOf, type ControlLayoutProps } from '../internals';
 import { orWord, wordsFor } from '../messages';
+import { useCompleting } from './completing';
+import type { CodeCompletionSource } from './completion';
 import type { CodeChange } from './document';
 import { columnAt, xOf, type CodeFont } from './geometry';
 import { CodeHighlighter, LINES_IN_A_FRAME } from './highlight';
-import { CODE_TOKEN_KINDS, type CodeLanguage } from './language';
+import { CODE_TOKEN_KINDS, type CodeLanguage, type CodeTokenKind } from './language';
 import { CodeModel, type ModelChange } from './model';
-import { paintCode, paintNumbers, STRIP_ROWS, stripInputs, stripOf, type CodeInk, type CodeScene } from './paint';
+import {
+  FOLD_WIDTH,
+  foldMark,
+  paintCode,
+  paintNumbers,
+  STRIP_ROWS,
+  stripInputs,
+  stripOf,
+  type CodeInk,
+  type CodeScene,
+  type FoldState
+} from './paint';
 import { endOf, isCaret, startOf, type CodeSelection } from './selection';
 import { codeTokens, type CodeTokens } from './theme';
 
@@ -84,7 +98,12 @@ export type CodeCommand =
   | 'addCaretAbove'
   | 'addCaretBelow'
   | 'selectNextMatch'
-  | 'selectAll';
+  | 'selectAll'
+  | 'fold'
+  | 'unfold'
+  | 'foldAll'
+  | 'unfoldAll'
+  | 'complete';
 
 /**
  * The editor as an application drives it, from `editorRef`.
@@ -114,7 +133,13 @@ export interface CodeEditorHandle {
   edit(changes: readonly CodeChange[]): void;
   /** Does what a key does. False when there was nothing to do. */
   run(command: CodeCommand): boolean;
-  /** Scrolls a line, counted from 1, to the middle, and leaves the caret. */
+  /** The lines, counted from 1, that others are folded behind: to keep, and fold again when the file is next opened. */
+  readonly foldedLines: readonly number[];
+  /** Folds what a line, counted from 1, holds. False when it holds nothing, or is folded already. */
+  fold(line: number): boolean;
+  /** Opens what is folded behind a line. False when nothing is. */
+  unfold(line: number): boolean;
+  /** Scrolls a line, counted from 1, to the middle, and leaves the caret. Opens the folds it is in. */
   revealLine(line: number): void;
   focus(): void;
   /**
@@ -150,6 +175,19 @@ export interface CodeEditorProps extends ControlLayoutProps {
   readOnly?: boolean;
   /** Default true. */
   lineNumbers?: boolean;
+  /**
+   * Lets a block be folded behind its first line, from an arrow beside the
+   * line's number and from the keyboard. A block is the lines that start
+   * further in than the one before them. Default true.
+   */
+  folding?: boolean;
+  /**
+   * What can be written at the caret, asked as a word is started and at
+   * Ctrl+Space: `wordCompletions`, or your own. No list without it.
+   */
+  completions?: CodeCompletionSource;
+  /** The characters that ask for completions with no word after them yet. Default `.`. */
+  completionTriggers?: string;
   /** Breaks lines that do not fit instead of scrolling sideways. Default false. */
   wrap?: boolean;
   /** How many columns a tab is drawn, and how many spaces Tab puts in. Default 2. */
@@ -246,6 +284,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
 
   const readOnly = input(inputs.readOnly, false);
   const lineNumbers = input(inputs.lineNumbers, true);
+  const folding = input(inputs.folding, true);
   const wrap = input(inputs.wrap, false);
   const tabSize = input(inputs.tabSize, 2);
   const insertTabs = input(inputs.insertTabs, false);
@@ -277,6 +316,8 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
   const caretHeight = new BehaviorSubject(0);
   const shown = new BehaviorSubject(1);
   const mirroredText = new BehaviorSubject('');
+  /** What a screen reader is told of what the text does not show it: a fold. */
+  const told = new BehaviorSubject('');
 
   /** Writes a cell only when it moved: each write is a layout or a repaint asked for. */
   const set = (cell: BehaviorSubject<number>, value: number): void => {
@@ -308,6 +349,39 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     change => onModel(change)
   );
   let highlighter = new CodeHighlighter(model.document, model.options.language, reportLanguage);
+
+  /** What kind of run an offset is in, once it is coloured; null for plain text. */
+  const kindAt = (offset: number): CodeTokenKind | null => {
+    const { line, column } = model.document.position(offset);
+    const runs = highlighter.runsOf(model.document.line(line));
+    for (let i = 0; i < runs.length; i += 3) {
+      if (column >= runs[i] && column < runs[i + 1]) {
+        return CODE_TOKEN_KINDS[runs[i + 2]];
+      }
+    }
+    return null;
+  };
+  const triggers = input(inputs.completionTriggers, '.');
+  const completing = useCompleting(
+    ctx,
+    {
+      model,
+      source: () => inputs.completions.value,
+      triggers: () => triggers.value,
+      node: () => focus.node(),
+      rectOf: offset => {
+        const { x, y } = caretAt(offset);
+        const top = y - scroll.y;
+        return top + rowHeight <= 0 || top >= viewport.height || x - scroll.x < gutter || x - scroll.x > viewport.width
+          ? null
+          : { x: x - scroll.x, y: top, width: 0, height: rowHeight };
+      },
+      kindAt,
+      ink: () => look?.ink ?? null,
+      font: () => font
+    },
+    say
+  );
 
   // ------------------------------------------------------------------ what the application hears
 
@@ -370,6 +444,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     version++;
     restartBlink();
     refresh(change.reveal);
+    completing.changed(change);
     report(change);
     if (!focused && change.text) {
       mirroredText.next(mirrored().text);
@@ -394,10 +469,20 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     combined([wrap, lineNumbers, inputs.fontSize, inputs.fontFamily], () => null),
     () => refresh(false)
   );
+  ctx.effect(folding, on => {
+    if (!on) {
+      model.unfoldAll();
+    }
+    refresh(false);
+  });
 
   // ------------------------------------------------------------------ the view
 
   const widthOf = (): number => Math.max(0, viewport.width - gutter);
+  /** The arrows are beside the numbers, and go with them. */
+  function foldWidth(): number {
+    return lineNumbers.value && folding.value ? FOLD_WIDTH : 0;
+  }
 
   /**
    * Fits everything to the text, the font and where the view is: the
@@ -419,7 +504,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     rowHeight = Math.max(1, Math.round(size * tokens.lineHeight));
     // At least three digits, so that a short file's text does not move as it grows.
     const digits = Math.max(3, String(document.lineCount).length);
-    gutter = lineNumbers.value ? Math.ceil(digits * (font.advance || font.space)) + 2 * PAD : 0;
+    gutter = lineNumbers.value ? Math.ceil(digits * (font.advance || font.space)) + 2 * PAD + foldWidth() : 0;
 
     const step = font.advance || font.space || 1;
     const top = document.lineAtRow(Math.floor(Math.max(0, scroll.y - PAD) / rowHeight));
@@ -460,7 +545,10 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
   /** Where an offset's caret is, in the scrolled content. */
   const caretAt = (offset: number): CaretBox & { readonly row: number } => {
     const { document } = model;
-    const { line, column } = document.position(offset);
+    const at = document.position(offset);
+    // Everything selected can end in a fold: at the end of the line that shows for it.
+    const line = document.shownLine(at.line);
+    const column = line === at.line ? at.column : document.line(line).text.length;
     const part = model.partOf(line, column);
     const row = document.rowOfLine(line) + part;
     return { x: gutter + PAD + model.options.xOf(line, column, part), y: PAD + row * rowHeight, row };
@@ -591,11 +679,17 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       show(slot.paint, stripInputs(strip), surface => paintCode(surface, strip));
       if (gutter > 0) {
         const numbers = strip.rows.map(row => row.number);
+        const folds = numbers.map((number): FoldState => {
+          if (number === null || !folding.value) {
+            return null;
+          }
+          return document.line(number - 1).folded > 0 ? 'folded' : document.foldable(number - 1) ? 'open' : null;
+        });
         const lit = new Set(numbers.filter(number => number !== null && lines.has(number)) as number[]);
         const { font: face, rowHeight: tall } = strip;
-        const right = gutter - PAD;
-        show(slot.numbers, [face, tall, right, numbers.join(), [...lit].join()], surface =>
-          paintNumbers(surface, numbers, lit, face, tall, right)
+        const right = gutter - PAD - foldWidth();
+        show(slot.numbers, [face, tall, right, numbers.join(), [...lit].join(), folds.join()], surface =>
+          paintNumbers(surface, numbers, lit, folds, face, tall, right)
         );
       } else {
         show(slot.numbers, [], () => {});
@@ -651,6 +745,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     } else if (moved) {
       draw();
     }
+    completing.moved();
   };
 
   const onEnvironment = (at: UiModifierHost): void => {
@@ -693,6 +788,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
         } else {
           stopBlink();
           drag = null;
+          completing.close();
           mirroredText.next(mirrored().text);
           inputs.onBlur.value?.();
         }
@@ -813,8 +909,12 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       const unit = inputType.includes('Word') ? 'word' : inputType.includes('Line') ? 'line' : 'character';
       model.delete(unit, inputType.endsWith('Forward') ? 1 : -1);
     } else if (data !== null) {
-      model.insert(data);
+      type(data);
     }
+  };
+  const type = (text: string): void => {
+    model.insert(text);
+    completing.typed(text);
   };
 
   // ------------------------------------------------------------------ keys
@@ -856,8 +956,26 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       case 'selectAll':
         model.selectAll();
         return true;
+      case 'fold':
+      case 'unfold':
+      case 'foldAll':
+      case 'unfoldAll':
+        return folded(model[command]);
+      case 'complete':
+        return completing.ask();
     }
   };
+
+  /** Folds or opens, and says what became of the caret's line, which a sighted reader sees. */
+  function folded(change: (this: CodeModel) => boolean): boolean {
+    if (!folding.value || !change.call(model)) {
+      return false;
+    }
+    const { document } = model;
+    const at = document.line(document.position(model.main.head).line).folded;
+    told.next((at > 0 ? say('gesso.codeEditor.folded', { count: at }) : say('gesso.codeEditor.unfolded')).value);
+    return true;
+  }
 
   /** The command a key asks for beyond moving and deleting, which `commandForKey` reads. */
   const commandOf = (event: UiKeyboardEvent): CodeCommand | null => {
@@ -869,6 +987,19 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       if (modifiers.alt && modifiers.shift) return up ? 'copyLinesUp' : 'copyLinesDown';
       if (modifiers.alt) return up ? 'moveLinesUp' : 'moveLinesDown';
       return null;
+    }
+    // By the key's place where that is known: Shift and Option make other characters of a bracket.
+    const bracket =
+      event.code === 'BracketLeft' || (event.code === '' && /^[[{]$/.test(key))
+        ? 'fold'
+        : event.code === 'BracketRight' || (event.code === '' && /^[\]}]$/.test(key))
+          ? 'unfold'
+          : null;
+    if (bracket !== null && modifiers.ctrl && modifiers.alt && !modifiers.meta) {
+      return `${bracket}All`;
+    }
+    if (bracket !== null && mod && (mac ? modifiers.alt : modifiers.shift && !modifiers.alt)) {
+      return bracket;
     }
     if (!mod || modifiers.alt) {
       return null;
@@ -895,6 +1026,17 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     const wasReleased = released;
     if (key !== 'Shift') {
       released = false;
+    }
+    if (completing.takeKey(event)) {
+      return true;
+    }
+    // A Mac may have Ctrl+Space for its input sources, so Option+Escape does it there too, as in its text fields.
+    if (
+      (key === ' ' && modifiers.ctrl && !modifiers.alt && !modifiers.meta) ||
+      (mac && key === 'Escape' && modifiers.alt)
+    ) {
+      completing.ask();
+      return true;
     }
     if (key === 'Escape') {
       if (model.simplify()) {
@@ -954,7 +1096,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
         return true;
     }
     if (!event.textFollows && isPrintable(key) && !modifiers.ctrl && !modifiers.meta) {
-      model.insert(key);
+      type(key);
       return true;
     }
     return false;
@@ -1006,12 +1148,45 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
   const unitAt = (offset: number, unit: 'character' | 'word' | 'line'): CodeSelection =>
     unit === 'word' ? model.wordAt(offset) : unit === 'line' ? model.lineAt(offset) : { anchor: offset, head: offset };
 
+  /** The line whose fold a press is on: its arrow, or the mark at its end. */
+  const foldAt = (x: number, y: number): number | null => {
+    const { document } = model;
+    const row = Math.floor((y + scroll.y - PAD) / rowHeight);
+    if (!folding.value || row < 0 || row >= document.rowCount) {
+      return null;
+    }
+    const { line, part } = document.lineAtRow(row);
+    const held = document.line(line);
+    if (x < gutter) {
+      return part === 0 && x >= gutter - PAD - FOLD_WIDTH && (held.folded > 0 || document.foldable(line)) ? line : null;
+    }
+    const mark = foldMark(font);
+    const end = gutter + PAD - scroll.x + model.options.xOf(line, held.text.length, part) + mark.x;
+    return held.folded > 0 && part === document.breaksOf(held).length && x >= end && x <= end + mark.width
+      ? line
+      : null;
+  };
+
+  /** A press on an arrow or a mark folds or opens, and is nothing else. */
+  const pressFold = (at: { readonly x: number; readonly y: number }): boolean => {
+    const line = foldAt(at.x, at.y);
+    if (line === null) {
+      return false;
+    }
+    model.setFolded(line, model.document.line(line).folded === 0);
+    return true;
+  };
+
   const onPointerDown = (event: UiPointerEvent): void => {
     if ((event.buttons & 1) === 0 || event.pointer.kind === 'touch') {
       return;
     }
     focus.focus();
     const at = local(event);
+    if (pressFold(at)) {
+      press = null;
+      return;
+    }
     const now = Date.now();
     const again =
       press !== null &&
@@ -1107,31 +1282,47 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     // A finger scrolls the text, so its caret waits for a tap to be one.
     if (event.pointer.kind === 'touch') {
       const at = local(event);
-      const offset = offsetAt(at.x, at.y);
       focus.focus();
-      model.select([{ anchor: offset, head: offset }], 0, false);
+      if (!pressFold(at)) {
+        const offset = offsetAt(at.x, at.y);
+        model.select([{ anchor: offset, head: offset }], 0, false);
+      }
     }
   };
 
   // ------------------------------------------------------------------ find
 
-  const matchesIn = (from: number, to: number): CodeSelection[] => {
+  /** The matches among some lines: all of them, or in the lines that are not folded away. */
+  const matchesIn = (from: number, to: number, all = false): CodeSelection[] => {
     const found: CodeSelection[] = [];
     if (query === null || query.text === '') {
       return found;
     }
     const { matchCase } = query;
     const needle = matchCase ? query.text : query.text.toLowerCase();
-    let offset = model.document.offsetOfLine(from);
-    model.document.each(from, to, ({ text: line }) => {
+    const start = model.document.offsetOfLine(from);
+    const look = ({ text: line }: { readonly text: string }, offset: number): void => {
       const lower = matchCase ? line : line.toLowerCase();
       // Some letters change length with case, which would put the match beside its text.
       const hay = lower.length === line.length ? lower : line;
       for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) {
         found.push({ anchor: offset + at, head: offset + at + needle.length });
       }
-      offset += line.length + 1;
-    });
+    };
+    if (all) {
+      let offset = start;
+      model.document.each(from, to, line => {
+        look(line, offset);
+        offset += line.text.length + 1;
+      });
+    } else {
+      model.document.eachShown(from, (line, index, offset) => {
+        if (index < to) {
+          look(line, start + offset);
+        }
+        return index + 1 < to;
+      });
+    }
     return found;
   };
   /** Every match in the text as it now is; looked for again only once the text or the query changed. */
@@ -1141,7 +1332,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     if (found !== null && found.query === query && found.text === value) {
       return found.all;
     }
-    const all = matchesIn(0, model.document.lineCount);
+    const all = matchesIn(0, model.document.lineCount, true);
     found = { text: value, query, all };
     return all;
   };
@@ -1203,6 +1394,8 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     return { line: line + 1, column: column + 1 };
   }
 
+  const has = (line: number): boolean => Number.isInteger(line) && line >= 1 && line <= model.document.lineCount;
+
   const handle: CodeEditorHandle = {
     get text() {
       return model.document.text;
@@ -1233,8 +1426,14 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       model.edit(changes);
     },
     run,
+    get foldedLines() {
+      return model.document.folds().map(({ line }) => line + 1);
+    },
+    fold: line => folding.value && has(line) && model.setFolded(line - 1, true),
+    unfold: line => has(line) && model.setFolded(line - 1, false),
     revealLine: line => {
       const at = Math.max(0, Math.min(Math.trunc(line) - 1, model.document.lineCount - 1));
+      model.reveal(at);
       const y = PAD + model.document.rowOfLine(at) * rowHeight;
       scrollTo(scroll.x, y - (viewport.height - rowHeight) / 2);
       draw();
@@ -1262,10 +1461,17 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       focusable: true,
       cursor: 'text',
       ...(flush ? {} : { backgroundColor: 'controlBackground', borderRadius: 6 }),
-      role: 'textbox',
+      // While the list is up the editor is its combobox: it controls the list, and the row the keys are on is what is read.
+      role: mapped(completing.popup, open => (open === null ? ('textbox' as const) : ('combobox' as const))),
+      controls: mapped(completing.popup, open => open?.list ?? null),
+      activeDescendant: mapped(completing.popup, open => open?.active ?? null),
+      autocomplete: mapped(completing.popup, open => (open === null ? undefined : ('list' as const))),
       label: orWord(inputs.label, say('gesso.codeEditor.label')),
       description: combined([readOnly, say('gesso.codeEditor.keys')], ([locked, keys]) => (locked ? '' : keys)),
-      states: mapped(readOnly, locked => (locked ? ['readonly' as const] : [])),
+      states: combined([readOnly, completing.popup], ([locked, open]) => [
+        ...(locked ? ['readonly' as const] : []),
+        ...(open === null ? [] : ['expanded' as const])
+      ]),
       valueText: mirroredText,
       textInput,
       onKeyDown,
@@ -1278,6 +1484,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       onCompositionUpdate: (event: UiCompositionEvent) => model.compose(event.text, event.caret),
       onCompositionEnd: (event: UiCompositionEvent) => {
         model.commit(event.text);
+        completing.typed(event.text);
         restartBlink();
       },
       onPointerDown,
@@ -1333,7 +1540,8 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
             backgroundColor: 'controlForeground',
             opacity: shown
           })
-      )
+      ),
+      Text({ text: told, role: 'status', live: 'polite', position: 'absolute', width: 1, height: 1, opacity: 0 })
     )
   );
 }

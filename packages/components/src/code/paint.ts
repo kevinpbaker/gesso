@@ -21,7 +21,12 @@ interface CodeRow {
   readonly last: boolean;
   /** The line's number, on its first row. */
   readonly number: number | null;
+  /** Lines are folded away behind it, which a mark at its end says. */
+  readonly folded: boolean;
 }
+
+/** Whether a line can be folded, on its first row, or is. */
+export type FoldState = 'open' | 'folded' | null;
 
 /**
  * A few rows as one picture, with everything it is drawn from.
@@ -67,9 +72,8 @@ export function stripOf(scene: CodeScene, firstRow: number, lastRow: number): Co
   const rows: CodeRow[] = [];
   const at = document.lineAtRow(firstRow);
   const start = document.offsetOfLine(at.line);
-  let offset = 0;
   let part = at.part;
-  document.each(at.line, document.lineCount, (line, index) => {
+  document.eachShown(at.line, (line, index, offset) => {
     const breaks = document.breaksOf(line);
     for (; part <= breaks.length && rows.length < lastRow - firstRow; part++) {
       rows.push({
@@ -79,11 +83,11 @@ export function stripOf(scene: CodeScene, firstRow: number, lastRow: number): Co
         from: part === 0 ? 0 : breaks[part - 1],
         to: part < breaks.length ? breaks[part] : line.text.length,
         last: part === breaks.length,
-        number: part === 0 ? index + 1 : null
+        number: part === 0 ? index + 1 : null,
+        folded: part === breaks.length && line.folded > 0
       });
     }
     part = 0;
-    offset += line.text.length + 1;
     return rows.length < lastRow - firstRow;
   });
   const end = rows.length === 0 ? 0 : rows[rows.length - 1].offset + rows[rows.length - 1].to;
@@ -127,7 +131,7 @@ export function stripInputs(strip: CodeStrip): readonly unknown[] {
     flat(strip.matches),
     flat(strip.composing),
     strip.brackets.join(),
-    ...rows.flatMap(row => [row.line, row.runs, row.from, row.to])
+    ...rows.flatMap(row => [row.line, row.runs, row.from, row.to, row.folded])
   ];
 }
 
@@ -269,6 +273,24 @@ export function paintCode(surface: PaintSurface, picture: CodeStrip): void {
     }
     draw(at, to, ink.text);
 
+    if (row.folded) {
+      const mark = foldMark(font);
+      const x = originX + xOf(row.line, row.to, font) - rowX + mark.x;
+      const height = Math.round(font.size * 0.75);
+      const top = row.y + Math.round((rowHeight - height) / 2);
+      surface.strokeColor(ink.bracket);
+      surface.lineWidth(1);
+      surface.beginPath();
+      surface.roundRect(Math.round(x) + 0.5, top + 0.5, Math.round(mark.width) - 1, height - 1, 3);
+      surface.stroke();
+      surface.fillColor(ink.text);
+      for (const dot of [0.28, 0.5, 0.72]) {
+        surface.beginPath();
+        surface.arc(x + mark.width * dot, top + height / 2, 1, 0, 2 * Math.PI);
+        surface.fill();
+      }
+    }
+
     for (const range of picture.composing) {
       const start = Math.max(startOf(range) - row.offset, row.from);
       const end = Math.min(endOf(range) - row.offset, row.to);
@@ -281,6 +303,11 @@ export function paintCode(surface: PaintSurface, picture: CodeStrip): void {
       }
     }
   });
+}
+
+/** Where the mark for folded lines is, from the end of the text before it. */
+export function foldMark(font: CodeFont): { readonly x: number; readonly width: number } {
+  return { x: font.space, width: Math.max(18, font.space * 2.5) };
 }
 
 /** The first range that could reach `offset`: they are in order, so everything before it ends sooner. */
@@ -313,11 +340,19 @@ function columnBefore(row: CodeRow, x: number, font: CodeFont): number {
   return low;
 }
 
-/** The line numbers beside a strip's rows, `lit` of them in the text's colour: the ones with a caret. */
+/** How wide the column for the arrows that fold is, right of the numbers. */
+export const FOLD_WIDTH = 12;
+
+/**
+ * The line numbers beside a strip's rows, `lit` of them in the text's
+ * colour: the ones with a caret. An arrow after a number says its line
+ * folds: down while it is open, across once it is folded.
+ */
 export function paintNumbers(
   surface: PaintSurface,
   numbers: readonly (number | null)[],
   lit: ReadonlySet<number>,
+  folds: readonly FoldState[],
   font: CodeFont,
   rowHeight: number,
   right: number
@@ -328,6 +363,25 @@ export function paintNumbers(
     if (number !== null) {
       surface.fillColor(lit.has(number) ? 'controlForeground' : 'textMuted');
       surface.text(String(number), right, row * rowHeight + baseline, style);
+    }
+    const fold = folds[row];
+    if (fold !== null) {
+      const x = right + 4 + FOLD_WIDTH / 2;
+      const y = Math.round((row + 0.5) * rowHeight);
+      const [dx, dy] = fold === 'open' ? [3, 1.5] : [1.5, 3];
+      surface.strokeColor(fold === 'open' ? 'textMuted' : 'controlForeground');
+      surface.lineWidth(1.25);
+      surface.lineCap('round');
+      surface.lineJoin('round');
+      surface.beginPath();
+      surface.moveTo(x - dx, y - dy);
+      if (fold === 'open') {
+        surface.lineTo(x, y + dy);
+      } else {
+        surface.lineTo(x + dx, y);
+      }
+      surface.lineTo(fold === 'open' ? x + dx : x - dx, fold === 'open' ? y - dy : y + dy);
+      surface.stroke();
     }
   });
 }

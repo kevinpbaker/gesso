@@ -84,6 +84,25 @@ describe('CodeEditor in a long file', () => {
     ).toBeLessThan(5);
   });
 
+  it('takes a key and a scroll with everything folded as with nothing folded', () => {
+    const files = [open(LONG), open(LONG)];
+    files[0].editor.run('foldAll');
+    const times: number[][] = [[], []];
+    for (let turn = 0; turn < 60; turn++) {
+      files.forEach(({ ui }, i) => {
+        const start = performance.now();
+        ui.fireEvent.type('a');
+        ui.fireEvent.wheel({ x: 400, y: 300, deltaY: turn % 2 === 0 ? 400 : -400 });
+        ui.frame();
+        times[i].push(performance.now() - start);
+      });
+    }
+    const [folded, plain] = times.map(median);
+    // eslint-disable-next-line no-console
+    console.info(`[code editor budget] folded: ${folded.toFixed(2)} ms, ${plain.toFixed(2)} ms with nothing folded`);
+    expect(folded / plain).toBeLessThan(5);
+  });
+
   it('is as many nodes', () => {
     const size = ({ ui }: { ui: Rendered }): number => ui.debug().split('\n').length;
     // To a strip's four, which is where in one the view starts.

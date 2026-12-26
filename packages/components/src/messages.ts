@@ -60,6 +60,10 @@ export const componentMessages = defineMessages({
 
   'gesso.codeEditor.label': 'Code',
   'gesso.codeEditor.keys': 'Tab indents. Escape, then Tab, moves on.',
+  'gesso.codeEditor.folded': '{count, plural, one {# line folded} other {# lines folded}}',
+  'gesso.codeEditor.unfolded': 'Unfolded',
+  'gesso.codeEditor.completions': 'Suggestions',
+  'gesso.codeEditor.noCompletions': 'No suggestions',
 
   'gesso.combobox.noMatches': 'No matches',
   'gesso.combobox.remove': 'Remove {item}',

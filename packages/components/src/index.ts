@@ -301,6 +301,12 @@ export {
   type CodePosition,
   type CodeSelectionChange
 } from './code/CodeEditor';
+export {
+  wordCompletions,
+  type CodeCompletion,
+  type CodeCompletionRequest,
+  type CodeCompletionSource
+} from './code/completion';
 export type { CodeChange } from './code/document';
 export type { CodeSelection } from './code/selection';
 export {
