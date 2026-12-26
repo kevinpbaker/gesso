@@ -1,5 +1,66 @@
 # gesso-testing
 
+## 0.14.0
+
+### Patch Changes
+
+- 0a5a39e: Test a real Gesso app in a browser with ordinary Playwright code.
+  Playwright could always find a control by its role and name, but a click
+  on it failed: the canvas is on top of the element Playwright found, so it
+  waited for that to change until the test timed out.
+
+  `withGesso(page)`, from the new entry `gesso-testing/playwright`, changes
+  that for one page. `getByRole('button', { name: 'Save' }).click()` then
+  scrolls the control into view, waits for it to be enabled and still,
+  checks that nothing the app draws covers it, and presses the canvas with
+  a real pointer. `fill`, `check`, `press`, `hover`, `dragTo` and `tap` work
+  too, and an element of the page's own behaves as it did. Put it in a
+  fixture once and the tests need nothing else. The new page
+  [Testing in a browser](https://gesso-docs.vercel.app/guide/browser-tests)
+  shows how.
+
+  For it, the accessibility mirror takes one more action, `reveal`: the
+  node scrolls into view, and `UiSemanticsUpdate.reached` says what a press
+  at its centre would reach. The hidden field an editable is typed through
+  carries `data-gesso-editing`.
+
+- f539fbe: A screen reader can scroll a Gesso app and step its values.
+
+  - **Scrolling.** The hidden element for anything that scrolls now scrolls itself, and the app follows it. A reader's cursor moving on to something out of sight brings it into view, its page commands work, and a lazy list makes the next rows as it is read. Before, only moving focus scrolled anything. A scroll container with no role and no label has a record of its own, without either.
+  - **Values.** "Increment" and "decrement" on a slider, and in Safari on a number field, now step that control, wherever focus is. The key Chrome and Safari make for it used to go to whatever had focus. A component of your own that answers the arrow keys needs only a role and a `valueNow`.
+
+  A scrolled frame also sends less: how far the container is scrolled, and no longer every row's box.
+
+  If you read `onSemantics` updates yourself, `boxes` no longer has what only scrolled. Take each container's place from `scrolls`, and add `scrolled` to a box to get one that a scroll does not change. `UiSemanticsAction` has the new actions `increment`, `decrement`, `scroll` and `key`.
+
+- fe890dd: The code that reads and draws SVG files loads with the first `Image` given one, side by side with the file, instead of before every app's first frame. A render worker is about 8 kB gzipped smaller to start. `parseSvg`, `svgPaint` and `drawSvg` are exported as before. In a test, `settle()` waits for it.
+- Updated dependencies [501597a]
+- Updated dependencies [ff8336d]
+- Updated dependencies [31da0c3]
+- Updated dependencies [ff17ebe]
+- Updated dependencies [678b0a7]
+- Updated dependencies [e6d29c9]
+- Updated dependencies [feeeec3]
+- Updated dependencies [1aea53e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [39d42f8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [feeeec3]
+- Updated dependencies [0a5a39e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [446615c]
+- Updated dependencies [63009c4]
+- Updated dependencies [a631ffa]
+- Updated dependencies [4de73c8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [6f40c18]
+- Updated dependencies [a631ffa]
+- Updated dependencies [1e2725a]
+- Updated dependencies [fe890dd]
+- Updated dependencies [cab0008]
+  - gesso-framework@0.14.0
+  - gesso-core@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes

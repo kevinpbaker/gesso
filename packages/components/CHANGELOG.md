@@ -1,5 +1,101 @@
 # gesso-components
 
+## 0.14.0
+
+### Minor Changes
+
+- 2c0dcfe: `CodeEditor` folds and completes. An arrow beside a line folds the lines that start further in than it does, with Ctrl+Shift+`[` and `]` (Cmd+Option on a Mac) for the block the caret is in, and `fold`, `unfold` and `foldedLines` on its handle. `folding={false}` leaves the arrows out.
+
+  `completions` lists what can be written as a word is typed, after a `.` and at Ctrl+Space. Give it `wordCompletions`, the words of the file and the language, or a function of your own that answers with a list or a promise of one:
+
+  ```tsx
+  <CodeEditor
+    value={source}
+    language={typescriptLanguage}
+    completions={({ word, before }) => server.complete(word, before)}
+  />
+  ```
+
+  A third press on the last line of a file now selects it. It selected nothing.
+
+- 501597a: `CodeEditor` edits source code: line numbers, colours for TypeScript, JavaScript and JSON (or a language of your own), several carets, undo, soft wrap, and the keys that comment, move, copy and delete lines. It draws only the lines in view, so a key takes as long in a file of 100,000 lines as in one of ten. Its handle selects, edits and scrolls, and gives `FindService` the text, so the find bar finds and replaces in the whole file. `codeTokens` holds its font and colours.
+
+  ```tsx
+  <CodeEditor label="main.ts" value={source} language={typescriptLanguage} onChange={save} height={400} />
+  ```
+
+  A focused `textInput` surface that scrolls now has Space typed into it. The key scrolled the surface by a page instead, and was never typed.
+
+- 446615c: `DockLayout` holds panels that the reader arranges. A tab is dragged onto other tabs to join them, to a side of a group to split it, or to an edge to take the whole side, and dividers resize what is between them. A tab's menu and the arrow keys do the same without a pointer. Where the panels are is plain data to save and give back (`dockRow`, `dockColumn`, `dockTabs`, `reviveDock`), and a panel keeps its text, scroll and state wherever it is moved.
+- a631ffa: `DataGrid` and `DataTable` can show rows that are not in memory. Give either one a `source`, made with `rowSource`, and it loads the rows as they are scrolled to, sorts and filters them where they are kept, and needs no request ids:
+
+  ```tsx
+  const orders = rowSource({
+    load: (query: RowQuery<string>) => shop.request.orders(query),
+    by: order => order.id,
+    filter: ''
+  });
+
+  <TextInput label="Find" onChange={text => orders.filterBy(text)} />
+  <DataGrid columns={COLUMNS} source={orders} />
+  ```
+
+  `load` is asked for `{ start, limit, sort, filter }` and answers `{ rows, total }`, from a channel request, a `fetch` or an array. `pagesOf(rows, { matches, compare })` is that answer for an array, on either thread. `orders.edit(index, change, save)` draws a change at once and puts it back when the save is refused, `orders.error` says why a load or a save failed, and `orders.loading`, `reload` and `retry` do what they say. The rows on screen stay until their replacement has loaded, a late answer is dropped, and what a fast scroll passes over is never asked for.
+
+  Also:
+
+  - A `DataGrid` column with `sortable` sorts from its header, and from the keyboard with Alt+Shift+Up and Alt+Shift+Down. A grid without a source is told what to draw with `sort`, and asks through `onSortChange`.
+  - `onRowsInView` on `DataGrid` and `DataTable` says which rows are mounted as the person scrolls.
+  - `rowCount` and `getValue` on `DataGrid`, and `rows` on `DataTable`, are now optional, because a `source` takes their place.
+
+- 4de73c8: `DataGrid` and `DataTable` can put their rows in groups, under headings that open and close. Name the column on the `rowSource` they draw:
+
+  ```tsx
+  const orders = rowSource({
+    load: query => shop.request.orders(query),
+    by: order => order.id,
+    group: 'status',
+    groupsOpen: false
+  });
+
+  <DataGrid columns={COLUMNS} source={orders} />;
+  ```
+
+  `orders.groupBy(column)` groups by another column or, with `null`, by none, and `orders.setOpen(value, open)` and `orders.setAllOpen(open)` open and close from your own controls. A heading opens from a click, Enter, Space or the arrows, and is announced as expanded or collapsed. `groupLabel` on either grid says what it reads.
+
+  Sorting orders the rows within each group, a filter and a reload keep closed what was closed, and only rows in view are loaded, so a closed group of a million rows costs nothing. The query that `load` is given has a `group`, and its answer then has `groups: [{ value, count }]` beside `rows` and `total`. `pagesOf` answers that for an array, and `groupValue` groups by something no column holds, such as a month.
+
+  With groups, an index is a place in the grid with the headings counted, in `onCellChange`, in `selectedRow` and on the source alike. `orders.groupAt(index)` is the heading at one, and `orders.total` counts the rows without them.
+
+### Patch Changes
+
+- Updated dependencies [501597a]
+- Updated dependencies [ff8336d]
+- Updated dependencies [31da0c3]
+- Updated dependencies [ff17ebe]
+- Updated dependencies [678b0a7]
+- Updated dependencies [e6d29c9]
+- Updated dependencies [feeeec3]
+- Updated dependencies [1aea53e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [39d42f8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [feeeec3]
+- Updated dependencies [0a5a39e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [446615c]
+- Updated dependencies [63009c4]
+- Updated dependencies [a631ffa]
+- Updated dependencies [4de73c8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [6f40c18]
+- Updated dependencies [a631ffa]
+- Updated dependencies [1e2725a]
+- Updated dependencies [fe890dd]
+- Updated dependencies [cab0008]
+  - gesso-framework@0.14.0
+  - gesso-core@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes

@@ -1,5 +1,101 @@
 # gesso-core
 
+## 0.14.0
+
+### Minor Changes
+
+- e6d29c9: Things can be dragged out of an application, into another one or a folder.
+
+  `dragOut` goes on the element, with what is carried: text, HTML, a link, files, or a function that answers with them.
+
+  ```tsx
+  <text text={order.id} modifiers={[dragOut({ data: { text: order.id, url: orderUrl(order) } })]} />
+
+  <box modifiers={[dragOut({ data: async () => ({ files: [{ name: 'Sales.csv', bytes: await exportSales() }] }) })]} />
+  ```
+
+  Text and links leave every browser and desktop window. Files leave a desktop window on macOS and Windows, as many as you like, and one at a time on Linux; Chrome and Edge take one file on macOS and Windows, and a picture leaves every browser. `onEnd` hears what became of it, and `payload` lets your own `dropTarget`s take the same drag.
+
+  In a desktop app, pass Electrobun's `ffi` to `electrobunNative` for files on macOS and Windows, as the template does.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `stageFiles` and `dragFiles`, and one more capability, `dragFiles`.
+
+- 1aea53e: Print a component, or save it as a PDF file. `exportPdf(<Invoice order={order} />)`, from `gesso-framework/export`, lays a component out on paper and cuts it into pages between lines and boxes. The file has sharp shapes and words that can be selected, searched and copied, in any font and script the screen can draw. `page`, `margin`, `landscape`, `scale`, `header` and `footer` say how the paper is used, and a list starts each of its parts on a new page.
+
+  `native.print(await exportPages(<Invoice order={order} />))` shows the print dialog with the same pages. A macOS desktop window has no print dialog, and answers `unsupported`.
+
+- c7d36b6: Save a component as an SVG file. `exportSvg(<Plan rooms={rooms} />, { width: 800 })`, from the new `gesso-framework/export`, lays the component out off screen and writes what the canvas draws as shapes and text: sharp at any size, with words that can be selected, your loaded fonts and the pictures inside. `text: 'shapes'` turns letters into outlines for a program without the fonts. An application that does not import it carries none of it.
+
+  `renderFrame` takes `transparent`, which leaves out the background behind the component.
+
+- 39d42f8: Text can be hyphenated. `hyphens="auto"` on a `<text>` breaks a word that does not fit its line by the rules of the text's language (`lang`), and draws the hyphen. Say which languages your app hyphenates, and each is loaded when a text first needs it:
+
+  ```tsx
+  renderRoot(App).useHyphenation({
+    en: () => import('gesso-core/hyphenation/en-us'),
+    de: () => import('gesso-core/hyphenation/de')
+  });
+
+  <text text={description} lang="de" hyphens="auto" />;
+  ```
+
+  There are rules for American and British English, Dutch, French, German, Italian, Portuguese and Spanish, and `hyphenator` from `gesso-core/hyphenation` makes one from any TeX patterns. An app that hyphenates nothing loads none of it.
+
+  A soft hyphen (`U+00AD`) in a text is now a place its word may break, with a hyphen drawn there, as in a browser. It was never broken before. `hyphens="none"` keeps it that way.
+
+  A tab in a text now reaches the next tab stop, every 8 spaces of its font or every `tabSize`, as in a browser. It was drawn one space wide. A `<text>` or a field that holds tabs is laid out differently from this version on.
+
+- f539fbe: A screen reader can scroll a Gesso app and step its values.
+
+  - **Scrolling.** The hidden element for anything that scrolls now scrolls itself, and the app follows it. A reader's cursor moving on to something out of sight brings it into view, its page commands work, and a lazy list makes the next rows as it is read. Before, only moving focus scrolled anything. A scroll container with no role and no label has a record of its own, without either.
+  - **Values.** "Increment" and "decrement" on a slider, and in Safari on a number field, now step that control, wherever focus is. The key Chrome and Safari make for it used to go to whatever had focus. A component of your own that answers the arrow keys needs only a role and a `valueNow`.
+
+  A scrolled frame also sends less: how far the container is scrolled, and no longer every row's box.
+
+  If you read `onSemantics` updates yourself, `boxes` no longer has what only scrolled. Take each container's place from `scrolls`, and add `scrolled` to a box to get one that a scroll does not change. `UiSemanticsAction` has the new actions `increment`, `decrement`, `scroll` and `key`.
+
+- 1e2725a: Misspelled words are marked in a field with `spellCheck`, which a `TextArea` has on. The marks are the browser's own, in Chromium, Firefox and WebKit, in the language of `lang`. The browser always checked the field's text, but in a hidden element, so nobody saw the marks.
+
+  Browsers tell no page which words are misspelled, so the shell lays its own text field over the one being edited, see-through but for the marks. Only the field being edited shows them, and Chrome and Edge start once something is typed in it. A field with runs of different fonts, sizes or weights shows none. The code loads with the first such field.
+
+  `EditingState` has a new `look`, which says how the text of a spellchecked field is laid out. A shell of your own can ignore it.
+
+### Patch Changes
+
+- 501597a: `CodeEditor` edits source code: line numbers, colours for TypeScript, JavaScript and JSON (or a language of your own), several carets, undo, soft wrap, and the keys that comment, move, copy and delete lines. It draws only the lines in view, so a key takes as long in a file of 100,000 lines as in one of ten. Its handle selects, edits and scrolls, and gives `FindService` the text, so the find bar finds and replaces in the whole file. `codeTokens` holds its font and colours.
+
+  ```tsx
+  <CodeEditor label="main.ts" value={source} language={typescriptLanguage} onChange={save} height={400} />
+  ```
+
+  A focused `textInput` surface that scrolls now has Space typed into it. The key scrolled the surface by a page instead, and was never typed.
+
+- feeeec3: Three failures to build are now reported to `onError` as `build`. A stream handed to a component as an input that failed was thrown on its thread as an uncaught error, naming no component. A component that threw in a later slice of a `staged` build did the same, and left the rest of the staged screen unbuilt and hidden. And a failure under a component given a subject that had itself failed was lost, because describing the component read the subject. `UiBuildFailure` has `building`, the nodes being built as it failed.
+- 0a5a39e: Test a real Gesso app in a browser with ordinary Playwright code.
+  Playwright could always find a control by its role and name, but a click
+  on it failed: the canvas is on top of the element Playwright found, so it
+  waited for that to change until the test timed out.
+
+  `withGesso(page)`, from the new entry `gesso-testing/playwright`, changes
+  that for one page. `getByRole('button', { name: 'Save' }).click()` then
+  scrolls the control into view, waits for it to be enabled and still,
+  checks that nothing the app draws covers it, and presses the canvas with
+  a real pointer. `fill`, `check`, `press`, `hover`, `dragTo` and `tap` work
+  too, and an element of the page's own behaves as it did. Put it in a
+  fixture once and the tests need nothing else. The new page
+  [Testing in a browser](https://gesso-docs.vercel.app/guide/browser-tests)
+  shows how.
+
+  For it, the accessibility mirror takes one more action, `reveal`: the
+  node scrolls into view, and `UiSemanticsUpdate.reached` says what a press
+  at its centre would reach. The hidden field an editable is typed through
+  carries `data-gesso-editing`.
+
+- c7d36b6: A painted node that changes every frame keeps its blend modes and its masked layers. While it was changing, `blend` did nothing and a masked layer (an SVG `<mask>`, a drop shadow) could come out cut off or missing, unless the node was at the window's top left. Both came right again when it stopped.
+- a631ffa: A `LazySheet` whose row count fell to 0 went on drawing its last rows. It now lets them go and keeps its header, so a `DataGrid` with no rows still shows its columns. One with fewer rows than it freezes drew nothing, and now draws the rows it has. An application with no `LazySheet` no longer loads its code, which takes 2.4 kB off the render worker.
+- fe890dd: The code that reads and draws SVG files loads with the first `Image` given one, side by side with the file, instead of before every app's first frame. A render worker is about 8 kB gzipped smaller to start. `parseSvg`, `svgPaint` and `drawSvg` are exported as before. In a test, `settle()` waits for it.
+- cab0008: Typing, and anything else that draws a frame, is quicker in WebKit where there is no graphics card behind it, as in a Linux desktop window without one. Taking each frame off the GPU there took 45 ms for a window of 880 by 840, and takes 2 now that such a browser draws on the processor. The render worker finds out which is quicker before its first frame. Safari on a Mac is as it was.
+
 ## 0.13.0
 
 ### Minor Changes
