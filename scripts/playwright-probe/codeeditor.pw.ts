@@ -167,5 +167,7 @@ test('types in the middle of 100,000 lines', async ({ page }) => {
   await page.keyboard.press(`${mod}+z`);
   await expect.poll(() => text(page)).toMatch(/^ {2}here \{/m);
   await page.keyboard.press(`${mod}+Shift+z`);
+  // The field holds ten lines about the caret, and the one above may be in the ten before.
+  await page.keyboard.press('ArrowUp');
   await expect.poll(() => text(page)).toMatch(/^ {2}here $/m);
 });

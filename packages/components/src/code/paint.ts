@@ -6,7 +6,7 @@ import type { CodeHighlighter } from './highlight';
 import { endOf, isCaret, startOf, type CodeSelection } from './selection';
 
 /** How many rows are drawn as one picture. */
-export const STRIP_ROWS = 8;
+export const STRIP_ROWS = 4;
 
 /** One drawn row: a line, or the part of one between two breaks. */
 interface CodeRow {

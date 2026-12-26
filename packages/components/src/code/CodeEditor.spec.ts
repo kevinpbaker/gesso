@@ -73,15 +73,28 @@ function words(paint: UiPaint): string[] {
   return made;
 }
 
-const gutterOf = (node: UiNode): UiNode => content(node).lastChild!;
+/** Each strip's box holds its text, then the numbers beside it. */
+const boxesOf = (node: UiNode): UiNode[] => {
+  const boxes: UiNode[] = [];
+  const walk = (inside: UiNode): void => {
+    if (inside.lastChild?.properties.get('position') === 'sticky') {
+      boxes.push(inside);
+      return;
+    }
+    for (let child = inside.firstChild; child !== null; child = child.nextSibling) {
+      walk(child);
+    }
+  };
+  walk(content(node));
+  return boxes.sort((a, b) => (a.properties.get('top') as number) - (b.properties.get('top') as number));
+};
+const gutterOf = (node: UiNode): UiNode => boxesOf(node)[0].lastChild!;
 
 /** What the text's strips draw, and what the numbers beside them say. */
-const textStrips = (node: UiNode) => {
-  const numbers = new Set(strips(gutterOf(node)).map(strip => strip.node));
-  return strips(content(node)).filter(strip => !numbers.has(strip.node));
-};
+const textStrips = (node: UiNode) => boxesOf(node).map(box => strips(box.firstChild!)[0]);
 const drawn = (node: UiNode): string[] => textStrips(node).flatMap(strip => words(strip.paint));
-const numbered = (node: UiNode): string[] => strips(gutterOf(node)).flatMap(strip => words(strip.paint));
+const numbered = (node: UiNode): string[] =>
+  boxesOf(node).flatMap(box => strips(box.lastChild!).flatMap(strip => words(strip.paint)));
 
 /** Where the carets are, in the window. */
 function carets(ui: Rendered, node: UiNode): { x: number; y: number }[] {
@@ -119,7 +132,7 @@ describe('CodeEditor', () => {
       expect(drawn(node).length).toBeLessThan(60);
     });
 
-    it('draws nothing again for a scroll inside the rows it has drawn, and one strip for one past them', () => {
+    it('draws nothing again for a scroll inside the rows it has drawn, and one strip for each it comes to', () => {
       const { ui, node } = mount({ value: lines(1000) });
       const paints = () => new Set(textStrips(node).map(strip => strip.paint));
       const before = paints();
@@ -129,7 +142,8 @@ describe('CodeEditor', () => {
       expect(paints()).toEqual(before);
       ui.fireEvent.wheel({ x: 400, y: 300, deltaY: 160 });
       ui.frame();
-      expect([...paints()].filter(paint => !before.has(paint))).toHaveLength(1);
+      // 180 pixels are nine rows, and a strip is four.
+      expect([...paints()].filter(paint => !before.has(paint))).toHaveLength(2);
     });
 
     it('draws again only the strip a key changed', () => {
@@ -143,7 +157,8 @@ describe('CodeEditor', () => {
       const before = textStrips(node).map(strip => strip.paint);
       ui.fireEvent.type('a');
       ui.frame();
-      expect(textStrips(node).map((strip, i) => strip.paint === before[i])).toEqual([true, false, true, true]);
+      const changed = textStrips(node).flatMap((strip, i) => (strip.paint === before[i] ? [] : [i]));
+      expect(changed).toEqual([2]);
     });
 
     it('draws only that strip as a line goes on past the edge, but for a step across now and then', () => {
@@ -181,7 +196,8 @@ describe('CodeEditor', () => {
       const before = textStrips(node).map(strip => strip.paint);
       editor.edit([{ from: 0, to: 0, insert: 'abc ' }]);
       ui.frame();
-      expect(textStrips(node).map((strip, i) => strip.paint === before[i])).toEqual([false, true, true, true]);
+      const changed = textStrips(node).flatMap((strip, i) => (strip.paint === before[i] ? [] : [i]));
+      expect(changed).toEqual([0]);
     });
 
     it('colours the text with its language', () => {
@@ -202,6 +218,42 @@ describe('CodeEditor', () => {
       expect(drawn(node)).toEqual(['one', 'two']);
       expect(said).toHaveBeenCalledTimes(1);
       said.mockRestore();
+    });
+
+    it('has the strips about the view ready before they are seen, each with nodes of its own', () => {
+      const { ui, node } = mount({ value: lines(1000) });
+      const tops = () => new Map(boxesOf(node).map(box => [box.properties.get('top') as number, box]));
+      ui.fireEvent.wheel({ x: 400, y: 300, deltaY: 4000 });
+      ui.frame();
+      const before = tops();
+      // From row 199.6 to 229.6: strips 49 to 57, and two more on each side.
+      expect([...before.keys()].map(top => (top - TOP) / (4 * ROW))).toEqual([
+        47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59
+      ]);
+      ui.fireEvent.wheel({ x: 400, y: 300, deltaY: 160 });
+      ui.frame();
+      // A node given another strip's text would be drawn out in full for a few frames before it was kept.
+      const after = tops();
+      expect([...after].filter(([top]) => before.has(top)).every(([top, box]) => before.get(top) === box)).toBe(true);
+      expect([...after.values()].filter(box => ![...before.values()].includes(box))).toHaveLength(2);
+      // To another part of the file, the nodes there are will do: building a screen of them is most of a frame.
+      ui.fireEvent.wheel({ x: 400, y: 300, deltaY: 9000 });
+      ui.frame();
+      expect([...tops().values()].every(box => [...after.values()].includes(box))).toBe(true);
+      expect(drawn(node)[0]).toBe('const line648 = 648;');
+    });
+
+    it('hides a caret the text has taken under the numbers', () => {
+      const { ui, node } = mount({ value: 'x'.repeat(500) });
+      ui.fireEvent.focus(node);
+      ui.frame();
+      expect(carets(ui, node)).toHaveLength(1);
+      ui.fireEvent.wheel({ x: 400, y: 300, deltaX: 30 });
+      ui.frame();
+      expect(carets(ui, node)).toHaveLength(0);
+      ui.fireEvent.wheel({ x: 400, y: 300, deltaX: -30 });
+      ui.frame();
+      expect(carets(ui, node)).toHaveLength(1);
     });
 
     it('leaves out the numbers when asked', () => {

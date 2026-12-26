@@ -47,6 +47,7 @@ interface Took {
   readonly frame: number;
   readonly scroll: number;
   readonly phases: object;
+  readonly all: string;
 }
 
 const middle = (all: number[]): number => all.sort((a, b) => a - b)[all.length >> 1];
@@ -83,18 +84,19 @@ async function measure(page: Page, box: { x: number; y: number }, keyed = true):
     key: middle(typed.map(one => one.key)),
     frame: middle(typed.map(one => one.frame)),
     scroll: middle(scrolled),
-    phases: typed[typed.length >> 1]?.phases ?? {}
+    phases: typed[typed.length >> 1]?.phases ?? {},
+    all: scrolled.map(ms => Math.round(ms)).join(' ')
   };
 }
 
 /** Temporary: how long a key and a scroll take, with a list and the short file to hold them against. */
-for (const turn of [1, 2, 3]) {
+for (const turn of [1, 2]) {
   test(`measured, turn ${turn}`, async ({ page, browserName }) => {
     const say = (what: string, took: Partial<Took>): void => {
       const { key = 0, frame = 0, scroll = 0 } = took;
 
       console.log(
-        `WHERE ${browserName} ${turn} ${what}: a key ${key.toFixed(1)} ms to its frame, the frame ${frame.toFixed(1)}; a scroll's frame ${scroll.toFixed(1)}; phases ${JSON.stringify(took.phases)}`
+        `WHERE ${browserName} ${turn} ${what}: a key ${key.toFixed(1)} ms to its frame, the frame ${frame.toFixed(1)}; a scroll's frame ${scroll.toFixed(1)}; scrolls ${took.all}`
       );
     };
     await page.goto('/?example=codeeditor&frames');
@@ -119,5 +121,8 @@ for (const turn of [1, 2, 3]) {
     await page.mouse.click(at.x + 20, at.y + 20);
     await page.waitForTimeout(500);
     say('a plain text field', await measure(page, at));
+    await page.goto('/?example=lazylist&frames');
+    await page.waitForTimeout(1000);
+    say('a list', await measure(page, { x: 10, y: 10 }, false));
   });
 }

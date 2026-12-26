@@ -173,6 +173,8 @@ const STRIP = 256;
 
 /** How far the text goes across at a time, for a caret at the edge: a step per key would draw the whole view at each. */
 const ACROSS = 128;
+/** How many strips are ready above the view, and how many below. */
+const STRIPS_AHEAD = 2;
 const CARET_WIDTH = 2;
 const BLINK_MS = 530;
 const MULTI_CLICK_MS = 500;
@@ -205,11 +207,18 @@ interface CaretBox {
 }
 
 /**
- * A place for one strip of rows: a painted node for its text and one for
- * its numbers. There are as many as the view needs, and one that scrolls
- * out is moved to the strip coming in rather than built again.
+ * A strip of rows in view or about to be: a painted node for its text and
+ * one for its numbers. Each strip has nodes of its own, built as it comes
+ * near and gone when it has passed. A node given another strip's rows
+ * would be a picture that changes, which is drawn out in full for a few
+ * frames before it is kept; a new one is kept from the start, and made
+ * between frames before it is seen. Only a jump to another part of the
+ * file, where every strip is another, gives its rows to the nodes there are.
  */
 interface Slot {
+  readonly id: number;
+  /** Which strip of the text, from its top. */
+  index: number;
   readonly top: BehaviorSubject<number>;
   readonly height: BehaviorSubject<number>;
   readonly paint: BehaviorSubject<UiPaint | undefined>;
@@ -260,9 +269,6 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
   const contentHeight = new BehaviorSubject(0);
   const layerLeft = new BehaviorSubject(0);
   const layerWidth = new BehaviorSubject(0);
-  /** The gutter's ground: what of it could be in view, since a box the height of a long file is slow to fill. */
-  const groundTop = new BehaviorSubject(0);
-  const groundHeight = new BehaviorSubject(0);
   const slots = new BehaviorSubject<readonly Slot[]>([]);
   const gutterWidth = new BehaviorSubject(0);
   const scrollX = new BehaviorSubject(0);
@@ -498,6 +504,7 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
   /** The pictures of the rows in view. */
   let drawnAt = -1;
   let drawnFor = '';
+  let slotId = 0;
   function draw(): void {
     const { document } = model;
     if (look === null || viewport.height <= 0) {
@@ -506,12 +513,15 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     const { ink } = look;
     const topRow = Math.max(0, Math.floor((scroll.y - PAD) / rowHeight));
     const bottomRow = Math.min(document.rowCount, Math.ceil((scroll.y + viewport.height - PAD) / rowHeight));
-    const firstStrip = Math.floor(Math.min(topRow, bottomRow - 1) / STRIP_ROWS);
-    const lastStrip = Math.ceil(bottomRow / STRIP_ROWS);
+    const firstStrip = Math.max(0, Math.floor(Math.min(topRow, bottomRow - 1) / STRIP_ROWS) - STRIPS_AHEAD);
+    const lastStrip = Math.min(
+      Math.ceil(document.rowCount / STRIP_ROWS),
+      Math.ceil(bottomRow / STRIP_ROWS) + STRIPS_AHEAD
+    );
     const fits = contentWidth.value <= viewport.width;
     const left = fits ? 0 : Math.max(0, Math.floor(scroll.x / STRIP) * STRIP - STRIP);
     const width = fits ? viewport.width : Math.min(contentWidth.value - left, viewport.width + 3 * STRIP);
-    const key = `${firstStrip} ${lastStrip} ${left} ${width} ${gutter} ${rowHeight} ${focused} ${query !== null}`;
+    const key = `${firstStrip} ${lastStrip} ${left} ${width} ${gutter} ${rowHeight} ${focused} ${query !== null} ${scroll.x}`;
     if (drawnAt === version && drawnFor === key) {
       return;
     }
@@ -548,33 +558,33 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     set(layerLeft, left);
     set(layerWidth, width);
 
-    const count = Math.ceil((viewport.height / rowHeight + 1) / STRIP_ROWS) + 1;
-    if (slots.value.length !== count) {
-      slots.next(
-        Array.from(
-          { length: count },
-          (_, i) =>
-            slots.value[i] ?? {
-              top: new BehaviorSubject(0),
-              height: new BehaviorSubject(0),
-              paint: new BehaviorSubject<UiPaint | undefined>(undefined),
-              numbers: new BehaviorSubject<UiPaint | undefined>(undefined)
-            }
-        )
-      );
+    const count = lastStrip - firstStrip;
+    const kept = slots.value;
+    if (kept.length !== count || kept[0]?.index !== firstStrip) {
+      const near = kept.filter(slot => slot.index >= firstStrip && slot.index < lastStrip);
+      const spare = near.length === 0 ? [...kept] : [];
+      const next = Array.from({ length: count }, (_, i): Slot => {
+        const index = firstStrip + i;
+        const slot = near.find(one => one.index === index) ?? spare.shift();
+        if (slot !== undefined) {
+          slot.index = index;
+          return slot;
+        }
+        return {
+          id: slotId++,
+          index,
+          top: new BehaviorSubject(0),
+          height: new BehaviorSubject(0),
+          paint: new BehaviorSubject<UiPaint | undefined>(undefined),
+          numbers: new BehaviorSubject<UiPaint | undefined>(undefined)
+        };
+      });
+      slots.next(next);
     }
     const lines = new Set(focused ? all.map(range => document.position(range.head).line + 1) : []);
-    for (let index = firstStrip; index < firstStrip + count; index++) {
-      const slot = slots.value[index % count];
-      const top = index * STRIP_ROWS;
+    for (const slot of slots.value) {
+      const top = slot.index * STRIP_ROWS;
       const bottom = Math.min(document.rowCount, top + STRIP_ROWS);
-      if (index >= lastStrip) {
-        set(slot.top, 0);
-        set(slot.height, 0);
-        show(slot.paint, [], () => {});
-        show(slot.numbers, [], () => {});
-        continue;
-      }
       set(slot.top, PAD + top * rowHeight);
       set(slot.height, (bottom - top) * rowHeight);
       const strip = stripOf(scene, top, bottom);
@@ -591,17 +601,12 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
         show(slot.numbers, [], () => {});
       }
     }
-    set(groundTop, firstRow === 0 ? 0 : PAD + firstRow * rowHeight);
-    set(
-      groundHeight,
-      (lastRow === document.rowCount ? contentHeight.value : PAD + lastRow * rowHeight) - groundTop.value
-    );
-
     const boxes: CaretBox[] = [];
     if (focused) {
       for (const range of all) {
         const { x, y, row } = caretAt(range.head);
-        if (row >= firstRow && row < lastRow) {
+        // One the text has taken under the numbers is not to be seen over them.
+        if (row >= firstRow && row < lastRow && x >= scroll.x + gutter) {
           boxes.push({ x: x - CARET_WIDTH / 2, y });
         }
       }
@@ -1283,19 +1288,37 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
     },
     Box(
       { position: 'relative', width: contentWidth, height: contentHeight, flexShrink: 0 },
+      // Each strip with its own numbers beside it: a column of them down the side would be one thing to the scroller,
+      // and a strip coming into it would have all the text beside it drawn again.
       each(
         slots,
-        (_, i) => i,
+        slot => slot.id,
         slot =>
-          Paint({
-            hitTestable: false,
-            position: 'absolute',
-            left: layerLeft,
-            top: slot.top,
-            width: layerWidth,
-            height: slot.height,
-            paint: slot.paint
-          })
+          Box(
+            { position: 'absolute', left: 0, top: slot.top, width: contentWidth, height: slot.height },
+            Paint({
+              hitTestable: false,
+              position: 'absolute',
+              left: layerLeft,
+              top: 0,
+              width: layerWidth,
+              height: slot.height,
+              paint: slot.paint
+            }),
+            // Over the text, which goes under it when it is scrolled across.
+            Box(
+              {
+                position: 'sticky',
+                left: 0,
+                width: gutterWidth,
+                height: slot.height,
+                zIndex: 1,
+                cursor: 'default',
+                backgroundColor: flush ? 'background' : 'controlBackground'
+              },
+              Paint({ hitTestable: false, width: gutterWidth, height: slot.height, paint: slot.numbers })
+            )
+          )
       ),
       each(
         caretKeys,
@@ -1310,32 +1333,6 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
             backgroundColor: 'controlForeground',
             opacity: shown
           })
-      ),
-      // Over the text, which goes under it when it is scrolled across.
-      Box(
-        { position: 'sticky', left: 0, width: gutterWidth, height: contentHeight, zIndex: 1, cursor: 'default' },
-        Box({
-          position: 'absolute',
-          left: 0,
-          top: groundTop,
-          width: gutterWidth,
-          height: groundHeight,
-          backgroundColor: flush ? 'background' : 'controlBackground'
-        }),
-        each(
-          slots,
-          (_, i) => i,
-          slot =>
-            Paint({
-              hitTestable: false,
-              position: 'absolute',
-              left: 0,
-              top: slot.top,
-              width: gutterWidth,
-              height: slot.height,
-              paint: slot.numbers
-            })
-        )
       )
     )
   );
