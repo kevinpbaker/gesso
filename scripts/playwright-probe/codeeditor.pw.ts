@@ -65,7 +65,7 @@ test('types, selects, undoes and goes on after Tab', async ({ page }) => {
   await expect.poll(() => text(page)).toMatch(/^const {2}a = 1;/);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Fold all', exact: true })).toBeFocused();
 });
 
 test('copies, cuts and pastes through the browser’s own clipboard', async ({ page }) => {
